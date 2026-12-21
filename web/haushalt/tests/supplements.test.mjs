@@ -534,7 +534,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		// F2: Root trend chart/table shows income, expenses, and result, so the notice above it must report all three originals.
 		for (const [trendRoute, origIncome, origExpenses, origResult] of [
 			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000"],
-			["/en/trend/task/", "20,300,000", "20,400,000", "−100,000"],
+			["/en/trend/task/", "20,300,000", "20,400,000", "−€100,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
 			const trendNotice =

@@ -60,19 +60,68 @@ for (const snap of snapshots.values()) {
 	if (!targetNode) continue;
 	for (const fig of targetNode.figures) {
 		const rep = fig.replaced;
-		if (!rep || fig.expenses === rep.expenses) continue;
-		trendSuppEntries.push({
-			fiscalYear: fig.fiscal_year,
-			planYear: snap.planYear,
-			originalDoc: snap.document,
-			supplements: snap.supplements,
-			supplementNumber: rep.supplement,
-			inForce: fig.expenses,
-			original: rep.expenses,
-			derived: rep.derived,
-			supplementPage: rep.supplement_page,
-			originalPage: rep.page,
-		});
+		if (!rep) continue;
+		if (trend.showIncomeAndResult) {
+			if (fig.income !== rep.income) {
+				trendSuppEntries.push({
+					fiscalYear: fig.fiscal_year,
+					planYear: snap.planYear,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: rep.supplement,
+					inForce: fig.income,
+					original: rep.income,
+					label: t.supplements.page.measureIncome,
+					derived: rep.derived,
+					supplementPage: rep.supplement_page,
+					originalPage: rep.page,
+				});
+			}
+			if (fig.expenses !== rep.expenses) {
+				trendSuppEntries.push({
+					fiscalYear: fig.fiscal_year,
+					planYear: snap.planYear,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: rep.supplement,
+					inForce: fig.expenses,
+					original: rep.expenses,
+					label: t.supplements.page.measureExpenses,
+					derived: rep.derived,
+					supplementPage: rep.supplement_page,
+					originalPage: rep.page,
+				});
+			}
+			if (fig.result !== rep.result) {
+				trendSuppEntries.push({
+					fiscalYear: fig.fiscal_year,
+					planYear: snap.planYear,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: rep.supplement,
+					inForce: fig.result,
+					original: rep.result,
+					label: t.supplements.page.measureResult,
+					signed: true,
+					derived: rep.derived,
+					supplementPage: rep.supplement_page,
+					originalPage: rep.page,
+				});
+			}
+		} else if (fig.expenses !== rep.expenses) {
+			trendSuppEntries.push({
+				fiscalYear: fig.fiscal_year,
+				planYear: snap.planYear,
+				originalDoc: snap.document,
+				supplements: snap.supplements,
+				supplementNumber: rep.supplement,
+				inForce: fig.expenses,
+				original: rep.expenses,
+				derived: rep.derived,
+				supplementPage: rep.supplement_page,
+				originalPage: rep.page,
+			});
+		}
 	}
 	if (isRoot) {
 		const fin = getColumnFinancial(targetNode.financial, { fiscalYear: snap.planYear, role: "plan" });
