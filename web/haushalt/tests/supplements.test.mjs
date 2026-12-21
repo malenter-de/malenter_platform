@@ -398,6 +398,18 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				`${route}: notice must stand directly above BudgetFlow`,
 			);
 			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
+
+			// F5: no two consecutive supplement notices on a year page may repeat identical text.
+			const noticeTexts = [...html.matchAll(/<div\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/div>/gi)].map((m) =>
+				stripTags(m[1]),
+			);
+			for (let idx = 1; idx < noticeTexts.length; idx++) {
+				assert.notEqual(
+					noticeTexts[idx],
+					noticeTexts[idx - 1],
+					`${route}: consecutive supplement notices #${idx} and #${idx + 1} must not repeat identical text`,
+				);
+			}
 		}
 
 		// 3. Derived upper node (/2026/aufgabe/area-1/): says "berechnet" / "calculated" and omits printed supplement page.
