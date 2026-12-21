@@ -508,8 +508,18 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				/<[a-z]+\b[^>]*data-investments-summary/,
 				`${route} (InvestmentsSummary)`,
 			);
-			assertNoticeDirectlyAbove(html, "lens-totals", /<dl\b[^>]*data-totals-strip/, `${route} (TotalsStrip)`);
-			assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			// Review 3 F1: TotalsStrip already shows "ursprünglich …"; only ONE compact entry notice stands above #bild.
+			assert.equal(
+				html.includes('data-supplement-scope="lens-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip (shared entry notice above #bild)`,
+			);
+			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(
+				picNotice,
+				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
+				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
+			);
 			assertNoticeDirectlyAbove(html, "lens-flow", /<figure\b[^>]*data-flow-figure/, `${route} (BudgetFlow)`);
 			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
 
@@ -526,24 +536,29 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			}
 		}
 
-		// 3. Derived upper node (/2026/aufgabe/area-1/): says "berechnet" / "calculated" and omits printed supplement page.
+		// 3. Derived upper node (/2026/aufgabe/area-1/): single entry notice above #bild says "berechnet" / "calculated"
+		//    and omits any printed supplement page.
 		for (const [_locale, route, word] of [
 			["de", "/2026/aufgabe/area-1/", "berechnet"],
 			["en", "/en/2026/task/area-1/", "calculated"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const totalsNotice =
-				html.match(/<div\b[^>]*data-supplement-scope="lens-totals"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.ok(totalsNotice.length > 0, `${route}: expected totals supplement notice`);
-			assert.match(totalsNotice, new RegExp(word, "i"), `${route}: derived upper node notice must say "${word}"`);
+			assert.equal(
+				html.includes('data-supplement-scope="lens-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip`,
+			);
+			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(picNotice, new RegExp(word, "i"), `${route}: derived upper node notice must say "${word}"`);
 			assert.doesNotMatch(
-				totalsNotice,
+				picNotice,
 				/nachtrag-1-2026\.pdf#page=/i,
 				`${route}: derived upper node must NEVER invent a printed supplement page`,
 			);
 		}
 
 		// 4. Changed unit (/2026/einheit/produktbudget-11101/ and EN):
+		//    - One compact entry notice above #bild (none above TotalsStrip)
 		//    - Notice directly above result table (with >3 rows -> no-JS <details> "Alle Änderungen zeigen (6)")
 		//    - Notice directly above financial table
 		//    - Links to supplement PDF #page=14 (result) and #page=15 (financial) and original PDF #page=12 / #page=13.
@@ -552,6 +567,17 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			["en", "/en/2026/unit/produktbudget-11101/", "Show all changes (6)", "2,800,000", "450,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes('data-supplement-scope="unit-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip`,
+			);
+			const unitPicNotice = assertNoticeDirectlyAbove(html, "unit-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(
+				unitPicNotice,
+				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
+				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
+			);
 			const resNotice = assertNoticeDirectlyAbove(
 				html,
 				"unit-table-result-1",
@@ -766,7 +792,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 		}
 
-		// 10. Chromium CDP check at 375 px & 1280 px on supplement page + changed unit + 2026 root.
+		// 10. Chromium CDP check at 375 px & 1280 px on supplement page + year/level/unit entry-picture limits (review_3 F1).
 		await t.test("Chromium CDP checks on supplemented fixture pages", async (st) => {
 			const chromePath = await findHeadlessChrome();
 			if (!chromePath) {
@@ -777,25 +803,80 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			const browser = await launchCdpBrowser(chromePath);
 			try {
 				for (const vp of [
-					{ width: 375, height: 812 },
-					{ width: 1280, height: 900 },
+					{ width: 375, height: 812, maxRingTop: 900, maxNoticeH: 200 },
+					{ width: 1280, height: 900, maxRingTop: 720, maxNoticeH: 120 },
 				]) {
 					await browser.setViewport(vp.width, vp.height);
 					for (const route of [
 						"/2026/nachtrag/",
 						"/en/2026/supplement/",
 						"/2026/",
+						"/2026/aufgabe/area-1/",
 						"/2026/einheit/produktbudget-11101/",
 					]) {
 						await browser.goto(`${srv.origin}${route}`);
-						const m = await browser.eval(`(() => ({
-							sw: document.documentElement.scrollWidth,
-							vw: document.documentElement.clientWidth,
-							h: document.documentElement.scrollHeight,
-							notices: document.querySelectorAll("[data-supplement-notice]").length,
-						}))()`);
-						st.diagnostic(`CDP ${vp.width}px ${route}: h=${m.h}px sw=${m.sw}/${m.vw} notices=${m.notices}`);
+						const m = await browser.eval(`(() => {
+							const bild = document.querySelector("#bild");
+							const ring = document.querySelector(".ring-svg");
+							const bildTop = bild ? Math.round(bild.getBoundingClientRect().top + window.scrollY) : -1;
+							const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
+							const notices = [...document.querySelectorAll("[data-supplement-notice]")];
+							const aboveBild = bildTop > 0
+								? notices.filter((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY) <= bildTop + 2)
+								: [];
+							const aboveRing = ringTop > 0
+								? notices.filter((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY) <= ringTop + 2)
+								: [];
+							return {
+								sw: document.documentElement.scrollWidth,
+								vw: document.documentElement.clientWidth,
+								h: document.documentElement.scrollHeight,
+								notices: notices.length,
+								bildTop,
+								ringTop,
+								aboveBildN: aboveBild.length,
+								aboveBildH: aboveBild.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0),
+								aboveRingN: aboveRing.length,
+								aboveRingH: aboveRing.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0),
+							};
+						})()`);
+						st.diagnostic(
+							`CDP ${vp.width}px ${route}: h=${m.h}px bildTop=${m.bildTop} ringTop=${m.ringTop} aboveRing=${m.aboveRingN}(${m.aboveRingH}px) notices=${m.notices} sw=${m.sw}/${m.vw}`,
+						);
 						assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
+
+						if (route === "/2026/" || route === "/2026/aufgabe/area-1/") {
+							assert.equal(
+								m.aboveRingN,
+								1,
+								`${vp.width}px ${route}: must render exactly ONE supplement notice above the ring, got ${m.aboveRingN}`,
+							);
+							assert.ok(
+								m.aboveRingH <= vp.maxNoticeH,
+								`${vp.width}px ${route}: entry supplement notice height ${m.aboveRingH}px exceeds ${vp.maxNoticeH}px`,
+							);
+							assert.ok(
+								m.ringTop > 0 && m.ringTop <= vp.maxRingTop,
+								`${vp.width}px ${route}: ring top ${m.ringTop}px exceeds supplemented limit ${vp.maxRingTop}px`,
+							);
+						}
+						if (route === "/2026/einheit/produktbudget-11101/") {
+							assert.equal(
+								m.aboveBildN,
+								1,
+								`${vp.width}px ${route}: must render exactly ONE supplement notice above #bild, got ${m.aboveBildN}`,
+							);
+							assert.ok(
+								m.aboveBildH <= vp.maxNoticeH,
+								`${vp.width}px ${route}: entry supplement notice height ${m.aboveBildH}px exceeds ${vp.maxNoticeH}px`,
+							);
+							if (vp.width === 1280) {
+								assert.ok(
+									m.bildTop > 0 && m.bildTop < 770,
+									`1280px ${route}: #bild top ${m.bildTop}px must be < 770px`,
+								);
+							}
+						}
 					}
 				}
 			} finally {
