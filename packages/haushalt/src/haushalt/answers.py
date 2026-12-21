@@ -247,6 +247,23 @@ class DroppedItemRow:
 
 
 @dataclass(frozen=True)
+class SupplementOverallRow:
+    """One row of ``published.haushalt_supplement_overall``."""
+
+    ars: str
+    plan_year: int
+    statement: str
+    supplement: int
+    row_no: int
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    document_sha256: str
+    page: int
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -256,6 +273,7 @@ class PublishedRelease:
     amounts: tuple[AmountRow, ...]
     accounts_checks: tuple[AccountsCheckRow, ...] = ()
     dropped_items: tuple[DroppedItemRow, ...] = ()
+    supplement_overall: tuple[SupplementOverallRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -323,6 +341,12 @@ class _PlanContext:
     own_financial: Mapping[str, tuple[_StatementFigures, ...]]
     financial_leaves: frozenset[str]
     group_names: Mapping[str, str]
+    overall_orig_rows: Mapping[
+        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int]]
+    ]
+    overall_supp_rows: Mapping[
+        tuple[str, int, str, tuple[int | None, str]], Mapping[int, tuple[int, int]]
+    ]
 
 
 @dataclass
@@ -664,6 +688,49 @@ def _load_release_scoped(
                 for r in dropped_rows
             )
 
+        supplement_overall: tuple[SupplementOverallRow, ...] = ()
+        if include_amounts and any(doc.supplement is not None for doc in documents):
+            if plan_year is None:
+                overall_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
+                           fiscal_year, amount_eur, document_sha256, page
+                    FROM published.haushalt_supplement_overall
+                    WHERE release_id = %s
+                    ORDER BY plan_year DESC, statement ASC, supplement ASC, row_no ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id,),
+                ).fetchall()
+            else:
+                overall_rows = cur.execute(
+                    """
+                    SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
+                           fiscal_year, amount_eur, document_sha256, page
+                    FROM published.haushalt_supplement_overall
+                    WHERE release_id = %s AND plan_year = %s
+                    ORDER BY plan_year DESC, statement ASC, supplement ASC, row_no ASC,
+                             column_no ASC
+                    """,
+                    (release_obj.release_id, plan_year),
+                ).fetchall()
+            supplement_overall = tuple(
+                SupplementOverallRow(
+                    ars=str(r[0]).strip(),
+                    plan_year=int(r[1]),
+                    statement=str(r[2]),
+                    supplement=int(r[3]),
+                    row_no=int(r[4]),
+                    column_no=int(r[5]),
+                    kind=str(r[6]),
+                    fiscal_year=None if r[7] is None else int(r[7]),
+                    amount_eur=int(r[8]),
+                    document_sha256=str(r[9]).strip(),
+                    page=int(r[10]),
+                )
+                for r in overall_rows
+            )
+
         accounts_checks: tuple[AccountsCheckRow, ...] = ()
         if any(doc.kind == "annual_accounts" for doc in documents):
             check_rows = cur.execute(
@@ -697,6 +764,7 @@ def _load_release_scoped(
         amounts=amounts,
         accounts_checks=accounts_checks,
         dropped_items=dropped_items,
+        supplement_overall=supplement_overall,
     )
 
 
@@ -1085,9 +1153,11 @@ def _extract_unit_statement_figures(
         replaced: dict[str, Any] | None = None
         if changed_rows:
             top_row = max(changed_rows, key=lambda r: int(r.supplement or 0))
+            all_orig_pages = all(r.replaced_page is not None for r in changed_rows)
             orig_pages = {r.replaced_page for r in changed_rows if r.replaced_page is not None}
             any_upper_sum = any(r.supplement_derived == "upper_sum" for r in changed_rows)
             any_derived = any(r.supplement_derived is not None for r in changed_rows)
+            all_supp_pages = all(r.page is not None for r in changed_rows)
             supp_pages = {
                 r.page
                 for r in changed_rows
@@ -1102,11 +1172,11 @@ def _extract_unit_statement_figures(
                     rep_dict[field_name] = summary_amounts.get((row_no, col.column_no))
             if top_row.replaced_document_sha256 is not None and top_row.supplement is not None:
                 rep_dict["document_sha256"] = top_row.replaced_document_sha256
-                rep_dict["page"] = next(iter(orig_pages)) if len(orig_pages) == 1 else None
+                rep_dict["page"] = min(orig_pages) if all_orig_pages and orig_pages else None
                 rep_dict["supplement"] = top_row.supplement
                 rep_dict["supplement_document_sha256"] = top_row.document_sha256
                 rep_dict["supplement_page"] = (
-                    None if any_upper_sum or len(supp_pages) != 1 else next(iter(supp_pages))
+                    min(supp_pages) if not any_upper_sum and all_supp_pages and supp_pages else None
                 )
                 if any_derived:
                     rep_dict["derived"] = True
@@ -1354,6 +1424,167 @@ def _extra_financial_leaves_by_node(
     return dict(extra_by_node)
 
 
+def _index_overall_rows(
+    data: PublishedRelease,
+    plan_year: int,
+    units_by_slug: Mapping[str, UnitRow],
+    amounts_by_unit: Mapping[str, tuple[AmountRow, ...]],
+) -> tuple[
+    dict[tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int]]],
+    dict[tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int]]],
+]:
+    """Index original and supplementary overall-plan printed rows for whole-budget verification."""
+    orig_rows: dict[tuple[str, tuple[int | None, str]], dict[int, tuple[int, str, int]]] = (
+        defaultdict(dict)
+    )
+    supp_rows: dict[tuple[str, int, str, tuple[int | None, str]], dict[int, tuple[int, int]]] = (
+        defaultdict(dict)
+    )
+
+    ars = data.release.ars
+    for ov_row in data.supplement_overall:
+        if ov_row.ars != ars or ov_row.plan_year != plan_year:
+            continue
+        role = column_role(ov_row.kind, ov_row.fiscal_year, plan_year)
+        fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year
+        col_key = (fy, role)
+        supp_rows[(ov_row.statement, ov_row.supplement, ov_row.document_sha256, col_key)][
+            ov_row.row_no
+        ] = (ov_row.amount_eur, ov_row.page)
+
+    supp_keys_from_table = frozenset(supp_rows)
+
+    for slug, unit in units_by_slug.items():
+        if unit.level != OVERALL_PLAN_UNIT.level:
+            continue
+        by_stmt_part: dict[str, dict[int, list[AmountRow]]] = defaultdict(lambda: defaultdict(list))
+        for row in amounts_by_unit.get(slug, ()):
+            if row.item_no is None:
+                by_stmt_part[row.statement][row.part].append(row)
+        for stmt, parts in by_stmt_part.items():
+            first_part = min(parts)
+            for row in parts[first_part]:
+                role = column_role(row.kind, row.fiscal_year, plan_year)
+                fy = None if row.kind == "commitment" else row.fiscal_year
+                col_key = (fy, role)
+                if row.supplement is not None:
+                    if (
+                        row.replaced_amount_eur is not None
+                        and row.replaced_document_sha256 is not None
+                        and row.replaced_page is not None
+                    ):
+                        orig_rows[(stmt, col_key)][row.row_no] = (
+                            row.replaced_amount_eur,
+                            row.replaced_document_sha256,
+                            row.replaced_page,
+                        )
+                    supp_key = (stmt, row.supplement, row.document_sha256, col_key)
+                    if (
+                        supp_key not in supp_keys_from_table
+                        and row.supplement_derived is None
+                        and row.page is not None
+                    ):
+                        supp_rows[supp_key][row.row_no] = (row.amount_eur, row.page)
+                elif row.page is not None:
+                    orig_rows[(stmt, col_key)][row.row_no] = (
+                        row.amount_eur,
+                        row.document_sha256,
+                        row.page,
+                    )
+
+    return dict(orig_rows), dict(supp_rows)
+
+
+def _apply_overall_provenance(
+    figures: Sequence[_StatementFigures],
+    *,
+    statement: str,
+    row_fields: Sequence[tuple[str, int]],
+    overall_orig_rows: Mapping[
+        tuple[str, tuple[int | None, str]], Mapping[int, tuple[int, str, int]]
+    ],
+    overall_supp_rows: Mapping[
+        tuple[str, int, str, tuple[int | None, str]], Mapping[int, tuple[int, int]]
+    ],
+) -> tuple[_StatementFigures, ...]:
+    """Verify whole-budget totals field by field against printed overall-plan rows.
+
+    When every changed figure in a supplemented column matches the corresponding
+    printed row of the supplement's overall plan, clears ``derived`` and sets
+    ``supplement_page`` to the first page among those changed rows; otherwise
+    marks ``derived: True`` and ``supplement_page: None``. Sets ``page`` by the
+    same field-by-field check against the original plan's own overall table
+    (leaving ``page: None`` whenever that table was not read or differs).
+    """
+    verified: list[_StatementFigures] = []
+    for entry in figures:
+        if entry.replaced is None:
+            verified.append(entry)
+            continue
+
+        cur_map = dict(entry.values)
+        rep = dict(entry.replaced)
+        changed_fields = [
+            (field_name, row_no)
+            for field_name, row_no in row_fields
+            if rep.get(field_name) != cur_map.get(field_name)
+        ]
+        if not changed_fields:
+            verified.append(entry)
+            continue
+
+        col_key = (entry.fiscal_year, entry.role)
+        top_supp = int(rep["supplement"])
+        top_supp_sha = str(rep["supplement_document_sha256"])
+        supp_map = overall_supp_rows.get((statement, top_supp, top_supp_sha, col_key), {})
+
+        supp_pages: list[int] = []
+        supp_all_match = True
+        for field_name, row_no in changed_fields:
+            cur_val = cur_map.get(field_name)
+            printed = supp_map.get(row_no)
+            if cur_val is None or printed is None or printed[0] != cur_val:
+                supp_all_match = False
+                break
+            supp_pages.append(printed[1])
+
+        if supp_all_match and supp_pages:
+            rep["supplement_page"] = min(supp_pages)
+            rep.pop("derived", None)
+        else:
+            rep["supplement_page"] = None
+            rep["derived"] = True
+
+        orig_sha = str(rep["document_sha256"])
+        orig_map = overall_orig_rows.get((statement, col_key), {})
+        orig_pages: list[int] = []
+        orig_all_match = True
+        for field_name, row_no in changed_fields:
+            orig_val = rep.get(field_name)
+            printed_orig = orig_map.get(row_no)
+            if (
+                orig_val is None
+                or printed_orig is None
+                or printed_orig[0] != orig_val
+                or printed_orig[1] != orig_sha
+            ):
+                orig_all_match = False
+                break
+            orig_pages.append(printed_orig[2])
+
+        rep["page"] = min(orig_pages) if orig_all_match and orig_pages else None
+
+        verified.append(
+            _StatementFigures(
+                fiscal_year=entry.fiscal_year,
+                role=entry.role,
+                values=entry.values,
+                replaced=rep,
+            )
+        )
+    return tuple(verified)
+
+
 def _attach_financial(
     nodes: Sequence[Mapping[str, Any]],
     ctx: _PlanContext,
@@ -1380,6 +1611,20 @@ def _attach_financial(
                 ctx.financial_column_keys,
                 _FINANCIAL_FIELD_NAMES,
             )
+            is_whole_budget_fin = node_id == ROOT_NODE_ID or (
+                node["kind"] == "unit"
+                and node["unit"] is not None
+                and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+                and frozenset(tree.descendant_leaves[node_id]) == ctx.financial_leaves
+            )
+            if is_whole_budget_fin:
+                figs = _apply_overall_provenance(
+                    figs,
+                    statement="financial",
+                    row_fields=_FINANCIAL_ROW_FIELDS,
+                    overall_orig_rows=ctx.overall_orig_rows,
+                    overall_supp_rows=ctx.overall_supp_rows,
+                )
         else:
             figs = ()
         attached.append({**node, "financial": _figures_to_dicts(figs)})
@@ -1607,8 +1852,19 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
     for slug in units_by_slug:
         _visit(slug)
 
+    overall_orig_rows, overall_supp_rows = _index_overall_rows(
+        data, plan_year, units_by_slug, amounts_by_unit
+    )
+
     all_leaf_figures = [own_figures[slug] for slug, leaf in is_leaf.items() if leaf]
-    totals = _sum_statement_figures(all_leaf_figures, figure_column_keys, _RESULT_FIELD_NAMES)
+    raw_totals = _sum_statement_figures(all_leaf_figures, figure_column_keys, _RESULT_FIELD_NAMES)
+    totals = _apply_overall_provenance(
+        raw_totals,
+        statement="result",
+        row_fields=_OVERALL_RESULT_ROW_FIELDS,
+        overall_orig_rows=overall_orig_rows,
+        overall_supp_rows=overall_supp_rows,
+    )
 
     financial_leaves = frozenset(slug for slug, leaf in is_fin_leaf.items() if leaf)
 
@@ -1629,6 +1885,8 @@ def _build_plan_context(data: PublishedRelease, plan_year: int) -> _PlanContext:
         own_financial=own_financial,
         financial_leaves=financial_leaves,
         group_names=index.group_names,
+        overall_orig_rows=overall_orig_rows,
+        overall_supp_rows=overall_supp_rows,
     )
 
 
@@ -2387,6 +2645,9 @@ def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedR
         units=data.units,
         amounts=tuple(reverted_amounts),
         accounts_checks=data.accounts_checks,
+        supplement_overall=tuple(
+            row for row in data.supplement_overall if row.plan_year != plan_year
+        ),
     )
 
 

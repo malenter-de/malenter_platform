@@ -251,6 +251,7 @@ class _FakeReleaseDB:
         self._published_held_back: list[tuple[Any, ...]] = []
         self._published_corrections: list[tuple[Any, ...]] = []
         self._published_dropped_items: list[tuple[Any, ...]] = []
+        self._published_supplement_overall: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -518,6 +519,8 @@ class _FakeReleaseDB:
                     db._published_corrections.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_dropped_item" in sql:
                     db._published_dropped_items.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_supplement_overall" in sql:
+                    db._published_supplement_overall.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -1747,6 +1750,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         DocumentRow,
         DroppedItemRow,
         PublishedRelease,
+        SupplementOverallRow,
         UnitRow,
     )
     from malenter.freeze import ReleaseRow
@@ -1835,6 +1839,22 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         )
         for r in fake_db._published_dropped_items
     )
+    supplement_overall = tuple(
+        SupplementOverallRow(
+            ars=str(r[1]),
+            plan_year=int(r[2]),
+            statement=str(r[3]),
+            supplement=int(r[4]),
+            row_no=int(r[5]),
+            column_no=int(r[6]),
+            kind=str(r[7]),
+            fiscal_year=r[8],
+            amount_eur=int(r[9]),
+            document_sha256=str(r[10]),
+            page=int(r[11]),
+        )
+        for r in fake_db._published_supplement_overall
+    )
     return PublishedRelease(
         release=ReleaseRow(
             release_id=1,
@@ -1850,6 +1870,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         units=units,
         amounts=amounts,
         dropped_items=dropped_items,
+        supplement_overall=supplement_overall,
     )
 
 

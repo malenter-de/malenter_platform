@@ -308,6 +308,21 @@ class DroppedItemCell:
 
 
 @dataclass(frozen=True)
+class SupplementOverallCell:
+    """One printed ``new``-column row cell from an applied supplement's overall plan."""
+
+    statement: str
+    supplement: int
+    row_no: int
+    column_no: int
+    kind: str
+    fiscal_year: int | None
+    amount_eur: int
+    document_sha256: str
+    page: int
+
+
+@dataclass(frozen=True)
 class SupplementEvaluation:
     """Result of evaluating and applying all loaded supplements for one plan year."""
 
@@ -316,6 +331,7 @@ class SupplementEvaluation:
     held_back: tuple[HeldBackSupplement, ...]
     totals_in_force: Mapping[ColumnKey, ResultTotals]
     dropped_item_cells: tuple[DroppedItemCell, ...] = ()
+    overall_cells: tuple[SupplementOverallCell, ...] = ()
 
 
 def normalize_framework_code(code: str | None) -> str | None:
@@ -1626,6 +1642,7 @@ def apply_supplements(
     applied_list: list[AppliedSupplement] = []
     held_back_list: list[HeldBackSupplement] = []
     all_dropped_cells: list[DroppedItemCell] = []
+    all_overall_cells: dict[tuple[str, int, int, int], SupplementOverallCell] = {}
 
     for supp in sorted(supplements, key=lambda s: s.supplement):
         # Validate reviewed [[supplement_unit]] entries targeting this supplement.
@@ -2531,7 +2548,29 @@ def apply_supplements(
                 )
             )
 
-        # All checks passed: commit supplement to current_tables.
+        # All checks passed: commit supplement to current_tables and record overall printed rows.
+        for ov_tbl in overall_tables:
+            ov_col_pairs = _extract_supplement_column_pairs(ov_tbl)
+            ov_new_cols = {new_col for _prev_col, new_col in ov_col_pairs.values()}
+            for sline in ov_tbl.lines:
+                if sline.item_no is not None:
+                    continue
+                for scell in sline.cells:
+                    if scell.column_no not in ov_new_cols:
+                        continue
+                    cell_key = (ov_tbl.statement, supp.supplement, sline.row_no, scell.column_no)
+                    all_overall_cells[cell_key] = SupplementOverallCell(
+                        statement=ov_tbl.statement,
+                        supplement=supp.supplement,
+                        row_no=sline.row_no,
+                        column_no=scell.column_no,
+                        kind=scell.kind,
+                        fiscal_year=None if scell.kind == "commitment" else scell.fiscal_year,
+                        amount_eur=scell.amount_eur,
+                        document_sha256=supp.sha256,
+                        page=sline.page,
+                    )
+
         current_tables = next_tables
         all_dropped_cells.extend(supp_dropped_cells)
         applied_list.append(
@@ -2558,4 +2597,5 @@ def apply_supplements(
         held_back=tuple(held_back_list),
         totals_in_force=totals_in_force,
         dropped_item_cells=tuple(all_dropped_cells),
+        overall_cells=tuple(all_overall_cells[key] for key in sorted(all_overall_cells)),
     )

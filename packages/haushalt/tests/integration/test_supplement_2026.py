@@ -44,7 +44,14 @@ from typing import Any
 import jsonschema
 import pytest
 
-from haushalt.answers import AmountRow, DocumentRow, DroppedItemRow, PublishedRelease, UnitRow
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    DroppedItemRow,
+    PublishedRelease,
+    SupplementOverallRow,
+    UnitRow,
+)
 from haushalt.freeze import freeze_release
 from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
@@ -107,6 +114,7 @@ class _InMemoryReleaseDB:
         self.published_held_back: list[tuple[Any, ...]] = []
         self.published_corrections: list[tuple[Any, ...]] = []
         self.published_dropped_items: list[tuple[Any, ...]] = []
+        self.published_supplement_overall: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -361,6 +369,8 @@ class _InMemoryReleaseDB:
                     db.published_corrections.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_dropped_item" in sql:
                     db.published_dropped_items.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_supplement_overall" in sql:
+                    db.published_supplement_overall.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -455,6 +465,22 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_dropped_items
         )
+        supplement_overall = tuple(
+            SupplementOverallRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                statement=str(r[3]),
+                supplement=int(r[4]),
+                row_no=int(r[5]),
+                column_no=int(r[6]),
+                kind=str(r[7]),
+                fiscal_year=r[8],
+                amount_eur=int(r[9]),
+                document_sha256=str(r[10]),
+                page=int(r[11]),
+            )
+            for r in self.published_supplement_overall
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -470,6 +496,7 @@ class _InMemoryReleaseDB:
             units=units,
             amounts=amounts,
             dropped_items=dropped_items,
+            supplement_overall=supplement_overall,
         )
 
 

@@ -347,11 +347,13 @@ export interface components {
 			expenses: number | null;
 			result: number | null;
 			document_sha256: string;
+			/** @description Page in the plan document as first decided that prints the replaced figures (the first of them where the changed figures stand on several pages), or null where no single unit or overall table prints all changed figures. */
 			page: number | null;
 			supplement: number;
 			supplement_document_sha256: string;
+			/** @description Page in the supplementary budget document that prints the figures in force (the first of them where the changed figures stand on several pages), or null where the figures in force are derived rather than printed verbatim. */
 			supplement_page: number | null;
-			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan. */
 			derived?: boolean;
 		};
 		/** @description Financial-plan totals of the plan as first decided replaced by an applied supplementary budget, with the original and supplement document/page. */
@@ -366,11 +368,13 @@ export interface components {
 			borrowing: number | null;
 			repayment: number | null;
 			document_sha256: string;
+			/** @description Page in the plan document as first decided that prints the replaced figures (the first of them where the changed figures stand on several pages), or null where no single unit or overall table prints all changed figures. */
 			page: number | null;
 			supplement: number;
 			supplement_document_sha256: string;
+			/** @description Page in the supplementary budget document that prints the figures in force (the first of them where the changed figures stand on several pages), or null where the figures in force are derived rather than printed verbatim. */
 			supplement_page: number | null;
-			/** @description True when at least one figure in force in this column was derived (partial supplement delta or summed upper unit); omitted when printed verbatim. */
+			/** @description True when at least one figure in force in this column was derived (partial supplement delta, summed intermediate level, or unconfirmed aggregate); omitted when printed verbatim in a unit table or overall plan. */
 			derived?: boolean;
 		};
 		HeldBackTable: {
