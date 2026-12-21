@@ -1325,13 +1325,15 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				await browser.goto(`${origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const pics = document.querySelector("#bild .pics");
-					const suppNoticeH = [...document.querySelectorAll("[data-supplement-notice]")]
-						.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height + 16), 0);
+					const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
+					const suppNoticeH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 					const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
 						.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 					return {
 						h: document.documentElement.scrollHeight,
-						suppShift: suppNoticeH + origLinesH,
+						suppNoticeCount: suppNotices.length,
+						suppNoticeH,
+						origLinesH,
 						sw: document.documentElement.scrollWidth,
 						cw: document.documentElement.clientWidth,
 						picAttr: document.documentElement.dataset.picture ?? "ring",
@@ -1340,15 +1342,24 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 						areaCount: document.querySelectorAll("#bild .bar-row").length,
 					};
 				})()`);
-				const netH = m.h - m.suppShift;
+				const maxSuppNoticeH = m.suppNoticeCount * 120;
+				const maxOrigLinesH = m.suppNoticeCount > 0 ? 56 : 0;
 				t.diagnostic(
-					`N6 375px ${label} ${route} (mode=${m.picAttr}, areas=${m.areaCount}, topics=${m.topicCount}): height=${m.h}px (net=${netH}px < 3500px), overflow=${m.sw}/${m.cw}`,
+					`N6 375px ${label} ${route} (mode=${m.picAttr}, areas=${m.areaCount}, topics=${m.topicCount}): height=${m.h}px suppNotices=${m.suppNoticeCount}(${m.suppNoticeH}px<=${maxSuppNoticeH}px) origLines=${m.origLinesH}px, overflow=${m.sw}/${m.cw}`,
 				);
 				assert.equal(m.picAttr, "ring", `N6 / F2 ${label}: must measure default ring mode, not persisted bars`);
 				assert.equal(m.ringVisible, true, `N6 / F2 ${label}: ring chart must be visible in default mode`);
 				assert.ok(
-					netH < 3500,
-					`N6 375px ${label} ${route}: net start page ring-mode height ${netH}px (raw ${m.h}px) must be < 3500px`,
+					m.suppNoticeH <= maxSuppNoticeH,
+					`N6 375px ${label} ${route}: supplement notices height ${m.suppNoticeH}px exceeds hard cap ${maxSuppNoticeH}px`,
+				);
+				assert.ok(
+					m.origLinesH <= maxOrigLinesH,
+					`N6 375px ${label} ${route}: plan-card original lines height ${m.origLinesH}px exceeds hard cap ${maxOrigLinesH}px`,
+				);
+				assert.ok(
+					m.h - m.suppNoticeH - m.origLinesH < 3500,
+					`N6 375px ${label} ${route}: net start page ring-mode height ${m.h - m.suppNoticeH - m.origLinesH}px (raw ${m.h}px) must be < 3500px`,
 				);
 				assert.ok(m.sw <= m.cw, `N6 375px ${label} ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
 			}
