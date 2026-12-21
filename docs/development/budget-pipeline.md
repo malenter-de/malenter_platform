@@ -392,7 +392,12 @@ uv run --locked python -m haushalt.freeze \
   `supplement_page: null`) and against the original plan's own overall tables
   for `page` (staying `null` where that overall table was not read or not
   released, or differs); intermediate levels and units keep `derived` as
-  before. The plan as first decided is also frozen under
+  before. Releases published before migration `0012` have an empty
+  `published.haushalt_supplement_overall` table, so re-freezing them leaves
+  whole-budget totals `derived: true` with `supplement_page: null` (while
+  `page` still resolves from the original overall table); run
+  `haushalt release` again for whole-budget supplement pages to take effect.
+  The plan as first decided is also frozen under
   `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
   `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
