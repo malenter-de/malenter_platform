@@ -1357,10 +1357,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					m.origLinesH <= maxOrigLinesH,
 					`N6 375px ${label} ${route}: plan-card original lines height ${m.origLinesH}px exceeds hard cap ${maxOrigLinesH}px`,
 				);
-				assert.ok(
-					m.h - m.suppNoticeH - m.origLinesH < 3500,
-					`N6 375px ${label} ${route}: net start page ring-mode height ${m.h - m.suppNoticeH - m.origLinesH}px (raw ${m.h}px) must be < 3500px`,
-				);
+				assert.ok(m.h < 3500, `N6 375px ${label} ${route}: raw start page ring-mode height ${m.h}px must be < 3500px`);
 				assert.ok(m.sw <= m.cw, `N6 375px ${label} ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
 			}
 		} finally {

@@ -624,8 +624,6 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 
 					const maxSuppNoticeAboveBild = vp.width === 1280 ? 90 : 120;
 					const maxOrigLinesH = vp.width === 1280 ? 48 : 56;
-					const checkedBildTop = vp.width === 375 ? m.bildTop - m.suppNoticeAboveBildH : m.bildTop;
-					const checkedRingTop = m.ringTop - m.suppNoticeAboveBildH;
 					t.diagnostic(
 						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
 					);
@@ -649,14 +647,14 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: first amount top ${m.firstAmountTop} px exceeds ${vp.maxFirstAmount} px`,
 					);
 
-					// Req 5: picture top <= 780 px RAW at 1280 px, and <= 1000 px at 375 px (with hard-capped notice shift above).
+					// Req 5: RAW picture and ring top <= 780 px (1280) / 1000 px (375) with zero subtraction (review_2 F1).
 					assert.ok(
-						checkedBildTop > 0 && checkedBildTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: #bild top ${checkedBildTop} px (raw ${m.bildTop} px) exceeds ${vp.maxPicTop} px`,
+						m.bildTop > 0 && m.bildTop <= vp.maxPicTop,
+						`${vp.width}px ${sc.name} ${route}: raw #bild top ${m.bildTop} px exceeds ${vp.maxPicTop} px`,
 					);
 					assert.ok(
-						checkedRingTop > 0 && checkedRingTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: .ring-svg top ${checkedRingTop} px (raw ${m.ringTop} px) exceeds ${vp.maxPicTop} px`,
+						m.ringTop > 0 && m.ringTop <= vp.maxPicTop,
+						`${vp.width}px ${sc.name} ${route}: raw .ring-svg top ${m.ringTop} px exceeds ${vp.maxPicTop} px`,
 					);
 
 					// Req 6: prototype line stands after the cards.
