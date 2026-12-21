@@ -164,6 +164,10 @@ test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, nul
 		locale: "de",
 	});
 	assert.ok(derivedNoticeDe);
+	assert.ok(
+		(derivedNoticeDe.lead.match(/\bStand\b/g) ?? []).length <= 1,
+		`DE notice lead must not repeat "Stand" twice (got: "${derivedNoticeDe.lead}")`,
+	);
 	assert.match(derivedNoticeDe.derivedNote ?? "", /berechnet/i);
 	const suppLinkDe = derivedNoticeDe.links.find((l) => l.kind === "supplement-doc");
 	assert.ok(suppLinkDe);
@@ -692,8 +696,12 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		}
 
 		// 10. Chromium CDP check at 375 px & 1280 px on supplement page + changed unit + 2026 root.
-		const chromePath = await findHeadlessChrome();
-		if (chromePath) {
+		await t.test("Chromium CDP checks on supplemented fixture pages", async (st) => {
+			const chromePath = await findHeadlessChrome();
+			if (!chromePath) {
+				st.skip("Headless Chromium not available");
+				return;
+			}
 			const srv = await startDistServer(distDir);
 			const browser = await launchCdpBrowser(chromePath);
 			try {
@@ -715,7 +723,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 							h: document.documentElement.scrollHeight,
 							notices: document.querySelectorAll("[data-supplement-notice]").length,
 						}))()`);
-						t.diagnostic(`CDP ${vp.width}px ${route}: h=${m.h}px sw=${m.sw}/${m.vw} notices=${m.notices}`);
+						st.diagnostic(`CDP ${vp.width}px ${route}: h=${m.h}px sw=${m.sw}/${m.vw} notices=${m.notices}`);
 						assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 					}
 				}
@@ -723,7 +731,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				await browser.close();
 				await srv.close();
 			}
-		}
+		});
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

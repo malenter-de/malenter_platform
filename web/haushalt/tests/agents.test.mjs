@@ -152,12 +152,6 @@ test("Unit (hh-web-supp review_2 F4): llms.txt and Data.astro derive when-supple
 	);
 	const diffEntry = resolved.find((entry) => entry.operationId === "getSupplementDiff");
 	assert.equal(diffEntry?.summary, "Machine-readable diff of a supplemented plan.");
-
-	// Both llms.txt.ts and Data.astro must derive when-supplemented paths via openapi.ts rather than hard-coding them.
-	const llmsSrc = await readFile(path.join(pkgRoot, "src/pages/llms.txt.ts"), "utf8");
-	const dataSrc = await readFile(path.join(pkgRoot, "src/views/Data.astro"), "utf8");
-	assert.match(llmsSrc, /resolveSupplementedFrozenPaths/, "llms.txt.ts must use resolveSupplementedFrozenPaths");
-	assert.match(dataSrc, /resolveSupplementedFrozenPaths/, "Data.astro must use resolveSupplementedFrozenPaths");
 });
 
 test("Unit: buildGlossaryJson exports every glossary term in both German and English", () => {

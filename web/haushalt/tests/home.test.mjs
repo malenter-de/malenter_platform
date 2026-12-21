@@ -598,12 +598,25 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
+						const ringSvg = document.querySelector("#bild .ring-svg");
+						const ringScale =
+							ringSvg && ringSvg.viewBox?.baseVal?.width > 0
+								? ringSvg.getBoundingClientRect().width / ringSvg.viewBox.baseVal.width
+								: 1;
+						const minRingLabelPx = ringSvg
+							? Math.min(
+									...[...ringSvg.querySelectorAll("text")]
+										.filter((el) => el.getBoundingClientRect().width > 0)
+										.map((el) => Number((parseFloat(getComputedStyle(el).fontSize) * ringScale).toFixed(1))),
+								)
+							: null;
 
 						return {
 							pageHeight: Math.round(document.documentElement.scrollHeight),
 							suppNoticeTotalH,
 							suppNoticeAboveBildH,
 							origLinesH,
+							minRingLabelPx,
 							sw: document.documentElement.scrollWidth,
 							vw: document.documentElement.clientWidth,
 							firstAmountTop: firstAmtR ? Math.round(firstAmtR.top + window.scrollY) : -1,
@@ -673,6 +686,12 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 							m.cardsHeight > 0 && m.cardsHeight <= vp.maxCardsHeight,
 							`375px ${sc.name} ${route}: raw cards height ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
 						);
+						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
+							assert.ok(
+								m.minRingLabelPx >= 10,
+								`375px ${sc.name} ${route}: ring SVG label effective font size ${m.minRingLabelPx} px must be >= 10 px (review_3 F6)`,
+							);
+						}
 						assert.equal(m.cardDetails.length, 2, `375px ${sc.name} ${route}: expected 2 cards`);
 						for (const card of m.cardDetails) {
 							assert.equal(card.figs.length, 3, `375px ${sc.name} ${route} ${card.kind}: expected 3 rows`);
