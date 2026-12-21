@@ -1452,8 +1452,6 @@ def _index_overall_rows(
             ov_row.row_no
         ] = (ov_row.amount_eur, ov_row.page)
 
-    supp_keys_from_table = frozenset(supp_rows)
-
     for slug, unit in units_by_slug.items():
         if unit.level != OVERALL_PLAN_UNIT.level:
             continue
@@ -1478,13 +1476,6 @@ def _index_overall_rows(
                             row.replaced_document_sha256,
                             row.replaced_page,
                         )
-                    supp_key = (stmt, row.supplement, row.document_sha256, col_key)
-                    if (
-                        supp_key not in supp_keys_from_table
-                        and row.supplement_derived is None
-                        and row.page is not None
-                    ):
-                        supp_rows[supp_key][row.row_no] = (row.amount_eur, row.page)
                 elif row.page is not None:
                     orig_rows[(stmt, col_key)][row.row_no] = (
                         row.amount_eur,
@@ -1611,13 +1602,7 @@ def _attach_financial(
                 ctx.financial_column_keys,
                 _FINANCIAL_FIELD_NAMES,
             )
-            is_whole_budget_fin = node_id == ROOT_NODE_ID or (
-                node["kind"] == "unit"
-                and node["unit"] is not None
-                and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
-                and frozenset(tree.descendant_leaves[node_id]) == ctx.financial_leaves
-            )
-            if is_whole_budget_fin:
+            if node_id == ROOT_NODE_ID:
                 figs = _apply_overall_provenance(
                     figs,
                     statement="financial",
