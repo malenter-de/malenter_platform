@@ -383,16 +383,18 @@ uv run --locked python -m haushalt.freeze \
   prints `wrote <N> files to <out>`. For every supplemented plan year, every
   answer (`getBudget`, `getPlan`, `getLens`, `getUnit`) serves the figures in
   force with `replaced` provenance on changed figures and `supplements` on the
-  plan/unit/document views; for whole-budget totals (`Plan.totals`,
-  `PlanSummary.totals`, `Budget.years`, and each lens root's `figures` and
-  `financial`), every changed figure is checked field by field against the
-  supplement's printed overall plan in `published.haushalt_supplement_overall`
-  (omitting `derived` and setting `supplement_page` to the first page among
-  those changed rows when all match, otherwise keeping `derived: true` and
-  `supplement_page: null`) and against the original plan's own overall tables
-  for `page` (staying `null` where that overall table was not read or not
-  released, or differs); intermediate levels and units keep `derived` as
-  before. Releases published before migration `0012` have an empty
+  plan/unit/document views; for whole-budget amounts (`Plan.totals`,
+  `PlanSummary.totals`, `Budget.years`, each lens root's and every
+  `gesamthaushalt` unit node's `figures` and `financial`, and each changed
+  row of their `kinds` and `financial_kinds`), every changed figure is
+  checked field by field against the supplement's printed overall plan in
+  `published.haushalt_supplement_overall` (omitting `derived` and setting
+  `supplement_page` to the first page among those changed rows when all
+  match, otherwise keeping `derived: true` and `supplement_page: null` for
+  totals, or leaving a differing/unprinted kind row as today) and against the
+  original plan's own overall tables for `page` (staying `null` where that
+  overall table was not read or not released, or differs); intermediate
+  levels and units below the whole budget keep `derived` as before. Releases published before migration `0012` have an empty
   `published.haushalt_supplement_overall` table, so re-freezing them leaves
   whole-budget totals `derived: true` with `supplement_page: null` (while
   `page` still resolves from the original overall table); run
