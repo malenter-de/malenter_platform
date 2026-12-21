@@ -1135,7 +1135,7 @@ const onwardLinks = [
 					</div>
 
 					{overviewYears.correctionNotices.length > 0 && (
-						<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
+						<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
 					)}
 					{overviewYearsSupplementNotice && (
 						<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
@@ -1197,7 +1197,7 @@ const onwardLinks = [
 				</h2>
 
 				{overviewYears.correctionNotices.length > 0 && (
-					<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
+					<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" compact={true} />
 				)}
 				{overviewYearsSupplementNotice && (
 					<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
@@ -1333,19 +1333,42 @@ const onwardLinks = [
 
 <style>
 .hero {
-	padding-block: 0.95rem 1.05rem;
+	padding-block: 0.65rem 0.7rem;
 }
 
 .hero-inner {
 	display: grid;
-	gap: 0.65rem;
+	gap: 0.5rem;
 }
 
 .hero-inner h1 {
 	font-size: clamp(1.6rem, 3vw, 2.35rem);
 }
 
-.areas-section,
+.areas-section {
+	padding-block: clamp(0.75rem, 1.4vw, 0.95rem);
+}
+
+.areas-section .section-stack {
+	gap: 0.45rem;
+}
+
+.areas-section :global(.level-explorer) {
+	gap: 0.55rem;
+}
+
+.areas-section :global(.pic-switch) {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.14rem 0.4rem;
+}
+
+.areas-section :global(.pic-switch-legend) {
+	float: none;
+	width: auto;
+}
+
 .years-section,
 .links-section {
 	padding-block: clamp(1.1rem, 2vw, 1.5rem);
@@ -2008,16 +2031,49 @@ const onwardLinks = [
 		flex: 0 0 auto;
 	}
 
+	.areas-section .section-stack {
+		gap: 0.2rem;
+	}
+
 	.areas-section :global(.level-explorer) {
-		gap: 0.25rem;
+		gap: 0.12rem;
+	}
+
+	.areas-section :global(.pic-switch) {
+		padding: 0.08rem 0.35rem;
+		gap: 0.35rem;
+	}
+
+	.areas-section :global(.pic-option) {
+		min-height: 1.75rem;
+		padding: 0.08rem 0.6rem;
+		font-size: 0.82rem;
+	}
+
+	.hero :global([data-correction-compact]),
+	.years-section :global([data-correction-compact]) {
+		padding: 0.2rem 0.5rem;
+		font-size: 0.72rem;
+		line-height: 1.22;
+	}
+
+	.areas-section :global([data-correction-summary]) {
+		font-size: 0.72rem;
+		line-height: 1.22;
+	}
+
+	.hero :global([data-correction-compact] a),
+	.areas-section :global([data-correction-summary] a),
+	.years-section :global([data-correction-compact] a) {
+		padding-block: 0.3rem;
 	}
 
 	.areas-section :global(.explorer-grid) {
-		gap: 0.3rem;
+		gap: 0.25rem;
 	}
 
 	.areas-section :global(.ring-box) {
-		width: min(100%, 19rem);
+		width: min(100%, 17rem);
 	}
 
 	/* Keep every stretched bar row well above WCAG 2.5.8 (24 px) while fitting
@@ -2099,7 +2155,7 @@ const onwardLinks = [
 	}
 
 	.years-section :global(.years-svg) {
-		max-height: 10.5rem;
+		max-height: 9.5rem;
 	}
 
 	.years-trend-link {
