@@ -1576,6 +1576,9 @@ def _apply_overall_provenance(
     return tuple(verified)
 
 
+# Rows of the 26-row partial result form, the one `attach_kinds` reads kinds
+# from. The 27-row variant numbers its financial rows one higher; there the
+# amount check in `_apply_overall_kinds_provenance` leaves them unconfirmed.
 _PARTIAL_TO_OVERALL_RESULT_KIND_ROW: Mapping[int, int] = {
     **{r: r for r in range(1, 10)},
     **{r: r for r in range(11, 17)},

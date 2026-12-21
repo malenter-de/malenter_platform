@@ -330,13 +330,13 @@ export interface components {
 			amount_eur: number | null;
 			/** @description SHA-256 of the plan document as first decided. */
 			document_sha256: string;
-			/** @description Page in the plan document as first decided, or null for an aggregate across multiple pages. */
+			/** @description Page in the plan document as first decided. For a whole-budget amount, the page of the overall plan that prints it; null for any other aggregate across multiple pages. */
 			page: number | null;
 			/** @description Supplement number that set the figure in force. */
 			supplement: number;
 			/** @description SHA-256 of the supplementary budget document that set the figure in force. */
 			supplement_document_sha256: string;
-			/** @description Page in the supplementary budget document, or null for an aggregate across multiple pages or a summed upper unit. */
+			/** @description Page in the supplementary budget document. For a whole-budget amount that equals the printed row, the page of the overall plan that prints it; null for any other aggregate across multiple pages or summed upper unit. */
 			supplement_page: number | null;
 			/** @description True when the figure in force was derived rather than printed verbatim on a supplement page (for example, a reviewed partial supplement unit applying `new - previous` to a combined plan unit, or an intermediate upper unit summed from its leaves in force); omitted for verbatim printed figures. */
 			derived?: boolean;
