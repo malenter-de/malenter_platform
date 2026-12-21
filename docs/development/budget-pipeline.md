@@ -55,7 +55,8 @@ PDFs themselves. Five kinds exist; pick the narrowest one the evidence supports:
 | Field | Required | Meaning |
 |---|---|---|
 | `plan_year` | yes | Positive budget year of the plan. |
-| `reason` | yes | Human-readable reason shown in the release summary and `manifest.json`. |
+| `reason` | yes | Plain-language German reason shown on the portal's German pages (`/methode/`), in the release summary and in `manifest.json`; visitor copy, so German like `note`. |
+| `note_en` | no | The same reason in plain English for the English pages. |
 | `level` | unless `slug` is set | Printed unit level word (e.g. `"Budgetgruppe"`, `"Gesamtbudget"`). |
 | `key` | no | Printed unit key. Omit `key` (without `slug`) to match a unit that has no key (e.g. `Gesamtbudget`). |
 | `slug` | no | Unit slug (e.g. `"1203-produktgruppe-551"`) to single out one unit when two units share level and key, or to target a unit directly. |

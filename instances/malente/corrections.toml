@@ -41,14 +41,14 @@
 plan_year = 2025
 level = "Budgetgruppe"
 key = "3103"
-reason = "the document prints the whole budget's totals under this unit"
+reason = "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts (Ergebnispläne S. 179–180, Finanzpläne S. 210–213); die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (S. 374–379)."
 note_en = "Budget plan 2025 erroneously prints the whole municipality's totals under this unit (result plans pp. 179–180, financial plans pp. 210–213); the section 4 (2) GemHVO overviews print €0 (pp. 77, 80), and fire-brigade spending stands in Budgetgruppe 8101 (pp. 374–379)."
 
 [[hold_back]]
 plan_year = 2025
 level = "Budgetgruppe"
 key = "3104"
-reason = "the document prints the whole budget's totals under this unit"
+reason = "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts (Ergebnispläne S. 179–180, Finanzpläne S. 210–213); die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (S. 374–379)."
 note_en = "Budget plan 2025 erroneously prints the whole municipality's totals under this unit (result plans pp. 179–180, financial plans pp. 210–213); the section 4 (2) GemHVO overviews print €0 (pp. 77, 80), and fire-brigade spending stands in Budgetgruppe 8101 (pp. 374–379)."
 
 # The plan 2022 prints the heading of Sachbereich 1 / 1.1 / 1.1.1
