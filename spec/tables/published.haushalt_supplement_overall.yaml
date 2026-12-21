@@ -1,0 +1,49 @@
+table: published.haushalt_supplement_overall
+description: >-
+  Printed overall-plan rows (`new` column) from each applied supplementary
+  budget, preserved so whole-budget totals can verify numeric equality and
+  cite their printed supplement pages without duplicating rows in
+  `published.haushalt_amount`.
+primary_key: [release_id, plan_year, statement, supplement, row_no, column_no]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: "The municipality's regional key."
+  - name: plan_year
+    type: integer
+    description: The fiscal year of the plan that the supplementary budget amends.
+  - name: statement
+    type: text
+    description: Result or financial statement.
+    codes: [result, financial]
+  - name: supplement
+    type: smallint
+    description: "Supplement number of the applied supplementary budget (1, 2, ...)."
+  - name: row_no
+    type: integer
+    description: "The row's number in the overall model form."
+  - name: column_no
+    type: smallint
+    description: "The printed `new` column's number in the supplementary budget."
+  - name: kind
+    type: text
+    description: "Actual result, planned amount, commitment authorisation or carried-over authorisations."
+    codes: [result, plan, commitment, carryover]
+  - name: fiscal_year
+    type: integer
+    nullable: true
+    description: The year the amount is for.
+  - name: amount_eur
+    type: bigint
+    description: "The printed `new` amount in whole euros from the supplementary budget's overall plan."
+    unit: EUR
+  - name: document_sha256
+    type: char(64)
+    description: "SHA-256 of the supplementary budget document, as in `published.haushalt_document`."
+  - name: page
+    type: integer
+    description: "The page of the supplementary budget document where this overall-plan row stands."

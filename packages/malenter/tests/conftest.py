@@ -127,6 +127,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "published.haushalt_supplement_overall": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
         "published.haushalt_document": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
