@@ -174,12 +174,11 @@ function buildDocLink(
 	const s = copy[locale].supplements;
 	const host = urlHost(officialUrl);
 	const compactBase = kind === "supplement-doc" ? s.noticeSupplementDocLinkCompact : s.noticeOriginalDocLinkCompact;
-	const compactLabel = page !== null && page > 0 ? `${compactBase} (S. ${page})` : compactBase;
 	if (page !== null && page > 0) {
 		return {
 			href: pdfHref(officialUrl, page),
 			label: fill(s.noticePageLink, { docLabel, page, host }),
-			compactLabel: locale === "en" ? `${compactBase} (p. ${page})` : compactLabel,
+			compactLabel: locale === "en" ? `${compactBase}, p. ${page} (${host})` : `${compactBase}, S. ${page} (${host})`,
 			ariaLabel: fill(s.noticePageLinkAria, { docLabel, page, host }),
 			external: true,
 			kind,
@@ -188,7 +187,7 @@ function buildDocLink(
 	return {
 		href: pdfHref(officialUrl, null),
 		label: fill(s.noticeDocLink, { docLabel, host }),
-		compactLabel: compactBase,
+		compactLabel: `${compactBase} (${host})`,
 		ariaLabel: fill(s.noticeDocLinkAria, { docLabel, host }),
 		external: true,
 		kind,

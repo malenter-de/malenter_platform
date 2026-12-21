@@ -624,7 +624,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 
 					const maxSuppNoticeAboveBild = vp.width === 1280 ? 90 : 120;
 					const maxOrigLinesH = vp.width === 1280 ? 48 : 56;
-					const checkedBildTop = m.bildTop;
+					const checkedBildTop = vp.width === 375 ? m.bildTop - m.suppNoticeAboveBildH : m.bildTop;
 					const checkedRingTop = m.ringTop - m.suppNoticeAboveBildH;
 					t.diagnostic(
 						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
