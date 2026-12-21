@@ -1833,6 +1833,8 @@ export const de = {
 			"Stand nach dem {ordinal} Nachtragshaushalt {year} (Stand {date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
 		noticeLeadNoDate:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+		noticeCompactLeadWithDate: "Stand nach dem {ordinal} Nachtragshaushalt {year} ({date}):",
+		noticeCompactLeadNoDate: "Stand nach dem {ordinal} Nachtragshaushalt {year}:",
 		noticeOriginallyPrefix: "Ursprünglich geplant:",
 		noticeDerivedNote: "Einzelne Werte sind berechnet (keine eigene gedruckte Seite im Nachtrag).",
 		noticeDerivedSingleNote: "Berechnet aus den Produkten (keine eigene gedruckte Seite im Nachtrag).",
@@ -1845,6 +1847,10 @@ export const de = {
 		noticePageLinkAria: "{docLabel}, Seite {page} öffnen ({host}, verlässt das Portal)",
 		noticeDocLinkAria: "{docLabel} öffnen ({host}, verlässt das Portal)",
 		noticeSupplementPageLink: "Alle Änderungen im {ordinal} Nachtrag {year}",
+		noticeSupplementPageLinkCompact: "{ordinal} Nachtrag {year}",
+		noticeSupplementDocLinkCompact: "Nachtrag-PDF",
+		noticeOriginalDocLinkCompact: "Plan-PDF",
+		noticeCompactItemShort: "{label} {inForce} statt {original}",
 		noticeSupplementPageLinkAria: "Alle Änderungen im {ordinal} Nachtragshaushalt {year} auf eigener Seite ansehen",
 		noticeDirectoryLead:
 			"Alle Beträge dieses Verzeichnisses entsprechen dem Stand nach dem {ordinal} Nachtragshaushalt {year}.",

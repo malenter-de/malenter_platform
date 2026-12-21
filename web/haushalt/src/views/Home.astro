@@ -1466,10 +1466,24 @@ const onwardLinks = [
 	grid-column: 1 / -1;
 	margin: 0;
 	text-align: right;
-	font-size: 0.78rem;
+	font-size: 0.76rem;
 	font-weight: 500;
-	line-height: 1.22;
+	line-height: 1.18;
 	color: var(--muted);
+}
+
+.card-fig:has(.card-original):has(.card-per-capita) .card-original {
+	grid-column: 1;
+	grid-row: 2;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.card-fig:has(.card-original):has(.card-per-capita) .card-per-capita {
+	grid-column: 2;
+	grid-row: 2;
+	text-align: right;
+	white-space: nowrap;
 }
 
 .card-supp-tag {

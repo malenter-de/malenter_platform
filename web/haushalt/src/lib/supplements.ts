@@ -56,6 +56,7 @@ export const MAX_INLINE_SUPPLEMENT_CHANGES = 3;
 export interface SupplementNoticeLink {
 	href: string;
 	label: string;
+	compactLabel?: string;
 	ariaLabel: string;
 	external: boolean;
 	kind: "supplement-page" | "supplement-doc" | "original-doc";
@@ -71,17 +72,21 @@ export interface SupplementChangeItem {
 	isDerived?: boolean;
 	absDelta: number;
 	formattedLine: string;
+	compactLine?: string;
 }
 
 export interface SupplementNoticeData {
 	planYear: number;
 	supplementNumber: number;
 	lead: string;
+	compactLead?: string;
+	compactText?: string;
 	originallySummary?: string;
 	derivedNote?: string;
 	topChanges: SupplementChangeItem[];
 	allChanges: SupplementChangeItem[];
 	allChangesSummary?: string;
+	compactAllChangesSummary?: string;
 	links: SupplementNoticeLink[];
 }
 
@@ -146,6 +151,19 @@ function buildLeadSentence(supp: SupplementRef, planYear: number, locale: Locale
 	return fill(s.noticeLeadNoDate, { ordinal, year: planYear });
 }
 
+function buildCompactLead(supp: SupplementRef, planYear: number, locale: Locale): string {
+	const s = copy[locale].supplements;
+	const ordinal = formatOrdinal(supp.number, locale);
+	if (supp.source_date) {
+		return fill(s.noticeCompactLeadWithDate, {
+			ordinal,
+			year: planYear,
+			date: formatDate(supp.source_date, locale),
+		});
+	}
+	return fill(s.noticeCompactLeadNoDate, { ordinal, year: planYear });
+}
+
 function buildDocLink(
 	docLabel: string,
 	officialUrl: string,
@@ -155,10 +173,13 @@ function buildDocLink(
 ): SupplementNoticeLink {
 	const s = copy[locale].supplements;
 	const host = urlHost(officialUrl);
+	const compactBase = kind === "supplement-doc" ? s.noticeSupplementDocLinkCompact : s.noticeOriginalDocLinkCompact;
+	const compactLabel = page !== null && page > 0 ? `${compactBase} (S. ${page})` : compactBase;
 	if (page !== null && page > 0) {
 		return {
 			href: pdfHref(officialUrl, page),
 			label: fill(s.noticePageLink, { docLabel, page, host }),
+			compactLabel: locale === "en" ? `${compactBase} (p. ${page})` : compactLabel,
 			ariaLabel: fill(s.noticePageLinkAria, { docLabel, page, host }),
 			external: true,
 			kind,
@@ -167,6 +188,7 @@ function buildDocLink(
 	return {
 		href: pdfHref(officialUrl, null),
 		label: fill(s.noticeDocLink, { docLabel, host }),
+		compactLabel: compactBase,
 		ariaLabel: fill(s.noticeDocLinkAria, { docLabel, host }),
 		external: true,
 		kind,
@@ -195,6 +217,7 @@ function buildNoticeLinks(params: {
 		{
 			href: supplementRoute(locale, planYear),
 			label: fill(s.noticeSupplementPageLink, { ordinal, year: planYear }),
+			compactLabel: fill(s.noticeSupplementPageLinkCompact, { ordinal, year: planYear }),
 			ariaLabel: fill(s.noticeSupplementPageLinkAria, { ordinal, year: planYear }),
 			external: false,
 			kind: "supplement-page",
@@ -253,6 +276,15 @@ function makeChangeItem(params: {
 		original: origText,
 		diff: diffText ?? "–",
 	});
+	const inForceShort =
+		inForce !== null ? (signed ? formatSignedChangeExact(inForce, locale) : formatEuroShort(inForce, locale)) : missing;
+	const origShort =
+		original !== null
+			? signed
+				? formatSignedChangeExact(original, locale)
+				: formatEuroShort(original, locale)
+			: missing;
+	const compactLine = fill(s.noticeCompactItemShort, { label, inForce: inForceShort, original: origShort });
 	return {
 		label,
 		labelLang,
@@ -263,6 +295,7 @@ function makeChangeItem(params: {
 		isDerived,
 		absDelta: delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0),
 		formattedLine: isDerived ? `${base} (${s.noticeItemDerivedSuffix})` : base,
+		compactLine,
 	};
 }
 
@@ -511,10 +544,22 @@ export function buildChildrenSupplementNotice(params: {
 
 	const s = copy[locale].supplements;
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
+	const firstCompact = topChanges[0].compactLine ?? topChanges[0].formattedLine;
+	const moreCompact =
+		changes.length > 1
+			? locale === "de"
+				? ` (+${changes.length - 1} weitere)`
+				: ` (+${changes.length - 1} more)`
+			: "";
+	const compactText = anyDerived
+		? `${firstCompact}${moreCompact} (${s.noticeItemDerivedSuffix}).`
+		: `${firstCompact}${moreCompact}.`;
 	return {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
+		compactLead: buildCompactLead(supp, planYear, locale),
+		compactText,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
@@ -809,11 +854,31 @@ export function buildMultiYearSupplementNotice(
 	const suppPage = singlePageOrNull(changed.map((e) => (e.derived ? null : e.supplementPage)));
 	const origPage = singlePageOrNull(changed.map((e) => e.originalPage));
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
+	let compactText: string;
+	if (changed.length === 1 && !changed[0].label && changed[0].inForce !== null && changed[0].original !== null) {
+		const inForceShort = changed[0].signed
+			? formatSignedChangeExact(changed[0].inForce, locale)
+			: formatEuroShort(changed[0].inForce, locale);
+		const origShort = changed[0].signed
+			? formatSignedChangeExact(changed[0].original, locale)
+			: formatEuroShort(changed[0].original, locale);
+		const body = fill(s.noticeCompactItemShort, {
+			label: String(changed[0].fiscalYear),
+			inForce: inForceShort,
+			original: origShort,
+		});
+		compactText = anyDerived ? `${body} (${s.noticeItemDerivedSuffix}).` : `${body}.`;
+	} else {
+		const compactItems = topChanges.map((item) => item.compactLine ?? item.formattedLine).join("; ");
+		compactText = anyDerived ? `${compactItems} (${s.noticeItemDerivedSuffix}).` : `${compactItems}.`;
+	}
 
 	return {
 		planYear: latest.planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, latest.planYear, locale),
+		compactLead: buildCompactLead(supp, latest.planYear, locale),
+		compactText,
 		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,

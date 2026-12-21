@@ -1761,6 +1761,8 @@ export const en: Copy = {
 			"As amended by the {ordinal} supplementary budget {year} ({date}): The municipality changed its plan during the year.",
 		noticeLeadNoDate:
 			"As amended by the {ordinal} supplementary budget {year}: The municipality changed its plan during the year.",
+		noticeCompactLeadWithDate: "As amended by the {ordinal} supplementary budget {year} ({date}):",
+		noticeCompactLeadNoDate: "As amended by the {ordinal} supplementary budget {year}:",
 		noticeOriginallyPrefix: "Originally planned:",
 		noticeDerivedNote: "Some figures are calculated (no separate printed page in the supplement).",
 		noticeDerivedSingleNote: "Calculated from the products (no separate printed page in the supplement).",
@@ -1773,6 +1775,10 @@ export const en: Copy = {
 		noticePageLinkAria: "Open {docLabel}, page {page} ({host}, leaves this portal)",
 		noticeDocLinkAria: "Open {docLabel} ({host}, leaves this portal)",
 		noticeSupplementPageLink: "All changes in the {ordinal} supplement {year}",
+		noticeSupplementPageLinkCompact: "{ordinal} supplement {year}",
+		noticeSupplementDocLinkCompact: "Supplement PDF",
+		noticeOriginalDocLinkCompact: "Plan PDF",
+		noticeCompactItemShort: "{label} {inForce} instead of {original}",
 		noticeSupplementPageLinkAria: "View all changes in the {ordinal} supplementary budget {year} on a dedicated page",
 		noticeDirectoryLead:
 			"All figures in this directory reflect the plan in force after the {ordinal} supplementary budget {year}.",
