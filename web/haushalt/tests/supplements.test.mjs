@@ -1376,6 +1376,13 @@ test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and 
 				new RegExp(`\\(${expectedWord}\\)`, "i"),
 				`${route}: genuinely computed whole-budget financial rows must keep "(${expectedWord})"`,
 			);
+			const finSources = html.match(/<p\b[^>]*data-supplement-financial-sources[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(finSources.length > 0, `${route}: expected financial source line below table`);
+			assert.doesNotMatch(
+				finSources,
+				/nachtrag-1-2026\.pdf#page=/i,
+				`${route}: computed financial source line must not invent a supplement #page= link`,
+			);
 		}
 
 		for (const [route, scope, expectedWord] of [
@@ -1395,6 +1402,135 @@ test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and 
 				/nachtrag-1-2026\.pdf#page=/i,
 				`${route}: computed whole-budget financial notice must not invent a supplement #page= link`,
 			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Req 11 (supplement page sources & whole-budget unit rows): links supplement and original pages directly below both overall tables and clears 'berechnet'/'calculated' on gesamthaushalt", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-req11-sources-"));
+	try {
+		const apiDir = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+
+		// Model real 2026: original overall financial plan has page: null (not read), and
+		// department.json includes a gesamthaushalt unit node whose result and financial
+		// totals carry printed supplement pages without derived (Req 5 + Req 10).
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(apiDir, `v1/budget/999990000000/plans/2026/lenses/${lens}.json`);
+			const lensDoc = JSON.parse(await readFile(lensPath, "utf8"));
+			const rootFin = lensDoc.nodes[0].financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+			rootFin.replaced.page = null;
+			if (lens === "department") {
+				const root = lensDoc.nodes[0];
+				const ghUnit = {
+					id: "gesamthaushalt",
+					parent: "root",
+					kind: "unit",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+					figures: root.figures,
+					financial: root.financial,
+					kinds: root.kinds,
+					financial_kinds: root.financial_kinds,
+				};
+				lensDoc.nodes.splice(1, 0, ghUnit);
+			}
+			await writeFile(lensPath, JSON.stringify(lensDoc, null, "\t"), "utf8");
+		}
+		const origDeptPath = path.join(apiDir, "v1/budget/999990000000/plans/2026/original/lenses/department.json");
+		const origDeptDoc = JSON.parse(await readFile(origDeptPath, "utf8"));
+		const origRoot = origDeptDoc.nodes[0];
+		origDeptDoc.nodes.splice(1, 0, {
+			id: "gesamthaushalt",
+			parent: "root",
+			kind: "unit",
+			label: "Gesamthaushalt",
+			code: null,
+			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+			figures: origRoot.figures,
+			financial: origRoot.financial,
+			kinds: origRoot.kinds,
+			financial_kinds: origRoot.financial_kinds,
+		});
+		await writeFile(origDeptPath, JSON.stringify(origDeptDoc, null, "\t"), "utf8");
+
+		const sampleUnitPath = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+		const sampleUnit = JSON.parse(await readFile(sampleUnitPath, "utf8"));
+		sampleUnit.unit = { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" };
+		await writeFile(
+			path.join(apiDir, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"),
+			JSON.stringify(sampleUnit, null, "\t"),
+			"utf8",
+		);
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const [route, suppPageRe, origPageRe, origNoPageLabel] of [
+			["/2026/nachtrag/", /Seite 5/, /Seite 7/, "Haushaltsplan 2026 (example.invalid)"],
+			["/en/2026/supplement/", /page 5/, /page 7/, "Budget plan 2026 (example.invalid)"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+
+			// Result table source line appears directly after result table and links both documents with pages.
+			const resTableIdx = html.indexOf("data-supplement-result-table");
+			const resSrcIdx = html.indexOf("data-supplement-result-sources");
+			const finSectionIdx = html.indexOf("data-supplement-financial-section");
+			assert.ok(
+				resTableIdx > 0 && resSrcIdx > resTableIdx && resSrcIdx < finSectionIdx,
+				`${route}: result source line must appear directly below the overall result table`,
+			);
+			const resSrc = html.match(/<p\b[^>]*data-supplement-result-sources[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				resSrc.includes('href="https://example.invalid/nachtrag-1-2026.pdf#page=5"'),
+				`${route}: result source line must link supplement page 5`,
+			);
+			assert.match(resSrc, suppPageRe, `${route}: result source line must name supplement page 5`);
+			assert.ok(
+				resSrc.includes('href="https://example.invalid/plan-2026.pdf#page=7"'),
+				`${route}: result source line must link original page 7`,
+			);
+			assert.match(resSrc, origPageRe, `${route}: result source line must name original page 7`);
+
+			// Financial table source line appears directly after financial table: supplement page 6,
+			// original financial plan without #page= (since replaced.page is null).
+			const finTableIdx = html.indexOf("data-supplement-financial-table");
+			const finSrcIdx = html.indexOf("data-supplement-financial-sources");
+			assert.ok(
+				finTableIdx > 0 && finSrcIdx > finTableIdx,
+				`${route}: financial source line must appear directly below the overall financial table`,
+			);
+			const finSrc = html.match(/<p\b[^>]*data-supplement-financial-sources[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				finSrc.includes('href="https://example.invalid/nachtrag-1-2026.pdf#page=6"'),
+				`${route}: financial source line must link supplement page 6`,
+			);
+			assert.ok(
+				finSrc.includes('href="https://example.invalid/plan-2026.pdf"') && !finSrc.includes("plan-2026.pdf#page="),
+				`${route}: financial source line must link original plan without #page= when page is null`,
+			);
+			assert.ok(
+				finSrc.includes(origNoPageLabel),
+				`${route}: financial source line must label original plan without a page`,
+			);
+
+			// Whole-budget unit rows (gesamthaushalt) in "Alle geänderten Einheiten" / "Every changed unit"
+			// must not say "berechnet" / "calculated".
+			const ghRows = [
+				...html.matchAll(/<tr\b[^>]*data-supplement-unit-row="gesamthaushalt"[^>]*>([\s\S]*?)<\/tr>/gi),
+			].map((m) => m[1]);
+			assert.ok(ghRows.length >= 4, `${route}: expected result + financial rows for gesamthaushalt`);
+			for (const rowHtml of ghRows) {
+				assert.doesNotMatch(
+					rowHtml,
+					/berechnet|calculated|derived-badge/i,
+					`${route}: gesamthaushalt row in changed units must not read "berechnet"/"calculated"`,
+				);
+			}
 		}
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });

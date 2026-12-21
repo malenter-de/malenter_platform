@@ -4780,6 +4780,43 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
         assert r_fin["replaced"]["page"] is None
         assert "derived" not in r_fin["replaced"]
 
+        # Requirement 10: root kinds & financial_kinds verify each row against the printed
+        # overall plan (including row 11 staff costs and financial rows 10/37/40 that include
+        # the partial fire unit 810101).
+        r_res_idx = next(
+            i
+            for i, f in enumerate(root["figures"])
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        for row_no, expected_cur, expected_orig in ((1, 350, 300), (11, 1520, 1400)):
+            kind_entry = next(k for k in root["kinds"] if k["row"] == row_no)
+            assert kind_entry["amounts"][r_res_idx] == expected_cur
+            k_rep = kind_entry["replaced"][r_res_idx]
+            assert k_rep["amount_eur"] == expected_orig
+            assert k_rep["supplement_page"] == 26
+            assert k_rep["page"] == 5
+            assert "derived" not in k_rep
+
+        r_fin_idx = next(
+            i
+            for i, f in enumerate(root["financial"])
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        for row_no, expected_cur, expected_orig, expected_sp in (
+            (1, 350, 300, 29),
+            (10, 1520, 1400, 29),
+            (29, 700, 1000, 29),
+            (37, 3000, 5000, 30),
+            (40, 350, 400, 30),
+        ):
+            fk_entry = next(k for k in root["financial_kinds"] if k["row"] == row_no)
+            assert fk_entry["amounts"][r_fin_idx] == expected_cur
+            fk_rep = fk_entry["replaced"][r_fin_idx]
+            assert fk_rep["amount_eur"] == expected_orig
+            assert fk_rep["supplement_page"] == expected_sp
+            assert fk_rep["page"] is None
+            assert "derived" not in fk_rep
+
         # Requirement 5 & Review 2 M1: partial fire unit keeps derived=True and
         # supplement_page=None in both lenses (matching the OpenAPI contract).
         fire_node = next(n for n in lens_json["nodes"] if n["id"] == "produktbudget-810101")
@@ -4803,8 +4840,7 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
                             f"{lens}/{node['id']}/{stmt_key} derived figure cited supplement_page"
                         )
 
-    # Requirement 5: Sachbereich intermediate unit and gesamthaushalt unit node keep
-    # derived=True and supplement_page=None for aggregated figures.
+    # Requirement 5: Sachbereich intermediate unit keeps derived=True and supplement_page=None.
     dept_json = json.loads(
         (
             freeze_supp / "v1" / "budget" / ARS / "plans" / "2026" / "lenses" / "department.json"
@@ -4815,12 +4851,40 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
     assert sb_res["replaced"]["derived"] is True
     assert sb_res["replaced"]["supplement_page"] is None
 
+    # Requirement 5 (corrected) & Requirement 10: gesamthaushalt unit node IS the whole budget,
+    # so its financial totals, kinds, and financial_kinds all clear derived and cite overall pages.
     gh_node = next(n for n in dept_json["nodes"] if n["id"] == "gesamthaushalt")
     gh_fin = next(
         f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
     )
-    assert gh_fin["replaced"]["derived"] is True
-    assert gh_fin["replaced"]["supplement_page"] is None
+    assert gh_fin["investing_out"] == 700
+    assert gh_fin["borrowing"] == 3000
+    assert gh_fin["repayment"] == 350
+    assert gh_fin["replaced"]["supplement_page"] == 29
+    assert gh_fin["replaced"]["page"] is None
+    assert "derived" not in gh_fin["replaced"]
+
+    gh_res_idx = next(
+        i
+        for i, f in enumerate(gh_node["figures"])
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    gh_k11 = next(k for k in gh_node["kinds"] if k["row"] == 11)
+    assert gh_k11["amounts"][gh_res_idx] == 1520
+    assert gh_k11["replaced"][gh_res_idx]["supplement_page"] == 26
+    assert gh_k11["replaced"][gh_res_idx]["page"] == 5
+    assert "derived" not in gh_k11["replaced"][gh_res_idx]
+
+    gh_fin_idx = next(
+        i
+        for i, f in enumerate(gh_node["financial"])
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    gh_fk37 = next(k for k in gh_node["financial_kinds"] if k["row"] == 37)
+    assert gh_fk37["amounts"][gh_fin_idx] == 3000
+    assert gh_fk37["replaced"][gh_fin_idx]["supplement_page"] == 30
+    assert gh_fk37["replaced"][gh_fin_idx]["page"] is None
+    assert "derived" not in gh_fk37["replaced"][gh_fin_idx]
 
     # Requirement 5: Plan 2025 frozen answers stay byte-for-byte identical.
     assert (freeze_supp / "v1" / "budget" / ARS / "plans" / "2025.json").read_bytes() == (
@@ -4976,7 +5040,8 @@ def test_whole_budget_totals_multi_page_first_changed_page_and_original_financia
 
     pub = _published_release_from_fake_db(fake_db, res.label)
     for lens in ("task", "department"):
-        root = get_lens(pub, ARS, 2026, lens)["nodes"][0]
+        nodes = get_lens(pub, ARS, 2026, lens)["nodes"]
+        root = nodes[0]
         fin_2026 = next(
             f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
         )
@@ -4985,6 +5050,29 @@ def test_whole_budget_totals_multi_page_first_changed_page_and_original_financia
         assert fin_2026["replaced"]["supplement_page"] == 30
         assert fin_2026["replaced"]["page"] == 101
         assert "derived" not in fin_2026["replaced"]
+
+        # Requirement 10 + 3: financial_kinds row 37 cites supplement p. 30 and original p. 101.
+        fin_idx = next(
+            i
+            for i, f in enumerate(root["financial"])
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        fk37 = next(k for k in root["financial_kinds"] if k["row"] == 37)
+        assert fk37["replaced"][fin_idx]["supplement_page"] == 30
+        assert fk37["replaced"][fin_idx]["page"] == 101
+        assert "derived" not in fk37["replaced"][fin_idx]
+
+        if lens == "department":
+            gh = next(n for n in nodes if n["id"] == "gesamthaushalt")
+            gh_idx = next(
+                i
+                for i, f in enumerate(gh["financial"])
+                if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            gh_fk37 = next(k for k in gh["financial_kinds"] if k["row"] == 37)
+            assert gh_fk37["replaced"][gh_idx]["supplement_page"] == 30
+            assert gh_fk37["replaced"][gh_idx]["page"] == 101
+            assert "derived" not in gh_fk37["replaced"][gh_idx]
 
 
 def test_whole_budget_totals_stay_derived_when_overall_row_missing_or_differs(
@@ -5527,3 +5615,293 @@ def test_unit_statement_figures_cite_first_changed_page_or_null_when_missing(
         assert target_fin["replaced"]["derived"] is True
         assert target_fin["replaced"]["supplement_page"] is None
         assert target_fin["replaced"]["page"] == 22
+
+
+def test_whole_budget_kinds_row_shift_and_per_row_mismatch_fallback(tmp_path: Path) -> None:
+    """Req 10: whole-budget kinds map partial rows 20/21 -> overall 19/20 and fall back per row.
+
+    Verifies:
+    - partial result kind rows 20 (Finanzerträge) and 21 (Finanzaufwendungen) verify against
+      overall result rows 19 and 20 respectively;
+    - a kind whose printed overall row differs or is absent (or internal-transfer row 24/25)
+      stays as today, while sibling kinds that still match keep derived cleared and pages set;
+    - a kind whose original overall row differs gets page=None while keeping supplement_page.
+    """
+    from dataclasses import replace
+
+    from haushalt.answers import get_lens
+
+    res_cols = _plan_cols("result", 2026)
+    fin_cols = _plan_cols("financial", 2026)
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u1 = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+    u2 = Unit("Produktbudget", "810101", "1.2.6.00", "Brandschutz")
+
+    # Partial result rows include row 11, row 20 (Finanzerträge), row 21 (Finanzaufwendungen),
+    # and row 24 (internal transfers, no row in overall result plan).
+    u1_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {
+            1: {5: 100, 6: 200, 7: 200},
+            11: {5: 400, 6: 500, 7: 500},
+            20: {5: 10, 6: 20, 7: 20},
+            21: {5: 50, 6: 60, 7: 60},
+            24: {5: 0, 6: 100, 7: 100},
+            25: {5: 0, 6: 100, 7: 100},
+        },
+        page=12,
+    )
+    u2_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {
+            1: {5: 50, 6: 100, 7: 100},
+            11: {5: 800, 6: 900, 7: 900},
+            20: {5: 5, 6: 10, 7: 10},
+            21: {5: 20, 6: 30, 7: 30},
+        },
+        page=13,
+    )
+    sb1_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {
+            1: {5: 150, 6: 300, 7: 300},
+            11: {5: 1200, 6: 1400, 7: 1400},
+            20: {5: 15, 6: 30, 7: 30},
+            21: {5: 70, 6: 90, 7: 90},
+            24: {5: 0, 6: 100, 7: 100},
+            25: {5: 0, 6: 100, 7: 100},
+        },
+        page=10,
+    )
+    # Overall result uses Muster 1 row numbers: 19 = Finanzerträge, 20 = Finanzaufwendungen.
+    ov_res = _build_plan_rows(
+        "result",
+        res_cols,
+        {
+            1: {5: 150, 6: 300, 7: 300},
+            11: {5: 1200, 6: 1400, 7: 1400},
+            19: {5: 15, 6: 30, 7: 30},
+            20: {5: 70, 6: 90, 7: 90},
+        },
+        overall=True,
+        page=98,
+    )
+    u1_fin = _build_plan_rows("financial", fin_cols, {1: {5: 100, 6: 200, 8: 200}}, page=22)
+    u2_fin = _build_plan_rows("financial", fin_cols, {1: {5: 50, 6: 100, 8: 100}}, page=23)
+
+    plan = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    ov_res,
+                    pages=[98],
+                    overall=True,
+                ),
+                Table("result", 2026, sb1, [], res_cols, sb1_res, pages=[10]),
+                Table("result", 2026, u1, [sb1], res_cols, u1_res, pages=[12]),
+                Table("result", 2026, u2, [sb1], res_cols, u2_res, pages=[13]),
+                Table("financial", 2026, u1, [sb1], fin_cols, u1_fin, pages=[22]),
+                Table("financial", 2026, u2, [sb1], fin_cols, u2_fin, pages=[23]),
+            ],
+            pages=120,
+        )
+    )
+
+    s_res_cols = _supp_result_cols(2026)
+    s_fin_cols = _supp_fin_cols(2026)
+    # Supplement updates u1 (rows 11, 20, 21, 24) and partial u2 (row 11: unamended 100, delta +60).
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400, 19: 30, 20: 90},
+                        {1: 300, 11: 1520, 19: 45, 20: 75},
+                        overall=True,
+                        page=26,
+                    ),
+                    pages=[26],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_fin_rows({1: 300}, {1: 300}, overall=True, page=29),
+                    pages=[29],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 200, 11: 500, 20: 20, 21: 60, 24: 100, 25: 100},
+                        {1: 200, 11: 560, 20: 35, 21: 45, 24: 130, 25: 130},
+                        page=40,
+                    ),
+                    pages=[40],
+                    supplement=1,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows(
+                        {1: 100, 11: 800, 20: 10, 21: 30},
+                        {1: 100, 11: 860, 20: 10, 21: 30},
+                        page=45,
+                    ),
+                    pages=[45],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    s_fin_cols,
+                    _build_supp_fin_rows({1: 200}, {1: 200}, page=41),
+                    pages=[41],
+                    supplement=1,
+                ),
+            ],
+            pages=60,
+        )
+    )
+
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 120, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 60, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(
+            SupplementUnit(
+                plan_year=2026,
+                supplement=1,
+                statement="result",
+                supplement_key="12600",
+                plan_slug="produktbudget-810101",
+                partial=True,
+                unamended_rows=((11, 100),),
+                reason="partial fire unit",
+            ),
+        ),
+    )
+    assert res.released and res.label is not None
+    assert res.plans[0].applied_supplements, res.plans[0].held_back_supplements
+    pub = _published_release_from_fake_db(fake_db, res.label)
+
+    for lens in ("task", "department"):
+        nodes = get_lens(pub, ARS, 2026, lens)["nodes"]
+        targets = [nodes[0]]
+        if lens == "department":
+            targets.append(next(n for n in nodes if n["id"] == "gesamthaushalt"))
+        for target in targets:
+            idx_2026 = next(
+                i
+                for i, f in enumerate(target["figures"])
+                if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            # Row 11 (from partial leaf), row 20 (-> overall 19), row 21 (-> overall 20) all match!
+            for row_no, expected_cur, expected_orig in (
+                (11, 1520, 1400),
+                (20, 45, 30),
+                (21, 75, 90),
+            ):
+                k = next(e for e in target["kinds"] if e["row"] == row_no)
+                assert k["amounts"][idx_2026] == expected_cur
+                rep = k["replaced"][idx_2026]
+                assert rep["amount_eur"] == expected_orig
+                assert rep["supplement_page"] == 26
+                assert rep["page"] == 98
+                assert "derived" not in rep
+
+            # Row 24 (internal transfers) has NO row in overall result plan -> stays as today
+            # (single changed leaf u1 on p. 40 / orig p. 12).
+            k24 = next(e for e in target["kinds"] if e["row"] == 24)
+            assert k24["amounts"][idx_2026] == 130
+            assert k24["replaced"][idx_2026]["page"] == 12
+            assert k24["replaced"][idx_2026]["supplement_page"] == 40
+
+    # Per-row fallback: mutate ONLY row 11 in supplement_overall by +1 EUR.
+    # Row 11 (which sums partial fire unit) stays derived=True / supplement_page=None,
+    # while sibling row 20 (-> overall 19) still matches p. 26!
+    pub_diff_row11 = replace(
+        pub,
+        supplement_overall=tuple(
+            replace(r, amount_eur=r.amount_eur + 1)
+            if r.statement == "result" and r.row_no == 11
+            else r
+            for r in pub.supplement_overall
+        ),
+    )
+    root_diff = get_lens(pub_diff_row11, ARS, 2026, "task")["nodes"][0]
+    idx_diff = next(
+        i
+        for i, f in enumerate(root_diff["figures"])
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    k11_diff = next(e for e in root_diff["kinds"] if e["row"] == 11)
+    assert k11_diff["replaced"][idx_diff]["derived"] is True
+    assert k11_diff["replaced"][idx_diff]["supplement_page"] is None
+    assert k11_diff["replaced"][idx_diff]["page"] == 98
+
+    k20_ok = next(e for e in root_diff["kinds"] if e["row"] == 20)
+    assert "derived" not in k20_ok["replaced"][idx_diff]
+    assert k20_ok["replaced"][idx_diff]["supplement_page"] == 26
+    assert k20_ok["replaced"][idx_diff]["page"] == 98
+
+    # Original overall row 19 differs by +1 EUR -> row 20 page becomes None, supplement_page stays 26.
+    pub_diff_orig19 = replace(
+        pub,
+        amounts=tuple(
+            replace(a, replaced_amount_eur=a.replaced_amount_eur + 1)
+            if (
+                a.unit_slug == "gesamthaushalt"
+                and a.statement == "result"
+                and a.row_no == 19
+                and a.replaced_amount_eur is not None
+            )
+            else a
+            for a in pub.amounts
+        ),
+    )
+    root_orig_diff = get_lens(pub_diff_orig19, ARS, 2026, "task")["nodes"][0]
+    idx_od = next(
+        i
+        for i, f in enumerate(root_orig_diff["figures"])
+        if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    k20_od = next(e for e in root_orig_diff["kinds"] if e["row"] == 20)
+    assert k20_od["replaced"][idx_od]["page"] is None
+    assert k20_od["replaced"][idx_od]["supplement_page"] == 26
+    assert "derived" not in k20_od["replaced"][idx_od]
