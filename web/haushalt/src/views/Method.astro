@@ -4,10 +4,17 @@ import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { externalLinks, routes } from "../i18n/routes.ts";
+import { externalLinks, routes, supplementRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getFinanceStats, getPopulation, listDocuments, resolveMunicipality } from "../lib/api/index.ts";
-import { formatEuroExact } from "../lib/format.ts";
+import {
+	getAccounts,
+	getBudget,
+	getFinanceStats,
+	getPopulation,
+	listDocuments,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
+import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
 import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -23,18 +30,35 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const selected = await resolveMunicipality();
-const [docList, population, financeStats] = await Promise.all([
+const [budget, docList, population, financeStats] = await Promise.all([
+	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
+
+// Collect applied supplementary budgets per plan year for direct links on /methode/.
+const supplementPageLinks = budget.plans
+	.filter((plan) => (plan.supplements?.length ?? 0) > 0)
+	.sort((a, b) => b.plan_year - a.plan_year)
+	.map((plan) => {
+		const latest = [...(plan.supplements ?? [])].sort((a, b) => b.number - a.number)[0];
+		return {
+			year: plan.plan_year,
+			href: supplementRoute(locale, plan.plan_year),
+			label: fill(t.pages.method.supplementsSection.linkLabel, {
+				ordinal: formatOrdinal(latest.number, locale),
+				year: plan.plan_year,
+			}),
+		};
+	});
 
 // Count held-back and released tables per document, never merging an accounts
 // document with a budget plan of the same year (Requirement 6).
 const docHeldBackRows = docList.documents.map((doc) => ({
 	doc,
 	sha256: doc.sha256,
-	docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale),
+	docLabel: formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement),
 	heldBack: doc.held_back,
 	tables: doc.tables,
 	units: formatHeldBackUnits(doc, locale),
@@ -90,7 +114,13 @@ const methodSections = (() => {
 		);
 	}
 
+	const supplementsSec = {
+		id: t.pages.method.supplementsSection.id,
+		heading: t.pages.method.supplementsSection.heading,
+		body: t.pages.method.supplementsSection.body,
+	};
 	const extraSections = [
+		supplementsSec,
 		...(hasPopulation ? [t.pages.method.perCapitaSection] : []),
 		...(hasFinanceStats ? [t.pages.method.financeStatsSection] : []),
 	];
@@ -106,6 +136,7 @@ const methodSections = (() => {
 const methodTermNotes = buildTermNotes(
 	[
 		"haushaltsplan",
+		"nachtragshaushalt",
 		"ergebnisplan",
 		"finanzplan",
 		"ertraege",
@@ -149,6 +180,20 @@ const methodTrail = [
 			<section class="method-item" data-method-section={section.id}>
 				<h2 class="display-md">{section.heading}</h2>
 				<p>{section.body}</p>
+				{section.id === "supplements" && supplementPageLinks.length > 0 && (
+					<>
+						<p>{t.pages.method.supplementsSection.linksLead}</p>
+						<ul class="held-back-list" data-method-supplement-links>
+							{supplementPageLinks.map((item) => (
+								<li>
+									<a class="method-supp-link" href={item.href}>
+										{item.label}
+									</a>
+								</li>
+							))}
+						</ul>
+					</>
+				)}
 			</section>
 		))}
 		<section class="method-item" data-method-held-back>
@@ -221,10 +266,15 @@ const methodTrail = [
 	margin: 0;
 }
 
-.method-item a[data-method-corrections-link] {
+.method-item a[data-method-corrections-link],
+.method-supp-link {
 	display: inline-block;
 	min-height: 1.5rem;
 	padding-block: 0.2rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
 }
 
 .held-back-list {

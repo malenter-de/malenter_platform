@@ -702,12 +702,13 @@ export function extractTopicAccountParts(params: {
 					const cleanLabel = normalizeAccountLabel(line.label);
 					const itemCode = line.item?.trim() ?? "";
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
-					touchSource(detail, unitNode, line.page);
+					const linePage = line.page ?? 0;
+					touchSource(detail, unitNode, linePage);
 					const prev = matchedByKey.get(key);
 					if (prev) {
 						prev.amount += amt;
-						if (line.page > 0 && !prev.pages.includes(line.page)) {
-							prev.pages.push(line.page);
+						if (linePage > 0 && !prev.pages.includes(linePage)) {
+							prev.pages.push(linePage);
 						}
 					} else {
 						matchedByKey.set(key, {
@@ -721,14 +722,15 @@ export function extractTopicAccountParts(params: {
 							unitSlug: detail.unit.slug,
 							unitCode: detail.unit.code ?? unitNode.code ?? null,
 							unitName: detail.unit.name,
-							pages: line.page > 0 ? [line.page] : [],
+							pages: linePage > 0 ? [linePage] : [],
 							isOtherGroup: false,
 							groupedCount: 1,
 						});
 					}
 				} else if (topic.itemsGroupRest) {
-					touchSource(detail, unitNode, line.page);
-					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: line.page });
+					const linePage = line.page ?? 0;
+					touchSource(detail, unitNode, linePage);
+					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: linePage });
 				}
 			}
 		}

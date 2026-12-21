@@ -137,7 +137,17 @@
 					"role": "plan",
 					"income": 20500000,
 					"expenses": 20000000,
-					"result": 500000
+					"result": 500000,
+					"replaced": {
+						"income": 20300000,
+						"expenses": 20400000,
+						"result": -100000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 7,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 5
+					}
 				},
 				{
 					"fiscal_year": 2027,
@@ -145,6 +155,16 @@
 					"income": 20900000,
 					"expenses": 20800000,
 					"result": 100000
+				}
+			],
+			"supplements": [
+				{
+					"number": 1,
+					"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+					"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+					"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+					"pages": 28,
+					"source_date": "2026-07-15"
 				}
 			]
 		},
@@ -275,8 +295,19 @@
 					"role": "plan",
 					"income": 20500000,
 					"expenses": 20000000,
-					"result": 500000
-				}
+					"result": 500000,
+					"replaced": {
+						"income": 20300000,
+						"expenses": 20400000,
+						"result": -100000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 7,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 5
+					}
+				},
+				"supplement": 1
 			},
 			"planned": {
 				"plan_year": 2026,
@@ -286,8 +317,19 @@
 					"role": "plan",
 					"income": 20500000,
 					"expenses": 20000000,
-					"result": 500000
-				}
+					"result": 500000,
+					"replaced": {
+						"income": 20300000,
+						"expenses": 20400000,
+						"result": -100000,
+						"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"page": 7,
+						"supplement": 1,
+						"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+						"supplement_page": 5
+					}
+				},
+				"supplement": 1
 			}
 		},
 		{

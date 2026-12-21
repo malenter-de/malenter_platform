@@ -12,6 +12,7 @@ import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import Term from "../components/Term.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
@@ -43,6 +44,7 @@ import {
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
+	getColumnFigureIndex,
 	getSingleUnassignedChild,
 	indexLensTree,
 	PICTURE_ANCHOR,
@@ -66,6 +68,15 @@ import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
+import {
+	buildKindsSupplementNotice,
+	buildResultTotalsSupplementNotice,
+	buildSourceSupplementItems,
+	buildUnitChartSupplementNotice,
+	buildUnitTableSupplementNotice,
+	formatPagesOrDerived,
+	getLatestSupplement,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import {
@@ -224,6 +235,42 @@ const invTermTracker = createSectionTermTracker(locale, `unit-inv-${fiscalYear}-
 const childrenTermTracker = createSectionTermTracker(locale, `unit-chd-${fiscalYear}-${slug}`);
 const tablesTermTracker = createSectionTermTracker(locale, `unit-tbl-${fiscalYear}-${slug}`);
 
+const unitSupplements = detail.supplements ?? plan.supplements ?? [];
+const latestUnitSupplement = getLatestSupplement(unitSupplements);
+const unitHeroSupplementNotice =
+	!unitIsActual && unitSupplements.length > 0
+		? buildResultTotalsSupplementNotice({
+				figures: activeFig,
+				planYear: sourcePlanYear,
+				originalDoc: detail.document,
+				supplements: unitSupplements,
+				locale,
+			})
+		: null;
+const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
+const unitPictureSupplementNotice =
+	!unitIsActual && unitSupplements.length > 0 && unitNode
+		? buildKindsSupplementNotice({
+				kinds: unitNode.kinds,
+				colIdx: unitActiveColIdx,
+				planYear: sourcePlanYear,
+				originalDoc: detail.document,
+				supplements: unitSupplements,
+				locale,
+			})
+		: null;
+const unitChartSupplementNotice =
+	unitSupplements.length > 0
+		? buildUnitChartSupplementNotice({
+				figures: nodeFigures,
+				planYear: sourcePlanYear,
+				originalDoc: detail.document,
+				supplements: unitSupplements,
+				locale,
+			})
+		: null;
+const unitSourceSupplementItems = buildSourceSupplementItems(unitSupplements, sourcePlanYear, locale);
+
 const totalsStrip = buildTotalsStripItems({
 	income: activeIncome,
 	expenses: activeExpenses,
@@ -232,6 +279,8 @@ const totalsStrip = buildTotalsStripItems({
 	isActual: unitIsActual,
 	locale,
 	termTracker: heroTermTracker,
+	supplementNumber: !unitIsActual ? (activeFig?.replaced?.supplement ?? latestUnitSupplement?.number ?? null) : null,
+	replaced: !unitIsActual ? (activeFig?.replaced ?? null) : null,
 });
 const assignedCodeNoteText = assignedCode
 	? fill(t.unitView.assignedCodeNote, { planYear: sourcePlanYear, code: assignedCode.code })
@@ -303,13 +352,15 @@ const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
 		? fill(t.unitView.tableCaptionDetailed, { part: table.part })
 		: fill(t.unitView.tableCaptionPart, { part: table.part });
-	const pagesText = formatPages(table.pages, locale);
+	const tableHasDerived = table.lines.some((line) => line.replaced?.some((r) => Boolean(r?.derived)));
+	const pagesText = formatPagesOrDerived(table.pages, locale, formatPages, tableHasDerived);
 	const statementName = t.statements[table.statement];
 	const captionTitle = `${statementName} (${partText})`;
 	// The caption names the unit once, so the cells hold figures only.
-	const captionMeta = `${pagesText} · ${t.unitView.tableAmountsUnit}`;
+	const captionMeta = pagesText ? `${pagesText} · ${t.unitView.tableAmountsUnit}` : t.unitView.tableAmountsUnit;
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
 	const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
+	const validPages = table.pages.filter((p): p is number => typeof p === "number" && p > 0);
 
 	return {
 		id: `table-${table.statement}-${table.part}`,
@@ -318,6 +369,16 @@ const preparedTables = detail.tables.map((table) => {
 		corrections: unitTableCorrections(detail.document, slug, table.statement, table.part).map((entry) =>
 			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		),
+		supplementNotice:
+			unitSupplements.length > 0
+				? buildUnitTableSupplementNotice({
+						table,
+						planYear: sourcePlanYear,
+						originalDoc: detail.document,
+						supplements: unitSupplements,
+						locale,
+					})
+				: null,
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
 		captionExplainerSegments: annotateTextWithTerms(t.statementExplainers[table.statement], tablesTermTracker),
@@ -334,14 +395,14 @@ const preparedTables = detail.tables.map((table) => {
 			row: line.row,
 			item: line.item,
 			breakdown: line.breakdown,
-			page: line.page,
+			page: line.page ?? undefined,
 			isTotal: line.total,
 			groups: line.groups,
 			label: line.label,
 			labelLang: dataLang,
 			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 		})),
-		showPageColumn: new Set(table.pages).size > 1,
+		showPageColumn: new Set(validPages).size > 1,
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
 		csvHref: tableCsvDataHref(serializeTableCsv(table, buildCsvHeaders(table, locale))),
@@ -349,7 +410,10 @@ const preparedTables = detail.tables.map((table) => {
 	};
 });
 
-const allPages = detail.tables.flatMap((tbl) => tbl.pages);
+const allPages = detail.tables.flatMap((tbl) => tbl.pages).filter((p): p is number => typeof p === "number" && p > 0);
+const unitHasAnyDerived =
+	Boolean(activeFig?.replaced?.derived) ||
+	detail.tables.some((tbl) => tbl.lines.some((line) => line.replaced?.some((r) => Boolean(r?.derived))));
 const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
 const unitMovedRefiles = unitMovedAwayRefiles(detail.document, detail.unit, existingStatements).map((entry) =>
 	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
@@ -360,7 +424,7 @@ const orphanHeroCorrections = !existingStatements.has("result")
 			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		)
 	: [];
-const unitPagesText = formatPages(allPages, locale);
+const unitPagesText = formatPagesOrDerived(allPages, locale, formatPages, unitHasAnyDerived);
 const firstUnitPage = allPages.length > 0 ? Math.min(...allPages) : null;
 const unitOfficialUrl =
 	firstUnitPage !== null
@@ -388,6 +452,9 @@ if (!detail.tables.some((tbl) => tbl.statement === "result")) {
 }
 if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine) {
 	unitHeroTermIds.push("interne-leistungsbeziehungen");
+}
+if (unitSupplements.length > 0) {
+	unitHeroTermIds.push("nachtragshaushalt");
 }
 const unitShownCorrections = detail.tables.flatMap((tbl) =>
 	unitTableCorrections(detail.document, slug, tbl.statement, tbl.part),
@@ -507,6 +574,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 			{orphanHeroCorrections.length > 0 && (
 				<CorrectionNotice items={orphanHeroCorrections} dataLink={unitCorrectionDataLink} scope="unit-hero" />
 			)}
+			{unitHeroSupplementNotice && <SupplementNotice notice={unitHeroSupplementNotice} scope="unit-totals" />}
 
 			{hasColFigures ? (
 				<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
@@ -587,6 +655,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 						)}
 					</p>
 				)}
+				{unitPictureSupplementNotice && <SupplementNotice notice={unitPictureSupplementNotice} scope="unit-picture" />}
 				{unitKindExplorer ? (
 					<LevelExplorer
 						showPictureSwitch={true}
@@ -678,6 +747,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 				<h2 id="unit-chart-heading" class="display-md">
 					{t.unitView.chartSectionHeading}
 				</h2>
+				{unitChartSupplementNotice && <SupplementNotice notice={unitChartSupplementNotice} scope="unit-chart" />}
 				<UnitColumnsChart
 					idPrefix={`unit-chart-${locale}-${fiscalYear}-${ctx.view}-${slug}`}
 					captionHeading={t.unitView.chartCaptionHeading}
@@ -824,6 +894,9 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 								scope={`${tbl.statement}-${tbl.part}`}
 							/>
 						)}
+						{tbl.supplementNotice && (
+							<SupplementNotice notice={tbl.supplementNotice} scope={`unit-table-${tbl.statement}-${tbl.part}`} />
+						)}
 						<BudgetTable
 							id={tbl.id}
 							captionTitle={tbl.captionTitle}
@@ -863,6 +936,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 					columnText={sourceColumnText}
 					columnSegments={sourceColumnSegments}
 					unitMeta={unitSourceMeta}
+					supplements={unitSourceSupplementItems}
 					actualCaveat={sourceActualCaveat}
 					actualCaveatSegments={sourceActualCaveatSegments}
 					officialUrl={unitOfficialUrl}

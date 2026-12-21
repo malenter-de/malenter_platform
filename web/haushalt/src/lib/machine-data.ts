@@ -48,6 +48,7 @@ export interface TopicPageJson {
 	fiscal_year: number;
 	de: string;
 	en: string;
+	supplement?: number;
 	matched_parts: TopicMatchedPartJson[];
 }
 
@@ -154,6 +155,7 @@ export function buildTopicsJson(
 				fiscal_year: fy.fiscal_year,
 				de: absUrl(site, topicRoute("de", fy.fiscal_year, topic.id)),
 				en: absUrl(site, topicRoute("en", fy.fiscal_year, topic.id)),
+				...(fy.best.supplement != null ? { supplement: fy.best.supplement } : {}),
 				matched_parts: resolved.parts.map((part) => ({
 					id: part.node.id,
 					kind: part.node.kind,

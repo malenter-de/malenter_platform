@@ -11,6 +11,7 @@ import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -53,6 +54,12 @@ import {
 	resolveIncomeKindLabel,
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
+import {
+	buildAccountLinesSupplementNotice,
+	buildMultiYearSupplementNotice,
+	buildSourceSupplementItems,
+	type MultiYearSupplementEntry,
+} from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -112,6 +119,56 @@ const mode: FigureMode = isActual ? "actual" : "planned";
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
+
+const incomeKindSuppNotice =
+	!isActual && plan.supplements?.length
+		? buildAccountLinesSupplementNotice({
+				details,
+				unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
+				rowFilter: new Set([row]),
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const incomeKindSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
+const incomeKindYearsSuppEntries: MultiYearSupplementEntry[] = [];
+for (const [planYear, snap] of snapshots.entries()) {
+	if (!snap.supplements?.length || !snap.document) continue;
+	const yearDetails = gfDetailsByPlanYear.get(planYear);
+	if (!yearDetails) continue;
+	for (const detail of yearDetails.values()) {
+		for (const table of detail.tables) {
+			if (table.statement !== "result") continue;
+			for (let colIdx = 0; colIdx < table.columns.length; colIdx++) {
+				const col = table.columns[colIdx];
+				if (col.role !== "plan" || col.fiscal_year === null) continue;
+				for (const line of table.lines) {
+					if (line.row !== row) continue;
+					const rep = line.replaced?.[colIdx] ?? null;
+					const inForce = line.amounts[colIdx] ?? null;
+					if (!rep || inForce === rep.amount_eur) continue;
+					incomeKindYearsSuppEntries.push({
+						fiscalYear: col.fiscal_year,
+						planYear,
+						originalDoc: snap.document,
+						supplements: snap.supplements,
+						supplementNumber: rep.supplement,
+						inForce,
+						original: rep.amount_eur,
+						label: line.label,
+						derived: Boolean(rep.derived),
+						supplementPage: rep.supplement_page,
+						originalPage: rep.page,
+					});
+				}
+			}
+		}
+	}
+}
+const incomeKindYearsSuppNotice = buildMultiYearSupplementNotice(incomeKindYearsSuppEntries, locale);
 
 const explorer = prepareIncomeKindExplorer({
 	row,
@@ -253,6 +310,9 @@ const termIds: GlossaryTermId[] = [
 	"ist-ergebnis",
 	"ansatz",
 ];
+if ((plan.supplements?.length ?? 0) > 0) {
+	termIds.push("nachtragshaushalt");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 ---
 
@@ -319,6 +379,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					{accountsPlanDiffNote}
 				</p>
 			)}
+
+			{incomeKindSuppNotice && <SupplementNotice notice={incomeKindSuppNotice} scope="income-kind" />}
 
 			<LevelExplorer
 				showPictureSwitch={false}
@@ -396,6 +458,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				<h2 id="income-kind-years-heading" class="display-md">
 					{itemsCourse.heading}
 				</h2>
+				{incomeKindYearsSuppNotice && (
+					<SupplementNotice notice={incomeKindYearsSuppNotice} scope="income-kind-years" compact />
+				)}
 				<ItemsYearsCourse idPrefix={`income-kind-${row}-${locale}`} model={itemsCourse} />
 			</div>
 		</section>
@@ -411,6 +476,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 					? formatPages(allPages, locale)
 					: fill(t.source.pagesTotal, { pages: plan.document.pages })}
 				columnText={sourceColumnText}
+				supplements={incomeKindSourceSupplements}
 				actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 				officialUrl={plan.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}

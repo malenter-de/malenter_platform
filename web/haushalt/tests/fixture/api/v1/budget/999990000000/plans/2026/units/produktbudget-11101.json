@@ -200,7 +200,20 @@
 					"groups": ["43"],
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"page": 12,
-					"amounts": [500000, 500000, 600000, 600000]
+					"amounts": [500000, 500000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				},
 				{
 					"row": 10,
@@ -210,7 +223,20 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 12,
-					"amounts": [500000, 500000, 600000, 600000]
+					"amounts": [500000, 500000, 600000, 600000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 500000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				},
 				{
 					"row": 11,
@@ -220,7 +246,20 @@
 					"groups": ["50"],
 					"label": "Personalaufwendungen",
 					"page": 12,
-					"amounts": [2000000, 2100000, 2200000, 2300000]
+					"amounts": [2000000, 2100000, 2200000, 2300000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 2100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				},
 				{
 					"row": 13,
@@ -230,7 +269,20 @@
 					"groups": ["52"],
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"page": 12,
-					"amounts": [800000, 800000, 800000, 800000]
+					"amounts": [800000, 800000, 800000, 800000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 700000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				},
 				{
 					"row": 18,
@@ -240,7 +292,20 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 12,
-					"amounts": [2800000, 2900000, 3000000, 3100000]
+					"amounts": [2800000, 2900000, 3000000, 3100000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 2800000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				},
 				{
 					"row": 26,
@@ -250,7 +315,20 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 12,
-					"amounts": [-2300000, -2400000, -2400000, -2500000]
+					"amounts": [-2300000, -2400000, -2400000, -2500000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": -2300000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 12,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 14
+						},
+						null
+					]
 				}
 			]
 		},
@@ -301,7 +379,21 @@
 					"groups": ["68"],
 					"label": "Einzahlungen aus Investitionszuwendungen",
 					"page": 13,
-					"amounts": [100000, 100000, 150000, 150000, null]
+					"amounts": [100000, 100000, 150000, 150000, null],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 100000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					]
 				},
 				{
 					"row": 26,
@@ -311,7 +403,21 @@
 					"groups": ["78"],
 					"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
 					"page": 13,
-					"amounts": [250000, 200000, 300000, 250000, 50000]
+					"amounts": [250000, 200000, 300000, 250000, 50000],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": 450000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					]
 				},
 				{
 					"row": 33,
@@ -321,9 +427,33 @@
 					"groups": [],
 					"label": "Saldo aus Investitionstätigkeit",
 					"page": 13,
-					"amounts": [-150000, -100000, -150000, -100000, null]
+					"amounts": [-150000, -100000, -150000, -100000, null],
+					"replaced": [
+						null,
+						null,
+						{
+							"amount_eur": -350000,
+							"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+							"page": 13,
+							"supplement": 1,
+							"supplement_document_sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+							"supplement_page": 15
+						},
+						null,
+						null
+					]
 				}
 			]
+		}
+	],
+	"supplements": [
+		{
+			"number": 1,
+			"title": "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			"official_url": "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+			"pages": 28,
+			"source_date": "2026-07-15"
 		}
 	]
 }

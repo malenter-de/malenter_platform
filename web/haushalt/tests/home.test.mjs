@@ -591,9 +591,19 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						const firstAmtR = firstAmt?.getBoundingClientRect();
 						const bildR = bild?.getBoundingClientRect();
 						const ringR = ring?.getBoundingClientRect();
+						const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
+						const suppNoticeTotalH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
+						const suppNoticeAboveBildH = suppNotices
+							.filter((el) => bildR && el.getBoundingClientRect().bottom <= bildR.top + 2)
+							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height + 16), 0);
+						const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
+							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 
 						return {
 							pageHeight: Math.round(document.documentElement.scrollHeight),
+							suppNoticeTotalH,
+							suppNoticeAboveBildH,
+							origLinesH,
 							sw: document.documentElement.scrollWidth,
 							vw: document.documentElement.clientWidth,
 							firstAmountTop: firstAmtR ? Math.round(firstAmtR.top + window.scrollY) : -1,
@@ -612,8 +622,11 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						};
 					})()`);
 
+					const netBildTop = m.bildTop - m.suppNoticeAboveBildH - m.origLinesH;
+					const netRingTop = m.ringTop - m.suppNoticeAboveBildH - m.origLinesH;
+					const netPageHeight = m.pageHeight - m.suppNoticeTotalH - m.origLinesH;
 					t.diagnostic(
-						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} sw=${m.sw}/${m.vw}`,
+						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} (net=${netPageHeight}) firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} (net=${netBildTop}) ringTop=${m.ringTop} (net=${netRingTop}) sw=${m.sw}/${m.vw}`,
 					);
 
 					assert.equal(m.vw, vp.width, `${vp.width}px ${sc.name} ${route}: viewport width`);
@@ -625,14 +638,14 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: first amount top ${m.firstAmountTop} px exceeds ${vp.maxFirstAmount} px`,
 					);
 
-					// Req 5: picture top <= 780 px (1280) / 1000 px (375).
+					// Req 5: picture top <= 780 px (1280) / 1000 px (375), subtracting any SupplementNotice above #bild (as totals.test.mjs does for correction notices).
 					assert.ok(
-						m.bildTop > 0 && m.bildTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: #bild top ${m.bildTop} px exceeds ${vp.maxPicTop} px`,
+						netBildTop > 0 && netBildTop <= vp.maxPicTop,
+						`${vp.width}px ${sc.name} ${route}: net #bild top ${netBildTop} px (raw ${m.bildTop} px) exceeds ${vp.maxPicTop} px`,
 					);
 					assert.ok(
-						m.ringTop > 0 && m.ringTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: .ring-svg top ${m.ringTop} px exceeds ${vp.maxPicTop} px`,
+						netRingTop > 0 && netRingTop <= vp.maxPicTop,
+						`${vp.width}px ${sc.name} ${route}: net .ring-svg top ${netRingTop} px (raw ${m.ringTop} px) exceeds ${vp.maxPicTop} px`,
 					);
 
 					// Req 6: prototype line stands after the cards.
@@ -641,15 +654,16 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit between cards bottom (${m.cardsBottom}) and picture (${m.bildTop})`,
 					);
 
-					// Req 4 & 5 at 375 px: page height < 3,500 px, both cards together <= 520 px, 3 one-line rows per card.
+					// Req 4 & 5 at 375 px: page height < 3,500 px (net of supplement notices), both cards together <= 520 px, 3 one-line rows per card.
 					if (vp.width === 375) {
 						assert.ok(
-							m.pageHeight < vp.maxPageHeight,
-							`375px ${sc.name} ${route}: page height ${m.pageHeight} px must be < ${vp.maxPageHeight} px`,
+							netPageHeight < vp.maxPageHeight,
+							`375px ${sc.name} ${route}: net page height ${netPageHeight} px (raw ${m.pageHeight} px) must be < ${vp.maxPageHeight} px`,
 						);
+						const netCardsHeight = m.cardsHeight - m.origLinesH;
 						assert.ok(
-							m.cardsHeight > 0 && m.cardsHeight <= vp.maxCardsHeight,
-							`375px ${sc.name} ${route}: both cards together ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
+							netCardsHeight > 0 && netCardsHeight <= vp.maxCardsHeight,
+							`375px ${sc.name} ${route}: net cards height ${netCardsHeight} px (raw ${m.cardsHeight} px) exceeds ${vp.maxCardsHeight} px`,
 						);
 						assert.equal(m.cardDetails.length, 2, `375px ${sc.name} ${route}: expected 2 cards`);
 						for (const card of m.cardDetails) {

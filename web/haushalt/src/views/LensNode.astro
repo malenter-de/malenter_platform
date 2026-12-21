@@ -16,6 +16,7 @@ import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
@@ -57,6 +58,7 @@ import {
 	canonicalYearView,
 	getColumnExpenses,
 	getColumnFigure,
+	getColumnFigureIndex,
 	getTrail,
 	hasDistinctInvestmentsPlan,
 	indexLensTree,
@@ -115,6 +117,14 @@ import {
 	resolveRootFinancial,
 } from "../lib/investments.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import {
+	buildChildrenSupplementNotice,
+	buildFinancialTotalsSupplementNotice,
+	buildKindsSupplementNotice,
+	buildResultTotalsSupplementNotice,
+	buildSourceSupplementItems,
+	getLatestSupplement,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -225,6 +235,60 @@ const pictureTermTracker = createSectionTermTracker(locale, `lens-pic-${fiscalYe
 const invTermTracker = createSectionTermTracker(locale, `lens-inv-${fiscalYear}-${currentNode.id}`);
 const sourceTermTracker = createSectionTermTracker(locale, `lens-src-${fiscalYear}-${currentNode.id}`);
 
+const latestPlanSupplement = getLatestSupplement(plan.supplements);
+const heroSupplementNumber = !heroIsActual
+	? (nodeFigures?.replaced?.supplement ?? latestPlanSupplement?.number ?? null)
+	: null;
+const heroSupplementNotice =
+	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
+		? buildResultTotalsSupplementNotice({
+				figures: nodeFigures,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const pictureSupplementNotice =
+	!partsIsActual && plan.supplements?.length
+		? buildChildrenSupplementNotice({
+				children: index.childrenByParent.get(currentNode.id) ?? [],
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+				index,
+			})
+		: null;
+const currentColIdx = getColumnFigureIndex(currentNode.figures, ctx.column);
+const rootColIdx = getColumnFigureIndex(index.root.figures, ctx.column);
+const flowSupplementNotice =
+	isRoot && lens === "task" && !useAccountsAtHero && !heroIsActual && plan.supplements?.length
+		? (buildKindsSupplementNotice({
+				kinds: index.root.kinds,
+				colIdx: rootColIdx,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			}) ?? heroSupplementNotice)
+		: null;
+const explainSupplementNotice =
+	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
+		? buildKindsSupplementNotice({
+				kinds: currentNode.kinds,
+				colIdx: currentColIdx,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const sourceSupplementItems = !useAccountsAtHero
+	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
+	: [];
+
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -236,6 +300,8 @@ const totalsStrip = buildTotalsStripItems({
 	expensesPerCapita,
 	resultPerCapita,
 	termTracker: heroTermTracker,
+	supplementNumber: heroSupplementNumber,
+	replaced: !useAccountsAtHero && !heroIsActual ? (nodeFigures?.replaced ?? null) : null,
 });
 const perCapitaNote =
 	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
@@ -379,22 +445,31 @@ const explainProps =
 				heroIsActual,
 				investmentsHref,
 			);
-const rootInvestmentsModel =
-	isRoot && lens === "task"
-		? (() => {
-				const rootFin = resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column);
-				return prepareInvestmentsSummaryModel({
-					figures: rootFin.figures,
-					fiscalYear,
-					isActual: rootFin.isActual,
-					locale,
-					includePageLink: true,
-					pageHref: investmentsHref,
-					accountsHeldBack: rootFin.sourceKind === "accounts-held-back",
-					plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
-				});
-			})()
+const rootFinResolved =
+	isRoot && lens === "task" ? resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column) : null;
+const rootInvestmentsSupplementNotice =
+	rootFinResolved && rootFinResolved.sourceKind === "plan" && !rootFinResolved.isActual && plan.supplements?.length
+		? buildFinancialTotalsSupplementNotice({
+				figures: rootFinResolved.figures,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
 		: null;
+const rootInvestmentsModel = rootFinResolved
+	? prepareInvestmentsSummaryModel({
+			figures: rootFinResolved.figures,
+			fiscalYear,
+			isActual: rootFinResolved.isActual,
+			locale,
+			includePageLink: true,
+			pageHref: investmentsHref,
+			accountsHeldBack: rootFinResolved.sourceKind === "accounts-held-back",
+			plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
+			supplementNumber: !rootFinResolved.isActual ? (latestPlanSupplement?.number ?? null) : null,
+		})
+	: null;
 const lowerInvestmentsLine = !rootInvestmentsModel
 	? prepareLowerLevelInvestmentsLine({
 			node: currentNode,
@@ -678,6 +753,9 @@ if (rawInternalCharges !== null || explainProps !== null) {
 if (perCapitaNote !== null) {
 	heroTermIds.push("einwohner-amtlich");
 }
+if ((plan.supplements?.length ?? 0) > 0) {
+	heroTermIds.push("nachtragshaushalt");
+}
 
 const explorerFigures =
 	currentNode.figures.length > 0
@@ -785,6 +863,7 @@ const primaryApiPath =
 							scope={isRoot ? "lens-overall" : "lens-unit"}
 						/>
 					)}
+					{heroSupplementNotice && <SupplementNotice notice={heroSupplementNotice} scope="lens-totals" />}
 					{heroAncestorSummaryLinks.length > 0 && (
 						<CorrectionSummaryLine
 							prefix={t.corrections.ancestorPrefix}
@@ -907,6 +986,7 @@ const primaryApiPath =
 					dataLink={breakdownAncestorDataLink}
 				/>
 			)}
+			{pictureSupplementNotice && <SupplementNotice notice={pictureSupplementNotice} scope="lens-picture" />}
 
 			<LevelExplorer
 				showPictureSwitch={false}
@@ -1013,6 +1093,7 @@ const primaryApiPath =
 				<h2 id="flow-heading" class="display-md">
 					{flowModel.heading}
 				</h2>
+				{flowSupplementNotice && <SupplementNotice notice={flowSupplementNotice} scope="lens-flow" />}
 				<BudgetFlow model={flowModel} />
 			</div>
 			{flowModel.available && <BudgetFlowScript />}
@@ -1022,6 +1103,7 @@ const primaryApiPath =
 	{explainProps && (
 		<section class="section rule-top" data-explain-section>
 			<div class="wrap section-stack">
+				{explainSupplementNotice && <SupplementNotice notice={explainSupplementNotice} scope="lens-explain" />}
 				<Explain {...explainProps} />
 			</div>
 		</section>
@@ -1038,6 +1120,9 @@ const primaryApiPath =
 				<h2 id="investments-heading" class="display-md">
 					{rootInvestmentsModel.heading}
 				</h2>
+				{rootInvestmentsSupplementNotice && (
+					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" />
+				)}
 				<InvestmentsSummary
 					idPrefix={`investments-${locale}-${fiscalYear}-${ctx.view}`}
 					model={rootInvestmentsModel}
@@ -1115,6 +1200,7 @@ const primaryApiPath =
 					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 					columnText={sourceColumnText}
 					columnSegments={sourceColumnSegments}
+					supplements={sourceSupplementItems}
 					actualCaveat={sourceActualCaveat}
 					actualCaveatSegments={sourceActualCaveatSegments}
 					officialUrl={plan.document.official_url}

@@ -563,10 +563,12 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 		const trendCount = allHtml.filter((rel) => /^(?:verlauf\/aufgabe|en\/trend\/task)\//.test(rel)).length;
+		const supplementCount = allHtml.filter((rel) => /^(?:en\/)?[0-9]{4}\/(?:nachtrag|supplement)\//.test(rel)).length;
 		assert.ok(trendCount >= 2, "Expected trend pages under /verlauf/aufgabe/ and /en/trend/task/");
+		assert.equal(supplementCount, 2, "Expected 2026 supplement pages in both DE and EN");
 		assert.equal(
 			checkedPages,
-			allHtml.length - 9 - redirectCount - trendCount,
+			allHtml.length - 9 - redirectCount - trendCount - supplementCount,
 			"Must have walked every non-redirect fiscal-year/view HTML page",
 		);
 

@@ -178,6 +178,9 @@ const hasAny = $derived(model.major.length > 0 || model.minor.length > 0);
 }
 
 .inv-unit-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
 	color: var(--blue);
 	font-weight: 560;
 	text-decoration-line: underline;

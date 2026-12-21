@@ -7,6 +7,7 @@ import DirectoryLink from "../components/DirectoryLink.astro";
 import InvestmentsYearsChart from "../components/InvestmentsYearsChart.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
 import TrendPartsList from "../components/TrendPartsList.svelte";
@@ -17,8 +18,9 @@ import { directoryRoute, glossaryAnchor, type GlossaryTermId, routes, trendAlter
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
-import { prepareTrendInvestments } from "../lib/investments.ts";
+import { getColumnFinancial, prepareTrendInvestments } from "../lib/investments.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
+import { buildMultiYearSupplementNotice, type MultiYearSupplementEntry } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -49,6 +51,69 @@ const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, ac
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
 const trendInvestments = isRoot ? prepareTrendInvestments(budget, snapshots, locale) : null;
+
+const trendSuppEntries: MultiYearSupplementEntry[] = [];
+const trendInvSuppEntries: MultiYearSupplementEntry[] = [];
+for (const snap of snapshots.values()) {
+	if (!snap.supplements?.length || !snap.document || !snap.taskIndex) continue;
+	const targetNode = isRoot ? snap.taskIndex.root : snap.taskIndex.byId.get(meta.id);
+	if (!targetNode) continue;
+	for (const fig of targetNode.figures) {
+		const rep = fig.replaced;
+		if (!rep || fig.expenses === rep.expenses) continue;
+		trendSuppEntries.push({
+			fiscalYear: fig.fiscal_year,
+			planYear: snap.planYear,
+			originalDoc: snap.document,
+			supplements: snap.supplements,
+			supplementNumber: rep.supplement,
+			inForce: fig.expenses,
+			original: rep.expenses,
+			derived: rep.derived,
+			supplementPage: rep.supplement_page,
+			originalPage: rep.page,
+		});
+	}
+	if (isRoot) {
+		const fin = getColumnFinancial(targetNode.financial, { fiscalYear: snap.planYear, role: "plan" });
+		const fRep = fin?.replaced;
+		if (fin && fRep) {
+			if (fin.investing_out !== fRep.investing_out) {
+				trendInvSuppEntries.push({
+					fiscalYear: snap.planYear,
+					planYear: snap.planYear,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: fRep.supplement,
+					inForce: fin.investing_out,
+					original: fRep.investing_out,
+					label: t.supplements.page.measureInvestingOut,
+					derived: fRep.derived,
+					supplementPage: fRep.supplement_page,
+					originalPage: fRep.page,
+				});
+			}
+			if (fin.borrowing !== fRep.borrowing) {
+				trendInvSuppEntries.push({
+					fiscalYear: snap.planYear,
+					planYear: snap.planYear,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: fRep.supplement,
+					inForce: fin.borrowing,
+					original: fRep.borrowing,
+					label: t.supplements.page.measureBorrowing,
+					derived: fRep.derived,
+					supplementPage: fRep.supplement_page,
+					originalPage: fRep.page,
+				});
+			}
+		}
+	}
+}
+const trendSupplementNotice = buildMultiYearSupplementNotice(trendSuppEntries, locale);
+const trendInvSupplementNotice = buildMultiYearSupplementNotice(trendInvSuppEntries, locale);
+const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplementNotice);
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
@@ -113,6 +178,9 @@ if (isRoot) {
 }
 if (trend.hasPerCapita) {
 	trendTermIds.push("einwohner-amtlich");
+}
+if (hasAnyTrendSupplement) {
+	trendTermIds.push("nachtragshaushalt");
 }
 for (const id of trend.correctionGlossaryIds) {
 	if (!trendTermIds.includes(id)) trendTermIds.push(id);
@@ -244,6 +312,8 @@ const distributionLink = {
 					{planningSummarySegments ? <TermText segments={planningSummarySegments} /> : trend.planningSummarySentence}
 				</p>
 			)}
+
+			{trendSupplementNotice && <SupplementNotice notice={trendSupplementNotice} scope="trend-years" />}
 
 			{trend.showChart && (
 				<YearsOverviewChart
@@ -600,6 +670,9 @@ const distributionLink = {
 
 				{trendInvestments.hasAnyData ? (
 					<>
+						{trendInvSupplementNotice && (
+							<SupplementNotice notice={trendInvSupplementNotice} scope="trend-investments" />
+						)}
 						<InvestmentsYearsChart
 							idPrefix={`trend-investments-${locale}`}
 							captionTitle={trendInvestments.chartCaption}
@@ -745,6 +818,7 @@ const distributionLink = {
 				<a href={trend.csvHref} download={trend.csvFileName}>
 					{ov.sourceLineCsvLink}
 				</a>
+				{hasAnyTrendSupplement && <> — {t.source.leavingNotice}</>}
 			</p>
 
 			<TermNotes heading={t.ui.termsHeading} items={trendTermNotes} />

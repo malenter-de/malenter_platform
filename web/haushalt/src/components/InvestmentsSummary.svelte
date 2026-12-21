@@ -99,7 +99,12 @@ const descId = $derived(`${idPrefix}-desc`);
 
 	<figure class="inv-chart arbo-surface" data-investments-chart>
 		<figcaption id={capId}>
-			<strong class="cap-title">{model.chartCaption}</strong>
+			<strong class="cap-title">
+				{model.chartCaption}
+				{#if model.supplementTag}
+					<span class="inv-supp-tag" data-supplement-tag> · {model.supplementTag}</span>
+				{/if}
+			</strong>
 			<span class="chart-legend" aria-hidden="true">
 				<span class="leg-item"
 					><span class={`leg-swatch leg-in ${model.textureClass}`}></span>{model.chartLegendIn}</span
@@ -184,7 +189,22 @@ const descId = $derived(`${idPrefix}-desc`);
 			{:else}
 				<span class="inv-missing">{model.missingLabel}</span>
 			{/if}
+			{#if model.balanceOriginalLabel}
+				{" "}
+				<span class="inv-original-inline" data-supplement-original>({model.balanceOriginalLabel})</span>
+			{/if}
 		</p>
+		{#if model.bars.some((b) => Boolean(b.originalLabel))}
+			<ul class="inv-originals-list tnum" data-investments-originals>
+				{#each model.bars.filter((b) => Boolean(b.originalLabel)) as bar (bar.key)}
+					<li>
+						<span>{bar.fullLabel}:</span>{" "}
+						<strong title={bar.amountExact ?? undefined}>{bar.amountShort}</strong>{" "}
+						<span class="inv-original-inline" data-supplement-original>({bar.originalLabel})</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</figure>
 
 	<details class="inv-table-details arbo-surface" data-investments-table-details>
@@ -211,6 +231,9 @@ const descId = $derived(`${idPrefix}-desc`);
 								<td class="num">
 									{#if row.amountExact !== null}
 										<span>{row.amountExact}</span>
+										{#if row.originalLabel}
+											<span class="inv-table-original" data-supplement-original> ({row.originalLabel})</span>
+										{/if}
 									{:else}
 										<span class="inv-missing">{row.missingLabel}</span>
 									{/if}
@@ -377,6 +400,32 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .inv-balance-label {
 	color: var(--muted);
+}
+
+.inv-supp-tag {
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.inv-original-inline,
+.inv-table-original {
+	font-size: 0.82rem;
+	font-weight: 450;
+	color: var(--muted);
+}
+
+.inv-originals-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.15rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.inv-originals-list strong {
+	color: var(--ink);
 }
 
 .inv-missing {

@@ -21,6 +21,7 @@ import {
 	investmentsRoute,
 	lensRoute,
 	routes,
+	supplementRoute,
 	tableCsvFileName,
 	trendRoute,
 	unitRoute,
@@ -393,6 +394,20 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						isActual: v.isActual,
 						hasBoth: v.hasBoth,
 					});
+					const planForYear = budget.plans.find((p) => p.plan_year === v.fiscalYear);
+					if ((planForYear?.supplements?.length ?? 0) > 0) {
+						expectedHtmlRoutes.push({
+							route: supplementRoute(locale, v.fiscalYear),
+							locale,
+							kind: "supplement",
+							fiscalYear: v.fiscalYear,
+							view: "default",
+							sourcePlanYear: v.fiscalYear,
+							column: v.column,
+							isActual: false,
+							hasBoth: v.hasBoth,
+						});
+					}
 				}
 				const unitSlugs = new Set([...indices.task.unitNodeBySlug.keys(), ...indices.department.unitNodeBySlug.keys()]);
 				for (const slug of unitSlugs) {
@@ -800,6 +815,16 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 								: investmentsRoute(entry.locale, targetYear, canonicalInvestmentsView(targetFy, wantedView));
 					} else if (entry.kind === "directory") {
 						expectedHref = directoryRoute(entry.locale, targetYear);
+					} else if (entry.kind === "supplement") {
+						const targetPlan = budget.plans.find((p) => p.plan_year === targetYear);
+						if (targetYear === entry.fiscalYear) {
+							expectedHref = entry.route;
+						} else if ((targetPlan?.supplements?.length ?? 0) > 0) {
+							expectedHref = supplementRoute(entry.locale, targetYear);
+						} else {
+							expectedHref = yearRoute(entry.locale, targetYear, "default");
+							expectedFallback = true;
+						}
 					}
 					assert.equal(targetHref, expectedHref, `${label}: year switch to ${targetYear} target`);
 					assert.equal(
@@ -1256,19 +1281,21 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					.replace(/<[^>]+>/g, "")
 					.replace(/\s+/g, " ")
 					.trim();
-				const expectedCountsByYear =
+				const expectedCountsByDoc =
 					locale === "de"
 						? {
-								2026: "17 freigegeben · 1 Tabelle: 1 Teilfinanzplan zurückgehalten · 4 Korrekturen",
-								2025: "6 freigegeben · 0 Tabellen zurückgehalten · 0 Korrekturen",
+								"budget_plan:2026": "17 freigegeben · 1 Tabelle: 1 Teilfinanzplan zurückgehalten · 4 Korrekturen",
+								"supplementary_budget:2026": "4 freigegeben · 0 Tabellen zurückgehalten · 0 Korrekturen",
+								"budget_plan:2025": "6 freigegeben · 0 Tabellen zurückgehalten · 0 Korrekturen",
 							}
 						: {
-								2026: "17 released · 1 table: 1 partial financial plan held back · 4 corrections",
-								2025: "6 released · 0 tables held back · 0 corrections",
+								"budget_plan:2026": "17 released · 1 table: 1 partial financial plan held back · 4 corrections",
+								"supplementary_budget:2026": "4 released · 0 tables held back · 0 corrections",
+								"budget_plan:2025": "6 released · 0 tables held back · 0 corrections",
 							};
 				assert.equal(
 					actualCounts,
-					expectedCountsByYear[doc.plan_year],
+					expectedCountsByDoc[`${doc.kind}:${doc.plan_year}`],
 					`Data page (${locale}) row ${anchorId} must report exact released / held back / corrected counts (review_1 F4 / review_2 L4)`,
 				);
 				assert.ok(
@@ -1358,6 +1385,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"einwohner-amtlich": /\bEinwohner(?:innen|in)?\b|\bEinwohnerzahl(?:en)?\b/i,
 				kernhaushalt: /\bKernhaushalt(?:s|es)?\b/i,
 				hebesatz: /\bHebesatz\b|\bHebesätze(?:n)?\b/i,
+				nachtragshaushalt: /\bNachtragshaushalt(?:s|es)?\b|\bNachtragshaushälte(?:n)?\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1379,6 +1407,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				"einwohner-amtlich": /\bper resident\b|\bofficially registered residents\b|\bofficial count of residents\b/i,
 				kernhaushalt: /\bcore budget\b/i,
 				hebesatz: /\bassessment rates?\b/i,
+				nachtragshaushalt: /\bsupplementary budgets?\b/i,
 			},
 		};
 

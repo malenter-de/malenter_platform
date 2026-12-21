@@ -5,6 +5,14 @@
 import type { TermTextSegment } from "../lib/terms.ts";
 import TermText from "./TermText.astro";
 
+interface SupplementSourceItem {
+	label: string;
+	officialUrl: string;
+	linkLabel: string;
+	pageHref: string;
+	pageLinkLabel: string;
+}
+
 interface Props {
 	heading?: string;
 	ariaLabel?: string;
@@ -16,6 +24,7 @@ interface Props {
 	columnText?: string;
 	columnSegments?: TermTextSegment[];
 	unitMeta?: string;
+	supplements?: readonly SupplementSourceItem[];
 	actualCaveat?: string;
 	actualCaveatSegments?: TermTextSegment[];
 	officialUrl: string;
@@ -46,6 +55,7 @@ const {
 	columnText,
 	columnSegments,
 	unitMeta,
+	supplements,
 	actualCaveat,
 	actualCaveatSegments,
 	officialUrl,
@@ -88,6 +98,23 @@ const {
 	{unitMeta && (
 		<p class="source-unit-meta mono" data-source-unit-meta>
 			{unitMeta}
+		</p>
+	)}
+	{supplements && supplements.length > 0 && (
+		<p class="source-supplements" data-source-supplements>
+			{supplements.map((s, idx) => (
+				<>
+					{idx > 0 && " · "}
+					<span>{s.label}: </span>
+					<a class="source-doc-entry" href={s.pageHref}>
+						{s.pageLinkLabel}
+					</a>
+					{" · "}
+					<a class="source-doc-entry" href={s.officialUrl} rel="noopener noreferrer external">
+						{s.linkLabel}
+					</a>
+				</>
+			))}
 		</p>
 	)}
 	{actualCaveat && (

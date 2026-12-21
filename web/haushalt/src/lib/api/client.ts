@@ -34,9 +34,13 @@ export type PlanComparisonCheck = components["schemas"]["PlanComparisonCheck"];
 export type PlanSummary = components["schemas"]["PlanSummary"];
 export type PreviousYearCheck = components["schemas"]["PreviousYearCheck"];
 export type Release = components["schemas"]["Release"];
+export type ReplacedAmount = components["schemas"]["ReplacedAmount"];
+export type ReplacedFinancialFigures = components["schemas"]["ReplacedFinancialFigures"];
+export type ReplacedResultFigures = components["schemas"]["ReplacedResultFigures"];
 export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
 export type Statement = components["schemas"]["Statement"];
+export type SupplementRef = components["schemas"]["SupplementRef"];
 export type Table = components["schemas"]["Table"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitRef = components["schemas"]["UnitRef"];
@@ -182,12 +186,27 @@ export async function getPlan(ars: string, planYear: number): Promise<Plan> {
 	return readFrozenJson<Plan>(`/v1/budget/${ars}/plans/${planYear}`);
 }
 
+/** Read one budget plan as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
+export async function getOriginalPlan(ars: string, planYear: number): Promise<Plan> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	return readFrozenJson<Plan>(`/v1/budget/${ars}/plans/${planYear}/original`);
+}
+
 /** Read a plan's node tree under one lens (`task` or `department`). */
 export async function getLens(ars: string, planYear: number, lens: LensId): Promise<LensTree> {
 	assertArs(ars);
 	assertPlanYear(planYear);
 	assertLens(lens);
 	return readFrozenJson<LensTree>(`/v1/budget/${ars}/plans/${planYear}/lenses/${lens}`);
+}
+
+/** Read a plan's node tree as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
+export async function getOriginalLens(ars: string, planYear: number, lens: LensId): Promise<LensTree> {
+	assertArs(ars);
+	assertPlanYear(planYear);
+	assertLens(lens);
+	return readFrozenJson<LensTree>(`/v1/budget/${ars}/plans/${planYear}/original/lenses/${lens}`);
 }
 
 /** Read one budget unit with its trails, children and line-by-line tables. */

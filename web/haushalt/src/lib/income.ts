@@ -353,7 +353,8 @@ export function extractRowAccounts(
 			}
 			unitHasReportedAccount = true;
 			accountsSum += amt;
-			unitPages.add(line.page);
+			const linePage = line.page ?? 0;
+			if (linePage > 0) unitPages.add(linePage);
 			accounts.push({
 				unitSlug: detail.unit.slug,
 				unitCode: detail.unit.code ?? unitNode.code,
@@ -362,7 +363,7 @@ export function extractRowAccounts(
 				item: line.item ?? "",
 				label: line.label,
 				amount: amt,
-				page: line.page,
+				page: linePage,
 			});
 		}
 
@@ -564,6 +565,7 @@ export function extractDistrictStateLevies(
 			const amt = rowLine.amounts[colIdx] ?? null;
 			if (amt === null || amt === 0) continue;
 			sum += amt;
+			const rowPage = rowLine.page ?? 0;
 			rowOnlyEntries.push({
 				unitSlug: detail.unit.slug,
 				unitCode: detail.unit.code ?? unitNode.code,
@@ -572,14 +574,14 @@ export function extractDistrictStateLevies(
 				item: "",
 				label: rowLine.label,
 				amount: amt,
-				page: rowLine.page,
+				page: rowPage,
 				shareOfTaxes: shareOf(amt),
 			});
 			rowOnlySources.push({
 				slug: detail.unit.slug,
 				code: detail.unit.code ?? unitNode.code,
 				name: detail.unit.name,
-				pages: [rowLine.page],
+				pages: rowPage > 0 ? [rowPage] : [],
 			});
 		}
 		if (rowOnlyEntries.length > 0) {

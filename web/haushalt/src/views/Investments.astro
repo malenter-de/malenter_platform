@@ -8,6 +8,7 @@ import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
@@ -41,6 +42,13 @@ import {
 	resolveRootFinancial,
 } from "../lib/investments.ts";
 import { buildInvestmentsContext } from "../lib/plan-header.ts";
+import {
+	buildFinancialTotalsSupplementNotice,
+	buildInvestmentUnitsSupplementNotice,
+	buildKindsSupplementNotice,
+	buildSourceSupplementItems,
+	getLatestSupplement,
+} from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -76,6 +84,46 @@ const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
 const { planHeader, basisControl } = buildInvestmentsContext(budget, ctx, locale);
 
+const latestInvSupplement = getLatestSupplement(plan.supplements);
+const invSupplementNotice =
+	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+		? buildFinancialTotalsSupplementNotice({
+				figures: rootFin.figures,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const invUnitsSupplementNotice =
+	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+		? buildInvestmentUnitsSupplementNotice({
+				index,
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const finColIdx = (index.root.financial ?? []).findIndex(
+	(f) => f.fiscal_year === ctx.column.fiscalYear && f.role === ctx.column.role,
+);
+const invKindsSupplementNotice =
+	rootFin.sourceKind === "plan" && !heroIsActual && plan.supplements?.length
+		? buildKindsSupplementNotice({
+				kinds: index.root.financial_kinds,
+				colIdx: finColIdx,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const invSourceSupplementItems = !useAccounts
+	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
+	: [];
+
 const invModel = prepareInvestmentsSummaryModel({
 	figures: rootFin.figures,
 	fiscalYear,
@@ -84,6 +132,7 @@ const invModel = prepareInvestmentsSummaryModel({
 	includePageLink: false,
 	accountsHeldBack: rootFin.sourceKind === "accounts-held-back",
 	plannedPageHref: hasDistinctInvestmentsPlan(ctx.entry) ? investmentsRoute(locale, fiscalYear, "plan") : null,
+	supplementNumber: !heroIsActual ? (latestInvSupplement?.number ?? null) : null,
 });
 
 const kindGroups =
@@ -178,6 +227,9 @@ const termIds: GlossaryTermId[] = [
 	"ansatz",
 	"finanzplanung",
 ];
+if ((plan.supplements?.length ?? 0) > 0) {
+	termIds.push("nachtragshaushalt");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 const trendInvestmentsHref = `${trendRoute(locale)}#${inv.sectionId}`;
 const kindsRegionLabel = fill(inv.kindsRegionLabel, { year: fiscalYear });
@@ -239,14 +291,24 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				{invModel.heading}
 			</h2>
 
+			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
+
 			<InvestmentsSummary idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`} model={invModel} />
 
+			{investmentUnits && invUnitsSupplementNotice && (
+				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />
+			)}
 			{investmentUnits && <InvestmentUnitsList model={investmentUnits} />}
 
 			{kindGroups.length > 0 && (
 				<details class="inv-kinds-details arbo-surface" data-investments-kinds-details>
 					<summary class="inv-kinds-summary">{inv.kindsSummary}</summary>
 					<div class="inv-kinds-body">
+						{invKindsSupplementNotice && (
+							<div class="inv-kinds-notice">
+								<SupplementNotice notice={invKindsSupplementNotice} scope="investments-kinds" compact={true} />
+							</div>
+						)}
 						<p class="inv-kinds-caption" data-table-caption aria-hidden="true">
 							{kindsCaption}
 						</p>
@@ -329,6 +391,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 					documentTitleLang={dataLang}
 					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 					columnText={sourceColumnText}
+					supplements={invSourceSupplementItems}
 					actualCaveat={heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={plan.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
@@ -391,6 +454,10 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 
 .inv-kinds-body {
 	border-top: 1px solid var(--arbo-hairline);
+}
+
+.inv-kinds-notice {
+	padding: 0.75rem 1rem 0;
 }
 
 .inv-kinds-table-wrap {

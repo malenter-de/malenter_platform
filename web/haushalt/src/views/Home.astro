@@ -14,6 +14,7 @@ import DirectoryLink from "../components/DirectoryLink.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import OverviewUnitScript from "../components/OverviewUnitScript.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
@@ -72,12 +73,22 @@ import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatSignedChange,
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
 import { planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import {
+	buildChildrenSupplementNotice,
+	buildMultiYearSupplementNotice,
+	buildResultTotalsSupplementNotice,
+	formatOriginalEuro,
+	formatSupplementShortTag,
+	getLatestSupplement,
+	type MultiYearSupplementEntry,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { prepareHomeTopics } from "../lib/topics.ts";
@@ -116,14 +127,32 @@ const overviewYears = prepareOverviewYears(budget, locale, population, taskIndic
 const unitQuery = overviewPerCapitaQuery[locale];
 
 const { newestPlan, newestActual, featuredYear } = highlights;
+const planSummaryByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan]));
 const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
+const hasAnySupplement = budget.plans.some((plan) => (plan.supplements?.length ?? 0) > 0);
 
 const resultWordFor = (value: number | null): string | null =>
 	value === null ? null : value > 0 ? ts.resultSurplus : value < 0 ? ts.resultDeficit : ts.resultBalanced;
 
 // Prepare the newest plan year card figures (status === "plan").
 const planTotals = newestPlan?.best.totals ?? null;
-const planDoc = newestPlan ? planDocByYear.get(newestPlan.best.plan_year) : undefined;
+const planSummary = newestPlan ? planSummaryByYear.get(newestPlan.best.plan_year) : undefined;
+const planDoc = planSummary?.document;
+const planLatestSupp = getLatestSupplement(planSummary?.supplements);
+const planSuppNum = newestPlan?.best.supplement ?? planTotals?.replaced?.supplement ?? planLatestSupp?.number ?? null;
+const planSuppTag = planSuppNum !== null ? formatSupplementShortTag(planSuppNum, locale) : null;
+const planIncomeOrig =
+	planTotals?.replaced?.income != null && planTotals.replaced.income !== planTotals.income
+		? formatOriginalEuro(planTotals.replaced.income, locale, false)
+		: null;
+const planExpensesOrig =
+	planTotals?.replaced?.expenses != null && planTotals.replaced.expenses !== planTotals.expenses
+		? formatOriginalEuro(planTotals.replaced.expenses, locale, false)
+		: null;
+const planResultOrig =
+	planTotals?.replaced?.result != null && planTotals.replaced.result !== planTotals.result
+		? formatOriginalEuro(planTotals.replaced.result, locale, true)
+		: null;
 const planHeldBackCount =
 	newestPlan && planDoc
 		? planColumnResultHeldBackCount(planDoc, budget, newestPlan.best.plan_year, {
@@ -328,21 +357,31 @@ if (
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
+const actualPlannedSuppNum =
+	newestActual?.planned?.supplement ?? newestActual?.planned?.totals.replaced?.supplement ?? null;
+const actualCardPlannedPrefix =
+	actualPlannedSuppNum !== null
+		? fill(t.supplements.actualCardPlannedWithSupplement, { ordinal: formatOrdinal(actualPlannedSuppNum, locale) })
+		: ov.actualCardPlannedPrefix;
 const actualResultDiffLine = (() => {
 	if (actualResult === null || actualPlannedResult === null) return null;
 	const delta = actualResult - actualPlannedResult;
+	const suppOrd = actualPlannedSuppNum !== null ? formatOrdinal(actualPlannedSuppNum, locale) : null;
+	const defTpl = suppOrd ? t.supplements.actualCardResultPlannedDeficitSupp : ov.actualCardResultPlannedDeficit;
+	const surTpl = suppOrd ? t.supplements.actualCardResultPlannedSurplusSupp : ov.actualCardResultPlannedSurplus;
+	const balTpl = suppOrd ? t.supplements.actualCardResultPlannedBalancedSupp : ov.actualCardResultPlannedBalanced;
 	const prefixShort =
 		actualPlannedResult < 0
-			? fill(ov.actualCardResultPlannedDeficit, { planned: formatSignedChange(actualPlannedResult, locale) })
+			? fill(defTpl, { planned: formatSignedChange(actualPlannedResult, locale), ordinal: suppOrd ?? "" })
 			: actualPlannedResult > 0
-				? fill(ov.actualCardResultPlannedSurplus, { planned: formatSignedChange(actualPlannedResult, locale) })
-				: ov.actualCardResultPlannedBalanced;
+				? fill(surTpl, { planned: formatSignedChange(actualPlannedResult, locale), ordinal: suppOrd ?? "" })
+				: fill(balTpl, { ordinal: suppOrd ?? "" });
 	const prefixExact =
 		actualPlannedResult < 0
-			? fill(ov.actualCardResultPlannedDeficit, { planned: formatSignedChangeExact(actualPlannedResult, locale) })
+			? fill(defTpl, { planned: formatSignedChangeExact(actualPlannedResult, locale), ordinal: suppOrd ?? "" })
 			: actualPlannedResult > 0
-				? fill(ov.actualCardResultPlannedSurplus, { planned: formatSignedChangeExact(actualPlannedResult, locale) })
-				: ov.actualCardResultPlannedBalanced;
+				? fill(surTpl, { planned: formatSignedChangeExact(actualPlannedResult, locale), ordinal: suppOrd ?? "" })
+				: fill(balTpl, { ordinal: suppOrd ?? "" });
 	const tpl =
 		delta > 0 ? ov.actualCardResultDiffBetter : delta < 0 ? ov.actualCardResultDiffWorse : ov.actualCardResultDiffSame;
 	return {
@@ -452,7 +491,50 @@ const featuredMode: FigureMode = featuredIsActual ? "actual" : "planned";
 const featuredCol = { fiscalYear: featuredYear.fiscal_year, role: featuredSource.role };
 const featuredTaskLens = await getLens(budget.area.ars, featuredSource.plan_year, "task");
 const featuredTaskIndex = indexLensTree(featuredTaskLens);
-const featuredDoc = planDocByYear.get(featuredSource.plan_year);
+const featuredPlanSummary = planSummaryByYear.get(featuredSource.plan_year);
+const featuredDoc = featuredPlanSummary?.document;
+const featuredSupplementNotice =
+	!featuredIsActual && featuredDoc && featuredPlanSummary?.supplements?.length
+		? (buildChildrenSupplementNotice({
+				children: featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? [],
+				col: featuredCol,
+				planYear: featuredSource.plan_year,
+				originalDoc: featuredDoc,
+				supplements: featuredPlanSummary.supplements,
+				locale,
+				index: featuredTaskIndex,
+			}) ??
+			buildResultTotalsSupplementNotice({
+				figures: featuredTaskIndex.root.figures.find(
+					(f) => f.fiscal_year === featuredCol.fiscalYear && f.role === featuredCol.role,
+				),
+				planYear: featuredSource.plan_year,
+				originalDoc: featuredDoc,
+				supplements: featuredPlanSummary.supplements,
+				locale,
+			}))
+		: null;
+
+const overviewYearsSuppEntries: MultiYearSupplementEntry[] = [];
+for (const fy of budget.years ?? []) {
+	if (hasAccountsResult(fy) || hasPlanActualColumn(fy)) continue;
+	const pSum = planSummaryByYear.get(fy.best.plan_year);
+	const rep = fy.best.totals.replaced;
+	if (!pSum?.supplements?.length || !rep) continue;
+	overviewYearsSuppEntries.push({
+		fiscalYear: fy.fiscal_year,
+		planYear: fy.best.plan_year,
+		originalDoc: pSum.document,
+		supplements: pSum.supplements,
+		supplementNumber: rep.supplement,
+		inForce: fy.best.totals.expenses,
+		original: rep.expenses,
+		derived: rep.derived,
+		supplementPage: rep.supplement_page,
+		originalPage: rep.page,
+	});
+}
+const overviewYearsSupplementNotice = buildMultiYearSupplementNotice(overviewYearsSuppEntries, locale);
 const featuredOverallCorrections = featuredDoc ? overallResultCorrectionsForColumn(featuredDoc, featuredCol) : [];
 const featuredOverallNotices =
 	featuredDoc && featuredOverallCorrections.length > 0
@@ -541,6 +623,9 @@ if (overviewYears.perCapita !== null) {
 if (newestDebtStats !== null) {
 	overviewTermIds.push("kernhaushalt");
 }
+if (hasAnySupplement) {
+	overviewTermIds.push("nachtragshaushalt");
+}
 for (const id of collectCorrectionGlossaryIds([
 	...planCorrections,
 	...actualBestCorrections,
@@ -600,7 +685,15 @@ const onwardLinks = [
 				{newestPlan && planTotals && (
 					<article class="overview-card arbo-surface" data-overview-card="plan" data-card-year={newestPlan.fiscal_year}>
 						<div class="card-head">
-							<h2 class="card-heading">{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}</h2>
+							<h2 class="card-heading">
+								{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}
+								{planSuppTag && (
+									<span class="card-supp-tag" data-supplement-tag>
+										{" · "}
+										{planSuppTag}
+									</span>
+								)}
+							</h2>
 							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
 								{fill(ov.cardYearLink, { year: newestPlan.fiscal_year })}
 							</a>
@@ -621,6 +714,11 @@ const onwardLinks = [
 												</span>
 											)}
 										</dd>
+										{planIncomeOrig && (
+											<dd class="card-original" data-supplement-original>
+												{planIncomeOrig}
+											</dd>
+										)}
 										{planIncomePerCapita && (
 											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
 												{planIncomePerCapita.roundedLabel}
@@ -655,6 +753,11 @@ const onwardLinks = [
 												</span>
 											)}
 										</dd>
+										{planExpensesOrig && (
+											<dd class="card-original" data-supplement-original>
+												{planExpensesOrig}
+											</dd>
+										)}
 										{planExpensesPerCapita && (
 											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
 												{planExpensesPerCapita.roundedLabel}
@@ -686,6 +789,11 @@ const onwardLinks = [
 												</span>
 											)}
 										</dd>
+										{planResultOrig && (
+											<dd class="card-original" data-supplement-original>
+												{planResultOrig}
+											</dd>
+										)}
 										{planResultPerCapita && (
 											<dd class="card-per-capita" title={planResultPerCapita.exactLabel} data-per-capita>
 												{planResultPerCapita.roundedLabel}
@@ -850,7 +958,7 @@ const onwardLinks = [
 						)}
 						{actualPlannedExpenses !== null && actualDiffText !== null && actualDiffExactSigned !== null && (
 							<p class="card-plan-diff tnum" data-card-diff data-corrected={actualDiffCorrected ? "true" : undefined}>
-								{ov.actualCardPlannedPrefix}{" "}
+								{actualCardPlannedPrefix}{" "}
 								<span title={formatEuroExact(actualPlannedExpenses, locale)}>
 									<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
 									<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
@@ -927,6 +1035,10 @@ const onwardLinks = [
 					moreText={featuredAncestorNotice?.moreText}
 					dataLink={featuredCorrectionDataLink}
 				/>
+			)}
+
+			{featuredSupplementNotice && (
+				<SupplementNotice notice={featuredSupplementNotice} scope="home-areas" compact={true} />
 			)}
 
 			<LevelExplorer
@@ -1025,6 +1137,9 @@ const onwardLinks = [
 					{overviewYears.correctionNotices.length > 0 && (
 						<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
 					)}
+					{overviewYearsSupplementNotice && (
+						<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
+					)}
 
 					<div class="years-unit-view" data-overview-unit-view="total">
 						<YearsOverviewChart
@@ -1083,6 +1198,9 @@ const onwardLinks = [
 
 				{overviewYears.correctionNotices.length > 0 && (
 					<CorrectionSummaryLine notices={overviewYears.correctionNotices} scope="overview-years" />
+				)}
+				{overviewYearsSupplementNotice && (
+					<SupplementNotice notice={overviewYearsSupplementNotice} scope="home-years" compact={true} />
 				)}
 
 				{overviewYears.showChart && (
@@ -1203,6 +1321,7 @@ const onwardLinks = [
 				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
 					{ov.sourceLineCsvLink}
 				</a>
+				{hasAnySupplement && <> — {t.source.leavingNotice}</>}
 			</p>
 
 			{overviewYears.perCapita && <PerCapitaNote {...overviewYears.perCapita.note} />}
@@ -1342,15 +1461,20 @@ const onwardLinks = [
 	white-space: nowrap;
 }
 
-.card-fig .card-per-capita {
+.card-fig .card-per-capita,
+.card-fig .card-original {
 	grid-column: 1 / -1;
-	grid-row: 2;
 	margin: 0;
 	text-align: right;
 	font-size: 0.78rem;
 	font-weight: 500;
 	line-height: 1.22;
 	color: var(--muted);
+}
+
+.card-supp-tag {
+	font-weight: 560;
+	color: var(--ink);
 }
 
 .card-pct {
@@ -1822,7 +1946,8 @@ const onwardLinks = [
 		font-size: 0.76rem;
 	}
 
-	.card-fig .card-per-capita {
+	.card-fig .card-per-capita,
+	.card-fig .card-original {
 		font-size: 0.72rem;
 		line-height: 1.1;
 	}

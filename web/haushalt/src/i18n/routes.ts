@@ -40,6 +40,11 @@ export const investmentsPathSegment = {
 	en: "investments",
 } as const satisfies Record<Locale, string>;
 
+export const supplementPathSegment = {
+	de: "nachtrag",
+	en: "supplement",
+} as const satisfies Record<Locale, string>;
+
 export const directoryPathSegment = {
 	de: "verzeichnis",
 	en: "index",
@@ -62,6 +67,7 @@ export const statisticsPathSegment = {
 
 export const glossaryTermIds = [
 	"haushaltsplan",
+	"nachtragshaushalt",
 	"ergebnisplan",
 	"finanzplan",
 	"ordentlicher-haushalt",
@@ -270,6 +276,29 @@ export function investmentsAlternates(fiscalYear: number, view: YearViewMode = "
 		de: investmentsRoute("de", fiscalYear, view),
 		en: investmentsRoute("en", fiscalYear, view),
 	};
+}
+
+/** Address of a fiscal year's supplementary budget comparison page: /{year}/nachtrag/ (de) or /en/{year}/supplement/ (en). */
+export function supplementRoute(locale: Locale, fiscalYear: number): string {
+	return `${yearPrefix(locale, fiscalYear, "default")}/${supplementPathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for a fiscal year's supplementary budget page. */
+export function supplementAlternates(fiscalYear: number): Record<Locale, string> {
+	return {
+		de: supplementRoute("de", fiscalYear),
+		en: supplementRoute("en", fiscalYear),
+	};
+}
+
+/** The file name a supplement page's overall totals comparison table is saved under as CSV. */
+export function supplementTotalsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `nachtrag-${fiscalYear}-gesamt.csv` : `supplement-${fiscalYear}-totals.csv`;
+}
+
+/** The file name a supplement page's changed-units table is saved under as CSV. */
+export function supplementUnitsCsvFileName(locale: Locale, fiscalYear: number): string {
+	return locale === "de" ? `nachtrag-${fiscalYear}-einheiten.csv` : `supplement-${fiscalYear}-units.csv`;
 }
 
 /** Address of a fiscal year's alphabetical A–Z directory: /{year}/verzeichnis/ (de) or /en/{year}/index/ (en). */

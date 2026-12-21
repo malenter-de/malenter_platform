@@ -1356,6 +1356,8 @@ export const en: Copy = {
 			docClosingYear: "Closing year",
 			docPages: "Length",
 			docFetched: "Fetched on",
+			docSourceDate: "Source date",
+			docSupplementLink: "View all changes in the {ordinal} supplement {year}",
 			docTablesReleased: "Released tables",
 			docTablesHeldBack: "Tables held back",
 			docSha256: "SHA-256 of the file read",
@@ -1364,13 +1366,13 @@ export const en: Copy = {
 				"The complete files of this release are available to download (licence: {licence}); individual tables can also be downloaded as CSV files beside each unit table.",
 			datasetFiles: {
 				"amounts.csv":
-					"Every released amount as a flat table with one row per printed figure in whole euros (licence: {licence}).",
+					"Every amount in force (including applied supplementary budgets) as a flat table with one row per figure in whole euros; supplement columns: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived (licence: {licence}).",
 				"amounts.parquet":
-					"Every released amount in columnar Parquet format for direct analysis in data tools (licence: {licence}).",
+					"Every amount in force (including applied supplementary budgets) in columnar Parquet format including the supplement columns supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived (licence: {licence}).",
 				"units.csv":
 					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
 				"documents.csv":
-					"Every official source document read, with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
+					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
 				"datapackage.json":
 					"Frictionless Data package descriptor with column types and links to the CSV files (licence: {licence}).",
 				"manifest.json":
@@ -1394,8 +1396,12 @@ export const en: Copy = {
 				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
 				accounts:
 					"Returns one fiscal year's annual accounts with its columns, its result and financial statements by kind, and its cross-document checks.",
-				plan: "Returns a single budget plan with its columns, overall totals and available lenses.",
-				lens: "Returns the full tree of one budget plan sorted by a lens (task or department).",
+				plan: "Returns a single budget plan (figures in force, including any supplementary budgets) with its columns, overall totals and available lenses.",
+				originalPlan:
+					"Returns the budget plan as first decided, before any applied supplementary budget (`x-frozen: when-supplemented`).",
+				lens: "Returns the full tree of one budget plan (figures in force) sorted by a lens (task or department).",
+				originalLens:
+					"Returns the full tree of the budget plan as first decided sorted by a lens (`x-frozen: when-supplemented`).",
 				unit: "Returns one budget unit with both trails, child units and every line of its tables.",
 			},
 			population: {
@@ -1482,14 +1488,21 @@ export const en: Copy = {
 				firstNoComparisons:
 					"For every year we first show what was really taken in and spent: the actual result. Where annual accounts exist, we read the whole budget's result directly from the annual accounts. Single tasks and departments keep the figures from the budget plans, because annual accounts break the budget down by kind only. The result columns in budget plans are written before the year closes and are provisional. Years that are only planned ahead (financial planning) are not adopted yet. They appear dashed in the year chart and without a link in the year list, and have no page of their own.",
 				secondWithAccounts:
-					"A program reads the amounts from the budget plans and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for the budget plans also its page in the PDF, so you can look it up in the original.",
+					"A program reads the amounts from the budget plans, supplementary budgets and annual accounts the municipality publishes as PDF files. It takes the figures straight from the document; only proven printing errors are corrected, with a notice directly above the affected figures. It estimates nothing and uses no artificial intelligence. For every amount we name the document it comes from, and for budget plans and supplementary budgets also its page in the PDF, so you can look it up in the original.",
 				missingWithoutAccounts:
-					"Not included yet are figures per resident and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"Not included yet are figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				missingWithoutAccountsAndPerCapita:
-					"Not included yet are supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					"Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 			},
 			missingWithoutPerCapita:
-				"Not included yet are the annual accounts and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+				"Not included yet are the annual accounts. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+			supplementsSection: {
+				id: "supplements",
+				heading: "Supplementary budgets – figures in force and original plan",
+				body: "When the municipality adopts a supplementary budget during the year, its amended figures replace the original estimates of the budget plan. Every page of the portal then shows the figures currently in force. The originally adopted figures are kept: directly above every changed table or figure, a notice states the earlier amount and links both the supplementary budget and the original plan. Upper-level totals not printed separately in the supplement are recomputed from the products in force and marked as calculated. Each supplemented year also has a dedicated overview page showing every change before and after.",
+				linksLead: "Overview pages for the supplementary budgets applied in this release:",
+				linkLabel: "{ordinal} supplementary budget {year} – all changes",
+			},
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Figures per resident",
@@ -1550,7 +1563,7 @@ export const en: Copy = {
 				{
 					id: "missing",
 					heading: "What is still missing",
-					body: "Not included yet are the annual accounts, figures per resident and supplementary budgets, that is changes to the plan during the year. Until then you see the plan as first adopted. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
+					body: "Not included yet are the annual accounts and figures per resident. Pages over several years exist so far for the task areas, not yet for single departments. Charges between parts of the administration, for example for using a building, are not counted as a task's expenses. Some overviews in the budget plan count them and therefore show higher amounts.",
 				},
 				{
 					id: "independent",
@@ -1571,6 +1584,14 @@ export const en: Copy = {
 						"The adopted plan of the municipality for one year: what it intends to take in and what it plans to spend money on.",
 					definition:
 						"The municipality's plan for one year: what it intends to take in and what it plans to spend money on. The municipal council adopts it.",
+				},
+				{
+					id: "nachtragshaushalt",
+					term: "Supplementary budget",
+					germanTerm: "Nachtragshaushalt",
+					short: "An amendment to the current budget plan adopted by the municipal council during the year.",
+					definition:
+						"When income, expenses or investments shift substantially during the year, the municipal council adopts a supplementary budget. Its amounts replace the original estimates as the plan in force while the earlier figures and both documents remain traceable.",
 				},
 				{
 					id: "ergebnisplan",
@@ -1729,6 +1750,100 @@ export const en: Copy = {
 		},
 	},
 	explain: explainEn,
+	supplements: {
+		shortTag: "incl. {ordinal} supplement",
+		docKindWithOrdinal: "{ordinal} supplementary budget {year}",
+		originally: "originally {amount}",
+		derivedLabel: "calculated",
+		derivedFromProducts: "calculated from the products",
+		droppedLabel: "dropped",
+		noticeLeadWithDate:
+			"As amended by the {ordinal} supplementary budget {year} ({date}): The municipality changed its plan during the year.",
+		noticeLeadNoDate:
+			"As amended by the {ordinal} supplementary budget {year}: The municipality changed its plan during the year.",
+		noticeOriginallyPrefix: "Originally planned:",
+		noticeDerivedNote: "Some figures are calculated (no separate printed page in the supplement).",
+		noticeDerivedSingleNote: "Calculated from the products (no separate printed page in the supplement).",
+		noticeAllChangesSummary: "Show all changes ({count})",
+		noticeItemLine: "{label}: {inForce} instead of {original} ({diff})",
+		noticeItemDropped: "{label}: no longer broken down separately in the supplement (originally {original})",
+		noticeItemDerivedSuffix: "calculated",
+		noticePageLink: "{docLabel}, page {page} ({host})",
+		noticeDocLink: "{docLabel} ({host})",
+		noticePageLinkAria: "Open {docLabel}, page {page} ({host}, leaves this portal)",
+		noticeDocLinkAria: "Open {docLabel} ({host}, leaves this portal)",
+		noticeSupplementPageLink: "All changes in the {ordinal} supplement {year}",
+		noticeSupplementPageLinkAria: "View all changes in the {ordinal} supplementary budget {year} on a dedicated page",
+		noticeDirectoryLead:
+			"All figures in this directory reflect the plan in force after the {ordinal} supplementary budget {year}.",
+		noticeTrendYearLine: "{year} ({ordinal} supplement): {inForce} instead of originally {original} ({diff})",
+		noticeYearPrefix: "Amended plan {year}",
+		compareWithSupplement: "Plan {year} (incl. {ordinal} supplement)",
+		compareWithOriginalPlan: "Budget plan {year} (as first adopted)",
+		actualCardPlannedWithSupplement: "Planned expenses (incl. {ordinal} supplement):",
+		actualCardResultPlannedDeficitSupp: "A deficit of {planned} was planned (incl. {ordinal} supplement)",
+		actualCardResultPlannedSurplusSupp: "A surplus of {planned} was planned (incl. {ordinal} supplement)",
+		actualCardResultPlannedBalancedSupp: "A balanced result was planned (incl. {ordinal} supplement)",
+		sourceIncludedNote: "Includes: {ordinal} supplementary budget {year}",
+		page: {
+			breadcrumb: "{ordinal} supplement",
+			eyebrow: "Supplementary budget {year}",
+			heading: "What does the {ordinal} supplementary budget {year} change?",
+			headingMany: "What do the {year} supplementary budgets change?",
+			metaTitle: "{ordinal} supplementary budget {year} – changes to the plan",
+			metaDescription:
+				"Before and after: what the {ordinal} supplementary budget {year} changes in the budget plan of {municipality} — overall result, investments and every changed unit.",
+			introSentence1:
+				"A supplementary budget amends the current budget plan when income, expenses or investments shift substantially during the year.",
+			introSentence2:
+				"This page compares the originally adopted figures of the {year} plan with the amounts in force under the {ordinal} supplementary budget.",
+			docSectionHeading: "Document and date",
+			docLabelTitle: "Supplementary budget",
+			docLabelDate: "Source date",
+			docLabelDateUnknown: "not specified",
+			docLabelPages: "Length",
+			docLabelOriginal: "Original budget plan",
+			docLabelDataLink: "View documents and checksums on the data page",
+			resultHeading: "Overall result plan: before and after",
+			resultRegionLabel: "Table of overall result plan before and after",
+			resultCaption:
+				"Running income, running expenses and annual result for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+			financialHeading: "Overall financial plan: investments and loans before and after",
+			financialRegionLabel: "Table of overall financial plan before and after",
+			financialCaption:
+				"Payments for investments, loans and operations for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+			unitsHeading: "Every changed unit",
+			unitsLead:
+				"Every budget unit whose result or financial plan changed under the supplementary budget, sorted by the size of its largest change.",
+			unitsEmpty: "No individual units with changes are reported in this release.",
+			unitsRegionLabel: "Table of all units changed by the supplementary budget",
+			unitsCaption:
+				"Changed budget units in {year} with original amount, amended amount in force and difference, sorted by size of change.",
+			colItem: "Item",
+			colUnit: "Unit",
+			colMeasure: "Figure",
+			colOriginal: "Originally",
+			colInForce: "In force",
+			colDiff: "Change",
+			colSource: "Reference",
+			measureIncome: "Income",
+			measureExpenses: "Expenses",
+			measureResult: "Result",
+			measureOperatingIn: "Operating receipts",
+			measureOperatingOut: "Operating payments",
+			measureOperating: "Operating balance",
+			measureInvestingIn: "Investment receipts",
+			measureInvestingOut: "Investment payments",
+			measureInvesting: "Investment balance",
+			measureBalance: "Financing balance",
+			measureBorrowing: "New borrowing",
+			measureRepayment: "Loan repayment",
+			backToYearLink: "Back to fiscal year {year}",
+			csvTotalsLabel: "Download overall totals before and after as CSV",
+			csvUnitsLabel: "Download changed units as CSV",
+			csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
+		},
+	},
 	llms: {
 		title: "Municipal Budget Portal — {municipality}",
 		summary:
@@ -1756,17 +1871,19 @@ export const en: Copy = {
 		trendEnLabel: "Over the years by task (English)",
 		directoryDeLabel: "A–Z directory for {year} (German)",
 		directoryEnLabel: "A–Z directory for {year} (English)",
+		supplementDeLabel: "{ordinal} supplementary budget {year} – overview of all changes (German)",
+		supplementEnLabel: "{ordinal} supplementary budget {year} – overview of all changes (English)",
 		topicsJsonLabel: "Curated topics list with framework codes and synonyms (JSON)",
 		topicsPagesHeading: "Curated topic pages ({year})",
 		topicPageItemWithCodes: "{name} (codes: {codes}): {deUrl} | {enUrl}",
 		topicPageItemWithoutCodes: "{name}: {deUrl} | {enUrl}",
 		filesHeading: "Dataset files",
 		amountsRowNote:
-			"Each row of amounts.csv carries one printed whole-euro amount together with the municipality, unit, statement, line label, column role/kind, PDF page number, and the SHA-256 checksum of the source document.",
+			"Each row of amounts.csv carries one whole-euro amount in force (including applied supplementary budgets) together with the municipality, unit, statement, line label, column role/kind, PDF page number (empty for computed upper sums), SHA-256 checksum of the source document, and the supplement columns supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived.",
 		apiHeading: "Frozen read API (budget)",
 		apiPrefixLabel: "Frozen API prefix",
 		apiFrozenNote:
-			"These JSON files are frozen per release; no live query server runs yet. Every `x-frozen: true` path in the OpenAPI specification resolves directly as a static file at `<prefix><path>.json`.",
+			"These JSON files are frozen per release; no live query server runs yet. All standard answers carry figures in force (applying any supplementary budgets, with the original values kept in `replaced`). Every `x-frozen: true` path (and every `x-frozen: when-supplemented` path for supplemented plan years) in the OpenAPI specification resolves directly as a static file at `<prefix><path>.json`.",
 		openApiLabel: "OpenAPI specification (budget; `servers` names the frozen prefix)",
 		apiEntryLabel: "Frozen API entry point (`listBudgets`)",
 		apiBudgetLabel: "Municipality budget summary (`getBudget`)",
@@ -1774,8 +1891,12 @@ export const en: Copy = {
 		apiAccountsLabel: "Annual accounts {year} by kind and cross-checks (`getAccounts`)",
 		apiAccountsMissingNote:
 			"Annual accounts (`getAccounts`): no annual accounts are included in this release yet (OpenAPI path pattern: `<prefix>/v1/budget/{ars}/accounts/<year>.json`).",
-		apiPlanLabel: "Single budget plan {year} with columns, totals and lenses (`getPlan`)",
-		apiLensLabel: "Full plan tree {year} under lens `{lens}` (`getLens`)",
+		apiPlanLabel: "Single budget plan {year} (figures in force) with columns, totals and lenses (`getPlan`)",
+		apiOriginalPlanLabel:
+			"Budget plan {year} as first decided, before supplementary budgets (`getOriginalPlan`, `x-frozen: when-supplemented`)",
+		apiLensLabel: "Full plan tree {year} (figures in force) under lens `{lens}` (`getLens`)",
+		apiOriginalLensLabel:
+			"Plan tree {year} as first decided, before supplementary budgets, under lens `{lens}` (`getOriginalLens`, `x-frozen: when-supplemented`)",
 		apiUnitLabel: "Single budget unit {year} with line-by-line tables and PDF pages (`getUnit`)",
 		workedHeading: "From a question to an address (three worked examples)",
 		workedTotalTitle: "1. A total, result or deficit (including financial planning)",
