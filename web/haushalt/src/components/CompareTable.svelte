@@ -9,6 +9,7 @@
 // width above 20 rem. Imports no catalogue or formatter.
 
 import type { CompactCorrectionNotice } from "../lib/corrections.ts";
+import type { SupplementNoticeData } from "../lib/supplements.ts";
 
 export type CompareCell =
 	| {
@@ -61,6 +62,7 @@ interface Props {
 	correctedAlt?: string;
 	correctedNotes?: readonly string[];
 	correctedNotices?: readonly CompactCorrectionNotice[];
+	supplementNotice?: SupplementNoticeData | null;
 	rows: readonly CompareRow[];
 	csvHref?: string;
 	csvFileName?: string;
@@ -81,6 +83,7 @@ const {
 	heldBackDiffAlt,
 	heldBackNotes,
 	correctedNotices = [],
+	supplementNotice = null,
 	rows,
 	csvHref,
 	csvFileName,
@@ -158,6 +161,81 @@ const {
 								</li>
 							{/each}
 						</ul>
+					{/if}
+				</div>
+			{/if}
+			{#if supplementNotice}
+				<div
+					class="compare-supplement-notice"
+					role="note"
+					data-supplement-notice
+					data-supplement-scope="lens-compare"
+					data-supplement-year={String(supplementNotice.planYear)}
+					data-supplement-number={String(supplementNotice.supplementNumber)}
+				>
+					<p class="compare-supplement-lead" data-supplement-lead>
+						{supplementNotice.lead}{#if supplementNotice.originallySummary}
+							{" "}<span class="compare-supplement-originally tnum" data-supplement-originally
+								>{supplementNotice.originallySummary}</span
+							>
+						{/if}
+					</p>
+					{#if supplementNotice.topChanges.length > 0 && !supplementNotice.originallySummary}
+						<ul class="compare-supplement-changes tnum" data-supplement-changes>
+							{#each supplementNotice.topChanges as item, idx (idx)}
+								<li
+									class="compare-supplement-change-item"
+									data-supplement-derived-item={item.isDerived ? "true" : undefined}
+								>
+									{#if item.labelLang}
+										<span lang={item.labelLang}>{item.formattedLine}</span>
+									{:else}
+										{item.formattedLine}
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if supplementNotice.allChanges.length > 0 && supplementNotice.allChangesSummary}
+						<details class="compare-supplement-all-details" data-supplement-all-changes>
+							<summary class="compare-supplement-all-summary">{supplementNotice.allChangesSummary}</summary>
+							<ul class="compare-supplement-changes compare-supplement-all-list tnum">
+								{#each supplementNotice.allChanges as item, idx (idx)}
+									<li
+										class="compare-supplement-change-item"
+										data-supplement-derived-item={item.isDerived ? "true" : undefined}
+									>
+										{#if item.labelLang}
+											<span lang={item.labelLang}>{item.formattedLine}</span>
+										{:else}
+											{item.formattedLine}
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</details>
+					{/if}
+					{#if supplementNotice.derivedNote}
+						<p class="compare-supplement-derived" data-supplement-derived>{supplementNotice.derivedNote}</p>
+					{/if}
+					{#if supplementNotice.links.length > 0}
+						<p class="compare-supplement-links" data-supplement-links>
+							{#each supplementNotice.links as link, idx (link.kind + link.href)}
+								{#if idx > 0}
+									<span class="compare-supplement-sep" aria-hidden="true">{" · "}</span>
+								{/if}{#if link.external}
+									<a
+										class="compare-supplement-link"
+										href={link.href}
+										rel="noopener noreferrer external"
+										data-supplement-link={link.kind}
+										>{link.label}</a
+									>
+								{:else}
+									<a class="compare-supplement-link" href={link.href} data-supplement-link={link.kind}>{link.label}</a>
+								{/if}
+							{/each}
+						</p>
 					{/if}
 				</div>
 			{/if}
@@ -406,7 +484,8 @@ const {
 	font-weight: 600;
 }
 
-.compare-correction-notice {
+.compare-correction-notice,
+.compare-supplement-notice {
 	min-width: 0;
 	max-width: 100%;
 	box-sizing: border-box;
@@ -425,7 +504,8 @@ const {
 	hyphens: auto;
 }
 
-.compare-correction-list {
+.compare-correction-list,
+.compare-supplement-changes {
 	margin: 0;
 	padding-inline-start: 1.15rem;
 	display: grid;
@@ -433,9 +513,63 @@ const {
 	gap: 0.3rem;
 }
 
-.compare-correction-line {
+.compare-correction-line,
+.compare-supplement-lead,
+.compare-supplement-derived,
+.compare-supplement-links {
 	margin: 0;
 	min-width: 0;
+}
+
+.compare-supplement-lead {
+	color: var(--ink);
+}
+
+.compare-supplement-originally {
+	color: var(--muted);
+	font-weight: 450;
+}
+
+.compare-supplement-change-item {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.compare-supplement-all-details {
+	min-width: 0;
+}
+
+.compare-supplement-all-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	padding-block: 0.2rem;
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.compare-supplement-all-list {
+	margin-top: 0.35rem;
+}
+
+.compare-supplement-derived {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.compare-supplement-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.45rem;
+}
+
+.compare-supplement-sep {
+	color: var(--muted);
 }
 
 .compare-correction-line strong {
@@ -443,7 +577,8 @@ const {
 	font-weight: 600;
 }
 
-.compare-correction-link {
+.compare-correction-link,
+.compare-supplement-link {
 	padding-block: 0.2rem;
 	color: var(--blue);
 	font-weight: 600;
@@ -451,7 +586,15 @@ const {
 	text-underline-offset: 0.2em;
 }
 
-.compare-correction-link:hover {
+.compare-supplement-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.25rem;
+}
+
+.compare-correction-link:hover,
+.compare-supplement-link:hover,
+.compare-supplement-all-summary:hover {
 	color: var(--blue-hover);
 }
 
