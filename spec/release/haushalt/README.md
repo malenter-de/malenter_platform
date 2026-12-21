@@ -85,8 +85,8 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   - In `api/`, every standard endpoint (`getBudget`, `getPlan`, `getLens`,
     `getUnit`) returns figures in force with `replaced` provenance on changed
     figures (including `derived: true` whenever `supplement_derived` is set,
-    `supplement_page: null` for summed intermediate upper units or unconfirmed
-    aggregates, and dropped plan items on `getUnit` with `amounts[i] = null`
+    `supplement_page: null` for every derived figure: summed intermediate upper
+    units, a partial pairing's units and unconfirmed aggregates, and dropped plan items on `getUnit` with `amounts[i] = null`
     and `replaced[i]` naming the original item amount), `supplements` on
     plan/unit views (omitted when none apply), and `YearSource.supplement` on
     `Budget.years`. For whole-budget totals (`Plan.totals`,
