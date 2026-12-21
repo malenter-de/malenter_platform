@@ -78,6 +78,7 @@ from haushalt.supplement import (
     PlanTableState,
     SupplementCell,
     SupplementLine,
+    SupplementOverallCell,
     SupplementTable,
     apply_supplements,
 )
@@ -608,6 +609,7 @@ class _EvaluatedPlan:
     assigned_codes_by_slug: Mapping[str, str] = field(default_factory=dict)
     supplemented_tables: tuple[PlanTableState, ...] | None = None
     dropped_item_cells: tuple[DroppedItemCell, ...] = ()
+    supplement_overall_cells: tuple[SupplementOverallCell, ...] = ()
 
 
 def _published_unit_slugs(tree: PlanTree, released_unit_slugs: set[str]) -> frozenset[str]:
@@ -2053,6 +2055,7 @@ def _evaluate_plans(
         held_back_supps: tuple[HeldBackSupplement, ...] = ()
         supplemented_tables: tuple[PlanTableState, ...] | None = None
         dropped_item_cells: tuple[DroppedItemCell, ...] = ()
+        supplement_overall_cells: tuple[SupplementOverallCell, ...] = ()
         plan_supplements = supplements_by_year.get(plan.plan_year, [])
         if not plan_released and plan.kind != "annual_accounts" and plan_supplements:
             reason_detail = rejection_reason or "plan not released"
@@ -2142,6 +2145,7 @@ def _evaluate_plans(
             if applied_supps:
                 supplemented_tables = supp_eval.tables_in_force
                 dropped_item_cells = supp_eval.dropped_item_cells
+                supplement_overall_cells = supp_eval.overall_cells
                 totals = supp_eval.totals_in_force
                 plan_year_total = totals.get(ColumnKey(kind="plan", fiscal_year=plan.plan_year))
 
@@ -2176,6 +2180,7 @@ def _evaluate_plans(
                 assigned_codes_by_slug=assigned_by_slug,
                 supplemented_tables=supplemented_tables,
                 dropped_item_cells=dropped_item_cells,
+                supplement_overall_cells=supplement_overall_cells,
             )
         )
 
@@ -2562,6 +2567,50 @@ def _insert_published_plan(
                 )
                 """,
                 dropped_rows,
+            )
+        if evaluated.supplement_overall_cells:
+            overall_rows = [
+                (
+                    release_id,
+                    ars,
+                    loaded.plan_year,
+                    o.statement,
+                    o.supplement,
+                    o.row_no,
+                    o.column_no,
+                    o.kind,
+                    o.fiscal_year,
+                    o.amount_eur,
+                    o.document_sha256,
+                    o.page,
+                )
+                for o in sorted(
+                    evaluated.supplement_overall_cells,
+                    key=lambda x: (x.statement, x.supplement, x.row_no, x.column_no),
+                )
+            ]
+            cur.executemany(
+                """
+                INSERT INTO published.haushalt_supplement_overall (
+                    release_id,
+                    ars,
+                    plan_year,
+                    statement,
+                    supplement,
+                    row_no,
+                    column_no,
+                    kind,
+                    fiscal_year,
+                    amount_eur,
+                    document_sha256,
+                    page
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s
+                )
+                """,
+                overall_rows,
             )
     elif evaluated.candidate_table_ids:
         plain_table_ids = [

@@ -44,7 +44,14 @@ from typing import Any
 import jsonschema
 import pytest
 
-from haushalt.answers import AmountRow, DocumentRow, DroppedItemRow, PublishedRelease, UnitRow
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    DroppedItemRow,
+    PublishedRelease,
+    SupplementOverallRow,
+    UnitRow,
+)
 from haushalt.freeze import freeze_release
 from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
@@ -107,6 +114,7 @@ class _InMemoryReleaseDB:
         self.published_held_back: list[tuple[Any, ...]] = []
         self.published_corrections: list[tuple[Any, ...]] = []
         self.published_dropped_items: list[tuple[Any, ...]] = []
+        self.published_supplement_overall: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -361,6 +369,8 @@ class _InMemoryReleaseDB:
                     db.published_corrections.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_dropped_item" in sql:
                     db.published_dropped_items.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_supplement_overall" in sql:
+                    db.published_supplement_overall.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -455,6 +465,22 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_dropped_items
         )
+        supplement_overall = tuple(
+            SupplementOverallRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                statement=str(r[3]),
+                supplement=int(r[4]),
+                row_no=int(r[5]),
+                column_no=int(r[6]),
+                kind=str(r[7]),
+                fiscal_year=r[8],
+                amount_eur=int(r[9]),
+                document_sha256=str(r[10]),
+                page=int(r[11]),
+            )
+            for r in self.published_supplement_overall
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -470,6 +496,7 @@ class _InMemoryReleaseDB:
             units=units,
             amounts=amounts,
             dropped_items=dropped_items,
+            supplement_overall=supplement_overall,
         )
 
 
@@ -887,6 +914,44 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
 
     ars = instance.area.ars
 
+    # Verify whole-budget 2026 result totals in Plan.totals, PlanSummary.totals and Budget.years.
+    plan_2026_json = json.loads(
+        (freeze_exact / "v1" / "budget" / ars / "plans" / "2026.json").read_text(encoding="utf-8")
+    )
+    budget_json = json.loads(
+        (freeze_exact / "v1" / "budget" / f"{ars}.json").read_text(encoding="utf-8")
+    )
+    plan_tot_2026 = next(
+        f for f in plan_2026_json["totals"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    summary_2026 = next(p for p in budget_json["plans"] if p["plan_year"] == 2026)
+    summary_tot_2026 = next(
+        f for f in summary_2026["totals"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    year_2026 = next(y for y in budget_json["years"] if y["fiscal_year"] == 2026)
+    for res_tot in (
+        plan_tot_2026,
+        summary_tot_2026,
+        year_2026["best"]["totals"],
+        year_2026["planned"]["totals"],
+    ):
+        assert (res_tot["income"], res_tot["expenses"], res_tot["result"]) == (
+            31_377_100,
+            31_846_100,
+            -978_900,
+        )
+        assert (
+            res_tot["replaced"]["income"],
+            res_tot["replaced"]["expenses"],
+            res_tot["replaced"]["result"],
+        ) == (31_156_300, 33_006_200, -2_695_800)
+        assert res_tot["replaced"]["supplement_page"] == 26
+        assert res_tot["replaced"]["page"] == 98
+        assert "derived" not in res_tot["replaced"]
+
+    # Requirement 4: amounts.csv gains no duplicate overall financial rows for 2026.
+    assert ov_fin_in_force == {}
+
     # Verify whole-budget 2026 result and financial figures in force in both lenses.
     for lens in ("task", "department"):
         lens_data = json.loads(
@@ -908,6 +973,9 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             res_2026["replaced"]["expenses"],
             res_2026["replaced"]["result"],
         ) == (31_156_300, 33_006_200, -2_695_800)
+        assert res_2026["replaced"]["supplement_page"] == 26
+        assert res_2026["replaced"]["page"] == 98
+        assert "derived" not in res_2026["replaced"]
 
         fin_2026 = next(
             f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
@@ -917,6 +985,39 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert fin_2026["repayment"] == 1_467_700
         assert fin_2026["replaced"]["borrowing"] == 14_084_100
         assert fin_2026["replaced"]["repayment"] == 1_634_700
+        assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
+        assert fin_2026["replaced"]["page"] is None
+        assert "derived" not in fin_2026["replaced"]
+
+        if lens == "department":
+            # Requirement 5 / M1: the gesamthaushalt unit node keeps derived=True for
+            # aggregated financial figures; only the lens root cites the overall plan page.
+            gh_node = next(n for n in lens_data["nodes"] if n["id"] == "gesamthaushalt")
+            gh_fin = next(
+                f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            assert gh_fin["replaced"]["derived"] is True
+            assert gh_fin["replaced"]["supplement_page"] is None
+
+        # Review 2 M1: derived summary figures (including partial fire unit 810101 and its
+        # single-child task group) must never cite a supplement_page in either lens.
+        fire_lens_node = next(n for n in lens_data["nodes"] if n["id"] == "produktbudget-810101")
+        fire_fin_2026 = next(
+            f
+            for f in fire_lens_node["financial"]
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert fire_fin_2026["replaced"]["derived"] is True
+        assert fire_fin_2026["replaced"]["supplement_page"] is None
+
+        for node in lens_data["nodes"]:
+            for stmt_key in ("figures", "financial"):
+                for fig in node.get(stmt_key, ()):
+                    rep = fig.get("replaced")
+                    if rep and rep.get("derived") is True:
+                        assert rep["supplement_page"] is None, (
+                            f"{lens}/{node['id']}/{stmt_key} derived figure cited supplement_page"
+                        )
 
         # Original lens reproduces the unsupplemented 2026 lens verbatim (L4).
         orig_lens = json.loads(

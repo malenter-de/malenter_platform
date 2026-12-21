@@ -1668,6 +1668,9 @@ def test_supplement_load_release_and_freeze_end_to_end_in_postgres(
     orig_2026 = next(t for t in orig_json["totals"] if t["fiscal_year"] == 2026)
     assert tot_2026["expenses"] == 850
     assert tot_2026["replaced"]["expenses"] == 700
+    assert tot_2026["replaced"]["supplement_page"] == 2
+    assert tot_2026["replaced"]["page"] is None
+    assert "derived" not in tot_2026["replaced"]
     assert orig_2026["expenses"] == 700
     assert "replaced" not in orig_2026
     assert plan_json["supplements"][0]["number"] == 1
@@ -1843,6 +1846,9 @@ def test_archived_2026_supplementary_budget_in_postgres(
         31_846_100,
         -978_900,
     )
+    assert res_2026["replaced"]["supplement_page"] == 26
+    assert res_2026["replaced"]["page"] == 98
+    assert "derived" not in res_2026["replaced"]
     fin_2026 = next(
         f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
     )
@@ -1851,6 +1857,9 @@ def test_archived_2026_supplementary_budget_in_postgres(
         4_688_000,
         1_467_700,
     )
+    assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
+    assert fin_2026["replaced"]["page"] is None
+    assert "derived" not in fin_2026["replaced"]
 
     # Review 3 H1: overall result closing row 24 and carried 0-EUR row 23 (Glob. Minderaufw.)
     # are in force in frozen getUnit for gesamthaushalt.

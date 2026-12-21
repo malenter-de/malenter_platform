@@ -361,11 +361,18 @@ first screen is simple, and nothing is hidden behind it.
    figure(s) (folding more than three changed rows behind a no-JS
    `<details>` *"Alle Änderungen zeigen"* / *"Show all changes"*) and
    linking to `/{year}/nachtrag/` and both official PDFs. For derived
-   figures (`derived: true`, computed sums or reviewed partial
-   supplement pairings), the notice states *"berechnet"* (*"calculated"*)
-   and never invents a printed supplement page; where an amount's `page`
-   is null, the source line reads *"berechnet aus den Produkten"*
-   (*"calculated from the products"*). Because the API delivers figures
+   figures (`derived: true`, computed sums on intermediate levels, reviewed
+   partial supplement pairings, or whole-budget totals whose changed figures
+   cannot all be matched to the supplement's printed overall plan), the notice
+   states *"berechnet"* (*"calculated"*) and never invents a printed
+   supplement page; whole-budget totals whose changed figures all equal the
+   rows printed in the supplement's overall plan carry no `derived: true` and
+   cite the first printed page of those rows (`supplement_page`, and `page`
+   where the original plan's own overall table was released), so
+   `/{year}/nachtrag/` omits *"berechnet"* on those rows and whole-budget
+   notices link directly to the printed page of each available document; where
+   an amount's `page` is null, the source line reads *"berechnet aus den
+   Produkten"* (*"calculated from the products"*). Because the API delivers figures
    in force for every fiscal year, year-on-year comparisons use figures
    in force for both years by construction; any plan-vs-result
    comparison against a supplemented plan names it explicitly (*"inkl.
