@@ -1831,7 +1831,7 @@ export const de = {
 		derivedFromProducts: "berechnet aus den Produkten",
 		droppedLabel: "entfallen",
 		noticeLeadWithDate:
-			"Stand nach dem {ordinal} Nachtragshaushalt {year} (Stand {date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+			"Stand nach dem {ordinal} Nachtragshaushalt {year} ({date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
 		noticeLeadNoDate:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
 		noticeCompactLeadWithDate: "Stand {ordinal} Nachtrag {year} ({date}):",
