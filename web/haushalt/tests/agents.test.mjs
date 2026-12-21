@@ -31,7 +31,9 @@ import { startStaticServer, verifyLlmsUrls } from "../scripts/check-llms-urls.mj
 import { glossaryTermIds } from "../src/i18n/routes.ts";
 import { prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
 import { buildGlossaryJson } from "../src/lib/machine-data.ts";
-import { bindOpenApiFrozenServer, isOperationFrozen } from "../src/lib/openapi.ts";
+import * as openapi from "../src/lib/openapi.ts";
+
+const { bindOpenApiFrozenServer, isOperationFrozen } = openapi;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -111,6 +113,51 @@ test("Unit (hh-web-supp Req 10): isOperationFrozen handles true and when-supplem
 	assert.equal(isOperationFrozen("when-supplemented"), false);
 	assert.equal(isOperationFrozen(false, { hasSupplements: true }), false);
 	assert.equal(isOperationFrozen(undefined, { hasSupplements: true }), false);
+});
+
+test("Unit (hh-web-supp review_2 F4): llms.txt and Data.astro derive when-supplemented endpoints from the OpenAPI spec", async () => {
+	assert.equal(
+		typeof openapi.resolveSupplementedFrozenPaths,
+		"function",
+		"openapi.ts must export resolveSupplementedFrozenPaths",
+	);
+	const specYaml = await readFile(path.join(repoRoot, "spec/api/haushalt.openapi.yaml"), "utf8");
+	const syntheticSpec = specYaml.replace(
+		"\ncomponents:\n",
+		`\n  /v1/budget/{ars}/plans/{plan_year}/supplement-diff:\n    get:\n      operationId: getSupplementDiff\n      summary: Machine-readable diff of a supplemented plan.\n      x-frozen: when-supplemented\n      responses:\n        "200":\n          description: OK\n\ncomponents:\n`,
+	);
+	const none = openapi.resolveSupplementedFrozenPaths(syntheticSpec, {
+		ars: "999990000000",
+		planYear: 2025,
+		lenses: ["task", "department"],
+		hasSupplements: false,
+	});
+	assert.deepEqual(none, [], "unsupplemented plan year must resolve zero when-supplemented operations");
+
+	const resolved = openapi.resolveSupplementedFrozenPaths(syntheticSpec, {
+		ars: "999990000000",
+		planYear: 2026,
+		lenses: ["task", "department"],
+		hasSupplements: true,
+	});
+	assert.deepEqual(
+		resolved.map((entry) => entry.resolvedPath),
+		[
+			"/v1/budget/999990000000/plans/2026/original",
+			"/v1/budget/999990000000/plans/2026/original/lenses/task",
+			"/v1/budget/999990000000/plans/2026/original/lenses/department",
+			"/v1/budget/999990000000/plans/2026/supplement-diff",
+		],
+		"a third x-frozen: when-supplemented operation in the spec must be emitted automatically",
+	);
+	const diffEntry = resolved.find((entry) => entry.operationId === "getSupplementDiff");
+	assert.equal(diffEntry?.summary, "Machine-readable diff of a supplemented plan.");
+
+	// Both llms.txt.ts and Data.astro must derive when-supplemented paths via openapi.ts rather than hard-coding them.
+	const llmsSrc = await readFile(path.join(pkgRoot, "src/pages/llms.txt.ts"), "utf8");
+	const dataSrc = await readFile(path.join(pkgRoot, "src/views/Data.astro"), "utf8");
+	assert.match(llmsSrc, /resolveSupplementedFrozenPaths/, "llms.txt.ts must use resolveSupplementedFrozenPaths");
+	assert.match(dataSrc, /resolveSupplementedFrozenPaths/, "Data.astro must use resolveSupplementedFrozenPaths");
 });
 
 test("Unit: buildGlossaryJson exports every glossary term in both German and English", () => {
