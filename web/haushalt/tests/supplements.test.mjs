@@ -83,24 +83,54 @@ function runAstroBuild(apiDir, outDir, extraEnv = {}) {
 }
 
 /**
+ * Extract the full balanced `<div>...</div>` starting at `startIndex` (where
+ * `html.slice(startIndex)` begins with `<div`), handling nested `<div>` blocks
+ * such as `.supplement-fold-body` inside folded entry notices.
+ */
+function extractBalancedDiv(html, startIndex) {
+	const tagRe = /<\/?div\b[^>]*>/gi;
+	tagRe.lastIndex = startIndex;
+	let depth = 0;
+	let match = tagRe.exec(html);
+	while (match) {
+		if (match[0].startsWith("</")) {
+			depth -= 1;
+			if (depth === 0) {
+				return {
+					html: html.slice(startIndex, match.index + match[0].length),
+					endIndex: match.index + match[0].length,
+				};
+			}
+		} else {
+			depth += 1;
+		}
+		match = tagRe.exec(html);
+	}
+	return null;
+}
+
+/**
  * Assert that a `<div ... data-supplement-scope="${scope}" ...>...</div>` notice
  * appears directly above `targetPattern` with no intervening section, heading,
- * table, figure, or explorer block between the notice's closing `</div>` and the target.
+ * table, figure, details disclosure, explorer, compare section, or budget table
+ * between the notice's closing `</div>` and the target.
  */
 function assertNoticeDirectlyAbove(html, scope, targetPattern, label) {
-	const noticeRe = new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>[\\s\\S]*?<\\/div>`, "i");
-	const noticeMatch = noticeRe.exec(html);
-	assert.ok(noticeMatch, `${label}: missing supplement notice scope="${scope}"`);
-	const afterNotice = html.slice(noticeMatch.index + noticeMatch[0].length);
+	const openRe = new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>`, "i");
+	const openMatch = openRe.exec(html);
+	assert.ok(openMatch, `${label}: missing supplement notice scope="${scope}"`);
+	const block = extractBalancedDiv(html, openMatch.index);
+	assert.ok(block, `${label}: unbalanced <div> for supplement notice scope="${scope}"`);
+	const afterNotice = html.slice(block.endIndex);
 	const targetMatch = targetPattern.exec(afterNotice);
 	assert.ok(targetMatch, `${label}: target ${targetPattern} must appear after notice scope="${scope}"`);
 	const between = afterNotice.slice(0, targetMatch.index);
 	assert.doesNotMatch(
 		between,
-		/<(?:section|h[1-6]|table|figure)\b|data-level-explorer/i,
-		`${label}: notice scope="${scope}" must sit directly above its target without intervening sections/headings/tables/figures`,
+		/<(?:section|h[1-6]|table|figure|details)\b|data-level-explorer|data-compare-section|data-budget-table/i,
+		`${label}: notice scope="${scope}" must sit directly above its target without intervening sections/headings/tables/figures/details/components`,
 	);
-	return noticeMatch[0];
+	return block.html;
 }
 
 const SAMPLE_ORIG_DOC = {
@@ -520,12 +550,28 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
 				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
 			);
+			// Review F1: CompareTable ("Die Teile im Vergleich") carries its own supplement notice directly above the table.
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			assert.ok(
+				cmpNotice.includes(_locale === "de" ? "10.400.000" : "10,400,000") &&
+					cmpNotice.includes(_locale === "de" ? "6.800.000" : "6,800,000"),
+				`${route}: compare-table supplement notice must name concrete original part figures`,
+			);
 			assertNoticeDirectlyAbove(html, "lens-flow", /<figure\b[^>]*data-flow-figure/, `${route} (BudgetFlow)`);
 			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
 
 			// F5: no two consecutive supplement notices on a year page may repeat identical text.
-			const noticeTexts = [...html.matchAll(/<div\b[^>]*data-supplement-notice[^>]*>([\s\S]*?)<\/div>/gi)].map((m) =>
-				stripTags(m[1]),
+			const noticeTexts = [...html.matchAll(/<div\b[^>]*data-supplement-notice[^>]*>/gi)].map((m) =>
+				stripTags(extractBalancedDiv(html, m.index)?.html ?? ""),
 			);
 			for (let idx = 1; idx < noticeTexts.length; idx++) {
 				assert.notEqual(
@@ -536,11 +582,12 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			}
 		}
 
-		// 3. Derived upper node (/2026/aufgabe/area-1/): single entry notice above #bild says "berechnet" / "calculated"
-		//    and omits any printed supplement page.
-		for (const [_locale, route, word] of [
-			["de", "/2026/aufgabe/area-1/", "berechnet"],
-			["en", "/en/2026/task/area-1/", "calculated"],
+		// 3. Derived upper node (/2026/aufgabe/area-1/) & sub-levels (/2026/aufgabe/group-1-1/, /2026/amt/):
+		//    single entry notice above #bild says "berechnet" / "calculated" and omits any printed supplement page,
+		//    and the compare table carries its own supplement notice directly above the table.
+		for (const [_locale, route, word, cmpOrig] of [
+			["de", "/2026/aufgabe/area-1/", "berechnet", "6.800.000"],
+			["en", "/en/2026/task/area-1/", "calculated", "6,800,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(
@@ -555,6 +602,34 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				/nachtrag-1-2026\.pdf#page=/i,
 				`${route}: derived upper node must NEVER invent a printed supplement page`,
 			);
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
+		}
+		for (const [route, cmpOrig] of [
+			["/2026/aufgabe/group-1-1/", "2.800.000"],
+			["/2026/amt/", "10.400.000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
 		}
 
 		// 4. Changed unit (/2026/einheit/produktbudget-11101/ and EN):
