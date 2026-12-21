@@ -531,6 +531,28 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
 		assert.match(trendHtml, /data-supplement-scope="trend-years"/);
 		assert.match(trendHtml, /data-supplement-scope="trend-investments"/);
+		// F2: Root trend chart/table shows income, expenses, and result, so the notice above it must report all three originals.
+		for (const [trendRoute, origIncome, origExpenses, origResult] of [
+			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000"],
+			["/en/trend/task/", "20,300,000", "20,400,000", "−100,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
+			const trendNotice =
+				html.match(/<div\b[^>]*data-supplement-scope="trend-years"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendNotice.length > 0, `${trendRoute}: trend-years notice must exist`);
+			assert.ok(
+				trendNotice.includes(origIncome),
+				`${trendRoute}: trend-years notice must name original income ${origIncome}`,
+			);
+			assert.ok(
+				trendNotice.includes(origExpenses),
+				`${trendRoute}: trend-years notice must name original expenses ${origExpenses}`,
+			);
+			assert.ok(
+				trendNotice.includes(origResult),
+				`${trendRoute}: trend-years notice must name original result ${origResult}`,
+			);
+		}
 
 		// 9. Method & Data pages (Req 5 & 8):
 		for (const [_locale, methodRoute, dataRoute, suppHref] of [
