@@ -887,6 +887,44 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
 
     ars = instance.area.ars
 
+    # Verify whole-budget 2026 result totals in Plan.totals, PlanSummary.totals and Budget.years.
+    plan_2026_json = json.loads(
+        (freeze_exact / "v1" / "budget" / ars / "plans" / "2026.json").read_text(encoding="utf-8")
+    )
+    budget_json = json.loads(
+        (freeze_exact / "v1" / "budget" / f"{ars}.json").read_text(encoding="utf-8")
+    )
+    plan_tot_2026 = next(
+        f for f in plan_2026_json["totals"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    summary_2026 = next(p for p in budget_json["plans"] if p["plan_year"] == 2026)
+    summary_tot_2026 = next(
+        f for f in summary_2026["totals"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    year_2026 = next(y for y in budget_json["years"] if y["fiscal_year"] == 2026)
+    for res_tot in (
+        plan_tot_2026,
+        summary_tot_2026,
+        year_2026["best"]["totals"],
+        year_2026["planned"]["totals"],
+    ):
+        assert (res_tot["income"], res_tot["expenses"], res_tot["result"]) == (
+            31_377_100,
+            31_846_100,
+            -978_900,
+        )
+        assert (
+            res_tot["replaced"]["income"],
+            res_tot["replaced"]["expenses"],
+            res_tot["replaced"]["result"],
+        ) == (31_156_300, 33_006_200, -2_695_800)
+        assert res_tot["replaced"]["supplement_page"] == 26
+        assert res_tot["replaced"]["page"] == 98
+        assert "derived" not in res_tot["replaced"]
+
+    # Requirement 4: amounts.csv gains no duplicate overall financial rows for 2026.
+    assert ov_fin_in_force == {}
+
     # Verify whole-budget 2026 result and financial figures in force in both lenses.
     for lens in ("task", "department"):
         lens_data = json.loads(
@@ -908,6 +946,9 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             res_2026["replaced"]["expenses"],
             res_2026["replaced"]["result"],
         ) == (31_156_300, 33_006_200, -2_695_800)
+        assert res_2026["replaced"]["supplement_page"] == 26
+        assert res_2026["replaced"]["page"] == 98
+        assert "derived" not in res_2026["replaced"]
 
         fin_2026 = next(
             f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
@@ -917,6 +958,9 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert fin_2026["repayment"] == 1_467_700
         assert fin_2026["replaced"]["borrowing"] == 14_084_100
         assert fin_2026["replaced"]["repayment"] == 1_634_700
+        assert 29 <= fin_2026["replaced"]["supplement_page"] <= 31
+        assert fin_2026["replaced"]["page"] is None
+        assert "derived" not in fin_2026["replaced"]
 
         # Original lens reproduces the unsupplemented 2026 lens verbatim (L4).
         orig_lens = json.loads(

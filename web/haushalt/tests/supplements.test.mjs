@@ -487,7 +487,20 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			}
 
 			assertNoticeDirectlyAbove(html, "home-areas", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
-			assertNoticeDirectlyAbove(html, "home-years", /<figure\b[^>]*class="years-chart/, `${route} (years-chart)`);
+			const homeYearsNotice = assertNoticeDirectlyAbove(
+				html,
+				"home-years",
+				/<figure\b[^>]*class="years-chart/,
+				`${route} (years-chart)`,
+			);
+			assert.ok(
+				homeYearsNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=5"),
+				`${route}: home-years notice must link supplement PDF #page=5`,
+			);
+			assert.ok(
+				homeYearsNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=7"),
+				`${route}: home-years notice must link original plan PDF #page=7`,
+			);
 		}
 
 		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + notices directly
@@ -532,11 +545,19 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				invSection.includes(expectedOrig) && invSection.includes(origInv),
 				`${route}: InvestmentsSummary must show "${expectedOrig}" and concrete original ${origInv}`,
 			);
-			assertNoticeDirectlyAbove(
+			const lensInvNotice = assertNoticeDirectlyAbove(
 				invSection,
 				"lens-investments",
 				/<[a-z]+\b[^>]*data-investments-summary/,
 				`${route} (InvestmentsSummary)`,
+			);
+			assert.ok(
+				lensInvNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
+				`${route}: lens-investments notice must link supplement PDF #page=6`,
+			);
+			assert.ok(
+				lensInvNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
+				`${route}: lens-investments notice must link original plan PDF #page=9`,
 			);
 			// Review 3 F1: TotalsStrip already shows "ursprünglich …"; only ONE compact entry notice stands above #bild.
 			assert.equal(
@@ -755,11 +776,21 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 			const resultTbl = html.match(/<table\b[^>]*data-supplement-result-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
 			assert.ok(resultTbl.length > 0, `${route}: must show overall result plan before/after`);
+			assert.doesNotMatch(
+				resultTbl,
+				/berechnet|calculated|derived-badge/i,
+				`${route}: printed whole-budget result rows must not say "berechnet"/"calculated"`,
+			);
 			for (const origVal of [origInc, origExp, origRes]) {
 				assert.ok(resultTbl.includes(origVal), `${route}: result table must carry concrete original ${origVal}`);
 			}
 			const finTbl = html.match(/<table\b[^>]*data-supplement-financial-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
 			assert.ok(finTbl.length > 0, `${route}: must show overall financial plan before/after`);
+			assert.doesNotMatch(
+				finTbl,
+				/berechnet|calculated|derived-badge/i,
+				`${route}: printed whole-budget financial rows must not say "berechnet"/"calculated"`,
+			);
 			assert.ok(finTbl.includes(origInv), `${route}: financial table must carry concrete original ${origInv}`);
 			assert.match(html, /data-supplement-units-table/, `${route}: must list every changed unit`);
 			assert.ok(html.includes(`href="${unitHref}"`), `${route}: changed unit must link to ${unitHref}`);
@@ -774,10 +805,22 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 		}
 
-		// 8. Investments page /2026/investitionen/ and trend page /verlauf/aufgabe/ carry supplement notices.
-		const inv2026Html = await readFile(routeToDistFile(distDir, "/2026/investitionen/"), "utf8");
-		assert.match(inv2026Html, /data-supplement-scope="investments-summary"/);
-		assert.match(inv2026Html, /data-supplement-scope="investments-units"/);
+		// 8. Investments page /2026/investitionen/ and trend page /verlauf/aufgabe/ carry supplement notices with page links.
+		for (const invRoute of ["/2026/investitionen/", "/en/2026/investments/"]) {
+			const invHtml = await readFile(routeToDistFile(distDir, invRoute), "utf8");
+			const invSummaryNotice =
+				invHtml.match(/<div\b[^>]*data-supplement-scope="investments-summary"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(invSummaryNotice.length > 0, `${invRoute}: investments-summary notice must exist`);
+			assert.ok(
+				invSummaryNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
+				`${invRoute}: investments-summary notice must link supplement PDF #page=6`,
+			);
+			assert.ok(
+				invSummaryNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
+				`${invRoute}: investments-summary notice must link original plan PDF #page=9`,
+			);
+			assert.match(invHtml, /data-supplement-scope="investments-units"/);
+		}
 		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
 		assert.match(trendHtml, /data-supplement-scope="trend-years"/);
 		assert.match(trendHtml, /data-supplement-scope="trend-investments"/);
@@ -791,6 +834,14 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				html.match(/<div\b[^>]*data-supplement-scope="trend-years"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
 			assert.ok(trendNotice.length > 0, `${trendRoute}: trend-years notice must exist`);
 			assert.ok(
+				trendNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=5"),
+				`${trendRoute}: trend-years notice must link supplement PDF #page=5`,
+			);
+			assert.ok(
+				trendNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=7"),
+				`${trendRoute}: trend-years notice must link original plan PDF #page=7`,
+			);
+			assert.ok(
 				trendNotice.includes(origIncome),
 				`${trendRoute}: trend-years notice must name original income ${origIncome}`,
 			);
@@ -801,6 +852,17 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			assert.ok(
 				trendNotice.includes(origResult),
 				`${trendRoute}: trend-years notice must name original result ${origResult}`,
+			);
+			const trendInvNotice =
+				html.match(/<div\b[^>]*data-supplement-scope="trend-investments"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendInvNotice.length > 0, `${trendRoute}: trend-investments notice must exist`);
+			assert.ok(
+				trendInvNotice.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"),
+				`${trendRoute}: trend-investments notice must link supplement PDF #page=6`,
+			);
+			assert.ok(
+				trendInvNotice.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=9"),
+				`${trendRoute}: trend-investments notice must link original plan PDF #page=9`,
 			);
 		}
 
@@ -1270,6 +1332,69 @@ test("F3 & Req 1/7 (topics, directory, per-resident and /themen.json): supplemen
 		for (const route of ["/2025/verzeichnis/", "/en/2025/index/"]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(html.includes("data-supplement-notice"), false, `${route}: 2025 directory must have no notice`);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and omits supplement #page= when derived: true", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-derived-total-"));
+	try {
+		const apiDir = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+
+		// Mutate root financial 2026 in both lenses so it models a genuinely computed whole-budget total.
+		for (const lens of ["task", "department"]) {
+			const lensPath = path.join(apiDir, `v1/budget/999990000000/plans/2026/lenses/${lens}.json`);
+			const lensDoc = JSON.parse(await readFile(lensPath, "utf8"));
+			const fin2026 = lensDoc.nodes[0].financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+			fin2026.replaced.derived = true;
+			fin2026.replaced.supplement_page = null;
+			fin2026.replaced.page = null;
+			await writeFile(lensPath, JSON.stringify(lensDoc, null, "\t"), "utf8");
+		}
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const [route, expectedWord] of [
+			["/2026/nachtrag/", "berechnet"],
+			["/en/2026/supplement/", "calculated"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const resultTbl = html.match(/<table\b[^>]*data-supplement-result-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			const finTbl = html.match(/<table\b[^>]*data-supplement-financial-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.doesNotMatch(
+				resultTbl,
+				/berechnet|calculated|derived-badge/i,
+				`${route}: printed whole-budget result rows must still omit "${expectedWord}"`,
+			);
+			assert.match(
+				finTbl,
+				new RegExp(`\\(${expectedWord}\\)`, "i"),
+				`${route}: genuinely computed whole-budget financial rows must keep "(${expectedWord})"`,
+			);
+		}
+
+		for (const [route, scope, expectedWord] of [
+			["/2026/", "lens-investments", "berechnet"],
+			["/en/2026/", "lens-investments", "calculated"],
+			["/2026/investitionen/", "investments-summary", "berechnet"],
+			["/en/2026/investments/", "investments-summary", "calculated"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const notice =
+				html.match(new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/div>`, "i"))?.[1] ??
+				"";
+			assert.ok(notice.length > 0, `${route}: expected notice scope="${scope}"`);
+			assert.match(notice, new RegExp(expectedWord, "i"), `${route}: computed notice must say "${expectedWord}"`);
+			assert.doesNotMatch(
+				notice,
+				/nachtrag-1-2026\.pdf#page=/i,
+				`${route}: computed whole-budget financial notice must not invent a supplement #page= link`,
+			);
 		}
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
