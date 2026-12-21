@@ -355,6 +355,77 @@ test("Unit (Req 4): prepareSupplementPageModel sorts changed units by size of ch
 	assert.equal(modelDe.changedUnits[0].href, "/2026/einheit/produktbudget-21101/#bild");
 });
 
+test("Unit (review_3 F7): null or missing original renders 'nicht ausgewiesen' / 'not reported', never the figure in force", async () => {
+	const plan = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"));
+	const originalPlan = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original.json"), "utf8"),
+	);
+	const taskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const originalTaskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original/lenses/task.json"), "utf8"),
+	);
+
+	// Case 1: Original answer exists, but specific original figures are null (not reported).
+	const origPlanNull = structuredClone(originalPlan);
+	const origCol = origPlanNull.totals.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	origCol.income = null;
+	const origTreeNull = structuredClone(originalTaskTree);
+	const origRootNode = origTreeNull.nodes.find((n) => n.kind === "root");
+	const origFinCol = origRootNode.financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	origFinCol.borrowing = null;
+	for (const [locale, expectedMissing] of [
+		["de", "nicht ausgewiesen"],
+		["en", "not reported"],
+	]) {
+		const model = prepareSupplementPageModel({
+			plan,
+			originalPlan: origPlanNull,
+			taskTree,
+			originalTaskTree: origTreeNull,
+			deptTree: null,
+			originalDeptTree: null,
+			locale,
+		});
+		const incRow = model.resultRows.find((r) => r.key === "income");
+		assert.equal(incRow?.original, null, `${locale}: null original income must stay null, not fall back to in-force`);
+		assert.equal(incRow?.originalExact, expectedMissing);
+		const borrowRow = model.financialRows.find((r) => r.key === "borrowing");
+		assert.equal(borrowRow?.original, null, `${locale}: null original borrowing must stay null`);
+		assert.equal(borrowRow?.originalExact, expectedMissing);
+	}
+
+	// Case 2: Original answer is missing (originalPlan: null, originalTaskTree: null) and replaced is absent.
+	const planNoReplaced = structuredClone(plan);
+	for (const f of planNoReplaced.totals) f.replaced = null;
+	const treeNoReplaced = structuredClone(taskTree);
+	const rootNoReplaced = treeNoReplaced.nodes.find((n) => n.kind === "root");
+	for (const f of rootNoReplaced.financial ?? []) f.replaced = null;
+	for (const [locale, expectedMissing] of [
+		["de", "nicht ausgewiesen"],
+		["en", "not reported"],
+	]) {
+		const model = prepareSupplementPageModel({
+			plan: planNoReplaced,
+			originalPlan: null,
+			taskTree: treeNoReplaced,
+			originalTaskTree: null,
+			deptTree: null,
+			originalDeptTree: null,
+			locale,
+		});
+		for (const row of [...model.resultRows, ...model.financialRows]) {
+			assert.equal(
+				row.original,
+				null,
+				`${locale}: missing original for ${row.key} must be null, never the in-force figure ${row.inForce}`,
+			);
+			assert.equal(row.originalExact, expectedMissing);
+		}
+	}
+});
+
 test("Reqs 1–9 (built fixture site): notices above changed tables/figures, headline originals, /{year}/nachtrag/ in DE & EN, /daten/ & /methode/, zero notices on 2025, and Chromium 375px check", async (t) => {
 	await mkdir(astroCache, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-site-"));
