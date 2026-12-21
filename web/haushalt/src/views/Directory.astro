@@ -10,6 +10,7 @@ import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro"
 import DirectorySearchScript from "../components/DirectorySearchScript.astro";
 import PageTrails from "../components/PageTrails.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -35,6 +36,7 @@ import {
 import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareDirectory } from "../lib/directory.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
+import { buildDirectorySupplementNotice, buildSourceSupplementItems } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
 import { collectTopicLeafUnits, isTopicItemsMode, resolveTopicParts } from "../lib/topics.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
@@ -88,6 +90,17 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	year: fiscalYear,
 });
 
+const directorySuppNotice =
+	!ctx.isPartsActual && plan.supplements?.length
+		? buildDirectorySupplementNotice({
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const directorySourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
+
 const directory = prepareDirectory({
 	taskIndex,
 	deptIndex,
@@ -124,6 +137,9 @@ const termIds: GlossaryTermId[] = [
 	"produkt",
 	"teilplan",
 ];
+if ((plan.supplements?.length ?? 0) > 0) {
+	termIds.push("nachtragshaushalt");
+}
 const termNotes = buildTermNotes(termIds, locale);
 ---
 
@@ -157,6 +173,8 @@ const termNotes = buildTermNotes(termIds, locale);
 			<p class="lead" data-directory-lead>
 				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}
 			</p>
+
+			{directorySuppNotice && <SupplementNotice notice={directorySuppNotice} scope="directory" compact={true} />}
 
 			<search
 				class="dir-search"
@@ -375,6 +393,7 @@ const termNotes = buildTermNotes(termIds, locale);
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 				columnText={sourceColumnText}
+				supplements={directorySourceSupplements}
 				actualCaveat={ctx.isPartsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 				officialUrl={plan.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}

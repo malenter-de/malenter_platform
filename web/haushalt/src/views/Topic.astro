@@ -19,6 +19,7 @@ import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
@@ -79,6 +80,14 @@ import {
 } from "../lib/income.ts";
 import { buildTopicContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import {
+	buildAccountLinesSupplementNotice,
+	buildChildrenSupplementNotice,
+	buildMultiYearSupplementNotice,
+	buildSourceSupplementItems,
+	formatPagesOrDerived,
+	type MultiYearSupplementEntry,
+} from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
@@ -382,6 +391,69 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
+const topicPartsSuppNotice =
+	!isActual && plan.supplements?.length
+		? isItemsTopic
+			? buildAccountLinesSupplementNotice({
+					details: currentUnitDetails,
+					unitSlugs: [...currentUnitDetails.keys()],
+					col: ctx.column,
+					planYear: sourcePlanYear,
+					originalDoc: plan.document,
+					supplements: plan.supplements,
+					locale,
+				})
+			: buildChildrenSupplementNotice({
+					children: resolved.parts.map((part) => part.node),
+					col: ctx.column,
+					planYear: sourcePlanYear,
+					originalDoc: plan.document,
+					supplements: plan.supplements,
+					locale,
+					index: taskIndex,
+				})
+		: null;
+const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
+const topicYearsSuppEntries: MultiYearSupplementEntry[] = [];
+for (const fy of getNavigableYears(budget)) {
+	if (fy.best.role === "actual") continue;
+	const snap = snapshots.get(fy.best.plan_year);
+	if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
+	const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+	const res = resolveTopicParts(topic, snap.taskIndex, col);
+	let changed = false;
+	let inForceSum = 0;
+	let origSum = 0;
+	let suppNum = 0;
+	let anyDerived = false;
+	for (const part of res.parts) {
+		const fig = part.node.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
+		if (!fig) continue;
+		const curVal = isIncomeTopic ? fig.income : fig.expenses;
+		const repVal = fig.replaced ? (isIncomeTopic ? fig.replaced.income : fig.replaced.expenses) : curVal;
+		if (curVal !== null) inForceSum += curVal;
+		if (repVal !== null) origSum += repVal;
+		if (fig.replaced && curVal !== repVal) {
+			changed = true;
+			if (fig.replaced.supplement > suppNum) suppNum = fig.replaced.supplement;
+			if (fig.replaced.derived) anyDerived = true;
+		}
+	}
+	if (changed && inForceSum !== origSum) {
+		topicYearsSuppEntries.push({
+			fiscalYear: fy.fiscal_year,
+			planYear: fy.best.plan_year,
+			originalDoc: snap.document,
+			supplements: snap.supplements,
+			supplementNumber: suppNum || snap.supplements[0].number,
+			inForce: inForceSum,
+			original: origSum,
+			derived: anyDerived,
+		});
+	}
+}
+const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
+
 const explorer = accountParts
 	? prepareTopicAccountExplorer({
 			topic,
@@ -475,7 +547,7 @@ const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({
 	label: src.code ? `${src.code} ${src.name}` : src.name,
 	labelLang: dataLang,
 	href: `${unitRoute(locale, fiscalYear, src.slug, "default")}#${PICTURE_ANCHOR}`,
-	pagesText: formatPages(src.pages, locale),
+	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
 }));
 
 const controlBarGroups: ControlBarGroup[] = [
@@ -525,6 +597,9 @@ if (yearsModel.hasAnyPlanning) {
 }
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
+}
+if ((plan.supplements?.length ?? 0) > 0) {
+	termIds.push("nachtragshaushalt");
 }
 const termNotes = buildTermNotes(termIds, locale);
 const headingTpl = isInterestTopic
@@ -644,6 +719,8 @@ const showBestBasisCol =
 		<div class="wrap section-stack">
 			<h2 id="topic-parts-heading" class="display-md">{partsHeadingText}</h2>
 
+			{topicPartsSuppNotice && <SupplementNotice notice={topicPartsSuppNotice} scope="topic-parts" />}
+
 			<LevelExplorer
 				showPictureSwitch={false}
 				pictureSwitchLegend={explorer.pictureSwitchLegend}
@@ -709,6 +786,8 @@ const showBestBasisCol =
 				<h2 id="topic-years-heading" class="display-md">
 					{tp.yearsHeading}
 				</h2>
+
+				{topicYearsSuppNotice && <SupplementNotice notice={topicYearsSuppNotice} scope="topic-years" compact />}
 
 				{yearsModel.coreSeries && (
 					<fieldset class="series-switch" data-topic-series-switch>
@@ -923,6 +1002,7 @@ const showBestBasisCol =
 				documentTitleLang={dataLang}
 				pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 				columnText={sourceColumnText}
+				supplements={topicSourceSupplements}
 				actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 				officialUrl={plan.document.official_url}
 				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}

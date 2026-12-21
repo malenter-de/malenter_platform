@@ -13,6 +13,7 @@ import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
+import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
@@ -36,6 +37,7 @@ import {
 	canonicalIncomeKindView,
 	canonicalYearView,
 	getColumnFigure,
+	getColumnFigureIndex,
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
@@ -61,6 +63,13 @@ import {
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import {
+	buildAccountLinesSupplementNotice,
+	buildKindsSupplementNotice,
+	buildResultTotalsSupplementNotice,
+	buildSourceSupplementItems,
+	getLatestSupplement,
+} from "../lib/supplements.ts";
 import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, buildTotalsStripItems, type TrailStep } from "../lib/view-helpers.ts";
@@ -113,6 +122,7 @@ const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 // if the year's plan holds account lines or levies.
 let drilldownRows = new Set<number>();
 let leviesView: ReturnType<typeof prepareDistrictStateLeviesView> | null = null;
+let leviesSupplementNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
 let showAccountsOnlyPlanLink = false;
 
 if (ctx.isAccountsOnlyActual && view === "default") {
@@ -174,6 +184,18 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				municipality: plan.area.name,
 				provisionalSourcePlanYear: useAccountsAtHero ? sourcePlanYear : null,
 			});
+			if (!heroIsActual && plan.supplements?.length) {
+				leviesSupplementNotice = buildAccountLinesSupplementNotice({
+					details,
+					unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
+					rowFilter: new Set([15, 21]),
+					col: ctx.column,
+					planYear: sourcePlanYear,
+					originalDoc: plan.document,
+					supplements: plan.supplements,
+					locale,
+				});
+			}
 		}
 	}
 }
@@ -214,6 +236,35 @@ const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, fal
 const expensesPerCapita = computePerCapitaAmount(nodeExpenses, popDenom, locale, false);
 const resultPerCapita = computePerCapitaAmount(nodeResult, popDenom, locale, true);
 const heroTermTracker = createSectionTermTracker(locale, `income-hero-${fiscalYear}`);
+const latestIncomeSupp = getLatestSupplement(plan.supplements);
+const incomeHeroSuppNotice =
+	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
+		? buildResultTotalsSupplementNotice({
+				figures: rootFigures,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+			})
+		: null;
+const rootColIdx = getColumnFigureIndex(index.root.figures, ctx.column);
+const incomeKindsSuppNotice =
+	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
+		? buildKindsSupplementNotice({
+				kinds: index.root.kinds,
+				colIdx: rootColIdx,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				locale,
+				feedsFilter: new Set([10]),
+			})
+		: null;
+const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;
+const incomeSourceSupplements = !useAccountsAtHero
+	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
+	: [];
+
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -225,6 +276,11 @@ const totalsStrip = buildTotalsStripItems({
 	expensesPerCapita,
 	resultPerCapita,
 	termTracker: heroTermTracker,
+	supplementNumber:
+		!useAccountsAtHero && !heroIsActual
+			? (rootFigures?.replaced?.supplement ?? latestIncomeSupp?.number ?? null)
+			: null,
+	replaced: !useAccountsAtHero && !heroIsActual ? (rootFigures?.replaced ?? null) : null,
 });
 const perCapitaNote =
 	population && popDenom && hasColFigures ? buildPerCapitaSourceNote(population, popDenom, locale) : null;
@@ -315,6 +371,9 @@ const termIds: GlossaryTermId[] = [
 if (perCapitaNote) {
 	termIds.push("einwohner-amtlich");
 }
+if ((plan.supplements?.length ?? 0) > 0) {
+	termIds.push("nachtragshaushalt");
+}
 const allTermNotes = buildTermNotes(termIds, locale);
 const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 ---
@@ -372,6 +431,8 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				{fill(inc.rootRingHeading, { year: fiscalYear })}
 			</h2>
 
+			{incomeEntrySuppNotice && <SupplementNotice notice={incomeEntrySuppNotice} scope="income-kinds" fold={true} />}
+
 			<LevelExplorer
 				showPictureSwitch={false}
 				radioName={`picture-${locale}-${fiscalYear}-income-${ctx.view}`}
@@ -419,6 +480,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				<h2 id="levies-heading" class="display-md">
 					{leviesView.heading}
 				</h2>
+				{leviesSupplementNotice && <SupplementNotice notice={leviesSupplementNotice} scope="income-levies" />}
 				<DistrictStateLevies model={leviesView} />
 			</div>
 		</section>
@@ -451,6 +513,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 					documentTitleLang={dataLang}
 					pagesText={fill(t.source.pagesTotal, { pages: plan.document.pages })}
 					columnText={sourceColumnText}
+					supplements={incomeSourceSupplements}
 					actualCaveat={heroIsActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
 					officialUrl={plan.document.official_url}
 					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}

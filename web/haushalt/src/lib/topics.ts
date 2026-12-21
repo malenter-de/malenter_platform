@@ -659,21 +659,26 @@ export function extractTopicAccountParts(params: {
 
 	const matchedByKey = new Map<string, TopicAccountItemEntry>();
 	const unmatchedLines: { amount: number; unitSlug: string; page: number }[] = [];
-	const sourcesBySlug = new Map<string, { code: string | null; name: string; pages: Set<number> }>();
+	const sourcesBySlug = new Map<
+		string,
+		{ code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }
+	>();
 	let hasAnyDetailedLine = false;
 	let unreportedCount = 0;
 
-	const touchSource = (detail: UnitDetail, unitNode: Node, page: number) => {
+	const touchSource = (detail: UnitDetail, unitNode: Node, page: number | null) => {
 		let entry = sourcesBySlug.get(detail.unit.slug);
 		if (!entry) {
 			entry = {
 				code: detail.unit.code ?? unitNode.code ?? null,
 				name: detail.unit.name,
 				pages: new Set(),
+				hasNullPage: false,
 			};
 			sourcesBySlug.set(detail.unit.slug, entry);
 		}
-		if (page > 0) entry.pages.add(page);
+		if (page === null) entry.hasNullPage = true;
+		else if (page > 0) entry.pages.add(page);
 	};
 
 	for (const unitNode of leafUnits) {
@@ -702,12 +707,13 @@ export function extractTopicAccountParts(params: {
 					const cleanLabel = normalizeAccountLabel(line.label);
 					const itemCode = line.item?.trim() ?? "";
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
+					const linePage = line.page ?? 0;
 					touchSource(detail, unitNode, line.page);
 					const prev = matchedByKey.get(key);
 					if (prev) {
 						prev.amount += amt;
-						if (line.page > 0 && !prev.pages.includes(line.page)) {
-							prev.pages.push(line.page);
+						if (linePage > 0 && !prev.pages.includes(linePage)) {
+							prev.pages.push(linePage);
 						}
 					} else {
 						matchedByKey.set(key, {
@@ -721,14 +727,15 @@ export function extractTopicAccountParts(params: {
 							unitSlug: detail.unit.slug,
 							unitCode: detail.unit.code ?? unitNode.code ?? null,
 							unitName: detail.unit.name,
-							pages: line.page > 0 ? [line.page] : [],
+							pages: linePage > 0 ? [linePage] : [],
 							isOtherGroup: false,
 							groupedCount: 1,
 						});
 					}
 				} else if (topic.itemsGroupRest) {
+					const linePage = line.page ?? 0;
 					touchSource(detail, unitNode, line.page);
-					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: line.page });
+					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: linePage });
 				}
 			}
 		}
@@ -768,6 +775,7 @@ export function extractTopicAccountParts(params: {
 		code: info.code,
 		name: info.name,
 		pages: [...info.pages].sort((a, b) => a - b),
+		...(info.hasNullPage ? { hasNullPage: true } : {}),
 	}));
 
 	return {

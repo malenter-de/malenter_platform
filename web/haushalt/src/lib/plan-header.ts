@@ -11,6 +11,7 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	lensRoute,
+	supplementRoute,
 	topicRoute,
 	unitRoute,
 	type YearViewMode,
@@ -1017,6 +1018,50 @@ export function buildInvestmentsContext(budget: Budget, ctx: YearContext, locale
 	return {
 		planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
 		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, defaultBasis, locale),
+	};
+}
+
+/** Header year navigation for a supplementary budget page (/{year}/nachtrag/ and /en/{year}/supplement/). */
+export function buildSupplementContext(budget: Budget, ctx: YearContext, locale: Locale): YearPageContext {
+	const navigable = getNavigableYears(budget);
+	const planningItems = buildPlanningMenuItems(budget, locale);
+	const supplementedYears = new Set(
+		budget.plans.filter((p) => (p.supplements?.length ?? 0) > 0).map((p) => p.plan_year),
+	);
+	const currentHref = supplementRoute(locale, ctx.fiscalYear);
+	const currentBasis: PageBasis = "plan";
+
+	const items: YearMenuItem[] = navigable.map((entry) => {
+		if (entry.fiscal_year === ctx.fiscalYear) {
+			return buildMenuItem(entry.fiscal_year, currentBasis, currentHref, true, false, null, locale);
+		}
+		if (supplementedYears.has(entry.fiscal_year)) {
+			return buildMenuItem(
+				entry.fiscal_year,
+				"plan",
+				supplementRoute(locale, entry.fiscal_year),
+				false,
+				false,
+				null,
+				locale,
+			);
+		}
+		const fallbackHref = yearRoute(locale, entry.fiscal_year, "default");
+		const targetBasis = resolvePageBasis(entry, "default", true, true);
+		return buildMenuItem(entry.fiscal_year, targetBasis, fallbackHref, false, true, null, locale);
+	});
+
+	const otherTarget: ResolvedPlaceTarget | null = ctx.hasBothViews
+		? {
+				href: yearRoute(locale, ctx.fiscalYear, "default"),
+				isFallback: true,
+				fallbackTargetLabel: null,
+			}
+		: null;
+
+	return {
+		planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
+		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, currentBasis, locale),
 	};
 }
 

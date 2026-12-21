@@ -32,17 +32,25 @@ const STATUS_BY_ROLE = {
 
 function toYearSource(candidate) {
 	const { totals } = candidate;
-	return {
+	const totalsObj = {
+		fiscal_year: candidate.fiscal_year,
+		role: candidate.role,
+		income: totals.income === null ? null : Math.trunc(totals.income),
+		expenses: totals.expenses === null ? null : Math.trunc(totals.expenses),
+		result: totals.result === null ? null : Math.trunc(totals.result),
+	};
+	if (totals.replaced && typeof totals.replaced === "object") {
+		totalsObj.replaced = { ...totals.replaced };
+	}
+	const out = {
 		plan_year: candidate.plan_year,
 		role: candidate.role,
-		totals: {
-			fiscal_year: candidate.fiscal_year,
-			role: candidate.role,
-			income: totals.income === null ? null : Math.trunc(totals.income),
-			expenses: totals.expenses === null ? null : Math.trunc(totals.expenses),
-			result: totals.result === null ? null : Math.trunc(totals.result),
-		},
+		totals: totalsObj,
 	};
+	if (candidate.supplement !== null && candidate.supplement !== undefined) {
+		out.supplement = candidate.supplement;
+	}
+	return out;
 }
 
 function pickBest(candidates, priorityMap) {
@@ -69,6 +77,8 @@ export function computeFiscalYears(plans, accounts = null) {
 		}
 		seenPlanYears.add(planYear);
 
+		const planSupplements = Array.isArray(plan.supplements) ? plan.supplements : [];
+		const maxPlanSupp = planSupplements.length > 0 ? Math.max(...planSupplements.map((s) => Number(s.number))) : null;
 		const seenPlanCols = new Set();
 		for (const column of plan.totals) {
 			const role = String(column.role);
@@ -87,8 +97,16 @@ export function computeFiscalYears(plans, accounts = null) {
 			}
 			seenPlanCols.add(colKey);
 
+			const replaced = column.replaced;
+			let colSupp = null;
+			if (replaced && typeof replaced === "object" && replaced.supplement != null) {
+				colSupp = Number(replaced.supplement);
+			} else if (role === "plan" && maxPlanSupp !== null) {
+				colSupp = maxPlanSupp;
+			}
+
 			const list = candidatesByYear.get(fy) ?? [];
-			list.push({ plan_year: planYear, fiscal_year: fy, role, totals: column });
+			list.push({ plan_year: planYear, fiscal_year: fy, role, totals: column, supplement: colSupp });
 			candidatesByYear.set(fy, list);
 		}
 	}

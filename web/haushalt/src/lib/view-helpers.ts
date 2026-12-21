@@ -25,6 +25,12 @@ export interface TotalsStripItem {
 	/** Word naming the sign of the result ("Überschuss" / "Fehlbetrag" / "ausgeglichen"). */
 	resultWord?: string | null;
 	resultWordSegments?: TermTextSegment[];
+	/** Short supplement label when an applied supplementary budget sets this figure (e.g. "inkl. 1. Nachtrag"). */
+	supplementTag?: string | null;
+	/** Original first-decided amount before the supplementary budget (e.g. "ursprünglich −2.695.800 €"). */
+	originalLabel?: string | null;
+	/** Exact tooltip text for the original amount. */
+	originalExact?: string | null;
 	/** Per-resident figure shown on level pages (omitted on unit pages). */
 	perCapita?: {
 		roundedLabel: string;
@@ -72,6 +78,7 @@ import type {
 	NodeKind,
 	NodeRef,
 	Population,
+	ReplacedResultFigures,
 	Role,
 	Table,
 } from "./api/index.ts";
@@ -109,6 +116,7 @@ import {
 	formatDate,
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatShare,
 	formatShareRounded,
 	formatSignedChange,
@@ -143,6 +151,10 @@ export function buildTotalsStripItems(params: {
 	expensesPerCapita?: PerCapitaAmount | null;
 	resultPerCapita?: PerCapitaAmount | null;
 	termTracker?: SectionTermTracker;
+	/** Applied supplement number when the active plan carries a supplementary budget (for "inkl. 1. Nachtrag"). */
+	supplementNumber?: number | null;
+	/** Replaced original totals when a supplementary budget changed this strip's figures. */
+	replaced?: ReplacedResultFigures | null;
 }): TotalsStripModel {
 	const {
 		income,
@@ -155,6 +167,8 @@ export function buildTotalsStripItems(params: {
 		expensesPerCapita,
 		resultPerCapita,
 		termTracker,
+		supplementNumber,
+		replaced,
 	} = params;
 	const t = copy[locale];
 	const ts = t.totalsStrip;
@@ -163,6 +177,21 @@ export function buildTotalsStripItems(params: {
 	const slots = { year: fiscalYear, basis };
 	const resultWord =
 		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
+
+	const effectiveSuppNum = !isActual ? (replaced?.supplement ?? supplementNumber ?? null) : null;
+	const suppTag =
+		effectiveSuppNum !== null && effectiveSuppNum >= 1
+			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
+			: null;
+	const origFor = (cur: number | null, old: number | null | undefined, signed: boolean) => {
+		if (!replaced || old === undefined || old === null || old === cur) return null;
+		const exactAmt = signed ? formatSignedChangeExact(old, locale) : formatEuroExact(old, locale);
+		const text = fill(t.supplements.originally, { amount: exactAmt });
+		return { label: text, exact: text };
+	};
+	const incOrig = !isActual ? origFor(income, replaced?.income, false) : null;
+	const expOrig = !isActual ? origFor(expenses, replaced?.expenses, false) : null;
+	const resOrig = !isActual ? origFor(result, replaced?.result, true) : null;
 
 	const incomeLabel = fill(ts.incomeLabel, slots);
 	const expensesLabel = fill(ts.expensesLabel, slots);
@@ -178,6 +207,9 @@ export function buildTotalsStripItems(params: {
 				amountShort: income !== null ? formatEuroShort(income, locale) : null,
 				amountExact: income !== null ? formatEuroExact(income, locale) : null,
 				missingLabel: missing,
+				supplementTag: suppTag,
+				originalLabel: incOrig?.label ?? null,
+				originalExact: incOrig?.exact ?? null,
 				perCapita: incomePerCapita
 					? { roundedLabel: incomePerCapita.roundedLabel, exactLabel: incomePerCapita.exactLabel }
 					: null,
@@ -189,6 +221,9 @@ export function buildTotalsStripItems(params: {
 				amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
 				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
 				missingLabel: missing,
+				supplementTag: suppTag,
+				originalLabel: expOrig?.label ?? null,
+				originalExact: expOrig?.exact ?? null,
 				perCapita: expensesPerCapita
 					? { roundedLabel: expensesPerCapita.roundedLabel, exactLabel: expensesPerCapita.exactLabel }
 					: null,
@@ -203,6 +238,9 @@ export function buildTotalsStripItems(params: {
 				missingLabel: missing,
 				resultWord,
 				resultWordSegments: termTracker && resultWord ? annotateTextWithTerms(resultWord, termTracker) : undefined,
+				supplementTag: suppTag,
+				originalLabel: resOrig?.label ?? null,
+				originalExact: resOrig?.exact ?? null,
 				perCapita: resultPerCapita
 					? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
 					: null,
@@ -365,15 +403,16 @@ function documentKindSortRank(kind: string): number {
 
 /**
  * Sort official source documents for /daten/ (/en/data/):
- * year descending, and within a year budget plan (and supplement) before annual accounts.
+ * year descending, and within a year budget plan (and supplement in order) before annual accounts.
  */
-export function sortDocumentsForDisplay<T extends { kind: string; plan_year: number; title: string; sha256: string }>(
-	documents: readonly T[],
-): T[] {
+export function sortDocumentsForDisplay<
+	T extends { kind: string; plan_year: number; title: string; sha256: string; supplement?: number | null },
+>(documents: readonly T[]): T[] {
 	return [...documents].sort(
 		(a, b) =>
 			b.plan_year - a.plan_year ||
 			documentKindSortRank(a.kind) - documentKindSortRank(b.kind) ||
+			(a.supplement ?? 0) - (b.supplement ?? 0) ||
 			a.title.localeCompare(b.title, "de-DE") ||
 			a.sha256.localeCompare(b.sha256),
 	);
@@ -399,10 +438,10 @@ export function buildTermNotes(ids: readonly GlossaryTermId[], locale: Locale): 
 	return items;
 }
 
-/** Format a list of PDF page numbers into a concise locale string. */
-export function formatPages(pages: readonly number[], locale: Locale): string {
+/** Format a list of PDF page numbers into a concise locale string, ignoring null/non-positive entries. */
+export function formatPages(pages: readonly (number | null | undefined)[], locale: Locale): string {
 	const t = copy[locale];
-	const unique = [...new Set(pages)].sort((a, b) => a - b);
+	const unique = [...new Set(pages.filter((p): p is number => typeof p === "number" && p > 0))].sort((a, b) => a - b);
 	if (unique.length === 0) return "";
 	if (unique.length === 1) {
 		return fill(t.source.pagesSingle, { page: unique[0] });
@@ -1285,8 +1324,19 @@ export function formatDocumentKindLabel(kind: string, locale: Locale): string {
 	return copy[locale].documentKinds[kind] ?? kind;
 }
 
-/** Format a document's kind together with its year ("Jahresabschluss 2025", "Haushaltsplan 2025"). */
-export function formatDocumentKindYear(kind: string, planYear: number, locale: Locale): string {
+/** Format a document's kind together with its year ("Jahresabschluss 2025", "1. Nachtragshaushalt 2026"). */
+export function formatDocumentKindYear(
+	kind: string,
+	planYear: number,
+	locale: Locale,
+	supplement?: number | null,
+): string {
+	if ((kind === "supplementary_budget" || kind === "supplement") && supplement != null && supplement >= 1) {
+		return fill(copy[locale].supplements.docKindWithOrdinal, {
+			ordinal: formatOrdinal(supplement, locale),
+			year: planYear,
+		});
+	}
 	return `${formatDocumentKindLabel(kind, locale)} ${planYear}`;
 }
 

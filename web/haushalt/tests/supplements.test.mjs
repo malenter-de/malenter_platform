@@ -1,0 +1,1277 @@
+// Verification for hh-web-supp (Requirements 1–10):
+// 1. Figures in force everywhere for supplemented plan years; `derived: true`
+//    says "berechnet" / "calculated" and names no printed supplement page;
+//    `page: null` says "berechnet aus den Produkten" / "calculated from the products".
+// 2. Calm inline notice directly above every table or figure changed by a
+//    supplement (never a mark at a cell/number): plain-language lead, original
+//    figure(s), links to /{year}/nachtrag/, supplement PDF/page, original plan
+//    PDF/page; > 3 changed rows lists largest 3 + no-JS <details> "Alle Änderungen zeigen".
+// 3. Headline figures on / and /{year}/ read "inkl. 1. Nachtrag" / "incl. 1st
+//    supplement" and show the original figure beside them ("ursprünglich …").
+// 4. Dedicated view /{year}/nachtrag/ (/en/{year}/supplement/) with two-sentence
+//    intro, document & date, overall result & financial plan before/after, every
+//    changed unit sorted by change size linking to its unit page, CSV downloads,
+//    linked from /{year}/, notices, /daten/, and /methode/.
+// 5. /methode/ removes the "supplements not read" sentence and explains how
+//    supplements are applied; /daten/ lists supplementary budgets with pages,
+//    date and link, and names supplement columns in download descriptions.
+// 6. Honest comparisons: YoY uses figures in force of both years; plan-vs-result
+//    comparisons name which plan they compare with (e.g. "inkl. 1. Nachtrag").
+// 7. Machine outputs: llms.txt, /themen.json, /glossar.json ("nachtragshaushalt"),
+//    and JSON-LD isBasedOn on /daten/.
+// 8. English parity across every text, notice, page and download description.
+// 9. Fixture supplement in tests/fixture/api (2026 supplemented, 2025 unsupplemented):
+//    notices above changed tables, original values, supplement page, and ZERO
+//    supplement notices on plan year 2025.
+// 10. Frozen original answers advertised (`x-frozen: when-supplemented`).
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
+import {
+	buildResultTotalsSupplementNotice,
+	buildUnitTableSupplementNotice,
+	formatPagesOrDerived,
+	formatPlanWithSupplementLabel,
+	formatSupplementShortTag,
+	prepareSupplementPageModel,
+} from "../src/lib/supplements.ts";
+import { formatPages } from "../src/lib/view-helpers.ts";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(here, "..");
+const fixtureApiRoot = path.join(here, "fixture/api");
+const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
+const popFixtureApiRoot = path.join(here, "fixture/population/api");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const astroCache = path.join(pkgRoot, ".astro");
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&#39;", "'")
+		.replaceAll("&apos;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&amp;", "&")
+		.replaceAll("&nbsp;", " ")
+		.replaceAll("\u00a0", " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function runAstroBuild(apiDir, outDir, extraEnv = {}) {
+	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv };
+	if (!("BEVOELKERUNG_API_DIR" in extraEnv)) delete env.BEVOELKERUNG_API_DIR;
+	if (!("FINANZSTATISTIK_API_DIR" in extraEnv)) delete env.FINANZSTATISTIK_API_DIR;
+	if (!("HAUSHALT_TOPICS_FILE" in extraEnv)) delete env.HAUSHALT_TOPICS_FILE;
+	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env,
+		encoding: "utf8",
+	});
+	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+}
+
+/**
+ * Extract the full balanced `<div>...</div>` starting at `startIndex` (where
+ * `html.slice(startIndex)` begins with `<div`), handling nested `<div>` blocks
+ * such as `.supplement-fold-body` inside folded entry notices.
+ */
+function extractBalancedDiv(html, startIndex) {
+	const tagRe = /<\/?div\b[^>]*>/gi;
+	tagRe.lastIndex = startIndex;
+	let depth = 0;
+	let match = tagRe.exec(html);
+	while (match) {
+		if (match[0].startsWith("</")) {
+			depth -= 1;
+			if (depth === 0) {
+				return {
+					html: html.slice(startIndex, match.index + match[0].length),
+					endIndex: match.index + match[0].length,
+				};
+			}
+		} else {
+			depth += 1;
+		}
+		match = tagRe.exec(html);
+	}
+	return null;
+}
+
+/**
+ * Assert that a `<div ... data-supplement-scope="${scope}" ...>...</div>` notice
+ * appears directly above `targetPattern` with no intervening section, heading,
+ * table, figure, details disclosure, explorer, compare section, or budget table
+ * between the notice's closing `</div>` and the target.
+ */
+function assertNoticeDirectlyAbove(html, scope, targetPattern, label) {
+	const openRe = new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>`, "i");
+	const openMatch = openRe.exec(html);
+	assert.ok(openMatch, `${label}: missing supplement notice scope="${scope}"`);
+	const block = extractBalancedDiv(html, openMatch.index);
+	assert.ok(block, `${label}: unbalanced <div> for supplement notice scope="${scope}"`);
+	const afterNotice = html.slice(block.endIndex);
+	const targetMatch = targetPattern.exec(afterNotice);
+	assert.ok(targetMatch, `${label}: target ${targetPattern} must appear after notice scope="${scope}"`);
+	const between = afterNotice.slice(0, targetMatch.index);
+	assert.doesNotMatch(
+		between,
+		/<(?:section|h[1-6]|table|figure|details)\b|data-level-explorer|data-compare-section|data-budget-table/i,
+		`${label}: notice scope="${scope}" must sit directly above its target without intervening sections/headings/tables/figures/details/components`,
+	);
+	return block.html;
+}
+
+const SAMPLE_ORIG_DOC = {
+	plan_year: 2026,
+	kind: "budget_plan",
+	title: "Haushaltsplan 2026",
+	official_url: "https://example.invalid/plan-2026.pdf",
+	sha256: "0000000000000000000000000000000000000000000000000000000000000001",
+	pages: 120,
+	fetched_at: "2026-01-10T08:00:00Z",
+	tables: 10,
+	held_back: 0,
+};
+
+const SAMPLE_SUPP_REF = {
+	number: 1,
+	title: "1. Nachtragshaushalt 2026",
+	official_url: "https://example.invalid/nachtrag-1-2026.pdf",
+	sha256: "0000000000000000000000000000000000000000000000000000000000000003",
+	pages: 28,
+	source_date: "2026-07-15",
+};
+
+test("Unit (Reqs 1, 2, 6, 8): derived figures omit printed supplement pages, null pages say calculated from products, and >3 changed rows fold into details", () => {
+	// Ordinals & honest plan labels in DE and EN.
+	assert.equal(formatSupplementShortTag(1, "de"), "inkl. 1. Nachtrag");
+	assert.equal(formatSupplementShortTag(1, "en"), "incl. 1st supplement");
+	assert.equal(formatSupplementShortTag(2, "en"), "incl. 2nd supplement");
+	assert.equal(formatPlanWithSupplementLabel(2026, 1, "de"), "Plan 2026 (inkl. 1. Nachtrag)");
+	assert.equal(formatPlanWithSupplementLabel(2026, 1, "en"), "Plan 2026 (incl. 1st supplement)");
+
+	// page: null -> "berechnet aus den Produkten" / "calculated from the products".
+	assert.equal(formatPagesOrDerived([null], "de", formatPages), "berechnet aus den Produkten");
+	assert.equal(formatPagesOrDerived([null], "en", formatPages), "calculated from the products");
+	assert.equal(formatPagesOrDerived([], "de", formatPages, true), "berechnet aus den Produkten");
+	assert.equal(formatPagesOrDerived([14], "de", formatPages), "PDF-Seite 14");
+
+	// derived: true on ResultFigures -> notice says "berechnet" / "calculated" and NEVER links a printed supplement page.
+	const derivedNoticeDe = buildResultTotalsSupplementNotice({
+		figures: {
+			fiscal_year: 2026,
+			role: "plan",
+			income: 1_400_000,
+			expenses: 7_000_000,
+			result: -5_600_000,
+			replaced: {
+				income: 1_300_000,
+				expenses: 6_800_000,
+				result: -5_500_000,
+				document_sha256: SAMPLE_ORIG_DOC.sha256,
+				page: null,
+				supplement: 1,
+				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+				supplement_page: 99, // even if passed, derived: true must NEVER invent/link a printed page
+				derived: true,
+			},
+		},
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIG_DOC,
+		supplements: [SAMPLE_SUPP_REF],
+		locale: "de",
+	});
+	assert.ok(derivedNoticeDe);
+	assert.ok(
+		(derivedNoticeDe.lead.match(/\bStand\b/g) ?? []).length <= 1,
+		`DE notice lead must not repeat "Stand" twice (got: "${derivedNoticeDe.lead}")`,
+	);
+	assert.match(derivedNoticeDe.derivedNote ?? "", /berechnet/i);
+	const suppLinkDe = derivedNoticeDe.links.find((l) => l.kind === "supplement-doc");
+	assert.ok(suppLinkDe);
+	assert.equal(suppLinkDe.href, "https://example.invalid/nachtrag-1-2026.pdf", "derived figure must omit #page=N");
+	assert.doesNotMatch(suppLinkDe.label, /S\.\s*99/);
+
+	const derivedNoticeEn = buildResultTotalsSupplementNotice({
+		figures: {
+			fiscal_year: 2026,
+			role: "plan",
+			income: 1_400_000,
+			expenses: 7_000_000,
+			result: -5_600_000,
+			replaced: {
+				income: 1_300_000,
+				expenses: 6_800_000,
+				result: -5_500_000,
+				document_sha256: SAMPLE_ORIG_DOC.sha256,
+				page: null,
+				supplement: 1,
+				supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+				supplement_page: null,
+				derived: true,
+			},
+		},
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIG_DOC,
+		supplements: [SAMPLE_SUPP_REF],
+		locale: "en",
+	});
+	assert.ok(derivedNoticeEn);
+	assert.match(derivedNoticeEn.derivedNote ?? "", /calculated/i);
+
+	// > 3 changed rows + dropped item (amounts[i] = null with replaced[i]) in unit table notice.
+	const unitTable = {
+		statement: "result",
+		part: 1,
+		detailed: false,
+		pages: [12],
+		check: "exact",
+		columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+		lines: [
+			{
+				row: 4,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: [],
+				label: "Entgelte",
+				page: 12,
+				amounts: [600_000],
+				replaced: [
+					{
+						amount_eur: 500_000,
+						document_sha256: SAMPLE_ORIG_DOC.sha256,
+						page: 12,
+						supplement: 1,
+						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+						supplement_page: 14,
+					},
+				],
+			},
+			{
+				row: 11,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: [],
+				label: "Personal",
+				page: 12,
+				amounts: [2_200_000],
+				replaced: [
+					{
+						amount_eur: 2_000_000,
+						document_sha256: SAMPLE_ORIG_DOC.sha256,
+						page: 12,
+						supplement: 1,
+						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+						supplement_page: 14,
+					},
+				],
+			},
+			{
+				row: 13,
+				item: null,
+				breakdown: null,
+				total: false,
+				groups: [],
+				label: "Sachleistungen",
+				page: 12,
+				amounts: [900_000],
+				replaced: [
+					{
+						amount_eur: 500_000,
+						document_sha256: SAMPLE_ORIG_DOC.sha256,
+						page: 12,
+						supplement: 1,
+						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+						supplement_page: 14,
+					},
+				],
+			},
+			{
+				row: 16,
+				item: "5411000",
+				breakdown: null,
+				total: false,
+				groups: [],
+				label: "Weggefallener Einzelposten",
+				page: 12,
+				amounts: [null],
+				replaced: [
+					{
+						amount_eur: 75_000,
+						document_sha256: SAMPLE_ORIG_DOC.sha256,
+						page: 12,
+						supplement: 1,
+						supplement_document_sha256: SAMPLE_SUPP_REF.sha256,
+						supplement_page: 14,
+					},
+				],
+			},
+		],
+	};
+	const tableNotice = buildUnitTableSupplementNotice({
+		table: unitTable,
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIG_DOC,
+		supplements: [SAMPLE_SUPP_REF],
+		locale: "de",
+	});
+	assert.ok(tableNotice);
+	assert.equal(tableNotice.topChanges.length, 3, "must show top 3 largest changes inline");
+	assert.equal(tableNotice.allChanges.length, 4, "must hold all 4 changes for <details>");
+	assert.equal(tableNotice.allChangesSummary, "Alle Änderungen zeigen (4)");
+	assert.equal(tableNotice.topChanges[0].label, "Sachleistungen", "largest delta (+400k) sorted first");
+	const dropped = tableNotice.allChanges.find((c) => c.label === "Weggefallener Einzelposten");
+	assert.ok(dropped?.isDropped);
+	assert.match(dropped.formattedLine, /nicht mehr einzeln ausgewiesen/i);
+	assert.equal(
+		tableNotice.links.find((l) => l.kind === "supplement-doc")?.href,
+		"https://example.invalid/nachtrag-1-2026.pdf#page=14",
+	);
+	assert.equal(
+		tableNotice.links.find((l) => l.kind === "original-doc")?.href,
+		"https://example.invalid/plan-2026.pdf#page=12",
+	);
+});
+
+test("Unit (Req 4): prepareSupplementPageModel sorts changed units by size of change and compares original vs in-force", async () => {
+	const plan = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"));
+	const originalPlan = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original.json"), "utf8"),
+	);
+	const taskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const originalTaskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original/lenses/task.json"), "utf8"),
+	);
+
+	const modelDe = prepareSupplementPageModel({
+		plan,
+		originalPlan,
+		taskTree,
+		originalTaskTree,
+		deptTree: null,
+		originalDeptTree: null,
+		locale: "de",
+	});
+	assert.equal(modelDe.planYear, 2026);
+	assert.equal(modelDe.supplements.length, 1);
+	assert.equal(modelDe.resultRows.length, 3);
+	assert.equal(modelDe.resultRows[2].original, -100_000);
+	assert.equal(modelDe.resultRows[2].inForce, 500_000);
+	assert.equal(modelDe.resultRows[2].diff, 600_000);
+	assert.ok(modelDe.financialRows.length >= 4, "must include financial plan before/after rows");
+	assert.equal(modelDe.changedUnits.length, 2, "2026 fixture changes 2 units (21101 and 11101)");
+	assert.equal(
+		modelDe.changedUnits[0].slug,
+		"produktbudget-21101",
+		"Grundschulen (result delta +700k) sorts ahead of Gremien und Verwaltung (delta 200k)",
+	);
+	assert.equal(modelDe.changedUnits[1].slug, "produktbudget-11101");
+	assert.equal(modelDe.changedUnits[0].href, "/2026/einheit/produktbudget-21101/#bild");
+});
+
+test("Unit (review_3 F7): null or missing original renders 'nicht ausgewiesen' / 'not reported', never the figure in force", async () => {
+	const plan = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"));
+	const originalPlan = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original.json"), "utf8"),
+	);
+	const taskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const originalTaskTree = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/original/lenses/task.json"), "utf8"),
+	);
+
+	// Case 1: Original answer exists, but specific original figures are null (not reported).
+	const origPlanNull = structuredClone(originalPlan);
+	const origCol = origPlanNull.totals.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	origCol.income = null;
+	const origTreeNull = structuredClone(originalTaskTree);
+	const origRootNode = origTreeNull.nodes.find((n) => n.kind === "root");
+	const origFinCol = origRootNode.financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+	origFinCol.borrowing = null;
+	for (const [locale, expectedMissing] of [
+		["de", "nicht ausgewiesen"],
+		["en", "not reported"],
+	]) {
+		const model = prepareSupplementPageModel({
+			plan,
+			originalPlan: origPlanNull,
+			taskTree,
+			originalTaskTree: origTreeNull,
+			deptTree: null,
+			originalDeptTree: null,
+			locale,
+		});
+		const incRow = model.resultRows.find((r) => r.key === "income");
+		assert.equal(incRow?.original, null, `${locale}: null original income must stay null, not fall back to in-force`);
+		assert.equal(incRow?.originalExact, expectedMissing);
+		const borrowRow = model.financialRows.find((r) => r.key === "borrowing");
+		assert.equal(borrowRow?.original, null, `${locale}: null original borrowing must stay null`);
+		assert.equal(borrowRow?.originalExact, expectedMissing);
+	}
+
+	// Case 2: Original answer is missing (originalPlan: null, originalTaskTree: null) and replaced is absent.
+	const planNoReplaced = structuredClone(plan);
+	for (const f of planNoReplaced.totals) f.replaced = null;
+	const treeNoReplaced = structuredClone(taskTree);
+	const rootNoReplaced = treeNoReplaced.nodes.find((n) => n.kind === "root");
+	for (const f of rootNoReplaced.financial ?? []) f.replaced = null;
+	for (const [locale, expectedMissing] of [
+		["de", "nicht ausgewiesen"],
+		["en", "not reported"],
+	]) {
+		const model = prepareSupplementPageModel({
+			plan: planNoReplaced,
+			originalPlan: null,
+			taskTree: treeNoReplaced,
+			originalTaskTree: null,
+			deptTree: null,
+			originalDeptTree: null,
+			locale,
+		});
+		for (const row of [...model.resultRows, ...model.financialRows]) {
+			assert.equal(
+				row.original,
+				null,
+				`${locale}: missing original for ${row.key} must be null, never the in-force figure ${row.inForce}`,
+			);
+			assert.equal(row.originalExact, expectedMissing);
+		}
+	}
+});
+
+test("Reqs 1–9 (built fixture site): notices above changed tables/figures, headline originals, /{year}/nachtrag/ in DE & EN, /daten/ & /methode/, zero notices on 2025, and Chromium 375px check", async (t) => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-site-"));
+	try {
+		const distDir = path.join(tmpRoot, "dist");
+		runAstroBuild(fixtureApiRoot, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
+
+		// 1. Start page / and /en/: headline figures say "inkl. 1. Nachtrag" / "incl. 1st supplement" + concrete original
+		//    figures, and notices stand directly above #bild and the years chart.
+		for (const [_locale, route, expectedTag, expectedOrig, origInc, origExp, origRes] of [
+			["de", "/", "inkl. 1. Nachtrag", "ursprünglich", "20.300.000", "20.400.000", "−100.000"],
+			["en", "/en/", "incl. 1st supplement", "originally", "€20,300,000", "€20,400,000", "−€100,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(planCard.includes(expectedTag), `${route}: plan card must say "${expectedTag}"`);
+			assert.ok(planCard.includes(expectedOrig), `${route}: plan card must show "${expectedOrig}"`);
+			assert.match(
+				planCard,
+				/data-supplement-original/,
+				`${route}: plan card must render original figure beside headline`,
+			);
+			// Concrete original amounts must appear alongside "ursprünglich" / "originally" (catching swapped pairs).
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(
+					planCard.includes(`${expectedOrig} ${origVal}`),
+					`${route}: plan card must report concrete original "${expectedOrig} ${origVal}"`,
+				);
+			}
+
+			assertNoticeDirectlyAbove(html, "home-areas", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assertNoticeDirectlyAbove(html, "home-years", /<figure\b[^>]*class="years-chart/, `${route} (years-chart)`);
+		}
+
+		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + notices directly
+		//    above TotalsStrip, #bild, BudgetFlow, InvestmentsSummary, and link to /{year}/nachtrag/.
+		for (const [_locale, route, suppHref, expectedTag, expectedOrig, origInc, origExp, origRes, origInv] of [
+			[
+				"de",
+				"/2026/",
+				"/2026/nachtrag/",
+				"inkl. 1. Nachtrag",
+				"ursprünglich",
+				"20.300.000",
+				"20.400.000",
+				"−100.000",
+				"450.000",
+			],
+			[
+				"en",
+				"/en/2026/",
+				"/en/2026/supplement/",
+				"incl. 1st supplement",
+				"originally",
+				"€20,300,000",
+				"€20,400,000",
+				"−€100,000",
+				"€450,000",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			assert.ok(strip.includes(expectedTag), `${route}: TotalsStrip must say "${expectedTag}"`);
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(
+					strip.includes(`${expectedOrig} ${origVal}`),
+					`${route}: TotalsStrip must report concrete original "${expectedOrig} ${origVal}"`,
+				);
+			}
+
+			const invSection = html.match(/<section\b[^>]*data-investments-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(invSection.includes(expectedTag), `${route}: InvestmentsSummary must say "${expectedTag}"`);
+			assert.ok(
+				invSection.includes(expectedOrig) && invSection.includes(origInv),
+				`${route}: InvestmentsSummary must show "${expectedOrig}" and concrete original ${origInv}`,
+			);
+			assertNoticeDirectlyAbove(
+				invSection,
+				"lens-investments",
+				/<[a-z]+\b[^>]*data-investments-summary/,
+				`${route} (InvestmentsSummary)`,
+			);
+			// Review 3 F1: TotalsStrip already shows "ursprünglich …"; only ONE compact entry notice stands above #bild.
+			assert.equal(
+				html.includes('data-supplement-scope="lens-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip (shared entry notice above #bild)`,
+			);
+			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(
+				picNotice,
+				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
+				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
+			);
+			// Review F1: CompareTable ("Die Teile im Vergleich") carries its own supplement notice directly above the table.
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			assert.ok(
+				cmpNotice.includes(_locale === "de" ? "10.600.000" : "10,600,000") &&
+					cmpNotice.includes(_locale === "de" ? "6.800.000" : "6,800,000"),
+				`${route}: compare-table supplement notice must name concrete original part figures`,
+			);
+			assertNoticeDirectlyAbove(html, "lens-flow", /<figure\b[^>]*data-flow-figure/, `${route} (BudgetFlow)`);
+			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
+
+			// F5: no two consecutive supplement notices on a year page may repeat identical text.
+			const noticeTexts = [...html.matchAll(/<div\b[^>]*data-supplement-notice[^>]*>/gi)].map((m) =>
+				stripTags(extractBalancedDiv(html, m.index)?.html ?? ""),
+			);
+			for (let idx = 1; idx < noticeTexts.length; idx++) {
+				assert.notEqual(
+					noticeTexts[idx],
+					noticeTexts[idx - 1],
+					`${route}: consecutive supplement notices #${idx} and #${idx + 1} must not repeat identical text`,
+				);
+			}
+		}
+
+		// 3. Derived upper node (/2026/aufgabe/area-1/) & sub-levels (/2026/aufgabe/group-1-1/, /2026/amt/):
+		//    single entry notice above #bild says "berechnet" / "calculated" and omits any printed supplement page,
+		//    and the compare table carries its own supplement notice directly above the table.
+		for (const [_locale, route, word, cmpOrig] of [
+			["de", "/2026/aufgabe/area-1/", "berechnet", "4.300.000"],
+			["en", "/en/2026/task/area-1/", "calculated", "4,300,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes('data-supplement-scope="lens-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip`,
+			);
+			const picNotice = assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(picNotice, new RegExp(word, "i"), `${route}: derived upper node notice must say "${word}"`);
+			assert.doesNotMatch(
+				picNotice,
+				/nachtrag-1-2026\.pdf#page=/i,
+				`${route}: derived upper node must NEVER invent a printed supplement page`,
+			);
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
+		}
+		for (const [route, cmpOrigs] of [
+			["/2026/aufgabe/group-1-1/", ["2.800.000"]],
+			["/2026/amt/", ["3.600.000", "2.800.000"]],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
+			assert.ok(cmpOpen, `${route}: expected compare section`);
+			const cmpBlock = extractBalancedDiv(html, cmpOpen.index);
+			assert.ok(cmpBlock, `${route}: balanced compare section`);
+			const cmpNotice = assertNoticeDirectlyAbove(
+				cmpBlock.html,
+				"lens-compare",
+				/<section\b[^>]*class="compare-table-wrap/,
+				`${route} (CompareTable)`,
+			);
+			for (const cmpOrig of cmpOrigs) {
+				assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
+			}
+		}
+
+		// 4. Changed unit (/2026/einheit/produktbudget-11101/ and EN):
+		//    - One compact entry notice above #bild (none above TotalsStrip)
+		//    - Notice directly above result table (with >3 rows -> no-JS <details> "Alle Änderungen zeigen (6)")
+		//    - Notice directly above financial table
+		//    - Links to supplement PDF #page=14 (result) and #page=15 (financial) and original PDF #page=12 / #page=13.
+		for (const [_locale, route, allSummary, resOrig, finOrig] of [
+			["de", "/2026/einheit/produktbudget-11101/", "Alle Änderungen zeigen (6)", "2.800.000", "450.000"],
+			["en", "/en/2026/unit/produktbudget-11101/", "Show all changes (6)", "2,800,000", "450,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes('data-supplement-scope="unit-totals"'),
+				false,
+				`${route}: must not render a second supplement notice above TotalsStrip`,
+			);
+			const unitPicNotice = assertNoticeDirectlyAbove(html, "unit-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assert.match(
+				unitPicNotice,
+				/<details\b(?![^>]*\bopen\b)[^>]*data-supplement-entry-fold/i,
+				`${route}: entry notice above #bild must fold original figures into a closed <details>`,
+			);
+			const resNotice = assertNoticeDirectlyAbove(
+				html,
+				"unit-table-result-1",
+				/<div\b[^>]*id="table-result-1"[^>]*data-budget-table/,
+				`${route} (result table)`,
+			);
+			const finNotice = assertNoticeDirectlyAbove(
+				html,
+				"unit-table-financial-1",
+				/<div\b[^>]*id="table-financial-1"[^>]*data-budget-table/,
+				`${route} (financial table)`,
+			);
+			assert.ok(resNotice.includes(resOrig), `${route}: result table notice must name concrete original ${resOrig}`);
+			assert.ok(finNotice.includes(finOrig), `${route}: financial table notice must name concrete original ${finOrig}`);
+			assert.ok(
+				html.includes(allSummary),
+				`${route}: result table notice must fold 6 changed rows behind "${allSummary}"`,
+			);
+			assert.ok(
+				html.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=14"),
+				`${route}: must link supplement PDF page 14`,
+			);
+			assert.ok(
+				html.includes("https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=15"),
+				`${route}: must link supplement PDF page 15`,
+			);
+			assert.ok(
+				html.includes("https://example.invalid/musterstadt/haushalt-2026.pdf#page=12"),
+				`${route}: must link original plan PDF page 12`,
+			);
+			// No inline marks inside table cells (Kyell's rule: notices stand above the table, never beside numbers).
+			const tableMatches = [...html.matchAll(/<table\b[^>]*class="budget-table[^"]*"[^>]*>([\s\S]*?)<\/table>/gi)];
+			assert.ok(tableMatches.length >= 2);
+			for (const tm of tableMatches) {
+				assert.doesNotMatch(tm[1], /data-supplement-mark/, `${route}: no supplement mark inside table cells`);
+			}
+		}
+
+		// 5. Unchanged unit in 2026 (/2026/einheit/produktbudget-12101/): NO supplement notice above its table!
+		const unchangedUnitHtml = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-12101/"), "utf8");
+		assert.equal(
+			unchangedUnitHtml.includes("data-supplement-notice"),
+			false,
+			"Unchanged unit in a supplemented plan must show no supplement notice above its unchanged tables",
+		);
+
+		// 6. Requirement 9: Plan year WITHOUT a supplement (2025) shows ZERO supplement notices anywhere and NO /2025/nachtrag/.
+		for (const route of [
+			"/2025/",
+			"/en/2025/",
+			"/2025/aufgabe/area-1/",
+			"/2025/verzeichnis/",
+			"/2025/einheit/produktbudget-11101/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes("data-supplement-notice"),
+				false,
+				`${route}: plan year 2025 without a supplement must show ZERO supplement notices`,
+			);
+			assert.equal(
+				html.includes("data-supplement-original"),
+				false,
+				`${route}: plan year 2025 without a supplement must show ZERO original-figure labels`,
+			);
+		}
+		await assert.rejects(access(routeToDistFile(distDir, "/2025/nachtrag/")));
+		await assert.rejects(access(routeToDistFile(distDir, "/en/2025/supplement/")));
+
+		// 7. Dedicated view /2026/nachtrag/ and /en/2026/supplement/ (Req 4 & 8).
+		for (const [locale, route, unitHref, origInc, origExp, origRes, origInv] of [
+			[
+				"de",
+				"/2026/nachtrag/",
+				"/2026/einheit/produktbudget-21101/#bild",
+				"20.300.000",
+				"20.400.000",
+				"−100.000",
+				"450.000",
+			],
+			[
+				"en",
+				"/en/2026/supplement/",
+				"/en/2026/unit/produktbudget-21101/#bild",
+				"20,300,000",
+				"20,400,000",
+				"−€100,000",
+				"450,000",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const text = stripTags(html);
+			assert.match(html, /data-supplement-intro/, `${route}: must have two-sentence plain-language intro`);
+			assert.match(html, /data-supplement-documents/, `${route}: must show document and date`);
+			assert.ok(
+				text.includes(locale === "de" ? "15. Juli 2026" : "15 July 2026"),
+				`${route}: must display formatted supplement source date`,
+			);
+			const resultTbl = html.match(/<table\b[^>]*data-supplement-result-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.ok(resultTbl.length > 0, `${route}: must show overall result plan before/after`);
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(resultTbl.includes(origVal), `${route}: result table must carry concrete original ${origVal}`);
+			}
+			const finTbl = html.match(/<table\b[^>]*data-supplement-financial-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.ok(finTbl.length > 0, `${route}: must show overall financial plan before/after`);
+			assert.ok(finTbl.includes(origInv), `${route}: financial table must carry concrete original ${origInv}`);
+			assert.match(html, /data-supplement-units-table/, `${route}: must list every changed unit`);
+			assert.ok(html.includes(`href="${unitHref}"`), `${route}: changed unit must link to ${unitHref}`);
+			assert.match(html, /data-supplement-totals-csv/, `${route}: must offer CSV download for overall totals`);
+			assert.match(html, /data-supplement-units-csv/, `${route}: must offer CSV download for changed units`);
+			// Verify order: Grundschulen (21101, larger change) precedes Gremien und Verwaltung (11101).
+			assert.ok(
+				html.indexOf('data-supplement-unit-row="produktbudget-21101"') > 0 &&
+					html.indexOf('data-supplement-unit-row="produktbudget-21101"') <
+						html.indexOf('data-supplement-unit-row="produktbudget-11101"'),
+				`${route}: changed units must be sorted by size of change`,
+			);
+		}
+
+		// 8. Investments page /2026/investitionen/ and trend page /verlauf/aufgabe/ carry supplement notices.
+		const inv2026Html = await readFile(routeToDistFile(distDir, "/2026/investitionen/"), "utf8");
+		assert.match(inv2026Html, /data-supplement-scope="investments-summary"/);
+		assert.match(inv2026Html, /data-supplement-scope="investments-units"/);
+		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
+		assert.match(trendHtml, /data-supplement-scope="trend-years"/);
+		assert.match(trendHtml, /data-supplement-scope="trend-investments"/);
+		// F2: Root trend chart/table shows income, expenses, and result, so the notice above it must report all three originals.
+		for (const [trendRoute, origIncome, origExpenses, origResult] of [
+			["/verlauf/aufgabe/", "20.300.000", "20.400.000", "−100.000"],
+			["/en/trend/task/", "20,300,000", "20,400,000", "−€100,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, trendRoute), "utf8");
+			const trendNotice =
+				html.match(/<div\b[^>]*data-supplement-scope="trend-years"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+			assert.ok(trendNotice.length > 0, `${trendRoute}: trend-years notice must exist`);
+			assert.ok(
+				trendNotice.includes(origIncome),
+				`${trendRoute}: trend-years notice must name original income ${origIncome}`,
+			);
+			assert.ok(
+				trendNotice.includes(origExpenses),
+				`${trendRoute}: trend-years notice must name original expenses ${origExpenses}`,
+			);
+			assert.ok(
+				trendNotice.includes(origResult),
+				`${trendRoute}: trend-years notice must name original result ${origResult}`,
+			);
+		}
+
+		// 8b. F2 (WCAG 2.5.3 Label in Name): every supplement link's accessible name must contain its visible text.
+		for (const route of [
+			"/",
+			"/en/",
+			"/2026/",
+			"/en/2026/",
+			"/2026/einheit/produktbudget-11101/",
+			"/2026/nachtrag/",
+			"/en/2026/supplement/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			for (const match of html.matchAll(/<a\b([^>]*data-supplement-link[^>]*)>([\s\S]*?)<\/a>/gi)) {
+				const attrs = match[1];
+				const visible = stripTags(match[2]).toLowerCase();
+				const ariaMatch = attrs.match(/\baria-label="([^"]*)"/i);
+				if (ariaMatch) {
+					const accName = ariaMatch[1].replace(/\s+/g, " ").trim().toLowerCase();
+					assert.ok(
+						accName.includes(visible),
+						`${route}: accessible name "${accName}" must contain visible link text "${visible}" (WCAG 2.5.3)`,
+					);
+				}
+			}
+		}
+
+		// 9. Method & Data pages (Req 5 & 8):
+		for (const [_locale, methodRoute, dataRoute, suppHref] of [
+			["de", "/methode/", "/daten/", "/2026/nachtrag/"],
+			["en", "/en/method/", "/en/data/", "/en/2026/supplement/"],
+		]) {
+			const methodHtml = await readFile(routeToDistFile(distDir, methodRoute), "utf8");
+			assert.doesNotMatch(
+				methodHtml,
+				/Nachtragshaushalte[^.]*noch nicht|supplementary budgets[^.]*not read/i,
+				`${methodRoute}: must NOT say supplementary budgets are not read yet`,
+			);
+			const suppSec =
+				methodHtml.match(/<section\b[^>]*data-method-section="supplements"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+			assert.ok(suppSec.length > 0, `${methodRoute}: must include a supplements explanation section`);
+			assert.ok(suppSec.includes(`href="${suppHref}"`), `${methodRoute}: must link to ${suppHref}`);
+
+			const dataHtml = await readFile(routeToDistFile(distDir, dataRoute), "utf8");
+			assert.ok(dataHtml.includes(`href="${suppHref}"`), `${dataRoute}: must link to ${suppHref}`);
+			assert.ok(
+				dataHtml.includes("1. Nachtragshaushalt 2026 der Stadt Musterstadt"),
+				`${dataRoute}: must list the supplementary budget document`,
+			);
+			for (const col of [
+				"supplement",
+				"replaced_amount_eur",
+				"replaced_document_sha256",
+				"replaced_page",
+				"supplement_derived",
+				"source_date",
+			]) {
+				assert.ok(dataHtml.includes(col), `${dataRoute}: download descriptions must name column "${col}"`);
+			}
+			// JSON-LD isBasedOn includes the supplementary budget with datePublished.
+			assert.match(
+				dataHtml,
+				/"isBasedOn"[\s\S]*"datePublished":"2026-07-15"/,
+				`${dataRoute}: JSON-LD Dataset must include supplementary budget in isBasedOn with datePublished`,
+			);
+		}
+
+		// 10. Chromium CDP check at 375 px & 1280 px on supplement page + year/level/unit entry-picture limits (review_3 F1).
+		await t.test("Chromium CDP checks on supplemented fixture pages", async (st) => {
+			const chromePath = await findHeadlessChrome();
+			if (!chromePath) {
+				st.skip("Headless Chromium not available");
+				return;
+			}
+			const srv = await startDistServer(distDir);
+			const browser = await launchCdpBrowser(chromePath);
+			try {
+				for (const vp of [
+					{ width: 375, height: 812, maxRingTop: 900, maxNoticeH: 200 },
+					{ width: 1280, height: 900, maxRingTop: 720, maxNoticeH: 120 },
+				]) {
+					await browser.setViewport(vp.width, vp.height);
+					for (const route of [
+						"/2026/nachtrag/",
+						"/en/2026/supplement/",
+						"/2026/",
+						"/2026/aufgabe/area-1/",
+						"/2026/einheit/produktbudget-11101/",
+					]) {
+						await browser.goto(`${srv.origin}${route}`);
+						const m = await browser.eval(`(() => {
+							const bild = document.querySelector("#bild");
+							const ring = document.querySelector(".ring-svg");
+							const bildTop = bild ? Math.round(bild.getBoundingClientRect().top + window.scrollY) : -1;
+							const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
+							const notices = [...document.querySelectorAll("[data-supplement-notice]")];
+							const aboveBild = bildTop > 0
+								? notices.filter((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY) <= bildTop + 2)
+								: [];
+							const aboveRing = ringTop > 0
+								? notices.filter((el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY) <= ringTop + 2)
+								: [];
+							return {
+								sw: document.documentElement.scrollWidth,
+								vw: document.documentElement.clientWidth,
+								h: document.documentElement.scrollHeight,
+								notices: notices.length,
+								bildTop,
+								ringTop,
+								aboveBildN: aboveBild.length,
+								aboveBildH: aboveBild.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0),
+								aboveRingN: aboveRing.length,
+								aboveRingH: aboveRing.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0),
+							};
+						})()`);
+						st.diagnostic(
+							`CDP ${vp.width}px ${route}: h=${m.h}px bildTop=${m.bildTop} ringTop=${m.ringTop} aboveRing=${m.aboveRingN}(${m.aboveRingH}px) notices=${m.notices} sw=${m.sw}/${m.vw}`,
+						);
+						assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
+
+						if (route === "/2026/" || route === "/2026/aufgabe/area-1/") {
+							assert.equal(
+								m.aboveRingN,
+								1,
+								`${vp.width}px ${route}: must render exactly ONE supplement notice above the ring, got ${m.aboveRingN}`,
+							);
+							assert.ok(
+								m.aboveRingH <= vp.maxNoticeH,
+								`${vp.width}px ${route}: entry supplement notice height ${m.aboveRingH}px exceeds ${vp.maxNoticeH}px`,
+							);
+							assert.ok(
+								m.ringTop > 0 && m.ringTop <= vp.maxRingTop,
+								`${vp.width}px ${route}: ring top ${m.ringTop}px exceeds supplemented limit ${vp.maxRingTop}px`,
+							);
+						}
+						if (route === "/2026/einheit/produktbudget-11101/") {
+							assert.equal(
+								m.aboveBildN,
+								1,
+								`${vp.width}px ${route}: must render exactly ONE supplement notice above #bild, got ${m.aboveBildN}`,
+							);
+							assert.ok(
+								m.aboveBildH <= vp.maxNoticeH,
+								`${vp.width}px ${route}: entry supplement notice height ${m.aboveBildH}px exceeds ${vp.maxNoticeH}px`,
+							);
+							if (vp.width === 1280) {
+								assert.ok(
+									m.bildTop > 0 && m.bildTop < 770,
+									`1280px ${route}: #bild top ${m.bildTop}px must be < 770px`,
+								);
+							}
+						}
+					}
+				}
+			} finally {
+				await browser.close();
+				await srv.close();
+			}
+		});
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Req 6 (synthetic actual-vs-supplemented-plan): annual accounts for 2026 explicitly name 'inkl. 1. Nachtrag' / 'incl. 1st supplement' when comparing against the supplemented 2026 plan", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-accounts-"));
+	try {
+		const apiDir = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+
+		const ars = "999990000000";
+		const arsDir = path.join(apiDir, `v1/budget/${ars}`);
+		const accSha = "4000000000000000000000000000000000000000000000000000000000000004";
+		const accDoc = {
+			plan_year: 2026,
+			kind: "annual_accounts",
+			title: "Jahresabschluss 2026 der Stadt Musterstadt",
+			official_url: "https://example.invalid/musterstadt/jahresabschluss-2026.pdf",
+			sha256: accSha,
+			pages: 48,
+			fetched_at: "2027-06-01T08:00:00Z",
+			tables: 2,
+			held_back: 0,
+			held_back_tables: [],
+			corrections: [],
+		};
+
+		// Add annual accounts 2026 to documents.json
+		const docsPath = path.join(arsDir, "documents.json");
+		const docs = JSON.parse(await readFile(docsPath, "utf8"));
+		docs.documents.unshift(accDoc);
+		await writeFile(docsPath, JSON.stringify(docs, null, "\t"), "utf8");
+
+		// Write accounts/2026.json
+		await mkdir(path.join(arsDir, "accounts"), { recursive: true });
+		await writeFile(
+			path.join(arsDir, "accounts/2026.json"),
+			JSON.stringify(
+				{
+					release: docs.release,
+					area: docs.area,
+					fiscal_year: 2026,
+					document: accDoc,
+					columns: [
+						{ column: 1, kind: "plan", role: "updated_plan", fiscal_year: 2026 },
+						{ column: 2, kind: "result", role: "actual", fiscal_year: 2026 },
+					],
+					result: [
+						{
+							row: 1,
+							label: "Steuern und ähnliche Abgaben",
+							sign: 1,
+							feeds: 10,
+							amounts: [12_300_000, 12_600_000],
+						},
+						{
+							row: 2,
+							label: "Zuwendungen und allgemeine Umlagen",
+							sign: 1,
+							feeds: 10,
+							amounts: [8_200_000, 8_200_000],
+						},
+						{
+							row: 11,
+							label: "Personalaufwendungen",
+							sign: -1,
+							feeds: 17,
+							amounts: [10_000_000, 9_900_000],
+						},
+						{
+							row: 13,
+							label: "Aufwendungen für Sach- und Dienstleistungen",
+							sign: -1,
+							feeds: 17,
+							amounts: [10_000_000, 10_000_000],
+						},
+					],
+					financial: [],
+					checks: { previous_year: null, plan_comparisons: [] },
+				},
+				null,
+				"\t",
+			),
+			"utf8",
+		);
+
+		// Add accounts summary for 2026 in 999990000000.json and recompute years
+		const budgetPath = `${arsDir}.json`;
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const accMap = new Map([
+			[
+				2026,
+				{
+					sha256: accSha,
+					totals: { fiscal_year: 2026, role: "actual", income: 20_800_000, expenses: 19_900_000, result: 900_000 },
+					updated_plan: { fiscal_year: 2026, role: "plan", income: 20_500_000, expenses: 20_000_000, result: 500_000 },
+					financial: null,
+				},
+			],
+		]);
+		budget.years = computeFiscalYears(budget.plans, accMap);
+		await writeFile(budgetPath, JSON.stringify(budget, null, "\t"), "utf8");
+
+		runAstroBuild(apiDir, distDir);
+
+		// On / and /en/, the ACTUAL card's plan-comparison lines must specifically name the supplemented 2026 plan
+		// (review_2 F5: scoped inside data-overview-card="actual" so unrelated occurrences on the page cannot pass it).
+		for (const [route, needle] of [
+			["/", "inkl. 1. Nachtrag"],
+			["/en/", "incl. 1st supplement"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const actualCard =
+				html.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(actualCard.length > 0, `${route}: expected actual-year overview card`);
+			const resultDiff = actualCard.match(/<p\b[^>]*data-card-result-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const expenseDiff = actualCard.match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				resultDiff.includes(needle),
+				`${route}: actual-card result comparison line must specifically name "${needle}"`,
+			);
+			assert.ok(
+				expenseDiff.includes(needle),
+				`${route}: actual-card expense comparison line must specifically name "${needle}"`,
+			);
+		}
+		// On /2026/ and /en/2026/, the plan-vs-actual comparison source label must specifically name the supplemented plan.
+		for (const [route, needle] of [
+			["/2026/", "Plan 2026 (inkl. 1. Nachtrag)"],
+			["/en/2026/", "Plan 2026 (incl. 1st supplement)"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const cmpSources = [...html.matchAll(/<span\b[^>]*data-compare-source[^>]*>([\s\S]*?)<\/span>/gi)].map((m) =>
+				stripTags(m[1]),
+			);
+			assert.ok(
+				cmpSources.some((src) => src.includes(needle)),
+				`${route}: plan-vs-actual comparison source must specifically name "${needle}" (got ${JSON.stringify(cmpSources)})`,
+			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("F2 (null line page on income-kind and items-topic views): provenance and source lines say 'berechnet aus den Produkten' / 'calculated from the products'", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-null-page-"));
+	try {
+		const apiDir = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+
+		// Set page: null on every line of the 6.1.1 general-finance unit in 2026 (simulating a computed upper unit).
+		const taxUnitPath = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const taxUnit = JSON.parse(await readFile(taxUnitPath, "utf8"));
+		for (const tbl of taxUnit.tables) {
+			tbl.pages = [];
+			for (const line of tbl.lines) {
+				line.page = null;
+			}
+		}
+		await writeFile(taxUnitPath, JSON.stringify(taxUnit, null, "\t"), "utf8");
+
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			[
+				"[[topics]]",
+				'id = "steuern"',
+				'name_de = "Steuern"',
+				'name_en = "Taxes"',
+				'description_de = "Wichtigste Steuerarten."',
+				'description_en = "Main municipal taxes."',
+				'measure = "income"',
+				'synonyms_de = ["Grundsteuer", "Gewerbesteuer"]',
+				'synonyms_en = ["property tax", "trade tax"]',
+				'codes = ["6.1.1"]',
+				"unit_names = []",
+				'items = ["Grundsteuer", "Gewerbesteuer"]',
+				"items_group_rest = true",
+				"",
+			].join("\n"),
+			"utf8",
+		);
+
+		runAstroBuild(apiDir, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
+
+		for (const [route, expectedText] of [
+			["/2026/einnahmen/steuern/", "berechnet aus den Produkten"],
+			["/en/2026/income/taxes/", "calculated from the products"],
+			["/2026/themen/steuern/", "berechnet aus den Produkten"],
+			["/en/2026/topics/steuern/", "calculated from the products"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const prov = html.match(/<p\b[^>]*data-(?:income|topic)-provenance[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			assert.ok(
+				stripTags(prov).includes(expectedText),
+				`${route}: provenance line must say "${expectedText}" when all unit lines have page: null (got: "${stripTags(prov)}")`,
+			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("F3 & Req 1/7 (topics, directory, per-resident and /themen.json): supplemented 2026 emits topic/directory notices, in-force per-resident figures, and themen.json supplement: 1 (2025 omits all)", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-topics-"));
+	try {
+		const distDir = path.join(tmpRoot, "dist");
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			[
+				"[[topics]]",
+				'id = "verwaltung"',
+				'name_de = "Verwaltung"',
+				'name_en = "Administration"',
+				'description_de = "Steuerung und Bürgerservice."',
+				'description_en = "Management and citizen services."',
+				'measure = "expenses"',
+				'synonyms_de = ["Rathaus", "Bürgerbüro"]',
+				'synonyms_en = ["town hall", "citizen office"]',
+				'codes = ["1.1"]',
+				"unit_names = []",
+				"",
+				"[[topics]]",
+				'id = "schulen"',
+				'name_de = "Schulen"',
+				'name_en = "Schools"',
+				'description_de = "Grundschulen und Schulverwaltung."',
+				'description_en = "Primary schools and school administration."',
+				'measure = "expenses"',
+				'synonyms_de = ["Grundschule"]',
+				'synonyms_en = ["primary school"]',
+				'codes = ["2.1"]',
+				"unit_names = []",
+				"",
+			].join("\n"),
+			"utf8",
+		);
+
+		runAstroBuild(fixtureApiRoot, distDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsFile,
+		});
+
+		// /themen.json: 2026 carries supplement: 1; 2025 omits supplement.
+		const themenDoc = JSON.parse(await readFile(path.join(distDir, "themen.json"), "utf8"));
+		assert.equal(themenDoc.topics.length, 2);
+		for (const topic of themenDoc.topics) {
+			const page2026 = topic.pages.find((p) => p.fiscal_year === 2026);
+			const page2025 = topic.pages.find((p) => p.fiscal_year === 2025);
+			assert.ok(page2026, `${topic.id}: expected 2026 page in /themen.json`);
+			assert.equal(page2026.supplement, 1, `${topic.id}: 2026 page in /themen.json must carry supplement: 1`);
+			assert.ok(page2025, `${topic.id}: expected 2025 page in /themen.json`);
+			assert.equal(page2025.supplement, undefined, `${topic.id}: 2025 page in /themen.json must omit supplement`);
+		}
+
+		// Topic pages for 2026 carry notices above parts list and multi-year chart, plus per-resident figures from in-force totals (10,300 residents: 4.5M -> 437 €, 10.0M -> 971 €).
+		for (const [route, expectedPerCapita] of [
+			["/2026/themen/verwaltung/", "437"],
+			["/en/2026/topics/verwaltung/", "437"],
+			["/2026/themen/schulen/", "971"],
+			["/en/2026/topics/schulen/", "971"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const partsNoticeIdx = html.indexOf('data-supplement-scope="topic-parts"');
+			const bildIdx = html.indexOf('id="bild"');
+			assert.ok(partsNoticeIdx > 0 && partsNoticeIdx < bildIdx, `${route}: notice must stand directly above #bild`);
+			const yearsNoticeIdx = html.indexOf('data-supplement-scope="topic-years"');
+			const yearsChartIdx = html.indexOf('class="years-chart');
+			assert.ok(
+				yearsNoticeIdx > 0 && yearsNoticeIdx < yearsChartIdx,
+				`${route}: notice must stand directly above multi-year chart`,
+			);
+			const pcMatches = [...html.matchAll(/data-per-capita[^>]*>([^<]+)</g)].map((m) => m[1]);
+			assert.ok(
+				pcMatches.some((text) => text.includes(expectedPerCapita)),
+				`${route}: per-resident figure must reflect in-force 2026 total (${expectedPerCapita}), got ${JSON.stringify(pcMatches)}`,
+			);
+		}
+
+		// 2025 topic pages carry NO topic-parts supplement notice (unsupplemented plan year).
+		for (const route of ["/2025/themen/verwaltung/", "/en/2025/topics/verwaltung/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes('data-supplement-scope="topic-parts"'),
+				false,
+				`${route}: unsupplemented 2025 topic page must not render a topic-parts supplement notice`,
+			);
+		}
+
+		// Directory pages: 2026 carries directory supplement notice linking to /{year}/nachtrag/; 2025 carries none.
+		for (const [route, suppHref] of [
+			["/2026/verzeichnis/", "/2026/nachtrag/"],
+			["/en/2026/index/", "/en/2026/supplement/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.match(html, /data-supplement-scope="directory"/, `${route}: expected directory supplement notice`);
+			assert.ok(html.includes(`href="${suppHref}"`), `${route}: directory notice must link to ${suppHref}`);
+		}
+		for (const route of ["/2025/verzeichnis/", "/en/2025/index/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(html.includes("data-supplement-notice"), false, `${route}: 2025 directory must have no notice`);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});

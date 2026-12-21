@@ -324,6 +324,29 @@ export async function getInvestmentsPaths(view: YearViewMode = "default") {
 	}));
 }
 
+/** Static paths for per-year supplementary budget pages: /{year}/nachtrag/ and /en/{year}/supplement/. */
+export async function getSupplementPaths() {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	const navigableYears = new Set(getNavigableYears(budget).map((fy) => fy.fiscal_year));
+	const paths: {
+		params: { year: string };
+		props: { fiscalYear: number };
+	}[] = [];
+	for (const summary of budget.plans) {
+		if (!navigableYears.has(summary.plan_year)) continue;
+		const hasSupp =
+			(summary.supplements?.length ?? 0) > 0 ||
+			((await getPlan(budget.area.ars, summary.plan_year)).supplements?.length ?? 0) > 0;
+		if (!hasSupp) continue;
+		paths.push({
+			params: { year: String(summary.plan_year) },
+			props: { fiscalYear: summary.plan_year },
+		});
+	}
+	return paths;
+}
+
 /** Static paths for per-year alphabetical A–Z directory pages: /{year}/verzeichnis/ and /en/{year}/index/. */
 export async function getDirectoryPaths() {
 	const selected = await resolveMunicipality();

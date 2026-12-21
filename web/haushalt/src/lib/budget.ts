@@ -10,6 +10,7 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	lensRoute,
+	supplementRoute,
 	topicPathSegment,
 	unitRoute,
 	type YearViewMode,
@@ -250,9 +251,13 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const defaultInvestments = investmentsRoute(locale, entry.fiscal_year, "default");
 	const planInvestments = investmentsRoute(locale, entry.fiscal_year, "plan");
 	const defaultDirectory = directoryRoute(locale, entry.fiscal_year);
+	const defaultSupplement = supplementRoute(locale, entry.fiscal_year);
 	const defaultTopicsPrefix = `${defaultRoot}${topicPathSegment[locale]}/`;
 	const isPlan = cleanHref === planRoot || cleanHref.startsWith(planRoot);
 	const viewMode: YearViewMode = isPlan ? "plan" : "default";
+	if (cleanHref === defaultSupplement) {
+		return "plan";
+	}
 	if (cleanHref === defaultDirectory || cleanHref.startsWith(defaultTopicsPrefix)) {
 		return resolvePageBasis(entry, "default", false, true);
 	}
@@ -1062,7 +1067,7 @@ export function serializeTableCsv(table: Table, headers: CsvHeaders): string {
 			line.item ?? "",
 			line.groups.join(" "),
 			line.label,
-			String(line.page),
+			line.page == null ? "" : String(line.page),
 			...line.amounts.map((amount) => (amount === null ? "" : String(amount))),
 		];
 		return cells.map(escapeCsvCell).join(",");

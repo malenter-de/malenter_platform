@@ -107,9 +107,9 @@ test("Requirement 6: frozen API links resolve on every page, data page shows ARS
 				locale === "de" ? /Suche und Filterung[\s\S]*amounts\.csv/i : /Searching and filtering[\s\S]*amounts\.csv/i,
 				`${rel}: must state search/filtering comes later and amounts.csv holds every amount`,
 			);
-			// All 6 frozen API endpoints present on Data page.
+			// All 8 concrete frozen API endpoints present on Data page (6 standard + 2 when-supplemented original endpoints for 2026).
 			const dataApiLinks = [...html.matchAll(/data-frozen-api-link/g)];
-			assert.equal(dataApiLinks.length, 6, `${rel}: expected all 6 concrete frozen API links`);
+			assert.equal(dataApiLinks.length, 8, `${rel}: expected all 8 concrete frozen API links`);
 		}
 
 		// F3: .dataset-link is underlined in built CSS.

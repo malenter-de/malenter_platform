@@ -202,6 +202,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
 		<svg
 			viewBox={`0 0 ${layout.width} ${layout.height}`}
+			data-years-svg={hasLinks ? "interactive" : undefined}
 			role={hasLinks ? undefined : "img"}
 			aria-labelledby={`${titleId} ${descId}`}
 		>

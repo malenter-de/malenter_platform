@@ -23,6 +23,7 @@ import {
 	populationFrozenApiUrl,
 	routes,
 	schemaOrgContext,
+	supplementRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
@@ -39,12 +40,20 @@ import {
 	getPopulationReleaseFileList,
 	getReleaseFileList,
 	listDocuments,
+	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
+import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
-import { formatDate, formatInteger, formatSignedCentsExact, formatSignedChangeExact } from "../lib/format.ts";
+import {
+	formatDate,
+	formatInteger,
+	formatOrdinal,
+	formatSignedCentsExact,
+	formatSignedChangeExact,
+} from "../lib/format.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
@@ -91,8 +100,16 @@ const accountsPayloads: AnnualAccounts[] = (
 const hasAccounts = accountsPayloads.length > 0;
 const allDocCorrections = docList.documents.flatMap((doc) => getDocumentCorrections(doc));
 const allDocHeldBack = docList.documents.flatMap((doc) => doc.held_back_tables ?? []);
+const supplementedPlanYears = budget.plans
+	.filter((p) => (p.supplements?.length ?? 0) > 0)
+	.map((p) => p.plan_year)
+	.sort((a, b) => b - a);
+const hasAnySupplement =
+	supplementedPlanYears.length > 0 ||
+	docList.documents.some((doc) => doc.kind === "supplementary_budget" || doc.supplement != null);
 const dataTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
+	...(hasAnySupplement ? (["nachtragshaushalt"] as const) : []),
 	...collectRoleGlossaryIds([...fiscalYears.map((fy) => (hasAccountsResult(fy) ? ("actual" as const) : fy.best.role))]),
 	...collectCorrectionGlossaryIds(allDocCorrections, allDocHeldBack),
 ];
@@ -192,16 +209,25 @@ for (const acc of accountsPayloads) {
 const sortedDocuments = sortDocumentsForDisplay(docList.documents);
 const docTitleCounts = new Map<string, number>();
 const docTitleYearCounts = new Map<string, number>();
+const docPrefixCounts = new Map<string, number>();
 for (const doc of sortedDocuments) {
 	docTitleCounts.set(doc.title, (docTitleCounts.get(doc.title) ?? 0) + 1);
 	const key = `${doc.title}\0${doc.plan_year}`;
 	docTitleYearCounts.set(key, (docTitleYearCounts.get(key) ?? 0) + 1);
+	const prefixKey = `${key}\0${doc.sha256.slice(0, 8)}`;
+	docPrefixCounts.set(prefixKey, (docPrefixCounts.get(prefixKey) ?? 0) + 1);
 }
+const shortDocHash = (doc: (typeof sortedDocuments)[number]) => {
+	const prefixKey = `${doc.title}\0${doc.plan_year}\0${doc.sha256.slice(0, 8)}`;
+	return (docPrefixCounts.get(prefixKey) ?? 0) > 1
+		? `${doc.sha256.slice(0, 4)}…${doc.sha256.slice(-4)}`
+		: doc.sha256.slice(0, 8);
+};
 const docLinkLabels = sortedDocuments.map((doc) => {
 	const key = `${doc.title}\0${doc.plan_year}`;
 	const titleLabel =
 		(docTitleYearCounts.get(key) ?? 0) > 1
-			? `${doc.title} (${doc.plan_year}, ${doc.sha256.slice(0, 8)})`
+			? `${doc.title} (${formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement)}, ${shortDocHash(doc)})`
 			: (docTitleCounts.get(doc.title) ?? 0) > 1
 				? `${doc.title} (${doc.plan_year})`
 				: doc.title;
@@ -209,8 +235,8 @@ const docLinkLabels = sortedDocuments.map((doc) => {
 });
 const docUniqueLabels = sortedDocuments.map((doc) => {
 	const key = `${doc.title}\0${doc.plan_year}`;
-	const base = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
-	return (docTitleYearCounts.get(key) ?? 0) > 1 ? `${base} (${doc.sha256.slice(0, 8)})` : base;
+	const base = formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement);
+	return (docTitleYearCounts.get(key) ?? 0) > 1 ? `${base} (${shortDocHash(doc)})` : base;
 });
 const docHeldBackUnits = sortedDocuments.map((doc) => formatHeldBackUnits(doc, locale));
 const hasAnyRefile = sortedDocuments.some((doc) =>
@@ -288,6 +314,16 @@ const datasetJsonLd = {
 		contentUrl: abs(datasetFileRoute(docList.release.label, fileName)),
 		encodingFormat: mediaTypeForFile(fileName),
 	})),
+	...(sortedDocuments.length > 0
+		? {
+				isBasedOn: sortedDocuments.map((doc) => ({
+					"@type": "CreativeWork",
+					name: doc.title,
+					url: doc.official_url,
+					...(doc.source_date ? { datePublished: doc.source_date } : {}),
+				})),
+			}
+		: {}),
 };
 
 const populationJsonLd = population
@@ -421,6 +457,27 @@ if (samplePlanYear !== undefined) {
 			path: `/v1/budget/${selected.area.ars}/plans/${samplePlanYear}/units/${sampleSlug}`,
 			description: t.pages.data.apiEndpointDescriptions.unit,
 		});
+	}
+}
+if (supplementedPlanYears.length > 0) {
+	const suppYear = supplementedPlanYears[0];
+	const suppPlan = suppYear === samplePlanYear ? samplePlan : await getPlan(selected.area.ars, suppYear);
+	const suppLens = suppPlan?.lenses[0] ?? "task";
+	const haushaltSpecYaml = await readOpenApiSpec("haushalt");
+	const suppOps = resolveSupplementedFrozenPaths(haushaltSpecYaml, {
+		ars: selected.area.ars,
+		planYear: suppYear,
+		lenses: [suppLens],
+		hasSupplements: true,
+	});
+	for (const op of suppOps) {
+		const description =
+			op.operationId === "getOriginalPlan"
+				? t.pages.data.apiEndpointDescriptions.originalPlan
+				: op.operationId === "getOriginalLens"
+					? t.pages.data.apiEndpointDescriptions.originalLens
+					: op.summary || op.operationId;
+		apiEndpoints.push({ path: op.resolvedPath, description });
 	}
 }
 ---
@@ -568,9 +625,22 @@ if (samplePlanYear !== undefined) {
 												{fill(t.pages.data.yearsSourceAccounts, { year: fy.fiscal_year })}
 											</a>
 										) : (
-											fill(fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan, {
-												planYear: fy.best.plan_year,
-											})
+											<>
+												{fill(
+													fy.status === "actual" ? t.pages.data.yearsSourcePlanActual : t.pages.data.yearsSourcePlan,
+													{
+														planYear: fy.best.plan_year,
+													},
+												)}
+												{fy.best.supplement != null && fy.best.supplement >= 1 && (
+													<>
+														{" · "}
+														<a class="source-doc-link" href={supplementRoute(locale, fy.best.plan_year)}>
+															{fill(t.supplements.shortTag, { ordinal: formatOrdinal(fy.best.supplement, locale) })}
+														</a>
+													</>
+												)}
+											</>
 										)}
 									</td>
 									{hasDataPerCapita && (
@@ -740,13 +810,30 @@ if (samplePlanYear !== undefined) {
 									data-doc-row
 								>
 									<th scope="row" class="doc-cell-title">
-										<span class="doc-kind mono">{formatDocumentKindYear(doc.kind, doc.plan_year, locale)}</span>
+										<span class="doc-kind mono">
+											{formatDocumentKindYear(doc.kind, doc.plan_year, locale, doc.supplement)}
+										</span>
 										<span class="doc-title-text" lang={dataLang}>
 											{doc.title}
 										</span>
 										<span class="doc-fetched-meta">
+											{doc.source_date && `${t.pages.data.docSourceDate}: ${formatDate(doc.source_date, locale)} · `}
 											{t.pages.data.docFetched}: {formatDate(doc.fetched_at, locale)}
 										</span>
+										{doc.kind === "supplementary_budget" &&
+											doc.supplement != null &&
+											supplementedPlanYears.includes(doc.plan_year) && (
+												<a
+													class="source-doc-link"
+													href={supplementRoute(locale, doc.plan_year)}
+													data-doc-supplement-link
+												>
+													{fill(t.pages.data.docSupplementLink, {
+														ordinal: formatOrdinal(doc.supplement, locale),
+														year: doc.plan_year,
+													})}
+												</a>
+											)}
 									</th>
 									<td class="num">{doc.plan_year}</td>
 									<td class="num">{doc.pages}</td>

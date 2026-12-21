@@ -1,0 +1,378 @@
+---
+// Calm inline notice placed directly above any table or figure whose amounts
+// were changed by an applied supplementary budget (Nachtragshaushalt).
+// Never marks single cells inline (Kyell's rule); lists the original figure(s)
+// or the largest changes plus a no-JS <details> disclosure for all changes when
+// more than 3 rows changed, and links to /{year}/nachtrag/, the supplementary
+// budget document/page, and the original plan document/page.
+// Imports no catalogue or formatter.
+
+import type { SupplementNoticeData } from "../lib/supplements.ts";
+
+interface Props {
+	notice: SupplementNoticeData | null | undefined;
+	scope?: string;
+	compact?: boolean;
+	/** Fold original figures and document links into a closed `<details>` for entry pictures (review_3 F1). */
+	fold?: boolean;
+}
+
+const { notice, scope, compact = false, fold = false } = Astro.props;
+const compactBody = compact && notice ? (notice.compactText ?? notice.originallySummary ?? null) : null;
+const entrySuppLink = fold && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
+const entryDocLinks = fold && notice ? notice.links.filter((l) => l.kind !== "supplement-page") : [];
+const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges) : [];
+---
+
+{notice && (
+	<div
+		class={`supplement-notice${compact ? " is-compact" : ""}${fold ? " is-entry-fold" : ""}`}
+		role="note"
+		data-supplement-notice
+		data-supplement-scope={scope}
+		data-supplement-year={String(notice.planYear)}
+		data-supplement-number={String(notice.supplementNumber)}
+	>
+		{fold ? (
+			<>
+				<p class="supplement-lead" data-supplement-lead>
+					{notice.entryLead ?? notice.lead}
+					{entrySuppLink && (
+						<>
+							{" "}
+							<a class="supplement-link" href={entrySuppLink.href} data-supplement-link={entrySuppLink.kind}>
+								{entrySuppLink.label}
+							</a>
+						</>
+					)}
+				</p>
+
+				{(notice.originallySummary || entryChanges.length > 0 || entryDocLinks.length > 0 || notice.derivedNote) && (
+					<details class="supplement-all-details" data-supplement-entry-fold>
+						<summary class="supplement-all-summary">{notice.entryFoldSummary ?? notice.allChangesSummary}</summary>
+						<div class="supplement-fold-body">
+							{notice.originallySummary && (
+								<p class="supplement-originally tnum" data-supplement-originally>
+									{notice.originallySummary}
+								</p>
+							)}
+							{entryChanges.length > 0 && !notice.originallySummary && (
+								<ul class="supplement-changes supplement-all-list tnum" data-supplement-changes>
+									{entryChanges.map((item) => (
+										<li
+											class="supplement-change-item"
+											data-supplement-derived-item={item.isDerived ? "true" : undefined}
+										>
+											{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
+										</li>
+									))}
+								</ul>
+							)}
+							{notice.derivedNote && (
+								<p class="supplement-derived-note" data-supplement-derived>
+									{notice.derivedNote}
+								</p>
+							)}
+							{entryDocLinks.length > 0 && (
+								<p class="supplement-links" data-supplement-links>
+									{entryDocLinks.map((link, idx) => (
+										<>
+											{idx > 0 && (
+												<span class="supplement-link-sep" aria-hidden="true">
+													{" "}
+													·{" "}
+												</span>
+											)}
+											<a
+												class="supplement-link"
+												href={link.href}
+												rel="noopener noreferrer external"
+												data-supplement-link={link.kind}
+											>
+												{link.label}
+											</a>
+										</>
+									))}
+								</p>
+							)}
+						</div>
+					</details>
+				)}
+			</>
+		) : (
+			<>
+				<p class="supplement-lead" data-supplement-lead>
+					{compact && compactBody ? (
+						<>
+							{notice.compactLead ?? notice.lead}{" "}
+							<span class="supplement-originally tnum" data-supplement-originally>
+								{compactBody}
+							</span>
+						</>
+					) : (
+						<>
+							{notice.lead}
+							{notice.originallySummary && (
+								<>
+									{" "}
+									<span class="supplement-originally tnum" data-supplement-originally>
+										{notice.originallySummary}
+									</span>
+								</>
+							)}
+						</>
+					)}
+				</p>
+
+				{!compact && notice.topChanges.length > 0 && !notice.originallySummary && (
+					<ul class="supplement-changes tnum" data-supplement-changes>
+						{notice.topChanges.map((item) => (
+							<li class="supplement-change-item" data-supplement-derived-item={item.isDerived ? "true" : undefined}>
+								{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
+							</li>
+						))}
+					</ul>
+				)}
+
+				{notice.allChanges.length > 0 && notice.allChangesSummary && (
+					<details class="supplement-all-details" data-supplement-all-changes>
+						<summary class="supplement-all-summary">{notice.allChangesSummary}</summary>
+						<ul class="supplement-changes supplement-all-list tnum">
+							{notice.allChanges.map((item) => (
+								<li class="supplement-change-item" data-supplement-derived-item={item.isDerived ? "true" : undefined}>
+									{item.labelLang ? <span lang={item.labelLang}>{item.formattedLine}</span> : item.formattedLine}
+								</li>
+							))}
+						</ul>
+					</details>
+				)}
+
+				{!compact && notice.derivedNote && (
+					<p class="supplement-derived-note" data-supplement-derived>
+						{notice.derivedNote}
+					</p>
+				)}
+
+				{notice.links.length > 0 && (
+					<p class="supplement-links" data-supplement-links>
+						{notice.links.map((link, idx) => (
+							<>
+								{idx > 0 && (
+									<span class="supplement-link-sep" aria-hidden="true">
+										{" "}
+										·{" "}
+									</span>
+								)}
+								{link.external ? (
+									<a
+										class="supplement-link"
+										href={link.href}
+										rel="noopener noreferrer external"
+										data-supplement-link={link.kind}
+									>
+										{compact && link.compactLabel ? link.compactLabel : link.label}
+									</a>
+								) : (
+									<a class="supplement-link" href={link.href} data-supplement-link={link.kind}>
+										{compact && link.compactLabel ? link.compactLabel : link.label}
+									</a>
+								)}
+							</>
+						))}
+					</p>
+				)}
+			</>
+		)}
+	</div>
+)}
+
+<style>
+.supplement-notice {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0.7rem 0.95rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.4rem;
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	font-size: 0.87rem;
+	line-height: 1.48;
+	color: var(--muted);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.supplement-notice.is-compact {
+	padding: 0.24rem 0.6rem;
+	gap: 0.05rem;
+	font-size: 0.78rem;
+	line-height: 1.28;
+}
+
+.supplement-notice.is-entry-fold {
+	padding: 0.4rem 0.75rem;
+	gap: 0.1rem;
+	font-size: 0.84rem;
+	line-height: 1.32;
+}
+
+.supplement-notice.is-entry-fold .supplement-lead {
+	max-width: none;
+}
+
+.supplement-notice.is-entry-fold .supplement-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding-block: 0.05rem;
+}
+
+.supplement-notice.is-entry-fold .supplement-all-summary {
+	min-height: 24px;
+	padding-block: 0.05rem;
+	font-size: 0.82rem;
+}
+
+.supplement-fold-body {
+	display: grid;
+	gap: 0.3rem;
+	padding-top: 0.3rem;
+}
+
+.supplement-fold-body p {
+	margin: 0;
+}
+
+.supplement-notice.is-compact .supplement-lead {
+	max-width: none;
+}
+
+.supplement-notice.is-compact .supplement-changes {
+	gap: 0.15rem;
+}
+
+.supplement-notice.is-compact .supplement-all-summary {
+	min-height: 1.5rem;
+	padding-block: 0.05rem;
+	font-size: 0.78rem;
+}
+
+.supplement-notice.is-compact .supplement-links {
+	max-width: none;
+	gap: 0 0.25rem;
+}
+
+.supplement-notice.is-compact .supplement-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding-block: 0;
+	font-size: 0.74rem;
+	line-height: 1.2;
+}
+
+.supplement-lead,
+.supplement-derived-note,
+.supplement-links {
+	margin: 0;
+	min-width: 0;
+	max-width: 78ch;
+}
+
+.supplement-lead {
+	color: var(--ink);
+}
+
+.supplement-originally {
+	color: var(--muted);
+	font-weight: 450;
+}
+
+.supplement-derived-note {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.supplement-changes {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.25rem;
+}
+
+.supplement-change-item {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.supplement-all-details {
+	min-width: 0;
+}
+
+.supplement-all-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	padding-block: 0.2rem;
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.supplement-all-summary:hover {
+	color: var(--blue-hover);
+}
+
+.supplement-all-list {
+	margin-top: 0.35rem;
+}
+
+.supplement-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.45rem;
+}
+
+.supplement-link-sep {
+	color: var(--muted);
+}
+
+.supplement-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.25rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.supplement-link:hover {
+	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.supplement-notice.is-compact {
+		padding: 0.18rem 0.5rem;
+		gap: 0.02rem;
+		font-size: 0.73rem;
+		line-height: 1.18;
+	}
+
+	.supplement-notice.is-entry-fold {
+		padding: 0.28rem 0.6rem;
+		gap: 0.06rem;
+		font-size: 0.78rem;
+		line-height: 1.24;
+	}
+}
+</style>

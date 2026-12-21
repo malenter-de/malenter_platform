@@ -16,6 +16,7 @@ import {
 	type GlossaryTermId,
 	lensRoute,
 	routes,
+	supplementRoute,
 	tableCsvDataHref,
 	trendRoute,
 	trendYearsCsvFileName,
@@ -36,6 +37,7 @@ import {
 	type Population,
 	type Role,
 	resolveApiDir,
+	type SupplementRef,
 } from "./api/index.ts";
 import {
 	canonicalYearView,
@@ -89,6 +91,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	displayNodeLabel,
@@ -113,6 +116,7 @@ export interface PlanSnapshot {
 	columns: readonly Column[];
 	heldBack: number;
 	document?: Document;
+	supplements?: readonly SupplementRef[];
 	taskIndex: LensIndex | null;
 }
 
@@ -591,6 +595,7 @@ export function loadPlanSnapshots(ars: string, budget: Budget): Promise<Map<numb
 							columns: plan.columns,
 							heldBack: wholeResultHeldBackCount(plan.document),
 							document: plan.document,
+							supplements: plan.supplements ?? planSummary.supplements,
 							taskIndex: taskTree ? indexLensTree(taskTree) : null,
 						},
 					];
@@ -648,8 +653,16 @@ function leadCompareSource(
 	match: Extract<FigureMatchResult, { comparable: true }>,
 	targetYear: number,
 	locale: Locale,
+	plansByYear?: ReadonlyMap<number, PlanSnapshot>,
 ): { sourceLabel: string | null; sourceHref: string | null } {
-	if (match.basis !== "actual") {
+	if (match.basis === "plan") {
+		const latestSupp = getLatestSupplement(plansByYear?.get(match.sourcePlanYear)?.supplements);
+		if (latestSupp) {
+			return {
+				sourceLabel: formatPlanWithSupplementLabel(match.sourcePlanYear, latestSupp.number, locale),
+				sourceHref: supplementRoute(locale, match.sourcePlanYear),
+			};
+		}
 		return { sourceLabel: null, sourceHref: null };
 	}
 	const src = copy[locale].source;
@@ -792,7 +805,7 @@ export function prepareLeadCompare(
 		}
 		const correctionNotices = buildCompactCorrectionNotices(leadNoticeGroups, locale);
 
-		const sourceMeta = leadCompareSource(sameYearOther, ctx.fiscalYear, locale);
+		const sourceMeta = leadCompareSource(sameYearOther, ctx.fiscalYear, locale, plansByYear);
 
 		entries.push({
 			kind: "other-basis",
@@ -882,7 +895,7 @@ export function prepareLeadCompare(
 			});
 		}
 		const correctionNotices = buildCompactCorrectionNotices(prevNoticeGroups, locale);
-		const sourceMeta = leadCompareSource(prevMatch, prevYear, locale);
+		const sourceMeta = leadCompareSource(prevMatch, prevYear, locale, plansByYear);
 
 		entries.push({
 			kind: "prev-year",
@@ -1821,9 +1834,13 @@ export function prepareTrendPage(
 		if (plannedPlanYear !== null && !seenPlans.has(plannedPlanYear)) {
 			seenPlans.add(plannedPlanYear);
 			const corrCount = displayCorrCount(plannedSnap?.document, plannedCorr.length);
+			const latestPlannedSupp = getLatestSupplement(plannedSnap?.supplements);
 			sources.push({
 				planYear: plannedPlanYear,
-				label: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
+				label: latestPlannedSupp
+					? formatPlanWithSupplementLabel(plannedPlanYear, latestPlannedSupp.number, locale)
+					: fill(ov.sourcePlanPlanned, { planYear: plannedPlanYear }),
+				href: latestPlannedSupp ? supplementRoute(locale, plannedPlanYear) : undefined,
 				heldBackCount: plannedHeldBackCount,
 				heldBackDetail:
 					plannedHeldBackCount > 0
@@ -2514,7 +2531,12 @@ export function prepareTrendPage(
 	const sourcePlanNames = [
 		...[...budget.plans]
 			.sort((a, b) => a.plan_year - b.plan_year)
-			.map((plan) => fill(ov.sourceLinePlan, { planYear: plan.plan_year })),
+			.map((plan) => {
+				const latestSupp = getLatestSupplement(plan.supplements);
+				return latestSupp
+					? formatPlanWithSupplementLabel(plan.plan_year, latestSupp.number, locale)
+					: fill(ov.sourceLinePlan, { planYear: plan.plan_year });
+			}),
 		...sourceAccountsNames,
 	];
 

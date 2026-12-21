@@ -20,6 +20,7 @@ import {
 	populationFrozenApiUrl,
 	routes,
 	statisticsRoute,
+	supplementRoute,
 	topicRoute,
 	trendRoute,
 } from "../i18n/routes.ts";
@@ -36,9 +37,13 @@ import {
 	listDocuments,
 	loadTopics,
 	type Node,
+	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
+import { formatOrdinal } from "../lib/format.ts";
+import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
+import { getLatestSupplement } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
 import { codeMatchesPattern, resolveTopicParts } from "../lib/topics.ts";
 
@@ -135,6 +140,43 @@ export const GET: APIRoute = async ({ site }) => {
 		samplePlanYear !== null && taxUnitSlug
 			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "plans", samplePlanYear, "units", taxUnitSlug))
 			: null;
+
+	// Supplemented plan years expose dedicated comparison pages and frozen original answers
+	// derived from `x-frozen: when-supplemented` operations in the OpenAPI spec.
+	const supplementedPlans = [...budget.plans]
+		.filter((entry) => (entry.supplements?.length ?? 0) > 0)
+		.sort((a, b) => b.plan_year - a.plan_year);
+	const haushaltSpecYaml = supplementedPlans.length > 0 ? await readOpenApiSpec("haushalt") : "";
+	const supplementPageLines: string[] = [];
+	const originalApiLines: string[] = [];
+	for (const entry of supplementedPlans) {
+		const latest = getLatestSupplement(entry.supplements);
+		const ordinal = formatOrdinal(latest?.number ?? 1, "en");
+		supplementPageLines.push(
+			`- ${fill(t.supplementDeLabel, { ordinal, year: entry.plan_year })}: ${abs(supplementRoute("de", entry.plan_year))}`,
+			`- ${fill(t.supplementEnLabel, { ordinal, year: entry.plan_year })}: ${abs(supplementRoute("en", entry.plan_year))}`,
+		);
+		const planDetail =
+			entry.plan_year === samplePlanYear && samplePlan ? samplePlan : await getPlan(ars, entry.plan_year);
+		const frozenOps = resolveSupplementedFrozenPaths(haushaltSpecYaml, {
+			ars,
+			planYear: entry.plan_year,
+			lenses: planDetail.lenses,
+			hasSupplements: true,
+		});
+		for (const op of frozenOps) {
+			const url = frozenApiUrl(site, release.label, op.resolvedPath);
+			const fallbackScope = op.lens ? [String(entry.plan_year), op.lens].join(", ") : String(entry.plan_year);
+			const fallbackBase = op.summary || op.operationId;
+			const label =
+				op.operationId === "getOriginalPlan"
+					? fill(t.apiOriginalPlanLabel, { year: entry.plan_year })
+					: op.operationId === "getOriginalLens" && op.lens
+						? fill(t.apiOriginalLensLabel, { year: entry.plan_year, lens: op.lens })
+						: [fallbackBase, `(${fallbackScope})`].join(" ");
+			originalApiLines.push(`- ${label}: ${url}`);
+		}
+	}
 
 	const openApiUrl = abs(openApiRoutes.haushalt);
 	const glossaryDeUrl = abs(routes.glossary.de);
@@ -369,6 +411,7 @@ export const GET: APIRoute = async ({ site }) => {
 					`- ${fill(t.directoryEnLabel, { year: newestNavYear })}: ${directoryEnUrl}`,
 				]
 			: []),
+		...supplementPageLines,
 		`- ${t.topicsJsonLabel}: ${topicsJsonUrl}`,
 		...(topicPageLines.length > 0 && topicPagesYear !== null
 			? ["", `### ${fill(t.topicsPagesHeading, { year: topicPagesYear })}`, "", ...topicPageLines]
@@ -397,6 +440,7 @@ export const GET: APIRoute = async ({ site }) => {
 		...(apiUnitUrl && samplePlanYear !== null
 			? [`- ${fill(t.apiUnitLabel, { year: samplePlanYear })}: ${apiUnitUrl}`]
 			: []),
+		...originalApiLines,
 		"",
 		...workedSection,
 		`## ${t.joinHeading}`,

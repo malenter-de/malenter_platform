@@ -1,0 +1,10 @@
+---
+import { getSupplementPaths } from "../../../lib/static-paths.ts";
+import Supplement from "../../../views/Supplement.astro";
+
+export const getStaticPaths = () => getSupplementPaths();
+
+const { fiscalYear } = Astro.props;
+---
+
+<Supplement locale="de" fiscalYear={fiscalYear} />

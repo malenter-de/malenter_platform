@@ -31,7 +31,9 @@ import { startStaticServer, verifyLlmsUrls } from "../scripts/check-llms-urls.mj
 import { glossaryTermIds } from "../src/i18n/routes.ts";
 import { prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
 import { buildGlossaryJson } from "../src/lib/machine-data.ts";
-import { bindOpenApiFrozenServer } from "../src/lib/openapi.ts";
+import * as openapi from "../src/lib/openapi.ts";
+
+const { bindOpenApiFrozenServer, isOperationFrozen } = openapi;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -40,6 +42,7 @@ const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const astroCache = path.join(pkgRoot, ".astro");
 const siteOrigin = new URL(astroConfig.site).origin;
 
+const fixturePlainRoot = path.join(here, "fixture");
 const fixtureAccountsRoot = path.join(here, "fixture-accounts");
 const fixtureTaxesRoot = path.join(here, "fixture-taxes");
 const popFixtureRoot = path.join(here, "fixture/population");
@@ -100,6 +103,55 @@ test("Unit: bindOpenApiFrozenServer rewrites servers while preserving spec conte
 	const { servers: _os, ...origRest } = origDoc;
 	const { servers: _bs, ...boundRest } = boundDoc;
 	assert.deepEqual(boundRest, origRest);
+});
+
+test("Unit (hh-web-supp Req 10): isOperationFrozen handles true and when-supplemented", () => {
+	assert.equal(isOperationFrozen(true), true);
+	assert.equal(isOperationFrozen(true, { hasSupplements: false }), true);
+	assert.equal(isOperationFrozen("when-supplemented", { hasSupplements: true }), true);
+	assert.equal(isOperationFrozen("when-supplemented", { hasSupplements: false }), false);
+	assert.equal(isOperationFrozen("when-supplemented"), false);
+	assert.equal(isOperationFrozen(false, { hasSupplements: true }), false);
+	assert.equal(isOperationFrozen(undefined, { hasSupplements: true }), false);
+});
+
+test("Unit (hh-web-supp review_2 F4): llms.txt and Data.astro derive when-supplemented endpoints from the OpenAPI spec", async () => {
+	assert.equal(
+		typeof openapi.resolveSupplementedFrozenPaths,
+		"function",
+		"openapi.ts must export resolveSupplementedFrozenPaths",
+	);
+	const specYaml = await readFile(path.join(repoRoot, "spec/api/haushalt.openapi.yaml"), "utf8");
+	const syntheticSpec = specYaml.replace(
+		"\ncomponents:\n",
+		`\n  /v1/budget/{ars}/plans/{plan_year}/supplement-diff:\n    get:\n      operationId: getSupplementDiff\n      summary: Machine-readable diff of a supplemented plan.\n      x-frozen: when-supplemented\n      responses:\n        "200":\n          description: OK\n\ncomponents:\n`,
+	);
+	const none = openapi.resolveSupplementedFrozenPaths(syntheticSpec, {
+		ars: "999990000000",
+		planYear: 2025,
+		lenses: ["task", "department"],
+		hasSupplements: false,
+	});
+	assert.deepEqual(none, [], "unsupplemented plan year must resolve zero when-supplemented operations");
+
+	const resolved = openapi.resolveSupplementedFrozenPaths(syntheticSpec, {
+		ars: "999990000000",
+		planYear: 2026,
+		lenses: ["task", "department"],
+		hasSupplements: true,
+	});
+	assert.deepEqual(
+		resolved.map((entry) => entry.resolvedPath),
+		[
+			"/v1/budget/999990000000/plans/2026/original",
+			"/v1/budget/999990000000/plans/2026/original/lenses/task",
+			"/v1/budget/999990000000/plans/2026/original/lenses/department",
+			"/v1/budget/999990000000/plans/2026/supplement-diff",
+		],
+		"a third x-frozen: when-supplemented operation in the spec must be emitted automatically",
+	);
+	const diffEntry = resolved.find((entry) => entry.operationId === "getSupplementDiff");
+	assert.equal(diffEntry?.summary, "Machine-readable diff of a supplemented plan.");
 });
 
 test("Unit: buildGlossaryJson exports every glossary term in both German and English", () => {
@@ -329,7 +381,7 @@ test("Reqs 1–5 (full build + HTTP URL walk): llms.txt, OpenAPI servers, glossa
 
 				const serverPrefixPath = new URL(doc.servers[0].url).pathname;
 				for (const [apiPath, pathItem] of Object.entries(doc.paths ?? {})) {
-					if (pathItem?.get?.["x-frozen"] !== true) continue;
+					if (!isOperationFrozen(pathItem?.get?.["x-frozen"], { hasSupplements: false })) continue;
 					const resolvedApiPath = apiPath.replace(/\{([^}]+)\}/g, (_, key) => {
 						assert.ok(key in specCfg.params, `Missing sample param "${key}" for ${specCfg.route} ${apiPath}`);
 						return specCfg.params[key];
@@ -464,6 +516,81 @@ test("Req 1 & 2 (minimal & taxes fixtures): optional OpenAPI docs omitted when u
 		);
 		assert.equal(report.llmsTxt.includes("/bevoelkerung.openapi.yaml"), false);
 		assert.equal(report.llmsTxt.includes("/finanzstatistik.openapi.yaml"), false);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("hh-web-supp Req 7 & 10 (supplemented fixture): llms.txt lists supplement pages & frozen original answers, and every x-frozen: when-supplemented path resolves HTTP 200", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "agents-supp-"));
+	try {
+		const distDir = path.join(tmpRoot, "dist");
+		runAstroBuild(distDir, {
+			HAUSHALT_API_DIR: path.join(fixturePlainRoot, "api"),
+		});
+
+		const budgetLabel = JSON.parse(await readFile(path.join(fixturePlainRoot, "manifest.json"), "utf8")).release;
+		await stageReleaseIntoDist(distDir, `daten/${budgetLabel}`, fixturePlainRoot);
+
+		// Walk every URL in llms.txt over HTTP — includes /2026/nachtrag/, /en/2026/supplement/,
+		// plans/2026/original.json, and plans/2026/original/lenses/{task,department}.json.
+		const report = await verifyLlmsUrls({ distDir, siteOrigin });
+		assert.deepEqual(report.failures, [], `Supplemented llms.txt failures:\n${report.failures.join("\n")}`);
+
+		const llms = report.llmsTxt;
+		const ars = "999990000000";
+		assert.match(llms, /figures in force/i, "llms.txt must state that answers carry figures in force");
+		for (const expected of [
+			`${siteOrigin}/2026/nachtrag/`,
+			`${siteOrigin}/en/2026/supplement/`,
+			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/plans/2026/original.json`,
+			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/plans/2026/original/lenses/task.json`,
+			`${siteOrigin}/daten/${budgetLabel}/api/v1/budget/${ars}/plans/2026/original/lenses/department.json`,
+		]) {
+			assert.ok(llms.includes(expected), `llms.txt must list ${expected} for supplemented plan year 2026`);
+		}
+		// Plan year 2025 has no supplement: must NOT advertise original answers or /2025/nachtrag/.
+		assert.equal(llms.includes("/2025/nachtrag/"), false);
+		assert.equal(llms.includes("/plans/2025/original.json"), false);
+
+		// Verify every x-frozen: true AND x-frozen: when-supplemented path resolves HTTP 200 for 2026,
+		// and that /glossar.json carries the new "nachtragshaushalt" term in DE and EN.
+		const srv = await startStaticServer(distDir);
+		try {
+			const openApiRes = await fetch(`${srv.baseUrl}/openapi.yaml`);
+			assert.equal(openApiRes.status, 200);
+			const doc = YAML.parse(await openApiRes.text());
+			const serverPrefixPath = new URL(doc.servers[0].url).pathname;
+			const params = { ars, plan_year: "2026", lens: "task", slug: "produktbudget-11101" };
+			let checkedWhenSupplemented = 0;
+
+			for (const [apiPath, pathItem] of Object.entries(doc.paths ?? {})) {
+				const xFrozen = pathItem?.get?.["x-frozen"];
+				if (!isOperationFrozen(xFrozen, { hasSupplements: true })) continue;
+				if (apiPath.includes("{fiscal_year}")) continue; // plain fixture has no annual accounts
+				if (xFrozen === "when-supplemented") checkedWhenSupplemented += 1;
+				const resolvedApiPath = apiPath.replace(/\{([^}]+)\}/g, (_, key) => params[key]);
+				const frozenPath = `${serverPrefixPath}${resolvedApiPath}.json`;
+				const answerRes = await fetch(`${srv.baseUrl}${frozenPath}`);
+				assert.equal(
+					answerRes.status,
+					200,
+					`OpenAPI x-frozen (${String(xFrozen)}) path ${frozenPath} must return HTTP 200`,
+				);
+			}
+			assert.equal(checkedWhenSupplemented, 2, "Must verify both getOriginalPlan and getOriginalLens");
+
+			const glossRes = await fetch(`${srv.baseUrl}/glossar.json`);
+			assert.equal(glossRes.status, 200);
+			const glossDoc = await glossRes.json();
+			const suppTerm = glossDoc.terms.find((item) => item.id === "nachtragshaushalt");
+			assert.ok(suppTerm, "/glossar.json must include nachtragshaushalt term");
+			assert.match(suppTerm.de.term, /Nachtragshaushalt/i);
+			assert.match(suppTerm.en.term, /Supplementary budget/i);
+		} finally {
+			await srv.close();
+		}
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

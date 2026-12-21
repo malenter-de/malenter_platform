@@ -29,6 +29,7 @@ import {
 	hasPlanActualColumn,
 	type LensIndex,
 	type PageBasis,
+	PICTURE_ANCHOR,
 	resolveInvestmentsPageBasis,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
@@ -36,6 +37,7 @@ import type { PlanSnapshot } from "./compare.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatShare,
 	formatSignedChange,
 	formatSignedChangeExact,
@@ -142,6 +144,7 @@ export interface InvestmentsTableRow {
 	amount: number | null;
 	amountShort: string | null;
 	amountExact: string | null;
+	originalLabel?: string | null;
 	missingLabel: string;
 	isBalance: boolean;
 }
@@ -154,6 +157,7 @@ export interface InvestmentsChartBar {
 	amount: number | null;
 	amountShort: string | null;
 	amountExact: string | null;
+	originalLabel?: string | null;
 	missingLabel: string;
 	colorKind: "in" | "out";
 }
@@ -161,6 +165,7 @@ export interface InvestmentsChartBar {
 export interface InvestmentsSummaryModel {
 	sectionId: string;
 	heading: string;
+	supplementTag?: string | null;
 	explanationText: string;
 	glossaryHref: string;
 	glossaryLabel: string;
@@ -176,6 +181,7 @@ export interface InvestmentsSummaryModel {
 	balanceLabel: string;
 	balanceShort: string | null;
 	balanceExact: string | null;
+	balanceOriginalLabel?: string | null;
 	missingLabel: string;
 	hasAnyFigure: boolean;
 	tableSummary: string;
@@ -205,6 +211,7 @@ export function prepareInvestmentsSummaryModel(params: {
 	pageHref?: string;
 	accountsHeldBack?: boolean;
 	plannedPageHref?: string | null;
+	supplementNumber?: number | null;
 }): InvestmentsSummaryModel {
 	const {
 		figures,
@@ -215,6 +222,7 @@ export function prepareInvestmentsSummaryModel(params: {
 		pageHref,
 		accountsHeldBack = false,
 		plannedPageHref = null,
+		supplementNumber = null,
 	} = params;
 	const t = copy[locale];
 	const inv = t.investments;
@@ -228,6 +236,17 @@ export function prepareInvestmentsSummaryModel(params: {
 	const investing = figures?.investing ?? null;
 	const borrowing = figures?.borrowing ?? null;
 	const repayment = figures?.repayment ?? null;
+	const rep = !isActual ? (figures?.replaced ?? null) : null;
+	const effectiveSuppNum = !isActual ? (rep?.supplement ?? supplementNumber ?? null) : null;
+	const supplementTag =
+		effectiveSuppNum !== null && effectiveSuppNum >= 1
+			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
+			: null;
+	const origLabelFor = (cur: number | null, old: number | null | undefined, signed: boolean): string | null => {
+		if (!rep || old === undefined || old === null || old === cur) return null;
+		const exactAmt = fmtExact(old, locale, signed);
+		return exactAmt ? fill(t.supplements.originally, { amount: exactAmt }) : null;
+	};
 
 	const rows: InvestmentsTableRow[] = [
 		{
@@ -236,6 +255,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: investingIn,
 			amountShort: fmtShort(investingIn, locale, false),
 			amountExact: fmtExact(investingIn, locale, false),
+			originalLabel: origLabelFor(investingIn, rep?.investing_in, false),
 			missingLabel: missing,
 			isBalance: false,
 		},
@@ -245,6 +265,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: investingOut,
 			amountShort: fmtShort(investingOut, locale, false),
 			amountExact: fmtExact(investingOut, locale, false),
+			originalLabel: origLabelFor(investingOut, rep?.investing_out, false),
 			missingLabel: missing,
 			isBalance: false,
 		},
@@ -254,6 +275,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: investing,
 			amountShort: fmtShort(investing, locale, true),
 			amountExact: fmtExact(investing, locale, true),
+			originalLabel: origLabelFor(investing, rep?.investing, true),
 			missingLabel: missing,
 			isBalance: true,
 		},
@@ -263,6 +285,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: borrowing,
 			amountShort: fmtShort(borrowing, locale, false),
 			amountExact: fmtExact(borrowing, locale, false),
+			originalLabel: origLabelFor(borrowing, rep?.borrowing, false),
 			missingLabel: missing,
 			isBalance: false,
 		},
@@ -272,6 +295,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: repayment,
 			amountShort: fmtShort(repayment, locale, false),
 			amountExact: fmtExact(repayment, locale, false),
+			originalLabel: origLabelFor(repayment, rep?.repayment, false),
 			missingLabel: missing,
 			isBalance: false,
 		},
@@ -286,6 +310,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: investingIn,
 			amountShort: fmtShort(investingIn, locale, false),
 			amountExact: fmtExact(investingIn, locale, false),
+			originalLabel: origLabelFor(investingIn, rep?.investing_in, false),
 			missingLabel: missing,
 			colorKind: "in",
 		},
@@ -297,6 +322,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: investingOut,
 			amountShort: fmtShort(investingOut, locale, false),
 			amountExact: fmtExact(investingOut, locale, false),
+			originalLabel: origLabelFor(investingOut, rep?.investing_out, false),
 			missingLabel: missing,
 			colorKind: "out",
 		},
@@ -308,6 +334,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: borrowing,
 			amountShort: fmtShort(borrowing, locale, false),
 			amountExact: fmtExact(borrowing, locale, false),
+			originalLabel: origLabelFor(borrowing, rep?.borrowing, false),
 			missingLabel: missing,
 			colorKind: "in",
 		},
@@ -319,6 +346,7 @@ export function prepareInvestmentsSummaryModel(params: {
 			amount: repayment,
 			amountShort: fmtShort(repayment, locale, false),
 			amountExact: fmtExact(repayment, locale, false),
+			originalLabel: origLabelFor(repayment, rep?.repayment, false),
 			missingLabel: missing,
 			colorKind: "out",
 		},
@@ -336,6 +364,7 @@ export function prepareInvestmentsSummaryModel(params: {
 	return {
 		sectionId: inv.sectionId,
 		heading: fill(inv.sectionHeading, { year: fiscalYear }),
+		supplementTag,
 		explanationText: inv.resultVsFinancialNote,
 		glossaryHref: glossaryAnchor(locale, "finanzplan"),
 		glossaryLabel: fill(t.ui.glossaryTermLink, { term: inv.financialPlanGlossaryTerm }),
@@ -351,6 +380,7 @@ export function prepareInvestmentsSummaryModel(params: {
 		balanceLabel: inv.labelInvestingBalance,
 		balanceShort: fmtShort(investing, locale, true),
 		balanceExact: fmtExact(investing, locale, true),
+		balanceOriginalLabel: origLabelFor(investing, rep?.investing, true),
 		missingLabel: missing,
 		hasAnyFigure: hasAnyInvestmentFigure(figures),
 		tableSummary: inv.tableSummary,
@@ -867,7 +897,7 @@ export function prepareInvestmentUnits(params: {
 			areaLabelLang: area ? dataLang : undefined,
 			colorSlot: nodeColour(index, node.id).slot,
 			amount,
-			href: node.unit ? unitRoute(locale, fiscalYear, node.unit.slug, unitView) : undefined,
+			href: node.unit ? `${unitRoute(locale, fiscalYear, node.unit.slug, unitView)}#${PICTURE_ANCHOR}` : undefined,
 		});
 	}
 

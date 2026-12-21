@@ -55,6 +55,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { normalizeSearchText } from "./search.ts";
+import { formatPagesOrDerived } from "./supplements.ts";
 import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -269,6 +270,7 @@ export interface AccountUnitSource {
 	code: string | null;
 	name: string;
 	pages: number[];
+	hasNullPage?: boolean;
 }
 
 export interface ExtractedRowAccounts {
@@ -344,6 +346,7 @@ export function extractRowAccounts(
 
 		const unitPages = new Set<number>();
 		let unitHasReportedAccount = false;
+		let unitHasNullPage = false;
 
 		for (const line of itemLines) {
 			const amt = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
@@ -353,7 +356,9 @@ export function extractRowAccounts(
 			}
 			unitHasReportedAccount = true;
 			accountsSum += amt;
-			unitPages.add(line.page);
+			if (line.page === null) unitHasNullPage = true;
+			const linePage = line.page ?? 0;
+			if (linePage > 0) unitPages.add(linePage);
 			accounts.push({
 				unitSlug: detail.unit.slug,
 				unitCode: detail.unit.code ?? unitNode.code,
@@ -362,7 +367,7 @@ export function extractRowAccounts(
 				item: line.item ?? "",
 				label: line.label,
 				amount: amt,
-				page: line.page,
+				page: linePage,
 			});
 		}
 
@@ -387,6 +392,7 @@ export function extractRowAccounts(
 				code: detail.unit.code ?? unitNode.code,
 				name: detail.unit.name,
 				pages: [...unitPages].sort((a, b) => a - b),
+				...(unitHasNullPage ? { hasNullPage: true } : {}),
 			});
 		}
 	}
@@ -564,6 +570,7 @@ export function extractDistrictStateLevies(
 			const amt = rowLine.amounts[colIdx] ?? null;
 			if (amt === null || amt === 0) continue;
 			sum += amt;
+			const rowPage = rowLine.page ?? 0;
 			rowOnlyEntries.push({
 				unitSlug: detail.unit.slug,
 				unitCode: detail.unit.code ?? unitNode.code,
@@ -572,14 +579,15 @@ export function extractDistrictStateLevies(
 				item: "",
 				label: rowLine.label,
 				amount: amt,
-				page: rowLine.page,
+				page: rowPage,
 				shareOfTaxes: shareOf(amt),
 			});
 			rowOnlySources.push({
 				slug: detail.unit.slug,
 				code: detail.unit.code ?? unitNode.code,
 				name: detail.unit.name,
-				pages: [rowLine.page],
+				pages: rowPage > 0 ? [rowPage] : [],
+				...(rowLine.page === null ? { hasNullPage: true } : {}),
 			});
 		}
 		if (rowOnlyEntries.length > 0) {
@@ -1133,7 +1141,7 @@ export function prepareDistrictStateLeviesView(params: {
 	const inc = t.income;
 	const lv = inc.levies;
 	const dataLang = locale === "de" ? undefined : "de";
-	const municipalityLabel = municipality ?? (locale === "de" ? "die Gemeinde" : "the municipality");
+	const municipalityLabel = municipality ?? lv.defaultMunicipality;
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
@@ -1206,13 +1214,19 @@ export function prepareDistrictStateLeviesView(params: {
 	};
 
 	// Merge provenance sources across row 15 and row 21, preserving unit order and deduplicating pages.
-	const bySlug = new Map<string, { code: string | null; name: string; pages: Set<number> }>();
+	const bySlug = new Map<string, { code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }>();
 	for (const src of [...levies.transfers.sources, ...levies.interest.sources]) {
 		const existing = bySlug.get(src.slug);
 		if (existing) {
 			for (const p of src.pages) existing.pages.add(p);
+			if (src.hasNullPage) existing.hasNullPage = true;
 		} else {
-			bySlug.set(src.slug, { code: src.code, name: src.name, pages: new Set(src.pages) });
+			bySlug.set(src.slug, {
+				code: src.code,
+				name: src.name,
+				pages: new Set(src.pages),
+				hasNullPage: Boolean(src.hasNullPage),
+			});
 		}
 	}
 	const sources: LevySourceLinkView[] = [...bySlug.entries()].map(([slug, info]) => {
@@ -1221,7 +1235,7 @@ export function prepareDistrictStateLeviesView(params: {
 			label: display,
 			labelLang: dataLang,
 			href: `${unitRoute(locale, fiscalYear, slug, subpageView)}#${PICTURE_ANCHOR}`,
-			pagesText: formatPages([...info.pages], locale),
+			pagesText: formatPagesOrDerived([...info.pages], locale, formatPages, info.hasNullPage),
 		};
 	});
 

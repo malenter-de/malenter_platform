@@ -591,9 +591,32 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						const firstAmtR = firstAmt?.getBoundingClientRect();
 						const bildR = bild?.getBoundingClientRect();
 						const ringR = ring?.getBoundingClientRect();
+						const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
+						const suppNoticeTotalH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
+						const suppNoticeAboveBildH = suppNotices
+							.filter((el) => bildR && el.getBoundingClientRect().bottom <= bildR.top + 2)
+							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
+						const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
+							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
+						const ringSvg = document.querySelector("#bild .ring-svg");
+						const ringScale =
+							ringSvg && ringSvg.viewBox?.baseVal?.width > 0
+								? ringSvg.getBoundingClientRect().width / ringSvg.viewBox.baseVal.width
+								: 1;
+						const minRingLabelPx = ringSvg
+							? Math.min(
+									...[...ringSvg.querySelectorAll("text")]
+										.filter((el) => el.getBoundingClientRect().width > 0)
+										.map((el) => Number((parseFloat(getComputedStyle(el).fontSize) * ringScale).toFixed(1))),
+								)
+							: null;
 
 						return {
 							pageHeight: Math.round(document.documentElement.scrollHeight),
+							suppNoticeTotalH,
+							suppNoticeAboveBildH,
+							origLinesH,
+							minRingLabelPx,
 							sw: document.documentElement.scrollWidth,
 							vw: document.documentElement.clientWidth,
 							firstAmountTop: firstAmtR ? Math.round(firstAmtR.top + window.scrollY) : -1,
@@ -612,12 +635,24 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						};
 					})()`);
 
+					const maxSuppNoticeAboveBild = vp.width === 1280 ? 90 : 120;
+					const maxOrigLinesH = vp.width === 1280 ? 48 : 56;
 					t.diagnostic(
-						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} sw=${m.sw}/${m.vw}`,
+						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
 					);
 
 					assert.equal(m.vw, vp.width, `${vp.width}px ${sc.name} ${route}: viewport width`);
 					assert.ok(m.sw <= m.vw, `${vp.width}px ${sc.name} ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
+
+					// Hard cap on compact start-page supplement notice height so notices can never grow unchecked (F1).
+					assert.ok(
+						m.suppNoticeAboveBildH <= maxSuppNoticeAboveBild,
+						`${vp.width}px ${sc.name} ${route}: supplement notice above #bild (${m.suppNoticeAboveBildH} px) exceeds hard cap ${maxSuppNoticeAboveBild} px`,
+					);
+					assert.ok(
+						m.origLinesH <= maxOrigLinesH,
+						`${vp.width}px ${sc.name} ${route}: plan-card original-figure lines (${m.origLinesH} px) exceed hard cap ${maxOrigLinesH} px`,
+					);
 
 					// Req 5: first amount <= 340 px at both sizes.
 					assert.ok(
@@ -625,14 +660,14 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: first amount top ${m.firstAmountTop} px exceeds ${vp.maxFirstAmount} px`,
 					);
 
-					// Req 5: picture top <= 780 px (1280) / 1000 px (375).
+					// Req 5: RAW picture and ring top <= 780 px (1280) / 1000 px (375) with zero subtraction (review_2 F1).
 					assert.ok(
 						m.bildTop > 0 && m.bildTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: #bild top ${m.bildTop} px exceeds ${vp.maxPicTop} px`,
+						`${vp.width}px ${sc.name} ${route}: raw #bild top ${m.bildTop} px exceeds ${vp.maxPicTop} px`,
 					);
 					assert.ok(
 						m.ringTop > 0 && m.ringTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: .ring-svg top ${m.ringTop} px exceeds ${vp.maxPicTop} px`,
+						`${vp.width}px ${sc.name} ${route}: raw .ring-svg top ${m.ringTop} px exceeds ${vp.maxPicTop} px`,
 					);
 
 					// Req 6: prototype line stands after the cards.
@@ -641,16 +676,22 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit between cards bottom (${m.cardsBottom}) and picture (${m.bildTop})`,
 					);
 
-					// Req 4 & 5 at 375 px: page height < 3,500 px, both cards together <= 520 px, 3 one-line rows per card.
+					// Req 4 & 5 at 375 px: RAW page height < 3,500 px and RAW both cards together <= 520 px (zero subtraction).
 					if (vp.width === 375) {
 						assert.ok(
 							m.pageHeight < vp.maxPageHeight,
-							`375px ${sc.name} ${route}: page height ${m.pageHeight} px must be < ${vp.maxPageHeight} px`,
+							`375px ${sc.name} ${route}: raw page height ${m.pageHeight} px must be < ${vp.maxPageHeight} px`,
 						);
 						assert.ok(
 							m.cardsHeight > 0 && m.cardsHeight <= vp.maxCardsHeight,
-							`375px ${sc.name} ${route}: both cards together ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
+							`375px ${sc.name} ${route}: raw cards height ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
 						);
+						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
+							assert.ok(
+								m.minRingLabelPx >= 10,
+								`375px ${sc.name} ${route}: ring SVG label effective font size ${m.minRingLabelPx} px must be >= 10 px (review_3 F6)`,
+							);
+						}
 						assert.equal(m.cardDetails.length, 2, `375px ${sc.name} ${route}: expected 2 cards`);
 						for (const card of m.cardDetails) {
 							assert.equal(card.figs.length, 3, `375px ${sc.name} ${route} ${card.kind}: expected 3 rows`);

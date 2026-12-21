@@ -540,6 +540,7 @@ export const de = {
 		levies: {
 			sectionId: "kreis-und-land",
 			interestSectionId: "zinsen",
+			defaultMunicipality: "die Gemeinde",
 			heading: "Was {municipality} an Kreis und Land abgibt",
 			intro:
 				"Aus den laufenden Einnahmen zahlt die Gemeinde Umlagen und Abgaben sowie Zinsen für Kredite. Der Anteil bezieht sich auf die Steuereinnahmen des Jahres ({taxesShort}).",
@@ -1424,6 +1425,8 @@ export const de = {
 			docClosingYear: "Abschlussjahr",
 			docPages: "Umfang",
 			docFetched: "Abgerufen am",
+			docSourceDate: "Stand laut Quelle",
+			docSupplementLink: "Alle Änderungen im {ordinal} Nachtrag {year} ansehen",
 			docTablesReleased: "Freigegebene Tabellen",
 			docTablesHeldBack: "Zurückgehaltene Tabellen",
 			docSha256: "SHA-256 der gelesenen Datei",
@@ -1432,13 +1435,13 @@ export const de = {
 				"Die vollständigen Dateien dieser Veröffentlichung stehen zum Herunterladen bereit (Lizenz: {licence}); einzelne Tabellen lassen sich zusätzlich auf jeder Einheitsseite als CSV speichern.",
 			datasetFiles: {
 				"amounts.csv":
-					"Alle freigegebenen Beträge als flache Tabelle mit einer Zeile je abgedrucktem Betrag in ganzen Euro (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) als flache Tabelle mit einer Zeile je Betrag in ganzen Euro; Spalten für Nachträge: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
 				"amounts.parquet":
-					"Alle freigegebenen Beträge im spaltenorientierten Parquet-Format für die direkte Auswertung in Datenwerkzeugen (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) im spaltenorientierten Parquet-Format mit den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
 				"units.csv":
 					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
 				"documents.csv":
-					"Alle eingelesenen Originaldokumente mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
+					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
 				"datapackage.json":
 					"Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien (Lizenz: {licence}).",
 				"manifest.json":
@@ -1462,8 +1465,12 @@ export const de = {
 				documents: "Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
 				accounts:
 					"Liefert einen einzelnen Jahresabschluss mit seinen Spalten, der Ergebnis- und Finanzrechnung nach Art sowie den Prüfungen über Dokumente hinweg.",
-				plan: "Enthält einen einzelnen Haushaltsplan mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
-				lens: "Liefert den vollständigen Baum eines Haushaltsplans unter einer Sicht (task oder department).",
+				plan: "Enthält einen einzelnen Haushaltsplan (Stand inkl. etwaiger Nachtragshaushalte) mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
+				originalPlan:
+					"Enthält den ursprünglich beschlossenen Haushaltsplan vor Anwendung von Nachtragshaushalten (`x-frozen: when-supplemented`).",
+				lens: "Liefert den vollständigen Baum eines Haushaltsplans (gültiger Stand) unter einer Sicht (task oder department).",
+				originalLens:
+					"Liefert den vollständigen Baum des ursprünglich beschlossenen Haushaltsplans unter einer Sicht (`x-frozen: when-supplemented`).",
 				unit: "Gibt eine einzelne Haushaltseinheit mit beiden Pfaden, Unter-Einheiten und allen Tabellenzeilen zurück.",
 			},
 			population: {
@@ -1552,14 +1559,21 @@ export const de = {
 				firstNoComparisons:
 					"Für jedes Jahr zeigen wir zuerst, was wirklich eingenommen und ausgegeben wurde: das Ist-Ergebnis. Wo ein Jahresabschluss vorliegt, lesen wir das Ergebnis des gesamten Haushalts direkt aus dem Jahresabschluss. Für die einzelnen Aufgaben und Ämter bleiben die Zahlen aus den Haushaltsplänen, weil ein Jahresabschluss den Haushalt nur nach Arten aufschlüsselt. Die Ergebnis-Spalten der Haushaltspläne entstehen vor dem Abschluss und sind vorläufig. Jahre, die nur vorausgeplant sind (Finanzplanung), sind noch nicht beschlossen. Sie stehen gestrichelt im Jahresdiagramm und ohne Link in der Jahresliste, haben aber keine eigene Seite.",
 				secondWithAccounts:
-					"Ein Programm liest die Beträge aus den Haushaltsplänen und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
+					"Ein Programm liest die Beträge aus den Haushaltsplänen, Nachtragshaushalten und Jahresabschlüssen, die die Gemeinde als PDF veröffentlicht. Es übernimmt sie direkt aus dem Dokument; nur nachweisbare Druckfehler korrigieren wir und weisen direkt über den betroffenen Zahlen darauf hin. Es schätzt nichts und nutzt keine künstliche Intelligenz. Zu jedem Betrag nennen wir das Dokument, aus dem er stammt, bei den Haushaltsplänen und Nachtragshaushalten auch die Seite im PDF, damit Sie ihn im Original nachsehen können.",
 				missingWithoutAccounts:
-					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Noch nicht enthalten sind Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				missingWithoutAccountsAndPerCapita:
-					"Noch nicht enthalten sind Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					"Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 			},
 			missingWithoutPerCapita:
-				"Noch nicht enthalten sind die Jahresabschlüsse sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+				"Noch nicht enthalten sind die Jahresabschlüsse. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+			supplementsSection: {
+				id: "supplements",
+				heading: "Nachtragshaushalte – gültige Beträge und ursprünglicher Plan",
+				body: "Beschließt die Gemeinde im Laufe des Jahres einen Nachtragshaushalt, ersetzen die geänderten Beträge die ursprünglichen Ansätze des Haushaltsplans. Auf allen Seiten des Portals stehen dann die aktuell gültigen Beträge. Die ursprünglich beschlossenen Beträge bleiben erhalten: Direkt über jeder geänderten Tabelle oder Grafik nennt ein Hinweis den früheren Wert und verlinkt sowohl den Nachtragshaushalt als auch den ursprünglichen Plan. Summen höherer Ebenen, die der Nachtrag nicht eigens abdruckt, werden aus den gültigen Produkten neu berechnet und als berechnet gekennzeichnet. Jedes geänderte Jahr hat zudem eine eigene Übersichtsseite mit allen Änderungen vorher und nachher.",
+				linksLead: "Übersichtsseiten der angewandten Nachtragshaushalte in dieser Veröffentlichung:",
+				linkLabel: "{ordinal} Nachtragshaushalt {year} – alle Änderungen",
+			},
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Beträge je Einwohnerin und Einwohner",
@@ -1620,7 +1634,7 @@ export const de = {
 				{
 					id: "missing",
 					heading: "Was noch fehlt",
-					body: "Noch nicht enthalten sind die Jahresabschlüsse, Beträge je Einwohnerin und Einwohner sowie Nachtragshaushalte, also Änderungen am Plan im laufenden Jahr. Bis dahin sehen Sie den ursprünglich beschlossenen Plan. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
+					body: "Noch nicht enthalten sind die Jahresabschlüsse sowie Beträge je Einwohnerin und Einwohner. Seiten über mehrere Jahre gibt es bisher für die Aufgabenbereiche, noch nicht für einzelne Ämter. Verrechnungen innerhalb der Verwaltung, etwa für die Nutzung von Gebäuden, zählen wir nicht zu den Ausgaben einer Aufgabe. Manche Übersichten im Haushaltsplan zählen sie mit und nennen deshalb höhere Beträge.",
 				},
 				{
 					id: "independent",
@@ -1640,6 +1654,15 @@ export const de = {
 					short: "Der beschlossene Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will.",
 					definition:
 						"Der Plan der Gemeinde für ein Jahr: was sie einnehmen und wofür sie Geld ausgeben will. Die Gemeindevertretung beschließt ihn.",
+				},
+				{
+					id: "nachtragshaushalt",
+					term: "Nachtragshaushalt",
+					germanTerm: null,
+					short:
+						"Eine Änderung des laufenden Haushaltsplans, die die Gemeindevertretung im Laufe des Jahres beschließt.",
+					definition:
+						"Ändern sich Einnahmen, Ausgaben oder Investitionen im laufenden Jahr deutlich, beschließt die Gemeindevertretung einen Nachtragshaushalt. Seine Beträge ersetzen die ursprünglichen Ansätze als gültigen Plan; die früheren Zahlen und beide Dokumente bleiben nachvollziehbar.",
 				},
 				{
 					id: "ergebnisplan",
@@ -1800,6 +1823,108 @@ export const de = {
 		},
 	},
 	explain: explainDe,
+	supplements: {
+		shortTag: "inkl. {ordinal} Nachtrag",
+		docKindWithOrdinal: "{ordinal} Nachtragshaushalt {year}",
+		originally: "ursprünglich {amount}",
+		derivedLabel: "berechnet",
+		derivedFromProducts: "berechnet aus den Produkten",
+		droppedLabel: "entfallen",
+		noticeLeadWithDate:
+			"Stand nach dem {ordinal} Nachtragshaushalt {year} ({date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+		noticeLeadNoDate:
+			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+		noticeEntryLead:
+			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des Jahres geändert.",
+		noticeEntryFoldSummary: "Ursprüngliche Zahlen und Quellen",
+		noticeCompactLeadWithDate: "Stand {ordinal} Nachtrag {year} ({date}):",
+		noticeCompactLeadNoDate: "Stand {ordinal} Nachtrag {year}:",
+		noticeOriginallyPrefix: "Ursprünglich geplant:",
+		noticeDerivedNote: "Einzelne Werte sind berechnet (keine eigene gedruckte Seite im Nachtrag).",
+		noticeDerivedSingleNote: "Berechnet aus den Produkten (keine eigene gedruckte Seite im Nachtrag).",
+		noticeAllChangesSummary: "Alle Änderungen zeigen ({count})",
+		noticeItemLine: "{label}: {inForce} statt {original} ({diff})",
+		noticeItemDropped: "{label}: im Nachtrag nicht mehr einzeln ausgewiesen (ursprünglich {original})",
+		noticeItemDerivedSuffix: "berechnet",
+		noticePageLink: "{docLabel}, Seite {page} ({host})",
+		noticeDocLink: "{docLabel} ({host})",
+		noticeSupplementPageLink: "Alle Änderungen im {ordinal} Nachtrag {year}",
+		noticeSupplementPageLinkCompact: "Änderungen {year}",
+		noticeSupplementDocLinkCompact: "Nachtrag",
+		noticeOriginalDocLinkCompact: "Plan",
+		noticeCompactDocPageLink: "{label}, S. {page} ({host})",
+		noticeCompactMore: "(+{count} weitere)",
+		noticeCompactItemShort: "{label} {inForce} statt {original}",
+		noticeDirectoryLead:
+			"Alle Beträge dieses Verzeichnisses entsprechen dem Stand nach dem {ordinal} Nachtragshaushalt {year}.",
+		noticeTrendYearLine: "{year} ({ordinal} Nachtrag): {inForce} statt ursprünglich {original} ({diff})",
+		noticeYearPrefix: "Geänderter Plan {year}",
+		compareWithSupplement: "Plan {year} (inkl. {ordinal} Nachtrag)",
+		compareWithOriginalPlan: "Haushaltsplan {year} (ursprünglich beschlossen)",
+		actualCardPlannedWithSupplement: "Ausgaben geplant (inkl. {ordinal} Nachtrag):",
+		actualCardResultPlannedDeficitSupp: "Geplant (inkl. {ordinal} Nachtrag) war ein Fehlbetrag von {planned}",
+		actualCardResultPlannedSurplusSupp: "Geplant (inkl. {ordinal} Nachtrag) war ein Überschuss von {planned}",
+		actualCardResultPlannedBalancedSupp: "Geplant (inkl. {ordinal} Nachtrag) war ein ausgeglichenes Ergebnis",
+		sourceIncludedNote: "Eingerechnet: {ordinal} Nachtragshaushalt {year}",
+		page: {
+			breadcrumb: "{ordinal} Nachtrag",
+			eyebrow: "Nachtragshaushalt {year}",
+			heading: "Was ändert der {ordinal} Nachtragshaushalt {year}?",
+			headingMany: "Was ändern die Nachtragshaushalte {year}?",
+			metaTitle: "{ordinal} Nachtragshaushalt {year} – Änderungen im Plan",
+			metaDescription:
+				"Vorher und nachher: Was der {ordinal} Nachtragshaushalt {year} am Haushaltsplan von {municipality} ändert – Gesamtergebnis, Investitionen und alle geänderten Einheiten.",
+			introSentence1:
+				"Ein Nachtragshaushalt ändert den laufenden Haushaltsplan, wenn sich Einnahmen, Ausgaben oder Investitionen im Laufe des Jahres deutlich verschieben.",
+			introSentence2:
+				"Auf dieser Seite stehen die ursprünglich beschlossenen Ansätze des Plans {year} den gültigen Beträgen nach dem {ordinal} Nachtragshaushalt gegenüber.",
+			docSectionHeading: "Dokument und Stand",
+			docLabelTitle: "Nachtragshaushalt",
+			docLabelDate: "Datum laut Quelle",
+			docLabelDateUnknown: "nicht angegeben",
+			docLabelPages: "Umfang",
+			docLabelOriginal: "Ursprünglicher Plan",
+			docLabelDataLink: "Dokumente und Prüfsummen auf der Datenseite ansehen",
+			resultHeading: "Ergebnisplan gesamt: vorher und nachher",
+			resultRegionLabel: "Tabelle Gesamtergebnisplan vorher und nachher",
+			resultCaption:
+				"Laufende Einnahmen, laufende Ausgaben und Jahresergebnis {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
+			financialHeading: "Finanzplan gesamt: Investitionen und Kredite vorher und nachher",
+			financialRegionLabel: "Tabelle Gesamtfinanzplan vorher und nachher",
+			financialCaption:
+				"Zahlungen für Investitionen, Kredite und laufende Verwaltung {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
+			unitsHeading: "Alle geänderten Einheiten",
+			unitsLead:
+				"Jede Haushaltseinheit, deren Ergebnis- oder Finanzplan sich durch den Nachtragshaushalt geändert hat, geordnet nach der Größe der größten Änderung.",
+			unitsEmpty: "Keine einzelnen Einheiten mit Abweichungen im Datensatz ausgewiesen.",
+			unitsRegionLabel: "Tabelle aller durch den Nachtragshaushalt geänderten Einheiten",
+			unitsCaption:
+				"Geänderte Einheiten im Haushaltsjahr {year} mit ursprünglichem Betrag, neuem gültigem Betrag und Änderung, geordnet nach Größe der Änderung.",
+			colItem: "Posten",
+			colUnit: "Einheit",
+			colMeasure: "Betrag",
+			colOriginal: "Ursprünglich",
+			colInForce: "Jetzt gültig",
+			colDiff: "Änderung",
+			colSource: "Beleg",
+			measureIncome: "Einnahmen",
+			measureExpenses: "Ausgaben",
+			measureResult: "Ergebnis",
+			measureOperatingIn: "Laufende Einzahlungen",
+			measureOperatingOut: "Laufende Auszahlungen",
+			measureOperating: "Saldo laufende Verwaltung",
+			measureInvestingIn: "Einzahlungen aus Investitionen",
+			measureInvestingOut: "Auszahlungen für Investitionen",
+			measureInvesting: "Saldo aus Investitionen",
+			measureBalance: "Finanzierungssaldo",
+			measureBorrowing: "Neue Kredite",
+			measureRepayment: "Tilgung von Krediten",
+			backToYearLink: "Zurück zum Haushaltsjahr {year}",
+			csvTotalsLabel: "Gesamtzahlen vorher/nachher als CSV herunterladen",
+			csvUnitsLabel: "Geänderte Einheiten als CSV herunterladen",
+			csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
+		},
+	},
 	llms: {
 		title: "Kommunales Haushaltsportal — {municipality}",
 		summary:
@@ -1827,17 +1952,19 @@ export const de = {
 		trendEnLabel: "Verlauf über die Jahre nach Aufgaben (Englisch)",
 		directoryDeLabel: "Verzeichnis A–Z für {year} (Deutsch)",
 		directoryEnLabel: "Verzeichnis A–Z für {year} (Englisch)",
+		supplementDeLabel: "{ordinal} Nachtragshaushalt {year} – Übersicht aller Änderungen (Deutsch)",
+		supplementEnLabel: "{ordinal} Nachtragshaushalt {year} – Übersicht aller Änderungen (Englisch)",
 		topicsJsonLabel: "Themenliste mit Produktcodes und Synonymen (JSON)",
 		topicsPagesHeading: "Themen-Einstiegsseiten ({year})",
 		topicPageItemWithCodes: "{name} (Codes: {codes}): {deUrl} | {enUrl}",
 		topicPageItemWithoutCodes: "{name}: {deUrl} | {enUrl}",
 		filesHeading: "Datensatzdateien",
 		amountsRowNote:
-			"Jede Zeile in amounts.csv enthält einen gedruckten Ganz-Euro-Betrag zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl und SHA-256-Prüfsumme des Quelldokuments.",
+			"Jede Zeile in amounts.csv enthält einen gültigen Ganz-Euro-Betrag (inkl. angewandter Nachtragshaushalte) zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl (leer bei berechneten Obersummen), SHA-256-Prüfsumme des Quelldokuments sowie den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
 		apiHeading: "Eingefrorene Lese-API (Haushalt)",
 		apiPrefixLabel: "Eingefrorener API-Präfix",
 		apiFrozenNote:
-			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht. Jeder mit `x-frozen: true` markierte Pfad aus der OpenAPI-Spezifikation löst unter `<Präfix><Pfad>.json` direkt als statische Datei auf.",
+			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht. Alle Standardantworten liefern die aktuell gültigen Beträge (inkl. angewandter Nachtragshaushalte, mit ursprünglichen Werten im Feld `replaced`). Jeder mit `x-frozen: true` markierte Pfad (sowie `x-frozen: when-supplemented` für Jahre mit Nachtragshaushalt) löst unter `<Präfix><Pfad>.json` direkt als statische Datei auf.",
 		openApiLabel: "OpenAPI-Spezifikation (Haushalt; `servers` nennt den eingefrorenen Präfix)",
 		apiEntryLabel: "Einstiegspunkt der eingefrorenen API (`listBudgets`)",
 		apiBudgetLabel: "Haushaltsübersicht der Gemeinde (`getBudget`)",
@@ -1845,8 +1972,12 @@ export const de = {
 		apiAccountsLabel: "Jahresabschluss {year} nach Arten und Prüfungen (`getAccounts`)",
 		apiAccountsMissingNote:
 			"Jahresabschlüsse (`getAccounts`): In dieser Veröffentlichung sind noch keine Jahresabschlüsse enthalten (Pfadmuster laut OpenAPI: `<Präfix>/v1/budget/{ars}/accounts/<Jahr>.json`).",
-		apiPlanLabel: "Einzelner Haushaltsplan {year} mit Spalten, Summen und Sichten (`getPlan`)",
-		apiLensLabel: "Vollständiger Planbaum {year} nach Sicht `{lens}` (`getLens`)",
+		apiPlanLabel: "Einzelner Haushaltsplan {year} (gültiger Stand) mit Spalten, Summen und Sichten (`getPlan`)",
+		apiOriginalPlanLabel:
+			"Ursprünglich beschlossener Haushaltsplan {year} vor Nachtragshaushalten (`getOriginalPlan`, `x-frozen: when-supplemented`)",
+		apiLensLabel: "Vollständiger Planbaum {year} (gültiger Stand) nach Sicht `{lens}` (`getLens`)",
+		apiOriginalLensLabel:
+			"Ursprünglich beschlossener Planbaum {year} vor Nachtragshaushalten nach Sicht `{lens}` (`getOriginalLens`, `x-frozen: when-supplemented`)",
 		apiUnitLabel: "Einzelne Haushaltseinheit {year} mit Zeilen und PDF-Seiten (`getUnit`)",
 		workedHeading: "Von einer Frage zur Adresse (drei Beispiele)",
 		workedTotalTitle: "1. Gesamtsumme, Ergebnis oder Defizit (einschließlich Finanzplanung)",

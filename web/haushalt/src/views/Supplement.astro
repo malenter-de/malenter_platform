@@ -1,0 +1,591 @@
+---
+// Shared dedicated comparison page for applied supplementary budgets:
+// /{year}/nachtrag/ (de) and /en/{year}/supplement/ (en).
+// Shows plain-language explanation (two sentences), document metadata & date,
+// overall result and financial plan before and after, and every unit changed by
+// the supplement sorted by size of change, each linking to its unit page.
+import ControlBar, { type ControlBarNote } from "../components/ControlBar.astro";
+import PageTrails from "../components/PageTrails.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	frozenApiUrl,
+	type GlossaryTermId,
+	routes,
+	supplementAlternates,
+	supplementRoute,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import {
+	getBudget,
+	getLens,
+	getOriginalLens,
+	getOriginalPlan,
+	getPlan,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
+import { resolveYearContext } from "../lib/budget.ts";
+import { buildSupplementContext } from "../lib/plan-header.ts";
+import { prepareSupplementPageModel } from "../lib/supplements.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
+import { fill } from "../lib/text.ts";
+import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+}
+
+const { locale, fiscalYear } = Astro.props;
+const t = copy[locale];
+const s = t.supplements;
+const p = s.page;
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
+const ctx = resolveYearContext(budget, fiscalYear, "default");
+const planYear = fiscalYear;
+
+const plan = await getPlan(selected.area.ars, planYear);
+const [originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree] = await Promise.all([
+	getOriginalPlan(selected.area.ars, planYear).catch(() => null),
+	plan.lenses.includes("task") ? getLens(selected.area.ars, planYear, "task") : Promise.resolve(null),
+	plan.lenses.includes("task")
+		? getOriginalLens(selected.area.ars, planYear, "task").catch(() => null)
+		: Promise.resolve(null),
+	plan.lenses.includes("department") ? getLens(selected.area.ars, planYear, "department") : Promise.resolve(null),
+	plan.lenses.includes("department")
+		? getOriginalLens(selected.area.ars, planYear, "department").catch(() => null)
+		: Promise.resolve(null),
+]);
+
+const model = prepareSupplementPageModel({
+	plan,
+	originalPlan,
+	taskTree,
+	originalTaskTree,
+	deptTree,
+	originalDeptTree,
+	locale,
+});
+
+const { planHeader, basisControl } = buildSupplementContext(budget, ctx, locale);
+const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
+const latest = model.latestSupplement;
+const alternates = supplementAlternates(planYear);
+const yearHref = yearRoute(locale, planYear, "default");
+const currentHref = supplementRoute(locale, planYear);
+
+const trailSteps: TrailStep[] = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: String(planYear), href: yearHref },
+	{
+		label: fill(p.breadcrumb, { ordinal: latest.ordinal }),
+		ariaLabel: `${fill(p.breadcrumb, { ordinal: latest.ordinal })} (${planYear})`,
+		href: currentHref,
+	},
+];
+const parentStep = trailSteps[trailSteps.length - 2];
+
+const heroTermTracker = createSectionTermTracker(locale, `supp-hero-${planYear}`);
+const intro1Segments = annotateTextWithTerms(p.introSentence1, heroTermTracker);
+const intro2Segments = annotateTextWithTerms(
+	fill(p.introSentence2, { year: planYear, ordinal: latest.ordinal }),
+	heroTermTracker,
+);
+
+const pageHeading =
+	model.supplements.length > 1
+		? fill(p.headingMany, { year: planYear })
+		: fill(p.heading, { ordinal: latest.ordinal, year: planYear });
+const pageTitle = fill(p.metaTitle, { ordinal: latest.ordinal, year: planYear });
+const description = fill(p.metaDescription, {
+	ordinal: latest.ordinal,
+	year: planYear,
+	municipality: plan.area.name,
+});
+
+const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${planYear}`;
+const originalApiPath = `/v1/budget/${plan.area.ars}/plans/${planYear}/original`;
+
+const termIds: GlossaryTermId[] = [
+	"nachtragshaushalt",
+	"haushaltsplan",
+	"ergebnisplan",
+	"finanzplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"fehlbetrag-ueberschuss",
+	"ansatz",
+	"produkt",
+];
+const allTermNotes = buildTermNotes(termIds, locale);
+const resultCaption = fill(p.resultCaption, { year: planYear, ordinal: latest.ordinal });
+const financialCaption = fill(p.financialCaption, { year: planYear, ordinal: latest.ordinal });
+const unitsCaption = fill(p.unitsCaption, { year: planYear });
+---
+
+<Layout
+	locale={locale}
+	alternates={alternates}
+	planHeader={planHeader}
+	title={pageTitle}
+	description={description}
+	municipality={plan.area.name}
+	release={plan.release}
+	bleed={true}
+	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+>
+	<section class="section hero" data-supplement-page data-supplement-year={String(planYear)}>
+		<div class="wrap hero-stack">
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
+
+			<p class="eyebrow mono">{fill(p.eyebrow, { year: planYear })}</p>
+
+			<h1 class="display-lg">{pageHeading}</h1>
+
+			<p class="lead" data-supplement-intro>
+				<TermText segments={intro1Segments} /> <TermText segments={intro2Segments} />
+			</p>
+
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />
+
+			<p class="back-row">
+				<a class="back-link" href={yearHref}>
+					{fill(p.backToYearLink, { year: planYear })}
+				</a>
+			</p>
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="supp-doc-heading" data-supplement-documents>
+		<div class="wrap section-stack">
+			<h2 id="supp-doc-heading" class="display-md">{p.docSectionHeading}</h2>
+			{model.supplements.map((doc) => (
+				<dl class="meta-grid arbo-surface" id={`nachtrag-${doc.number}`} data-supplement-doc-card={String(doc.number)}>
+					<div>
+						<dt>{p.docLabelTitle}</dt>
+						<dd>
+							<strong lang={doc.titleLang}>{doc.title}</strong>
+							<br />
+							<a
+								class="inline-link"
+								href={doc.officialUrl}
+								rel="noopener noreferrer external"
+								data-supplement-link="supplement-doc"
+							>
+								{doc.linkLabel}
+							</a>
+						</dd>
+					</div>
+					<div>
+						<dt>{p.docLabelDate}</dt>
+						<dd data-supplement-date>{doc.dateFormatted ?? p.docLabelDateUnknown}</dd>
+					</div>
+					<div>
+						<dt>{p.docLabelPages}</dt>
+						<dd class="tnum">{fill(t.source.pagesTotal, { pages: doc.pages })}</dd>
+					</div>
+					<div>
+						<dt>{p.docLabelOriginal}</dt>
+						<dd>
+							<span lang={model.originalDocTitleLang}>{model.originalDocTitle}</span>
+							<br />
+							<a class="inline-link" href={model.originalDocUrl} rel="noopener noreferrer external">
+								{model.originalDocLinkLabel}
+							</a>
+						</dd>
+					</div>
+				</dl>
+			))}
+			<p class="leaving-note">
+				{t.source.leavingNotice}{" "}
+				<a class="inline-link" href={latest.dataAnchorHref}>
+					{p.docLabelDataLink}
+				</a>
+			</p>
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="supp-result-heading" data-supplement-result-section>
+		<div class="wrap section-stack">
+			<h2 id="supp-result-heading" class="display-md">{p.resultHeading}</h2>
+			<p class="table-caption" data-table-caption aria-hidden="true">{resultCaption}</p>
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+			<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.resultRegionLabel}>
+				<table class="supp-table tnum" data-supplement-result-table>
+					<caption class="sr-only">
+						{resultCaption}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col">{p.colItem}</th>
+							<th scope="col" class="num">{p.colOriginal}</th>
+							<th scope="col" class="num">{p.colInForce}</th>
+							<th scope="col" class="num">{p.colDiff}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{model.resultRows.map((row) => (
+							<tr class:list={[{ "is-changed": row.changed }]} data-supplement-result-row={row.key}>
+								<th scope="row">
+									{row.label}
+									{row.sourceNote && <span class="derived-badge"> ({row.sourceNote})</span>}
+								</th>
+								<td class="num" data-col="original">
+									{row.originalExact}
+								</td>
+								<td class="num" data-col="in-force">
+									<strong>{row.inForceExact}</strong>
+								</td>
+								<td class="num" data-col="diff">
+									{row.diffExact}
+									{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+
+			{model.financialRows.length > 0 && (
+				<div class="sub-block" data-supplement-financial-section>
+					<h2 id="supp-financial-heading" class="display-md">
+						{p.financialHeading}
+					</h2>
+					<p class="table-caption" data-table-caption aria-hidden="true">
+						{financialCaption}
+					</p>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+					<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.financialRegionLabel}>
+						<table class="supp-table tnum" data-supplement-financial-table>
+							<caption class="sr-only">{financialCaption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{p.colItem}</th>
+									<th scope="col" class="num">
+										{p.colOriginal}
+									</th>
+									<th scope="col" class="num">
+										{p.colInForce}
+									</th>
+									<th scope="col" class="num">
+										{p.colDiff}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								{model.financialRows.map((row) => (
+									<tr class:list={[{ "is-changed": row.changed }]} data-supplement-financial-row={row.key}>
+										<th scope="row">
+											{row.label}
+											{row.sourceNote && <span class="derived-badge"> ({row.sourceNote})</span>}
+										</th>
+										<td class="num" data-col="original">
+											{row.originalExact}
+										</td>
+										<td class="num" data-col="in-force">
+											<strong>{row.inForceExact}</strong>
+										</td>
+										<td class="num" data-col="diff">
+											{row.diffExact}
+											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+				</div>
+			)}
+
+			<p class="csv-row">
+				<a class="inline-link" href={model.totalsCsvHref} download={model.totalsCsvFileName} data-supplement-totals-csv>
+					{p.csvTotalsLabel}
+				</a>
+				<span class="csv-meta"> {p.csvMeta}</span>
+			</p>
+		</div>
+	</section>
+
+	<section class="section rule-top" aria-labelledby="supp-units-heading" data-supplement-units-section>
+		<div class="wrap section-stack">
+			<h2 id="supp-units-heading" class="display-md">{p.unitsHeading}</h2>
+			<p class="section-lead">{p.unitsLead}</p>
+
+			{model.changedUnits.length > 0 ? (
+				<>
+					<p class="table-caption" data-table-caption aria-hidden="true">
+						{unitsCaption}
+					</p>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+					<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.unitsRegionLabel}>
+						<table class="supp-table supp-units-table tnum" data-supplement-units-table>
+							<caption class="sr-only">{unitsCaption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{p.colUnit}</th>
+									<th scope="col">{p.colMeasure}</th>
+									<th scope="col" class="num">
+										{p.colOriginal}
+									</th>
+									<th scope="col" class="num">
+										{p.colInForce}
+									</th>
+									<th scope="col" class="num">
+										{p.colDiff}
+									</th>
+									<th scope="col">{p.colSource}</th>
+								</tr>
+							</thead>
+							<tbody>
+								{model.changedUnits.map((unit) =>
+									unit.changes.map((chg, idx) => (
+										<tr data-supplement-unit-row={unit.slug} data-unit-max-delta={String(unit.maxAbsDelta)}>
+											<th scope="row" class="unit-cell">
+												{idx === 0 ? (
+													<span class="unit-name-wrap">
+														<span class={`unit-swatch slot-${unit.colorSlot}`} aria-hidden="true"></span>
+														<a class="unit-link" href={unit.href} lang={unit.nameLang}>
+															{unit.name}
+														</a>
+													</span>
+												) : (
+													<span class="sr-only" lang={unit.nameLang}>
+														{unit.name}
+													</span>
+												)}
+											</th>
+											<td>
+												{chg.measure}
+												{chg.isDerived && <span class="derived-badge"> ({s.derivedLabel})</span>}
+											</td>
+											<td class="num" data-col="original">
+												{chg.originalExact}
+											</td>
+											<td class="num" data-col="in-force">
+												<strong>{chg.inForceExact}</strong>
+											</td>
+											<td class="num" data-col="diff">
+												{chg.diffExact}
+											</td>
+											<td class="source-cell">
+												{idx === 0 ? (
+													unit.isDerived ? (
+														<span class="derived-badge">{s.derivedFromProducts}</span>
+													) : unit.supplementPageLink ? (
+														<a
+															class="inline-link"
+															href={unit.supplementPageLink.href}
+															rel="noopener noreferrer external"
+															data-supplement-link="supplement-doc"
+														>
+															{unit.supplementPageLink.label}
+														</a>
+													) : (
+														<span>–</span>
+													)
+												) : null}
+											</td>
+										</tr>
+									)),
+								)}
+							</tbody>
+						</table>
+					</section>
+					<p class="csv-row">
+						<a
+							class="inline-link"
+							href={model.unitsCsvHref}
+							download={model.unitsCsvFileName}
+							data-supplement-units-csv
+						>
+							{p.csvUnitsLabel}
+						</a>
+						<span class="csv-meta"> {p.csvMeta}</span>
+					</p>
+				</>
+			) : (
+				<p class="section-lead">{p.unitsEmpty}</p>
+			)}
+		</div>
+	</section>
+
+	<section class="section rule-top" data-source-section>
+		<div class="wrap section-stack">
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={latest.title}
+				documentTitleLang={dataLang}
+				documentEntryHref={latest.dataAnchorHref}
+				documentEntryLabel={latest.label}
+				pagesText={fill(t.source.pagesTotal, { pages: latest.pages })}
+				officialUrl={latest.officialUrl}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(latest.officialUrl) })}
+				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
+				apiLabel={t.source.apiLabel}
+				apiHref={frozenApiUrl(Astro.site, plan.release.label, originalPlan ? originalApiPath : primaryApiPath)}
+				apiUrl={frozenApiUrl(Astro.site, plan.release.label, originalPlan ? originalApiPath : primaryApiPath)}
+			/>
+			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero {
+	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.65rem, 1.5vw, 1rem);
+}
+
+.hero-stack,
+.section-stack,
+.sub-block {
+	display: grid;
+	gap: 0.95rem;
+}
+
+.sub-block {
+	margin-top: 1.25rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.lead,
+.section-lead,
+.leaving-note,
+.back-row,
+.csv-row {
+	margin: 0;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.meta-grid {
+	margin: 0;
+	padding: 1rem 1.2rem;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+	gap: 0.85rem 1.25rem;
+}
+
+.meta-grid dt {
+	font-size: 0.8rem;
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.meta-grid dd {
+	margin: 0.2rem 0 0;
+	font-size: 0.92rem;
+	color: var(--ink);
+	overflow-wrap: break-word;
+}
+
+.table-caption {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.table-scroll {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.supp-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+
+.supp-table th,
+.supp-table td {
+	padding: 0.55rem 0.85rem;
+	border-top: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: top;
+}
+
+.supp-table thead th {
+	border-top: 0;
+	font-size: 0.82rem;
+	font-weight: 620;
+	color: var(--muted);
+	background: var(--surface-2);
+	white-space: nowrap;
+}
+
+.supp-table .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.supp-table tbody th {
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.unit-name-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.unit-swatch {
+	flex: none;
+	display: inline-block;
+	width: 0.78rem;
+	height: 0.78rem;
+	border-radius: 3px;
+	background: var(--hh-color);
+}
+
+.unit-link,
+.inline-link,
+.back-link {
+	display: inline-block;
+	min-height: 1.5rem;
+	padding-block: 0.25rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.unit-link:hover,
+.inline-link:hover,
+.back-link:hover {
+	color: var(--blue-hover);
+}
+
+.derived-badge,
+.diff-pct,
+.csv-meta {
+	font-size: 0.82rem;
+	font-weight: 450;
+	color: var(--muted);
+}
+</style>
