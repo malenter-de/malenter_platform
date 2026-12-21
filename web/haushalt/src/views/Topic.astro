@@ -85,6 +85,7 @@ import {
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
+	formatPagesOrDerived,
 	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -546,7 +547,7 @@ const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({
 	label: src.code ? `${src.code} ${src.name}` : src.name,
 	labelLang: dataLang,
 	href: `${unitRoute(locale, fiscalYear, src.slug, "default")}#${PICTURE_ANCHOR}`,
-	pagesText: formatPages(src.pages, locale),
+	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
 }));
 
 const controlBarGroups: ControlBarGroup[] = [

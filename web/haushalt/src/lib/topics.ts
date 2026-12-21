@@ -659,21 +659,26 @@ export function extractTopicAccountParts(params: {
 
 	const matchedByKey = new Map<string, TopicAccountItemEntry>();
 	const unmatchedLines: { amount: number; unitSlug: string; page: number }[] = [];
-	const sourcesBySlug = new Map<string, { code: string | null; name: string; pages: Set<number> }>();
+	const sourcesBySlug = new Map<
+		string,
+		{ code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }
+	>();
 	let hasAnyDetailedLine = false;
 	let unreportedCount = 0;
 
-	const touchSource = (detail: UnitDetail, unitNode: Node, page: number) => {
+	const touchSource = (detail: UnitDetail, unitNode: Node, page: number | null) => {
 		let entry = sourcesBySlug.get(detail.unit.slug);
 		if (!entry) {
 			entry = {
 				code: detail.unit.code ?? unitNode.code ?? null,
 				name: detail.unit.name,
 				pages: new Set(),
+				hasNullPage: false,
 			};
 			sourcesBySlug.set(detail.unit.slug, entry);
 		}
-		if (page > 0) entry.pages.add(page);
+		if (page === null) entry.hasNullPage = true;
+		else if (page > 0) entry.pages.add(page);
 	};
 
 	for (const unitNode of leafUnits) {
@@ -703,7 +708,7 @@ export function extractTopicAccountParts(params: {
 					const itemCode = line.item?.trim() ?? "";
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 					const linePage = line.page ?? 0;
-					touchSource(detail, unitNode, linePage);
+					touchSource(detail, unitNode, line.page);
 					const prev = matchedByKey.get(key);
 					if (prev) {
 						prev.amount += amt;
@@ -729,7 +734,7 @@ export function extractTopicAccountParts(params: {
 					}
 				} else if (topic.itemsGroupRest) {
 					const linePage = line.page ?? 0;
-					touchSource(detail, unitNode, linePage);
+					touchSource(detail, unitNode, line.page);
 					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: linePage });
 				}
 			}
@@ -770,6 +775,7 @@ export function extractTopicAccountParts(params: {
 		code: info.code,
 		name: info.name,
 		pages: [...info.pages].sort((a, b) => a - b),
+		...(info.hasNullPage ? { hasNullPage: true } : {}),
 	}));
 
 	return {

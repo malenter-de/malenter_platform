@@ -58,6 +58,7 @@ import {
 	buildAccountLinesSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
+	formatPagesOrDerived,
 	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -239,10 +240,11 @@ const unitProvenanceLinks = extracted.sources.map((src) => ({
 	label: src.code ? `${src.code} ${src.name}` : src.name,
 	labelLang: dataLang,
 	href: `${unitRoute(locale, fiscalYear, src.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`,
-	pagesText: formatPages(src.pages, locale),
+	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
 }));
 
 const allPages = [...new Set(extracted.sources.flatMap((s) => s.pages))].sort((a, b) => a - b);
+const hasAnyNullPage = extracted.sources.some((s) => s.hasNullPage);
 const primaryUnitSlug = extracted.sources[0]?.slug ?? "";
 const primaryApiPath = primaryUnitSlug
 	? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
@@ -474,7 +476,9 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				documentTitleLang={dataLang}
 				pagesText={allPages.length > 0
 					? formatPages(allPages, locale)
-					: fill(t.source.pagesTotal, { pages: plan.document.pages })}
+					: hasAnyNullPage
+						? t.supplements.derivedFromProducts
+						: fill(t.source.pagesTotal, { pages: plan.document.pages })}
 				columnText={sourceColumnText}
 				supplements={incomeKindSourceSupplements}
 				actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
