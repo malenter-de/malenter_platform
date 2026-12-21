@@ -95,13 +95,12 @@ const compactBody = compact && notice ? (notice.compactText ?? notice.originally
 								class="supplement-link"
 								href={link.href}
 								rel="noopener noreferrer external"
-								aria-label={link.ariaLabel}
 								data-supplement-link={link.kind}
 							>
 								{compact && link.compactLabel ? link.compactLabel : link.label}
 							</a>
 						) : (
-							<a class="supplement-link" href={link.href} aria-label={link.ariaLabel} data-supplement-link={link.kind}>
+							<a class="supplement-link" href={link.href} data-supplement-link={link.kind}>
 								{compact && link.compactLabel ? link.compactLabel : link.label}
 							</a>
 						)}

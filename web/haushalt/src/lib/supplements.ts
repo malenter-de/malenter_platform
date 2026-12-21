@@ -57,7 +57,6 @@ export interface SupplementNoticeLink {
 	href: string;
 	label: string;
 	compactLabel?: string;
-	ariaLabel: string;
 	external: boolean;
 	kind: "supplement-page" | "supplement-doc" | "original-doc";
 }
@@ -179,7 +178,6 @@ function buildDocLink(
 			href: pdfHref(officialUrl, page),
 			label: fill(s.noticePageLink, { docLabel, page, host }),
 			compactLabel: locale === "en" ? `${compactBase}, p. ${page} (${host})` : `${compactBase}, S. ${page} (${host})`,
-			ariaLabel: fill(s.noticePageLinkAria, { docLabel, page, host }),
 			external: true,
 			kind,
 		};
@@ -188,7 +186,6 @@ function buildDocLink(
 		href: pdfHref(officialUrl, null),
 		label: fill(s.noticeDocLink, { docLabel, host }),
 		compactLabel: `${compactBase} (${host})`,
-		ariaLabel: fill(s.noticeDocLinkAria, { docLabel, host }),
 		external: true,
 		kind,
 	};
@@ -217,7 +214,6 @@ function buildNoticeLinks(params: {
 			href: supplementRoute(locale, planYear),
 			label: fill(s.noticeSupplementPageLink, { ordinal, year: planYear }),
 			compactLabel: fill(s.noticeSupplementPageLinkCompact, { ordinal, year: planYear }),
-			ariaLabel: fill(s.noticeSupplementPageLinkAria, { ordinal, year: planYear }),
 			external: false,
 			kind: "supplement-page",
 		},
@@ -1088,7 +1084,6 @@ export interface SupplementDocView {
 	officialUrl: string;
 	host: string;
 	linkLabel: string;
-	linkAriaLabel: string;
 	dataAnchorHref: string;
 }
 
@@ -1224,7 +1219,6 @@ export function prepareSupplementPageModel(params: {
 			officialUrl: ref.official_url,
 			host,
 			linkLabel: fill(s.noticeDocLink, { docLabel: label, host }),
-			linkAriaLabel: fill(s.noticeDocLinkAria, { docLabel: label, host }),
 			dataAnchorHref: dataDocumentRoute(locale, ref.sha256),
 		};
 	});

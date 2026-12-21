@@ -184,7 +184,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 								class="inline-link"
 								href={doc.officialUrl}
 								rel="noopener noreferrer external"
-								aria-label={doc.linkAriaLabel}
+								data-supplement-link="supplement-doc"
 							>
 								{doc.linkLabel}
 							</a>
@@ -390,7 +390,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 															class="inline-link"
 															href={unit.supplementPageLink.href}
 															rel="noopener noreferrer external"
-															aria-label={unit.supplementPageLink.ariaLabel}
+															data-supplement-link="supplement-doc"
 														>
 															{unit.supplementPageLink.label}
 														</a>
