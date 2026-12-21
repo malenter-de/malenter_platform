@@ -1226,9 +1226,9 @@ export function prepareSupplementPageModel(params: {
 	const repTotal = inForceTotal?.replaced ?? null;
 	const resDerived = Boolean(repTotal?.derived);
 
-	const origIncome = origTotal?.income ?? repTotal?.income ?? inForceTotal?.income ?? null;
-	const origExpenses = origTotal?.expenses ?? repTotal?.expenses ?? inForceTotal?.expenses ?? null;
-	const origResult = origTotal?.result ?? repTotal?.result ?? inForceTotal?.result ?? null;
+	const origIncome = origTotal ? origTotal.income : (repTotal?.income ?? null);
+	const origExpenses = origTotal ? origTotal.expenses : (repTotal?.expenses ?? null);
+	const origResult = origTotal ? origTotal.result : (repTotal?.result ?? null);
 
 	const resultRows: SupplementComparisonRow[] = [
 		buildComparisonRow({
@@ -1291,7 +1291,7 @@ export function prepareSupplementPageModel(params: {
 	if (inForceFin || origFin) {
 		for (const spec of financialSpecs) {
 			const cur = (inForceFin?.[spec.key] ?? null) as number | null;
-			const orig = (origFin?.[spec.key] ?? repFin?.[spec.key] ?? cur ?? null) as number | null;
+			const orig = (origFin ? (origFin[spec.key] ?? null) : (repFin?.[spec.key] ?? null)) as number | null;
 			if (cur === null && orig === null) continue;
 			financialRows.push(
 				buildComparisonRow({
@@ -1358,17 +1358,17 @@ export function prepareSupplementPageModel(params: {
 			});
 		};
 
-		if (resFig) {
-			const oInc = origResFig?.income ?? resRep?.income ?? resFig.income;
-			const oExp = origResFig?.expenses ?? resRep?.expenses ?? resFig.expenses;
-			const oRes = origResFig?.result ?? resRep?.result ?? resFig.result;
+		if (resFig && (origResFig || resRep)) {
+			const oInc = origResFig ? origResFig.income : (resRep?.income ?? null);
+			const oExp = origResFig ? origResFig.expenses : (resRep?.expenses ?? null);
+			const oRes = origResFig ? origResFig.result : (resRep?.result ?? null);
 			const d = Boolean(resRep?.derived);
 			addMetric(p.measureExpenses, oExp, resFig.expenses, false, d);
 			addMetric(p.measureIncome, oInc, resFig.income, false, d);
 			addMetric(p.measureResult, oRes, resFig.result, true, d);
 		}
 
-		if (finFig) {
+		if (finFig && (origFinFig || finRep)) {
 			const d = Boolean(finRep?.derived);
 			const finMetrics: {
 				key: keyof ReplacedFinancialFigures & keyof FinancialFigures;
@@ -1382,7 +1382,7 @@ export function prepareSupplementPageModel(params: {
 			];
 			for (const m of finMetrics) {
 				const cur = (finFig[m.key] ?? null) as number | null;
-				const orig = (origFinFig?.[m.key] ?? finRep?.[m.key] ?? cur ?? null) as number | null;
+				const orig = (origFinFig ? (origFinFig[m.key] ?? null) : (finRep?.[m.key] ?? null)) as number | null;
 				addMetric(m.label, orig, cur, Boolean(m.signed), d);
 			}
 		}
