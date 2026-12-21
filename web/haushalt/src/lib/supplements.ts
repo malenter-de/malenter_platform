@@ -1158,7 +1158,9 @@ export interface SupplementPageModel {
 	originalDocLinkLabel: string;
 	originalDocDataHref: string;
 	resultRows: SupplementComparisonRow[];
+	resultSourceLinks: SupplementNoticeLink[];
 	financialRows: SupplementComparisonRow[];
+	financialSourceLinks: SupplementNoticeLink[];
 	changedUnits: SupplementChangedUnitRow[];
 	totalsCsvHref: string;
 	totalsCsvFileName: string;
@@ -1345,6 +1347,37 @@ export function prepareSupplementPageModel(params: {
 	registerIndex(deptIndex, origDeptIndex, false);
 
 	const origDocLabel = `${t.documentKinds[plan.document.kind] ?? plan.document.kind} ${plan.document.plan_year}`;
+	const resultSuppRef =
+		findSupplementRef(rawSupplements, repTotal?.supplement, repTotal?.supplement_document_sha256) ?? latestSuppRef;
+	const resultSuppDocLabel = formatSupplementDocLabel(resultSuppRef.number, planYear, locale);
+	const resultSourceLinks: SupplementNoticeLink[] = [
+		buildDocLink(
+			resultSuppDocLabel,
+			resultSuppRef.official_url,
+			resDerived ? null : (repTotal?.supplement_page ?? null),
+			locale,
+			"supplement-doc",
+		),
+		buildDocLink(origDocLabel, plan.document.official_url, repTotal?.page ?? null, locale, "original-doc"),
+	];
+
+	const finSuppRef =
+		findSupplementRef(rawSupplements, repFin?.supplement, repFin?.supplement_document_sha256) ?? latestSuppRef;
+	const finSuppDocLabel = formatSupplementDocLabel(finSuppRef.number, planYear, locale);
+	const financialSourceLinks: SupplementNoticeLink[] =
+		financialRows.length > 0
+			? [
+					buildDocLink(
+						finSuppDocLabel,
+						finSuppRef.official_url,
+						finDerived ? null : (repFin?.supplement_page ?? null),
+						locale,
+						"supplement-doc",
+					),
+					buildDocLink(origDocLabel, plan.document.official_url, repFin?.page ?? null, locale, "original-doc"),
+				]
+			: [];
+
 	const changedUnits: SupplementChangedUnitRow[] = [];
 
 	for (const [slug, { node, origNode, colorSlot }] of unitsBySlug.entries()) {
@@ -1494,7 +1527,9 @@ export function prepareSupplementPageModel(params: {
 		originalDocLinkLabel: fill(s.noticeDocLink, { docLabel: origDocLabel, host: origHost }),
 		originalDocDataHref: dataDocumentRoute(locale, plan.document.sha256),
 		resultRows,
+		resultSourceLinks,
 		financialRows,
+		financialSourceLinks,
 		changedUnits,
 		totalsCsvHref: tableCsvDataHref(totalsCsv),
 		totalsCsvFileName: supplementTotalsCsvFileName(locale, planYear),

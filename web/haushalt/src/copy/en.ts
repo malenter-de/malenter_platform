@@ -1821,6 +1821,7 @@ export const en: Copy = {
 			financialRegionLabel: "Table of overall financial plan before and after",
 			financialCaption:
 				"Payments for investments, loans and operations for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+			tableSourcePrefix: "Source:",
 			unitsHeading: "Every changed unit",
 			unitsLead:
 				"Every budget unit whose result or financial plan changed under the supplementary budget, sorted by the size of its largest change.",

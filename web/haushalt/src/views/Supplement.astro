@@ -259,6 +259,24 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 					</tbody>
 				</table>
 			</section>
+			{model.resultSourceLinks.length > 0 && (
+				<p class="table-source" data-supplement-result-sources>
+					{p.tableSourcePrefix}{" "}
+					{model.resultSourceLinks.map((link, idx) => (
+						<>
+							{idx > 0 && <span aria-hidden="true"> · </span>}
+							<a
+								class="inline-link"
+								href={link.href}
+								rel="noopener noreferrer external"
+								data-supplement-link={link.kind}
+							>
+								{link.label}
+							</a>
+						</>
+					))}
+				</p>
+			)}
 
 			{model.financialRows.length > 0 && (
 				<div class="sub-block" data-supplement-financial-section>
@@ -308,6 +326,24 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 							</tbody>
 						</table>
 					</section>
+					{model.financialSourceLinks.length > 0 && (
+						<p class="table-source" data-supplement-financial-sources>
+							{p.tableSourcePrefix}{" "}
+							{model.financialSourceLinks.map((link, idx) => (
+								<>
+									{idx > 0 && <span aria-hidden="true"> · </span>}
+									<a
+										class="inline-link"
+										href={link.href}
+										rel="noopener noreferrer external"
+										data-supplement-link={link.kind}
+									>
+										{link.label}
+									</a>
+								</>
+							))}
+						</p>
+					)}
 				</div>
 			)}
 
@@ -502,7 +538,8 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	overflow-wrap: break-word;
 }
 
-.table-caption {
+.table-caption,
+.table-source {
 	margin: 0;
 	font-size: 0.86rem;
 	color: var(--muted);

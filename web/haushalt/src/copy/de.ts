@@ -1893,6 +1893,7 @@ export const de = {
 			financialRegionLabel: "Tabelle Gesamtfinanzplan vorher und nachher",
 			financialCaption:
 				"Zahlungen für Investitionen, Kredite und laufende Verwaltung {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
+			tableSourcePrefix: "Quelle:",
 			unitsHeading: "Alle geänderten Einheiten",
 			unitsLead:
 				"Jede Haushaltseinheit, deren Ergebnis- oder Finanzplan sich durch den Nachtragshaushalt geändert hat, geordnet nach der Größe der größten Änderung.",

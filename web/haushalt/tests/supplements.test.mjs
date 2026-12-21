@@ -1486,12 +1486,12 @@ test("Req 11 (supplement page sources & whole-budget unit rows): links supplemen
 			);
 			const resSrc = html.match(/<p\b[^>]*data-supplement-result-sources[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				resSrc.includes('href="https://example.invalid/nachtrag-1-2026.pdf#page=5"'),
+				resSrc.includes('href="https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=5"'),
 				`${route}: result source line must link supplement page 5`,
 			);
 			assert.match(resSrc, suppPageRe, `${route}: result source line must name supplement page 5`);
 			assert.ok(
-				resSrc.includes('href="https://example.invalid/plan-2026.pdf#page=7"'),
+				resSrc.includes('href="https://example.invalid/musterstadt/haushalt-2026.pdf#page=7"'),
 				`${route}: result source line must link original page 7`,
 			);
 			assert.match(resSrc, origPageRe, `${route}: result source line must name original page 7`);
@@ -1506,11 +1506,12 @@ test("Req 11 (supplement page sources & whole-budget unit rows): links supplemen
 			);
 			const finSrc = html.match(/<p\b[^>]*data-supplement-financial-sources[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				finSrc.includes('href="https://example.invalid/nachtrag-1-2026.pdf#page=6"'),
+				finSrc.includes('href="https://example.invalid/musterstadt/nachtrag-1-2026.pdf#page=6"'),
 				`${route}: financial source line must link supplement page 6`,
 			);
 			assert.ok(
-				finSrc.includes('href="https://example.invalid/plan-2026.pdf"') && !finSrc.includes("plan-2026.pdf#page="),
+				finSrc.includes('href="https://example.invalid/musterstadt/haushalt-2026.pdf"') &&
+					!finSrc.includes("haushalt-2026.pdf#page="),
 				`${route}: financial source line must link original plan without #page= when page is null`,
 			);
 			assert.ok(
