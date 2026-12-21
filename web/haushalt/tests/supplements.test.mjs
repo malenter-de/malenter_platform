@@ -626,6 +626,31 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 		}
 
+		// 8b. F2 (WCAG 2.5.3 Label in Name): every supplement link's accessible name must contain its visible text.
+		for (const route of [
+			"/",
+			"/en/",
+			"/2026/",
+			"/en/2026/",
+			"/2026/einheit/produktbudget-11101/",
+			"/2026/nachtrag/",
+			"/en/2026/supplement/",
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			for (const match of html.matchAll(/<a\b([^>]*data-supplement-link[^>]*)>([\s\S]*?)<\/a>/gi)) {
+				const attrs = match[1];
+				const visible = stripTags(match[2]).toLowerCase();
+				const ariaMatch = attrs.match(/\baria-label="([^"]*)"/i);
+				if (ariaMatch) {
+					const accName = ariaMatch[1].replace(/\s+/g, " ").trim().toLowerCase();
+					assert.ok(
+						accName.includes(visible),
+						`${route}: accessible name "${accName}" must contain visible link text "${visible}" (WCAG 2.5.3)`,
+					);
+				}
+			}
+		}
+
 		// 9. Method & Data pages (Req 5 & 8):
 		for (const [_locale, methodRoute, dataRoute, suppHref] of [
 			["de", "/methode/", "/daten/", "/2026/nachtrag/"],
