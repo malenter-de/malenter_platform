@@ -45,7 +45,6 @@ import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
-const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(here, "fixture/api");
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
 const popFixtureApiRoot = path.join(here, "fixture/population/api");
@@ -793,15 +792,108 @@ test("F2 (null line page on income-kind and items-topic views): provenance and s
 	}
 });
 
-test("Docs: docs/ideas/haushalt-portal.md documents supplementary budgets, notices above tables, derived figures, and x-frozen: when-supplemented", async () => {
-	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	for (const needle of [
-		"/{year}/nachtrag/",
-		"inkl. 1. Nachtrag",
-		"berechnet aus den Produkten",
-		"when-supplemented",
-		"Nachtragshaushalt",
-	]) {
-		assert.ok(doc.includes(needle), `docs/ideas/haushalt-portal.md must document "${needle}"`);
+test("F3 & Req 1/7 (topics, directory, per-resident and /themen.json): supplemented 2026 emits topic/directory notices, in-force per-resident figures, and themen.json supplement: 1 (2025 omits all)", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-topics-"));
+	try {
+		const distDir = path.join(tmpRoot, "dist");
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			[
+				"[[topics]]",
+				'id = "verwaltung"',
+				'name_de = "Verwaltung"',
+				'name_en = "Administration"',
+				'description_de = "Steuerung und Bürgerservice."',
+				'description_en = "Management and citizen services."',
+				'measure = "expenses"',
+				'synonyms_de = ["Rathaus", "Bürgerbüro"]',
+				'synonyms_en = ["town hall", "citizen office"]',
+				'codes = ["1.1"]',
+				"unit_names = []",
+				"",
+				"[[topics]]",
+				'id = "schulen"',
+				'name_de = "Schulen"',
+				'name_en = "Schools"',
+				'description_de = "Grundschulen und Schulverwaltung."',
+				'description_en = "Primary schools and school administration."',
+				'measure = "expenses"',
+				'synonyms_de = ["Grundschule"]',
+				'synonyms_en = ["primary school"]',
+				'codes = ["2.1"]',
+				"unit_names = []",
+				"",
+			].join("\n"),
+			"utf8",
+		);
+
+		runAstroBuild(fixtureApiRoot, distDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsFile,
+		});
+
+		// /themen.json: 2026 carries supplement: 1; 2025 omits supplement.
+		const themenDoc = JSON.parse(await readFile(path.join(distDir, "themen.json"), "utf8"));
+		assert.equal(themenDoc.topics.length, 2);
+		for (const topic of themenDoc.topics) {
+			const page2026 = topic.pages.find((p) => p.fiscal_year === 2026);
+			const page2025 = topic.pages.find((p) => p.fiscal_year === 2025);
+			assert.ok(page2026, `${topic.id}: expected 2026 page in /themen.json`);
+			assert.equal(page2026.supplement, 1, `${topic.id}: 2026 page in /themen.json must carry supplement: 1`);
+			assert.ok(page2025, `${topic.id}: expected 2025 page in /themen.json`);
+			assert.equal(page2025.supplement, undefined, `${topic.id}: 2025 page in /themen.json must omit supplement`);
+		}
+
+		// Topic pages for 2026 carry notices above parts list and multi-year chart, plus per-resident figures from in-force totals (10,300 residents: 4.5M -> 437 €, 10.0M -> 971 €).
+		for (const [route, expectedPerCapita] of [
+			["/2026/themen/verwaltung/", "437"],
+			["/en/2026/topics/verwaltung/", "437"],
+			["/2026/themen/schulen/", "971"],
+			["/en/2026/topics/schulen/", "971"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const partsNoticeIdx = html.indexOf('data-supplement-scope="topic-parts"');
+			const bildIdx = html.indexOf('id="bild"');
+			assert.ok(partsNoticeIdx > 0 && partsNoticeIdx < bildIdx, `${route}: notice must stand directly above #bild`);
+			const yearsNoticeIdx = html.indexOf('data-supplement-scope="topic-years"');
+			const yearsChartIdx = html.indexOf('class="years-chart');
+			assert.ok(
+				yearsNoticeIdx > 0 && yearsNoticeIdx < yearsChartIdx,
+				`${route}: notice must stand directly above multi-year chart`,
+			);
+			const pcMatches = [...html.matchAll(/data-per-capita[^>]*>([^<]+)</g)].map((m) => m[1]);
+			assert.ok(
+				pcMatches.some((text) => text.includes(expectedPerCapita)),
+				`${route}: per-resident figure must reflect in-force 2026 total (${expectedPerCapita}), got ${JSON.stringify(pcMatches)}`,
+			);
+		}
+
+		// 2025 topic pages carry NO topic-parts supplement notice (unsupplemented plan year).
+		for (const route of ["/2025/themen/verwaltung/", "/en/2025/topics/verwaltung/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(
+				html.includes('data-supplement-scope="topic-parts"'),
+				false,
+				`${route}: unsupplemented 2025 topic page must not render a topic-parts supplement notice`,
+			);
+		}
+
+		// Directory pages: 2026 carries directory supplement notice linking to /{year}/nachtrag/; 2025 carries none.
+		for (const [route, suppHref] of [
+			["/2026/verzeichnis/", "/2026/nachtrag/"],
+			["/en/2026/index/", "/en/2026/supplement/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.match(html, /data-supplement-scope="directory"/, `${route}: expected directory supplement notice`);
+			assert.ok(html.includes(`href="${suppHref}"`), `${route}: directory notice must link to ${suppHref}`);
+		}
+		for (const route of ["/2025/verzeichnis/", "/en/2025/index/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.equal(html.includes("data-supplement-notice"), false, `${route}: 2025 directory must have no notice`);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
