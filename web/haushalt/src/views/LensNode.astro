@@ -1103,7 +1103,9 @@ const primaryApiPath =
 	{explainProps && (
 		<section class="section rule-top" data-explain-section>
 			<div class="wrap section-stack">
-				{explainSupplementNotice && <SupplementNotice notice={explainSupplementNotice} scope="lens-explain" />}
+				{explainSupplementNotice && !(flowModel && flowSupplementNotice) && (
+					<SupplementNotice notice={explainSupplementNotice} scope="lens-explain" />
+				)}
 				<Explain {...explainProps} />
 			</div>
 		</section>
