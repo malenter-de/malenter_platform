@@ -990,14 +990,64 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert "derived" not in fin_2026["replaced"]
 
         if lens == "department":
-            # Requirement 5 / M1: the gesamthaushalt unit node keeps derived=True for
-            # aggregated financial figures; only the lens root cites the overall plan page.
+            # Requirement 5 (corrected) & Requirement 10: the gesamthaushalt unit node IS the
+            # whole budget, so its financial total matches the root (p. 29-31, page None, no derived).
             gh_node = next(n for n in lens_data["nodes"] if n["id"] == "gesamthaushalt")
             gh_fin = next(
                 f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
             )
-            assert gh_fin["replaced"]["derived"] is True
-            assert gh_fin["replaced"]["supplement_page"] is None
+            assert gh_fin["investing_out"] == 4_688_000
+            assert gh_fin["borrowing"] == 4_688_000
+            assert gh_fin["repayment"] == 1_467_700
+            assert 29 <= gh_fin["replaced"]["supplement_page"] <= 31
+            assert gh_fin["replaced"]["page"] is None
+            assert "derived" not in gh_fin["replaced"]
+
+        # Requirement 10: whole-budget kinds & financial_kinds (root in both lenses, plus
+        # gesamthaushalt unit node in department lens) verify every kind row against the
+        # supplement's overall plan and clear derived (e.g. staff costs row 11 = 7,373,200,
+        # depreciation row 14 = 1,875,200, finance rows 20/21 -> overall 19/20, and financial
+        # kinds on pp. 29-30).
+        wb_nodes = [root]
+        if lens == "department":
+            wb_nodes.append(next(n for n in lens_data["nodes"] if n["id"] == "gesamthaushalt"))
+        for wb in wb_nodes:
+            wb_res_idx = next(
+                i
+                for i, f in enumerate(wb["figures"])
+                if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            for row_no, expected_cur, expected_orig in (
+                (11, 7_373_200, 7_582_500),
+                (14, 1_875_200, 2_086_600),
+                (20, 79_200, 62_300),
+                (21, 589_100, 908_200),
+            ):
+                k_entry = next(k for k in wb["kinds"] if k["row"] == row_no)
+                assert k_entry["amounts"][wb_res_idx] == expected_cur
+                k_rep = k_entry["replaced"][wb_res_idx]
+                assert k_rep["amount_eur"] == expected_orig
+                assert k_rep["supplement_page"] == 26
+                assert k_rep["page"] == 98
+                assert "derived" not in k_rep
+
+            wb_fin_idx = next(
+                i
+                for i, f in enumerate(wb["financial"])
+                if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            for row_no, expected_cur, expected_sp in (
+                (10, 7_192_500, 29),
+                (29, 1_296_700, 29),
+                (37, 4_688_000, 30),
+                (40, 1_467_700, 30),
+            ):
+                fk_entry = next(k for k in wb["financial_kinds"] if k["row"] == row_no)
+                assert fk_entry["amounts"][wb_fin_idx] == expected_cur
+                fk_rep = fk_entry["replaced"][wb_fin_idx]
+                assert fk_rep["supplement_page"] == expected_sp
+                assert fk_rep["page"] is None
+                assert "derived" not in fk_rep
 
         # Review 2 M1: derived summary figures (including partial fire unit 810101 and its
         # single-child task group) must never cite a supplement_page in either lens.

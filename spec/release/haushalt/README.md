@@ -90,14 +90,20 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     and `replaced[i]` naming the original item amount), `supplements` on
     plan/unit views (omitted when none apply), and `YearSource.supplement` on
     `Budget.years`. For whole-budget totals (`Plan.totals`,
-    `PlanSummary.totals`, `Budget.years`, and the root `figures` and
-    `financial` of every lens), every changed figure is checked field by field
-    against the supplement's printed overall plan: when all changed figures
-    match, `derived` is omitted and `supplement_page` is the first page among
-    those changed rows (and `page` follows the same field-by-field check
-    against the original plan's own overall tables, staying `null` where that
-    table was not read or not released); if any changed figure is missing or
-    differs, `derived: true` and `supplement_page: null` stay. Where changed
+    `PlanSummary.totals`, `Budget.years`, and the `figures` and `financial`
+    of every lens root and every `gesamthaushalt` unit node), every changed
+    figure is checked field by field against the supplement's printed overall
+    plan: when all changed figures match, `derived` is omitted and
+    `supplement_page` is the first page among those changed rows (and `page`
+    follows the same field-by-field check against the original plan's own
+    overall tables, staying `null` where that table was not read or not
+    released); if any changed figure is missing or differs, `derived: true`
+    and `supplement_page: null` stay. Each changed row in `kinds` and
+    `financial_kinds` of the lens root and `gesamthaushalt` unit node is
+    checked against its own printed overall row by the same rule (mapping
+    partial result rows 20/21 to overall rows 19/20; kinds without an overall
+    row or differing from it stay as today). Intermediate levels and units
+    below the whole budget keep `derived` as before. Where changed
     figures in `ReplacedResultFigures` or `ReplacedFinancialFigures` span
     several pages, `page` and `supplement_page` name the first of them. The
     plan as first decided stays readable via the frozen `getOriginalPlan`
