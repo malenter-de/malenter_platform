@@ -562,7 +562,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				`${route} (CompareTable)`,
 			);
 			assert.ok(
-				cmpNotice.includes(_locale === "de" ? "10.400.000" : "10,400,000") &&
+				cmpNotice.includes(_locale === "de" ? "10.600.000" : "10,600,000") &&
 					cmpNotice.includes(_locale === "de" ? "6.800.000" : "6,800,000"),
 				`${route}: compare-table supplement notice must name concrete original part figures`,
 			);
@@ -586,8 +586,8 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		//    single entry notice above #bild says "berechnet" / "calculated" and omits any printed supplement page,
 		//    and the compare table carries its own supplement notice directly above the table.
 		for (const [_locale, route, word, cmpOrig] of [
-			["de", "/2026/aufgabe/area-1/", "berechnet", "6.800.000"],
-			["en", "/en/2026/task/area-1/", "calculated", "6,800,000"],
+			["de", "/2026/aufgabe/area-1/", "berechnet", "4.300.000"],
+			["en", "/en/2026/task/area-1/", "calculated", "4,300,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			assert.equal(
@@ -614,9 +614,9 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			);
 			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
 		}
-		for (const [route, cmpOrig] of [
-			["/2026/aufgabe/group-1-1/", "2.800.000"],
-			["/2026/amt/", "10.400.000"],
+		for (const [route, cmpOrigs] of [
+			["/2026/aufgabe/group-1-1/", ["2.800.000"]],
+			["/2026/amt/", ["3.600.000", "2.800.000"]],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const cmpOpen = /<div\b[^>]*data-compare-section[^>]*>/i.exec(html);
@@ -629,7 +629,9 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				/<section\b[^>]*class="compare-table-wrap/,
 				`${route} (CompareTable)`,
 			);
-			assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
+			for (const cmpOrig of cmpOrigs) {
+				assert.ok(cmpNotice.includes(cmpOrig), `${route}: compare-table notice must name original ${cmpOrig}`);
+			}
 		}
 
 		// 4. Changed unit (/2026/einheit/produktbudget-11101/ and EN):
