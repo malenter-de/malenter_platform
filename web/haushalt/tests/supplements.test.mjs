@@ -82,6 +82,27 @@ function runAstroBuild(apiDir, outDir, extraEnv = {}) {
 	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
 }
 
+/**
+ * Assert that a `<div ... data-supplement-scope="${scope}" ...>...</div>` notice
+ * appears directly above `targetPattern` with no intervening section, heading,
+ * table, figure, or explorer block between the notice's closing `</div>` and the target.
+ */
+function assertNoticeDirectlyAbove(html, scope, targetPattern, label) {
+	const noticeRe = new RegExp(`<div\\b[^>]*data-supplement-scope="${scope}"[^>]*>[\\s\\S]*?<\\/div>`, "i");
+	const noticeMatch = noticeRe.exec(html);
+	assert.ok(noticeMatch, `${label}: missing supplement notice scope="${scope}"`);
+	const afterNotice = html.slice(noticeMatch.index + noticeMatch[0].length);
+	const targetMatch = targetPattern.exec(afterNotice);
+	assert.ok(targetMatch, `${label}: target ${targetPattern} must appear after notice scope="${scope}"`);
+	const between = afterNotice.slice(0, targetMatch.index);
+	assert.doesNotMatch(
+		between,
+		/<(?:section|h[1-6]|table|figure)\b|data-level-explorer/i,
+		`${label}: notice scope="${scope}" must sit directly above its target without intervening sections/headings/tables/figures`,
+	);
+	return noticeMatch[0];
+}
+
 const SAMPLE_ORIG_DOC = {
 	plan_year: 2026,
 	kind: "budget_plan",
@@ -337,11 +358,11 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		const distDir = path.join(tmpRoot, "dist");
 		runAstroBuild(fixtureApiRoot, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
 
-		// 1. Start page / and /en/: headline figures say "inkl. 1. Nachtrag" / "incl. 1st supplement" + original figure,
-		//    and notices stand directly above #bild and #jahre.
-		for (const [_locale, route, expectedTag, expectedOrig] of [
-			["de", "/", "inkl. 1. Nachtrag", "ursprünglich"],
-			["en", "/en/", "incl. 1st supplement", "originally"],
+		// 1. Start page / and /en/: headline figures say "inkl. 1. Nachtrag" / "incl. 1st supplement" + concrete original
+		//    figures, and notices stand directly above #bild and the years chart.
+		for (const [_locale, route, expectedTag, expectedOrig, origInc, origExp, origRes] of [
+			["de", "/", "inkl. 1. Nachtrag", "ursprünglich", "20.300.000", "20.400.000", "−100.000"],
+			["en", "/en/", "incl. 1st supplement", "originally", "€20,300,000", "€20,400,000", "−€100,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const planCard = html.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
@@ -352,50 +373,69 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				/data-supplement-original/,
 				`${route}: plan card must render original figure beside headline`,
 			);
+			// Concrete original amounts must appear alongside "ursprünglich" / "originally" (catching swapped pairs).
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(
+					planCard.includes(`${expectedOrig} ${origVal}`),
+					`${route}: plan card must report concrete original "${expectedOrig} ${origVal}"`,
+				);
+			}
 
-			const areasNoticeIdx = html.indexOf('data-supplement-scope="home-areas"');
-			const bildIdx = html.indexOf('id="bild"');
-			assert.ok(areasNoticeIdx > 0 && areasNoticeIdx < bildIdx, `${route}: notice must stand directly above #bild`);
-
-			const yearsNoticeIdx = html.indexOf('data-supplement-scope="home-years"');
-			const yearsChartIdx = html.indexOf('class="years-chart');
-			assert.ok(
-				yearsNoticeIdx > 0 && yearsNoticeIdx < yearsChartIdx,
-				`${route}: notice must stand directly above year chart`,
-			);
+			assertNoticeDirectlyAbove(html, "home-areas", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assertNoticeDirectlyAbove(html, "home-years", /<figure\b[^>]*class="years-chart/, `${route} (years-chart)`);
 		}
 
-		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + notices above
-		//    TotalsStrip, #bild, BudgetFlow, InvestmentsSummary, and link to /{year}/nachtrag/.
-		for (const [_locale, route, suppHref, expectedTag, expectedOrig] of [
-			["de", "/2026/", "/2026/nachtrag/", "inkl. 1. Nachtrag", "ursprünglich"],
-			["en", "/en/2026/", "/en/2026/supplement/", "incl. 1st supplement", "originally"],
+		// 2. Year 2026 root (/2026/ and /en/2026/): headline figures + TotalsStrip + InvestmentsSummary + notices directly
+		//    above TotalsStrip, #bild, BudgetFlow, InvestmentsSummary, and link to /{year}/nachtrag/.
+		for (const [_locale, route, suppHref, expectedTag, expectedOrig, origInc, origExp, origRes, origInv] of [
+			[
+				"de",
+				"/2026/",
+				"/2026/nachtrag/",
+				"inkl. 1. Nachtrag",
+				"ursprünglich",
+				"20.300.000",
+				"20.400.000",
+				"−100.000",
+				"450.000",
+			],
+			[
+				"en",
+				"/en/2026/",
+				"/en/2026/supplement/",
+				"incl. 1st supplement",
+				"originally",
+				"€20,300,000",
+				"€20,400,000",
+				"−€100,000",
+				"€450,000",
+			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
 			assert.ok(strip.includes(expectedTag), `${route}: TotalsStrip must say "${expectedTag}"`);
-			assert.ok(strip.includes(expectedOrig), `${route}: TotalsStrip must show "${expectedOrig}"`);
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(
+					strip.includes(`${expectedOrig} ${origVal}`),
+					`${route}: TotalsStrip must report concrete original "${expectedOrig} ${origVal}"`,
+				);
+			}
 
 			const invSection = html.match(/<section\b[^>]*data-investments-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 			assert.ok(invSection.includes(expectedTag), `${route}: InvestmentsSummary must say "${expectedTag}"`);
-			assert.ok(invSection.includes(expectedOrig), `${route}: InvestmentsSummary must show "${expectedOrig}"`);
 			assert.ok(
-				invSection.indexOf('data-supplement-scope="lens-investments"') < invSection.indexOf("data-investments-summary"),
-				`${route}: notice must stand directly above InvestmentsSummary`,
+				invSection.includes(expectedOrig) && invSection.includes(origInv),
+				`${route}: InvestmentsSummary must show "${expectedOrig}" and concrete original ${origInv}`,
 			);
-
-			assert.ok(
-				html.indexOf('data-supplement-scope="lens-totals"') < html.indexOf("data-totals-strip"),
-				`${route}: notice must stand directly above TotalsStrip`,
+			assertNoticeDirectlyAbove(
+				invSection,
+				"lens-investments",
+				/<[a-z]+\b[^>]*data-investments-summary/,
+				`${route} (InvestmentsSummary)`,
 			);
-			assert.ok(
-				html.indexOf('data-supplement-scope="lens-picture"') < html.indexOf('id="bild"'),
-				`${route}: notice must stand directly above #bild`,
-			);
-			assert.ok(
-				html.indexOf('data-supplement-scope="lens-flow"') < html.indexOf("data-flow-figure"),
-				`${route}: notice must stand directly above BudgetFlow`,
-			);
+			assertNoticeDirectlyAbove(html, "lens-totals", /<dl\b[^>]*data-totals-strip/, `${route} (TotalsStrip)`);
+			assertNoticeDirectlyAbove(html, "lens-picture", /<div\b[^>]*id="bild"/, `${route} (#bild)`);
+			assertNoticeDirectlyAbove(html, "lens-flow", /<figure\b[^>]*data-flow-figure/, `${route} (BudgetFlow)`);
 			assert.ok(html.includes(`href="${suppHref}"`), `${route}: must link to ${suppHref}`);
 
 			// F5: no two consecutive supplement notices on a year page may repeat identical text.
@@ -432,15 +472,25 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		//    - Notice directly above result table (with >3 rows -> no-JS <details> "Alle Änderungen zeigen (6)")
 		//    - Notice directly above financial table
 		//    - Links to supplement PDF #page=14 (result) and #page=15 (financial) and original PDF #page=12 / #page=13.
-		for (const [_locale, route, allSummary] of [
-			["de", "/2026/einheit/produktbudget-11101/", "Alle Änderungen zeigen (6)"],
-			["en", "/en/2026/unit/produktbudget-11101/", "Show all changes (6)"],
+		for (const [_locale, route, allSummary, resOrig, finOrig] of [
+			["de", "/2026/einheit/produktbudget-11101/", "Alle Änderungen zeigen (6)", "2.800.000", "450.000"],
+			["en", "/en/2026/unit/produktbudget-11101/", "Show all changes (6)", "2,800,000", "450,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
-			const resNoticeIdx = html.indexOf('data-supplement-scope="unit-table-result-1"');
-			const finNoticeIdx = html.indexOf('data-supplement-scope="unit-table-financial-1"');
-			assert.ok(resNoticeIdx > 0, `${route}: expected supplement notice above result table`);
-			assert.ok(finNoticeIdx > 0, `${route}: expected supplement notice above financial table`);
+			const resNotice = assertNoticeDirectlyAbove(
+				html,
+				"unit-table-result-1",
+				/<div\b[^>]*id="table-result-1"[^>]*data-budget-table/,
+				`${route} (result table)`,
+			);
+			const finNotice = assertNoticeDirectlyAbove(
+				html,
+				"unit-table-financial-1",
+				/<div\b[^>]*id="table-financial-1"[^>]*data-budget-table/,
+				`${route} (financial table)`,
+			);
+			assert.ok(resNotice.includes(resOrig), `${route}: result table notice must name concrete original ${resOrig}`);
+			assert.ok(finNotice.includes(finOrig), `${route}: financial table notice must name concrete original ${finOrig}`);
 			assert.ok(
 				html.includes(allSummary),
 				`${route}: result table notice must fold 6 changed rows behind "${allSummary}"`,
@@ -497,9 +547,25 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 		await assert.rejects(access(routeToDistFile(distDir, "/en/2025/supplement/")));
 
 		// 7. Dedicated view /2026/nachtrag/ and /en/2026/supplement/ (Req 4 & 8).
-		for (const [locale, route, unitHref] of [
-			["de", "/2026/nachtrag/", "/2026/einheit/produktbudget-21101/#bild"],
-			["en", "/en/2026/supplement/", "/en/2026/unit/produktbudget-21101/#bild"],
+		for (const [locale, route, unitHref, origInc, origExp, origRes, origInv] of [
+			[
+				"de",
+				"/2026/nachtrag/",
+				"/2026/einheit/produktbudget-21101/#bild",
+				"20.300.000",
+				"20.400.000",
+				"−100.000",
+				"450.000",
+			],
+			[
+				"en",
+				"/en/2026/supplement/",
+				"/en/2026/unit/produktbudget-21101/#bild",
+				"20,300,000",
+				"20,400,000",
+				"−€100,000",
+				"450,000",
+			],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const text = stripTags(html);
@@ -509,8 +575,14 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 				text.includes(locale === "de" ? "15. Juli 2026" : "15 July 2026"),
 				`${route}: must display formatted supplement source date`,
 			);
-			assert.match(html, /data-supplement-result-table/, `${route}: must show overall result plan before/after`);
-			assert.match(html, /data-supplement-financial-table/, `${route}: must show overall financial plan before/after`);
+			const resultTbl = html.match(/<table\b[^>]*data-supplement-result-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.ok(resultTbl.length > 0, `${route}: must show overall result plan before/after`);
+			for (const origVal of [origInc, origExp, origRes]) {
+				assert.ok(resultTbl.includes(origVal), `${route}: result table must carry concrete original ${origVal}`);
+			}
+			const finTbl = html.match(/<table\b[^>]*data-supplement-financial-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+			assert.ok(finTbl.length > 0, `${route}: must show overall financial plan before/after`);
+			assert.ok(finTbl.includes(origInv), `${route}: financial table must carry concrete original ${origInv}`);
 			assert.match(html, /data-supplement-units-table/, `${route}: must list every changed unit`);
 			assert.ok(html.includes(`href="${unitHref}"`), `${route}: changed unit must link to ${unitHref}`);
 			assert.match(html, /data-supplement-totals-csv/, `${route}: must offer CSV download for overall totals`);
@@ -735,17 +807,39 @@ test("Req 6 (synthetic actual-vs-supplemented-plan): annual accounts for 2026 ex
 
 		runAstroBuild(apiDir, distDir);
 
-		// On / and /en/, the actual card for 2026 compares against the supplemented 2026 plan and names it honestly.
+		// On / and /en/, the ACTUAL card's plan-comparison lines must specifically name the supplemented 2026 plan
+		// (review_2 F5: scoped inside data-overview-card="actual" so unrelated occurrences on the page cannot pass it).
 		for (const [route, needle] of [
 			["/", "inkl. 1. Nachtrag"],
 			["/en/", "incl. 1st supplement"],
-			["/2026/", "inkl. 1. Nachtrag"],
-			["/en/2026/", "incl. 1st supplement"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const actualCard =
+				html.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+			assert.ok(actualCard.length > 0, `${route}: expected actual-year overview card`);
+			const resultDiff = actualCard.match(/<p\b[^>]*data-card-result-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+			const expenseDiff = actualCard.match(/<p\b[^>]*data-card-diff[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
 			assert.ok(
-				html.includes(needle),
-				`${route}: 2026 annual-accounts comparison against supplemented 2026 plan must name "${needle}"`,
+				resultDiff.includes(needle),
+				`${route}: actual-card result comparison line must specifically name "${needle}"`,
+			);
+			assert.ok(
+				expenseDiff.includes(needle),
+				`${route}: actual-card expense comparison line must specifically name "${needle}"`,
+			);
+		}
+		// On /2026/ and /en/2026/, the plan-vs-actual comparison source label must specifically name the supplemented plan.
+		for (const [route, needle] of [
+			["/2026/", "Plan 2026 (inkl. 1. Nachtrag)"],
+			["/en/2026/", "Plan 2026 (incl. 1st supplement)"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const cmpSources = [...html.matchAll(/<span\b[^>]*data-compare-source[^>]*>([\s\S]*?)<\/span>/gi)].map((m) =>
+				stripTags(m[1]),
+			);
+			assert.ok(
+				cmpSources.some((src) => src.includes(needle)),
+				`${route}: plan-vs-actual comparison source must specifically name "${needle}" (got ${JSON.stringify(cmpSources)})`,
 			);
 		}
 	} finally {
