@@ -4791,7 +4791,8 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
         assert fire_res["replaced"]["derived"] is True
         assert fire_fin["replaced"]["derived"] is True
 
-    # Requirement 5: Sachbereich intermediate unit keeps derived=True and supplement_page=None.
+    # Requirement 5: Sachbereich intermediate unit and gesamthaushalt unit node keep
+    # derived=True and supplement_page=None for aggregated figures.
     dept_json = json.loads(
         (
             freeze_supp / "v1" / "budget" / ARS / "plans" / "2026" / "lenses" / "department.json"
@@ -4801,6 +4802,13 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
     sb_res = next(f for f in sb_node["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan")
     assert sb_res["replaced"]["derived"] is True
     assert sb_res["replaced"]["supplement_page"] is None
+
+    gh_node = next(n for n in dept_json["nodes"] if n["id"] == "gesamthaushalt")
+    gh_fin = next(
+        f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert gh_fin["replaced"]["derived"] is True
+    assert gh_fin["replaced"]["supplement_page"] is None
 
     # Requirement 5: Plan 2025 frozen answers stay byte-for-byte identical.
     assert (freeze_supp / "v1" / "budget" / ARS / "plans" / "2025.json").read_bytes() == (
@@ -5145,3 +5153,339 @@ def test_whole_budget_totals_stay_derived_when_overall_row_missing_or_differs(
     assert tot_orig_diff["replaced"]["page"] is None
     assert tot_orig_diff["replaced"]["supplement_page"] == 26
     assert "derived" not in tot_orig_diff["replaced"]
+
+
+def test_whole_budget_totals_stay_derived_when_supplement_overall_table_is_empty(
+    tmp_path: Path,
+) -> None:
+    """L3: published.haushalt_supplement_overall is the sole source of supplement overall rows.
+
+    Re-freezing a release whose ``supplement_overall`` table is empty (e.g. published before
+    migration 0012) must leave both result and financial whole-budget totals ``derived: True``
+    with ``supplement_page: None``, even when ``amounts`` holds ``gesamthaushalt`` result rows.
+    """
+    from dataclasses import replace
+
+    from haushalt.answers import get_lens, get_plan
+
+    plan = _base_plan_reading(with_extra_financing=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 350, 11: 1460}, overall=True, page=26
+                    ),
+                    pages=[26],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_multipage_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000, 37: 5000, 40: 400},
+                        {1: 350, 10: 1460, 29: 700, 37: 5000, 40: 400},
+                        page_first=29,
+                        page_second=30,
+                    ),
+                    pages=[29, 30],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "result",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows({1: 200, 11: 500}, {1: 250, 11: 560}, page=40),
+                    pages=[40],
+                    supplement=1,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    fin_cols,
+                    _build_supp_fin_rows(
+                        {1: 200, 10: 500, 29: 1000},
+                        {1: 250, 10: 560, 29: 700},
+                        prev_commit={29: 300},
+                        new_commit={29: 300},
+                        page=41,
+                    ),
+                    pages=[41],
+                    supplement=1,
+                ),
+            ],
+            pages=60,
+        )
+    )
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 60, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+        corrections=(
+            Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="x"),
+        ),
+    )
+    assert res.released and res.label is not None
+    pub = _published_release_from_fake_db(fake_db, res.label)
+    # Confirm amounts still hold gesamthaushalt result rows with supplement=1, page=26.
+    assert any(
+        a.unit_slug == "gesamthaushalt"
+        and a.statement == "result"
+        and a.supplement == 1
+        and a.page == 26
+        for a in pub.amounts
+    )
+
+    pub_pre_0012 = replace(pub, supplement_overall=())
+    plan_tot = next(
+        t
+        for t in get_plan(pub_pre_0012, ARS, 2026)["totals"]
+        if t["fiscal_year"] == 2026 and t["role"] == "plan"
+    )
+    assert plan_tot["replaced"]["derived"] is True
+    assert plan_tot["replaced"]["supplement_page"] is None
+    assert plan_tot["replaced"]["page"] == 5
+
+    for lens in ("task", "department"):
+        root = get_lens(pub_pre_0012, ARS, 2026, lens)["nodes"][0]
+        r_res = next(f for f in root["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan")
+        assert r_res["replaced"]["derived"] is True
+        assert r_res["replaced"]["supplement_page"] is None
+        assert r_res["replaced"]["page"] == 5
+
+        r_fin = next(
+            f for f in root["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert r_fin["replaced"]["derived"] is True
+        assert r_fin["replaced"]["supplement_page"] is None
+        assert r_fin["replaced"]["page"] is None
+
+
+def test_unit_statement_figures_cite_first_changed_page_or_null_when_missing(
+    tmp_path: Path,
+) -> None:
+    """L2: non-root unit tables spanning pages cite the first changed page, or null if any lacks one."""
+    from dataclasses import replace
+
+    from haushalt.answers import get_lens
+
+    res_cols = _plan_cols("result", 2026)
+    fin_cols = _plan_cols("financial", 2026)
+    sb1 = Unit("Sachbereich", "1", None, "Zentrale Verwaltung")
+    u1 = Unit("Produktbudget", "530101", "1.1.1.60", "Informationstechnik")
+
+    u1_res = _build_plan_rows("result", res_cols, {1: {5: 100, 6: 200, 7: 200}}, page=12)
+    sb1_res = _build_plan_rows("result", res_cols, {1: {5: 100, 6: 200, 7: 200}}, page=10)
+    ov_res = _build_plan_rows(
+        "result", res_cols, {1: {5: 100, 6: 200, 7: 200}}, overall=True, page=5
+    )
+
+    # Non-root unit financial table spans two pages in the original plan (pp. 22-23)
+    # and two pages in the supplement (pp. 41-42), with changed rows on both pages.
+    u1_fin_raw = _build_plan_rows(
+        "financial",
+        fin_cols,
+        {1: {5: 100, 6: 200, 8: 200}, 29: {5: 0, 6: 1000, 8: 0}, 37: {5: 0, 6: 5000, 8: 0}},
+        include_financing=True,
+        page=22,
+    )
+    u1_fin = {
+        rn: Row(
+            number=r.number,
+            page=22 if rn < 36 else 23,
+            groups=r.groups,
+            words=r.words,
+            amounts=r.amounts,
+        )
+        for rn, r in u1_fin_raw.items()
+    }
+
+    plan = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    ov_res,
+                    pages=[5],
+                    overall=True,
+                ),
+                Table("result", 2026, sb1, [], res_cols, sb1_res, pages=[10]),
+                Table("result", 2026, u1, [sb1], res_cols, u1_res, pages=[12]),
+                Table("financial", 2026, u1, [sb1], fin_cols, u1_fin, pages=[22, 23]),
+            ],
+            pages=30,
+        )
+    )
+
+    s_res_cols = _supp_result_cols(2026)
+    s_fin_cols = _supp_fin_cols(2026)
+    u1_supp_fin_raw = _build_supp_fin_rows(
+        {1: 200, 29: 1000, 37: 5000},
+        {1: 200, 29: 700, 37: 3000},
+        include_financing=True,
+        page=41,
+    )
+    u1_supp_fin = {
+        rn: Row(
+            number=r.number,
+            page=41 if rn < 36 else 42,
+            groups=r.groups,
+            words=r.words,
+            amounts=r.amounts,
+        )
+        for rn, r in u1_supp_fin_raw.items()
+    }
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_supp_result_rows({1: 200}, {1: 200}, overall=True, page=26),
+                    pages=[26],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    s_res_cols,
+                    _build_multipage_fin_rows(
+                        {1: 200, 29: 1000, 37: 5000},
+                        {1: 200, 29: 700, 37: 3000},
+                        page_first=29,
+                        page_second=30,
+                    ),
+                    pages=[29, 30],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "11160", None, "Informationstechnik"),
+                    [],
+                    s_fin_cols,
+                    u1_supp_fin,
+                    pages=[41, 42],
+                    supplement=1,
+                ),
+            ],
+            pages=60,
+        )
+    )
+
+    fake_db = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 60, None, 1, 1, supp),
+        ]
+    )
+    res = release(
+        fake_db,  # type: ignore[arg-type]
+        _make_instance(tmp_path),
+        released_by="Tester",
+        out_dir=tmp_path / "out",
+        released_at=NOW,
+    )
+    assert res.released and res.label is not None
+    pub = _published_release_from_fake_db(fake_db, res.label)
+
+    # Multi-page changed rows on non-root unit cite the first changed page on both documents.
+    for lens in ("task", "department"):
+        node = next(
+            n for n in get_lens(pub, ARS, 2026, lens)["nodes"] if n["id"] == "produktbudget-530101"
+        )
+        fin_2026 = next(
+            f for f in node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert fin_2026["investing_out"] == 700
+        assert fin_2026["borrowing"] == 3000
+        assert fin_2026["replaced"]["page"] == 22
+        assert fin_2026["replaced"]["supplement_page"] == 41
+        assert "derived" not in fin_2026["replaced"]
+
+    # Missing supplement page on one changed row -> supplement_page is None; page stays 22.
+    pub_missing_supp_page = replace(
+        pub,
+        amounts=tuple(
+            replace(a, page=None)
+            if (
+                a.unit_slug == "produktbudget-530101"
+                and a.statement == "financial"
+                and a.row_no == 37
+                and a.supplement == 1
+            )
+            else a
+            for a in pub.amounts
+        ),
+    )
+    node_no_supp = next(
+        n
+        for n in get_lens(pub_missing_supp_page, ARS, 2026, "task")["nodes"]
+        if n["id"] == "produktbudget-530101"
+    )
+    fin_no_supp = next(
+        f for f in node_no_supp["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert fin_no_supp["replaced"]["supplement_page"] is None
+    assert fin_no_supp["replaced"]["page"] == 22
+
+    # Missing original page on one changed row -> page is None; supplement_page stays 41.
+    pub_missing_orig_page = replace(
+        pub,
+        amounts=tuple(
+            replace(a, replaced_page=None)
+            if (
+                a.unit_slug == "produktbudget-530101"
+                and a.statement == "financial"
+                and a.row_no == 37
+                and a.supplement == 1
+            )
+            else a
+            for a in pub.amounts
+        ),
+    )
+    node_no_orig = next(
+        n
+        for n in get_lens(pub_missing_orig_page, ARS, 2026, "task")["nodes"]
+        if n["id"] == "produktbudget-530101"
+    )
+    fin_no_orig = next(
+        f for f in node_no_orig["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+    )
+    assert fin_no_orig["replaced"]["page"] is None
+    assert fin_no_orig["replaced"]["supplement_page"] == 41

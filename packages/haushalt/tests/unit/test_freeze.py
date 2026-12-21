@@ -649,3 +649,47 @@ def test_freeze_carries_optional_note_en_on_corrections_and_held_back_tables(
     with_empty["documents"][0]["corrections"][0]["note_en"] = ""
     with pytest.raises(ContractValidationError):
         validator.validate("listDocuments", f"/v1/budget/{ars}/documents", with_empty)
+
+
+# Baseline SHA-256 digests of every frozen file produced from ``sample_release``
+# (an unsupplemented multi-year fixture) at commit 6385739, before whole-budget
+# supplement provenance changes. Catching any drift proves unsupplemented answers
+# stay byte-for-byte identical even under shared-code edits (Req 5 / L1).
+_UNSUPPLEMENTED_BASELINE_SHA256: dict[str, str] = {
+    "v1/budget.json": "a278915a62f4a7897015e08b149f3ea5696b3a09e7aead242942898c1bcffafd",
+    "v1/budget/999990000000.json": "3e4131d1a06ec3c1c6f3665dffe0a15fa178890ec4cefd95afafec6aa362c58f",
+    "v1/budget/999990000000/documents.json": "c63a2311942a027d99df37c4025db155b08c41ea4324939f7b0b86ec5eef6069",
+    "v1/budget/999990000000/plans/2025.json": "30351c96be2fc367e71f48d912255a0d6cbf6bf46a1f850b07e1f09f3bc2dd52",
+    "v1/budget/999990000000/plans/2025/lenses/department.json": "ec4ab6c07b32ea73bfc51672c80018f83af7d54a314374578817f22695de484b",
+    "v1/budget/999990000000/plans/2025/lenses/task.json": "77f35a0fbc4e24c3abaaf4903f257e1cd7adb31b5635f9c23e927743e09c8b6e",
+    "v1/budget/999990000000/plans/2025/units/produktbudget-11110.json": "d52579bbe248283765121a31de38d6e1c2001bd123ad768e40c2406569a957d7",
+    "v1/budget/999990000000/plans/2026.json": "be6f6b1e3d746f6db15369220fffbedec059eaca571ab6b65974ba876b3e5faf",
+    "v1/budget/999990000000/plans/2026/lenses/department.json": "850631a7cb378e12cc4ec4627ca4c9cb4becd7196e053915552fe5c8918887af",
+    "v1/budget/999990000000/plans/2026/lenses/task.json": "f78b7004e7865bfb765dbf8abd4a2363782c7d706e526e0d811079449aa81645",
+    "v1/budget/999990000000/plans/2026/units/budgetgruppe-100.json": "c7b13f7f832911f6d83dc15e5e432b80d8062fbde78eb292832699c2d72f5d2f",
+    "v1/budget/999990000000/plans/2026/units/budgetgruppe-500.json": "dae62b2caec0a977af620d0926a126f70ddfc9598c3ff8adb27b50a11709fdb9",
+    "v1/budget/999990000000/plans/2026/units/finanz-55199.json": "c36c998d52a8a09e07de6dff1eed8410fe75f32489beb1353e110fa68ad5eac4",
+    "v1/budget/999990000000/plans/2026/units/produktbudget-11110.json": "e26b9b510405a19bdac2d550cc03845e92d66962d9d20be62ce4289b05ca3a7a",
+    "v1/budget/999990000000/plans/2026/units/produktbudget-11120.json": "299566c8cf4bcda5927bfe250c647c79cc8413d878c75a2e29a97ff266a4779b",
+    "v1/budget/999990000000/plans/2026/units/produktbudget-12101.json": "70d907e41d9a4cff4afc2357371de1dca30f33e9d411a5e0703b9a7e5751f3e7",
+    "v1/budget/999990000000/plans/2026/units/produktbudget-55101.json": "8b62b38f39104dacc6903a88d8c8a7f93dcffea66052b308a671a7e78acc5ae6",
+    "v1/budget/999990000000/plans/2026/units/produktgruppe-111.json": "e530d9bf128e028173ca13070238498137feffb0f056f08368127f8922194e88",
+    "v1/budget/999990000000/plans/2026/units/sonderbudget-900.json": "35ffe244d384b2a41e9861c10a87ac2803c633a6f7240609a87ab5289a7d46f1",
+}
+
+
+def test_unsupplemented_release_freeze_matches_baseline_hashes(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Req 5 / L1: unsupplemented frozen answers stay byte-identical to the pre-change baseline."""
+    import hashlib
+
+    out_dir = tmp_path / "api"
+    written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
+    actual = {
+        path.relative_to(out_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in written
+    }
+    assert actual == _UNSUPPLEMENTED_BASELINE_SHA256

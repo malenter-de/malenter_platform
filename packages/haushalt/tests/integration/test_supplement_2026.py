@@ -989,6 +989,16 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         assert fin_2026["replaced"]["page"] is None
         assert "derived" not in fin_2026["replaced"]
 
+        if lens == "department":
+            # Requirement 5 / M1: the gesamthaushalt unit node keeps derived=True for
+            # aggregated financial figures; only the lens root cites the overall plan page.
+            gh_node = next(n for n in lens_data["nodes"] if n["id"] == "gesamthaushalt")
+            gh_fin = next(
+                f for f in gh_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+            )
+            assert gh_fin["replaced"]["derived"] is True
+            assert gh_fin["replaced"]["supplement_page"] is None
+
         # Original lens reproduces the unsupplemented 2026 lens verbatim (L4).
         orig_lens = json.loads(
             (
