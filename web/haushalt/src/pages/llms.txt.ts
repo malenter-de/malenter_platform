@@ -166,12 +166,14 @@ export const GET: APIRoute = async ({ site }) => {
 		});
 		for (const op of frozenOps) {
 			const url = frozenApiUrl(site, release.label, op.resolvedPath);
+			const fallbackScope = op.lens ? [String(entry.plan_year), op.lens].join(", ") : String(entry.plan_year);
+			const fallbackBase = op.summary || op.operationId;
 			const label =
 				op.operationId === "getOriginalPlan"
 					? fill(t.apiOriginalPlanLabel, { year: entry.plan_year })
 					: op.operationId === "getOriginalLens" && op.lens
 						? fill(t.apiOriginalLensLabel, { year: entry.plan_year, lens: op.lens })
-						: `${op.summary || op.operationId} (${entry.plan_year}${op.lens ? `, ${op.lens}` : ""})`;
+						: [fallbackBase, `(${fallbackScope})`].join(" ");
 			originalApiLines.push(`- ${label}: ${url}`);
 		}
 	}
