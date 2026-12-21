@@ -1155,13 +1155,10 @@ def _extract_unit_statement_figures(
             top_row = max(changed_rows, key=lambda r: int(r.supplement or 0))
             all_orig_pages = all(r.replaced_page is not None for r in changed_rows)
             orig_pages = {r.replaced_page for r in changed_rows if r.replaced_page is not None}
-            any_upper_sum = any(r.supplement_derived == "upper_sum" for r in changed_rows)
             any_derived = any(r.supplement_derived is not None for r in changed_rows)
             all_supp_pages = all(r.page is not None for r in changed_rows)
             supp_pages = {
-                r.page
-                for r in changed_rows
-                if r.page is not None and r.supplement_derived != "upper_sum"
+                r.page for r in changed_rows if r.page is not None and r.supplement_derived is None
             }
             rep_dict: dict[str, Any] = {}
             for field_name, row_no in row_fields:
@@ -1176,7 +1173,7 @@ def _extract_unit_statement_figures(
                 rep_dict["supplement"] = top_row.supplement
                 rep_dict["supplement_document_sha256"] = top_row.document_sha256
                 rep_dict["supplement_page"] = (
-                    min(supp_pages) if not any_upper_sum and all_supp_pages and supp_pages else None
+                    min(supp_pages) if not any_derived and all_supp_pages and supp_pages else None
                 )
                 if any_derived:
                     rep_dict["derived"] = True
@@ -1246,6 +1243,7 @@ def _sum_statement_figures(
                     r["supplement_page"] for r in reps if r.get("supplement_page") is not None
                 }
                 single_source = len(matching) == 1 and len(reps) == 1
+                any_derived = any(r.get("derived") is True for r in reps)
                 replaced = {
                     **orig_values,
                     "document_sha256": str(top_rep["document_sha256"]),
@@ -1255,10 +1253,12 @@ def _sum_statement_figures(
                     "supplement": int(top_rep["supplement"]),
                     "supplement_document_sha256": str(top_rep["supplement_document_sha256"]),
                     "supplement_page": (
-                        next(iter(supp_pages)) if single_source and len(supp_pages) == 1 else None
+                        next(iter(supp_pages))
+                        if not any_derived and single_source and len(supp_pages) == 1
+                        else None
                     ),
                 }
-                if any(r.get("derived") is True for r in reps):
+                if any_derived:
                     replaced["derived"] = True
 
         summed.append(
