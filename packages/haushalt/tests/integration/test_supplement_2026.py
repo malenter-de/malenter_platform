@@ -999,6 +999,26 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             assert gh_fin["replaced"]["derived"] is True
             assert gh_fin["replaced"]["supplement_page"] is None
 
+        # Review 2 M1: derived summary figures (including partial fire unit 810101 and its
+        # single-child task group) must never cite a supplement_page in either lens.
+        fire_lens_node = next(n for n in lens_data["nodes"] if n["id"] == "produktbudget-810101")
+        fire_fin_2026 = next(
+            f
+            for f in fire_lens_node["financial"]
+            if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert fire_fin_2026["replaced"]["derived"] is True
+        assert fire_fin_2026["replaced"]["supplement_page"] is None
+
+        for node in lens_data["nodes"]:
+            for stmt_key in ("figures", "financial"):
+                for fig in node.get(stmt_key, ()):
+                    rep = fig.get("replaced")
+                    if rep and rep.get("derived") is True:
+                        assert rep["supplement_page"] is None, (
+                            f"{lens}/{node['id']}/{stmt_key} derived figure cited supplement_page"
+                        )
+
         # Original lens reproduces the unsupplemented 2026 lens verbatim (L4).
         orig_lens = json.loads(
             (

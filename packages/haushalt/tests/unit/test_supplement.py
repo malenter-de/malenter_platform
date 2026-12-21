@@ -4780,7 +4780,8 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
         assert r_fin["replaced"]["page"] is None
         assert "derived" not in r_fin["replaced"]
 
-        # Requirement 5: partial fire unit keeps derived=True in both lenses.
+        # Requirement 5 & Review 2 M1: partial fire unit keeps derived=True and
+        # supplement_page=None in both lenses (matching the OpenAPI contract).
         fire_node = next(n for n in lens_json["nodes"] if n["id"] == "produktbudget-810101")
         fire_res = next(
             f for f in fire_node["figures"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
@@ -4789,7 +4790,18 @@ def test_whole_budget_totals_cite_overall_pages_and_clear_derived(tmp_path: Path
             f for f in fire_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
         )
         assert fire_res["replaced"]["derived"] is True
+        assert fire_res["replaced"]["supplement_page"] is None
         assert fire_fin["replaced"]["derived"] is True
+        assert fire_fin["replaced"]["supplement_page"] is None
+
+        for node in lens_json["nodes"]:
+            for stmt_key in ("figures", "financial"):
+                for fig in node.get(stmt_key, ()):
+                    rep = fig.get("replaced")
+                    if rep and rep.get("derived") is True:
+                        assert rep["supplement_page"] is None, (
+                            f"{lens}/{node['id']}/{stmt_key} derived figure cited supplement_page"
+                        )
 
     # Requirement 5: Sachbereich intermediate unit and gesamthaushalt unit node keep
     # derived=True and supplement_page=None for aggregated figures.
@@ -5489,3 +5501,29 @@ def test_unit_statement_figures_cite_first_changed_page_or_null_when_missing(
     )
     assert fin_no_orig["replaced"]["page"] is None
     assert fin_no_orig["replaced"]["supplement_page"] == 41
+
+    # Review 2 M1: partial_delta changed rows spanning two supplement pages (pp. 41-42) must keep
+    # derived=True and supplement_page=None (on both the unit and its single-child task group),
+    # while original page still cites the first original page (22).
+    pub_partial_delta = replace(
+        pub,
+        amounts=tuple(
+            replace(a, supplement_derived="partial_delta")
+            if (
+                a.unit_slug == "produktbudget-530101"
+                and a.statement == "financial"
+                and a.supplement == 1
+            )
+            else a
+            for a in pub.amounts
+        ),
+    )
+    task_nodes = get_lens(pub_partial_delta, ARS, 2026, "task")["nodes"]
+    for target_id in ("produktbudget-530101", "group-1-1-1"):
+        target_node = next(n for n in task_nodes if n["id"] == target_id)
+        target_fin = next(
+            f for f in target_node["financial"] if f["fiscal_year"] == 2026 and f["role"] == "plan"
+        )
+        assert target_fin["replaced"]["derived"] is True
+        assert target_fin["replaced"]["supplement_page"] is None
+        assert target_fin["replaced"]["page"] == 22
