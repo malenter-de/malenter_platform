@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from finanzstatistik.answers import IndicatorRow
 from finanzstatistik.compare import (
     CROSS_SOURCE_PAIRS,
+    check_break_text_amounts,
     compare_indicator_rows,
     compare_observations,
+    extract_break_amounts,
     format_comparison_report,
 )
+from finanzstatistik.instance import load_all_sources
 
 pytestmark = pytest.mark.unit
 
@@ -164,3 +168,66 @@ def test_cli_compare_subcommand_prints_cross_source_report(
     assert "debt_per_resident" in out
     assert "2022: left=1450.00 right=1465 diff=-15.00" in out
     assert "property_tax_b_per_resident" in out
+
+
+def test_extract_and_check_break_text_amounts_on_synthetic_release() -> None:
+    """Break-amount checker extracts DE/EN amounts and catches drift against released values."""
+    de_tsd = "Ab 2010 entfallen 1.234 Tsd. Euro der insgesamt 4.567 Tsd. Euro auf Kassenkredite."
+    en_tsd = "From 2010, 1,234 of the 4,567 thousand EUR total are cash credits."
+    assert extract_break_amounts(de_tsd, "de") == (Decimal("1234000"), Decimal("4567000"))
+    assert extract_break_amounts(en_tsd, "en") == (Decimal("1234000"), Decimal("4567000"))
+
+    de_eur = "Ab 2010 entfallen 111 von 333 Euro je Einwohnerin und Einwohner auf Kredite."
+    en_eur = "From 2010, 111 of the 333 EUR per resident are liquidity credits."
+    assert extract_break_amounts(de_eur, "de") == (Decimal("111"), Decimal("333"))
+    assert extract_break_amounts(en_eur, "en") == (Decimal("111"), Decimal("333"))
+
+    # Years without a currency unit are never mistaken for amounts.
+    assert extract_break_amounts("Ab 2013 gilt der Zensus 2011 statt 1987.", "de") == ()
+    assert extract_break_amounts("From 2013 onward, the 2011 census replaces 1987.", "en") == ()
+
+    values = {
+        ("demo_debt", 2010): (Decimal("1234000"), Decimal("4567000")),
+        ("demo_ww", 2010): (Decimal("111"), Decimal("333")),
+    }
+    assert (
+        check_break_text_amounts(
+            [
+                ("demo_debt", 2010, de_tsd, en_tsd),
+                ("demo_ww", 2010, de_eur, en_eur),
+            ],
+            values,
+        )
+        == ()
+    )
+
+    # Perturbed amount is caught.
+    bad_de = "Ab 2010 entfallen 1.234 Tsd. Euro der insgesamt 4.568 Tsd. Euro auf Kassenkredite."
+    bad_en = "From 2010, 1,234 of the 4,568 thousand EUR total are cash credits."
+    mismatches = check_break_text_amounts([("demo_debt", 2010, bad_de, bad_en)], values)
+    assert len(mismatches) == 1
+    assert mismatches[0].amount == Decimal("4568000")
+
+    # Mismatched DE vs EN amounts are caught.
+    drift = check_break_text_amounts([("demo_debt", 2010, de_tsd, bad_en)], values)
+    assert len(drift) == 1
+    assert "different amounts" in drift[0].reason
+
+
+def test_checked_in_instance_break_texts_agree_between_de_and_en() -> None:
+    """Every checked-in instance's [[breaks]] entries cite the same amounts in DE and EN."""
+    repo_root = Path(__file__).resolve().parents[4]
+    instances_root = repo_root / "instances"
+    checked = 0
+    for inst_dir in sorted(instances_root.iterdir()):
+        if not (inst_dir / "instance.toml").is_file():
+            continue
+        for source in load_all_sources(inst_dir).values():
+            for brk in source.breaks:
+                checked += 1
+                de_amounts = sorted(a.normalize() for a in extract_break_amounts(brk.text_de, "de"))
+                en_amounts = sorted(a.normalize() for a in extract_break_amounts(brk.text_en, "en"))
+                assert de_amounts == en_amounts, (
+                    f"{source.toml_path} ({brk.fiscal_year}): DE amounts {de_amounts} != EN {en_amounts}"
+                )
+    assert checked > 0

@@ -22,7 +22,8 @@ import psycopg
 import pytest
 import yaml
 
-from finanzstatistik.answers import get_finance_stats, list_finance_stats_areas
+from finanzstatistik.answers import get_finance_stats, list_finance_stats_areas, load_release
+from finanzstatistik.compare import check_release_break_amounts
 from finanzstatistik.freeze import freeze_release, load_contract_validator
 from finanzstatistik.instance import load_instance
 from finanzstatistik.release import INDICATOR_COLUMNS, SourceInfo, release
@@ -653,6 +654,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
                 "text_en": "Updated definition from 2024.",
             }
         ]
+        assert check_release_break_amounts(load_release(conn, release=rel_1.label)) == ()
         # debt_core_total only has 2024 so no breaks appear on it.
         assert "breaks" not in by_code_1["debt_core_total"]
         # 2023 k.A. omitted for hebesatz_grundsteuer_b.

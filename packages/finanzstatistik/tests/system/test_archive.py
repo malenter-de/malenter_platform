@@ -21,7 +21,13 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from finanzstatistik.compare import compare_observations, format_comparison_report
+from finanzstatistik.answers import load_release
+from finanzstatistik.compare import (
+    check_break_text_amounts,
+    check_release_break_amounts,
+    compare_observations,
+    format_comparison_report,
+)
 from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import read_debt_workbook
 from finanzstatistik.instance import ars_to_ags, load_instance, load_source
@@ -277,6 +283,24 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         }
         assert ww_pop_break_years == {2013, 2022}
 
+    # 6. Every currency amount typed into [[breaks]] texts matches the archived figures.
+    values_by_source_year: dict[tuple[str, int], list[Decimal]] = {}
+    for src_id, ind_map in (
+        (debt_source.id, debt_by_ind),
+        (rt_source.id, rt_by_ind),
+        (ww_source.id, ww_by_ind),
+    ):
+        for year_map in ind_map.values():
+            for fy, val in year_map.items():
+                values_by_source_year.setdefault((src_id, fy), []).append(val)
+
+    declared_breaks = [
+        (src.id, brk.fiscal_year, brk.text_de, brk.text_en)
+        for src in (debt_source, rt_source, ww_source)
+        for brk in src.breaks
+    ]
+    assert check_break_text_amounts(declared_breaks, values_by_source_year) == ()
+
 
 @pytest.mark.system
 @pytest.mark.timeout(240)
@@ -528,6 +552,10 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         2024,
     ]
     assert "breaks" not in by_code["property_tax_b_revenue"]
+
+    with psycopg.connect(database_url) as conn:
+        released = load_release(conn, release="latest")
+    assert check_release_break_amounts(released) == ()
 
 
 @pytest.mark.system

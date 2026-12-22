@@ -9,13 +9,14 @@ Knows no municipality.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
-from finanzstatistik.answers import IndicatorRow
+from finanzstatistik.answers import IndicatorRow, PublishedFinanceStatsRelease
 
 DEFAULT_ROUNDING_TOLERANCE: Final[Decimal] = Decimal("0.50")
 
@@ -168,3 +169,137 @@ def format_comparison_report(reports: Sequence[PairComparisonReport]) -> str:
                 f"diff={sign}{item.difference}"
             )
     return "\n".join(lines)
+
+
+_DE_NUM = r"(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?"
+_DE_UNIT = r"(?:Tsd\.\s*(?:Euro|EUR|€)|Mio\.\s*(?:Euro|EUR|€)|Euro|EUR|€)"
+_DE_AMOUNT_RE = re.compile(
+    rf"(?P<p1>{_DE_NUM})\s+von\s+(?:insgesamt\s+)?(?P<p2>{_DE_NUM})\s*(?P<pu>{_DE_UNIT})"
+    rf"|(?P<s1>{_DE_NUM})\s*(?P<su>{_DE_UNIT})",
+    re.IGNORECASE,
+)
+
+_EN_NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_EN_UNIT = r"(?:thousand\s+(?:EUR|euros?)|million\s+(?:EUR|euros?)|EUR|euros?|€)"
+_EN_AMOUNT_RE = re.compile(
+    rf"(?P<p1>{_EN_NUM})\s+of\s+(?:the\s+)?(?P<p2>{_EN_NUM})\s*(?P<pu>{_EN_UNIT})"
+    rf"|(?P<s1>{_EN_NUM})\s*(?P<su>{_EN_UNIT})",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class BreakAmountMismatch:
+    """One discrepancy between an amount typed in a ``[[breaks]]`` text and released figures."""
+
+    source_key: str
+    fiscal_year: int
+    amount: Decimal | None
+    reason: str
+
+
+def _parse_amount(number_text: str, unit_text: str, lang: Literal["de", "en"]) -> Decimal:
+    normalised = (
+        number_text.replace(".", "").replace(",", ".")
+        if lang == "de"
+        else number_text.replace(",", "")
+    )
+    value = Decimal(normalised)
+    unit_lower = unit_text.lower()
+    if unit_lower.startswith(("tsd.", "thousand")):
+        value *= Decimal(1000)
+    elif unit_lower.startswith(("mio.", "million")):
+        value *= Decimal(1_000_000)
+    return value
+
+
+def extract_break_amounts(text: str, lang: Literal["de", "en"]) -> tuple[Decimal, ...]:
+    """Extract currency amounts typed in a German or English ``[[breaks]]`` sentence.
+
+    Recognises plain euro amounts (``185 von 492 Euro``, ``185 of the 492 EUR``)
+    and scaled amounts (``2.000 Tsd. Euro``, ``2,000 of the 5,335 thousand EUR``,
+    ``1,5 Mio. Euro``), scaled to whole euros / EUR per resident. Calendar years
+    without a currency unit are ignored.
+    """
+    pattern = _DE_AMOUNT_RE if lang == "de" else _EN_AMOUNT_RE
+    found: list[Decimal] = []
+    for match in pattern.finditer(text):
+        if match.group("p1") is not None:
+            unit = match.group("pu")
+            found.append(_parse_amount(match.group("p1"), unit, lang))
+            found.append(_parse_amount(match.group("p2"), unit, lang))
+        else:
+            found.append(_parse_amount(match.group("s1"), match.group("su"), lang))
+    return tuple(found)
+
+
+def check_break_text_amounts(
+    breaks: Sequence[tuple[str, int, str, str]],
+    values_by_source_year: Mapping[tuple[str, int], Collection[Decimal]],
+) -> tuple[BreakAmountMismatch, ...]:
+    """Verify every currency amount typed in ``[[breaks]]`` texts against released values.
+
+    Args:
+        breaks: Sequence of ``(source_key, fiscal_year, text_de, text_en)`` tuples.
+        values_by_source_year: Released indicator values keyed by
+            ``(source_key, fiscal_year)``.
+
+    Returns:
+        Empty tuple when every DE/EN break text agrees and every typed amount
+        matches a released value for that source and year; otherwise every
+        mismatch found.
+    """
+    seen: set[tuple[str, int, str, str]] = set()
+    mismatches: list[BreakAmountMismatch] = []
+    for entry in breaks:
+        if entry in seen:
+            continue
+        seen.add(entry)
+        source_key, fiscal_year, text_de, text_en = entry
+        de_amounts = extract_break_amounts(text_de, "de")
+        en_amounts = extract_break_amounts(text_en, "en")
+        de_norm = sorted(a.normalize() for a in de_amounts)
+        en_norm = sorted(a.normalize() for a in en_amounts)
+        if de_norm != en_norm:
+            mismatches.append(
+                BreakAmountMismatch(
+                    source_key=source_key,
+                    fiscal_year=fiscal_year,
+                    amount=None,
+                    reason=(
+                        f"DE and EN break texts state different amounts: "
+                        f"de={de_amounts!r} vs en={en_amounts!r}"
+                    ),
+                )
+            )
+        if not de_amounts:
+            continue
+        released = values_by_source_year.get((source_key, fiscal_year), ())
+        released_norm = {val.normalize() for val in released}
+        for amount in de_amounts:
+            if amount.normalize() not in released_norm:
+                mismatches.append(
+                    BreakAmountMismatch(
+                        source_key=source_key,
+                        fiscal_year=fiscal_year,
+                        amount=amount,
+                        reason=(
+                            f"typed amount {amount} not found among released values "
+                            f"{sorted(released)} for ({source_key!r}, {fiscal_year})"
+                        ),
+                    )
+                )
+    return tuple(mismatches)
+
+
+def check_release_break_amounts(
+    release: PublishedFinanceStatsRelease,
+) -> tuple[BreakAmountMismatch, ...]:
+    """Check every currency amount typed in a released dataset's breaks against its rows."""
+    values_by_source_year: dict[tuple[str, int], list[Decimal]] = defaultdict(list)
+    for row in release.rows:
+        values_by_source_year[(row.source_key, row.fiscal_year)].append(row.value)
+    breaks = tuple(
+        (brk.source_key, brk.fiscal_year, brk.text_de, brk.text_en) for brk in release.breaks
+    )
+    return check_break_text_amounts(breaks, values_by_source_year)
