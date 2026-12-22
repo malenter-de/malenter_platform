@@ -172,22 +172,41 @@ def format_comparison_report(reports: Sequence[PairComparisonReport]) -> str:
 
 
 _DE_NUM = r"(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?"
-_DE_UNIT = r"(?:Tsd\.\s*(?:Euro|EUR|€)|Mio\.\s*(?:Euro|EUR|€)|Euro|EUR|€)"
+_DE_UNIT = (
+    r"(?:(?:Tsd\.?|Tausend)\s*(?:Euro|EUR|€)"
+    r"|TEUR|T€"
+    r"|(?:Mio\.?|Millionen?)\s*(?:Euro|EUR|€)"
+    r"|MEUR|M€"
+    r"|Euro|EUR|€)"
+)
 _DE_AMOUNT_RE = re.compile(
     rf"(?P<q1>{_DE_NUM})\s*(?P<qu1>{_DE_UNIT})\s+der\s+insgesamt\s+(?P<q2>{_DE_NUM})\s*(?P<qu2>{_DE_UNIT})"
     rf"|(?P<p1>{_DE_NUM})\s+von\s+(?:insgesamt\s+)?(?P<p2>{_DE_NUM})\s*(?P<pu>{_DE_UNIT})"
-    rf"|(?P<s1>{_DE_NUM})\s*(?P<su>{_DE_UNIT})",
+    rf"|(?P<s1>{_DE_NUM})\s*(?P<su>{_DE_UNIT})"
+    rf"|(?P<pre_cur>EUR|€)\s*(?P<pre_num>{_DE_NUM})(?P<pre_suf>k|m|\s+Tsd\.?|\s+Tausend|\s+Mio\.?|\s+Millionen?)?(?![A-Za-z])",
     re.IGNORECASE,
 )
 
 _EN_NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
-_EN_UNIT = r"(?:thousand\s+(?:EUR|euros?)|million\s+(?:EUR|euros?)|EUR|euros?|€)"
+_EN_UNIT = (
+    r"(?:thousand\s+(?:EUR|euros?|€)"
+    r"|k\s*(?:EUR|euros?|€)"
+    r"|TEUR|T€"
+    r"|million\s+(?:EUR|euros?|€)"
+    r"|m\s*(?:EUR|euros?|€)"
+    r"|EUR|euros?|€)"
+)
 _EN_AMOUNT_RE = re.compile(
     rf"(?P<q1>{_EN_NUM})\s*(?P<qu1>{_EN_UNIT})\s+of\s+(?:the\s+)?(?P<q2>{_EN_NUM})\s*(?P<qu2>{_EN_UNIT})"
     rf"|(?P<p1>{_EN_NUM})\s+of\s+(?:the\s+)?(?P<p2>{_EN_NUM})\s*(?P<pu>{_EN_UNIT})"
-    rf"|(?P<s1>{_EN_NUM})\s*(?P<su>{_EN_UNIT})",
+    rf"|(?P<s1>{_EN_NUM})\s*(?P<su>{_EN_UNIT})"
+    rf"|(?P<pre_cur>EUR|€)\s*(?P<pre_num>{_EN_NUM})(?P<pre_suf>k|m|\s+thousand|\s+million)?(?![A-Za-z])",
     re.IGNORECASE,
 )
+
+_NUMBER_TOKEN_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_MIN_CALENDAR_YEAR = 1800
+_MAX_CALENDAR_YEAR = 2199
 
 type BreakTextEntry = tuple[str, int, str, str] | tuple[str, int, str, str, Collection[str]]
 
@@ -209,10 +228,10 @@ def _parse_amount(number_text: str, unit_text: str, lang: Literal["de", "en"]) -
         else number_text.replace(",", "")
     )
     value = Decimal(normalised)
-    unit_lower = unit_text.lower()
-    if unit_lower.startswith(("tsd.", "thousand")):
+    unit_lower = unit_text.strip().lower()
+    if unit_lower.startswith(("tsd", "tausend", "teur", "t€", "thousand", "k")):
         value *= Decimal(1000)
-    elif unit_lower.startswith(("mio.", "million")):
+    elif unit_lower.startswith(("mio", "million", "meur", "m€")) or unit_lower == "m":
         value *= Decimal(1_000_000)
     return value
 
@@ -221,9 +240,10 @@ def extract_break_amounts(text: str, lang: Literal["de", "en"]) -> tuple[Decimal
     """Extract currency amounts typed in a German or English ``[[breaks]]`` sentence.
 
     Recognises plain euro amounts (``185 von 492 Euro``, ``185 of the 492 EUR``)
-    and scaled amounts (``2.000 Tsd. Euro``, ``2,000 of the 5,335 thousand EUR``,
-    ``1,5 Mio. Euro``), scaled to whole euros / EUR per resident. Calendar years
-    without a currency unit are ignored.
+    and scaled amounts (``2.000 Tsd. Euro``, ``5.335 TEUR``, ``5.335 T€``,
+    ``5.335 Tausend Euro``, ``5,3 Millionen Euro``, ``EUR 1,234k``,
+    ``2,000 of the 5,335 thousand EUR``, ``1,5 Mio. Euro``), scaled to whole
+    euros / EUR per resident. Calendar years without a currency unit are ignored.
     """
     pattern = _DE_AMOUNT_RE if lang == "de" else _EN_AMOUNT_RE
     found: list[Decimal] = []
@@ -235,9 +255,29 @@ def extract_break_amounts(text: str, lang: Literal["de", "en"]) -> tuple[Decimal
             unit = match.group("pu")
             found.append(_parse_amount(match.group("p1"), unit, lang))
             found.append(_parse_amount(match.group("p2"), unit, lang))
+        elif match.group("pre_num") is not None:
+            unit = match.group("pre_suf") or match.group("pre_cur")
+            found.append(_parse_amount(match.group("pre_num"), unit, lang))
         else:
             found.append(_parse_amount(match.group("s1"), match.group("su"), lang))
     return tuple(found)
+
+
+def find_unrecognised_break_numbers(text: str, lang: Literal["de", "en"]) -> tuple[str, ...]:
+    """Return any non-year numeric token in ``text`` not recognised as a currency amount."""
+    pattern = _DE_AMOUNT_RE if lang == "de" else _EN_AMOUNT_RE
+    remainder = pattern.sub(" ", text)
+    unrecognised: list[str] = []
+    for match in _NUMBER_TOKEN_RE.finditer(remainder):
+        token = match.group(0)
+        if (
+            len(token) == 4
+            and token.isdigit()
+            and _MIN_CALENDAR_YEAR <= int(token) <= _MAX_CALENDAR_YEAR
+        ):
+            continue
+        unrecognised.append(token)
+    return tuple(unrecognised)
 
 
 def extract_break_amount_pairs(
@@ -295,6 +335,20 @@ def check_break_text_amounts(
 
     mismatches: list[BreakAmountMismatch] = []
     for (source_key, fiscal_year, text_de, text_en), indicators in grouped.items():
+        for lang_code, text in (("de", text_de), ("en", text_en)):
+            unrecognised = find_unrecognised_break_numbers(text, lang_code)
+            if unrecognised:
+                mismatches.append(
+                    BreakAmountMismatch(
+                        source_key=source_key,
+                        fiscal_year=fiscal_year,
+                        amount=None,
+                        reason=(
+                            f"unrecognised non-year number(s) in {lang_code.upper()} break text: "
+                            f"{unrecognised!r}"
+                        ),
+                    )
+                )
         de_amounts = extract_break_amounts(text_de, "de")
         en_amounts = extract_break_amounts(text_en, "en")
         de_norm = [a.normalize() for a in de_amounts]

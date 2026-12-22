@@ -17,6 +17,7 @@ from finanzstatistik.compare import (
     compare_observations,
     extract_break_amount_pairs,
     extract_break_amounts,
+    find_unrecognised_break_numbers,
     format_comparison_report,
 )
 from finanzstatistik.instance import load_all_sources
@@ -230,6 +231,12 @@ def test_checked_in_instance_break_texts_agree_between_de_and_en() -> None:
         for source in load_all_sources(inst_dir).values():
             for brk in source.breaks:
                 checked += 1
+                assert find_unrecognised_break_numbers(brk.text_de, "de") == (), (
+                    f"{source.toml_path} ({brk.fiscal_year}): unrecognised DE numbers in {brk.text_de!r}"
+                )
+                assert find_unrecognised_break_numbers(brk.text_en, "en") == (), (
+                    f"{source.toml_path} ({brk.fiscal_year}): unrecognised EN numbers in {brk.text_en!r}"
+                )
                 de_amounts = [a.normalize() for a in extract_break_amounts(brk.text_de, "de")]
                 en_amounts = [a.normalize() for a in extract_break_amounts(brk.text_en, "en")]
                 assert de_amounts == en_amounts, (
