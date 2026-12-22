@@ -527,6 +527,11 @@ export const de = {
 		accountSubLabel: "Posten {item}",
 		accountWithUnitSubLabel: "Posten {item} · aus: {unitName} ({code})",
 		accountWithUnitNameOnlySubLabel: "Posten {item} · aus: {unitName}",
+		rowFallbackSubLabel: "Summe laut Nachtrag",
+		rowFallbackWithUnitSubLabel: "Summe laut Nachtrag · aus: {unitName} ({code})",
+		rowFallbackWithUnitNameOnlySubLabel: "Summe laut Nachtrag · aus: {unitName}",
+		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {kindName} ({year})",
+		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
 		provenanceSingle: "Aus: {unit} ({pages}).",
 		provenanceMultiple: "Aus: {units} ({pages}).",
 		unitDetailLink: "Zum Teilplan ({unit})",
@@ -779,6 +784,31 @@ export const de = {
 			"Dieses Thema listet die einzelnen Umlage-Posten aus den laufenden Ausgaben des Haushaltsplans einzeln mit Betrag und Anteil.",
 		explainerItemsIncome:
 			"Dieses Thema zeigt die wichtigsten einzelnen Steuern und Zuweisungen mit Betrag und Anteil; die übrigen Einnahmeposten dieses Bereichs sind unter „Sonstige“ zusammengefasst.",
+		explainerRowFallbackExpenses:
+			"Der Nachtragshaushalt nennt für diesen Bereich nur noch die Summe der Zeile, keine einzelnen Posten. Ring und Liste zeigen diese gültige Summe; die ursprünglichen Einzelposten stehen in der Tabelle darunter.",
+		explainerRowFallbackIncome:
+			"Der Nachtragshaushalt nennt für diesen Bereich nur noch die Summen je Zeile, keine einzelnen Posten. Ring und Liste zeigen diese gültigen Summen; die ursprünglichen Einzelposten stehen in der Tabelle darunter.",
+		rowFallbackSubLabel: "Summe laut Nachtrag",
+		droppedOriginalHeading: "Ursprünglicher Plan, einzeln; der Nachtrag nennt nur noch die Summen",
+		droppedOriginalPartialHeading: "Ursprünglicher Plan, einzeln (im Nachtrag nicht mehr einzeln ausgewiesen)",
+		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {topicName} ({year})",
+		droppedOriginalColItem: "Posten",
+		droppedOriginalColNumber: "Nr.",
+		droppedOriginalColAmount: "Ursprünglicher Plan {year}",
+		droppedOriginalTotalLabel: "Summe (ursprünglicher Plan)",
+		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
+		droppedOriginalCsvColAmount: "Ursprünglicher Plan {year} (EUR)",
+		partialDroppedLead:
+			"Der {ordinal} Nachtragshaushalt {year} weist die Posten von „{topicName}“ nicht mehr einzeln aus, sondern nur als Teil einer größeren Summe. Für {year} lässt sich daher kein aktueller Betrag angeben; unten stehen die ursprünglichen Einzelbeträge aus dem Haushaltsplan {year}.",
+		partialDroppedNoFigure: "Im Nachtrag nicht mehr einzeln ausgewiesen",
+		missingYearSupplementDropped:
+			"Im {ordinal} Nachtragshaushalt {planYear} nicht mehr einzeln ausgewiesen (nur Teil einer Gesamtsumme).",
+		missingYearItemsUnreported: "Die einzelnen Posten sind für {year} im Plan nicht ausgewiesen.",
+		itemsUnreportedNote: "Für {year} weist der Plan die einzelnen Posten dieses Themas nicht aus.",
+		dirRowsOne: "1 Summe im Plan",
+		dirRowsMany: "{count} Summen im Plan",
+		dirPartialDropped: "im Nachtrag nicht einzeln",
+		dirUnreported: "Einzelposten nicht ausgewiesen",
 		explainerInterest:
 			"Gezeigt werden die gesamten gezahlten Kreditzinsen (Zinsaufwendungen) aller Bereiche im Haushalt. Zinserträge stehen daneben; die Differenz ergibt den Nettobetrag der Startseite.",
 		interestPaidLabel: "Gezahlte Zinsen (brutto) · {year}, {basis}",
@@ -1883,6 +1913,10 @@ export const de = {
 		noticeAllChangesSummary: "Alle Änderungen zeigen ({count})",
 		noticeItemLine: "{label}: {inForce} statt {original} ({diff})",
 		noticeItemDropped: "{label}: im Nachtrag nicht mehr einzeln ausgewiesen (ursprünglich {original})",
+		noticeDroppedItemsOnce:
+			"Die einzelnen Posten weist der Nachtrag nicht mehr einzeln aus, sondern nur noch diese Summen.",
+		noticeDroppedItemsOnceSingle:
+			"Die einzelnen Posten weist der Nachtrag nicht mehr einzeln aus, sondern nur noch diese Summe.",
 		noticeItemDerivedSuffix: "berechnet",
 		noticePageLink: "{docLabel}, Seite {page} ({host})",
 		noticeDocLink: "{docLabel} ({host})",

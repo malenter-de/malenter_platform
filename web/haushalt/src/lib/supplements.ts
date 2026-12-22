@@ -84,11 +84,38 @@ export interface SupplementNoticeData {
 	compactText?: string;
 	originallySummary?: string;
 	derivedNote?: string;
+	droppedItemsNote?: string;
 	topChanges: SupplementChangeItem[];
 	allChanges: SupplementChangeItem[];
 	allChangesSummary?: string;
 	compactAllChangesSummary?: string;
 	links: SupplementNoticeLink[];
+}
+
+export interface DroppedOriginalItemRowView {
+	id: string;
+	itemCode: string;
+	label: string;
+	labelLang?: string;
+	rowLabel?: string;
+	rowLabelLang?: string;
+	amountExact: string;
+}
+
+export interface DroppedOriginalItemsTableModel {
+	heading: string;
+	regionLabel: string;
+	colItem: string;
+	colNumber: string;
+	colAmount: string;
+	showNumberCol: boolean;
+	rows: DroppedOriginalItemRowView[];
+	totalLabel: string;
+	totalExact: string | null;
+	csvHref: string;
+	csvFileName: string;
+	csvLabel: string;
+	csvMeta: string;
 }
 
 /** Return the highest-numbered applied supplement reference, or null when none apply. */
@@ -949,10 +976,62 @@ export function buildAccountLinesSupplementNotice(params: {
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
 	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedAmount | null = null;
+	const repState: { topRep: ReplacedAmount | null; anyDerived: boolean; allDerived: boolean } = {
+		topRep: null,
+		anyDerived: false,
+		allDerived: true,
+	};
 	const seenKey = new Set<string>();
+	const droppedRows = new Set<string>();
+
+	const recordRep = (rep: ReplacedAmount) => {
+		if (!repState.topRep || rep.supplement > repState.topRep.supplement) repState.topRep = rep;
+		const isDerived = Boolean(rep.derived);
+		if (isDerived) repState.anyDerived = true;
+		else repState.allDerived = false;
+		if (!isDerived) suppPages.push(rep.supplement_page);
+		origPages.push(rep.page);
+	};
+
+	// First pass: detect rows where a supplement dropped every single account item
+	// (all item lines null in `col`, at least one with `replaced`) across each unit's tables.
+	const droppedUnitRows = new Set<string>();
+	for (const slug of unitSlugs) {
+		const detail = details.get(slug);
+		if (!detail) continue;
+		const itemsByRow = new Map<number, { hasReported: boolean; droppedReps: ReplacedAmount[] }>();
+		for (const table of detail.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = table.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
+			if (colIdx < 0) continue;
+			for (const line of table.lines) {
+				if (line.item === null || line.breakdown === false) continue;
+				if (rowFilter && !rowFilter.has(line.row)) continue;
+				let info = itemsByRow.get(line.row);
+				if (!info) {
+					info = { hasReported: false, droppedReps: [] };
+					itemsByRow.set(line.row, info);
+				}
+				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+				if (inForce !== null) {
+					info.hasReported = true;
+				} else {
+					const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
+					if (rep) info.droppedReps.push(rep);
+				}
+			}
+		}
+		for (const [rowNo, info] of itemsByRow.entries()) {
+			if (!info.hasReported && info.droppedReps.length > 0) {
+				const unitRowKey = `${slug}:${rowNo}`;
+				droppedUnitRows.add(unitRowKey);
+				droppedRows.add(unitRowKey);
+				for (const rep of info.droppedReps) {
+					recordRep(rep);
+				}
+			}
+		}
+	}
 
 	for (const slug of unitSlugs) {
 		const detail = details.get(slug);
@@ -963,6 +1042,9 @@ export function buildAccountLinesSupplementNotice(params: {
 			if (colIdx < 0) continue;
 			for (const line of table.lines) {
 				if (rowFilter && !rowFilter.has(line.row)) continue;
+				// When the supplement dropped all items of this row, report the row-level total change
+				// and state once that single items are no longer printed, instead of repeating per item.
+				if (line.item !== null && droppedUnitRows.has(`${slug}:${line.row}`)) continue;
 				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
 				if (!rep) continue;
 				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
@@ -970,19 +1052,14 @@ export function buildAccountLinesSupplementNotice(params: {
 				const key = `${slug}:${table.part}:${line.row}:${line.item ?? ""}`;
 				if (seenKey.has(key)) continue;
 				seenKey.add(key);
-				if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-				const isDerived = Boolean(rep.derived);
-				if (isDerived) anyDerived = true;
-				else allDerived = false;
-				if (!isDerived) suppPages.push(rep.supplement_page);
-				origPages.push(rep.page);
+				recordRep(rep);
 				changes.push(
 					makeChangeItem({
 						label: normalizePrintedLabel(line.label),
 						labelLang: dataLang,
 						inForce,
 						original: rep.amount_eur,
-						isDerived,
+						isDerived: Boolean(rep.derived),
 						locale,
 					}),
 				);
@@ -990,19 +1067,30 @@ export function buildAccountLinesSupplementNotice(params: {
 		}
 	}
 
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
+	if ((changes.length === 0 && droppedRows.size === 0) || !repState.topRep) return null;
+	const supp = findSupplementRef(supplements, repState.topRep.supplement, repState.topRep.supplement_document_sha256);
 	if (!supp) return null;
 
 	const s = copy[locale].supplements;
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
+	const droppedItemsNote =
+		droppedRows.size > 0
+			? droppedRows.size === 1
+				? s.noticeDroppedItemsOnceSingle
+				: s.noticeDroppedItemsOnce
+			: undefined;
 	return {
 		planYear,
 		supplementNumber: supp.number,
 		lead: buildLeadSentence(supp, planYear, locale),
 		entryLead: buildEntryLead(supp, planYear, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNote: repState.anyDerived
+			? repState.allDerived
+				? s.noticeDerivedSingleNote
+				: s.noticeDerivedNote
+			: undefined,
+		droppedItemsNote,
 		topChanges,
 		allChanges,
 		allChangesSummary,
@@ -1012,7 +1100,53 @@ export function buildAccountLinesSupplementNotice(params: {
 			originalDoc,
 			supplementPage: singlePageOrNull(suppPages),
 			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
+			derived: repState.allDerived,
+			locale,
+		}),
+	};
+}
+
+/**
+ * Build a calm SupplementNotice for an items-based topic whose single accounts
+ * were dropped by a supplement while making up only part of a row (so no current
+ * headline figure can be stated for the year).
+ */
+export function buildPartialDroppedTopicNotice(params: {
+	topicName: string;
+	planYear: number;
+	originalDoc: Document;
+	supplements: readonly SupplementRef[] | undefined | null;
+	supplementNumber?: number | null;
+	supplementPage?: number | null;
+	originalPage?: number | null;
+	locale: Locale;
+}): SupplementNoticeData | null {
+	const {
+		topicName,
+		planYear,
+		originalDoc,
+		supplements,
+		supplementNumber,
+		supplementPage = null,
+		originalPage = null,
+		locale,
+	} = params;
+	const supp = findSupplementRef(supplements, supplementNumber);
+	if (!supp) return null;
+	const ordinal = formatOrdinal(supp.number, locale);
+	return {
+		planYear,
+		supplementNumber: supp.number,
+		lead: fill(copy[locale].topics.partialDroppedLead, { ordinal, year: planYear, topicName }),
+		topChanges: [],
+		allChanges: [],
+		links: buildNoticeLinks({
+			planYear,
+			supplement: supp,
+			originalDoc,
+			supplementPage,
+			originalPage,
+			derived: false,
 			locale,
 		}),
 	};

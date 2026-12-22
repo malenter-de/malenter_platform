@@ -73,6 +73,11 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 									{notice.derivedNote}
 								</p>
 							)}
+							{notice.droppedItemsNote && (
+								<p class="supplement-dropped-note" data-supplement-dropped-note>
+									{notice.droppedItemsNote}
+								</p>
+							)}
 							{entryDocLinks.length > 0 && (
 								<p class="supplement-links" data-supplement-links>
 									{entryDocLinks.map((link, idx) => (
@@ -150,6 +155,12 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 				{!compact && notice.derivedNote && (
 					<p class="supplement-derived-note" data-supplement-derived>
 						{notice.derivedNote}
+					</p>
+				)}
+
+				{!compact && notice.droppedItemsNote && (
+					<p class="supplement-dropped-note" data-supplement-dropped-note>
+						{notice.droppedItemsNote}
 					</p>
 				)}
 
@@ -277,6 +288,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 
 .supplement-lead,
 .supplement-derived-note,
+.supplement-dropped-note,
 .supplement-links {
 	margin: 0;
 	min-width: 0;
@@ -292,7 +304,8 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 	font-weight: 450;
 }
 
-.supplement-derived-note {
+.supplement-derived-note,
+.supplement-dropped-note {
 	font-size: 0.82rem;
 	color: var(--muted);
 }

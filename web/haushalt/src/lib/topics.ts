@@ -12,7 +12,13 @@ import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.sv
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { tableCsvDataHref, topicItemsCsvFileName, topicRoute, topicYearsCsvFileName } from "../i18n/routes.ts";
+import {
+	tableCsvDataHref,
+	topicItemsCsvFileName,
+	topicOriginalItemsCsvFileName,
+	topicRoute,
+	topicYearsCsvFileName,
+} from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
 import type { AnnualAccounts, Budget, Node, Table, UnitDetail } from "./api/index.ts";
 import {
@@ -28,6 +34,7 @@ import {
 	hasPlanActualColumn,
 	type LensIndex,
 	MIN_SEGMENT_SHARE,
+	sumAmounts,
 } from "./budget.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
@@ -35,6 +42,7 @@ import { FEEDS_FINANCIAL, FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from 
 import {
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatShare,
 	formatShareRounded,
 	formatSignedChangeExact,
@@ -48,6 +56,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
+import type { DroppedOriginalItemRowView, DroppedOriginalItemsTableModel } from "./supplements.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -336,7 +345,9 @@ export function validateTopicItemsAgainstDetails(
 				for (const [rowNo, table] of tablesByRow.entries()) {
 					for (const line of table.lines) {
 						if (line.row !== rowNo || line.item === null || line.breakdown === false) continue;
-						const hasNonZero = line.amounts.some((a) => a !== null && a !== 0);
+						const hasNonZero =
+							line.amounts.some((a) => a !== null && a !== 0) ||
+							(line.replaced ?? []).some((r) => r?.amount_eur != null && r.amount_eur !== 0);
 						lines.push({ item: line.item, label: line.label, hasNonZero });
 					}
 				}
@@ -429,13 +440,13 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 			return a.node.label.localeCompare(b.node.label, "de-DE");
 		});
 
-		const sumPaying = payingParts.length > 0 ? payingParts.reduce((s, p) => s + (p.expenses ?? 0), 0) : null;
+		const sumPaying = sumAmounts(payingParts.map((p) => p.expenses).filter((v): v is number => v !== null));
 		const totalPaid = rootInterest.paid !== null && rootInterest.paid > 0 ? rootInterest.paid : sumPaying;
 		if (totalPaid === null || totalPaid <= 0) {
 			return empty;
 		}
-		const totalReceived = rootInterest.received ?? 0;
-		const totalNet = totalReceived - totalPaid;
+		const totalReceived = rootInterest.received;
+		const totalNet = totalReceived !== null ? totalReceived - totalPaid : null;
 
 		return {
 			topic,
@@ -586,6 +597,21 @@ export function collectTopicLeafUnits(resolved: ResolvedTopic, taskIndex: LensIn
 	return units;
 }
 
+export interface TopicDroppedOriginalItem {
+	id: string;
+	itemCode: string;
+	label: string;
+	labelLang?: string;
+	row: number;
+	rowLabel: string | null;
+	originalAmount: number;
+	unitSlug: string;
+	unitCode: string | null;
+	unitName: string;
+	page: number | null;
+	matched: boolean;
+}
+
 export interface TopicAccountItemEntry {
 	id: string;
 	key: string;
@@ -600,11 +626,30 @@ export interface TopicAccountItemEntry {
 	pages: number[];
 	isOtherGroup: boolean;
 	groupedCount: number;
+	/** True when a supplement dropped the row's single accounts and the row's in-force amount stands for them. */
+	isRowFallback?: boolean;
+	/** Original row total from the plan as first decided (when `isRowFallback` is true). */
+	originalRowAmount?: number | null;
+	supplementNumber?: number | null;
+	supplementPage?: number | null;
+	originalPage?: number | null;
 }
 
+export type TopicAccountResolutionMode = "items" | "rows-fallback" | "partial-dropped" | "unreported";
+
 export interface ResolvedTopicAccounts {
+	mode: TopicAccountResolutionMode;
 	entries: TopicAccountItemEntry[];
-	totalAmount: number;
+	/** Exact sum of `entries`, or `null` when absent (never `0` over an empty set). */
+	totalAmount: number | null;
+	/** Exact sum of original amounts before the supplement when changed/dropped, else `null`. */
+	originalTotalAmount: number | null;
+	/** Non-zero original single accounts dropped by a supplement, sorted by row then amount descending. */
+	droppedOriginalItems: TopicDroppedOriginalItem[];
+	/** Highest supplement number that dropped items, if any. */
+	droppedSupplementNumber: number | null;
+	/** Distinct row numbers covered by this topic (used to scope SupplementNotice). */
+	coveredRows: number[];
 	sources: AccountUnitSource[];
 	unreportedCount: number;
 }
@@ -634,11 +679,47 @@ function pickDetailedTablesByRow(detail: UnitDetail, measure: TopicConfig["measu
 	return byRow;
 }
 
+/** Locate the row-level summary line (`item === null`) for `rowNo` in `col`, preferring tables with a non-null amount. */
+function findRowHeaderForCol(
+	detail: UnitDetail,
+	preferredTable: Table,
+	rowNo: number,
+	col: ColumnRef,
+): { line: Table["lines"][number]; table: Table; colIdx: number } | null {
+	const resultTables = [
+		preferredTable,
+		...detail.tables.filter((t) => t !== preferredTable && t.statement === "result"),
+	];
+	let fallback: { line: Table["lines"][number]; table: Table; colIdx: number } | null = null;
+	for (const tbl of resultTables) {
+		const colIdx = tbl.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
+		if (colIdx === -1) continue;
+		const line = tbl.lines.find((l) => l.row === rowNo && l.item === null);
+		if (!line) continue;
+		if (colIdx < line.amounts.length && line.amounts[colIdx] != null) {
+			return { line, table: tbl, colIdx };
+		}
+		if (!fallback) fallback = { line, table: tbl, colIdx };
+	}
+	return fallback;
+}
+
 /**
  * Extract printed account lines matching `topic.items` from the matched units'
- * `UnitDetail` tables for `col`. Returns `null` when no detailed breakdown lines
- * exist for the topic's measure in `detailsBySlug` (so simplified fixtures fall
- * back cleanly to node-level parts).
+ * `UnitDetail` tables for `col`.
+ *
+ * Supplement-dropped items rule:
+ * - Where a supplement dropped all single accounts of a row (`amounts[col]` all
+ *   `null` with `replaced` entries) and in the original plan the topic's items
+ *   made up that row in full (difference 0 after zero items), the row's amount
+ *   in force stands for them (`mode: "rows-fallback"`) and the original single
+ *   accounts are preserved in `droppedOriginalItems`.
+ * - Where the topic's items made up only part of a dropped row, the topic has
+ *   no figure for the year (`mode: "partial-dropped"`, `totalAmount: null`) and
+ *   `droppedOriginalItems` preserves the original matched accounts.
+ * - Never returns `totalAmount: 0` over an empty set of amounts: when no items
+ *   are reported and none were dropped by a supplement, returns `null` so
+ *   callers fall back cleanly instead of printing 0 EUR.
  */
 export function extractTopicAccountParts(params: {
 	topic: TopicConfig;
@@ -658,13 +739,20 @@ export function extractTopicAccountParts(params: {
 	if (leafUnits.length === 0) return null;
 
 	const matchedByKey = new Map<string, TopicAccountItemEntry>();
-	const unmatchedLines: { amount: number; unitSlug: string; page: number }[] = [];
+	const unmatchedLines: { amount: number; originalAmount: number; unitSlug: string; page: number }[] = [];
+	const rowFallbackByKey = new Map<string, TopicAccountItemEntry>();
+	const droppedOriginalItems: TopicDroppedOriginalItem[] = [];
+	const coveredRowsSet = new Set<number>();
 	const sourcesBySlug = new Map<
 		string,
 		{ code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }
 	>();
 	let hasAnyDetailedLine = false;
+	let hasPartialDroppedRow = false;
+	let droppedSupplementNumber: number | null = null;
 	let unreportedCount = 0;
+	let itemsOriginalSum = 0;
+	let itemsHadReplaced = false;
 
 	const touchSource = (detail: UnitDetail, unitNode: Node, page: number | null) => {
 		let entry = sourcesBySlug.get(detail.unit.slug);
@@ -695,6 +783,127 @@ export function extractTopicAccountParts(params: {
 			if (itemLines.length === 0) continue;
 			hasAnyDetailedLine = true;
 
+			const hasAnyReportedItem = itemLines.some(
+				(l) => (colIdx < l.amounts.length ? (l.amounts[colIdx] ?? null) : null) !== null,
+			);
+
+			if (!hasAnyReportedItem) {
+				const droppedLines = itemLines.filter(
+					(l) => (l.replaced && colIdx < l.replaced.length ? (l.replaced[colIdx] ?? null) : null) !== null,
+				);
+				if (droppedLines.length === 0) {
+					unreportedCount += itemLines.length;
+					continue;
+				}
+
+				// Supplement dropped all single accounts of this row.
+				const rowHeader = findRowHeaderForCol(detail, table, rowNo, col);
+				const rowInForce =
+					rowHeader && rowHeader.colIdx < rowHeader.line.amounts.length
+						? (rowHeader.line.amounts[rowHeader.colIdx] ?? null)
+						: null;
+				const rowRep =
+					rowHeader?.line.replaced && rowHeader.colIdx < rowHeader.line.replaced.length
+						? (rowHeader.line.replaced[rowHeader.colIdx] ?? null)
+						: null;
+				const rowOriginal = rowRep ? rowRep.amount_eur : rowInForce;
+				const rowLabel = rowHeader ? normalizePrintedLabel(rowHeader.line.label) : null;
+
+				let topicOrigSum = 0;
+				let topicNonZeroOrigCount = 0;
+				let unmatchedNonZeroOrigCount = 0;
+				let rowSuppNum: number | null = rowRep?.supplement ?? null;
+				const rowDroppedTopicItems: TopicDroppedOriginalItem[] = [];
+
+				for (const line of itemLines) {
+					const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
+					if (rep && (rowSuppNum === null || rep.supplement > rowSuppNum)) {
+						rowSuppNum = rep.supplement;
+					}
+					const origAmt = rep?.amount_eur ?? null;
+					const matched = patterns.some((pat) => itemMatchesPattern(line, pat));
+					const inTopic = matched || Boolean(topic.itemsGroupRest);
+					if (origAmt !== null && origAmt !== 0) {
+						if (inTopic) {
+							topicOrigSum += origAmt;
+							topicNonZeroOrigCount += 1;
+							const itemCode = line.item?.trim() ?? "";
+							const cleanLabel = normalizeAccountLabel(line.label);
+							rowDroppedTopicItems.push({
+								id: `orig-${detail.unit.slug}-${rowNo}-${itemCode || normalizeSearchText(cleanLabel)}`,
+								itemCode,
+								label: cleanLabel,
+								labelLang: dataLang,
+								row: rowNo,
+								rowLabel,
+								originalAmount: origAmt,
+								unitSlug: detail.unit.slug,
+								unitCode: detail.unit.code ?? unitNode.code ?? null,
+								unitName: detail.unit.name,
+								page: rep?.page ?? line.page ?? null,
+								matched,
+							});
+						} else {
+							unmatchedNonZeroOrigCount += 1;
+						}
+					}
+				}
+
+				if (topicNonZeroOrigCount === 0) continue;
+
+				coveredRowsSet.add(rowNo);
+				if (rowSuppNum !== null && (droppedSupplementNumber === null || rowSuppNum > droppedSupplementNumber)) {
+					droppedSupplementNumber = rowSuppNum;
+				}
+				droppedOriginalItems.push(...rowDroppedTopicItems);
+				touchSource(detail, unitNode, rowHeader?.line.page ?? null);
+
+				const coversRowInFull =
+					rowOriginal !== null &&
+					topicOrigSum === rowOriginal &&
+					unmatchedNonZeroOrigCount === 0 &&
+					rowInForce !== null;
+
+				if (coversRowInFull && rowHeader) {
+					const rowKey = `row:${rowNo}`;
+					const rowPage = rowHeader.line.page ?? 0;
+					const prev = rowFallbackByKey.get(rowKey);
+					if (prev) {
+						prev.amount += rowInForce;
+						if (prev.originalRowAmount != null && rowOriginal !== null) {
+							prev.originalRowAmount += rowOriginal;
+						}
+						if (rowPage > 0 && !prev.pages.includes(rowPage)) {
+							prev.pages.push(rowPage);
+						}
+					} else {
+						rowFallbackByKey.set(rowKey, {
+							id: `row-${rowNo}`,
+							key: rowKey,
+							itemCode: "",
+							label: rowLabel ?? `${rowNo}`,
+							labelLang: dataLang,
+							amount: rowInForce,
+							row: rowNo,
+							unitSlug: detail.unit.slug,
+							unitCode: detail.unit.code ?? unitNode.code ?? null,
+							unitName: detail.unit.name,
+							pages: rowPage > 0 ? [rowPage] : [],
+							isOtherGroup: false,
+							groupedCount: rowDroppedTopicItems.length,
+							isRowFallback: true,
+							originalRowAmount: rowOriginal,
+							supplementNumber: rowSuppNum,
+							supplementPage: rowRep?.supplement_page ?? null,
+							originalPage: rowRep?.page ?? rowHeader.line.page ?? null,
+						});
+					}
+				} else {
+					hasPartialDroppedRow = true;
+				}
+				continue;
+			}
+
 			for (const line of itemLines) {
 				const amt = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				if (amt === null) {
@@ -702,8 +911,13 @@ export function extractTopicAccountParts(params: {
 					continue;
 				}
 				if (amt === 0) continue;
+				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
+				const origAmt = rep?.amount_eur ?? amt;
 				const matched = patterns.some((pat) => itemMatchesPattern(line, pat));
 				if (matched) {
+					coveredRowsSet.add(rowNo);
+					if (rep) itemsHadReplaced = true;
+					itemsOriginalSum += origAmt;
 					const cleanLabel = normalizeAccountLabel(line.label);
 					const itemCode = line.item?.trim() ?? "";
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
@@ -733,9 +947,12 @@ export function extractTopicAccountParts(params: {
 						});
 					}
 				} else if (topic.itemsGroupRest) {
+					coveredRowsSet.add(rowNo);
+					if (rep) itemsHadReplaced = true;
+					itemsOriginalSum += origAmt;
 					const linePage = line.page ?? 0;
 					touchSource(detail, unitNode, line.page);
-					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: linePage });
+					unmatchedLines.push({ amount: amt, originalAmount: origAmt, unitSlug: detail.unit.slug, page: linePage });
 				}
 			}
 		}
@@ -743,14 +960,43 @@ export function extractTopicAccountParts(params: {
 
 	if (!hasAnyDetailedLine) return null;
 
-	const entries = [...matchedByKey.values()].sort((a, b) => {
+	droppedOriginalItems.sort((a, b) => {
+		if (a.row !== b.row) return a.row - b.row;
+		if (b.originalAmount !== a.originalAmount) return b.originalAmount - a.originalAmount;
+		return a.label.localeCompare(b.label, "de-DE");
+	});
+
+	const sources: AccountUnitSource[] = [...sourcesBySlug.entries()].map(([slug, info]) => ({
+		slug,
+		code: info.code,
+		name: info.name,
+		pages: [...info.pages].sort((a, b) => a - b),
+		...(info.hasNullPage ? { hasNullPage: true } : {}),
+	}));
+	const coveredRows = [...coveredRowsSet].sort((a, b) => a - b);
+
+	if (hasPartialDroppedRow) {
+		return {
+			mode: "partial-dropped",
+			entries: [],
+			totalAmount: null,
+			originalTotalAmount: sumAmounts(droppedOriginalItems.map((item) => item.originalAmount)),
+			droppedOriginalItems,
+			droppedSupplementNumber,
+			coveredRows,
+			sources,
+			unreportedCount,
+		};
+	}
+
+	const entries: TopicAccountItemEntry[] = [...matchedByKey.values(), ...rowFallbackByKey.values()].sort((a, b) => {
 		if (b.amount !== a.amount) return b.amount - a.amount;
 		return a.label.localeCompare(b.label, "de-DE");
 	});
 
 	if (topic.itemsGroupRest && unmatchedLines.length > 0) {
-		const otherSum = unmatchedLines.reduce((s, l) => s + l.amount, 0);
-		if (otherSum !== 0) {
+		const otherSum = sumAmounts(unmatchedLines.map((l) => l.amount));
+		if (otherSum !== null && otherSum !== 0) {
 			entries.push({
 				id: "other-items",
 				key: "__other_items__",
@@ -769,20 +1015,122 @@ export function extractTopicAccountParts(params: {
 		}
 	}
 
-	const totalAmount = entries.reduce((sum, e) => sum + e.amount, 0);
-	const sources: AccountUnitSource[] = [...sourcesBySlug.entries()].map(([slug, info]) => ({
-		slug,
-		code: info.code,
-		name: info.name,
-		pages: [...info.pages].sort((a, b) => a - b),
-		...(info.hasNullPage ? { hasNullPage: true } : {}),
-	}));
+	const totalAmount = sumAmounts(entries.map((e) => e.amount));
+	if (totalAmount === null) {
+		return {
+			mode: "unreported",
+			entries: [],
+			totalAmount: null,
+			originalTotalAmount: null,
+			droppedOriginalItems,
+			droppedSupplementNumber,
+			coveredRows,
+			sources,
+			unreportedCount,
+		};
+	}
+
+	const hasRowFallback = rowFallbackByKey.size > 0;
+	const rowOrigAmounts = [...rowFallbackByKey.values()]
+		.map((e) => e.originalRowAmount)
+		.filter((v): v is number => v !== null && v !== undefined);
+	const originalTotalAmount = hasRowFallback
+		? sumAmounts([...rowOrigAmounts, ...(matchedByKey.size > 0 || unmatchedLines.length > 0 ? [itemsOriginalSum] : [])])
+		: itemsHadReplaced
+			? itemsOriginalSum
+			: null;
 
 	return {
+		mode: hasRowFallback ? "rows-fallback" : "items",
 		entries,
 		totalAmount,
+		originalTotalAmount,
+		droppedOriginalItems,
+		droppedSupplementNumber,
+		coveredRows,
 		sources,
 		unreportedCount,
+	};
+}
+
+/**
+ * Build-time guard: fail the build if a topic page would print 0 EUR as its
+ * headline while the underlying unit/parts total is non-zero.
+ */
+export function assertTopicHeadlineNotZeroWhenUnitNonZero(params: {
+	topicId: string;
+	fiscalYear: number;
+	locale: Locale;
+	headlineAmount: number | null;
+	headlineText?: string | null;
+	unitTotal: number | null;
+}): void {
+	const { topicId, fiscalYear, locale, headlineAmount, headlineText, unitTotal } = params;
+	if (unitTotal === null || unitTotal === 0) return;
+	const normalizedText = headlineText?.replace(/\u00a0/g, " ").trim() ?? "";
+	const printsZeroText = /^(?:0\s*€|€\s*0)$/.test(normalizedText);
+	if (headlineAmount === 0 || printsZeroText) {
+		throw new Error(
+			`Topic "${topicId}" (${fiscalYear}, ${locale}) would print 0 EUR as its headline while the unit's own total is ${unitTotal} EUR.`,
+		);
+	}
+}
+
+/** Build the pure presentation model for the original single accounts table below a row-fallback or partial-dropped topic. */
+export function prepareTopicDroppedOriginalTable(params: {
+	topic: TopicConfig;
+	accounts: ResolvedTopicAccounts;
+	fiscalYear: number;
+	locale: Locale;
+}): DroppedOriginalItemsTableModel | null {
+	const { topic, accounts, fiscalYear, locale } = params;
+	if (accounts.droppedOriginalItems.length === 0) return null;
+	const t = copy[locale];
+	const tp = t.topics;
+	const topicName = topicDisplayName(topic, locale);
+	const dataLang = locale === "de" ? undefined : "de";
+	const distinctRows = new Set(accounts.droppedOriginalItems.map((i) => i.row));
+	const showRowSub = distinctRows.size > 1;
+	const showNumberCol = accounts.droppedOriginalItems.some((i) => i.itemCode.length > 0);
+
+	const rows: DroppedOriginalItemRowView[] = accounts.droppedOriginalItems.map((item) => ({
+		id: item.id,
+		itemCode: item.itemCode,
+		label: item.label,
+		labelLang: dataLang,
+		rowLabel: showRowSub && item.rowLabel ? item.rowLabel : undefined,
+		rowLabelLang: showRowSub && item.rowLabel ? dataLang : undefined,
+		amountExact: formatEuroExact(item.originalAmount, locale),
+	}));
+
+	const origSum = sumAmounts(accounts.droppedOriginalItems.map((i) => i.originalAmount));
+	const csvHeader = [
+		tp.droppedOriginalColItem,
+		...(showNumberCol ? [tp.droppedOriginalColNumber] : []),
+		fill(tp.droppedOriginalCsvColAmount, { year: fiscalYear }),
+	];
+	const csvLines = [
+		csvHeader.map(csvCell).join(","),
+		...accounts.droppedOriginalItems.map((item) =>
+			[item.label, ...(showNumberCol ? [item.itemCode] : []), item.originalAmount].map(csvCell).join(","),
+		),
+	];
+	const csvText = `\uFEFF${csvLines.join("\r\n")}\r\n`;
+
+	return {
+		heading: accounts.mode === "partial-dropped" ? tp.droppedOriginalPartialHeading : tp.droppedOriginalHeading,
+		regionLabel: fill(tp.droppedOriginalRegionLabel, { topicName, year: fiscalYear }),
+		colItem: tp.droppedOriginalColItem,
+		colNumber: tp.droppedOriginalColNumber,
+		colAmount: fill(tp.droppedOriginalColAmount, { year: fiscalYear }),
+		showNumberCol,
+		rows,
+		totalLabel: tp.droppedOriginalTotalLabel,
+		totalExact: origSum !== null ? formatEuroExact(origSum, locale) : null,
+		csvHref: tableCsvDataHref(csvText),
+		csvFileName: topicOriginalItemsCsvFileName(locale, fiscalYear, topic.id),
+		csvLabel: tp.droppedOriginalCsvLabel,
+		csvMeta: t.compare.csvMeta,
 	};
 }
 
@@ -819,6 +1167,9 @@ export function buildTopicSearchText(resolved: ResolvedTopic, accountParts?: Res
 			if (!entry.isOtherGroup) {
 				tokens.push(entry.label, entry.itemCode);
 			}
+		}
+		for (const dropped of accountParts.droppedOriginalItems) {
+			tokens.push(dropped.label, dropped.itemCode);
 		}
 	}
 	return buildSearchHaystack(tokens);
@@ -888,15 +1239,15 @@ export function prepareTopicExplorer(
 	const measure = resolved.topic.measure ?? "expenses";
 	const isIncome = measure === "income";
 	const isInterest = measure === "interest";
-	const primaryTotal = resolvedTopicTotal(resolved) ?? 0;
+	const primaryTotal = resolvedTopicTotal(resolved);
 	// Never render 0 € / 0,0 % rows in a topic's LevelExplorer (review_2 F1),
 	// while keeping unreported (null) parts visible as "nicht ausgewiesen" / "not reported".
 	const explorerParts = resolved.parts.filter((p) => topicPartMeasure(p, measure) !== 0);
-	const positiveTotal = explorerParts.reduce((sum, p) => {
-		const v = topicPartMeasure(p, measure);
-		return sum + (v && v > 0 ? v : 0);
-	}, 0);
-	const shareDenom = primaryTotal > 0 ? primaryTotal : positiveTotal;
+	const positiveAmounts = explorerParts
+		.map((p) => topicPartMeasure(p, measure))
+		.filter((v): v is number => v !== null && v > 0);
+	const positiveTotal = sumAmounts(positiveAmounts) ?? 0;
+	const shareDenom = primaryTotal !== null && primaryTotal > 0 ? primaryTotal : positiveTotal;
 
 	// Detect equal-name parts inside the same topic (e.g. "Strandbad am Dieksee" building vs operating).
 	const partsByLabel = new Map<string, ResolvedTopicPart[]>();
@@ -1047,8 +1398,8 @@ export function prepareTopicExplorer(
 		});
 	}
 
-	const exactTotal = formatEuroExact(primaryTotal, locale);
-	const shortTotal = formatEuroShort(primaryTotal, locale);
+	const exactTotal = primaryTotal !== null ? formatEuroExact(primaryTotal, locale) : t.lensView.notReported;
+	const shortTotal = primaryTotal !== null ? formatEuroShort(primaryTotal, locale) : t.lensView.notReported;
 	const centreTpl = isInterest
 		? t.topics.ringCentreInterestLabel[mode]
 		: isIncome
@@ -1094,8 +1445,8 @@ export function prepareTopicAccountExplorer(params: {
 	const isIncome = topic.measure === "income";
 
 	const positiveEntries = accounts.entries.filter((e) => e.amount > 0);
-	const positiveTotal = positiveEntries.reduce((s, e) => s + e.amount, 0);
-	const shareDenom = accounts.totalAmount > 0 ? accounts.totalAmount : positiveTotal;
+	const positiveTotal = sumAmounts(positiveEntries.map((e) => e.amount)) ?? 0;
+	const shareDenom = accounts.totalAmount !== null && accounts.totalAmount > 0 ? accounts.totalAmount : positiveTotal;
 
 	// Cap named shaded ring segments at MAX_SHADED_SEGMENTS (5) so no two named segments share a shade (rule 16.2).
 	let individualCount = 0;
@@ -1146,9 +1497,11 @@ export function prepareTopicAccountExplorer(params: {
 			? entry.groupedCount === 1
 				? t.topics.otherItemsSubLabelOne
 				: fill(t.topics.otherItemsSubLabelMany, { count: entry.groupedCount })
-			: entry.itemCode
-				? fill(t.income.accountSubLabel, { item: entry.itemCode })
-				: undefined;
+			: entry.isRowFallback
+				? t.topics.rowFallbackSubLabel
+				: entry.itemCode
+					? fill(t.income.accountSubLabel, { item: entry.itemCode })
+					: undefined;
 
 		const segmentKey = inRing ? entry.id : isPositive ? "other" : entry.id;
 		rows.push({
@@ -1216,8 +1569,18 @@ export function prepareTopicAccountExplorer(params: {
 		});
 	}
 
-	const exactTotal = formatEuroExact(accounts.totalAmount, locale);
-	const shortTotal = formatEuroShort(accounts.totalAmount, locale);
+	const exactTotal =
+		accounts.totalAmount !== null ? formatEuroExact(accounts.totalAmount, locale) : t.lensView.notReported;
+	const shortTotal =
+		accounts.totalAmount !== null ? formatEuroShort(accounts.totalAmount, locale) : t.lensView.notReported;
+	const explainerNote =
+		accounts.mode === "rows-fallback"
+			? isIncome
+				? t.topics.explainerRowFallbackIncome
+				: t.topics.explainerRowFallbackExpenses
+			: isIncome
+				? t.topics.explainerItemsIncome
+				: t.topics.explainerItemsExpenses;
 
 	return {
 		pictureSwitchLegend: exp.pictureSwitchLegend,
@@ -1235,7 +1598,7 @@ export function prepareTopicAccountExplorer(params: {
 		segments,
 		otherNote,
 		expensesBasisSummary: exp.ringBasisSummary,
-		expensesBasisNote: isIncome ? t.topics.explainerItemsIncome : t.topics.explainerItemsExpenses,
+		expensesBasisNote: explainerNote,
 	};
 }
 
@@ -1288,7 +1651,9 @@ export function prepareTopicItemsCourse(params: {
 			col,
 			locale,
 		});
-		return extracted && extracted.entries.length > 0 ? extracted : null;
+		return extracted && extracted.mode === "items" && extracted.entries.length > 0 && extracted.totalAmount !== null
+			? extracted
+			: null;
 	};
 
 	const resolveDetailedForFiscalYear = (
@@ -1519,7 +1884,7 @@ interface InternalYearData {
 	planningIncome: number | null;
 	planningSubsidy: number | null;
 	partCount: number;
-	partResolution: "items" | "units";
+	partResolution: "items" | "rows" | "units";
 	partMap: Map<string, string>;
 	actualPartAmounts: Map<string, number | null>;
 	plannedPartAmounts: Map<string, number | null>;
@@ -1610,16 +1975,28 @@ export function prepareTopicYears(
 		return { map, amounts };
 	};
 
-	const resolveItemsTotalForCol = (
-		planYear: number,
-		col: ColumnRef,
-	): { total: number; partMap: Map<string, string>; amounts: Map<string, number | null> } | null => {
-		if (!isItems) return null;
+	type ItemsColResolution =
+		| {
+				status: "resolved";
+				total: number;
+				partResolution: "items" | "rows";
+				partMap: Map<string, string>;
+				amounts: Map<string, number | null>;
+		  }
+		| { status: "partial-dropped"; supplementNumber: number | null; planYear: number }
+		| { status: "unreported"; planYear: number }
+		| { status: "no-detail" };
+
+	const partialDroppedYears = new Map<number, { planYear: number; supplementNumber: number | null }>();
+	const unreportedItemsYears = new Map<number, number>();
+
+	const resolveItemsTotalForCol = (planYear: number, col: ColumnRef): ItemsColResolution => {
+		if (!isItems) return { status: "no-detail" };
 		const snap = snapshots.get(planYear);
 		const details = options.detailsByPlanYear?.get(planYear);
-		if (!snap?.taskIndex || !details) return null;
+		if (!snap?.taskIndex || !details) return { status: "no-detail" };
 		const res = resolveTopicParts(topic, snap.taskIndex, col);
-		if (res.parts.length === 0) return null;
+		if (res.parts.length === 0) return { status: "no-detail" };
 		const extracted = extractTopicAccountParts({
 			topic,
 			resolved: res,
@@ -1628,27 +2005,40 @@ export function prepareTopicYears(
 			col,
 			locale,
 		});
-		if (!extracted || extracted.entries.length === 0) return null;
+		if (!extracted) return { status: "no-detail" };
+		if (extracted.mode === "partial-dropped") {
+			return { status: "partial-dropped", supplementNumber: extracted.droppedSupplementNumber, planYear };
+		}
+		if (extracted.mode === "unreported") {
+			return { status: "unreported", planYear };
+		}
+		if (extracted.entries.length === 0 || extracted.totalAmount === null) return { status: "no-detail" };
 		const partMap = new Map<string, string>();
 		const amounts = new Map<string, number | null>();
 		for (const e of extracted.entries) {
 			partMap.set(e.key, e.label);
 			amounts.set(e.key, e.amount);
 		}
-		return { total: extracted.totalAmount, partMap, amounts };
+		return {
+			status: "resolved",
+			total: extracted.totalAmount,
+			partResolution: extracted.mode === "rows-fallback" ? "rows" : "items",
+			partMap,
+			amounts,
+		};
 	};
 
 	const resolveItemsFallbackForYear = (
 		fiscalYear: number,
 		roles: readonly ColumnRef["role"][],
 		skipPlanYear?: number,
-	): { total: number; partMap: Map<string, string>; amounts: Map<string, number | null> } | null => {
+	): Extract<ItemsColResolution, { status: "resolved" }> | null => {
 		if (!isItems) return null;
 		for (const role of roles) {
 			for (const py of planYearsDesc) {
 				if (py === skipPlanYear) continue;
 				const hit = resolveItemsTotalForCol(py, { fiscalYear, role });
-				if (hit) return hit;
+				if (hit.status === "resolved") return hit;
 			}
 		}
 		return null;
@@ -1665,7 +2055,7 @@ export function prepareTopicYears(
 		let actualPartAmounts = new Map<string, number | null>();
 		let plannedPartAmounts = new Map<string, number | null>();
 		let bestPartCount = 0;
-		let partResolution: "items" | "units" = "units";
+		let partResolution: "items" | "rows" | "units" = "units";
 		let hasTopicPage = false;
 		let sourceNote: string | undefined;
 
@@ -1676,8 +2066,8 @@ export function prepareTopicYears(
 				const accInt = extractAccountsInterest(acc);
 				if (accInt.paid !== null && accInt.paid > 0) {
 					actualAmount = accInt.paid;
-					actualIncome = accInt.received ?? 0;
-					actualSubsidy = actualIncome - actualAmount;
+					actualIncome = accInt.received;
+					actualSubsidy = actualIncome !== null ? actualIncome - actualAmount : null;
 				}
 			}
 			if (actualAmount === null && hasPlanActualColumn(fy)) {
@@ -1715,31 +2105,42 @@ export function prepareTopicYears(
 		} else {
 			if (hasPlanActualColumn(fy)) {
 				const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-				const itemOverride =
-					resolveItemsTotalForCol(fy.best.plan_year, col) ??
-					resolveItemsFallbackForYear(fy.fiscal_year, ["actual"], fy.best.plan_year);
-				if (itemOverride) {
-					actualAmount = itemOverride.total;
-					bestPartMap = itemOverride.partMap;
-					actualPartAmounts = itemOverride.amounts;
-					bestPartCount = itemOverride.partMap.size;
-					partResolution = "items";
-					hasTopicPage = true;
+				const direct = resolveItemsTotalForCol(fy.best.plan_year, col);
+				if (direct.status === "partial-dropped") {
+					partialDroppedYears.set(fy.fiscal_year, {
+						planYear: direct.planYear,
+						supplementNumber: direct.supplementNumber,
+					});
 				} else {
-					const bestSnap = snapshots.get(fy.best.plan_year);
-					if (bestSnap?.taskIndex) {
-						const res = resolveTopicParts(topic, bestSnap.taskIndex, col);
-						const tot = resolvedTopicTotal(res);
-						if (res.parts.length > 0 && tot !== null) {
-							actualAmount = tot;
-							actualIncome = res.totalIncome;
-							actualSubsidy = res.totalSubsidy;
-							const collected = collectPartMap(res, bestSnap.taskIndex);
-							bestPartMap = collected.map;
-							actualPartAmounts = collected.amounts;
-							bestPartCount = collected.map.size;
-							partResolution = "units";
-							hasTopicPage = true;
+					const itemOverride =
+						direct.status === "resolved"
+							? direct
+							: resolveItemsFallbackForYear(fy.fiscal_year, ["actual"], fy.best.plan_year);
+					if (itemOverride) {
+						actualAmount = itemOverride.total;
+						bestPartMap = itemOverride.partMap;
+						actualPartAmounts = itemOverride.amounts;
+						bestPartCount = itemOverride.partMap.size;
+						partResolution = itemOverride.partResolution;
+						hasTopicPage = true;
+					} else if (direct.status === "unreported") {
+						unreportedItemsYears.set(fy.fiscal_year, direct.planYear);
+					} else {
+						const bestSnap = snapshots.get(fy.best.plan_year);
+						if (bestSnap?.taskIndex) {
+							const res = resolveTopicParts(topic, bestSnap.taskIndex, col);
+							const tot = resolvedTopicTotal(res);
+							if (res.parts.length > 0 && tot !== null) {
+								actualAmount = tot;
+								actualIncome = res.totalIncome;
+								actualSubsidy = res.totalSubsidy;
+								const collected = collectPartMap(res, bestSnap.taskIndex);
+								bestPartMap = collected.map;
+								actualPartAmounts = collected.amounts;
+								bestPartCount = collected.map.size;
+								partResolution = "units";
+								hasTopicPage = true;
+							}
 						}
 					}
 				}
@@ -1747,35 +2148,46 @@ export function prepareTopicYears(
 
 			if (fy.planned) {
 				const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.planned.role };
-				const itemOverride =
-					resolveItemsTotalForCol(fy.planned.plan_year, col) ??
-					resolveItemsFallbackForYear(fy.fiscal_year, ["plan", "previous_plan"], fy.planned.plan_year);
-				if (itemOverride) {
-					plannedAmount = itemOverride.total;
-					plannedPartAmounts = itemOverride.amounts;
-					if (bestPartCount === 0 || (isItems && partResolution === "units")) {
-						bestPartMap = itemOverride.partMap;
-						bestPartCount = itemOverride.partMap.size;
-						partResolution = "items";
-					}
-					if (!hasPlanActualColumn(fy)) hasTopicPage = true;
+				const direct = resolveItemsTotalForCol(fy.planned.plan_year, col);
+				if (direct.status === "partial-dropped") {
+					partialDroppedYears.set(fy.fiscal_year, {
+						planYear: direct.planYear,
+						supplementNumber: direct.supplementNumber,
+					});
 				} else {
-					const planSnap = snapshots.get(fy.planned.plan_year);
-					if (planSnap?.taskIndex) {
-						const res = resolveTopicParts(topic, planSnap.taskIndex, col);
-						const tot = resolvedTopicTotal(res);
-						if (res.parts.length > 0 && tot !== null) {
-							plannedAmount = tot;
-							plannedIncome = res.totalIncome;
-							plannedSubsidy = res.totalSubsidy;
-							const collected = collectPartMap(res, planSnap.taskIndex);
-							plannedPartAmounts = collected.amounts;
-							if (bestPartCount === 0) {
-								bestPartMap = collected.map;
-								bestPartCount = collected.map.size;
-								partResolution = "units";
+					const itemOverride =
+						direct.status === "resolved"
+							? direct
+							: resolveItemsFallbackForYear(fy.fiscal_year, ["plan", "previous_plan"], fy.planned.plan_year);
+					if (itemOverride) {
+						plannedAmount = itemOverride.total;
+						plannedPartAmounts = itemOverride.amounts;
+						if (bestPartCount === 0 || (isItems && partResolution === "units")) {
+							bestPartMap = itemOverride.partMap;
+							bestPartCount = itemOverride.partMap.size;
+							partResolution = itemOverride.partResolution;
+						}
+						if (!hasPlanActualColumn(fy)) hasTopicPage = true;
+					} else if (direct.status === "unreported") {
+						unreportedItemsYears.set(fy.fiscal_year, direct.planYear);
+					} else {
+						const planSnap = snapshots.get(fy.planned.plan_year);
+						if (planSnap?.taskIndex) {
+							const res = resolveTopicParts(topic, planSnap.taskIndex, col);
+							const tot = resolvedTopicTotal(res);
+							if (res.parts.length > 0 && tot !== null) {
+								plannedAmount = tot;
+								plannedIncome = res.totalIncome;
+								plannedSubsidy = res.totalSubsidy;
+								const collected = collectPartMap(res, planSnap.taskIndex);
+								plannedPartAmounts = collected.amounts;
+								if (bestPartCount === 0) {
+									bestPartMap = collected.map;
+									bestPartCount = collected.map.size;
+									partResolution = "units";
+								}
+								if (!hasPlanActualColumn(fy)) hasTopicPage = true;
 							}
-							if (!hasPlanActualColumn(fy)) hasTopicPage = true;
 						}
 					}
 				}
@@ -1788,14 +2200,19 @@ export function prepareTopicYears(
 					plannedPartAmounts = itemPlanFallback.amounts;
 					bestPartMap = itemPlanFallback.partMap;
 					bestPartCount = itemPlanFallback.partMap.size;
-					partResolution = "items";
+					partResolution = itemPlanFallback.partResolution;
 				}
 			}
 
 			// Fallback for a navigable year whose own plan did not break out this topic's units
 			// (e.g. "Baden und Schwimmen" in 2025 restated in plan 2026's previous_plan column):
 			// fill from the nearest newer plan's `previous_plan` column when it carries a positive total.
-			if (actualAmount === null && plannedAmount === null) {
+			if (
+				actualAmount === null &&
+				plannedAmount === null &&
+				!partialDroppedYears.has(fy.fiscal_year) &&
+				!unreportedItemsYears.has(fy.fiscal_year)
+			) {
 				for (const newerPlanYear of planYearsAsc) {
 					if (newerPlanYear <= fy.fiscal_year) continue;
 					const snap = snapshots.get(newerPlanYear);
@@ -1845,9 +2262,18 @@ export function prepareTopicYears(
 
 	for (const fy of planningYears) {
 		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+		const direct = resolveItemsTotalForCol(fy.best.plan_year, col);
+		if (direct.status === "partial-dropped") {
+			partialDroppedYears.set(fy.fiscal_year, {
+				planYear: direct.planYear,
+				supplementNumber: direct.supplementNumber,
+			});
+			continue;
+		}
 		const itemOverride =
-			resolveItemsTotalForCol(fy.best.plan_year, col) ??
-			resolveItemsFallbackForYear(fy.fiscal_year, ["planning"], fy.best.plan_year);
+			direct.status === "resolved"
+				? direct
+				: resolveItemsFallbackForYear(fy.fiscal_year, ["planning"], fy.best.plan_year);
 		if (itemOverride) {
 			dataByYear.set(fy.fiscal_year, {
 				year: fy.fiscal_year,
@@ -1862,7 +2288,7 @@ export function prepareTopicYears(
 				planningIncome: null,
 				planningSubsidy: null,
 				partCount: itemOverride.partMap.size,
-				partResolution: "items",
+				partResolution: itemOverride.partResolution,
 				partMap: itemOverride.partMap,
 				actualPartAmounts: new Map(),
 				plannedPartAmounts: new Map(),
@@ -2008,6 +2434,16 @@ export function prepareTopicYears(
 	const planDocByYear = new Map(budget.plans.map((p) => [p.plan_year, p.document]));
 
 	const diagnoseMissingYear = (year: number): string => {
+		const partialDropped = partialDroppedYears.get(year);
+		if (partialDropped) {
+			return fill(tp.missingYearSupplementDropped, {
+				ordinal: formatOrdinal(partialDropped.supplementNumber ?? 1, locale),
+				planYear: partialDropped.planYear,
+			});
+		}
+		if (unreportedItemsYears.has(year)) {
+			return fill(tp.missingYearItemsUnreported, { year });
+		}
 		const fy = fyByYear.get(year);
 		if (!fy) return fill(tp.missingYearNoPlan, { year });
 		const sourcePlanYear = fy.planned?.plan_year ?? fy.best.plan_year;
@@ -2052,8 +2488,9 @@ export function prepareTopicYears(
 	let hasNegativeSubsidy = false;
 
 	if (presentData.length > 0) {
-		const minY = presentData[0].year;
-		const maxY = presentData[presentData.length - 1].year;
+		const allRelevantYears = [...presentData.map((d) => d.year), ...partialDroppedYears.keys()];
+		const minY = Math.min(...allRelevantYears);
+		const maxY = Math.max(...allRelevantYears);
 		for (let y = minY; y <= maxY; y++) {
 			const entry = dataByYear.get(y);
 			if (!entry) {
