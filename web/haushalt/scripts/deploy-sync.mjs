@@ -8,6 +8,7 @@
 //     [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>]
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -147,7 +148,7 @@ export function parseManifest(rawText) {
  *
  * @param {{ version: number; files: Record<string, string> }} localManifest
  * @param {string | { version: number; files: Record<string, string> } | null | undefined} remoteInput
- * @param {{ forceFull?: boolean }} [options]
+ * @param {{ forceFull?: boolean; remoteManifestExists?: boolean }} [options]
  */
 export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	const localCheck = validateManifestObject(localManifest);
@@ -156,6 +157,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	}
 	const localFiles = localCheck.manifest.files;
 	const localPaths = Object.keys(localFiles).sort(comparePaths);
+	const remoteManifestExists = options.remoteManifestExists ?? (remoteInput !== null && remoteInput !== undefined);
 
 	/** @type {"full" | "incremental"} */
 	let mode = "incremental";
@@ -169,7 +171,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		reason = "forced";
 	} else if (remoteInput === null || remoteInput === undefined) {
 		mode = "full";
-		reason = "missing";
+		reason = remoteManifestExists ? "unreadable" : "missing";
 	} else if (typeof remoteInput === "string") {
 		const parsed = parseManifest(remoteInput);
 		if (parsed.ok) {
@@ -218,6 +220,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		return {
 			mode: /** @type {const} */ ("full"),
 			reason,
+			remoteManifestExists,
 			noOp: false,
 			releaseUploads,
 			assetUploads,
@@ -292,6 +295,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 	return {
 		mode: /** @type {const} */ ("incremental"),
 		reason,
+		remoteManifestExists: true,
 		noOp,
 		releaseUploads,
 		assetUploads,
@@ -348,9 +352,10 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	const lines = [];
 	const removeRemoteManifestLines = () => {
 		lines.push("# Remove remote file list before pages go up so an aborted run never lies");
-		// When the remote list may not exist yet (first deploy or forced full),
-		// ignore a missing-file error while keeping cmd:fail-exit true everywhere else.
-		if (plan.reason === "missing" || plan.reason === "forced") {
+		// Tolerate a missing-file error only when the remote directory listing
+		// confirmed no remote list exists; whenever a list is present (even if
+		// unreadable or forced full), remove it strictly under cmd:fail-exit true.
+		if (!plan.remoteManifestExists) {
 			lines.push("set cmd:fail-exit false");
 			lines.push(`rm -f ${remoteManifestArg}`);
 			lines.push("set cmd:fail-exit true");
@@ -618,8 +623,8 @@ function parseCliFlags(args) {
 			throw new Error(`Unexpected positional argument: ${arg}`);
 		}
 		const key = arg.slice(2);
-		if (key === "full") {
-			out.full = true;
+		if (key === "full" || key === "remote-manifest-exists") {
+			out[key] = true;
 		} else {
 			const value = args[i + 1];
 			if (value === undefined) {
@@ -679,10 +684,11 @@ async function main(argv) {
 		const githubOutput = typeof flags["github-output"] === "string" ? flags["github-output"] : "";
 		const planEnv = typeof flags["plan-env"] === "string" ? flags["plan-env"] : "";
 		const forceFull = flags.full === true;
+		const remoteManifestExistsFlag = flags["remote-manifest-exists"] === true;
 
 		if (!distDir || !localManifestPath || !stageDir || !lftpOut) {
 			console.error(
-				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>] [--plan-env <file>]",
+				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--remote-manifest-exists] [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>] [--plan-env <file>]",
 			);
 			process.exit(2);
 		}
@@ -706,7 +712,10 @@ async function main(argv) {
 			}
 		}
 
-		const plan = selectDeployPlan(localParsed.manifest, remoteRaw, { forceFull });
+		const plan = selectDeployPlan(localParsed.manifest, remoteRaw, {
+			forceFull,
+			remoteManifestExists: remoteManifestExistsFlag || remoteRaw !== null,
+		});
 		await stageUploads(plan, distDir, stageDir);
 		const lftpScript = renderLftpScript(plan, {
 			distDir: path.resolve(distDir),
@@ -774,8 +783,17 @@ async function main(argv) {
 	process.exit(2);
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isEntrypoint) {
+function isExecutedDirectly() {
+	if (!process.argv[1]) return false;
+	const selfPath = fileURLToPath(import.meta.url);
+	try {
+		return realpathSync(process.argv[1]) === realpathSync(selfPath);
+	} catch {
+		return path.resolve(process.argv[1]) === selfPath;
+	}
+}
+
+if (isExecutedDirectly()) {
 	main(process.argv.slice(2)).catch((err) => {
 		console.error(err instanceof Error ? err.message : String(err));
 		process.exit(1);

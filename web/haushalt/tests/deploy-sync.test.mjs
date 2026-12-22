@@ -468,8 +468,15 @@ describe("selectDeployPlan (pure content selection)", () => {
 			const lftp = renderLftpScript(selectDeployPlan(local, remote), paths);
 			assert.match(lftp, /set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'\nset cmd:fail-exit true/);
 		}
-		const forcedLftp = renderLftpScript(selectDeployPlan(local, local, { forceFull: true }), paths);
-		assert.match(forcedLftp, /set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'\nset cmd:fail-exit true/);
+		const forcedMissingLftp = renderLftpScript(selectDeployPlan(local, null, { forceFull: true }), paths);
+		assert.match(
+			forcedMissingLftp,
+			/set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'\nset cmd:fail-exit true/,
+		);
+
+		const forcedPresentLftp = renderLftpScript(selectDeployPlan(local, local, { forceFull: true }), paths);
+		assert.doesNotMatch(forcedPresentLftp, /set cmd:fail-exit false/);
+		assert.match(forcedPresentLftp, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
 
 		const brokenLftp = renderLftpScript(selectDeployPlan(local, "{broken"), paths);
 		assert.doesNotMatch(brokenLftp, /set cmd:fail-exit false/);

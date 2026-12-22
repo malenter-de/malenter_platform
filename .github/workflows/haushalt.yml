@@ -243,6 +243,14 @@ jobs:
           # web/haushalt/scripts/deploy-sync.mjs, and execute the generated lftp
           # script: release folders -> _astro/ -> remove remote list -> pages ->
           # deletions (keeping earlier daten/*/ folders) -> write remote list.
+          # Check whether ./.deploy-manifest.json exists on the remote root
+          # before fetching it so a failed download on an existing list is never
+          # mistaken for "no list" and its removal stays strict under fail-exit.
+          all_listing="$(ftp "cls -1a")"
+          remote_manifest_present=false
+          if grep -qx '\.deploy-manifest\.json' <<<"$all_listing"; then
+            remote_manifest_present=true
+          fi
           remote_manifest="$RUNNER_TEMP/remote-deploy-manifest.json"
           plan_env="$RUNNER_TEMP/deploy-plan.env"
           lftp_log="$RUNNER_TEMP/haushalt-upload.log"
@@ -256,12 +264,16 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
             --plan-env "$plan_env"
           )
+          if [ "$remote_manifest_present" = "true" ]; then
+            plan_args+=(--remote-manifest-exists)
+          fi
           if [ "$FORCE_FULL" = "true" ]; then
             plan_args+=(--full)
-          else
-            if ftp "get ./.deploy-manifest.json -o '$remote_manifest'" 2>/dev/null && [ -f "$remote_manifest" ]; then
+          elif [ "$remote_manifest_present" = "true" ]; then
+            if ftp "get ./.deploy-manifest.json -o '$remote_manifest'" && [ -f "$remote_manifest" ]; then
               plan_args+=(--remote-manifest "$remote_manifest")
             else
+              echo "Warning: failed to download existing ./.deploy-manifest.json; falling back to full upload and strict removal." >&2
               rm -f "$remote_manifest"
             fi
           fi
