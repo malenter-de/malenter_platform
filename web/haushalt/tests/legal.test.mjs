@@ -141,3 +141,186 @@ test("Req 2: footer group Projekt und Rechtliches links imprint, privacy and acc
 	}
 	assert.ok(checkedPages > 50, `Expected >50 layout pages checked, got ${checkedPages}`);
 });
+
+test("Req 1: SPDX licence map resolves CC-BY-4.0, DL-DE-BY-2.0, CC0-1.0 and MIT and throws on unknown ids", async () => {
+	const modPath = "../src/lib/licences.ts";
+	const { resolveLicence } = await import(modPath);
+	assert.equal(resolveLicence("CC-BY-4.0").url, "https://creativecommons.org/licenses/by/4.0/");
+	assert.equal(resolveLicence("DL-DE-BY-2.0").url, "https://www.govdata.de/dl-de/by-2-0");
+	assert.equal(resolveLicence("DL-DE-BY-2.0").name.de, "Datenlizenz Deutschland – Namensnennung – Version 2.0");
+	assert.equal(resolveLicence("CC0-1.0").url, "https://creativecommons.org/publicdomain/zero/1.0/");
+	assert.equal(resolveLicence("MIT").url, "https://opensource.org/license/mit");
+	assert.throws(() => resolveLicence("UNKNOWN-9.9"), /UNKNOWN-9\.9/);
+});
+
+test("Req 1: /statistik/ and /daten/ (DE & EN) show complete 4-part dl-de/by-2-0 attribution with official_url files and linked licences", async () => {
+	// /statistik/ and /en/statistics/
+	for (const [route, locale] of [
+		["/statistik/", "de"],
+		["/en/statistics/", "en"],
+	]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		const sourcesStrip = html.match(/<div\b[^>]*data-stats-sources[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+		assert.ok(sourcesStrip.length > 0, `${route}: must contain data-stats-sources`);
+
+		// 1. Provider name
+		assert.ok(sourcesStrip.includes("Statistisches Landesamt Musterland"), `${route}: must name provider`);
+		// 2. Licence name linked to its text (dl-de/by-2-0 and CC0-1.0)
+		assert.ok(
+			sourcesStrip.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: must link DL-DE-BY-2.0 licence text`,
+		);
+		assert.ok(
+			sourcesStrip.includes('href="https://creativecommons.org/publicdomain/zero/1.0/"'),
+			`${route}: must link CC0-1.0 licence text`,
+		);
+		// 3. Dataset link uses publisher's own file address (official_url), in a <details> when multiple files
+		assert.match(
+			sourcesStrip,
+			/<details\b[^>]*>[\s\S]*https:\/\/example\.invalid\/musterland\/schulden-2024\.xlsx[\s\S]*<\/details>/i,
+			`${route}: multi-file stat_office_debt must list official_url files inside <details>`,
+		);
+		assert.equal(
+			sourcesStrip.includes('href="https://example.invalid/musterland/schulden"'),
+			false,
+			`${route}: stat_office_debt must link official_url files, not the front-page address`,
+		);
+		// 4. Plain-language change note
+		assert.match(
+			sourcesStrip,
+			locale === "de" ? /ausgewählt|aufbereitet|geändert/i : /selected|prepared|changed|adapted/i,
+			`${route}: must carry a plain-language change note`,
+		);
+
+		// Side euro-debt panel also links its licence text.
+		const euroPanel = html.match(/<section\b[^>]*data-euro-debt-panel[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+		assert.ok(
+			euroPanel.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: euro-debt panel must link its licence text`,
+		);
+	}
+
+	// /daten/ and /en/data/
+	for (const [route, locale] of [
+		["/daten/", "de"],
+		["/en/data/", "en"],
+	]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		// Population section: provider, linked dl-de/by-2-0, official_url files inside <details>, change note.
+		const popSec = html.match(/<section\b[^>]*data-population-release[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+		assert.ok(popSec.length > 0, `${route}: must contain data-population-release`);
+		assert.ok(popSec.includes("Statistisches Landesamt Musterland"), `${route}: population must name provider`);
+		assert.ok(
+			popSec.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: population must link DL-DE-BY-2.0 text`,
+		);
+		assert.match(
+			popSec,
+			/<details\b[^>]*>[\s\S]*https:\/\/example\.invalid\/musterland\/bevoelkerung-2025\.xlsx[\s\S]*<\/details>/i,
+			`${route}: population must list its official_url files inside <details>`,
+		);
+		assert.equal(
+			popSec.includes('href="https://example.invalid/musterland/bevoelkerung"'),
+			false,
+			`${route}: population must link official_url files, not the portal front page`,
+		);
+		assert.match(
+			popSec,
+			locale === "de" ? /ausgewählt.*Einwohnerin und Einwohner|umgerechnet/i : /selected.*per-resident|converted/i,
+			`${route}: population must carry a plain-language change note`,
+		);
+
+		// Finance stats section on /daten/
+		const fsSec = html.match(/<section\b[^>]*data-finance-stats-release[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+		assert.ok(fsSec.length > 0, `${route}: must contain data-finance-stats-release`);
+		assert.ok(
+			fsSec.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: finance-stats must link DL-DE-BY-2.0 text`,
+		);
+		assert.ok(
+			fsSec.includes('href="https://creativecommons.org/publicdomain/zero/1.0/"'),
+			`${route}: finance-stats must link CC0-1.0 text`,
+		);
+		assert.match(
+			fsSec,
+			/<details\b[^>]*>[\s\S]*https:\/\/example\.invalid\/musterland\/schulden-2024\.xlsx[\s\S]*<\/details>/i,
+			`${route}: finance-stats must list official_url files inside <details>`,
+		);
+		assert.match(
+			fsSec,
+			locale === "de" ? /ausgewählt|aufbereitet/i : /selected|prepared/i,
+			`${route}: finance-stats must carry a plain-language change note`,
+		);
+
+		// Release meta-grid links CC-BY-4.0 text.
+		const relSec = html.match(/<section\b[^>]*data-release-section[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+		assert.ok(
+			relSec.includes('href="https://creativecommons.org/licenses/by/4.0/"'),
+			`${route}: budget release licence must link to CC-BY-4.0 text`,
+		);
+	}
+});
+
+test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with per-resident amounts show quiet footer attribution", async () => {
+	// Footer data licence link + LICENSE.txt link on every layout page.
+	for (const route of ["/", "/en/", "/2026/", "/en/2026/", "/2026/einheit/produktbudget-11101/"]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		const footData = html.match(/<ul\b[^>]*aria-labelledby="foot-data"[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
+		assert.ok(
+			footData.includes('href="https://creativecommons.org/licenses/by/4.0/"'),
+			`${route}: footer must link budget data licence text`,
+		);
+		assert.ok(footData.includes('/LICENSE.txt"'), `${route}: footer must keep the link to the release LICENSE.txt`);
+	}
+
+	// Pages showing per-resident amounts carry the quiet footer attribution line linking licence + /daten/#population.
+	const perCapitaRoutes = [
+		["/", "/daten/#population", "de"],
+		["/en/", "/en/data/#population", "en"],
+		["/2026/", "/daten/#population", "de"],
+		["/en/2026/", "/en/data/#population", "en"],
+		["/2026/aufgabe/area-1/", "/daten/#population", "de"],
+		["/2026/einnahmen/", "/daten/#population", "de"],
+		["/verlauf/aufgabe/", "/daten/#population", "de"],
+		["/en/trend/task/", "/en/data/#population", "en"],
+		["/daten/", "/daten/#population", "de"],
+		["/en/data/", "/en/data/#population", "en"],
+	];
+	for (const [route, dataAnchor, locale] of perCapitaRoutes) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		const footer = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
+		const line = footer.match(/<p\b[^>]*data-footer-population-attribution[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+		assert.ok(line.length > 0, `${route}: footer must carry quiet per-resident attribution line`);
+		assert.ok(line.includes("Statistisches Landesamt Musterland"), `${route}: footer line must name publisher`);
+		assert.ok(
+			line.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: footer line must link DL-DE-BY-2.0 text`,
+		);
+		assert.ok(
+			line.includes(`href="${dataAnchor}"`),
+			`${route}: footer line must link to population section (${dataAnchor})`,
+		);
+		assert.match(
+			line,
+			locale === "de" ? /Einwohnerin und Einwohner.*berechnet/i : /per-resident.*calculated/i,
+			`${route}: footer line must include change note`,
+		);
+
+		// In-page PerCapitaNote also links the licence text.
+		const note = html.match(/<p\b[^>]*data-per-capita-note[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+		assert.ok(
+			note.includes('href="https://www.govdata.de/dl-de/by-2-0"'),
+			`${route}: in-page PerCapitaNote must link DL-DE-BY-2.0 text`,
+		);
+	}
+
+	// Pages without per-resident amounts must NOT carry the footer population line.
+	for (const route of ["/2026/einheit/produktbudget-11101/", "/methode/", "/glossar/", "/2026/verzeichnis/"]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		assert.doesNotMatch(
+			html,
+			/data-footer-population-attribution/,
+			`${route}: page without per-resident amounts must not show footer population attribution`,
+		);
+	}
+});
