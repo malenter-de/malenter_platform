@@ -819,3 +819,55 @@ def test_release_2021_to_2024_upgrade_keeps_non_public_cash_label_and_no_2021_br
         for yr in (2021, 2022, 2023, 2024)
     ]
     assert _collect_release_breaks(1, loaded_rows, sources) == []
+
+
+def test_release_omits_break_after_last_released_year(
+    musterstadt_dir: Path,
+) -> None:
+    """A release whose series ends before a declared break leaves that break out (L3)."""
+    from finanzstatistik.instance import load_all_sources
+    from finanzstatistik.release import _collect_release_breaks
+
+    (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
+        (
+            f'id = "{SAMPLE_DEBT_SOURCE.key}"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "debt_table"\n'
+            f'title = "{SAMPLE_DEBT_SOURCE.title}"\n'
+            f'publisher = "{SAMPLE_DEBT_SOURCE.publisher}"\n'
+            f'address = "{SAMPLE_DEBT_SOURCE.address}"\n'
+            f'licence = "{SAMPLE_DEBT_SOURCE.licence}"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2020" = "https://stats.example.invalid/debt_2020.xlsx"\n'
+            '"2023" = "https://stats.example.invalid/debt_2023.xlsx"\n'
+            '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2024\n"
+            'kind = "population_basis"\n'
+            'indicators = ["debt_core_per_resident"]\n'
+            'text_de = "Neue Bevölkerungsbasis ab 2024."\n'
+            'text_en = "New population basis from 2024."\n'
+        ),
+        encoding="utf-8",
+    )
+    sources = load_all_sources(musterstadt_dir)
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            yr,
+            "debt_core_per_resident",
+            Decimal("1000.00"),
+            "EUR_per_resident",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            f"https://stats.example.invalid/debt_{yr}.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+        )
+        for yr in (2020, 2021, 2022, 2023)
+    ]
+    assert _collect_release_breaks(1, loaded_rows, sources) == []

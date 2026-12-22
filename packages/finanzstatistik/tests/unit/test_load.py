@@ -612,3 +612,115 @@ def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
     )
     with pytest.raises(LoadError, match=r"999950099099|999950028028|ARS"):
         prepare_files([foreign_csv], instance=inst, source=rt_src)
+
+
+@pytest.mark.unit
+def test_upsert_year_writes_year_when_indicator_added_for_same_document() -> None:
+    """Reloading the same document after an indicator was added rewrites the year (L3)."""
+    from finanzstatistik.load import _PreparedYear, _upsert_year
+
+    class _ReloadCur:
+        def __init__(self) -> None:
+            self.deleted = False
+            self.inserted: list[tuple[Any, ...]] = []
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, query: str, params: Any = None) -> _ReloadCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT id, indicator, document_id"):
+                self._rows = [
+                    (10, "debt_core_total", 42),
+                    (11, "debt_non_public_total", 42),
+                ]
+            elif q.startswith("DELETE FROM finanzstatistik.indicator"):
+                self.deleted = True
+            elif q.startswith("INSERT INTO finanzstatistik.indicator"):
+                self.inserted.append(tuple(params))
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    cur: Any = _ReloadCur()
+    prepared = _PreparedYear(
+        fiscal_year=2024,
+        indicators=(
+            ("debt_core_total", "EUR", Decimal("1000.00")),
+            ("debt_non_public_total", "EUR", Decimal("900.00")),
+            ("debt_cash_credits_total", "EUR", Decimal("100.00")),
+        ),
+    )
+    result = _upsert_year(
+        cur,
+        area_id=7,
+        source_id="musterland_core_budget_debt",
+        document_id=42,
+        prepared_year=prepared,
+    )
+    assert result.action == "updated"
+    assert result.rows_written == 3
+    assert cur.deleted is True
+    assert [row[2] for row in cur.inserted] == [
+        "debt_core_total",
+        "debt_non_public_total",
+        "debt_cash_credits_total",
+    ]
+
+
+@pytest.mark.unit
+def test_prepare_debt_pdf_refuses_differing_urls_for_same_multi_year_pdf(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_text_pdf: Any,
+) -> None:
+    """Two different declared URLs for one combined multi-year debt PDF are refused (L3)."""
+    (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
+        (
+            'id = "musterland_core_budget_debt"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "debt_table"\n'
+            'title = "Schulden der kommunalen Kernhaushalte im Musterland"\n'
+            'publisher = "Statistisches Landesamt Musterland"\n'
+            'address = "https://opendata.example.invalid"\n'
+            'licence = "DL-DE-BY-2.0"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2009" = "https://stats.example.invalid/debt_2009.pdf"\n'
+            '"2010" = "https://stats.example.invalid/debt_2010.pdf"\n'
+        ),
+        encoding="utf-8",
+    )
+    pdf_path = build_text_pdf(
+        tmp_path / "debt_2009_2010.pdf",
+        pages=[
+            [
+                (40.5, 560.5, "Schulden der kommunalen Kernhaushalte in Musterland"),
+                (40.5, 520.5, "Schlüssel"),
+                (40.5, 510.5, "für Gem./Gv."),
+                (110.5, 520.5, "Gebietskörperschaft"),
+                (280.5, 535.5, "Schulden am 31.12.2010"),
+                (260.5, 515.5, "insgesamt"),
+                (260.5, 505.5, "1 000 Euro"),
+                (335.5, 515.5, "darunter"),
+                (335.5, 505.5, "Kassenkredite"),
+                (335.5, 495.5, "1 000 Euro"),
+                (415.5, 515.5, "je Einwohner"),
+                (415.5, 505.5, "Euro"),
+                (520.5, 535.5, "Schulden am 31.12.2009"),
+                (505.5, 515.5, "insgesamt"),
+                (505.5, 505.5, "1 000 Euro"),
+                (585.5, 515.5, "je Einwohner"),
+                (585.5, 505.5, "Euro"),
+                (40.5, 470.5, "99502849 Musterstadt"),
+                (260.5, 470.5, "3 500"),
+                (335.5, 470.5, "500"),
+                (415.5, 470.5, "350"),
+                (505.5, 470.5, "3 000"),
+                (585.5, 470.5, "300"),
+            ],
+        ],
+    )
+    inst = load_instance(musterstadt_dir)
+    src = load_source(musterstadt_dir, "core_budget_debt")
+    with pytest.raises(LoadError, match=r"differing \[files\] URLs"):
+        prepare_files([pdf_path], instance=inst, source=src)

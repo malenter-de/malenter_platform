@@ -530,3 +530,58 @@ def test_get_finance_stats_sorts_breaks_and_validates_against_openapi() -> None:
     by_code = {item["code"]: item for item in payload["indicators"]}
     assert [b["kind"] for b in by_code["debt_core_total"]["breaks"]] == ["definition", "source"]
     assert "breaks" not in by_code["debt_non_public_total"]
+
+
+def test_get_finance_stats_filters_breaks_per_area_in_multi_area_release() -> None:
+    """Two areas in one release each see only their own breaks (L3)."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base = _sample_release()
+    multi_area = PublishedFinanceStatsRelease(
+        release=base.release,
+        sources=base.sources,
+        rows=base.rows,
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2023,
+                kind="definition",
+                text_de="Bruch nur für Musterstadt.",
+                text_en="Break only for Musterstadt.",
+            ),
+            SeriesBreakRow(
+                ars="999950001001",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2024,
+                kind="source",
+                text_de="Bruch nur für Altdorf.",
+                text_en="Break only for Altdorf.",
+            ),
+        ),
+    )
+
+    musterstadt = get_finance_stats(multi_area, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", musterstadt)
+    m_by_code = {item["code"]: item for item in musterstadt["indicators"]}
+    assert m_by_code["debt_core_total"]["breaks"] == [
+        {
+            "fiscal_year": 2023,
+            "kind": "definition",
+            "text_de": "Bruch nur für Musterstadt.",
+            "text_en": "Break only for Musterstadt.",
+        }
+    ]
+
+    altdorf = get_finance_stats(multi_area, "999950001001")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950001001", altdorf)
+    a_by_code = {item["code"]: item for item in altdorf["indicators"]}
+    assert a_by_code["debt_core_total"]["breaks"] == [
+        {
+            "fiscal_year": 2024,
+            "kind": "source",
+            "text_de": "Bruch nur für Altdorf.",
+            "text_en": "Break only for Altdorf.",
+        }
+    ]
