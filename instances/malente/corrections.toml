@@ -51,6 +51,25 @@ key = "3104"
 reason = "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts (Ergebnispläne S. 179–180, Finanzpläne S. 210–213); die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (S. 374–379)."
 note_en = "Budget plan 2025 erroneously prints the whole municipality's totals under this unit (result plans pp. 179–180, financial plans pp. 210–213); the section 4 (2) GemHVO overviews print €0 (pp. 77, 80), and fire-brigade spending stands in Budgetgruppe 8101 (pp. 374–379)."
 
+# Plan 2023 (Haushaltsplan_2023.pdf): Budgetgruppe 3103 / Produktgruppe 126
+# Brandschutz (slug 3103-produktgruppe-126) prints a result plan of zeros for
+# 2023 to 2026 because the fire brigade moved to Budgetgruppe 8101 (pp. 360-361),
+# but still prints a full financial plan on PDF pages 189-190 (printed pp.
+# 187-188): 13,800 EUR operating receipts, 588,800 EUR operating payments,
+# 80,000 EUR investment payments and 400,000 EUR commitments for 2023. The
+# overall financial plan (p. 100), the budget statute (p. 3), the overview by
+# product area (p. 73) and Sachbereich 3's own financial table all omit it, and
+# 8101 (pp. 360-361) prints the fire brigade's operating payments again. Holding
+# back this duplicate financial plan makes the sum of leaf units equal the
+# printed overall financial plan (p. 100). Verified against the rendered pages
+# on 2026-12-22; waiting for Kyell's review.
+[[hold_back]]
+plan_year = 2023
+slug = "3103-produktgruppe-126"
+statement = "financial"
+reason = "Der Plan druckt für die nach 8101 umgezogene Feuerwehr den Teilfinanzplan ein zweites Mal (S. 189–190; 588.800 EUR laufende Auszahlungen, 80.000 EUR Investitionen und 400.000 EUR Verpflichtungsermächtigungen für 2023); der Gesamtfinanzplan (S. 100), die Haushaltssatzung (S. 3), die Übersicht (S. 73) und Sachbereich 3 zählen ihn nicht mit."
+note_en = "Budget plan 2023 prints the fire brigade's financial plan a second time under its former unit 3103 after the move to 8101 (pp. 189–190; €588,800 operating payments, €80,000 investments and €400,000 commitment authorisations for 2023); the overall financial plan (p. 100), the budget statute (p. 3), the overview (p. 73) and Sachbereich 3 all omit it."
+
 # The plan 2022 prints the heading of Sachbereich 1 / 1.1 / 1.1.1
 # Verwaltungssteuerung und -service (already printed on PDF page 102) on the
 # result plan of PDF page 105 (2022 income 17,800 EUR, expenses 97,200 EUR,
@@ -282,6 +301,78 @@ printed = -300
 corrected = 0
 note = "In Zeile 24 (interne Erträge) stehen versehentlich -300 EUR wie in Zeile 25; das gedruckte Ergebnis von 14.300 EUR und der Vorjahresansatz im Haushaltsplan 2021 (S. 162) bestätigen 0 EUR."
 note_en = "Row 24 (internal income) erroneously prints -€300, repeating row 25; the printed result of €14,300 and the prior-year estimate in budget plan 2021 (p. 162) confirm €0."
+
+# Plan 2020 (haushaltsplan_2020.pdf): Sachbereich 4 / Produktbereich 51 /
+# Produktgruppe 511 Raeumliche Planungs- und Entwicklungsmassnahmen (slug
+# 4-51-produktgruppe-511), result plan (PDF page 257, footer 162 / 208).
+# Columns 5 (Ansatz 2019) and 6 (Ansatz 2020) print 0.00 EUR in row 24 (+
+# internal income) and positive +30,800.00 EUR in row 25 (- internal expenses)
+# in a form where expenses are printed negative (so budget_pdf normalises row
+# 25 to -30,800 EUR). The overall result plan (PDF page 92) prints internal
+# income and internal expenses of 1,285,600.00 EUR for 2019 and 1,280,600.00
+# EUR for 2020, whereas the leaf units sum to 30,800 EUR less on both sides
+# without this correction; the scanned product-area overview (PDF page 81) also
+# counts the 30,800 EUR as income of area 51 (41,900 EUR in 2019 and 71,270 EUR
+# in 2020). Moving the 30,800 EUR from row 25 to row 24 leaves the unit's
+# result (row 26: -525,800 EUR in 2019, -771,630 EUR in 2020) unchanged and
+# makes the sum of all leaf units match the overall result plan (p. 92) to the
+# euro. Verified against the rendered pages 81, 92 and 257 on 2026-12-22;
+# waiting for Kyell's review.
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 24
+column = 5
+printed = 0
+corrected = 30800
+note = "Die 30.800 EUR interne Erträge für 2019 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.285.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
+note_en = "The €30,800 in internal income for 2019 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,285,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 25
+column = 5
+printed = -30800
+corrected = 0
+note = "Zeile 25 druckt 2019 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-525.800 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
+note_en = "Row 25 prints +€30,800 for 2019 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€525,800) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 24
+column = 6
+printed = 0
+corrected = 30800
+note = "Die 30.800 EUR interne Erträge für 2020 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.280.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
+note_en = "The €30,800 in internal income for 2020 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,280,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 25
+column = 6
+printed = -30800
+corrected = 0
+note = "Zeile 25 druckt 2020 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-771.630 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
+note_en = "Row 25 prints +€30,800 for 2020 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€771,630) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 611 Steuern, allgemeine
 # Zuweisungen, allgemeine Umlagen, result plan (PDF pages 296-297, footer

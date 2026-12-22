@@ -109,7 +109,7 @@ def test_older_plans_2020_and_2022_through_release_structure_check(
         result=-2_795_540,
     )
     amends_2020 = [a for a in amends if a.plan_year == 2020]
-    assert len(ev_2020.summary.amended_cells) == len(amends_2020) == 22
+    assert len(ev_2020.summary.amended_cells) == len(amends_2020) == 26
 
     # --- 2022: passes completely with 3 refiles, 10 amends on SB 3 result, and 0 held-back ---
     ev_2022 = by_year[2022]
