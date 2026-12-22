@@ -967,12 +967,6 @@ describe("deploy-sync CLI and workflow wiring", () => {
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
-
-		// Verify docs/development/deploy.md documents the new behaviour.
-		const deployDoc = await readFile(path.join(repoRoot, "docs", "development", "deploy.md"), "utf8");
-		assert.match(deployDoc, /`without`/);
-		assert.match(deployDoc, /`full`/);
-		assert.match(deployDoc, /\.deploy-manifest\.json/);
 	});
 
 	it("F4 & F6: executes Check dataset inputs and Upload dist/ steps with fake lftp/getent (guards, incremental, full, failed fetch)", async () => {

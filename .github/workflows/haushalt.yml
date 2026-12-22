@@ -361,7 +361,11 @@ jobs:
             echo "- **Run status:** ${JOB_STATUS:-unknown}"
             echo "- **Upload:** ${upload_line}"
             if [ -n "${UPLOAD_MODE:-}" ]; then
-              echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (${UPLOAD_COUNTS})}"
+              if [ "$UPLOAD_OUTCOME" = "success" ]; then
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (${UPLOAD_COUNTS})}"
+              else
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (planned: ${UPLOAD_COUNTS})}"
+              fi
             fi
             echo "- **Smoke test:** ${SMOKE_OUTCOME:-not run}"
             echo "- **Release:** \`${RELEASE_TAG}\`"
