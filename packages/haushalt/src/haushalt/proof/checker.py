@@ -207,6 +207,11 @@ class Checker:
                     # A figure under the wrong year is wrong however it reads.
                     detail = f"the release dates the column {released.periods[column]}"
                     original, amend = None, ""
+                elif (
+                    found is not None and not found.supplement_only and found.original_page is None
+                ):
+                    detail = "released cell cites no page"
+                    original, amend = None, ""
                 item = self.outcome.add(
                     year,
                     check,
