@@ -1,7 +1,7 @@
 # Architecture
 
 > **Status: AS-IS / TO-BE (2026-12-18).** Built and live: the core
-> database, migrations (0001 to 0009), `discover` and shared release code
+> database with its migrations, `discover` and shared release code
 > ([`packages/malenter/`](packages/malenter/)), the PDF reader
 > ([`packages/budget_pdf/`](packages/budget_pdf/README.md)), the budget,
 > population and official finance-statistics loaders

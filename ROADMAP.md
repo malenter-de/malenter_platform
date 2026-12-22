@@ -1,14 +1,11 @@
 # Malenter — Roadmap
 
-> **Status:** 2026-12-18. The landing page is online but hidden from
-> search engines and AI crawlers until launch. The open budget is live
-> at `haushalt.malenter.de` with the plans 2021 and 2023 to 2026 (years
-> 2019 to 2029, German and English), indexable by search engines and
-> marked a prototype since 2026-12-18 (commit `82b9d24`), serving data
-> release `2026-12-17.7` of `haushalt` and `2026-12-17.1` of
-> `bevoelkerung`, `/openapi.yaml` and `/llms.txt`; what it took to get
-> there quickly, what is settled and what is still open is below
-> ("Where the first milestone stands" and "Where the work stands").
+> **Status:** 2026-12-22. `malenter.de` and the open budget at
+> `haushalt.malenter.de` are public and may be indexed; the budget is
+> marked a prototype. It covers the plans 2020 to 2026, the annual
+> accounts 2019 to 2025 and the 1st supplementary budget 2026, in German
+> and English. Which data releases are live stands on its data page
+> (`/daten/`), not here. What comes next is "What comes next" below.
 
 ## The parts
 
@@ -17,8 +14,8 @@ Each part is an application with a subdomain of its own
 
 | Part | Subdomain | Idea | Status |
 |---|---|---|---|
-| Landing page | `malenter.de` | `~/code/web/malenter.de` | Online, prelaunch |
-| Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below |
+| Landing page | `malenter.de` | `~/code/web/malenter.de` | Online |
+| Open budget | `haushalt.malenter.de` | [haushalt-portal.md](docs/ideas/haushalt-portal.md), [PDF analysis](docs/research/budget-2026-12.md), [data model](docs/research/budget-data-model-2026-12.md) | In work: "The open budget" below; online as a prototype |
 | Council meetings and minutes | to be named | the council's agenda explained in advance, minutes summarised; standing orders that allow live streams and recordings | Idea |
 | Calendar | to be named | [calendar.md](docs/ideas/calendar.md) | Idea |
 | Election results | `wahlen.malenter.de` | [open-data-portals.md](docs/ideas/open-data-portals.md) | Idea |
@@ -57,13 +54,12 @@ belong to by a visible `[[refile]]` correction. Misprinted amounts that
 another printed figure proves wrong are corrected by visible `[[amend]]`
 entries (Kyell, 2026-12-18): 22 in the plan 2020, which is released with
 them, and 10 in the plan 2022's Sachbereich 3; each is named in the
-release and, once `hh-web-corrections` is merged, above the figures it
-changed. Units a plan prints without a product-framework code are placed
+release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
-of 2024 to 2026 (`1.2.6.00`) are drafted and await Kyell's review before
-the next release.
-The balance sheets and the overall plans are still open.
+of 2024 to 2026 (`1.2.6.00`) are released and still await Kyell's review.
+The balance sheets and the overall plans of the yearly plans are still
+open; the overall plans of the 2026 supplement are read and hold.
 
 ### Milestones
 
@@ -83,36 +79,41 @@ assumes, and by shortcuts that are now debts:
 |---|---|---|
 | Four packages were merged as built, before their blind review ended | Open low findings in every package | **Settled:** `hh-harden-core` (`3d59c45`), `hh-harden-pipeline` (`fa1b958`) and `hh-web-ux1` (`3ee680e`) are merged |
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
-| The deploy mirrors by FTP and compares files by size | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
+| The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
-| No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests are still not built |
-| The database tests do not run in CI | A change to a migration is proved on one machine only | Open: `hh-deploy-harden` |
+| No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
+| The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
 
-### Where the work stands
+### What comes next
 
-*(2026-12-19, 06:00. Each lane holds the packages that change the same
-files; a lane runs one package at a time, the lanes run side by side.)*
+*(2026-12-22, in the order that serves a resident most.)*
 
-| Lane | Merged on 2026-12-18/19 | Waiting, in order |
-|---|---|---|
-| The portal, `web/haushalt/` | `hh-web-percapita`, `hh-web-addresses`, `hh-web-corrections`, `hh-web-order`, `hh-web-picture`, `hh-web-colours`, `hh-web-yearnav`, `hh-web-totals`, `hh-web-home`, `hh-web-taxes`, `hh-web-planning`, `hh-web-directory`, `hh-web-terms`, `hh-web-stats`, `hh-web-polish`, `hh-web-colours-2`; both usability reviews of 2026-12-18 checked point by point against the built site: every finding done or solved otherwise | the open low findings below; the start page is 3,868 px tall on a phone against 3,500, `/daten/` 25,500 px |
-| Answers and release, `packages/haushalt/` | `hh-assign` (three `[[assign]]` entries: the fire brigade under 1.2.6, plans 2024 to 2026) | Kyell reviews the `[[assign]]`, `[[amend]]` and `[[refile]]` entries; the open low findings below |
-| Finance statistics, `packages/finanzstatistik/` | `hh-stats-db`, `hh-stats-release`; release `2026-12-18.1` (575 rows, 2006 to 2024) | the open low findings below |
-| Database and population, `packages/malenter/` and `packages/bevoelkerung/` | | the roles' open findings; tests for `male` and `female` in an answer, a release label passed through `freeze` |
-| Deploy, `.github/` and `scripts/` | the input `finance_stats` | `hh-deploy-harden` has passed and is held back: its upload has never met the real server |
+1. **Kyell's reading** of the drafts in `corrections.toml` and the points
+   under "By hand": it is what separates the prototype from a portal
+   without that word.
+2. **The 1st supplementary budget 2025** and, once it is decided, the
+   plan 2027. Both are the everyday case the reader is built for.
+3. **The overall plans of the yearly plans** as a check of every total
+   against the printed whole (data strand, step 2).
+4. **Balance sheets and debt from the annual accounts** (step 6): what
+   the municipality owns and owes beside what it spends.
+5. **A faster upload.** A deploy takes about 40 minutes, because every
+   page carries the release label and goes up by FTP. `hh-deploy-harden`
+   (upload by content hash, branch `wp/hh-deploy-harden`) passed its
+   review in 2026-12 and has since fallen behind `main`; it is built anew
+   on today's workflow, not merged.
+6. **The next part of the platform**, after the budget stands: council
+   meetings or elections. A running API and the MCP server come with
+   the first part that needs a server.
 
-Open low findings of the final reviews, none medium or higher. Visible
-to a resident: on the department view and in the dark theme the colours
-of `hh-web-colours-2` are measured, not yet seen by a person; corrected
-figures from another plan are marked since `hh-web-polish`. Behind the
-pages:
+Open low findings of the package reviews, none visible to a resident:
 
-- tests that cannot fail: the sitemap and `llms.txt` assertions, the
-  archive proof of `hh-assign` step 2, two answer tests of
-  `finanzstatistik`, the caption-scroll checks of `hh-web-terms`; the
-  Chromium subtests skip silently outside CI;
+- tests that cannot fail: the archive proof of `hh-assign` step 2, two
+  answer tests of `finanzstatistik`, the caption-scroll checks of
+  `hh-web-terms`; five of the header checks in `scripts/check-live.sh`
+  have no fault injected against them;
 - `budget_pdf`/`haushalt`: an assigned leaf with a codeless child that
   has a financial plan only loses that plan; the area check turns
   itself off on an empty table and accepts `1.26.0`;
@@ -122,13 +123,6 @@ pages:
 - `web/haushalt`: trend links are paired with units by index; income
   catch-all recognised by label text; hard-coded row numbers in
   `investments.ts`; the slot policy partly outside `colours.ts`.
-
-Live at `https://haushalt.malenter.de` on 2026-12-19 (indexable, marked
-a prototype): plans 2020 to 2026 and the annual accounts 2019 to 2025 (fiscal years 2019 to 2029,
-German and English), data release `2026-12-18.5` of `haushalt`,
-`2026-12-17.1` of `bevoelkerung` and `2026-12-18.1` of `finanzstatistik`
-under `/daten/`, plus `/openapi.yaml` and `/llms.txt`. The web packages
-`hh-web-polish` and `hh-web-colours-2` are merged and not yet deployed.
 
 ### The platform strand: work packages
 
@@ -225,9 +219,9 @@ as a question about what the plans print:
    rising from -1,230,532 € to 489,768 €), and extends the OpenAPI
    contract and frozen answers with `replaced` provenance,
    `supplements`, `YearSource.supplement`, and `getOriginalPlan` /
-   `getOriginalLens`. **Still open:** the portal pages (`hh-web-supp`)
-   showing figures in force beside the original decision, and the 1st
-   supplementary budget of 2025.
+   `getOriginalLens`. The portal shows the
+   figures in force beside the original decision (`hh-web-supp`).
+   **Still open:** the 1st supplementary budget of 2025.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:
@@ -260,10 +254,6 @@ these steps, each still to be checked against the documents:
   release test passes without its amends; re-freezing a release older
   than `2026-12-18.4` answers `corrections: []`.
 
-For the deploy: an upload replaces the style sheets before the pages
-that name them, so for some minutes pages stand unstyled. Assets go up
-first and old ones are deleted last.
-
 An assistant that did not know the project was asked on 2026-12-17
 whether the portal offers an interface for agents. It read the data
 page, reported a documented HTTP API, and never reached one. What that
@@ -288,10 +278,6 @@ adds:
   alone add up to the plan's total, and every level names beside them
   what is charged internally (`hh-web-ux2`); the method page says so
   today.
-- **A supplementary budget is not mentioned.** The source lists a first
-  supplementary plan for 2026; the portal shows the original plan
-  without a word. The method page says so since 2026-12-17; the
-  interface later lists documents that are known and not read.
 - **No way in for a machine.** No `llms.txt`, no served OpenAPI
   document, no dataset description in the pages, and the data page
   gives paths without host and without the municipality's key. All
@@ -305,31 +291,30 @@ adds:
 
 ### By hand (Kyell)
 
-- The subdomain `haushalt.malenter.de` at All-Inkl with an FTP user of
-  its own, and its three secrets in the GitHub repository.
-- The check of the source before the first release: licence, terms of
-  use, database right ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
-- The privacy statement of the subdomain (the landing page's
-  `AGENTS.md`, "The platform"), and an accessibility statement with a
-  contact.
-- A reading of what agents wrote and a person has not checked: the two
+- **How long the host keeps the access logs.** The KAS panel stood at
+  full logging with 365 days when it was last read (2026-09-13); the
+  privacy statement promises no longer than the operation needs. Set it
+  to seven days, or to shortened addresses, then name the period in the
+  statement (`malenter.de`, `src/pages/datenschutz.astro` and its
+  English version).
+- **A second way of contact** beside the e-mail address in the legal
+  notice (a telephone number, or a decision against one).
+- The check of the source: licence, terms of use, database right
+  ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
+- A reading of what agents wrote and a person has not checked: the
   entries of `instances/malente/corrections.toml`, the glossary and the
-  method page (`web/haushalt/src/copy/de.ts`), the English texts.
+  method page (`web/haushalt/src/copy/de.ts`), the English texts, the
+  accessibility statement.
+- A look at the portal on a real phone, with a screen reader and by
+  keyboard alone. The automatic checks find nothing; the accessibility
+  statement says that this test is missing.
 - A place and a backup for the internal database, which runs on the
   workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
-  runs").
-- A sentence in the landing page's imprint that it covers
-  `haushalt.malenter.de` too, and a privacy statement that does: the
-  landing page's says of itself that it does not cover subdomains.
+  runs"). Every released figure is in the GitHub releases; what a loss
+  would cost is loading the documents again.
 - The request to the municipality for the data behind the plans (plan
   and result per product and account, the product plan with its
   predecessors, OParl switched on): Kyell, in a session of his own.
-- A look at the portal on a real phone and below 390 px, with a screen
-  reader and by keyboard: no test and no review has done it.
-- Whether every page keeps the release's label (then a new data release
-  uploads every page again) or the upload gets short.
-
-## Before the public launch
-
-The prelaunch block on the landing page goes (its `AGENTS.md`, "Before
-the site goes live").
+- Handing both sitemaps to Google Search Console and Bing.
+- Switching on Dependabot alerts and private vulnerability reports in
+  the two GitHub repositories; both are off.

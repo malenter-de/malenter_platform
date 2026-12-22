@@ -18,8 +18,8 @@ and the home of the whole project's vision, roadmap, architecture and
 ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
 own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
-- **Built so far:** `malenter` (`discover`, `db` with migrations 0001 to
-  0006, and the shared release code);
+- **Built so far:** `malenter` (`discover`, `db` with its
+  migrations, and the shared release code);
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines; checks every total);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`

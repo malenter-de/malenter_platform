@@ -15,7 +15,7 @@
 Malenter makes public information about Malente and its villages easy to
 find, to understand and to reuse: the budget, the council, local dates,
 elections, the environment, and residents' participation. It is an
-independent, non-profit, open-source project, not a service of the
+independent, non-commercial, open-source project, not a service of the
 municipality and not of any party.
 
 ## Close a gap, then make way

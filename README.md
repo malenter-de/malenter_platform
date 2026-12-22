@@ -4,28 +4,28 @@
 > budget, the council, local dates, elections and environmental data of
 > Malente, as open data, through APIs and clearly explained.
 
-**Status (2026-12-18):** The first application is live as a prototype at
-[haushalt.malenter.de](https://haushalt.malenter.de) (budget plans 2021
-and 2023 to 2026; fiscal years 2019 to 2029; German and English;
-indexable by search engines since 2026-12-18). Beside the pages it serves
-data release `2026-12-17.7` of `haushalt` under `/daten/<label>/`, data
-release `2026-12-17.1` of `bevoelkerung` under
-`/daten/bevoelkerung/<label>/` (each with its dataset files and frozen
-read-API answers), `/openapi.yaml` and `/llms.txt`. The landing page
-lives in its own repository at [malenter.de](https://malenter.de).
+**Status (2026-12-22):** The first application is live as a prototype at
+[haushalt.malenter.de](https://haushalt.malenter.de): budget plans 2020
+to 2026, the annual accounts 2019 to 2025 and the 1st supplementary
+budget 2026, in German and English. Beside the pages it serves the
+released datasets of the budget, the population and the official finance
+statistics under `/daten/` (files and frozen read-API answers),
+`/openapi.yaml` and `/llms.txt`. The landing page lives in its own
+repository at [malenter.de](https://malenter.de).
 
-- **Built:** `packages/malenter/` (database, migrations 0001 to 0006,
+- **Built:** `packages/malenter/` (database and its migrations,
   shared release code, `malenter.discover`),
   [`packages/budget_pdf/`](packages/budget_pdf/README.md) (reads budget
   plans, supplementary budgets and pages drawn as outlines; checks every
   total), `packages/haushalt/` (load, register, release, freeze,
-  answers), `packages/bevoelkerung/` (load, release, answers), the
-  budget portal `web/haushalt/`, and the deploy workflow
-  `.github/workflows/haushalt.yml`.
+  answers), `packages/bevoelkerung/` and
+  `packages/finanzstatistik/` (load, release, answers), the budget portal
+  `web/haushalt/`, its deploy and its daily check
+  ([docs/development/deploy.md](docs/development/deploy.md)).
 - **Not built yet:** a running API server, the MCP server, the other
   datasets of the vision (council, calendar, elections, environment),
-  balance sheets, overall plans, browser
-  tests, and database tests in CI.
+  balance sheets, the overall plans of the yearly plans, and database
+  tests in CI.
 
 Why it exists: [VISION.md](VISION.md); what comes:
 [ROADMAP.md](ROADMAP.md); how it is built:
