@@ -35,8 +35,6 @@ export interface PerCapitaAmount {
 	roundedFormatted: string;
 	exactFormatted: string;
 	roundedLabel: string;
-	/** The same in fewer letters, for a narrow card. */
-	shortLabel: string;
 	exactLabel: string;
 }
 
@@ -126,7 +124,6 @@ export function computePerCapitaAmount(
 		roundedFormatted,
 		exactFormatted,
 		roundedLabel: fill(pc.amountLine, { amount: roundedFormatted }),
-		shortLabel: fill(pc.amountLineShort, { amount: roundedFormatted }),
 		exactLabel: fill(pc.amountLine, { amount: exactFormatted }),
 	};
 }
