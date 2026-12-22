@@ -1,0 +1,31 @@
+name: Live check
+
+# Once a day, verify the live budget portal end-to-end with scripts/check-live.sh:
+# consistent release labels across pages, release files, 404 page, HTTP -> HTTPS
+# redirect, security/cache/CORS/compression headers, sitemap sample, robots.txt,
+# TLS certificate expiry (>= 14 days), and footer legal/project links.
+# GitHub mails a failed scheduled run, which is the alarm.
+on:
+  schedule:
+    # Daily at 06:23 UTC; an odd minute, away from the full hour's queue.
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the live portal
+        run: bash scripts/check-live.sh https://haushalt.malenter.de

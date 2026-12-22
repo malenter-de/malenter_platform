@@ -1,0 +1,1283 @@
+// Verification tests for hh-live-harden:
+// - Req 1: build-generated .htaccess (redirects, charset, security headers + CSP script hashes, cache, CORS, compression)
+// - Req 2: build-generated sitemap.xml (indexable self-canonical pages, hreflang, lastmod, deterministic order, limits) and robots.txt
+// - Browser CSP test: headless Chromium served with the generated .htaccess CSP across key pages, theme toggle, ring/bars switch, and CSV download.
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import http from "node:http";
+import net from "node:net";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import tls from "node:tls";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
+import YAML from "yaml";
+
+import astroConfig from "../astro.config.mjs";
+import {
+	collectInlineScriptHashes,
+	parseHtmlHeadInfo,
+	renderRobotsTxt,
+	renderSitemapXml,
+} from "../scripts/live-build.mjs";
+import { externalLinks } from "../src/i18n/routes.ts";
+import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
+
+const execFileAsync = promisify(execFile);
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(here, "..");
+const repoRoot = path.resolve(pkgRoot, "..", "..");
+const fixtureApiDir = path.join(here, "fixture", "api");
+const popFixtureApiDir = path.join(here, "fixture", "population", "api");
+const fsFixtureApiDir = path.join(here, "fixture", "finanzstatistik", "api");
+const astroCache = path.join(pkgRoot, ".astro");
+
+const siteUrl = new URL(astroConfig.site);
+const siteOrigin = siteUrl.origin;
+const siteHost = siteUrl.host;
+
+/** Recursively list all files under `dir` as POSIX relative paths. */
+async function listFiles(dir, prefix = "") {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const entry of entries) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...(await listFiles(full, rel)));
+		} else if (entry.isFile()) {
+			out.push(rel);
+		}
+	}
+	return out.sort();
+}
+
+/** Collect exact SHA-256 CSP hashes of all executable inline scripts in `distDir`. */
+async function expectedScriptHashes(distDir) {
+	const files = await listFiles(distDir);
+	const executableTypes = new Set(["", "module", "text/javascript", "application/javascript"]);
+	const hashes = new Set();
+	for (const rel of files) {
+		if (!rel.endsWith(".html")) continue;
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+			const type = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i)?.[1] ?? "";
+			if (/\bsrc\s*=/i.test(attrs) || !executableTypes.has(type.toLowerCase()) || !body) continue;
+			const digest = createHash("sha256").update(body.replaceAll("\r\n", "\n")).digest("base64");
+			hashes.add(`'sha256-${digest}'`);
+		}
+	}
+	return [...hashes].sort();
+}
+
+/** Extract `Header always set Content-Security-Policy "..."` value from `.htaccess`. */
+function extractCspFromHtaccess(htaccess) {
+	const m = htaccess.match(/^\s*Header\s+always\s+set\s+Content-Security-Policy\s+"([^"]+)"/m);
+	return m ? m[1] : null;
+}
+
+/** Extract every `<If "...">...</If>` block setting a given header name and value. */
+function extractIfExprsForHeader(htaccess, headerName, valuePattern) {
+	const exprs = [];
+	for (const m of htaccess.matchAll(/<If\s+"([^"]+)">([\s\S]*?)<\/If>/gi)) {
+		const [, expr, body] = m;
+		const re = new RegExp(`Header\\s+(?:always\\s+)?set\\s+${headerName}\\s+"([^"]+)"`, "i");
+		const hm = body.match(re);
+		if (hm && valuePattern.test(hm[1])) {
+			exprs.push(expr);
+		}
+	}
+	return exprs;
+}
+
+/** Evaluate a simple Apache `<If>` expression using `%{REQUEST_URI} =~ m#...#` and `!~ m#...#` joined by `&&`. */
+function evalApacheUriExpr(expr, requestUri) {
+	const parts = expr.split(/\s*&&\s*/);
+	return parts.every((part) => {
+		const m = part.trim().match(/^%\{REQUEST_URI\}\s*(=~|!~)\s*m#(.+)#$/);
+		assert.ok(m, `Unsupported Apache <If> clause in test evaluator: ${part}`);
+		const [, op, pattern] = m;
+		const matched = new RegExp(pattern).test(requestUri);
+		return op === "=~" ? matched : !matched;
+	});
+}
+
+/** Start a static HTTP server for `distDir` that attaches `extraHeaders` to every response. */
+async function startServerWithCsp(distDir, cspHeader) {
+	const resolvedRoot = path.resolve(distDir);
+	const server = http.createServer(async (req, res) => {
+		try {
+			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+			if (rel === "" || rel.endsWith("/")) rel += "index.html";
+			const filePath = path.resolve(resolvedRoot, rel);
+			if (!filePath.startsWith(resolvedRoot)) {
+				res.writeHead(403).end();
+				return;
+			}
+			const ext = path.extname(filePath).toLowerCase();
+			const content = await readFile(filePath);
+			res.writeHead(200, {
+				"content-type": MIME_TYPES[ext] ?? "application/octet-stream",
+				"content-security-policy": cspHeader,
+			});
+			res.end(content);
+		} catch {
+			try {
+				const fallback = await readFile(path.join(resolvedRoot, "404.html"));
+				res.writeHead(404, {
+					"content-type": "text/html; charset=utf-8",
+					"content-security-policy": cspHeader,
+				});
+				res.end(fallback);
+			} catch {
+				res.writeHead(404).end();
+			}
+		}
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const addr = server.address();
+	const port = typeof addr === "object" && addr ? addr.port : 0;
+	return {
+		port,
+		origin: `http://127.0.0.1:${port}`,
+		close: () => new Promise((resolve) => server.close(resolve)),
+	};
+}
+
+describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => {
+	let distDir;
+	let budgetList;
+	let releaseLabel;
+	let releaseDate;
+	let newestYear;
+
+	before(async () => {
+		await mkdir(astroCache, { recursive: true });
+		distDir = await mkdtemp(path.join(astroCache, "live-harden-dist-"));
+		await execFileAsync("pnpm", ["exec", "astro", "build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: fixtureApiDir,
+				BEVOELKERUNG_API_DIR: popFixtureApiDir,
+				FINANZSTATISTIK_API_DIR: fsFixtureApiDir,
+			},
+		});
+		budgetList = JSON.parse(await readFile(path.join(fixtureApiDir, "v1", "budget.json"), "utf8"));
+		releaseLabel = budgetList.release.label;
+		releaseDate = budgetList.release.released_at.slice(0, 10);
+		newestYear = Math.max(...budgetList.budgets[0].plan_years);
+	});
+
+	after(async () => {
+		if (distDir) {
+			await rm(distDir, { recursive: true, force: true });
+		}
+	});
+
+	it("Req 1: appends complete Apache server rules to dist/.htaccess inside <IfModule> blocks", async () => {
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const publicHtaccess = (await readFile(path.join(pkgRoot, "public", ".htaccess"), "utf8")).trim();
+
+		// Preserves ErrorDocument 404 from public/.htaccess at the top.
+		assert.ok(htaccess.startsWith(publicHtaccess), "dist/.htaccess must start with public/.htaccess content");
+		assert.match(htaccess, /^ErrorDocument\s+404\s+\/404\.html$/m);
+
+		// Everything appended after public/.htaccess must stand inside <IfModule ...> blocks.
+		const generatedPart = htaccess.slice(publicHtaccess.length);
+		assert.ok(generatedPart.trim().length > 0, "build must append server rules to dist/.htaccess");
+		let depth = 0;
+		for (const rawLine of generatedPart.split("\n")) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("#")) continue;
+			if (/^<IfModule\b[^>]*>$/i.test(line)) {
+				depth += 1;
+				continue;
+			}
+			if (/^<\/IfModule>$/i.test(line)) {
+				depth -= 1;
+				assert.ok(depth >= 0, "unbalanced </IfModule> in generated .htaccess");
+				continue;
+			}
+			assert.ok(depth > 0, `generated directive stands outside <IfModule>: ${line}`);
+		}
+		assert.equal(depth, 0, "unclosed <IfModule> in generated .htaccess");
+
+		// HTTP -> HTTPS and canonical host 301 from astro.config.mjs `site`.
+		const escapedHostInHtaccess = siteHost.replaceAll(".", "\\.");
+		assert.match(htaccess, /<IfModule\s+mod_rewrite\.c>[\s\S]*?RewriteEngine\s+On[\s\S]*?<\/IfModule>/);
+		assert.match(htaccess, /RewriteCond\s+%\{SERVER_PORT\}\s+!=443\s+\[OR\]/);
+		assert.ok(
+			htaccess.includes(`RewriteCond %{HTTP_HOST} !^${escapedHostInHtaccess}$ [NC]`),
+			"missing canonical HTTP_HOST RewriteCond",
+		);
+		assert.ok(
+			htaccess.includes(`RewriteRule ^(.*)$ https://${siteHost}/$1 [R=301,L]`),
+			"missing https canonical RewriteRule [R=301,L]",
+		);
+
+		// Charset: AddDefaultCharset utf-8 and UTF-8 for .csv, .json, .txt.
+		assert.match(htaccess, /AddDefaultCharset\s+utf-8/i);
+		const charsetMatch = htaccess.match(/^\s*AddCharset\s+utf-8\s+(.+)$/im);
+		assert.ok(charsetMatch, "missing AddCharset utf-8 directive");
+		for (const ext of [".csv", ".json", ".txt"]) {
+			assert.ok(charsetMatch[1].split(/\s+/).includes(ext), `AddCharset utf-8 must include ${ext}`);
+		}
+
+		// Security headers.
+		const hstsMatch = htaccess.match(/^\s*Header\s+always\s+set\s+Strict-Transport-Security\s+"([^"]+)"/m);
+		assert.ok(hstsMatch, "missing Strict-Transport-Security header");
+		assert.equal(hstsMatch[1], "max-age=31536000");
+		assert.doesNotMatch(hstsMatch[1], /includeSubDomains|preload/i);
+		assert.match(htaccess, /^\s*Header\s+always\s+set\s+X-Content-Type-Options\s+"nosniff"/m);
+		assert.match(htaccess, /^\s*Header\s+always\s+set\s+Referrer-Policy\s+"strict-origin-when-cross-origin"/m);
+		assert.match(
+			htaccess,
+			/^\s*Header\s+always\s+set\s+Permissions-Policy\s+"camera=\(\), geolocation=\(\), microphone=\(\)"/m,
+		);
+
+		// CSP with every final executable inline script hash (no JSON-LD hashes).
+		const csp = extractCspFromHtaccess(htaccess);
+		assert.ok(csp, "missing Content-Security-Policy header");
+		const hashes = await expectedScriptHashes(distDir);
+		assert.ok(hashes.length >= 2, `expected at least 2 inline script hashes, got ${hashes.length}`);
+		assert.ok(csp.includes("default-src 'self'"));
+		assert.ok(csp.includes(`script-src 'self' ${hashes.join(" ")}`), `CSP script-src mismatch: ${csp}`);
+		assert.ok(csp.includes("style-src 'self' 'unsafe-inline'"));
+		assert.ok(csp.includes("img-src 'self' data:"));
+		assert.ok(csp.includes("font-src 'self'"));
+		assert.ok(csp.includes("object-src 'none'"));
+		assert.ok(csp.includes("base-uri 'self'"));
+		assert.ok(csp.includes("form-action 'self'"));
+		assert.ok(csp.includes("frame-ancestors 'none'"));
+
+		// Cache rules: /_astro/* and release folders immutable; html/xml/txt and root json no-cache.
+		const immutableExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /max-age=31536000.*immutable/);
+		assert.ok(immutableExprs.length >= 2, "expected immutable Cache-Control rules for /_astro/ and release folders");
+		const isImmutable = (uri) => immutableExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		assert.equal(isImmutable("/_astro/Layout.abc123.css"), true);
+		assert.equal(isImmutable(`/daten/${releaseLabel}/manifest.json`), true);
+		assert.equal(isImmutable(`/daten/${releaseLabel}/api/v1/budget.json`), true);
+		assert.equal(isImmutable(`/daten/bevoelkerung/${releaseLabel}/manifest.json`), true);
+		assert.equal(isImmutable(`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`), true);
+		assert.equal(isImmutable("/daten/"), false, "/daten/ HTML page must not be immutable");
+		assert.equal(isImmutable("/daten/index.html"), false, "/daten/index.html must not be immutable");
+		assert.equal(isImmutable("/glossar.json"), false, "root JSON file must not be immutable");
+
+		assert.match(
+			htaccess,
+			/<FilesMatch\s+"\\\.\(html\|xml\|txt\)\$">[\s\S]*?Header\s+set\s+Cache-Control\s+"no-cache"/,
+		);
+		const noCacheExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /^no-cache$/);
+		assert.ok(noCacheExprs.length >= 1, "expected no-cache rule for root JSON files");
+		const isRootNoCache = (uri) => noCacheExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		assert.equal(isRootNoCache("/glossar.json"), true);
+		assert.equal(isRootNoCache("/themen.json"), true);
+		assert.equal(isRootNoCache(`/daten/${releaseLabel}/manifest.json`), false);
+
+		// CORS: * for /daten/ non-HTML files and root machine files, never for HTML.
+		const corsExprs = extractIfExprsForHeader(htaccess, "Access-Control-Allow-Origin", /^\*$/);
+		assert.ok(corsExprs.length >= 2, "expected CORS rules for /daten/ files and root machine files");
+		const hasCors = (uri) => corsExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		for (const uri of [
+			`/daten/${releaseLabel}/manifest.json`,
+			`/daten/${releaseLabel}/amounts.csv`,
+			`/daten/${releaseLabel}/api/v1/budget.json`,
+			`/daten/bevoelkerung/${releaseLabel}/api/v1/population.json`,
+			`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`,
+			"/openapi.yaml",
+			"/bevoelkerung.openapi.yaml",
+			"/finanzstatistik.openapi.yaml",
+			"/glossar.json",
+			"/themen.json",
+			"/llms.txt",
+		]) {
+			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
+		}
+		for (const htmlUri of ["/", "/index.html", "/daten/", "/daten/index.html", `/${newestYear}/`, "/404.html"]) {
+			assert.equal(hasCors(htmlUri), false, `HTML address must not get CORS: ${htmlUri}`);
+		}
+
+		// Compression: landing page types plus text/csv.
+		const deflateMatch = htaccess.match(
+			/<IfModule\s+mod_deflate\.c>[\s\S]*?<IfModule\s+mod_filter\.c>[\s\S]*?AddOutputFilterByType\s+DEFLATE\s+([^\n]+)[\s\S]*?<\/IfModule>[\s\S]*?<\/IfModule>/,
+		);
+		assert.ok(deflateMatch, "missing mod_deflate / mod_filter compression block");
+		const deflateTypes = deflateMatch[1].trim().split(/\s+/);
+		for (const mime of [
+			"text/html",
+			"text/css",
+			"text/plain",
+			"text/csv",
+			"text/xml",
+			"application/xml",
+			"application/javascript",
+			"application/json",
+			"image/svg+xml",
+		]) {
+			assert.ok(deflateTypes.includes(mime), `DEFLATE must include ${mime}`);
+		}
+	});
+
+	it("Req 2: generates deterministic sitemap.xml with hreflang and lastmod, and names it in robots.txt", async () => {
+		const sitemap = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+		assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+		assert.ok(sitemap.includes('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'));
+		assert.ok(sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'));
+
+		const urlBlocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]);
+		assert.ok(urlBlocks.length > 20, `expected > 20 sitemap entries, got ${urlBlocks.length}`);
+
+		const locs = [];
+		const byLoc = new Map();
+		for (const block of urlBlocks) {
+			const loc = block.match(/<loc>([^<]+)<\/loc>/)?.[1];
+			const lastmod = block.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+			assert.ok(loc, "every <url> must have <loc>");
+			assert.equal(lastmod, releaseDate, `${loc}: <lastmod> must equal release date ${releaseDate}`);
+			const alternates = [
+				...block.matchAll(/<xhtml:link\s+rel="alternate"\s+hreflang="([^"]+)"\s+href="([^"]+)"\s*\/>/g),
+			].map((m) => [m[1], m[2]]);
+			locs.push(loc);
+			byLoc.set(loc, alternates);
+		}
+
+		// Deterministic sorted order without duplicates.
+		const sorted = [...locs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+		assert.deepEqual(locs, sorted, "sitemap URLs must be in deterministic lexicographical order");
+		assert.equal(new Set(locs).size, locs.length, "sitemap must contain no duplicate URLs");
+
+		// Compare against all HTML files in distDir.
+		const files = await listFiles(distDir);
+		const expectedUrls = new Set();
+		for (const rel of files) {
+			if (!rel.endsWith(".html")) continue;
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+			const isNoindex = /<meta\b[^>]*name=["']?robots["']?[^>]*noindex/i.test(head);
+			const isRefresh = /<meta\b[^>]*http-equiv=["']?refresh/i.test(head);
+			const ownUrl =
+				rel === "index.html"
+					? `${siteOrigin}/`
+					: rel.endsWith("/index.html")
+						? `${siteOrigin}/${rel.slice(0, -10)}`
+						: `${siteOrigin}/${rel}`;
+			const canonical = head.match(/<link\b[^>]*rel=["']?canonical["']?[^>]*href=["']([^"']+)["']/i)?.[1];
+			if (isNoindex || isRefresh || canonical !== ownUrl) {
+				assert.equal(
+					byLoc.has(ownUrl),
+					false,
+					`non-indexable or non-canonical page must stay out of sitemap: ${ownUrl}`,
+				);
+				continue;
+			}
+			expectedUrls.add(ownUrl);
+			assert.equal(byLoc.has(ownUrl), true, `indexable self-canonical page missing from sitemap: ${ownUrl}`);
+			const pageAlts = [...head.matchAll(/<link\b[^>]*rel=["']?alternate["']?[^>]*>/gi)]
+				.map((m) => {
+					const tag = m[0];
+					const hreflang = tag.match(/\bhreflang=["']([^"']+)["']/i)?.[1];
+					const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1];
+					return hreflang && href ? [hreflang, href] : null;
+				})
+				.filter(Boolean);
+			assert.deepEqual(
+				new Map(byLoc.get(ownUrl)),
+				new Map(pageAlts),
+				`${ownUrl}: sitemap hreflang alternates must match page <head>`,
+			);
+		}
+		assert.equal(locs.length, expectedUrls.size, "sitemap must contain only built indexable pages");
+		assert.equal(byLoc.has(`${siteOrigin}/404.html`), false, "404.html must not be in sitemap");
+
+		// robots.txt names the sitemap from `site`.
+		const robots = await readFile(path.join(distDir, "robots.txt"), "utf8");
+		assert.match(robots, /^User-agent:\s*\*$/m);
+		assert.match(robots, /^Allow:\s*\/$/m);
+		assert.match(robots, new RegExp(`^Sitemap:\\s*${siteOrigin.replaceAll(".", "\\.")}/sitemap\\.xml$`, "m"));
+	});
+
+	it("Req 1 & 2 (unit): sitemap enforces 50,000-URL and 50 MB limits, filters non-indexable/non-self-canonical pages, and hashes only executable inline scripts", () => {
+		const sampleEntry = { loc: "https://example.invalid/", alternates: [] };
+		assert.throws(
+			() =>
+				renderSitemapXml([sampleEntry, { loc: "https://example.invalid/a/", alternates: [] }], "2026-01-15", {
+					maxUrls: 1,
+				}),
+			/maximum URL count/,
+		);
+		assert.throws(() => renderSitemapXml([sampleEntry], "2026-01-15", { maxBytes: 50 }), /maximum size/);
+
+		const selfUrl = "https://example.invalid/page/";
+		assert.equal(
+			parseHtmlHeadInfo(
+				`<html><head><link rel="canonical" href="${selfUrl}"><meta name="robots" content="noindex"></head></html>`,
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(
+				`<html><head><link rel="canonical" href="${selfUrl}"><meta http-equiv="refresh" content="0; url=/other/"></head></html>`,
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(
+				'<html><head><link rel="canonical" href="https://example.invalid/other/"></head></html>',
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(`<html><head><link rel="canonical" href="${selfUrl}"></head></html>`, selfUrl).indexable,
+			true,
+		);
+
+		const hashes = collectInlineScriptHashes([
+			'<script type="application/ld+json">{"@type":"Dataset"}</script><script src="/app.js"></script><script>console.log(1)</script>',
+		]);
+		assert.equal(hashes.length, 1);
+		assert.equal(hashes[0], `'sha256-${createHash("sha256").update("console.log(1)").digest("base64")}'`);
+
+		assert.equal(
+			renderRobotsTxt("User-agent: *\nAllow: /\n", "https://portal.example"),
+			"User-agent: *\nAllow: /\nSitemap: https://portal.example/sitemap.xml\n",
+		);
+	});
+
+	it("Browser CSP test: zero CSP violations on key pages; theme toggle, ring/bars switch, and CSV download work", async (t) => {
+		const chromeBin = findHeadlessChrome();
+		if (!chromeBin) {
+			t.skip("No headless Chromium binary available");
+			return;
+		}
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const csp = extractCspFromHtaccess(htaccess);
+		assert.ok(csp, "generated .htaccess must contain a Content-Security-Policy header");
+
+		const server = await startServerWithCsp(distDir, csp);
+		const downloadDir = await mkdtemp(path.join(astroCache, "live-harden-dl-"));
+		const browser = await launchCdpBrowser(chromeBin);
+		try {
+			await browser.setViewport(1280, 900);
+			await browser.send("Browser.setDownloadBehavior", {
+				behavior: "allow",
+				downloadPath: downloadDir,
+			});
+			await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+				source: `
+					window.__cspViolations = [];
+					document.addEventListener("securitypolicyviolation", (event) => {
+						window.__cspViolations.push({
+							effectiveDirective: event.effectiveDirective,
+							violatedDirective: event.violatedDirective,
+							blockedURI: event.blockedURI,
+							sourceFile: event.sourceFile,
+							lineNumber: event.lineNumber,
+						});
+					});
+				`,
+			});
+
+			const pagesToVisit = ["/", `/${newestYear}/`, "/verlauf/aufgabe/", "/daten/"];
+			for (const route of pagesToVisit) {
+				await browser.goto(`${server.origin}${route}`);
+				const violations = await browser.eval("window.__cspViolations");
+				assert.deepEqual(violations, [], `${route}: unexpected CSP violation(s)`);
+			}
+
+			// Start page: theme toggle + CSV download work under CSP.
+			await browser.goto(`${server.origin}/`);
+			const beforeTheme = await browser.eval("document.documentElement.dataset.theme");
+			assert.equal(beforeTheme, "light");
+			await browser.eval('document.querySelector(".nav-tools .theme-toggle").click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.theme"), "dark");
+			await browser.eval('document.querySelector(".nav-tools .theme-toggle").click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.theme"), "light");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "theme toggle caused CSP violation");
+
+			// Click CSV download link and verify file lands in downloadDir with CSV content.
+			const downloadFileName = await browser.eval(`(() => {
+				const link = document.querySelector('a[download][href^="data:text/csv"]');
+				if (!link) return null;
+				link.click();
+				return link.getAttribute("download");
+			})()`);
+			assert.ok(downloadFileName, "start page must have a data:text/csv download link");
+			let downloadedContent = null;
+			for (let i = 0; i < 40; i++) {
+				const files = await readdir(downloadDir);
+				const target = files.find((name) => name === downloadFileName && !name.endsWith(".crdownload"));
+				if (target) {
+					downloadedContent = await readFile(path.join(downloadDir, target), "utf8");
+					break;
+				}
+				await new Promise((r) => setTimeout(r, 50));
+			}
+			assert.ok(downloadedContent?.includes(","), "CSV download must produce non-empty CSV content");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "CSV download caused CSP violation");
+
+			// Year page: ring/bars switch works under CSP.
+			await browser.goto(`${server.origin}/${newestYear}/`);
+			assert.equal(await browser.eval("document.documentElement.dataset.picture ?? 'ring'"), "ring");
+			await browser.eval('document.querySelector(\'input[type="radio"][data-picture-choice][value="bars"]\').click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.picture"), "bars");
+			await browser.eval('document.querySelector(\'input[type="radio"][data-picture-choice][value="ring"]\').click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.picture ?? 'ring'"), "ring");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "ring/bars switch caused CSP violation");
+		} finally {
+			await browser.close();
+			await server.close();
+			await rm(downloadDir, { recursive: true, force: true });
+		}
+	});
+
+	it("Req 3 & 4: lftp upload orders daten/ releases -> _astro/ -> pages (by time, with daten/index.html) -> deletions last", async () => {
+		const workflow = await readFile(path.join(repoRoot, ".github", "workflows", "haushalt.yml"), "utf8");
+		// Foreign-folder guard stays intact.
+		assert.match(workflow, /listing="\$\(ftp "cls -1"\)"/);
+		assert.match(workflow, /\[ "\$listing" = "index\.htm" \]/);
+		assert.match(workflow, /grep -qx '_astro\/\\\?' <<<"\$listing"/);
+		assert.match(workflow, /haushalt-mirror\.lftp/, "haushalt.yml must execute scripts/haushalt-mirror.lftp");
+
+		const lftpRaw = await readFile(path.join(repoRoot, "scripts", "haushalt-mirror.lftp"), "utf8");
+		const commands = lftpRaw
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.filter((line) => line.length > 0 && !line.startsWith("#"));
+		assert.equal(commands.length, 4, `expected 4 ordered lftp mirror commands, got ${commands.length}`);
+
+		const [stepDaten, stepAstro, stepPages, stepDelete] = commands;
+
+		const extractExcludes = (cmd) =>
+			[...cmd.matchAll(/--exclude\s+(?:'([^']+)'|"([^"]+)"|(\S+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+
+		// Step 1: release folders under daten/ first, without --delete, excluding daten/index.html.
+		assert.match(stepDaten, /^mirror\b.*\bdist\/daten\/\s+\.\/daten\/$/);
+		assert.match(stepDaten, /--reverse\b/);
+		assert.doesNotMatch(stepDaten, /--delete\b/);
+		const datenExcludes = extractExcludes(stepDaten).map((rx) => new RegExp(rx));
+		assert.ok(datenExcludes.length >= 1, "step 1 must exclude index.html under dist/daten/");
+		assert.equal(
+			datenExcludes.some((re) => re.test("index.html")),
+			true,
+			"step 1 must exclude daten/index.html so it goes up with pages",
+		);
+		for (const releasePath of [
+			"2026-12-21.4/x.csv",
+			"2026-12-21.4/index.html",
+			"bevoelkerung/2026-12-21.1/manifest.json",
+			"finanzstatistik/2026-12-21.1/api/v1/finance-stats.json",
+		]) {
+			assert.equal(
+				datenExcludes.some((re) => re.test(releasePath)),
+				false,
+				`step 1 must include release path ${releasePath}`,
+			);
+		}
+
+		// Step 2: _astro/ without deleting.
+		assert.match(stepAstro, /^mirror\b.*\bdist\/_astro\/\s+\.\/_astro\/$/);
+		assert.match(stepAstro, /--reverse\b/);
+		assert.doesNotMatch(stepAstro, /--delete\b/);
+
+		// Step 3: pages compared by time (no --ignore-time), no --delete, includes daten/index.html, excludes daten/*/ and _astro/.
+		assert.match(stepPages, /^mirror\b.*\bdist\/\s+\.\/$/);
+		assert.match(stepPages, /--reverse\b/);
+		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must compare by time so same-size pages update");
+		assert.doesNotMatch(stepPages, /--delete\b/, "pages mirror must not delete before all pages are uploaded");
+		const pageExcludeStrings = extractExcludes(stepPages);
+		const pageDatenExcludeStr = pageExcludeStrings.find((rx) => rx.includes("daten"));
+		const pageAstroExcludeStr = pageExcludeStrings.find((rx) => rx.includes("_astro"));
+		assert.ok(pageDatenExcludeStr, "step 3 must carry a daten/ subfolder exclude pattern");
+		assert.ok(pageAstroExcludeStr, "step 3 must exclude _astro/ (already uploaded in step 2)");
+		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/"), true);
+		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/Layout.abc.css"), true);
+
+		// Step 4: deletions last, preserving earlier release folders under daten/.
+		assert.match(stepDelete, /^mirror\b.*\bdist\/\s+\.\/$/);
+		assert.match(stepDelete, /--reverse\b/);
+		assert.match(stepDelete, /--delete\b/);
+		const deleteExcludeStrings = extractExcludes(stepDelete);
+		const deleteDatenExcludeStr = deleteExcludeStrings.find((rx) => rx.includes("daten"));
+		assert.ok(deleteDatenExcludeStr, "step 4 must exclude daten/ subfolders so earlier releases are kept");
+		assert.equal(
+			deleteExcludeStrings.some((rx) => rx.includes("_astro")),
+			false,
+			"step 4 must not exclude _astro/ so obsolete hashed assets are cleaned up last",
+		);
+
+		// Test both step 3 and step 4 daten/ exclude regexes against concrete paths.
+		for (const [label, rxStr] of [
+			["pages step", pageDatenExcludeStr],
+			["deletions step", deleteDatenExcludeStr],
+		]) {
+			const re = new RegExp(rxStr);
+			for (const included of [
+				"daten/",
+				"daten/index.html",
+				"index.html",
+				"en/data/index.html",
+				".htaccess",
+				"sitemap.xml",
+				"robots.txt",
+			]) {
+				assert.equal(re.test(included), false, `${label}: ${rxStr} must keep ${included} included`);
+			}
+			for (const excluded of [
+				"daten/2026-12-21.4/",
+				"daten/2026-12-21.4/x.csv",
+				"daten/2026-12-21.4/manifest.json",
+				"daten/2026-12-21.4/api/v1/budget.json",
+				"daten/bevoelkerung/",
+				"daten/bevoelkerung/2026-12-21.1/manifest.json",
+				"daten/finanzstatistik/",
+				"daten/finanzstatistik/2026-12-21.1/api/v1/finance-stats.json",
+			]) {
+				assert.equal(re.test(excluded), true, `${label}: ${rxStr} must exclude ${excluded}`);
+			}
+		}
+	});
+
+	it("Req 5: scripts/check-live.sh checks all pages, data, headers, sitemap sample, footer links, retries and reports all failures", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const popMeta = JSON.parse(await readFile(path.join(popFixtureApiDir, "v1", "population.json"), "utf8"));
+		const fsMeta = JSON.parse(await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"), "utf8"));
+		const popLabel = popMeta.release.label;
+		const fsLabel = fsMeta.release.label;
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const cspHeader = extractCspFromHtaccess(htaccess);
+		assert.ok(cspHeader, "generated .htaccess must contain CSP header");
+
+		const faults = {
+			staleDatenLabel: false,
+			dropHstsOnRoot: false,
+			corsOnRootHtml: false,
+			breakPrivacyLink: false,
+			dropPrivacyLink: false,
+			addBrokenFootProjectLink: false,
+			breakSitemapPath: null,
+			okOn404: false,
+			dropSitemapFromRobots: false,
+			transientFailOncePath: null,
+			staleCspHashes: false,
+			prependWoff2Preload: false,
+		};
+		const transientHit = new Set();
+		const requestLog = [];
+		let inFlight = 0;
+		let maxInFlight = 0;
+		let origin = "";
+
+		const server = http.createServer(async (req, res) => {
+			inFlight += 1;
+			if (inFlight > maxInFlight) maxInFlight = inFlight;
+			try {
+				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+				const pathname = decodeURIComponent(urlObj.pathname);
+				requestLog.push(pathname);
+
+				if (faults.transientFailOncePath === pathname && !transientHit.has(pathname)) {
+					transientHit.add(pathname);
+					res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+					res.end("temporary overload");
+					return;
+				}
+				if (faults.breakSitemapPath === pathname) {
+					res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+					res.end("boom");
+					return;
+				}
+
+				// Mock external footer pages (project, legal notice, privacy, and optional extra foot-project link).
+				if (pathname.startsWith("/mock-ext/")) {
+					if (
+						(faults.breakPrivacyLink && pathname === "/mock-ext/privacy") ||
+						(faults.addBrokenFootProjectLink && pathname === "/mock-ext/extra-statement")
+					) {
+						res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+						res.end("not found");
+						return;
+					}
+					res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+					res.end("<html><body>ok</body></html>");
+					return;
+				}
+
+				const baseSecurityHeaders = {
+					"strict-transport-security": "max-age=31536000",
+					"x-content-type-options": "nosniff",
+					"referrer-policy": "strict-origin-when-cross-origin",
+					"permissions-policy": "camera=(), geolocation=(), microphone=()",
+					"content-security-policy": cspHeader,
+				};
+
+				const sendResponse = (status, bodyBuf, contentType, extraHeaders = {}) => {
+					const headers = {
+						...baseSecurityHeaders,
+						"content-type": contentType,
+						...extraHeaders,
+					};
+					if (faults.dropHstsOnRoot && pathname === "/") {
+						delete headers["strict-transport-security"];
+					}
+					if (faults.corsOnRootHtml && pathname === "/") {
+						headers["access-control-allow-origin"] = "*";
+					}
+					if (faults.staleCspHashes && pathname === "/") {
+						headers["content-security-policy"] = cspHeader.replace(
+							/script-src 'self'[^;]+/,
+							"script-src 'self' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='",
+						);
+					}
+					const acceptEnc = String(req.headers["accept-encoding"] ?? "");
+					if (acceptEnc.includes("gzip")) {
+						const gz = gzipSync(bodyBuf);
+						headers["content-encoding"] = "gzip";
+						res.writeHead(status, headers);
+						res.end(gz);
+					} else {
+						res.writeHead(status, headers);
+						res.end(bodyBuf);
+					}
+				};
+
+				// Serve an uncompressed binary font preload asset when testing Review 2 F4.
+				if (pathname === "/_astro/preload-font.woff2") {
+					res.writeHead(200, {
+						...baseSecurityHeaders,
+						"content-type": "font/woff2",
+						"cache-control": "public, max-age=31536000, immutable",
+					});
+					res.end(Buffer.from("wOF2mockfontbytes"));
+					return;
+				}
+
+				// Serve frozen release datasets under /daten/<label>/...
+				if (pathname === `/daten/${releaseLabel}/manifest.json`) {
+					sendResponse(
+						200,
+						Buffer.from(JSON.stringify({ release: { label: releaseLabel } })),
+						"application/json; charset=utf-8",
+						{
+							"cache-control": "public, max-age=31536000, immutable",
+							"access-control-allow-origin": "*",
+						},
+					);
+					return;
+				}
+				if (pathname === `/daten/${releaseLabel}/api/v1/budget.json`) {
+					const data = await readFile(path.join(fixtureApiDir, "v1", "budget.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+				if (pathname === `/daten/bevoelkerung/${popLabel}/api/v1/population.json`) {
+					const data = await readFile(path.join(popFixtureApiDir, "v1", "population.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+				if (pathname === `/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`) {
+					const data = await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+
+				let rel = pathname.replace(/^\/+/, "");
+				if (rel === "" || rel.endsWith("/")) rel += "index.html";
+				const filePath = path.resolve(distDir, rel);
+				if (!filePath.startsWith(path.resolve(distDir))) {
+					res.writeHead(403).end();
+					return;
+				}
+				let data;
+				try {
+					data = await readFile(filePath);
+				} catch {
+					const fallback404 = await readFile(path.join(distDir, "404.html"));
+					sendResponse(faults.okOn404 ? 200 : 404, fallback404, "text/html; charset=utf-8", {
+						"cache-control": "no-cache",
+					});
+					return;
+				}
+
+				const ext = path.extname(filePath).toLowerCase();
+				const mimeByExt = {
+					...MIME_TYPES,
+					".xml": "application/xml; charset=utf-8",
+					".yaml": "application/yaml; charset=utf-8",
+					".csv": "text/csv; charset=utf-8",
+				};
+				const extraHeaders = {};
+				if (pathname.startsWith("/_astro/")) {
+					extraHeaders["cache-control"] = "public, max-age=31536000, immutable";
+				} else if (ext === ".html" || ext === ".xml" || ext === ".txt" || /^\/[^/]+\.(?:json|ya?ml)$/.test(pathname)) {
+					extraHeaders["cache-control"] = "no-cache";
+				}
+				if (/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt)$/.test(pathname)) {
+					extraHeaders["access-control-allow-origin"] = "*";
+				}
+
+				let text = null;
+				if (pathname === "/sitemap.xml") {
+					text = data.toString("utf8").replaceAll(siteOrigin, origin);
+				} else if (pathname === "/robots.txt") {
+					text = data.toString("utf8").replaceAll(siteOrigin, origin);
+					if (faults.dropSitemapFromRobots) {
+						text = text.replace(/^Sitemap:.*$/gm, "");
+					}
+				} else if (ext === ".html") {
+					text = data.toString("utf8");
+					if (pathname === "/" || pathname === "/en/") {
+						text = text
+							.replaceAll(externalLinks.privacy.en, `${origin}/mock-ext/privacy`)
+							.replaceAll(externalLinks.privacy.de, `${origin}/mock-ext/privacy`)
+							.replaceAll(externalLinks.imprint.en, `${origin}/mock-ext/imprint#imprint`)
+							.replaceAll(externalLinks.imprint.de, `${origin}/mock-ext/imprint#imprint`)
+							.replaceAll(externalLinks.project.en, `${origin}/mock-ext/project`)
+							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`);
+						if (faults.dropPrivacyLink) {
+							text = text.replace(/<li[^>]*>\s*<a[^>]*\/mock-ext\/privacy[^>]*>[\s\S]*?<\/a>\s*<\/li>/gi, "");
+						}
+						if (faults.addBrokenFootProjectLink) {
+							text = text.replace(
+								/(<ul\s+aria-labelledby="foot-project"[^>]*>)/,
+								`$1<li><a href="${origin}/mock-ext/extra-statement">Erklärung</a></li>`,
+							);
+						}
+						if (faults.prependWoff2Preload && pathname === "/") {
+							text = text.replace(
+								/<head>/i,
+								'<head><link rel="preload" href="/_astro/preload-font.woff2" as="font" type="font/woff2" crossorigin>',
+							);
+						}
+					}
+					if (faults.staleDatenLabel && pathname === "/daten/") {
+						text = text.replaceAll(releaseLabel, "2020-01-01.1");
+					}
+				}
+				sendResponse(
+					200,
+					text !== null ? Buffer.from(text, "utf8") : data,
+					mimeByExt[ext] ?? "application/octet-stream",
+					extraHeaders,
+				);
+			} finally {
+				inFlight -= 1;
+			}
+		});
+
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		origin = `http://127.0.0.1:${addr.port}`;
+
+		// Second local server simulating HTTP -> HTTPS 301 redirect.
+		const redirectServer = http.createServer((_req, res) => {
+			res.writeHead(301, { location: `https://127.0.0.1:${addr.port}/` });
+			res.end();
+		});
+		await new Promise((resolve) => redirectServer.listen(0, "127.0.0.1", resolve));
+		const httpRedirectOrigin = `http://127.0.0.1:${redirectServer.address().port}`;
+
+		const runCheckLive = async (args) => {
+			const childEnv = {
+				...process.env,
+				LIVE_CHECK_RETRY_PAUSE: "0",
+				LIVE_CHECK_TIMEOUT: "10",
+				NO_PROXY: "127.0.0.1,localhost",
+				no_proxy: "127.0.0.1,localhost",
+			};
+			delete childEnv.HTTP_PROXY;
+			delete childEnv.http_proxy;
+			delete childEnv.HTTPS_PROXY;
+			delete childEnv.https_proxy;
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, ...args], {
+					cwd: repoRoot,
+					env: childEnv,
+				});
+				return { code: 0, stdout, stderr };
+			} catch (err) {
+				return { code: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+			}
+		};
+
+		try {
+			// 1. Healthy run with explicit labels + HTTP->HTTPS 301 check + retry on transient 503.
+			faults.transientFailOncePath = "/methode/";
+			const okRes = await runCheckLive([
+				origin,
+				"--label",
+				releaseLabel,
+				"--population",
+				popLabel,
+				"--finance-stats",
+				fsLabel,
+				"--http-url",
+				httpRedirectOrigin,
+			]);
+			assert.equal(okRes.code, 0, `check-live.sh failed on healthy local server:\n${okRes.stdout}\n${okRes.stderr}`);
+			assert.equal(maxInFlight, 1, "check-live.sh must not send parallel requests");
+			assert.equal(transientHit.has("/methode/"), true, "retry test must have hit transient 503 on /methode/");
+			assert.ok(requestLog.includes("/mock-ext/project"), "check-live.sh must follow footer project link");
+			assert.ok(requestLog.includes("/mock-ext/imprint"), "check-live.sh must follow footer imprint link");
+			assert.ok(requestLog.includes("/mock-ext/privacy"), "check-live.sh must follow footer privacy link");
+			assert.match(
+				okRes.stdout,
+				/^\[SKIP\] footer accessibility link/m,
+				"unmodified built footer has no accessibility link yet; check-live.sh must log [SKIP] explicitly",
+			);
+			assert.ok(
+				requestLog.length >= 45,
+				`expected >= 45 sequential requests (40 sitemap + pages/data/footer), got ${requestLog.length}`,
+			);
+
+			// 2. Healthy run without explicit labels (auto-discovers budget, population, finance-stats labels).
+			faults.transientFailOncePath = null;
+			const autoRes = await runCheckLive([origin]);
+			assert.equal(
+				autoRes.code,
+				0,
+				`check-live.sh failed without explicit labels:\n${autoRes.stdout}\n${autoRes.stderr}`,
+			);
+
+			// 3. Multi-failure run: injects 7 simultaneous defects on distinct routes and asserts every [FAIL] line is emitted.
+			const sitemapXml = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+			const allLocs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+			assert.ok(allLocs.length >= 2, "expected multiple sitemap entries");
+			const lastLoc = allLocs.at(-1);
+			assert.ok(lastLoc);
+			const lastPath = new URL(lastLoc).pathname;
+			assert.ok(
+				!["/", "/en/", "/daten/", "/en/data/", "/methode/", `/${newestYear}/`].includes(lastPath),
+				`last sitemap entry must not shadow key pages, got ${lastPath}`,
+			);
+			faults.staleDatenLabel = true;
+			faults.dropHstsOnRoot = true;
+			faults.corsOnRootHtml = true;
+			faults.breakPrivacyLink = true;
+			faults.breakSitemapPath = lastPath;
+			faults.okOn404 = true;
+			faults.dropSitemapFromRobots = true;
+
+			const failRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(failRes.code, 1, "check-live.sh must exit 1 on defects");
+			const failLines = failRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				failLines.length >= 7,
+				`expected at least 7 distinct [FAIL] lines, got ${failLines.length}:\n${failLines.join("\n")}`,
+			);
+			const assertFailLine = (pattern, desc) => {
+				assert.ok(
+					failLines.some((line) => pattern.test(line)),
+					`missing [FAIL] line for ${desc}; got:\n${failLines.join("\n")}`,
+				);
+			};
+			assertFailLine(/^\[FAIL\] Page \/daten\/ carries release label 2020-01-01\.1/, "stale release label on /daten/");
+			assertFailLine(/^\[FAIL\] page \/: Strict-Transport-Security /, "missing HSTS on /");
+			assertFailLine(/^\[FAIL\] page \/: unexpected Access-Control-Allow-Origin /, "CORS leaked onto / HTML");
+			assertFailLine(/^\[FAIL\] footer link .*\/mock-ext\/privacy expected 200, got 404/, "broken privacy footer link");
+			assertFailLine(
+				/^\[FAIL\] GET \/diesen-pfad-gibt-es-nicht\/ expected 404/,
+				"unknown path returning 200 instead of 404",
+			);
+			assertFailLine(/^\[FAIL\] robots\.txt does not name Sitemap:/, "missing Sitemap line in robots.txt");
+			assertFailLine(
+				new RegExp(
+					`^\\[FAIL\\] sitemap entry .*${lastPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} expected 200, got 500`,
+				),
+				"failing sitemap sample entry",
+			);
+
+			// 4. Stale CSP hash test (F4): serving a CSP whose script-src hashes come from another build must fail.
+			faults.staleDatenLabel = false;
+			faults.dropHstsOnRoot = false;
+			faults.corsOnRootHtml = false;
+			faults.breakPrivacyLink = false;
+			faults.breakSitemapPath = null;
+			faults.okOn404 = false;
+			faults.dropSitemapFromRobots = false;
+			faults.staleCspHashes = true;
+
+			const staleCspRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(staleCspRes.code, 1, "check-live.sh must exit 1 when CSP hashes do not match live inline scripts");
+			const staleFailLines = staleCspRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				staleFailLines.some((line) => /^\[FAIL\] page \/: Content-Security-Policy .*'sha256-/.test(line)),
+				`expected [FAIL] for mismatched inline script hash on /, got:\n${staleFailLines.join("\n")}`,
+			);
+
+			// 5. Missing required footer link & arbitrary extra foot-project link (Review 2 F1).
+			faults.staleCspHashes = false;
+			faults.dropPrivacyLink = true;
+			faults.addBrokenFootProjectLink = true;
+			const footerRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(footerRes.code, 1, "check-live.sh must fail when a required footer link is missing or broken");
+			const footerFailLines = footerRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				footerFailLines.some((line) => /^\[FAIL\] footer missing privacy link/i.test(line)),
+				`expected [FAIL] for missing privacy link in foot-project, got:\n${footerFailLines.join("\n")}`,
+			);
+			assert.ok(
+				footerFailLines.some((line) =>
+					/^\[FAIL\] footer link .*\/mock-ext\/extra-statement expected 200, got 404/.test(line),
+				),
+				`expected [FAIL] for broken extra foot-project link regardless of label, got:\n${footerFailLines.join("\n")}`,
+			);
+			faults.dropPrivacyLink = false;
+			faults.addBrokenFootProjectLink = false;
+
+			// 6. Binary /_astro/ asset preceding CSS in <head> (Review 2 F4): must still pass.
+			faults.prependWoff2Preload = true;
+			const woffRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(
+				woffRes.code,
+				0,
+				`check-live.sh must not fail when an uncompressed .woff2 preload precedes CSS:\n${woffRes.stdout}\n${woffRes.stderr}`,
+			);
+			faults.prependWoff2Preload = false;
+		} finally {
+			await new Promise((resolve) => server.close(resolve));
+			await new Promise((resolve) => redirectServer.close(resolve));
+		}
+	});
+
+	it("Req 5 & 6: haushalt.yml calls check-live.sh and live.yml schedules a daily pinned check", async () => {
+		const haushaltYml = await readFile(path.join(repoRoot, ".github", "workflows", "haushalt.yml"), "utf8");
+		assert.match(haushaltYml, /scripts\/check-live\.sh/, "haushalt.yml smoke test must call scripts/check-live.sh");
+		assert.doesNotMatch(
+			haushaltYml,
+			/diesen-pfad-gibt-es-nicht/,
+			"haushalt.yml must replace the old inline smoke test with scripts/check-live.sh",
+		);
+
+		const liveYmlText = await readFile(path.join(repoRoot, ".github", "workflows", "live.yml"), "utf8");
+		const liveDoc = YAML.parse(liveYmlText);
+		assert.ok(liveDoc?.on?.schedule, "live.yml must have a schedule trigger");
+		assert.ok("workflow_dispatch" in (liveDoc?.on ?? {}), "live.yml must support workflow_dispatch");
+		const cronExpr = liveDoc.on.schedule[0]?.cron;
+		assert.match(cronExpr, /^(\d+)\s+\d+\s+\*\s+\*\s+\*$/, `expected daily cron, got ${cronExpr}`);
+		const minute = Number.parseInt(cronExpr.split(/\s+/)[0], 10);
+		assert.equal(minute % 2, 1, `daily cron minute must be odd, got ${minute}`);
+		assert.deepEqual(liveDoc.permissions, { contents: "read" });
+
+		const jobs = Object.values(liveDoc.jobs ?? {});
+		assert.equal(jobs.length, 1);
+		assert.equal(jobs[0]["timeout-minutes"], 10);
+		const steps = jobs[0].steps ?? [];
+		for (const step of steps) {
+			if (step.uses) {
+				assert.match(step.uses, /@[0-9a-f]{40}$/, `action must be pinned by full commit SHA: ${step.uses}`);
+			}
+		}
+		assert.ok(
+			steps.some((step) => typeof step.run === "string" && step.run.includes(`scripts/check-live.sh ${siteOrigin}`)),
+			`live.yml must run scripts/check-live.sh ${siteOrigin}`,
+		);
+	});
+
+	it("Req 5 (F2): TLS certificate check enforces timeout, retries 3 times, and validates 14-day expiry", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const makeCleanEnv = (timeoutSec) => {
+			const childEnv = {
+				...process.env,
+				LIVE_CHECK_RETRY_PAUSE: "0",
+				LIVE_CHECK_TIMEOUT: String(timeoutSec),
+				NO_PROXY: "127.0.0.1,localhost",
+				no_proxy: "127.0.0.1,localhost",
+			};
+			delete childEnv.HTTP_PROXY;
+			delete childEnv.http_proxy;
+			delete childEnv.HTTPS_PROXY;
+			delete childEnv.https_proxy;
+			return childEnv;
+		};
+
+		// 1. Stalling TCP listener: accepts connections and never sends TLS ServerHello.
+		// Without timeout+retry on openssl s_client, check-live.sh hangs until killed.
+		const sockets = new Set();
+		let connections = 0;
+		const stallServer = net.createServer((socket) => {
+			connections += 1;
+			sockets.add(socket);
+			socket.on("close", () => sockets.delete(socket));
+			socket.on("error", () => {});
+		});
+		await new Promise((resolve) => stallServer.listen(0, "127.0.0.1", resolve));
+		const stallPort = stallServer.address().port;
+
+		try {
+			let res;
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
+					cwd: repoRoot,
+					env: makeCleanEnv("0.15"),
+					timeout: 12000,
+				});
+				res = { code: 0, killed: false, stdout, stderr };
+			} catch (err) {
+				res = {
+					code: err.code ?? 1,
+					killed: Boolean(err.killed),
+					stdout: err.stdout ?? "",
+					stderr: err.stderr ?? "",
+				};
+			}
+			assert.equal(res.killed, false, "check-live.sh must time out TLS check instead of hanging");
+			assert.equal(res.code, 1);
+			assert.match(res.stdout, /=== Summary:/, "check-live.sh must print summary after TLS timeout");
+			assert.match(
+				res.stderr,
+				new RegExp(`^\\[FAIL\\] Could not retrieve TLS certificate from 127\\.0\\.0\\.1:${stallPort}$`, "m"),
+			);
+			// 10 fetch_url checks * 3 attempts (30) + 3 TLS cert attempts = 33 connections.
+			assert.equal(
+				connections,
+				33,
+				`expected 30 HTTP/HTTPS curl attempts + 3 TLS cert attempts (= 33), got ${connections}`,
+			);
+		} finally {
+			for (const s of sockets) s.destroy();
+			await new Promise((resolve) => stallServer.close(resolve));
+		}
+
+		// 2. Real local TLS servers with 5-day (too short) and 30-day (valid) self-signed certificates.
+		const certDir = await mkdtemp(path.join(astroCache, "live-harden-tls-"));
+		const genCert = async (name, days) => {
+			const keyPath = path.join(certDir, `${name}.key`);
+			const certPath = path.join(certDir, `${name}.crt`);
+			await execFileAsync("openssl", [
+				"req",
+				"-x509",
+				"-newkey",
+				"rsa:2048",
+				"-nodes",
+				"-keyout",
+				keyPath,
+				"-out",
+				certPath,
+				"-days",
+				String(days),
+				"-subj",
+				"/CN=127.0.0.1",
+			]);
+			return { key: await readFile(keyPath), cert: await readFile(certPath) };
+		};
+		try {
+			const [shortCert, longCert] = await Promise.all([genCert("short", 5), genCert("long", 30)]);
+			for (const [label, creds, expectedStream, expectedPattern] of [
+				["5-day cert", shortCert, "stderr", /^\[FAIL\] TLS certificate for 127\.0\.0\.1 expires in less than 14 days/m],
+				["30-day cert", longCert, "stdout", /^\[OK\]\s+TLS certificate valid >= 14 days/m],
+			]) {
+				const tlsServer = tls.createServer(creds, (socket) => {
+					socket.on("error", () => {});
+					socket.end();
+				});
+				await new Promise((resolve) => tlsServer.listen(0, "127.0.0.1", resolve));
+				const tlsPort = tlsServer.address().port;
+				try {
+					let out;
+					try {
+						const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${tlsPort}`], {
+							cwd: repoRoot,
+							env: makeCleanEnv("1"),
+							timeout: 12000,
+						});
+						out = { killed: false, stdout, stderr };
+					} catch (err) {
+						out = { killed: Boolean(err.killed), stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+					}
+					assert.equal(out.killed, false, `${label}: check-live.sh must not hang`);
+					assert.match(out[expectedStream], expectedPattern, `${label}: unexpected TLS cert result`);
+				} finally {
+					await new Promise((resolve) => tlsServer.close(resolve));
+				}
+			}
+		} finally {
+			await rm(certDir, { recursive: true, force: true });
+		}
+	});
+
+	it("Req 5 (Review 2 F3): overall time budget caps worst-case runtime below workflow timeout and still prints summary", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const scriptSrc = await readFile(checkLiveScript, "utf8");
+		const liveDoc = YAML.parse(await readFile(path.join(repoRoot, ".github", "workflows", "live.yml"), "utf8"));
+		const jobTimeoutSec = Object.values(liveDoc.jobs)[0]["timeout-minutes"] * 60;
+		const defaultBudgetMatch = scriptSrc.match(/LIVE_CHECK_MAX_DURATION:-(\d+)/);
+		assert.ok(defaultBudgetMatch, "check-live.sh must define a default LIVE_CHECK_MAX_DURATION overall budget");
+		const defaultBudget = Number.parseInt(defaultBudgetMatch[1], 10);
+		assert.ok(
+			defaultBudget > 0 && defaultBudget < jobTimeoutSec,
+			`default overall time budget (${defaultBudget}s) must stay strictly below live.yml timeout (${jobTimeoutSec}s)`,
+		);
+
+		const sockets = new Set();
+		const stallServer = net.createServer((socket) => {
+			sockets.add(socket);
+			socket.on("close", () => sockets.delete(socket));
+			socket.on("error", () => {});
+		});
+		await new Promise((resolve) => stallServer.listen(0, "127.0.0.1", resolve));
+		const stallPort = stallServer.address().port;
+
+		const childEnv = {
+			...process.env,
+			LIVE_CHECK_TIMEOUT: "5",
+			LIVE_CHECK_RETRY_PAUSE: "0",
+			LIVE_CHECK_MAX_DURATION: "2",
+			NO_PROXY: "127.0.0.1,localhost",
+			no_proxy: "127.0.0.1,localhost",
+		};
+		delete childEnv.HTTP_PROXY;
+		delete childEnv.http_proxy;
+		delete childEnv.HTTPS_PROXY;
+		delete childEnv.https_proxy;
+
+		try {
+			let res;
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
+					cwd: repoRoot,
+					env: childEnv,
+					timeout: 6000,
+				});
+				res = { code: 0, killed: false, stdout, stderr };
+			} catch (err) {
+				res = {
+					code: err.code ?? 1,
+					killed: Boolean(err.killed),
+					stdout: err.stdout ?? "",
+					stderr: err.stderr ?? "",
+				};
+			}
+			assert.equal(
+				res.killed,
+				false,
+				"check-live.sh must stop at LIVE_CHECK_MAX_DURATION instead of running past budget",
+			);
+			assert.equal(res.code, 1);
+			assert.match(res.stdout, /=== Summary:/, "check-live.sh must still print summary after hitting overall budget");
+			assert.match(res.stderr, /^\[FAIL\] Overall time budget \(2s\) exceeded/m);
+		} finally {
+			for (const s of sockets) s.destroy();
+			await new Promise((resolve) => stallServer.close(resolve));
+		}
+	});
+});

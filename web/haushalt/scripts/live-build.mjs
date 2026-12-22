@@ -1,0 +1,468 @@
+// Astro build integration that writes the portal's live-deployment files into
+// the output directory after HTML post-processing (stripSvelteSsrComments):
+//   - .htaccess     Apache redirect, charset, security headers (with CSP
+//                   sha256 hashes of final inline scripts), cache, CORS, and
+//                   compression rules appended below public/.htaccess
+//   - sitemap.xml   indexable, self-canonical pages with hreflang alternates
+//                   and release date lastmod (fails above 50,000 URLs or 50 MB)
+//   - robots.txt    preserves crawler directives and adds Sitemap from `site`
+
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+export const HTACCESS_MARKER = "# ── generated at build by scripts/live-build.mjs ──";
+export const MAX_SITEMAP_URLS = 50_000;
+export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
+
+const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
+const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|[^/]+\.(?:json|ya?ml))$/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+
+/** @param {string} a @param {string} b */
+function codePointOrder(a, b) {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** @param {string} value */
+function escapeRegex(value) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** @param {string} value */
+function escapeXml(value) {
+	return value
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+		.replaceAll("'", "&apos;");
+}
+
+/**
+ * Parse HTML tag attributes into a lowercased key-value map.
+ * @param {string} attrSource
+ * @returns {Record<string, string>}
+ */
+function parseAttributes(attrSource) {
+	/** @type {Record<string, string>} */
+	const attrs = {};
+	for (const m of attrSource.matchAll(
+		/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
+	)) {
+		const key = m[1].toLowerCase();
+		attrs[key] = m[2] ?? m[3] ?? m[4] ?? "";
+	}
+	return attrs;
+}
+
+/**
+ * Recursively list every file under `dir` as POSIX paths relative to `dir`.
+ * @param {string} dir
+ * @param {string} [prefix]
+ * @returns {Promise<string[]>}
+ */
+async function walkFiles(dir, prefix = "") {
+	const entries = await readdir(dir, { withFileTypes: true });
+	/** @type {string[]} */
+	const files = [];
+	for (const entry of entries) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...(await walkFiles(full, rel)));
+		} else if (entry.isFile()) {
+			files.push(rel);
+		}
+	}
+	return files.sort(codePointOrder);
+}
+
+/**
+ * Compute sorted CSP `'sha256-...'` tokens for every executable inline `<script>`
+ * found across the given HTML strings. Non-executable blocks (e.g. JSON-LD) and
+ * external scripts (`src=...`) are ignored.
+ * @param {Iterable<string>} htmlSources
+ * @returns {string[]}
+ */
+export function collectInlineScriptHashes(htmlSources) {
+	/** @type {Set<string>} */
+	const hashes = new Set();
+	for (const source of htmlSources) {
+		for (const [, rawAttrs, body] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+			const attrs = parseAttributes(rawAttrs);
+			const type = (attrs.type ?? "").toLowerCase();
+			if ("src" in attrs || !EXECUTABLE_SCRIPT_TYPES.has(type) || !body) continue;
+			const normalized = body.replaceAll("\r\n", "\n");
+			hashes.add(`'sha256-${createHash("sha256").update(normalized).digest("base64")}'`);
+		}
+	}
+	return [...hashes].sort(codePointOrder);
+}
+
+/**
+ * Discover top-level machine-readable files built in `outDir` (JSON, YAML, llms.txt).
+ * @param {string} outDir
+ * @returns {Promise<string[]>}
+ */
+export async function discoverRootMachineFiles(outDir) {
+	const entries = await readdir(outDir, { withFileTypes: true });
+	return entries
+		.filter((entry) => entry.isFile() && ROOT_MACHINE_FILE_RE.test(entry.name))
+		.map((entry) => entry.name)
+		.sort(codePointOrder);
+}
+
+/**
+ * Render the build-generated Apache `.htaccess` section (every block wrapped in `<IfModule>`).
+ * @param {{ host: string; scriptHashes: string[]; rootMachineFiles: string[] }} options
+ * @returns {string}
+ */
+export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles }) {
+	const escapedHost = escapeRegex(host);
+	const sortedHashes = [...new Set(scriptHashes)].sort(codePointOrder);
+	const policy = [
+		"default-src 'self'",
+		["script-src 'self'", ...sortedHashes].join(" "),
+		// Inline style attributes (tooltips, SVG sizing) and small Astro styles
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data:",
+		"font-src 'self'",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	].join("; ");
+
+	const rootCorsBlock =
+		rootMachineFiles.length > 0
+			? `# Root machine-readable files (OpenAPI specs, glossary/topics JSON, llms.txt)
+<If "%{REQUEST_URI} =~ m#^/(?:${rootMachineFiles.map(escapeRegex).join("|")})$#">
+Header set Access-Control-Allow-Origin "*"
+</If>
+`
+			: "";
+
+	return `${HTACCESS_MARKER}
+
+# Always https, always the one host name this build was made for
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{SERVER_PORT} !=443 [OR]
+RewriteCond %{HTTP_HOST} !^${escapedHost}$ [NC]
+RewriteRule ^(.*)$ https://${host}/$1 [R=301,L]
+</IfModule>
+
+# Text and data files are announced as UTF-8
+<IfModule mod_mime.c>
+AddDefaultCharset utf-8
+AddCharset utf-8 .csv .json .txt .yaml
+</IfModule>
+
+<IfModule mod_headers.c>
+# Pages, sitemap, robots.txt and llms.txt are revalidated on every visit
+<FilesMatch "\\.(html|xml|txt)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+# Root machine-readable JSON/YAML files change with each release
+<If "%{REQUEST_URI} =~ m#^/[^/]+\\.(?:json|ya?ml)$#">
+Header set Cache-Control "no-cache"
+</If>
+# Hashed assets under /_astro/ never change under their name
+<If "%{REQUEST_URI} =~ m#^/_astro/#">
+Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+# Files under a dated release folder never change under their release label
+<If "%{REQUEST_URI} =~ m#^/daten/(?:(?:bevoelkerung|finanzstatistik)/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\\.[0-9]+/#">
+Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+
+# Open data under /daten/ (never HTML pages) may be read from any browser origin
+<If "%{REQUEST_URI} =~ m#^/daten/.+# && %{REQUEST_URI} !~ m#(?:/|\\.html)$#">
+Header set Access-Control-Allow-Origin "*"
+</If>
+${rootCorsBlock}
+Header always set Strict-Transport-Security "max-age=31536000"
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), geolocation=(), microphone=()"
+Header always set Content-Security-Policy "${policy}"
+</IfModule>
+
+<IfModule mod_deflate.c>
+<IfModule mod_filter.c>
+AddOutputFilterByType DEFLATE text/html text/css text/plain text/csv text/xml application/xml application/javascript application/json application/yaml image/svg+xml
+</IfModule>
+</IfModule>
+`;
+}
+
+/**
+ * Inspect one built HTML page's `<head>` for indexing directives, canonical URL,
+ * and `hreflang` alternate links.
+ * @param {string} html
+ * @param {string} ownUrl
+ */
+export function parseHtmlHeadInfo(html, ownUrl) {
+	const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+	let noindex = false;
+	let metaRefresh = false;
+
+	for (const m of head.matchAll(/<meta\b([^>]*)>/gi)) {
+		const attrs = parseAttributes(m[1]);
+		const name = (attrs.name ?? "").toLowerCase();
+		const httpEquiv = (attrs["http-equiv"] ?? "").toLowerCase();
+		const content = (attrs.content ?? "").toLowerCase();
+		if (name === "robots" && /\bnoindex\b/.test(content)) {
+			noindex = true;
+		}
+		if (httpEquiv === "refresh") {
+			metaRefresh = true;
+		}
+	}
+
+	/** @type {string | null} */
+	let canonical = null;
+	/** @type {Map<string, string>} */
+	const alternatesMap = new Map();
+
+	for (const m of head.matchAll(/<link\b([^>]*)>/gi)) {
+		const attrs = parseAttributes(m[1]);
+		const relTokens = (attrs.rel ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+		const href = attrs.href ?? "";
+		if (relTokens.includes("canonical") && href) {
+			canonical = href;
+		}
+		if (relTokens.includes("alternate") && attrs.hreflang && href) {
+			alternatesMap.set(attrs.hreflang, href);
+		}
+	}
+
+	const alternates = [...alternatesMap.entries()]
+		.sort(([a], [b]) => {
+			if (a === "x-default") return 1;
+			if (b === "x-default") return -1;
+			return codePointOrder(a, b);
+		})
+		.map(([hreflang, href]) => ({ hreflang, href }));
+
+	const indexable = !noindex && !metaRefresh && canonical === ownUrl;
+	return { indexable, noindex, metaRefresh, canonical, alternates };
+}
+
+/**
+ * Collect all indexable, self-canonical HTML pages from `outDir` in deterministic order.
+ * @param {string} outDir
+ * @param {string} siteOrigin
+ * @returns {Promise<Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>>}
+ */
+export async function collectSitemapEntries(outDir, siteOrigin) {
+	const files = await walkFiles(outDir);
+	/** @type {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} */
+	const entries = [];
+
+	for (const rel of files) {
+		if (!rel.endsWith(".html")) continue;
+		const ownUrl =
+			rel === "index.html"
+				? `${siteOrigin}/`
+				: rel.endsWith("/index.html")
+					? `${siteOrigin}/${rel.slice(0, -"index.html".length)}`
+					: `${siteOrigin}/${rel}`;
+		const html = await readFile(path.join(outDir, rel), "utf8");
+		const info = parseHtmlHeadInfo(html, ownUrl);
+		if (!info.indexable) continue;
+		entries.push({ loc: ownUrl, alternates: info.alternates });
+	}
+
+	entries.sort((a, b) => codePointOrder(a.loc, b.loc));
+	return entries;
+}
+
+/**
+ * Render `sitemap.xml` with `xhtml:link` hreflang alternates and `lastmod`.
+ * Fails loudly when the URL count or UTF-8 byte size exceeds Sitemaps limits.
+ * @param {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} entries
+ * @param {string} lastmod
+ * @param {{ maxUrls?: number; maxBytes?: number }} [limits]
+ * @returns {string}
+ */
+export function renderSitemapXml(entries, lastmod, limits = {}) {
+	const maxUrls = limits.maxUrls ?? MAX_SITEMAP_URLS;
+	const maxBytes = limits.maxBytes ?? MAX_SITEMAP_BYTES;
+
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod)) {
+		throw new Error(`Invalid sitemap lastmod date "${lastmod}": expected YYYY-MM-DD.`);
+	}
+	if (entries.length > maxUrls) {
+		throw new Error(`Sitemap exceeds maximum URL count (${entries.length} > ${maxUrls}); split into a sitemap index.`);
+	}
+
+	const sorted = [...entries].sort((a, b) => codePointOrder(a.loc, b.loc));
+	const lines = [
+		'<?xml version="1.0" encoding="UTF-8"?>',
+		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+	];
+	for (const entry of sorted) {
+		lines.push("  <url>");
+		lines.push(`    <loc>${escapeXml(entry.loc)}</loc>`);
+		lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
+		for (const alt of entry.alternates) {
+			lines.push(
+				`    <xhtml:link rel="alternate" hreflang="${escapeXml(alt.hreflang)}" href="${escapeXml(alt.href)}" />`,
+			);
+		}
+		lines.push("  </url>");
+	}
+	lines.push("</urlset>", "");
+	const xml = lines.join("\n");
+
+	const byteLength = Buffer.byteLength(xml, "utf8");
+	if (byteLength > maxBytes) {
+		throw new Error(`Sitemap exceeds maximum size (${byteLength} bytes > ${maxBytes} bytes).`);
+	}
+	return xml;
+}
+
+/**
+ * Render `robots.txt` preserving existing directives and setting `Sitemap:` from `siteOrigin`.
+ * @param {string} existingContent
+ * @param {string} siteOrigin
+ * @returns {string}
+ */
+export function renderRobotsTxt(existingContent, siteOrigin) {
+	const keptLines = existingContent
+		.split(/\r?\n/)
+		.map((line) => line.trimEnd())
+		.filter((line) => line.length > 0 && !/^sitemap:/i.test(line));
+	if (keptLines.length === 0) {
+		keptLines.push("User-agent: *", "Allow: /");
+	}
+	keptLines.push(`Sitemap: ${siteOrigin}/sitemap.xml`);
+	return `${keptLines.join("\n")}\n`;
+}
+
+/**
+ * Resolve the release date (`YYYY-MM-DD`) for sitemap `lastmod` from the active
+ * frozen API answers or built metadata files.
+ * @param {string} outDir
+ * @returns {Promise<string>}
+ */
+export async function resolveReleaseDate(outDir) {
+	const apiDir = process.env.HAUSHALT_API_DIR?.trim();
+	if (apiDir) {
+		const budgetPath = path.join(path.resolve(apiDir), "v1", "budget.json");
+		if (existsSync(budgetPath)) {
+			const data = JSON.parse(await readFile(budgetPath, "utf8"));
+			const releasedAt = data?.release?.released_at;
+			if (typeof releasedAt === "string" && ISO_DATE_RE.test(releasedAt)) {
+				return releasedAt.slice(0, 10);
+			}
+		}
+	}
+
+	const llmsPath = path.join(outDir, "llms.txt");
+	if (existsSync(llmsPath)) {
+		const llms = await readFile(llmsPath, "utf8");
+		const m = llms.match(/^-\s+Released at:\s*(\d{4}-\d{2}-\d{2})/m);
+		if (m) return m[1];
+	}
+
+	const datenHtmlPath = path.join(outDir, "daten", "index.html");
+	if (existsSync(datenHtmlPath)) {
+		const html = await readFile(datenHtmlPath, "utf8");
+		const m = html.match(/"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})/);
+		if (m) return m[1];
+	}
+
+	throw new Error("live-build: could not determine release date for sitemap.xml lastmod.");
+}
+
+/**
+ * Write `.htaccess`, `sitemap.xml`, and `robots.txt` for a completed build in `outDir`.
+ * @param {{ outDir: string; site: string }} options
+ */
+export async function writeLiveBuildArtifacts({ outDir, site }) {
+	let parsedSite;
+	try {
+		parsedSite = new URL(site);
+	} catch {
+		throw new Error(`live-build: invalid site URL "${site}" in astro.config.mjs.`);
+	}
+	if (parsedSite.protocol !== "https:") {
+		throw new Error(`live-build: site in astro.config.mjs must use https://, got "${site}".`);
+	}
+	const siteOrigin = parsedSite.origin;
+	const host = parsedSite.host;
+
+	// 1. Collect all final HTML contents for script hashing and sitemap entries.
+	const allFiles = await walkFiles(outDir);
+	const htmlFiles = allFiles.filter((rel) => rel.endsWith(".html"));
+	const htmlSources = await Promise.all(htmlFiles.map((rel) => readFile(path.join(outDir, rel), "utf8")));
+	const scriptHashes = collectInlineScriptHashes(htmlSources);
+	const rootMachineFiles = await discoverRootMachineFiles(outDir);
+
+	// 2. Append generated server rules below public/.htaccess.
+	const htaccessPath = path.join(outDir, ".htaccess");
+	const existingHtaccess = existsSync(htaccessPath) ? await readFile(htaccessPath, "utf8") : "";
+	const ownPart = existingHtaccess.split(HTACCESS_MARKER)[0].trimEnd();
+	if (/^\s*RewriteCond\s+%\{HTTP_HOST\}/m.test(ownPart)) {
+		throw new Error(
+			"live-build: public/.htaccess already defines a host-name RewriteCond; let the build generate redirect rules from `site`.",
+		);
+	}
+	const generatedHtaccess = buildHtaccessRules({ host, scriptHashes, rootMachineFiles });
+	await writeFile(htaccessPath, `${ownPart ? `${ownPart}\n\n` : ""}${generatedHtaccess}`, "utf8");
+
+	// 3. Write sitemap.xml from indexable, self-canonical pages with release date lastmod.
+	const lastmod = await resolveReleaseDate(outDir);
+	const sitemapEntries = await collectSitemapEntries(outDir, siteOrigin);
+	const sitemapXml = renderSitemapXml(sitemapEntries, lastmod);
+	await writeFile(path.join(outDir, "sitemap.xml"), sitemapXml, "utf8");
+
+	// 4. Write robots.txt naming the sitemap derived from `site`.
+	const robotsPath = path.join(outDir, "robots.txt");
+	const existingRobots = existsSync(robotsPath) ? await readFile(robotsPath, "utf8") : "";
+	await writeFile(robotsPath, renderRobotsTxt(existingRobots, siteOrigin), "utf8");
+
+	return {
+		host,
+		siteOrigin,
+		scriptHashes,
+		rootMachineFiles,
+		sitemapCount: sitemapEntries.length,
+		lastmod,
+	};
+}
+
+/**
+ * Astro integration writing `.htaccess`, `sitemap.xml`, and `robots.txt` in
+ * `astro:build:done`. Must be registered after `stripSvelteSsrComments` so CSP
+ * script hashes are computed on the final HTML bytes.
+ * @returns {import("astro").AstroIntegration}
+ */
+export function liveBuildArtifacts() {
+	/** @type {string | undefined} */
+	let configuredSite;
+	return {
+		name: "live-build-artifacts",
+		hooks: {
+			"astro:config:done": ({ config }) => {
+				configuredSite = config.site;
+			},
+			"astro:build:done": async ({ dir, logger }) => {
+				if (!configuredSite) {
+					throw new Error("live-build: `site` must be configured in astro.config.mjs.");
+				}
+				const outDir = fileURLToPath(dir);
+				const summary = await writeLiveBuildArtifacts({ outDir, site: configuredSite });
+				logger.info(
+					`wrote .htaccess (${summary.scriptHashes.length} script hashes), sitemap.xml (${summary.sitemapCount} URLs, lastmod ${summary.lastmod}) and robots.txt for ${summary.host}`,
+				);
+			},
+		},
+	};
+}
