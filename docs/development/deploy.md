@@ -164,7 +164,8 @@ summary, and exits 1 if any check fails:
 ## 5. What the `.htaccess` headers are for
 
 `public/.htaccess` keeps `ErrorDocument 404 /404.html` and denies HTTP access
-to `.deploy-manifest.json` (`Require all denied` inside `<IfModule mod_authz_core.c>`)
+to `.deploy-manifest.json` via `mod_rewrite` (`RewriteRule ^\.deploy-manifest\.json$ - [F,L]`,
+which uses the same `AllowOverride FileInfo` class as the HTTPS redirect rules)
 so the deploy file list is only read over FTPS. At build time, `live-build.mjs`
 appends the following blocks, each wrapped in `<IfModule>`:
 
