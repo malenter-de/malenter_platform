@@ -356,11 +356,11 @@ class TaxOverviewColumn:
     plan_year: int
     page: int
     fiscal_year: int
+    printed_head: str
     corrected_kind: str
     reason: str
     note: str
     supplement: int | None = None
-    printed_head: str | None = None
     note_en: str | None = None
 
     def describe(self) -> str:
@@ -1577,13 +1577,12 @@ def parse_corrections(
             fiscal_year = fy_raw
 
             printed_head: str | None = None
-            if "printed_head" in entry:
-                head_raw = entry["printed_head"]
-                if not isinstance(head_raw, str) or not head_raw.strip():
-                    raise _corrections_error(
-                        path, f"{prefix}.printed_head", "must be a non-empty string"
-                    )
-                printed_head = head_raw.strip()
+            head_raw = entry.get("printed_head")
+            if not isinstance(head_raw, str) or not head_raw.strip():
+                raise _corrections_error(
+                    path, f"{prefix}.printed_head", "must be a non-empty string"
+                )
+            printed_head = head_raw.strip()
 
             kind_raw = entry.get("corrected_kind")
             if not isinstance(kind_raw, str) or kind_raw.strip() not in ("result", "plan"):

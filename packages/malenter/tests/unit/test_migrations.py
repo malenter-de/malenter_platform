@@ -264,3 +264,45 @@ def test_concurrent_migrations_system_test_uses_isolated_subprocesses_and_drops_
     assert drop_sql, "Concurrency test must drop the cluster roles first when unreferenced"
     for role in EXPECTED_CLUSTER_ROLES:
         assert role in drop_sql
+
+
+@pytest.mark.unit
+def test_migration_revision_ids_are_unique_with_single_head() -> None:
+    """Every Alembic migration file carries a unique revision ID forming a single linear head."""
+    import ast
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    versions_dir = (
+        Path(__file__).resolve().parents[2] / "src" / "malenter" / "migrations" / "versions"
+    )
+    revision_files: dict[str, list[str]] = {}
+    for path in sorted(versions_dir.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        rev_value: str | None = None
+        for node in tree.body:
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                if node.target.id == "revision" and isinstance(node.value, ast.Constant):
+                    rev_value = str(node.value.value)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if (
+                        isinstance(target, ast.Name)
+                        and target.id == "revision"
+                        and isinstance(node.value, ast.Constant)
+                    ):
+                        rev_value = str(node.value.value)
+        assert rev_value is not None, f"Missing revision constant in {path.name}"
+        revision_files.setdefault(rev_value, []).append(path.name)
+
+    duplicates = {rev: files for rev, files in revision_files.items() if len(files) > 1}
+    assert not duplicates, f"Duplicate Alembic revision IDs: {duplicates}"
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(versions_dir.parent))
+    script = ScriptDirectory.from_config(cfg)
+    heads = script.get_heads()
+    assert len(heads) == 1, f"Expected a single Alembic head, got {heads}"

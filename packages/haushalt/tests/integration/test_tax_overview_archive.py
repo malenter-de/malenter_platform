@@ -420,3 +420,12 @@ def test_archive_annual_accounts_override_mislabeled_2024_without_corrections_to
     assert selected_gew.source_kind == "annual_accounts"
     assert selected_gew.precision_eur == 1
     assert selected_gew.amount_eur == 2_143_047
+
+    # M4: selected totals and balance stay consistent with accounts-overridden lines.
+    selected_2024 = [r for r in rec.rows if r.fiscal_year == 2024 and r.selected]
+    rev_sum = sum(r.amount_eur for r in selected_2024 if r.section == "revenue" and not r.is_total)
+    lev_sum = sum(r.amount_eur for r in selected_2024 if r.section == "levy" and not r.is_total)
+    by_code = {r.line_code: r for r in selected_2024}
+    assert by_code["summe_allgemeine_deckungsmittel"].amount_eur == rev_sum
+    assert by_code["summe_umlagen"].amount_eur == lev_sum
+    assert by_code["differenz"].amount_eur == rev_sum - lev_sum

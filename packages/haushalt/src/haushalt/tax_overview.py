@@ -226,6 +226,7 @@ class TaxOverviewCorrectionRecord:
     accounts_eur: int | None
     note: str
     note_en: str | None
+    reason: str = ""
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this correction entry for ``manifest.json``."""
@@ -240,6 +241,8 @@ class TaxOverviewCorrectionRecord:
             "resolved_kind": self.resolved_kind,
             "note": self.note,
         }
+        if self.reason:
+            entry["reason"] = self.reason
         if self.line_code is not None:
             entry["line_code"] = self.line_code
         if self.printed_eur is not None:
@@ -468,7 +471,7 @@ def reconcile_tax_overviews(
             msg = f"[[tax_overview_column]] matched no column for fiscal_year ({corr.describe()})"
             raise CorrectionsError(msg)
         raw_head = col_cells[0].raw_kind
-        if corr.printed_head is not None and raw_head != corr.printed_head:
+        if raw_head != corr.printed_head:
             msg = (
                 f"[[tax_overview_column]] printed_head mismatch ({corr.describe()}): "
                 f"expected {corr.printed_head!r}, loaded {raw_head!r}"
@@ -507,6 +510,35 @@ def reconcile_tax_overviews(
             msg = (
                 f"[[tax_overview_cell]] printed_eur mismatch ({cell_corr.describe()}): "
                 f"expected {cell_corr.printed_eur}, loaded {loaded_eur}"
+            )
+            raise CorrectionsError(msg)
+        accounts_year = accounts_by_year.get(cell_corr.fiscal_year)
+        if not accounts_year:
+            unapplied_corrections.append(
+                f"[[tax_overview_cell]] ({cell_corr.describe()}; "
+                f"annual accounts {cell_corr.fiscal_year} not loaded)"
+            )
+            continue
+        spec = CATALOGUE_BY_CODE.get(cell_corr.line_code)
+        acct = accounts_year.get(spec.account) if spec is not None and spec.account else None
+        if acct is None:
+            msg = (
+                f"[[tax_overview_cell]] line has no matching single account in annual accounts "
+                f"{cell_corr.fiscal_year} ({cell_corr.describe()})"
+            )
+            raise CorrectionsError(msg)
+        accounts_eur = _round_cents_half_away_from_zero(acct.amount_cents)
+        if cell_corr.accounts_eur != accounts_eur:
+            msg = (
+                f"[[tax_overview_cell]] accounts_eur mismatch ({cell_corr.describe()}): "
+                f"expected {cell_corr.accounts_eur}, annual accounts report {accounts_eur}"
+            )
+            raise CorrectionsError(msg)
+        if abs(loaded_eur * 100 - acct.amount_cents) <= ACCOUNTS_ROUNDING_TOLERANCE_CENTS:
+            msg = (
+                f"[[tax_overview_cell]] stale entry ({cell_corr.describe()}): "
+                f"printed {loaded_eur} EUR already agrees with annual accounts "
+                f"{accounts_eur} EUR within rounding"
             )
             raise CorrectionsError(msg)
         cell_corr_by_key[(*tkey, cell_corr.fiscal_year, cell_corr.line_code)] = cell_corr
@@ -575,6 +607,7 @@ def reconcile_tax_overviews(
                         accounts_eur=None,
                         note=corr.note,
                         note_en=corr.note_en,
+                        reason=corr.reason,
                     )
                 )
             elif first.printed_kind is not None:
@@ -673,6 +706,7 @@ def reconcile_tax_overviews(
                                 accounts_eur=accounts_eur,
                                 note=cell_corr.note,
                                 note_en=cell_corr.note_en,
+                                reason=cell_corr.reason,
                             )
                         )
                     if resolved_kind == "result":
@@ -823,6 +857,10 @@ def reconcile_tax_overviews(
                                 f"page {tbl_ref.page}; annual accounts {fiscal_year} report "
                                 f"€{accounts_eur:,} (annual accounts take precedence)."
                             ),
+                            reason=(
+                                f"Printed {cell_ref.amount_eur} EUR differs from annual accounts "
+                                f"{fiscal_year} ({accounts_eur} EUR) by more than 1,000 EUR rounding."
+                            ),
                         )
                     )
             else:
@@ -858,6 +896,125 @@ def reconcile_tax_overviews(
                     footnote=row.footnote,
                 )
             )
+
+    # M4: whenever annual accounts overrode one or more non-total lines in a fiscal year,
+    # recompute the affected section totals (summe_allgemeine_deckungsmittel / summe_umlagen)
+    # and balance (differenz) from the selected non-total lines so selected totals stay
+    # self-consistent while keeping the original misprinted totals with selected=False.
+    overridden_sections_by_year: dict[int, set[str]] = defaultdict(set)
+    acct_source_by_year: dict[int, tuple[str, int]] = {}
+    selected_non_total_sums: dict[tuple[int, str], int] = defaultdict(int)
+    for r in released_rows:
+        if not r.selected or r.is_total:
+            continue
+        selected_non_total_sums[(r.fiscal_year, r.section)] += r.amount_eur
+        if r.source_kind == "annual_accounts":
+            overridden_sections_by_year[r.fiscal_year].add(r.section)
+            prev_src = acct_source_by_year.get(r.fiscal_year)
+            if prev_src is None or r.page < prev_src[1]:
+                acct_source_by_year[r.fiscal_year] = (r.document_sha256, r.page)
+
+    if overridden_sections_by_year:
+        updated_rows: list[ReleasedTaxOverviewRow] = []
+        total_codes_recomputed: set[tuple[int, str]] = set()
+        for fy, sections in overridden_sections_by_year.items():
+            if "revenue" in sections:
+                total_codes_recomputed.add((fy, "summe_allgemeine_deckungsmittel"))
+            if "levy" in sections:
+                total_codes_recomputed.add((fy, "summe_umlagen"))
+            total_codes_recomputed.add((fy, "differenz"))
+
+        existing_total_by_key: dict[tuple[int, str], ReleasedTaxOverviewRow] = {}
+        for r in released_rows:
+            if (r.fiscal_year, r.line_code) in total_codes_recomputed and r.selected:
+                existing_total_by_key[(r.fiscal_year, r.line_code)] = r
+                updated_rows.append(
+                    ReleasedTaxOverviewRow(
+                        ars=r.ars,
+                        line_code=r.line_code,
+                        section=r.section,
+                        is_total=r.is_total,
+                        label=r.label,
+                        fiscal_year=r.fiscal_year,
+                        kind=r.kind,
+                        amount_eur=r.amount_eur,
+                        precision_eur=r.precision_eur,
+                        source_kind=r.source_kind,
+                        source_plan_year=r.source_plan_year,
+                        source_supplement=r.source_supplement,
+                        document_sha256=r.document_sha256,
+                        page=r.page,
+                        selected=False,
+                        footnote=r.footnote,
+                    )
+                )
+            else:
+                updated_rows.append(r)
+
+        selected_section_total: dict[tuple[int, str], int] = {}
+        for r in updated_rows:
+            if r.selected and r.is_total and r.section in ("revenue", "levy"):
+                selected_section_total[(r.fiscal_year, r.section)] = r.amount_eur
+
+        for fy, sections in sorted(overridden_sections_by_year.items()):
+            acct_sha, acct_page = acct_source_by_year[fy]
+            for sec, total_code in (
+                ("revenue", "summe_allgemeine_deckungsmittel"),
+                ("levy", "summe_umlagen"),
+            ):
+                if sec in sections and (fy, total_code) in existing_total_by_key:
+                    recomputed_sum = selected_non_total_sums[(fy, sec)]
+                    selected_section_total[(fy, sec)] = recomputed_sum
+                    orig = existing_total_by_key[(fy, total_code)]
+                    updated_rows.append(
+                        ReleasedTaxOverviewRow(
+                            ars=orig.ars,
+                            line_code=orig.line_code,
+                            section=orig.section,
+                            is_total=True,
+                            label=orig.label,
+                            fiscal_year=fy,
+                            kind="result",
+                            amount_eur=recomputed_sum,
+                            precision_eur=1,
+                            source_kind="annual_accounts",
+                            source_plan_year=fy,
+                            source_supplement=None,
+                            document_sha256=acct_sha,
+                            page=acct_page,
+                            selected=True,
+                            footnote=None,
+                        )
+                    )
+            if (fy, "differenz") in existing_total_by_key:
+                rev_tot = selected_section_total.get(
+                    (fy, "revenue"), selected_non_total_sums.get((fy, "revenue"), 0)
+                )
+                lev_tot = selected_section_total.get(
+                    (fy, "levy"), selected_non_total_sums.get((fy, "levy"), 0)
+                )
+                orig = existing_total_by_key[(fy, "differenz")]
+                updated_rows.append(
+                    ReleasedTaxOverviewRow(
+                        ars=orig.ars,
+                        line_code=orig.line_code,
+                        section=orig.section,
+                        is_total=True,
+                        label=orig.label,
+                        fiscal_year=fy,
+                        kind="result",
+                        amount_eur=rev_tot - lev_tot,
+                        precision_eur=1,
+                        source_kind="annual_accounts",
+                        source_plan_year=fy,
+                        source_supplement=None,
+                        document_sha256=acct_sha,
+                        page=acct_page,
+                        selected=True,
+                        footnote=None,
+                    )
+                )
+        released_rows = updated_rows
 
     released_rows.sort(
         key=lambda r: (

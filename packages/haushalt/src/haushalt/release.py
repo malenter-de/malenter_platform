@@ -3634,9 +3634,10 @@ def format_release_summary(result: ReleaseResult) -> str:
         )
         for corr in result.tax_overview_corrections:
             supp_part = f" supp {corr.source_supplement}" if corr.source_supplement else ""
+            reason_part = f" [reason: {corr.reason}]" if corr.reason else ""
             lines.append(
                 f"  - correction [{corr.kind}] plan {corr.source_plan_year}{supp_part} "
-                f"p.{corr.page} col {corr.fiscal_year}: {corr.note}"
+                f"p.{corr.page} col {corr.fiscal_year}: {corr.note}{reason_part}"
             )
         for diff in result.tax_overview_accounts_diffs:
             supp_part = f" supp {diff.source_supplement}" if diff.source_supplement else ""
