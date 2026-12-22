@@ -18,6 +18,7 @@ export type { AreaEnglishNames };
 export interface LoadInstanceOptions {
 	cwd?: string;
 	searchModuleDir?: boolean;
+	warn?: (message: string) => void;
 }
 
 async function findInstancesDirFrom(startDir: string): Promise<string | null> {
@@ -52,6 +53,19 @@ async function findInstancesDir(opts: LoadInstanceOptions): Promise<string | nul
 	return null;
 }
 
+const warnedMissingInstances = new Set<string>();
+
+function emitInstanceWarning(opts: LoadInstanceOptions, warnKey: string, msg: string): void {
+	if (opts.warn) {
+		opts.warn(msg);
+		return;
+	}
+	if (!warnedMissingInstances.has(warnKey)) {
+		warnedMissingInstances.add(warnKey);
+		console.warn(msg);
+	}
+}
+
 async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): Promise<string | null> {
 	const explicit = process.env.HAUSHALT_INSTANCE_FILE?.trim();
 	if (explicit) {
@@ -70,7 +84,16 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 
 	// 2. Match `instances/<dir>/instance.toml` by `[area].ars`.
 	const instancesDir = await findInstancesDir(opts);
-	if (!instancesDir) return null;
+	if (!instancesDir) {
+		const cwd = opts.cwd ?? process.cwd();
+		emitInstanceWarning(
+			opts,
+			`missing|${ars}|${cwd}`,
+			`loadAreaEnglishNames(${ars}): could not locate an instances/ directory above "${cwd}"` +
+				` — set HAUSHALT_INSTANCE_FILE or place instance.toml beside HAUSHALT_API_DIR so English area names are not silently omitted.`,
+		);
+		return null;
+	}
 	let entries: { name: string; isDirectory(): boolean }[];
 	try {
 		entries = await readdir(instancesDir, { withFileTypes: true });
@@ -87,6 +110,12 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 			// skip incomplete instance directories
 		}
 	}
+	emitInstanceWarning(
+		opts,
+		`unmatched|${ars}|${instancesDir}`,
+		`loadAreaEnglishNames(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
+			` — set HAUSHALT_INSTANCE_FILE or check [area].ars so English area names are not silently omitted.`,
+	);
 	return null;
 }
 
