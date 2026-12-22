@@ -3,8 +3,9 @@
 Runs inside a single database transaction using only the privileges of
 ``malenter_release``, copies the instance's area's rows from
 ``bevoelkerung.population`` into ``published.bevoelkerung_population`` under a
-new release of the dataset ``bevoelkerung``, and atomically writes the release
-folder ``<out>/bevoelkerung/<label>/``. Knows no municipality.
+new release of the dataset ``bevoelkerung``, records every source used in
+``published.source``, and atomically writes the release folder
+``<out>/bevoelkerung/<label>/``. Knows no municipality.
 """
 
 from __future__ import annotations
@@ -65,6 +66,7 @@ POPULATION_COLUMNS: tuple[str, ...] = (
     "basis",
     "official_url",
     "sha256",
+    "source_id",
 )
 
 
@@ -76,10 +78,24 @@ class SourceInfo:
     publisher: str
     address: str
     licence: str
+    id: str | None = None
 
     def to_dict(self) -> dict[str, str]:
-        """Serialise source metadata for ``manifest.json`` and API answers."""
+        """Serialise singular source metadata for ``manifest.json`` and API answers."""
         return {
+            "title": self.title,
+            "publisher": self.publisher,
+            "address": self.address,
+            "licence": self.licence,
+        }
+
+    def to_entry_dict(self) -> dict[str, str]:
+        """Serialise identified source metadata for ``sources`` lists."""
+        if not self.id:
+            msg = f"SourceInfo {self.title!r} has no id; cannot serialise as SourceEntry"
+            raise ValueError(msg)
+        return {
+            "id": self.id,
             "title": self.title,
             "publisher": self.publisher,
             "address": self.address,
@@ -104,6 +120,7 @@ class PopulationReleaseResult:
     last_date: date
     note: str | None
     out_dir: Path | None
+    sources: tuple[SourceInfo, ...] = ()
 
 
 def render_license_text(
@@ -113,26 +130,50 @@ def render_license_text(
     area_name: str,
     ars: str,
     source: SourceInfo,
+    sources: Sequence[SourceInfo] = (),
     project_name: str | None = None,
 ) -> str:
-    """Render ``LICENSE.txt`` naming the publisher to be credited under the source's licence."""
+    """Render ``LICENSE.txt`` naming every publisher and source credited in the release."""
     project_label = project_name or DEFAULT_PROJECT_NAME
+    ordered_sources = (
+        tuple(sorted(sources, key=lambda src: (src.id or "", src.title))) if sources else (source,)
+    )
+    if len(ordered_sources) == 1:
+        only = ordered_sources[0]
+        source_credit = (
+            f"Source of the figures: {only.publisher}, {only.title} "
+            f"({only.address}, {only.licence}).\n"
+            "   Each row in population.csv names the publisher's official URL and the SHA-256\n"
+            "   of the file that was read; original files are not redistributed in this release."
+        )
+        suggested_sources = f"{only.publisher} — {only.title} ({only.licence})"
+    else:
+        lines = ["Sources of the figures:"]
+        for src in ordered_sources:
+            lines.append(f"   - {src.publisher}, {src.title} ({src.address}, {src.licence}).")
+        lines.append(
+            "   Each row in population.csv names its source_id, the publisher's official URL and"
+        )
+        lines.append(
+            "   the SHA-256 of the file that was read; original files are not redistributed in"
+        )
+        lines.append("   this release.")
+        source_credit = "\n".join(lines)
+        suggested_sources = "; ".join(
+            f"{src.publisher} — {src.title} ({src.licence})" for src in ordered_sources
+        )
+
     return _render_shared_license_text(
         dataset_id=DATASET_ID,
         label=label,
         licence=licence,
-        source_credit=(
-            f"Source of the figures: {source.publisher}, {source.title} "
-            f"({source.address}, {source.licence}).\n"
-            "   Each row in population.csv names the publisher's official URL and the SHA-256\n"
-            "   of the workbook that was read; original files are not redistributed in this release."
-        ),
+        source_credit=source_credit,
         processor_credit=(
             f"Structured and released by: {project_label}, which extracted the rows for\n"
-            f"   {area_name} (ARS {ars}) from the official workbooks and verified their totals."
+            f"   {area_name} (ARS {ars}) from the official statistical files and verified their totals."
         ),
         suggested_attribution=(
-            f"Population figures: {source.publisher} — {source.title} ({source.licence});\n"
+            f"Population figures: {suggested_sources};\n"
             f"structured dataset released by {project_label}, release {label}."
         ),
     )
@@ -155,6 +196,23 @@ def _load_population_table_spec(spec_tables_dir: Path | None) -> TableSpec:
     return spec
 
 
+def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
+    raw_source_id = row[9] if len(row) > 9 else None
+    source_id = None if raw_source_id is None else str(raw_source_id).strip()
+    return (
+        str(row[0]).strip(),
+        str(row[1]),
+        row[2],
+        int(row[3]),
+        None if row[4] is None else int(row[4]),
+        None if row[5] is None else int(row[5]),
+        None if row[6] is None else str(row[6]),
+        str(row[7]),
+        str(row[8]).strip(),
+        source_id,
+    )
+
+
 def _populate_release_dir(
     target_dir: Path,
     *,
@@ -164,6 +222,7 @@ def _populate_release_dir(
     ars: str,
     area_name: str,
     source: SourceInfo,
+    sources: Sequence[SourceInfo] = (),
     note: str | None,
     population_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
@@ -171,8 +230,9 @@ def _populate_release_dir(
 ) -> None:
     table_spec = _load_population_table_spec(spec_tables_dir)
     released_utc = ensure_utc(released_at)
+    normalized_rows = [_normalize_export_row(row) for row in population_rows]
     ordered_rows = sorted(
-        population_rows,
+        normalized_rows,
         key=lambda row: (str(row[0]), row[2]) if len(row) >= 3 else ("", date.min),
     )
 
@@ -184,12 +244,19 @@ def _populate_release_dir(
         ordered_rows,
     )
 
+    ordered_sources = (
+        tuple(sorted(sources, key=lambda src: (src.id or "", src.title)))
+        if sources
+        else ((source,) if source.id else ())
+    )
+
     license_text = render_license_text(
         label=label,
         licence=licence,
         area_name=area_name,
         ars=ars,
         source=source,
+        sources=ordered_sources,
         project_name=project_name,
     )
     (target_dir / "LICENSE.txt").write_text(license_text, encoding="utf-8", newline="\n")
@@ -216,6 +283,9 @@ def _populate_release_dir(
             "population.parquet",
         ),
     )
+    manifest_extra: dict[str, Any] = {"source": source.to_dict()}
+    if ordered_sources and all(src.id for src in ordered_sources):
+        manifest_extra["sources"] = [src.to_entry_dict() for src in ordered_sources]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -226,7 +296,7 @@ def _populate_release_dir(
         area_name=area_name,
         note=note,
         files=file_entries,
-        extra={"source": source.to_dict()},
+        extra=manifest_extra,
     )
 
 
@@ -239,6 +309,7 @@ def _stage_release_files(
     ars: str,
     area_name: str,
     source: SourceInfo,
+    sources: Sequence[SourceInfo] = (),
     note: str | None,
     population_rows: Sequence[Sequence[Any]],
     project_name: str | None = None,
@@ -256,6 +327,7 @@ def _stage_release_files(
             ars=ars,
             area_name=area_name,
             source=source,
+            sources=sources,
             note=note,
             population_rows=population_rows,
             project_name=project_name,
@@ -275,6 +347,7 @@ def write_release_files(
     source: SourceInfo,
     note: str | None,
     population_rows: Sequence[Sequence[Any]],
+    sources: Sequence[SourceInfo] = (),
     project_name: str | None = None,
     spec_tables_dir: Path | None = None,
 ) -> Path:
@@ -292,6 +365,7 @@ def write_release_files(
         ars=ars,
         area_name=area_name,
         source=source,
+        sources=sources,
         note=note,
         population_rows=population_rows,
         project_name=project_name,
@@ -305,24 +379,15 @@ def write_release_files(
     return release_dir
 
 
-def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(row[0]).strip(),
-        str(row[1]),
-        row[2],
-        int(row[3]),
-        None if row[4] is None else int(row[4]),
-        None if row[5] is None else int(row[5]),
-        None if row[6] is None else str(row[6]),
-        str(row[7]),
-        str(row[8]).strip(),
-    )
-
-
-def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> tuple[str, SourceInfo]:
+def _resolve_sources(
+    loaded_rows: Sequence[Sequence[Any]],
+) -> tuple[SourceInfo, tuple[SourceInfo, ...]]:
     sources_by_id: dict[str, SourceInfo] = {}
+    latest_date: date | None = None
+    latest_source_id: str | None = None
+
     for row in loaded_rows:
-        source_id = str(row[9])
+        source_id = str(row[9]).strip()
         if source_id not in sources_by_id:
             source_licence = "" if row[13] is None else str(row[13]).strip()
             if not source_licence:
@@ -342,27 +407,20 @@ def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> tuple[str, S
                 if not value:
                     msg = f"Source {source_id!r} has an empty {field_name} in core.source"
                     raise ReleaseError(msg)
+            if not is_valid_uri(address):
+                msg = (
+                    f"Source {source_id!r} address {address!r} is not a valid URI "
+                    "(required by the read-API contract)."
+                )
+                raise ReleaseError(msg)
             sources_by_id[source_id] = SourceInfo(
+                id=source_id,
                 title=title,
                 publisher=publisher,
                 address=address,
                 licence=source_licence,
             )
-    if len(sources_by_id) > 1:
-        ids = ", ".join(sorted(sources_by_id))
-        msg = (
-            f"Loaded population rows reference multiple sources ({ids}); "
-            "a single release expects one source."
-        )
-        raise ReleaseError(msg)
-    source_id, source = next(iter(sources_by_id.items()))
-    if not is_valid_uri(source.address):
-        msg = (
-            f"Source {source_id!r} address {source.address!r} is not a valid URI "
-            "(required by the read-API contract)."
-        )
-        raise ReleaseError(msg)
-    for row in loaded_rows:
+
         official_url = str(row[7])
         if not is_valid_uri(official_url):
             msg = (
@@ -370,7 +428,16 @@ def _resolve_single_source(loaded_rows: Sequence[Sequence[Any]]) -> tuple[str, S
                 "is not a valid URI (required by the read-API contract)."
             )
             raise ReleaseError(msg)
-    return source_id, source
+
+        ref_date = row[2]
+        if latest_date is None or ref_date >= latest_date:
+            latest_date = ref_date
+            latest_source_id = source_id
+
+    ordered_sources = tuple(sources_by_id[key] for key in sorted(sources_by_id))
+    assert latest_source_id is not None
+    primary_source = sources_by_id[latest_source_id]
+    return primary_source, ordered_sources
 
 
 def release(
@@ -388,8 +455,9 @@ def release(
     Runs inside a single database transaction under ``SET LOCAL ROLE
     malenter_release``. Copies every row of ``bevoelkerung.population`` for
     ``instance.area.ars`` into ``published.bevoelkerung_population`` under a new
-    ``core.release`` and ``published.release``, leaving all earlier releases
-    untouched. Raises :class:`ReleaseError` if no rows are loaded for the area.
+    ``core.release`` and ``published.release``, records every source used in
+    ``published.source``, and leaves all earlier releases untouched. Raises
+    :class:`ReleaseError` if no rows are loaded for the area.
 
     Args:
         connection: Open idle ``psycopg`` connection allowed to assume ``malenter_release``.
@@ -406,8 +474,8 @@ def release(
 
     Raises:
         ReleaseError: If ``bevoelkerung`` is not registered in ``core.dataset``,
-            no population rows exist for the instance's area, multiple sources
-            conflict, or the output directory already exists.
+            no population rows exist for the instance's area, a source lacks a
+            licence or valid URI, or the output directory already exists.
     """
     actor = validate_released_by(released_by)
     require_idle_connection(connection)
@@ -459,11 +527,11 @@ def release(
             if not loaded_rows:
                 msg = (
                     f"No population rows are loaded for area {instance.area.ars} ({area_name}); "
-                    "load population workbooks before releasing."
+                    "load population files before releasing."
                 )
                 raise ReleaseError(msg)
 
-            source_id, source = _resolve_single_source(loaded_rows)
+            primary_source, sources = _resolve_sources(loaded_rows)
             dates = [row[2] for row in loaded_rows]
             first_date: date = min(dates)
             last_date: date = max(dates)
@@ -485,12 +553,13 @@ def release(
                 release_id,
                 [
                     SourceRow(
-                        source_id=source_id,
-                        title=source.title,
-                        publisher=source.publisher,
-                        address=source.address,
-                        licence=source.licence,
+                        source_id=src.id or "",
+                        title=src.title,
+                        publisher=src.publisher,
+                        address=src.address,
+                        licence=src.licence,
                     )
+                    for src in sources
                 ],
             )
 
@@ -506,6 +575,7 @@ def release(
                     None if row[6] is None else str(row[6]),
                     str(row[7]),
                     str(row[8]).strip(),
+                    str(row[9]).strip(),
                 )
                 for row in loaded_rows
             ]
@@ -521,9 +591,10 @@ def release(
                     female,
                     basis,
                     official_url,
-                    sha256
+                    sha256,
+                    source_id
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 rows_to_insert,
             )
@@ -540,7 +611,8 @@ def release(
                         female,
                         basis,
                         official_url,
-                        sha256
+                        sha256,
+                        source_id
                     FROM published.bevoelkerung_population
                     WHERE release_id = %s
                     ORDER BY ars ASC, reference_date ASC
@@ -555,7 +627,8 @@ def release(
                     licence=licence,
                     ars=instance.area.ars,
                     area_name=area_name,
-                    source=source,
+                    source=primary_source,
+                    sources=sources,
                     note=note,
                     population_rows=export_rows,
                     project_name=instance.project_name,
@@ -583,20 +656,22 @@ def release(
         licence=licence,
         ars=instance.area.ars,
         area_name=area_name,
-        source=source,
+        source=primary_source,
         rows=len(loaded_rows),
         first_date=first_date,
         last_date=last_date,
         note=note,
         out_dir=written_dir,
+        sources=sources,
     )
 
 
 def format_release_summary(result: PopulationReleaseResult) -> str:
     """Format a human-readable operator summary of one population release run."""
     dest = f" -> {result.out_dir}" if result.out_dir is not None else ""
+    source_count = len(result.sources) if result.sources else 1
     return (
         f"release {result.label} (id {result.release_id}): "
-        f"{result.rows} row(s) ({result.first_date.isoformat()} to {result.last_date.isoformat()}) "
-        f"for {result.area_name} ({result.ars}){dest}"
+        f"{result.rows} row(s) ({result.first_date.isoformat()} to {result.last_date.isoformat()}, "
+        f"{source_count} source(s)) for {result.area_name} ({result.ars}){dest}"
     )

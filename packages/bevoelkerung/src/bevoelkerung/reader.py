@@ -1,17 +1,21 @@
-"""Read official municipal population workbooks (Statistischer Bericht A I 2).
+"""Read official municipal population workbooks (Statistischer Bericht A I 2)
+and regional-database population time-series CSV exports.
 
-Finds the municipality sheet and its columns strictly by cell content rather
-than by sheet name or fixed row/column positions, extracts the reference date
-and census continuation basis, and checks ``male + female == total`` on every
-municipality record. Knows no municipality.
+Finds sheets and columns strictly by cell content rather than fixed positions,
+extracts reference dates and census continuation bases from the file's own
+headings and footnotes, and verifies internal totals (``male + female == total``
+for workbooks; sum of age groups ``== total`` for time-series CSVs). Knows no
+municipality.
 """
 
 from __future__ import annotations
 
+import csv
+import itertools
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -58,10 +62,36 @@ _HEADER_SCAN_LIMIT = 30
 _MALE_HEADERS = frozenset({"männlich", "maennlich"})
 _FEMALE_HEADERS = frozenset({"weiblich"})
 _TOTAL_HEADERS = frozenset({"insgesamt", "gesamt"})
+_CSV_YEAR_HEADER = "zeit"
+_CSV_COUNT_HEADER = "anzahl"
+
+# Patterns matching German text in regional-database population time-series CSV exports.
+_CSV_SERIES_AREA_RE = re.compile(r"^Zeitreihe\s+für\s+(.+?)\s*$", re.IGNORECASE)
+_CSV_TITLE_AREA_DATE_RE = re.compile(
+    r"\bin\s+(.+?)\s+am\s+(\d{1,2})\.(\d{1,2})\.\s*$",
+    re.IGNORECASE,
+)
+_CSV_DAY_MONTH_RE = re.compile(r"\bam\s+(\d{1,2})\.(\d{1,2})\.", re.IGNORECASE)
+_CSV_CENSUS_CLAUSE_RE = re.compile(
+    r"\b(Volkszählung|Zensus)\s+(\d{4})\s*\(([^)]+)\)",
+    re.IGNORECASE,
+)
+_CSV_UNTIL_INCL_RE = re.compile(
+    r"bis\s+einschließlich\s+(\d{1,2})\.(\d{1,2})\.(\d{4})",
+    re.IGNORECASE,
+)
+_CSV_FROM_DATE_RE = re.compile(
+    r"ab(?:\s+dem)?\s+(\d{1,2})\.(\d{1,2})\.(\d{4})",
+    re.IGNORECASE,
+)
+_CSV_RANGE_DATE_RE = re.compile(
+    r"(\d{1,2})\.(\d{1,2})\.(\d{4})\s+bis(?:\s+einschließlich)?\s+(\d{1,2})\.(\d{1,2})\.(\d{4})",
+    re.IGNORECASE,
+)
 
 
 class WorkbookError(ValueError):
-    """Raised when a population workbook cannot be read or fails validation."""
+    """Raised when a population workbook or time-series CSV cannot be read or fails validation."""
 
 
 @dataclass(frozen=True)
@@ -82,6 +112,24 @@ class PopulationWorkbook:
     reference_date: date
     basis: str
     records: tuple[MunicipalityPopulation, ...]
+
+
+@dataclass(frozen=True)
+class TimelineFigure:
+    """One reference date's total residents and census basis from a time-series CSV."""
+
+    reference_date: date
+    residents: int
+    basis: str
+
+
+@dataclass(frozen=True)
+class PopulationTimeline:
+    """Parsed multi-year municipal population series from a regional-database CSV."""
+
+    area_name: str
+    figures: tuple[TimelineFigure, ...]
+    source_name: str | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -457,3 +505,432 @@ def read_workbook(path: Path) -> PopulationWorkbook:
         basis=basis,
         records=tuple(records),
     )
+
+
+@dataclass(frozen=True)
+class _CsvHeader:
+    group_row: int
+    sub_row: int
+    year_col: int
+    total_col: int
+    age_group_cols: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class _CensusRule:
+    basis: str
+    start: date | None
+    end: date | None
+
+
+def _is_blank_csv_row(row: Sequence[str]) -> bool:
+    return all(not cell.strip() for cell in row)
+
+
+def _find_csv_header(rows: Sequence[list[str]], path: Path) -> _CsvHeader:
+    """Locate the time-series CSV table header by cell content."""
+    matches: list[_CsvHeader] = []
+    for sub_idx in range(1, len(rows)):
+        sub_row = rows[sub_idx]
+        if not sub_row:
+            continue
+        year_col: int | None = None
+        for col_idx, cell in enumerate(sub_row):
+            if _norm_cell(cell) == _CSV_YEAR_HEADER:
+                year_col = col_idx
+                break
+        if year_col is None:
+            continue
+
+        group_idx = sub_idx - 1
+        group_row = rows[group_idx]
+        total_cols: list[int] = []
+        for col_idx, cell in enumerate(group_row):
+            if _norm_cell(cell) in _TOTAL_HEADERS:
+                total_cols.append(col_idx)
+        if not total_cols:
+            continue
+        if len(total_cols) > 1:
+            msg = f"{path}: ambiguous total columns on header row {group_idx + 1}"
+            raise WorkbookError(msg)
+        total_col = total_cols[0]
+        if total_col >= len(sub_row) or _norm_cell(sub_row[total_col]) != _CSV_COUNT_HEADER:
+            continue
+
+        age_cols: list[int] = []
+        for col_idx, cell in enumerate(group_row):
+            if col_idx in {year_col, total_col}:
+                continue
+            if not cell.strip():
+                continue
+            if col_idx < len(sub_row) and _norm_cell(sub_row[col_idx]) == _CSV_COUNT_HEADER:
+                age_cols.append(col_idx)
+
+        matches.append(
+            _CsvHeader(
+                group_row=group_idx,
+                sub_row=sub_idx,
+                year_col=year_col,
+                total_col=total_col,
+                age_group_cols=tuple(age_cols),
+            )
+        )
+
+    if not matches:
+        msg = (
+            f"{path}: could not find a population time-series table header "
+            "(looked for a 'Zeit' / 'Anzahl' row below an 'Insgesamt' group header)"
+        )
+        raise WorkbookError(msg)
+    if len(matches) > 1:
+        msg = f"{path}: found multiple population time-series table headers"
+        raise WorkbookError(msg)
+    return matches[0]
+
+
+def _extract_csv_area_and_day_month(
+    leading_rows: Sequence[Sequence[str]],
+    path: Path,
+) -> tuple[str, tuple[int, int]]:
+    area_names: list[str] = []
+    day_months: set[tuple[int, int]] = set()
+
+    for row in leading_rows:
+        for cell in row:
+            text = cell.strip()
+            if not text:
+                continue
+            series_match = _CSV_SERIES_AREA_RE.match(text)
+            if series_match:
+                area_names.append(series_match.group(1).strip())
+            title_match = _CSV_TITLE_AREA_DATE_RE.search(text)
+            if title_match:
+                area_names.append(title_match.group(1).strip())
+            for dm_match in _CSV_DAY_MONTH_RE.finditer(text):
+                day = int(dm_match.group(1))
+                month = int(dm_match.group(2))
+                try:
+                    # Validate calendar day/month against a non-leap year (leap day handled below).
+                    date(2000, month, day)
+                except ValueError as exc:
+                    msg = f"{path}: invalid reference day/month {day}.{month}. in {text!r}: {exc}"
+                    raise WorkbookError(msg) from exc
+                day_months.add((month, day))
+
+    if not area_names:
+        msg = (
+            f"{path}: could not find municipality name in CSV header "
+            "(looked for 'Zeitreihe für <name>' or '... in <name> am DD.MM.')"
+        )
+        raise WorkbookError(msg)
+    folded = {name.casefold() for name in area_names}
+    if len(folded) > 1:
+        listed = ", ".join(dict.fromkeys(area_names))
+        msg = f"{path}: conflicting municipality names in CSV header: {listed}"
+        raise WorkbookError(msg)
+    area_name = area_names[0]
+
+    if not day_months:
+        msg = (
+            f"{path}: could not find reference day/month in CSV header "
+            "(looked for 'am DD.MM.', for example 'am 31.12.')"
+        )
+        raise WorkbookError(msg)
+    if len(day_months) > 1:
+        listed = ", ".join(f"{d:02d}.{m:02d}." for m, d in sorted(day_months))
+        msg = f"{path}: conflicting reference day/month values in CSV header: {listed}"
+        raise WorkbookError(msg)
+    return area_name, next(iter(day_months))
+
+
+def _canonical_census_label(kind: str, year: str) -> str:
+    canonical_kind = "Volkszählung" if kind.casefold() == "volkszählung" else "Zensus"
+    return f"{canonical_kind} {year}"
+
+
+def _parse_dmy(day_s: str, month_s: str, year_s: str, path: Path, context: str) -> date:
+    try:
+        return date(int(year_s), int(month_s), int(day_s))
+    except ValueError as exc:
+        msg = f"{path}: invalid date in census footnote ({context!r}): {exc}"
+        raise WorkbookError(msg) from exc
+
+
+def _extract_csv_census_rules(
+    footer_rows: Sequence[Sequence[str]],
+    path: Path,
+) -> tuple[_CensusRule, ...]:
+    raw_rules: list[_CensusRule] = []
+    for row in footer_rows:
+        for cell in row:
+            text = cell.strip()
+            if not text:
+                continue
+            for match in _CSV_CENSUS_CLAUSE_RE.finditer(text):
+                basis = _canonical_census_label(match.group(1), match.group(2))
+                clause = match.group(3).strip()
+
+                range_match = _CSV_RANGE_DATE_RE.search(clause)
+                until_match = _CSV_UNTIL_INCL_RE.search(clause)
+                from_match = _CSV_FROM_DATE_RE.search(clause)
+
+                if range_match:
+                    start = _parse_dmy(
+                        range_match.group(1),
+                        range_match.group(2),
+                        range_match.group(3),
+                        path,
+                        clause,
+                    )
+                    end = _parse_dmy(
+                        range_match.group(4),
+                        range_match.group(5),
+                        range_match.group(6),
+                        path,
+                        clause,
+                    )
+                    if end < start:
+                        msg = (
+                            f"{path}: census interval for {basis!r} ends before it starts "
+                            f"({start.isoformat()}..{end.isoformat()})"
+                        )
+                        raise WorkbookError(msg)
+                    raw_rules.append(_CensusRule(basis=basis, start=start, end=end))
+                elif until_match:
+                    end = _parse_dmy(
+                        until_match.group(1),
+                        until_match.group(2),
+                        until_match.group(3),
+                        path,
+                        clause,
+                    )
+                    raw_rules.append(_CensusRule(basis=basis, start=None, end=end))
+                elif from_match:
+                    start = _parse_dmy(
+                        from_match.group(1),
+                        from_match.group(2),
+                        from_match.group(3),
+                        path,
+                        clause,
+                    )
+                    raw_rules.append(_CensusRule(basis=basis, start=start, end=None))
+                else:
+                    msg = (
+                        f"{path}: could not parse date range {clause!r} for census {basis!r} "
+                        "(expected 'bis einschließlich DD.MM.YYYY' or 'ab dem DD.MM.YYYY')"
+                    )
+                    raise WorkbookError(msg)
+
+    if not raw_rules:
+        msg = (
+            f"{path}: could not find census basis footnote "
+            "(looked for 'Volkszählung <year> (...)' or 'Zensus <year> (...)')"
+        )
+        raise WorkbookError(msg)
+
+    # Resolve open-ended 'ab dem <start>' clauses into consecutive non-overlapping spans.
+    open_from = sorted(
+        (r for r in raw_rules if r.start is not None and r.end is None),
+        key=lambda r: r.start or date.min,
+    )
+    resolved: list[_CensusRule] = [r for r in raw_rules if r.end is not None]
+
+    for idx, rule in enumerate(open_from):
+        assert rule.start is not None
+        if idx + 1 < len(open_from):
+            next_start = open_from[idx + 1].start
+            assert next_start is not None
+            if next_start <= rule.start:
+                msg = (
+                    f"{path}: conflicting census start dates for {rule.basis!r} and "
+                    f"{open_from[idx + 1].basis!r} ({rule.start.isoformat()})"
+                )
+                raise WorkbookError(msg)
+            resolved.append(
+                _CensusRule(
+                    basis=rule.basis,
+                    start=rule.start,
+                    end=next_start - timedelta(days=1),
+                )
+            )
+        else:
+            resolved.append(rule)
+
+    # Verify no two resolved rules overlap.
+    ordered = sorted(
+        resolved,
+        key=lambda r: (r.start or date.min, r.end or date.max),
+    )
+    for prev, curr in itertools.pairwise(ordered):
+        prev_end = prev.end or date.max
+        curr_start = curr.start or date.min
+        if prev_end >= curr_start:
+            msg = (
+                f"{path}: overlapping census intervals for {prev.basis!r} and {curr.basis!r} "
+                f"around {curr_start.isoformat()}"
+            )
+            raise WorkbookError(msg)
+    return tuple(ordered)
+
+
+def _basis_for_date(ref_date: date, rules: Sequence[_CensusRule], path: Path) -> str:
+    matches = [
+        rule.basis
+        for rule in rules
+        if (rule.start is None or ref_date >= rule.start)
+        and (rule.end is None or ref_date <= rule.end)
+    ]
+    if not matches:
+        msg = (
+            f"{path}: reference date {ref_date.isoformat()} is not covered by any census "
+            "basis statement in the CSV footnote"
+        )
+        raise WorkbookError(msg)
+    if len(matches) > 1:
+        listed = ", ".join(matches)
+        msg = (
+            f"{path}: reference date {ref_date.isoformat()} matched multiple census bases: {listed}"
+        )
+        raise WorkbookError(msg)
+    return matches[0]
+
+
+def _parse_csv_int(raw: str, *, path: Path, row_number: int, label: str) -> int:
+    text = raw.strip()
+    if not text or not text.isascii() or not text.isdigit():
+        msg = f"{path}: row {row_number}: {label} must be a non-negative integer, got {raw!r}"
+        raise WorkbookError(msg)
+    return int(text)
+
+
+def read_timeline_csv(path: Path) -> PopulationTimeline:
+    """Read an official regional-database population time-series CSV and validate totals and censuses.
+
+    Reads UTF-8 (with optional BOM), semicolon-delimited exports whose header
+    identifies the municipality and reference day/month, whose table lists
+    calendar years and counts (optionally broken down by age groups whose sum is
+    checked against ``Insgesamt``), and whose footnote states the census
+    continuation basis for every period.
+
+    Args:
+        path: Path to the CSV file on disk.
+
+    Returns:
+        A :class:`PopulationTimeline` with the area name and figures ordered by
+        reference date ascending.
+
+    Raises:
+        WorkbookError: If the file cannot be read, its header, counts, internal
+            age-group sums or census basis footnotes are missing, inconsistent
+            or invalid.
+    """
+    if not path.is_file():
+        msg = f"Population time-series CSV not found: {path}"
+        raise WorkbookError(msg)
+
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            rows = list(csv.reader(handle, delimiter=";"))
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        msg = f"Failed to read population time-series CSV {path}: {exc}"
+        raise WorkbookError(msg) from exc
+
+    header = _find_csv_header(rows, path)
+    area_name, (ref_month, ref_day) = _extract_csv_area_and_day_month(
+        rows[: header.group_row], path
+    )
+
+    data_end_idx = len(rows)
+    parsed_entries: list[tuple[date, int]] = []
+    seen_years: dict[int, int] = {}
+
+    for row_idx in range(header.sub_row + 1, len(rows)):
+        row = rows[row_idx]
+        row_number = row_idx + 1
+        if _is_blank_csv_row(row):
+            data_end_idx = row_idx + 1
+            break
+
+        raw_year = row[header.year_col].strip() if header.year_col < len(row) else ""
+        if len(raw_year) != 4 or not raw_year.isascii() or not raw_year.isdigit():
+            msg = f"{path}: row {row_number}: expected 4-digit year in 'Zeit', got {raw_year!r}"
+            raise WorkbookError(msg)
+        year = int(raw_year)
+        if year in seen_years:
+            msg = (
+                f"{path}: duplicate year {year} on row {row_number} "
+                f"(first seen on row {seen_years[year]})"
+            )
+            raise WorkbookError(msg)
+        seen_years[year] = row_number
+
+        try:
+            ref_date = date(year, ref_month, ref_day)
+        except ValueError as exc:
+            msg = f"{path}: row {row_number}: invalid reference date {year}-{ref_month:02d}-{ref_day:02d}: {exc}"
+            raise WorkbookError(msg) from exc
+
+        raw_total = row[header.total_col] if header.total_col < len(row) else ""
+        total = _parse_csv_int(
+            raw_total,
+            path=path,
+            row_number=row_number,
+            label=f"total ({year})",
+        )
+
+        if header.age_group_cols:
+            group_sum = 0
+            for col_idx in header.age_group_cols:
+                raw_group = row[col_idx] if col_idx < len(row) else ""
+                group_sum += _parse_csv_int(
+                    raw_group,
+                    path=path,
+                    row_number=row_number,
+                    label=f"age group column {col_idx + 1} ({year})",
+                )
+            if group_sum != total:
+                msg = (
+                    f"{path}: row {row_number} ({year}): sum of age groups ({group_sum}) "
+                    f"does not equal total ({total})"
+                )
+                raise WorkbookError(msg)
+
+        parsed_entries.append((ref_date, total))
+
+    if not parsed_entries:
+        msg = f"{path}: population time-series table contained no yearly records"
+        raise WorkbookError(msg)
+
+    years_sorted = sorted(seen_years)
+    missing_years = [y for y in range(years_sorted[0], years_sorted[-1] + 1) if y not in seen_years]
+    if missing_years:
+        listed = ", ".join(str(y) for y in missing_years)
+        msg = (
+            f"{path}: population time-series has missing year(s) between "
+            f"{years_sorted[0]} and {years_sorted[-1]}: {listed}"
+        )
+        raise WorkbookError(msg)
+
+    footer_rows = rows[data_end_idx:]
+    for offset, footer_row in enumerate(footer_rows):
+        if _is_blank_csv_row(footer_row):
+            continue
+        raw_cell = footer_row[header.year_col].strip() if header.year_col < len(footer_row) else ""
+        if len(raw_cell) == 4 and raw_cell.isascii() and raw_cell.isdigit():
+            row_number = data_end_idx + offset + 1
+            msg = (
+                f"{path}: row {row_number}: unexpected yearly data row for {raw_cell} "
+                "after a blank line in the time-series table"
+            )
+            raise WorkbookError(msg)
+
+    census_rules = _extract_csv_census_rules(footer_rows, path)
+    figures = tuple(
+        TimelineFigure(
+            reference_date=ref_date,
+            residents=total,
+            basis=_basis_for_date(ref_date, census_rules, path),
+        )
+        for ref_date, total in sorted(parsed_entries, key=lambda item: item[0])
+    )
+    return PopulationTimeline(area_name=area_name, figures=figures, source_name=path.name)

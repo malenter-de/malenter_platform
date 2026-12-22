@@ -11,8 +11,11 @@ import pytest
 
 from bevoelkerung.reader import (
     MunicipalityPopulation,
+    PopulationTimeline,
     PopulationWorkbook,
+    TimelineFigure,
     WorkbookError,
+    read_timeline_csv,
     read_workbook,
 )
 
@@ -267,3 +270,132 @@ def test_read_workbook_refuses_non_integer_or_negative_counts_and_missing_file(
 
     with pytest.raises(WorkbookError, match=r"not found"):
         read_workbook(tmp_path / "does_not_exist.xlsx")
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_parses_three_census_eras_and_checks_age_group_sums(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """UTF-8 BOM CSV with semicolon delimiter, trailing blanks and three census intervals parses."""
+    rows = [
+        (year, [160, 70, 50, 270, 210, 290 + (year - 2010)], 1050 + (year - 2010))
+        for year in range(2010, 2023)
+    ]
+    csv_path = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=rows,
+    )
+
+    result = read_timeline_csv(csv_path)
+    expected_figures = tuple(
+        TimelineFigure(
+            date(year, 12, 31),
+            1050 + (year - 2010),
+            "Volkszählung 1987"
+            if year <= 2010
+            else ("Zensus 2011" if year <= 2021 else "Zensus 2022"),
+        )
+        for year in range(2010, 2023)
+    )
+    assert result == PopulationTimeline(
+        area_name="Musterstadt",
+        figures=expected_figures,
+    )
+    assert result.source_name == "770"
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_age_group_sum_mismatch_and_malformed_inputs(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """Age-group sum mismatch, duplicate year, missing footnote and missing file are refused."""
+    bad_sum = build_timeline_csv(
+        tmp_path / "bad_sum.csv",
+        rows=[(2000, [180, 70, 60, 290, 220, 230], 1051)],
+    )
+    with pytest.raises(WorkbookError, match=r"2000.*1050.*1051"):
+        read_timeline_csv(bad_sum)
+
+    dup_year = build_timeline_csv(
+        tmp_path / "dup.csv",
+        rows=[
+            (2010, [160, 70, 50, 270, 210, 300], 1060),
+            (2010, [160, 70, 50, 270, 210, 300], 1060),
+        ],
+    )
+    with pytest.raises(WorkbookError, match=r"duplicate year 2010"):
+        read_timeline_csv(dup_year)
+
+    no_footnote = build_timeline_csv(
+        tmp_path / "no_fn.csv",
+        rows=[(2010, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote="Keine Zensusangabe.",
+    )
+    with pytest.raises(WorkbookError, match=r"census basis footnote"):
+        read_timeline_csv(no_footnote)
+
+    uncovered = build_timeline_csv(
+        tmp_path / "uncovered.csv",
+        rows=[(2005, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote="Grundlage ist der Zensus 2011 (ab dem 31.12.2011).",
+    )
+    with pytest.raises(WorkbookError, match=r"2005-12-31.*not covered"):
+        read_timeline_csv(uncovered)
+
+    overlapping = build_timeline_csv(
+        tmp_path / "overlap.csv",
+        rows=[(2011, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote=(
+            "Volkszählung 1987 (bis einschließlich 31.12.2011) und Zensus 2011 (ab dem 31.12.2011)."
+        ),
+    )
+    with pytest.raises(WorkbookError, match=r"overlapping census intervals"):
+        read_timeline_csv(overlapping)
+
+    with pytest.raises(WorkbookError, match=r"not found"):
+        read_timeline_csv(tmp_path / "missing_csv")
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_blank_line_followed_by_year_rows(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """L4: a blank line inside the table must fail instead of silently dropping later years."""
+    csv_path = build_timeline_csv(
+        tmp_path / "split.csv",
+        area_name="Musterstadt",
+        rows=[
+            (2017, [150, 60, 40, 215, 250, 285], 1000),
+            (2018, [155, 65, 45, 220, 255, 280], 1020),
+        ],
+    )
+    # Insert a blank line between 2017 and 2018.
+    lines = csv_path.read_text(encoding="utf-8-sig").splitlines()
+    idx_2018 = next(i for i, line in enumerate(lines) if line.startswith("2018;"))
+    lines.insert(idx_2018, '""')
+    csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+
+    with pytest.raises(WorkbookError, match=r"2018.*blank"):
+        read_timeline_csv(csv_path)
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_missing_year_gap_in_series(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """Review 2 M1: a missing calendar year inside the series must fail instead of leaving a gap."""
+    csv_path = build_timeline_csv(
+        tmp_path / "gap.csv",
+        area_name="Musterstadt",
+        rows=[
+            (2011, [155, 65, 45, 255, 220, 290], 1030),
+            (2013, [150, 60, 40, 250, 225, 300], 1025),
+        ],
+    )
+    with pytest.raises(WorkbookError, match=r"2012"):
+        read_timeline_csv(csv_path)

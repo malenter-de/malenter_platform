@@ -118,26 +118,80 @@ def test_package_source_code_names_no_municipality_or_real_ars() -> None:
 
 
 @pytest.mark.unit
+def test_load_source_supports_timeline_csv_and_rejects_invalid_format(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    src = load_source(musterstadt_dir, "population_history")
+    assert src.id == "musterland_population_timeline"
+    assert src.format == "timeline_csv"
+    assert src.url_for_export() == "https://region.example.invalid/detail_timelineexport/999/"
+    assert load_source(musterstadt_dir, "musterland_population_timeline") == src
+
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    toml_path = sources / "history.toml"
+    toml_path.write_text(
+        'id = "h"\nformat = "csv_unknown"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\nexport = "https://example.invalid/x"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"format"):
+        load_source(tmp_path, "history")
+
+    toml_path.write_text(
+        'id = "h"\nformat = "timeline_csv"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2025-12-31" = "https://example.invalid/x"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"files\.export"):
+        load_source(tmp_path, "history")
+
+    toml_path.write_text(
+        'id = "h"\nformat = "timeline_csv"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n'
+        '[files]\nexport = "https://example.invalid/x"\nextra = "https://example.invalid/y"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"files\.extra"):
+        load_source(tmp_path, "history")
+
+
+@pytest.mark.unit
 def test_declared_instance_population_sources_validate() -> None:
-    """Every checked-in instance's ``sources/population.toml`` loads cleanly."""
+    """Every checked-in instance's population source declarations load cleanly."""
     instances_root = Path(__file__).resolve().parents[4] / "instances"
     population_sources = sorted(instances_root.glob("*/sources/population.toml"))
     assert population_sources, f"No sources/population.toml found under {instances_root}"
+    history_count = 0
     for toml_path in population_sources:
         inst_dir = toml_path.parents[1]
         inst = load_instance(inst_dir)
         src = load_source(inst_dir, "population")
         assert inst.area.ars
+        assert src.format == "workbook"
         assert src.files
+        history_path = inst_dir / "sources" / "population_history.toml"
+        if history_path.is_file():
+            history_count += 1
+            hist = load_source(inst_dir, "population_history")
+            assert hist.format == "timeline_csv"
+            if hist.workbook_source is not None:
+                assert load_source(inst_dir, hist.workbook_source).format == "workbook"
+            assert hist.url_for_export().startswith("https://")
+            assert hist.licence
         bevoelkerung_datasets = [d for d in inst.datasets if d.id == "bevoelkerung"]
         assert len(bevoelkerung_datasets) == 1, (
             f"{inst_dir / 'instance.toml'} must declare [datasets.bevoelkerung]"
         )
         ds = bevoelkerung_datasets[0]
-        assert ds.licence == "DL-DE-BY-2.0"
+        assert ds.licence
         assert ds.cadence == "yearly"
         assert ds.title
         assert ds.description
+    assert history_count >= 1, (
+        f"Expected at least one checked-in instance with sources/population_history.toml under {instances_root}"
+    )
 
 
 @pytest.mark.unit

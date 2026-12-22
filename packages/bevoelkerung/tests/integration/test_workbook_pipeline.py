@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from bevoelkerung.instance import load_instance, load_source
-from bevoelkerung.load import prepare_files
-from bevoelkerung.reader import read_workbook
+from bevoelkerung.load import LoadError, prepare_files, verify_overlap
+from bevoelkerung.reader import read_timeline_csv, read_workbook
 
 
 @pytest.mark.integration
@@ -104,3 +104,70 @@ def test_cli_reports_missing_database_url_in_fresh_interpreter(
     assert run.returncode == 1
     assert run.stdout == ""
     assert "MALENTER_DATABASE_URL" in run.stderr
+
+
+@pytest.mark.integration
+def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """Synthetic workbooks and timeline CSV agree on overlapping years and prepare cleanly."""
+    wb_2021 = build_workbook(
+        tmp_path / "pop_2021.xlsx",
+        quarter_label="4. Quartal 2021",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2011",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 2600, 2700, 5300)],
+    )
+    wb_2022 = build_workbook(
+        tmp_path / "pop_2022.xlsx",
+        quarter_label="4. Quartal 2022",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 30. Dezember 2022 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 2650, 2750, 5400)],
+    )
+    csv_rows = [
+        (2010, [850, 350, 250, 1400, 1150, 1250], 5250),
+        *(
+            (
+                year,
+                [800, 340, 220, 1350, 1140, 1250 + (year - 2011) * 10],
+                5100 + (year - 2011) * 10,
+            )
+            for year in range(2011, 2021)
+        ),
+        (2021, [780, 320, 240, 1160, 1300, 1500], 5300),
+        (2022, [790, 310, 250, 1200, 1320, 1530], 5400),
+    ]
+    csv_path = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=csv_rows,
+    )
+
+    wbs = [read_workbook(wb_2021), read_workbook(wb_2022)]
+    tl = read_timeline_csv(csv_path)
+    instance = load_instance(musterstadt_dir)
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    verified = verify_overlap(wbs, tl, ars=instance.area.ars, expected_area_name=instance.area.name)
+    assert verified == (date(2021, 12, 31), date(2022, 12, 31))
+
+    prepared = prepare_files([csv_path], instance=instance, source=hist_source)
+    assert len(prepared) == 13
+    assert all(p.male is None and p.female is None for p in prepared)
+    by_date = {p.reference_date: (p.residents, p.basis) for p in prepared}
+    assert by_date[date(2010, 12, 31)] == (5250, "Volkszählung 1987")
+    assert by_date[date(2011, 12, 31)] == (5100, "Zensus 2011")
+    assert by_date[date(2021, 12, 31)] == (5300, "Zensus 2011")
+    assert by_date[date(2022, 12, 31)] == (5400, "Zensus 2022")
+
+    bad_csv = build_timeline_csv(
+        tmp_path / "770_bad",
+        area_name="Musterstadt",
+        rows=[(2021, [780, 320, 240, 1160, 1300, 1501], 5301)],
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31.*5300.*5301"):
+        verify_overlap(wbs, read_timeline_csv(bad_csv), ars=instance.area.ars)

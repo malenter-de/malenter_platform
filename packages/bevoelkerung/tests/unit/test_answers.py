@@ -27,7 +27,16 @@ pytestmark = pytest.mark.unit
 OPENAPI_SPEC = Path(__file__).resolve().parents[4] / "spec" / "api" / "bevoelkerung.openapi.yaml"
 
 SAMPLE_SOURCE = SourceInfo(
+    id="musterland_population",
     title="Bevölkerung der Gemeinden im Musterland",
+    publisher="Statistisches Landesamt Musterland",
+    address="https://opendata.example.invalid",
+    licence="DL-DE-BY-2.0",
+)
+
+SAMPLE_HISTORY_SOURCE = SourceInfo(
+    id="musterland_population_timeline",
+    title="Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12.",
     publisher="Statistisches Landesamt Musterland",
     address="https://opendata.example.invalid",
     licence="DL-DE-BY-2.0",
@@ -99,6 +108,7 @@ def test_list_population_areas_sorts_by_ars_and_validates_against_contract() -> 
             "licence": "DL-DE-BY-2.0",
         },
         "source": SAMPLE_SOURCE.to_dict(),
+        "sources": [SAMPLE_SOURCE.to_entry_dict()],
         "areas": [
             {
                 "ars": "990550001001",
@@ -304,6 +314,7 @@ def test_answers_read_source_and_rows_from_published_alone_under_malenter_api() 
                         "Zensus 2022",
                         "https://stats.example.invalid/pop_2025.xlsx",
                         f"{'c' * 64}  ",
+                        "musterland_population",
                     )
                 ]
             else:
@@ -360,13 +371,9 @@ def test_answers_read_source_and_rows_from_published_alone_under_malenter_api() 
     validator.validate("getPopulation", "/v1/population/990550028028", pop)
     assert pop["source"] == SAMPLE_SOURCE.to_dict()
 
-    # Missing, duplicate or unlicensed published.source rows fail clearly.
+    # Missing or unlicensed published.source rows fail clearly.
     for bad_sources in (
         [],
-        [
-            valid_sources[0],
-            ("other_source", "Other", "Other", "https://other.invalid", "CC-BY-4.0"),
-        ],
         [
             (
                 "musterland_population",
@@ -379,3 +386,147 @@ def test_answers_read_source_and_rows_from_published_alone_under_malenter_api() 
     ):
         with pytest.raises(ValueError, match=r"published\.source"):
             load_release(_FakeConn(bad_sources))  # type: ignore[arg-type]
+
+
+def test_multi_source_answers_expose_sources_and_per_figure_source_id_and_validate() -> None:
+    """Two-source release exposes ``sources`` and ``figures[].source_id`` while keeping ``source``."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    multi = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+        rows=(
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2010, 12, 31),
+                residents=980,
+                male=None,
+                female=None,
+                basis="Volkszählung 1987",
+                official_url="https://region.example.invalid/detail_timelineexport/999/",
+                sha256="d" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2017, 12, 31),
+                residents=995,
+                male=None,
+                female=None,
+                basis="Zensus 2011",
+                official_url="https://region.example.invalid/detail_timelineexport/999/",
+                sha256="d" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+                source_id="musterland_population",
+            ),
+        ),
+    )
+
+    area_list = list_population_areas(multi)
+    validator.validate("listPopulationAreas", "/v1/population", area_list)
+    assert area_list["source"] == SAMPLE_SOURCE.to_dict()
+    assert area_list["sources"] == [
+        SAMPLE_SOURCE.to_entry_dict(),
+        SAMPLE_HISTORY_SOURCE.to_entry_dict(),
+    ]
+
+    pop = get_population(multi, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", pop)
+    assert pop["source"] == SAMPLE_SOURCE.to_dict()
+    assert pop["sources"] == [
+        SAMPLE_SOURCE.to_entry_dict(),
+        SAMPLE_HISTORY_SOURCE.to_entry_dict(),
+    ]
+    assert [
+        (f["reference_date"], f["source_id"], f["basis"], f["male"], f["female"], f["official_url"])
+        for f in pop["figures"]
+    ] == [
+        (
+            "2010-12-31",
+            "musterland_population_timeline",
+            "Volkszählung 1987",
+            None,
+            None,
+            "https://region.example.invalid/detail_timelineexport/999/",
+        ),
+        (
+            "2017-12-31",
+            "musterland_population_timeline",
+            "Zensus 2011",
+            None,
+            None,
+            "https://region.example.invalid/detail_timelineexport/999/",
+        ),
+        (
+            "2025-12-31",
+            "musterland_population",
+            "Zensus 2022",
+            500,
+            550,
+            "https://stats.example.invalid/pop_2025.xlsx",
+        ),
+    ]
+
+
+def test_two_area_release_lists_all_sources_on_list_and_area_sources_on_get() -> None:
+    """L3: ``listPopulationAreas.sources`` names all release sources; ``getPopulation.sources`` names the area's own."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    two_area = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+        rows=(
+            PopulationRow(
+                ars="990550001001",
+                area_name="Altdorf",
+                reference_date=date(2010, 12, 31),
+                residents=480,
+                male=None,
+                female=None,
+                basis="Volkszählung 1987",
+                official_url="https://region.example.invalid/detail_timelineexport/999/",
+                sha256="d" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+                source_id="musterland_population",
+            ),
+        ),
+    )
+
+    area_list = list_population_areas(two_area)
+    validator.validate("listPopulationAreas", "/v1/population", area_list)
+    assert [s["id"] for s in area_list["sources"]] == [
+        "musterland_population",
+        "musterland_population_timeline",
+    ]
+
+    altdorf = get_population(two_area, "990550001001")
+    validator.validate("getPopulation", "/v1/population/990550001001", altdorf)
+    assert [s["id"] for s in altdorf["sources"]] == ["musterland_population_timeline"]
+
+    musterstadt = get_population(two_area, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", musterstadt)
+    assert [s["id"] for s in musterstadt["sources"]] == ["musterland_population"]

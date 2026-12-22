@@ -5,9 +5,10 @@ named after it, never changed afterwards:
 
 ```
 bevoelkerung/<release>/              <release> is core.release.label, e.g. 2026-12-17.1
-  manifest.json                      the release, its source and every dataset file below
-                                     (excluding api/) with its size and SHA-256
-  LICENSE.txt                        the licence of the data (DL-DE-BY-2.0) and how to credit the publisher
+  manifest.json                      the release, its source(s) (`source` and `sources`) and every
+                                     dataset file below (excluding api/) with its size and SHA-256
+  LICENSE.txt                        the licence of the data (DL-DE-BY-2.0) and how to credit every
+                                     publisher/source
   population.csv   population.parquet
                                      published.bevoelkerung_population of this release, without release_id
   datapackage.json                   a Frictionless Data Package describing population.csv,
@@ -31,9 +32,10 @@ bevoelkerung/<release>/              <release> is core.release.label, e.g. 2026-
   these files and a client asking a running API get the same bytes, so
   `spec/api/bevoelkerung.openapi.yaml` is the one contract of both
   ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
-- **Originals stay with the publisher:** every row carries the
-  publisher's `official_url` and the `sha256` of the workbook that was
-  read; the workbooks themselves are not redistributed.
+- **Originals stay with the publisher:** every row carries the source
+  identifier (`source_id`), the publisher's `official_url` and the `sha256`
+  of the file that was read; the original files themselves are not
+  redistributed.
 
 ## Versioning and address stability
 

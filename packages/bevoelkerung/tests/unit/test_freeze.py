@@ -28,7 +28,16 @@ pytestmark = pytest.mark.unit
 OPENAPI_SPEC = Path(__file__).resolve().parents[4] / "spec" / "api" / "bevoelkerung.openapi.yaml"
 
 SAMPLE_SOURCE = SourceInfo(
+    id="musterland_population",
     title="Bevölkerung der Gemeinden im Musterland",
+    publisher="Statistisches Landesamt Musterland",
+    address="https://opendata.example.invalid",
+    licence="DL-DE-BY-2.0",
+)
+
+SAMPLE_HISTORY_SOURCE = SourceInfo(
+    id="musterland_population_timeline",
+    title="Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12.",
     publisher="Statistisches Landesamt Musterland",
     address="https://opendata.example.invalid",
     licence="DL-DE-BY-2.0",
@@ -173,6 +182,7 @@ def test_freeze_release_works_into_any_directory_from_published_alone_without_ma
                         r.basis,
                         r.official_url,
                         r.sha256,
+                        r.source_id,
                     )
                     for r in sample.rows
                 ]
@@ -250,3 +260,50 @@ def test_freeze_cli_errors_cleanly_without_database_url_missing_spec_or_removed_
             ]
         )
     assert bad_flag.value.code == 2
+
+
+def test_freeze_release_validates_two_source_release(tmp_path: Path) -> None:
+    """Freezing a two-source release writes valid JSON carrying ``sources`` and ``source_id``."""
+    multi = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+        rows=(
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2000, 12, 31),
+                residents=960,
+                male=None,
+                female=None,
+                basis="Volkszählung 1987",
+                official_url="https://region.example.invalid/detail_timelineexport/999/",
+                sha256="d" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+                source_id="musterland_population",
+            ),
+        ),
+    )
+    out_dir = tmp_path / "multi_api"
+    written = freeze_release(multi, out_dir, spec_path=OPENAPI_SPEC)
+    assert len(written) == 2
+    pop = json.loads((out_dir / "v1" / "population" / "990550028028.json").read_text("utf-8"))
+    assert pop["sources"] == [
+        SAMPLE_SOURCE.to_entry_dict(),
+        SAMPLE_HISTORY_SOURCE.to_entry_dict(),
+    ]
+    assert [f["source_id"] for f in pop["figures"]] == [
+        "musterland_population_timeline",
+        "musterland_population",
+    ]

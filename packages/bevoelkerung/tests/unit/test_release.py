@@ -38,7 +38,16 @@ pytestmark = pytest.mark.unit
 SPEC_TABLES_DIR = Path(__file__).resolve().parents[4] / "spec" / "tables"
 
 SAMPLE_SOURCE = SourceInfo(
+    id="musterland_population",
     title="Bevölkerung der Gemeinden im Musterland",
+    publisher="Statistisches Landesamt Musterland",
+    address="https://opendata.example.invalid",
+    licence="DL-DE-BY-2.0",
+)
+
+SAMPLE_HISTORY_SOURCE = SourceInfo(
+    id="musterland_population_timeline",
+    title="Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12.",
     publisher="Statistisches Landesamt Musterland",
     address="https://opendata.example.invalid",
     licence="DL-DE-BY-2.0",
@@ -55,6 +64,7 @@ SAMPLE_ROWS: list[tuple[Any, ...]] = [
         "Zensus 2011",
         "https://stats.example.invalid/pop_2021.xlsx",
         "a" * 64,
+        "musterland_population",
     ),
     (
         "990550028028",
@@ -66,6 +76,7 @@ SAMPLE_ROWS: list[tuple[Any, ...]] = [
         None,
         "https://stats.example.invalid/pop_2022.xlsx",
         "b" * 64,
+        "musterland_population",
     ),
     (
         "990550028028",
@@ -77,6 +88,7 @@ SAMPLE_ROWS: list[tuple[Any, ...]] = [
         "Zensus 2022",
         "https://stats.example.invalid/pop_2025.xlsx",
         "c" * 64,
+        "musterland_population",
     ),
 ]
 
@@ -133,6 +145,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
         "Zensus 2011",
         "https://stats.example.invalid/pop_2021.xlsx",
         "a" * 64,
+        "musterland_population",
     ]
     assert parsed_csv[2] == [
         "990550028028",
@@ -144,6 +157,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
         "",
         "https://stats.example.invalid/pop_2022.xlsx",
         "b" * 64,
+        "musterland_population",
     ]
 
     # Parquet: zstd compressed, declared types, deterministic bytes, matches CSV cell by cell.
@@ -164,6 +178,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
         "basis": pl.String,
         "official_url": pl.String,
         "sha256": pl.String,
+        "source_id": pl.String,
     }
     assert df.height == 3
     assert df["reference_date"].to_list() == [
@@ -241,6 +256,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
     assert manifest["area"] == {"ars": "990550028028", "name": "Musterstadt"}
     assert manifest["note"] == "Initial population release"
     assert manifest["source"] == SAMPLE_SOURCE.to_dict()
+    assert manifest["sources"] == [SAMPLE_SOURCE.to_entry_dict()]
     assert [entry["path"] for entry in manifest["files"]] == [
         "LICENSE.txt",
         "datapackage.json",
@@ -333,6 +349,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
                         row[7],
                         row[8],
                         f"{row[9]} ",
+                        row[10],
                     )
                     for row in self.inserted_rows
                 ]
@@ -701,6 +718,7 @@ def test_write_release_files_orders_rows_by_ars_then_reference_date_ascending(
             "Zensus 2022",
             "https://stats.example.invalid/pop_2025.xlsx",
             "c" * 64,
+            "musterland_population",
         ),
         (
             "990550001001",
@@ -712,6 +730,7 @@ def test_write_release_files_orders_rows_by_ars_then_reference_date_ascending(
             "Zensus 2022",
             "https://stats.example.invalid/pop_2022.xlsx",
             "b" * 64,
+            "musterland_population",
         ),
         (
             "990550028028",
@@ -723,6 +742,7 @@ def test_write_release_files_orders_rows_by_ars_then_reference_date_ascending(
             "Zensus 2011",
             "https://stats.example.invalid/pop_2021.xlsx",
             "a" * 64,
+            "musterland_population",
         ),
     ]
     release_dir = write_release_files(
@@ -924,17 +944,19 @@ def test_release_rejects_source_without_declared_licence(
     assert not (tmp_path / "bevoelkerung").exists()
 
 
-def test_release_rejects_multiple_sources_and_non_uri_official_url(
+def test_release_supports_multiple_sources_and_rejects_non_uri_official_url(
     tmp_path: Path,
     musterstadt_dir: Path,
 ) -> None:
-    """``release`` rejects multi-source snapshots and non-URI ``official_url`` before writing (L3)."""
+    """``release`` writes all sources into ``published.source``/manifest/LICENSE and rejects non-URI ``official_url``."""
     instance = load_instance(musterstadt_dir)
 
     def _run_with_rows(rows: list[tuple[Any, ...]], out: Path) -> Any:
         class _Cur:
             def __init__(self) -> None:
                 self.inserted_core_release = False
+                self.inserted_rows: list[tuple[Any, ...]] = []
+                self.inserted_sources: list[tuple[Any, ...]] = []
                 self._one: Any = None
                 self._all: list[Any] = []
 
@@ -957,10 +979,16 @@ def test_release_rejects_multiple_sources_and_non_uri_official_url(
                 elif q.startswith("INSERT INTO core.release"):
                     self.inserted_core_release = True
                     self._one = (1,)
+                elif "FROM published.bevoelkerung_population" in q:
+                    self._all = [row[1:] for row in self.inserted_rows]
                 return self
 
-            def executemany(self, _query: str, _params: Any) -> None:
-                return None
+            def executemany(self, query: str, params: Any) -> None:
+                q = " ".join(query.split())
+                if "INSERT INTO published.bevoelkerung_population" in q:
+                    self.inserted_rows = [tuple(row) for row in params]
+                elif "INSERT INTO published.source" in q:
+                    self.inserted_sources = [tuple(row) for row in params]
 
             def fetchone(self) -> Any:
                 return self._one
@@ -984,27 +1012,64 @@ def test_release_rejects_multiple_sources_and_non_uri_official_url(
 
     multi_source_rows = [
         (
-            *SAMPLE_ROWS[0],
-            "source_a",
+            "990550028028",
+            "Musterstadt",
+            date(2010, 12, 31),
+            980,
+            None,
+            None,
+            "Volkszählung 1987",
+            "https://region.example.invalid/detail_timelineexport/999/",
+            "d" * 64,
+            "musterland_population_timeline",
+            SAMPLE_HISTORY_SOURCE.title,
+            SAMPLE_HISTORY_SOURCE.publisher,
+            SAMPLE_HISTORY_SOURCE.address,
+            SAMPLE_HISTORY_SOURCE.licence,
+        ),
+        (
+            "990550028028",
+            "Musterstadt",
+            date(2025, 12, 31),
+            1050,
+            500,
+            550,
+            "Zensus 2022",
+            "https://stats.example.invalid/pop_2025.xlsx",
+            "c" * 64,
+            "musterland_population",
             SAMPLE_SOURCE.title,
             SAMPLE_SOURCE.publisher,
             SAMPLE_SOURCE.address,
             SAMPLE_SOURCE.licence,
         ),
-        (
-            *SAMPLE_ROWS[1],
-            "source_b",
-            "Other title",
-            "Other publisher",
-            "https://other.example.invalid",
-            SAMPLE_SOURCE.licence,
-        ),
     ]
     conn_multi, out_multi = _run_with_rows(multi_source_rows, tmp_path / "multi")
-    with pytest.raises(ReleaseError, match=r"multiple sources"):
-        release(conn_multi, instance, out_dir=out_multi, released_by="releaser")
-    assert conn_multi.cur.inserted_core_release is False
-    assert not out_multi.exists()
+    rel_multi = release(
+        conn_multi,
+        instance,
+        out_dir=out_multi,
+        released_by="releaser",
+        released_at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+    )
+    assert rel_multi.source == SAMPLE_SOURCE
+    assert rel_multi.sources == (SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE)
+    assert len(conn_multi.cur.inserted_sources) == 2
+    assert rel_multi.out_dir is not None
+    manifest = json.loads((rel_multi.out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source"] == SAMPLE_SOURCE.to_dict()
+    assert manifest["sources"] == [
+        SAMPLE_SOURCE.to_entry_dict(),
+        SAMPLE_HISTORY_SOURCE.to_entry_dict(),
+    ]
+    lic = (rel_multi.out_dir / "LICENSE.txt").read_text(encoding="utf-8")
+    assert SAMPLE_SOURCE.title in lic
+    assert SAMPLE_HISTORY_SOURCE.title in lic
+    assert "source_id" in lic
+    with (rel_multi.out_dir / "population.csv").open("r", encoding="utf-8", newline="") as fh:
+        csv_rows = list(csv.reader(fh))
+    assert csv_rows[1][-1] == "musterland_population_timeline"
+    assert csv_rows[2][-1] == "musterland_population"
 
     bad_url_row = (
         SAMPLE_ROWS[0][0],
@@ -1038,7 +1103,7 @@ def test_release_rejects_blank_source_title(
     """``release`` refuses a source with an empty or whitespace-only title (Review 4 L3)."""
     instance = load_instance(musterstadt_dir)
     blank_row = (
-        *SAMPLE_ROWS[0],
+        *SAMPLE_ROWS[0][:9],
         "blank_title_source",
         blank_title,
         SAMPLE_SOURCE.publisher,

@@ -38,7 +38,7 @@ cadence = "yearly"
 # The dataset's entry in core.dataset, written by `python -m haushalt.register` or `python -m malenter.register`.
 # German, because the portal shows it to its readers.
 title = "Bevölkerung der Gemeinde Malente"
-description = "Amtliche Einwohnerzahlen der Gemeinde Malente nach Stichtagen aus dem Statistischen Bericht A I 2 des Statistischen Amtes für Hamburg und Schleswig-Holstein."
+description = "Amtliche Einwohnerzahlen der Gemeinde Malente nach Stichtagen aus dem Statistischen Bericht A I 2 und der Zeitreihe der Regionaldatenbank des Statistischen Amtes für Hamburg und Schleswig-Holstein."
 licence = "DL-DE-BY-2.0"
 cadence = "yearly"
 

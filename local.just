@@ -69,7 +69,7 @@ glyph-maps:
 
 # === Population ===
 
-# Read official population workbooks and load them into the database (reads MALENTER_DATABASE_URL)
+# Read official population workbooks or time-series CSVs and load them into the database (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 population-load *args:

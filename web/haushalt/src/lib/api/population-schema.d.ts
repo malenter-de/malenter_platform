@@ -70,9 +70,25 @@ export interface components {
 			/** @description SPDX id. */
 			licence: string;
 		};
+		/** @description One identified official source cited by the release (from `published.source`). */
+		SourceEntry: {
+			/** @description Stable source identifier referenced by `figures[].source_id`. */
+			id: string;
+			title: string;
+			publisher: string;
+			/**
+			 * Format: uri
+			 * @description The publisher's page for the source.
+			 */
+			address: string;
+			/** @description SPDX id. */
+			licence: string;
+		};
 		PopulationAreaList: {
 			release: components["schemas"]["Release"];
 			source: components["schemas"]["Source"];
+			/** @description Every official source cited by this release, ordered by `id` ascending. Supplements `source` when a release combines more than one source. */
+			sources?: components["schemas"]["SourceEntry"][];
 			/** @description By regional key, ascending. */
 			areas: {
 				ars: string;
@@ -86,6 +102,8 @@ export interface components {
 		Population: {
 			release: components["schemas"]["Release"];
 			source: components["schemas"]["Source"];
+			/** @description Every official source cited by this area's figures (or by the release for rows cut before migration `0013`), ordered by `id` ascending. Supplements `source` when an area's figures combine more than one source. */
+			sources?: components["schemas"]["SourceEntry"][];
 			area: components["schemas"]["Area"];
 			/** @description One entry per reference date, oldest first. */
 			figures: components["schemas"]["PopulationFigure"][];
@@ -100,7 +118,7 @@ export interface components {
 			residents: number;
 			male: number | null;
 			female: number | null;
-			/** @description The census the figure is continued from, as the source states it. Figures on different censuses are not one series: a reader who draws a line through them says so. */
+			/** @description The census the figure is continued from, as the source states it (for example `Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`). Figures on different censuses are not one series: a reader who draws a line through them says so. */
 			basis: string | null;
 			/**
 			 * Format: uri
@@ -109,6 +127,8 @@ export interface components {
 			official_url: string;
 			/** @description SHA-256 of that file. */
 			sha256: string;
+			/** @description Identifier of the source this figure was read from, matching one entry's `id` in `sources` (present on releases from migration `0013` onward). */
+			source_id?: string;
 		};
 	};
 	responses: never;

@@ -179,6 +179,7 @@ wording and tests.
 | `hh-finance-api` | `Node.financial` and `Node.financial_kinds`: a node's financial plan, where investments and borrowing stand | the contract | default | Every node of the real release says what is paid for investments, and the general finance product what is borrowed |
 | `hh-residents-db` | Population as a dataset of its own, built as the budget is: the schema `bevoelkerung`, its released table, a reader for the statistical office's quarterly workbook, a loader, the roles' rights | the dataset `OPENDATA_SH/BEVOELKERUNG_GEMEINDEN` | deep | The eight official figures of 2018 to 2025 are rows of the database, each with its file and its census |
 | `hh-residents-release` | The dataset's release and files, and a read API of its own for it; the budget's tables and answers stay as they are, and a page that wants a figure per resident joins the two by regional key and date | `hh-residents-db` | default | A release of `bevoelkerung` can be read without the budget, and the budget without it |
+| `hh-population-history` | Historical population back to 2000 from the statistical office's regional-database CSV as a second source beside the 2018–2025 A I 2 workbooks, with overlap proof on 2018–2025, explicit census bases (`Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`), migration `0013` (`source_id`) and additive multi-source API contract (`sources`, `source_id`) | `hh-residents-release` | default | 2000–2017 come from the CSV (null male/female), 2018–2025 stay from the workbooks after proving both agree, every figure cites its own source, URL and SHA-256, and 2019+ per-resident figures are unchanged |
 | `hh-release-files` | `amounts.parquet` and `datapackage.json` in every release folder | `hh-harden-pipeline` | default | A release folder holds every file its specification names |
 | `hh-expose` | The API behind the public reverse proxy | milestone 3, the home server | deep | Only the API's port is reachable from the proxy, and rate limits hold |
 | `hh-mcp` | The MCP server on the read API | `hh-api` | default | An agent finds a product and its numbers through the tools alone |
@@ -218,6 +219,15 @@ as a question about what the plans print:
    three other figures in circulation for Malente do not (the one the
    fiscal equalisation uses, the one the plan's preliminary report
    prints, and the municipality's own count including second homes).
+   The A I 2 quarterly workbooks cover 2018–2025 with male/female
+   breakdowns; `hh-population-history` adds the regional-database CSV
+   time series (`OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE`, 2000–2025) as
+   a second source for 2000–2017 (`male`/`female` null, `Volkszählung
+   1987` through 2010 and `Zensus 2011` from 2011), proves exact
+   agreement on 2018–2025 while keeping those years from the workbooks,
+   and extends the population release and OpenAPI contract additively
+   (`sources` and per-figure `source_id`, migration `0013`). Age groups
+   remain outside the tables until a dedicated migration is designed.
 8. **Supplementary budgets.** A supplementary budget replaces figures
    of a plan during its year and is the plan in force from then on; a
    portal that shows the original says less than the municipality has

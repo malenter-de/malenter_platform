@@ -37,8 +37,8 @@ columns:
     nullable: true
     description: >-
       The census the figure is continued from, as the source states it
-      (`Zensus 2011`, `Zensus 2022`); figures on different censuses are
-      not one series.
+      (`Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`); figures on different
+      censuses are not one series.
   - name: document_id
     type: integer
     description: The file the row was read from.
