@@ -909,7 +909,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 		});
 
 		await t.test(
-			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, clean AXTree and zero overflow",
+			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, live AXTree names/roles, computed WCAG contrast, and zero overflow",
 			async () => {
 				for (const route of ["/2026/einnahmen/", "/en/2026/income/"]) {
 					await browser.setViewport(1280, 900);
@@ -922,8 +922,19 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					assert.deepEqual(standaloneEllipses, [], `${route}: ring SVG must have no standalone "…" line`);
 				}
 
-				// Broad viewport & theme sweep (375 & 1280, light & dark) for overflow, single H1, and AXTree link names.
-				const auditRoutes = ["/", "/en/", "/2026/", "/2026/nachtrag/", "/daten/", "/statistik/", "/2026/verzeichnis/"];
+				// Broad viewport & theme sweep (375 & 1280, light & dark):
+				// overflow, single H1/main, live Chromium Accessibility.getFullAXTree names/roles,
+				// and computed WCAG 2.1 contrast (>= 4.5:1) on changed controls.
+				const auditRoutes = [
+					"/",
+					"/en/",
+					"/2026/",
+					"/2026/nachtrag/",
+					"/daten/",
+					"/statistik/",
+					"/2026/verzeichnis/",
+					"/en/2026/index/",
+				];
 				for (const [vw, vh] of [
 					[375, 812],
 					[1280, 900],
@@ -931,21 +942,154 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					await browser.setViewport(vw, vh);
 					for (const route of auditRoutes) {
 						await browser.goto(`${srvFixture.origin}${route}`);
+						const isEn = route.startsWith("/en/");
 						for (const theme of ["light", "dark"]) {
+							await browser.send("Emulation.setEmulatedMedia", {
+								features: [{ name: "prefers-color-scheme", value: theme }],
+							});
 							const check = await browser.eval(`(() => {
 							document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+							const canvas = document.createElement("canvas");
+							canvas.width = 1;
+							canvas.height = 1;
+							const ctx = canvas.getContext("2d", { willReadFrequently: true });
+							const parseRgba = (cssColor) => {
+								ctx.clearRect(0, 0, 1, 1);
+								ctx.fillStyle = cssColor;
+								ctx.fillRect(0, 0, 1, 1);
+								const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+								return [r, g, b, a / 255];
+							};
+							const blendOver = (fg, bg) => {
+								const a = fg[3];
+								return [
+									Math.round(fg[0] * a + bg[0] * (1 - a)),
+									Math.round(fg[1] * a + bg[1] * (1 - a)),
+									Math.round(fg[2] * a + bg[2] * (1 - a)),
+									1,
+								];
+							};
+							const effectiveBg = (el) => {
+								const layers = [];
+								let cur = el;
+								while (cur && cur.nodeType === 1) {
+									const rgba = parseRgba(getComputedStyle(cur).backgroundColor);
+									if (rgba[3] > 0) layers.push(rgba);
+									if (rgba[3] >= 0.999) break;
+									cur = cur.parentElement;
+								}
+								let acc = ${JSON.stringify(theme)} === "dark" ? [15, 23, 42, 1] : [255, 255, 255, 1];
+								for (let i = layers.length - 1; i >= 0; i--) acc = blendOver(layers[i], acc);
+								return acc;
+							};
+							const relLum = ([r, g, b]) => {
+								const lin = [r, g, b].map((c) => {
+									const s = c / 255;
+									return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+								});
+								return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+							};
+							const contrastOf = (el) => {
+								const bg = effectiveBg(el);
+								const fg = blendOver(parseRgba(getComputedStyle(el).color), bg);
+								const l1 = relLum(fg);
+								const l2 = relLum(bg);
+								return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+							};
+
+							const selectors = [
+								"[data-phone-lang-link]",
+								".phone-menu-summary",
+								"nav.nav-links a",
+								"[data-supplement-scope=home-areas]",
+								"[data-supplement-scope=home-areas] a",
+								"[data-finance-stats-card] a",
+								".card-per-capita",
+							];
+							const contrastFailures = [];
+							for (const sel of selectors) {
+								for (const el of document.querySelectorAll(sel)) {
+									const r = el.getBoundingClientRect();
+									const s = getComputedStyle(el);
+									if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none") continue;
+									const ratio = contrastOf(el);
+									if (ratio < 4.5) {
+										contrastFailures.push({ sel, text: el.textContent?.trim(), ratio: Number(ratio.toFixed(2)) });
+									}
+								}
+							}
+							const dirSkip = document.querySelector("[data-directory-skip-alpha]");
+							if (dirSkip) {
+								dirSkip.focus();
+								const ratio = contrastOf(dirSkip);
+								if (ratio < 4.5) {
+									contrastFailures.push({
+										sel: "[data-directory-skip-alpha]:focus",
+										text: dirSkip.textContent?.trim(),
+										ratio: Number(ratio.toFixed(2)),
+									});
+								}
+								dirSkip.blur();
+							}
+
 							return {
 								overflow: document.documentElement.scrollWidth > window.innerWidth,
 								h1Count: document.querySelectorAll("h1").length,
 								mainCount: document.querySelectorAll("main").length,
+								contrastFailures,
 							};
 						})()`);
 							assert.equal(check.overflow, false, `${route}@${vw} (${theme}): horizontal overflow`);
 							assert.equal(check.h1Count, 1, `${route}@${vw} (${theme}): expected exactly 1 H1`);
 							assert.equal(check.mainCount, 1, `${route}@${vw} (${theme}): expected exactly 1 <main>`);
+							assert.deepEqual(
+								check.contrastFailures,
+								[],
+								`${route}@${vw} (${theme}): WCAG AA contrast failures (< 4.5:1)`,
+							);
+
+							const ax = await browser.send("Accessibility.getFullAXTree");
+							const liveNodes = ax.nodes.filter((n) => !n.ignored);
+							const unnamedInteractive = liveNodes
+								.filter(
+									(n) => (n.role?.value === "link" || n.role?.value === "button") && !(n.name?.value ?? "").trim(),
+								)
+								.map((n) => ({ role: n.role?.value, nodeId: n.nodeId }));
+							assert.deepEqual(
+								unnamedInteractive,
+								[],
+								`${route}@${vw} (${theme}): unnamed links/buttons in Chromium AXTree`,
+							);
+
+							const linkNames = new Set(
+								liveNodes.filter((n) => n.role?.value === "link").map((n) => (n.name?.value ?? "").trim()),
+							);
+							if (vw === 375) {
+								const expectedLangName = isEn ? "DE (Deutsch)" : "EN (English)";
+								assert.ok(
+									linkNames.has(expectedLangName),
+									`${route}@375 (${theme}): AXTree must expose phone language link "${expectedLangName}"`,
+								);
+							}
+							if (route === "/" || route === "/en/") {
+								const hasNote = liveNodes.some((n) => n.role?.value === "note");
+								assert.equal(hasNote, true, `${route}@${vw} (${theme}): AXTree must expose supplement note role`);
+								const expectedSuppLink = isEn ? "Changes 2026" : "Änderungen 2026";
+								assert.ok(
+									linkNames.has(expectedSuppLink),
+									`${route}@${vw} (${theme}): AXTree must expose one-line supplement link "${expectedSuppLink}"`,
+								);
+							}
+							if (route === "/2026/verzeichnis/" || route === "/en/2026/index/") {
+								const hasSkipLink = [...linkNames].some((name) =>
+									isEn ? /skip/i.test(name) && /a–z|letters|index/i.test(name) : /überspringen/i.test(name),
+								);
+								assert.equal(hasSkipLink, true, `${route}@${vw} (${theme}): AXTree must expose directory skip link`);
+							}
 						}
 					}
 				}
+				await browser.send("Emulation.setEmulatedMedia", { features: [] });
 			},
 		);
 	} finally {
