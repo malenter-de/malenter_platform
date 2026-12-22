@@ -1173,16 +1173,45 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		}
 
 		// F1 (Req 1 & 2): Every glossary term and its one-sentence definition from today's file must appear in the briefs.
-		const glossaryTerms = (locale === "de" ? de : en).pages.glossary.terms;
-		for (const entry of glossaryTerms) {
+		const copyCat = locale === "de" ? de : en;
+		const cb = copyCat.compactBrief;
+		for (const entry of copyCat.pages.glossary.terms) {
 			assert.ok(
 				partsText.includes(entry.term) && partsText.includes(entry.short),
 				`${locale}: glossary definition for "${entry.term}" missing from brief files`,
 			);
 		}
 
-		// Taxes file carries 2025 plan + 2026 original-plan taxes and valid path scopes.
+		// F4 (Req 3): Most asked figures come immediately after the head in every topic file.
+		const expectedFirstHeadingByTopic = {
+			overview: `## ${cb.sec4Heading}`,
+			taxes: `## ${cb.sec5RatesHeading}`,
+			tasks: `## ${cb.sec7Heading}`,
+			topics: `## ${cb.sec8Heading}`,
+			units: `## ${cb.sec9Heading.split("(")[0].trim()}`,
+			investments: `## ${cb.sec10Heading.split("(")[0].trim()}`,
+			supplements: `## ${cb.sec11Heading}`,
+			terms: `## ${cb.sec3Heading}`,
+		};
+		for (const f of files) {
+			const afterHead = f.text.slice(f.headChars);
+			const firstH2 = afterHead.split("\n").find((line) => line.startsWith("## ")) ?? "";
+			const expectedPrefix = expectedFirstHeadingByTopic[f.topic];
+			assert.ok(
+				firstH2.startsWith(expectedPrefix),
+				`${locale} ${f.path}: first section "${firstH2}" must start with "${expectedPrefix}"`,
+			);
+		}
 		const taxesText = byTopic.get("taxes")[0].text;
+		const ratesIdx = taxesText.indexOf(`## ${cb.sec5RatesHeading}`);
+		const detailsIdx = taxesText.indexOf(`## ${cb.sec5DetailsHeading}`);
+		const kindsIdx = taxesText.indexOf(`## ${cb.sec5KindsHeading}`);
+		assert.ok(
+			ratesIdx > 0 && detailsIdx > ratesIdx && kindsIdx > detailsIdx,
+			`${locale}: taxes brief must order Hebesätze (${ratesIdx}) -> individual taxes (${detailsIdx}) -> income kinds (${kindsIdx})`,
+		);
+
+		// Taxes file carries 2025 plan + 2026 original-plan taxes and valid path scopes.
 		assert.ok(taxesText.includes(locale === "de" ? "2025 (Plan)" : "2025 (plan)"));
 		assert.ok(taxesText.includes(locale === "de" ? "2026 (Ursprungsplan)" : "2026 (orig. plan)"));
 		assert.ok(taxesText.includes(locale === "de" ? "2.396.900 €" : "€2,396,900"));
@@ -1221,7 +1250,6 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		t.diagnostic(`real-size ${locale} main prompt: ${mainPrompt.length} chars (max ${MAX_ASK_AI_PROMPT_CHARS})`);
 
 		// Requirement 5: Every one of the 10 example questions names ONLY 1–2 files AND its answer's figure is in those files!
-		const copyCat = locale === "de" ? de : en;
 		const fileByUrl = new Map(files.map((f) => [`${siteOrigin}${f.path}`, f]));
 		const allQuestions = copyCat.askAi.questionGroups.flatMap((g) => g.questions);
 		assert.equal(allQuestions.length, 10, `${locale}: expected 10 example questions`);
