@@ -763,6 +763,8 @@ export const en: Copy = {
 		itemsCourseTableSummary: "Show as table: individual items by year",
 		itemsCourseTableCaption:
 			"Individual items for “{topicName}” by fiscal year (exact amounts in euros, not adjusted for inflation).",
+		itemsCourseRoundedCaptionSuffix: " Exception: {years} from the preliminary report rounded to {precision}.",
+		itemsCourseRoundedShort: "rounded",
 		itemsCourseTableRegionLabel: "Multi-year table of individual items for {topicName}",
 		itemsCourseCsvLabel: "Download multi-year items as CSV",
 		itemsColPosition: "Item",
@@ -1814,6 +1816,7 @@ export const en: Copy = {
 		noticeItemLine: "{label}: {inForce} instead of {original} ({diff})",
 		noticeItemDropped: "{label}: no longer broken down separately in the supplement (originally {original})",
 		noticeItemDerivedSuffix: "calculated",
+		noticeItemTaxOverviewSuffix: "preliminary report, rounded to €1,000",
 		noticePageLink: "{docLabel}, page {page} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "All changes in the {ordinal} supplement {year}",
@@ -1964,6 +1967,10 @@ export const en: Copy = {
 			"Individual taxes (such as property tax or trade tax), district/state levies and loan interest appear as printed account lines (`statement: result`, `part: 2`) in the general-finance units (product-framework codes `6.1.1` and `6.1.2`), not in the lens tree. Locate the unit under `6.1.1` or `6.1.2` in {lensUrl} and fetch its unit JSON (example: {taxUnitUrl}).",
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
+		workedTaxOverviewAddendum:
+			"When a supplementary budget omits single tax or levy accounts from unit 6.1.1 (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force preliminary-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
+		workedTaxOverviewCsvAddendum:
+			"The full preliminary-report overview table is also available as CSV at {taxOverviewCsvUrl}.",
 		joinHeading: "Joining population ↔ budget (per-resident rule)",
 		joinRuleBody:
 			"Budget and population are separate datasets joined by the 12-digit regional key (`ars`) and reference date: for fiscal year Y, divide by the official resident count on 31 December of the year before (`(Y-1)-12-31`, the count the year began with). If no official count exists yet for that day, use the newest earlier official count and name its reference date; for non-binding financial planning years (`status: planning`), use the newest official count and mark it. Never use a later count or an estimate; a change in `PopulationFigure.basis` (for example 2011 census vs 2022 census) marks a break in the series.",

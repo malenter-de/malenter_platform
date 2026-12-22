@@ -48,6 +48,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
+import { findSupplementTaxOverviewObservation, sumPrintedUnitRowTotal } from "./tax-overview.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -771,41 +772,59 @@ export function extractTopicAccountParts(params: {
 	}
 
 	// Fallback for rows whose single accounts were dropped by a supplementary budget:
-	// fill from the supplement's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO).
+	// fill from the supplement's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO)
+	// ONLY for rows whose overview sum agrees with the unit(s)' printed row header total
+	// within rounding (`lineCount * precisionEur`).
+	let resolvedUnreportedCount = unreportedCount;
 	if (taxOverview && col.role === "plan") {
 		const targetSection = topic.measure === "income" ? "revenue" : "levy";
-		const droppedRows = new Map<number, { detail: UnitDetail; unitNode: Node }>();
-		for (const [rowNo, stat] of rowStats.entries()) {
-			if (stat.reported === 0 && stat.unreported > 0) {
-				droppedRows.set(rowNo, { detail: stat.detail, unitNode: stat.unitNode });
-			}
+		const leafDetails: UnitDetail[] = [];
+		for (const unitNode of leafUnits) {
+			const slug = unitNode.unit?.slug;
+			if (!slug) continue;
+			const detail = detailsBySlug.get(slug);
+			if (detail) leafDetails.push(detail);
 		}
-		if (droppedRows.size > 0) {
+		for (const [rowNo, stat] of rowStats.entries()) {
+			if (stat.reported !== 0 || stat.unreported <= 0) continue;
+			const rowMatches: {
+				line: TaxOverview["lines"][number];
+				obs: NonNullable<ReturnType<typeof findSupplementTaxOverviewObservation>>;
+			}[] = [];
 			for (const line of taxOverview.lines) {
-				if (line.total || line.section !== targetSection || line.budget_row === null) continue;
-				const rowRef = droppedRows.get(line.budget_row);
-				if (!rowRef) continue;
+				if (line.total || line.section !== targetSection || line.budget_row !== rowNo) continue;
 				const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
-				if (val?.source_kind !== "supplementary_budget" || val.supplement === null) continue;
-				if (val.amount_eur === 0) continue;
+				const obs = findSupplementTaxOverviewObservation(val);
+				if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+				rowMatches.push({ line, obs });
+			}
+			if (rowMatches.length === 0) continue;
+			const { sum: printedRowSum } = sumPrintedUnitRowTotal(leafDetails, rowNo, col);
+			const overviewRowSum = rowMatches.reduce((sum, m) => sum + m.obs.amount_eur, 0);
+			const precisionEur = rowMatches[0].obs.precision_eur;
+			if (printedRowSum === null || Math.abs(printedRowSum - overviewRowSum) > rowMatches.length * precisionEur) {
+				continue;
+			}
+			resolvedUnreportedCount = Math.max(0, resolvedUnreportedCount - stat.unreported);
+			for (const { line, obs } of rowMatches) {
 				hasAnyDetailedLine = true;
 				if (!taxOverviewSource) {
 					taxOverviewSource = {
-						supplement: val.supplement,
-						sourcePlanYear: val.source_plan_year,
-						page: val.page,
-						precisionEur: val.precision_eur,
-						documentSha256: val.document_sha256,
+						supplement: obs.supplement ?? 1,
+						sourcePlanYear: obs.source_plan_year,
+						page: obs.page,
+						precisionEur: obs.precision_eur,
+						documentSha256: obs.document_sha256,
 					};
 				}
 				recordAccountLine({
 					itemCode: line.account ?? "",
 					label: line.label_de,
-					amount: val.amount_eur,
-					rowNo: line.budget_row,
-					detail: rowRef.detail,
-					unitNode: rowRef.unitNode,
-					page: val.page,
+					amount: obs.amount_eur,
+					rowNo,
+					detail: stat.detail,
+					unitNode: stat.unitNode,
+					page: obs.page,
 				});
 			}
 		}
@@ -852,7 +871,7 @@ export function extractTopicAccountParts(params: {
 		entries,
 		totalAmount,
 		sources,
-		unreportedCount: taxOverviewSource ? 0 : unreportedCount,
+		unreportedCount: resolvedUnreportedCount,
 		...(taxOverviewSource ? { taxOverviewSource } : {}),
 	};
 }
@@ -1412,7 +1431,12 @@ export function prepareTopicItemsCourse(params: {
 		if (!hit) continue;
 		const { extracted, basis } = hit;
 
-		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
+		rawYears.push({
+			year: fy.fiscal_year,
+			basis,
+			isCurrentYear: fy.fiscal_year === fiscalYear,
+			...(extracted.taxOverviewSource ? { precisionEur: extracted.taxOverviewSource.precisionEur } : {}),
+		});
 
 		for (const entry of extracted.entries) {
 			let yearMap = amountsByKey.get(entry.key);

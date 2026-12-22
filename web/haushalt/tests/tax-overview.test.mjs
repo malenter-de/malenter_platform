@@ -513,7 +513,7 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 	const taskIndex = {
 		root: unitNode,
 		byId: new Map([[unitNode.id, unitNode]]),
-		childrenOf: new Map([[unitNode.id, []]]),
+		childrenByParent: new Map([[unitNode.id, []]]),
 		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
 	};
 	const topicParts = extractTopicAccountParts({
@@ -649,7 +649,7 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 	const taskIndex = {
 		root: unitNode,
 		byId: new Map([[unitNode.id, unitNode]]),
-		childrenOf: new Map([[unitNode.id, []]]),
+		childrenByParent: new Map([[unitNode.id, []]]),
 		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
 	};
 	const topicParts = extractTopicAccountParts({

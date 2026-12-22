@@ -28,6 +28,7 @@ import type {
 	ResultFigures,
 	SupplementRef,
 	Table,
+	TaxOverview,
 	UnitDetail,
 } from "./api/index.ts";
 import {
@@ -48,6 +49,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
+import { resolveAcceptedTaxOverviewRowAccounts } from "./tax-overview.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -244,9 +246,19 @@ function makeChangeItem(params: {
 	original: number | null;
 	signed?: boolean;
 	isDerived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	locale: Locale;
 }): SupplementChangeItem {
-	const { label, labelLang, inForce, original, signed = false, isDerived = false, locale } = params;
+	const {
+		label,
+		labelLang,
+		inForce,
+		original,
+		signed = false,
+		isDerived = false,
+		isTaxOverviewRounded = false,
+		locale,
+	} = params;
 	const s = copy[locale].supplements;
 	const missing = copy[locale].lensView.notReported;
 	const origText =
@@ -287,6 +299,9 @@ function makeChangeItem(params: {
 				: formatEuroShort(original, locale)
 			: missing;
 	const compactLine = fill(s.noticeCompactItemShort, { label, inForce: inForceShort, original: origShort });
+	const suffixes: string[] = [];
+	if (isDerived) suffixes.push(s.noticeItemDerivedSuffix);
+	if (isTaxOverviewRounded) suffixes.push(s.noticeItemTaxOverviewSuffix);
 	return {
 		label,
 		labelLang,
@@ -296,7 +311,7 @@ function makeChangeItem(params: {
 		isDropped: false,
 		isDerived,
 		absDelta: delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0),
-		formattedLine: isDerived ? `${base} (${s.noticeItemDerivedSuffix})` : base,
+		formattedLine: suffixes.length > 0 ? `${base} (${suffixes.join("; ")})` : base,
 		compactLine,
 	};
 }
@@ -816,6 +831,7 @@ export interface MultiYearSupplementEntry {
 	label?: string;
 	signed?: boolean;
 	derived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	supplementPage?: number | null;
 	originalPage?: number | null;
 }
@@ -841,6 +857,7 @@ export function buildMultiYearSupplementNotice(
 			original: e.original,
 			signed: e.signed,
 			isDerived: Boolean(e.derived),
+			isTaxOverviewRounded: Boolean(e.isTaxOverviewRounded),
 			locale,
 		});
 		if (!e.label && e.inForce !== null && e.original !== null) {
@@ -943,8 +960,9 @@ export function buildAccountLinesSupplementNotice(params: {
 	originalDoc: Document;
 	supplements: readonly SupplementRef[] | undefined | null;
 	locale: Locale;
+	taxOverview?: TaxOverview | null;
 }): SupplementNoticeData | null {
-	const { details, unitSlugs, rowFilter, col, planYear, originalDoc, supplements, locale } = params;
+	const { details, unitSlugs, rowFilter, col, planYear, originalDoc, supplements, locale, taxOverview } = params;
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
@@ -953,6 +971,17 @@ export function buildAccountLinesSupplementNotice(params: {
 	let allDerived = true;
 	let topRep: ReplacedAmount | null = null;
 	const seenKey = new Set<string>();
+
+	const scopeDetails = unitSlugs.map((slug) => details.get(slug)).filter((d): d is UnitDetail => Boolean(d));
+	const taxOverviewByRow = new Map<number, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	const getAcceptedRowAccounts = (rowNo: number) => {
+		let cached = taxOverviewByRow.get(rowNo);
+		if (!cached) {
+			cached = resolveAcceptedTaxOverviewRowAccounts(taxOverview, rowNo, col, scopeDetails);
+			taxOverviewByRow.set(rowNo, cached);
+		}
+		return cached;
+	};
 
 	for (const slug of unitSlugs) {
 		const detail = details.get(slug);
@@ -965,7 +994,17 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (rowFilter && !rowFilter.has(line.row)) continue;
 				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
 				if (!rep) continue;
-				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+				let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+				let isTaxOverviewRounded = false;
+				let suppPage = rep.supplement_page;
+				if (inForce === null && line.item !== null && taxOverview && col.role === "plan") {
+					const match = getAcceptedRowAccounts(line.row).get(line.item.trim());
+					if (match) {
+						inForce = match.amountEur;
+						isTaxOverviewRounded = true;
+						suppPage = match.page;
+					}
+				}
 				if (inForce === rep.amount_eur) continue;
 				const key = `${slug}:${table.part}:${line.row}:${line.item ?? ""}`;
 				if (seenKey.has(key)) continue;
@@ -974,7 +1013,7 @@ export function buildAccountLinesSupplementNotice(params: {
 				const isDerived = Boolean(rep.derived);
 				if (isDerived) anyDerived = true;
 				else allDerived = false;
-				if (!isDerived) suppPages.push(rep.supplement_page);
+				if (!isDerived) suppPages.push(suppPage);
 				origPages.push(rep.page);
 				changes.push(
 					makeChangeItem({
@@ -983,6 +1022,7 @@ export function buildAccountLinesSupplementNotice(params: {
 						inForce,
 						original: rep.amount_eur,
 						isDerived,
+						isTaxOverviewRounded,
 						locale,
 					}),
 				);

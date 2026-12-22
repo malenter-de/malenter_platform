@@ -814,6 +814,8 @@ export const de = {
 		itemsCourseTableSummary: "Als Tabelle anzeigen: einzelne Posten je Jahr",
 		itemsCourseTableCaption:
 			"Einzelne Posten für „{topicName}“ nach Haushaltsjahr (genaue Beträge in Euro, nicht preisbereinigt).",
+		itemsCourseRoundedCaptionSuffix: " Ausnahme: {years} aus dem Vorbericht auf {precision} gerundet.",
+		itemsCourseRoundedShort: "gerundet",
 		itemsCourseTableRegionLabel: "Mehrjahrestabelle der einzelnen Posten für {topicName}",
 		itemsCourseCsvLabel: "Einzelposten über die Jahre als CSV herunterladen",
 		itemsColPosition: "Posten",
@@ -1887,6 +1889,7 @@ export const de = {
 		noticeItemLine: "{label}: {inForce} statt {original} ({diff})",
 		noticeItemDropped: "{label}: im Nachtrag nicht mehr einzeln ausgewiesen (ursprünglich {original})",
 		noticeItemDerivedSuffix: "berechnet",
+		noticeItemTaxOverviewSuffix: "laut Vorbericht, auf 1.000 € gerundet",
 		noticePageLink: "{docLabel}, Seite {page} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "Alle Änderungen im {ordinal} Nachtrag {year}",
@@ -2037,6 +2040,9 @@ export const de = {
 			"Einzelne Steuern (wie Grundsteuer B oder Gewerbesteuer), Kreisumlage und Zinskonten stehen als Einzelkonten (`statement: result`, `part: 2`) in den Einheiten der allgemeinen Finanzwirtschaft (Produktcodes `6.1.1` und `6.1.2`), nicht im Aufgabenbaum. Finden Sie die passende Einheit über {lensUrl} und laden Sie ihre Teilpläne (Beispiel: {taxUnitUrl}).",
 		workedTaxCsvAddendum:
 			"Für mehrjährige Kontenabfragen über alle Pläne hinweg filtern Sie {amountsCsvUrl} nach Kontonummer (`item`) oder Zeile (`row`).",
+		workedTaxOverviewAddendum:
+			"Wenn ein Nachtragshaushalt einzelne Steuer- oder Umlagekonten in Einheit 6.1.1 auslässt (Zellen sind dort `null`), liefert {taxOverviewUrl} (`getTaxOverview`) die geltenden Einzelwerte aus dem Vorbericht nach § 6 Abs. 1 Nr. 1 GemHVO (auf 1.000 € gerundet) sowie die Mehrjahresreihe.",
+		workedTaxOverviewCsvAddendum: "Die vollständige Vorberichts-Übersicht als CSV steht unter {taxOverviewCsvUrl}.",
 		joinHeading: "Verknüpfung Bevölkerung ↔ Haushalt (Pro-Kopf-Regel)",
 		joinRuleBody:
 			"Haushaltsdaten und Bevölkerungszahlen sind getrennte Datensätze und werden über den 12-stelligen Regionalschlüssel (`ars`) und den Stichtag verknüpft: Für ein Haushaltsjahr Y gilt die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres (`(Y-1)-12-31`, Stand zu Jahresbeginn). Fehlt dieser Stichtag noch, wird der neueste frühere amtliche Stand verwendet und genannt; für unverbindliche Finanzplanungsjahre (`status: planning`) gilt der neueste amtliche Stand mit Kennzeichnung. Spätere Stichtage und Schätzungen werden nie verwendet; ein Wechsel von `PopulationFigure.basis` (z. B. Zensus 2011 vs. Zensus 2022) unterbricht die Reihe.",

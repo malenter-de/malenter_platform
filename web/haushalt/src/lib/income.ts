@@ -38,6 +38,7 @@ import {
 	type Node,
 	type Table,
 	type TaxOverview,
+	type TaxOverviewObservation,
 	type UnitDetail,
 } from "./api/index.ts";
 import {
@@ -64,6 +65,7 @@ import {
 } from "./items-course.ts";
 import { normalizeSearchText } from "./search.ts";
 import { formatPagesOrDerived } from "./supplements.ts";
+import { findSupplementTaxOverviewObservation, sumPrintedUnitRowTotal } from "./tax-overview.ts";
 import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -322,8 +324,10 @@ function pickRowResultTable(detail: UnitDetail, row: number): Table | null {
  * Extract single taxes/levies for `row` from a supplementary budget's
  * preliminary-report tax overview (`getTaxOverview`, § 6 Abs. 1 Nr. 1 GemHVO)
  * when a supplemented year drops the unit's printed item breakdown.
- * Returns null unless `col.role === "plan"` and at least one non-total
- * `supplementary_budget` line exists for `(row, col.fiscalYear)`.
+ * Returns null unless `col.role === "plan"`, at least one non-total
+ * `supplementary_budget` line exists for `(row, col.fiscalYear)` (either as the
+ * selected value or in `others`), AND the overview row sum agrees with the
+ * unit(s)' printed row header total within rounding (`lineCount * precisionEur`).
  */
 export function extractTaxOverviewRowAccounts(
 	taxOverview: TaxOverview | null | undefined,
@@ -335,49 +339,28 @@ export function extractTaxOverviewRowAccounts(
 	if (!taxOverview || col.role !== "plan") return null;
 	const matching: {
 		line: TaxOverview["lines"][number];
-		value: TaxOverview["lines"][number]["values"][number];
+		value: TaxOverviewObservation;
 	}[] = [];
 	for (const line of taxOverview.lines) {
 		if (line.total || line.budget_row !== row) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
-		if (val?.source_kind !== "supplementary_budget" || val.supplement === null) continue;
-		if (val.amount_eur === 0) continue;
-		matching.push({ line, value: val });
+		const obs = findSupplementTaxOverviewObservation(val);
+		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+		matching.push({ line, value: obs });
 	}
 	if (matching.length === 0) return null;
 
 	const firstUnit = units[0];
 	const firstSlug = firstUnit?.unit?.slug ?? "";
 	const firstDetail = firstSlug ? detailsBySlug.get(firstSlug) : undefined;
-	let rowLabel: string | null = null;
-	let printedRowSum = 0;
-	let hasPrintedRow = false;
+	const unitDetails: UnitDetail[] = [];
 	for (const unitNode of units) {
 		const slug = unitNode.unit?.slug;
 		if (!slug) continue;
 		const detail = detailsBySlug.get(slug);
-		if (!detail) continue;
-		const table = pickRowResultTable(detail, row);
-		if (!table) continue;
-		const rowHeaderLine =
-			table.lines.find((l) => l.row === row && l.item === null) ??
-			detail.tables
-				.filter((t) => t.statement === "result")
-				.flatMap((t) => t.lines)
-				.find((l) => l.row === row && l.item === null);
-		if (rowHeaderLine) {
-			if (!rowLabel) rowLabel = rowHeaderLine.label;
-			const hdrTable = detail.tables.find((t) => t.lines.includes(rowHeaderLine)) ?? table;
-			const hdrColIdx = findTableColumnIndex(hdrTable, col);
-			if (hdrColIdx !== -1 && hdrColIdx < rowHeaderLine.amounts.length) {
-				const unitRowAmt = rowHeaderLine.amounts[hdrColIdx] ?? null;
-				if (unitRowAmt !== null) {
-					hasPrintedRow = true;
-					printedRowSum += unitRowAmt;
-				}
-			}
-		}
+		if (detail) unitDetails.push(detail);
 	}
+	const { sum: printedUnitsRowSum, rowLabel } = sumPrintedUnitRowTotal(unitDetails, row, col);
 
 	const firstVal = matching[0].value;
 	const accounts: PrintedAccountLine[] = matching
@@ -394,8 +377,11 @@ export function extractTaxOverviewRowAccounts(
 		.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
 
 	const accountsSum = accounts.reduce((sum, a) => sum + a.amount, 0);
-	const printedUnitsRowSum = hasPrintedRow ? printedRowSum : null;
-	const unitRowGap = printedUnitsRowSum !== null ? printedUnitsRowSum - accountsSum : null;
+	const precisionEur = firstVal.precision_eur;
+	if (printedUnitsRowSum === null || Math.abs(printedUnitsRowSum - accountsSum) > matching.length * precisionEur) {
+		return null;
+	}
+	const unitRowGap = printedUnitsRowSum - accountsSum;
 	const pages = [...new Set(matching.map((m) => m.value.page))].sort((a, b) => a - b);
 	const sources: AccountUnitSource[] = firstDetail
 		? [
@@ -1577,7 +1563,12 @@ export function prepareIncomeKindItemsCourse(params: {
 		if (!hit) continue;
 		const { extracted, basis } = hit;
 
-		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
+		rawYears.push({
+			year: fy.fiscal_year,
+			basis,
+			isCurrentYear: fy.fiscal_year === fiscalYear,
+			...(extracted.taxOverviewSource ? { precisionEur: extracted.taxOverviewSource.precisionEur } : {}),
+		});
 
 		for (const acc of extracted.accounts) {
 			const cleanLabel = normalizeAccountLabel(acc.label);

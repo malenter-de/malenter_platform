@@ -62,6 +62,7 @@ import {
 	formatPagesOrDerived,
 	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
+import { resolveAcceptedTaxOverviewRowAccounts } from "../lib/tax-overview.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -135,6 +136,7 @@ const incomeKindSuppNotice =
 				originalDoc: plan.document,
 				supplements: plan.supplements,
 				locale,
+				taxOverview,
 			})
 		: null;
 const incomeKindSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
@@ -143,7 +145,9 @@ for (const [planYear, snap] of snapshots.entries()) {
 	if (!snap.supplements?.length || !snap.document) continue;
 	const yearDetails = gfDetailsByPlanYear.get(planYear);
 	if (!yearDetails) continue;
-	for (const detail of yearDetails.values()) {
+	const yearDetailsList = [...yearDetails.values()];
+	const acceptedByFy = new Map<number, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	for (const detail of yearDetailsList) {
 		for (const table of detail.tables) {
 			if (table.statement !== "result") continue;
 			for (let colIdx = 0; colIdx < table.columns.length; colIdx++) {
@@ -152,8 +156,29 @@ for (const [planYear, snap] of snapshots.entries()) {
 				for (const line of table.lines) {
 					if (line.row !== row) continue;
 					const rep = line.replaced?.[colIdx] ?? null;
-					const inForce = line.amounts[colIdx] ?? null;
-					if (!rep || inForce === rep.amount_eur) continue;
+					if (!rep) continue;
+					let inForce = line.amounts[colIdx] ?? null;
+					let isTaxOverviewRounded = false;
+					let suppPage = rep.supplement_page;
+					if (inForce === null && line.item !== null && taxOverview) {
+						let accepted = acceptedByFy.get(col.fiscal_year);
+						if (!accepted) {
+							accepted = resolveAcceptedTaxOverviewRowAccounts(
+								taxOverview,
+								row,
+								{ fiscalYear: col.fiscal_year, role: "plan" },
+								yearDetailsList,
+							);
+							acceptedByFy.set(col.fiscal_year, accepted);
+						}
+						const match = accepted.get(line.item.trim());
+						if (match) {
+							inForce = match.amountEur;
+							isTaxOverviewRounded = true;
+							suppPage = match.page;
+						}
+					}
+					if (inForce === rep.amount_eur) continue;
 					incomeKindYearsSuppEntries.push({
 						fiscalYear: col.fiscal_year,
 						planYear,
@@ -164,7 +189,8 @@ for (const [planYear, snap] of snapshots.entries()) {
 						original: rep.amount_eur,
 						label: line.label,
 						derived: Boolean(rep.derived),
-						supplementPage: rep.supplement_page,
+						isTaxOverviewRounded,
+						supplementPage: suppPage,
 						originalPage: rep.page,
 					});
 				}

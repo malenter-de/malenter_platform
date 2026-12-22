@@ -113,10 +113,16 @@ const SPARK_H = 30;
 									class={`col-num${yr.isCurrentYear ? " is-current-year" : ""}`}
 									data-year-col={yr.year}
 									data-year-basis={yr.basis}
-									aria-label={yr.basisShort !== yr.basisLabel ? `${yr.year} (${yr.basisLabel})` : undefined}
+									data-year-rounded={yr.isRounded ? "true" : undefined}
+									aria-label={yr.basisShort !== yr.basisLabel || yr.isRounded
+										? `${yr.year} (${yr.basisLabel}${yr.isRounded && yr.roundedShort ? `, ${yr.roundedShort}` : ""})`
+										: undefined}
 								>
 									<span class="yr-num">{yr.year}</span>{" "}
 									<span class={`yr-basis is-${yr.basis}`}>{yr.basisShort}</span>
+									{#if yr.isRounded && yr.roundedShort}
+										{" "}<span class="yr-rounded">({yr.roundedShort})</span>
+									{/if}
 								</th>
 							{/each}
 						</tr>
@@ -371,6 +377,13 @@ const SPARK_H = 30;
 .yr-num {
 	display: block;
 	color: var(--ink);
+}
+
+.yr-rounded {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 500;
+	color: var(--muted);
 }
 
 .yr-basis {

@@ -238,6 +238,9 @@ export const GET: APIRoute = async ({ site }) => {
 	const amountsCsvUrl = releaseFiles.includes("amounts.csv")
 		? abs(datasetFileRoute(release.label, "amounts.csv"))
 		: null;
+	const taxOverviewCsvUrl = releaseFiles.includes("tax_overview.csv")
+		? abs(datasetFileRoute(release.label, "tax_overview.csv"))
+		: null;
 
 	const workedSection: string[] = [`## ${t.workedHeading}`, ""];
 	if (apiPlanUrl) {
@@ -266,7 +269,13 @@ export const GET: APIRoute = async ({ site }) => {
 		);
 	}
 	if (primaryLensUrl && taxUnitUrl) {
-		const taxParts = [fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl })];
+		const taxParts = [
+			fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl }),
+			fill(t.workedTaxOverviewAddendum, { taxOverviewUrl: apiTaxOverviewUrl }),
+		];
+		if (taxOverviewCsvUrl) {
+			taxParts.push(fill(t.workedTaxOverviewCsvAddendum, { taxOverviewCsvUrl }));
+		}
 		if (amountsCsvUrl) {
 			taxParts.push(fill(t.workedTaxCsvAddendum, { amountsCsvUrl }));
 		}
