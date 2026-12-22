@@ -237,6 +237,33 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
     assert [c.fiscal_year for c in debt_cmp.differences_above_rounding] == [2016, 2022, 2023]
     assert [c.fiscal_year for c in gb_cmp.differences_above_rounding] == [2008, 2016, 2022, 2023]
 
+    # 5. Empirical check of Wegweiser's Zensus-2011 switchover year (M1):
+    # Compare Statistikamt Nord's printed totals divided by Wegweiser's per-resident values
+    # against the printed population counts in 2011 (1987 basis), 2012 (1987 basis), and
+    # 2013 (Zensus 2011), and verify that the declared break matches the actual switchover year.
+    for total_code, ww_code in (
+        ("debt_core_total", "wegweiser_debt_core_per_resident"),
+        ("property_tax_b_revenue", "grundsteuer_b_per_resident"),
+    ):
+        implied_2011 = (debt_by_ind if total_code in debt_by_ind else rt_by_ind)[total_code][
+            2011
+        ] / ww_by_ind[ww_code][2011]
+        implied_2012 = (debt_by_ind if total_code in debt_by_ind else rt_by_ind)[total_code][
+            2012
+        ] / ww_by_ind[ww_code][2012]
+        implied_2013 = (debt_by_ind if total_code in debt_by_ind else rt_by_ind)[total_code][
+            2013
+        ] / ww_by_ind[ww_code][2013]
+        assert Decimal("10750") <= implied_2011 <= Decimal("10900")
+        assert Decimal("10750") <= implied_2012 <= Decimal("10900")
+        assert Decimal("10300") <= implied_2013 <= Decimal("10450")
+        ww_pop_break_years = {
+            brk.fiscal_year
+            for brk in ww_source.breaks
+            if brk.kind == "population_basis" and ww_code in brk.indicators
+        }
+        assert ww_pop_break_years == {2013, 2022}
+
 
 @pytest.mark.system
 @pytest.mark.timeout(240)
@@ -409,7 +436,7 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
     assert "breaks" not in by_code["debt_cash_credits"]
     assert [b["fiscal_year"] for b in by_code["wegweiser_debt_core_per_resident"]["breaks"]] == [
         2010,
-        2011,
+        2013,
         2022,
     ]
     assert [b["fiscal_year"] for b in by_code["tax_strength_per_resident"]["breaks"]] == [
