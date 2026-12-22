@@ -10,11 +10,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
 const helperPath = path.join(pkgRoot, "tests/helpers/build.mjs");
 
 async function loadBuildHelper() {
@@ -230,5 +232,73 @@ test("Requirement 4 (concurrency & crash recovery): 4 parallel processes build o
 		);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 4 (H1 different-key concurrency): simultaneous real Astro builds with out-of-package cacheDir never collide on .astro/.prerender", async () => {
+	await loadBuildHelper();
+
+	const tmpBase = path.join(repoRoot, ".tmp");
+	await mkdir(tmpBase, { recursive: true });
+	const tmpCacheRoot = await mkdtemp(path.join(tmpBase, "haushalt-h1-conc-"));
+	const crossDevRoot = await mkdtemp(path.join(os.tmpdir(), "haushalt-h1-xdev-"));
+	try {
+		const cacheDir = path.join(tmpCacheRoot, "cache");
+		const fixtures = [
+			path.join(pkgRoot, "tests/fixture/api"),
+			path.join(pkgRoot, "tests/fixture-accounts/api"),
+			path.join(pkgRoot, "tests/fixture-taxes/api"),
+		];
+
+		const spawnRealBuild = (apiDir, targetCacheDir) =>
+			new Promise((resolve, reject) => {
+				const script = `
+					import fs from "node:fs";
+					import path from "node:path";
+					import { buildSiteCached } from ${JSON.stringify(pathToFileURL(helperPath).href)};
+					const res = buildSiteCached(${JSON.stringify(apiDir)}, {}, {
+						cacheDir: ${JSON.stringify(targetCacheDir)},
+					});
+					const ok = fs.existsSync(path.join(res.distDir, "index.html"));
+					process.stdout.write(JSON.stringify({ status: res.status, ok, key: res.key }));
+				`;
+				const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+					stdio: ["ignore", "pipe", "pipe"],
+				});
+				let out = "";
+				let err = "";
+				child.stdout.on("data", (d) => {
+					out += d.toString("utf8");
+				});
+				child.stderr.on("data", (d) => {
+					err += d.toString("utf8");
+				});
+				child.once("exit", (code) => {
+					if (code !== 0) reject(new Error(`build for ${apiDir} exited ${code}:\n${err}`));
+					else resolve(JSON.parse(out));
+				});
+			});
+
+		const settled = await Promise.allSettled(fixtures.map((f) => spawnRealBuild(f, cacheDir)));
+		const failures = settled.filter((s) => s.status === "rejected").map((s) => String(s.reason));
+		assert.deepEqual(failures, [], `concurrent out-of-package builds failed:\n${failures.join("\n")}`);
+		const results = settled.map((s) => s.value);
+		assert.equal(
+			new Set(results.map((r) => r.key)).size,
+			3,
+			"three distinct fixtures must produce three distinct keys",
+		);
+		for (const r of results) {
+			assert.equal(r.status, 0);
+			assert.equal(r.ok, true, "each concurrent build must write a valid dist/index.html");
+		}
+
+		// Also verify an os.tmpdir() cacheDir (potentially another filesystem) succeeds cleanly.
+		const crossDev = await spawnRealBuild(fixtures[0], path.join(crossDevRoot, "cache"));
+		assert.equal(crossDev.status, 0);
+		assert.equal(crossDev.ok, true);
+	} finally {
+		await rm(tmpCacheRoot, { recursive: true, force: true });
+		await rm(crossDevRoot, { recursive: true, force: true });
 	}
 });
