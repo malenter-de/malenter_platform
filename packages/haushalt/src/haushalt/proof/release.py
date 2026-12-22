@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -39,7 +40,7 @@ class Value:
     """One released amount: in force, and as the plan first decided it.
 
     ``original_page`` is the plan's page of the original amount; it is ``None``
-    for a line only a supplement has.
+    for a line only a supplement has (``supplement_only=True``).
     """
 
     in_force: int
@@ -47,6 +48,16 @@ class Value:
     page: int | None
     supplement: str
     original_page: int | None
+    supplement_only: bool = False
+
+
+@dataclass(frozen=True)
+class DroppedItem:
+    """One original account-line cell dropped from figures in force by a supplement."""
+
+    amount_eur: int
+    page: int | None
+    supplement: str
 
 
 @dataclass
@@ -78,11 +89,13 @@ class Document:
 
 @dataclass
 class Release:
-    """The released files: documents, units and every amount."""
+    """The released files: documents, units, amounts and any dropped item cells."""
 
     documents: list[Document]
     units: dict[tuple[int, str], Unit]
     statements: dict[Key, dict[int, Statement]]
+    dropped: dict[tuple[int, str, str, int, str, int], DroppedItem] = field(default_factory=dict)
+    has_dropped_list: bool = False
 
     def statement(
         self, year: int, slug: str, statement: str, *, accounts: bool = False, part: int = 0
@@ -170,16 +183,73 @@ def _value(line: Mapping[str, str], supplements: Collection[str]) -> Value:
     in_force = int(line["amount_eur"])
     replaced = line["replaced_amount_eur"]
     page = int(line["page"]) if line["page"] else None
+    supplement_only = False
     if replaced:
         original = int(replaced)
         original_page = int(line["replaced_page"]) if line["replaced_page"] else None
     elif line["supplement"] or line["document_sha256"] in supplements:
         # A supplement's own new line was not there when the plan was decided,
         # whether or not its row says which supplement it is from.
-        original, original_page = 0, None
+        original, original_page, supplement_only = 0, None, True
     else:
         original, original_page = in_force, page
-    return Value(in_force, original, page, line["supplement"], original_page)
+    return Value(in_force, original, page, line["supplement"], original_page, supplement_only)
+
+
+def _load_dropped_items(
+    folder: Path,
+) -> tuple[dict[tuple[int, str, str, int, str, int], DroppedItem], bool]:
+    """Read supplement-dropped account-line cells from frozen unit API answers or CSV."""
+    dropped: dict[tuple[int, str, str, int, str, int], DroppedItem] = {}
+    has_list = False
+    dropped_csv = folder / "dropped_items.csv"
+    if dropped_csv.is_file():
+        has_list = True
+        for line in _rows(dropped_csv):
+            item = line.get("item_no", "")
+            if not item:
+                continue
+            key = (
+                int(line["plan_year"]),
+                line["unit_slug"],
+                line["statement"],
+                int(line["part"]),
+                item,
+                int(line["column_no"]),
+            )
+            page = int(line["page"]) if line.get("page") else None
+            dropped[key] = DroppedItem(int(line["amount_eur"]), page, line.get("supplement", ""))
+    api_budget = folder / "api" / "v1" / "budget"
+    if api_budget.is_dir():
+        unit_files = sorted(api_budget.glob("*/plans/*/units/*.json"))
+        if unit_files:
+            has_list = True
+        for unit_file in unit_files:
+            payload = json.loads(unit_file.read_text(encoding="utf-8"))
+            plan_year = int(payload["plan_year"])
+            slug = str(payload["unit"]["slug"])
+            for tbl in payload.get("tables", []):
+                statement = str(tbl["statement"])
+                part = int(tbl["part"])
+                columns = tbl.get("columns", [])
+                for ln in tbl.get("lines", []):
+                    item = ln.get("item")
+                    replaced_list = ln.get("replaced")
+                    amounts_list = ln.get("amounts", [])
+                    if not item or not replaced_list:
+                        continue
+                    for col, amt, rep in zip(columns, amounts_list, replaced_list, strict=True):
+                        if amt is None and isinstance(rep, dict):
+                            col_no = int(col["column"])
+                            page_raw = rep.get("page")
+                            dropped[(plan_year, slug, statement, part, str(item), col_no)] = (
+                                DroppedItem(
+                                    int(rep["amount_eur"]),
+                                    int(page_raw) if page_raw is not None else None,
+                                    str(rep.get("supplement", "")),
+                                )
+                            )
+    return dropped, has_list
 
 
 def _rows(path: Path) -> Iterable[dict[str, str]]:
@@ -221,4 +291,5 @@ def load_release(folder: Path) -> Release:
         row = _row_key(statement, line)
         table.labels.setdefault(row, line["label"])
         table.rows.setdefault(row, {})[column] = _value(line, supplements)
-    return Release(documents, units, statements)
+    dropped, has_dropped_list = _load_dropped_items(folder)
+    return Release(documents, units, statements, dropped, has_dropped_list)

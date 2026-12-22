@@ -904,3 +904,494 @@ def test_a_statute_is_compared_with_the_whole_budget(tmp_path: Path) -> None:
     item = checker.outcome.comparisons[-1]
     assert (item.check, item.row, item.printed, item.released) == ("statute", "expenses", 401, 400)
     assert item.cause == "unexplained"
+
+
+# --- review_3 low findings & dropped items ----------------------------------
+
+
+def test_overview_flags_non_zero_released_amount_for_blank_printed_cell(tmp_path: Path) -> None:
+    """Review 3 F1: a blank overview cell must still be compared against 0."""
+    from haushalt.proof.prose import Overview
+
+    checker = check(make_release(tmp_path))
+    before = len(checker.outcome.comparisons)
+    # Row 11 prints income/expenses/result for 2024..2026 but leaves 2026 personnel (pos 10) blank
+    # while the release holds 400 in personnel (row 11).
+    cells = {
+        0: 0,
+        1: 30000,
+        2: 30000,
+        3: -30000,
+        4: 0,
+        5: 0,
+        6: 0,
+        7: 0,
+        8: 0,
+        9: 40000,
+        11: -40000,
+    }
+    overview = Overview("result", [OverviewRow("11", "Innere Verwaltung", 1, cells)])
+
+    checker.overview(2026, overview)
+
+    unexplained = [
+        (i.row, i.column, i.printed, i.released)
+        for i in checker.outcome.comparisons[before:]
+        if not i.equal
+    ]
+    assert ("11 personnel", "2026", 0, 400) in unexplained
+
+
+def test_accounts_flags_unmatched_released_account_part(tmp_path: Path) -> None:
+    """Review 3 F2: a released accounts part with no matching printed table fails."""
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "documents.csv",
+        lambda rows: [*rows, rows[0] | {"kind": "annual_accounts", "sha256": "b"}],
+    )
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: (
+            rows
+            + [
+                rows[0]
+                | {
+                    "unit_slug": "accounts",
+                    "part": part,
+                    "row_no": "1",
+                    "column_no": str(column),
+                    "fiscal_year": str(year),
+                    "amount_eur": str(value),
+                    "document_sha256": "b",
+                }
+                for part in ("1", "2")
+                for column, (year, value) in _ACCOUNTS.items()
+            ]
+        ),
+    )
+    ends = (64, 80, 96, 112, 128)
+    columns = " 1     2    3"
+    for number, end in zip(("4", "5", "6", "7", "8"), ends, strict=True):
+        columns = columns.ljust(end - 6) + number
+    row = line("40     1      Steuern", "950,00", "1.000,00", "1.100,00", "100,00", "7", ends=ends)
+    page = "\n".join(["     Ergebnisrechnung 2026", columns, row])
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    # Pass only part 1 while the release holds both part 1 and part 2.
+    checker.accounts(2026, find_tables([page]))
+
+    assert any(
+        i.check == "accounts result" and i.printed is None and i.released == 1100
+        for i in checker.outcome.unexplained
+    )
+
+
+def test_non_supplement_unit_cell_with_empty_page_fails(tmp_path: Path) -> None:
+    """Review 3 F3: a non-supplement unit row whose cells cite no page must not be silently skipped."""
+    rewrite(
+        make_release(tmp_path) / "amounts.csv",
+        lambda rows: [
+            *rows,
+            rows[0]
+            | {
+                "unit_slug": "one",
+                "row_no": "9",
+                "column_no": "6",
+                "fiscal_year": "2026",
+                "amount_eur": "777",
+                "page": "",
+            },
+        ],
+    )
+
+    outcome = check(tmp_path).outcome
+
+    assert not outcome.passed
+    assert any(
+        i.check == "unit tables" and i.row == "one result row 9" and i.released == 777
+        for i in outcome.unexplained
+    )
+
+
+def test_non_supplement_overall_cell_with_empty_page_fails(tmp_path: Path) -> None:
+    """Review 3 F3: an extra non-supplement overall cell with empty page must fail."""
+    rewrite(
+        make_release(tmp_path) / "amounts.csv",
+        lambda rows: [
+            *rows,
+            rows[0]
+            | {
+                "unit_slug": "whole",
+                "row_no": "9",
+                "column_no": "6",
+                "fiscal_year": "2026",
+                "amount_eur": "999",
+                "page": "",
+            },
+        ],
+    )
+
+    outcome = check(tmp_path).outcome
+
+    assert not outcome.passed
+    assert any(
+        i.check == "result plan" and i.row == "9" and i.released == 999 for i in outcome.unexplained
+    )
+
+
+def test_empty_commitment_skip_reason_distinguished_from_budget_year(tmp_path: Path) -> None:
+    """Review 3 F4a: skipped budget-year vs empty-commitment cells carry distinct reasons."""
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "row_no": "36",
+                "item_no": "6927000",
+                "breakdown": "false",
+                "column_no": "4",
+                "fiscal_year": "2024",
+                "amount_eur": "100",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "row_no": "37",
+                "item_no": "",
+                "breakdown": "",
+                "column_no": "6",
+                "fiscal_year": "2026",
+                "amount_eur": "200",
+                "page": "1",
+                "supplement": "1",
+                "replaced_amount_eur": "300",
+                "replaced_page": "1",
+            },
+        ],
+    )
+    # Table has columns 4 (2024), 6 (2026), 7 (commitment)
+    ends = (64, 80, 96)
+    cols = " 1     2    3"
+    for num, end in zip(("4", "6", "7"), ends, strict=True):
+        cols = cols.ljust(end - 6) + num
+    page = "\n".join(
+        [
+            "Teilfinanzplan 2026",
+            "     Produkt   11100 1.1.1.00 Name",
+            line("", "2024", "2026", "Verpfl.", ends=ends),
+            cols,
+            line("    6927000 Kredite", "100", "300", "0", ends=ends),
+        ]
+    )
+    # Add a commitment column cell so period 7 is known as commitment
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            *rows,
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "row_no": "37",
+                "item_no": "",
+                "breakdown": "",
+                "column_no": "7",
+                "fiscal_year": "",
+                "amount_eur": "0",
+                "page": "1",
+                "supplement": "1",
+                "replaced_amount_eur": "0",
+                "replaced_page": "1",
+            },
+        ],
+    )
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.units(2026, [page], [])
+
+    assert checker.outcome.differences == []
+    reasons = {reason for (_, _, reason) in checker.outcome.skipped}
+    assert any("commitment" in r for r in reasons), f"Expected commitment skip reason in {reasons}"
+    assert any("budget year" in r for r in reasons), (
+        f"Expected budget-year skip reason in {reasons}"
+    )
+
+
+def test_dropped_item_known_from_release_api_list_across_parts(tmp_path: Path) -> None:
+    """Dropped financing item on part 2 is confirmed from api/ dropped-item list (overall_attribution)."""
+    import json
+
+    make_release(tmp_path)
+    # Part 1 carries attributed row 37 (supplement=1); part 2 carries item 6927000 with col 6 dropped.
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "1",
+                "row_no": "37",
+                "item_no": "",
+                "breakdown": "",
+                "column_no": "4",
+                "fiscal_year": "2024",
+                "amount_eur": "300",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "1",
+                "row_no": "37",
+                "item_no": "",
+                "breakdown": "",
+                "column_no": "5",
+                "fiscal_year": "2025",
+                "amount_eur": "400",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "1",
+                "row_no": "37",
+                "item_no": "",
+                "breakdown": "",
+                "column_no": "6",
+                "fiscal_year": "2026",
+                "amount_eur": "900",
+                "page": "",
+                "supplement": "1",
+                "replaced_amount_eur": "500",
+                "replaced_page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "2",
+                "row_no": "36",
+                "item_no": "6927000",
+                "breakdown": "false",
+                "column_no": "4",
+                "fiscal_year": "2024",
+                "amount_eur": "300",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "2",
+                "row_no": "36",
+                "item_no": "6927000",
+                "breakdown": "false",
+                "column_no": "5",
+                "fiscal_year": "2025",
+                "amount_eur": "400",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "2",
+                "row_no": "36",
+                "item_no": "7927000",
+                "breakdown": "false",
+                "column_no": "4",
+                "fiscal_year": "2024",
+                "amount_eur": "10",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "2",
+                "row_no": "36",
+                "item_no": "7927000",
+                "breakdown": "false",
+                "column_no": "5",
+                "fiscal_year": "2025",
+                "amount_eur": "20",
+                "page": "1",
+            },
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": "2",
+                "row_no": "36",
+                "item_no": "7927000",
+                "breakdown": "false",
+                "column_no": "6",
+                "fiscal_year": "2026",
+                "amount_eur": "30",
+                "page": "1",
+            },
+        ],
+    )
+    unit_json = tmp_path / "api/v1/budget/999990000000/plans/2026/units/one.json"
+    unit_json.parent.mkdir(parents=True)
+    unit_json.write_text(
+        json.dumps(
+            {
+                "plan_year": 2026,
+                "unit": {"slug": "one"},
+                "tables": [
+                    {
+                        "statement": "financial",
+                        "part": 2,
+                        "columns": [
+                            {"column": 4, "fiscal_year": 2024, "role": "actual"},
+                            {"column": 5, "fiscal_year": 2025, "role": "previous_plan"},
+                            {"column": 6, "fiscal_year": 2026, "role": "plan"},
+                        ],
+                        "lines": [
+                            {
+                                "row": 36,
+                                "item": "6927000",
+                                "breakdown": False,
+                                "amounts": [300, 400, None],
+                                "replaced": [
+                                    None,
+                                    None,
+                                    {
+                                        "amount_eur": 500,
+                                        "document_sha256": "a",
+                                        "page": 1,
+                                        "supplement": 1,
+                                        "supplement_document_sha256": "s",
+                                        "supplement_page": 3,
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    page = plan_page(
+        "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
+        line("    6927000 Kredite", "300", "400", "500"),
+        line("    7927000 Tilgung", "10", "20", "30"),
+    )
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker.units(2026, [page], [])
+    assert checker.outcome.differences == []
+    assert sum(checker.outcome.skipped.values()) == 1
+
+    # Tampering with the printed amount (501 vs dropped 500) must still fail!
+    bad_page = plan_page(
+        "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
+        line("    6927000 Kredite", "300", "400", "501"),
+        line("    7927000 Tilgung", "10", "20", "30"),
+    )
+    bad_checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    bad_checker.units(2026, [bad_page], [])
+    assert any(
+        "6927000" in i.row and i.printed == 501 and i.released is None
+        for i in bad_checker.outcome.unexplained
+    )
+
+
+def test_hold_back_by_slug_and_statement_only_skips_that_statement(tmp_path: Path) -> None:
+    """A [[hold_back]] entry naming slug + statement suppresses only that statement's missing page."""
+    from haushalt.instance import HoldBack
+
+    make_release(tmp_path)
+    pages = [
+        overall_page(),
+        overall_page().replace("Ergebnisplan 2026", UNIT_TITLE),
+        plan_page(
+            "     Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
+            line("60     1      Steuern", "100", "200", "300"),
+        ),
+    ]
+    hb = HoldBack(plan_year=2026, slug="one", statement="financial", reason="duplicate")
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker.units(2026, pages, [hb])
+    assert checker.outcome.differences == []
+
+    # Holding back only result must NOT suppress a missing financial page.
+    hb_res = HoldBack(plan_year=2026, slug="one", statement="result", reason="other")
+    checker_miss = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker_miss.units(2026, pages, [hb_res])
+    assert any("financial page not released" in i.row for i in checker_miss.outcome.unexplained)
+
+
+def test_proof_cli_exit_codes_0_1_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review 3 F4b: haushalt.proof.__main__.main returns 0 on pass, 1 on fail, 2 on error."""
+    from haushalt.proof import __main__ as proof_main
+    from haushalt.proof.run import ProofError
+
+    inst = tmp_path / "inst"
+    inst.mkdir()
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
+        '[project]\nname = "muster.de"\n',
+        encoding="utf-8",
+    )
+    rel_dir = tmp_path / "rel"
+    rel_dir.mkdir()
+    rel = make_release(rel_dir)
+    arch = tmp_path / "arch"
+    arch.mkdir()
+    report = tmp_path / "report.md"
+
+    # Exit 2: archive is missing the released PDF -> ProofError.
+    assert (
+        proof_main.main(["--release", str(rel), "--archive", str(arch), "--instance", str(inst)])
+        == 2
+    )
+
+    # Exit 0: passing outcome writes --report and returns 0.
+    ok_outcome = Outcome()
+    ok_outcome.add(2026, "result plan", "1", "6: 2026", 1, 100, 100)
+    monkeypatch.setattr(proof_main, "run_proof", lambda *_a, **_kw: ok_outcome)
+    assert (
+        proof_main.main(
+            [
+                "--release",
+                str(rel),
+                "--archive",
+                str(arch),
+                "--instance",
+                str(inst),
+                "--report",
+                str(report),
+            ]
+        )
+        == 0
+    )
+    assert report.is_file()
+
+    # Exit 1: failing outcome returns 1.
+    bad_outcome = Outcome()
+    bad_outcome.add(2026, "result plan", "1", "6: 2026", 1, 100, 200)
+    monkeypatch.setattr(proof_main, "run_proof", lambda *_a, **_kw: bad_outcome)
+    assert (
+        proof_main.main(["--release", str(rel), "--archive", str(arch), "--instance", str(inst)])
+        == 1
+    )
+
+    # Exit 2 on ProofError from run_proof.
+    def _boom(*_a: object, **_kw: object) -> Outcome:
+        raise ProofError("boom")
+
+    monkeypatch.setattr(proof_main, "run_proof", _boom)
+    assert (
+        proof_main.main(["--release", str(rel), "--archive", str(arch), "--instance", str(inst)])
+        == 2
+    )

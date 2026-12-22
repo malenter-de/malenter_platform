@@ -11,7 +11,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from haushalt.instance import Amend, Assign
+from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.leaves import (
     FINANCING_GROUPS,
     amend_applies,
@@ -42,8 +42,8 @@ _FINANCING_ROWS = {"37", "38", "39", "40", "41", "42", "43"}
 
 # (year, statement) -> (unit, overall row) pairs a unit's page does not confirm
 Unconfirmed = dict[tuple[int, str], set[tuple[str, str]]]
-# column, page, printed and released in the release's sign, the amend's name
-_Cell = tuple[str, int | None, int | None, int | None, str]
+# column, page, printed and released in the release's sign, the amend's name, optional detail
+_Cell = tuple[str, int | None, int | None, int | None, str, str]
 
 
 @dataclass
@@ -84,13 +84,14 @@ class UnitCheck:
             self._read[number] = read_unit_page(self.pages[number - 1])
         return self._read[number]
 
-    def run(self, roots: Collection[str], held_back: Iterable[str]) -> Unconfirmed:
+    def run(self, roots: Collection[str], held_back: Iterable[str | HoldBack]) -> Unconfirmed:
         """Check every unit table, and that no partial plan is missing from the release.
 
         Args:
             roots: Slugs of the whole-budget units, checked as overall plans instead.
-            held_back: Keys of the units the instance keeps out of this year.
+            held_back: Keys or :class:`HoldBack` entries the instance keeps out of this year.
         """
+        held_back_list = list(held_back)
         tables = {
             (slug, statement): parts
             for (plan_year, accounts, slug, statement), parts in self.release.statements.items()
@@ -110,11 +111,46 @@ class UnitCheck:
         self._shared_pages(units)
         self._codes(units)
         for number, (statement, heading) in partial_plan_pages(self.pages).items():
-            if number not in cited[statement] and not any(key in heading for key in held_back):
+            if number not in cited[statement] and not self._is_held_back(
+                statement, heading, held_back_list
+            ):
                 self.outcome.add(
                     self.year, CHECK, f"{statement} page not released", "?", number, 0, None
                 )
         return self.unconfirmed
+
+    def _is_held_back(
+        self, statement: str, heading: str, held_back: Sequence[str | HoldBack]
+    ) -> bool:
+        """Say whether a missing partial-plan page matches a reviewed hold-back entry."""
+        for entry in held_back:
+            if isinstance(entry, str):
+                if entry in heading:
+                    return True
+                continue
+            if entry.statement is not None and entry.statement != statement:
+                continue
+            if entry.key:
+                if entry.key in heading:
+                    return True
+                continue
+            if entry.slug:
+                tokens = self._slug_heading_tokens(entry.slug)
+                if tokens and all(token in heading for token in tokens):
+                    return True
+        return False
+
+    def _slug_heading_tokens(self, slug: str) -> list[str]:
+        """Return identifying key tokens for a held-back unit slug."""
+        tokens: list[str] = []
+        unit = self.release.units.get((self.year, slug))
+        while unit is not None:
+            if unit.key:
+                tokens.append(unit.key)
+            unit = self.release.units.get((self.year, unit.parent)) if unit.parent else None
+        if tokens:
+            return tokens
+        return [part for part in slug.split("-") if any(ch.isdigit() for ch in part)]
 
     def _prints_negative(self, statement: str, numbers: Iterable[int]) -> bool:
         """Say from the pages alone whether partial plans print outflows negative.
@@ -142,9 +178,15 @@ class UnitCheck:
         unconfirmed = self.unconfirmed.setdefault((self.year, statement), set())
         of_which = has_of_which(statement, parts.values())
 
-        found = [
-            (row, self._row(slug, statement, row, table, negative))
+        unit_supplemented = any(
+            value.supplement
             for table in parts.values()
+            for line in table.rows.values()
+            for value in line.values()
+        )
+        found = [
+            (row, self._row(slug, statement, part, row, table, negative, unit_supplemented))
+            for part, table in parts.items()
             for row in table.rows
         ]
         if not self._columns(slug, statement, parts):
@@ -152,7 +194,7 @@ class UnitCheck:
         numbers: set[int] = set()
         for row, result in found:
             numbers |= result.pages
-            for column, number, shown, released, correction in result.cells:
+            for column, number, shown, released, correction, detail in result.cells:
                 self.outcome.add(
                     self.year,
                     CHECK,
@@ -162,16 +204,22 @@ class UnitCheck:
                     shown,
                     released,
                     correction=correction,
+                    detail=detail,
                 )
             if not result.ok:
                 unconfirmed |= {(slug, name) for name in overall_rows(row, of_which)}
-        # A figure the page prints in a row the release leaves out is missing.
+        # A figure the page prints in a row the release leaves out is missing,
+        # unless every non-zero cell of that account line is in the release's dropped list.
         released_rows = {account_of(row) for table in parts.values() for row in table.rows}
         for number in sorted(numbers):
             text = self._page(number)
             for key, lines in (text.rows if text else {}).items():
                 value = next((v for values in lines for v in values.values() if v), None)
                 if key in released_rows or not key.isdigit() or value is None:
+                    continue
+                if len(key) == 7 and self._all_dropped(
+                    slug, statement, parts, key, lines, negative
+                ):
                     continue
                 self.outcome.add(
                     self.year,
@@ -183,6 +231,57 @@ class UnitCheck:
                     None,
                 )
                 unconfirmed |= {(slug, name) for name in overall_rows(key, of_which)}
+
+    def _all_dropped(
+        self,
+        slug: str,
+        statement: str,
+        parts: Mapping[int, Statement],
+        account: str,
+        lines: Sequence[Figures],
+        negative: bool,
+    ) -> bool:
+        """Say whether every non-zero printed cell of an absent account line is listed as dropped."""
+        sign = -1 if negative and _is_outflow(statement, account) else 1
+        matched = 0
+        for line in lines:
+            for column, cents in line.items():
+                printed = euros(cents)
+                if not printed:
+                    continue
+                found = next(
+                    (
+                        dropped
+                        for part in parts
+                        if (
+                            dropped := self.release.dropped.get(
+                                (self.year, slug, statement, part, account, column)
+                            )
+                        )
+                        is not None
+                    ),
+                    None,
+                )
+                if found is None:
+                    return False
+                period = next(
+                    (tbl.periods.get(column) for tbl in parts.values() if column in tbl.periods),
+                    None,
+                )
+                ok = (
+                    abs(printed) == found.amount_eur
+                    if sign < 0 and period == COMMITMENT
+                    else printed == sign * found.amount_eur
+                )
+                if not ok:
+                    return False
+                matched += 1
+        if matched:
+            self.outcome.skip(
+                self.year, CHECK, "an account line cell dropped by a supplementary budget", matched
+            )
+            return True
+        return False
 
     def _columns(self, slug: str, statement: str, parts: Mapping[int, Statement]) -> bool:
         """Compare the years of a table's columns with those its pages print."""
@@ -339,15 +438,40 @@ class UnitCheck:
             return _account_sum(row, [self._page(number) for number in sorted(numbers)]), True
         return found, False
 
-    def _row(self, slug: str, statement: str, row: str, table: Statement, negative: bool) -> _Row:
+    def _row(
+        self,
+        slug: str,
+        statement: str,
+        part: int,
+        row: str,
+        table: Statement,
+        negative: bool,
+        unit_supplemented: bool,
+    ) -> _Row:
         """Compare one released row of a unit with the line its page prints."""
         cells = [
             (column, value)
             for column, value in sorted(table.rows[row].items())
-            if value.original_page
+            if not value.supplement_only
         ]
         if not cells:
             return _Row(True, set(), [])
+        missing_page = [(column, value) for column, value in cells if value.original_page is None]
+        if missing_page:
+            compared_missing: list[_Cell] = [
+                (
+                    f"{column}: {table.periods[column]}",
+                    None,
+                    None,
+                    value.original,
+                    "",
+                    "released cell cites no page",
+                )
+                for column, value in missing_page
+            ]
+            return _Row(
+                False, {v.original_page for _, v in cells if v.original_page}, compared_missing
+            )
         numbers = {value.original_page for _, value in cells if value.original_page}
         outflow = _is_outflow(statement, row)
         info = self.release.units[(self.year, slug)]
@@ -375,24 +499,34 @@ class UnitCheck:
         # them may print either sign; the release holds it positive.
         either = {column for column in expected if sign < 0 and table.periods[column] == COMMITMENT}
         candidates, derived = self._candidates(statement, row, numbers)
-        supplemented = any(
-            value.supplement for line in table.rows.values() for value in line.values()
-        )
         # A row only the supplement prints is released for its year alone.
-        of_supplement = supplemented and all(
+        of_supplement = unit_supplemented and all(
             table.periods[column] in (self.year, COMMITMENT) for column, _ in cells
         )
-        account_line = len(account_of(row)) == 7
+        account = account_of(row)
+        account_line = len(account) == 7
 
-        def replaced(column: int, found: int) -> bool:
-            """Say whether a supplement took this figure of an account line out."""
+        def dropped_reason(column: int, found: int) -> str | None:
+            """Return the skip reason when a supplement dropped this printed cell, else None."""
             period = table.periods.get(column)
-            # Its budget year goes, and an empty commitment with it.
-            return (
-                account_line
-                and supplemented
-                and (period == self.year or (period == COMMITMENT and not found))
-            )
+            dropped = self.release.dropped.get((self.year, slug, statement, part, account, column))
+            if dropped is not None:
+                matches_dropped = (
+                    abs(found) == dropped.amount_eur
+                    if sign < 0 and period == COMMITMENT
+                    else found == sign * dropped.amount_eur
+                )
+                if not matches_dropped:
+                    return None
+                if period == COMMITMENT and not found:
+                    return "an account line's empty commitment, which the supplement dropped"
+                return "an account line cell dropped by a supplementary budget"
+            if not self.release.has_dropped_list and account_line and unit_supplemented:
+                if period == self.year:
+                    return "an account line's budget year, which the supplement replaced"
+                if period == COMMITMENT and not found:
+                    return "an account line's empty commitment, which the supplement replaced"
+            return None
 
         def extra(line: Figures) -> Figures:
             """Return the printed figures the release has no cell for and should have."""
@@ -402,7 +536,7 @@ class UnitCheck:
                 column: found
                 for column, found in line.items()
                 if column not in expected
-                and not replaced(column, found)
+                and dropped_reason(column, found) is None
                 # No page prints the row, so a sum of nothing is not missing.
                 and not (derived and not found)
             }
@@ -429,10 +563,12 @@ class UnitCheck:
             )
         if ok and not derived:
             line = next(filter(matches, candidates), {})
-            left_out = sum(c not in expected and replaced(c, v) for c, v in line.items())
-            if left_out:
-                reason = "an account line's budget year, which the supplement replaced"
-                self.outcome.skip(self.year, CHECK, reason, left_out)
+            for col_no, found_val in line.items():
+                if col_no in expected:
+                    continue
+                reason = dropped_reason(col_no, found_val)
+                if reason is not None:
+                    self.outcome.skip(self.year, CHECK, reason)
         shown: Figures = expected
         unreleased: Figures = {}
         if not ok:
@@ -463,6 +599,7 @@ class UnitCheck:
                     None if printed is None else sign * printed,
                     value.original,
                     correction,
+                    "",
                 )
             )
         compared += [
@@ -471,6 +608,7 @@ class UnitCheck:
                 min(numbers),
                 sign * found,
                 None,
+                "",
                 "",
             )
             for column, found in unreleased.items()

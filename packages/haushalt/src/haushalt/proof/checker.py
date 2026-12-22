@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
-from haushalt.instance import Amend, Assign
+from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
 from haushalt.proof.outcome import PROVEN, Comparison, Outcome
@@ -157,7 +157,7 @@ class Checker:
 
     # --- plan years ---------------------------------------------------------
 
-    def units(self, year: int, pages: Sequence[str], held_back: Iterable[str]) -> None:
+    def units(self, year: int, pages: Sequence[str], held_back: Iterable[str | HoldBack]) -> None:
         """Check every released unit figure of a plan year against its page."""
         check = UnitCheck(
             self.release,
@@ -223,7 +223,7 @@ class Checker:
         for row, cells in released.rows.items():
             for column, value in cells.items():
                 # A line only a supplement has is nothing the plan could print.
-                if column in printed.rows.get(row, {}) or value.original_page is None:
+                if column in printed.rows.get(row, {}) or value.supplement_only:
                     continue
                 period = released.periods[column]
                 amend = self._root_amend(year, statement, row, column, None, value.original)
@@ -381,7 +381,11 @@ class Checker:
                 for unit in leaves.units
                 if _in_area(self.release.units[(year, unit)].code, code)
             ]
-            for position, cents in sorted(cells.items()):
+            # Check blank cells too (as 0) on populated rows; a heading line
+            # carrying only a single stray figure keeps its lone cell.
+            positions = range(width * OVERVIEW_YEARS) if len(cells) > 1 else sorted(cells)
+            for position in positions:
+                cents = cells.get(position, 0)
                 index, offset = position % width, position // width
                 name, rows = _OVERVIEW_COLUMNS[statement][index]
                 if extra and name == "expenses":
@@ -584,6 +588,28 @@ class Checker:
             columns = [c for c in table.columns if c != table.columns[-2]]
             periods = dict(zip(reversed(columns), (year + 1, year, year, year - 1), strict=False))
             self._printed_unit(year, f"accounts {table.statement}", table, released, periods)
+        if unit is None:
+            return
+        for (plan_year, is_accounts, slug, statement), parts in sorted(
+            self.release.statements.items()
+        ):
+            if plan_year != year or not is_accounts or slug != unit:
+                continue
+            for part, released in sorted(parts.items()):
+                if part <= seen[statement]:
+                    continue
+                for row, cells in released.rows.items():
+                    for column, value in cells.items():
+                        self.outcome.add(
+                            year,
+                            f"accounts {statement}",
+                            row,
+                            f"{column}: {released.periods[column]}",
+                            value.page,
+                            None,
+                            value.original,
+                            detail=f"released part {part} not matched in the document",
+                        )
 
     def budget_unit(self, year: int, table: Table) -> None:
         """Compare the printed plan of a whole-budget unit other than the overall plan."""
