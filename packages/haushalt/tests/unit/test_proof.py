@@ -1419,8 +1419,8 @@ def test_dropped_item_known_from_release_api_list_across_parts(tmp_path: Path) -
     )
 
 
-def test_hold_back_by_slug_and_statement_only_skips_that_statement(tmp_path: Path) -> None:
-    """A [[hold_back]] entry naming slug + statement suppresses only that statement's missing page."""
+def test_hold_back_by_key_and_statement_only_skips_that_statement(tmp_path: Path) -> None:
+    """A [[hold_back]] entry naming key + statement suppresses only that statement's missing page."""
     from haushalt.instance import HoldBack
 
     make_release(tmp_path)
@@ -1432,13 +1432,17 @@ def test_hold_back_by_slug_and_statement_only_skips_that_statement(tmp_path: Pat
             line("60     1      Steuern", "100", "200", "300"),
         ),
     ]
-    hb = HoldBack(plan_year=2026, slug="one", statement="financial", reason="duplicate")
+    hb = HoldBack(
+        plan_year=2026, level="Produkt", key="11100", statement="financial", reason="duplicate"
+    )
     checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
     checker.units(2026, pages, [hb])
     assert checker.outcome.differences == []
 
     # Holding back only result must NOT suppress a missing financial page.
-    hb_res = HoldBack(plan_year=2026, slug="one", statement="result", reason="other")
+    hb_res = HoldBack(
+        plan_year=2026, level="Produkt", key="11100", statement="result", reason="other"
+    )
     checker_miss = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
     checker_miss.units(2026, pages, [hb_res])
     assert any("financial page not released" in i.row for i in checker_miss.outcome.unexplained)

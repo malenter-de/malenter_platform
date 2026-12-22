@@ -130,27 +130,9 @@ class UnitCheck:
                 continue
             if entry.statement is not None and entry.statement != statement:
                 continue
-            if entry.key:
-                if entry.key in heading:
-                    return True
-                continue
-            if entry.slug:
-                tokens = self._slug_heading_tokens(entry.slug)
-                if tokens and all(token in heading for token in tokens):
-                    return True
+            if entry.key and entry.key in heading:
+                return True
         return False
-
-    def _slug_heading_tokens(self, slug: str) -> list[str]:
-        """Return identifying key tokens for a held-back unit slug."""
-        tokens: list[str] = []
-        unit = self.release.units.get((self.year, slug))
-        while unit is not None:
-            if unit.key:
-                tokens.append(unit.key)
-            unit = self.release.units.get((self.year, unit.parent)) if unit.parent else None
-        if tokens:
-            return tokens
-        return [part for part in slug.split("-") if any(ch.isdigit() for ch in part)]
 
     def _prints_negative(self, statement: str, numbers: Iterable[int]) -> bool:
         """Say from the pages alone whether partial plans print outflows negative.
