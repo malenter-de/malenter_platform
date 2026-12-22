@@ -324,13 +324,17 @@ h4 {
 		}
 	}
 
-	.table-wrap,
-	.table-scroll,
-	.stats-table-wrap,
-	.years-table-wrap,
-	.compare-table-wrap,
-	.flow-table-wrap,
-	.chart-scroll {
+	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scroll wrappers in print. */
+	main
+		[class]:is(
+			.table-wrap,
+			.table-scroll,
+			.stats-table-wrap,
+			.years-table-wrap,
+			.compare-table-wrap,
+			.flow-table-wrap,
+			.chart-scroll
+		) {
 		overflow: visible;
 		max-width: none;
 		border: 0;
