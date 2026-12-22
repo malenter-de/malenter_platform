@@ -45,6 +45,9 @@ _PCT_TOKEN_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(?:%|v\.?\s*H\.?)$", re.IGNORE
 _TRAILING_PCT_RE = re.compile(r"^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(?:%|v\.?\s*H\.?)$", re.IGNORECASE)
 _SECTION_HEADING_RE = re.compile(r"^§\s*\d+\b")
 _CID_RE = re.compile(r"\(cid:\d+\)")
+_PLACEHOLDER_DATE_RE = re.compile(
+    r"(?:[xX_]{2}\s*\.\s*[xX_]{2}\s*\.\s*(?:[xX_]{2,4}|\d{2,4}))",
+)
 
 _TRANSCRIPTION_REQUIRED_COLUMNS: tuple[str, ...] = (
     "year",
@@ -158,12 +161,19 @@ def _group_visual_rows(fragments: Sequence[_TextFragment]) -> list[list[_TextFra
 def _extract_heading_year_and_area(
     rows: Sequence[Sequence[_TextFragment]],
 ) -> tuple[int, str] | None:
-    """Identify a non-supplementary ``Haushaltssatzung`` heading and return ``(year, area_name)``."""
-    top_lines = [_norm_ws(" ".join(frag.text for frag in row)) for row in rows[:12]]
+    """Identify an enacted, non-draft, non-supplementary ``Haushaltssatzung`` heading."""
+    top_lines: list[str] = []
+    for row in rows[:12]:
+        line = _norm_ws(" ".join(frag.text for frag in row))
+        if _SECTION_HEADING_RE.match(line):
+            break
+        top_lines.append(line)
     combined = " ".join(top_lines)
     compact = _compact_alpha(combined)
 
-    if "nachtragshaushaltssatzung" in compact or "nachtragssatzung" in compact:
+    if "nachtrag" in compact or "entwurf" in compact:
+        return None
+    if _PLACEHOLDER_DATE_RE.search(combined) is not None:
         return None
     if "haushaltssatzung" not in compact:
         return None

@@ -302,8 +302,10 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         assert bylaw_by_ind["bylaw_property_tax_b_rate"][yr_num] == exp_b
         assert bylaw_by_ind["bylaw_trade_tax_rate"][yr_num] == exp_gw
 
-    # Cross-check readable plan-embedded bylaw pages (2021-2024, 2026) and confirm 2020/2025 plans refuse.
-    for yr_num, expected_page in ((2021, 2), (2022, 2), (2023, 3), (2024, 3), (2026, 3)):
+    # Cross-check enacted plan-embedded bylaw pages (2023, 2024, 2026) and confirm draft plans
+    # (2021, 2022 carrying "vom xx.xx.xxxx", plus Finanzen/Haushaltssatzung_2021.pdf) and
+    # unreadable plans (2020, 2025) are refused.
+    for yr_num, expected_page in ((2023, 3), (2024, 3), (2026, 3)):
         plan_rates = read_bylaw_pdf(plan_pdfs[yr_num])
         assert plan_rates.fiscal_year == yr_num
         assert plan_rates.page == expected_page
@@ -312,9 +314,13 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
             plan_rates.property_tax_b_rate_pct,
             plan_rates.trade_tax_rate_pct,
         ) == expected_bylaw_rates[yr_num]
-    for unreadable_year in (2020, 2025):
+    for refused_year in (2020, 2021, 2022, 2025):
         with pytest.raises(BylawTaxRatesError):
-            read_bylaw_pdf(plan_pdfs[unreadable_year])
+            read_bylaw_pdf(plan_pdfs[refused_year])
+    draft_copy_2021 = haushalt_root / "Finanzen" / "Haushaltssatzung_2021.pdf"
+    if draft_copy_2021.is_file():
+        with pytest.raises(BylawTaxRatesError):
+            read_bylaw_pdf(draft_copy_2021)
 
     # Prove 2025 property tax reform break sentence from Jahresabschluss 2025 on disk (PDF p. 48).
     from pdfminer.high_level import extract_text

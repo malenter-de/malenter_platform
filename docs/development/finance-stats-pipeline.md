@@ -208,8 +208,9 @@ just finance-stats-load \
    extracts all three assessment rates (`bylaw_property_tax_a_rate`,
    `bylaw_property_tax_b_rate`, `bylaw_trade_tax_rate`), and records both the
    document's SHA-256 and the 1-based PDF `page` in `finanzstatistik.indicator`
-   (migration `0016`). Scanned, CID-garbled, supplementary or incomplete PDFs
-   are refused.
+   (migration `0016`). Scanned, CID-garbled, draft (including placeholder
+   resolution dates such as `xx.xx.xxxx`), supplementary or incomplete PDFs are
+   refused.
 2. **Dual-evidenced transcription CSV (`read_bylaw_transcription`):** when a
    municipality's bylaw page exists only as a scan without readable text, an
    instance may provide a UTF-8 CSV transcription declaring the scanned PDF's
