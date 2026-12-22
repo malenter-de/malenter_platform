@@ -6,15 +6,88 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { compile } from "svelte/compiler";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+
+async function loadLevelExplorerModule() {
+	const filePath = path.join(pkgRoot, "src/components/LevelExplorer.svelte");
+	const source = await readFile(filePath, "utf8");
+	const compiled = compile(source, { filename: filePath, generate: "server", css: "injected" });
+	let code = compiled.js.code;
+	const barPath = path.join(pkgRoot, "src/components/BarRow.svelte");
+	const barCompiled = compile(await readFile(barPath, "utf8"), {
+		filename: barPath,
+		generate: "server",
+		css: "injected",
+	});
+	let barCode = barCompiled.js.code;
+	for (const spec of ["svelte/internal/server", "d3-scale", "d3-shape"]) {
+		const resolved = import.meta.resolve(spec);
+		barCode = barCode
+			.replaceAll(`'${spec}'`, JSON.stringify(resolved))
+			.replaceAll(`"${spec}"`, JSON.stringify(resolved));
+		code = code.replaceAll(`'${spec}'`, JSON.stringify(resolved)).replaceAll(`"${spec}"`, JSON.stringify(resolved));
+	}
+	const barUrl = `data:text/javascript;base64,${Buffer.from(barCode, "utf8").toString("base64")}`;
+	code = code
+		.replaceAll("'./BarRow.svelte'", JSON.stringify(barUrl))
+		.replaceAll('"./BarRow.svelte"', JSON.stringify(barUrl));
+	return import(`data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`);
+}
+
+test("Requirement 2 (unit): ring-text wraps multi-word labels, shortens at word boundaries when possible, and preserves margin", async () => {
+	const { estimateCentreTextPx, fitsCentreLines, planCentreTextFit, shortenCentreText } =
+		await loadLevelExplorerModule();
+
+	// Short two-word label fits in full at 320 px without shortening.
+	const twoWords = planCentreTextFit("Schule und Kultur", {
+		availAt288: 78,
+		availAt328: 90,
+		availAt448: 125,
+		maxLines: 2,
+		weightFactor: 1.04,
+		prefix: "↑ ",
+	});
+	assert.equal(twoWords.mode, "full", "two-line wrappable label must stay full");
+
+	// Multi-word label with too many words shortens at a whole word boundary, never mid-word.
+	const multiWord = shortenCentreText("Kultur Sport und Freizeit Angebote", 84, {
+		maxLines: 2,
+		fontPx: 12,
+		weightFactor: 1,
+	});
+	assert.ok(multiWord.endsWith("…"), `expected ellipsis, got "${multiWord}"`);
+	assert.equal(
+		fitsCentreLines(multiWord, 84, { maxLines: 2, fontPx: 12, weightFactor: 1 }),
+		true,
+		`shortened multi-word label "${multiWord}" must fit within 84 px`,
+	);
+	assert.match(multiWord, /^Kultur Sport(?: und)?…$/, `expected whole-word cut, got "${multiWord}"`);
+
+	// Overlong single compound word compacts at narrow widths and shows full at desktop.
+	const longCompound = planCentreTextFit("Schulträgeraufgaben", {
+		availAt288: 75,
+		availAt328: 88,
+		availAt448: 165,
+		maxLines: 2,
+		weightFactor: 1.04,
+		prefix: "↑ ",
+	});
+	assert.equal(longCompound.mode, "compact-sm");
+	assert.ok(longCompound.compactText.endsWith("…"));
+	assert.ok(
+		estimateCentreTextPx(`↑ ${longCompound.compactText}`, 12, 1.04) <= 75,
+		`compact "${longCompound.compactText}" must fit within 75 px`,
+	);
+});
 
 function runAstroBuild(apiDir, outDir) {
 	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {

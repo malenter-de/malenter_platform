@@ -1,3 +1,178 @@
+<script module lang="ts">
+// Pure build-time width estimation and responsive wrapping/shortening for text
+// inside the ring's centre. Calibrated with ~10 % horizontal margin above Geist
+// advance widths so labels never clip or overflow across browsers with different
+// font rendering or without automatic hyphenation dictionaries (such as Linux Chrome).
+
+export type CentreCompactMode = "full" | "compact-xs" | "compact-sm" | "compact-always";
+
+export interface CentreTextFit {
+	mode: CentreCompactMode;
+	compactText: string;
+}
+
+const CENTRE_FONT_MARGIN = 1.1;
+
+export function estimateCentreTextPx(text: string, fontPx: number, weightFactor = 1): number {
+	let units = 0;
+	for (const ch of text) {
+		if (ch === " " || ch === "\u00A0") {
+			units += 0.28;
+		} else if (/[iljtfrI1.,:;!|'()[\]]/.test(ch)) {
+			units += 0.36;
+		} else if (/[MWmwÄÖÜG%–—…€↑]/.test(ch)) {
+			units += 0.8;
+		} else if (/[A-ZÄÖÜ]/.test(ch)) {
+			units += 0.68;
+		} else {
+			units += 0.56;
+		}
+	}
+	return units * fontPx * weightFactor * CENTRE_FONT_MARGIN;
+}
+
+function splitCentreWrapTokens(text: string): string[] {
+	const tokens: string[] = [];
+	for (const word of text.trim().split(/\s+/)) {
+		if (!word) continue;
+		const parts = word.split(/(?<=-)/).filter(Boolean);
+		if (parts.length > 1) {
+			for (let i = 0; i < parts.length; i += 1) {
+				tokens.push(i === 0 ? parts[i] : `\u200B${parts[i]}`);
+			}
+		} else {
+			tokens.push(word);
+		}
+	}
+	return tokens;
+}
+
+export function fitsCentreLines(
+	text: string,
+	maxLinePx: number,
+	{
+		maxLines = 2,
+		fontPx = 12,
+		weightFactor = 1,
+		prefix = "",
+	}: { maxLines?: number; fontPx?: number; weightFactor?: number; prefix?: string } = {},
+): boolean {
+	const trimmed = text.trim();
+	if (!trimmed) return true;
+	const tokens = splitCentreWrapTokens(trimmed);
+	const lines: string[] = [];
+	let current = prefix;
+
+	for (const rawToken of tokens) {
+		const isHyphenCont = rawToken.startsWith("\u200B");
+		const token = isHyphenCont ? rawToken.slice(1) : rawToken;
+		const sep = current === prefix || isHyphenCont ? "" : " ";
+		const candidate = `${current}${sep}${token}`;
+
+		if (estimateCentreTextPx(candidate, fontPx, weightFactor) <= maxLinePx) {
+			current = candidate;
+			continue;
+		}
+
+		if (current !== prefix) {
+			lines.push(current);
+			if (lines.length >= maxLines) return false;
+			current = token;
+			if (estimateCentreTextPx(current, fontPx, weightFactor) > maxLinePx) {
+				return false;
+			}
+		} else {
+			return false;
+		}
+	}
+
+	if (current.length > 0) lines.push(current);
+	return lines.length <= maxLines;
+}
+
+export function shortenCentreText(
+	text: string,
+	maxLinePx: number,
+	{
+		maxLines = 2,
+		fontPx = 12,
+		weightFactor = 1,
+		prefix = "",
+	}: { maxLines?: number; fontPx?: number; weightFactor?: number; prefix?: string } = {},
+): string {
+	const trimmed = text.trim();
+	if (!trimmed) return trimmed;
+	const opts = { maxLines, fontPx, weightFactor, prefix };
+	if (fitsCentreLines(trimmed, maxLinePx, opts)) return trimmed;
+
+	const words = trimmed.split(/\s+/);
+	for (let count = words.length - 1; count >= 1; count -= 1) {
+		const candidate = `${words
+			.slice(0, count)
+			.join(" ")
+			.replace(/[,;:\-–—]+$/, "")}…`;
+		if (fitsCentreLines(candidate, maxLinePx, opts)) {
+			return candidate;
+		}
+	}
+
+	const firstWord = words[0];
+	const chars = [...firstWord];
+	for (let len = chars.length - 1; len >= 2; len -= 1) {
+		const candidate = `${chars
+			.slice(0, len)
+			.join("")
+			.replace(/[,;:\-–—]+$/, "")}…`;
+		if (estimateCentreTextPx(`${prefix}${candidate}`, fontPx, weightFactor) <= maxLinePx) {
+			return candidate;
+		}
+	}
+
+	return `${chars.slice(0, 2).join("")}…`;
+}
+
+export function planCentreTextFit(
+	text: string,
+	{
+		availAt288,
+		availAt328,
+		availAt448,
+		maxLines = 2,
+		weightFactor = 1,
+		prefix = "",
+	}: {
+		availAt288: number;
+		availAt328: number;
+		availAt448: number;
+		maxLines?: number;
+		weightFactor?: number;
+		prefix?: string;
+	},
+): CentreTextFit {
+	const trimmed = text.trim();
+	if (!trimmed) return { mode: "full", compactText: trimmed };
+
+	if (fitsCentreLines(trimmed, availAt288, { maxLines, fontPx: 12, weightFactor, prefix })) {
+		return { mode: "full", compactText: trimmed };
+	}
+
+	const compactText = shortenCentreText(trimmed, availAt288, {
+		maxLines,
+		fontPx: 12,
+		weightFactor,
+		prefix,
+	});
+
+	if (fitsCentreLines(trimmed, availAt328, { maxLines, fontPx: 12, weightFactor, prefix })) {
+		return { mode: "compact-xs", compactText };
+	}
+	if (fitsCentreLines(trimmed, availAt448, { maxLines, fontPx: 12.8, weightFactor, prefix })) {
+		return { mode: "compact-sm", compactText };
+	}
+	return { mode: "compact-always", compactText };
+}
+</script>
+
 <script lang="ts">
 // Unified picture block for the start page, every level page, and unit expense
 // kinds (concept rule 3): ring with optional whole-budget outer context ring
@@ -384,7 +559,41 @@ const ringData = $derived.by(() => {
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
 			: undefined;
 
-	return { arcs, smallNumberBySegKey, svgWidth, svgHeight, ringCx, ringCy, centreStyle };
+	// Plan responsive wrapping/shortening for ring-centre labels against the exact
+	// inner-box widths at 320 px viewport (288 px box) and @container breakpoints
+	// (20.5 rem = 328 px, 28 rem = 448 px), with a built-in cross-browser font margin.
+	const centreWidthAt = (boxPx: number) => (2 * centreHalfW * boxPx) / svgWidth;
+	const labelFit = planCentreTextFit(centreLabel, {
+		availAt288: centreWidthAt(288) - 2,
+		availAt328: centreWidthAt(328) - 2,
+		availAt448: centreWidthAt(448) - 2,
+		maxLines: 2,
+		weightFactor: 1,
+	});
+	const parentFit = parentLabel
+		? planCentreTextFit(parentLabel, {
+				availAt288: centreWidthAt(288) * 0.96 - 4,
+				availAt328: centreWidthAt(328) * 0.96 - 4,
+				availAt448: centreWidthAt(448) * 0.96 - 6,
+				maxLines: 2,
+				weightFactor: 1.04,
+				prefix: "↑ ",
+			})
+		: { mode: "full" as const, compactText: "" };
+	const amtCompact = estimateCentreTextPx(centreAmountShort, 12, 1.04) > centreWidthAt(288) - 4;
+
+	return {
+		arcs,
+		smallNumberBySegKey,
+		svgWidth,
+		svgHeight,
+		ringCx,
+		ringCy,
+		centreStyle,
+		labelFit,
+		parentFit,
+		amtCompact,
+	};
 });
 
 const outerPaths = $derived.by(() => {
@@ -577,11 +786,19 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 					</svg>
 
 					<div class="ring-centre" style={ringData.centreStyle}>
-						<span class="rc-amt tnum" title={centreAmountExact}>
+						<span class={`rc-amt tnum${ringData.amtCompact ? " rc-amt-compact" : ""}`} title={centreAmountExact}>
 							<span aria-hidden="true">{centreAmountShort}</span>
 							<span class="sr-only">{centreAmountExact}</span>
 						</span>
-						<span class="rc-lbl" lang={centreLabelLang}>{centreLabel}</span>
+						{#if ringData.labelFit.mode === "full"}
+							<span class="rc-lbl" lang={centreLabelLang}>{centreLabel}</span>
+						{:else}
+							<span class={`rc-lbl rc-${ringData.labelFit.mode}`} title={centreLabel}>
+								<span class="rc-full" aria-hidden="true" lang={centreLabelLang}>{centreLabel}</span>
+								<span class="rc-short" aria-hidden="true" lang={centreLabelLang}>{ringData.labelFit.compactText}</span>
+								<span class="sr-only" lang={centreLabelLang}>{centreLabel}</span>
+							</span>
+						{/if}
 						{#if centreSecondary}
 							<span class="rc-secondary tnum" title={centreSecondary.amountExact} data-ring-centre-secondary>
 								<span class="rc-secondary-lbl">{centreSecondary.label}</span>{" "}
@@ -590,9 +807,24 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							</span>
 						{/if}
 						{#if parentHref && parentLabel}
-							<a class="rc-parent" href={parentHref} data-ring-parent>
-								<span class="rc-parent-text">↑ <span lang={parentLabelLang}>{parentLabel}</span></span>
-							</a>
+							{#if ringData.parentFit.mode === "full"}
+								<a class="rc-parent" href={parentHref} data-ring-parent>
+									<span class="rc-parent-text">↑ <span lang={parentLabelLang}>{parentLabel}</span></span>
+								</a>
+							{:else}
+								<a
+									class={`rc-parent rc-${ringData.parentFit.mode}`}
+									href={parentHref}
+									title={`↑ ${parentLabel}`}
+									data-ring-parent
+								>
+									<span class="rc-parent-text" aria-hidden="true">
+										<span class="rc-full">↑ <span lang={parentLabelLang}>{parentLabel}</span></span>
+										<span class="rc-short">↑ <span lang={parentLabelLang}>{ringData.parentFit.compactText}</span></span>
+									</span>
+									<span class="sr-only">↑ <span lang={parentLabelLang}>{parentLabel}</span></span>
+								</a>
+							{/if}
 						{/if}
 					</div>
 				</div>
@@ -1039,6 +1271,11 @@ a.ring-rest-slice:hover .ring-rest {
 	white-space: nowrap;
 }
 
+.rc-amt-compact {
+	font-size: clamp(0.65rem, 2.55cqi, 0.92rem);
+	letter-spacing: -0.03em;
+}
+
 .rc-lbl {
 	font-size: clamp(0.75rem, 2.95cqi, 0.8rem);
 	line-height: 1.22;
@@ -1084,12 +1321,49 @@ a.ring-rest-slice:hover .ring-rest {
 	hyphens: auto;
 }
 
+.rc-parent-text {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.rc-short {
+	display: none;
+}
+
+.rc-compact-always .rc-full {
+	display: none;
+}
+
+.rc-compact-always .rc-short {
+	display: inline;
+}
+
+@container (max-width: 28rem) {
+	.rc-compact-sm .rc-full {
+		display: none;
+	}
+
+	.rc-compact-sm .rc-short {
+		display: inline;
+	}
+}
+
 @container (max-width: 21rem) {
 	.rc-parent {
 		max-width: 96%;
 		padding: 0 0.05rem;
 		margin-top: -0.5rem;
 		line-height: 1.12;
+	}
+}
+
+@container (max-width: 20.5rem) {
+	.rc-compact-xs .rc-full {
+		display: none;
+	}
+
+	.rc-compact-xs .rc-short {
+		display: inline;
 	}
 }
 
