@@ -352,15 +352,15 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	const lines = [];
 	const removeRemoteManifestLines = () => {
 		lines.push("# Remove remote file list before pages go up so an aborted run never lies");
-		// Tolerate a missing-file error only when the remote directory listing
-		// confirmed no remote list exists; whenever a list is present (even if
-		// unreadable or forced full), remove it strictly under cmd:fail-exit true.
+		// Tolerate a missing-file error only when no remote list was found;
+		// whenever a list is present (even if unreadable or forced full),
+		// remove it strictly with plain `rm` (without `-f`) under cmd:fail-exit true.
 		if (!plan.remoteManifestExists) {
 			lines.push("set cmd:fail-exit false");
 			lines.push(`rm -f ${remoteManifestArg}`);
 			lines.push("set cmd:fail-exit true");
 		} else {
-			lines.push(`rm -f ${remoteManifestArg}`);
+			lines.push(`rm ${remoteManifestArg}`);
 		}
 	};
 
