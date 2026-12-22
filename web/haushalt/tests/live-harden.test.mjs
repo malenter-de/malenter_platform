@@ -513,17 +513,20 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				return link.getAttribute("download");
 			})()`);
 			assert.ok(downloadFileName, "start page must have a data:text/csv download link");
-			let downloadedContent = null;
-			for (let i = 0; i < 40; i++) {
-				const files = await readdir(downloadDir);
-				const target = files.find((name) => name === downloadFileName && !name.endsWith(".crdownload"));
-				if (target) {
-					downloadedContent = await readFile(path.join(downloadDir, target), "utf8");
-					break;
-				}
+			// A slow runner may need seconds, and the name can exist before its content: wait for the content.
+			let downloadedContent = "";
+			let seen = [];
+			for (const until = Date.now() + 15_000; !downloadedContent.includes(",") && Date.now() < until; ) {
 				await new Promise((r) => setTimeout(r, 50));
+				seen = await readdir(downloadDir);
+				if (seen.includes(downloadFileName)) {
+					downloadedContent = await readFile(path.join(downloadDir, downloadFileName), "utf8");
+				}
 			}
-			assert.ok(downloadedContent?.includes(","), "CSV download must produce non-empty CSV content");
+			assert.ok(
+				downloadedContent.includes(","),
+				`CSV download ${downloadFileName} must have content after 15 s; the folder holds: ${seen.join(", ") || "nothing"}`,
+			);
 			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "CSV download caused CSP violation");
 
 			// Year page: ring/bars switch works under CSP.
