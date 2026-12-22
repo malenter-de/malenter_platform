@@ -28,6 +28,7 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getTaxOverview,
 	getUnit,
 	loadTopics,
 	resolveMunicipality,
@@ -52,7 +53,11 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
+const [budget, topics, taxOverview] = await Promise.all([
+	getBudget(selected.area.ars),
+	loadTopics(selected.area.ars),
+	getTaxOverview(selected.area.ars),
+]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
 const plan = await getPlan(selected.area.ars, sourcePlanYear);
@@ -110,6 +115,7 @@ const directory = prepareDirectory({
 	locale,
 	topics,
 	unitDetailsBySlug,
+	taxOverview,
 });
 
 const alternates = directoryAlternates(fiscalYear);

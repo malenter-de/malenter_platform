@@ -11,7 +11,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { lensRoute, topicRoute, unitRoute } from "../i18n/routes.ts";
-import type { Node, UnitDetail } from "./api/index.ts";
+import type { Node, TaxOverview, UnitDetail } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getColumnExpensesOrNull,
@@ -226,8 +226,9 @@ export function prepareDirectory(params: {
 	locale: Locale;
 	topics?: readonly TopicConfig[];
 	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
+	taxOverview?: TaxOverview | null;
 }): PreparedDirectory {
-	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [], unitDetailsBySlug } = params;
+	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [], unitDetailsBySlug, taxOverview } = params;
 	const t = copy[locale];
 	const dirCopy = t.directory;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -247,6 +248,7 @@ export function prepareDirectory(params: {
 						detailsBySlug: unitDetailsBySlug,
 						col,
 						locale,
+						taxOverview,
 					})
 				: null;
 		const name = topicDisplayName(topic, locale);

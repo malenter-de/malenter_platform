@@ -49,6 +49,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
+	getTaxOverview,
 	type LensId,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -372,8 +373,11 @@ if (rootIncomeKinds) {
 	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
 		const gfUnits = findGeneralFinanceUnits(index);
 		if (gfUnits.allUnits.length > 0) {
-			const gfDetails = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column));
+			const [gfDetails, taxOverview] = await Promise.all([
+				loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits),
+				getTaxOverview(selected.area.ars),
+			]);
+			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview));
 			const yearTaxes = getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
 			const wholeBudgetInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 			const levies = extractDistrictStateLevies(
@@ -383,6 +387,7 @@ if (rootIncomeKinds) {
 				ctx.column,
 				yearTaxes,
 				wholeBudgetInterest,
+				taxOverview,
 			);
 			const kreisumlage = findDistrictLevyAccount(levies);
 			if (kreisumlage && kreisumlage.amount > 0) {

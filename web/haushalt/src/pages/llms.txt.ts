@@ -106,6 +106,7 @@ export const GET: APIRoute = async ({ site }) => {
 	const apiRootUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget"));
 	const apiBudgetUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars));
 	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
+	const apiTaxOverviewUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "tax-overview"));
 	const apiAccountsUrl =
 		sampleAccountsYear !== null
 			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "accounts", sampleAccountsYear))
@@ -426,6 +427,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
 		`- ${t.apiDocumentsLabel}: ${apiDocumentsUrl}`,
+		`- ${t.apiTaxOverviewLabel}: ${apiTaxOverviewUrl}`,
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
 			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),

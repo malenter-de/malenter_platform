@@ -10,6 +10,7 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getTaxOverview,
 	getUnit,
 	type LensId,
 	loadTopics,
@@ -250,6 +251,8 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		};
 	}[] = [];
 
+	const taxOverview = await getTaxOverview(budget.area.ars);
+
 	for (const entry of collectViewEntries(budget, view)) {
 		// On accounts-only actual years, no plan actual column exists for default view —
 		// never pass off planned accounts as actual (Req 4).
@@ -265,13 +268,13 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		const gfUnits = findGeneralFinanceUnits(index);
 		if (gfUnits.allUnits.length === 0) continue;
 		const details = await loadGeneralFinanceUnitDetails(budget.area.ars, entry.sourcePlanYear, gfUnits.allUnits);
-		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col);
+		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col, taxOverview);
 		// When default view omits the subpage (accounts-only year), the /plan/ subpage is distinct content.
 		const isDistinct = view === "plan" ? isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy) : true;
 		const canonicalView: YearViewMode = isDistinct ? view : "default";
 		for (const row of rows) {
 			const kindEntry = incomeKinds.items.find((k) => k.row === row);
-			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
 			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
 			const slug = incomeKindSlug(row, locale, resolved.label);
 			paths.push({

@@ -30,7 +30,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import { getAccounts, getBudget, getLens, getPlan, getTaxOverview, resolveMunicipality } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
 	canonicalYearView,
@@ -39,7 +39,7 @@ import {
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
-import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
+import { formatEuroExact, formatEuroShort, formatOrdinal } from "../lib/format.ts";
 import {
 	collectDrilldownIncomeRows,
 	extractIncomeKindsFromAccounts,
@@ -82,10 +82,11 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree, snapshots] = await Promise.all([
+const [plan, tree, snapshots, taxOverview] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
 	loadPlanSnapshots(selected.area.ars, budget),
+	getTaxOverview(selected.area.ars),
 ]);
 const index = indexLensTree(tree);
 
@@ -98,14 +99,14 @@ const [details, gfDetailsByPlanYear] = await Promise.all([
 	loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits),
 	loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots),
 ]);
-const extracted = extractRowAccounts(gfUnits.allUnits, details, row, ctx.column);
+const extracted = extractRowAccounts(gfUnits.allUnits, details, row, ctx.column, taxOverview);
 if (extracted.accounts.length === 0) {
 	throw new Error(`No reported account lines for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`);
 }
 
 const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
 const { label: kindLabel, labelLang: kindLabelLang } = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
-const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
+const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column, taxOverview));
 const itemsCourse = prepareIncomeKindItemsCourse({
 	row,
 	kindLabel,
@@ -114,6 +115,7 @@ const itemsCourse = prepareIncomeKindItemsCourse({
 	snapshots,
 	detailsByPlanYear: gfDetailsByPlanYear,
 	locale,
+	taxOverview,
 });
 
 const isActual = ctx.isPartsActual;
@@ -206,10 +208,27 @@ if (ctx.hasAccounts && ctx.entry.accounts && isActual && wholeRowAmount !== null
 	}
 }
 
+const taxOverviewSourceNote = extracted.taxOverviewSource
+	? fill(inc.taxOverviewSourceNote, {
+			year: fiscalYear,
+			ordinal: formatOrdinal(extracted.taxOverviewSource.supplement, locale),
+			sourcePlanYear: extracted.taxOverviewSource.sourcePlanYear,
+			page: extracted.taxOverviewSource.page,
+		})
+	: null;
+
 // Req 5 exactness notes:
-// 1. Unit row gap (when sum of printed accounts differs from unit's printed row total).
+// 1. Unit row gap (when sum of printed accounts differs from unit's printed row total,
+//    excluding rounding-only differences when figures come from a 1,000-EUR tax overview).
+const isTaxOverviewRoundingGap =
+	extracted.taxOverviewSource !== undefined &&
+	extracted.unitRowGap !== null &&
+	Math.abs(extracted.unitRowGap) <= extracted.accounts.length * extracted.taxOverviewSource.precisionEur;
 const unitGapNote =
-	extracted.unitRowGap !== null && extracted.unitRowGap !== 0 && extracted.printedUnitsRowSum !== null
+	!isTaxOverviewRoundingGap &&
+	extracted.unitRowGap !== null &&
+	extracted.unitRowGap !== 0 &&
+	extracted.printedUnitsRowSum !== null
 		? fill(inc.unitGapNote, {
 				row,
 				accountsExact: formatEuroExact(extracted.accountsSum, locale),
@@ -387,6 +406,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			)}
 
 			{incomeKindSuppNotice && <SupplementNotice notice={incomeKindSuppNotice} scope="income-kind" />}
+
+			{taxOverviewSourceNote && (
+				<p class="income-note" data-tax-overview-source-note>
+					{taxOverviewSourceNote}
+				</p>
+			)}
 
 			<LevelExplorer
 				showPictureSwitch={false}

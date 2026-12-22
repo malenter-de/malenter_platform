@@ -60,6 +60,14 @@ release manifest (`assigned`); three entries for the fire-brigade units
 of 2024 to 2026 (`1.2.6.00`) are released and still await Kyell's review.
 The balance sheets and the overall plans of the yearly plans are still
 open; the overall plans of the 2026 supplement are read and hold.
+Preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 €)
+are read across plans 2020–2026 and the 1st supplementary budget 2026
+(`hh-tax-overview`, migration `0013`, `tax_overview.csv`, and frozen
+`getTaxOverview` carrying the cameral-to-double-entry break before 2019
+and verified against released annual accounts' single accounts from 2019
+on, with visible `[[tax_overview_column]]` entries in `corrections.toml`
+and 2026 in-force single taxes and levies displayed on topic and income
+pages rounded to 1,000 €).
 
 ### Milestones
 

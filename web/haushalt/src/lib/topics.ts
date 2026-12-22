@@ -14,7 +14,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { tableCsvDataHref, topicItemsCsvFileName, topicRoute, topicYearsCsvFileName } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
-import type { AnnualAccounts, Budget, Node, Table, UnitDetail } from "./api/index.ts";
+import type { AnnualAccounts, Budget, Node, Table, TaxOverview, UnitDetail } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
@@ -39,7 +39,7 @@ import {
 	formatShareRounded,
 	formatSignedChangeExact,
 } from "./format.ts";
-import type { AccountUnitSource } from "./income.ts";
+import type { AccountUnitSource, TaxOverviewFallbackMeta } from "./income.ts";
 import {
 	type ItemCourseBasis,
 	type PreparedItemsCourse,
@@ -607,6 +607,8 @@ export interface ResolvedTopicAccounts {
 	totalAmount: number;
 	sources: AccountUnitSource[];
 	unreportedCount: number;
+	/** Set when dropped single accounts come from a supplementary budget's preliminary-report tax overview. */
+	taxOverviewSource?: TaxOverviewFallbackMeta;
 }
 
 function isRowForTopicMeasure(row: number, measure: TopicConfig["measure"], node?: Node): boolean {
@@ -647,8 +649,9 @@ export function extractTopicAccountParts(params: {
 	detailsBySlug: ReadonlyMap<string, UnitDetail>;
 	col: ColumnRef;
 	locale: Locale;
+	taxOverview?: TaxOverview | null;
 }): ResolvedTopicAccounts | null {
-	const { topic, resolved, taskIndex, detailsBySlug, col, locale } = params;
+	const { topic, resolved, taskIndex, detailsBySlug, col, locale, taxOverview } = params;
 	const patterns = topic.items ?? [];
 	if (patterns.length === 0) return null;
 
@@ -665,6 +668,8 @@ export function extractTopicAccountParts(params: {
 	>();
 	let hasAnyDetailedLine = false;
 	let unreportedCount = 0;
+	const rowStats = new Map<number, { reported: number; unreported: number; detail: UnitDetail; unitNode: Node }>();
+	let taxOverviewSource: TaxOverviewFallbackMeta | undefined;
 
 	const touchSource = (detail: UnitDetail, unitNode: Node, page: number | null) => {
 		let entry = sourcesBySlug.get(detail.unit.slug);
@@ -681,6 +686,52 @@ export function extractTopicAccountParts(params: {
 		else if (page > 0) entry.pages.add(page);
 	};
 
+	const recordAccountLine = (args: {
+		itemCode: string;
+		label: string;
+		amount: number;
+		rowNo: number;
+		detail: UnitDetail;
+		unitNode: Node;
+		page: number | null;
+	}) => {
+		const { itemCode, label, amount, rowNo, detail, unitNode, page } = args;
+		const matched = patterns.some((pat) => itemMatchesPattern({ item: itemCode || null, label }, pat));
+		if (matched) {
+			const cleanLabel = normalizeAccountLabel(label);
+			const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
+			const linePage = page ?? 0;
+			touchSource(detail, unitNode, page);
+			const prev = matchedByKey.get(key);
+			if (prev) {
+				prev.amount += amount;
+				if (linePage > 0 && !prev.pages.includes(linePage)) {
+					prev.pages.push(linePage);
+				}
+			} else {
+				matchedByKey.set(key, {
+					id: key.replace(/[^a-z0-9_-]+/gi, "-"),
+					key,
+					itemCode,
+					label: cleanLabel,
+					labelLang: dataLang,
+					amount,
+					row: rowNo,
+					unitSlug: detail.unit.slug,
+					unitCode: detail.unit.code ?? unitNode.code ?? null,
+					unitName: detail.unit.name,
+					pages: linePage > 0 ? [linePage] : [],
+					isOtherGroup: false,
+					groupedCount: 1,
+				});
+			}
+		} else if (topic.itemsGroupRest) {
+			const linePage = page ?? 0;
+			touchSource(detail, unitNode, page);
+			unmatchedLines.push({ amount, unitSlug: detail.unit.slug, page: linePage });
+		}
+	};
+
 	for (const unitNode of leafUnits) {
 		const slug = unitNode.unit?.slug;
 		if (!slug) continue;
@@ -694,49 +745,68 @@ export function extractTopicAccountParts(params: {
 			const itemLines = table.lines.filter((l) => l.row === rowNo && l.item !== null && l.breakdown !== false);
 			if (itemLines.length === 0) continue;
 			hasAnyDetailedLine = true;
+			const stat = rowStats.get(rowNo) ?? { reported: 0, unreported: 0, detail, unitNode };
+			rowStats.set(rowNo, stat);
 
 			for (const line of itemLines) {
 				const amt = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				if (amt === null) {
 					unreportedCount += 1;
+					stat.unreported += 1;
 					continue;
 				}
+				stat.reported += 1;
 				if (amt === 0) continue;
-				const matched = patterns.some((pat) => itemMatchesPattern(line, pat));
-				if (matched) {
-					const cleanLabel = normalizeAccountLabel(line.label);
-					const itemCode = line.item?.trim() ?? "";
-					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
-					const linePage = line.page ?? 0;
-					touchSource(detail, unitNode, line.page);
-					const prev = matchedByKey.get(key);
-					if (prev) {
-						prev.amount += amt;
-						if (linePage > 0 && !prev.pages.includes(linePage)) {
-							prev.pages.push(linePage);
-						}
-					} else {
-						matchedByKey.set(key, {
-							id: key.replace(/[^a-z0-9_-]+/gi, "-"),
-							key,
-							itemCode,
-							label: cleanLabel,
-							labelLang: dataLang,
-							amount: amt,
-							row: rowNo,
-							unitSlug: detail.unit.slug,
-							unitCode: detail.unit.code ?? unitNode.code ?? null,
-							unitName: detail.unit.name,
-							pages: linePage > 0 ? [linePage] : [],
-							isOtherGroup: false,
-							groupedCount: 1,
-						});
-					}
-				} else if (topic.itemsGroupRest) {
-					const linePage = line.page ?? 0;
-					touchSource(detail, unitNode, line.page);
-					unmatchedLines.push({ amount: amt, unitSlug: detail.unit.slug, page: linePage });
+				recordAccountLine({
+					itemCode: line.item?.trim() ?? "",
+					label: line.label,
+					amount: amt,
+					rowNo,
+					detail,
+					unitNode,
+					page: line.page,
+				});
+			}
+		}
+	}
+
+	// Fallback for rows whose single accounts were dropped by a supplementary budget:
+	// fill from the supplement's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO).
+	if (taxOverview && col.role === "plan") {
+		const targetSection = topic.measure === "income" ? "revenue" : "levy";
+		const droppedRows = new Map<number, { detail: UnitDetail; unitNode: Node }>();
+		for (const [rowNo, stat] of rowStats.entries()) {
+			if (stat.reported === 0 && stat.unreported > 0) {
+				droppedRows.set(rowNo, { detail: stat.detail, unitNode: stat.unitNode });
+			}
+		}
+		if (droppedRows.size > 0) {
+			for (const line of taxOverview.lines) {
+				if (line.total || line.section !== targetSection || line.budget_row === null) continue;
+				const rowRef = droppedRows.get(line.budget_row);
+				if (!rowRef) continue;
+				const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
+				if (val?.source_kind !== "supplementary_budget" || val.supplement === null) continue;
+				if (val.amount_eur === 0) continue;
+				hasAnyDetailedLine = true;
+				if (!taxOverviewSource) {
+					taxOverviewSource = {
+						supplement: val.supplement,
+						sourcePlanYear: val.source_plan_year,
+						page: val.page,
+						precisionEur: val.precision_eur,
+						documentSha256: val.document_sha256,
+					};
 				}
+				recordAccountLine({
+					itemCode: line.account ?? "",
+					label: line.label_de,
+					amount: val.amount_eur,
+					rowNo: line.budget_row,
+					detail: rowRef.detail,
+					unitNode: rowRef.unitNode,
+					page: val.page,
+				});
 			}
 		}
 	}
@@ -782,7 +852,8 @@ export function extractTopicAccountParts(params: {
 		entries,
 		totalAmount,
 		sources,
-		unreportedCount,
+		unreportedCount: taxOverviewSource ? 0 : unreportedCount,
+		...(taxOverviewSource ? { taxOverviewSource } : {}),
 	};
 }
 
@@ -1248,8 +1319,9 @@ export function prepareTopicItemsCourse(params: {
 	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
 	baseColorSlot: ChartSlot;
 	locale: Locale;
+	taxOverview?: TaxOverview | null;
 }): PreparedItemsCourse {
-	const { topic, fiscalYear, budget, snapshots, detailsByPlanYear, baseColorSlot, locale } = params;
+	const { topic, fiscalYear, budget, snapshots, detailsByPlanYear, baseColorSlot, locale, taxOverview } = params;
 	const t = copy[locale];
 	const tp = t.topics;
 	const topicName = topicDisplayName(topic, locale);
@@ -1287,6 +1359,7 @@ export function prepareTopicItemsCourse(params: {
 			detailsBySlug: details,
 			col,
 			locale,
+			taxOverview,
 		});
 		return extracted && extracted.entries.length > 0 ? extracted : null;
 	};
@@ -1493,6 +1566,7 @@ export interface TopicYearsModel {
 export interface PrepareTopicYearsOptions {
 	accountsByYear?: ReadonlyMap<number, AnnualAccounts>;
 	detailsByPlanYear?: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
+	taxOverview?: TaxOverview | null;
 }
 
 function csvCell(value: string | number | null | undefined): string {
@@ -1627,6 +1701,7 @@ export function prepareTopicYears(
 			detailsBySlug: details,
 			col,
 			locale,
+			taxOverview: options.taxOverview,
 		});
 		if (!extracted || extracted.entries.length === 0) return null;
 		const partMap = new Map<string, string>();

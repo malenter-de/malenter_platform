@@ -32,7 +32,15 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	getPopulation,
+	getTaxOverview,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
 	canonicalYearView,
@@ -86,9 +94,10 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, taxOverview] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getTaxOverview(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -142,7 +151,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				plannedGf.allUnits,
 			);
 			const plannedRows = plannedKinds
-				? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol)
+				? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol, taxOverview)
 				: [];
 			const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
 			const plannedLevies = extractDistrictStateLevies(
@@ -151,6 +160,8 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				plannedDetails,
 				plannedCol,
 				plannedTaxes,
+				null,
+				taxOverview,
 			);
 			showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
 		}
@@ -159,7 +170,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 	const gfUnits = findGeneralFinanceUnits(index);
 	if (gfUnits.allUnits.length > 0) {
 		const details = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-		drilldownRows = new Set(collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column));
+		drilldownRows = new Set(collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column, taxOverview));
 		// Keep levy numerator and tax denominator on the exact same plan column basis
 		// (never divide provisional plan levies by annual-accounts taxes).
 		const yearTaxes =
@@ -174,6 +185,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 			ctx.column,
 			yearTaxes,
 			wholeInterest,
+			taxOverview,
 		);
 		if (levies) {
 			leviesView = prepareDistrictStateLeviesView({

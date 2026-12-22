@@ -46,6 +46,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
+	getTaxOverview,
 	getUnit,
 	loadTopics,
 	resolveMunicipality,
@@ -64,6 +65,7 @@ import { loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatShare,
 	formatSignedChange,
 	formatSignedChangeExact,
@@ -125,10 +127,11 @@ const ts = t.totalsStrip;
 const dataLang = locale === "en" ? "de" : undefined;
 
 const selected = await resolveMunicipality();
-const [budget, population, topics] = await Promise.all([
+const [budget, population, topics, taxOverview] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	loadTopics(selected.area.ars),
+	getTaxOverview(selected.area.ars),
 ]);
 const topic = topics.find((item) => item.id === topicId);
 if (!topic) {
@@ -193,6 +196,15 @@ const accountParts = isItemsTopic
 			detailsBySlug: currentUnitDetails,
 			col: ctx.column,
 			locale,
+			taxOverview,
+		})
+	: null;
+const topicTaxOverviewNote = accountParts?.taxOverviewSource
+	? fill(tp.taxOverviewSourceNote, {
+			year: fiscalYear,
+			ordinal: formatOrdinal(accountParts.taxOverviewSource.supplement, locale),
+			sourcePlanYear: accountParts.taxOverviewSource.sourcePlanYear,
+			page: accountParts.taxOverviewSource.page,
 		})
 	: null;
 
@@ -490,6 +502,7 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 				ctx.column,
 				yearTaxes,
 				wholeInterest,
+				taxOverview,
 			);
 			hasLeviesAnchor = levies !== null;
 		}
@@ -506,7 +519,7 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 		currentUnitDetails.size > 0
 			? currentUnitDetails
 			: await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column);
+	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview);
 	if (drilldownRows.includes(TAXES_INCOME_ROW)) {
 		const taxTargetView = ctx.isAccountsOnlyActual ? "plan" : incomeKindView;
 		prominentCrossLink = {
@@ -526,12 +539,14 @@ const itemsCourse = isItemsTopic
 			detailsByPlanYear,
 			baseColorSlot: resolved.colorSlot,
 			locale,
+			taxOverview,
 		})
 	: null;
 
 const yearsModel = prepareTopicYears(topic, budget, snapshots, locale, resolved.colorSlot, {
 	accountsByYear,
 	detailsByPlanYear,
+	taxOverview,
 });
 
 const compositionNoteText =
@@ -723,6 +738,12 @@ const showBestBasisCol =
 			<h2 id="topic-parts-heading" class="display-md">{partsHeadingText}</h2>
 
 			{topicPartsSuppNotice && <SupplementNotice notice={topicPartsSuppNotice} scope="topic-parts" />}
+
+			{topicTaxOverviewNote && (
+				<p class="topic-hero-note" data-tax-overview-source-note>
+					{topicTaxOverviewNote}
+				</p>
+			)}
 
 			<LevelExplorer
 				showPictureSwitch={false}

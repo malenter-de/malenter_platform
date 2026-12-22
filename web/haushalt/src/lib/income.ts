@@ -31,7 +31,15 @@ import {
 	type YearViewMode,
 } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
-import { type AnnualAccounts, type Budget, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
+import {
+	type AnnualAccounts,
+	type Budget,
+	getUnit,
+	type Node,
+	type Table,
+	type TaxOverview,
+	type UnitDetail,
+} from "./api/index.ts";
 import {
 	type ColumnRef,
 	countIndividualByAmounts,
@@ -46,7 +54,7 @@ import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep } fro
 import type { PlanSnapshot } from "./compare.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "./flow.ts";
-import { formatEuroExact, formatEuroShort, formatShare, formatShareRounded } from "./format.ts";
+import { formatEuroExact, formatEuroShort, formatOrdinal, formatShare, formatShareRounded } from "./format.ts";
 import {
 	type ItemCourseBasis,
 	type PreparedItemsCourse,
@@ -273,6 +281,14 @@ export interface AccountUnitSource {
 	hasNullPage?: boolean;
 }
 
+export interface TaxOverviewFallbackMeta {
+	supplement: number;
+	sourcePlanYear: number;
+	page: number;
+	precisionEur: number;
+	documentSha256: string;
+}
+
 export interface ExtractedRowAccounts {
 	row: number;
 	rowLabel: string | null;
@@ -282,6 +298,8 @@ export interface ExtractedRowAccounts {
 	unitRowGap: number | null;
 	unreportedCount: number;
 	sources: AccountUnitSource[];
+	/** Set when single accounts come from a supplementary budget's preliminary-report tax overview (rounded to 1,000 EUR). */
+	taxOverviewSource?: TaxOverviewFallbackMeta;
 }
 
 function findTableColumnIndex(table: Table, col: ColumnRef): number {
@@ -301,15 +319,128 @@ function pickRowResultTable(detail: UnitDetail, row: number): Table | null {
 }
 
 /**
+ * Extract single taxes/levies for `row` from a supplementary budget's
+ * preliminary-report tax overview (`getTaxOverview`, § 6 Abs. 1 Nr. 1 GemHVO)
+ * when a supplemented year drops the unit's printed item breakdown.
+ * Returns null unless `col.role === "plan"` and at least one non-total
+ * `supplementary_budget` line exists for `(row, col.fiscalYear)`.
+ */
+export function extractTaxOverviewRowAccounts(
+	taxOverview: TaxOverview | null | undefined,
+	row: number,
+	col: ColumnRef,
+	units: readonly Node[],
+	detailsBySlug: ReadonlyMap<string, UnitDetail>,
+): ExtractedRowAccounts | null {
+	if (!taxOverview || col.role !== "plan") return null;
+	const matching: {
+		line: TaxOverview["lines"][number];
+		value: TaxOverview["lines"][number]["values"][number];
+	}[] = [];
+	for (const line of taxOverview.lines) {
+		if (line.total || line.budget_row !== row) continue;
+		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
+		if (val?.source_kind !== "supplementary_budget" || val.supplement === null) continue;
+		if (val.amount_eur === 0) continue;
+		matching.push({ line, value: val });
+	}
+	if (matching.length === 0) return null;
+
+	const firstUnit = units[0];
+	const firstSlug = firstUnit?.unit?.slug ?? "";
+	const firstDetail = firstSlug ? detailsBySlug.get(firstSlug) : undefined;
+	let rowLabel: string | null = null;
+	let printedRowSum = 0;
+	let hasPrintedRow = false;
+	for (const unitNode of units) {
+		const slug = unitNode.unit?.slug;
+		if (!slug) continue;
+		const detail = detailsBySlug.get(slug);
+		if (!detail) continue;
+		const table = pickRowResultTable(detail, row);
+		if (!table) continue;
+		const rowHeaderLine =
+			table.lines.find((l) => l.row === row && l.item === null) ??
+			detail.tables
+				.filter((t) => t.statement === "result")
+				.flatMap((t) => t.lines)
+				.find((l) => l.row === row && l.item === null);
+		if (rowHeaderLine) {
+			if (!rowLabel) rowLabel = rowHeaderLine.label;
+			const hdrTable = detail.tables.find((t) => t.lines.includes(rowHeaderLine)) ?? table;
+			const hdrColIdx = findTableColumnIndex(hdrTable, col);
+			if (hdrColIdx !== -1 && hdrColIdx < rowHeaderLine.amounts.length) {
+				const unitRowAmt = rowHeaderLine.amounts[hdrColIdx] ?? null;
+				if (unitRowAmt !== null) {
+					hasPrintedRow = true;
+					printedRowSum += unitRowAmt;
+				}
+			}
+		}
+	}
+
+	const firstVal = matching[0].value;
+	const accounts: PrintedAccountLine[] = matching
+		.map(({ line, value }) => ({
+			unitSlug: firstDetail?.unit.slug ?? firstSlug,
+			unitCode: firstDetail?.unit.code ?? firstUnit?.code ?? null,
+			unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
+			row,
+			item: line.account ?? "",
+			label: line.label_de,
+			amount: value.amount_eur,
+			page: value.page,
+		}))
+		.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
+
+	const accountsSum = accounts.reduce((sum, a) => sum + a.amount, 0);
+	const printedUnitsRowSum = hasPrintedRow ? printedRowSum : null;
+	const unitRowGap = printedUnitsRowSum !== null ? printedUnitsRowSum - accountsSum : null;
+	const pages = [...new Set(matching.map((m) => m.value.page))].sort((a, b) => a - b);
+	const sources: AccountUnitSource[] = firstDetail
+		? [
+				{
+					slug: firstDetail.unit.slug,
+					code: firstDetail.unit.code ?? firstUnit?.code ?? null,
+					name: firstDetail.unit.name,
+					pages,
+				},
+			]
+		: [];
+
+	return {
+		row,
+		rowLabel,
+		accounts,
+		accountsSum,
+		printedUnitsRowSum,
+		unitRowGap,
+		unreportedCount: 0,
+		sources,
+		taxOverviewSource: {
+			supplement: firstVal.supplement ?? 1,
+			sourcePlanYear: firstVal.source_plan_year,
+			page: firstVal.page,
+			precisionEur: firstVal.precision_eur,
+			documentSha256: firstVal.document_sha256,
+		},
+	};
+}
+
+/**
  * Extract printed account lines below `row` across the matched general-finance
  * units for `col`, largest first. Enforces Req 4 (never turns null into 0) and
- * Req 5 (tracks exact unit row totals and computes any gap).
+ * Req 5 (tracks exact unit row totals and computes any gap). When a
+ * supplementary budget dropped the unit's item breakdown and `taxOverview`
+ * carries `supplementary_budget` figures for `(row, col.fiscalYear)`, falls
+ * back to those rounded preliminary-report figures with explicit source meta.
  */
 export function extractRowAccounts(
 	units: readonly Node[],
 	detailsBySlug: ReadonlyMap<string, UnitDetail>,
 	row: number,
 	col: ColumnRef,
+	taxOverview?: TaxOverview | null,
 ): ExtractedRowAccounts {
 	const accounts: PrintedAccountLine[] = [];
 	const sources: AccountUnitSource[] = [];
@@ -398,6 +529,10 @@ export function extractRowAccounts(
 	}
 
 	accounts.sort((a, b) => b.amount - a.amount || a.item.localeCompare(b.item, "de-DE"));
+	if (accounts.length === 0 && taxOverview) {
+		const fallback = extractTaxOverviewRowAccounts(taxOverview, row, col, units, detailsBySlug);
+		if (fallback) return fallback;
+	}
 	const printedUnitsRowSum = hasPrintedRow && allContributingUnitsHavePrintedRow ? printedRowSum : null;
 	const unitRowGap = printedUnitsRowSum !== null ? printedUnitsRowSum - accountsSum : null;
 
@@ -422,11 +557,12 @@ export function collectDrilldownIncomeRows(
 	generalFinanceUnits: GeneralFinanceUnits,
 	detailsBySlug: ReadonlyMap<string, UnitDetail>,
 	col: ColumnRef,
+	taxOverview?: TaxOverview | null,
 ): number[] {
 	if (generalFinanceUnits.allUnits.length === 0) return [];
 	const rows: number[] = [];
 	for (const kind of incomeKinds.positiveItems) {
-		const extracted = extractRowAccounts(generalFinanceUnits.allUnits, detailsBySlug, kind.row, col);
+		const extracted = extractRowAccounts(generalFinanceUnits.allUnits, detailsBySlug, kind.row, col, taxOverview);
 		if (extracted.accounts.length > 0) {
 			rows.push(kind.row);
 		}
@@ -454,6 +590,8 @@ export interface ExtractedLevyBlock {
 	fromRowLineOnly?: boolean;
 	/** True when interest includes the whole budget (row 21 of root); false when finance-unit only. */
 	wholeBudgetIncluded?: boolean;
+	/** Set when levies come from a supplementary budget's preliminary-report tax overview (rounded to 1,000 EUR). */
+	taxOverviewSource?: TaxOverviewFallbackMeta;
 }
 
 export interface WholeBudgetInterestContext {
@@ -515,6 +653,7 @@ export function extractDistrictStateLevies(
 	col: ColumnRef,
 	yearTaxes: number | null,
 	wholeBudgetInterest?: WholeBudgetInterestContext | null,
+	taxOverview?: TaxOverview | null,
 ): ExtractedDistrictStateLevies | null {
 	const allUnits: Node[] = [];
 	const seen = new Set<string>();
@@ -528,7 +667,7 @@ export function extractDistrictStateLevies(
 
 	const shareOf = (amt: number) => (yearTaxes !== null && yearTaxes > 0 ? amt / yearTaxes : null);
 
-	const rawTransfers = extractRowAccounts(allUnits, detailsBySlug, TRANSFER_EXPENSES_ROW, col);
+	const rawTransfers = extractRowAccounts(allUnits, detailsBySlug, TRANSFER_EXPENSES_ROW, col, taxOverview);
 	const transfers: ExtractedLevyBlock = {
 		row: TRANSFER_EXPENSES_ROW,
 		accounts: rawTransfers.accounts.map((a) => ({ ...a, shareOfTaxes: shareOf(a.amount) })),
@@ -537,6 +676,7 @@ export function extractDistrictStateLevies(
 		unitRowGap: rawTransfers.unitRowGap,
 		unreportedCount: rawTransfers.unreportedCount,
 		sources: rawTransfers.sources,
+		...(rawTransfers.taxOverviewSource ? { taxOverviewSource: rawTransfers.taxOverviewSource } : {}),
 	};
 
 	const rawInterest = extractRowAccounts(financeUnits, detailsBySlug, INTEREST_EXPENSES_ROW, col);
@@ -1107,6 +1247,7 @@ export interface LevyGroupView {
 	totalExact: string;
 	totalTaxShareLabel: string;
 	scopeNote?: string | null;
+	taxOverviewNote?: string | null;
 	gapNote: string | null;
 	unreportedNote: string | null;
 }
@@ -1157,8 +1298,20 @@ export function prepareDistrictStateLeviesView(params: {
 	): LevyGroupView | null => {
 		if (block.accounts.length === 0) return null;
 		const totalShare = levies.yearTaxes !== null && levies.yearTaxes > 0 ? block.accountsSum / levies.yearTaxes : null;
+		const taxOverviewNote = block.taxOverviewSource
+			? fill(lv.taxOverviewSourceNote, {
+					year: fiscalYear,
+					ordinal: formatOrdinal(block.taxOverviewSource.supplement, locale),
+					sourcePlanYear: block.taxOverviewSource.sourcePlanYear,
+					page: block.taxOverviewSource.page,
+				})
+			: null;
+		const isRoundingOnlyGap =
+			block.taxOverviewSource !== undefined &&
+			block.unitRowGap !== null &&
+			Math.abs(block.unitRowGap) <= block.accounts.length * block.taxOverviewSource.precisionEur;
 		const gapNote =
-			block.unitRowGap !== null && block.unitRowGap !== 0 && block.printedUnitsRowSum !== null
+			!isRoundingOnlyGap && block.unitRowGap !== null && block.unitRowGap !== 0 && block.printedUnitsRowSum !== null
 				? fill(inc.unitGapNote, {
 						row: block.row,
 						accountsExact: formatAmtExact(block.accountsSum),
@@ -1208,6 +1361,7 @@ export function prepareDistrictStateLeviesView(params: {
 			totalExact: formatAmtExact(block.accountsSum),
 			totalTaxShareLabel: formatShareCell(totalShare),
 			scopeNote,
+			taxOverviewNote,
 			gapNote,
 			unreportedNote,
 		};
@@ -1346,8 +1500,9 @@ export function prepareIncomeKindItemsCourse(params: {
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
 	locale: Locale;
+	taxOverview?: TaxOverview | null;
 }): PreparedItemsCourse {
-	const { row, kindLabel, fiscalYear, budget, snapshots, detailsByPlanYear, locale } = params;
+	const { row, kindLabel, fiscalYear, budget, snapshots, detailsByPlanYear, locale, taxOverview } = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -1370,7 +1525,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		if (!snap?.taskIndex || !details) return null;
 		const gf = findGeneralFinanceUnits(snap.taskIndex);
 		if (gf.allUnits.length === 0) return null;
-		const extracted = extractRowAccounts(gf.allUnits, details, row, col);
+		const extracted = extractRowAccounts(gf.allUnits, details, row, col, taxOverview);
 		return extracted.accounts.length > 0 ? extracted : null;
 	};
 
