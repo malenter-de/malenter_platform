@@ -302,3 +302,55 @@ test("Requirement 4 (H1 different-key concurrency): simultaneous real Astro buil
 		await rm(crossDevRoot, { recursive: true, force: true });
 	}
 });
+
+test("Requirement 4 (M1 default inputs): cache key invalidates when spec/api/*.openapi.yaml or sibling topics.toml changes", async () => {
+	const { computeBuildCacheKey } = await loadBuildHelper();
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-build-cache-m1-"));
+	try {
+		const fakeRepo = path.join(tmpRoot, "repo");
+		const fakePkg = path.join(fakeRepo, "web/haushalt");
+		const specApiDir = path.join(fakeRepo, "spec/api");
+		const releaseDir = path.join(tmpRoot, "release");
+		const apiDir = path.join(releaseDir, "api");
+
+		await mkdir(path.join(fakePkg, "src"), { recursive: true });
+		await mkdir(path.join(fakePkg, "public"), { recursive: true });
+		await mkdir(path.join(fakeRepo, "instances"), { recursive: true });
+		await mkdir(specApiDir, { recursive: true });
+		await mkdir(apiDir, { recursive: true });
+
+		await writeFile(path.join(fakePkg, "src/index.astro"), "<h1>ok</h1>", "utf8");
+		await writeFile(path.join(fakePkg, "astro.config.mjs"), "export default {};", "utf8");
+		await writeFile(path.join(fakePkg, "package.json"), '{"name":"haushalt"}', "utf8");
+		await writeFile(path.join(fakePkg, "tsconfig.json"), "{}", "utf8");
+		await writeFile(path.join(fakeRepo, "web/pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+		await writeFile(path.join(specApiDir, "haushalt.openapi.yaml"), "openapi: 3.1.0\ninfo:\n  version: '1'\n", "utf8");
+		await writeFile(path.join(apiDir, "budget.json"), '{"v":1}', "utf8");
+
+		const k1 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+
+		// 1. Editing spec/api/haushalt.openapi.yaml must invalidate the default-source key.
+		await writeFile(path.join(specApiDir, "haushalt.openapi.yaml"), "openapi: 3.1.0\ninfo:\n  version: '2'\n", "utf8");
+		const k2 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(k2, k1, "editing spec/api/haushalt.openapi.yaml must change the default cache key");
+
+		// 2. Adding, editing, and removing sibling topics.toml beside HAUSHALT_API_DIR must invalidate the key.
+		const siblingTopics = path.join(releaseDir, "topics.toml");
+		await writeFile(siblingTopics, '[[topic]]\nid = "a"\n', "utf8");
+		const k3 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(k3, k2, "adding sibling topics.toml must change the cache key");
+
+		await writeFile(siblingTopics, '[[topic]]\nid = "b"\n', "utf8");
+		const k4 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(k4, k3, "editing sibling topics.toml must change the cache key");
+
+		await rm(siblingTopics);
+		const k5 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(k5, k4, "removing sibling topics.toml must change the cache key");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
