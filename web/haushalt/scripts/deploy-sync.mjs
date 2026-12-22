@@ -363,25 +363,27 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 		const normDist = distDir.replace(/\/+$/, "");
 		lines.push(`# Full upload (reason: ${plan.reason})`);
 		if (plan.releaseUploads.length > 0) {
-			lines.push("# 1. Release folders under daten/ first (no --delete; excludes daten/index.html)");
 			lines.push(
-				`mirror --reverse --ignore-time --parallel=8 --verbose --exclude '^index\\.html$' ${quoteLftpArg(`${normDist}/daten/`)} ./daten/`,
+				"# 1. Release folders under daten/ first (unconditional transfer, no --delete; excludes daten/index.html)",
+			);
+			lines.push(
+				`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^index\\.html$' ${quoteLftpArg(`${normDist}/daten/`)} ./daten/`,
 			);
 		}
 		if (plan.assetUploads.length > 0) {
-			lines.push("# 2. Hashed assets under _astro/ without deleting");
+			lines.push("# 2. Hashed assets under _astro/ without deleting (unconditional transfer)");
 			lines.push(
-				`mirror --reverse --ignore-time --parallel=8 --verbose ${quoteLftpArg(`${normDist}/_astro/`)} ./_astro/`,
+				`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normDist}/_astro/`)} ./_astro/`,
 			);
 		}
 		removeRemoteManifestLines();
-		lines.push("# 3. Pages and root files including daten/index.html (compared by time, no --delete)");
+		lines.push("# 3. Pages and root files including daten/index.html (unconditional transfer, no --delete)");
 		lines.push(
-			`mirror --reverse --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' ${quoteLftpArg(`${normDist}/`)} ./`,
+			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' ${quoteLftpArg(`${normDist}/`)} ./`,
 		);
 		lines.push("# 4. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		lines.push(
-			`mirror --reverse --delete --ignore-time --parallel=8 --verbose --exclude '^daten/[^/]+/' ${quoteLftpArg(`${normDist}/`)} ./`,
+			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/' ${quoteLftpArg(`${normDist}/`)} ./`,
 		);
 		lines.push("# Write the new file list last, after all deletions succeeded");
 		lines.push(`put ${localManifestArg} -o ${remoteManifestArg}`);
@@ -393,17 +395,23 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 		`# Incremental upload (${plan.counts.sent} sent, ${plan.counts.kept} kept, ${plan.counts.deleted} deleted)`,
 	);
 	if (plan.releaseUploads.length > 0) {
-		lines.push("# 1. New or changed release files under daten/ first (no --delete)");
-		lines.push(`mirror --reverse --parallel=8 --verbose ${quoteLftpArg(`${normStage}/daten/`)} ./daten/`);
+		lines.push("# 1. New or changed release files under daten/ first (unconditional transfer, no --delete)");
+		lines.push(
+			`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normStage}/daten/`)} ./daten/`,
+		);
 	}
 	if (plan.assetUploads.length > 0) {
-		lines.push("# 2. New or changed hashed assets under _astro/ without deleting");
-		lines.push(`mirror --reverse --parallel=8 --verbose ${quoteLftpArg(`${normStage}/astro/`)} ./_astro/`);
+		lines.push("# 2. New or changed hashed assets under _astro/ without deleting (unconditional transfer)");
+		lines.push(
+			`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normStage}/astro/`)} ./_astro/`,
+		);
 	}
 	removeRemoteManifestLines();
 	if (plan.pageUploads.length > 0) {
-		lines.push("# 3. New or changed pages and root files including daten/index.html (no --delete)");
-		lines.push(`mirror --reverse --parallel=8 --verbose ${quoteLftpArg(`${normStage}/pages/`)} ./`);
+		lines.push(
+			"# 3. New or changed pages and root files including daten/index.html (unconditional transfer, no --delete)",
+		);
+		lines.push(`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normStage}/pages/`)} ./`);
 	}
 	if (plan.deletions.length > 0) {
 		lines.push("# 4. Deletions last (retired pages and obsolete _astro/ assets; keeps daten/*/)");
