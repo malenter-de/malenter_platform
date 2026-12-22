@@ -11,6 +11,7 @@ from finanzstatistik.instance import (
     AreaConfig,
     InstanceConfigError,
     ars_to_ags,
+    load_all_sources,
     load_instance,
     load_source,
 )
@@ -96,6 +97,76 @@ def test_load_source_refuses_invalid_format_missing_area_name_or_bad_urls(tmp_pa
 
 
 @pytest.mark.unit
+def test_load_source_parses_and_validates_breaks_and_load_all_sources(tmp_path: Path) -> None:
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    # Non-finanzstatistik TOML without 'format' is skipped by load_all_sources.
+    (sources / "other.toml").write_text('id = "other"\ntitle = "Other"\n', encoding="utf-8")
+    # So is a source that names another dataset, whatever its format.
+    foreign = sources / "foreign.toml"
+    foreign.write_text(
+        'id = "foreign"\ndataset = "bevoelkerung"\nformat = "timeline_csv"\n', encoding="utf-8"
+    )
+
+    good = sources / "debt.toml"
+    good.write_text(
+        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
+        '[[breaks]]\nfiscal_year = 2024\nkind = "population_basis"\n'
+        'indicators = ["debt_core_per_resident"]\n'
+        'text_de = "Neue Basis."\ntext_en = "New basis."\n',
+        encoding="utf-8",
+    )
+    loaded = load_all_sources(tmp_path)
+    assert set(loaded) == {"s_debt"}
+    assert len(loaded["s_debt"].breaks) == 1
+    assert loaded["s_debt"].breaks[0].kind == "population_basis"
+
+    # An unknown format without another dataset's name is an error, not skipped.
+    foreign.write_text('id = "foreign"\nformat = "timeline_csv"\n', encoding="utf-8")
+    with pytest.raises(InstanceConfigError, match=r"format"):
+        load_all_sources(tmp_path)
+    foreign.unlink()
+
+    # Invalid break kind
+    good.write_text(
+        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
+        '[[breaks]]\nfiscal_year = 2024\nkind = "bogus"\n'
+        'indicators = ["debt_core_per_resident"]\n'
+        'text_de = "De."\ntext_en = "En."\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"kind"):
+        load_source(tmp_path, "debt")
+
+    # Unknown indicator code in break
+    good.write_text(
+        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
+        '[[breaks]]\nfiscal_year = 2024\nkind = "definition"\n'
+        'indicators = ["unknown_indicator_xyz"]\n'
+        'text_de = "De."\ntext_en = "En."\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"unknown_indicator_xyz"):
+        load_source(tmp_path, "debt")
+
+    # Duplicate (indicator, fiscal_year, kind) across entries
+    good.write_text(
+        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
+        '[[breaks]]\nfiscal_year = 2024\nkind = "definition"\n'
+        'indicators = ["debt_core_total"]\ntext_de = "A."\ntext_en = "A."\n'
+        '[[breaks]]\nfiscal_year = 2024\nkind = "definition"\n'
+        'indicators = ["debt_core_total"]\ntext_de = "B."\ntext_en = "B."\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"duplicate break"):
+        load_source(tmp_path, "debt")
+
+
+@pytest.mark.unit
 def test_package_source_code_names_no_municipality_or_real_ars() -> None:
     """Package source code must stay municipality-neutral and carry no real-state ARS."""
     src_root = Path(__file__).resolve().parents[2] / "src"
@@ -109,22 +180,34 @@ def test_package_source_code_names_no_municipality_or_real_ars() -> None:
 
 @pytest.mark.unit
 def test_declared_instance_finance_statistics_sources_validate() -> None:
-    """Every checked-in instance's core_budget_debt and wegweiser_finances sources load cleanly."""
+    """Every checked-in instance's finance-statistics sources and breaks validate cleanly."""
     instances_root = Path(__file__).resolve().parents[4] / "instances"
     debt_sources = sorted(instances_root.glob("*/sources/core_budget_debt.toml"))
     ww_sources = sorted(instances_root.glob("*/sources/wegweiser_finances.toml"))
+    rt_sources = sorted(instances_root.glob("*/sources/real_tax_comparison.toml"))
     assert debt_sources, f"No sources/core_budget_debt.toml found under {instances_root}"
     assert ww_sources, f"No sources/wegweiser_finances.toml found under {instances_root}"
+    assert rt_sources, f"No sources/real_tax_comparison.toml found under {instances_root}"
 
     for toml_path in debt_sources:
         inst_dir = toml_path.parents[1]
         inst = load_instance(inst_dir)
         src = load_source(inst_dir, "core_budget_debt")
         assert inst.area.ars
-        assert src.format == "debt_xlsx"
+        assert src.format == "debt_table"
         assert src.licence == "DL-DE-BY-2.0"
         assert src.state_code == inst.area.ars[:2]
-        assert {2021, 2022, 2023, 2024}.issubset(src.year_urls)
+        assert set(range(2009, 2025)).issubset(src.year_urls)
+        assert src.breaks
+        debt_break_map = {(brk.fiscal_year, brk.kind): set(brk.indicators) for brk in src.breaks}
+        expected_cash_office_indicators = {
+            "debt_core_total",
+            "debt_core_per_resident",
+            "debt_cash_credits_total",
+            "debt_public_sector_total",
+        }
+        assert expected_cash_office_indicators <= debt_break_map.get((2016, "definition"), set())
+        assert expected_cash_office_indicators <= debt_break_map.get((2019, "definition"), set())
         finanz_datasets = [d for d in inst.datasets if d.id == "finanzstatistik"]
         assert len(finanz_datasets) == 1, (
             f"{inst_dir / 'instance.toml'} must declare [datasets.finanzstatistik]"
@@ -144,6 +227,54 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert src.licence == "CC0-1.0"
         assert src.area_name
         assert src.url_for_export().startswith("https://")
+        assert src.breaks
+        assert all(brk.fiscal_year != 2019 for brk in src.breaks)
+
+    for toml_path in rt_sources:
+        inst_dir = toml_path.parents[1]
+        inst = load_instance(inst_dir)
+        src = load_source(inst_dir, "real_tax_comparison")
+        assert inst.area.ars
+        assert src.format == "realsteuer_table"
+        assert src.licence == "DL-DE-BY-2.0"
+        assert src.state_code == inst.area.ars[:2]
+        assert set(range(2004, 2025)).issubset(src.year_urls)
+        assert [(brk.fiscal_year, brk.kind) for brk in src.breaks] == [
+            (2013, "population_basis"),
+            (2024, "population_basis"),
+        ]
+        for brk in src.breaks:
+            assert set(brk.indicators) == {
+                "property_tax_b_per_resident",
+                "tax_strength_per_resident",
+            }
+        all_sources = load_all_sources(inst_dir)
+        assert {src.id, "sh_core_budget_debt", "wegweiser_finances"}.issubset(all_sources)
+
+
+@pytest.mark.unit
+def test_declared_breaks_cover_derived_yoy_rate_series() -> None:
+    """Every break on a base series must also list any YoY rate series derived from it (L1)."""
+    derived_yoy_by_base: dict[str, tuple[str, ...]] = {
+        "debt_core_total": ("debt_core_yoy_pct",),
+        "debt_investment_credits_per_resident": ("debt_investment_credits_yoy_pct",),
+        "debt_cash_credits_per_resident": ("debt_cash_credits_yoy_pct",),
+    }
+    instances_root = Path(__file__).resolve().parents[4] / "instances"
+    instance_dirs = sorted(p.parent for p in instances_root.glob("*/instance.toml"))
+    assert instance_dirs
+
+    for inst_dir in instance_dirs:
+        for src in load_all_sources(inst_dir).values():
+            for brk in src.breaks:
+                listed = set(brk.indicators)
+                for base, yoy_codes in derived_yoy_by_base.items():
+                    if base in listed:
+                        missing = [c for c in yoy_codes if c not in listed]
+                        assert not missing, (
+                            f"{src.id} break ({brk.fiscal_year}, {brk.kind}) lists {base!r} "
+                            f"but omits derived YoY series: {missing}"
+                        )
 
 
 @pytest.mark.unit

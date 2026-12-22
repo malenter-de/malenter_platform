@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from finanzstatistik import __main__ as cli_mod
-from finanzstatistik.answers import IndicatorRow, PublishedFinanceStatsRelease
+from finanzstatistik.answers import IndicatorRow, PublishedFinanceStatsRelease, SeriesBreakRow
 from finanzstatistik.freeze import (
     build_frozen_answers,
     freeze_release,
@@ -185,6 +185,19 @@ def test_freeze_release_works_into_any_directory_from_published_alone(tmp_path: 
                     )
                     for r in sample.rows
                 ]
+            elif "FROM published.finanzstatistik_break" in q:
+                self._all = [
+                    (
+                        b.ars,
+                        b.indicator,
+                        b.source_key,
+                        b.fiscal_year,
+                        b.kind,
+                        b.text_de,
+                        b.text_en,
+                    )
+                    for b in sample.breaks
+                ]
             return self
 
         def fetchone(self) -> Any:
@@ -207,6 +220,28 @@ def test_freeze_release_works_into_any_directory_from_published_alone(tmp_path: 
     area_list = json.loads((standalone_out / "v1" / "finance-stats.json").read_text("utf-8"))
     assert area_list["release"]["licence"] == "DL-DE-BY-2.0"
     assert area_list["sources"] == [s.to_dict() for s in sample.sources]
+
+    # Freezing a release with breaks validates against OpenAPI and writes the breaks array.
+    with_breaks = replace(
+        sample,
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2024,
+                kind="definition",
+                text_de="Neue Definition ab 2024.",
+                text_en="New definition from 2024.",
+            ),
+        ),
+    )
+    breaks_out = tmp_path / "with_breaks_api"
+    freeze_release(with_breaks, breaks_out, spec_path=OPENAPI_SPEC)
+    stats_json = json.loads(
+        (breaks_out / "v1" / "finance-stats" / "999950028028.json").read_text("utf-8")
+    )
+    assert stats_json["indicators"][0]["breaks"][0]["kind"] == "definition"
 
 
 def test_release_and_freeze_cli_errors_cleanly(

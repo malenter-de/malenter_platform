@@ -2,9 +2,10 @@
 
 Reads an instance's ``instance.toml`` (its ``[area]`` declaration) and a
 finance-statistics source's ``sources/<id>.toml`` (its source metadata, format,
-declared area name for Wegweiser CSVs, and publisher file URLs). Every missing
-or malformed field raises :class:`InstanceConfigError` naming both the file and
-the field. Knows no municipality.
+declared area name for Wegweiser CSVs, publisher file URLs, and optional
+document-proven ``[[breaks]]`` declarations). Every missing or malformed field
+raises :class:`InstanceConfigError` naming both the file and the field. Knows
+no municipality.
 """
 
 from __future__ import annotations
@@ -14,18 +15,44 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
+from finanzstatistik.indicators import (
+    ALLOWED_BREAK_KINDS,
+    BreakKind,
+    UnknownIndicatorError,
+    require_indicator,
+)
 from malenter.register import DatasetConfig, parse_datasets
 
-SourceFormat = Literal["debt_xlsx", "wegweiser_csv"]
+SourceFormat = Literal[
+    "debt_xlsx",
+    "debt_pdf",
+    "debt_table",
+    "wegweiser_csv",
+    "realsteuer_xlsx",
+    "realsteuer_csv",
+    "realsteuer_table",
+]
 
 AREA_LEVELS = frozenset({"municipality"})
-SOURCE_FORMATS = frozenset({"debt_xlsx", "wegweiser_csv"})
+YEAR_INDEXED_FORMATS = frozenset(
+    {
+        "debt_xlsx",
+        "debt_pdf",
+        "debt_table",
+        "realsteuer_xlsx",
+        "realsteuer_csv",
+        "realsteuer_table",
+    }
+)
+SOURCE_FORMATS = YEAR_INDEXED_FORMATS | frozenset({"wegweiser_csv"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 STATE_CODE_PATTERN = re.compile(r"^\d{2}$")
 YEAR_PATTERN = re.compile(r"^\d{4}$")
 URL_PREFIXES = ("https://", "http://")
+_MIN_BREAK_YEAR = 1900
+_MAX_BREAK_YEAR = 2200
 
 
 class InstanceConfigError(ValueError):
@@ -52,6 +79,17 @@ class InstanceConfig:
 
 
 @dataclass(frozen=True)
+class SeriesBreakConfig:
+    """Validated ``[[breaks]]`` entry from a finance-statistics source TOML."""
+
+    fiscal_year: int
+    kind: BreakKind
+    indicators: tuple[str, ...]
+    text_de: str
+    text_en: str
+
+
+@dataclass(frozen=True)
 class SourceConfig:
     """Validated finance-statistics source declaration from ``sources/<id>.toml``."""
 
@@ -68,6 +106,7 @@ class SourceConfig:
     definitions_url: str | None
     toml_path: Path
     state_code: str | None = None
+    breaks: tuple[SeriesBreakConfig, ...] = ()
 
     def url_for_year(self, fiscal_year: int) -> str:
         """Return the publisher's official file URL for ``fiscal_year``."""
@@ -148,6 +187,100 @@ def _read_toml(path: Path) -> dict[str, Any]:
     return data
 
 
+def _parse_breaks(raw: Mapping[str, Any], toml_path: Path) -> tuple[SeriesBreakConfig, ...]:
+    if "breaks" not in raw:
+        return ()
+    raw_breaks = raw["breaks"]
+    if not isinstance(raw_breaks, list):
+        raise _field_error(toml_path, "breaks", "must be an array of tables ([[breaks]])")
+
+    parsed: list[SeriesBreakConfig] = []
+    seen_keys: set[tuple[str, int, str]] = set()
+    for idx, entry in enumerate(raw_breaks):
+        prefix = f"breaks[{idx}]"
+        if not isinstance(entry, Mapping):
+            raise _field_error(toml_path, prefix, "must be a table")
+
+        raw_year = entry.get("fiscal_year")
+        if (
+            isinstance(raw_year, bool)
+            or not isinstance(raw_year, int)
+            or not (_MIN_BREAK_YEAR <= raw_year <= _MAX_BREAK_YEAR)
+        ):
+            raise _field_error(
+                toml_path,
+                f"{prefix}.fiscal_year",
+                f"must be a 4-digit integer year, got {raw_year!r}",
+            )
+
+        raw_kind = _require_non_empty_str(entry, "kind", toml_path, f"{prefix}.kind")
+        if raw_kind not in ALLOWED_BREAK_KINDS:
+            allowed = ", ".join(sorted(ALLOWED_BREAK_KINDS))
+            raise _field_error(
+                toml_path,
+                f"{prefix}.kind",
+                f"must be one of ({allowed}), got {raw_kind!r}",
+            )
+        kind = cast("BreakKind", raw_kind)
+
+        raw_indicators = entry.get("indicators")
+        if not isinstance(raw_indicators, list) or not raw_indicators:
+            raise _field_error(
+                toml_path,
+                f"{prefix}.indicators",
+                "must be a non-empty list of indicator codes",
+            )
+        indicators: list[str] = []
+        seen_in_entry: set[str] = set()
+        for ind_idx, raw_code in enumerate(raw_indicators):
+            if not isinstance(raw_code, str) or not raw_code.strip():
+                raise _field_error(
+                    toml_path,
+                    f"{prefix}.indicators[{ind_idx}]",
+                    "must be a non-empty indicator code string",
+                )
+            code = raw_code.strip()
+            try:
+                require_indicator(code)
+            except UnknownIndicatorError as exc:
+                raise _field_error(
+                    toml_path,
+                    f"{prefix}.indicators[{ind_idx}]",
+                    str(exc),
+                ) from exc
+            if code in seen_in_entry:
+                raise _field_error(
+                    toml_path,
+                    f"{prefix}.indicators[{ind_idx}]",
+                    f"duplicate indicator code {code!r} in break entry",
+                )
+            seen_in_entry.add(code)
+
+            dup_key = (code, raw_year, kind)
+            if dup_key in seen_keys:
+                raise _field_error(
+                    toml_path,
+                    f"{prefix}.indicators[{ind_idx}]",
+                    f"duplicate break ({code!r}, {raw_year}, {kind!r}) in source",
+                )
+            seen_keys.add(dup_key)
+            indicators.append(code)
+
+        text_de = _require_non_empty_str(entry, "text_de", toml_path, f"{prefix}.text_de")
+        text_en = _require_non_empty_str(entry, "text_en", toml_path, f"{prefix}.text_en")
+
+        parsed.append(
+            SeriesBreakConfig(
+                fiscal_year=raw_year,
+                kind=kind,
+                indicators=tuple(indicators),
+                text_de=text_de,
+                text_en=text_en,
+            )
+        )
+    return tuple(parsed)
+
+
 def load_instance(instance_dir: Path) -> InstanceConfig:
     """Read and validate ``<instance_dir>/instance.toml``."""
     path = instance_dir / "instance.toml"
@@ -200,25 +333,13 @@ def _resolve_source_toml(instance_dir: Path, source_id: str) -> Path:
     return direct
 
 
-def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
-    """Read and validate a finance-statistics source declaration under ``<instance_dir>/sources/``.
-
-    Looks for ``<instance_dir>/sources/<source_id>.toml`` first and falls back to
-    scanning ``sources/*.toml`` for a file declaring ``id = source_id``.
-    """
-    if not source_id or not source_id.strip():
-        msg = f"{instance_dir / 'sources'}: field 'source' must be a non-empty string"
-        raise InstanceConfigError(msg)
-
-    toml_path = _resolve_source_toml(instance_dir, source_id.strip())
-    raw = _read_toml(toml_path)
-
+def _parse_source_toml(toml_path: Path, raw: Mapping[str, Any]) -> SourceConfig:
     declared_id = _require_non_empty_str(raw, "id", toml_path, "id")
     raw_format = _require_non_empty_str(raw, "format", toml_path, "format")
     if raw_format not in SOURCE_FORMATS:
         allowed = ", ".join(sorted(SOURCE_FORMATS))
         raise _field_error(toml_path, "format", f"must be one of ({allowed}), got {raw_format!r}")
-    source_format: SourceFormat = "debt_xlsx" if raw_format == "debt_xlsx" else "wegweiser_csv"
+    source_format = cast("SourceFormat", raw_format)
 
     address = _optional_non_empty_str(raw, "address", toml_path, "address")
     base = _optional_non_empty_str(raw, "base", toml_path, "base")
@@ -245,7 +366,7 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     export_url: str | None = None
     definitions_url: str | None = None
 
-    if source_format == "debt_xlsx":
+    if source_format in YEAR_INDEXED_FORMATS:
         for raw_year, raw_url in files_raw.items():
             if not isinstance(raw_year, str) or not YEAR_PATTERN.fullmatch(raw_year):
                 raise _field_error(
@@ -269,6 +390,8 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
                 files_raw["definitions"], toml_path, "files.definitions"
             )
 
+    breaks = _parse_breaks(raw, toml_path)
+
     return SourceConfig(
         id=declared_id,
         format=source_format,
@@ -283,4 +406,48 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         definitions_url=definitions_url,
         toml_path=toml_path,
         state_code=state_code,
+        breaks=breaks,
     )
+
+
+def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
+    """Read and validate a finance-statistics source declaration under ``<instance_dir>/sources/``.
+
+    Looks for ``<instance_dir>/sources/<source_id>.toml`` first and falls back to
+    scanning ``sources/*.toml`` for a file declaring ``id = source_id``.
+    """
+    if not source_id or not source_id.strip():
+        msg = f"{instance_dir / 'sources'}: field 'source' must be a non-empty string"
+        raise InstanceConfigError(msg)
+
+    toml_path = _resolve_source_toml(instance_dir, source_id.strip())
+    raw = _read_toml(toml_path)
+    return _parse_source_toml(toml_path, raw)
+
+
+def load_all_sources(instance_dir: Path) -> dict[str, SourceConfig]:
+    """Read and validate every finance-statistics source TOML under ``<instance_dir>/sources/``.
+
+    Skips source files of other datasets: those that declare no ``format``
+    field, and those that name another dataset in ``dataset``. Returns a
+    mapping from ``source.id`` to :class:`SourceConfig`. Returns an empty
+    mapping if ``<instance_dir>/sources`` does not exist.
+    """
+    sources_dir = instance_dir / "sources"
+    if not sources_dir.is_dir():
+        return {}
+
+    result: dict[str, SourceConfig] = {}
+    for candidate in sorted(sources_dir.glob("*.toml")):
+        raw = _read_toml(candidate)
+        if "format" not in raw or raw.get("dataset", "finanzstatistik") != "finanzstatistik":
+            continue
+        source = _parse_source_toml(candidate, raw)
+        if source.id in result:
+            msg = (
+                f"{candidate}: duplicate finance-statistics source id {source.id!r} "
+                f"(already declared in {result[source.id].toml_path})"
+            )
+            raise InstanceConfigError(msg)
+        result[source.id] = source
+    return result

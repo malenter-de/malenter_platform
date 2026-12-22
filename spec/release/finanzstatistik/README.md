@@ -43,7 +43,10 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
   this release, stored under the path of its address. A client reading
   these files and a client asking a running API get the same bytes, so
   `spec/api/finanzstatistik.openapi.yaml` is the one contract of both
-  ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces").
+  ([ARCHITECTURE.md](../../../ARCHITECTURE.md), "Interfaces"). Each
+  series may carry an additive `breaks` list populated from
+  `published.finanzstatistik_break` when a released span crosses a
+  document-proven methodological, population-basis or source break.
 - **Originals stay with the publisher:** every row carries the
   publisher's `official_url` and the `sha256` of the file that was read;
   the original workbooks and CSV exports are not redistributed.

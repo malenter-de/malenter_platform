@@ -1,0 +1,35 @@
+table: published.finanzstatistik_break
+description: >-
+  Documented breaks within a released official finance-statistics series,
+  naming the first fiscal year on the new basis, the kind of break and a
+  plain-language explanation in German and English. Copied when a release
+  of `finanzstatistik` is written so that read-API answers can carry every
+  break from `published` alone.
+primary_key: [release_id, ars, indicator, source_key, fiscal_year, kind]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The regional key of the area.
+  - name: indicator
+    type: text
+    description: "The indicator's code."
+  - name: source_key
+    type: text
+    description: "The source's id as the instance declares it, `sh_core_budget_debt`."
+  - name: fiscal_year
+    type: integer
+    description: First fiscal year on the new basis.
+  - name: kind
+    type: text
+    description: "Nature of the break: `definition`, `population_basis` or `source`."
+    codes: [definition, population_basis, source]
+  - name: text_de
+    type: text
+    description: Plain-language explanation of the break in German.
+  - name: text_en
+    type: text
+    description: Plain-language explanation of the break in English.

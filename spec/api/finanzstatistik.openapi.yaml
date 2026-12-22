@@ -226,6 +226,36 @@ components:
             Released official statistical figures by fiscal year, ascending;
             years without a value are omitted.
           items: {$ref: "#/components/schemas/FiscalYearValue"}
+        breaks:
+          type: array
+          minItems: 1
+          description: >-
+            Documented breaks within this series where the statistical
+            definition, population basis or source changes, ordered by
+            `fiscal_year` and `kind` ascending; omitted when no documented
+            break falls within the covered years.
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+    SeriesBreak:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, kind, text_de, text_en]
+      properties:
+        fiscal_year:
+          type: integer
+          description: First fiscal year reported on the new basis.
+        kind:
+          type: string
+          enum: [definition, population_basis, source]
+          description: >-
+            Kind of break: `definition` (statistical scope or concept changed),
+            `population_basis` (per-resident denominator switched to a newer
+            census) or `source` (publishing body or statistical source changed).
+        text_de:
+          type: string
+          description: One plain German sentence explaining the break.
+        text_en:
+          type: string
+          description: One plain English sentence explaining the break.
     FiscalYearValue:
       type: object
       additionalProperties: false

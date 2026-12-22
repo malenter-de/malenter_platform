@@ -123,6 +123,21 @@ export interface components {
 			source_wording: string;
 			/** @description Released official statistical figures by fiscal year, ascending; years without a value are omitted. */
 			values: components["schemas"]["FiscalYearValue"][];
+			/** @description Documented breaks within this series where the statistical definition, population basis or source changes, ordered by `fiscal_year` and `kind` ascending; omitted when no documented break falls within the covered years. */
+			breaks?: components["schemas"]["SeriesBreak"][];
+		};
+		SeriesBreak: {
+			/** @description First fiscal year reported on the new basis. */
+			fiscal_year: number;
+			/**
+			 * @description Kind of break: `definition` (statistical scope or concept changed), `population_basis` (per-resident denominator switched to a newer census) or `source` (publishing body or statistical source changed).
+			 * @enum {string}
+			 */
+			kind: "definition" | "population_basis" | "source";
+			/** @description One plain German sentence explaining the break. */
+			text_de: string;
+			/** @description One plain English sentence explaining the break. */
+			text_en: string;
 		};
 		FiscalYearValue: {
 			/** @description Fiscal year the figure refers to (for stock figures such as debt, as of 31 December of that year). */

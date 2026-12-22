@@ -15,6 +15,7 @@ import pytest
 from finanzstatistik.answers import (
     IndicatorRow,
     PublishedFinanceStatsRelease,
+    SeriesBreakRow,
     get_finance_stats,
     list_finance_stats_areas,
     load_release,
@@ -307,7 +308,12 @@ _SQL_KEYWORDS = frozenset(
     }
 )
 _ALLOWED_RELATIONS = frozenset(
-    {"published.release", "published.source", "published.finanzstatistik_indicator"}
+    {
+        "published.release",
+        "published.source",
+        "published.finanzstatistik_indicator",
+        "published.finanzstatistik_break",
+    }
 )
 
 
@@ -399,6 +405,18 @@ def test_answers_read_sources_and_rows_from_published_alone_under_malenter_api()
                         f"{'b' * 64}  ",
                     ),
                 ]
+            elif relations == {"published.finanzstatistik_break"}:
+                self._all = [
+                    (
+                        "999950028028  ",
+                        "debt_core_total",
+                        SAMPLE_DEBT_SOURCE.key,
+                        2024,
+                        "definition",
+                        "Neuer Schuldenbegriff ab 2024.",
+                        "Expanded debt definition from 2024.",
+                    )
+                ]
             else:
                 msg = f"unexpected multi-table query under fake malenter_api cursor: {q}"
                 raise psycopg.errors.InsufficientPrivilege(msg)
@@ -451,6 +469,15 @@ def test_answers_read_sources_and_rows_from_published_alone_under_malenter_api()
         "debt_core_total",
         "grundsteuer_b_per_resident",
     ]
+    assert stats["indicators"][0]["breaks"] == [
+        {
+            "fiscal_year": 2024,
+            "kind": "definition",
+            "text_de": "Neuer Schuldenbegriff ab 2024.",
+            "text_en": "Expanded debt definition from 2024.",
+        }
+    ]
+    assert "breaks" not in stats["indicators"][1]
 
     # Empty, unlicensed, or incomplete published.source rows fail clearly.
     for bad_sources in (
@@ -468,3 +495,38 @@ def test_answers_read_sources_and_rows_from_published_alone_under_malenter_api()
     ):
         with pytest.raises(ValueError, match=r"published\.source"):
             load_release(_FakeConn(bad_sources))  # type: ignore[arg-type]
+
+
+def test_get_finance_stats_sorts_breaks_and_validates_against_openapi() -> None:
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base = _sample_release()
+    with_breaks = PublishedFinanceStatsRelease(
+        release=base.release,
+        sources=base.sources,
+        rows=base.rows,
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2024,
+                kind="source",
+                text_de="Neue Quelle ab 2024.",
+                text_en="New source from 2024.",
+            ),
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2024,
+                kind="definition",
+                text_de="Neue Abgrenzung ab 2024.",
+                text_en="New definition from 2024.",
+            ),
+        ),
+    )
+    payload = get_finance_stats(with_breaks, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", payload)
+    by_code = {item["code"]: item for item in payload["indicators"]}
+    assert [b["kind"] for b in by_code["debt_core_total"]["breaks"]] == ["definition", "source"]
+    assert "breaks" not in by_code["debt_non_public_total"]

@@ -1,25 +1,29 @@
 # Finance-statistics pipeline: from official files to a release folder with answers
 
 > **Status:** Normative · **Scope:** anyone configuring an instance's official
-> finance-statistics sources or running core-budget debt workbooks and
+> finance-statistics sources or running core-budget debt tables (PDF and XLSX),
+> Realsteuervergleich tables (XLSX and verified PDF transcription) and
 > Wegweiser Kommune exports through register, load, release and freeze
 
 Official finance statistics form a dataset of their own (`finanzstatistik`)
 beside the municipality's own budget and population
 ([ARCHITECTURE.md](../../ARCHITECTURE.md), "The data store"). The figures are
 compiled by external statistical bodies from municipal accounts and are never
-mixed into `haushalt.*`; because statistical definitions, coverage and rounding
-differ, they can differ from the municipality's own budget plans and annual
-accounts. Starting and migrating the database is documented in
-[database.md](database.md). Every command reads `MALENTER_DATABASE_URL` from
-the environment (or the gitignored `.env` loaded by `just`) and never takes a
-connection string on the command line.
+mixed into `haushalt.*`; because statistical definitions, coverage, reporting
+dates and census population bases differ, they can differ from the
+municipality's own budget plans and annual accounts — and two independent
+statistical sources can differ from one another as well. Starting and migrating
+the database is documented in [database.md](database.md). Every command reads
+`MALENTER_DATABASE_URL` from the environment (or the gitignored `.env` loaded
+by `just`) and never takes a connection string on the command line.
 
 ## Instance configuration
 
 Registering, loading and releasing official finance statistics for an instance
-`instances/<name>/` uses `instance.toml` and one source file per statistical
-publication under `instances/<name>/sources/`:
+`instances/<name>/` uses `instance.toml`, one source file per statistical
+publication under `instances/<name>/sources/<id>.toml`, and (where scanned
+historical PDF tables exist without a text layer) an arithmetically checked
+transcription CSV beside the source file.
 
 ### `instance.toml`
 
@@ -31,20 +35,33 @@ publication under `instances/<name>/sources/`:
 
 ### `sources/<id>.toml`
 
-Two source formats are supported (`format`):
+Seven source `format` values are supported:
+
+| `format` | Files accepted | `[files]` layout |
+|---|---|---|
+| `"debt_table"` | Both `.pdf` (2009–2020) and `.xlsx` (2021+) core-budget debt municipality tables, dispatched by suffix | `"YYYY" = "<url>"` per fiscal year |
+| `"debt_xlsx"` | `.xlsx` core-budget debt tables only | `"YYYY" = "<url>"` per fiscal year |
+| `"debt_pdf"` | `.pdf` core-budget debt tables only | `"YYYY" = "<url>"` per fiscal year |
+| `"realsteuer_table"` | Both `.xlsx` (2012+) Realsteuervergleich L II 7 workbooks and `.csv` verified scanned-PDF transcriptions (2004–2011), dispatched by suffix | `"YYYY" = "<url>"` per fiscal year |
+| `"realsteuer_xlsx"` | `.xlsx` Realsteuervergleich workbooks only | `"YYYY" = "<url>"` per fiscal year |
+| `"realsteuer_csv"` | `.csv` verified Realsteuervergleich transcriptions only | `"YYYY" = "<url>"` per fiscal year |
+| `"wegweiser_csv"` | Wegweiser Kommune multi-year Latin-1 CSV export | `export = "<url>"` (and optionally `definitions = "<url>"`) |
+
+Common fields in `sources/<id>.toml`:
 
 | Field | Required | Meaning |
 |---|---|---|
 | `id` | yes | Stable source identifier written to `core.source.id` and `finanzstatistik.indicator.source_id`. |
-| `format` | yes | `"debt_xlsx"` (annual core-budget debt municipality table) or `"wegweiser_csv"` (Wegweiser Kommune multi-year CSV export). |
+| `format` | yes | One of the seven formats above. |
 | `title` | yes | Official publication title. |
 | `publisher` | yes | Publishing body. |
 | `address` | yes | Publisher or portal landing page URL (`base` accepted as fallback). |
 | `licence` | no for load; required before release | SPDX licence identifier (e.g. `DL-DE-BY-2.0`, `CC0-1.0`). |
 | `terms` | no | Terms-of-use note. |
-| `state_code` | required for `debt_xlsx` with `Schlüssel für Gem./Gv.` keys | 2-digit federal state code (e.g. `"01"`) verified against `instance.toml`'s `area.ars[:2]` so a state-internal table cannot be loaded against another state's instance. |
+| `state_code` | required for state-internal keys (`Schlüssel für Gem./Gv.`, district+municipality) | 2-digit federal state code (e.g. `"01"`) verified against `instance.toml`'s `area.ars[:2]` so a state-internal table cannot be loaded against another state's instance. |
 | `area_name` | required for `wegweiser_csv` | Exact municipality header line expected in the Wegweiser CSV (e.g. `"<Name> (im Landkreis <District>)"`). Because the CSV carries no regional key, the loader refuses any file whose header names another area. |
-| `[files]` | yes | For `debt_xlsx`: `"YYYY" = "<url>"` per fiscal year. For `wegweiser_csv`: `export = "<url>"` (and optionally `definitions = "<url>"` for the indicator definitions PDF). Written to `core.document.official_url`. |
+| `[files]` | yes | Official publisher URLs recorded in `core.document.official_url`. Multi-year debt PDFs (e.g. 2009/2010) declare the same URL under both years. |
+| `[[breaks]]` | no | Document-proven series breaks: `fiscal_year` (first year on the new basis), `kind` (`definition`, `population_basis`, or `source`), `indicators` (list of catalogue codes), `text_de` and `text_en` (one plain sentence each). |
 
 ## Step by step
 
@@ -56,94 +73,134 @@ just budget-register --instance instances/<name>
 
 (Or directly `uv run --locked python -m malenter.register --instance instances/<name>`.)
 
-- **Needs:** a migrated database ([database.md](database.md)),
-  `[datasets.finanzstatistik]` in `instance.toml`, and `MALENTER_DATABASE_URL`
-  with the **database owner's** rights (other roles cannot write
-  `core.dataset`).
+- **Needs:** a migrated database ([database.md](database.md), through migration
+  `0015` for `published.finanzstatistik_break`), `[datasets.finanzstatistik]` in
+  `instance.toml`, and `MALENTER_DATABASE_URL` with the **database owner's**
+  rights (other roles cannot write `core.dataset`).
 - **Prints / exits:** one line per `[datasets.<id>]` entry in `instance.toml`
   showing `created`, `updated` or `unchanged`, its SPDX licence, cadence and
   title. Exits `0` on success, `1` on error.
-- **Person decides:** confirm the dataset's title, description, stricter SPDX
-  licence (`DL-DE-BY-2.0`) and cadence (`yearly`) before the first release.
 
-### 2. Load core-budget debt workbooks (`debt_xlsx`)
+### 2. Load core-budget debt tables (`debt_table`: 2009–2020 PDFs and 2021–2024 XLSXs)
 
 ```sh
 just finance-stats-load \
-  --instance instances/<name> \
+  --instance instances/malente \
   --source core_budget_debt \
-  --fetched-at <ISO date or timestamp> \
-  /path/to/2021/*.xlsx /path/to/2022/*.xlsx /path/to/2023/*.xlsx /path/to/2024/*.xlsx
+  --fetched-at 2026-12-18 \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2009-2010/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2011/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2012/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2013/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2014/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2015/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2016/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2017/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2018/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2019/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2020/*.pdf \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2021/*.xlsx \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2022/*.xlsx \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2023/*.xlsx \
+  ~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE/2024/*.xlsx
 ```
 
 This runs `uv run --locked python -m finanzstatistik load ...`:
 
-1. **Reads and checks every workbook before opening a transaction.** The reader
-   locates the municipality table sheet, its multi-row merged header block,
-   columns and currency unit (`1 000 Euro` vs `volle Euro`) by cell content
-   rather than fixed coordinates. For workbooks that report only debt to the
-   non-public sector without an overall `Insgesamt` block (such as 2021), it
-   loads only the three matching non-public indicators
-   (`debt_non_public_total`, `debt_investment_credits`, `debt_cash_credits`)
-   and emits no `debt_core_total` or `debt_core_per_resident`. Blank amount
-   cells are refused (only documented dashes `-`/`–` and `'0'` count as zero).
-2. **Scales thousands to whole euros and checks internal sums.** Every row's
-   `investment_credits + cash_credits == non_public_total` and
-   `non_public_total + public_sector_total == total` must hold exactly in
-   `volle Euro` tables and within one displayed thousand-euro unit (`<= 1 000`
-   EUR) in `1 000 Euro` tables (matching the statistical office's documented
-   independent rounding of totals and components).
-3. **Matches the instance's area by regional key.** From the 12-digit ARS in
+1. **Reads and checks every PDF and XLSX before opening a transaction.**
+   - **PDF reader (`debt_pdf_reader.py`, 2009–2020):** locates year blocks
+     (including combined two-year tables such as 2009/2010), every column
+     header and its currency unit (`1 000 Euro` vs `volle Euro`) strictly by
+     header text rather than fixed column positions — handling column swaps
+     between `darunter Kassenkredite` and `davon beim nicht-öffentlichen /
+     öffentlichen Bereich` across editions — and refuses any unknown column
+     head. Scales `1 000 Euro` amounts to whole euros (keeping the source
+     precision in `source_wording`) and checks `non_public_total +
+     public_sector_total == total` within one displayed thousand-euro unit.
+   - **XLSX reader (`debt_reader.py`, 2021+):** locates the municipality table
+     sheet, merged headers and unit by cell content. For workbooks that report
+     only debt to the non-public sector without an overall `Insgesamt` block
+     (2021), it emits only the three matching non-public indicators
+     (`debt_non_public_total`, `debt_investment_credits`, `debt_cash_credits`)
+     and leaves 2021 absent from `debt_core_total`, `debt_core_per_resident`,
+     `debt_core_yoy_pct`, and `debt_public_sector_total`; `debt_non_public_total`
+     provides an unbroken 2012–2024 bridge.
+2. **Matches the instance's area by regional key.** From the 12-digit ARS in
    `instance.toml` the loader derives the 8-digit AGS (`ars[:5] + ars[9:]`).
-   For workbooks carrying a state-internal 8-digit `Schlüssel für Gem./Gv.`
-   key (3-digit region/district + 3-digit municipality + 2-digit association
-   code, excluding district administrations `xxx00100` and association
-   administrations `xxx999xx`), the source must declare `state_code` matching
-   `ars[:2]`, and the loader matches the 6-digit district+municipality prefix
-   `ags[2:]`. For workbooks carrying an `AGS` column, it matches the full
-   8-digit AGS. Zero or multiple matches fail the load.
-4. **Writes atomically as `malenter_loader`.** Inside one transaction it issues
+   For state-internal 8-digit `Schlüssel für Gem./Gv.` keys (excluding district
+   administrations `xxx00100` and association administrations `xxx999xx`), the
+   source must declare `state_code` matching `ars[:2]`, and the loader matches
+   `key[:6] == ags[2:]`. For `AGS` tables it matches the full 8-digit AGS.
+3. **Writes atomically as `malenter_loader`.** Inside one transaction it issues
    `SET LOCAL ROLE malenter_loader`, ensures `core.area` and `core.source`,
    records each file in `core.document` (`kind = 'finance_statistics'`,
    SHA-256, byte size, `official_url`, `pages = NULL`), and writes
-   `finanzstatistik.indicator`:
-   - **New year for this source:** inserts all non-null indicators (`inserted`).
-   - **Same file again (identical SHA-256):** leaves existing rows and
-     `loaded_at` untouched (`unchanged`).
-   - **Different file checksum for an already-loaded year:** registers the new
-     document and replaces all rows of `(area_id, source_id, fiscal_year)`
-     (`updated`), leaving other years and other sources untouched.
+   `finanzstatistik.indicator` (idempotent on identical SHA-256, replaces a
+   source's year rows on a new SHA-256).
 
-### 3. Load a Wegweiser Kommune CSV export (`wegweiser_csv`)
+### 3. Load Realsteuervergleich L II 7 tables (`realsteuer_table`: 2004–2011 transcription and 2012–2024 XLSXs)
 
 ```sh
 just finance-stats-load \
-  --instance instances/<name> \
-  --source wegweiser_finances \
-  --fetched-at <ISO date or timestamp> \
-  /path/to/finanzen_<municipality>_2006-2024.csv
+  --instance instances/malente \
+  --source real_tax_comparison \
+  --fetched-at 2026-12-22 \
+  instances/malente/sources/real_tax_comparison_2004_2011.csv \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2012/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2013/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2014/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2015/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2016/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2017/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2018/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2019/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2020/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2021/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2022/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2023/*.xlsx \
+  ~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH/2024/*.xlsx
 ```
 
-1. **Verifies area, header years and indicator catalogue.** The reader decodes
-   Latin-1 semicolon-delimited rows, reads the municipality name from the
-   header block above `Indikatoren` (and refuses files naming any area other
-   than the source's `area_name`, or multi-municipality exports), reads the
-   fiscal years from the `Indikatoren` column headers (never from the
-   filename), parses German number formatting (`.` thousands separator, `,`
-   decimal comma, `k.A.` as `None`), and maps every row label through
-   `packages/finanzstatistik/src/finanzstatistik/indicators.py`. Any unknown row
-   label fails the load and names the offending row.
-2. **Skips `k.A.` cells and writes transactionally.** Only non-null values are
-   written to `finanzstatistik.indicator`. Re-loading the same CSV is a no-op;
-   loading a revised CSV with a different SHA-256 replaces that source's rows
-   for every year present in the file (removing any indicator that turned into
-   `k.A.`).
+1. **Transcription CSV loader (`read_real_tax_transcription`, 2004–2011):** reads
+   an instance's checked-in transcription CSV for scanned PDF years. Each row
+   carries the original PDF's filename, SHA-256, byte size and page range,
+   matches `instance.area.ars`, and is refused if any arithmetic check fails
+   (`revenue ≈ base × rate / 100` within 2 EUR, `ga + gb + gw == real_total`,
+   `capacity_total + shares - levy == strength`, and all three printed
+   per-resident figures). Each year is recorded in `core.document` with its own
+   original PDF SHA-256 and publisher `official_url`.
+2. **XLSX workbook reader (`read_real_tax_workbook`, 2012–2024):** locates the
+   municipality sheet (`Tab.5.3`, `Tab.6`, `Tab. 6`) and every column strictly
+   by header text (refusing unknown columns), tracks independent cities and
+   2-/3-digit district heading rows, accepts revised-value markers (`r `),
+   verifies every arithmetic check on every municipality row, derives
+   `property_tax_b_per_resident` using the row's own resident count, and emits
+   both combined `shared_taxes_share` and separate `income_tax_share` /
+   `turnover_tax_share`.
 
-### 4. Release finance-statistics figures and write the dataset files
+### 4. Load a Wegweiser Kommune CSV export (`wegweiser_csv`: 2006–2024)
+
+```sh
+just finance-stats-load \
+  --instance instances/malente \
+  --source wegweiser_finances \
+  --fetched-at 2026-12-18 \
+  ~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE/2026-12-18/*.csv
+```
+
+1. **Verifies area, header years and indicator catalogue.** Decodes Latin-1
+   semicolon-delimited rows, checks the municipality header against
+   `area_name`, reads years from the `Indikatoren` header, maps every row label
+   through `indicators.py`, and refuses unknown rows.
+2. **Skips `k.A.` cells and writes transactionally.** Only non-null values are
+   written; re-loading the same CSV is a no-op; loading a revised CSV replaces
+   that source's rows for every year present in the file.
+
+### 5. Release finance-statistics figures and write the dataset files
 
 ```sh
 just finance-stats-release \
-  --instance instances/<name> \
+  --instance instances/malente \
   --out _workspace/releases \
   --released-by "<your name>" \
   --note "<what changed>"
@@ -152,28 +209,23 @@ just finance-stats-release \
 This runs `uv run --locked python -m finanzstatistik release ...`:
 
 - **Needs:** `finanzstatistik` registered in `core.dataset` (Step 1), at least
-  one loaded row for the instance's area in `finanzstatistik.indicator`
-  (Steps 2–3), every source declaring a valid SPDX `licence` and URI `address`,
-  `--released-by` set explicitly, and `MALENTER_DATABASE_URL` as a login role
-  that may `SET LOCAL ROLE malenter_release`.
+  one loaded row for the instance's area in `finanzstatistik.indicator`, every
+  source declaring a valid SPDX `licence` and URI `address`, `--released-by`
+  set explicitly, and `MALENTER_DATABASE_URL` allowed to `SET LOCAL ROLE
+  malenter_release`. Releasing an older state without the new debt PDFs or
+  Realsteuer files continues to work unchanged.
 - **Does:** opens a single transaction as `malenter_release`, writes a new row
-  in `core.release` and `published.release` with label `YYYY-MM-DD.<n>`, copies
-  every source used into `published.source` and the instance's area's rows from
-  `finanzstatistik.indicator` into `published.finanzstatistik_indicator`, and
-  atomically writes `<out>/finanzstatistik/<label>/` containing
-  `indicators.csv`, `indicators.parquet`, `datapackage.json`, `LICENSE.txt`
-  (naming every source and its licence — crediting attribution-requiring
-  sources such as `DL-DE-BY-2.0` and naming `CC0-1.0` sources while noting that
-  CC0 requires no credit) and `manifest.json`
-  ([spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md)).
-  Earlier releases in the database and on disk are left untouched. Releasing
-  when no rows exist for the area fails with an error message and writes
-  nothing.
-- **Person decides:** verify legal clearance and attribution terms
-  ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Release") before putting your
-  name in `--released-by`.
+  in `core.release` and `published.release` (`YYYY-MM-DD.<n>`), copies every
+  source used into `published.source`, copies the area's rows into
+  `published.finanzstatistik_indicator`, writes every declared `[[breaks]]`
+  entry whose `fiscal_year` falls inside `(first_year, last_year]` of a
+  released `(ars, indicator, source_key)` series into
+  `published.finanzstatistik_break`, and atomically writes
+  `<out>/finanzstatistik/<label>/` (`indicators.csv`, `indicators.parquet`,
+  `datapackage.json`, `LICENSE.txt` and `manifest.json`;
+  [spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md)).
 
-### 5. Freeze read-API answers
+### 6. Freeze read-API answers
 
 ```sh
 just finance-stats-freeze \
@@ -181,41 +233,67 @@ just finance-stats-freeze \
   --out _workspace/releases/finanzstatistik/<label>/api
 ```
 
-This runs `uv run --locked python -m finanzstatistik freeze ...`:
+- **Needs:** a committed release in `published.*` (Step 5),
+  `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and
+  [spec/api/finanzstatistik.openapi.yaml](../../spec/api/finanzstatistik.openapi.yaml).
+- **Reads:** `published.release`, `published.source`,
+  `published.finanzstatistik_indicator` and `published.finanzstatistik_break`
+  only (`SELECT` under `malenter_api`).
+- **Writes:** contract-validated `v1/finance-stats.json` and
+  `v1/finance-stats/<ars>.json` (attaching optional `breaks` arrays sorted by
+  `(fiscal_year, kind)` whenever a series crosses declared breaks, and omitting
+  `breaks` otherwise).
 
-- **Needs:** a committed release in `published.*` (Step 4),
-  `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
-  contract ([spec/api/finanzstatistik.openapi.yaml](../../spec/api/finanzstatistik.openapi.yaml);
-  override with `--spec <path>` if needed).
-- **Reads:** `published.release`, `published.source` and
-  `published.finanzstatistik_indicator` only (`SELECT` under `malenter_api`),
-  so `--out` may point to `<release_dir>/api` or any other directory.
-- **Prints / exits:** validates every frozen answer (`listFinanceStatsAreas` at
-  `v1/finance-stats.json` and `getFinanceStats` at
-  `v1/finance-stats/<ars>.json`) against the OpenAPI contract before writing,
-  prunes stale `*.json` files under `<out>/v1/finance-stats/` on re-freeze, and
-  prints `wrote <N> files to <out>`. Exits `0` on success, `1` with
-  `error: <reason>` on stderr on any error (leaving `--out` untouched on
-  validation failure).
+## Cross-source comparison check
+
+When two official sources measure the same concept — core-budget debt per
+resident (`debt_core_per_resident` vs `wegweiser_debt_core_per_resident`) and
+property tax B revenue per resident (`property_tax_b_per_resident` vs
+`grundsteuer_b_per_resident`) — both stay separate series of their own.
+`finanzstatistik.compare` (`compare_observations`, `compare_indicator_rows`,
+`format_comparison_report`) compares each overlapping year against whole-euro
+rounding (`<= 0.50 EUR`) and lists every larger difference (such as differing
+census switchover years or 2016's population reporting-date fallback). Run it
+directly against any committed release under `malenter_api`:
+
+```sh
+just finance-stats-compare --release latest
+```
 
 ## Finance indicator catalogue
 
-Every row written to `finanzstatistik.indicator` carries one of the 37 codes
-declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (7
-from the statistical office's core-budget debt table and 30 from Wegweiser
-Kommune; the two sources use separate codes — `debt_core_per_resident` and
-`wegweiser_debt_core_per_resident` — because their methodologies and population
-denominators differ).
+Every row written to `finanzstatistik.indicator` carries one of the 54 codes
+declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (8
+from the core-budget debt table, 16 from the Realsteuervergleich L II 7 report,
+and 30 from Wegweiser Kommune; overlapping concepts across sources keep
+distinct codes).
 
 | Code | Unit | English label | German label | Source wording |
 |---|---|---|---|---|
 | `debt_core_total` | `EUR` | Core budget debt (total) | Verschuldung im Kernhaushalt insgesamt | Insgesamt – volle Euro / 1 000 Euro (Statistisches Amt) |
 | `debt_core_per_resident` | `EUR_per_resident` | Core budget debt per resident | Verschuldung im Kernhaushalt je Einwohnerin und Einwohner | Insgesamt – Betrag je Einwohner:in in Euro / pro Kopf in Euro (Statistisches Amt) |
 | `debt_core_yoy_pct` | `percent` | Core budget debt year-on-year change | Veränderung der Verschuldung im Kernhaushalt gegenüber Vorjahr | Insgesamt – Veränd. gegenüber Vorjahr in % (Statistisches Amt) |
-| `debt_non_public_total` | `EUR` | Debt to non-public sector (total) | Schulden beim nicht-öffentlichen Bereich insgesamt | davon beim nicht-öffentlichen Bereich – insgesamt (Statistisches Amt) |
-| `debt_investment_credits` | `EUR` | Investment credits (non-public sector) | Investitionskredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Investitions-kredite (Statistisches Amt) |
-| `debt_cash_credits` | `EUR` | Cash credits (non-public sector) | Kassenkredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Kassen-kredite (Statistisches Amt) |
-| `debt_public_sector_total` | `EUR` | Debt to public sector (total) | Schulden beim öffentlichen Bereich insgesamt | davon beim öffentlichen Bereich – insgesamt (Statistisches Amt) |
+| `debt_non_public_total` | `EUR` | Debt to non-public sector (total) | Schulden beim nicht-öffentlichen Bereich insgesamt | davon beim nicht-öffentlichen Bereich – insgesamt, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `debt_investment_credits` | `EUR` | Investment credits (non-public sector) | Investitionskredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Investitions-kredite, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `debt_cash_credits` | `EUR` | Cash credits (non-public sector) | Kassenkredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Kassen-kredite, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `debt_cash_credits_total` | `EUR` | Cash credits (total, core budget) | Kassenkredite im Kernhaushalt insgesamt | darunter Kassenkredite (1 000 Euro) / Summe nicht-öffentlicher und öffentlicher Kassenkredite, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `debt_public_sector_total` | `EUR` | Debt to public sector (total) | Schulden beim öffentlichen Bereich insgesamt | davon beim öffentlichen Bereich – insgesamt, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `property_tax_a_revenue` | `EUR` | Property tax A revenue | Grundsteuer A – Istaufkommen | Grundsteuer A – Istaufkommen in Euro (Statistisches Amt, L II 7) |
+| `property_tax_a_rate` | `percent` | Property tax A assessment rate | Grundsteuer A – Hebesatz | Grundsteuer A – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
+| `property_tax_a_base` | `EUR` | Property tax A base amount | Grundsteuer A – Grundbetrag | Grundsteuer A – Grundbetrag in Euro (Statistisches Amt, L II 7) |
+| `property_tax_b_revenue` | `EUR` | Property tax B revenue | Grundsteuer B – Istaufkommen | Grundsteuer B – Istaufkommen in Euro (Statistisches Amt, L II 7) |
+| `property_tax_b_rate` | `percent` | Property tax B assessment rate | Grundsteuer B – Hebesatz | Grundsteuer B – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
+| `property_tax_b_base` | `EUR` | Property tax B base amount | Grundsteuer B – Grundbetrag | Grundsteuer B – Grundbetrag in Euro (Statistisches Amt, L II 7) |
+| `property_tax_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident (statistical office) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (Statistisches Amt) | Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts (30.06., 2016: 31.12.2015) in Euro je Einwohner:in (Statistisches Amt, L II 7) |
+| `trade_tax_revenue` | `EUR` | Trade tax revenue | Gewerbesteuer – Istaufkommen | Gewerbesteuer – Istaufkommen in Euro (Statistisches Amt, L II 7) |
+| `trade_tax_rate` | `percent` | Trade tax assessment rate | Gewerbesteuer – Hebesatz | Gewerbesteuer – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
+| `trade_tax_base` | `EUR` | Trade tax base amount | Gewerbesteuer – Grundbetrag | Gewerbesteuer – Grundbetrag in Euro (Statistisches Amt, L II 7) |
+| `shared_taxes_share` | `EUR` | Municipal share of joint taxes (income and turnover tax) | Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) | Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) in Euro (Statistisches Amt, L II 7) |
+| `income_tax_share` | `EUR` | Municipal share of income tax | Gemeindeanteil an der Einkommensteuer | Gemeindeanteil an der Einkommensteuer in Euro (Statistisches Amt, L II 7) |
+| `turnover_tax_share` | `EUR` | Municipal share of turnover tax | Gemeindeanteil an der Umsatzsteuer | Gemeindeanteil an der Umsatzsteuer in Euro (Statistisches Amt, L II 7) |
+| `trade_tax_levy` | `EUR` | Trade tax levy | Gewerbesteuerumlage | Gewerbesteuerumlage in Euro (Statistisches Amt, L II 7) |
+| `tax_strength_total` | `EUR` | Tax revenue strength (total) | Steuereinnahmekraft insgesamt | Steuereinnahmekraft in Euro (Statistisches Amt, L II 7) |
+| `tax_strength_per_resident` | `EUR_per_resident` | Tax revenue strength per resident | Steuereinnahmekraft je Einwohnerin und Einwohner | Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7) |
 | `current_receipts_per_resident` | `EUR_per_resident` | Current administrative receipts per resident | Einzahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Einzahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `current_payments_per_resident` | `EUR_per_resident` | Current administrative payments per resident | Auszahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Auszahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `primary_balance_per_resident` | `EUR_per_resident` | Primary balance per resident | Primärsaldo je Einwohnerin und Einwohner | Primärsaldo (Euro je Einwohner:in) |
@@ -251,20 +329,24 @@ denominators differ).
 
 With `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL (or via
 `just test-db`), the system suite migrates a fresh database through revision
-`0009`, verifies schema and role privileges, tests loading, idempotency,
-replacement and rollback under `malenter_loader`, registers `finanzstatistik`,
-releases into `published`, verifies every file in the release folder against
+`0015`, verifies schema and role privileges (including
+`published.finanzstatistik_break`), tests loading, idempotency, replacement and
+rollback under `malenter_loader`, registers `finanzstatistik`, releases into
+`published`, verifies every file in the release folder against
 [spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md),
-and freezes and validates the answers under `malenter_api`:
+and freezes and validates the answers (including `breaks`) under
+`malenter_api`:
 
 ```sh
 just test-db
 ```
 
 With `FINANZSTATISTIK_ARCHIVE` also pointing at the datasets root
-(`~/datasets`), the archive system test loads the 2021–2024 debt workbooks and
-the Wegweiser export and verifies the 2024 core-budget debt figures (and that
-2021 emits only the three matching non-public indicators):
+(`~/datasets`), the archive system test reads and loads all three archived
+sources across their full histories — debt 2009–2020 PDFs and 2021–2024 XLSXs,
+Realsteuervergleich 2004–2011 verified transcription and 2012–2024 XLSXs, and
+Wegweiser Kommune 2006–2024 — verifies the cross-source comparison check, cuts
+a release with breaks, and freezes contract-validated JSON:
 
 ```sh
 FINANZSTATISTIK_ARCHIVE=~/datasets just test-db
