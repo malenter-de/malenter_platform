@@ -102,7 +102,7 @@ export interface components {
 		Population: {
 			release: components["schemas"]["Release"];
 			source: components["schemas"]["Source"];
-			/** @description Every official source cited by this release, ordered by `id` ascending. Supplements `source` when a release combines more than one source. */
+			/** @description Every official source cited by this area's figures (or by the release for rows cut before migration `0013`), ordered by `id` ascending. Supplements `source` when an area's figures combine more than one source. */
 			sources?: components["schemas"]["SourceEntry"][];
 			area: components["schemas"]["Area"];
 			/** @description One entry per reference date, oldest first. */

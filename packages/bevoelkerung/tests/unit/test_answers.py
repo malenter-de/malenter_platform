@@ -479,3 +479,54 @@ def test_multi_source_answers_expose_sources_and_per_figure_source_id_and_valida
             "https://stats.example.invalid/pop_2025.xlsx",
         ),
     ]
+
+
+def test_two_area_release_lists_all_sources_on_list_and_area_sources_on_get() -> None:
+    """L3: ``listPopulationAreas.sources`` names all release sources; ``getPopulation.sources`` names the area's own."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    two_area = PublishedPopulationRelease(
+        release=_sample_release().release,
+        source=SAMPLE_SOURCE,
+        sources=(SAMPLE_SOURCE, SAMPLE_HISTORY_SOURCE),
+        rows=(
+            PopulationRow(
+                ars="990550001001",
+                area_name="Altdorf",
+                reference_date=date(2010, 12, 31),
+                residents=480,
+                male=None,
+                female=None,
+                basis="Volkszählung 1987",
+                official_url="https://region.example.invalid/detail_timelineexport/999/",
+                sha256="d" * 64,
+                source_id="musterland_population_timeline",
+            ),
+            PopulationRow(
+                ars="990550028028",
+                area_name="Musterstadt",
+                reference_date=date(2025, 12, 31),
+                residents=1050,
+                male=500,
+                female=550,
+                basis="Zensus 2022",
+                official_url="https://stats.example.invalid/pop_2025.xlsx",
+                sha256="c" * 64,
+                source_id="musterland_population",
+            ),
+        ),
+    )
+
+    area_list = list_population_areas(two_area)
+    validator.validate("listPopulationAreas", "/v1/population", area_list)
+    assert [s["id"] for s in area_list["sources"]] == [
+        "musterland_population",
+        "musterland_population_timeline",
+    ]
+
+    altdorf = get_population(two_area, "990550001001")
+    validator.validate("getPopulation", "/v1/population/990550001001", altdorf)
+    assert [s["id"] for s in altdorf["sources"]] == ["musterland_population_timeline"]
+
+    musterstadt = get_population(two_area, "990550028028")
+    validator.validate("getPopulation", "/v1/population/990550028028", musterstadt)
+    assert [s["id"] for s in musterstadt["sources"]] == ["musterland_population"]

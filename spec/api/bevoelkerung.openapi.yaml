@@ -167,9 +167,10 @@ components:
           type: array
           minItems: 1
           description: >-
-            Every official source cited by this release, ordered by `id`
-            ascending. Supplements `source` when a release combines more
-            than one source.
+            Every official source cited by this area's figures (or by the
+            release for rows cut before migration `0013`), ordered by `id`
+            ascending. Supplements `source` when an area's figures combine
+            more than one source.
           items: {$ref: "#/components/schemas/SourceEntry"}
         area: {$ref: "#/components/schemas/Area"}
         figures:
