@@ -124,6 +124,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { countHeldBackBreakdown, planColumnResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
+import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
@@ -920,6 +921,23 @@ export function prepareLevelExplorer(
 			reported,
 		};
 	});
+
+	// Disambiguate accessible link names when sibling rows share a visible label
+	// (WCAG 2.4.4 & 2.5.3: Label in Name preserved by keeping the visible label first).
+	const hrefsByRowLabel = new Map<string, Set<string>>();
+	for (const row of rows) {
+		if (!row.href) continue;
+		const set = hrefsByRowLabel.get(row.label) ?? new Set<string>();
+		set.add(row.href);
+		hrefsByRowLabel.set(row.label, set);
+	}
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[i];
+		if (!row.href || (hrefsByRowLabel.get(row.label)?.size ?? 0) <= 1) continue;
+		const itemNode = grouped.rows[i]?.node;
+		const disambig = itemNode ? (formatNodeIdentifier(itemNode, locale) ?? itemNode.id) : row.id;
+		row.ariaLabel = `${row.label} (${disambig})`;
+	}
 
 	const segmentShortSources = grouped.segments.map((seg) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);

@@ -35,6 +35,7 @@ export type CompareCell =
 export interface CompareRow {
 	id: string;
 	label: string;
+	ariaLabel?: string;
 	labelLang?: string;
 	href?: string;
 	currentAmountShort: string | null;
@@ -261,7 +262,7 @@ const {
 							<tr data-compare-row={row.id}>
 								<th scope="row">
 									{#if row.href}
-										<a class="part-link" href={row.href} lang={row.labelLang}>{row.label}</a>
+										<a class="part-link" href={row.href} lang={row.labelLang} aria-label={row.ariaLabel}>{row.label}</a>
 									{:else}
 										<span lang={row.labelLang}>{row.label}</span>
 									{/if}

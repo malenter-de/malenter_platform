@@ -177,7 +177,15 @@ first screen is simple, and nothing is hidden behind it.
    (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`,
    `og:locale` with alternates, `og:image` with width, height and alt
    pointing at absolute `/preview-de.png` or `/preview-en.png`) and
-   `twitter:card=summary_large_image` tags.
+   `twitter:card=summary_large_image` tags, as well as a unique
+   `<title>` and `<meta name="description">` within its language. Page
+   titles put the page's own name first, followed by what distinguishes
+   it (plain-language kind and number such as *Budgetgruppe 4301* or
+   *Produktbudget 21107*, view *nach Aufgaben* / *nach Ämtern*, basis
+   and year), trimming long names at a word boundary around 65
+   characters for the distinguishing core with the municipality last. A
+   build-time check fails the build naming both routes if any two
+   indexable pages of one language share a title or a description.
 5. **Plan and actual are named in words**, never by colour alone:
    every year page and year-menu entry carries one of four exact status
    words matching `<main data-basis>` — *Plan*, *Ergebnis*,

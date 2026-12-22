@@ -173,18 +173,27 @@ export const de = {
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {
-			actual: "Haushalt {year} (tatsächlich)",
-			planned: "Haushalt {year} (geplant)",
+			actual: "Haushalt {year} – Ergebnis",
+			planned: "Haushalt {year} – Plan",
 		} satisfies Record<FigureMode, string>,
+		departmentRootTitle: "Haushalt {year}, nach Ämtern – {basis}",
 		pageTitle: "{title} – {portalName} {municipality}",
+		dynamicPageTitle: "{title} – {municipality}",
+		basisActual: "Ergebnis",
+		basisPlanned: "Plan",
+		unassignedTag: "ohne Zuordnung",
+		lensView: {
+			task: "nach Aufgaben",
+			department: "nach Ämtern",
+		} satisfies Record<LensId, string>,
 		homeDescription:
 			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
 		lensDescription: {
-			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Ausgaben {amount}.",
-			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Ausgaben {amount}.",
+			actual: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: tatsächliche Ausgaben {amount}.",
+			planned: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: geplante Ausgaben {amount}.",
 		} satisfies Record<FigureMode, string>,
 		unitDescription:
-			"{unitName} im Haushalt {year} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
+			"{unitName} ({unitId}, {basis} {year}) im Haushalt von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
 		methodDescription: "Wie die Haushaltszahlen von {municipality} gelesen, geprüft und eingeordnet werden.",
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
@@ -479,10 +488,10 @@ export const de = {
 		eyebrowKind: "Einnahmenart · Einzelposten",
 		kindFallbackLabel: "Einnahmenart {row}",
 		metaTitleRoot: {
-			actual: "Einnahmen {year} (tatsächlich)",
-			planned: "Einnahmen {year} (geplant)",
+			actual: "Einnahmen – Ergebnis {year}",
+			planned: "Einnahmen – Plan {year}",
 		} satisfies Record<FigureMode, string>,
-		metaTitleKind: "{kindName} ({year}, {status})",
+		metaTitleKindQualifier: ", Einnahmen – {basis} {year}",
 		metaDescriptionRoot: {
 			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
 			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
@@ -610,10 +619,12 @@ export const de = {
 		csvColAmount: "Betrag (EUR)",
 	},
 	trend: {
-		metaTitleRoot: "Über die Jahre",
-		metaTitleNode: "{nodeName} – Über die Jahre",
+		metaTitleRoot: "Haushalt über die Jahre",
+		metaTitleNodeQualifier: ", {nodeId} – über die Jahre",
 		metaDescription:
 			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionNode:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
 		headingRoot: "Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
@@ -692,7 +703,7 @@ export const de = {
 		linkLabel: "Alle Aufgaben von A bis Z",
 		breadcrumb: "Verzeichnis",
 		eyebrow: "Namensverzeichnis {year}",
-		metaTitle: "Alle Aufgaben {year} von A bis Z ({status})",
+		metaTitle: "Verzeichnis A–Z – {basis} {year}",
 		metaDescription:
 			"Alle Aufgabenbereiche, Produktgruppen, Zuständigkeiten und Einheiten im Haushalt {year} von {municipality} von A bis Z.",
 		heading: "Alle Aufgaben {year} von A bis Z",
@@ -728,9 +739,9 @@ export const de = {
 	},
 	topics: {
 		eyebrow: "Thema · {year}",
-		metaTitle: "{topicName} ({year}, {status})",
+		metaTitleQualifier: ", Thema – {basis} {year}",
 		metaDescription:
-			"{topicName} im Haushalt {year} von {municipality}: Summe der zugehörigen Aufgaben, Anteile und Verlauf über die Jahre.",
+			"Thema {topicName} ({basis} {year}) im Haushalt von {municipality}: Summe der zugehörigen Aufgaben, Anteile und Verlauf über die Jahre.",
 		headingPlanned: "Was plant {municipality} {year} für „{topicName}“?",
 		headingActual: "Wie viel gab {municipality} {year} für „{topicName}“ aus?",
 		headingIncomePlanned: "Wie viel erwartet {municipality} {year} durch „{topicName}“?",

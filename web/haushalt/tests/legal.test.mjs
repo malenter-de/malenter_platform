@@ -598,17 +598,22 @@ test("Req 5: every indexable page in each language has a unique title and descri
 		const t2 = h2.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
 		assert.notEqual(t1, t2, `Equal-name units ${r1} and ${r2} must have different titles`);
 		assert.ok(t1.includes("21107") && t2.includes("21108"), `Titles must carry unit numbers: "${t1}" vs "${t2}"`);
-		// Visible headings stay as they are ("Bücherei").
+		// Visible headings stay as they are (same natural question, no unit number injected).
 		const visH1 = h1
 			.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]
 			?.replace(/<[^>]+>/g, "")
+			.replace(/\s+/g, " ")
 			.trim();
 		const visH2 = h2
 			.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]
 			?.replace(/<[^>]+>/g, "")
+			.replace(/\s+/g, " ")
 			.trim();
-		assert.equal(visH1, "Bücherei", `${r1}: visible H1 must stay unchanged`);
-		assert.equal(visH2, "Bücherei", `${r2}: visible H1 must stay unchanged`);
+		assert.equal(visH1, visH2, `${r1} and ${r2}: visible H1 must stay unchanged`);
+		assert.ok(
+			visH1?.includes("Bücherei") && !visH1.includes("21107"),
+			`${r1}: visible H1 should not inject unit key: "${visH1}"`,
+		);
 	}
 });
 

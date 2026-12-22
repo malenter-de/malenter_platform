@@ -78,6 +78,7 @@ import {
 	loadGeneralFinanceUnitDetails,
 	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
+import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildTopicContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
@@ -211,7 +212,6 @@ if (isInterestTopic) {
 }
 
 const { planHeader, basisControl } = await buildTopicContext(selected.area.ars, budget, ctx, topic, locale);
-const statusTag = planHeader.basisLabel ?? (isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
 const primaryUnitSlug = accountParts?.sources[0]?.slug ?? "";
 const primaryApiPath = primaryUnitSlug
 	? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
@@ -565,9 +565,11 @@ const controlBarGroups: ControlBarGroup[] = [
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = topicAlternates(fiscalYear, topic.id);
-const pageTitle = fill(tp.metaTitle, { topicName, year: fiscalYear, status: statusTag });
+const shortBasis = shortBasisWord(isActual, locale);
+const pageTitle = buildDistinctTitle(topicName, fill(tp.metaTitleQualifier, { basis: shortBasis, year: fiscalYear }));
 const description = fill(tp.metaDescription, {
 	topicName,
+	basis: shortBasis,
 	year: fiscalYear,
 	municipality: plan.area.name,
 });

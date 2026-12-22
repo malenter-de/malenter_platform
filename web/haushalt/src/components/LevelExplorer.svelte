@@ -15,6 +15,7 @@ export interface ExplorerRow {
 	/** Optional HTML anchor id for jumping directly to this row (e.g. from a flow band). */
 	anchorId?: string;
 	label: string;
+	ariaLabel?: string;
 	labelLang?: string;
 	printedLabel?: string;
 	printedLabelLang?: string;
@@ -623,6 +624,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 							<div id={row.anchorId} class="row-anchor-target">
 								<BarRow
 									label={row.label}
+									ariaLabel={row.ariaLabel}
 									labelLang={row.labelLang}
 									printedLabel={row.printedLabel}
 									printedLabelLang={row.printedLabelLang}
@@ -645,6 +647,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						{:else}
 							<BarRow
 								label={row.label}
+								ariaLabel={row.ariaLabel}
 								labelLang={row.labelLang}
 								printedLabel={row.printedLabel}
 								printedLabelLang={row.printedLabelLang}

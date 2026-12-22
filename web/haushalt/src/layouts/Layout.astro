@@ -28,6 +28,7 @@ import {
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
 import { resolveLicence } from "../lib/licences.ts";
+import { registerIndexablePageMeta } from "../lib/page-meta.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
@@ -87,9 +88,16 @@ const altUrls = alternates ?? (page ? routes[page] : routes.home);
 const currentPath = noindex ? "" : altUrls[locale];
 const activeNav: NavKey | undefined = navCurrent ?? page;
 
+const isStaticSectionPage = Boolean(page) || navCurrent === "statistics";
 const fullTitle = title
-	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+	? isStaticSectionPage
+		? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+		: fill(t.meta.dynamicPageTitle, { title, municipality })
 	: fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
+
+if (!noindex) {
+	registerIndexablePageMeta(locale, currentPath, fullTitle, description);
+}
 
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
@@ -686,34 +694,47 @@ const footerGroups: FooterGroup[] = [
 
 	.site-nav > .nav-inner[data-nav-compact] {
 		width: min(1264px, 100% - 1rem);
-		gap: 0.25rem 0.32rem;
+		gap: 0.25rem 0.28rem;
+	}
+
+	.nav-links {
+		flex-wrap: nowrap;
 	}
 
 	.brand {
 		flex-wrap: nowrap;
 	}
 
+	.nav-inner[data-nav-compact] .brand {
+		gap: 0.12rem 0.26rem;
+	}
+
+	.nav-inner[data-nav-compact] .brand :global(.mark) {
+		width: 1.45rem;
+		height: 1.45rem;
+	}
+
 	.nav-inner[data-nav-compact] .brand-name {
-		font-size: 0.92rem;
+		font-size: 0.9rem;
 	}
 
 	.nav-inner[data-nav-compact] .brand-municipality {
-		font-size: 0.78rem;
-		padding: 0.06rem 0.36rem;
+		font-size: 0.76rem;
+		padding: 0.06rem 0.34rem;
 	}
 
 	.nav-inner[data-nav-compact] .header-context {
-		gap: 0.2rem 0.28rem;
+		gap: 0.18rem 0.24rem;
 	}
 
 	.nav-inner[data-nav-compact] .header-basis {
-		font-size: 0.72rem;
-		max-width: 15ch;
+		font-size: 0.71rem;
+		max-width: 14ch;
 	}
 
 	.nav-inner[data-nav-compact] .nav-links a {
-		padding: 0 0.28rem;
-		font-size: 0.8rem;
+		padding: 0 0.24rem;
+		font-size: 0.79rem;
 	}
 
 	.nav-inner[data-nav-compact] .nav-tools :global(.lang a),
@@ -852,11 +873,12 @@ const footerGroups: FooterGroup[] = [
 
 .foot-population {
 	font-size: 0.82rem;
-	line-height: 1.45;
+	line-height: 1.7;
 }
 
 .foot-population a,
 .foot-population :global(a) {
+	padding-block: 0.25rem;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;

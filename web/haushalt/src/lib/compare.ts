@@ -84,6 +84,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { nodeColumnResultHeldBackCount, nodeResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
+import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
@@ -1244,6 +1245,22 @@ export function preparePartsCompare(
 			prevYear: prevYearCell,
 		};
 	});
+
+	// Disambiguate accessible link names when sibling rows share a visible label.
+	const hrefsByCompareLabel = new Map<string, Set<string>>();
+	for (const row of rows) {
+		if (!row.href) continue;
+		const set = hrefsByCompareLabel.get(row.label) ?? new Set<string>();
+		set.add(row.href);
+		hrefsByCompareLabel.set(row.label, set);
+	}
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[i];
+		if (!row.href || (hrefsByCompareLabel.get(row.label)?.size ?? 0) <= 1) continue;
+		const child = children[i];
+		const disambig = child ? (formatNodeIdentifier(child, locale) ?? child.id) : row.id;
+		row.ariaLabel = `${row.label} (${disambig})`;
+	}
 
 	const hasComparable = rows.some((row) => (row.otherBasis?.comparable ?? false) || row.prevYear.comparable);
 

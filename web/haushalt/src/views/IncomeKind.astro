@@ -53,6 +53,7 @@ import {
 	prepareIncomeKindItemsCourse,
 	resolveIncomeKindLabel,
 } from "../lib/income.ts";
+import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import {
 	buildAccountLinesSupplementNotice,
@@ -289,8 +290,11 @@ controlBarGroups.push({
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
 const alternates = incomeKindAlternates(fiscalYear, row, ctx.view, kindLabel);
-const statusTag = planHeader.basisLabel ?? (isActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
-const pageTitle = fill(inc.metaTitleKind, { kindName: kindLabel, year: fiscalYear, status: statusTag });
+const shortBasis = shortBasisWord(isActual, locale);
+const pageTitle = buildDistinctTitle(
+	kindLabel,
+	fill(inc.metaTitleKindQualifier, { basis: shortBasis, year: fiscalYear }),
+);
 const description = fill(inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,

@@ -67,6 +67,7 @@ import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
+import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
 import {
 	buildKindsSupplementNotice,
@@ -472,7 +473,9 @@ const allUnitTermNotes = buildTermNotes(
 );
 
 const alternates = unitAlternates(fiscalYear, slug, ctx.view);
-const statusTag = planHeader.basisLabel ?? (unitIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const shortBasis = shortBasisWord(unitIsActual, locale);
+const unitId = formatUnitIdentifier(detail.unit, locale);
+const pageTitle = buildDistinctTitle(unitDisplayName, `, ${unitId} – ${shortBasis} ${fiscalYear}`);
 const controlBarGroups: ControlBarGroup[] =
 	basisControl.kind === "switch"
 		? [
@@ -494,6 +497,8 @@ const unitHeldBackCount =
 	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
 const description = fill(t.meta.unitDescription, {
 	unitName: unitDisplayName,
+	unitId,
+	basis: shortBasis,
 	year: fiscalYear,
 	municipality: detail.area.name,
 });
@@ -515,7 +520,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 	locale={locale}
 	alternates={alternates}
 	planHeader={planHeader}
-	title={`${unitDisplayName} (${fiscalYear}, ${statusTag})`}
+	title={pageTitle}
 	description={description}
 	municipality={detail.area.name}
 	release={detail.release}
