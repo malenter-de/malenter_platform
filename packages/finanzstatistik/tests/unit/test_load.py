@@ -994,3 +994,85 @@ def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
             source=bylaw_src_wrong_url,
             fetched_at="2026-12-22",
         )
+
+
+@pytest.mark.unit
+def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """M2: reloading a corrected transcription (same PDF SHA-256 and page) writes the new value."""
+    plan_url = "https://musterstadt.example.invalid/plan_2025.pdf"
+    plan_sha = "d" * 64
+    (musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml").write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            f'"2025" = "{plan_url}"\n'
+        ),
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "bylaw_2025.csv"
+    header = (
+        "year,ars,area_name,document_filename,document_sha256,document_bytes,page,"
+        "property_tax_a_rate,property_tax_b_rate,trade_tax_rate,"
+        "evidence_document,evidence_sha256,evidence_page\n"
+    )
+    csv_path.write_text(
+        header
+        + f"2025,999950028028,Musterstadt,plan_2025.pdf,{plan_sha},120000,4,"
+        + f"515,557,325,plan_2025.pdf,{plan_sha},60\n",
+        encoding="utf-8",
+    )
+
+    inst = load_instance(musterstadt_dir)
+    bylaw_src = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    db = _InMemoryFinanceDb()
+
+    r1 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([csv_path], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-22",
+    )
+    assert r1[0].years[0].action == "inserted"
+    assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].value == Decimal(
+        "557.00"
+    )
+
+    # Identical reload stays unchanged.
+    r2 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([csv_path], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-22",
+    )
+    assert r2[0].years[0].action == "unchanged"
+
+    # Correct the typo 557 -> 575 while keeping the same scanned PDF SHA-256 and page.
+    csv_path.write_text(
+        header
+        + f"2025,999950028028,Musterstadt,plan_2025.pdf,{plan_sha},120000,4,"
+        + f"515,575,325,plan_2025.pdf,{plan_sha},60\n",
+        encoding="utf-8",
+    )
+    r3 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([csv_path], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-22",
+    )
+    assert r3[0].years[0].action == "updated"
+    assert r3[0].years[0].rows_written == 3
+    assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].value == Decimal(
+        "575.00"
+    )
