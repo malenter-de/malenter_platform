@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -103,6 +103,41 @@ test("Requirement 4 (cache hit & invalidation): reuses identical inputs and inva
 		assert.equal(f1.status, 1);
 		assert.equal(f2.status, 1);
 		assert.equal(failCalls, 2, "failed builds must never be cached");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("a miss deletes entries nobody read for two days, and a hit keeps an entry", async () => {
+	const { buildSiteCached } = await loadBuildHelper();
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "build-cache-sweep-"));
+	try {
+		const cacheDir = path.join(tmpRoot, "cache");
+		const srcDir = path.join(tmpRoot, "src");
+		const apiDir = path.join(tmpRoot, "release/api");
+		await mkdir(srcDir, { recursive: true });
+		await mkdir(apiDir, { recursive: true });
+		await writeFile(path.join(apiDir, "budget.json"), "{}", "utf8");
+		const page = path.join(srcDir, "page.astro");
+		const build = async (text) => {
+			await writeFile(page, text, "utf8");
+			return buildSiteCached(
+				apiDir,
+				{},
+				{ cacheDir, sourcePaths: [srcDir], buildRunner: () => ({ status: 0, stdout: "", stderr: "" }) },
+			);
+		};
+		const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+		const age = (entry) => utimes(path.join(entry.distDir, "../ready.json"), threeDaysAgo, threeDaysAgo);
+
+		const unused = await build("one");
+		const used = await build("two");
+		await age(unused);
+		await age(used);
+		assert.equal((await build("two")).cached, true);
+		await build("three");
+		assert.equal(existsSync(unused.distDir), false, "the unused entry is deleted");
+		assert.equal(existsSync(used.distDir), true, "the entry read again stays");
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

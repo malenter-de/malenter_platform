@@ -25,6 +25,7 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -37,6 +38,8 @@ export const repoRoot = path.resolve(pkgRoot, "../..");
 export const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 const CACHE_SCHEMA_VERSION = "v2";
+/** An entry nobody read for this long belongs to sources that are gone. */
+const ENTRY_UNUSED_MS = 2 * 24 * 60 * 60 * 1000;
 const LOCK_STALE_MS = 180_000;
 const LOCK_NO_OWNER_STALE_MS = 5_000;
 const POLL_MS = 100;
@@ -361,6 +364,31 @@ function sweepDeadStagingDirs(cacheDir, key) {
 	} catch {}
 }
 
+/** Mark an entry as used now, so that the sweep keeps it. */
+function touchEntry(entryRoot) {
+	const now = new Date();
+	try {
+		utimesSync(path.join(entryRoot, "ready.json"), now, now);
+	} catch {}
+}
+
+/**
+ * Delete entries unused for ENTRY_UNUSED_MS. Every source edit changes every
+ * key, so without this the cache grows by a gigabyte per edited run.
+ */
+function sweepUnusedEntries(cacheDir) {
+	const oldest = Date.now() - ENTRY_UNUSED_MS;
+	for (const name of readdirSync(cacheDir)) {
+		if (!/^[0-9a-f]{32}$/.test(name)) continue;
+		const entryRoot = path.join(cacheDir, name);
+		try {
+			if (statSync(path.join(entryRoot, "ready.json")).mtimeMs < oldest) {
+				rmSync(entryRoot, { recursive: true, force: true });
+			}
+		} catch {}
+	}
+}
+
 function recordBuildEvent(kind, key) {
 	const logPath = process.env.HAUSHALT_TEST_BUILD_LOG;
 	if (!logPath) return;
@@ -396,6 +424,7 @@ export function buildSiteCached(
 	// Fast path: already published and valid.
 	const existing = readReadyEntry(entryRoot);
 	if (existing) {
+		touchEntry(entryRoot);
 		recordBuildEvent("hit", key);
 		return existing;
 	}
@@ -447,6 +476,7 @@ export function buildSiteCached(
 		}
 
 		sweepDeadStagingDirs(resolvedCacheDir, key);
+		sweepUnusedEntries(resolvedCacheDir);
 		mkdirSync(stagingDist, { recursive: true });
 
 		const res = buildRunner(env, stagingDist);
