@@ -770,6 +770,26 @@ test("Req 1 (F4): missing or malformed indicators.csv in a finance-statistics re
 			/indicators\.csv[\s\S]*official_url/,
 			"Malformed indicators.csv lacking official_url must fail loudly",
 		);
+
+		// Review 2 F2: without official_url rows (e.g. bare API directory without manifest/CSV),
+		// never fall back to linking the publisher front-page address src.address.
+		const { buildFinanceStatsSourceFiles } = await import("../src/lib/finance-stats.ts");
+		const fallback = buildFinanceStatsSourceFiles(
+			{
+				key: "statamt_debt",
+				title: "Schulden der Gemeinden",
+				publisher: "Statistisches Landesamt Musterland",
+				address: "https://example.invalid/statistik-amt",
+				licence: "DL-DE-BY-2.0",
+			},
+			[],
+			"de",
+		);
+		assert.deepEqual(
+			fallback,
+			{ files: [], summary: null },
+			"Empty official_url list must not fall back to linking publisher start page src.address",
+		);
 	} finally {
 		if (prevEnv === undefined) delete process.env.FINANZSTATISTIK_API_DIR;
 		else process.env.FINANZSTATISTIK_API_DIR = prevEnv;
