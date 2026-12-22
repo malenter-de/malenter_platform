@@ -422,7 +422,13 @@ test("finance-statistics fixture validates against finanzstatistik.openapi.yaml,
 	const smokeStep = steps[smokeIdx];
 	assert.match(
 		smokeStep.run,
-		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?daten\/finanzstatistik\/\$FINANCE_STATS_LABEL\/api\/v1\/finance-stats\.json/,
-		"smoke step must verify frozen finance-stats.json answer when FINANCE_STATS_LABEL is set",
+		/if \[ -n "\$\{FINANCE_STATS_LABEL:-\}" \]; then[\s\S]*?--finance-stats "\$FINANCE_STATS_LABEL"[\s\S]*?scripts\/check-live\.sh/,
+		"smoke step must forward FINANCE_STATS_LABEL to scripts/check-live.sh when set",
+	);
+	const checkLiveScript = await readFile(path.join(repoRoot, "scripts/check-live.sh"), "utf8");
+	assert.match(
+		checkLiveScript,
+		/daten\/finanzstatistik\/\$\{FS_LABEL\}\/api\/v1\/finance-stats\.json/,
+		"scripts/check-live.sh must verify frozen finance-stats.json answer",
 	);
 });
