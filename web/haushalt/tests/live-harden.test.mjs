@@ -622,10 +622,15 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.match(stepAstro, /--reverse\b/);
 		assert.doesNotMatch(stepAstro, /--delete\b/);
 
-		// Step 3: pages compared by time (no --ignore-time), no --delete, includes daten/index.html, excludes daten/*/ and _astro/.
+		// Step 3: pages transferred unconditionally (no --ignore-time, no --delete), includes daten/index.html, excludes daten/*/ and _astro/.
 		assert.match(stepPages, /^mirror\b.*'dist\/'\s+\.\/$/);
 		assert.match(stepPages, /--reverse\b/);
-		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must compare by time so same-size pages update");
+		assert.match(
+			stepPages,
+			/--transfer-all\b/,
+			"pages mirror must transfer unconditionally so equal-size pages update",
+		);
+		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must not use --ignore-time");
 		assert.doesNotMatch(stepPages, /--delete\b/, "pages mirror must not delete before all pages are uploaded");
 		const pageExcludeStrings = extractExcludes(stepPages);
 		const pageDatenExcludeStr = pageExcludeStrings.find((rx) => rx.includes("daten"));

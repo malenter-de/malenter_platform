@@ -61,9 +61,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # A full upload of every page takes around 40 minutes over FTPS (one
-    # connection per file); incremental uploads send only files whose SHA-256
-    # changed.
+    # A full upload transfers every file in dist/ unconditionally over FTPS
+    # (one connection per file; 40+ minutes for ~6,700 files); incremental
+    # uploads send only files whose SHA-256 changed.
     timeout-minutes: 120
     # Only main goes live, whatever branch the button was pressed on.
     if: github.ref == 'refs/heads/main'
