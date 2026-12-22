@@ -689,7 +689,7 @@ const footerGroups: FooterGroup[] = [
 @media (min-width: 77rem) {
 	.site-nav > .nav-inner {
 		flex-wrap: nowrap;
-		gap: 0.3rem 0.5rem;
+		gap: 0.3rem 0.4rem;
 	}
 
 	.site-nav > .nav-inner[data-nav-compact] {
@@ -697,12 +697,32 @@ const footerGroups: FooterGroup[] = [
 		gap: 0.25rem 0.28rem;
 	}
 
-	.nav-links {
-		flex-wrap: nowrap;
-	}
-
 	.brand {
 		flex-wrap: nowrap;
+		gap: 0.12rem 0.35rem;
+	}
+
+	.brand :global(.mark) {
+		width: 1.55rem;
+		height: 1.55rem;
+	}
+
+	.header-context {
+		gap: 0.25rem 0.35rem;
+	}
+
+	.header-basis {
+		font-size: 0.74rem;
+		max-width: 13ch;
+	}
+
+	.nav-links {
+		gap: 0.06rem;
+	}
+
+	.nav-links a {
+		padding: 0 0.32rem;
+		font-size: 0.84rem;
 	}
 
 	.nav-inner[data-nav-compact] .brand {
