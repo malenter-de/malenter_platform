@@ -2550,52 +2550,129 @@ def _verify_accounts_row_items(
     row_amounts: Sequence[int | None],
     candidate_items: Sequence[dict[str, Any]],
     target_columns: Sequence[_ColumnSpec],
+    foreign_columns: Mapping[tuple[int | None, str], tuple[int, Sequence[int]]] | None = None,
 ) -> list[AccountsItemsMismatch]:
-    """Check that ``candidate_items`` sum to ``row_amounts`` within 0.5 EUR per item."""
-    if not candidate_items:
-        return []
+    """Check that ``candidate_items`` sum to ``row_amounts`` within 0.5 EUR per item.
+
+    Also reports any non-zero item amounts in columns absent from ``target_columns``.
+    """
     mismatches: list[AccountsItemsMismatch] = []
-    for idx, col in enumerate(target_columns):
-        row_val = row_amounts[idx]
-        non_null_vals = [
-            int(val) for item in candidate_items if (val := item["amounts"][idx]) is not None
-        ]
-        items_sum = sum(non_null_vals)
-        count = len(non_null_vals)
-        if row_val is None:
-            if items_sum != 0:
-                mismatches.append(
-                    AccountsItemsMismatch(
-                        fiscal_year=closing_year,
-                        statement=statement,
-                        row=row_no,
-                        column=col.column_no,
-                        fiscal_year_column=col.fiscal_year,
-                        role=col.role,
-                        row_amount=None,
-                        items_sum=items_sum,
-                        item_count=count,
-                        difference=items_sum,
+    if candidate_items:
+        for idx, col in enumerate(target_columns):
+            row_val = row_amounts[idx]
+            non_null_vals = [
+                int(val) for item in candidate_items if (val := item["amounts"][idx]) is not None
+            ]
+            items_sum = sum(non_null_vals)
+            count = len(non_null_vals)
+            if row_val is None:
+                if items_sum != 0:
+                    mismatches.append(
+                        AccountsItemsMismatch(
+                            fiscal_year=closing_year,
+                            statement=statement,
+                            row=row_no,
+                            column=col.column_no,
+                            fiscal_year_column=col.fiscal_year,
+                            role=col.role,
+                            row_amount=None,
+                            items_sum=items_sum,
+                            item_count=count,
+                            difference=items_sum,
+                        )
                     )
-                )
-        else:
-            diff = items_sum - row_val
-            if abs(diff) * 2 > count:
+            else:
+                diff = items_sum - row_val
+                if abs(diff) * 2 > count:
+                    mismatches.append(
+                        AccountsItemsMismatch(
+                            fiscal_year=closing_year,
+                            statement=statement,
+                            row=row_no,
+                            column=col.column_no,
+                            fiscal_year_column=col.fiscal_year,
+                            role=col.role,
+                            row_amount=row_val,
+                            items_sum=items_sum,
+                            item_count=count,
+                            difference=diff,
+                        )
+                    )
+    if foreign_columns:
+        for (fy, role), (col_no, vals) in sorted(
+            foreign_columns.items(),
+            key=lambda entry: (entry[1][0], entry[0][0] or 0, entry[0][1]),
+        ):
+            foreign_sum = sum(vals)
+            if foreign_sum != 0 or any(v != 0 for v in vals):
                 mismatches.append(
                     AccountsItemsMismatch(
                         fiscal_year=closing_year,
                         statement=statement,
                         row=row_no,
-                        column=col.column_no,
-                        fiscal_year_column=col.fiscal_year,
-                        role=col.role,
-                        row_amount=row_val,
-                        items_sum=items_sum,
-                        item_count=count,
-                        difference=diff,
+                        column=col_no,
+                        fiscal_year_column=fy,
+                        role=role,
+                        row_amount=None,
+                        items_sum=foreign_sum,
+                        item_count=len(vals),
+                        difference=foreign_sum,
                     )
                 )
     return mismatches
+
+
+def _collect_accounts_row_items(
+    *,
+    closing_year: int,
+    statement: str,
+    row_no: int,
+    row_positions: Mapping[int, Sequence[AmountRow]],
+    target_keys: Sequence[tuple[int | None, str]],
+) -> tuple[list[dict[str, Any]], dict[tuple[int | None, str], tuple[int, list[int]]]]:
+    target_key_set = set(target_keys)
+    candidate_items: list[dict[str, Any]] = []
+    foreign_columns: dict[tuple[int | None, str], tuple[int, list[int]]] = {}
+
+    for position in sorted(row_positions):
+        pos_rows = sorted(row_positions[position], key=lambda r: r.column_no)
+        first = pos_rows[0]
+        if first.item_no is None:
+            continue
+        item_page = next((r.page for r in pos_rows if r.page is not None), None)
+        if item_page is None or item_page < 1:
+            msg = (
+                f"Missing valid page for accounts {closing_year} {statement} "
+                f"row {row_no} item {first.item_no!r}"
+            )
+            raise ValueError(msg)
+        item_col_amounts: dict[tuple[int | None, str], int] = {}
+        for r in pos_rows:
+            role = accounts_column_role(r.kind, r.fiscal_year, closing_year)
+            col_key = (r.fiscal_year, role)
+            if col_key in target_key_set:
+                item_col_amounts[col_key] = r.amount_eur
+            else:
+                existing = foreign_columns.get(col_key)
+                if existing is None:
+                    foreign_columns[col_key] = (r.column_no, [r.amount_eur])
+                else:
+                    foreign_columns[col_key] = (
+                        min(existing[0], r.column_no),
+                        [*existing[1], r.amount_eur],
+                    )
+        aligned_amounts = [item_col_amounts.get(key) for key in target_keys]
+        if all(v is None for v in aligned_amounts):
+            continue
+        candidate_items.append(
+            {
+                "item": first.item_no,
+                "label": first.label,
+                "page": item_page,
+                "amounts": aligned_amounts,
+            }
+        )
+    return candidate_items, foreign_columns
 
 
 def _accounts_kinds_for_statement(
@@ -2636,40 +2713,40 @@ def _accounts_kinds_for_statement(
     kinds: list[dict[str, Any]] = []
     for spec in specs:
         col_amounts = amounts_by_row.get(spec.row)
-        if col_amounts is None:
-            continue
-        row_amounts = [col_amounts.get(key) for key in target_keys]
-
-        candidate_items: list[dict[str, Any]] = []
         row_positions = items_by_row_pos.get(spec.row)
-        if row_positions:
-            for position in sorted(row_positions):
-                pos_rows = sorted(row_positions[position], key=lambda r: r.column_no)
-                first = pos_rows[0]
-                if first.item_no is None:
-                    continue
-                item_page = next((r.page for r in pos_rows if r.page is not None), None)
-                if item_page is None or item_page < 1:
-                    msg = (
-                        f"Missing valid page for accounts {closing_year} {statement} "
-                        f"row {spec.row} item {first.item_no!r}"
-                    )
-                    raise ValueError(msg)
-                item_col_amounts: dict[tuple[int | None, str], int] = {}
-                for r in pos_rows:
-                    role = accounts_column_role(r.kind, r.fiscal_year, closing_year)
-                    item_col_amounts[(r.fiscal_year, role)] = r.amount_eur
-                aligned_amounts = [item_col_amounts.get(key) for key in target_keys]
-                if all(v is None for v in aligned_amounts):
-                    continue
-                candidate_items.append(
-                    {
-                        "item": first.item_no,
-                        "label": first.label,
-                        "page": item_page,
-                        "amounts": aligned_amounts,
-                    }
+        if col_amounts is None:
+            if row_positions:
+                orphan_items, orphan_foreign = _collect_accounts_row_items(
+                    closing_year=closing_year,
+                    statement=statement,
+                    row_no=spec.row,
+                    row_positions=row_positions,
+                    target_keys=target_keys,
                 )
+                orphan_mismatches = _verify_accounts_row_items(
+                    closing_year=closing_year,
+                    statement=statement,
+                    row_no=spec.row,
+                    row_amounts=[None] * len(target_columns),
+                    candidate_items=orphan_items,
+                    target_columns=target_columns,
+                    foreign_columns=orphan_foreign,
+                )
+                if orphan_mismatches and mismatches is not None:
+                    mismatches.extend(orphan_mismatches)
+            continue
+
+        row_amounts = [col_amounts.get(key) for key in target_keys]
+        if row_positions:
+            candidate_items, foreign_columns = _collect_accounts_row_items(
+                closing_year=closing_year,
+                statement=statement,
+                row_no=spec.row,
+                row_positions=row_positions,
+                target_keys=target_keys,
+            )
+        else:
+            candidate_items, foreign_columns = [], {}
 
         row_mismatches = _verify_accounts_row_items(
             closing_year=closing_year,
@@ -2678,6 +2755,7 @@ def _accounts_kinds_for_statement(
             row_amounts=row_amounts,
             candidate_items=candidate_items,
             target_columns=target_columns,
+            foreign_columns=foreign_columns,
         )
         if row_mismatches:
             if mismatches is not None:

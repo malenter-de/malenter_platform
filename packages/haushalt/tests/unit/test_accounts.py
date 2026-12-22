@@ -844,14 +844,19 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
                     (8, "carryover", 2026, 0),
                 ],
             ),
-            # Account with amounts only in a column outside target_columns -> all None after alignment -> omitted!
+            # Account with a dash (None) in every column produces no AmountRow and is omitted.
             (
                 4,
                 1,
                 "4099000",
                 "Nur Striche in allen Spalten",
                 74,
-                [(9, "plan", 2099, 0)],
+                [
+                    (4, "result", 2024, None),
+                    (5, "plan", 2025, None),
+                    (6, "result", 2025, None),
+                    (8, "carryover", 2026, None),
+                ],
             ),
             # Row 19: 3 items summing to 26 in 2025 vs row 25 (diff +1 <= 0.5 * 3 = 1.5 -> valid rounding).
             (
