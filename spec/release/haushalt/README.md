@@ -146,14 +146,19 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     `getAccounts` rather than dropped silently.
   - In `api/`, `getAccounts` (`v1/budget/{ars}/accounts/{fiscal_year}.json`)
     uses `AccountsKindFigures` for `result` and `financial`, attaching each
-    row's printed single accounts (`AccountsItem`: `item`, `label`, `page`,
-    `amounts` aligned to `columns` with the row's sign rule) in printed order
-    under `items` (always present, empty where none are printed; accounts with
-    a dash in every column are omitted). Each row's items are verified per
-    column against the row total within half a euro per item; where they do
-    not add up, `items` stays empty for that row and the freeze reports the
-    row, column and difference on `stderr`. Non-accounts answers keep
-    `KindFigures` unchanged.
+    row's single accounts (`AccountsItem`: `item`, `label` as read from the
+    document including any printed truncation, `page`, `amounts` aligned to
+    `columns` with the row's sign rule) in printed order under `items` (always
+    present in answers frozen from now on; older frozen answers lack it).
+    `items` is empty where no single accounts are printed for that row, where
+    the detailed table carrying them was held back (named in
+    `document.held_back_tables`), or where the items do not add up to the row
+    within half a euro per item; accounts with a dash in every column are
+    omitted. Each row's items are verified per column against the row total
+    (including orphan items on absent rows and non-zero amounts in foreign
+    columns); where they do not add up, `items` stays empty for that row and
+    the freeze reports the row, column and difference on `stderr`. Non-accounts
+    answers keep `KindFigures` unchanged.
 
 ## Versioning and address stability
 

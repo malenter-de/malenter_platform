@@ -552,14 +552,14 @@ export interface components {
 			feeds: number;
 			/** @description Whole euros, aligned to `AnnualAccounts.columns`; null where a column is absent or prints a dash. */
 			amounts: (number | null)[];
-			/** @description The single accounts printed below this row, in printed order. Always present; empty where the document prints no single accounts for this row or where the items do not add up to the row within rounding (half a euro per item). Accounts with a dash in every column are left out. */
+			/** @description The single accounts printed below this row, in printed order. Always present in answers frozen from this schema revision on (older frozen answers lack it; clients reading earlier releases should treat a missing field as empty). Empty where the document prints no single accounts for this row, where the detailed table carrying them was held back (named in `document.held_back_tables`), or where the items do not add up to the row within rounding (half a euro per item). Accounts with a dash in every column are left out. */
 			items: components["schemas"]["AccountsItem"][];
 		};
 		/** @description One single account printed below a row of an annual accounts statement (`AnnualAccounts.result` or `AnnualAccounts.financial`). Accounts with a dash in every column are omitted. */
 		AccountsItem: {
 			/** @description The account number as printed (for example `4021000`). */
 			item: string;
-			/** @description The account's label as printed (preserved verbatim, including any printed truncation). */
+			/** @description The account's label as read from the document (including any printed truncation; wording is left to the client). */
 			label: string;
 			/** @description The PDF page the account stands on, counted from 1. */
 			page: number;

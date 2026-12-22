@@ -403,12 +403,17 @@ uv run --locked python -m haushalt.freeze \
   `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
   `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
   For annual accounts (`getAccounts`), each row of `result` and `financial`
-  carries its printed single-account breakdown in `items` (always present,
-  empty where none are printed, accounts with a dash in every column omitted,
-  labels kept as printed). Every row's items are checked against the row total
-  in every column within half a euro per item; where any column differs by
-  more than rounding, `items` is left empty for that row and the freeze prints
-  a warning naming the row, column and difference to `stderr`.
+  carries its single-account breakdown in `items` (always present in answers
+  frozen from now on; older frozen answers lack it). `items` is empty where the
+  document prints none for that row, where the detailed table carrying them was
+  held back (named in `document.held_back_tables`), or where the items fail the
+  sum check; accounts with a dash in every column are omitted, and labels stay
+  as read from the document (including any printed truncation). Every row's
+  items are checked against the row total in every column within half a euro
+  per item (including items under rows absent from the summary table or in
+  columns absent from the statement); where any column differs by more than
+  rounding, `items` is left empty for that row and the freeze prints a warning
+  naming the row, column and difference to `stderr`.
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
   database access fails (leaving `--out` untouched on validation failure).
 - **Person decides:** choose the release label to publish and hand the release
