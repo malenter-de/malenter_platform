@@ -843,7 +843,7 @@ async function resolveEntryIncomeKindLabel(
 	if (gfUnits.allUnits.length === 0) return null;
 	const details = await loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits);
 	const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
-	if (extracted.accounts.length === 0) return null;
+	if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0) return null;
 	return resolveIncomeKindLabel(kindEntry, extracted, row, locale).label;
 }
 

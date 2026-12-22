@@ -37,6 +37,16 @@ export const MAX_INDIVIDUAL_SEGMENTS = 7;
 export const MIN_SEGMENT_SHARE = 0.02;
 export const PICTURE_ANCHOR = "bild";
 
+/** Sum a list of euro amounts, returning `null` (never `0`) when the list is empty. */
+export function sumAmounts(values: readonly number[]): number | null {
+	if (values.length === 0) return null;
+	let total = 0;
+	for (const value of values) {
+		total += value;
+	}
+	return total;
+}
+
 /** Identifies one column inside a plan's figures or tables. */
 export interface ColumnRef {
 	fiscalYear: number;

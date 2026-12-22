@@ -1,27 +1,71 @@
-// Verification for hh-topic-dropped:
-// When an applied supplementary budget prints a unit by row only and drops its
-// single account items (amounts[col] = null with replaced[col]), items-based
-// topics and income-kind drill-downs must never sum an empty set to 0 EUR:
-// - If the topic's items made up a dropped row in full in the original plan
-//   (difference 0 after zero items), the row's amount in force stands for them.
-// - If they made up only part of the row, the topic has no figure (null) for
-//   the year and shows the original amounts marked as original.
+// Verification for hh-topic-dropped (Requirements 1–6):
+// 1. Red-first unit fixture where a supplement dropped all single accounts of
+//    rows 1, 2, and 15 on unit 6.1.1 (committed before fix).
+// 2. Full-row topics use the row's in-force amount (difference 0 after zero
+//    items); partial-row topics have no figure (null) and show original amounts
+//    marked as original; absent is never 0 across topics.ts, income.ts,
+//    items-course.ts, and machine-data.ts.
+// 3. Topic page renders ring & list by row, ONE supplement notice (not once per
+//    account), and ONE clearly marked table of original single accounts below.
+// 4. Income drill-down pages (/2026/einnahmen/steuern/, /2026/einnahmen/zuwendungen/
+//    and English equivalents) exist again built the same way; no other address
+//    changes or disappears.
+// 5. Every repetition agrees: per-resident, multi-year course, themen.json,
+//    llms.txt, start page, directory, search, CSV downloads, English pages,
+//    plus build-time check failing if a topic prints 0 EUR while unit total != 0.
+// 6. docs/ideas/haushalt-portal.md documents the rule.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { indexLensTree } from "../src/lib/budget.ts";
-import { extractRowAccounts, findGeneralFinanceUnits } from "../src/lib/income.ts";
-import { extractTopicAccountParts, resolveTopicParts } from "../src/lib/topics.ts";
+import { indexLensTree, sumAmounts } from "../src/lib/budget.ts";
+import { prepareDirectory } from "../src/lib/directory.ts";
+import {
+	collectDrilldownIncomeRows,
+	extractDistrictStateLevies,
+	extractIncomeKindsFromNode,
+	extractRowAccounts,
+	findDistrictLevyAccount,
+	findGeneralFinanceUnits,
+} from "../src/lib/income.ts";
+import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
+import { buildTopicsJson } from "../src/lib/machine-data.ts";
+import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
+import {
+	assertTopicHeadlineNotZeroWhenUnitNonZero,
+	extractTopicAccountParts,
+	prepareTopicYears,
+	resolveTopicParts,
+} from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const taxesFixtureRoot = path.join(pkgRoot, "tests/fixture-taxes");
+const taxesApiRoot = path.join(taxesFixtureRoot, "api");
+const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const astroCache = path.join(pkgRoot, ".astro");
 
 const ORIG_DOC_SHA = "0000000000000000000000000000000000000000000000000000000000000001";
 const SUPP_DOC_SHA = "0000000000000000000000000000000000000000000000000000000000000099";
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+async function fileExists(filePath) {
+	try {
+		await access(filePath);
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 /**
  * Mutate a cloned fixture-taxes 2026 task tree and unit 61100 detail so that
@@ -29,14 +73,7 @@ const SUPP_DOC_SHA = "0000000000000000000000000000000000000000000000000000000000
  * single account item to null with a `replaced` entry) and adds a 0 EUR
  * non-matching item to row 15 to verify "difference 0 after zero items".
  */
-async function buildDroppedItemsFixture() {
-	const taskTree = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
-	);
-	const detail61100 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
-	);
-
+function mutateUnit61100ForSupplement(detail61100, taskTree) {
 	// Plan 2026 column is index 2 in unit 61100's result table.
 	const colIdx = 2;
 	const table = detail61100.tables[0];
@@ -94,38 +131,82 @@ async function buildDroppedItemsFixture() {
 		}
 	}
 
-	// Update unit 61100 figures in taskTree to match the supplement in force.
-	const unitNode = taskTree.nodes.find((n) => n.id === "unit-produktbudget-61100");
-	const planFig = unitNode.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
-	planFig.replaced = {
-		income: planFig.income,
-		expenses: planFig.expenses,
-		result: planFig.result,
-		document_sha256: ORIG_DOC_SHA,
-		page: 95,
-		supplement: 1,
-		supplement_document_sha256: SUPP_DOC_SHA,
-		supplement_page: 21,
-	};
-	planFig.income = 17_500_000;
-	planFig.expenses = 2_850_000;
-	planFig.result = 14_650_000;
+	// Update unit 61100 and its ancestors in taskTree to match the supplement in force.
+	const byId = new Map(taskTree.nodes.map((n) => [n.id, n]));
+	let cur = byId.get("unit-produktbudget-61100");
+	while (cur) {
+		const planFig = cur.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+		if (planFig) {
+			planFig.replaced = {
+				income: planFig.income,
+				expenses: planFig.expenses,
+				result: planFig.result,
+				document_sha256: ORIG_DOC_SHA,
+				page: cur.kind === "unit" ? 95 : null,
+				supplement: 1,
+				supplement_document_sha256: SUPP_DOC_SHA,
+				supplement_page: cur.kind === "unit" ? 21 : null,
+				...(cur.kind !== "unit" ? { derived: true } : {}),
+			};
+			planFig.income += 500_000;
+			planFig.expenses += 140_000;
+			planFig.result += 360_000;
+		}
+		if (cur.kinds) {
+			const planIdx = cur.figures.findIndex((f) => f.fiscal_year === 2026 && f.role === "plan");
+			if (planIdx >= 0) {
+				for (const [rowNo, delta] of [
+					[1, 200_000],
+					[2, 300_000],
+					[15, 140_000],
+				]) {
+					const k = cur.kinds.find((entry) => entry.row === rowNo);
+					if (k && k.amounts[planIdx] != null) {
+						const repArr = k.replaced ?? new Array(k.amounts.length).fill(null);
+						repArr[planIdx] = {
+							amount_eur: k.amounts[planIdx],
+							document_sha256: ORIG_DOC_SHA,
+							page: cur.kind === "root" ? 7 : 95,
+							supplement: 1,
+							supplement_document_sha256: SUPP_DOC_SHA,
+							supplement_page: cur.kind === "root" ? 5 : 21,
+						};
+						k.replaced = repArr;
+						k.amounts[planIdx] += delta;
+					}
+				}
+			}
+		}
+		cur = cur.parent ? byId.get(cur.parent) : null;
+	}
+}
 
+async function buildDroppedItemsFixture() {
+	const taskTree = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const detail61100 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
+	);
+	mutateUnit61100ForSupplement(detail61100, taskTree);
 	return {
+		taskTree,
 		taskIndex: indexLensTree(taskTree),
+		detail61100,
 		detailsBySlug: new Map([["produktbudget-61100", detail61100]]),
 	};
 }
 
-test("Req 1 & 2 (unit): supplement dropping all items of a row must use in-force row totals for full-row topics and null for partial-row topics, never 0 EUR", async () => {
-	const { taskIndex, detailsBySlug } = await buildDroppedItemsFixture();
-	const col = { fiscalYear: 2026, role: "plan" };
-	const topics = parseTopicsToml(`
+const SAMPLE_TOPICS_TOML = `
 [[topics]]
 id = "steuern"
 name_de = "Steuern und Zuweisungen"
 name_en = "Taxes and grants"
+description_de = "Grundsteuer, Gewerbesteuer, Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
+description_en = "Property tax, trade tax, income and VAT shares, and general grants."
 measure = "income"
+synonyms_de = ["Steuern", "Grundsteuer", "Gewerbesteuer", "Schlüsselzuweisungen"]
+synonyms_en = ["taxes", "property tax", "trade tax", "grants"]
 codes = ["6.1.1"]
 unit_names = []
 items = ["4011000", "4012000", "4013000", "4021000", "4022000", "411"]
@@ -135,7 +216,11 @@ items_group_rest = true
 id = "kreisumlage"
 name_de = "Kreisumlage und andere Umlagen"
 name_en = "District levy and other levies"
+description_de = "Kreisumlage, Gewerbesteuerumlage und weitere allgemeine Umlagen."
+description_en = "District levy, trade tax levy and other general levies."
 measure = "expenses"
+synonyms_de = ["Kreisumlage", "Gewerbesteuerumlage", "Umlage", "Umlagen"]
+synonyms_en = ["district levy", "trade tax levy", "levy", "levies"]
 codes = ["6.1.1"]
 unit_names = []
 items = ["Umlage"]
@@ -144,13 +229,25 @@ items = ["Umlage"]
 id = "grundsteuer-b"
 name_de = "Grundsteuer B"
 name_en = "Property tax B"
+description_de = "Nur die Grundsteuer B aus dem Bereich Steuern."
+description_en = "Property tax B alone from the taxes unit."
 measure = "income"
+synonyms_de = ["Grundsteuer B"]
+synonyms_en = ["property tax b"]
 codes = ["6.1.1"]
 unit_names = []
 items = ["4012000"]
-`);
+`;
 
-	const [steuernTopic, kreisTopic, partialTopic] = topics;
+test("Req 1 & 2 (unit): supplement dropping all items of a row uses in-force row totals for full-row topics and null for partial-row topics, never 0 EUR", async () => {
+	const { taskIndex, detail61100, detailsBySlug } = await buildDroppedItemsFixture();
+	const col = { fiscalYear: 2026, role: "plan" };
+	const [steuernTopic, kreisTopic, partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
+
+	// Empty-set sum helper never returns 0.
+	assert.equal(sumAmounts([]), null);
+	assert.equal(sumAmounts([0]), 0);
+	assert.equal(sumAmounts([10, 20]), 30);
 
 	// Full-row income topic (rows 1 + 2): 12,500,000 + 5,000,000 = 17,500,000 EUR (not 0!).
 	const resolvedSteuern = resolveTopicParts(steuernTopic, taskIndex, col);
@@ -163,11 +260,21 @@ items = ["4012000"]
 		locale: "de",
 	});
 	assert.ok(accSteuern, "steuern must resolve to row-level fallback when supplement dropped items");
+	assert.equal(accSteuern.mode, "rows-fallback");
 	assert.equal(
 		accSteuern.totalAmount,
 		17_500_000,
 		"full-row steuern topic must use in-force row totals (17,500,000 EUR), never 0 EUR",
 	);
+	assert.equal(accSteuern.originalTotalAmount, 17_000_000);
+	assert.deepEqual(
+		accSteuern.entries.map((e) => [e.row, e.label, e.amount]),
+		[
+			[1, "Steuern und ähnliche Abgaben", 12_500_000],
+			[2, "Zuwendungen und allgemeine Umlagen", 5_000_000],
+		],
+	);
+	assert.equal(accSteuern.droppedOriginalItems.length, 12, "all 12 non-zero original items preserved");
 
 	// Full-row expense topic (row 15, ignoring the unmatched 0 EUR item): 2,850,000 EUR (not 0!).
 	const resolvedKreis = resolveTopicParts(kreisTopic, taskIndex, col);
@@ -180,10 +287,17 @@ items = ["4012000"]
 		locale: "de",
 	});
 	assert.ok(accKreis, "kreisumlage must resolve to row-level fallback when supplement dropped items");
+	assert.equal(accKreis.mode, "rows-fallback");
 	assert.equal(
 		accKreis.totalAmount,
 		2_850_000,
 		"full-row kreisumlage topic must use in-force row 15 total (2,850,000 EUR), never 0 EUR",
+	);
+	assert.equal(accKreis.originalTotalAmount, 2_710_000);
+	assert.equal(
+		accKreis.droppedOriginalItems.length,
+		3,
+		"only the 3 non-zero levy items preserved (0 EUR item omitted)",
 	);
 
 	// Partial-row topic (only Grundsteuer B out of row 1): must have NO figure (null), never 0 EUR!
@@ -197,16 +311,702 @@ items = ["4012000"]
 		locale: "de",
 	});
 	assert.ok(accPartial, "partial-row topic must report partial-dropped state with original amounts");
+	assert.equal(accPartial.mode, "partial-dropped");
 	assert.equal(
 		accPartial.totalAmount,
 		null,
 		"partial-row topic whose items were dropped by a supplement must have null total, never 0 EUR",
 	);
+	assert.equal(accPartial.entries.length, 0);
+	assert.equal(accPartial.droppedOriginalItems.length, 1);
+	assert.equal(accPartial.droppedOriginalItems[0].itemCode, "4012000");
+	assert.equal(accPartial.droppedOriginalItems[0].originalAmount, 2_400_000);
 
-	// Income-kind extraction for row 1 (Steuern) and row 2 (Zuwendungen) must also recover row totals, never 0 EUR!
+	// Mixed multi-row topic (all of row 1 via 401/402/403 + only part of row 2 via 4111000): must be partial-dropped (null)!
+	const mixedPartialTopic = parseTopicsToml(`
+[[topics]]
+id = "mixed-partial"
+name_de = "Steuern und Schlüsselzuweisungen"
+name_en = "Taxes and key grants"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["401", "402", "403", "4111000"]
+`)[0];
+	const accMixed = extractTopicAccountParts({
+		topic: mixedPartialTopic,
+		resolved: resolveTopicParts(mixedPartialTopic, taskIndex, col),
+		taskIndex,
+		detailsBySlug,
+		col,
+		locale: "de",
+	});
+	assert.ok(accMixed);
+	assert.equal(
+		accMixed.mode,
+		"partial-dropped",
+		"a topic covering row 1 in full but row 2 only partly must be partial-dropped",
+	);
+	assert.equal(accMixed.totalAmount, null, "partial multi-row topic must have null total, never 0 or partial sum");
+
+	// Income-kind extraction for row 1 (Steuern) and row 2 (Zuwendungen) recovers row totals, never 0 EUR!
 	const gfUnits = findGeneralFinanceUnits(taskIndex);
 	const row1 = extractRowAccounts(gfUnits.allUnits, detailsBySlug, 1, col);
 	const row2 = extractRowAccounts(gfUnits.allUnits, detailsBySlug, 2, col);
 	assert.equal(row1.accountsSum, 12_500_000, "row 1 Steuern must carry in-force row sum (12,500,000 EUR)");
+	assert.equal(row1.rowFallbackEntries.length, 1);
+	assert.equal(row1.droppedOriginalAccounts.length, 9);
+	assert.equal(row1.unreportedCount, 0);
 	assert.equal(row2.accountsSum, 5_000_000, "row 2 Zuwendungen must carry in-force row sum (5,000,000 EUR)");
+	assert.equal(row2.rowFallbackEntries.length, 1);
+	assert.equal(row2.droppedOriginalAccounts.length, 3);
+
+	const rootKinds = extractIncomeKindsFromNode(taskIndex.root, col);
+	assert.ok(rootKinds);
+	assert.deepEqual(collectDrilldownIncomeRows(rootKinds, gfUnits, detailsBySlug, col), [1, 2]);
+
+	// Row 15 transfer levies stay visible via row fallback without falsely labelling total row 15 as "Kreisumlage".
+	const levies = extractDistrictStateLevies(
+		gfUnits.taxTransferUnits,
+		gfUnits.financeUnits,
+		detailsBySlug,
+		col,
+		12_500_000,
+	);
+	assert.ok(levies);
+	assert.equal(levies.transfers.accountsSum, 2_850_000);
+	assert.equal(levies.transfers.accounts.length, 1);
+	assert.equal(levies.transfers.accounts[0].label, "Transferaufwendungen");
+	assert.equal(findDistrictLevyAccount(levies), null);
+
+	// Non-supplement unreported column (2023 actual in plan 2025): absent returns null, never 0!
+	const task2025 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+	);
+	const detail61100_2025 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
+	);
+	const gf2025 = findGeneralFinanceUnits(task2025);
+	const row1_2023 = extractRowAccounts(gf2025.allUnits, new Map([["produktbudget-61100", detail61100_2025]]), 1, {
+		fiscalYear: 2023,
+		role: "actual",
+	});
+	assert.equal(row1_2023.accountsSum, null, "absent 2023 actual items must have accountsSum === null, never 0");
+	assert.equal(row1_2023.rowFallbackEntries.length, 0);
+	const resSteuern2023 = resolveTopicParts(steuernTopic, task2025, { fiscalYear: 2023, role: "actual" });
+	const accSteuern2023 = extractTopicAccountParts({
+		topic: steuernTopic,
+		resolved: resSteuern2023,
+		taskIndex: task2025,
+		detailsBySlug: new Map([["produktbudget-61100", detail61100_2025]]),
+		col: { fiscalYear: 2023, role: "actual" },
+		locale: "de",
+	});
+	assert.equal(accSteuern2023, null, "non-supplement unreported column must return null, never totalAmount: 0");
+
+	// SupplementNotice for dropped account lines emits ONE notice with row-level changes + ONE droppedItemsNote (not 12x).
+	const notice = buildAccountLinesSupplementNotice({
+		details: detailsBySlug,
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1, 2]),
+		col,
+		planYear: 2026,
+		originalDoc: detail61100.document,
+		supplements: [
+			{
+				number: 1,
+				title: "1. Nachtragshaushalt 2026",
+				official_url: "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+				sha256: SUPP_DOC_SHA,
+				pages: 28,
+				source_date: "2026-07-15",
+			},
+		],
+		locale: "de",
+	});
+	assert.ok(notice);
+	assert.equal(notice.topChanges.length, 2, "must list only the 2 row changes, not 12 dropped items");
+	assert.equal(notice.allChanges.length, 0);
+	assert.ok(notice.droppedItemsNote, "must carry ONE droppedItemsNote sentence");
+	assert.equal(
+		notice.topChanges.some((c) => c.isDropped),
+		false,
+		"dropped items must not be repeated individually inside topChanges",
+	);
+});
+
+test("Req 2 & 5 (unit): absent is never 0 in interest, items-course, directory, topic years, machine-data, and headline guard", async () => {
+	const { taskIndex, detailsBySlug } = await buildDroppedItemsFixture();
+	const col = { fiscalYear: 2026, role: "plan" };
+	const [steuernTopic, kreisTopic, partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
+
+	// Interest topic with absent interest income row keeps totalIncome = null and totalResult = null (never 0).
+	const intTopic = parseTopicsToml(`
+[[topics]]
+id = "zinsen"
+name_de = "Zinsen"
+name_en = "Interest"
+measure = "interest"
+codes = ["6.1.2"]
+unit_names = []
+`)[0];
+	const intTree = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100,
+						expenses: 100,
+						result: 0,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+				kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [50_000] }],
+			},
+		],
+	});
+	const resInt = resolveTopicParts(intTopic, intTree, col);
+	assert.equal(resInt.totalExpenses, 50_000);
+	assert.equal(resInt.totalIncome, null, "absent interest income must stay null, never 0");
+	assert.equal(resInt.totalResult, null, "net interest with absent interest income must stay null");
+
+	// items-course.ts: missing/null year stays null in cells and empty in CSV (never 0).
+	const course = prepareItemsCourseModel({
+		locale: "de",
+		heading: "Verlauf",
+		lead: "Test",
+		tableSummary: "Tabelle",
+		tableCaption: "Caption",
+		tableRegionLabel: "Region",
+		csvLabel: "CSV",
+		csvFileName: "test.csv",
+		years: [
+			{ year: 2025, basis: "plan" },
+			{ year: 2026, basis: "plan", isCurrentYear: true },
+		],
+		series: [
+			{
+				id: "item-4012000",
+				itemCode: "4012000",
+				label: "Grundsteuer B",
+				colorSlot: "8",
+				amountsByYear: new Map([
+					[2025, 2_150_000],
+					[2026, null],
+				]),
+			},
+		],
+	});
+	assert.equal(course.items[0].cells[1].amount, null);
+	assert.equal(course.items[0].cells[1].amountExact, null);
+	const csv = decodeURIComponent(course.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	assert.match(csv, /Grundsteuer B,4012000,2150000,\r?\n?$/);
+
+	// Directory: full-row topics carry in-force totals + searchable dropped original labels; partial-dropped carries null.
+	const dir = prepareDirectory({
+		taskIndex,
+		deptIndex: null,
+		col,
+		fiscalYear: 2026,
+		locale: "de",
+		topics: [steuernTopic, kreisTopic, partialTopic],
+		unitDetailsBySlug: detailsBySlug,
+	});
+	const dirSteuern = dir.topics.find((tp) => tp.id === "steuern");
+	const dirKreis = dir.topics.find((tp) => tp.id === "kreisumlage");
+	const dirPartial = dir.topics.find((tp) => tp.id === "grundsteuer-b");
+	assert.equal(dirSteuern?.amount, 17_500_000);
+	assert.equal(dirSteuern?.partsLabel, "2 Summen im Plan");
+	assert.ok(dirSteuern?.searchText.includes("grundsteuer b"), "search must still find dropped original accounts");
+	assert.ok(dirSteuern?.searchText.includes("4012000"), "search must still find dropped original account numbers");
+	assert.equal(dirKreis?.amount, 2_850_000);
+	assert.equal(dirKreis?.partsLabel, "1 Summe im Plan");
+	assert.equal(dirPartial?.amount, null, "partial-dropped topic in directory must have null amount, never 0");
+	assert.equal(dirPartial?.partsLabel, "im Nachtrag nicht einzeln");
+
+	// Multi-year course: partial-row dropped topic leaves 2026 missing (not 0 and not unit 6.1.1's 17.5M!).
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const task2025 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+	);
+	const detail2025 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
+	);
+	const snapshots = new Map([
+		[
+			2025,
+			{ planYear: 2025, heldBack: 0, document: budget.plans[1].document, taskIndex: task2025, departmentIndex: null },
+		],
+		[2026, { planYear: 2026, heldBack: 0, document: budget.plans[0].document, taskIndex, departmentIndex: null }],
+	]);
+	const detailsByPlanYear = new Map([
+		[2025, new Map([["produktbudget-61100", detail2025]])],
+		[2026, detailsBySlug],
+	]);
+
+	const steuernYears = prepareTopicYears(steuernTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const steuern2026 = steuernYears.rows.find((r) => r.year === 2026);
+	assert.equal(steuern2026?.plannedAmount, 17_500_000);
+	assert.equal(
+		steuern2026?.compositionChanged,
+		false,
+		"switching items -> rows fallback must not flag composition change",
+	);
+
+	const partialYears = prepareTopicYears(partialTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const partial2026 = partialYears.rows.find((r) => r.year === 2026);
+	assert.equal(partial2026?.isMissing, true, "partial-dropped 2026 must be marked missing in topic course");
+	assert.equal(partial2026?.plannedAmount, null, "partial-dropped 2026 must never show 0 or whole unit total");
+	assert.match(partial2026?.missingReason ?? "", /Nachtragshaushalt 2026/);
+
+	// machine-data.ts: buildTopicsJson lists all three topics with valid URLs and supplement: 1.
+	const fy2026 = budget.years.find((y) => y.fiscal_year === 2026);
+	fy2026.best.supplement = 1;
+	const themenDoc = buildTopicsJson(
+		budget.release,
+		budget.area,
+		[steuernTopic, kreisTopic, partialTopic],
+		budget,
+		new Map([
+			[2025, task2025],
+			[2026, taskIndex],
+		]),
+		new URL("https://haushalt.malenter.de"),
+	);
+	for (const id of ["steuern", "kreisumlage", "grundsteuer-b"]) {
+		const entry = themenDoc.topics.find((tp) => tp.id === id);
+		const page2026 = entry?.pages.find((p) => p.fiscal_year === 2026);
+		assert.ok(page2026, `themen.json must list 2026 page for ${id}`);
+		assert.equal(page2026.supplement, 1);
+	}
+
+	// Build-time headline guard (Req 5).
+	assert.throws(
+		() =>
+			assertTopicHeadlineNotZeroWhenUnitNonZero({
+				topicId: "steuern",
+				fiscalYear: 2026,
+				locale: "de",
+				headlineAmount: 0,
+				unitTotal: 17_500_000,
+			}),
+		/would print 0 EUR as its headline/,
+	);
+	assert.throws(
+		() =>
+			assertTopicHeadlineNotZeroWhenUnitNonZero({
+				topicId: "steuern",
+				fiscalYear: 2026,
+				locale: "en",
+				headlineAmount: null,
+				headlineText: "€0",
+				unitTotal: 17_500_000,
+			}),
+		/would print 0 EUR as its headline/,
+	);
+	assert.doesNotThrow(() =>
+		assertTopicHeadlineNotZeroWhenUnitNonZero({
+			topicId: "grundsteuer-b",
+			fiscalYear: 2026,
+			locale: "de",
+			headlineAmount: null,
+			headlineText: null,
+			unitTotal: 17_500_000,
+		}),
+	);
+	assert.doesNotThrow(() =>
+		assertTopicHeadlineNotZeroWhenUnitNonZero({
+			topicId: "empty-unit",
+			fiscalYear: 2026,
+			locale: "de",
+			headlineAmount: 0,
+			unitTotal: 0,
+		}),
+	);
+});
+
+test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chromium CDP at 1280 px & 375 px)", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "topic-dropped-"));
+	const synthRoot = path.join(tmpRoot, "fixture");
+	const synthApi = path.join(synthRoot, "api");
+	const distDir = path.join(tmpRoot, "dist");
+
+	try {
+		await cp(taxesFixtureRoot, synthRoot, { recursive: true });
+
+		const suppRef = {
+			number: 1,
+			title: "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			official_url: "https://example.invalid/musterstadt/nachtrag-1-2026.pdf",
+			sha256: SUPP_DOC_SHA,
+			pages: 28,
+			source_date: "2026-07-15",
+		};
+
+		const baseDir = path.join(synthApi, "v1/budget/999990000000");
+		const budgetPath = path.join(baseDir, "999990000000.json");
+		const budgetListPath = path.join(synthApi, "v1/budget/999990000000.json");
+		const plan2026Path = path.join(baseDir, "plans/2026.json");
+		const task2026Path = path.join(baseDir, "plans/2026/lenses/task.json");
+		const dept2026Path = path.join(baseDir, "plans/2026/lenses/department.json");
+		const unit61100Path = path.join(baseDir, "plans/2026/units/produktbudget-61100.json");
+		const docsPath = path.join(baseDir, "documents.json");
+
+		const budgetData = JSON.parse(await readFile(budgetListPath, "utf8"));
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const task2026 = JSON.parse(await readFile(task2026Path, "utf8"));
+		const dept2026 = JSON.parse(await readFile(dept2026Path, "utf8"));
+		const detail61100 = JSON.parse(await readFile(unit61100Path, "utf8"));
+		const docsData = JSON.parse(await readFile(docsPath, "utf8"));
+
+		// Write frozen original snapshots before mutating 2026 in-force files.
+		await mkdir(path.join(baseDir, "plans/2026/original/lenses"), { recursive: true });
+		await writeFile(path.join(baseDir, "plans/2026/original.json"), JSON.stringify(plan2026, null, "\t"));
+		await writeFile(path.join(baseDir, "plans/2026/original/lenses/task.json"), JSON.stringify(task2026, null, "\t"));
+		await writeFile(
+			path.join(baseDir, "plans/2026/original/lenses/department.json"),
+			JSON.stringify(dept2026, null, "\t"),
+		);
+
+		// Apply supplement to 61100 & task2026.
+		mutateUnit61100ForSupplement(detail61100, task2026);
+		plan2026.supplements = [suppRef];
+		const plan2026Total = plan2026.totals.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+		if (plan2026Total) {
+			plan2026Total.replaced = {
+				income: plan2026Total.income,
+				expenses: plan2026Total.expenses,
+				result: plan2026Total.result,
+				document_sha256: ORIG_DOC_SHA,
+				page: 7,
+				supplement: 1,
+				supplement_document_sha256: SUPP_DOC_SHA,
+				supplement_page: 5,
+			};
+			plan2026Total.income += 500_000;
+			plan2026Total.expenses += 140_000;
+			plan2026Total.result += 360_000;
+		}
+		const budgetPlan2026 = budgetData.plans.find((p) => p.plan_year === 2026);
+		budgetPlan2026.supplements = [suppRef];
+		budgetPlan2026.totals = plan2026.totals;
+		const fy2026 = budgetData.years.find((y) => y.fiscal_year === 2026);
+		fy2026.best.supplement = 1;
+		fy2026.best.totals = plan2026Total;
+		if (fy2026.planned) {
+			fy2026.planned.supplement = 1;
+			fy2026.planned.totals = plan2026Total;
+		}
+		docsData.documents.push({
+			plan_year: 2026,
+			kind: "supplementary_budget",
+			title: suppRef.title,
+			official_url: suppRef.official_url,
+			sha256: suppRef.sha256,
+			pages: suppRef.pages,
+			fetched_at: "2026-07-16T08:00:00Z",
+			tables: 1,
+			held_back: 0,
+			held_back_tables: [],
+			supplement: 1,
+			source_date: suppRef.source_date,
+		});
+
+		await writeFile(budgetListPath, JSON.stringify(budgetData, null, "\t"));
+		if (await fileExists(budgetPath)) {
+			await writeFile(budgetPath, JSON.stringify(budgetData, null, "\t"));
+		}
+		await writeFile(plan2026Path, JSON.stringify(plan2026, null, "\t"));
+		await writeFile(task2026Path, JSON.stringify(task2026, null, "\t"));
+		await writeFile(unit61100Path, JSON.stringify(detail61100, null, "\t"));
+		await writeFile(docsPath, JSON.stringify(docsData, null, "\t"));
+
+		const topicsFile = path.join(synthRoot, "topics.toml");
+		await writeFile(topicsFile, SAMPLE_TOPICS_TOML.trim(), "utf8");
+
+		buildSiteToOutDir(synthApi, distDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsFile,
+		});
+
+		// --- Req 3 & 5: /2026/themen/steuern/ & /en/2026/topics/steuern/ ---
+		for (const [locale, route, expectedShort, expectedExact, expectedPc, expectedOrig, expectedHeading, taxHref] of [
+			[
+				"de",
+				"/2026/themen/steuern/",
+				"17,5\u00a0Mio.\u00a0€",
+				"17.500.000\u00a0€",
+				"1.699",
+				"ursprünglich 17.000.000\u00a0€",
+				"Ursprünglicher Plan, einzeln; der Nachtrag nennt nur noch die Summen",
+				"/2026/einnahmen/steuern/",
+			],
+			[
+				"en",
+				"/en/2026/topics/steuern/",
+				"€17.5\u00a0million",
+				"€17,500,000",
+				"1,699",
+				"originally €17,000,000",
+				"Original plan, item by item; the supplementary budget reports totals only",
+				"/en/2026/income/taxes/",
+			],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			assert.ok(strip.includes(expectedShort), `${route}: headline must show ${expectedShort}`);
+			assert.ok(strip.includes(expectedExact), `${route}: headline must carry exact ${expectedExact}`);
+			assert.ok(strip.includes(expectedPc), `${route}: per-resident figure must be ${expectedPc}`);
+			assert.ok(strip.includes(expectedOrig), `${route}: headline must carry "${expectedOrig}"`);
+			assert.doesNotMatch(
+				strip,
+				/data-headline-figure[^>]*>[\s\S]*?(?:>0\s*€<|>€0<)/,
+				`${route}: headline never 0 EUR`,
+			);
+
+			// Ring & list by row.
+			assert.ok(html.includes("Steuern und ähnliche Abgaben"), `${route}: ring/list must show row 1 label`);
+			assert.ok(html.includes("Zuwendungen und allgemeine Umlagen"), `${route}: ring/list must show row 2 label`);
+
+			// ONE notice, NOT repeated 12 times per account.
+			const noticeBlock =
+				html.match(/<div\b[^>]*data-supplement-scope="topic-parts"[^>]*>([\s\S]*?)<\/div>/i)?.[0] ?? "";
+			assert.ok(noticeBlock.length > 0, `${route}: expected topic-parts supplement notice`);
+			const droppedLineOccurrences = (
+				html.match(/nicht mehr einzeln ausgewiesen|no longer broken down separately/gi) ?? []
+			).length;
+			assert.equal(
+				droppedLineOccurrences,
+				0,
+				`${route}: must not repeat per-account dropped-item sentences (got ${droppedLineOccurrences})`,
+			);
+			assert.match(
+				html,
+				/data-supplement-dropped-note/,
+				`${route}: must state once that items are no longer printed singly`,
+			);
+
+			// Original single accounts table below ring & list.
+			assert.match(html, /data-dropped-original-table/, `${route}: must render original single accounts table`);
+			assert.ok(html.includes(expectedHeading), `${route}: table heading must be "${expectedHeading}"`);
+			assert.ok(
+				html.includes("Grundsteuer B") && html.includes("Schlüsselzuweisungen"),
+				`${route}: original accounts listed`,
+			);
+			assert.match(html, /data-original-items-csv/, `${route}: original accounts table must carry CSV download`);
+
+			// Prominent link to restored income-kind page.
+			assert.ok(html.includes(`href="${taxHref}"`), `${route}: must link to ${taxHref}`);
+
+			// Multi-year course & CSV carry 17,500,000 for 2026.
+			const csvMatch = html.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-topic-csv/i);
+			assert.ok(csvMatch, `${route}: expected topic years CSV link`);
+			const decodedCsv = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
+			assert.ok(decodedCsv.includes("2026,,17500000"), `${route}: topic years CSV must carry 17500000 for 2026`);
+			assert.equal(locale === "de" ? html.includes("17.500.000") : html.includes("17,500,000"), true);
+		}
+
+		// --- Req 3 & 5: /2026/themen/kreisumlage/ & /en/2026/topics/kreisumlage/ ---
+		for (const [route, expectedExact, expectedPc, leviesHref] of [
+			["/2026/themen/kreisumlage/", "2.850.000\u00a0€", "277", "/2026/einnahmen/#kreis-und-land"],
+			["/en/2026/topics/kreisumlage/", "€2,850,000", "277", "/en/2026/income/#district-and-state"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			assert.ok(strip.includes(expectedExact), `${route}: headline must carry ${expectedExact}`);
+			assert.ok(strip.includes(expectedPc), `${route}: per-resident figure must be ${expectedPc}`);
+			assert.ok(html.includes("Transferaufwendungen"), `${route}: ring/list must show row 15 label`);
+			assert.match(html, /data-dropped-original-table/, `${route}: must render original levy accounts table`);
+			assert.ok(html.includes("Kreisumlage") && html.includes("Gewerbesteuerumlage"));
+			assert.ok(html.includes(`href="${leviesHref}"`), `${route}: must link to ${leviesHref}`);
+		}
+
+		// --- Req 2: Partial-row dropped topic (/2026/themen/grundsteuer-b/ & EN) ---
+		for (const [route, expectedMissing] of [
+			["/2026/themen/grundsteuer-b/", "Im Nachtrag nicht mehr einzeln ausgewiesen"],
+			["/en/2026/topics/grundsteuer-b/", "No longer listed separately in the supplement"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			assert.ok(strip.includes(expectedMissing), `${route}: strip must state "${expectedMissing}"`);
+			assert.equal(strip.includes("0\u00a0€") || strip.includes("€0"), false, `${route}: strip must never say 0 EUR`);
+			assert.equal(
+				html.includes("data-level-explorer"),
+				false,
+				`${route}: partial-dropped topic must not render 0 EUR ring`,
+			);
+			assert.match(
+				html,
+				/data-supplement-scope="topic-partial-dropped"/,
+				`${route}: must explain in words why no figure exists`,
+			);
+			assert.match(
+				html,
+				/data-dropped-original-table/,
+				`${route}: must show original Grundsteuer B amount marked as original`,
+			);
+			assert.ok(html.includes("Grundsteuer B"));
+			assert.match(
+				html,
+				/data-topic-year-row="2026"[^>]*data-missing-year="true"/,
+				`${route}: 2026 marked missing in course`,
+			);
+		}
+
+		// --- Req 4: Restored income drill-down pages (DE & EN) and untouched addresses ---
+		for (const [route, expectedExact, expectedHeading] of [
+			[
+				"/2026/einnahmen/steuern/",
+				"12.500.000\u00a0€",
+				"Ursprünglicher Plan, einzeln; der Nachtrag nennt nur noch die Summen",
+			],
+			[
+				"/2026/einnahmen/zuwendungen/",
+				"5.000.000\u00a0€",
+				"Ursprünglicher Plan, einzeln; der Nachtrag nennt nur noch die Summen",
+			],
+			[
+				"/en/2026/income/taxes/",
+				"€12,500,000",
+				"Original plan, item by item; the supplementary budget reports totals only",
+			],
+			[
+				"/en/2026/income/transfers/",
+				"€5,000,000",
+				"Original plan, item by item; the supplementary budget reports totals only",
+			],
+		]) {
+			const filePath = routeToDistFile(distDir, route);
+			assert.equal(await fileExists(filePath), true, `${route}: income-kind page must exist again`);
+			const html = await readFile(filePath, "utf8");
+			assert.ok(html.includes(expectedExact), `${route}: must show in-force row total ${expectedExact}`);
+			assert.match(html, /data-supplement-scope="income-kind"/, `${route}: must render ONE supplement notice`);
+			assert.match(
+				html,
+				/data-supplement-dropped-note/,
+				`${route}: notice must state once that items are no longer printed singly`,
+			);
+			assert.match(html, /data-dropped-original-table/, `${route}: must render original single accounts table`);
+			assert.ok(html.includes(expectedHeading), `${route}: table heading must match "${expectedHeading}"`);
+			assert.equal(
+				(html.match(/nicht mehr einzeln ausgewiesen|no longer broken down separately/gi) ?? []).length,
+				0,
+				`${route}: must not repeat per-account dropped sentence`,
+			);
+		}
+		// Unchanged rule: 2023 actual (null without supplement) still has no tax drill-down page.
+		assert.equal(await fileExists(routeToDistFile(distDir, "/2023/einnahmen/steuern/")), false);
+
+		// Income overview /2026/einnahmen/ and /en/2026/income/ link to restored drill-downs and keep levies section.
+		const inc2026De = await readFile(routeToDistFile(distDir, "/2026/einnahmen/"), "utf8");
+		assert.ok(inc2026De.includes('href="/2026/einnahmen/steuern/#bild"'));
+		assert.ok(inc2026De.includes('href="/2026/einnahmen/zuwendungen/#bild"'));
+		assert.ok(inc2026De.includes('id="kreis-und-land"') && inc2026De.includes("2.850.000"));
+		const inc2026En = await readFile(routeToDistFile(distDir, "/en/2026/income/"), "utf8");
+		assert.ok(inc2026En.includes('href="/en/2026/income/taxes/#bild"'));
+		assert.ok(inc2026En.includes('href="/en/2026/income/transfers/#bild"'));
+		assert.ok(inc2026En.includes('id="district-and-state"') && inc2026En.includes("2,850,000"));
+
+		// --- Req 5: Directory (DE & EN), start page, themen.json, llms.txt ---
+		const dir2026De = await readFile(routeToDistFile(distDir, "/2026/verzeichnis/"), "utf8");
+		const steuernRow =
+			dir2026De.match(/<li\b[^>]*data-directory-topic-row="steuern"[^>]*>([\s\S]*?)<\/li>/i)?.[0] ?? "";
+		const kreisRow =
+			dir2026De.match(/<li\b[^>]*data-directory-topic-row="kreisumlage"[^>]*>([\s\S]*?)<\/li>/i)?.[0] ?? "";
+		const partialRow =
+			dir2026De.match(/<li\b[^>]*data-directory-topic-row="grundsteuer-b"[^>]*>([\s\S]*?)<\/li>/i)?.[0] ?? "";
+		assert.ok(steuernRow.includes("17.500.000"), "directory steuern row must show 17,500,000 EUR");
+		assert.ok(steuernRow.includes("grundsteuer b"), "directory steuern search must include dropped original items");
+		assert.ok(kreisRow.includes("2.850.000"), "directory kreisumlage row must show 2,850,000 EUR");
+		assert.ok(
+			partialRow.includes("nicht ausgewiesen"),
+			"directory partial-dropped row must say nicht ausgewiesen, not 0",
+		);
+
+		const dir2026En = await readFile(routeToDistFile(distDir, "/en/2026/index/"), "utf8");
+		const steuernRowEn =
+			dir2026En.match(/<li\b[^>]*data-directory-topic-row="steuern"[^>]*>([\s\S]*?)<\/li>/i)?.[0] ?? "";
+		const partialRowEn =
+			dir2026En.match(/<li\b[^>]*data-directory-topic-row="grundsteuer-b"[^>]*>([\s\S]*?)<\/li>/i)?.[0] ?? "";
+		assert.ok(steuernRowEn.includes("17,500,000"), "EN directory steuern row must show €17,500,000");
+		assert.ok(partialRowEn.includes("not reported"), "EN directory partial-dropped row must say not reported, not €0");
+
+		const homeDe = await readFile(routeToDistFile(distDir, "/"), "utf8");
+		assert.ok(homeDe.includes('href="/2026/themen/steuern/"'));
+		assert.ok(homeDe.includes('href="/2026/themen/kreisumlage/"'));
+
+		const themenJson = JSON.parse(await readFile(path.join(distDir, "themen.json"), "utf8"));
+		for (const id of ["steuern", "kreisumlage", "grundsteuer-b"]) {
+			const page2026 = themenJson.topics.find((tp) => tp.id === id)?.pages.find((p) => p.fiscal_year === 2026);
+			assert.equal(page2026?.supplement, 1, `/themen.json 2026 page for ${id} must carry supplement: 1`);
+		}
+
+		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
+		assert.ok(llmsTxt.includes("/2026/themen/steuern/"));
+		assert.ok(llmsTxt.includes("/2026/themen/kreisumlage/"));
+
+		// --- Req 6: docs/ideas/haushalt-portal.md documents the rule ---
+		const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
+		assert.ok(ideaDoc.includes("Ursprünglicher Plan, einzeln; der Nachtrag nennt nur noch die Summen"));
+		assert.ok(ideaDoc.includes("difference 0 after zero items"));
+
+		// --- Headless Chromium CDP layout check at 1280 px & 375 px ---
+		const chromePath = findHeadlessChrome();
+		assert.ok(chromePath, "Headless Chromium must be available");
+		const srv = await startDistServer(distDir);
+		const browser = await launchCdpBrowser(chromePath);
+		try {
+			const routesToInspect = [
+				"/2026/themen/steuern/",
+				"/2026/themen/kreisumlage/",
+				"/2026/themen/grundsteuer-b/",
+				"/2026/einnahmen/steuern/",
+				"/2026/einnahmen/zuwendungen/",
+				"/en/2026/topics/steuern/",
+				"/en/2026/topics/kreisumlage/",
+				"/en/2026/topics/grundsteuer-b/",
+				"/en/2026/income/taxes/",
+				"/en/2026/income/transfers/",
+			];
+			for (const vp of [
+				{ width: 1280, height: 900 },
+				{ width: 375, height: 812 },
+			]) {
+				await browser.setViewport(vp.width, vp.height);
+				for (const route of routesToInspect) {
+					await browser.goto(`${srv.origin}${route}`);
+					const metrics = await browser.eval(`(() => ({
+						sw: document.documentElement.scrollWidth,
+						iw: window.innerWidth,
+						hasOrigTable: Boolean(document.querySelector('[data-dropped-original-table]'))
+					}))()`);
+					assert.ok(
+						metrics.sw <= metrics.iw,
+						`${vp.width}px ${route}: horizontal overflow (${metrics.sw} > ${metrics.iw})`,
+					);
+					assert.equal(metrics.hasOrigTable, true, `${vp.width}px ${route}: original items table must be rendered`);
+				}
+			}
+		} finally {
+			await browser.close();
+			await srv.close();
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
 });

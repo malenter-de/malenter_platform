@@ -254,9 +254,15 @@ export function prepareDirectory(params: {
 		const primaryTotal = accountParts ? accountParts.totalAmount : resolvedTopicTotal(resolved);
 		const count = accountParts ? accountParts.entries.length : resolved.parts.length;
 		const partsLabel = accountParts
-			? count === 1
-				? t.topics.dirItemsOne
-				: fill(t.topics.dirItemsMany, { count })
+			? accountParts.mode === "partial-dropped"
+				? t.topics.dirPartialDropped
+				: accountParts.mode === "rows-fallback"
+					? count === 1
+						? t.topics.dirRowsOne
+						: fill(t.topics.dirRowsMany, { count })
+					: count === 1
+						? t.topics.dirItemsOne
+						: fill(t.topics.dirItemsMany, { count })
 			: count === 1
 				? dirCopy.topicsPartsOne
 				: fill(dirCopy.topicsPartsMany, { count });

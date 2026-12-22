@@ -395,7 +395,12 @@ if (rootIncomeKinds) {
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
 				};
 			}
-			if (levies && levies.interest.accounts.length > 0 && levies.interest.accountsSum > 0) {
+			if (
+				levies &&
+				levies.interest.accounts.length > 0 &&
+				levies.interest.accountsSum !== null &&
+				levies.interest.accountsSum > 0
+			) {
 				const shortAmt = formatEuroShort(levies.interest.accountsSum, locale);
 				const exactAmt = formatEuroExact(levies.interest.accountsSum, locale);
 				interestKeyLink = {

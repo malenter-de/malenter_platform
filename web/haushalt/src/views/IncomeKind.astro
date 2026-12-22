@@ -7,6 +7,7 @@
 // difference note when other units also book the same income kind.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
+import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.astro";
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -49,6 +50,7 @@ import {
 	getRootKindAmount,
 	loadGeneralFinanceDetailsByPlanYear,
 	loadGeneralFinanceUnitDetails,
+	prepareIncomeDroppedOriginalTable,
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
 	resolveIncomeKindLabel,
@@ -99,12 +101,19 @@ const [details, gfDetailsByPlanYear] = await Promise.all([
 	loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots),
 ]);
 const extracted = extractRowAccounts(gfUnits.allUnits, details, row, ctx.column);
-if (extracted.accounts.length === 0) {
+if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0) {
 	throw new Error(`No reported account lines for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`);
 }
 
 const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
 const { label: kindLabel, labelLang: kindLabelLang } = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
+const droppedOriginalTable = prepareIncomeDroppedOriginalTable({
+	row,
+	kindLabel,
+	extracted,
+	fiscalYear,
+	locale,
+});
 const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
 const itemsCourse = prepareIncomeKindItemsCourse({
 	row,
@@ -147,8 +156,14 @@ for (const [planYear, snap] of snapshots.entries()) {
 			for (let colIdx = 0; colIdx < table.columns.length; colIdx++) {
 				const col = table.columns[colIdx];
 				if (col.role !== "plan" || col.fiscal_year === null) continue;
+				const rowItemLines = table.lines.filter((l) => l.row === row && l.item !== null && l.breakdown !== false);
+				const rowItemsAllDropped =
+					rowItemLines.length > 0 &&
+					rowItemLines.every((l) => (l.amounts[colIdx] ?? null) === null) &&
+					rowItemLines.some((l) => (l.replaced?.[colIdx] ?? null) !== null);
 				for (const line of table.lines) {
 					if (line.row !== row) continue;
+					if (rowItemsAllDropped && line.item !== null) continue;
 					const rep = line.replaced?.[colIdx] ?? null;
 					const inForce = line.amounts[colIdx] ?? null;
 					if (!rep || inForce === rep.amount_eur) continue;
@@ -209,7 +224,10 @@ if (ctx.hasAccounts && ctx.entry.accounts && isActual && wholeRowAmount !== null
 // Req 5 exactness notes:
 // 1. Unit row gap (when sum of printed accounts differs from unit's printed row total).
 const unitGapNote =
-	extracted.unitRowGap !== null && extracted.unitRowGap !== 0 && extracted.printedUnitsRowSum !== null
+	extracted.accountsSum !== null &&
+	extracted.unitRowGap !== null &&
+	extracted.unitRowGap !== 0 &&
+	extracted.printedUnitsRowSum !== null
 		? fill(inc.unitGapNote, {
 				row,
 				accountsExact: formatEuroExact(extracted.accountsSum, locale),
@@ -220,7 +238,7 @@ const unitGapNote =
 
 // 2. Whole-budget row difference when other units also book this income kind.
 let otherUnitsNote: string | null = null;
-if (wholeRowAmount !== null && wholeRowAmount !== extracted.accountsSum) {
+if (wholeRowAmount !== null && extracted.accountsSum !== null && wholeRowAmount !== extracted.accountsSum) {
 	const diff = wholeRowAmount - extracted.accountsSum;
 	otherUnitsNote = fill(diff > 0 ? inc.otherUnitsMoreNote : inc.otherUnitsDiffNote, {
 		row,
@@ -299,7 +317,7 @@ const description = fill(inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,
 	municipality: plan.area.name,
-	amount: formatEuroShort(extracted.accountsSum, locale),
+	amount: extracted.accountsSum !== null ? formatEuroShort(extracted.accountsSum, locale) : t.lensView.notReported,
 });
 
 const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
@@ -411,6 +429,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				ringNote={explorer.ringNote}
 				expensesBasisSummary={explorer.expensesBasisSummary}
 			/>
+
+			{droppedOriginalTable && <DroppedOriginalItemsTable model={droppedOriginalTable} />}
 
 			<DirectoryLink
 				prompt={t.directory.prompt}

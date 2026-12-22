@@ -473,6 +473,11 @@ export const en: Copy = {
 		accountSubLabel: "Item {item}",
 		accountWithUnitSubLabel: "Item {item} · from: {unitName} ({code})",
 		accountWithUnitNameOnlySubLabel: "Item {item} · from: {unitName}",
+		rowFallbackSubLabel: "Total in supplement",
+		rowFallbackWithUnitSubLabel: "Total in supplement · from: {unitName} ({code})",
+		rowFallbackWithUnitNameOnlySubLabel: "Total in supplement · from: {unitName}",
+		droppedOriginalRegionLabel: "Original individual items for {kindName} ({year})",
+		droppedOriginalCsvLabel: "Download original individual items as CSV",
 		provenanceSingle: "From: {unit} ({pages}).",
 		provenanceMultiple: "From: {units} ({pages}).",
 		unitDetailLink: "View partial plan ({unit})",
@@ -723,6 +728,28 @@ export const en: Copy = {
 			"This topic lists the individual levy accounts from the budget plan's running expenses with their amount and share.",
 		explainerItemsIncome:
 			"This topic shows the main individual taxes and grants with their amount and share; the remaining revenue accounts in this unit are grouped under “Other”.",
+		explainerRowFallbackExpenses:
+			"The supplementary budget reports the row total only for this unit, without individual items. The ring and list show this total in force; the original individual items appear in the table below.",
+		explainerRowFallbackIncome:
+			"The supplementary budget reports row totals only for this unit, without individual items. The ring and list show these totals in force; the original individual items appear in the table below.",
+		rowFallbackSubLabel: "Total in supplement",
+		droppedOriginalHeading: "Original plan, item by item; the supplementary budget reports totals only",
+		droppedOriginalPartialHeading: "Original plan, item by item (no longer listed separately in the supplement)",
+		droppedOriginalRegionLabel: "Original individual items for {topicName} ({year})",
+		droppedOriginalColItem: "Item",
+		droppedOriginalColNumber: "No.",
+		droppedOriginalColAmount: "Original plan {year}",
+		droppedOriginalTotalLabel: "Total (original plan)",
+		droppedOriginalCsvLabel: "Download original individual items as CSV",
+		droppedOriginalCsvColAmount: "Original plan {year} (EUR)",
+		partialDroppedLead:
+			"The {ordinal} supplementary budget {year} no longer lists the items of “{topicName}” separately, reporting them only as part of a larger total. No current figure can therefore be stated for {year}; the original individual amounts from the {year} budget plan appear below.",
+		partialDroppedNoFigure: "No longer listed separately in the supplement",
+		missingYearSupplementDropped:
+			"No longer listed separately in the {ordinal} supplementary budget {planYear} (part of a larger total only).",
+		dirRowsOne: "1 row total in plan",
+		dirRowsMany: "{count} row totals in plan",
+		dirPartialDropped: "not listed singly in supplement",
 		explainerInterest:
 			"Shows total gross loan interest paid across all units in the budget. Interest income stands beside it; the difference gives the net figure shown on the start page.",
 		interestPaidLabel: "Interest paid (gross) · {year}, {basis}",
@@ -1803,6 +1830,10 @@ export const en: Copy = {
 		noticeAllChangesSummary: "Show all changes ({count})",
 		noticeItemLine: "{label}: {inForce} instead of {original} ({diff})",
 		noticeItemDropped: "{label}: no longer broken down separately in the supplement (originally {original})",
+		noticeDroppedItemsOnce:
+			"The supplementary budget no longer lists the individual items separately and reports these totals only.",
+		noticeDroppedItemsOnceSingle:
+			"The supplementary budget no longer lists the individual items separately and reports this total only.",
 		noticeItemDerivedSuffix: "calculated",
 		noticePageLink: "{docLabel}, page {page} ({host})",
 		noticeDocLink: "{docLabel} ({host})",

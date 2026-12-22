@@ -1,0 +1,186 @@
+---
+// Pure presentation table listing original single accounts from the plan as
+// first decided when an applied supplementary budget dropped item-level lines
+// and reported row totals only. Shared between Topic.astro and IncomeKind.astro.
+// Imports no copy catalogue or formatter.
+
+import type { DroppedOriginalItemsTableModel } from "../lib/supplements.ts";
+
+interface Props {
+	model: DroppedOriginalItemsTableModel;
+}
+
+const { model } = Astro.props;
+---
+
+<div class="orig-items-block" data-dropped-original-table>
+	<h3 class="orig-items-heading" data-dropped-original-heading>{model.heading}</h3>
+
+	{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) */}
+	<section class="orig-items-scroll" aria-label={model.regionLabel} tabindex="0">
+		<table class="orig-items-table tnum">
+			<caption class="sr-only">
+				{model.heading}
+			</caption>
+			<thead>
+				<tr>
+					<th scope="col">{model.colItem}</th>
+					{model.showNumberCol && <th scope="col">{model.colNumber}</th>}
+					<th scope="col" class="num">{model.colAmount}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{model.rows.map((row) => (
+					<tr data-dropped-original-row={row.itemCode || row.id}>
+						<th scope="row" class="item-cell">
+							<span class="item-label" lang={row.labelLang}>
+								{row.label}
+							</span>
+							{row.rowLabel && (
+								<span class="item-row-sub" lang={row.rowLabelLang}>
+									{row.rowLabel}
+								</span>
+							)}
+						</th>
+						{model.showNumberCol && <td class="num-code mono">{row.itemCode || "—"}</td>}
+						<td class="num">{row.amountExact}</td>
+					</tr>
+				))}
+			</tbody>
+			{model.totalExact && (
+				<tfoot>
+					<tr class="total-row" data-dropped-original-total>
+						<th scope="row" colspan={model.showNumberCol ? 2 : 1}>
+							{model.totalLabel}
+						</th>
+						<td class="num">{model.totalExact}</td>
+					</tr>
+				</tfoot>
+			)}
+		</table>
+	</section>
+
+	<p class="orig-items-csv-row">
+		<a class="orig-items-csv-link" href={model.csvHref} download={model.csvFileName} data-original-items-csv>
+			{model.csvLabel}
+		</a>{" "}
+		<span class="orig-items-csv-meta">{model.csvMeta}</span>
+	</p>
+</div>
+
+<style>
+.orig-items-block {
+	display: grid;
+	gap: 0.65rem;
+	min-width: 0;
+}
+
+.orig-items-heading {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 640;
+	line-height: 1.35;
+	color: var(--ink);
+	max-width: 72ch;
+}
+
+.orig-items-scroll {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	background: var(--surface);
+	max-width: 100%;
+}
+
+.orig-items-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+
+.orig-items-table th,
+.orig-items-table td {
+	padding: 0.5rem 0.7rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	text-align: left;
+	vertical-align: baseline;
+}
+
+.orig-items-table thead th {
+	background: var(--surface-2);
+	color: var(--muted);
+	font-size: 0.82rem;
+	font-weight: 620;
+	border-bottom: 2px solid var(--arbo-hairline-strong);
+}
+
+.orig-items-table th.num,
+.orig-items-table td.num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.item-cell {
+	font-weight: 540;
+	color: var(--ink);
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.item-label {
+	display: block;
+}
+
+.item-row-sub {
+	display: block;
+	font-size: 0.78rem;
+	font-weight: 450;
+	color: var(--muted);
+}
+
+.num-code {
+	font-size: 0.82rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.total-row th,
+.total-row td {
+	font-weight: 650;
+	color: var(--ink);
+	background: var(--surface-2);
+	border-bottom: none;
+}
+
+.orig-items-csv-row {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.orig-items-csv-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.orig-items-csv-link:hover {
+	color: var(--blue-hover);
+}
+
+@media (max-width: 34rem) {
+	.orig-items-table {
+		font-size: 0.84rem;
+	}
+
+	.orig-items-table th,
+	.orig-items-table td {
+		padding: 0.42rem 0.5rem;
+	}
+}
+</style>
