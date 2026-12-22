@@ -34,8 +34,11 @@ gh workflow run haushalt.yml --ref main \
   -f finance_stats="finanzstatistik-data-<label>"
 ```
 
-The `population` and `finance_stats` inputs may be left empty when not updated or
-not published. The workflow:
+Pass the current `population` and `finance_stats` release tags on every deploy
+whenever those views should stay published: leaving either input empty builds
+without `BEVOELKERUNG_API_DIR` or `FINANZSTATISTIK_API_DIR`, which omits
+per-resident figures or official finance statistics from the built pages. The
+workflow:
 
 1. Downloads and checks the release tarballs and runs `pnpm --dir web/haushalt run check`.
 2. Builds `web/haushalt` against the frozen answers. The Astro integration
@@ -59,13 +62,17 @@ not published. The workflow:
 
 ## 3. Roll back to an earlier release
 
-Earlier release folders remain on the webspace under `/daten/<label>/` and every
-GitHub release tarball is immutable:
+Earlier release folders remain on the webspace under `/daten/<label>/`, and
+previous GitHub release tags remain available unless deleted:
 
 1. If a code change on `main` caused the defect, revert that commit on `main` first.
-2. Re-run `haushalt.yml` on `main` with the earlier release tag(s):
+2. Re-run `haushalt.yml` on `main` with the earlier budget release tag and the
+   current `population` / `finance_stats` tags so those views stay published:
    ```bash
-   gh workflow run haushalt.yml --ref main -f release="haushalt-data-<earlier-label>"
+   gh workflow run haushalt.yml --ref main \
+     -f release="haushalt-data-<earlier-label>" \
+     -f population="bevoelkerung-data-<label>" \
+     -f finance_stats="finanzstatistik-data-<label>"
    ```
 3. Because each workflow run builds `dist/` fresh and mirrors pages by
    modification time, every page (including `/daten/index.html`), `.htaccess`,
@@ -76,8 +83,10 @@ GitHub release tarball is immutable:
 [scripts/check-live.sh](../../scripts/check-live.sh) runs both as the post-deploy
 smoke test and daily at 06:23 UTC via
 [.github/workflows/live.yml](../../.github/workflows/live.yml) (GitHub notifies by
-email when a scheduled run fails). It sends sequential requests with a timeout
-and up to three attempts, collects all failures, and exits 1 if any check fails:
+email when a scheduled run fails). It sends sequential requests with a timeout,
+up to three attempts per request, and an overall time budget (default 480 s,
+below the 10-minute workflow timeout) so it always collects failures, prints the
+summary, and exits 1 if any check fails:
 
 - `/`, `/en/`, `/daten/`, `/en/data/`, `/methode/`, and the newest fiscal year's
   page return HTTP 200 and show one consistent release label (matching `--label`
@@ -88,13 +97,19 @@ and up to three attempts, collects all failures, and exits 1 if any check fails:
 - An unknown path returns HTTP 404 with the portal's own 404 page (`plan-years`).
 - Plain HTTP redirects with HTTP 301 to HTTPS.
 - Security, charset, cache, CORS, and compression headers match the build rules
-  on a page, an `/_astro/` asset, a release data file, and a root machine file,
-  with no CORS header on HTML pages.
+  on a page, a `/_astro/` asset (preferring compressible `.css`/`.js`/`.svg`),
+  a release data file, and a root machine file, with no CORS header on HTML
+  pages, and `Content-Security-Policy` `script-src` hashes match the inline
+  scripts of the fetched key pages.
 - A deterministic sample of 40 entries from `sitemap.xml` all return HTTP 200.
 - `robots.txt` declares `Sitemap: <origin>/sitemap.xml`.
-- The TLS certificate is valid for at least 14 more days.
-- The footer links to the project page, legal notice, privacy policy, and
-  accessibility statement (read from the page) return HTTP 200.
+- The TLS certificate is valid for at least 14 more days (fetched with timeout
+  and retries).
+- The footer's `foot-project` group carries links to the project page, legal
+  notice, and privacy policy, and every link in `foot-project` returns HTTP 200.
+  The current portal layout has no accessibility statement link yet, so the
+  script logs `[SKIP]` for accessibility and will verify it automatically once
+  a link is added to `foot-project` (or to the footer navigation).
 
 ## 5. What the `.htaccess` headers are for
 
