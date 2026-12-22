@@ -430,6 +430,77 @@ test("F5: non-public euro debt heading is built from the actual non-public-only 
 	assert.doesNotMatch(shiftedEn.euroDebt?.nonPublicHeading ?? "", /\b2021\b/, "EN heading must not hard-code 2021");
 });
 
+test("L3: section spans and chart headings stay within each section's own years when another series extends further", async () => {
+	const stats = await loadFixtureStats();
+	const pop = await loadFixturePop();
+
+	// Add a bylaw series that reaches 2026 while debt, key indicators and Wegweiser rates end in 2024.
+	const extended = {
+		...stats,
+		sources: [
+			...stats.sources,
+			{
+				key: "musterstadt_budget_bylaw_tax_rates",
+				title: "Haushaltssatzungen der Musterstadt",
+				publisher: "Musterstadt",
+				address: "https://example.invalid/musterstadt/finanzen",
+				licence: "CC-PDM-1.0",
+			},
+		],
+		indicators: [
+			...stats.indicators,
+			{
+				code: "bylaw_property_tax_a_rate",
+				label_de: "Hebesatz Grundsteuer A (Haushaltssatzung)",
+				label_en: "Property tax A rate (budget bylaw)",
+				unit: "percent",
+				source_key: "musterstadt_budget_bylaw_tax_rates",
+				source_wording: "§ 3 Haushaltssatzung — Grundsteuer A",
+				values: [
+					{ fiscal_year: 2024, value: 325, page: 1 },
+					{ fiscal_year: 2025, value: 515, page: 1 },
+					{ fiscal_year: 2026, value: 515, page: 1 },
+				],
+			},
+		],
+	};
+
+	for (const locale of ["de", "en"]) {
+		const model = prepareFinanceStatsPageModel(extended, pop, locale);
+		// Full table and overall page span include 2026.
+		assert.equal(model.firstYear, 2006);
+		assert.equal(model.lastYear, 2026);
+		assert.equal(model.allTable.yearsAsc.at(-1), 2026);
+
+		// Debt section ends in 2024, never claiming 2026.
+		assert.ok(model.debtChart);
+		assert.equal(model.debtChart.slots.at(-1)?.year, 2024);
+		assert.doesNotMatch(model.debtChart.sentence, /\b2026\b/, `${locale}: debt chart sentence must not claim 2026`);
+		assert.match(model.debtChart.sentence, /\b2024\b/, `${locale}: debt chart sentence must end at 2024`);
+		assert.equal(model.debtChart.firstYear, 2006);
+		assert.equal(model.debtChart.lastYear, 2024);
+
+		// Per-resident indicator charts end in 2024, never claiming 2026.
+		for (const chart of model.indicatorCharts) {
+			assert.equal(chart.slots.at(-1)?.year, 2024, `${locale} ${chart.code}: must end at 2024`);
+			assert.doesNotMatch(chart.sentence, /\b2026\b/, `${locale} ${chart.code}: sentence must not claim 2026`);
+		}
+		assert.equal(model.indicatorsFirstYear, 2006);
+		assert.equal(model.indicatorsLastYear, 2024);
+
+		// Wegweiser tax-rates step chart ends in 2024, never claiming 2026.
+		assert.ok(model.taxRatesChart);
+		assert.equal(model.taxRatesChart.years.at(-1), 2024);
+		assert.doesNotMatch(
+			model.taxRatesChart.captionTitle,
+			/\b2026\b/,
+			`${locale}: tax-rates caption must not claim 2026`,
+		);
+		assert.equal(model.taxRatesChart.firstYear, 2006);
+		assert.equal(model.taxRatesChart.lastYear, 2024);
+	}
+});
+
 test("F6: finance-stats method section uses short plain sentences without technical jargon", () => {
 	const checkPlain = (localeName, text, bannedPattern) => {
 		const sentences = text
