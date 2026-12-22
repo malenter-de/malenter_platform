@@ -5905,3 +5905,456 @@ def test_whole_budget_kinds_row_shift_and_per_row_mismatch_fallback(tmp_path: Pa
     assert k20_od["replaced"][idx_od]["page"] is None
     assert k20_od["replaced"][idx_od]["supplement_page"] == 26
     assert "derived" not in k20_od["replaced"][idx_od]
+
+
+def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous() -> None:
+    """Codeless supplement units pair with their plan unit by (level, key) with full previous checks."""
+    from haushalt.structure import PlanTree, PlanUnit
+    from haushalt.supplement import (
+        LoadedSupplement,
+        PlanCell,
+        PlanLineState,
+        PlanTableState,
+        SupplementCell,
+        SupplementLine,
+        SupplementTable,
+        apply_supplements,
+    )
+
+    units = {
+        "gesamt": PlanUnit("gesamt", "Gesamthaushalt", None, None, "Gesamthaushalt"),
+        "dept-8": PlanUnit("dept-8", "Sachbereich", "8", None, "Fire Dept", "gesamt"),
+        "bg-8101": PlanUnit("bg-8101", "Budgetgruppe", "8101", None, "Fire", "dept-8"),
+        "bg-9002": PlanUnit(
+            "bg-9002", "Budgetgruppe", "9002", "6.1.2", "General Finance", "gesamt"
+        ),
+    }
+    tree = PlanTree(
+        units=units,
+        parent={"gesamt": None, "dept-8": "gesamt", "bg-8101": "dept-8", "bg-9002": "gesamt"},
+        children={
+            "gesamt": ("dept-8", "bg-9002"),
+            "dept-8": ("bg-8101",),
+            "bg-8101": (),
+            "bg-9002": (),
+        },
+        top_level=("gesamt",),
+        root_slug="gesamt",
+        has_figures=frozenset(units),
+        leaves_by_unit={
+            "gesamt": ("bg-8101", "bg-9002"),
+            "dept-8": ("bg-8101",),
+            "bg-8101": ("bg-8101",),
+            "bg-9002": ("bg-9002",),
+        },
+        leaves=("bg-8101", "bg-9002"),
+    )
+
+    def _p_res(tid: int, slug: str, inc: int, exp: int, *, overall: bool = False) -> PlanTableState:
+        exp_rn = 17 if overall else 18
+        res_rn = 22 if overall else 26
+        rows: list[tuple[int, int]] = [
+            (1, inc),
+            (10, inc),
+            (11, exp),
+            (exp_rn, exp),
+            (res_rn, inc - exp),
+        ]
+        if not overall:
+            rows.append((23, inc - exp))
+        return PlanTableState(
+            tid,
+            slug,
+            "result",
+            1,
+            "exact",
+            tuple(
+                PlanLineState(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (10, exp_rn, 22, 23, 26),
+                    (),
+                    f"row {rn}",
+                    10,
+                    (PlanCell(6, "plan", 2025, val, PLAN_SHA, 10),),
+                )
+                for i, (rn, val) in enumerate(rows)
+            ),
+        )
+
+    def _p_fin(
+        tid: int,
+        slug: str,
+        inv_out: int,
+        comm: int,
+        *,
+        part: int = 1,
+        extra_items: tuple[tuple[str, int], ...] = (),
+    ) -> PlanTableState:
+        lines: list[PlanLineState] = [
+            PlanLineState(
+                1,
+                29,
+                None,
+                None,
+                False,
+                (),
+                "Movable assets",
+                20,
+                (
+                    PlanCell(6, "plan", 2025, inv_out, PLAN_SHA, 20),
+                    PlanCell(7, "commitment", None, comm, PLAN_SHA, 20),
+                ),
+            ),
+            PlanLineState(
+                2,
+                34,
+                None,
+                None,
+                True,
+                (),
+                "Investing outflows",
+                20,
+                (
+                    PlanCell(6, "plan", 2025, inv_out, PLAN_SHA, 20),
+                    PlanCell(7, "commitment", None, comm, PLAN_SHA, 20),
+                ),
+            ),
+            PlanLineState(
+                3,
+                35,
+                None,
+                None,
+                True,
+                (),
+                "Investing balance",
+                20,
+                (
+                    PlanCell(6, "plan", 2025, -inv_out, PLAN_SHA, 20),
+                    PlanCell(7, "commitment", None, -comm, PLAN_SHA, 20),
+                ),
+            ),
+            PlanLineState(
+                4,
+                36,
+                None,
+                None,
+                True,
+                (),
+                "Cash balance",
+                20,
+                (
+                    PlanCell(6, "plan", 2025, -inv_out, PLAN_SHA, 20),
+                    PlanCell(7, "commitment", None, -comm, PLAN_SHA, 20),
+                ),
+            ),
+        ]
+        for idx, (item_no, amt) in enumerate(extra_items, start=5):
+            lines.append(
+                PlanLineState(
+                    idx,
+                    36,
+                    item_no,
+                    False,
+                    False,
+                    (),
+                    f"Account {item_no}",
+                    399,
+                    (
+                        PlanCell(6, "plan", 2025, amt, PLAN_SHA, 399),
+                        PlanCell(7, "commitment", None, 0, PLAN_SHA, 399),
+                    ),
+                )
+            )
+        return PlanTableState(tid, slug, "financial", part, "exact", tuple(lines))
+
+    plan_tables = [
+        _p_res(1, "gesamt", 100, 300, overall=True),
+        _p_res(2, "dept-8", 40, 200),
+        _p_res(3, "bg-8101", 40, 200),
+        _p_res(4, "bg-9002", 60, 100),
+        _p_fin(5, "dept-8", 500, 0),
+        _p_fin(6, "bg-8101", 500, 0),
+        _p_fin(7, "bg-9002", 0, 0, part=1),
+        _p_fin(
+            8,
+            "bg-9002",
+            0,
+            0,
+            part=2,
+            extra_items=(("6927000", 500), ("7927000", 120)),
+        ),
+    ]
+    # [[assign]] gave bg-8101 framework code 1.2.6.00, while the supplement prints code=None, key="8101".
+    plan_unit_codes = {
+        "gesamt": None,
+        "dept-8": None,
+        "bg-8101": "1.2.6.00",
+        "bg-9002": "6.1.2",
+    }
+
+    def _make_supp(
+        *, prev_inv: int = 500, ov_bor_prev: int = 500, ov_bor_new: int = 400
+    ) -> LoadedSupplement:
+        ov_res = SupplementTable(
+            10,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            "result",
+            1,
+            "exact",
+            None,
+            (18,),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (10, 17, 22),
+                    (),
+                    f"row {rn}",
+                    18,
+                    (
+                        SupplementCell(4, "plan", 2025, val, "previous"),
+                        SupplementCell(7, "plan", 2025, val, "new"),
+                    ),
+                )
+                for i, (rn, val) in enumerate(
+                    [(1, 100), (10, 100), (11, 300), (17, 300), (22, -200)]
+                )
+            ),
+        )
+        ov_fin_rows = [
+            (29, 500, 400, 20),
+            (34, 500, 400, 20),
+            (35, -500, -400, 20),
+            (36, -500, -400, 21),
+            (37, ov_bor_prev, ov_bor_new, 21),
+            (40, 120, 120, 21),
+            (43, ov_bor_prev - 120, ov_bor_new - 120, 21),
+            (44, -500 + (ov_bor_prev - 120), -400 + (ov_bor_new - 120), 21),
+        ]
+        ov_fin = SupplementTable(
+            11,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            "financial",
+            1,
+            "exact",
+            None,
+            (20, 21),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (34, 35, 36, 43, 44),
+                    (),
+                    f"row {rn}",
+                    pg,
+                    (
+                        SupplementCell(4, "plan", 2025, prev_v, "previous"),
+                        SupplementCell(7, "plan", 2025, new_v, "new"),
+                    ),
+                )
+                for i, (rn, prev_v, new_v, pg) in enumerate(ov_fin_rows)
+            ),
+        )
+        s_8101_res = SupplementTable(
+            12,
+            "budgetgruppe-8101",
+            "Budgetgruppe",
+            "8101",
+            None,
+            "Fire",
+            "result",
+            1,
+            "exact",
+            None,
+            (45,),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (10, 18, 23, 26),
+                    (),
+                    f"row {rn}",
+                    45,
+                    (
+                        SupplementCell(4, "plan", 2025, val, "previous"),
+                        SupplementCell(7, "plan", 2025, val, "new"),
+                    ),
+                )
+                for i, (rn, val) in enumerate(
+                    [(1, 40), (10, 40), (11, 200), (18, 200), (23, -160), (26, -160)]
+                )
+            ),
+        )
+        s_8101_fin = SupplementTable(
+            13,
+            "budgetgruppe-8101",
+            "Budgetgruppe",
+            "8101",
+            None,
+            "Fire",
+            "financial",
+            1,
+            "exact",
+            None,
+            (46, 47, 48),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (34, 35, 36),
+                    (),
+                    f"row {rn}",
+                    47,
+                    (
+                        SupplementCell(4, "plan", 2025, p25, "previous"),
+                        SupplementCell(6, "plan", 2025, n25, "new"),
+                        SupplementCell(7, "commitment", 2025, 0, "previous"),
+                        SupplementCell(9, "commitment", 2025, n_comm, "new"),
+                    ),
+                )
+                for i, (rn, p25, n25, n_comm) in enumerate(
+                    [
+                        (29, prev_inv, 400, 950),
+                        (34, prev_inv, 400, 950),
+                        (35, -prev_inv, -400, -950),
+                        (36, -prev_inv, -400, -950),
+                    ]
+                )
+            ),
+        )
+        return LoadedSupplement(
+            load_id=2,
+            document_id=2,
+            plan_year=2025,
+            supplement=1,
+            title="1. Nachtrag 2025",
+            official_url="https://example.invalid/n2025.pdf",
+            sha256=SUPP1_SHA,
+            pages=48,
+            fetched_at=NOW,
+            source_date=date(2025, 7, 1),
+            tables=(ov_res, ov_fin, s_8101_res, s_8101_fin),
+        )
+
+    # 1. Happy path: codeless bg-8101 pairs by (level, key), commitment is preserved separately
+    #    from payments, and overall row 37 attributes to unique financing leaf bg-9002.
+    ev = apply_supplements(
+        plan_year=2025,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes=plan_unit_codes,
+        plan_tables=plan_tables,
+        supplements=[_make_supp()],
+    )
+    assert ev.held_back == (), ev.held_back[0].reason
+    assert len(ev.applied) == 1
+    assert ev.applied[0].dropped_items == 1
+
+    t_8101_fin = next(
+        t for t in ev.tables_in_force if t.unit_slug == "bg-8101" and t.statement == "financial"
+    )
+    r29_cells = {
+        (c.kind, c.fiscal_year): c for ln in t_8101_fin.lines if ln.row_no == 29 for c in ln.cells
+    }
+    assert r29_cells[("plan", 2025)].amount_eur == 400
+    assert r29_cells[("plan", 2025)].replaced_amount_eur == 500
+    # Commitment stays in its own kind="commitment" column and is never summed into payments.
+    assert r29_cells[("commitment", None)].amount_eur == 950
+    assert r29_cells[("commitment", None)].replaced_amount_eur == 0
+
+    t_9002_p1 = next(
+        t
+        for t in ev.tables_in_force
+        if t.unit_slug == "bg-9002" and t.statement == "financial" and t.part == 1
+    )
+    r37 = next(ln for ln in t_9002_p1.lines if ln.row_no == 37 and ln.item_no is None)
+    assert r37.cells[0].amount_eur == 400
+    assert r37.cells[0].replaced_amount_eur == 500
+    assert r37.cells[0].page == 21
+    assert r37.cells[0].supplement_derived is None
+    # Unchanged repayment item 7927000 remains intact on part 2 while 6927000 (2025) was dropped.
+    t_9002_p2 = next(
+        t
+        for t in ev.tables_in_force
+        if t.unit_slug == "bg-9002" and t.statement == "financial" and t.part == 2
+    )
+    assert any(
+        ln.item_no == "7927000" and any(c.fiscal_year == 2025 for c in ln.cells)
+        for ln in t_9002_p2.lines
+    )
+    assert not any(
+        ln.item_no == "6927000" and any(c.fiscal_year == 2025 for c in ln.cells)
+        for ln in t_9002_p2.lines
+    )
+    assert len(ev.dropped_item_cells) == 1
+    assert ev.dropped_item_cells[0].item_no == "6927000"
+    assert ev.dropped_item_cells[0].amount_eur == 500
+
+    # 2. Strict check: 1 EUR difference in bg-8101 previous still holds the supplement back.
+    ev_bad_prev = apply_supplements(
+        plan_year=2025,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes=plan_unit_codes,
+        plan_tables=plan_tables,
+        supplements=[_make_supp(prev_inv=501)],
+    )
+    assert ev_bad_prev.applied == ()
+    assert len(ev_bad_prev.held_back) == 1
+    assert "previous differs from plan" in ev_bad_prev.held_back[0].reason
+
+    # 3. Strict check: 1 EUR difference in overall borrowing previous refuses overall-financing attribution.
+    ev_bad_ov_prev = apply_supplements(
+        plan_year=2025,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes=plan_unit_codes,
+        plan_tables=plan_tables,
+        supplements=[_make_supp(ov_bor_prev=501)],
+    )
+    assert ev_bad_ov_prev.applied == ()
+    assert len(ev_bad_ov_prev.held_back) == 1
+    assert "row 37" in ev_bad_ov_prev.held_back[0].reason
+
+    # 4. Strict check: when two financial leaves split borrowing, attribution is ambiguous -> hold back.
+    split_plan_tables = [
+        *[
+            t
+            for t in plan_tables
+            if not (
+                t.unit_slug in ("bg-8101", "bg-9002") and t.statement == "financial" and t.part == 2
+            )
+        ],
+        _p_fin(60, "bg-8101", 500, 0, part=2, extra_items=(("6927000", 200),)),
+        _p_fin(8, "bg-9002", 0, 0, part=2, extra_items=(("6927000", 300), ("7927000", 120))),
+    ]
+    ev_ambig = apply_supplements(
+        plan_year=2025,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes=plan_unit_codes,
+        plan_tables=split_plan_tables,
+        supplements=[_make_supp()],
+    )
+    assert ev_ambig.applied == ()
+    assert len(ev_ambig.held_back) == 1
+    assert "row 37" in ev_ambig.held_back[0].reason
