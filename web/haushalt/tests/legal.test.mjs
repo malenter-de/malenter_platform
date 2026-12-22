@@ -567,6 +567,13 @@ test("Req 5: every indexable page in each language has a unique title and descri
 		const prevDesc = descsByLang[lang].get(desc);
 		assert.equal(prevDesc, undefined, `${lang}: duplicate description "${desc}" shared by "${prevDesc}" and "${rel}"`);
 		descsByLang[lang].set(desc, rel);
+
+		// Review 2 F3: descriptions must use lower-case mid-sentence view phrases, never capitalised menu lens names.
+		assert.doesNotMatch(
+			desc,
+			/[(,]\s*(?:Nach |By )/,
+			`${rel}: description must not splice capitalised menu lens label mid-sentence: "${desc}"`,
+		);
 	}
 
 	// Same unit across /aufgabe/, /amt/, and /einheit/ has name first, distinguishing view + kind/key, municipality last.
