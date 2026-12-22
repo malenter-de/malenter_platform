@@ -259,7 +259,8 @@ def test_files_source_extracts_nothing_new_and_new_year(tmp_path: Path) -> None:
         },
     }
 
-    # Unseeded state against unchanged page: declared [files] are already known -> nothing new.
+    # Unseeded state against unchanged page: declared [files] have no baseline yet -> reported
+    # as unseeded (not silently ignored) and nothing is reported as new.
     docs, report = run(
         src,
         [],
@@ -267,7 +268,8 @@ def test_files_source_extracts_nothing_new_and_new_year(tmp_path: Path) -> None:
         full=False,
         today=date(2026, 12, 22),
     )
-    assert report.empty()
+    assert report.new == []
+    assert len(report.unseeded) == 2
     assert len(docs) == 2
 
     state_file = tmp_path / "real_tax.state.json"
@@ -386,7 +388,8 @@ def test_known_files_entry_content_change_is_reported(
         full=False,
         today=date(2026, 12, 22),
     )
-    assert initial_report.empty()
+    assert initial_report.new == []
+    assert len(initial_report.unseeded) == 2
 
     mutated = dict(initial_headers)
     mutated["/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"] = updated_headers
@@ -450,7 +453,12 @@ def test_rule_based_probe_notices_next_year_csv_and_ignores_html() -> None:
             )
         return httpx.Response(404)
 
-    state, report_none = run(src, [], client(src, handle), full=False, today=date(2026, 12, 22))
+    state, report_initial = run(src, [], client(src, handle), full=False, today=date(2026, 12, 22))
+    assert report_initial.new == []
+    assert len(report_initial.unseeded) == 2
+
+    # Once baseline state is recorded, unchanged files + HTML 200 probe report nothing.
+    _, report_none = run(src, state, client(src, handle), full=False, today=date(2026, 12, 22))
     assert report_none.empty()
 
     # Now 2025 export goes live as text/csv -> reported as New.
@@ -630,6 +638,7 @@ def test_malente_supplement_titles_2025_and_2026_matched_without_haushalt() -> N
         base=BASE,
         user_agent="test",
         keywords=src.keywords,
+        broad_keywords=src.broad_keywords,
         exclude=src.exclude,
         kinds=src.kinds,
         pages=("/finanzen",),

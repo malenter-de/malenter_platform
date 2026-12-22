@@ -39,9 +39,9 @@ pages = [
 ]
 
 [match]
-extensions = [".xlsx"]
-file_pattern = '(?i)(gemeindetabelle.*schulden.*kernhaushalte|schulden.*kernhaushalte.*SH).*\.xlsx$'
-default_kind = "debt_workbook"
+extensions = [".xlsx", ".pdf"]
+file_pattern = '(?i)(gemeindetabelle.*schulden.*kernhaushalte|schulden.*kernhaushalte.*SH|gemeindetabelle_\d{4}).*\.(?:xlsx|pdf)$'
+default_kind = "debt_table"
 
 [ingest]
 file = "instances/malente/sources/core_budget_debt.toml"

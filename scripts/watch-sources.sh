@@ -47,6 +47,7 @@ for toml in "${sources[@]}"; do
   case $code in
     0) rm -f "$report"; continue ;;
     3) ;;
+    4) echo "::error::discovery had errors for $toml (exit $code)" >&2; status=1 ;;
     *) echo "::error::discovery failed for $toml (exit $code)" >&2; rm -f "$report"; status=1; continue ;;
   esac
   if [ "$mode" != issue ]; then

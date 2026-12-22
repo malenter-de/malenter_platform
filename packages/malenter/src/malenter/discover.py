@@ -21,8 +21,8 @@ is published:
 Every known file — from the source's ``[files]`` table and from the last run's
 state file — is asked for its size, date and ETag with a HEAD request; nothing
 is downloaded here. The state of the last run, a JSON file, is compared with
-this run: new, changed and vanished documents (or a due manual check) are the
-report, together with which entry of which file records them.
+this run: new, changed, vanished and unseeded documents (or a due manual check)
+are the report, together with which entry of which file records them.
 
 Run as ``python -m malenter.discover <source.toml> --state <state.json>``.
 """
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import dataclasses
 import json
 import re
 import sys
@@ -116,6 +117,7 @@ class Source:
     extensions: tuple[str, ...] = (".pdf",)
     file_pattern: str | None = None
     year_pattern: str | None = None
+    broad_keywords: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
     default_kind: str = "other"
     files: tuple[tuple[str, str], ...] = ()
@@ -135,6 +137,7 @@ class Document:
     bytes: int | None = None
     last_modified: str | None = None
     etag: str | None = None
+    withdrawn: bool = False
 
 
 @dataclass
@@ -144,11 +147,19 @@ class Report:
     new: list[Document] = field(default_factory=list)
     changed: list[tuple[Document, Document]] = field(default_factory=list)
     vanished: list[Document] = field(default_factory=list)
+    unseeded: list[Document] = field(default_factory=list)
     manual_reminder: ManualCheck | None = None
+    errors: list[str] = field(default_factory=list)
+
+    def has_findings(self) -> bool:
+        """Return whether any new, changed, vanished, unseeded or manual-check item was found."""
+        return bool(
+            self.new or self.changed or self.vanished or self.unseeded or self.manual_reminder
+        )
 
     def empty(self) -> bool:
-        """Return whether nothing changed and no manual check is due."""
-        return not (self.new or self.changed or self.vanished or self.manual_reminder)
+        """Return whether nothing changed, no manual check is due, and no error occurred."""
+        return not (self.has_findings() or self.errors)
 
 
 def _require_str(mapping: Mapping[str, Any], key: str, path: Path, field_name: str) -> str:
@@ -353,6 +364,10 @@ def load_source(path: Path) -> Source:
     keywords = tuple(
         normalise(k) for k in _optional_str_tuple(match_raw, "keywords", path, "match.keywords")
     )
+    broad_keywords = tuple(
+        normalise(k)
+        for k in _optional_str_tuple(match_raw, "broad_keywords", path, "match.broad_keywords")
+    )
     exclude = tuple(
         normalise(k) for k in _optional_str_tuple(match_raw, "exclude", path, "match.exclude")
     )
@@ -384,10 +399,10 @@ def load_source(path: Path) -> Source:
     )
     default_kind = _optional_str(match_raw, "default_kind", path, "match.default_kind") or "other"
 
-    if (pages or listings) and not (keywords or file_pattern):
+    if (pages or listings) and not (keywords or broad_keywords or file_pattern):
         msg = (
             f"{path}: source {source_id!r} watches pages or listings and must declare "
-            "match.keywords or match.file_pattern"
+            "match.keywords, match.broad_keywords, or match.file_pattern"
         )
         raise SourceConfigError(msg)
 
@@ -409,6 +424,7 @@ def load_source(path: Path) -> Source:
         extensions=extensions,
         file_pattern=file_pattern,
         year_pattern=year_pattern,
+        broad_keywords=broad_keywords,
         exclude=exclude,
         default_kind=default_kind,
         files=files,
@@ -436,29 +452,45 @@ def _extract_year(name: str, title: str, source: Source) -> int | None:
     return max(years) if years else None
 
 
+def _matches_keywords(text: str, source: Source) -> bool:
+    """Check keyword relevance; ``exclude`` vetoes only ``broad_keywords`` when set."""
+    if source.broad_keywords:
+        core_hit = bool(source.keywords) and any(kw in text for kw in source.keywords)
+        if core_hit:
+            return True
+        broad_hit = any(kw in text for kw in source.broad_keywords)
+        if not broad_hit:
+            return False
+        return not (source.exclude and any(word in text for word in source.exclude))
+    if source.exclude and any(word in text for word in source.exclude):
+        return False
+    if source.keywords:
+        return any(kw in text for kw in source.keywords)
+    return True
+
+
 def describe(url: str, title: str, source: Source) -> tuple[str, int | None] | None:
     """Return a candidate's kind and year, or None if it is not relevant.
 
     Args:
         url: The document's address.
         title: Its link text, or the title of the entry that links it.
-        source: The source whose keywords, exclude words, file pattern and kinds apply.
+        source: The source whose keywords, broad keywords, exclude words, file
+            pattern and kinds apply.
 
     Returns:
         The kind (the first of the source's kinds whose word occurs, or
         ``source.default_kind``) and the extracted year, or None when excluded
-        or when neither ``file_pattern`` nor ``keywords`` matches.
+        or when neither ``file_pattern`` nor keywords match.
     """
     path = unquote(urlsplit(url).path)
     name = path.rsplit("/", 1)[-1]
     text = normalise(f"{name} {title}")
-    if source.exclude and any(word in text for word in source.exclude):
-        return None
     if source.file_pattern is not None:
         target = path if "/" in source.file_pattern else name
         if re.search(source.file_pattern, target) is None:
             return None
-    if source.keywords and not any(keyword in text for keyword in source.keywords):
+    if not _matches_keywords(text, source):
         return None
     kind = next((value for word, value in source.kinds if word in text), source.default_kind)
     return kind, _extract_year(name, title, source)
@@ -467,11 +499,7 @@ def describe(url: str, title: str, source: Source) -> tuple[str, int | None] | N
 def _listing_entry_matches(entry_url: str, title: str, source: Source) -> bool:
     name = unquote(urlsplit(entry_url).path.rsplit("/", 1)[-1])
     text = normalise(f"{name} {title}")
-    if source.exclude and any(word in text for word in source.exclude):
-        return False
-    if source.keywords:
-        return any(keyword in text for keyword in source.keywords)
-    return True
+    return _matches_keywords(text, source)
 
 
 def file_links(
@@ -558,7 +586,14 @@ class Client:
             raise DiscoveryError(msg) from exc
 
 
-def candidates(source: Source, client: Client, full: bool, today: date) -> list[Document]:
+def candidates(
+    source: Source,
+    client: Client,
+    full: bool,
+    today: date,
+    *,
+    errors: list[str] | None = None,
+) -> list[Document]:
     """Collect every relevant document the source offers, without its metadata.
 
     Args:
@@ -566,15 +601,18 @@ def candidates(source: Source, client: Client, full: bool, today: date) -> list[
         client: How to ask it.
         full: Read every page of every listing instead of the newest ones.
         today: The date the probes count their years from.
+        errors: Optional list collecting per-entry/probe errors without hiding
+            the other finds of the source.
 
     Returns:
         The documents, each address once.
 
     Raises:
-        DiscoveryError: When a watched page is unavailable, yields zero
-            matching links, or a server error occurs.
+        DiscoveryError: When a watched overview page or listing index is
+            unavailable or yields zero matching links/entries.
     """
     found: dict[str, Document] = {}
+    collected_errors = errors if errors is not None else []
 
     def add(url: str, title: str, found_on: str) -> bool:
         described = describe(url, title, source)
@@ -607,11 +645,22 @@ def candidates(source: Source, client: Client, full: bool, today: date) -> list[
         count = last if full else min(listing.pages, last)
         pages += [first + listing.page_suffix.format(n=n) for n in range(2, count + 1)]
         for number, page_url in enumerate(pages):
-            listing_html = html if number == 0 else client.fetch_page(page_url)
+            if number == 0:
+                listing_html = html
+            else:
+                try:
+                    listing_html = client.fetch_page(page_url)
+                except DiscoveryError as exc:
+                    collected_errors.append(str(exc))
+                    continue
             for entry_url, title in entry_links(listing_html, page_url, listing.entry_prefix):
                 if not _listing_entry_matches(entry_url, title, source):
                     continue
-                entry_html = client.fetch_page(entry_url)
+                try:
+                    entry_html = client.fetch_page(entry_url)
+                except DiscoveryError as exc:
+                    collected_errors.append(str(exc))
+                    continue
                 for url, text in file_links(entry_html, entry_url, source.extensions):
                     add(url, f"{title} — {text}" if text else title, entry_url)
 
@@ -620,10 +669,16 @@ def candidates(source: Source, client: Client, full: bool, today: date) -> list[
             url = urljoin(source.base, probe.pattern.format(year=year, yy=f"{year % 100:02d}"))
             if url in found:
                 continue
-            answer = client.head(url)
+            try:
+                answer = client.head(url)
+            except DiscoveryError as exc:
+                collected_errors.append(str(exc))
+                continue
             if answer.status_code >= _HTTP_SERVER_ERROR:
-                msg = f"{source.id}: probe returned HTTP {answer.status_code}: {url}"
-                raise DiscoveryError(msg)
+                collected_errors.append(
+                    f"{source.id}: probe returned HTTP {answer.status_code}: {url}"
+                )
+                continue
             content_type = answer.headers.get("content-type", "").lower()
             if answer.status_code == 200 and (
                 not probe.content_types or any(ct in content_type for ct in probe.content_types)
@@ -633,10 +688,13 @@ def candidates(source: Source, client: Client, full: bool, today: date) -> list[
 
 
 def with_metadata(document: Document, client: Client) -> Document | None:
-    """Return the document with its size, date and ETag, or None if it is gone.
+    """Return a copy of ``document`` with its size, date and ETag, or None if gone.
+
+    Never mutates ``document`` in place so callers can compare old state entries
+    against fresh metadata.
 
     Raises:
-        DiscoveryError: When the server answers with a 5xx or unexpected status.
+        DiscoveryError: When the server answers with a 403/5xx or unexpected status.
     """
     answer = client.head(document.url)
     if answer.status_code in _HTTP_NOT_FOUND:
@@ -645,10 +703,13 @@ def with_metadata(document: Document, client: Client) -> Document | None:
         msg = f"{client.source.id}: HEAD returned HTTP {answer.status_code}: {document.url}"
         raise DiscoveryError(msg)
     length = answer.headers.get("content-length")
-    document.bytes = int(length) if length else None
-    document.last_modified = answer.headers.get("last-modified")
-    document.etag = answer.headers.get("etag")
-    return document
+    return dataclasses.replace(
+        document,
+        bytes=int(length) if length else None,
+        last_modified=answer.headers.get("last-modified"),
+        etag=answer.headers.get("etag"),
+        withdrawn=False,
+    )
 
 
 def compare(
@@ -661,22 +722,30 @@ def compare(
 
     Args:
         before: The documents of the last state.
-        now: The documents found and asked for in this run.
-        gone: Documents of the last state or ``[files]`` that no longer answer.
-        declared_urls: URLs already declared under ``[files]`` in the source TOML
-            (not reported as new when absent from an unseeded state file).
+        now: The documents found and asked for in this run (including settled
+            withdrawn ``[files]`` entries).
+        gone: Documents that stopped answering in this run.
+        declared_urls: URLs declared under ``[files]`` in the source TOML. A
+            declared URL with no previous baseline in ``before`` is reported in
+            ``report.unseeded`` rather than silently ignored.
 
     Returns:
-        New, changed and vanished documents.
+        New, changed, vanished and unseeded documents.
     """
     old = {d.url: d for d in before}
     declared = set(declared_urls)
     report = Report(vanished=gone)
     for document in now:
+        if document.withdrawn:
+            continue
         previous = old.get(document.url)
         if previous is None:
-            if document.url not in declared:
+            if document.url in declared:
+                report.unseeded.append(document)
+            else:
                 report.new.append(document)
+        elif previous.withdrawn:
+            report.new.append(document)
         elif (previous.bytes, previous.last_modified, previous.etag) != (
             document.bytes,
             document.last_modified,
@@ -687,54 +756,95 @@ def compare(
 
 
 def run(
-    source: Source, state: list[Document], client: Client, full: bool, today: date
+    source: Source,
+    state: list[Document],
+    client: Client,
+    full: bool,
+    today: date,
+    *,
+    last_checked: date | None = None,
 ) -> tuple[list[Document], Report]:
     """Find the source's documents and compare them with the last state.
 
-    For a source declaring ``[manual_check]``, makes no HTTP requests and
-    emits a reminder in its scheduled month.
+    For a source declaring ``[manual_check]``, makes no HTTP requests and emits
+    a reminder in its scheduled month unless ``last_checked`` already falls in
+    that year and month.
 
     Returns:
-        The new state, which keeps documents no page links any more but that
-        still answer, and the report.
+        The new state, which keeps documents no page links any more that still
+        answer (and settled withdrawn ``[files]`` entries), and the report.
     """
     if source.manual_check is not None:
-        if today.month == source.manual_check.month:
+        if today.month == source.manual_check.month and (
+            last_checked is None
+            or (last_checked.year, last_checked.month) != (today.year, today.month)
+        ):
             return state, Report(manual_reminder=source.manual_check)
         return state, Report()
 
+    errors: list[str] = []
+    old_by_url = {d.url: d for d in state}
     now: list[Document] = []
-    for document in candidates(source, client, full, today):
-        if (answered := with_metadata(document, client)) is not None:
-            now.append(answered)
-    seen = {d.url for d in now}
+    seen: set[str] = set()
     gone: list[Document] = []
+
+    for document in candidates(source, client, full, today, errors=errors):
+        seen.add(document.url)
+        try:
+            answered = with_metadata(document, client)
+        except DiscoveryError as exc:
+            errors.append(str(exc))
+            if document.url in old_by_url:
+                now.append(dataclasses.replace(old_by_url[document.url]))
+            continue
+        if answered is not None:
+            now.append(answered)
 
     for file_key, url in source.files:
         if url in seen:
             continue
+        seen.add(url)
         described = describe(url, file_key, source)
         kind = described[0] if described else source.default_kind
         year = described[1] if described else _extract_year(file_key, "", source)
         declared_doc = Document(url, file_key, "files", kind, year)
-        seen.add(url)
-        if (answered := with_metadata(declared_doc, client)) is not None:
+        try:
+            answered = with_metadata(declared_doc, client)
+        except DiscoveryError as exc:
+            errors.append(str(exc))
+            if url in old_by_url:
+                now.append(dataclasses.replace(old_by_url[url]))
+            continue
+        if answered is not None:
             now.append(answered)
         else:
-            gone.append(declared_doc)
+            prev = old_by_url.get(url)
+            now.append(dataclasses.replace(declared_doc, withdrawn=True))
+            if prev is None or not prev.withdrawn:
+                gone.append(declared_doc)
 
     for document in state:
         if document.url in seen:
             continue
         seen.add(document.url)
-        if (answered := with_metadata(document, client)) is not None:
+        if document.withdrawn:
+            continue
+        try:
+            answered = with_metadata(document, client)
+        except DiscoveryError as exc:
+            errors.append(str(exc))
+            now.append(dataclasses.replace(document))
+            continue
+        if answered is not None:
             now.append(answered)
         else:
             gone.append(document)
 
     now.sort(key=lambda d: d.url)
     declared_urls = {url for _, url in source.files}
-    return now, compare(state, now, gone, declared_urls=declared_urls)
+    report = compare(state, now, gone, declared_urls=declared_urls)
+    report.errors.extend(errors)
+    return now, report
 
 
 def read_state(path: Path) -> list[Document]:
@@ -744,12 +854,28 @@ def read_state(path: Path) -> list[Document]:
     return [Document(**item) for item in json.loads(path.read_text(encoding="utf-8"))["documents"]]
 
 
+def read_checked_date(path: Path) -> date | None:
+    """Return the date recorded in a state file's ``checked`` timestamp, or None."""
+    if not path.exists():
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8")).get("checked")
+    if not isinstance(raw, str) or not raw:
+        return None
+    return datetime.fromisoformat(raw).date()
+
+
 def write_state(path: Path, source: Source, documents: list[Document], when: datetime) -> None:
     """Write the state file: the source, the time of the run and every document."""
+    serialised: list[dict[str, Any]] = []
+    for doc in documents:
+        entry = asdict(doc)
+        if not doc.withdrawn:
+            entry.pop("withdrawn", None)
+        serialised.append(entry)
     payload = {
         "source": source.id,
         "checked": when.isoformat(timespec="seconds"),
-        "documents": [asdict(d) for d in documents],
+        "documents": serialised,
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -767,6 +893,17 @@ def _default_ingest_target(
     return None
 
 
+def _code_span(value: str) -> str:
+    """Wrap ``value`` in a Markdown inline code span without breaking on inner backticks."""
+    if "`" not in value:
+        return f"`{value}`"
+    fence = "``"
+    while fence in value:
+        fence += "`"
+    pad = " " if value.startswith("`") or value.endswith("`") else ""
+    return f"{fence}{pad}{value}{pad}{fence}"
+
+
 def markdown(
     report: Report,
     source: Source,
@@ -776,8 +913,9 @@ def markdown(
 ) -> str:
     """Render the report for a person, as the body of an issue.
 
-    Names the source, every new, changed or vanished document or file (or the
-    due manual check), and which entry of which file takes it in.
+    Names the source, every new, changed, vanished or unseeded document or file
+    (or the due manual check), any partial errors, and which entry of which file
+    takes it in.
     """
     file_keys_by_url: dict[str, list[str]] = {}
     for key, url in source.files:
@@ -820,19 +958,27 @@ def markdown(
     if report.changed:
         parts += ["", "### Changed (same address, other size, date or ETag)"]
         parts += [line(after) for _, after in report.changed]
+    if report.unseeded:
+        parts += [
+            "",
+            "### Baseline missing (run --update to record size, date and ETag)",
+            *(line(d) for d in report.unseeded),
+        ]
     if report.vanished:
         parts += ["", "### No longer served", *(line(d) for d in report.vanished)]
+    if report.errors:
+        parts += ["", "### Errors", *(f"- {err}" for err in report.errors)]
 
     target = _default_ingest_target(source, source_path, state_path)
-    if target is not None and not report.empty():
+    if target is not None and report.has_findings():
         parts += [
             "",
             "### Where to record it",
-            f"- File: `{target.file}`",
-            f"- Entry: `{target.entry}`",
+            f"- File: {_code_span(target.file)}",
+            f"- Entry: {_code_span(target.entry)}",
         ]
         if target.catalogue:
-            parts.append(f"- Dataset catalogue: `{target.catalogue}`")
+            parts.append(f"- Dataset catalogue: {_code_span(target.catalogue)}")
 
     return "\n".join(parts) + "\n"
 
@@ -841,8 +987,9 @@ def main(argv: list[str] | None = None) -> int:
     """Run the discovery for one source and write its report.
 
     Returns:
-        0 when nothing changed, 3 when something did (or a manual check is
-        due), 1 when configuration or discovery failed.
+        0 when nothing changed, 3 when findings exist with no errors, 4 when
+        findings exist alongside partial errors (report still written), 1 when
+        configuration or discovery failed without findings.
     """
     parser = argparse.ArgumentParser(
         description="Find a source's documents and what changed since the last run."
@@ -859,11 +1006,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     today = args.today or date.today()
+    checked_at = (
+        datetime(today.year, today.month, today.day, tzinfo=UTC)
+        if args.today is not None
+        else datetime.now(UTC)
+    )
 
     try:
         source = load_source(args.source)
         state = read_state(args.state)
-        now, report = run(source, state, Client(source), args.full, today)
+        last_checked = read_checked_date(args.state)
+        now, report = run(
+            source,
+            state,
+            Client(source),
+            args.full,
+            today,
+            last_checked=last_checked,
+        )
     except (SourceConfigError, DiscoveryError, httpx.HTTPError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 1
@@ -871,16 +1031,21 @@ def main(argv: list[str] | None = None) -> int:
     text = markdown(report, source, source_path=args.source, state_path=args.state)
     if args.report:
         args.report.write_text(text, encoding="utf-8")
-    if not report.empty():
+    if report.errors:
+        for err in report.errors:
+            sys.stderr.write(f"error: {err}\n")
+    if report.has_findings():
         sys.stdout.write(text)
     elif source.manual_check is not None:
         month_name = calendar.month_name[source.manual_check.month]
         sys.stdout.write(f"Source `{source.id}`: manual check due in {month_name}.\n")
-    else:
+    elif not report.errors:
         sys.stdout.write(f"Source `{source.id}`: nothing changed.\n")
-    if args.update and source.manual_check is None:
-        write_state(args.state, source, now, datetime.now(UTC))
-    return 0 if report.empty() else 3
+    if args.update:
+        write_state(args.state, source, now, checked_at)
+    if report.errors:
+        return 4 if report.has_findings() else 1
+    return 3 if report.has_findings() else 0
 
 
 if __name__ == "__main__":
