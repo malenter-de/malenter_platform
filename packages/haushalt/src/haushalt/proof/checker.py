@@ -15,7 +15,7 @@ from haushalt.instance import Amend
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
 from haushalt.proof.outcome import PROVEN, Comparison, Outcome
-from haushalt.proof.printed import Period, Printed, printed_table, prints_negative
+from haushalt.proof.printed import Period, Printed, printed_table
 from haushalt.proof.prose import (
     OVERVIEW_WIDTH,
     OVERVIEW_YEARS,
@@ -152,16 +152,11 @@ class Checker:
 
     # --- plan years ---------------------------------------------------------
 
-    def units(
-        self, year: int, pages: Sequence[str], tables: Sequence[Table], held_back: Iterable[str]
-    ) -> None:
+    def units(self, year: int, pages: Sequence[str], held_back: Iterable[str]) -> None:
         """Check every released unit figure of a plan year against its page."""
-        negative = {
-            table.statement for table in tables if not table.unit_level and prints_negative(table)
-        }
         check = UnitCheck(self.release, self.amends, self.outcome, year, pages)
         roots = self.release.roots(year, self.root_levels)
-        self._unconfirmed |= check.run(roots, negative, held_back)
+        self._unconfirmed |= check.run(roots, held_back)
 
     def overall_plan(self, year: int, table: Table) -> None:
         """Compare a printed overall plan with the released whole and with the leaf sums."""

@@ -75,27 +75,33 @@ class UnitCheck:
             self._read[number] = read_unit_page(self.pages[number - 1])
         return self._read[number]
 
-    def run(
-        self, roots: Collection[str], negative: Collection[str], held_back: Iterable[str]
-    ) -> Unconfirmed:
+    def run(self, roots: Collection[str], held_back: Iterable[str]) -> Unconfirmed:
         """Check every unit table, and that no partial plan is missing from the release.
 
         Args:
             roots: Slugs of the whole-budget units, checked as overall plans instead.
-            negative: Statements whose overall plan prints outflows negative.
             held_back: Keys of the units the instance keeps out of this year.
         """
+        tables = {
+            (slug, statement): parts
+            for (plan_year, accounts, slug, statement), parts in self.release.statements.items()
+            if plan_year == self.year and not accounts
+        }
         cited: dict[str, set[int]] = {"result": set(), "financial": set()}
-        for (plan_year, accounts, slug, statement), parts in self.release.statements.items():
-            if plan_year != self.year or accounts:
-                continue
-            for table in parts.values():
-                cited[statement] |= {
-                    value.original_page
-                    for cells in table.rows.values()
-                    for value in cells.values()
-                    if value.original_page
-                }
+        partial: dict[str, set[int]] = {"result": set(), "financial": set()}
+        for (slug, statement), parts in tables.items():
+            numbers = {
+                value.original_page
+                for table in parts.values()
+                for cells in table.rows.values()
+                for value in cells.values()
+                if value.original_page
+            }
+            cited[statement] |= numbers
+            if slug not in roots:
+                partial[statement] |= numbers
+        negative = {name for name, pages in partial.items() if self._prints_negative(name, pages)}
+        for (slug, statement), parts in tables.items():
             if slug not in roots:
                 self._table(slug, statement, parts, statement in negative)
         for number, (statement, heading) in partial_plan_pages(self.pages).items():
@@ -105,6 +111,25 @@ class UnitCheck:
                 )
         return self.unconfirmed
 
+    def _prints_negative(self, statement: str, numbers: Iterable[int]) -> bool:
+        """Say from the pages alone whether partial plans print outflows negative.
+
+        The release has no say in it, or a sign it got wrong would pass. Partial
+        plans need not follow the overall plan, and a single row may print a
+        credit, so all their outflow figures vote.
+        """
+        values = [
+            value
+            for number in numbers
+            if (text := self._page(number)) is not None
+            for key, lines in text.rows.items()
+            if _is_outflow(statement, key)
+            for line in lines
+            for value in line
+            if value
+        ]
+        return sum(value < 0 for value in values) > len(values) / 2
+
     def _table(
         self, slug: str, statement: str, parts: Mapping[int, Statement], negative: bool
     ) -> None:
@@ -112,18 +137,11 @@ class UnitCheck:
         unconfirmed = self.unconfirmed.setdefault((self.year, statement), set())
         of_which = has_of_which(statement, parts.values())
 
-        def read(minus: bool) -> list[tuple[str, _Row]]:
-            return [
-                (row, self._row(slug, statement, row, table, minus))
-                for table in parts.values()
-                for row in table.rows
-            ]
-
-        # Partial plans need not print what goes out with the overall plan's sign.
-        found = max(
-            (read(negative), read(not negative)),
-            key=lambda rows: sum(result.ok for _, result in rows),
-        )
+        found = [
+            (row, self._row(slug, statement, row, table, negative))
+            for table in parts.values()
+            for row in table.rows
+        ]
         numbers: set[int] = set()
         for row, result in found:
             numbers |= result.pages
@@ -189,10 +207,7 @@ class UnitCheck:
         if not cells:
             return _Row(True, set(), [])
         numbers = {value.original_page for _, value in cells if value.original_page}
-        account = account_of(row)
-        outflow = row in _OUTFLOWS[statement] or (
-            len(account) == 7 and account.startswith(_OUTFLOW_ACCOUNTS[statement])
-        )
+        outflow = _is_outflow(statement, row)
         info = self.release.units[(self.year, slug)]
         amends = {
             amend.column: amend
@@ -213,8 +228,8 @@ class UnitCheck:
             expected.append(None if amount is None else sign * amount)
         positions = [i for i, amount in enumerate(expected) if amount is not None]
         printed = [amount for amount in expected if amount is not None]
-        # A commitment column prints what goes out with either sign, unlike the
-        # years beside it.
+        # Where the years print outflows negative, the commitment column beside
+        # them may print either sign; the release holds it positive.
         either = {
             new
             for new, old in enumerate(positions)
@@ -229,7 +244,7 @@ class UnitCheck:
             if len(line) != len(printed) and len(line) == len(columns):
                 line = [line[i] for i in kept]
             return len(line) == len(printed) and all(
-                found == amount or (place in either and found == -amount)
+                abs(found) == -amount if place in either else found == amount
                 for place, (found, amount) in enumerate(zip(line, printed, strict=True))
             )
 
@@ -243,13 +258,19 @@ class UnitCheck:
                 if (text := self._page(number)) is not None
                 for line in text.lines
             )
-        near = next((line for line in candidates if len(line) == len(printed)), None)
-        seen = iter(near or ())
+        shown_line: list[int | None] = expected
+        if not ok:
+            near = next((line for line in candidates if len(line) == len(printed)), None)
+            seen = iter(near or ())
+            shown_line = [None if amount is None else next(seen, None) for amount in expected]
+            # A row that is not confirmed must show a difference.
+            if all(
+                shown is not None and sign * shown == value.original
+                for shown, (_, value) in zip(shown_line, cells, strict=True)
+            ):
+                shown_line = [None] * len(cells)
         compared: list[tuple[str, int | None, int | None, int, str]] = []
-        for (column, value), amount in zip(cells, expected, strict=True):
-            shown = amount
-            if not ok:
-                shown = None if amount is None else next(seen, None)
+        for (column, value), shown in zip(cells, shown_line, strict=True):
             amend = amends.get(column)
             correction = ""
             if ok and amend is not None and amend.corrected == value.original:
@@ -264,6 +285,14 @@ class UnitCheck:
                 )
             )
         return _Row(ok, numbers, compared)
+
+
+def _is_outflow(statement: str, key: str) -> bool:
+    """Say whether a partial plan's row or account line holds what goes out."""
+    account = account_of(key)
+    return key in _OUTFLOWS[statement] or (
+        len(account) == 7 and account.startswith(_OUTFLOW_ACCOUNTS[statement])
+    )
 
 
 def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[list[int]]:

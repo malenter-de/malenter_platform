@@ -108,7 +108,7 @@ def run_proof(
                 for entry in corrections
                 if isinstance(entry, HoldBack) and entry.plan_year == year and entry.key
             ]
-            checker.units(year, pages, tables, held_back)
+            checker.units(year, pages, held_back)
         for table in tables:
             if document.kind == SUPPLEMENT_KIND:
                 checker.supplement(year, table)
