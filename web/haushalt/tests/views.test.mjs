@@ -531,15 +531,19 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const deOnlyPhrases = [...dePhrases].filter((p) => !enPhrases.has(p));
 		const enOnlyPhrases = [...enPhrases].filter((p) => !dePhrases.has(p));
 		const leaves = collectDifferingLeaves(de, en);
+		// Pre-filter only when every character in `value` has a 1-to-1 bijection
+		// between `toLowerCase()` and JS non-Unicode `/i` case folding (verified
+		// across all 65,536 BMP code points); any other string runs the regexes directly.
+		const SAFE_LOWER_PREFILTER = /^[\t\n\r -~äöüÄÖÜß€–—„“‚‘’…·§°²³\u00a0\u202f]*$/;
 		const deLeafChecks = [...leaves.deOnly].map((value) => ({
 			value,
-			valueLower: value.toLowerCase(),
+			valueLower: SAFE_LOWER_PREFILTER.test(value) ? value.toLowerCase() : null,
 			textRe: new RegExp(`<(?!title\\b)[a-z0-9-]+(?![^>]*\\blang="de")[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
 			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
 		}));
 		const enLeafChecks = [...leaves.enOnly].map((value) => ({
 			value,
-			valueLower: value.toLowerCase(),
+			valueLower: SAFE_LOWER_PREFILTER.test(value) ? value.toLowerCase() : null,
 			textRe: new RegExp(`<[a-z0-9-]+[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
 			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
 		}));
@@ -948,7 +952,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					assert.equal(bodyHtml.includes(phrase), false, `${label}: leaked English phrase "${phrase}"`);
 				}
 				for (const chk of enLeafChecks) {
-					if (!bodyLower.includes(chk.valueLower)) continue;
+					if (chk.valueLower !== null && !bodyLower.includes(chk.valueLower)) continue;
 					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked English leaf "${chk.value}"`);
 					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked English aria-label "${chk.value}"`);
 				}
@@ -958,7 +962,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					assert.equal(stripped.includes(phrase), false, `${label}: leaked German phrase "${phrase}"`);
 				}
 				for (const chk of deLeafChecks) {
-					if (!bodyLower.includes(chk.valueLower)) continue;
+					if (chk.valueLower !== null && !bodyLower.includes(chk.valueLower)) continue;
 					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked German leaf "${chk.value}"`);
 					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked German aria-label "${chk.value}"`);
 				}
