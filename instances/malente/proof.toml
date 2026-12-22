@@ -1,7 +1,8 @@
 # What the proof of the released totals (`python -m haushalt.proof`,
 # docs/development/budget-pipeline.md) cannot settle by itself: a [[finding]]
 # says why figures differ where no correction applies, a [[not_compared]] why a
-# whole check has no text to read. Findings are pinned to both values, and one
+# whole check has no text to read. Findings are pinned to both values, a cell
+# explains one difference (two equal cells: two pages print the figure), and one
 # that matches nothing fails the proof. The D numbers are those of
 # docs/reviews/2026-12-22-proof-totals.md.
 # The findings below were drafted by hh-proof-totals, awaiting review.

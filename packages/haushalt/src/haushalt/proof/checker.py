@@ -568,19 +568,22 @@ class Checker:
     # --- verdict ------------------------------------------------------------
 
     def explain(self) -> None:
-        """Apply the instance's reviewed findings to what is still unexplained."""
-        known = {
-            (k.plan_year, k.check, k.row, k.column, k.printed, k.released): k
-            for k in self.explanations.known
-        }
-        used: set[Known] = set()
+        """Apply the instance's reviewed findings to what is still unexplained.
+
+        A cell of a finding explains one difference: two pages printing the same
+        figure need two, and one left over is stale.
+        """
+        waiting: dict[tuple[int, str, str, str, int | None, int | None], list[Known]] = {}
+        for k in self.explanations.known:
+            key = (k.plan_year, k.check, k.row, k.column, k.printed, k.released)
+            waiting.setdefault(key, []).append(k)
         for item in self.outcome.differences:
             key = (item.year, item.check, item.row, item.column, item.printed, item.released)
-            if item.cause == "unexplained" and key in known:
-                item.cause = known[key].cause
-                item.detail = known[key].reason
-                used.add(known[key])
-        self.outcome.stale = [k for k in known.values() if k not in used]
+            if item.cause == "unexplained" and waiting.get(key):
+                known = waiting[key].pop()
+                item.cause = known.cause
+                item.detail = known.reason
+        self.outcome.stale = [known for left in waiting.values() for known in left]
 
     def require(self, expected: Iterable[tuple[int, str]]) -> None:
         """Fail a check that compared nothing, unless the instance says why.
