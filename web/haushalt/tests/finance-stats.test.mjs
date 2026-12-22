@@ -554,8 +554,8 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 		assert.equal(resFull.status, 0, `full build failed:\n${resFull.stdout}\n${resFull.stderr}`);
 
 		for (const [locale, route, expectedH1, navLabel] of [
-			["de", "/statistik/", "Statistik: Finanzen laut amtlicher Statistik", "Statistik"],
-			["en", "/en/statistics/", "Statistics: finances according to official statistics", "Statistics"],
+			["de", "/statistik/", "Amtliche Statistik", "Amtliche Statistik"],
+			["en", "/en/statistics/", "Official statistics", "Official statistics"],
 		]) {
 			const html = await readFile(routeToDistFile(distFull, route), "utf8");
 			const h1 = stripTags(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
@@ -728,29 +728,17 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 				}
 			}
 
-			// Req 4: header desktop nav AND phone menu include statistics link; glossary stays <= 6 focusable stops in phone menu.
+			// hh-nav-kiss: Official statistics sits in footer group 1 and contextual pages (/, /verlauf/), NOT in header/menu.
 			const headerHtml = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1] ?? "";
 			const mainNavHtml = headerHtml.match(/<nav\b[^>]*class="nav-links"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
-			assert.ok(
-				mainNavHtml.includes(`href="${route}"`) && mainNavHtml.includes(navLabel),
-				`${route}: desktop nav must link ${route}`,
-			);
+			assert.equal(mainNavHtml.includes(`href="${route}"`), false, `${route}: desktop nav must not hold ${route}`);
 			const phoneMenuHtml =
 				headerHtml.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
+			assert.equal(phoneMenuHtml.includes(`href="${route}"`), false, `${route}: phone menu must not hold ${route}`);
+			const footerHtml = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
 			assert.ok(
-				phoneMenuHtml.includes(`href="${route}"`) && phoneMenuHtml.includes(navLabel),
-				`${route}: phone menu must link ${route}`,
-			);
-
-			const phoneMenuIdx = html.indexOf('class="phone-menu"');
-			const focusableBeforePhone = (html.slice(0, phoneMenuIdx).match(/<(?:a\b[^>]*href=|button\b|summary\b)/gi) ?? [])
-				.length;
-			const phoneHrefs = [...phoneMenuHtml.matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
-			const glossaryHref = locale === "de" ? "/glossar/" : "/en/glossary/";
-			const stopsBeforeGlossary = focusableBeforePhone + 1 + phoneHrefs.indexOf(glossaryHref);
-			assert.ok(
-				stopsBeforeGlossary <= 6,
-				`${route}: glossary in phone menu must stay <= 6 stops (got ${stopsBeforeGlossary})`,
+				footerHtml.includes(`href="${route}"`) && footerHtml.includes(navLabel),
+				`${route}: footer must link ${route} as "${navLabel}"`,
 			);
 		}
 

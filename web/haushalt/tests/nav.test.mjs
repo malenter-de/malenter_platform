@@ -10,15 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import {
-	dataDocumentsRoute,
-	datasetFileRoute,
-	directoryRoute,
-	externalLinks,
-	lensRoute,
-	routes,
-	trendRoute,
-} from "../src/i18n/routes.ts";
+import { datasetFileRoute, directoryRoute, externalLinks, lensRoute, routes, trendRoute } from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -117,12 +109,12 @@ test("catalogues, layout types, component boundaries, and external links satisfy
 	assert.equal("explore" in en.nav, false, "en.nav must not contain explore");
 	assert.equal(de.nav.glossary, "Glossar");
 	assert.equal(en.nav.glossary, "Glossary");
-	assert.equal(de.nav.data, "Daten");
-	assert.equal(en.nav.data, "Data");
-	assert.equal(de.nav.statistics, "Statistik");
-	assert.equal(en.nav.statistics, "Statistics");
-	assert.equal(de.nav.directory, "Verzeichnis A–Z");
-	assert.equal(en.nav.directory, "Directory A–Z");
+	assert.equal(de.nav.data, "Quellen und Daten");
+	assert.equal(en.nav.data, "Sources and data");
+	assert.equal(de.nav.statistics, "Amtliche Statistik");
+	assert.equal(en.nav.statistics, "Official statistics");
+	assert.equal(de.nav.directory, "Aufgaben A–Z");
+	assert.equal(en.nav.directory, "Tasks A–Z");
 	assert.equal(de.nav.trend, "Über die Jahre");
 	assert.equal(en.nav.trend, "Over the years");
 
@@ -292,11 +284,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				return false;
 			}
 			const m = r.media.match(/(?:max-width\s*:\s*|width\s*<=\s*)([\d.]+)rem/i);
-			return m !== null && Number.parseFloat(m[1]) <= 48;
+			return m !== null && Number.parseFloat(m[1]) <= 70;
 		});
 		assert.ok(
 			navLinksHiddenRule,
-			"Built CSS must hide .nav-links with display:none inside a max-width <= 48rem media query",
+			"Built CSS must hide .nav-links with display:none inside the desktop/menu breakpoint media query (<= 70rem)",
 		);
 		const navToolsHiddenOnPhone = cssRules.find((r) => {
 			if (!r.media || !/\.nav-tools\b/.test(r.selector) || !/display\s*:\s*none/i.test(r.body)) {
@@ -415,14 +407,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const mainNavMatch = headerHtml.match(/<nav\b[^>]*class="nav-links"[^>]*>([\s\S]*?)<\/nav>/i);
 			assert.ok(mainNavMatch, `${label}: missing main <nav class="nav-links">`);
 			const mainNavLinks = parseAnchors(mainNavMatch[1]);
-			const isYearPage = yearMatch !== null;
-			const expectedMainNav = isYearPage
-				? locale === "de"
-					? ["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen", "Verzeichnis A–Z"]
-					: ["Home", "Over the years", "Glossary", "Sources and data", "Ask AI", "Directory A–Z"]
-				: locale === "de"
-					? ["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen"]
-					: ["Home", "Over the years", "Glossary", "Sources and data", "Ask AI"];
+			const expectedMainNav =
+				locale === "de" ? ["Start", "Aufgaben A–Z", "Über die Jahre"] : ["Home", "Tasks A–Z", "Over the years"];
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
 				expectedMainNav,
@@ -435,25 +421,20 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const phoneNavMatch = phoneMenuMatch[1].match(/<ul\b[^>]*class="phone-menu-list"[^>]*>([\s\S]*?)<\/ul>/i);
 			assert.ok(phoneNavMatch, `${label}: missing phone menu navigation list`);
 			const phoneMenuLinks = parseAnchors(phoneNavMatch[1]);
-			const expectedPhoneMenu = isYearPage
-				? locale === "de"
-					? ["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen", "Verzeichnis A–Z", "Methode"]
-					: ["Home", "Over the years", "Glossary", "Sources and data", "Ask AI", "Directory A–Z", "Method"]
-				: locale === "de"
-					? ["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen", "Methode", "Verzeichnis A–Z"]
-					: ["Home", "Over the years", "Glossary", "Sources and data", "Ask AI", "Method", "Directory A–Z"];
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
-				expectedPhoneMenu,
-				`${label}: phone menu links mismatch`,
+				expectedMainNav,
+				`${label}: phone menu links must match main nav identically`,
 			);
+			const phoneMoreMatch = phoneMenuMatch[1].match(/<a\b[^>]*data-phone-menu-more[^>]*>([\s\S]*?)<\/a>/i);
+			assert.ok(phoneMoreMatch, `${label}: phone menu must hold "Weitere Seiten ↓" link to #footer-nav`);
+			assert.match(phoneMoreMatch[0], /\bhref="#footer-nav"/, `${label}: more-pages link must target #footer-nav`);
 			const phoneToolsMatch = phoneMenuMatch[1].match(/<div\b[^>]*data-phone-menu-tools[^>]*>([\s\S]*?)<\/div>/i);
-			assert.ok(phoneToolsMatch, `${label}: phone menu must hold language and theme tools`);
-			const phoneToolLangLinks = parseAnchors(phoneToolsMatch[1]);
-			assert.deepEqual(
-				phoneToolLangLinks.map((a) => a.text),
-				[locale === "de" ? "English" : "Deutsch"],
-				`${label}: phone menu tools must link to the other language`,
+			assert.ok(phoneToolsMatch, `${label}: phone menu must hold theme tool`);
+			assert.doesNotMatch(
+				phoneToolsMatch[1],
+				/class="phone-menu-lang\b/,
+				`${label}: phone menu tools must not duplicate the visible language button`,
 			);
 			assert.match(
 				phoneToolsMatch[1],
@@ -520,8 +501,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Haushalt verstehen",
 								links: [
 									{ text: "Start", href: expectedHomeHref },
+									{ text: "KI fragen", href: routes.askAi.de },
+									{ text: "Aufgaben A–Z", href: expectedDirectoryHref },
 									{ text: "Über die Jahre", href: trendRoute("de") },
-									{ text: "Verzeichnis A–Z", href: expectedDirectoryHref },
 									{ text: "Glossar", href: routes.glossary.de },
 									{ text: "Methode", href: routes.method.de },
 								],
@@ -529,9 +511,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 							{
 								heading: "Daten nutzen",
 								links: [
-									{ text: "Daten", href: routes.data.de },
-									{ text: "Originaldokumente (Quellen)", href: dataDocumentsRoute("de") },
-									{ text: "KI fragen: mit ChatGPT, Gemini oder Claude", href: routes.askAi.de },
+									{ text: "Quellen und Daten", href: routes.data.de },
 									{
 										text: "Datenlizenz: CC BY 4.0 (creativecommons.org)",
 										href: "https://creativecommons.org/licenses/by/4.0/",
@@ -558,8 +538,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Understanding the budget",
 								links: [
 									{ text: "Home", href: expectedHomeHref },
+									{ text: "Ask AI", href: routes.askAi.en },
+									{ text: "Tasks A–Z", href: expectedDirectoryHref },
 									{ text: "Over the years", href: trendRoute("en") },
-									{ text: "Directory A–Z", href: expectedDirectoryHref },
 									{ text: "Glossary", href: routes.glossary.en },
 									{ text: "Method", href: routes.method.en },
 								],
@@ -567,9 +548,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 							{
 								heading: "Using the data",
 								links: [
-									{ text: "Data", href: routes.data.en },
-									{ text: "Source documents", href: dataDocumentsRoute("en") },
-									{ text: "Ask AI: with ChatGPT, Gemini or Claude", href: routes.askAi.en },
+									{ text: "Sources and data", href: routes.data.en },
 									{
 										text: "Data licence: CC BY 4.0 (creativecommons.org)",
 										href: "https://creativecommons.org/licenses/by/4.0/",
@@ -645,7 +624,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			if (sourceNotices.length > 0) {
 				sourceNoticePages += 1;
 				const expectedMethodText =
-					locale === "de" ? "So werden diese Zahlen gelesen und geprüft" : "How these figures are read and checked";
+					locale === "de"
+						? "Methode: so werden diese Zahlen gelesen und geprüft"
+						: "Method: how these figures are read and checked";
 				for (const sn of sourceNotices) {
 					const snLinks = parseAnchors(sn[1]);
 					const methodLink = snLinks.find((l) => l.href === routes.method[locale]);

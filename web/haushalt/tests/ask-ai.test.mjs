@@ -1387,10 +1387,10 @@ test("Build (Reqs 1–6): compact files match pages (totals, topic, tax, investm
 		}
 		assert.ok(checkedPages > 50, `Expected >50 HTML pages checked, got ${checkedPages}`);
 
-		// Start page quiet line near #bild.
+		// Start page Ask AI link below #bild (hh-nav-kiss: pill style, canonical name).
 		for (const [rel, promptPhrase, linkPhrase, href] of [
-			["index.html", "Lieber fragen?", "So geht es mit Ihrer KI-App", routes.askAi.de],
-			["en/index.html", "Rather just ask?", "How to use your AI app", routes.askAi.en],
+			["index.html", "Lieber fragen?", "KI fragen", routes.askAi.de],
+			["en/index.html", "Rather just ask?", "Ask AI", routes.askAi.en],
 		]) {
 			const html = await readFile(path.join(distFull, rel), "utf8");
 			const idxBild = html.indexOf('id="bild"');
@@ -1710,7 +1710,8 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 			}
 		}
 
-		// 2. Header check across all 4 required widths: 375, 768, 1024, and 1280 px (F4: measure real bar height + open menu & focus Ask AI link at <=1024px!).
+		// 2. Header check across all 4 required widths: 375, 768, 1024, and 1280 px.
+		// hh-nav-kiss: Ask AI lives outside the header/menu (on /, directory, 404, and footer).
 		for (const [vpW, vpH, maxHeaderH] of [
 			[375, 812, 110],
 			[768, 900, 72],
@@ -1745,50 +1746,33 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 						}
 					}
 
-					let askLinkVisible = false;
-					let askLinkFocusable = false;
-					if (navLinks.length > 0) {
-						const link = navLinks.find((a) => a.getAttribute("href") === ${JSON.stringify(expectedAskHref)});
-						if (link) {
-							const r = link.getBoundingClientRect();
-							askLinkVisible = r.width > 0 && r.height > 0;
-							link.focus();
-							askLinkFocusable = document.activeElement === link;
-						}
-					} else {
-						const menu = document.querySelector("header.site-nav details[data-phone-menu]");
-						if (menu) {
-							menu.open = true;
-							const link = menu.querySelector('a[href="${expectedAskHref}"]');
-							if (link) {
-								const r = link.getBoundingClientRect();
-								askLinkVisible = r.width > 0 && r.height > 0;
-								link.focus();
-								askLinkFocusable = document.activeElement === link;
-							}
-							menu.open = false;
-						}
+					const askInHeader = Boolean(header.querySelector('a[href="${expectedAskHref}"]'));
+					const footerAsk = document.querySelector('#footer-nav a[href="${expectedAskHref}"]');
+					let footerAskFocusable = false;
+					if (footerAsk) {
+						footerAsk.focus();
+						footerAskFocusable = document.activeElement === footerAsk;
 					}
 					return {
 						headerH,
 						linkRows,
 						visibleLinks: navLinks.length,
-						askLinkVisible,
-						askLinkFocusable,
+						askInHeader,
+						footerAskFocusable,
 						sw: document.documentElement.scrollWidth,
 						vw: document.documentElement.clientWidth,
 					};
 				})()`);
 				t.diagnostic(
-					`Header ${vpW}px ${route}: h=${hdr.headerH}px linkRows=${hdr.linkRows} visibleLinks=${hdr.visibleLinks} askVisible=${hdr.askLinkVisible} askFocus=${hdr.askLinkFocusable} sw=${hdr.sw}/${hdr.vw}`,
+					`Header ${vpW}px ${route}: h=${hdr.headerH}px linkRows=${hdr.linkRows} visibleLinks=${hdr.visibleLinks} askInHeader=${hdr.askInHeader} footerAskFocus=${hdr.footerAskFocusable} sw=${hdr.sw}/${hdr.vw}`,
 				);
 				assert.ok(hdr.sw <= hdr.vw, `Header ${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
 				assert.ok(
 					hdr.headerH > 0 && hdr.headerH <= maxHeaderH,
 					`Header ${vpW}px ${route}: height ${hdr.headerH}px must be in (0, ${maxHeaderH}]`,
 				);
-				assert.equal(hdr.askLinkVisible, true, `Header ${vpW}px ${route}: F4 — Ask AI link must be visible`);
-				assert.equal(hdr.askLinkFocusable, true, `Header ${vpW}px ${route}: F4 — Ask AI link must be focusable`);
+				assert.equal(hdr.askInHeader, false, `Header ${vpW}px ${route}: Ask AI must not sit in header/menu`);
+				assert.equal(hdr.footerAskFocusable, true, `Footer ${vpW}px ${route}: Ask AI link must be focusable`);
 				if (vpW === 1280) {
 					assert.equal(hdr.linkRows, 1, `Header 1280px ${route}: nav links wrapped onto ${hdr.linkRows} rows`);
 				}

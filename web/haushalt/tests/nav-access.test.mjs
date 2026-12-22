@@ -389,18 +389,18 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 			async () => {
 				const targets = {
 					de: {
-						glossary: { route: "/glossar/", name: "Glossar", onHome: false },
-						data: { route: "/daten/", name: "Daten", onHome: true },
-						statistics: { route: "/statistik/", name: "Statistik", onHome: true },
-						directory: { route: "/2026/verzeichnis/", name: "Verzeichnis A–Z", onHome: true },
-						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre", onHome: true },
+						glossary: { route: "/glossar/", name: "Glossar", inHeader: false, onHome: false },
+						data: { route: "/daten/", name: "Quellen und Daten", inHeader: false, onHome: true },
+						statistics: { route: "/statistik/", name: "Amtliche Statistik", inHeader: false, onHome: true },
+						directory: { route: "/2026/verzeichnis/", name: "Aufgaben A–Z", inHeader: true, onHome: true },
+						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre", inHeader: true, onHome: true },
 					},
 					en: {
-						glossary: { route: "/en/glossary/", name: "Glossary", onHome: false },
-						data: { route: "/en/data/", name: "Data", onHome: true },
-						statistics: { route: "/en/statistics/", name: "Statistics", onHome: true },
-						directory: { route: "/en/2026/index/", name: "Directory A–Z", onHome: true },
-						trend: { route: "/en/trend/task/", name: "Over the years", onHome: true },
+						glossary: { route: "/en/glossary/", name: "Glossary", inHeader: false, onHome: false },
+						data: { route: "/en/data/", name: "Sources and data", inHeader: false, onHome: true },
+						statistics: { route: "/en/statistics/", name: "Official statistics", inHeader: false, onHome: true },
+						directory: { route: "/en/2026/index/", name: "Tasks A–Z", inHeader: true, onHome: true },
+						trend: { route: "/en/trend/task/", name: "Over the years", inHeader: true, onHome: true },
 					},
 				};
 
@@ -430,8 +430,12 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						homeLinks.get(m[1]).add(txt);
 					}
 
-					for (const [key, { route, name, onHome }] of Object.entries(targets[locale])) {
-						assert.equal(headerLinksYear.get(route), name, `${locale} header name for ${key}`);
+					for (const [key, { route, name, inHeader, onHome }] of Object.entries(targets[locale])) {
+						if (inHeader) {
+							assert.equal(headerLinksYear.get(route), name, `${locale} header name for ${key}`);
+						} else {
+							assert.equal(headerLinksYear.has(route), false, `${locale} header must not hold ${key}`);
+						}
 						assert.equal(footerLinksYear.get(route), name, `${locale} footer name for ${key}`);
 
 						const pageHtml = await readFile(routeToDistFile(distFixture, route), "utf8");
@@ -1302,6 +1306,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 									});
 								}
 								dirSkip.blur();
+								window.scrollTo(0, 0);
 							}
 
 							return {

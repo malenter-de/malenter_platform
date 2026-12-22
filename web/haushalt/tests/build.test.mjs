@@ -403,7 +403,7 @@ test("build from fixture renders all four pages in both languages with full shel
 
 	// Data, Method and Glossary headings & content in both languages.
 	for (const [pageKey, deHeading, enHeading] of [
-		["data", "Daten", "Data"],
+		["data", "Quellen und Daten", "Sources and data"],
 		["method", "Methode", "Method"],
 		["glossary", "Glossar", "Glossary"],
 	]) {

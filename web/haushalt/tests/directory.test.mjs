@@ -1124,15 +1124,10 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 			assert.ok(dirBlock.includes(expectedLabel), `${route}: directory label mismatch`);
 			assert.ok(dirBlock.includes(`href="${expectedHref}"`), `${route}: directory href mismatch`);
 
-			// In desktop .nav-links on year pages (hh-web-find Req 1), never on non-year pages or in .header-context.
-			const isYearRoute = /^\/(?:en\/)?\d{4}\//.test(route);
+			// In desktop .nav-links on every page (hh-nav-kiss), never in .header-context.
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 			const headerCtxHtml = html.match(/<div\b[^>]*data-header-context[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.equal(
-				navLinksHtml.includes(expectedHref),
-				isYearRoute,
-				`${route}: desktop header must ${isYearRoute ? "" : "not "}hold directory link`,
-			);
+			assert.equal(navLinksHtml.includes(expectedHref), true, `${route}: desktop header must hold directory link`);
 			assert.equal(
 				headerCtxHtml.includes(expectedHref),
 				false,
@@ -1479,12 +1474,11 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 						st.diagnostic(
 							`${width}px ${route}: sw=${m.sw}/${m.vw} swatches=${m.swatchCount} letterScrollMargin=${m.letterScrollMargin ?? "-"}px alpha=${m.minAlphaW ?? "-"}x${m.minAlphaH ?? "-"}px dirLinkH=${m.minDirRowH ?? "-"}px promptH=${m.promptLinkH ?? "-"}px`,
 						);
-						const isYearRoute = /^\/(?:en\/)?\d{4}\//.test(route);
 						assert.ok(m.sw <= m.vw, `${width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 						assert.equal(
 							m.dirLinkInNav,
-							isYearRoute,
-							`${width}px ${route}: directory link in desktop nav must be ${isYearRoute}`,
+							true,
+							`${width}px ${route}: directory link must stand in desktop nav on every page`,
 						);
 						assert.equal(m.dirLinkInPhone, true, `${width}px ${route}: directory link must stand in phone menu`);
 						if (route.includes("/verzeichnis/") || route.includes("/index/")) {
