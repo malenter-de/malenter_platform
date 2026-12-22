@@ -153,6 +153,9 @@ agrees with the overall plan, and every unit figure is printed so.
 ### D8. The overviews of 2021 and 2022 follow other figures than the plan
 
 - Plan 2021, column 2019 (pp. 75 to 80): a different preliminary result.
+- Plan 2021, column 2019 (p. 80): the heading line of main area 6 prints 0.00
+  as its operating balance, where no figure belongs; area 61 below it, the only
+  one, prints 9,284,461 EUR.
 - Plan 2021, column 2020: internal charges are left out (income 18,236,340
   EUR against 19,516,940 EUR of the overall plan).
 - Plan 2021, column 2021: personnel expenses of areas 3 and 31-35 are 2,000
@@ -185,6 +188,9 @@ Every unit figure is printed so.
   and 44 to 48 exist for the whole budget only and are compared with nothing.
   (Plan 2021 releases the financial plan of its whole-budget unit, printed on
   pages of its own, pp. 89 to 90; that one is compared with those pages.)
+- **Account lines the supplement replaced:** where the 1st supplementary budget
+  changes a unit, the release leaves the budget year of its account lines out.
+  The plan's 49 figures there are listed as not compared.
 - **Memo lines** (net depreciation, the hospital levy and the breakdown of
   financial assets) are not part of the release.
 - **Units held back** by `corrections.toml` (2025, budget groups 3103 and 3104)
@@ -1162,7 +1168,7 @@ Not compared:
 | supplement leaf sums financial | 86 | 86 | 0 | 0 |
 | supplement leaf sums result | 48 | 48 | 0 | 0 |
 | supplement result | 50 | 50 | 0 | 0 |
-| unit tables | 52,959 | 52,959 | 0 | 0 |
+| unit tables | 52,959 | 52,959 | 0 | 49 |
 
 | Check | Row | PDF page | Column: printed → released | Cause |
 |---|---|---:|---|---|
@@ -1279,6 +1285,7 @@ Not compared:
 - supplement financial: row 46 is not in the release files (2)
 - supplement financial: row 47 is not in the release files (2)
 - supplement financial: row 48 is not in the release files (2)
+- unit tables: an account line's budget year, which the supplement replaced (49)
 
 ## Appendix: plan 2020, overviews by product area, read by eye
 

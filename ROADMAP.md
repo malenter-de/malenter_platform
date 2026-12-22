@@ -84,7 +84,7 @@ assumes, and by shortcuts that are now debts:
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,192 of 209,260 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row), still to be fixed |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,192 of 209,260 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row). A second one changes no figure (four zero cells of the supplement lack their supplement number). Both still to be fixed |
 
 ### What comes next
 
@@ -96,10 +96,11 @@ assumes, and by shortcuts that are now debts:
 2. **The 1st supplementary budget 2025** and, once it is decided, the
    plan 2027. Both are the everyday case the reader is built for.
 3. **What the proof of the totals found**
-   ([report](docs/reviews/2026-12-22-proof-totals.md)): our one error (E1,
-   the reader), the fire brigade's financial plan printed twice in 2023 (D1,
-   a `[[hold_back]]`) and one unit's internal charge in 2020 (D2, four
-   `[[amend]]`). Then a release, with `just budget-proof` before it.
+   ([report](docs/reviews/2026-12-22-proof-totals.md)): our two errors (E1,
+   the reader; E2, the supplement numbers), the fire brigade's financial plan
+   printed twice in 2023 (D1, a `[[hold_back]]`) and one unit's internal charge
+   in 2020 (D2, four `[[amend]]`). Then a release, with `just budget-proof`
+   before it.
 4. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
 5. **A faster upload.** A deploy takes about 40 minutes, because every
