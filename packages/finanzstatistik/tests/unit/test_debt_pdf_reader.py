@@ -355,3 +355,42 @@ def test_read_debt_pdf_refuses_missing_creditor_split_part_and_records_blank_cas
     wb_10 = workbooks[1]
     assert wb_10.records[0].total_cash_credits_eur is None
     assert getattr(wb_10.records[0], "missing_columns", ()) == ("cash_credits",)
+
+
+@pytest.mark.parametrize(
+    "spurious_head",
+    [
+        "Kassenbestand 1 000 Euro",
+        "Bürgschaften beim öffentlichen Bereich 1 000 Euro",
+        "Schulden der Eigenbetriebe insgesamt 1 000 Euro",
+    ],
+)
+def test_read_debt_pdf_refuses_unknown_head_containing_known_keyword(
+    tmp_path: Path,
+    build_text_pdf: Any,
+    spurious_head: str,
+) -> None:
+    """Unknown heads that merely contain a known keyword must be refused as unknown (L2)."""
+    from finanzstatistik.debt_pdf_reader import _classify_column
+
+    with pytest.raises(DebtPdfError, match=r"unknown column header"):
+        _classify_column(
+            spurious_head,
+            has_parent_insgesamt=False,
+            path=Path("synthetic.pdf"),
+            page_no=1,
+        )
+
+    # Also verify end-to-end without a duplicate column masking the misclassification:
+    # replace the 2010 cash-credits header with the spurious header.
+    base_items = [
+        item
+        for item in _two_year_2009_2010_page(
+            [("99502849", "Musterstadt", "4 300", "1 300", "430", "2 300", "230", "")]
+        )
+        if not (item[0] == 335.5 and item[1] in {515.5, 505.5, 495.5})
+    ]
+    base_items.append((335.5, 515.5, spurious_head))
+    pdf = build_text_pdf(tmp_path / "spurious_head.pdf", pages=[base_items])
+    with pytest.raises(DebtPdfError, match=r"unknown column header"):
+        read_debt_pdf(pdf)
