@@ -82,6 +82,13 @@ done
 [ -n "$BASE_URL" ] || usage
 BASE_URL="${BASE_URL%/}"
 
+for required_cmd in curl openssl timeout awk grep sed; do
+	if ! command -v "$required_cmd" >/dev/null 2>&1; then
+		echo "Missing required tool: $required_cmd" >&2
+		exit 2
+	fi
+done
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -172,8 +179,8 @@ get_header() {
 				name = tolower(substr($0, 1, colon - 1))
 				if (name == key) {
 					v = substr($0, colon + 1)
-					sub(/^[[:space:]]+/, "", v)
-					sub(/[[:space:]]+$/, "", v)
+					sub(/^[ \t]+/, "", v)
+					sub(/[ \t]+$/, "", v)
 					val = v
 				}
 			}
@@ -242,7 +249,7 @@ check_common_headers() {
 	fi
 
 	local script_src=""
-	script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | awk '/^[[:space:]]*script-src[[:space:]]/ { print; exit }')"
+	script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | awk '/^[ \t]*script-src[ \t]/ { print; exit }')"
 	if [[ "$csp" == *"default-src 'self'"* ]] \
 		&& [[ "$script_src" == *"script-src 'self'"* ]] \
 		&& [[ "$script_src" == *"'sha256-"* ]] \
@@ -270,7 +277,7 @@ check_page_csp_hashes() {
 
 	local csp script_src
 	csp="$(get_header "$hdr_file" "Content-Security-Policy")"
-	script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | awk '/^[[:space:]]*script-src[[:space:]]/ { print; exit }')"
+	script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | awk '/^[ \t]*script-src[ \t]/ { print; exit }')"
 
 	local script_dir="$TMP_DIR/inline_scripts"
 	rm -rf "$script_dir"
@@ -281,20 +288,20 @@ check_page_csp_hashes() {
 		END {
 			n = 0
 			rest = doc
-			while (match(rest, /<[Ss][Cc][Rr][Ii][Pp][Tt]([[:space:]][^>]*)?>/)) {
+			while (match(rest, /<[Ss][Cc][Rr][Ii][Pp][Tt]([ \t\r\n][^>]*)?>/)) {
 				tag = substr(rest, RSTART, RLENGTH)
 				after = substr(rest, RSTART + RLENGTH)
-				end_pos = match(after, /<\/[Ss][Cc][Rr][Ii][Pp][Tt][[:space:]]*>/)
+				end_pos = match(after, /<\/[Ss][Cc][Rr][Ii][Pp][Tt][ \t\r\n]*>/)
 				if (!end_pos) break
 				body = substr(after, 1, RSTART - 1)
 				rest = substr(after, RSTART + RLENGTH)
 				low = tolower(tag)
-				if (low ~ /[[:space:]]src[[:space:]]*=/) continue
+				if (low ~ /[ \t\r\n]src[ \t\r\n]*=/) continue
 				type = ""
-				if (match(low, /[[:space:]]type[[:space:]]*=[[:space:]]*("[^"]*"|\x27[^\x27]*\x27|[^[:space:]>]+)/)) {
+				if (match(low, /[ \t\r\n]type[ \t\r\n]*=[ \t\r\n]*("[^"]*"|\047[^\047]*\047|[^ \t\r\n>]+)/)) {
 					t = substr(low, RSTART, RLENGTH)
-					sub(/^[[:space:]]*type[[:space:]]*=[[:space:]]*/, "", t)
-					gsub(/^["\x27]|["\x27]$/, "", t)
+					sub(/^[ \t\r\n]*type[ \t\r\n]*=[ \t\r\n]*/, "", t)
+					gsub(/^["\047]|["\047]$/, "", t)
 					type = t
 				}
 				if (type != "" && type != "module" && type != "text/javascript" && type != "application/javascript") continue
@@ -326,35 +333,48 @@ check_page_csp_hashes() {
 	fi
 }
 
-# Extract hrefs from <ul aria-labelledby="foot-project"> and any accessibility link in footer-nav.
+# Extract links as "<group>\t<href>\t<text>" from <ul aria-labelledby="foot-project">
+# and any accessibility / Barrierefreiheit link anywhere inside <nav id="footer-nav">.
 extract_footer_links() {
 	local body_file="$1"
 	awk '
-		{
-			line = $0
+		{ gsub(/\r/, ""); doc = (NR == 1 ? $0 : doc " " $0) }
+		END {
 			# 1. Every link in <ul aria-labelledby="foot-project">...</ul>
-			if (match(line, /<ul[^>]*aria-labelledby="foot-project"[^>]*>.*<\/ul>/)) {
-				seg = substr(line, RSTART, RLENGTH)
+			if (match(doc, /<ul[^>]*aria-labelledby="foot-project"[^>]*>.*<\/ul>/)) {
+				seg = substr(doc, RSTART, RLENGTH)
 				sub(/<\/ul>.*/, "", seg)
-				while (match(seg, /href="[^"]+"/)) {
-					h = substr(seg, RSTART + 6, RLENGTH - 7)
-					print h
+				while (match(seg, /<a[^>]*href="[^"]+"[^>]*>[^<]*<\/a>/)) {
+					tag = substr(seg, RSTART, RLENGTH)
 					seg = substr(seg, RSTART + RLENGTH)
+					if (match(tag, /href="[^"]+"/)) {
+						h = substr(tag, RSTART + 6, RLENGTH - 7)
+						txt = tag
+						sub(/^<a[^>]*>/, "", txt)
+						sub(/<\/a>$/, "", txt)
+						gsub(/[\t\r\n]+/, " ", txt)
+						printf "foot-project\t%s\t%s\n", h, txt
+					}
 				}
 			}
 			# 2. Any accessibility / Barrierefreiheit link anywhere inside footer-nav
-			if (match(line, /<nav[^>]*id="footer-nav"[^>]*>.*<\/nav>/)) {
-				nav = substr(line, RSTART, RLENGTH)
+			if (match(doc, /<nav[^>]*id="footer-nav"[^>]*>.*<\/nav>/)) {
+				nav = substr(doc, RSTART, RLENGTH)
 				sub(/<\/nav>.*/, "", nav)
 				while (match(nav, /<a[^>]*href="[^"]+"[^>]*>[^<]*<\/a>/)) {
 					tag = substr(nav, RSTART, RLENGTH)
+					nav = substr(nav, RSTART + RLENGTH)
 					low = tolower(tag)
 					if (index(low, "barrierefrei") > 0 || index(low, "accessibility") > 0) {
 						if (match(tag, /href="[^"]+"/)) {
-							print substr(tag, RSTART + 6, RLENGTH - 7)
+							h = substr(tag, RSTART + 6, RLENGTH - 7)
+							txt = tag
+							sub(/^<a[^>]*>/, "", txt)
+							sub(/<\/a>$/, "", txt)
+							gsub(/[\t\r\n]+/, " ", txt)
+							printf "a11y\t%s\t%s\n", h, txt
 						}
 					}
-					nav = substr(nav, RSTART + RLENGTH)
 				}
 			}
 		}
@@ -741,7 +761,7 @@ else
 fi
 
 # 10. Footer links to project page, legal notice, privacy and accessibility (read from page HTML).
-mapfile -t RAW_FOOTER_LINKS < <(
+mapfile -t RAW_FOOTER_ENTRIES < <(
 	{
 		extract_footer_links "$HOME_BODY"
 		[ -s "$EN_BODY" ] && extract_footer_links "$EN_BODY"
@@ -749,7 +769,33 @@ mapfile -t RAW_FOOTER_LINKS < <(
 )
 declare -A SEEN_FOOTER=()
 FOOTER_URLS=()
-for raw in "${RAW_FOOTER_LINKS[@]}"; do
+has_project_link=0
+has_imprint_link=0
+has_privacy_link=0
+has_accessibility_link=0
+
+for entry in "${RAW_FOOTER_ENTRIES[@]}"; do
+	IFS=$'\t' read -r grp raw txt <<<"$entry"
+	combined_low="${raw,,} ${txt,,}"
+	is_imprint=0
+	is_privacy=0
+	is_a11y=0
+	if [[ "$combined_low" =~ (imprint|impressum|legal) ]]; then
+		has_imprint_link=1
+		is_imprint=1
+	fi
+	if [[ "$combined_low" =~ (privacy|datenschutz) ]]; then
+		has_privacy_link=1
+		is_privacy=1
+	fi
+	if [[ "$combined_low" =~ (barrierefrei|accessibility) ]]; then
+		has_accessibility_link=1
+		is_a11y=1
+	fi
+	if [ "$grp" = "foot-project" ] && { [[ "$combined_low" =~ (projekt|project) ]] || { [ "$is_imprint" -eq 0 ] && [ "$is_privacy" -eq 0 ] && [ "$is_a11y" -eq 0 ]; }; }; then
+		has_project_link=1
+	fi
+
 	clean="${raw%%#*}"
 	[ -n "$clean" ] || continue
 	if [[ "$clean" == http://* || "$clean" == https://* ]]; then
@@ -768,6 +814,12 @@ done
 if [ "${#FOOTER_URLS[@]}" -eq 0 ]; then
 	fail "Could not extract any project/legal/privacy/accessibility footer links from /"
 else
+	[ "$has_project_link" -eq 1 ] || fail "footer missing project page link in foot-project"
+	[ "$has_imprint_link" -eq 1 ] || fail "footer missing legal notice (imprint) link in foot-project"
+	[ "$has_privacy_link" -eq 1 ] || fail "footer missing privacy link in foot-project"
+	if [ "$has_accessibility_link" -eq 0 ]; then
+		skip "footer accessibility link (none present in page footer yet)"
+	fi
 	for link in "${FOOTER_URLS[@]}"; do
 		f_hdr="$TMP_DIR/footer.hdr"
 		f_body="$TMP_DIR/footer.body"
