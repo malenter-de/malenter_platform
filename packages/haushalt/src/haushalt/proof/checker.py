@@ -91,6 +91,8 @@ class Checker:
         self._leaves: dict[tuple[int, str], Leaves] = {}
         self._overall: dict[tuple[int, str], Printed] = {}
         self._unconfirmed: Unconfirmed = {}
+        # (year, check) of figures a document states that the reader did not find
+        self._unread: set[tuple[int, str]] = set()
         # (year, statement, row, period) -> the difference found in that cell
         self._explained: dict[tuple[int, str, str, Period], Comparison] = {}
 
@@ -304,6 +306,7 @@ class Checker:
     def statute(self, statute: Statute, source: str) -> None:
         """Compare §§ 1 and 2 of a statute with the whole budget's released figures."""
         year = statute.year
+        self._unread |= {(year, f"statute {name}") for name in statute.unread}
         for name, printed in statute.figures.items():
             statement, rows = _STATUTE_TERMS[name]
             period: Period = COMMITMENT if name == "commitments" else year
@@ -564,9 +567,12 @@ class Checker:
         self.outcome.stale = [k for k in known.values() if k not in used]
 
     def require(self, expected: Iterable[tuple[int, str]]) -> None:
-        """Fail a check that compared nothing, unless the instance says why."""
+        """Fail a check that compared nothing, unless the instance says why.
+
+        A figure a document states that was not read fails in the same way.
+        """
         made = {(item.year, item.check) for item in self.outcome.comparisons}
-        for year, check in expected:
+        for year, check in (*expected, *sorted(self._unread)):
             if (year, check) in made:
                 continue
             reason = (self.explanations.not_compared or {}).get((year, check))

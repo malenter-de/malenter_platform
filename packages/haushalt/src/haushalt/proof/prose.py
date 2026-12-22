@@ -27,9 +27,13 @@ _STATUTE_FIGURES: dict[str, str] = {
     "investing_financing_out": (
         r"AuszahlungenausderInvestitionst.tigkeitundderFinanzierungst.tigkeitauf"
     ),
-    "loans": r"KreditefürInvestitionenundInvestitionsf.rderungsma.nahmenauf",
+    "loans": r"Kreditef.rInvestitionenundInvestitionsf.rder(?:ungs)?ma.nahmenauf",
     "commitments": r"Verpflichtungserm.chtigungenauf",
 }
+
+
+# Figures only a statute that provides for a reserve states.
+_RESERVE_FIGURES = {"reserve_use", "after_reserve"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,7 @@ class Statute:
     year: int
     page: int
     figures: dict[str, int]
+    unread: tuple[str, ...] = ()  # figures a statute states that were not found
 
 
 def find_statutes(pages: Sequence[str]) -> list[Statute]:
@@ -62,7 +67,13 @@ def find_statutes(pages: Sequence[str]) -> list[Statute]:
             if key == "result" and match[1].startswith("Jahresfehlbetrag"):
                 value = -abs(value)
             figures[key] = value
-        found.append(Statute(int(year[1]), number, figures))
+        reserve = re.search(r"Ausgleichsr.cklage", squashed) is not None
+        unread = tuple(
+            key
+            for key in _STATUTE_FIGURES
+            if key not in figures and (reserve or key not in _RESERVE_FIGURES)
+        )
+        found.append(Statute(int(year[1]), number, figures, unread))
     return found
 
 

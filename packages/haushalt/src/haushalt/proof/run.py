@@ -125,10 +125,10 @@ def run_proof(
             for overview in find_overviews(pages):
                 checker.overview(year, overview)
 
-    seen: set[tuple[int, tuple[tuple[str, int], ...]]] = set()
+    seen: set[tuple[int, tuple[tuple[str, int], ...], tuple[str, ...]]] = set()
     # The plan's own statute first; a copy with the same figures adds nothing.
     for statute, source in sorted(statutes, key=lambda item: item[1].endswith(".pdf")):
-        key = (statute.year, tuple(sorted(statute.figures.items())))
+        key = (statute.year, tuple(sorted(statute.figures.items())), statute.unread)
         if statute.year in years and key not in seen:
             seen.add(key)
             checker.statute(statute, source)
