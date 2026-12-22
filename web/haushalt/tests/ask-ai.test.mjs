@@ -151,7 +151,7 @@ function assertNoAttachmentPrompt(prompt, locale, label) {
 	}
 }
 
-function createSyntheticUnitsBriefInputs(unitCount, areaCount) {
+function createSyntheticUnitsBriefInputs(unitCount, areaCount, groupsPerArea = 1) {
 	const ars = "999990000099";
 	const area = { ars, name: "Musterstadt" };
 	const release = { label: "2026-12-22.1", released_at: "2026-12-22T10:00:00Z", licence: "CC-BY-4.0" };
@@ -180,26 +180,26 @@ function createSyntheticUnitsBriefInputs(unitCount, areaCount) {
 		{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [fig2026] },
 	];
 	for (let a = 1; a <= areaCount; a += 1) {
-		nodes.push(
-			{
-				id: `area-${a}`,
-				parent: "root",
-				kind: "area",
-				label: `Aufgabenbereich ${a}`,
-				code: String(a),
-				unit: null,
-				figures: [fig2026],
-			},
-			{
-				id: `group-${a}-1`,
+		nodes.push({
+			id: `area-${a}`,
+			parent: "root",
+			kind: "area",
+			label: `Aufgabenbereich ${a}`,
+			code: String(a),
+			unit: null,
+			figures: [fig2026],
+		});
+		for (let g = 1; g <= groupsPerArea; g += 1) {
+			nodes.push({
+				id: `group-${a}-${g}`,
 				parent: `area-${a}`,
 				kind: "group",
-				label: `Produktgruppe ${a}.1`,
-				code: `${a}.1`,
+				label: `Kommunale Produktgruppe ${a}.${g} mit ausfuehrlicher Bezeichnung`,
+				code: `${a}.${g}`,
 				unit: null,
 				figures: [fig2026],
-			},
-		);
+			});
+		}
 	}
 	for (let i = 1; i <= unitCount; i += 1) {
 		const a = ((i - 1) % areaCount) + 1;
@@ -315,6 +315,38 @@ test("Unit (Reqs 1–5): shared head <= 900 chars, end marker, main-area splitti
 		/\/haushalt-[a-z0-9-]+\.txt exceeds 1200 characters: \d+ characters/,
 		"exceeding maxChars on any file must throw naming file path and exact character size",
 	);
+
+	// 4. F5 (Req 5): Even when `tasks` itself splits across multiple main-area files, every example question
+	// prompt names strictly 1 or 2 files (never 3+) and picks the matching main-area chunk when available.
+	const splitTasksBase = createSyntheticUnitsBriefInputs(18, 6, 20);
+	for (const locale of ["de", "en"]) {
+		const files = renderCompactBriefs({ ...splitTasksBase, locale });
+		const taskFiles = files.filter((f) => f.topic === "tasks" && !f.isIndex);
+		assert.ok(
+			taskFiles.length >= 2,
+			`${locale}: expected tasks to split into >= 2 files for F5 test, got ${taskFiles.length}`,
+		);
+		const copyCat = locale === "de" ? de : en;
+		const allQuestions = copyCat.askAi.questionGroups.flatMap((g) => g.questions);
+		for (let i = 0; i < allQuestions.length; i += 1) {
+			const q = allQuestions[i];
+			const prompt = buildExampleQuestionPrompt(
+				locale,
+				"Gemeinde Malente",
+				siteUrl,
+				files,
+				q.files,
+				q.text,
+				q.areaCodes,
+			);
+			assertNoAttachmentPrompt(prompt.slice(0, prompt.lastIndexOf("\n")), locale, `split-tasks Q${i + 1} ${locale}`);
+			const urls = [...prompt.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
+			assert.ok(
+				urls.length >= 1 && urls.length <= 2,
+				`${locale} split-tasks Q${i + 1}: must name strictly 1–2 files even when tasks splits, got ${urls.length}: ${urls.join(", ")}`,
+			);
+		}
+	}
 });
 
 /**
