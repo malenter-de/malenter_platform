@@ -631,7 +631,9 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
 
     year_dates: tuple[date, ...] | None = None
     unit_multiplier_by_year: dict[date, int] = {}
-    raw_rows_by_year: dict[date, list[tuple[int, str, str, dict[ColumnRole, Decimal | None]]]] = {}
+    raw_rows_by_year: dict[
+        date, list[tuple[int, str, str, dict[ColumnRole, Decimal | None], frozenset[ColumnRole]]]
+    ] = {}
     all_keys_seen: list[str] = []
     any_key_header_is_non_ags = False
     found_table_pages = 0
@@ -658,7 +660,13 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
             )
             raise DebtPdfError(msg)
 
+        printed_roles_by_year: dict[date, set[ColumnRole]] = {
+            g.reference_date: set() for g in layout.year_groups
+        }
         for col in layout.columns:
+            if col.year_index is not None:
+                d = layout.year_groups[col.year_index].reference_date
+                printed_roles_by_year[d].add(col.role)
             if col.role == "total" and col.year_index is not None and col.unit_multiplier:
                 d = layout.year_groups[col.year_index].reference_date
                 prev_mult = unit_multiplier_by_year.get(d)
@@ -772,7 +780,15 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
                     per_year_values[ref_date][col.role] = _scale_eur(val, col.unit_multiplier)
 
             for ref_date, col_map in per_year_values.items():
-                raw_rows_by_year[ref_date].append((page_no, key, name_part, col_map))
+                raw_rows_by_year[ref_date].append(
+                    (
+                        page_no,
+                        key,
+                        name_part,
+                        col_map,
+                        frozenset(printed_roles_by_year[ref_date]),
+                    )
+                )
 
     if found_table_pages == 0 or year_dates is None:
         msg = (
@@ -799,7 +815,7 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
         seen_keys: dict[str, int] = {}
         seen_prefix6: dict[str, int] = {}
 
-        for page_no, key, name, col_map in raw_rows_by_year[ref_date]:
+        for page_no, key, name, col_map, printed_roles in raw_rows_by_year[ref_date]:
             if key_kind == "gem_gv" and not _is_municipality_gem_gv_key(key):
                 continue
 
@@ -839,6 +855,28 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
             non_public_total_eur = col_map.get("non_public_total")
             public_sector_total_eur = col_map.get("public_total")
 
+            # Require both creditor-split cells whenever the page prints the split so a missing
+            # cell cannot silently bypass the sum check (L4).
+            if "non_public_total" in printed_roles and non_public_total_eur is None:
+                msg = (
+                    f"{path}: page {page_no} ({key}, {name}): missing non-public debt value "
+                    f"under printed creditor split for {ref_date.isoformat()}"
+                )
+                raise DebtPdfError(msg)
+            if "public_total" in printed_roles and public_sector_total_eur is None:
+                msg = (
+                    f"{path}: page {page_no} ({key}, {name}): missing public-sector debt value "
+                    f"under printed creditor split for {ref_date.isoformat()}"
+                )
+                raise DebtPdfError(msg)
+
+            # Record any remaining printed column whose cell was blank in the source PDF.
+            missing_columns = tuple(
+                role
+                for role in ("cash_credits", "per_resident", "yoy_pct")
+                if role in printed_roles and role not in col_map
+            )
+
             # Arithmetic check 1: non-public + public == total (when creditor split is present).
             if non_public_total_eur is not None and public_sector_total_eur is not None:
                 combined = non_public_total_eur + public_sector_total_eur
@@ -871,6 +909,7 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
                     public_sector_total_eur=public_sector_total_eur,
                     public_cash_credits_eur=None,
                     total_cash_credits_eur=cash_credits_eur,
+                    missing_columns=missing_columns,
                 )
             )
 

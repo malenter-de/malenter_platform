@@ -86,6 +86,7 @@ class MunicipalityDebt:
     public_sector_total_eur: Decimal | None
     public_cash_credits_eur: Decimal | None = None
     total_cash_credits_eur: Decimal | None = None
+    missing_columns: tuple[str, ...] = ()
 
     def to_indicator_values(self) -> tuple[tuple[str, Decimal], ...]:
         """Return validated ``(indicator_code, value)`` pairs for every non-null figure."""

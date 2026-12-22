@@ -58,9 +58,18 @@ def format_summary(result: FileLoadResult) -> str:
     actions = {yr.action for yr in result.years}
     action_label = next(iter(actions)) if len(actions) == 1 else "mixed"
     total_rows = sum(yr.rows_written for yr in result.years)
+    missing_notes = [
+        f"{yr.fiscal_year}: {', '.join(yr.missing_columns)}"
+        for yr in result.years
+        if yr.missing_columns
+    ]
+    missing_suffix = (
+        f"; blank printed column(s): {'; '.join(missing_notes)}" if missing_notes else ""
+    )
     return (
         f"{result.source_id} ({year_label}): {action_label} "
-        f"({total_rows} rows across {len(result.years)} year(s), document {result.document_id})"
+        f"({total_rows} rows across {len(result.years)} year(s), "
+        f"document {result.document_id}{missing_suffix})"
     )
 
 

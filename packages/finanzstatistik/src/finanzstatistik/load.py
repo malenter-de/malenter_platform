@@ -52,6 +52,7 @@ class YearLoadResult:
     fiscal_year: int
     rows_written: int
     action: LoadAction
+    missing_columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ class _PreparedYear:
     fiscal_year: int
     # Tuple of (indicator_code, unit, value) with every code validated against INDICATORS.
     indicators: tuple[tuple[str, str, Decimal], ...]
+    missing_columns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -302,7 +304,13 @@ def _prepare_debt_pdf_file(
         )
         official_urls.add(source.url_for_year(workbook.fiscal_year))
         validated = _validated_indicators(record.to_indicator_values())
-        prepared_years.append(_PreparedYear(fiscal_year=workbook.fiscal_year, indicators=validated))
+        prepared_years.append(
+            _PreparedYear(
+                fiscal_year=workbook.fiscal_year,
+                indicators=validated,
+                missing_columns=record.missing_columns,
+            )
+        )
 
     if len(official_urls) != 1:
         years_str = ", ".join(str(yr.fiscal_year) for yr in prepared_years)
@@ -624,6 +632,7 @@ def _upsert_year(
                 fiscal_year=prepared_year.fiscal_year,
                 rows_written=0,
                 action="unchanged",
+                missing_columns=prepared_year.missing_columns,
             )
         for code, unit, value in prepared_year.indicators:
             cur.execute(
@@ -638,6 +647,7 @@ def _upsert_year(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=len(prepared_year.indicators),
             action="inserted",
+            missing_columns=prepared_year.missing_columns,
         )
 
     existing_doc_ids = {int(row[2]) for row in existing}
@@ -647,6 +657,7 @@ def _upsert_year(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=0,
             action="unchanged",
+            missing_columns=prepared_year.missing_columns,
         )
 
     # A file with another checksum replaces this source's rows for this fiscal year.
@@ -670,6 +681,7 @@ def _upsert_year(
         fiscal_year=prepared_year.fiscal_year,
         rows_written=len(prepared_year.indicators),
         action="updated",
+        missing_columns=prepared_year.missing_columns,
     )
 
 
