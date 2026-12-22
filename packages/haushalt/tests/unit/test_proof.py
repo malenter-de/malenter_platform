@@ -358,6 +358,22 @@ def test_a_finding_explains_exactly_its_figures_and_goes_stale(tmp_path: Path) -
     assert not stale.passed
 
 
+def test_one_finding_cell_explains_one_difference(tmp_path: Path) -> None:
+    finding = Known(2026, "result plan", "1", "6: 2026", 1250, 1200, "document", "gedruckt falsch")
+    release = load_release(make_release(tmp_path))
+
+    twice = Checker(release, (), Explanations((finding, finding), {}), ("Gesamtbudget",))
+    twice.outcome.add(2026, "result plan", "1", "6: 2026", 1, 1250, 1200)
+    twice.explain()
+    assert twice.outcome.stale == [finding]
+
+    once = Checker(release, (), Explanations((finding,), {}), ("Gesamtbudget",))
+    once.outcome.add(2026, "result plan", "1", "6: 2026", 1, 1250, 1200)
+    once.outcome.add(2026, "result plan", "1", "6: 2026", 2, 1250, 1200)
+    once.explain()
+    assert [item.page for item in once.outcome.unexplained] == [2]
+
+
 def test_a_check_that_compared_nothing_fails_unless_the_instance_says_why(
     tmp_path: Path,
 ) -> None:
