@@ -34,31 +34,68 @@ gh workflow run haushalt.yml --ref main \
   -f finance_stats="finanzstatistik-data-<label>"
 ```
 
-Pass the current `population` and `finance_stats` release tags on every deploy
-whenever those views should stay published: leaving either input empty builds
-without `BEVOELKERUNG_API_DIR` or `FINANZSTATISTIK_API_DIR`, which omits
-per-resident figures or official finance statistics from the built pages. The
-workflow:
+Pass the current `population` and `finance_stats` release tags on every deploy.
+Leaving either input empty stops the workflow before the build with an error
+naming the missing input, so a forgotten tag never silently strips per-resident
+figures or official finance statistics from the live site. To omit an optional
+part on purpose, name it in the `without` input (`population`, `finance_stats`,
+or `population,finance_stats`):
 
-1. Downloads and checks the release tarballs and runs `pnpm --dir web/haushalt run check`.
+```bash
+gh workflow run haushalt.yml --ref main \
+  -f release="haushalt-data-<label>" \
+  -f population="bevoelkerung-data-<label>" \
+  -f without="finance_stats"
+```
+
+The workflow:
+
+1. Validates the optional dataset inputs against `without`, downloads and checks
+   the release tarballs, and runs `pnpm --dir web/haushalt run check`.
 2. Builds `web/haushalt` against the frozen answers. The Astro integration
    [web/haushalt/scripts/live-build.mjs](../../web/haushalt/scripts/live-build.mjs)
    generates `dist/.htaccess`, `dist/sitemap.xml`, and `dist/robots.txt`.
-3. Copies each dataset's files and frozen `api/` directory into `dist/daten/...`.
+3. Copies each dataset's files and frozen `api/` directory into `dist/daten/...`
+   and runs
+   [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
+   to write a SHA-256 list of every file in `dist/` (`.deploy-manifest.json`,
+   stored outside `dist/`).
 4. Verifies the FTP target folder is empty (or holds only `index.htm`) or already
    contains `_astro/`.
-5. Mirrors `dist/` over FTPS in the four-step order defined in
-   [scripts/haushalt-mirror.lftp](../../scripts/haushalt-mirror.lftp):
+5. Fetches `.deploy-manifest.json` of the last complete upload from the webspace
+   and computes the upload plan in `deploy-sync.mjs` (logging how many files are
+   sent, kept, and deleted). If no remote list exists, the remote list is
+   unreadable or of another format version, or the `full` workflow input is
+   `true`, the workflow falls back to a full upload; otherwise it transfers only
+   new and changed files and deletes retired files. Both modes keep the same
+   order:
    1. release folders under `daten/` (excluding `daten/index.html`, no deletions,
       so earlier releases stay at their addresses);
    2. hashed assets under `_astro/` without deleting;
-   3. HTML pages and root files (including `daten/index.html`, `.htaccess`,
-      `sitemap.xml`, and `robots.txt`), compared by modification time with no
-      deletions;
-   4. deletions last, removing retired pages and obsolete `_astro/` assets while
-      still excluding `daten/*/` so earlier release folders stay intact.
+   3. remove the remote `.deploy-manifest.json` before the first page goes up,
+      so an aborted upload never leaves a list that claims the new or old state
+      is complete;
+   4. HTML pages and root files (including `daten/index.html`, `.htaccess`,
+      `sitemap.xml`, and `robots.txt`) with no deletions;
+   5. deletions last, removing retired pages and obsolete `_astro/` assets while
+      never deleting earlier release folders under `daten/*/`;
+   6. write the new `.deploy-manifest.json` last, after all deletions succeed.
 6. Runs [scripts/check-live.sh](../../scripts/check-live.sh) against the live
    address (unless `smoke=false`).
+7. Always writes a deploy summary to the GitHub Actions run summary stating
+   whether the upload was complete, incomplete, or not started, so a red run
+   caused by the post-deploy smoke test is clearly distinguished from a failed
+   upload.
+
+To force a full upload regardless of the remote file list, pass `-f full=true`:
+
+```bash
+gh workflow run haushalt.yml --ref main \
+  -f release="haushalt-data-<label>" \
+  -f population="bevoelkerung-data-<label>" \
+  -f finance_stats="finanzstatistik-data-<label>" \
+  -f full=true
+```
 
 ## 3. Roll back to an earlier release
 
@@ -74,9 +111,10 @@ previous GitHub release tags remain available unless deleted:
      -f population="bevoelkerung-data-<label>" \
      -f finance_stats="finanzstatistik-data-<label>"
    ```
-3. Because each workflow run builds `dist/` fresh and mirrors pages by
-   modification time, every page (including `/daten/index.html`), `.htaccess`,
-   and `sitemap.xml` is overwritten cleanly and verified by the live check.
+3. The SHA-256 diff uploads every page (including `/daten/index.html`),
+   `.htaccess`, and `sitemap.xml` whose content differs from the live deploy,
+   deletes any pages not in the rebuilt `dist/`, and verifies the result with
+   the live check. Pass `-f full=true` if the webspace state is ever in doubt.
 
 ## 4. What the live check verifies
 
