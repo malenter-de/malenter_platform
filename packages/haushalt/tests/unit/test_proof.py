@@ -21,7 +21,7 @@ from haushalt.proof.explanations import (
 from haushalt.proof.outcome import Outcome
 from haushalt.proof.partial import read_unit_page
 from haushalt.proof.printed import printed_table
-from haushalt.proof.prose import OverviewRow, find_overviews, find_statutes
+from haushalt.proof.prose import OverviewRow, Statute, find_overviews, find_statutes
 from haushalt.proof.release import load_release
 from haushalt.proof.report import markdown, summary
 from haushalt.proof.tables import find_tables
@@ -590,3 +590,108 @@ def test_a_row_a_supplement_leaves_blank_is_nothing_in_the_units_either(tmp_path
         for item in checker.outcome.comparisons[before:]
         if not item.equal
     ] == [("11", "previous", None, 400), ("11", "new", None, 400)]
+
+
+def test_a_unit_figure_that_differs_is_shown_in_the_releases_sign(tmp_path: Path) -> None:
+    checker = check_outflows(tmp_path, -1, 1)
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            row | {"amount_eur": "500"}
+            if (row["unit_slug"], row["row_no"], row["column_no"]) == ("one", "11", "6")
+            else row
+            for row in rows
+        ],
+    )
+    pages = [
+        overall_page(),
+        plan_page(
+            "     " + UNIT_TITLE,
+            line("40     1      Steuern", "1.000", "1.100", "1.200"),
+            line("50    11      Personalaufwendungen", "-300", "", "-400"),
+            line("       17   = Aufwendungen", "-300", "0", "-400"),
+        ),
+    ]
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.units(2026, pages, [])
+
+    assert [(item.printed, item.released) for item in checker.outcome.differences] == [(400, 500)]
+
+
+# --- the other paths ------------------------------------------------------
+
+
+def test_accounts_are_compared_row_by_row_without_their_comparison_column(
+    tmp_path: Path,
+) -> None:
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "documents.csv",
+        lambda rows: [*rows, rows[0] | {"kind": "annual_accounts", "sha256": "b"}],
+    )
+    released = {4: (2025, 900), 5: (2026, 1000), 6: (2026, 1100), 8: (2027, 7)}
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: (
+            rows
+            + [
+                rows[0]
+                | {
+                    "unit_slug": "accounts",
+                    "row_no": "1",
+                    "column_no": str(column),
+                    "fiscal_year": str(year),
+                    "amount_eur": str(value),
+                    "document_sha256": "b",
+                }
+                for column, (year, value) in released.items()
+            ]
+        ),
+    )
+    ends = (64, 80, 96, 112, 128)
+    columns = " 1     2    3"
+    for number, end in zip(("4", "5", "6", "7", "8"), ends, strict=True):
+        columns = columns.ljust(end - 6) + number
+    row = line("40     1      Steuern", "950,00", "1.000,00", "1.100,00", "100,00", "7", ends=ends)
+    page = "\n".join(["     Ergebnisrechnung 2026", columns, row])
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.accounts(2026, find_tables([page]))
+
+    assert len(checker.outcome.comparisons) == 4
+    assert [(i.column, i.printed, i.released) for i in checker.outcome.unexplained] == [
+        ("4: 2025", 950, 900)
+    ]
+
+
+def test_an_overview_is_compared_with_the_units_of_each_area(tmp_path: Path) -> None:
+    checker = check(make_release(tmp_path))
+    before = len(checker.outcome.comparisons)
+    year = "1200 400 400 800"
+    page = "\n".join(
+        [
+            "Übersicht über Erträge und Aufwendungen",
+            f"  11   Innere Verwaltung   0 300 300 -300   0 0 0 0   {year}",
+        ]
+    )
+
+    checker.overview(2026, find_overviews([page])[0])
+
+    made = checker.outcome.comparisons[before:]
+    assert len(made) == 12
+    # The unit releases no income row 10, so the area's income is what differs.
+    assert [(i.row, i.column, i.printed, i.released) for i in made if not i.equal] == [
+        ("11 income", "2026", 1200, 0),
+        ("11 result", "2026", 800, -400),
+    ]
+
+
+def test_a_statute_is_compared_with_the_whole_budget(tmp_path: Path) -> None:
+    checker = check(make_release(tmp_path))
+
+    checker.statute(Statute(2026, 1, {"expenses": 401}), "Satzung")
+
+    item = checker.outcome.comparisons[-1]
+    assert (item.check, item.row, item.printed, item.released) == ("statute", "expenses", 401, 400)
+    assert item.cause == "unexplained"
