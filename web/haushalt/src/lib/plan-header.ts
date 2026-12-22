@@ -1051,17 +1051,30 @@ export function buildSupplementContext(budget: Budget, ctx: YearContext, locale:
 		return buildMenuItem(entry.fiscal_year, targetBasis, fallbackHref, false, true, null, locale);
 	});
 
-	const otherTarget: ResolvedPlaceTarget | null = ctx.hasBothViews
-		? {
-				href: yearRoute(locale, ctx.fiscalYear, "default"),
-				isFallback: true,
-				fallbackTargetLabel: null,
-			}
-		: null;
+	// The page always shows the plan, whichever basis the year itself defaults to.
+	const basisControl: BasisControlData = ctx.hasBothViews
+		? buildSupplementBasisNote(ctx.fiscalYear, locale)
+		: buildBasisControl(ctx, "level", currentHref, null, currentBasis, locale);
 
 	return {
 		planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
-		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, currentBasis, locale),
+		basisControl,
+	};
+}
+
+function buildSupplementBasisNote(fiscalYear: number, locale: Locale): BasisControlData {
+	const t = copy[locale];
+	const [before, after = ""] = t.ui.basisNoteSupplementPlan.split("{link}");
+	return {
+		kind: "note",
+		reason: "fallback",
+		textBefore: fill(before, { year: fiscalYear }),
+		link: {
+			href: yearRoute(locale, fiscalYear, "default"),
+			label: t.nodeKinds.root,
+			suffix: fill(t.ui.basisNoteFallbackSuffix, { status: t.ui.yearStatusActual }),
+		},
+		textAfter: after,
 	};
 }
 

@@ -88,6 +88,8 @@ export const de = {
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
 		basisNoteAccountsRootOnly:
 			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
+		basisNoteSupplementPlan:
+			"Geplant. Diese Seite vergleicht zwei Stände des Plans {year}; das tatsächliche Ergebnis: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Pfad nach Aufgabe",
 		breadcrumbDepartment: "Pfad nach Zuständigkeit",

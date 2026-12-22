@@ -1947,7 +1947,7 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 		runAstroBuild(apiDir, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
 
 		// A. /2025/nachtrag/ and /en/2025/supplement/ exist and explain the financial-only supplement cleanly.
-		for (const [_locale, route, expectedSummary, otherYearHref] of [
+		for (const [locale, route, expectedSummary, otherYearHref] of [
 			[
 				"de",
 				"/2025/nachtrag/",
@@ -1977,6 +1977,13 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 				`${route}: commitment-only unit must appear in changed units`,
 			);
 			assert.ok(html.includes(`href="${otherYearHref}"`), `${route}: year menu must reach ${otherYearHref}`);
+			// The year has annual accounts, yet this page compares two plans: its note must not say "actual".
+			const planned = locale === "de" ? "Geplant. Diese Seite vergleicht" : "Planned. This page compares";
+			assert.ok(text.includes(planned), `${route}: the basis note must say that the page shows the plan`);
+			assert.ok(
+				!/Tatsächlich\. Für diese Ebene|Actual\. /.test(text),
+				`${route}: the basis note must not call plan figures actual`,
+			);
 		}
 
 		// B. /2025/ shows annual accounts first with ZERO supplement notices/tags/labels disturbing it.

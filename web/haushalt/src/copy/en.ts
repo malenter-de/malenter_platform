@@ -54,6 +54,7 @@ export const en: Copy = {
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
 		basisNoteAccountsRootOnly:
 			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
+		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
 		basisNoteFallbackSuffix: ", {status}",
 		breadcrumbTask: "Path by task",
 		breadcrumbDepartment: "Path by department",
