@@ -358,17 +358,24 @@ def test_read_debt_pdf_refuses_missing_creditor_split_part_and_records_blank_cas
 
 
 @pytest.mark.parametrize(
-    "spurious_head",
+    ("spurious_head", "stacked_lines"),
     [
-        "Kassenbestand 1 000 Euro",
-        "Bürgschaften beim öffentlichen Bereich 1 000 Euro",
-        "Schulden der Eigenbetriebe insgesamt 1 000 Euro",
+        ("Kassenbestand 1 000 Euro", ("Kassenbestand", "1 000 Euro")),
+        (
+            "Bürgschaften beim öffentlichen Bereich 1 000 Euro",
+            ("Bürgschaften", "beim", "öffentlichen", "Bereich", "1 000 Euro"),
+        ),
+        (
+            "Schulden der Eigenbetriebe insgesamt 1 000 Euro",
+            ("Schulden der", "Eigenbetriebe", "insgesamt", "1 000 Euro"),
+        ),
     ],
 )
 def test_read_debt_pdf_refuses_unknown_head_containing_known_keyword(
     tmp_path: Path,
     build_text_pdf: Any,
     spurious_head: str,
+    stacked_lines: tuple[str, ...],
 ) -> None:
     """Unknown heads that merely contain a known keyword must be refused as unknown (L2)."""
     from finanzstatistik.debt_pdf_reader import _classify_column
@@ -382,7 +389,7 @@ def test_read_debt_pdf_refuses_unknown_head_containing_known_keyword(
         )
 
     # Also verify end-to-end without a duplicate column masking the misclassification:
-    # replace the 2010 cash-credits header with the spurious header.
+    # replace the 2010 cash-credits header with the stacked spurious header.
     base_items = [
         item
         for item in _two_year_2009_2010_page(
@@ -390,7 +397,8 @@ def test_read_debt_pdf_refuses_unknown_head_containing_known_keyword(
         )
         if not (item[0] == 335.5 and item[1] in {515.5, 505.5, 495.5})
     ]
-    base_items.append((335.5, 515.5, spurious_head))
+    for idx, line in enumerate(stacked_lines):
+        base_items.append((335.5, 525.5 - idx * 8.0, line))
     pdf = build_text_pdf(tmp_path / "spurious_head.pdf", pages=[base_items])
     with pytest.raises(DebtPdfError, match=r"unknown column header"):
         read_debt_pdf(pdf)

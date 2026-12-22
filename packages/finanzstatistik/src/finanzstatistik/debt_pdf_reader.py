@@ -232,6 +232,28 @@ def _cluster_by_x(boxes: Sequence[_LineBox]) -> list[list[_LineBox]]:
     return clusters
 
 
+_COL_KEY_RE = re.compile(r"^(?:ags|schl(?:ü|ue)ssel(?:\s+f(?:ü|ue)r\s+gem\.?/gv\.?)?)$")
+_COL_NAME_RE = re.compile(r"^(?:gebietsk(?:ö|oe)rperschaft|gemeinde)$")
+_COL_POP_RE = re.compile(
+    r"^(?:einwohner(?:zahl)?|bev(?:ö|oe)lkerung)"
+    r"(?:\s+am\s+(?:\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}\.\s*[a-zäöüß]+\s+\d{4}))?$"
+)
+_COL_YOY_RE = re.compile(
+    r"^ver(?:ä|ae)nd(?:erung|\.)?\s+(?:gegen(?:ü|ue)ber|zum)\s+vorjahr(?:\s+in)?\s*%$"
+)
+_TRAILING_UNIT_RE = re.compile(
+    r"(?:^|\s+)[-–—]?\s*(?:in\s+)?(?:1[\s.]?000\s*euro|tausend\s*euro|volle\s+euro|euro)\s*[-–—]?$"
+)
+_COL_CASH_RE = re.compile(r"^(?:(?:darunter|davon)\s+)?kassen-?kredite$")
+_COL_NON_PUBLIC_RE = re.compile(
+    r"^(?:(?:darunter|davon)\s+)?beim\s+nicht-(?:ö|oe)ffentlichen\s+bereich$"
+)
+_COL_PUBLIC_RE = re.compile(r"^(?:(?:darunter|davon)\s+)?beim\s+(?:ö|oe)ffentlichen\s+bereich$")
+_COL_PER_RES_RE = re.compile(
+    r"^(?:(?:betrag\s+)?je\s+ein-?w(?:\.|ohner(?:in|innen|:in)?)|pro\s+kopf)$"
+)
+
+
 def _classify_column(
     raw_text: str,
     *,
@@ -239,39 +261,32 @@ def _classify_column(
     path: Path,
     page_no: int,
 ) -> tuple[ColumnRole, int | None]:
-    norm = raw_text.casefold()
-    # Clean hyphenation variants such as "nicht- öffentlichen" or "je ein- wohner".
+    norm = " ".join(raw_text.casefold().split())
+    # Rejoin soft line-break hyphens such as "nicht- öffentlichen" or "je ein- wohner".
     compact = re.sub(r"-\s+", "-", norm)
-    no_dash_spaces = compact.replace("- ", "")
 
-    if (
-        norm == "ags"
-        or "schlüssel" in norm
-        or "schluessel" in norm
-        or "gem./gv" in norm
-        or "gem/gv" in norm
-    ):
+    if _COL_KEY_RE.fullmatch(compact):
         return "key", None
-    if "gebietskörperschaft" in norm or "gebietskoerperschaft" in norm or norm == "gemeinde":
+    if _COL_NAME_RE.fullmatch(compact):
         return "name", None
-    if ("einwohner" in norm or "bevölkerung" in norm or "bevoelkerung" in norm) and (
-        "je " not in norm and "pro kopf" not in norm
-    ):
+    if _COL_POP_RE.fullmatch(compact):
         return "population", None
-    if "veränd" in norm or "veraend" in norm or "vorjahr" in norm or "%" in norm:
+    if _COL_YOY_RE.fullmatch(compact):
         return "yoy_pct", None
-    if "kassen" in no_dash_spaces:
-        return "cash_credits", _detect_unit_multiplier(norm)
-    if "nicht-öffentlichen" in compact or "nicht-oeffentlichen" in compact:
-        return "non_public_total", _detect_unit_multiplier(norm)
-    if "öffentlichen" in compact or "oeffentlichen" in compact:
-        return "public_total", _detect_unit_multiplier(norm)
-    if "je einw" in norm or "je ein-" in norm or "pro kopf" in norm:
+
+    mult = _detect_unit_multiplier(compact)
+    stem = _TRAILING_UNIT_RE.sub("", compact).strip()
+
+    if _COL_CASH_RE.fullmatch(stem):
+        return "cash_credits", mult
+    if _COL_NON_PUBLIC_RE.fullmatch(stem):
+        return "non_public_total", mult
+    if _COL_PUBLIC_RE.fullmatch(stem):
+        return "public_total", mult
+    if _COL_PER_RES_RE.fullmatch(stem) and (mult is None or mult == 1):
         return "per_resident", 1
-    if "insgesamt" in norm or (has_parent_insgesamt and _is_unit_only_text(norm)):
-        mult = _detect_unit_multiplier(norm)
-        if mult is not None:
-            return "total", mult
+    if (stem == "insgesamt" or (has_parent_insgesamt and stem == "")) and mult is not None:
+        return "total", mult
 
     msg = f"{path}: page {page_no}: unknown column header {raw_text!r}"
     raise DebtPdfError(msg)
@@ -310,8 +325,14 @@ def _parse_page_header(
     if key_lines_below:
         first_data_y = max(b.y1 for b in key_lines_below)
     else:
-        # Fallback if a page has only summary rows or footnotes: stop below the lowest unit line.
-        unit_ys = [b.y0 for b in lines if b.y1 < schulden_bottom_y and _is_unit_only_text(b.text)]
+        # Fallback if a page has only summary rows or footnotes: stop below the lowest header
+        # bottom-row marker (unit lines or standalone "in %").
+        unit_ys = [
+            b.y0
+            for b in lines
+            if b.y1 < schulden_bottom_y
+            and (_is_unit_only_text(b.text) or b.text.strip().casefold() == "in %")
+        ]
         first_data_y = min(unit_ys) - 1.0 if unit_ys else 0.0
 
     schulden_set = set(year_groups)
