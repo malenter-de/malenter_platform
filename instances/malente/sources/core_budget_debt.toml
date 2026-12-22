@@ -55,7 +55,7 @@ state_code = "01"
 [[breaks]]
 fiscal_year = 2010
 kind = "definition"
-indicators = ["debt_core_total", "debt_core_per_resident"]
+indicators = ["debt_core_total", "debt_core_per_resident", "debt_core_yoy_pct"]
 text_de = "Ab dem Berichtsjahr 2010 umfasst der erweiterte Schuldenbegriff auch Kassenkredite; in Malente entfallen 2010 davon 2.000 Tsd. Euro der insgesamt 5.335 Tsd. Euro auf Kassenkredite."
 text_en = "From 2010 onward, the expanded debt definition includes cash credits; in Malente, 2,000 of the 5,335 thousand EUR total in 2010 are cash credits."
 
@@ -72,6 +72,7 @@ kind = "definition"
 indicators = [
   "debt_core_total",
   "debt_core_per_resident",
+  "debt_core_yoy_pct",
   "debt_cash_credits_total",
   "debt_public_sector_total",
 ]
@@ -84,6 +85,7 @@ kind = "definition"
 indicators = [
   "debt_core_total",
   "debt_core_per_resident",
+  "debt_core_yoy_pct",
   "debt_cash_credits_total",
   "debt_public_sector_total",
 ]
