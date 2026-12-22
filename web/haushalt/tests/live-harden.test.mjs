@@ -8,8 +8,10 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
+import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -1004,5 +1006,127 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			steps.some((step) => typeof step.run === "string" && step.run.includes(`scripts/check-live.sh ${siteOrigin}`)),
 			`live.yml must run scripts/check-live.sh ${siteOrigin}`,
 		);
+	});
+
+	it("Req 5 (F2): TLS certificate check enforces timeout, retries 3 times, and validates 14-day expiry", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const makeCleanEnv = (timeoutSec) => {
+			const childEnv = {
+				...process.env,
+				LIVE_CHECK_RETRY_PAUSE: "0",
+				LIVE_CHECK_TIMEOUT: String(timeoutSec),
+				NO_PROXY: "127.0.0.1,localhost",
+				no_proxy: "127.0.0.1,localhost",
+			};
+			delete childEnv.HTTP_PROXY;
+			delete childEnv.http_proxy;
+			delete childEnv.HTTPS_PROXY;
+			delete childEnv.https_proxy;
+			return childEnv;
+		};
+
+		// 1. Stalling TCP listener: accepts connections and never sends TLS ServerHello.
+		// Without timeout+retry on openssl s_client, check-live.sh hangs until killed.
+		const sockets = new Set();
+		let connections = 0;
+		const stallServer = net.createServer((socket) => {
+			connections += 1;
+			sockets.add(socket);
+			socket.on("close", () => sockets.delete(socket));
+			socket.on("error", () => {});
+		});
+		await new Promise((resolve) => stallServer.listen(0, "127.0.0.1", resolve));
+		const stallPort = stallServer.address().port;
+
+		try {
+			let res;
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
+					cwd: repoRoot,
+					env: makeCleanEnv("0.15"),
+					timeout: 12000,
+				});
+				res = { code: 0, killed: false, stdout, stderr };
+			} catch (err) {
+				res = {
+					code: err.code ?? 1,
+					killed: Boolean(err.killed),
+					stdout: err.stdout ?? "",
+					stderr: err.stderr ?? "",
+				};
+			}
+			assert.equal(res.killed, false, "check-live.sh must time out TLS check instead of hanging");
+			assert.equal(res.code, 1);
+			assert.match(res.stdout, /=== Summary:/, "check-live.sh must print summary after TLS timeout");
+			assert.match(
+				res.stderr,
+				new RegExp(`^\\[FAIL\\] Could not retrieve TLS certificate from 127\\.0\\.0\\.1:${stallPort}$`, "m"),
+			);
+			// 10 fetch_url checks * 3 attempts (30) + 3 TLS cert attempts = 33 connections.
+			assert.equal(
+				connections,
+				33,
+				`expected 30 HTTP/HTTPS curl attempts + 3 TLS cert attempts (= 33), got ${connections}`,
+			);
+		} finally {
+			for (const s of sockets) s.destroy();
+			await new Promise((resolve) => stallServer.close(resolve));
+		}
+
+		// 2. Real local TLS servers with 5-day (too short) and 30-day (valid) self-signed certificates.
+		const certDir = await mkdtemp(path.join(astroCache, "live-harden-tls-"));
+		const genCert = async (name, days) => {
+			const keyPath = path.join(certDir, `${name}.key`);
+			const certPath = path.join(certDir, `${name}.crt`);
+			await execFileAsync("openssl", [
+				"req",
+				"-x509",
+				"-newkey",
+				"rsa:2048",
+				"-nodes",
+				"-keyout",
+				keyPath,
+				"-out",
+				certPath,
+				"-days",
+				String(days),
+				"-subj",
+				"/CN=127.0.0.1",
+			]);
+			return { key: await readFile(keyPath), cert: await readFile(certPath) };
+		};
+		try {
+			const [shortCert, longCert] = await Promise.all([genCert("short", 5), genCert("long", 30)]);
+			for (const [label, creds, expectedStream, expectedPattern] of [
+				["5-day cert", shortCert, "stderr", /^\[FAIL\] TLS certificate for 127\.0\.0\.1 expires in less than 14 days/m],
+				["30-day cert", longCert, "stdout", /^\[OK\]\s+TLS certificate valid >= 14 days/m],
+			]) {
+				const tlsServer = tls.createServer(creds, (socket) => {
+					socket.on("error", () => {});
+					socket.end();
+				});
+				await new Promise((resolve) => tlsServer.listen(0, "127.0.0.1", resolve));
+				const tlsPort = tlsServer.address().port;
+				try {
+					let out;
+					try {
+						const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${tlsPort}`], {
+							cwd: repoRoot,
+							env: makeCleanEnv("1"),
+							timeout: 12000,
+						});
+						out = { killed: false, stdout, stderr };
+					} catch (err) {
+						out = { killed: Boolean(err.killed), stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+					}
+					assert.equal(out.killed, false, `${label}: check-live.sh must not hang`);
+					assert.match(out[expectedStream], expectedPattern, `${label}: unexpected TLS cert result`);
+				} finally {
+					await new Promise((resolve) => tlsServer.close(resolve));
+				}
+			}
+		} finally {
+			await rm(certDir, { recursive: true, force: true });
+		}
 	});
 });
