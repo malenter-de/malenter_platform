@@ -5905,3 +5905,98 @@ def test_whole_budget_kinds_row_shift_and_per_row_mismatch_fallback(tmp_path: Pa
     assert k20_od["replaced"][idx_od]["page"] is None
     assert k20_od["replaced"][idx_od]["supplement_page"] == 26
     assert "derived" not in k20_od["replaced"][idx_od]
+
+
+def test_e2_new_financing_row_unchanged_cells_carry_supplement_number(tmp_path: Path) -> None:
+    """E2: unchanged zero cells of a supplement-added financing row carry the supplement number."""
+    plan = _base_plan_reading(with_extra_financing=True)
+    res_cols = _supp_result_cols(2026)
+    fin_cols = _supp_fin_cols(2026)
+
+    supp_fin_rows = _build_supp_fin_rows(
+        {1: 100, 10: 900, 37: 5000, 38: 0, 40: 400, 41: 0},
+        {1: 100, 10: 900, 37: 2000, 38: 0, 40: 350, 41: 0},
+        include_financing=True,
+        page=6,
+    )
+    supp = map_reading(
+        Reading(
+            tables=[
+                Table(
+                    "result",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_result_rows(
+                        {1: 300, 11: 1400}, {1: 300, 11: 1400}, overall=True, page=2
+                    ),
+                    pages=[2],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("", None, None, ""),
+                    [],
+                    res_cols,
+                    _build_supp_fin_rows(
+                        {1: 300, 10: 1400, 29: 1000, 37: 5000, 38: 0, 40: 400, 41: 0},
+                        {1: 300, 10: 1400, 29: 1000, 37: 2000, 38: 0, 40: 350, 41: 0},
+                        overall=True,
+                        page=3,
+                    ),
+                    pages=[3],
+                    supplement=1,
+                    overall=True,
+                ),
+                Table(
+                    "financial",
+                    2026,
+                    Unit("Produkt", "12600", None, "Brandschutz"),
+                    [],
+                    fin_cols,
+                    supp_fin_rows,
+                    pages=[6],
+                    supplement=1,
+                ),
+            ],
+            pages=10,
+        )
+    )
+    corrs: tuple[Correction, ...] = (
+        Assign(plan_year=2026, slug="produktbudget-810101", code="1.2.6.00", reason="Fire"),
+    )
+
+    db_supp = _FakeReleaseDB(
+        [
+            (1, 2026, "budget_plan", "Haushaltsplan 2026", PLAN_SHA, 30, None, None, None, plan),
+            (2, 2026, "supplementary_budget", "1. Nachtrag 2026", SUPP1_SHA, 10, None, 1, 1, supp),
+        ]
+    )
+    res_supp = release(
+        db_supp,  # type: ignore[arg-type]
+        _make_instance(tmp_path / "supp"),
+        released_by="Tester",
+        out_dir=tmp_path / "rel_supp",
+        released_at=NOW,
+        corrections=corrs,
+    )
+    assert res_supp.released and res_supp.label is not None
+
+    pub = _published_release_from_fake_db(db_supp, res_supp.label)
+    supp_doc_rows = [
+        row
+        for row in pub.amounts
+        if row.unit_slug == "produktbudget-810101"
+        and row.statement == "financial"
+        and row.row_no in (38, 41)
+        and row.document_sha256 == SUPP1_SHA
+    ]
+    assert supp_doc_rows, "Expected supplement-added zero cells for rows 38 and 41"
+    for row in supp_doc_rows:
+        assert row.supplement == 1, (
+            f"Row {row.row_no} col {row.column_no} carries supplement document {SUPP1_SHA} "
+            f"and page {row.page} but supplement={row.supplement!r}"
+        )

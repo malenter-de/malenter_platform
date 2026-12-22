@@ -2333,6 +2333,9 @@ def apply_supplements(
                                         orig_sha if derived_orig is not None else supp.sha256
                                     ),
                                     page=orig_page if derived_orig is not None else sline.page,
+                                    supplement=(
+                                        None if derived_orig is not None else supp.supplement
+                                    ),
                                 )
                             )
                     if added_cells:
