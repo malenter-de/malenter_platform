@@ -639,3 +639,240 @@ def test_format_release_summary_includes_tax_overview_diffs_and_corrections() ->
     assert "gewerbesteuer" in summary
     assert "1950000" in summary
     assert "2143499" in summary
+
+
+def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(tmp_path: Path) -> None:
+    """F3: system test synthetic reading builds cleanly and non-empty SQL paths round-trip."""
+    import importlib.util
+
+    sys_test_path = Path(__file__).resolve().parents[1] / "system" / "test_tax_overview.py"
+    spec = importlib.util.spec_from_file_location("haushalt_sys_tax_overview", sys_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 1. Synthetic reading builder in the system test must construct a valid Reading.
+    reading = mod._synthetic_plan_reading(2026, gb_teur=2400, ku_teur=4800, cameral_year=2018)
+    assert len(reading.tables) == 1
+    assert len(reading.tax_overviews) == 1
+
+    # 2. The system test's instance/source fixture helper must pass load_instance and load_source.
+    helper = getattr(mod, "_write_synthetic_instance", None)
+    assert helper is not None, "system test must expose a testable instance/source fixture helper"
+    inst_dir, pdf_path, sha, file_bytes = helper(tmp_path)
+    from haushalt.instance import load_instance, load_source
+
+    inst = load_instance(inst_dir)
+    src = load_source(inst_dir, "haushalt")
+    assert src.find_document(pdf_path.name, file_bytes=file_bytes) is not None
+    assert inst.area.ars == mod.SYNTHETIC_ARS
+    assert len(sha) == 64
+
+
+def test_f4_unloaded_or_held_back_document_does_not_abort_release() -> None:
+    """F4: ``[[tax_overview_column]]`` for a missing/held-back document must not abort release."""
+    plan_2026 = _make_loaded_table(
+        source_plan_year=2026,
+        sha=SHA_2026,
+        page=29,
+        columns=[(2024, "result", "Ergebnis", ()), (2026, "plan", "Plan", ())],
+        rows=[("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2024: 2143, 2026: 2200})],
+    )
+    corr_supp_held_back = TaxOverviewColumn(
+        plan_year=2026,
+        supplement=1,
+        page=12,
+        fiscal_year=2024,
+        printed_head="Ergebnis",
+        corrected_kind="plan",
+        reason="Repeats 2024 plan.",
+        note="Spalte 2024 zeigt Plan 2024.",
+        note_en="Column 2024 shows 2024 plan.",
+    )
+    corr_plan_2025_unloaded = TaxOverviewColumn(
+        plan_year=2025,
+        supplement=None,
+        page=28,
+        fiscal_year=2022,
+        printed_head="Ergebinis",
+        corrected_kind="result",
+        reason="Typo.",
+        note="Tippfehler.",
+        note_en="Typo.",
+    )
+
+    rec = reconcile_tax_overviews(
+        [plan_2026],
+        accounts_by_year={},
+        column_corrections=(corr_supp_held_back, corr_plan_2025_unloaded),
+        ars=ARS,
+    )
+    assert len(rec.rows) == 2
+    unapplied = getattr(rec, "unapplied_corrections", ())
+    assert len(unapplied) == 2
+
+
+def test_f5_older_plan_error_does_not_displace_newer_verified_result_and_cell_entry_parses(
+    tmp_path: Path,
+) -> None:
+    """F5: newer verified result beats older plan error (accounts do not override newer clean plan)."""
+    import tomllib
+
+    sha_2021 = "6" * 64
+    sha_2023 = "7" * 64
+    sha_ja19 = "8" * 64
+    plan_2021 = _make_loaded_table(
+        source_plan_year=2021,
+        sha=sha_2021,
+        page=15,
+        columns=[(2019, None, None, ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            ("gewerbesteuerumlage", "levy", False, "Gewerbesteuerumlage", {2019: 275}),
+        ],
+    )
+    plan_2023 = _make_loaded_table(
+        source_plan_year=2023,
+        sha=sha_2023,
+        page=24,
+        columns=[(2019, "result", "Ergebnis", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            ("gewerbesteuerumlage", "levy", False, "Gewerbesteuerumlage", {2019: 264}),
+        ],
+    )
+    accounts_2019 = {
+        2019: {
+            "4012000": AccountsSingleAccount(2019, "4012000", 182_781_708, sha_ja19, 5),
+            "5341000": AccountsSingleAccount(2019, "5341000", 26_359_700, sha_ja19, 8),
+        }
+    }
+
+    rec = reconcile_tax_overviews(
+        [plan_2021, plan_2023],
+        accounts_by_year=accounts_2019,
+        column_corrections=(),
+        ars=ARS,
+    )
+    # Plan 2023 (newest verified result, 264 TEUR within 403 EUR of JA 2019) must win!
+    gew_2019_sel = [
+        r
+        for r in rec.rows
+        if r.line_code == "gewerbesteuerumlage" and r.fiscal_year == 2019 and r.selected
+    ]
+    assert len(gew_2019_sel) == 1
+    assert gew_2019_sel[0].source_kind == "budget_plan"
+    assert gew_2019_sel[0].source_plan_year == 2023
+    assert gew_2019_sel[0].amount_eur == 264_000
+    assert gew_2019_sel[0].precision_eur == 1000
+    # Old Plan 2021 discrepancy is still reported in accounts_diffs.
+    assert any(
+        d.source_plan_year == 2021
+        and d.line_code == "gewerbesteuerumlage"
+        and d.printed_eur == 275_000
+        for d in rec.accounts_diffs
+    )
+
+    # Visible single-cell entry [[tax_overview_cell]] parses in corrections.toml.
+    cell_toml = """
+[[tax_overview_cell]]
+plan_year = 2021
+page = 15
+fiscal_year = 2019
+line_code = "gewerbesteuerumlage"
+printed_eur = 275000
+accounts_eur = 263597
+reason = "Plan 2021 prints 275 TEUR (plan 2020 figure); JA 2019 reports 263,597 EUR and Plan 2023 prints 264 TEUR."
+note = "Der Haushaltsplan 2021 druckt für die Gewerbesteuerumlage 2019 275.000 EUR; der Jahresabschluss 2019 weist 263.597 EUR aus."
+note_en = "Budget plan 2021 prints €275,000 for the 2019 trade tax levy; the 2019 annual accounts report €263,597."
+"""
+    parsed = parse_corrections(
+        tomllib.loads(cell_toml), tmp_path / "corrections.toml", portal_languages=("de", "en")
+    )
+    assert len(parsed) == 1
+
+
+def test_f7_uncompared_result_lines_are_reported() -> None:
+    """F7: result lines without a mapped or present annual-accounts item are reported."""
+    plan_2023 = _make_loaded_table(
+        source_plan_year=2023,
+        sha=SHA_2026,
+        page=24,
+        columns=[(2019, "result", "Ergebnis", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            (
+                "schluesselzuweisungen_15_fag",
+                "revenue",
+                False,
+                "Schlüsselzuweisungen § 15 FAG",
+                {2019: 202},
+            ),
+            (
+                "sonstige_finanzzuweisungen",
+                "revenue",
+                False,
+                "Sonstige allgemeine Finanzzuweisungen",
+                {2019: 91},
+            ),
+        ],
+    )
+    accounts_2019 = {
+        2019: {"4012000": AccountsSingleAccount(2019, "4012000", 182_781_708, SHA_JA24, 5)}
+    }
+    rec = reconcile_tax_overviews(
+        [plan_2023], accounts_by_year=accounts_2019, column_corrections=(), ars=ARS
+    )
+    uncompared = getattr(rec, "uncompared_lines", ())
+    codes = {u.line_code for u in uncompared}
+    assert "schluesselzuweisungen_15_fag" in codes
+    assert "sonstige_finanzzuweisungen" in codes
+
+
+def test_f8_unreadable_tax_overview_pages_reported_on_load() -> None:
+    """F8: unreadable (scanned) tax-overview pages are carried on MappedReading and LoadResult summary."""
+    from haushalt.__main__ import format_summary
+    from haushalt.load import LoadResult, map_reading
+
+    reading = Reading(
+        pages=20,
+        tables=[],
+        tax_overviews=[],
+        tax_overview_unreadable=[(15, "page 15: scanned image")],
+    )
+    mapped = map_reading(reading)
+    assert getattr(mapped, "tax_overview_unreadable", ()) == ((15, "page 15: scanned image"),)
+
+    res = LoadResult(
+        load_id=1,
+        area_id=1,
+        source_id="haushalt",
+        document_id=1,
+        units=0,
+        tables=0,
+        lines=0,
+        amounts=0,
+        statuses={"exact": 0, "rounding": 0, "failed": 0, "incomplete": 0},
+        tax_overview_tables=0,
+    )
+    # LoadResult should accept and format unreadable tax-overview pages.
+    assert hasattr(res, "tax_overview_unreadable")
+    summary = format_summary(
+        replace(res, tax_overview_unreadable=((15, "page 15: scanned image"),))
+    )  # type: ignore[call-arg]
+    assert "page 15" in summary
+
+
+def test_f11_classified_unlabeled_columns_reported_in_summary() -> None:
+    """F11: unlabeled columns classified as result/plan are recorded and listed in summary."""
+    plan_2020 = _make_loaded_table(
+        source_plan_year=2020,
+        sha=SHA_2020,
+        page=12,
+        columns=[(2018, None, None, ()), (2020, None, None, ())],
+        rows=[("grundsteuer_b", "revenue", False, "Grundsteuer B", {2018: 1400, 2020: 1600})],
+    )
+    rec = reconcile_tax_overviews([plan_2020], accounts_by_year={}, column_corrections=(), ars=ARS)
+    classified = getattr(rec, "classified_unlabeled", ())
+    assert (2020, None, 12, 2018, "result") in classified
+    assert (2020, None, 12, 2020, "plan") in classified
