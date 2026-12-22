@@ -1,41 +1,53 @@
 """Figures of partial plans, read line by line to confirm what a release holds.
 
 Partial plans come in layouts of their own, so a line is matched by the row or
-account it names and by its figures in order, not by column numbers.
+account it names, and each figure by the column number it stands under.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
+from statistics import median
 
-from haushalt.proof.tables import HEADING_LINES, page_lines, prints_row_first
+from haushalt.proof.tables import HEADING_LINES, column_finder, page_lines, prints_row_first
 from haushalt.proof.text import NUMBER, to_cents, tokens
 
 # "2026", but not part of a date, an amount or a note such as "ab 2026:".
 _HEADER_YEAR = re.compile(r"(?<![\d.])20\d\d(?![\d.:])")
 
+_COUNTED = re.compile(r"Anzahl von Info")
+
+# The figures of one line: ``column number -> cents``. A figure that stands under
+# no column, or under one already taken, has a negative number and matches none.
+Figures = dict[int, int]
+
 
 @dataclass
 class UnitPage:
-    """The figures of one page of a partial plan, without their column numbers.
+    """The figures of one page of a partial plan.
 
     ``rows`` maps a row or account key to the figures of each line naming it,
     ``lines`` holds the figures of every line, for totals printed without a
-    row number. All in cents, left to right. ``head`` is what stands above the
-    column numbers, ``years`` the years it names over the columns, left to
-    right.
+    row number. ``head`` is what stands above the column numbers, ``years`` the
+    years it names over the columns, left to right.
     """
 
-    rows: dict[str, list[tuple[int, ...]]]
-    lines: set[tuple[int, ...]]
+    rows: dict[str, list[Figures]]
+    lines: list[Figures]
     head: tuple[str, ...]
     years: tuple[int, ...]
 
 
-def _unit_header(line: str) -> float | None:
-    """Return the centre of the first value column of a partial plan's header line."""
+def _unit_header(line: str) -> tuple[tuple[int, ...], tuple[float, ...]] | None:
+    """Return the value columns and their centres from a partial plan's header line.
+
+    A column headed by words instead of a number is counted like the others, and
+    the numbers printed after it move up by one. A column counting accounts holds
+    no figures of the plan and is left out.
+    """
     parts = tokens(line)
     words = [word for word, _, _ in parts]
     if words[:2] != ["1", "2"] or "3" not in words:
@@ -43,8 +55,47 @@ def _unit_header(line: str) -> float | None:
     after = words.index("3") + 1
     if sum(word.isdigit() for word in words[after:]) < 3 or not words[after].isdigit():
         return None
-    _, start, end = parts[after]
-    return (start + end - 1) / 2
+    found: list[tuple[int, float]] = []
+    label: list[tuple[str, int, int]] = []
+    number = shift = 0
+    for word, start, end in parts[after:]:
+        if not word.isdigit():
+            label.append((word, start, end))
+            continue
+        if label:
+            shift += 1
+            if not _COUNTED.search(" ".join(name for name, _, _ in label)):
+                found.append((number + 1, (label[0][1] + label[-1][2] - 1) / 2))
+            label = []
+        number = int(word) + shift
+        found.append((number, (start + end - 1) / 2))
+    return tuple(column for column, _ in found), tuple(centre for _, centre in found)
+
+
+def _finder(
+    lines: Sequence[Sequence[int]], centres: Sequence[float]
+) -> Callable[[int], int | None]:
+    """Return the lookup from a figure's right edge to its column on one page.
+
+    Figures need not stand under their column's number, so a line that fills
+    every column says where the columns are; a page without one goes by the
+    header.
+
+    Args:
+        lines: The right edges of each line's figures.
+        centres: Centres of the column numbers in the header line.
+    """
+    full = [ends for ends in lines if len(ends) == len(centres)]
+    if not full:
+        return column_finder((end for ends in lines for end in ends), centres)
+    anchors = [median(column) for column in zip(*full, strict=True)]
+    spacing = min(right - left for left, right in pairwise(anchors))
+
+    def find(end: int) -> int | None:
+        distance, index = min((abs(end - anchor), index) for index, anchor in enumerate(anchors))
+        return None if distance > spacing / 2 else index
+
+    return find
 
 
 def _header_years(head: Sequence[str]) -> tuple[int, ...]:
@@ -58,19 +109,32 @@ def _header_years(head: Sequence[str]) -> tuple[int, ...]:
     return tuple(year for _, year in sorted(found))
 
 
+def _figures(
+    values: Iterable[tuple[str, int]],
+    columns: Sequence[int],
+    find: Callable[[int], int | None],
+) -> Figures:
+    figures: Figures = {}
+    for number, (word, end) in enumerate(values, start=1):
+        index = find(end)
+        column = -number if index is None or columns[index] in figures else columns[index]
+        figures[column] = to_cents(word)
+    return figures
+
+
 def read_unit_page(page: str) -> UnitPage | None:
     """Read a partial plan's page, or ``None`` if it has no table header."""
     lines = page.split("\n")
     header = next(
-        ((i, centre) for i, line in enumerate(lines) if (centre := _unit_header(line))), None
+        ((i, found) for i, line in enumerate(lines) if (found := _unit_header(line))), None
     )
     if header is None:
         return None
-    index, first = header
+    index, (columns, centres) = header
     # Some layouts print how many accounts make up a line, in a column of its own
     # before the next numbered one.
     counted: tuple[int, int] | None = None
-    heading = re.search(r"Anzahl von Info", lines[index])
+    heading = _COUNTED.search(lines[index])
     if heading:
         following = next(
             start
@@ -88,23 +152,22 @@ def read_unit_page(page: str) -> UnitPage | None:
                 if counted[0] <= start and end <= counted[1] and word.isdigit():
                     line = line[:start] + " " * (end - start) + line[end:]
         body.append(line)
-    row_first = prints_row_first(body)
-    threshold = first - 4
-    rows: dict[str, list[tuple[int, ...]]] = {}
-    for entry in page_lines(body, threshold, {"memo": False}, row_first=row_first):
-        values = tuple(to_cents(token) for token, _ in entry.values if token != "-")
-        if values:
-            rows.setdefault(entry.key.removeprefix("item/"), []).append(values)
-    loose = {
-        tuple(
-            to_cents(word)
-            for word, _, end in tokens(line)
-            if end > threshold and NUMBER.fullmatch(word)
-        )
+    threshold = centres[0] - 4
+    entries = page_lines(body, threshold, {"memo": False}, row_first=prints_row_first(body))
+    loose = [
+        [(word, end) for word, _, end in tokens(line) if end > threshold and NUMBER.fullmatch(word)]
         for line in body
-    }
+    ]
+    find = _finder([[end for _, end in values] for values in loose], centres)
+    rows: dict[str, list[Figures]] = {}
+    for entry in entries:
+        values = [(word, end) for word, end in entry.values if word != "-"]
+        if values:
+            key = entry.key.removeprefix("item/")
+            rows.setdefault(key, []).append(_figures(values, columns, find))
     head = tuple(lines[:index])
-    return UnitPage(rows, loose - {()}, head, _header_years(head))
+    totals = [_figures(values, columns, find) for values in loose if values]
+    return UnitPage(rows, totals, head, _header_years(head))
 
 
 def partial_plan_pages(pages: Sequence[str]) -> dict[int, tuple[str, str]]:

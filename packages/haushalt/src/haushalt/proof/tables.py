@@ -6,7 +6,7 @@ A cell is the number printed under a column number of the table's header line.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 from statistics import median
@@ -212,6 +212,29 @@ def page_lines(
     return found
 
 
+def column_finder(ends: Iterable[int], centres: Sequence[float]) -> Callable[[int], int | None]:
+    """Return the lookup from a figure's right edge to the column it stands under.
+
+    Args:
+        ends: Right edges of a page's figures, which say how far they overhang.
+        centres: Centres of the column numbers in the header line.
+
+    Returns:
+        A function giving the column's position, or ``None`` between columns.
+    """
+    offsets = [end - max(c for c in centres if c <= end) for end in ends if end >= centres[0]]
+    offset = median(offsets) if offsets else 0
+    spacing = min(right - left for left, right in pairwise(centres))
+
+    def find(end: int) -> int | None:
+        distance, index = min(
+            (abs(end - centre - offset), index) for index, centre in enumerate(centres)
+        )
+        return None if distance > spacing / 2 else index
+
+    return find
+
+
 def _place(
     table: Table,
     entries: Iterable[Line],
@@ -221,16 +244,10 @@ def _place(
 ) -> None:
     """File each value of a page's rows under the column it stands below."""
     entries = list(entries)
-    offsets = [
-        end - max(centre for centre in centres if centre <= end)
-        for entry in entries
-        for token, end in entry.values
-        if token != "-" and end >= centres[0]
-    ]
-    if not offsets:
+    ends = [end for entry in entries for token, end in entry.values if token != "-"]
+    if not any(end >= centres[0] for end in ends):
         return
-    offset = median(offsets)
-    spacing = min(right - left for left, right in pairwise(centres))
+    find = column_finder(ends, centres)
     for entry in entries:
         key = entry.key
         if key.startswith("item/"):
@@ -242,14 +259,11 @@ def _place(
         for token, end in entry.values:
             if token == "-":
                 continue
-            distance, index = min(
-                (abs(end - centre - offset), index) for index, centre in enumerate(centres)
-            )
-            column = table.columns[index]
-            if distance > spacing / 2 or column in cells:
+            index = find(end)
+            if index is None or table.columns[index] in cells:
                 table.unplaced.append((key, token, page))
                 continue
-            cells[column] = Cell(to_cents(token), page)
+            cells[table.columns[index]] = Cell(to_cents(token), page)
 
 
 def _year_columns(line: str, columns: Sequence[int], centres: Sequence[float]) -> dict[int, int]:

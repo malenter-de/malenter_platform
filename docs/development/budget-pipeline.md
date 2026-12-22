@@ -387,9 +387,11 @@ just budget-proof \
   units; §§ 1 and 2 of each budget statute; the overviews by product area of the
   preliminary report; every row of the annual accounts, previous-year column
   included; a supplement's overall plans before and after it; and every
-  released unit table against the pages it cites: figures with their signs, the
-  years over the columns, the unit's framework code, and that no other unit is
-  read from the same page.
+  released unit table against the pages it cites: each figure with its sign
+  under its column, no printed figure left out, the years over the columns, the
+  unit's framework code, and that no other unit is read from the same page. A
+  release may leave out what a supplement replaced: the budget year of an
+  account line, and columns of a row the plan prints only as account lines.
 - **Classes each difference:** a known correction (an `[[amend]]` of
   `corrections.toml`, named); rounding (only in a sum of actual results, whose
   summands are released in whole euros); the document's own, only where a

@@ -111,7 +111,7 @@ def test_figures_on_the_account_codes_belong_to_the_row_below_them() -> None:
     page = "\n".join(
         [
             "     Teilfinanzplan",
-            "       1       2                     3            4           5           6",
+            header(),
             line("       4    63    Entgelte"),
             "            641,",
             line("            642,", "0", "1.198.650", "1.112.700"),
@@ -124,8 +124,8 @@ def test_figures_on_the_account_codes_belong_to_the_row_below_them() -> None:
 
     assert found is not None
     assert "4" not in found.rows
-    assert found.rows["5"] == [(0, 119865000, 111270000)]
-    assert found.rows["6"] == [(0, 230000, 230000)]
+    assert found.rows["5"] == [{4: 0, 5: 119865000, 6: 111270000}]
+    assert found.rows["6"] == [{4: 0, 5: 230000, 6: 230000}]
 
 
 def test_a_statute_is_read_through_its_letter_spacing() -> None:
@@ -672,7 +672,8 @@ def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
         ]
         for row in rows:
             if (row["unit_slug"], row["row_no"], row["column_no"]) == ("one", "1", "6"):
-                row["supplement"] = supplement
+                row |= {"supplement": supplement, "replaced_amount_eur": "1200"}
+                row["replaced_page"] = "2"
         return rows + account
 
     rewrite(make_release(tmp_path) / "amounts.csv", with_account)

@@ -20,7 +20,7 @@ from haushalt.proof.leaves import (
     overall_rows,
 )
 from haushalt.proof.outcome import Outcome
-from haushalt.proof.partial import UnitPage, partial_plan_pages, read_unit_page
+from haushalt.proof.partial import Figures, UnitPage, partial_plan_pages, read_unit_page
 from haushalt.proof.release import COMMITMENT, Release, Statement, Unit, account_of
 from haushalt.proof.text import euros
 
@@ -42,6 +42,8 @@ _FINANCING_ROWS = {"37", "38", "39", "40", "41", "42", "43"}
 
 # (year, statement) -> (unit, overall row) pairs a unit's page does not confirm
 Unconfirmed = dict[tuple[int, str], set[tuple[str, str]]]
+# column, page, printed and released in the release's sign, the amend's name
+_Cell = tuple[str, int | None, int | None, int | None, str]
 
 
 @dataclass
@@ -50,8 +52,7 @@ class _Row:
 
     ok: bool
     pages: set[int]
-    # column, page, printed and released in the release's sign, the amend's name
-    cells: list[tuple[str, int | None, int | None, int, str]]
+    cells: list[_Cell]
 
 
 class UnitCheck:
@@ -129,7 +130,7 @@ class UnitCheck:
             for key, lines in text.rows.items()
             if _is_outflow(statement, key)
             for line in lines
-            for value in line
+            for value in line.values()
             if value
         ]
         return sum(value < 0 for value in values) > len(values) / 2
@@ -169,7 +170,7 @@ class UnitCheck:
         for number in sorted(numbers):
             text = self._page(number)
             for key, lines in (text.rows if text else {}).items():
-                value = next((v for values in lines for v in values if v), None)
+                value = next((v for values in lines for v in values.values() if v), None)
                 if key in released_rows or not key.isdigit() or value is None:
                     continue
                 self.outcome.add(
@@ -312,16 +313,22 @@ class UnitCheck:
                 _fed_by(slug, parts, of_which)
             )
 
-    def _lines(self, numbers: Iterable[int], key: str) -> list[list[int]]:
+    def _lines(self, numbers: Iterable[int], key: str) -> list[Figures]:
         return [
-            [euros(value) for value in line]
+            _euros(line)
             for number in sorted(numbers)
             if (text := self._page(number)) is not None
             for line in text.rows.get(key, [])
         ]
 
-    def _candidates(self, statement: str, row: str, numbers: set[int]) -> list[list[int]]:
-        """Return the printed lines a released row may stand on."""
+    def _candidates(
+        self, statement: str, row: str, numbers: set[int]
+    ) -> tuple[list[Figures], bool]:
+        """Return the printed lines a released row may stand on.
+
+        The flag says that the page does not print the row: it is the sum of
+        account lines.
+        """
         found = self._lines(numbers, account_of(row))
         if not found and row.isdigit() and row not in _TOTALS[statement]:
             # A row printed with the number of the row above it: that number
@@ -329,8 +336,8 @@ class UnitCheck:
             previous = self._lines(numbers, str(int(row) - 1))
             found = previous if len(previous) > 1 else self._lines(numbers, "####")
         if not found and row in _FINANCING_ROWS:
-            found = _account_sum(row, [self._page(number) for number in sorted(numbers)])
-        return found
+            return _account_sum(row, [self._page(number) for number in sorted(numbers)]), True
+        return found, False
 
     def _row(self, slug: str, statement: str, row: str, table: Statement, negative: bool) -> _Row:
         """Compare one released row of a unit with the line its page prints."""
@@ -354,71 +361,106 @@ class UnitCheck:
             and amend_applies(amend, info.level, info.key, slug)
         }
         sign = -1 if negative and outflow else 1
-        expected: list[int | None] = []
+        # What the page must print, column by column; a supplement's own new
+        # line stands on no page of the plan.
+        expected: Figures = {}
         for column, value in cells:
             amount = value.original
             amend = amends.get(column)
             if amend is not None and amend.corrected == amount:
                 amount = amend.printed
-            expected.append(None if amount is None else sign * amount)
-        positions = [i for i, amount in enumerate(expected) if amount is not None]
-        printed = [amount for amount in expected if amount is not None]
+            if amount is not None:
+                expected[column] = sign * amount
         # Where the years print outflows negative, the commitment column beside
         # them may print either sign; the release holds it positive.
-        either = {
-            new
-            for new, old in enumerate(positions)
-            if sign < 0 and table.periods[cells[old][0]] == COMMITMENT
-        }
-        # A line prints every column of its table; a supplement may have taken
-        # the budget year's figure of an account line out of the release.
-        columns = sorted(table.periods)
-        kept = [columns.index(cells[old][0]) for old in positions]
+        either = {column for column in expected if sign < 0 and table.periods[column] == COMMITMENT}
+        candidates, derived = self._candidates(statement, row, numbers)
+        supplemented = len(account_of(row)) == 7 and any(
+            value.supplement for line in table.rows.values() for value in line.values()
+        )
 
-        def matches(line: list[int]) -> bool:
-            if len(line) != len(printed) and len(line) == len(columns):
-                line = [line[i] for i in kept]
-            return len(line) == len(printed) and all(
-                abs(found) == -amount if place in either else found == amount
-                for place, (found, amount) in enumerate(zip(line, printed, strict=True))
+        def extra(line: Figures) -> Figures:
+            """Return the printed figures the release has no cell for and should have."""
+            if derived:  # the release may hold such a row for one year only
+                return {}
+            return {
+                column: found
+                for column, found in line.items()
+                if column not in expected
+                # A supplement takes the budget year's figure of an account line
+                # out of the release, and an empty commitment with it.
+                and not (
+                    supplemented
+                    and (
+                        table.periods.get(column) == self.year
+                        or (table.periods.get(column) == COMMITMENT and not found)
+                    )
+                )
+            }
+
+        def agrees(line: Figures, column: int) -> bool:
+            found = line.get(column)
+            if found is None:
+                return False
+            return (
+                abs(found) == -expected[column] if column in either else found == expected[column]
             )
 
-        candidates = self._candidates(statement, row, numbers)
-        ok = any(map(matches, candidates)) or (not printed and not candidates)
+        def matches(line: Figures) -> bool:
+            return all(agrees(line, column) for column in expected) and not extra(line)
+
+        ok = any(map(matches, candidates)) or (not expected and not candidates)
         if not ok and not candidates and row in _TOTALS[statement]:
             # A total may be printed without its row number.
             ok = any(
-                matches([euros(value) for value in line])
+                matches(_euros(line))
                 for number in numbers
                 if (text := self._page(number)) is not None
                 for line in text.lines
             )
-        shown_line: list[int | None] = expected
+        shown: Figures = expected
+        unreleased: Figures = {}
         if not ok:
-            near = next((line for line in candidates if len(line) == len(printed)), None)
-            seen = iter(near or ())
-            shown_line = [None if amount is None else next(seen, None) for amount in expected]
+            near = max(
+                candidates,
+                key=lambda line: sum(agrees(line, column) for column in expected),
+                default={},
+            )
+            shown, unreleased = near, extra(near)
             # A row that is not confirmed must show a difference.
-            if all(
-                shown is not None and sign * shown == value.original
-                for shown, (_, value) in zip(shown_line, cells, strict=True)
+            if not unreleased and all(
+                column in shown and sign * shown[column] == value.original
+                for column, value in cells
+                if column in expected
             ):
-                shown_line = [None] * len(cells)
-        compared: list[tuple[str, int | None, int | None, int, str]] = []
-        for (column, value), shown in zip(cells, shown_line, strict=True):
+                shown = {}
+        compared: list[_Cell] = []
+        for column, value in cells:
             amend = amends.get(column)
             correction = ""
             if ok and amend is not None and amend.corrected == value.original:
                 correction = amend_name(amend)
+            printed = shown.get(column) if column in expected else None
             compared.append(
                 (
                     f"{column}: {table.periods[column]}",
                     value.original_page,
-                    None if shown is None else sign * shown,
+                    None if printed is None else sign * printed,
                     value.original,
                     correction,
                 )
             )
+        compared += [
+            (
+                f"{column}: {table.periods.get(column, '?')}",
+                min(numbers),
+                sign * found,
+                None,
+                "",
+            )
+            for column, found in unreleased.items()
+        ]
+        compared.sort(key=lambda cell: int(cell[0].partition(":")[0]))
         return _Row(ok, numbers, compared)
 
 
@@ -450,9 +492,13 @@ def _is_outflow(statement: str, key: str) -> bool:
     )
 
 
-def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[list[int]]:
+def _euros(line: Figures) -> Figures:
+    return {column: euros(cents) for column, cents in line.items()}
+
+
+def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[Figures]:
     """Return rows 37 to 43 as the account lines of these pages add up to them."""
-    total: list[int] = []
+    total: Figures = {}
     for text in texts:
         for account, lines in (text.rows if text else {}).items():
             if len(account) != 7 or account[:3] not in FINANCING_GROUPS:
@@ -460,6 +506,6 @@ def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[list[int]]:
             group, sign = FINANCING_GROUPS[account[:3]]
             factor = 1 if group == row else sign if row == "43" else 0
             for line in lines if factor else []:
-                total = total or [0] * len(line)
-                total = [t + factor * euros(v) for t, v in zip(total, line, strict=True)]
+                for column, cents in line.items():
+                    total[column] = total.get(column, 0) + factor * euros(cents)
     return [total] if total else []
