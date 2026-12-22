@@ -9,8 +9,10 @@
 #                         [--finance-stats <label>] [--http-url <http-url>]
 #
 # Environment overrides (mainly for fast local HTTP tests):
-#   LIVE_CHECK_TIMEOUT      per-request curl timeout in seconds (default: 30)
-#   LIVE_CHECK_RETRY_PAUSE  pause between retry attempts in seconds (default: 2)
+#   LIVE_CHECK_TIMEOUT       per-request timeout in seconds (default: 30)
+#   LIVE_CHECK_RETRY_PAUSE   pause between retry attempts in seconds (default: 2)
+#   LIVE_CHECK_MAX_DURATION  overall time budget in seconds (default: 480, below
+#                            the 10-minute workflow timeout so the summary always prints)
 #
 # Every request runs sequentially (never in parallel) with up to 3 attempts so
 # shared hosting does not drop connections under a burst. All failures are
@@ -19,9 +21,11 @@ set -uo pipefail
 
 TIMEOUT="${LIVE_CHECK_TIMEOUT:-30}"
 RETRY_PAUSE="${LIVE_CHECK_RETRY_PAUSE:-2}"
+MAX_DURATION="${LIVE_CHECK_MAX_DURATION:-480}"
 MAX_ATTEMPTS=3
 CERT_MIN_SECONDS=$((14 * 86400))
 SITEMAP_SAMPLE_SIZE=40
+DEADLINE_REPORTED=0
 
 BASE_URL=""
 EXPECTED_LABEL=""
@@ -109,6 +113,26 @@ skip() {
 	printf '[SKIP] %s\n' "$1"
 }
 
+budget_exceeded() {
+	if [ "$SECONDS" -ge "$MAX_DURATION" ]; then
+		if [ "$DEADLINE_REPORTED" -eq 0 ]; then
+			DEADLINE_REPORTED=1
+			fail "Overall time budget (${MAX_DURATION}s) exceeded; stopping remaining requests"
+		fi
+		return 0
+	fi
+	return 1
+}
+
+effective_timeout() {
+	local rem=$((MAX_DURATION - SECONDS))
+	if [ "$rem" -le 0 ]; then
+		printf '0\n'
+		return
+	fi
+	awk -v t="$TIMEOUT" -v r="$rem" 'BEGIN { print (t + 0 < r + 0) ? t : r }'
+}
+
 # Fetch a URL sequentially with timeout and up to MAX_ATTEMPTS retries.
 # Sets global FETCH_STATUS to the HTTP code (or 000 on transport error).
 FETCH_STATUS="000"
@@ -121,18 +145,33 @@ fetch_url() {
 	local attempt=1
 	local status="000"
 	local rc=0
+	local req_timeout=""
 
 	while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
 		: >"$hdr_file"
 		: >"$body_file"
+		if budget_exceeded; then
+			FETCH_STATUS="000"
+			return 1
+		fi
+		req_timeout="$(effective_timeout)"
+		if [ "$req_timeout" = "0" ]; then
+			budget_exceeded || true
+			FETCH_STATUS="000"
+			return 1
+		fi
 		rc=0
-		status="$(curl -sS --connect-timeout 10 --max-time "$TIMEOUT" \
+		status="$(curl -sS --connect-timeout 10 --max-time "$req_timeout" \
 			-D "$hdr_file" -o "$body_file" -w '%{http_code}' "$@" "$url" 2>/dev/null)" || rc=$?
 		if [ "$rc" -eq 0 ] && [ "$status" != "000" ] && [ "$status" != "429" ] && [[ ! "$status" =~ ^5[0-9][0-9]$ ]]; then
 			FETCH_STATUS="$status"
 			return 0
 		fi
 		if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && [ "$RETRY_PAUSE" != "0" ]; then
+			if budget_exceeded; then
+				FETCH_STATUS="000"
+				return 1
+			fi
 			sleep "$RETRY_PAUSE"
 		fi
 		attempt=$((attempt + 1))
@@ -149,16 +188,28 @@ fetch_tls_cert() {
 	local cert_file="$3"
 	local raw_file="$TMP_DIR/tls_raw.txt"
 	local attempt=1
+	local req_timeout=""
 
 	while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
 		: >"$cert_file"
 		: >"$raw_file"
-		timeout "$TIMEOUT" openssl s_client -servername "$host" -connect "${host}:${port}" \
+		if budget_exceeded; then
+			return 1
+		fi
+		req_timeout="$(effective_timeout)"
+		if [ "$req_timeout" = "0" ]; then
+			budget_exceeded || true
+			return 1
+		fi
+		timeout "$req_timeout" openssl s_client -servername "$host" -connect "${host}:${port}" \
 			</dev/null >"$raw_file" 2>/dev/null || true
 		if openssl x509 -in "$raw_file" >"$cert_file" 2>/dev/null && [ -s "$cert_file" ]; then
 			return 0
 		fi
 		if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && [ "$RETRY_PAUSE" != "0" ]; then
+			if budget_exceeded; then
+				return 1
+			fi
 			sleep "$RETRY_PAUSE"
 		fi
 		attempt=$((attempt + 1))
