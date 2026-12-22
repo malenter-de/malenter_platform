@@ -241,3 +241,72 @@ def test_read_bylaw_transcription_validates_dual_evidence_and_refuses_malformed(
     empty.write_text(header, encoding="utf-8")
     with pytest.raises(BylawTaxRatesError, match=r"no data rows"):
         read_bylaw_transcription(empty)
+
+    # L2: duplicate fiscal years in one transcription CSV are refused.
+    dup_year = tmp_path / "dup_year.csv"
+    dup_year.write_text(
+        header + f"2025,999950028028,Musterstadt,plan_2025.pdf,{'c' * 64},234567,4,"
+        f"515,575,325,plan_2025.pdf,{'c' * 64},60\n"
+        + f"2025,999950028028,Musterstadt,plan_2025_v2.pdf,{'d' * 64},234567,4,"
+        f"515,575,325,plan_2025_v2.pdf,{'d' * 64},60\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(BylawTaxRatesError, match=r"duplicate fiscal year 2025"):
+        read_bylaw_transcription(dup_year)
+
+
+def test_read_bylaw_pdf_edge_refusals_and_section_boundary(
+    tmp_path: Path,
+    build_text_pdf: Any,
+) -> None:
+    """L2: conflicting values, dual-percentage rows, missing rates, and § section stops."""
+    # 1. Conflicting values for the same tax within § 3 are refused.
+    conflict_items = _bylaw_page_items(year=2026)
+    conflict_items.insert(
+        7,
+        (65.5, 338.5, "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)"),
+    )
+    conflict_items.insert(8, (460.5, 338.5, "535 %"))
+    conflict_pdf = build_text_pdf(tmp_path / "conflict.pdf", pages=[conflict_items])
+    with pytest.raises(BylawTaxRatesError, match=r"conflicting values for 'property_tax_a'"):
+        read_bylaw_pdf(conflict_pdf)
+
+    # 2. Two percentage tokens on one row are refused.
+    two_pct_items = _bylaw_page_items(year=2026)
+    two_pct_items.append((510.5, 345.5, "525 %"))
+    two_pct_pdf = build_text_pdf(tmp_path / "two_pct.pdf", pages=[two_pct_items])
+    with pytest.raises(BylawTaxRatesError, match=r"multiple percentage tokens"):
+        read_bylaw_pdf(two_pct_pdf)
+
+    # 3. Matched tax label without a percentage rate on its row is refused.
+    no_rate_items = [item for item in _bylaw_page_items(year=2026) if item[2] != "325%"]
+    no_rate_pdf = build_text_pdf(tmp_path / "no_rate.pdf", pages=[no_rate_items])
+    with pytest.raises(BylawTaxRatesError, match=r"without a percentage rate"):
+        read_bylaw_pdf(no_rate_pdf)
+
+    # 4. Parser stops at the next § heading: a Gewerbesteuer line placed after § 4 neither
+    #    conflicts with § 3 nor supplies a missing trade_tax rate.
+    after_sec_items = _bylaw_page_items(year=2026)
+    after_sec_items.extend(
+        [
+            (50.5, 250.5, "Gewerbesteuer Vorauszahlungen"),
+            (460.5, 250.5, "999 %"),
+        ]
+    )
+    after_sec_pdf = build_text_pdf(tmp_path / "after_sec.pdf", pages=[after_sec_items])
+    parsed = read_bylaw_pdf(after_sec_pdf)
+    assert parsed.trade_tax_rate_pct == Decimal("325.00")
+
+    missing_before_sec = _bylaw_page_items(year=2026, include_gw=False)
+    missing_before_sec.extend(
+        [
+            (50.5, 250.5, "2. Gewerbesteuer"),
+            (460.5, 250.5, "325 %"),
+        ]
+    )
+    missing_before_sec_pdf = build_text_pdf(
+        tmp_path / "missing_before_sec.pdf",
+        pages=[missing_before_sec],
+    )
+    with pytest.raises(BylawTaxRatesError, match=r"missing trade_tax"):
+        read_bylaw_pdf(missing_before_sec_pdf)

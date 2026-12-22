@@ -975,3 +975,138 @@ def test_render_license_text_marks_cc_pdm_as_no_attribution_and_release_refuses_
 
     with pytest.raises(ReleaseError, match=r"property_tax_b_rate 2024"):
         release(_MismatchConn(), instance, released_by="tester")  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+def test_release_preserves_non_null_page_in_published_rows_csv_and_parquet(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """L1: non-null page flows from release() into published DB rows, CSV and Parquet."""
+    instance = load_instance(musterstadt_dir)
+    bylaw_src = SourceInfo(
+        key="musterstadt_budget_bylaw_tax_rates",
+        title="Haushaltssatzungen der Gemeinde Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/finanzen",
+        licence="CC-PDM-1.0",
+    )
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "debt_core_total",
+            Decimal("16400000.00"),
+            "EUR",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/debt_2024.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+            None,
+        ),
+        (
+            "999950028028",
+            "Musterstadt",
+            2025,
+            "bylaw_property_tax_a_rate",
+            Decimal("515.00"),
+            "percent",
+            bylaw_src.key,
+            bylaw_src.title,
+            bylaw_src.publisher,
+            bylaw_src.licence,
+            "https://musterstadt.example.invalid/satzung_2025.pdf",
+            "b" * 64,
+            bylaw_src.address,
+            3,
+        ),
+    ]
+
+    class _PagedCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+            self.inserted_rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _PagedCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _PagedCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self._all = list(loaded_rows)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (7,)
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [
+                    (
+                        row[1],
+                        row[2],
+                        row[3],
+                        row[4],
+                        row[5],
+                        row[6],
+                        row[7],
+                        row[8],
+                        row[9],
+                        row[10],
+                        row[11],
+                        row[12],
+                        row[13],
+                    )
+                    for row in self.inserted_rows
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            q = " ".join(query.split())
+            if "INSERT INTO published.finanzstatistik_indicator" in q:
+                self.inserted_rows = [tuple(row) for row in params]
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _PagedConn:
+        def __init__(self) -> None:
+            self.cur = _PagedCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _PagedCur:
+            return self.cur
+
+    conn = _PagedConn()
+    res = release(conn, instance, released_by="tester", out_dir=tmp_path)  # type: ignore[arg-type]
+    assert res.out_dir is not None
+
+    # 1. Published DB INSERT carries page=3 for the bylaw row and None for the debt row.
+    pages_inserted = {row[4]: row[13] for row in conn.cur.inserted_rows}
+    assert pages_inserted == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}
+
+    # 2. CSV export preserves page="3" and empty cell for null.
+    with (res.out_dir / "indicators.csv").open(encoding="utf-8", newline="") as handle:
+        csv_by_ind = {row["indicator"]: row["page"] for row in csv.DictReader(handle)}
+    assert csv_by_ind == {"debt_core_total": "", "bylaw_property_tax_a_rate": "3"}
+
+    # 3. Parquet export preserves Int32 page=3 and None for null.
+    df = pl.read_parquet(res.out_dir / "indicators.parquet")
+    pq_by_ind = dict(zip(df["indicator"].to_list(), df["page"].to_list(), strict=True))
+    assert pq_by_ind == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}

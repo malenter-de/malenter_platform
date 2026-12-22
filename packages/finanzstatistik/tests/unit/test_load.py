@@ -1076,3 +1076,31 @@ def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
     assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].value == Decimal(
         "575.00"
     )
+
+    # L1: changing only the page number on reload (same SHA-256 and values) updates stored page.
+    csv_path.write_text(
+        header
+        + f"2025,999950028028,Musterstadt,plan_2025.pdf,{plan_sha},120000,5,"
+        + f"515,575,325,plan_2025.pdf,{plan_sha},60\n",
+        encoding="utf-8",
+    )
+    r4 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([csv_path], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-22",
+    )
+    assert r4[0].years[0].action == "updated"
+    assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].page == 5
+
+    # L2: a transcribed bylaw row with a foreign regional key (ARS) is refused.
+    foreign_csv = tmp_path / "bylaw_foreign_ars.csv"
+    foreign_csv.write_text(
+        header
+        + f"2025,999950099999,Musterstadt,plan_2025.pdf,{plan_sha},120000,4,"
+        + f"515,575,325,plan_2025.pdf,{plan_sha},60\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(LoadError, match=r"999950099999.*999950028028"):
+        prepare_files([foreign_csv], instance=inst, source=bylaw_src)
