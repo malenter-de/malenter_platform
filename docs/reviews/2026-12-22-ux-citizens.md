@@ -1,0 +1,330 @@
+<!-- Written in German as requested in the workpack brief for the portal owner (Kyell). -->
+
+# Bürgersicht- und Rathaus-Prüfung: Offener Haushalt Malente (`haushalt.malenter.de`)
+
+**Datum:** 22. Dezember 2026 · **Geprüfter Stand:** Statischer Build `input/site/` (Release `2026-12-21.4`, 5.989 HTML-Dateien, inkl. 1. Nachtragshaushalt 2026 vom 2. Dezember 2026; Bevölkerungsdaten `2026-12-17.1`; amtliche Finanzstatistik `2026-12-18.1`) · **Prüfumgebung:** Lokaler HTTP-Server + Headless Chromium 159 bei **375 × 812 px** und **1.280 × 900 px** (sowie Header-Kontrolle bei 1.024 px, Accessibility-Tree, Tastatur-Tab-Folge, `@media print`). **Nicht prüfbar:** Dateien unter `/daten/<label>/` (erst beim Deploy ergänzt) sowie externe Seiten auf `malenter.de` (Startseite, Impressum, Datenschutz, Barrierefreiheit).
+
+## Kurzfazit
+
+Das Portal ist technisch sauber gebaut, visuell ruhig und weitgehend barrierefrei, zeigt aber im aktuellen Stand mit dem 1. Nachtragshaushalt 2026 schwerwiegende inhaltliche Risse für Alltagsnutzende. **Klarheit:** Die Startseite liefert die großen Zahlen und den Aufgaben-Ring auf den ersten Blick, wird aber durch Nachtrag-Hinweise und eine weit unten liegende Schuldenkarte (375 px: `y = 2.408 px`) gedehnt. **Wege:** Die Struktur ist grundsätzlich nachvollziehbar, doch zwei prominente Startseiten-Links (`Steuern und Zuweisungen`, `Kreisumlage und andere Umlagen`) führen auf **`0 €`**, und zwei Links auf `/2026/einnahmen/` brechen ihr Versprechen („Kreis und Land“ fehlt dort). **Verständlichkeit:** Wer Haushaltsbegriffe kennt, findet viel; Erstbesuchende stolpern über „ordentliche Aufwendungen“, fehlende Überleitungen bei internen Verrechnungen und 0-€-Anzeigen auf `/statistik/` (`Soziale Leistungen: 0 €`). **Barrierefreiheit:** Landmarks, Überschriften, Fokusrahmen, Tastaturbedienung und Alternativlisten sind stark, offen bleiben 34 identische PDF-Linktexte auf `/2026/nachtrag/`, versteckte Sprache auf Mobilgeräten und fehlende Leichte Sprache / Gebärdensprache (bei kommunalem Betrieb Pflicht). **Bürgerfragen:** Von 15 neuen Alltagsfragen sind nur **2 leicht**, **8 mühsam** und **5 nicht beantwortbar** – und bei 4 der 5 unbeantwortbaren Fragen lässt das Portal Suchende vergeblich suchen. **Einführung / FAQ:** Eine eigene Hilfeseite lohnt nicht, wohl aber eine kompakte Seite **„Häufige Fragen“ (`/fragen/`)** mit 2-Absatz-Kurzeinführung und 14 konkreten Fragen samt Zahl, Link und ehrlicher Nennung der Grenzen.
+
+---
+
+## Besuche
+
+### 1. Rentnerin / Rentner am Smartphone (375 px), Erstbesuch, „Malente macht Schulden“
+- **Klickpfad:** `/` (375×812 px) → scrollen bis `y = 2.408 px` („Schulden laut amtlicher Statistik“) → `/statistik/` → zurück `/` → `/2026/` → `/2026/investitionen/`.
+- **Wo die Person zögert und was sie falsch liest:** Ganz oben auf `/` (Abb. 1) sieht sie zwei dichte Karten: `2026 · geplant · inkl. 1. Nachtrag` mit `Fehlbetrag −979 Tsd. €` und `Planung bis 2029: Fehlbetrag −6,1 Mio. €`, direkt darunter `2025 · tatsächlich` mit `+2,5 Mio. € Überschuss`. Ohne Vorwissen verwechselt sie „Fehlbetrag“ sofort mit „Schulden“ und wundert sich über den Widerspruch zwischen `+2,5 Mio. €` (2025) und `−6,1 Mio. €` (2029). Außerdem wechselt die Beschriftung zwischen den beiden Karten von `pro Kopf` (2026) zu `je Einwohnerin und Einwohner` (2025). Das Wort **„Schulden“** erscheint erst nach **drei vollen Bildschirmhöhen** bei `y = 2.408 px` (Abb. 2: `1.803 € je EW · 19,7 Mio. € gesamt`, Stand 2024). Auf `/statistik/` liest sie `19,7 Mio. €` (2024), findet aber weder den Schuldenstand Ende 2025/2026 noch eine Erklärung, wie die `4,7 Mio. € neue Kredite` und `1,5 Mio. € Tilgung` auf `/2026/investitionen/` (und `24,0 Mio. €` Finanzplanung 2027) damit zusammenhängen.
+- **Ergebnis:** **Teilweise beantwortet** (Schuldenstand 2024 `19,7 Mio. €` gefunden, aber erst nach langem Scrollen; der Zusammenhang zwischen Defizit, neuen Krediten und Gesamtschulden bleibt offen).
+- **Unbekannte Wörter auf dem Weg:** *inkl. 1. Nachtrag, Fehlbetrag, ordentliche Erträge/Aufwendungen, Finanzplanung, Kernhaushalt, Kassenkredite, Zensus 2011/2022, Wegweiser Kommune, Saldo aus Investitionstätigkeit*.
+
+![Abb. 1: Startseite 375 px mit beiden Karten und uneinheitlichem pro Kopf / je EW](2026-12-22-ux-citizens/01-start-375.png)
+![Abb. 2: Startseite 375 px bei y=2408 px: Schuldenkarte erst nach drei Bildschirmhöhen](2026-12-22-ux-citizens/02-start-375-schulden.png)
+
+### 2. Elternteil: „Was kostet die Kita die Gemeinde – und wurde Geld gekürzt?“
+- **Klickpfad:** `/` → „Häufig gesucht: Kinderbetreuung“ → `/2026/themen/kinderbetreuung/` → (optional) `/2026/aufgabe/group-3-6-5/` → `/2026/einheit/produktbudget-331501/`.
+- **Wo die Person zögert und was sie falsch liest:** Der Einstieg auf `/2026/themen/kinderbetreuung/` (Abb. 3) ist hervorragend: `Ausgaben 6,9 Mio. € (6.895.500 €)`, `Eigene Einnahmen 4,6 Mio. € (4.628.600 €)` und **`Zuschuss der Gemeinde 2,3 Mio. € (2.266.900 €)`** (67,1 % Deckung) beantworten den ersten Teil in einem Klick. Bei „Wurde gekürzt?“ stockt sie dreifach: (1) Der Nachtrag-Hinweis über dem Ring nennt `−32.000 €` (`6.684.600 € statt 6.716.600 €`), direkt über dem Verlauf steht aber absurd **`2026 6,9 Mio. € statt 6,9 Mio. €`** (Abb. 4). (2) Im Balkendiagramm „Alle Teile des Themas“ wirkt 2026 (`6,90 Mio. €`, 3 Bereiche inkl. 2 Gebäuden) höher als 2025 (`6,81 Mio. €`, 1 Bereich ohne Gebäude) – erst nach Umschalten auf `Vergleichbarer Kern (1 Bereich)` zeigt sich, dass der laufende Kita-Betrieb (`Tageseinrichtungen für Kinder`) von `6.814.600 €` (2025) auf `6.684.600 €` (2026, **−130.000 € / −2 %**) sank (Zuschuss 2025 `2,40 Mio. €` → 2026 `2,27 Mio. €`, ab 2027 steigend bis `2,44 Mio. €`). (3) Warum im Nachtrag `−50.000 €` bei `Transferaufwendungen` und `+18.000 €` bei `Personal` verschoben wurden (ob Plätze oder Beiträge betroffen sind), steht nirgends.
+- **Ergebnis:** **Beantwortet, aber beim Kürzungs-Teil mühsam** (Zuschuss 2026 sofort klar; echter Vergleich 2025→2026 erfordert Wechsel zur Kernreihe und Tabelle).
+- **Unbekannte Wörter:** *ordentliche Aufwendungen, interne Verrechnungen, Transferaufwendungen, bilanzielle Abschreibungen, Vergleichbarer Kern, Finanzplanung*.
+
+![Abb. 3: Themenseite Kinderbetreuung 1280 px mit Zuschusskarte](2026-12-22-ux-citizens/08-themen-kinderbetreuung-1280.png)
+![Abb. 4: Themenseite Kinderbetreuung: Verlauf mit 6,9 Mio. € statt 6,9 Mio. €](2026-12-22-ux-citizens/09-themen-kinderbetreuung-trend-1280.png)
+
+### 3. Gewerbetreibende / Gewerbetreibender: „Wohin fließt meine Gewerbesteuer?“
+- **Klickpfad:** `/` → „Häufig gesucht: Steuern und Zuweisungen“ → `/2026/themen/steuern/` → Sackgasse (`0 €`) → zurück `/` → `/2026/` → `Zeige: Einnahmen` (`/2026/einnahmen/`) → `Steuern` nicht klickbar → `/2026/themen/kreisumlage/` → erneut `0 €`.
+- **Wo die Person zögert und was sie falsch liest:** Auf `/2026/themen/steuern/` prangt in großer Schrift **`0 €`** (`0 € je Einwohnerin und Einwohner`, Ring `0 €`, Abb. 5), weil der 1. Nachtragshaushalt 2026 die Einzelkonten von Einheit `900101` nicht mehr abdruckt. Die Gewerbesteuer 2026 fehlt auch im Verlauf darunter (er springt von `2025: 1,95 Mio. €` auf `2027: 2,00 Mio. €`; der ursprüngliche 2026-Ansatz `2,00 Mio. €` steckt tief in „Alle Änderungen zeigen (34)“). Auch der Wechsel über `/2026/einnahmen/` scheitert: **`Steuern und ähnliche Abgaben (13,6 Mio. €)` ist dort kein Link mehr** (Abb. 6). Wer nach der Gewerbesteuerumlage sucht (`/2026/themen/kreisumlage/`), landet wieder bei **`0 €`** (Abb. 12). Und die Kernfrage *„Wohin fließt sie?“* (Gesamtdeckungsprinzip: Steuern landen im allgemeinen Topf und finanzieren anteilig alle Aufgaben) wird zwar im Flussbild auf `/2026/` grafisch angedeutet, aber nirgends in einfachen Worten ausgesprochen.
+- **Ergebnis:** **Gescheitert für 2026** (nur historische Zahlen bis 2025 auffindbar; das Prinzip der Gesamtdeckung bleibt unerklärt).
+- **Unbekannte Wörter:** *ordentliche Erträge, Schlüsselzuweisung, Gewerbesteuerumlage, Konto 4013000/5341000, privatrechtliche / öffentlich-rechtliche Leistungsentgelte, Nicht gedeckt vor Zinsen*.
+
+![Abb. 5: Themenseite Steuern 2026 zeigt 0 Euro](2026-12-22-ux-citizens/04-themen-steuern-1280.png)
+![Abb. 6: Einnahmenseite 2026: Steuern und Zuwendungen sind nicht klickbar](2026-12-22-ux-citizens/07-einnahmen-2026-1280.png)
+
+### 4. Vereinsmitglied: „Welche Zuschüsse gibt es für Sport und Kultur?“
+- **Klickpfad:** `/` → „Häufig gesucht“ (weder Sport noch Kultur) → Ring `Gesundheit und Sport` (`/2026/aufgabe/area-4/`) → `Förderung des Sports` (`/2026/aufgabe/group-4-2-1/` → `/2026/einheit/produktbudget-331801/`) → zurück `/` → `Schule und Kultur` (`/2026/aufgabe/area-2/`) → `Büchereien`, `Volkshochschulen`, `Musikschulen`, `Heimat- und sonstige Kulturpflege` → Versuch über `/2026/verzeichnis/` mit Suche „Verein“.
+- **Wo die Person zögert und was sie falsch liest:** Die Suche nach **`Verein`** im Verzeichnis liefert **`Keine Treffer für „Verein“.`** (Abb. 8). Auf `/2026/aufgabe/area-4/` (Abb. 7) irritiert der Summenkopf sofort: `Einnahmen 1,0 Mio. €`, `Ausgaben 772 Tsd. €`, aber **`Ergebnis −38 Tsd. € Fehlbetrag`** – ohne Erklärung an Ort und Stelle (Ursache sind `−308 Tsd. €` interne Verrechnungen). Bei `Förderung des Sports` stehen `20.700 €` (`20.400 € Transferaufwendungen`, +7 % ggü. 2025), aber im Verzeichnis tauchen Sportplätze doppelt auf (`Sportplatz Benz` unter *Gesundheit und Sport* `10.000 €` und unter *Zentrale Verwaltung* `9.000 €` für Gebäude). In `Schule und Kultur` gehen 96 % an Schulen; Kultur versteckt sich unter „Übrige“ (`Büchereien 5.400 €` mit rätselhaftem `−79 %` ggü. 2025, `VHS 4.500 €`, `Musikschulen 2.500 €`, `Heimat-/Kulturpflege 500 €` – wovon 500 € reine Abschreibungen sind!). Welche Vereine Geld erhalten oder wie man einen Zuschuss beantragt, steht nicht im Plan.
+- **Ergebnis:** **Mühsam teilweise beantwortet** (Gesamtbudgets gefunden, aber verstreut über zwei Bereiche; Einzelempfänger und Förderwege fehlen).
+- **Unbekannte Wörter:** *Produktbereich, Produktgruppe, Produktbudget, Transferaufwendungen, interne Leistungsbeziehungen, Sachbereichs-/Sonderbudget, bilanzielle Abschreibungen*.
+
+![Abb. 7: Bereich Gesundheit und Sport: 1,0 Mio. Einnahmen, 772 Tsd. Ausgaben, aber -38 Tsd. Fehlbetrag](2026-12-22-ux-citizens/11-gesundheit-sport-area4-1280.png)
+![Abb. 8: Verzeichnissuche 375 px: Verein liefert keine Treffer](2026-12-22-ux-citizens/13-verzeichnis-suche-verein-375.png)
+
+### 5. Blinde Person mit Screenreader und reine Tastaturnutzung
+- **Prüfbasis:** CDP `Accessibility.getFullAXTree` und 30-Schritt-Tab-Walk auf 10 Seiten bei 1.280 px und 375 px (`/`, `/2026/`, `/2026/themen/kinderbetreuung/`, `/2026/verzeichnis/`, `/2026/einheit/produktbudget-331501/`, `/verlauf/aufgabe/`, `/statistik/`, `/daten/`, `/2026/nachtrag/`, `/en/`).
+- **Stärken (bestätigt):** Durchgehend `0` leere Links, `0` unbenannte Buttons, `0` übersprungene Überschriften-Ebenen, zwei Skip-Links (`Zum Inhalt springen`, `Zur Übersicht aller Seiten am Seitenende springen`), klar benannte Landmarks (`Hauptmenü`, `Haushaltsjahr`, `Sprache`, `Pfad im Haushalt`, `Fußzeile`), sichtbarer `3px solid`-Fokusrahmen auf allen Elementen inkl. der sichtbaren `<label>`-Fläche von `Form: Kreis/Balken` (`oklch(0.444 0.172 259)`), `tabindex="-1"` auf Links innerhalb `<svg aria-hidden="true">` (keine Geister-Tab-Stops), `scope` an allen geprüften Tabellenköpfen (`noScopeCount = 0`), `.sr-only` exakt statt doppelt für Kurz-/Langbeträge, sowie funktionierende Live-Region (`role="status"`) und ausblendende Buchstabenleiste nach Eingabe im Verzeichnis (nach „Kita“ geht Tab direkt auf `Suche leeren` → `Kinderbetreuung`).
+- **Hürden und Fehler:** (1) Auf `/2026/nachtrag/` tragen **34 Links denselben Namen** *„1. Nachtragshaushalt 2026 (www.malente.de)“* (WCAG 2.4.4: in einer Screenreader-Linkliste ununterscheidbar, zu welcher Einheit welcher Beleg gehört); ähnlich auf `/daten/` (18× *„Datenlizenz Deutschland …“*, 9× *„CC BY 4.0 …“*) und `/2026/` (4× *„Alle Änderungen im 1. Nachtrag 2026“*). (2) Im unbefilterten `/2026/verzeichnis/` muss eine Tastaturnutzerin **21 Buchstaben-Links (`A`–`Z`)** durchtabben, um die erste Aufgabe zu erreichen. (3) Native `popovertarget`-Buttons tragen kein explizites `aria-haspopup`/`aria-expanded` (Chromium meldet den Zustand je nach Screenreader nicht immer konsistent; nicht mit NVDA/JAWS live getestet – *nicht geprüft*). (4) Die `Verlaufsreihe wählen`- und `Form`-Radio-Inputs sind `1×1 px` groß (visuell über `<label>` gut gelöst, aber Screenreader-Fokusrechteck liegt auf 1 px). (5) `Planung bis 2029`-Link auf `/` gibt im `innerText` Kurz- und Langbetrag aus, im AX-Tree jedoch sauber nur die exakte Zahl – gut.
+- **Ergebnis:** **Gut nutzbar**, mit klaren Restmängeln bei wiederholten Linktexten in Tabellen und langen Tab-Strecken im Verzeichnis.
+
+### 6. Neuzugezogene Person mit wenig Deutsch oder Bedarf an Leichter Sprache
+- **Klickpfad:** `/` bei 375 px (suchend nach Sprachwechsel) → `Menü` öffnen → `English` (`/en/`) → `/en/2026/` → `/en/2026/topics/kinderbetreuung/`.
+- **Wo die Person zögert und was sie falsch liest:** Auf dem Smartphone (375 px, Abb. 1) zeigt der Header nur `Offener Haushalt · Malente · Menü · Jahr wählen` – **`English` ist im zugeklappten `Menü` unsichtbar** (Abb. 9). Wer kein Deutsch liest, erkennt weder `Menü` sicher als Fundort für Sprache noch gibt es ein sichtbares `EN`-Kürzel. Auf `/en/` und `/en/2026/` (Abb. 10) sind Rahmen, Karten, Glossar und Methode vorbildlich übersetzt – **aber der gesamte Aufgaben-Ring bleibt auf Deutsch** (`Zentrale Verwaltung`, `Soziales und Jugend`, `Gestaltung der Umwelt`, `Zentrale Finanzleistungen`, `Schule und Kultur`, `Gesundheit und Sport`). Selbst die 6 landesweit standardisierten Produktbereiche erhalten keine englische Übersetzung in Klammern. Für Menschen ohne Englischkenntnisse, die **Leichte oder Einfache Sprache** auf Deutsch bräuchten, gibt es kein Angebot: Sätze auf `/methode/` und in Nachtrag-/Zensus-Hinweisen enthalten 25–40 Wörter und verschachtelte Fachkomposita (*Verpflichtungsermächtigung, öffentlich-rechtliche Leistungsentgelte, Zensus-Grundlage, interne Leistungsbeziehungen*).
+- **Ergebnis:** **Mit Englisch teilweise nutzbar** (Zahlen ja, Aufgaben-Ring nein); **ohne Englisch / mit Bedarf an Leichter Sprache nicht ausreichend**.
+- **Unbekannte Wörter:** auf Deutsch fast alle Verwaltungskomposita (s. o.); auf `/en/` die unübersetzten deutschen Aufgaben- und Zeilenbezeichnungen (*Zentrale Verwaltung, Tageseinrichtungen für Kinder, Aufwendungen für Sach- u. Dienstleistungen*).
+
+![Abb. 9: Mobiles Menü 375 px: English ist erst nach Öffnen sichtbar](2026-12-22-ux-citizens/16-mobile-menu-375.png)
+![Abb. 10: Englische Jahresansicht 2026: alle sechs Produktbereiche bleiben unübersetzt deutsch](2026-12-22-ux-citizens/14-en-2026-1280.png)
+
+---
+
+## Fragen
+
+Fünfzehn neue Alltagsfragen (keine Überschneidung mit den 20 Fragen aus `input/previous-audit.md`). Bewertung wie 2026-12-19: **leicht** (≤ 3 Schritte, klar ablesbar), **mühsam** (Suchen/Rechnen/Verstreut/Hürden), **nicht beantwortbar** (Kernzahl fehlt – mit Angabe, ob das Portal dies ehrlich sagt oder vergeblich suchen lässt).
+
+| # | Alltagsfrage | Weg (ab `/`) | Schritte | Antwort im Portal (mit Zahlen) | Bewertung |
+|---|---|---|---|---|---|
+| 1 | Warum steigt die Grundsteuer (und wie hoch ist der aktuelle Hebesatz 2025/2026)? | `/` → `/statistik/` + `/2026/themen/steuern/` | 2 | Hebesatz Grundsteuer B nur bis **2024: 425 %** (2009: 360 %); Grundsteuer-B-Aufkommen 2024 Ist `1,85 Mio. €` → 2025 Plan `2,40 Mio. €`, 2026 fehlt (`0 €`). Aktueller Hebesatz ab 2025/2026 und Gründe der Erhöhung fehlen. | **nicht beantwortbar** *(Portal sagt nicht, dass Hebesätze ab 2025/26 und Begründungen fehlen)* |
+| 2 | Was passiert mit meinem Steuer-Euro? | `/` → `/2026/` (Flussbild) | 1 | Steuern sind `13,6 Mio. €` (`43,4 %` der Einnahmen) und fließen in den gemeinsamen Topf (`Laufende Ausgaben 31,8 Mio. €`), daraus z. B. `26,5 %` Verwaltung, `24,9 %` Soziales/Jugend, `19,8 %` Umwelt. Keine Erklärung des Gesamtdeckungsprinzips. | **mühsam** |
+| 3 | Wofür nimmt die Gemeinde Kredite auf – und wie viel tilgt sie (Nettoneuverschuldung)? | `/` → `/2026/` → `/2026/investitionen/` | 2 | 2026 (inkl. Nachtrag): **4,69 Mio. € neue Kredite** exakt für **4,69 Mio. € Investitionen** (u. a. Asylunterkünfte `1,05 Mio. €`, Sporthalle Neversfelder Str. `1,00 Mio. €`, Entwässerung `950 Tsd. €`, Brandschutz `500 Tsd. €`) bei **1,47 Mio. € Tilgung** → **+3,22 Mio. €** netto. | **leicht** |
+| 4 | Wie viele Rücklagen (Eigenkapital / Geld auf dem Konto) hat Malente noch? | `/` → `/glossar/#fehlbetrag-ueberschuss`, `/2026/verzeichnis/` („Rücklage“: 0 Treffer), `/statistik/` | 3+ | Keine Bilanz, keine Ergebnis-/Allgemeine Rücklage, keine liquiden Mittel im Portal. | **nicht beantwortbar** *(lässt vergeblich suchen; Glossar nennt Rücklagen, `/methode/` verschweigt das Fehlen)* |
+| 5 | Was kostet die Verwaltung – und wie hoch sind die Personalkosten insgesamt? | `/` → `/2026/` → `<details>` „Als Tabelle anzeigen“ (`Zeile 11/12`) + `/statistik/` | 2 (+Aufkl.) | `Zentrale Verwaltung` `8,44 Mio. €` (enthält aber Feuerwehr & Gebäude). Gesamte **Personalaufwendungen 2026: 7.373.200 €** + Versorgung `137.000 €` = **7,51 Mio. €** (`23,6 %` der Ausgaben); 2024: `606 €/EW`. Verzeichnis „Personal“ findet nur `Haupt- und Personalamt` (`1,33 Mio. €`). | **mühsam** |
+| 6 | Steht Malente finanziell schlechter da als andere Gemeinden? | `/` → `/statistik/` | 1 | Nur Zahlen für Malente (2006–2024); kein Kreis-/Landesdurchschnitt, keine Nachbarkommunen. | **nicht beantwortbar** *(Portal sagt auf `/statistik/` und `/methode/` nicht, dass Vergleichswerte fehlen)* |
+| 7 | Was hat sich durch den 1. Nachtragshaushalt 2026 geändert – und warum? | `/` → `/2026/nachtrag/` | 1 | *Was* leicht: Ausgaben **−1,16 Mio. €** (`31,85 Mio. €`), Einnahmen **+221 Tsd. €** (`31,38 Mio. €`), Fehlbetrag **−979 Tsd. €** statt `−2,70 Mio. €`, Investitionen/Kredite **−9,40 Mio. € (−67 %)** auf `4,69 Mio. €`. *Warum* fehlt komplett (kein Vorbericht). | **mühsam** *(Zahlen leicht; Begründungen fehlen ohne Hinweis)* |
+| 8 | Was kosten die Flüchtlings- und Asylunterkünfte? | `/` → `/2026/verzeichnis/` („Flüchtling“: 0 Treffer; „Asyl“: 2 Treffer) → `331202` + `430109` | 3 | Betrieb `Einrichtungen für Spätaussiedler und Asylbewerber` (`331202`): **730.900 €** Ausgaben (`183.300 €` Einnahmen, Ergebnis `−635.700 €`); Gebäude `Asylunterkünfte` (`430109`): laufend **417.200 €** (`0 €` Ergebnis), Investitionen **1.050.500 €** (statt `4,25 Mio. €`). | **mühsam** |
+| 9 | Wie viel gibt Malente für Sportvereine und Kultur aus? | `/` → `/2026/aufgabe/area-4/` → `group-4-2-1` + `/2026/aufgabe/area-2/` | 4 | `Förderung des Sports`: **20.700 €** (`20.400 €` Transfer); Kultur in `area-2`: `Büchereien` **5.400 €** (`−79 %`), `VHS` **4.500 €**, `Musikschulen` **2.500 €**, `Heimat-/Kulturpflege` **500 €**. „Verein“ im Verzeichnis: `0 Treffer`. | **mühsam** |
+| 10 | Was kosten Spielplätze und Jugendarbeit? | `/` → `/2026/verzeichnis/` („Spielplatz“ + „Jugend“) → `430114`, `331601`, `331401` | 3 | `Jugendzentrum/Spielplätze` (`430114`): laufend **61.000 €** (Investitionen im Nachtrag von `35.000 €` auf **0 €** gekürzt); `Einrichtungen der Jugendarbeit` (`331601`): **165.300 €** (`−216.700 €` Ergebnis); `Sonstige Jugendarbeit` (`331401`): **4.800 €**. | **mühsam** |
+| 11 | Welche großen Bauprojekte sind 2027–2029 geplant? | `/` → `/2026/investitionen/` → `/verlauf/aufgabe/#investitionen` | 3 | Nur Gesamtsummen (Finanzplanung): **2027: 23,96 Mio. €**, **2028: 5,56 Mio. €**, **2029: 5,61 Mio. €** (Kredite ebenso). Eine Vorhabenliste 2027–2029 fehlt; Einzelprojekte stecken tief in einzelnen Produkt-Finanzplänen. | **mühsam** |
+| 12 | Wie viele Mitarbeiterinnen und Mitarbeiter hat die Gemeinde (Stellenplan)? | `/` → `/2026/verzeichnis/` („Stellen“: nur `Stabsstellen`), `/daten/`, `/methode/` | 3+ | Kein Stellenplan, keine Vollzeitäquivalente im Portal. | **nicht beantwortbar** *(lässt vergeblich suchen; kein Hinweis auf `/methode/`)* |
+| 13 | Was kosten Gemeindevertretung, Politik und Bürgermeisteramt? | `/` → `/2026/verzeichnis/` („Bürgermeister“/„Politik“/„Gemeindevertretung“: 0 Treffer) → `500101` | 3 | Unter Amtsbegriff `Gemeindeorgane` (`500101`): **538.700 €** Ausgaben (davon `402.300 €` Personal), Ergebnis **−463.200 €**; `Gemeindeorgane und Stabsstellen`: `1,70 Mio. €`. | **mühsam** |
+| 14 | Wo stehen die Finanzen der Gemeindewerke (Wasser, Abwasser, Energie)? | `/` → `/2026/verzeichnis/` („Gemeindewerke“/„Eigenbetrieb“: 0 Treffer), `410101`, `210601`, `/glossar/#kernhaushalt` | 3 | `Abwasserbeseitigung` (`410101`), `Gas`, `Fernwärme` zeigen **`0 €`**, `Wasserversorgung` (`210601`) `0 €` Ausgaben / `186.500 €` Einnahmen. Ausgegliederte Betriebe fehlen im Kernhaushalt. | **nicht beantwortbar** *(nur im Glossar unter „Kernhaushalt“ erwähnt; auf den 0-€-Seiten selbst fehlt jeder Hinweis)* |
+| 15 | Was kostet der Baubetriebshof? | `/` → `/2026/verzeichnis/` („Baubetriebshof“: 2 Treffer) → `440101` + `430102` | 2 | Betrieb (`440101`, Gestaltung der Umwelt): **2,34 Mio. €** (`2.343.700 €`, davon `1,91 Mio. €` Personal, Ergebnis `+78.100 €` durch Verrechnungen); Gebäude (`430102`, Zentrale Verwaltung): **66.300 €**. | **leicht** |
+
+**Bilanz der 15 neuen Alltagsfragen:** **2 × leicht** (Q3, Q15) · **8 × mühsam** (Q2, Q5, Q7, Q8, Q9, Q10, Q11, Q13) · **5 × nicht beantwortbar** (Q1, Q4, Q6, Q12, Q14 – davon **4 ohne ehrlichen Hinweis**, und Q14 nur indirekt im Glossar).
+
+---
+
+## Navigation
+
+### Tatsächliche Seitenkarte (Seitentypen und Verbindungen)
+
+```mermaid
+flowchart TD
+    Start["Start /"] --> Jahr["Jahr /{y}/ (Aufgabe)"]
+    Start --> Themen["Thema /{y}/themen/{slug}/"]
+    Start --> Verlauf["Verlauf /verlauf/aufgabe/"]
+    Start --> Statistik["Statistik /statistik/"]
+    Start --> Glossar["Glossar /glossar/"]
+    Start --> Daten["Daten /daten/"]
+    Start --> Methode["Methode /methode/"]
+    Start --> Verz["Verzeichnis /{y}/verzeichnis/"]
+    Start --> Nachtrag["Nachtrag /2026/nachtrag/"]
+
+    Jahr --> Amt["Nach Amt /{y}/amt/"]
+    Jahr --> Einn["Einnahmen /{y}/einnahmen/"]
+    Jahr --> Inv["Investitionen /{y}/investitionen/"]
+    Jahr --> Ebene["Bereich/Gruppe /{y}/aufgabe/{id}/"]
+    Jahr --> Plan["Plan /{y}/plan/ (nur bei Abweichung)"]
+    Jahr --> Nachtrag
+    Jahr --> Verz
+
+    Ebene --> Einheit["Einheit /{y}/einheit/{slug}/"]
+    Amt --> Einheit
+    Inv --> Einheit
+    Verz --> Themen
+    Verz --> Ebene
+    Verz --> Einheit
+    Themen --> Einheit
+    Themen --> Einn
+    Einn --> EinnDetail["Einnahmenart /{y}/einnahmen/{kind}/"]
+    Verlauf --> Ebene
+```
+
+*(Kopfzeile verlinkt überall `Start`, `Über die Jahre`, `Begriffe`, `Amtliche Statistik`, `Quellen und Daten` + auf Jahresseiten `Verzeichnis` sowie das Jahresmenü `2019–2026`; Fußzeile ergänzt `Methode`, `Alle Aufgaben von A bis Z` und externe Rechtsseiten auf `malenter.de`.)*
+
+### Orientierung, Sackgassen, Doppelnamen und gebrochene Versprechen
+- **Wo bin ich / woher / wohin?** Auf Ebenen-, Themen- und Einheitsseiten sehr gut dank Breadcrumb (`Start › 2026 › …`), Kicker (`PRODUKTBEREICH 4`, `THEMA · 2026`), aktivem Jahresmenü samt Statuswort (`Plan` / `Ergebnis`) und Rück-Link im Ring (`↑ …`). Schwachpunkt: Im Ring-Zentrum wird `↑ Gesamthaushalt` zu `↑ Gesam…` abgeschnitten (Abb. 7). Auf `/404.html` führen Links sauber zurück zu `/`, `/2026/verzeichnis/` und `/glossar/`.
+- **Sackgassen & fehlende Rückwege:** (1) `/2026/einnahmen/` ist für 2026 praktisch eine **Sackgasse**: die 4 größten Einnahmenarten (`Steuern`, `Zuwendungen`, `privatrechtliche`, `öffentlich-rechtliche Leistungsentgelte` = 96,7 %) sind nicht klickbar; nur `sonstige Erträge` (2,9 %) öffnet eine Unterseite. (2) `/2026/themen/steuern/` und `/2026/themen/kreisumlage/` enden oben bei `0 €` ohne direkten Link auf die noch gültige Einheit `produktbudget-900101` (`20,2 Mio. €` / `5,2 Mio. €`). (3) Die Fußzeile hat keinen Link auf `/2026/nachtrag/`.
+- **Zwei Namen für dasselbe Ziel:** `Begriffe` (Kopfzeile) = `Glossar` (H1, Startseite „Weiterführende Seiten“, Fußzeile); `Quellen und Daten` (Kopfzeile) = `Daten` (H1, Breadcrumb) = `Daten und Downloads` (Startseite, Fußzeile); `Verzeichnis` (Kopfzeile auf Jahresseiten) = `Alle Aufgaben von A bis Z` (Mobiles Menü, Fußzeile, unter jedem Bild); `Amtliche Statistik` (Kopfzeile) = `Finanzen laut amtlicher Statistik` (H1) = `Schulden laut amtlicher Statistik` (Startseite). Für Neulinge wirkt das wie verschiedene Bereiche.
+- **Gebrochenes Link-Versprechen:** Auf `/2026/themen/kreisumlage/` (Abb. 12) und `/2026/themen/zinsen/` steht prominent **`Alle Umlagen, Abgaben und Zinsen 2026 im Überblick (Kreis und Land) →`**, verlinkt aber auf `/2026/einnahmen/` – dort stehen weder Umlagen noch Zinsen noch ein Abschnitt „Kreis und Land“.
+- **Ist die Startseite (`/`) überladen?** Bei 1.280 px ist sie mit `3.363 px` Höhe gut proportioniert (Abb. 11), bei 375 px aber durch zwei volle Karten + Nachtrag-Kasten über dem Ring (`y = 625 px`, Ring erst ab `~830 px`) und die erst bei `y = 2.408 px` erscheinende Schuldenkarte zäh. **Was wegkann (ohne Kyells Entscheidungen anzutasten):** (1) Die Doppelung „Weiterführende Seiten“ (`Daten und Downloads`, `So entstehen die Zahlen`, `Glossar` bei `y = 2.560 px`) steht 300 px tiefer identisch in der Fußzeile – streichen oder durch einen kompakten Einstiegslink auf `/fragen/` ersetzen. (2) Im Block „Wofür 2026?“ den langen Nachtrag-Kasten auf eine einzeilige Info mit Link zu `/2026/nachtrag/` verkürzen (Details bleiben in `/2026/nachtrag/`), damit der Ring auf 375 px wieder sichtbar nach oben rückt. (3) Die Schuldenkarte (`19,7 Mio. € · 1.803 €/EW`) direkt über das Jahresdiagramm oder als kompakte dritte Kennzahl-Zeile neben/unter die beiden Jahreskarten ziehen, statt ans Seitenende.
+
+![Abb. 11: Startseite 1280 px: ruhiger Aufbau, aber Nachtrag-Kasten schiebt den Ring nach unten](2026-12-22-ux-citizens/03-start-1280.png)
+
+---
+
+## Einführung/FAQ
+
+- **Eigene Hilfeseite (Bedienungsanleitung): Nein.** Niemand liest eine Anleitung „Wie bediene ich den Ring?“; Bedienhinweise gehören an das jeweilige Element (ein Satz unter dem Summenkopf bei internen Verrechnungen, klare Linktexte).
+- **Vorgeschaltete Einführungsseite: Nein – aber ein 3-Sätze-Kopfblock auf einer neuen FAQ-Seite: Ja.** `/` muss für alle, die sofort Zahlen sehen wollen, direkt mit Summen und Ring starten. Erstbesuchende wie Persona 1 brauchen aber genau *einen* Ort, der in fünf Zeilen erklärt: *Was ist ein Haushaltsplan? Was unterscheidet laufenden Betrieb (Ergebnisplan) von Investitionen & Krediten (Finanzplan)?*
+- **FAQ-Seite: Ja – klar sinnvoll.** Die Besuche (Abschnitt 1) und die 15 neuen Fragen (Abschnitt 2) zeigen zwei Lücken, die Fachseiten allein nicht schließen können: (a) Querschnittsfragen (*Steuer-Euro, Schulden vs. Defizit, Nachtrag, Kita-Zuschuss, Verwaltungskosten*), (b) ehrliche Negativantworten (*Rücklagen, Stellenplan, Hebesatz 2025/26, Gemeindewerke, Gemeindevergleich*), bei denen Nutzende heute erfolglos suchen.
+- **Ort und Name:** Adresse **`/fragen/`** (EN `/en/questions/`), Name **`Häufige Fragen`** – direkt im Hauptmenü zwischen `Über die Jahre` und `Begriffe` (auf 1.280 px mit einzeiligem Header nur prüfbar, wenn `Quellen und Daten` → `Daten` und `Amtliche Statistik` → `Statistik` gekürzt werden, sonst als erster Link im Abschnitt „Häufig gesucht“ auf `/` und in der Fußzeile unter „Haushalt verstehen“).
+- **14 Fragen in der Reihenfolge, wie Bürgerinnen und Bürger sie stellen** (jede Antwort: 1 konkrete Zahl + 1–2 Sätze Einordnung + Direktlink):
+  1. *Was ist ein kommunaler Haushalt – und was bedeutet „Fehlbetrag“?* (2026: `−979 Tsd. €`, Unterschied laufender Betrieb vs. Kredite → `/2026/`, `/glossar/`)
+  2. *Wie hoch sind die Schulden von Malente – und kommen 2026 neue dazu?* (`19,7 Mio. €` / `1.803 €/EW` Ende 2024; 2026 `4,69 Mio. €` neue Kredite vs. `1,47 Mio. €` Tilgung → `/statistik/`, `/2026/investitionen/`)
+  3. *Was passiert mit meinem Steuer-Euro?* (Gesamtdeckungsprinzip in 2 Sätzen; `13,6 Mio. €` Steuern = `43,4 %` der Einnahmen → `/2026/` Flussbild)
+  4. *Warum gibt es 2026 einen Nachtragshaushalt – und was hat sich geändert?* (Defizit `−2,70` → `−0,98 Mio. €`, Investitionen `14,08` → `4,69 Mio. €`; Gründe im offiziellen PDF-Vorbericht → `/2026/nachtrag/`)
+  5. *Wofür gibt die Gemeinde das meiste Geld aus?* (Top 3: Verwaltung `8,4 Mio. €`, Soziales/Jugend `7,9 Mio. €`, Umwelt `6,3 Mio. €` → `/2026/`)
+  6. *Was kosten Kitas und Schulen – und wie viel schießt die Gemeinde zu?* (Kita `6,9 Mio. €`, Zuschuss `2,3 Mio. €`; Schulen `4,2 Mio. €` → `/2026/themen/kinderbetreuung/`, `/2026/themen/schulen/`)
+  7. *Welche Bauprojekte und Investitionen sind geplant?* (2026 `4,69 Mio. €` für 22 Vorhaben, 2027 Finanzplanung `23,96 Mio. €` → `/2026/investitionen/`, `/verlauf/aufgabe/#investitionen`)
+  8. *Warum steigt die Grundsteuer – wo finde ich die aktuellen Hebesätze?* (Statistik bis 2024: `425 %` Grundsteuer B, `380 %` Gewerbesteuer; Satzung 2025/26 auf `malente.de` → `/statistik/`)
+  9. *Wie viel Geld fließt an Kreis, Land und Banken (Kreisumlage & Zinsen)?* (Umlagen `5,2 Mio. €`, Zinsen brutto `589 Tsd. €` / netto `−510 Tsd. €` → `/2026/themen/kreisumlage/`, `/2026/themen/zinsen/`)
+  10. *Was kosten Verwaltung, Personal und Gemeindevertretung?* (Personal gesamt `7,37 Mio. €` / `23,6 %`, Gemeindeorgane `539 Tsd. €`; Stellenplan nicht im Portal → `/2026/`, `/2026/einheit/produktbudget-500101/`)
+  11. *Was gibt Malente für Feuerwehr, Straßen, Sportvereine und Kultur aus?* (Feuerwehr `1,10 Mio. €`, Straßen `1,06 Mio. €`, Sportförderung `20,7 Tsd. €`, Büchereien `5,4 Tsd. €` → jeweilige Seiten)
+  12. *Wie viele Rücklagen hat Malente – und wo stehen die Gemeindewerke?* (Ehrlich: Bilanz/Rücklagen und Eigenbetriebe stehen nicht im Kernhaushalt-Portal; Verweis auf Jahresabschluss-PDF auf `/daten/`)
+  13. *Steht Malente besser oder schlechter da als andere Gemeinden?* (Ehrlich: Portal zeigt derzeit nur Malente; externer Vergleich über Wegweiser Kommune → `/statistik/`)
+  14. *Kann ich Fehler melden oder zum Haushalt mitreden?* (Portalfehler über `malenter.de`; formelle Einwendungen nur bei der Gemeinde Malente während der öffentlichen Auslegung → `/methode/`, `/daten/`)
+
+---
+
+## Blick des Rathauses
+
+Angenommen, die Gemeinde Malente hätte dieses Portal selbst in Auftrag gegeben – fünf interne Stellen würden Folgendes einfordern (Regelwerke nur genannt, wo sicher; genaue Paragraphen-Wortlaute ohne Netzzugang sowie externe Rechtstexte auf `malenter.de` sind *nicht geprüft*):
+
+1. **Kämmerei:**
+   - *Abweichungen und Nachtrag in eigenen Worten:* Die automatisch berechneten Texte („Was steckt dahinter?“) ersetzen keinen **Vorbericht** (vgl. GemHVO-Doppik SH): Warum schrumpften 2026 die Investitionen um `−9,4 Mio. €`? Warum sanken `Büchereien` um `−79 %`?
+   - *Vollständiges Finanzbild:* **Bilanz / Rücklagen / Eigenkapital**, **Stellenplan**, **Haushaltssatzung** (aktuelle Hebesätze 2025/2026, Kreditermächtigung) sowie **Eigenbetriebe und Beteiligungen** (Gesamtabschluss / Beteiligungsbericht nach GO SH / GemHVO-Doppik SH), damit `Abwasserbeseitigung: 0 €` nicht fehlgedeutet wird.
+   - *Haftung & Freigabe:* Bei falscher Zahl im Amtsportal (aktuell `Steuern: 0 €`!) haftet die Gemeinde politisch und verwaltungsrechtlich – nötig wäre ein **Vier-Augen-Freigabeprozess** vor Veröffentlichung statt vollautomatischem PDF-Auslesen („Prototyp“).
+   - *Interkommunaler Vergleich:* Landes-/Kreisdurchschnitt oder vergleichbare Größenklasse auf `/statistik/`, damit Zahlen wie `1.803 €/EW` Schulden eingeordnet werden können.
+2. **Beauftragte / Beauftragter für Barrierefreiheit:**
+   - Für eine **öffentliche Stelle in Schleswig-Holstein** gelten **LBGG SH** und **LBITVO SH** (in Umsetzung der **EU-Richtlinie 2016/2102**, Referenz **EN 301 549** / **BITV 2.0**): Pflicht sind (a) **Erläuterungen in Leichter Sprache und Deutscher Gebärdensprache (DGS)** zu wesentlichen Inhalten, Navigation und Barrierefreiheitserklärung, (b) eine eigene, direkt verlinkte **Barrierefreiheitserklärung** mit Prüfdatum, Mängelliste, **Feedback-Mechanismus** (samt Antwortfrist) und Hinweis auf die **Beschwerdestelle beim Landesbeauftragten für Menschen mit Behinderungen SH** (der Footer-Link `malenter.de/barrierefreiheit/` war in `input/site/` *nicht prüfbar*), (c) Behebung der 34 identischen Linknamen auf `/2026/nachtrag/` (WCAG 2.4.4) und ein offizieller BITV-/WCAG-Prüfbericht inkl. Screenreader-Praxistest.
+3. **Datenschutzbeauftragte / Datenschutzbeauftragter:**
+   - Sehr gute Ausgangslage: **0 Drittanbieter-Skripte**, kein externes Tracking, kein Cookie-Banner nötig. Verlangt würden: eigene Datenschutzerklärung auf derselben Domain (statt nur extern auf `malenter.de/datenschutz/`, *nicht geprüft*), Auftragsverarbeitungsvertrag (AVV) mit dem Hoster und Prüfung der Server-Logfiles (IP-Speicherdauer nach **DSGVO / LDSG SH**), sowie ein datenschutzkonformer Feedback-Kanal ohne unnötige Pflichtdaten.
+4. **Pressestelle / Öffentlichkeitsarbeit:**
+   - **Neutralität:** Die aktuellen Texte sind wohltuend sachlich und wertfrei („beschreiben die Zahlen, ohne sie zu bewerten“) – das würde die Pressestelle ausdrücklich loben und für jede neue FAQ/Erläuterung verbindlich festschreiben.
+   - **Corporate Design & Druck:** Anpassung an das Gemeinde-Design (Logo, Schriften, Farben) sowie **druckfähige Einzelblätter** für Bürgerversammlungen und Ausschusssitzungen. Test mit `@media print`: CSS blendet Header/Navigation vorbildlich aus (`size: landscape`, `.print-meta`), **aber alle zugeklappten `<details>`-Tabellen (13 auf `/2026/`, 8 auf Einheitsseiten) bleiben im Ausdruck geschlossen und leer**.
+   - **Redaktionsprozess & Kontinuität:** Klarer Ablauf bei Haushaltsentwurf → Beschluss → Nachtrag → Jahresabschluss, dokumentierter Betrieb ohne Ein-Personen-Abhängigkeit (Bus-Faktor), Barriere-/Fehler-Postfach mit SLA und Langzeitarchivierung.
+5. **Gemeindevertretung (Politik):**
+   - Verlässliche, widerspruchsfreie Zahlen vor öffentlichen Beratungen (keine `0 €`-Ausfälle nach Nachtrag), klare Trennung **Entwurf vs. Beschluss vs. unverbindliche Finanzplanung** (heute schon gut gelöst!), und eine einfache Antwort auf Bürgerfragen in Sitzungen (z. B. warum `Soziale Leistungen: 0 €` auf `/statistik/` steht).
+
+### Einordnung der Anforderungen
+
+| Kategorie | Maßnahmen |
+|---|---|
+| **Das private Projekt sollte es auch tun** | Nachtrag-Datenbrüche (`0 €`, `5,8 Mio. €`) und Link-Versprechen sofort beheben; `/fragen/` (FAQ + Kurzeinführung + ehrliche Grenzen zu Rücklagen, Stellenplan, Eigenbetrieben, Hebesätzen 2025/26); kontextuelle Hinweise auf 0-€-Seiten (`Soziale Leistungen`, `Abwasser`/`Wasser`); eindeutige Linktexte in Tabellen (WCAG 2.4.4); Druckansicht für geöffnete Tabellen / Ein-Klick-„Alles für Druck aufklappen“ (optional ohne JS als Druck-Hinweis); 6 Produktbereiche auf `/en/` übersetzen und `EN` mobil sichtbar machen; klares Feedback-Verfahren (auf `malenter.de`, *nicht geprüft*). |
+| **Das kann nur die Gemeinde** | Verbindliche Freigabe und rechtliche Verantwortung für Zahlen; politische/fachliche Erläuterungen zu Abweichungen und Nachträgen (Vorbericht-Prosa); Veröffentlichung von Bilanz/Rücklagen, Stellenplan, Eigenbetrieben/Beteiligungsbericht und aktuellen Satzungs-Hebesätzen als offene Daten; amtliche Leichte Sprache und Gebärdensprach-Videos (DGS) nach LBGG SH / LBITVO SH; formelles Beschwerde-/Einwendungsverfahren und kommunales Corporate Design; dauerhafter Haushalts- und IT-Betrieb (SLA). |
+| **Lohnt sich nicht** | Interaktive Bürgerhaushalts-Abstimmungstools oder Kommentarspalten; komplexe eigene Vergleichs-Engine über alle 1.100 SH-Gemeinden (ein kuratierter Link zum Wegweiser Kommune bzw. Landesdurchschnitt als Einzelzahl reicht); aufwendige PDF-Generierung per Backend (sauberes `@media print` genügt). |
+
+---
+
+## KI-Apps
+
+Simuliert wurde, was eine kostenlose Alltags-KI (ChatGPT, Gemini, Claude) erhält, wenn eine Bürgerin eine Adresse einfügt und die App die Seite als reinen Text liest (ohne weitere JSON-/CSV-Dateien nachzuladen):
+
+| Adresse | HTML-Größe | Plain-Text (Tags gestrippt) | Sichtbarer `innerText` | In `<details>` verborgen | Urteil für Alltags-KI |
+|---|---:|---:|---:|---:|---|
+| `/` | 97 KB | 14.038 Z. | 5.743 Z. | 4.206 Z. | **Gut für Überblick**, aber doppelte Beträge (`31,4 Mio. € 31.377.100 €`), verklebte SVG-Wörter (`ZentraleVerwaltung 27 %`), keine Einzelsteuern/Personal/Investitionen. |
+| `/2026/` | 174 KB | 24.617 Z. | 7.875 Z. | 11.182 Z. | **Riskant bei Kürzung:** Ergebnisplan nach Arten (`Personal 7,37 Mio. €`) liegt im `<details>` erst jenseits ~12.000 Zeichen; HTML enthält 2,2 KB `data:text/csv`; ohne JS liest ein Stripper zwar `<details>`, verliert aber Tabellenkontext und doppelte Kurz-/Langwerte verwirren. |
+| `/2026/themen/kinderbetreuung/` | 102 KB | 12.127 Z. | 4.210 Z. | 4.474 Z. | **Gut für 2026** (Ausgaben, Einnahmen, Zuschuss mit Jahr/Einheit/Plan im Klartext), aber über dem Verlauf steht `2026 6,9 Mio. € statt 6,9 Mio. €` (Fehlinterpretation wahrscheinlich). |
+| `/2026/themen/steuern/` | 127 KB | 18.445 Z. | 5.402 Z. | 8.410 Z. | **Führt zu sicherer Halluzination:** Ganz oben steht `Einnahmen 2026, geplant: 0 €`, weiter unten `2026: 20,2 Mio. €`, und im Einzelverlauf fehlt 2026. Eine Chat-KI antwortet mit hoher Wahrscheinlichkeit falsch „0 € Steuereinnahmen 2026“. |
+| `/llms.txt` | 13,5 KB | 13.485 Z. | — | 0 Z. | **Für Alltags-KIs unbrauchbar:** Enthält **keine einzige Euro-Zahl**, nur Metadaten, URLs und OpenAPI-Hinweise. Free-Tier-Chat-Apps folgen keinen 5–10 JSON-Kaskaden und liefern auf „Wie hoch ist das Defizit?“ aus `/llms.txt` allein **0 von 15** Antworten. |
+
+**Was EINE einzige statische Textdatei (z. B. `/llms-full.txt` oder `/fakten.txt`, ca. 15–25 KB Markdown/Klartext, direkt in `/llms.txt` ganz oben verlinkt) enthalten müsste, damit alle 15 Alltagsfragen aus ihr allein beantwortbar sind:**
+1. **Kopf & Status:** Gemeinde (Malente, ARS `010550028028`), Release-Datum, Gültigkeitsstand (inkl. 1. Nachtrag 2026 vom 2. Dez. 2026), Einwohnerzahl + Stichtag (`10.842`, 31.12.2025), Hinweis auf Prototyp/Original-Verbindlichkeit.
+2. **Gesamthaushalt 2019–2029 (eine kompakte Tabelle):** Jahr, Status (`tatsächlich` / `geplant inkl. 1. Nachtrag` / `Finanzplanung`), Einnahmen, Ausgaben, Zinsen netto, Ergebnis, je EW – plus eine explizite Zeile „Änderungen durch 1. Nachtrag 2026 (vorher → nachher)“.
+3. **Einnahmen & Ausgaben 2026 nach Arten (Ergebnisplan):** alle Zeilen inkl. Steuern (`13,62 Mio. €`), Zuwendungen (`11,99 Mio. €`), Personal (`7,37 Mio. €`), Sach-/Dienstleistungen (`6,98 Mio. €`), Transfer (`12,93 Mio. €`), Abschreibungen (`1,88 Mio. €`), Zinsen brutto/netto (`589 Tsd. €` / `−510 Tsd. €`) – zzgl. Ein-Satz-Erklärung des Gesamtdeckungsprinzips.
+4. **Aufgabenbereiche (6) & Top-Themen/Einheiten 2026:** alle 6 Produktbereiche (mit Anteil am Steuer-Euro), die kuratierten Themen (inkl. Kita-Zuschuss, Schulen, Feuerwehr, Straßen, Tourismus, Sportförderung `20,7 Tsd. €`, Kultur/Büchereien, Spielplätze/Jugend, Asyl `331202` + `430109`, Baubetriebshof, Gemeindeorgane) sowie die letzten bekannten Einzelsteuern & Umlagen (2025 + ursprünglicher Plan 2026 mit Hinweis auf fehlende Einzelausweisung im Nachtrag).
+5. **Investitionen, Kredite & Schulden:** Investitionen/Kreditaufnahme/Tilgung 2019–2029 (inkl. 2026 `4,69 Mio. €` / `1,47 Mio. €` und 2027 `23,96 Mio. €`), Top-15-Investitionsvorhaben 2026, amtliche Schulden 2022–2024 (`19,66 Mio. €` / `1.803 €/EW`) und letzte Hebesätze bis 2024 (`425 %` / `380 %`).
+6. **Explizite Negativliste („Nicht in diesen Daten enthalten“):** Bilanz/Rücklagen/Eigenkapital, Stellenplan, Hebesätze ab 2025/2026, Vorbericht-Begründungen, Eigenbetriebe/Gemeindewerke außerhalb des Kernhaushalts, Vergleichswerte anderer Gemeinden – damit eine KI ehrlich „nicht enthalten“ statt zu raten antwortet.
+
+---
+
+## Befunde
+
+*(Hinweis: Aus 2026-12-19 sind H1, H2, H4, H6, H7, M1 (1.024 px nun `61 px`), M2–M13, N1, N3 (`6` statt `1`), N4 (`+` und `Zensus 2011`), N5, N6 sowie Neu-M4 (`≠`-Bruchmarker) behoben. Weiterhin offen sind die markierten Punkte.)*
+
+### Schwere: Hoch
+
+- **H1. 1. Nachtragshaushalt 2026 lässt `/2026/themen/steuern/`, `/2026/themen/kreisumlage/` und `/2026/verzeichnis/` auf `0 €` abstürzen und kappt `/2026/einnahmen/`** `[Verschärfung von H5 aus 2026-12-19]`
+  - **Adresse & Viewport:** `/2026/themen/steuern/`, `/2026/themen/kreisumlage/`, `/2026/einnahmen/`, `/2026/verzeichnis/` (und `/en/`-Pendants), alle Viewports.
+  - **Erlebnis & Beleg:** Beide Startseiten-Themen zeigen im Kopf und Ring **`0 €`** (`0 € je Einwohnerin und Einwohner`), obwohl derselbe Plan weiter unten `20,2 Mio. €` bzw. `5,2 Mio. €` nennt (Abb. 5, 12); im Verzeichnis steht `Thema · 0 Posten im Plan · 0 €` (Abb. 13). Auf `/2026/einnahmen/` sind `Steuern und ähnliche Abgaben (13,6 Mio. €)` und `Zuwendungen (12,0 Mio. €)` nicht mehr klickbar (Abb. 6).
+  - **Warum wichtig:** Zentrale Bürgerfragen (Grundsteuer, Gewerbesteuer, Kreisumlage) wirken kaputt oder falsch („Malente nimmt 0 € Steuern ein“); zerstört Vertrauen und verwirrt KI-Apps.
+  - **Vorschlag:** Wo ein Nachtrag nur Summenzeilen (Teil 1) abdruckt, auf der Themen- und Einnahmenseite die gültige Einheits-/Artensumme (`20,2 Mio. €` / `5,2 Mio. €` / `13,6 Mio. €`) als Hauptzahl zeigen, die Einzelkonten des ursprünglichen Plans 2026 explizit als *„ursprünglich geplant (im Nachtrag nicht mehr einzeln aufgeschlüsselt)“* ausweisen und auf `produktbudget-900101` verlinken.
+
+![Abb. 12: Themenseite Kreisumlage 2026 zeigt 0 Euro und fehlerhaften Link](2026-12-22-ux-citizens/05-themen-kreisumlage-1280.png)
+![Abb. 13: Verzeichnis 2026: Themen Steuern und Kreisumlage stehen mit 0 Posten und 0 Euro](2026-12-22-ux-citizens/12-verzeichnis-themen-0eur-1280.png)
+
+- **H2. `/2026/themen/zinsen/` nennt im Nachtrag-Hinweis `5,8 Mio. € statt 5,8 Mio. €` (Faktor 10 falsch) und hat keine Y-Achsen-Werte**
+  - **Adresse & Viewport:** `/2026/themen/zinsen/` (und `/en/2026/topics/zinsen/`), alle Viewports.
+  - **Erlebnis & Beleg:** Über dem Diagramm „Gezahlte Zinsen über die Jahre“ (tatsächlicher Wert 2026: `589.100 €` statt `908.200 €`) steht wörtlich **`Stand 1. Nachtrag 2026 (2. Dezember 2026): 2026 5,8 Mio. € statt 5,8 Mio. €`** (Abb. 14). Auch im Nachtrag-Hinweis über dem Ring werden die ordentlichen Aufwendungen von `900101` (`5,2 Mio. €`) und `210201` (`523 Tsd. €`) statt deren Zinsen (`2.500 €` / `500 €`) genannt. Zudem hat das Verlaufsdiagramm keine Y-Achsen-Beschriftung.
+  - **Warum wichtig:** Ein zehnfach falscher Betrag direkt über dem Zinsdiagramm untergräbt die Glaubwürdigkeit der nachgerechneten Zahlen.
+  - **Vorschlag:** Nachtrag-Diff bei Zins-Themen ausschließlich aus dem Zins-Kennwert berechnen (`589 Tsd. € statt 908 Tsd. €`, `−319.100 €`) und eine Y-Achse (oder Datenbeschriftung) am Balkendiagramm ergänzen.
+
+![Abb. 14: Themenseite Zinsen: Nachtrag-Hinweis zeigt 5,8 Mio. statt 5,8 Mio. Euro und fehlende Y-Achse](2026-12-22-ux-citizens/06-themen-zinsen-trend-1280.png)
+
+- **H3. Gebrochenes Link-Versprechen „Kreis und Land“ auf `/2026/themen/kreisumlage/` und `/2026/themen/zinsen/`**
+  - **Adresse & Viewport:** `/2026/themen/kreisumlage/`, `/2026/themen/zinsen/` → `/2026/einnahmen/`, alle Viewports.
+  - **Erlebnis & Beleg:** Beide Seiten zeigen prominent `Alle Umlagen, Abgaben und Zinsen 2026 im Überblick (Kreis und Land) →` mit Ziel `/2026/einnahmen/`, doch dort gibt es 2026 weder eine Umlagen- noch eine Zinstabelle (Abb. 6, 12).
+  - **Warum wichtig:** Wer aktiv weiterklickt, um eine Antwort zu finden, landet auf einer Seite ohne das versprochene Thema.
+  - **Vorschlag:** Den Abschnitt „Abgaben an Kreis und Land & Zinsen“ auch in Nachtragsjahren auf `/2026/einnahmen/` ausspielen (mit gültiger Summe + ursprünglichen Einzelkonten) – oder den Link nur rendern, wenn der Zielanker `#kreis-und-land` tatsächlich existiert.
+
+### Schwere: Mittel
+
+- **M1. 48 Korrekturen am Haushaltsplan 2024 fehlen weiterhin auf `/2024/plan/`** `[offen aus 2026-12-19: Neu-M2]`
+  - **Adresse & Viewport:** `/2024/plan/` (171 KB), alle Viewports.
+  - **Erlebnis & Beleg:** Während `/` und `/verlauf/aufgabe/` die 48 Korrekturen des Plans 2024 jetzt anzeigen, liefert die Volltextprüfung von `/2024/plan/index.html` `0` Treffer für `Korrektur` / `korrigiert` – entgegen Kyells Regel (Korrekturhinweis direkt über betroffener Zahl).
+  - **Vorschlag:** Korrekturhinweis für `Haushaltsplan 2024` (insb. Gesamtergebnisplan S. 85, `−50.000 €`) auch auf `/2024/plan/` direkt über Summenkopf und Tabelle einblenden.
+
+- **M2. Rundungs-Tautologien (`X statt X`) in Nachtrag-Hinweisen und fehlender Nachtrag-Vermerk in der Investitions-Verlaufstabelle**
+  - **Adresse & Viewport:** `/2026/themen/kinderbetreuung/` (`6,9 Mio. € statt 6,9 Mio. €`, Abb. 4), `/2026/themen/strassen/` (`1,1 Mio. € statt 1,1 Mio. €`), `/verlauf/aufgabe/#investitionen` (Quellenspalte `Haushaltsplan 2026` ohne `inkl. 1. Nachtrag`; CSV-Link mit `((UTF-8 …))`).
+  - **Warum wichtig:** „6,9 Mio. € statt 6,9 Mio. €“ wirkt wie ein Softwarefehler und verwirrt Eltern bei der Frage nach Kürzungen.
+  - **Vorschlag:** Wenn gerundete Vorher-/Nachher-Kurzwerte identisch sind, automatisch exakte Beträge + Differenz ausgeben (`6.895.500 € statt 6.927.500 €, −32.000 €`), Quellenspalte im Investitionsverlauf mit `inkl. 1. Nachtrag` ergänzen und doppelte Klammern entfernen.
+
+- **M3. Portal verschweigt seine Datenlücken und kennt zentrale Alltagswörter in der Verzeichnissuche nicht**
+  - **Adresse & Viewport:** `/2026/verzeichnis/`, `/methode/`, `/2026/einheit/produktbudget-410101/`, `/2026/einheit/produktbudget-210601/`, alle Viewports.
+  - **Erlebnis & Beleg:** Suche nach `Verein`, `Schulden`, `Rücklage`, `Flüchtling`, `Bürgermeister`, `Politik`, `Gemeindevertretung`, `Gemeindewerke`, `Eigenbetrieb`, `Winterdienst`, `Hebesatz` liefert **`Keine Treffer`** (Abb. 8). Auf `Abwasserbeseitigung (0 €)` und `Wasserversorgung (0 €)` fehlt jeder Hinweis auf ausgegliederte Betriebe; unter „Was noch fehlt“ auf `/methode/` fehlen Bilanz/Rücklagen, Stellenplan, Gemeindevergleich und Eigenbetriebe.
+  - **Vorschlag:** Synonymliste erweitern (`Flüchtling → Asyl`, `Bürgermeister/Politik/Gemeindevertretung → Gemeindeorgane`, `Verein → Förderung des Sports / Kultur`, `Winterdienst → Baubetriebshof`), bei 0 Treffern auf `/fragen/`, `/statistik/` und `/glossar/` verweisen, und auf `/methode/` + `/fragen/` ehrlich auflisten, was der Kernhaushalt nicht enthält.
+
+- **M4. `/statistik/`: `Soziale Leistungen: 0 €` mit fehlerhafter Y-Achse `0 € / 1 € / 1 €` und Hebesätze nur bis 2024**
+  - **Adresse & Viewport:** `/statistik/`, alle Viewports (Abb. 15).
+  - **Erlebnis & Beleg:** Eine 19-Jahres-Grafik voller Nullwerte mit doppeltem Tick `1 €` direkt ohne Erklärung wirkt fehlerhaft und widerspricht scheinbar `Soziales und Jugend: 7,9 Mio. €` auf `/`. Hebesätze enden 2024 (`425 %`) ohne Hinweis auf die Grundsteuerreform 2025/2026.
+  - **Vorschlag:** Ein-Satz-Hinweis ergänzen (*„Sozialhilfe und Jugendhilfe trägt in Schleswig-Holstein der Kreis Ostholstein, nicht die Gemeinde – daher hier 0 €; die 7,9 Mio. € auf der Startseite sind vor allem Kitas.“*), Null-Reihen nicht mit `0 €/1 €/1 €` plotten (oder aus den 7 Highlight-Karten entfernen und nur in der Gesamttabelle belassen) und an den Hebesätzen vermerken, dass Werte ab 2025 in der Satzung stehen.
+
+![Abb. 15: Statistikseite: Soziale Leistungen 0 Euro mit Y-Achse 0 Euro / 1 Euro / 1 Euro](2026-12-22-ux-citizens/10-statistik-soziale-hebesaetze-1280.png)
+
+- **M5. Fehlende Überleitungszeile bei internen Verrechnungen auf Bereichs- und Gruppenseiten**
+  - **Adresse & Viewport:** `/2026/aufgabe/area-4/` (und weitere Bereichs-/Gruppenseiten mit ILV), alle Viewports (Abb. 7).
+  - **Erlebnis & Beleg:** `Einnahmen 1,0 Mio. €`, `Ausgaben 772 Tsd. €`, `Ergebnis −38 Tsd. € Fehlbetrag` – für Laien rechnet der Kopf augenscheinlich falsch (anders als `/`, wo `dazu Zinsen: …` die Brücke schlägt).
+  - **Vorschlag:** Wo `Einnahmen − Ausgaben` sichtbar vom `Ergebnis` abweicht, genau wie auf `/` eine ruhige Zusatzzeile *„dazu interne Verrechnungen (und Zinsen): −308 Tsd. €“* unter dem Ergebnis ergänzen.
+
+- **M6. Wiederholte identische Linktexte (WCAG 2.4.4), leere Drucktabellen (`@media print`) und fehlende KI-Faktendatei**
+  - **Adresse & Viewport:** `/2026/nachtrag/` (34× *„1. Nachtragshaushalt 2026 (www.malente.de)“*, Abb. 16), `/daten/` (18× *„Datenlizenz …“*, 9× *„CC BY 4.0“*), `/2026/` (13 geschlossene `<details>` beim Drucken), `/llms.txt` (`0` Haushaltszahlen).
+  - **Vorschlag:** Beleglinks um kontextuelles `<span class="sr-only">` ergänzen (*„… für Asylunterkünfte“*); Lizenzlinks je Abschnitt bündeln; ein kleines optionales `beforeprint`-Skript (mit Hinweis für No-JS) öffnet relevante Tabellen beim Drucken; zusätzlich eine kompakte `/llms-full.txt` (ca. 20 KB) aus dem Build generieren und in `/llms.txt` ganz oben verlinken.
+
+![Abb. 16: Nachtragshaushalt 2026: klare Übersicht, aber 34 identische PDF-Linknamen darunter](2026-12-22-ux-citizens/15-nachtrag-2026-1280.png)
+
+- **M7. Mobiler Einstieg (375 px): `English` versteckt, 6 Produktbereiche auf `/en/` unübersetzt, Schulden erst bei `y = 2.408 px`**
+  - **Adresse & Viewport:** `/` (375 px, Abb. 1, 2, 9), `/en/` und `/en/2026/` (alle Viewports, Abb. 10).
+  - **Vorschlag:** Auf 375 px ein kompaktes `EN`-Kürzel neben `Menü` sichtbar lassen (ohne dritte Header-Zeile); für die 6 landesweiten Produktbereiche auf `/en/` englische Bezeichnungen mit deutschem Original in Klammern ergänzen (z. B. *Central administration (Zentrale Verwaltung)*); Schuldenkarte auf `/` kompakter und höher platzieren.
+
+### Schwere: Niedrig
+
+- **N1. Uneinheitliche Navigations- und Pro-Kopf-Bezeichnungen**
+  - **Adresse & Viewport:** Globaler Header/Footer (`Begriffe` vs. `Glossar`, `Quellen und Daten` vs. `Daten` vs. `Daten und Downloads`, `Verzeichnis` vs. `Alle Aufgaben von A bis Z`) sowie `/` bei 375 px (`pro Kopf` in Karte 2026 direkt über `je Einwohnerin und Einwohner` in Karte 2025, Abb. 1).
+  - **Vorschlag:** Einen kanonischen Namen je Ziel wählen (z. B. durchgehend `Glossar`, `Daten`, `Statistik`, `Verzeichnis A–Z`) und in beiden Startseiten-Karten einheitlich `je Einwohnerin und Einwohner` (oder einheitlich `je EW` mit ausgeschriebenem `<abbr>`) verwenden.
+
+- **N2. Typografie-Reste, Ring-Kürzungen und eingebettete CSV-URIs** `[teilw. offen aus 2026-12-19: Neu-N2, N2]`
+  - **Adresse & Viewport:** Fußzeile aller Seiten (`Schleswig-Holstein , Datenlizenz`, in `input/site/` noch offen), `/statistik/` (`Statistisches Amt … :` und `Bertelsmann Stiftung :`), `/2026/verzeichnis/` (`( 332001)`), `/2026/aufgabe/area-4/` (`↑ Gesam…`), `/2026/einnahmen/` (einsame `…`-Zeilen am Ring), sowie `data:text/csv`-URIs im HTML (`/` 97 KB, `/2026/` 174 KB).
+  - **Vorschlag:** Leerzeichen vor Komma/Doppelpunkt und nach `(` tilgen, `↑ Alle Aufgaben` statt `↑ Gesam…` im Ring-Zentrum nutzen, Einnahmen-Ring-Labels sauber umbrechen und CSV-Downloads optional als statische Dateien statt Base64/URI-Blöcke ausliefern.
+
+---
+
+## Pakete
+
+Maximal vier Pakete, geordnet nach größtem Nutzen für Bürgerinnen und Bürger:
+
+### Paket 1: Nachtrag-2026-Datenbrüche und fehlerhafte Hinweise reparieren (H1, H2, H3, M1, M2)
+- **Nutzen:** Behebt sofort die schwersten Vertrauens- und Datenfehler (`0 €` bei Steuern/Kreisumlage, `5,8 Mio. € statt 5,8 Mio. €` bei Zinsen, gebrochener Link auf `/2026/einnahmen/`, fehlende 2024-Korrekturen).
+- **Akzeptanzkriterien:**
+  - `/2026/themen/steuern/` zeigt `20,2 Mio. €` (gültige Summe von `900101`) statt `0 €` und weist die Einzelsteuern des ursprünglichen Plans 2026 mit klarem Nachtrag-Hinweis aus; `/2026/themen/kreisumlage/` zeigt entsprechend `5,2 Mio. €` statt `0 €`; `/2026/verzeichnis/` zeigt bei beiden Themen gültige Beträge.
+  - `/2026/einnahmen/` stellt auch bei Nachtrag einen Klickweg zu `Steuern` und `Zuwendungen` sowie `#kreis-und-land` bereit – oder Links auf `#kreis-und-land` erscheinen nur, wenn der Zielanker existiert.
+  - `/2026/themen/zinsen/` nennt im Nachtrag-Hinweis `589.100 € statt 908.200 € (−319.100 €)` statt `5,8 Mio. €`, listet nur geänderte Zinsposten und zeigt eine beschriftete Y-Achse im Verlaufsdiagramm.
+  - Identisch gerundete Nachtrag-Kurzwerte (`6,9 Mio. € statt 6,9 Mio. €` auf `kinderbetreuung`, `1,1 Mio. € statt 1,1 Mio. €` auf `strassen`) schalten automatisch auf ganze Euro + Differenz um; `/verlauf/aufgabe/#investitionen` nennt `inkl. 1. Nachtrag` und entfernt `((…))`; `/2024/plan/` zeigt die 48 Korrekturen direkt über den betroffenen Blöcken.
+
+### Paket 2: Einstiegs-FAQ (`/fragen/`), ehrliche Datenlücken, Synonyme und Bereichs-Brücken (M3, M4, M5 + Abschnitt „Einführung/FAQ“)
+- **Nutzen:** Macht das Portal für Erstbesuchende, Eltern, Gewerbetreibende und Vereine selbstständig lesbar und verhindert vergebliches Suchen.
+- **Akzeptanzkriterien:**
+  - Neue statische Seite `/fragen/` (und `/en/questions/`) ohne JS-Zwang, erreichbar ab `/` und Navigation: 5-Zeilen-Kurzeinführung + die 14 kuratierten Bürgerfragen mit jeweils konkreter Zahl (aus dem Build, nie hartcodiert), Einordnung und Direktlink bzw. ehrlicher Angabe, was nicht im Portal steht (Rücklagen, Stellenplan, Hebesätze ab 2025, Eigenbetriebe, Gemeindevergleich).
+  - `/2026/verzeichnis/` findet mindestens `Verein`, `Flüchtling`, `Bürgermeister`, `Politik`, `Gemeindevertretung`, `Winterdienst` und verweist bei `0 Treffern` auf `/fragen/`, `/statistik/` und `/glossar/`.
+  - `/statistik/` erklärt `Soziale Leistungen: 0 €` (Kreiszuständigkeit) ohne fehlerhafte `0 €/1 €/1 €`-Achse und nennt bei den Hebesätzen die Grenze 2024; 0-€-Versorgungseinheiten (`410101`, `210601`) verweisen auf den Kernhaushalt-Hinweis; Bereichs-/Gruppenköpfe mit ILV-Abweichung (wie `area-4`) zeigen die Überleitungszeile direkt unter dem Ergebnis.
+
+### Paket 3: Kompakte KI-Faktendatei, Barrierefreiheits- und Druck-Feinschliff sowie `/en/`-Einstieg (M6, M7)
+- **Nutzen:** Ermöglicht Alltags-KIs korrekte Antworten aus einer Datei, schließt offene WCAG-2.4.4-/Druck-Lücken und öffnet das Portal für Nicht-Deutschsprachige am Smartphone.
+- **Akzeptanzkriterien:**
+  - Build erzeugt `/llms-full.txt` (≤ 25 KB Klartext/Markdown, oben in `/llms.txt` verlinkt), aus der alle 15 Alltagsfragen dieses Berichts ohne weitere Abrufe beantwortet bzw. ehrlich als „nicht enthalten“ erkannt werden.
+  - Auf `/2026/nachtrag/`, `/daten/` und `/2026/` hat jeder Tabellen-Beleglink einen eindeutigen zugänglichen Namen (0 mehrfach identische Beleglinks im AX-Tree); `@media print` macht die wichtigsten Datentabellen druckbar (via `beforeprint` mit No-JS-Hinweis).
+  - Bei 375 px ist `EN` direkt im Header erreichbar (ohne dritte Zeile); auf `/en/` und `/en/2026/` tragen die 6 landesweiten Produktbereiche englische Namen samt deutschem Original.
+
+### Paket 4: Navigations-Benennungen vereinheitlichen, Startseite mobil straffen & Typografie schließen (N1, N2)
+- **Nutzen:** Ruhigeres, konsistenteres Gesamtbild besonders auf Smartphones (375 px).
+- **Akzeptanzkriterien:**
+  - Einheitliche Namen in Kopfzeile, H1, Breadcrumb und Fußzeile (`Glossar`, `Daten`, `Statistik`, `Verzeichnis A–Z`); einheitliche Pro-Kopf-Formulierung in beiden Startseiten-Karten bei 375 px.
+  - Schuldenkarte auf `/` bei 375 px oberhalb `y = 1.800 px`, redundanter „Weiterführende Seiten“-Block entfernt, Nachtrag-Hinweis über dem Startseiten-Ring einzeilig.
+  - Alle Typografie-Reste (` ,`, ` :`, `( 332001)`, `↑ Gesam…`, einsame `…`-Zeilen am Einnahmen-Ring) bereinigt.
