@@ -917,3 +917,80 @@ def test_bylaw_prepare_load_and_overlap_agreement_check(
     prep_rt_bad = prepare_files([rt_2024_mismatch], instance=inst, source=rt_src)
     with pytest.raises(LoadError, match=r"Tax-rate disagreement.*2024"):
         load_prepared(db, prep_rt_bad, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+def test_bylaw_reuses_plan_document_already_registered_by_budget_source(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """M1: a scanned/embedded plan bylaw reuses the plan's core.document row from another source."""
+    plan_url = "https://musterstadt.example.invalid/plan_2025.pdf"
+    plan_sha = "d" * 64
+    (musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml").write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            f'"2025" = "{plan_url}"\n'
+        ),
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "bylaw_2025.csv"
+    csv_path.write_text(
+        "year,ars,area_name,document_filename,document_sha256,document_bytes,page,"
+        "property_tax_a_rate,property_tax_b_rate,trade_tax_rate,"
+        "evidence_document,evidence_sha256,evidence_page\n"
+        f"2025,999950028028,Musterstadt,plan_2025.pdf,{plan_sha},120000,4,"
+        f"515,575,325,plan_2025.pdf,{plan_sha},60\n",
+        encoding="utf-8",
+    )
+
+    inst = load_instance(musterstadt_dir)
+    bylaw_src = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    prepared = prepare_files([csv_path], instance=inst, source=bylaw_src)
+
+    # Simulate haushalt having already registered the budget plan PDF in core.document.
+    db = _InMemoryFinanceDb()
+    db.documents[plan_sha] = (99, "musterstadt_budget_documents", "budget_plan", plan_url)
+
+    results = load_prepared(db, prepared, instance=inst, source=bylaw_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+    assert len(results) == 1
+    assert results[0].document_id == 99
+    assert results[0].years[0].action == "inserted"
+    stored = db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)]
+    assert stored.document_id == 99
+    assert stored.page == 4
+    # Foreign document ownership in core.document remains untouched.
+    assert db.documents[plan_sha][1] == "musterstadt_budget_documents"
+
+    # A conflicting official_url for an already-registered SHA-256 is still refused.
+    (musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml").write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            '"2025" = "https://musterstadt.example.invalid/different_address.pdf"\n'
+        ),
+        encoding="utf-8",
+    )
+    bylaw_src_wrong_url = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    prepared_wrong_url = prepare_files([csv_path], instance=inst, source=bylaw_src_wrong_url)
+    with pytest.raises(LoadError, match=r"official_url"):
+        load_prepared(
+            db,  # type: ignore[arg-type]
+            prepared_wrong_url,
+            instance=inst,
+            source=bylaw_src_wrong_url,
+            fetched_at="2026-12-22",
+        )
