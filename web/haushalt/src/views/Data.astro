@@ -1009,34 +1009,38 @@ if (supplementedPlanYears.length > 0) {
 									linkClass="source-doc-link"
 								/>{" "}
 								· {t.pages.data.population.sourceChangeNote}
+								{populationSourceFileList && populationSourceFileList.files.length === 1 && (
+									<>
+										{" · "}
+										<a
+											class="source-doc-link"
+											href={populationSourceFileList.files[0].url}
+											rel="noopener noreferrer external"
+										>
+											{populationSourceFileList.files[0].label}
+										</a>
+										{" · "}
+										{t.source.leavingNotice}
+									</>
+								)}
 							</p>
-							{populationSourceFileList && populationSourceFileList.files.length === 1 ? (
-								<p class="downloads-intro">
-									<a
-										class="source-doc-link"
-										href={populationSourceFileList.files[0].url}
-										rel="noopener noreferrer external"
-									>
-										{populationSourceFileList.files[0].label}
-									</a>
-								</p>
-							) : populationSourceFileList &&
+							{populationSourceFileList &&
 								populationSourceFileList.files.length > 1 &&
-								populationSourceFileList.summary ? (
-								<details class="source-files-details" data-source-files-details>
-									<summary class="doc-detail-summary">{populationSourceFileList.summary}</summary>
-									<ul class="doc-held-back-list">
-										{populationSourceFileList.files.map((file) => (
-											<li>
-												<a class="source-doc-link" href={file.url} rel="noopener noreferrer external">
-													{file.label}
-												</a>
-											</li>
-										))}
-									</ul>
-								</details>
-							) : null}
-							<p class="dataset-desc">{t.source.leavingNotice}</p>
+								populationSourceFileList.summary && (
+									<details class="source-files-details" data-source-files-details>
+										<summary class="doc-detail-summary">{populationSourceFileList.summary}</summary>
+										<ul class="doc-held-back-list">
+											{populationSourceFileList.files.map((file) => (
+												<li>
+													<a class="source-doc-link" href={file.url} rel="noopener noreferrer external">
+														{file.label}
+													</a>
+												</li>
+											))}
+										</ul>
+										<p class="dataset-desc">{t.source.leavingNotice}</p>
+									</details>
+								)}
 						</div>
 
 						{populationFiles.length > 0 && (
@@ -1153,14 +1157,16 @@ if (supplementedPlanYears.length > 0) {
 											linkClass="source-doc-link"
 										/>{" "}
 										· {t.pages.data.financeStats.sourceChangeNote}
+										{fileList.files.length === 1 && (
+											<>
+												{" · "}
+												<a class="source-doc-link" href={fileList.files[0].url} rel="noopener noreferrer external">
+													{fileList.files[0].label}
+												</a>
+											</>
+										)}
 									</p>
-									{fileList.files.length === 1 ? (
-										<p class="downloads-intro">
-											<a class="source-doc-link" href={fileList.files[0].url} rel="noopener noreferrer external">
-												{fileList.files[0].label}
-											</a>
-										</p>
-									) : fileList.files.length > 1 && fileList.summary ? (
+									{fileList.files.length > 1 && fileList.summary ? (
 										<details class="source-files-details" data-source-files-details>
 											<summary class="doc-detail-summary">{fileList.summary}</summary>
 											<ul class="doc-held-back-list">
@@ -1271,11 +1277,11 @@ if (supplementedPlanYears.length > 0) {
 }
 
 .data-section {
-	margin-top: 1.1rem;
+	margin-top: 1.35rem;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
-	gap: 0.4rem;
+	gap: 0.48rem;
 }
 
 .meta-grid {
