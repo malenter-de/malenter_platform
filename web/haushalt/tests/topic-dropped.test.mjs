@@ -35,6 +35,7 @@ import { buildTopicsJson } from "../src/lib/machine-data.ts";
 import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
+	collectTopicMatchedNodes,
 	extractTopicAccountParts,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
@@ -1454,5 +1455,131 @@ items = ["4099001", "4099002"]
 		);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("hh-supp-notices review L2, L3 & L4: shared topic unit matcher, multi-supplement changedSupplementNumber, and consistent missing interest income", async () => {
+	// L2: collectTopicMatchedNodes equals resolveTopicParts.parts (plus any 0 EUR placeholder units cut by a supplement).
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const taskIndex = indexLensTree(task2026);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const schoolsTopic = parseTopicsToml(`
+[[topics]]
+id = "schulen"
+name_de = "Schulen"
+name_en = "Schools"
+measure = "expenses"
+codes = ["2.1"]
+unit_names = []
+`)[0];
+	const matched = collectTopicMatchedNodes(schoolsTopic, taskIndex, col);
+	const resolved = resolveTopicParts(schoolsTopic, taskIndex, col);
+	const nonZeroMatchedIds = matched.keptNodes
+		.filter((n) => {
+			const fig = n.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+			return !(fig?.expenses === 0 && (fig.income === null || fig.income === 0));
+		})
+		.map((n) => n.id)
+		.sort();
+	assert.deepEqual(
+		nonZeroMatchedIds,
+		resolved.parts.map((p) => p.node.id).sort(),
+		"L2: collectTopicMatchedNodes (minus 0 EUR placeholders) must match resolveTopicParts.parts identically",
+	);
+
+	// L3: items topic with two supplements where supplement 2 changed an item without dropping it ->
+	// changedSupplementNumber must be 2 (never falling back to supplement 1).
+	const detail61100 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
+	);
+	const tbl = detail61100.tables.find((t) => t.statement === "result" && t.detailed);
+	const colIdx = tbl.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+	const grundsteuerB = tbl.lines.find((l) => l.row === 1 && l.item === "4012000");
+	assert.ok(grundsteuerB);
+	grundsteuerB.replaced = tbl.columns.map((_, i) =>
+		i === colIdx
+			? {
+					supplement: 2,
+					amount_eur: grundsteuerB.amounts[colIdx] - 100_000,
+					page: grundsteuerB.page,
+					supplement_page: 12,
+					derived: false,
+				}
+			: null,
+	);
+	const taxTopic = parseTopicsToml(`
+[[topics]]
+id = "steuern"
+name_de = "Steuern"
+name_en = "Taxes"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["401", "402", "403"]
+`)[0];
+	const resTax = resolveTopicParts(taxTopic, taskIndex, col);
+	const accTax = extractTopicAccountParts({
+		topic: taxTopic,
+		resolved: resTax,
+		taskIndex,
+		detailsBySlug: new Map([["produktbudget-61100", detail61100]]),
+		col,
+		locale: "de",
+	});
+	assert.ok(accTax);
+	assert.equal(accTax.droppedSupplementNumber, null, "item was amended, not dropped");
+	assert.equal(
+		accTax.changedSupplementNumber,
+		2,
+		"L3: items course notice must name supplement 2 that made the change, not supplement 1",
+	);
+
+	// L4: interest topic with NO +1 interest-income kind -> BOTH root headline and unit rows yield income=null, result=null.
+	const interestTree = structuredClone(task2026);
+	const rootNode = interestTree.nodes.find((n) => n.kind === "root");
+	const finUnit = interestTree.nodes.find((n) => n.unit?.slug === "produktbudget-61200");
+	assert.ok(rootNode && finUnit);
+	rootNode.kinds = (rootNode.kinds ?? []).filter((k) => !(k.feeds === 22 && k.sign === 1));
+	finUnit.kinds = (finUnit.kinds ?? []).filter((k) => !(k.feeds === 22 && k.sign === 1));
+	if (!rootNode.kinds.some((k) => k.feeds === 22 && k.sign === -1)) {
+		rootNode.kinds.push({
+			row: 21,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 22,
+			amounts: [300_000, 320_000, 350_000, 350_000],
+		});
+	}
+	if (!finUnit.kinds.some((k) => k.feeds === 22 && k.sign === -1)) {
+		finUnit.kinds.push({
+			row: 21,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 22,
+			amounts: [300_000, 320_000, 350_000, 350_000],
+		});
+	}
+	const interestTopic = parseTopicsToml(`
+[[topics]]
+id = "zinsen"
+name_de = "Zinsen"
+name_en = "Interest"
+measure = "interest"
+codes = ["6.1.2"]
+unit_names = []
+`)[0];
+	const resInterest = resolveTopicParts(interestTopic, indexLensTree(interestTree), col);
+	assert.equal(resInterest.totalIncome, null, "L4: root interest income must be null when absent");
+	assert.equal(resInterest.totalResult, null, "L4: root net interest must be null when income is absent");
+	assert.ok(resInterest.parts.length >= 1, "expected at least one interest-paying unit");
+	for (const part of resInterest.parts) {
+		assert.equal(part.income, null, "L4: unit interest income must be null when absent");
+		assert.equal(
+			part.result,
+			null,
+			"L4: unit net interest must be null when interest income is absent, matching root headline",
+		);
 	}
 });

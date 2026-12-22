@@ -97,6 +97,7 @@ import { fill, tokenize } from "../lib/text.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	collectTopicLeafUnits,
+	collectTopicMatchedNodes,
 	extractTopicAccountParts,
 	isTopicItemsMode,
 	prepareTopicAccountExplorer,
@@ -483,7 +484,7 @@ const topicPartsSuppNotice =
 							locale,
 						})
 					: buildChildrenSupplementNotice({
-							children: resolved.parts.map((part) => part.node),
+							children: collectTopicMatchedNodes(topic, taskIndex, ctx.column).keptNodes,
 							col: ctx.column,
 							planYear: sourcePlanYear,
 							originalDoc: plan.document,
@@ -524,7 +525,11 @@ for (const fy of getNavigableYears(budget)) {
 						planYear: fy.best.plan_year,
 						originalDoc: snap.document,
 						supplements: snap.supplements,
-						supplementNumber: ap.droppedSupplementNumber ?? snap.supplements[0].number,
+						supplementNumber:
+							ap.changedSupplementNumber ??
+							ap.droppedSupplementNumber ??
+							getLatestSupplement(snap.supplements)?.number ??
+							snap.supplements[0].number,
 						inForce: ap.totalAmount,
 						original: ap.originalTotalAmount,
 					});
@@ -557,7 +562,7 @@ for (const fy of getNavigableYears(budget)) {
 			planYear: fy.best.plan_year,
 			originalDoc: snap.document,
 			supplements: snap.supplements,
-			supplementNumber: suppNum || snap.supplements[0].number,
+			supplementNumber: suppNum || getLatestSupplement(snap.supplements)?.number || snap.supplements[0].number,
 			inForce: inForceSum,
 			original: origSum,
 			derived: anyDerived,
