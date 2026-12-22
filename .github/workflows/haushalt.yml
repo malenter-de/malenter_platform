@@ -244,7 +244,9 @@ jobs:
           # script: release folders -> _astro/ -> remove remote list -> pages ->
           # deletions (keeping earlier daten/*/ folders) -> write remote list.
           remote_manifest="$RUNNER_TEMP/remote-deploy-manifest.json"
-          rm -f "$remote_manifest"
+          plan_env="$RUNNER_TEMP/deploy-plan.env"
+          lftp_log="$RUNNER_TEMP/haushalt-upload.log"
+          rm -f "$remote_manifest" "$plan_env" "$lftp_log"
           plan_args=(
             plan
             --dist web/haushalt/dist
@@ -252,6 +254,7 @@ jobs:
             --stage-dir "$RUNNER_TEMP/upload-stage"
             --lftp-out "$RUNNER_TEMP/haushalt-upload.lftp"
             --github-output "$GITHUB_OUTPUT"
+            --plan-env "$plan_env"
           )
           if [ "$FORCE_FULL" = "true" ]; then
             plan_args+=(--full)
@@ -263,12 +266,20 @@ jobs:
             fi
           fi
           node web/haushalt/scripts/deploy-sync.mjs "${plan_args[@]}"
-          if ! grep -qvE '^[[:space:]]*(#|$)' "$RUNNER_TEMP/haushalt-upload.lftp"; then
+          # shellcheck source=/dev/null
+          source "$plan_env"
+          if [ "$PLAN_NO_OP" = "true" ]; then
             echo "Remote webspace already matches dist/; nothing to upload or delete."
             exit 0
           fi
           echo "started=true" >> "$GITHUB_OUTPUT"
-          ftp "source '$RUNNER_TEMP/haushalt-upload.lftp'"
+          ftp "source '$RUNNER_TEMP/haushalt-upload.lftp'" 2>&1 | tee "$lftp_log"
+          if [ "$PLAN_MODE" = "full" ]; then
+            node web/haushalt/scripts/deploy-sync.mjs finish-full \
+              --sent "$PLAN_SENT" \
+              --lftp-log "$lftp_log" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
       # The upload is not the end: verify every page, release dataset, header,
       # sitemap sample, redirect, certificate and footer link against the live address.
       - name: Smoke test

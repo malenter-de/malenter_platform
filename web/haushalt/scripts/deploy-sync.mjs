@@ -232,7 +232,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 				assetSent: assetUploads.length,
 				pageSent: pageUploads.length,
 				kept: 0,
-				deleted: 0,
+				deleted: /** @type {number | null} */ (null),
 				preservedReleases: 0,
 			},
 		};
@@ -446,15 +446,31 @@ export function formatDeploySummary(plan) {
 	};
 	const c = plan.counts;
 	const breakdown = `${c.releaseSent} release, ${c.assetSent} _astro, ${c.pageSent} pages`;
-	const deleteSuffix = plan.mode === "full" ? " (remote orphans cleaned by mirror --delete)" : "";
+	const deletedPart = c.deleted === null ? "deletions unknown until mirror --delete completes" : `${c.deleted} deleted`;
 	const lines = [
 		`Deploy plan: ${plan.mode} (${reasonLabels[plan.reason]})`,
-		`Files: ${c.sent} sent (${breakdown}), ${c.kept} kept, ${c.deleted} deleted${deleteSuffix}`,
+		`Files: ${c.sent} sent (${breakdown}), ${c.kept} kept, ${deletedPart}`,
 	];
 	if (c.preservedReleases > 0) {
 		lines.push(`Earlier releases preserved under daten/: ${c.preservedReleases} file(s)`);
 	}
 	return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Count how many remote files `lftp mirror --delete --verbose` deleted.
+ * Matches lftp's `Removing old file ...` lines (ignoring `Removing old directory`).
+ * @param {string} lftpLog
+ * @returns {number}
+ */
+export function countLftpDeletions(lftpLog) {
+	let count = 0;
+	for (const line of lftpLog.split(/\r?\n/)) {
+		if (/^Removing old file\b/.test(line.trim())) {
+			count += 1;
+		}
+	}
+	return count;
 }
 
 /**
@@ -661,11 +677,12 @@ async function main(argv) {
 		const stageDir = typeof flags["stage-dir"] === "string" ? flags["stage-dir"] : "";
 		const lftpOut = typeof flags["lftp-out"] === "string" ? flags["lftp-out"] : "";
 		const githubOutput = typeof flags["github-output"] === "string" ? flags["github-output"] : "";
+		const planEnv = typeof flags["plan-env"] === "string" ? flags["plan-env"] : "";
 		const forceFull = flags.full === true;
 
 		if (!distDir || !localManifestPath || !stageDir || !lftpOut) {
 			console.error(
-				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>]",
+				"Usage: deploy-sync.mjs plan --dist <dir> --local-manifest <file> [--remote-manifest <file>] [--full] --stage-dir <dir> --lftp-out <file> [--github-output <file>] [--plan-env <file>]",
 			);
 			process.exit(2);
 		}
@@ -700,15 +717,28 @@ async function main(argv) {
 		await writeFile(lftpOut, lftpScript, "utf8");
 		process.stdout.write(formatDeploySummary(plan));
 
+		if (planEnv) {
+			await mkdir(path.dirname(path.resolve(planEnv)), { recursive: true });
+			await writeFile(
+				planEnv,
+				`PLAN_MODE=${plan.mode}\nPLAN_SENT=${plan.counts.sent}\nPLAN_NO_OP=${plan.noOp ? "true" : "false"}\n`,
+				"utf8",
+			);
+		}
+
 		if (githubOutput) {
-			const countsSummary = `${plan.counts.sent} sent, ${plan.counts.kept} kept, ${plan.counts.deleted} deleted`;
+			const deletedOut = plan.counts.deleted === null ? "unknown" : String(plan.counts.deleted);
+			const countsSummary =
+				plan.counts.deleted === null
+					? `${plan.counts.sent} sent, ${plan.counts.kept} kept, deletions via mirror --delete`
+					: `${plan.counts.sent} sent, ${plan.counts.kept} kept, ${plan.counts.deleted} deleted`;
 			const outputLines = [
 				`mode=${plan.mode}`,
 				`reason=${plan.reason}`,
 				`no_op=${plan.noOp ? "true" : "false"}`,
 				`sent=${plan.counts.sent}`,
 				`kept=${plan.counts.kept}`,
-				`deleted=${plan.counts.deleted}`,
+				`deleted=${deletedOut}`,
 				`counts=${countsSummary}`,
 			];
 			await writeFile(githubOutput, `${outputLines.join("\n")}\n`, { flag: "a", encoding: "utf8" });
@@ -716,7 +746,31 @@ async function main(argv) {
 		return;
 	}
 
-	console.error("Usage: deploy-sync.mjs <check-inputs|manifest|plan> ...");
+	if (cmd === "finish-full") {
+		const flags = parseCliFlags(rest);
+		const sentStr = typeof flags.sent === "string" ? flags.sent : "";
+		const lftpLogPath = typeof flags["lftp-log"] === "string" ? flags["lftp-log"] : "";
+		const githubOutput = typeof flags["github-output"] === "string" ? flags["github-output"] : "";
+
+		if (!/^\d+$/.test(sentStr) || !lftpLogPath) {
+			console.error("Usage: deploy-sync.mjs finish-full --sent <N> --lftp-log <file> [--github-output <file>]");
+			process.exit(2);
+		}
+		const sent = Number.parseInt(sentStr, 10);
+		const logText = await readFile(lftpLogPath, "utf8");
+		const deleted = countLftpDeletions(logText);
+		const countsSummary = `${sent} sent, 0 kept, ${deleted} deleted`;
+		console.log(`Full upload complete: ${countsSummary}`);
+		if (githubOutput) {
+			await writeFile(githubOutput, `deleted=${deleted}\ncounts=${countsSummary}\n`, {
+				flag: "a",
+				encoding: "utf8",
+			});
+		}
+		return;
+	}
+
+	console.error("Usage: deploy-sync.mjs <check-inputs|manifest|plan|finish-full> ...");
 	process.exit(2);
 }
 
