@@ -12,6 +12,8 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
+import YAML from "yaml";
 
 import astroConfig from "../astro.config.mjs";
 import {
@@ -20,6 +22,7 @@ import {
 	renderRobotsTxt,
 	renderSitemapXml,
 } from "../scripts/live-build.mjs";
+import { externalLinks } from "../src/i18n/routes.ts";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -641,5 +644,327 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				assert.equal(re.test(excluded), true, `${label}: ${rxStr} must exclude ${excluded}`);
 			}
 		}
+	});
+
+	it("Req 5: scripts/check-live.sh checks all pages, data, headers, sitemap sample, footer links, retries and reports all failures", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const popMeta = JSON.parse(await readFile(path.join(popFixtureApiDir, "v1", "population.json"), "utf8"));
+		const fsMeta = JSON.parse(await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"), "utf8"));
+		const popLabel = popMeta.release.label;
+		const fsLabel = fsMeta.release.label;
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const cspHeader = extractCspFromHtaccess(htaccess);
+		assert.ok(cspHeader, "generated .htaccess must contain CSP header");
+
+		const faults = {
+			staleDatenLabel: false,
+			dropHstsOnRoot: false,
+			corsOnRootHtml: false,
+			breakAccessibilityLink: false,
+			breakSitemapPath: null,
+			okOn404: false,
+			dropSitemapFromRobots: false,
+			transientFailOncePath: null,
+		};
+		const transientHit = new Set();
+		const requestLog = [];
+		let inFlight = 0;
+		let maxInFlight = 0;
+		let origin = "";
+
+		const server = http.createServer(async (req, res) => {
+			inFlight += 1;
+			if (inFlight > maxInFlight) maxInFlight = inFlight;
+			try {
+				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+				const pathname = decodeURIComponent(urlObj.pathname);
+				requestLog.push(pathname);
+
+				if (faults.transientFailOncePath === pathname && !transientHit.has(pathname)) {
+					transientHit.add(pathname);
+					res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+					res.end("temporary overload");
+					return;
+				}
+				if (faults.breakSitemapPath === pathname) {
+					res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+					res.end("boom");
+					return;
+				}
+
+				// Mock external footer pages (project, legal notice, privacy, accessibility).
+				if (pathname.startsWith("/mock-ext/")) {
+					if (faults.breakAccessibilityLink && pathname === "/mock-ext/accessibility") {
+						res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+						res.end("not found");
+						return;
+					}
+					res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+					res.end("<html><body>ok</body></html>");
+					return;
+				}
+
+				const baseSecurityHeaders = {
+					"strict-transport-security": "max-age=31536000",
+					"x-content-type-options": "nosniff",
+					"referrer-policy": "strict-origin-when-cross-origin",
+					"permissions-policy": "camera=(), geolocation=(), microphone=()",
+					"content-security-policy": cspHeader,
+				};
+
+				const sendResponse = (status, bodyBuf, contentType, extraHeaders = {}) => {
+					const headers = {
+						...baseSecurityHeaders,
+						"content-type": contentType,
+						...extraHeaders,
+					};
+					if (faults.dropHstsOnRoot && pathname === "/") {
+						delete headers["strict-transport-security"];
+					}
+					if (faults.corsOnRootHtml && pathname === "/") {
+						headers["access-control-allow-origin"] = "*";
+					}
+					const acceptEnc = String(req.headers["accept-encoding"] ?? "");
+					if (acceptEnc.includes("gzip")) {
+						const gz = gzipSync(bodyBuf);
+						headers["content-encoding"] = "gzip";
+						res.writeHead(status, headers);
+						res.end(gz);
+					} else {
+						res.writeHead(status, headers);
+						res.end(bodyBuf);
+					}
+				};
+
+				// Serve frozen release datasets under /daten/<label>/...
+				if (pathname === `/daten/${releaseLabel}/manifest.json`) {
+					sendResponse(
+						200,
+						Buffer.from(JSON.stringify({ release: { label: releaseLabel } })),
+						"application/json; charset=utf-8",
+						{
+							"cache-control": "public, max-age=31536000, immutable",
+							"access-control-allow-origin": "*",
+						},
+					);
+					return;
+				}
+				if (pathname === `/daten/${releaseLabel}/api/v1/budget.json`) {
+					const data = await readFile(path.join(fixtureApiDir, "v1", "budget.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+				if (pathname === `/daten/bevoelkerung/${popLabel}/api/v1/population.json`) {
+					const data = await readFile(path.join(popFixtureApiDir, "v1", "population.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+				if (pathname === `/daten/finanzstatistik/${fsLabel}/api/v1/finance-stats.json`) {
+					const data = await readFile(path.join(fsFixtureApiDir, "v1", "finance-stats.json"));
+					sendResponse(200, data, "application/json; charset=utf-8", {
+						"cache-control": "public, max-age=31536000, immutable",
+						"access-control-allow-origin": "*",
+					});
+					return;
+				}
+
+				let rel = pathname.replace(/^\/+/, "");
+				if (rel === "" || rel.endsWith("/")) rel += "index.html";
+				const filePath = path.resolve(distDir, rel);
+				if (!filePath.startsWith(path.resolve(distDir))) {
+					res.writeHead(403).end();
+					return;
+				}
+				let data;
+				try {
+					data = await readFile(filePath);
+				} catch {
+					const fallback404 = await readFile(path.join(distDir, "404.html"));
+					sendResponse(faults.okOn404 ? 200 : 404, fallback404, "text/html; charset=utf-8", {
+						"cache-control": "no-cache",
+					});
+					return;
+				}
+
+				const ext = path.extname(filePath).toLowerCase();
+				const mimeByExt = {
+					...MIME_TYPES,
+					".xml": "application/xml; charset=utf-8",
+					".yaml": "application/yaml; charset=utf-8",
+					".csv": "text/csv; charset=utf-8",
+				};
+				const extraHeaders = {};
+				if (pathname.startsWith("/_astro/")) {
+					extraHeaders["cache-control"] = "public, max-age=31536000, immutable";
+				} else if (ext === ".html" || ext === ".xml" || ext === ".txt" || /^\/[^/]+\.(?:json|ya?ml)$/.test(pathname)) {
+					extraHeaders["cache-control"] = "no-cache";
+				}
+				if (/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt)$/.test(pathname)) {
+					extraHeaders["access-control-allow-origin"] = "*";
+				}
+
+				let text = null;
+				if (pathname === "/sitemap.xml") {
+					text = data.toString("utf8").replaceAll(siteOrigin, origin);
+				} else if (pathname === "/robots.txt") {
+					text = data.toString("utf8").replaceAll(siteOrigin, origin);
+					if (faults.dropSitemapFromRobots) {
+						text = text.replace(/^Sitemap:.*$/gm, "");
+					}
+				} else if (ext === ".html") {
+					text = data.toString("utf8");
+					if (pathname === "/" || pathname === "/en/") {
+						text = text
+							.replaceAll(externalLinks.privacy.en, `${origin}/mock-ext/privacy`)
+							.replaceAll(externalLinks.privacy.de, `${origin}/mock-ext/privacy`)
+							.replaceAll(externalLinks.imprint.en, `${origin}/mock-ext/imprint#imprint`)
+							.replaceAll(externalLinks.imprint.de, `${origin}/mock-ext/imprint#imprint`)
+							.replaceAll(externalLinks.project.en, `${origin}/mock-ext/project`)
+							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`)
+							.replace(
+								/(<ul\s+aria-labelledby="foot-project"[^>]*>)/,
+								`$1<li><a href="${origin}/mock-ext/accessibility">Barrierefreiheit</a></li>`,
+							);
+					}
+					if (faults.staleDatenLabel && pathname === "/daten/") {
+						text = text.replaceAll(releaseLabel, "2020-01-01.1");
+					}
+				}
+				sendResponse(
+					200,
+					text !== null ? Buffer.from(text, "utf8") : data,
+					mimeByExt[ext] ?? "application/octet-stream",
+					extraHeaders,
+				);
+			} finally {
+				inFlight -= 1;
+			}
+		});
+
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		origin = `http://127.0.0.1:${addr.port}`;
+
+		// Second local server simulating HTTP -> HTTPS 301 redirect.
+		const redirectServer = http.createServer((_req, res) => {
+			res.writeHead(301, { location: `https://127.0.0.1:${addr.port}/` });
+			res.end();
+		});
+		await new Promise((resolve) => redirectServer.listen(0, "127.0.0.1", resolve));
+		const httpRedirectOrigin = `http://127.0.0.1:${redirectServer.address().port}`;
+
+		const runCheckLive = async (args) => {
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, ...args], {
+					cwd: repoRoot,
+					env: { ...process.env, LIVE_CHECK_RETRY_PAUSE: "0", LIVE_CHECK_TIMEOUT: "10" },
+				});
+				return { code: 0, stdout, stderr };
+			} catch (err) {
+				return { code: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+			}
+		};
+
+		try {
+			// 1. Healthy run with explicit labels + HTTP->HTTPS 301 check + retry on transient 503.
+			faults.transientFailOncePath = "/methode/";
+			const okRes = await runCheckLive([
+				origin,
+				"--label",
+				releaseLabel,
+				"--population",
+				popLabel,
+				"--finance-stats",
+				fsLabel,
+				"--http-url",
+				httpRedirectOrigin,
+			]);
+			assert.equal(okRes.code, 0, `check-live.sh failed on healthy local server:\n${okRes.stdout}\n${okRes.stderr}`);
+			assert.equal(maxInFlight, 1, "check-live.sh must not send parallel requests");
+			assert.equal(transientHit.has("/methode/"), true, "retry test must have hit transient 503 on /methode/");
+			assert.ok(requestLog.includes("/mock-ext/accessibility"), "check-live.sh must follow footer accessibility link");
+			assert.ok(requestLog.includes("/mock-ext/privacy"), "check-live.sh must follow footer privacy link");
+			assert.ok(requestLog.includes("/mock-ext/project"), "check-live.sh must follow footer project link");
+			assert.ok(
+				requestLog.length >= 45,
+				`expected >= 45 sequential requests (40 sitemap + pages/data/footer), got ${requestLog.length}`,
+			);
+
+			// 2. Healthy run without explicit labels (auto-discovers budget, population, finance-stats labels).
+			faults.transientFailOncePath = null;
+			const autoRes = await runCheckLive([origin]);
+			assert.equal(
+				autoRes.code,
+				0,
+				`check-live.sh failed without explicit labels:\n${autoRes.stdout}\n${autoRes.stderr}`,
+			);
+
+			// 3. Multi-failure run: injects 7 simultaneous defects and asserts ALL are reported in one run.
+			const sitemapXml = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+			const firstLoc = sitemapXml.match(/<loc>([^<]+)<\/loc>/)?.[1];
+			assert.ok(firstLoc);
+			const firstPath = new URL(firstLoc).pathname;
+			faults.staleDatenLabel = true;
+			faults.dropHstsOnRoot = true;
+			faults.corsOnRootHtml = true;
+			faults.breakAccessibilityLink = true;
+			faults.breakSitemapPath = firstPath;
+			faults.okOn404 = true;
+			faults.dropSitemapFromRobots = true;
+
+			const failRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(failRes.code, 1, "check-live.sh must exit 1 on defects");
+			const combined = `${failRes.stdout}\n${failRes.stderr}`;
+			assert.match(combined, /\/daten\//, "must report stale release label on /daten/");
+			assert.match(combined, /Strict-Transport-Security/i, "must report missing HSTS");
+			assert.match(combined, /Access-Control-Allow-Origin/i, "must report CORS on HTML");
+			assert.match(combined, /mock-ext\/accessibility/, "must report broken accessibility footer link");
+			assert.match(combined, /404/, "must report missing 404 status");
+			assert.match(combined, /robots\.txt/i, "must report missing Sitemap line in robots.txt");
+			assert.match(combined, /sitemap/i, "must report failing sitemap sample entry");
+		} finally {
+			await new Promise((resolve) => server.close(resolve));
+			await new Promise((resolve) => redirectServer.close(resolve));
+		}
+	});
+
+	it("Req 5 & 6: haushalt.yml calls check-live.sh and live.yml schedules a daily pinned check", async () => {
+		const haushaltYml = await readFile(path.join(repoRoot, ".github", "workflows", "haushalt.yml"), "utf8");
+		assert.match(haushaltYml, /scripts\/check-live\.sh/, "haushalt.yml smoke test must call scripts/check-live.sh");
+		assert.doesNotMatch(
+			haushaltYml,
+			/diesen-pfad-gibt-es-nicht/,
+			"haushalt.yml must replace the old inline smoke test with scripts/check-live.sh",
+		);
+
+		const liveYmlText = await readFile(path.join(repoRoot, ".github", "workflows", "live.yml"), "utf8");
+		const liveDoc = YAML.parse(liveYmlText);
+		assert.ok(liveDoc?.on?.schedule, "live.yml must have a schedule trigger");
+		assert.ok("workflow_dispatch" in (liveDoc?.on ?? {}), "live.yml must support workflow_dispatch");
+		const cronExpr = liveDoc.on.schedule[0]?.cron;
+		assert.match(cronExpr, /^(\d+)\s+\d+\s+\*\s+\*\s+\*$/, `expected daily cron, got ${cronExpr}`);
+		const minute = Number.parseInt(cronExpr.split(/\s+/)[0], 10);
+		assert.equal(minute % 2, 1, `daily cron minute must be odd, got ${minute}`);
+		assert.deepEqual(liveDoc.permissions, { contents: "read" });
+
+		const jobs = Object.values(liveDoc.jobs ?? {});
+		assert.equal(jobs.length, 1);
+		assert.equal(jobs[0]["timeout-minutes"], 10);
+		const steps = jobs[0].steps ?? [];
+		for (const step of steps) {
+			if (step.uses) {
+				assert.match(step.uses, /@[0-9a-f]{40}$/, `action must be pinned by full commit SHA: ${step.uses}`);
+			}
+		}
+		assert.ok(
+			steps.some((step) => typeof step.run === "string" && step.run.includes(`scripts/check-live.sh ${siteOrigin}`)),
+			`live.yml must run scripts/check-live.sh ${siteOrigin}`,
+		);
 	});
 });
