@@ -299,7 +299,19 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/themen.json",
 			"/llms.txt",
 			"/haushalt-kompakt.txt",
+			"/haushalt-steuern.txt",
+			"/haushalt-aufgaben.txt",
+			"/haushalt-themen.txt",
+			"/haushalt-einheiten.txt",
+			"/haushalt-investitionen.txt",
+			"/haushalt-nachtrag.txt",
 			"/en/budget-brief.txt",
+			"/en/budget-taxes.txt",
+			"/en/budget-tasks.txt",
+			"/en/budget-topics.txt",
+			"/en/budget-units.txt",
+			"/en/budget-investments.txt",
+			"/en/budget-supplements.txt",
 		]) {
 			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
 		}
@@ -835,7 +847,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					extraHeaders["cache-control"] = "no-cache";
 				}
 				if (
-					/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt|haushalt-kompakt\.txt|en\/budget-brief\.txt)$/.test(
+					/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt|haushalt-[a-z0-9-]+\.txt|en\/budget-[a-z0-9-]+\.txt)$/.test(
 						pathname,
 					)
 				) {

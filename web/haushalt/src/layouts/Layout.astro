@@ -15,7 +15,6 @@ import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
-	compactBriefRoutes,
 	dataDocumentsRoute,
 	datasetFileRoute,
 	directoryRoute,
@@ -27,6 +26,7 @@ import {
 	urlHost,
 } from "../i18n/routes.ts";
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
+import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { formatDate } from "../lib/format.ts";
 import { resolveLicence } from "../lib/licences.ts";
 import { registerIndexablePageMeta } from "../lib/page-meta.ts";
@@ -111,6 +111,7 @@ const otherLocales = locales.filter((code) => code !== locale);
 
 const selectedMunicipality = await resolveMunicipality();
 const financeStats = await getFinanceStats(selectedMunicipality.area.ars, selectedMunicipality.area.name);
+const briefFiles = await loadAndRenderCompactBriefs(locale, Astro.site);
 const statsFirstYear =
 	financeStats && financeStats.indicators.length > 0
 		? Math.min(...financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year)))
@@ -276,12 +277,14 @@ const footerGroups: FooterGroup[] = [
 				<meta name="twitter:card" content="summary_large_image" />
 			</>
 		)}
-		<link
-			rel="alternate"
-			type="text/plain"
-			href={absolute(compactBriefRoutes[locale])}
-			title={fill(t.meta.compactBriefTitle, { municipality })}
-		>
+		{briefFiles.map((brief) => (
+			<link
+				rel="alternate"
+				type="text/plain"
+				href={absolute(brief.path)}
+				title={fill(t.meta.compactBriefTitle, { municipality, title: brief.title })}
+			/>
+		))}
 		{alternateJsonHref && <link rel="alternate" type="application/json" href={alternateJsonHref} />}
 		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		{extraJsonLd.map((entry) => (

@@ -6,7 +6,6 @@
 import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
-	compactBriefRoutes,
 	datasetFileRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
@@ -42,6 +41,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
+import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
@@ -179,8 +179,10 @@ export const GET: APIRoute = async ({ site }) => {
 		}
 	}
 
-	const compactDeUrl = abs(compactBriefRoutes.de);
-	const compactEnUrl = abs(compactBriefRoutes.en);
+	const [briefsDe, briefsEn] = await Promise.all([
+		loadAndRenderCompactBriefs("de", site),
+		loadAndRenderCompactBriefs("en", site),
+	]);
 	const askAiDeUrl = abs(routes.askAi.de);
 	const askAiEnUrl = abs(routes.askAi.en);
 	const openApiUrl = abs(openApiRoutes.haushalt);
@@ -392,9 +394,14 @@ export const GET: APIRoute = async ({ site }) => {
 		"",
 		t.compactSummary,
 		"",
-		`- ${t.compactDeLabel}: ${compactDeUrl}`,
-		`- ${t.compactEnLabel}: ${compactEnUrl}`,
+		`### ${t.compactDeHeading}`,
+		"",
+		...briefsDe.map((b) => `- ${fill(t.compactFileLine, { label: b.promptLabel, url: abs(b.path) })}`),
 		`- ${t.askAiDeLabel}: ${askAiDeUrl}`,
+		"",
+		`### ${t.compactEnHeading}`,
+		"",
+		...briefsEn.map((b) => `- ${fill(t.compactFileLine, { label: b.promptLabel, url: abs(b.path) })}`),
 		`- ${t.askAiEnLabel}: ${askAiEnUrl}`,
 		"",
 		`## ${t.releaseHeading}`,

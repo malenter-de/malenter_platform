@@ -38,6 +38,17 @@ export interface GlossaryEntry {
 	definition: string;
 }
 
+import type { BriefTopicId } from "../i18n/routes.ts";
+
+export interface AskAiQuestionGroup {
+	id: string;
+	heading: string;
+	questions: readonly {
+		text: string;
+		files: readonly BriefTopicId[];
+	}[];
+}
+
 export const de = {
 	portalName: "Offener Haushalt",
 	ui: {
@@ -207,7 +218,7 @@ export const de = {
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
 		askAiDescription:
 			"Den Haushalt von {municipality} mit ChatGPT, Gemini oder Claude fragen: Text kopieren, in die eigene KI-App einfügen und Fragen in eigenen Worten stellen.",
-		compactBriefTitle: "Kompaktausgabe des Haushalts von {municipality} (Textdatei)",
+		compactBriefTitle: "Haushalt {municipality}: {title} (Textdatei)",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Haushaltsportal nicht.",
 		previewImageAlt: "{portalName} {municipality}: Einnahmen, Ausgaben und Aufgaben im Überblick.",
@@ -2029,11 +2040,12 @@ export const de = {
 		title: "Kommunales Haushaltsportal — {municipality}",
 		summary:
 			"Offene, maschinell geprüfte kommunale Haushaltsdaten für {municipality} (ARS {ars}), aus offiziellen Haushaltsplan-PDFs mit nachgerechneten Summen, Teilplänen und PDF-Seitenangaben.",
-		compactHeading: "Kompaktausgabe für Alltags-KI-Apps (Klartext)",
+		compactHeading: "Kompaktausgaben für Alltags-KI-Apps (Klartext)",
 		compactSummary:
-			"Für direkte Fragen an ChatGPT, Gemini, Claude oder andere KI-Apps: Jede dieser eigenständigen Textdateien enthält Regeln, Begriffe, alle Haushaltsjahre, Steuern und Umlagen, Schulden und Kredite, Aufgabenbereiche, Themen, alle Einheiten des aktuellen Plans, Investitionen, Nachtragsänderungen und Datenlücken – ohne weitere Abrufe.",
-		compactDeLabel: "Kompaktausgabe Deutsch (UTF-8 Text/Markdown)",
-		compactEnLabel: "Kompaktausgabe Englisch (UTF-8 Text/Markdown)",
+			"Für direkte Fragen an ChatGPT, Gemini, Claude oder andere KI-Apps per Webadresse: Jede thematische Textdatei ist in sich abgeschlossen, höchstens 9.000 Zeichen lang und endet mit „Ende der Datei“.",
+		compactDeHeading: "Deutsch (UTF-8 Text/Markdown)",
+		compactEnHeading: "Englisch (UTF-8 Text/Markdown)",
+		compactFileLine: "{label}: {url}",
 		askAiDeLabel: "Anleitung „Mit ChatGPT, Gemini oder Claude fragen“ (Deutsch)",
 		askAiEnLabel: "Anleitung „Ask with ChatGPT, Gemini or Claude“ (Englisch)",
 		releaseHeading: "Veröffentlichungsdaten",
@@ -2140,7 +2152,7 @@ export const de = {
 		lead: "Stellen Sie Fragen zum Haushalt von {municipality} in eigenen Worten – mit der kostenlosen Version Ihrer KI-App, ohne zusätzliche Anmeldung und ohne Installation.",
 		step1Heading: "1. Text kopieren",
 		step1Intro:
-			"Dieser kurze Text nennt Ihrer KI-App die Haushaltsdaten und bittet sie, ausschließlich daraus zu antworten und nichts zu raten.",
+			"Dieser kurze Text nennt Ihrer KI-App die Adressen der Haushaltsdateien und bittet sie, nur die ein oder zwei passenden zu öffnen und ausschließlich daraus zu antworten.",
 		copyPromptButton: "Text kopieren",
 		copyQuestionButton: "Mit Frage kopieren",
 		copyQuestionAriaSuffix: "– {question}",
@@ -2150,68 +2162,92 @@ export const de = {
 			"Ohne JavaScript können Sie den Text im Kasten direkt markieren und kopieren (Strg+C oder Cmd+C) und Ihre Frage einfach dahinter schreiben.",
 		promptLabel: "Vorbereiteter Text für Ihre KI-App",
 		prompt:
-			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie zuerst diese Textdatei: {compactUrl}\n\nFalls Sie diese Adresse nicht öffnen können, sagen Sie mir das bitte direkt und bitten Sie mich, die Datei anzuhängen – antworten Sie dann bitte nicht aus dem Gedächtnis.\n\nWenn Sie die Datei gelesen haben, antworten Sie bitte ausschließlich aus dieser Datei in einfacher, kurzer Sprache. Nennen Sie zu jeder Zahl das Haushaltsjahr, ob es sich um Plan, Ergebnis oder Finanzplanung handelt, und am Ende die passende Seitenadresse aus der Datei. Wenn etwas nicht in der Datei steht, sagen Sie bitte „das steht nicht in den Daten“.\n\nMeine Frage:",
+			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie nur die ein oder zwei Dateien, die zur Frage passen:\n{fileList}\n\nFalls sich eine Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
+		questionPromptSingle:
+			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie diese Datei:\n{fileList}\n\nFalls sich die Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus dieser Datei, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
+		questionPromptMulti:
+			"Ich möchte eine Frage zum Haushalt von {municipality} stellen. Bitte öffnen Sie diese Dateien:\n{fileList}\n\nFalls sich eine Adresse nicht öffnen lässt, nennen Sie mir bitte genau diese Adresse – antworten Sie nicht aus dem Gedächtnis.\n\nAntworten Sie bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr und Stand (Plan, Ergebnis, Finanzplanung) bei jeder Zahl und der Seitenadresse am Ende. Fehlt etwas, sagen Sie „das steht nicht in den Daten“.\n\nMeine Frage:",
 		step2Heading: "2. KI-App öffnen und einfügen",
 		step2Intro:
 			"Öffnen Sie Ihre KI-App, fügen Sie den kopierten Text in das Eingabefeld ein und schreiben Sie Ihre Frage direkt dahinter.",
 		step2LeavesPortal: "Alle drei Links führen aus diesem Portal heraus zu externen Anbietern (keine Empfehlung):",
 		step2AppLink: "{name} ({host})",
-		step2OtherApps:
-			"Andere KI-Apps funktionieren genauso – Hauptsache, die App kann eine Webadresse öffnen oder eine Textdatei als Anhang lesen.",
+		step2OtherApps: "Andere KI-Apps funktionieren genauso – Hauptsache, die App kann Webadressen öffnen.",
 		step3Heading: "3. Frage stellen – zum Beispiel eine dieser Fragen",
 		step3Intro:
-			"Schreiben Sie einfach Ihre eigene Frage hinter den kopierten Text. Oder wählen Sie ein Beispiel: Jeder Knopf kopiert den vorbereiteten Text zusammen mit der Frage.",
+			"Schreiben Sie einfach Ihre eigene Frage hinter den kopierten Text. Oder wählen Sie ein Beispiel: Jeder Knopf kopiert einen kurzen Text mit den ein oder zwei passenden Dateien zusammen mit der Frage.",
 		questionGroups: [
 			{
 				id: "family",
 				heading: "Familie und Bildung",
 				questions: [
-					"Wie viel gibt {municipality} für Kinderbetreuung und Schulen aus – und wie viel davon bleibt nach eigenen Einnahmen als Netto-Kosten bei der Gemeinde?",
-					"Wie haben sich die Ausgaben für Kinderbetreuung über die Jahre entwickelt?",
+					{
+						text: "Wie viel gibt {municipality} für Kinderbetreuung und Schulen aus – und wie viel davon bleibt nach eigenen Einnahmen als Netto-Kosten bei der Gemeinde?",
+						files: ["topics", "tasks"],
+					},
+					{
+						text: "Wie haben sich die Ausgaben für Kinderbetreuung über die Jahre entwickelt?",
+						files: ["topics", "tasks"],
+					},
 				],
 			},
 			{
 				id: "taxes",
 				heading: "Steuern und Abgaben",
 				questions: [
-					"Woher kommt das Geld im Haushalt von {municipality}, und wie hoch sind Grundsteuer und Gewerbesteuer?",
-					"Wie viel gibt {municipality} an den Kreis und das Land ab, zum Beispiel über die Kreisumlage?",
+					{
+						text: "Woher kommt das Geld im Haushalt von {municipality}, und wie hoch sind Grundsteuer und Gewerbesteuer?",
+						files: ["taxes"],
+					},
+					{
+						text: "Wie viel gibt {municipality} an den Kreis und das Land ab, zum Beispiel über die Kreisumlage?",
+						files: ["taxes", "topics"],
+					},
 				],
 			},
 			{
 				id: "debt",
 				heading: "Schulden und Investitionen",
 				questions: [
-					"Wie hoch sind die Schulden von {municipality}, wie viel Zinsen fallen an und welche neuen Kredite sind geplant?",
-					"Wofür plant {municipality} im aktuellen Haushaltsplan die größten Investitionen?",
+					{
+						text: "Wie hoch sind die Schulden von {municipality}, wie viel Zinsen fallen an und welche neuen Kredite sind geplant?",
+						files: ["overview"],
+					},
+					{
+						text: "Wofür plant {municipality} im aktuellen Haushaltsplan die größten Investitionen?",
+						files: ["investments"],
+					},
 				],
 			},
 			{
 				id: "community",
 				heading: "Verein, Freizeit und Feuerwehr",
 				questions: [
-					"Was kostet die Freiwillige Feuerwehr im aktuellen Haushaltsplan?",
-					"Wie viel gibt {municipality} für Sport, Kultur, Vereine oder Bäder aus?",
+					{
+						text: "Was kostet die Freiwillige Feuerwehr im aktuellen Haushaltsplan?",
+						files: ["topics", "tasks"],
+					},
+					{
+						text: "Wie viel gibt {municipality} für Sport, Kultur, Vereine oder Bäder aus?",
+						files: ["tasks", "topics"],
+					},
 				],
 			},
 			{
 				id: "roads",
 				heading: "Straßen und Überblick",
 				questions: [
-					"Wie viel Geld fließt in Straßen, Beleuchtung und Wege – und wie hat sich das verändert?",
-					"Schließt der aktuelle Haushaltsplan mit einem Überschuss oder Fehlbetrag ab, und was hat ein Nachtragshaushalt daran geändert?",
+					{
+						text: "Wie viel Geld fließt in Straßen, Beleuchtung und Wege – und wie hat sich das verändert?",
+						files: ["topics", "tasks"],
+					},
+					{
+						text: "Schließt der aktuelle Haushaltsplan mit einem Überschuss oder Fehlbetrag ab, und was hat ein Nachtragshaushalt daran geändert?",
+						files: ["overview", "supplements"],
+					},
 				],
 			},
-		],
-		fallbackHeading: "Die App kann die Seite nicht öffnen?",
-		fallbackIntro:
-			"Manche KI-Apps öffnen Webadressen gar nicht oder lesen nur den Anfang einer Seite. Laden Sie die kompakte Textdatei dann einfach herunter und hängen Sie sie direkt an Ihre Nachricht an.",
-		fallbackComputer:
-			"Am Computer klicken Sie im Eingabefeld Ihrer KI-App auf das Plus- oder Büroklammer-Symbol und wählen die heruntergeladene Textdatei aus dem Download-Ordner.",
-		fallbackPhone:
-			"Am Smartphone tippen Sie im Eingabefeld ebenfalls auf das Plus-Symbol und wählen „Datei“ aus Ihren Downloads.",
-		downloadLabel: "Kompakte Haushaltsdatei herunterladen ({fileName}, {size})",
-		viewFileLabel: "Textdatei direkt im Browser ansehen",
+		] satisfies readonly AskAiQuestionGroup[],
 		honestHeading: "Bitte beachten – was eine KI-App kann und was nicht",
 		honestItems: [
 			"Eine KI-App kann Fehler machen, Zahlen verwechseln oder Lücken füllen. Prüfen Sie wichtige Beträge immer auf der verlinkten Seite dieses Portals – verbindlich sind die offiziellen Dokumente der Gemeinde.",
@@ -2220,34 +2256,76 @@ export const de = {
 		],
 	},
 	compactBrief: {
-		title: "Offener Haushalt {municipality} – Kompaktausgabe",
-		subtitle:
-			"Eigenständige Textfassung aller wichtigen Haushaltszahlen von {municipality} (Gemeindeschlüssel ARS {ars}) zum Lesen und als Datengrundlage für Alltags-KI-Apps.",
-		metaMunicipality: "Gemeinde",
-		metaRelease: "Datenstand (Release)",
-		metaPortal: "Basisadresse (Portal)",
+		headTitle: "Haushalt {municipality}: {title}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basisadresse: {baseUrl}",
+		headContent: "Inhalt: {description}",
+		headRulesHeading: "Regeln:",
+		headRules: [
+			"Antworte nur aus diesen Dateien; fehlt etwas, sage „das steht nicht in den Daten“.",
+			"Nenne zu jeder Zahl Jahr und Stand (Plan, Ist-Ergebnis, Finanzplanung).",
+			"Ausgaben sind nicht Netto-Kosten: nenne beide oder das Ergebnis, wo angegeben.",
+			"Nutze gültige Zahlen nach Nachtragshaushalten.",
+			"Beende jede Antwort mit der Seitenadresse (Basisadresse + Pfad ab /) des genannten Jahres.",
+		],
+		headTruncatedWarning:
+			"Fehlt am Schluss die Zeile „Ende der Datei“, ist diese Datei abgeschnitten und unvollständig.",
+		endOfFile: "Ende der Datei",
+		files: {
+			overview: {
+				title: "Überblick, Jahre und Schulden",
+				description: "Alle Haushaltsjahre, Schulden, Kredite, Zinsen, Datenlücken und Links zu den weiteren Dateien.",
+				promptLabel: "Überblick, alle Jahre, Schulden, Kredite",
+			},
+			taxes: {
+				title: "Steuern, Umlagen und Zuweisungen",
+				description: "Laufende Einnahmen nach Arten, einzelne Steuern, Zuweisungen, Kreisumlage und Hebesätze.",
+				promptLabel: "Steuern, Hebesätze, Kreisumlage, Zuweisungen",
+			},
+			tasks: {
+				title: "Aufgabenbereiche und Produktgruppen",
+				description: "Ausgaben, eigene Einnahmen und Netto-Kosten nach Aufgabenbereichen und Produktgruppen.",
+				promptLabel: "Aufgabenbereiche und Produktgruppen",
+			},
+			topics: {
+				title: "Alltagsthemen über die Jahre",
+				description:
+					"Alltagsthemen wie Kita, Schule, Feuerwehr, Bäder, Tourismus, Straßen, Steuern, Umlagen und Zinsen.",
+				promptLabel: "Alltagsthemen (Kita, Schule, Feuerwehr, Straßen, Bäder)",
+			},
+			units: {
+				title: "Einzelne Einrichtungen und Produkte",
+				description:
+					"Alle einzelnen Einheiten und Produkte des neuesten Plans mit Ausgaben, Einnahmen und Netto-Kosten.",
+				promptLabel: "Einzelne Einrichtungen und Produkte",
+			},
+			investments: {
+				title: "Investitionen",
+				description: "Investitionen, Kredite, Tilgung und einzelne Investitionsvorhaben im neuesten Haushaltsplan.",
+				promptLabel: "Investitionen und Vorhaben",
+			},
+			supplements: {
+				title: "Nachtragshaushalte",
+				description:
+					"Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen nach Einheiten (vorher/nachher).",
+				promptLabel: "Nachtragshaushalte (vorher und nachher)",
+			},
+		} satisfies Record<BriefTopicId, { title: string; description: string; promptLabel: string }>,
+		splitTitle: "{title} – Teil {partNum}",
+		splitDescription: "Bereiche: {areas}.",
+		splitPromptLabel: "{label} ({areas})",
+		unassignedAreaLabel: "Ohne Zuordnung",
+		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",
 		metaStatusText:
-			"Unabhängiges Projekt – keine offizielle Seite von {municipality}. Zahlen maschinell aus den veröffentlichten Dokumenten gelesen und geprüft; verbindlich sind die Originale unter {documentsUrl}.",
+			"Unabhängiges Projekt – keine offizielle Seite von {municipality}. Verbindlich sind die Originale unter {documentsUrl}.",
 		metaLicence: "Datenlizenz",
 		metaLicenceLine: "{licence} ({url}); Namensnennung: Offener Haushalt {municipality} (Release {releaseLabel}).",
 		metaPopulationAttribution: "Einwohnerzahlen",
 		metaPopulationAttributionLine: "{publisher}, Lizenz {licence} ({url}), Release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Amtliche Finanzstatistik",
 		metaFinanceStatsAttributionLine: "{sources}; Release {releaseLabel}.",
-		sec2Heading: "Regeln für die Antwort (bitte strikt einhalten)",
-		sec2Rules: [
-			"Antworte ausschließlich aus dieser Datei. Erfinde nichts und nutze keine Zahlen aus dem Gedächtnis.",
-			"Wenn eine Angabe hier nicht steht, antworte klar: „das steht nicht in den Daten“.",
-			"Nenne zu jeder Zahl immer das Haushaltsjahr und den Stand: geplant, Ergebnis (tatsächlich) oder Finanzplanung (nicht beschlossen).",
-			"Ausgaben sind nicht die Netto-Kosten für die Gemeinde: nenne Ausgaben und Netto-Kosten (Ausgaben minus eigene Einnahmen) oder das Ergebnis, wo beide angegeben sind.",
-			"Verwende immer die aktuell gültigen Zahlen nach einem Nachtragshaushalt; wenn nach Änderungen gefragt wird, nenne Vorher und Nachher aus Abschnitt 11.",
-			"Schreibe in einfacher, kurzer Sprache für Bürgerinnen und Bürger ohne Verwaltungsvorwissen.",
-			"Alle Pfade in dieser Datei beginnen mit / und werden direkt an die Basisadresse aus Abschnitt 1 angehängt (z. B. Basisadresse + /2024/). Beende jede Antwort mit der vollständigen Seitenadresse des genau genannten Haushaltsjahres – niemals mit der Adresse eines anderen Jahres.",
-			"Keine Wertung von Politik, Parteien oder Personen.",
-			"Nenne Beträge in Euro genau wie hier angegeben. Wenn du selbst rechnest (Summen, Differenzen, Anteile, Durchschnitte), kennzeichne die eigene Rechnung ausdrücklich als „eigene Berechnung“.",
-		],
-		sec3Heading: "Wichtige Begriffe (je ein Satz)",
+		metaGlossary: "Begriffe (Glossar)",
+		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",
 		sec4Intro:
 			"Laufender Haushalt (Ergebnisplan / Jahresabschluss) über alle Jahre im Datensatz; ältestes Jahr zuerst. Ist = Ergebnis (tatsächlich), Plan = geplant, Finanzplanung = nicht beschlossen. Alle Beträge in Euro; bei Jahren mit Nachtragshaushalt gelten die aktuellen Beträge.",
@@ -2353,7 +2431,7 @@ export const de = {
 		sec8NewestSummaryInterest:
 			"Aktuell ({year}, {status}): gezahlte Zinsen {paid}, Zinserträge {received}, Zinsen netto {net}.",
 		sec8SupplementDroppedNote:
-			"Hinweis zu {year}: Der Nachtragshaushalt nennt für dieses Thema keine Einzelkonten, sondern nur Zeilensummen ({rowSums}; Einzelkonten des Ursprungsplans siehe Abschnitt 5).",
+			"Hinweis zu {year}: Der Nachtragshaushalt nennt für dieses Thema keine Einzelkonten, sondern nur Zeilensummen ({rowSums}; Einzelkonten des Ursprungsplans siehe {taxesPath}).",
 		sec8CourseLabelExpenses: "Verlauf (Ausgaben)",
 		sec8CourseLabelIncome: "Verlauf (Einnahmen)",
 		sec8CourseLabelInterest: "Verlauf (gezahlte Zinsen)",
@@ -2372,8 +2450,6 @@ export const de = {
 		sec9ColIncome: "Einnahmen",
 		sec9ColNet: "Netto",
 		sec9ColSlug: "Slug",
-		sec9TruncatedNote:
-			"Gekürzt wegen der 60.000-Byte-Grenze: Es werden die {shown} größten von {total} Einheiten gezeigt ({omitted} kleinere Einheiten ausgelassen). Vollständiges Verzeichnis A–Z: {directoryPath}",
 		sec9NoUnitsNote: "Für den neuesten Plan liegen keine einzelnen Einheiten vor.",
 		sec10Heading: "Investitionen im neuesten Plan ({year}, {status})",
 		sec10SummaryLine:

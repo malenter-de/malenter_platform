@@ -76,16 +76,20 @@ const inlineScript = `(() => {
 
 	async function handleCopy(button, target, command) {
 		if (!button || !target) return;
-		const basePrompt = readText(promptEl);
-		const targetText = readText(target);
-		const text =
-			command === "--copy-question"
-				? basePrompt && targetText
-					? basePrompt + "\\n" + targetText
-					: targetText
-				: targetText
-					? targetText + " "
-					: "";
+		let text = "";
+		if (command === "--copy-question") {
+			const focused = target instanceof HTMLElement ? target.dataset.copyText : "";
+			if (focused) {
+				text = focused;
+			} else {
+				const basePrompt = readText(promptEl);
+				const targetText = readText(target);
+				text = basePrompt && targetText ? basePrompt + "\\n" + targetText : targetText;
+			}
+		} else {
+			const targetText = readText(target);
+			text = targetText ? targetText + " " : "";
+		}
 		if (!text) return;
 		try {
 			if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {

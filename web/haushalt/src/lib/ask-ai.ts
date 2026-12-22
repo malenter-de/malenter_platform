@@ -1,18 +1,39 @@
 // Pure helpers for the /ki-fragen/ and /en/ask-ai/ pages:
-// builds the prepared AI prompt from `src/copy/` and enforces the 900-character limit.
+// builds the prepared main prompt and focused per-question prompts from
+// `src/copy/` and enforces the 1,500-character limit.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { compactBriefRoutes } from "../i18n/routes.ts";
+import type { BriefTopicId } from "../i18n/routes.ts";
 import { fill } from "./text.ts";
 
 /** Hard character limit for the prepared resident prompt in every language. */
-export const MAX_ASK_AI_PROMPT_CHARS = 900;
+export const MAX_ASK_AI_PROMPT_CHARS = 1_500;
 
-/** Build the prepared prompt text for `locale` and verify it stays within 900 characters. */
-export function buildAskAiPrompt(locale: Locale, municipality: string, site: URL | undefined): string {
-	const compactUrl = site ? new URL(compactBriefRoutes[locale], site).href : compactBriefRoutes[locale];
-	const prompt = fill(copy[locale].askAi.prompt, { municipality, compactUrl });
+export interface AskAiFileRef {
+	topic: BriefTopicId;
+	path: string;
+	promptLabel: string;
+}
+
+function formatFileLines(files: readonly AskAiFileRef[], site: URL | undefined): string {
+	return files
+		.map((f) => {
+			const url = site ? new URL(f.path, site).href : f.path;
+			return `${f.promptLabel}: ${url}`;
+		})
+		.join("\n");
+}
+
+/** Build the prepared main prompt listing all brief addresses and verify it stays within 1,500 characters. */
+export function buildAskAiPrompt(
+	locale: Locale,
+	municipality: string,
+	site: URL | undefined,
+	files: readonly AskAiFileRef[],
+): string {
+	const fileList = formatFileLines(files, site);
+	const prompt = fill(copy[locale].askAi.prompt, { municipality, fileList });
 	if (prompt.length > MAX_ASK_AI_PROMPT_CHARS) {
 		throw new Error(
 			`Ask-AI prompt (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${prompt.length} characters.`,
@@ -21,8 +42,30 @@ export function buildAskAiPrompt(locale: Locale, municipality: string, site: URL
 	return prompt;
 }
 
-/** Format a UTF-8 byte size cleanly in KB for the download button label (e.g. "28 KB"). */
-export function formatCompactFileSizeKb(bytes: number): string {
-	const kb = Math.max(1, Math.round(bytes / 1024));
-	return `${kb} KB`;
+/**
+ * Build the focused prompt copied by an example question button: names only
+ * the one or two files matching `topicIds`, followed by the question itself.
+ */
+export function buildExampleQuestionPrompt(
+	locale: Locale,
+	municipality: string,
+	site: URL | undefined,
+	allFiles: readonly AskAiFileRef[],
+	topicIds: readonly BriefTopicId[],
+	questionText: string,
+): string {
+	const topicSet = new Set(topicIds);
+	const selected = allFiles.filter((f) => topicSet.has(f.topic));
+	if (selected.length === 0) {
+		throw new Error(`Example question topics [${topicIds.join(", ")}] matched no brief files.`);
+	}
+	const ai = copy[locale].askAi;
+	const template = selected.length === 1 ? ai.questionPromptSingle : ai.questionPromptMulti;
+	const base = fill(template, { municipality, fileList: formatFileLines(selected, site) });
+	if (base.length > MAX_ASK_AI_PROMPT_CHARS) {
+		throw new Error(
+			`Ask-AI question prompt (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${base.length} characters.`,
+		);
+	}
+	return `${base}\n${questionText}`;
 }

@@ -98,9 +98,13 @@ summary, and exits 1 if any check fails:
 - Plain HTTP redirects with HTTP 301 to HTTPS.
 - Security, charset, cache, CORS, and compression headers match the build rules
   on a page, a `/_astro/` asset (preferring compressible `.css`/`.js`/`.svg`),
-  and a release data file, `/glossar.json`, `/haushalt-kompakt.txt` and
-  `/en/budget-brief.txt` carry their cache, charset (`text/plain; charset=utf-8`
-  for the briefs) and CORS headers, HTML pages carry no CORS header, and
+  and a release data file, `/glossar.json`, and all plain-text brief files
+  (`/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`,
+  `/haushalt-themen.txt`, `/haushalt-einheiten*.txt`,
+  `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`, and their
+  `/en/budget-*.txt` equivalents) carry their cache, charset (`text/plain;
+  charset=utf-8` for the briefs), end-of-file marker, and CORS headers, HTML
+  pages carry no CORS header, and
   `Content-Security-Policy` `script-src` hashes match the inline scripts of the
   fetched key pages.
 - A deterministic sample of 40 entries from `sitemap.xml` all return HTTP 200.
@@ -128,5 +132,5 @@ summary, and exits 1 if any check fails:
 | `Permissions-Policy` | Disables `camera`, `geolocation`, and `microphone` features the static portal never uses. |
 | `Content-Security-Policy` | Restricts scripts to `'self'` plus the exact SHA-256 hashes of the build's final executable inline scripts (excluding JSON-LD data blocks), disables plugins (`object-src 'none'`), and forbids framing (`frame-ancestors 'none'`). |
 | `Cache-Control` | Caches `/_astro/*` and immutable release folders (`/daten/<label>/…`, `/daten/bevoelkerung/<label>/…`, `/daten/finanzstatistik/<label>/…`) for one year (`public, max-age=31536000, immutable`); sets `no-cache` on HTML, XML, TXT, and root JSON/YAML files so deploys appear immediately. |
-| `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and machine-readable files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`, `haushalt-kompakt.txt`, `en/budget-brief.txt`), while excluding HTML pages. |
+| `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and machine-readable files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`, `haushalt-*.txt`, `en/budget-*.txt`), while excluding HTML pages. |
 | `mod_deflate` | Compresses HTML, CSS, plain text, CSV, XML, JS, JSON, YAML, and SVG responses. |

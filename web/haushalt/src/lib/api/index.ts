@@ -63,6 +63,7 @@ export {
 	readOpenApiSpec,
 	readReleaseManifest,
 	resolveApiDir,
+	resolveConfiguredSite,
 	resolveMunicipality,
 } from "./client.ts";
 export type {

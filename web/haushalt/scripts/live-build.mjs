@@ -19,8 +19,8 @@ export const MAX_SITEMAP_URLS = 50_000;
 export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
 
 const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
-const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-kompakt\.txt|[^/]+\.(?:json|ya?ml))$/i;
-const EXTRA_MACHINE_FILES = ["en/budget-brief.txt"];
+const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-[a-z0-9-]+\.txt|[^/]+\.(?:json|ya?ml))$/i;
+const EN_MACHINE_FILE_RE = /^budget-[a-z0-9-]+\.txt$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 const NOTICE_COMPARE_RE = /\b(?:statt(?:\s+ursprünglich)?|instead of(?:\s+originally)?)\b/gi;
 const NOTICE_TRAILING_AMT_RE =
@@ -229,7 +229,7 @@ export function collectInlineScriptHashes(htmlSources) {
 
 /**
  * Discover machine-readable files built in `outDir` (root JSON, YAML, llms.txt,
- * haushalt-kompakt.txt, and en/budget-brief.txt).
+ * German `haushalt-*.txt` briefs, and English `en/budget-*.txt` briefs).
  * @param {string} outDir
  * @returns {Promise<string[]>}
  */
@@ -238,9 +238,13 @@ export async function discoverRootMachineFiles(outDir) {
 	const files = entries
 		.filter((entry) => entry.isFile() && ROOT_MACHINE_FILE_RE.test(entry.name))
 		.map((entry) => entry.name);
-	for (const rel of EXTRA_MACHINE_FILES) {
-		if (existsSync(path.join(outDir, ...rel.split("/")))) {
-			files.push(rel);
+	const enDir = path.join(outDir, "en");
+	if (existsSync(enDir)) {
+		const enEntries = await readdir(enDir, { withFileTypes: true });
+		for (const entry of enEntries) {
+			if (entry.isFile() && EN_MACHINE_FILE_RE.test(entry.name)) {
+				files.push(`en/${entry.name}`);
+			}
 		}
 	}
 	return files.sort(codePointOrder);
