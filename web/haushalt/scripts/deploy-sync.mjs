@@ -221,6 +221,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 			mode: /** @type {const} */ ("full"),
 			reason,
 			remoteManifestExists,
+			overwritesExistingReleaseOrAsset: false,
 			noOp: false,
 			releaseUploads,
 			assetUploads,
@@ -241,10 +242,14 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		};
 	}
 
+	let overwritesExistingReleaseOrAsset = false;
 	for (const relPath of localPaths) {
 		if (Object.hasOwn(remoteFiles, relPath) && remoteFiles[relPath] === localFiles[relPath]) {
 			kept.push(relPath);
 		} else {
+			if (Object.hasOwn(remoteFiles, relPath) && classifyPath(relPath) !== "page") {
+				overwritesExistingReleaseOrAsset = true;
+			}
 			addUpload(relPath);
 		}
 	}
@@ -296,6 +301,7 @@ export function selectDeployPlan(localManifest, remoteInput, options = {}) {
 		mode: /** @type {const} */ ("incremental"),
 		reason,
 		remoteManifestExists: true,
+		overwritesExistingReleaseOrAsset,
 		noOp,
 		releaseUploads,
 		assetUploads,
@@ -399,6 +405,9 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	lines.push(
 		`# Incremental upload (${plan.counts.sent} sent, ${plan.counts.kept} kept, ${plan.counts.deleted} deleted)`,
 	);
+	if (plan.overwritesExistingReleaseOrAsset) {
+		removeRemoteManifestLines();
+	}
 	if (plan.releaseUploads.length > 0) {
 		lines.push("# 1. New or changed release files under daten/ first (unconditional transfer, no --delete)");
 		lines.push(
@@ -411,7 +420,9 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 			`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normStage}/astro/`)} ./_astro/`,
 		);
 	}
-	removeRemoteManifestLines();
+	if (!plan.overwritesExistingReleaseOrAsset) {
+		removeRemoteManifestLines();
+	}
 	if (plan.pageUploads.length > 0) {
 		lines.push(
 			"# 3. New or changed pages and root files including daten/index.html (unconditional transfer, no --delete)",
