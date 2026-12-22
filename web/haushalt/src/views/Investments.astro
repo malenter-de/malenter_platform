@@ -4,6 +4,7 @@
 // /{year}/investitionen/, /{year}/plan/investitionen/,
 // /en/{year}/investments/, /en/{year}/plan/investments/.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
+import CorrectionNotice from "../components/CorrectionNotice.astro";
 import InvestmentsSummary from "../components/InvestmentsSummary.svelte";
 import InvestmentUnitsList from "../components/InvestmentUnitsList.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -34,6 +35,7 @@ import {
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import { buildCorrectionDataLink, wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
@@ -75,6 +77,13 @@ const [plan, tree] = await Promise.all([
 const index = indexLensTree(tree);
 
 const rootFin = resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column);
+const deptIndex =
+	rootFin.sourceKind === "plan" && plan.lenses.includes("department")
+		? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, "department"))
+		: null;
+const invWholeDiffLine =
+	rootFin.sourceKind === "plan" ? wholeBudgetFinancialDiffNotice(deptIndex, plan.document, ctx.column, locale) : null;
+const invWholeDiffDataLink = invWholeDiffLine ? buildCorrectionDataLink(plan.document, locale) : null;
 const useAccounts = rootFin.sourceKind === "accounts" || rootFin.sourceKind === "accounts-held-back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
@@ -290,6 +299,10 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			<h2 id="investments-summary-heading" class="display-md">
 				{invModel.heading}
 			</h2>
+
+			{invWholeDiffLine && (
+				<CorrectionNotice items={[invWholeDiffLine]} dataLink={invWholeDiffDataLink} scope="investments-summary" />
+			)}
 
 			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
 

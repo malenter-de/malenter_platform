@@ -1168,6 +1168,17 @@ export const de = {
 		docCorrectionsCount: "Korrekturen",
 		docHeldBackListHeading: "Zurückgehaltene Tabellen:",
 		docCorrectionsListHeading: "Korrekturen am Originaldokument:",
+		printedWholeResultDiff:
+			"Im {docLabel} addieren sich die Teilpläne für {year} auf {unitsTotal} {measure}; der gedruckte Gesamtergebnisplan weist {printedTotal} aus (Differenz: {diff}).",
+		printedWholeMeasureIncome: "Einnahmen",
+		printedWholeMeasureExpenses: "Ausgaben",
+		printedWholeMeasureResult: "Ergebnis",
+		printedWholeFinancialMissing:
+			"Im {docLabel} stehen diese Zeilen nur im gedruckten Gesamtfinanzplan ({items}), nicht in den Teilplänen.",
+		printedWholeFinancialDiff:
+			"Im {docLabel} weicht die Summe der Teilpläne für {year} vom gedruckten Gesamtfinanzplan ab ({items}).",
+		printedWholeFinancialItem: "{label}: {printed}",
+		printedWholeFinancialDiffItem: "{label}: gedruckt {printed}, Summe der Teilpläne {units} (Differenz: {diff})",
 	},
 	chartTextures: {
 		actual: "tatsächlich (gefüllt)",

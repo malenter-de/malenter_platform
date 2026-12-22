@@ -90,6 +90,8 @@ import {
 	overallResultCorrectionsForColumn,
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
+	wholeBudgetFinancialDiffNotice,
+	wholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../lib/explain-props.ts";
@@ -650,10 +652,18 @@ const directRawHeroCorrections =
 				? overallResultCorrectionsForColumn(plan.document, ctx.column)
 				: [];
 const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
+const deptIndexForWhole = lens === "department" ? index : otherIndex;
+const heroWholeDiffLine =
+	isRoot && !useAccountsAtHero
+		? wholeBudgetResultDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale, "expenses")
+		: null;
 const lensUnitNodes = [...index.unitNodeBySlug.values(), ...(otherIndex?.unitNodeBySlug.values() ?? [])];
-const directHeroCorrections = directRawHeroCorrections.map((entry) =>
-	formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: lensUnitNodes }),
-);
+const directHeroCorrections = [
+	...directRawHeroCorrections.map((entry) =>
+		formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: lensUnitNodes }),
+	),
+	...(heroWholeDiffLine ? [heroWholeDiffLine] : []),
+];
 const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 const movedRefilesHero =
 	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
@@ -712,11 +722,25 @@ const breakdownAncestorDataLink =
 	breakdownAncestorSummaryLinks.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
 const breakdownOverallRawCorrections =
 	useAccountsAtHero && isRoot ? overallResultCorrectionsForColumn(plan.document, ctx.column) : [];
-const breakdownOverallCorrections = breakdownOverallRawCorrections.map((entry) =>
-	formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
-);
+const breakdownWholeDiffLine =
+	useAccountsAtHero && isRoot && !ctx.isAccountsOnlyActual
+		? wholeBudgetResultDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale, "expenses")
+		: null;
+const breakdownOverallCorrections = [
+	...breakdownOverallRawCorrections.map((entry) =>
+		formatCorrectionLine(entry, plan.document, locale, { unitNodes: lensUnitNodes }),
+	),
+	...(breakdownWholeDiffLine ? [breakdownWholeDiffLine] : []),
+];
 const breakdownOverallDataLink =
 	breakdownOverallCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
+const rootInvestmentsWholeDiffLine =
+	rootFinResolved && rootFinResolved.sourceKind === "plan"
+		? wholeBudgetFinancialDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale)
+		: null;
+const rootInvestmentsWholeDiffDataLink = rootInvestmentsWholeDiffLine
+	? buildCorrectionDataLink(plan.document, locale)
+	: null;
 const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
 		? Math.abs(nodeExpenses - rootExpenses)
@@ -1149,6 +1173,13 @@ const primaryApiPath =
 				<h2 id="investments-heading" class="display-md">
 					{rootInvestmentsModel.heading}
 				</h2>
+				{rootInvestmentsWholeDiffLine && (
+					<CorrectionNotice
+						items={[rootInvestmentsWholeDiffLine]}
+						dataLink={rootInvestmentsWholeDiffDataLink}
+						scope="lens-investments"
+					/>
+				)}
 				{rootInvestmentsSupplementNotice && (
 					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" />
 				)}

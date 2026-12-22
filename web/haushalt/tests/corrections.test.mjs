@@ -30,6 +30,8 @@ import {
 	unitMovedAwayRefiles,
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
+	wholeBudgetFinancialDiffNotice,
+	wholeBudgetResultDiffNotice,
 } from "../src/lib/corrections.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -1759,6 +1761,329 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 				);
 			}
 		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, rounding tolerance, and no false positives", () => {
+	const makeDeptTree = ({ planYear, rootFigs, overallFigs, rootFin, overallFin }) =>
+		indexLensTree({
+			release: { label: "2026-12-22.1", released_at: "2026-12-22T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt", level: "municipality" },
+			plan_year: planYear,
+			lens: "department",
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Musterstadt",
+					code: null,
+					unit: null,
+					figures: rootFigs,
+					financial: rootFin,
+				},
+				{
+					id: "gesamthaushalt",
+					parent: "root",
+					kind: "unit",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+					figures: overallFigs,
+					financial: overallFin,
+				},
+				{
+					id: "amt-1",
+					parent: "gesamthaushalt",
+					kind: "unit",
+					label: "Amt 1",
+					code: "1.1",
+					unit: { slug: "amt-1", level: "Sachbereich", key: "1", name: "Amt 1", code: "1.1" },
+					figures: rootFigs,
+					financial: rootFin,
+				},
+			],
+		});
+
+	const doc2022 = {
+		sha256: "22".repeat(32),
+		plan_year: 2022,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2022",
+		official_url: "https://example.invalid/hp2022.pdf",
+		pages: 300,
+		fetched_at: "2026-12-16T00:00:00Z",
+		held_back: 0,
+	};
+
+	// D6: partial plans print no borrowing/repayment, overall financial plan prints both.
+	const dept2022 = makeDeptTree({
+		planYear: 2022,
+		rootFigs: [{ fiscal_year: 2022, role: "plan", income: 22_001_300, expenses: 25_426_700, result: -3_637_700 }],
+		overallFigs: [{ fiscal_year: 2022, role: "plan", income: 22_001_300, expenses: 25_426_700, result: -3_637_700 }],
+		rootFin: [
+			{
+				fiscal_year: 2022,
+				role: "plan",
+				operating_in: 20_000_000,
+				operating_out: 22_000_000,
+				operating: -2_000_000,
+				investing_in: 2_058_900,
+				investing_out: 6_060_100,
+				investing: -4_001_200,
+				balance: -6_001_200,
+				borrowing: null,
+				repayment: null,
+			},
+		],
+		overallFin: [
+			{
+				fiscal_year: 2022,
+				role: "plan",
+				operating_in: 20_000_000,
+				operating_out: 22_000_000,
+				operating: -2_000_000,
+				investing_in: 2_058_900,
+				investing_out: 6_060_100,
+				investing: -4_001_200,
+				balance: -6_001_200,
+				borrowing: 4_001_200,
+				repayment: 1_528_900,
+			},
+		],
+	});
+	assert.equal(
+		wholeBudgetResultDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "de", "expenses"),
+		null,
+		"Equal result plans must emit no notice",
+	);
+	const d6De = wholeBudgetFinancialDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "de");
+	assert.ok(d6De, "D6 missing loans must produce a German notice");
+	assert.match(d6De.note, /4\.001\.200/);
+	assert.match(d6De.note, /1\.528\.900/);
+	const d6En = wholeBudgetFinancialDiffNotice(dept2022, doc2022, { fiscalYear: 2022, role: "plan" }, "en");
+	assert.ok(d6En, "D6 missing loans must produce an English notice");
+	assert.match(d6En.note, /€4,001,200/);
+	assert.match(d6En.note, /€1,528,900/);
+
+	// D7: 2019 actual column in plan 2021 differs by 42,234 EUR in expenses and 1,801 EUR in investing_in.
+	const doc2021 = { ...doc2022, sha256: "21".repeat(32), plan_year: 2021, title: "Haushaltsplan 2021" };
+	const dept2021 = makeDeptTree({
+		planYear: 2021,
+		rootFigs: [
+			{ fiscal_year: 2019, role: "actual", income: 16_990_054, expenses: 17_324_201, result: -386_092 },
+			{ fiscal_year: 2020, role: "actual", income: 16_924_504, expenses: 16_207_858, result: 599_456 },
+		],
+		overallFigs: [
+			{ fiscal_year: 2019, role: "actual", income: 16_990_428, expenses: 17_366_435, result: -427_767 },
+			{ fiscal_year: 2020, role: "actual", income: 16_924_503, expenses: 16_207_860, result: 599_454 },
+		],
+		rootFin: [
+			{
+				fiscal_year: 2019,
+				role: "actual",
+				operating_in: 15_823_724,
+				operating_out: 14_796_851,
+				operating: 1_026_871,
+				investing_in: 898_939,
+				investing_out: 2_233_476,
+				investing: -1_334_535,
+				balance: -307_664,
+				borrowing: null,
+				repayment: null,
+			},
+		],
+		overallFin: [
+			{
+				fiscal_year: 2019,
+				role: "actual",
+				operating_in: 15_824_101,
+				operating_out: 14_796_855,
+				operating: 1_027_246,
+				investing_in: 900_740,
+				investing_out: 2_233_473,
+				investing: -1_332_734,
+				balance: -305_488,
+				borrowing: null,
+				repayment: null,
+			},
+		],
+	});
+	const d7De = wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "de", "expenses");
+	assert.ok(d7De, "D7 result diff must produce a German notice");
+	assert.match(d7De.note, /42\.234/);
+	assert.match(d7De.note, /17\.324\.201/);
+	assert.match(d7De.note, /17\.366\.435/);
+	const d7En = wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "en", "expenses");
+	assert.ok(d7En, "D7 result diff must produce an English notice");
+	assert.match(d7En.note, /€42,234/);
+	assert.equal(
+		wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2020, role: "actual" }, "de", "expenses"),
+		null,
+		"2 EUR actual-result rounding must not trigger a notice",
+	);
+	const d7FinDe = wholeBudgetFinancialDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "de");
+	assert.ok(d7FinDe, "D7 financial diff (1,801 EUR) must produce a notice");
+	assert.match(d7FinDe.note, /1\.801/);
+	assert.doesNotMatch(d7FinDe.note, /2\.233\.476/, "3 EUR rounding on investing_out must not be listed");
+});
+
+test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan investments views only, D7 above breakdown", async () => {
+	const tmpBase = await mkdtemp(path.join(repoRoot, "_workspace/test-whole-diff-"));
+	try {
+		const apiDir = path.join(tmpBase, "api");
+		const distDir = path.join(tmpBase, "dist");
+		await cp(accountsApiRoot, apiDir, { recursive: true });
+
+		// Inject a Gesamthaushalt wrapper into plan 2025's department lens:
+		// - financial plan prints borrowing 4,001,200 and repayment 1,528,900 while root has null (D6);
+		// - result plan 2025 plan column matches root (no spurious result notice on /2025/plan/).
+		const dept2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025/lenses/department.json");
+		const task2025Path = path.join(apiDir, "v1/budget/999990000000/plans/2025/lenses/task.json");
+		const dept2025 = JSON.parse(await readFile(dept2025Path, "utf8"));
+		const task2025 = JSON.parse(await readFile(task2025Path, "utf8"));
+		const unitsFin2025 = [
+			{
+				fiscal_year: 2025,
+				role: "plan",
+				operating_in: 20_000_000,
+				operating_out: 22_000_000,
+				operating: -2_000_000,
+				investing_in: 2_058_900,
+				investing_out: 6_060_100,
+				investing: -4_001_200,
+				balance: -6_001_200,
+				borrowing: null,
+				repayment: null,
+			},
+		];
+		const overallFin2025 = [
+			{
+				...unitsFin2025[0],
+				borrowing: 4_001_200,
+				repayment: 1_528_900,
+			},
+		];
+		for (const tree of [dept2025, task2025]) {
+			const root = tree.nodes.find((n) => n.id === "root");
+			root.financial = structuredClone(unitsFin2025);
+		}
+		const rootDept2025 = dept2025.nodes.find((n) => n.id === "root");
+		for (const node of dept2025.nodes) {
+			if (node.parent === "root") node.parent = "gesamthaushalt";
+		}
+		dept2025.nodes.splice(1, 0, {
+			id: "gesamthaushalt",
+			parent: "root",
+			kind: "unit",
+			label: "Gesamthaushalt",
+			code: null,
+			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+			figures: structuredClone(rootDept2025.figures),
+			financial: overallFin2025,
+			kinds: structuredClone(rootDept2025.kinds ?? []),
+			financial_kinds: structuredClone(rootDept2025.financial_kinds ?? []),
+		});
+		await writeFile(dept2025Path, JSON.stringify(dept2025, null, 2));
+		await writeFile(task2025Path, JSON.stringify(task2025, null, 2));
+		const sampleUnit2025 = JSON.parse(
+			await readFile(path.join(apiDir, "v1/budget/999990000000/plans/2025/units/produktbudget-11101.json"), "utf8"),
+		);
+		await writeFile(
+			path.join(apiDir, "v1/budget/999990000000/plans/2025/units/gesamthaushalt.json"),
+			JSON.stringify(
+				{
+					...sampleUnit2025,
+					unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+					tables: [],
+				},
+				null,
+				2,
+			),
+		);
+
+		// Also inject a Gesamthaushalt wrapper into plan 2026's department lens with a 42,234 EUR
+		// difference on its 2024 actual column (D7 pattern: breakdown uses plan 2026 actual col 2024).
+		const dept2026Path = path.join(apiDir, "v1/budget/999990000000/plans/2026/lenses/department.json");
+		const dept2026 = JSON.parse(await readFile(dept2026Path, "utf8"));
+		const rootDept2026 = dept2026.nodes.find((n) => n.id === "root");
+		const overallFigs2026 = structuredClone(rootDept2026.figures);
+		for (const fig of overallFigs2026) {
+			if (fig.fiscal_year === 2024 && fig.role === "actual" && fig.expenses !== null) {
+				fig.expenses += 42_234;
+			}
+		}
+		for (const node of dept2026.nodes) {
+			if (node.parent === "root") node.parent = "gesamthaushalt";
+		}
+		dept2026.nodes.splice(1, 0, {
+			id: "gesamthaushalt",
+			parent: "root",
+			kind: "unit",
+			label: "Gesamthaushalt",
+			code: null,
+			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+			figures: overallFigs2026,
+			financial: structuredClone(rootDept2026.financial ?? []),
+			kinds: structuredClone(rootDept2026.kinds ?? []),
+			financial_kinds: structuredClone(rootDept2026.financial_kinds ?? []),
+		});
+		await writeFile(dept2026Path, JSON.stringify(dept2026, null, 2));
+		const sampleUnit2026 = JSON.parse(
+			await readFile(path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11201.json"), "utf8"),
+		);
+		await writeFile(
+			path.join(apiDir, "v1/budget/999990000000/plans/2026/units/gesamthaushalt.json"),
+			JSON.stringify(
+				{
+					...sampleUnit2026,
+					unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+					tables: [],
+				},
+				null,
+				2,
+			),
+		);
+
+		await buildSiteToOutDir(apiDir, distDir, "whole-diff");
+
+		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans notice.
+		for (const [route, scope, amt1, amt2] of [
+			["/2025/plan/", "lens-investments", "4.001.200", "1.528.900"],
+			["/2025/plan/investitionen/", "investments-summary", "4.001.200", "1.528.900"],
+			["/en/2025/plan/", "lens-investments", "€4,001,200", "€1,528,900"],
+			["/en/2025/plan/investments/", "investments-summary", "€4,001,200", "€1,528,900"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const match = html.match(
+				new RegExp(
+					`<div\\b[^>]*data-correction-notice[^>]*data-correction-scope="${scope}"[^>]*>([\\s\\S]*?)<\\/div>`,
+					"i",
+				),
+			);
+			assert.ok(match, `${route}: expected CorrectionNotice with scope=${scope}`);
+			assert.ok(match[1].includes(amt1) && match[1].includes(amt2), `${route}: notice must name ${amt1} and ${amt2}`);
+		}
+
+		// D6 must NOT appear on default /2025/ or /2025/investitionen/ (those show annual accounts financial).
+		for (const route of ["/2025/", "/2025/investitionen/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(
+				html,
+				/data-correction-scope="(?:lens-investments|investments-summary)"/,
+				`${route}: accounts financial view must not show plan missing-loans notice`,
+			);
+		}
+
+		// D7: /2024/ (default actual view whose breakdown reads plan 2026 actual col 2024) shows 42.234 EUR notice.
+		const html2024 = await readFile(routeToDistFile(distDir, "/2024/"), "utf8");
+		const brkMatch = html2024.match(
+			/<div\b[^>]*data-correction-notice[^>]*data-correction-scope="breakdown-overall"[^>]*>([\s\S]*?)<\/div>/i,
+		);
+		assert.ok(brkMatch, "/2024/: expected breakdown-overall CorrectionNotice for D7 result diff");
+		assert.ok(brkMatch[1].includes("42.234"), "/2024/: notice must name the 42.234 EUR difference");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
