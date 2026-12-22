@@ -6,6 +6,7 @@
 // data-basis on year pages) and footer. Every interface text comes from src/copy/.
 import "../styles/theme.css";
 import "../styles/global.css";
+import BrandMark from "../components/BrandMark.astro";
 import LanguageLinks from "../components/LanguageLinks.astro";
 import LicenceLink from "../components/LicenceLink.astro";
 import PlanYears from "../components/PlanYears.astro";
@@ -236,6 +237,8 @@ const footerGroups: FooterGroup[] = [
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 		{noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={absolute(currentPath)}>}
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
@@ -257,6 +260,7 @@ const footerGroups: FooterGroup[] = [
 			<div class="wrap nav-inner" data-nav-compact={navItems.length >= 6 ? "" : undefined}>
 				<div class="brand-cluster">
 					<a class="brand" href={homeHref}>
+						<BrandMark />
 						<span class="brand-name">{t.portalName}</span>
 						<span class="brand-municipality" lang={dataLang}>{municipality}</span>
 					</a>
@@ -561,22 +565,32 @@ const footerGroups: FooterGroup[] = [
 
 .brand {
 	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
+	flex-wrap: nowrap;
+	align-items: center;
 	gap: 0.12rem 0.42rem;
 	min-height: var(--arbo-target);
-	align-content: center;
 	text-decoration: none;
 	color: var(--ink);
+}
+
+.brand :global(.mark) {
+	width: 1.75rem;
+	height: 1.75rem;
 }
 
 .nav-inner[data-nav-compact] .brand {
 	gap: 0.12rem 0.32rem;
 }
 
+.nav-inner[data-nav-compact] .brand :global(.mark) {
+	width: 1.55rem;
+	height: 1.55rem;
+}
+
 .brand-name {
 	font-weight: 650;
 	font-size: 0.98rem;
+	line-height: 1.2;
 	letter-spacing: -0.025em;
 	white-space: nowrap;
 }
@@ -584,6 +598,7 @@ const footerGroups: FooterGroup[] = [
 .brand-municipality {
 	font-size: 0.84rem;
 	font-weight: 500;
+	line-height: 1.25;
 	color: var(--area-text);
 	background: var(--area-soft);
 	padding: 0.08rem 0.45rem;
@@ -644,12 +659,12 @@ const footerGroups: FooterGroup[] = [
 
 @media (min-width: 77rem) {
 	.site-nav > .nav-inner {
-		width: min(1264px, 100% - 1rem);
 		flex-wrap: nowrap;
 		gap: 0.3rem 0.5rem;
 	}
 
 	.site-nav > .nav-inner[data-nav-compact] {
+		width: min(1264px, 100% - 1rem);
 		gap: 0.25rem 0.32rem;
 	}
 
@@ -789,14 +804,14 @@ const footerGroups: FooterGroup[] = [
 
 .site-foot {
 	border-top: 1px solid var(--arbo-hairline);
-	padding-block: 2.25rem 2.75rem;
+	padding-block: 1.5rem 2rem;
 	color: var(--muted);
 	font-size: 0.88rem;
 }
 
 .foot-inner {
 	display: grid;
-	gap: 0.85rem;
+	gap: 0.65rem;
 }
 
 .foot-inner p {
@@ -863,8 +878,8 @@ const footerGroups: FooterGroup[] = [
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
-	padding-block: 0.3rem;
-	line-height: 1.35;
+	padding-block: 0.1rem;
+	line-height: 1.3;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
@@ -886,7 +901,7 @@ const footerGroups: FooterGroup[] = [
 	border-top: 1px solid var(--arbo-hairline);
 }
 
-@media (min-width: 34rem) {
+@media (min-width: 22rem) {
 	.foot-nav {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
@@ -924,17 +939,22 @@ const footerGroups: FooterGroup[] = [
 	.brand {
 		flex: 1 1 auto;
 		min-width: 0;
-		gap: 0.08rem 0.35rem;
+		gap: 0.08rem 0.32rem;
+	}
+
+	.brand :global(.mark) {
+		width: 1.5rem;
+		height: 1.5rem;
 	}
 
 	.brand-name {
-		font-size: 0.94rem;
+		font-size: 0.92rem;
 		line-height: 1.15;
 	}
 
 	.brand-municipality {
-		font-size: 0.78rem;
-		padding: 0.05rem 0.4rem;
+		font-size: 0.76rem;
+		padding: 0.05rem 0.38rem;
 	}
 
 	.phone-menu {

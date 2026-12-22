@@ -421,7 +421,11 @@ first screen is simple, and nothing is hidden behind it.
     version in easy language is a later step.
 14. **A header that says where you are, a footer that holds the rest**
     (2026-12-17; updated 2026-12-18): the header tells a reader on every
-    page where they are (portal, municipality, and the year control —
+    page where they are (shared decorative three-wave brand mark beside
+    the portal name — vertically centred with the other items and aligned
+    to the content `.wrap` left edge at 1 280 px where width allows, with
+    `public/favicon.svg` and build-generated `/apple-touch-icon.png` —,
+    municipality, and the year control —
     with the active year and its status word at every width on year
     pages, or *Jahr wählen* / *Choose a year* outside a year) and holds
     what is needed from every page. On every page the header holds the

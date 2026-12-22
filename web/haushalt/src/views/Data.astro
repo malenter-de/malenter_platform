@@ -1007,9 +1007,9 @@ if (supplementedPlanYears.length > 0) {
 									licence={population.source.licence}
 									locale={locale}
 									linkClass="source-doc-link"
-								/>
+								/>{" "}
+								· {t.pages.data.population.sourceChangeNote}
 							</p>
-							<p class="dataset-desc">{t.pages.data.population.sourceChangeNote}</p>
 							{populationSourceFileList && populationSourceFileList.files.length === 1 ? (
 								<p class="downloads-intro">
 									<a
@@ -1151,9 +1151,9 @@ if (supplementedPlanYears.length > 0) {
 											licence={src.licence}
 											locale={locale}
 											linkClass="source-doc-link"
-										/>
+										/>{" "}
+										· {t.pages.data.financeStats.sourceChangeNote}
 									</p>
-									<p class="dataset-desc">{t.pages.data.financeStats.sourceChangeNote}</p>
 									{fileList.files.length === 1 ? (
 										<p class="downloads-intro">
 											<a class="source-doc-link" href={fileList.files[0].url} rel="noopener noreferrer external">
@@ -1271,11 +1271,11 @@ if (supplementedPlanYears.length > 0) {
 }
 
 .data-section {
-	margin-top: 1.35rem;
+	margin-top: 1.1rem;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
-	gap: 0.48rem;
+	gap: 0.4rem;
 }
 
 .meta-grid {

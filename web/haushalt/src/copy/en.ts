@@ -179,7 +179,7 @@ export const en: Copy = {
 			data: "Data and downloads",
 			documents: "Source documents",
 			licence: "Data licence: {licence} ({host})",
-			licenceFile: "Release licence notice (LICENSE.txt)",
+			licenceFile: "Licence notice (LICENSE.txt)",
 			sourceCode: "Source code ({host})",
 			project: "Malenter, the project behind the portal ({host})",
 			imprint: "Legal notice ({host})",

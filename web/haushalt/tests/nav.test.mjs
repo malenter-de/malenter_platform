@@ -347,7 +347,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 		const footTwoCol = cssRules.find(
 			(r) =>
 				r.media !== null &&
-				/(?:min-width\s*:\s*34rem|width\s*>=\s*34rem)/i.test(r.media) &&
+				/(?:min-width\s*:\s*22rem|width\s*>=\s*22rem)/i.test(r.media) &&
 				/\.foot-nav\b/.test(r.selector) &&
 				/grid-template-columns\s*:\s*repeat\(2,/i.test(r.body),
 		);
@@ -358,8 +358,8 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				/\.foot-nav\b/.test(r.selector) &&
 				/grid-template-columns\s*:\s*repeat\(3,/i.test(r.body),
 		);
-		assert.ok(footOneCol, "Built CSS must lay out .foot-nav in 1 column on phones");
-		assert.ok(footTwoCol, "Built CSS must lay out .foot-nav in 2 columns from 34rem");
+		assert.ok(footOneCol, "Built CSS must lay out .foot-nav in 1 column on narrow phones");
+		assert.ok(footTwoCol, "Built CSS must lay out .foot-nav in 2 columns from 22rem");
 		assert.ok(footThreeCol, "Built CSS must lay out .foot-nav in 3 columns from 48rem");
 
 		// --- Built HTML checks across EVERY page ---
@@ -536,7 +536,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 										href: "https://creativecommons.org/licenses/by/4.0/",
 									},
 									{
-										text: "Lizenzhinweis der Veröffentlichung (LICENSE.txt)",
+										text: "Lizenzhinweis (LICENSE.txt)",
 										href: datasetFileRoute(release.label, "LICENSE.txt"),
 									},
 									{ text: "Quellcode (github.com)", href: expectedRepoUrl },
@@ -572,7 +572,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 										href: "https://creativecommons.org/licenses/by/4.0/",
 									},
 									{
-										text: "Release licence notice (LICENSE.txt)",
+										text: "Licence notice (LICENSE.txt)",
 										href: datasetFileRoute(release.label, "LICENSE.txt"),
 									},
 									{ text: "Source code (github.com)", href: expectedRepoUrl },

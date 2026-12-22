@@ -213,7 +213,7 @@ export const de = {
 			data: "Daten und Downloads",
 			documents: "Originaldokumente (Quellen)",
 			licence: "Datenlizenz: {licence} ({host})",
-			licenceFile: "Lizenzhinweis der Veröffentlichung (LICENSE.txt)",
+			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
 			project: "Malenter, das Projekt hinter dem Portal ({host})",
 			imprint: "Impressum ({host})",
