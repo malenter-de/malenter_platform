@@ -375,22 +375,30 @@ class UnitCheck:
         # them may print either sign; the release holds it positive.
         either = {column for column in expected if sign < 0 and table.periods[column] == COMMITMENT}
         candidates, derived = self._candidates(statement, row, numbers)
-        supplemented = len(account_of(row)) == 7 and any(
+        supplemented = any(
             value.supplement for line in table.rows.values() for value in line.values()
         )
+        # A row only the supplement prints is released for its year alone.
+        of_supplement = supplemented and all(
+            table.periods[column] in (self.year, COMMITMENT) for column, _ in cells
+        )
+        account_line = len(account_of(row)) == 7
 
         def extra(line: Figures) -> Figures:
             """Return the printed figures the release has no cell for and should have."""
-            if derived:  # the release may hold such a row for one year only
+            if derived and of_supplement:
                 return {}
             return {
                 column: found
                 for column, found in line.items()
                 if column not in expected
+                # No page prints the row, so a sum of nothing is not missing.
+                and not (derived and not found)
                 # A supplement takes the budget year's figure of an account line
                 # out of the release, and an empty commitment with it.
                 and not (
-                    supplemented
+                    account_line
+                    and supplemented
                     and (
                         table.periods.get(column) == self.year
                         or (table.periods.get(column) == COMMITMENT and not found)
