@@ -12,7 +12,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import * as chromeHelper from "./helpers/chrome.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const selfPath = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(selfPath);
 const testsDir = __dirname;
 const helperPath = path.join(testsDir, "helpers/chrome.mjs");
 
@@ -53,7 +54,7 @@ test("Requirement 1 (sources): no test uses forbidden viewport or DOM-dump flags
 			if (/\b(?:spawn|spawnSync|execFile|execFileSync|execFileAsync)\s*\(\s*chrome(?:Bin|Path)\b/.test(src)) {
 				directSpawnHits.push(rel);
 			}
-			if (src.includes("ms-playwright") || src.includes("process.env.CHROME_PATH")) {
+			if (file !== selfPath && (src.includes("ms-playwright") || src.includes("process.env.CHROME_PATH"))) {
 				duplicateFinderHits.push(rel);
 			}
 		}

@@ -11,13 +11,11 @@
 // - CSS overflow safety at 375 px width.
 
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
@@ -34,7 +32,7 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../src/lib/corrections.ts";
-import { findHeadlessChrome } from "./helpers/chrome.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -43,68 +41,41 @@ const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const NBSP = "\u00A0";
 
-const execFileAsync = promisify(execFile);
-
-const MIME_TYPES = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".svg": "image/svg+xml",
-	".json": "application/json; charset=utf-8",
-	".txt": "text/plain; charset=utf-8",
-};
-
-const OVERFLOW_PROBE_SCRIPT = `<script>addEventListener("load",()=>{const vw=document.documentElement.clientWidth;let worst="";let max=0;for(const el of document.querySelectorAll("[data-correction-notice],[data-correction-summary],[data-trend-corrections],[data-refile-moved],.correction-line,.correction-trend-line,.correction-summary")){const r=el.getBoundingClientRect();if(r.right>max){max=r.right;worst=el.className;}}document.title="PROBE sw="+document.documentElement.scrollWidth+" vw="+vw+" corrRight="+Math.ceil(max)+" "+worst;});</script>`;
-
 async function measureOverflowAt375(chromeBin, distDir, routes) {
-	const server = http.createServer(async (req, res) => {
-		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
-			if (rel === "" || rel.endsWith("/")) rel += "index.html";
-			const filePath = path.resolve(distDir, rel);
-			if (!filePath.startsWith(distDir)) {
-				res.writeHead(403).end();
-				return;
-			}
-			const ext = path.extname(filePath).toLowerCase();
-			let content = await readFile(filePath);
-			if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
-				content = Buffer.from(content.toString("utf8").replace("</body>", `${OVERFLOW_PROBE_SCRIPT}</body>`), "utf8");
-			}
-			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
-			res.end(content);
-		} catch {
-			res.writeHead(404).end();
-		}
-	});
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	const port = typeof address === "object" && address ? address.port : 0;
+	const server = await startDistServer(distDir);
+	const browser = await launchCdpBrowser(chromeBin);
 	try {
+		await browser.setViewport(375, 900);
 		const results = [];
-		// Run in small parallel batches of 4 to keep build-test runtime short.
-		for (let i = 0; i < routes.length; i += 4) {
-			const batch = routes.slice(i, i + 4);
-			const measured = await Promise.all(
-				batch.map(async (route) => {
-					const url = `http://127.0.0.1:${port}${route}?probe=1`;
-					const { stdout } = await execFileAsync(
-						chromeBin,
-						["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", url],
-						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
-					);
-					const m = stdout.match(/<title>PROBE sw=(\d+) vw=(\d+) corrRight=(\d+)([^<]*)<\/title>/);
-					assert.ok(m, `${route}: headless Chromium probe did not report layout metrics`);
-					return { route, sw: Number(m[1]), vw: Number(m[2]), corrRight: Number(m[3]), worst: m[4].trim() };
-				}),
-			);
-			results.push(...measured);
+		for (const route of routes) {
+			await browser.goto(`${server.origin}${route}`);
+			const metrics = await browser.eval(`(() => {
+				const vw = document.documentElement.clientWidth;
+				let worst = "";
+				let max = 0;
+				for (const el of document.querySelectorAll(
+					"[data-correction-notice],[data-correction-summary],[data-trend-corrections],[data-refile-moved],.correction-line,.correction-trend-line,.correction-summary",
+				)) {
+					const r = el.getBoundingClientRect();
+					if (r.right > max) {
+						max = r.right;
+						worst = el.className;
+					}
+				}
+				return {
+					sw: document.documentElement.scrollWidth,
+					vw,
+					corrRight: Math.ceil(max),
+					worst: String(worst || "").trim(),
+				};
+			})()`);
+			assert.equal(metrics.vw, 375, `${route}: Chromium viewport clientWidth must be 375 px, got ${metrics.vw}`);
+			results.push({ route, ...metrics });
 		}
 		return results;
 	} finally {
-		await new Promise((resolve) => server.close(resolve));
+		await browser.close();
+		await server.close();
 	}
 }
 

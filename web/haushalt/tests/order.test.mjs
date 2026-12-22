@@ -14,24 +14,20 @@
 // - Req 8: docs/ideas/haushalt-portal.md reflects the new level-page anatomy and rules
 
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { findHeadlessChrome } from "./helpers/chrome.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
-
-const execFileAsync = promisify(execFile);
 
 function runAstroBuild(apiDir, outDir, popApiDir) {
 	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
@@ -108,107 +104,54 @@ function extractAkTableRows(tableHtml) {
 	return rows;
 }
 
-const MIME_TYPES = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".svg": "image/svg+xml",
-	".json": "application/json; charset=utf-8",
-	".txt": "text/plain; charset=utf-8",
-};
-
-const LAYOUT_PROBE_SCRIPT = `<script>addEventListener("load",()=>{
-	const ring=document.querySelector(".ring-svg");
-	const ringTop=ring?Math.round(ring.getBoundingClientRect().top+window.scrollY):-1;
-	const focusSel='a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
-	const isHidden=(el)=>{
-		const st=getComputedStyle(el);
-		if(st.display==="none"||st.visibility==="hidden")return true;
-		let p=el.parentElement;
-		while(p){
-			if(p.tagName==="DETAILS"&&!p.hasAttribute("open")){
-				if(!(el.tagName==="SUMMARY"&&el.parentElement===p))return true;
-			}
-			const ps=getComputedStyle(p);
-			if(ps.display==="none"||ps.visibility==="hidden")return true;
-			p=p.parentElement;
-		}
-		return false;
-	};
-	let tabsBeforeRing=0;
-	if(ring){
-		for(const el of document.querySelectorAll(focusSel)){
-			if(ring.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_PRECEDING){
-				if(!isHidden(el))tabsBeforeRing++;
-			}
-		}
-	}
-	document.title="LAYOUT ringTop="+ringTop+" tabs="+tabsBeforeRing+" sh="+document.documentElement.scrollHeight+" sw="+document.documentElement.scrollWidth+" vw="+document.documentElement.clientWidth;
-});</script>`;
-
 async function measureLayoutAt375(chromeBin, distDir, routes) {
-	const server = http.createServer(async (req, res) => {
-		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
-			if (rel === "" || rel.endsWith("/")) rel += "index.html";
-			const filePath = path.resolve(distDir, rel);
-			if (!filePath.startsWith(distDir)) {
-				res.writeHead(403).end();
-				return;
-			}
-			const ext = path.extname(filePath).toLowerCase();
-			let content = await readFile(filePath);
-			if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
-				content = Buffer.from(content.toString("utf8").replace("</body>", `${LAYOUT_PROBE_SCRIPT}</body>`), "utf8");
-			}
-			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
-			res.end(content);
-		} catch {
-			res.writeHead(404).end();
-		}
-	});
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	const port = typeof address === "object" && address ? address.port : 0;
+	const server = await startDistServer(distDir);
+	const browser = await launchCdpBrowser(chromeBin);
 	try {
+		await browser.setViewport(375, 900);
 		const results = [];
-		for (let i = 0; i < routes.length; i += 4) {
-			const batch = routes.slice(i, i + 4);
-			const measured = await Promise.all(
-				batch.map(async (route) => {
-					const url = `http://127.0.0.1:${port}${route}?probe=1`;
-					const { stdout } = await execFileAsync(
-						chromeBin,
-						[
-							"--headless",
-							"--no-sandbox",
-							"--hide-scrollbars",
-							"--window-size=375,900",
-							"--virtual-time-budget=3000",
-							"--dump-dom",
-							url,
-						],
-						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
-					);
-					const m = stdout.match(/<title>LAYOUT ringTop=(-?\d+) tabs=(\d+) sh=(\d+) sw=(\d+) vw=(\d+)<\/title>/);
-					assert.ok(m, `${route}: headless Chromium layout probe did not report metrics`);
-					return {
-						route,
-						ringTop: Number(m[1]),
-						tabs: Number(m[2]),
-						scrollHeight: Number(m[3]),
-						scrollWidth: Number(m[4]),
-						viewportWidth: Number(m[5]),
-					};
-				}),
-			);
-			results.push(...measured);
+		for (const route of routes) {
+			await browser.goto(`${server.origin}${route}`);
+			const metrics = await browser.eval(`(() => {
+				const ring = document.querySelector(".ring-svg");
+				const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
+				const focusSel = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+				const isHidden = (el) => {
+					const st = getComputedStyle(el);
+					if (st.display === "none" || st.visibility === "hidden") return true;
+					let p = el.parentElement;
+					while (p) {
+						if (p.tagName === "DETAILS" && !p.hasAttribute("open")) {
+							if (!(el.tagName === "SUMMARY" && el.parentElement === p)) return true;
+						}
+						const ps = getComputedStyle(p);
+						if (ps.display === "none" || ps.visibility === "hidden") return true;
+						p = p.parentElement;
+					}
+					return false;
+				};
+				let tabs = 0;
+				if (ring) {
+					for (const el of document.querySelectorAll(focusSel)) {
+						if (ring.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) {
+							if (!isHidden(el)) tabs++;
+						}
+					}
+				}
+				return {
+					ringTop,
+					tabs,
+					scrollHeight: document.documentElement.scrollHeight,
+					scrollWidth: document.documentElement.scrollWidth,
+					viewportWidth: document.documentElement.clientWidth,
+				};
+			})()`);
+			results.push({ route, ...metrics });
 		}
 		return results;
 	} finally {
-		await new Promise((resolve) => server.close(resolve));
+		await browser.close();
+		await server.close();
 	}
 }
 
