@@ -369,6 +369,8 @@ async function connectCdp(proc, readyTimeoutMs) {
 
 	await send("Page.enable");
 	await send("Runtime.enable");
+	// A page without focus may not read the clipboard; full Chromium starts without it.
+	await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
 	return {
 		send,
@@ -411,7 +413,8 @@ async function connectCdp(proc, readyTimeoutMs) {
 				awaitPromise: true,
 			});
 			if (res.exceptionDetails) {
-				throw new Error(`CDP eval error: ${res.exceptionDetails.text}`);
+				const { text, exception } = res.exceptionDetails;
+				throw new Error(`CDP eval error: ${text} ${exception?.description ?? exception?.value ?? ""}`.trim());
 			}
 			return res.result?.value;
 		},
