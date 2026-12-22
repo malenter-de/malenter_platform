@@ -26,11 +26,22 @@ import { fileURLToPath } from "node:url";
 import { assertNoEqualSupplementNoticesInHtml } from "../scripts/live-build.mjs";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
+	prepareIncomeKindExplorer,
+	prepareIncomeKindItemsCourse,
+	prepareIncomeOverviewExplorer,
+} from "../src/lib/income.ts";
+import {
 	assertNoEqualSupplementNoticeStrings,
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
+	extractNodeInterestPaidSupplement,
 } from "../src/lib/supplements.ts";
-import { prepareTopicItemsCourse } from "../src/lib/topics.ts";
+import {
+	extractNodeFinancialInterest,
+	prepareTopicAccountExplorer,
+	prepareTopicExplorer,
+	prepareTopicItemsCourse,
+} from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -265,26 +276,78 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 	rootRow21.amounts[colIdx] = 589_100;
 	rootRow21.replaced = [null, null, makeRepAmount(908_200, 14, 4), null];
 
-	// Also mark financial investments on root as supplemented so /verlauf/aufgabe/#investitionen sees it.
-	if (rootNode.financial?.[colIdx]) {
-		const fin = rootNode.financial[colIdx];
-		fin.replaced = {
-			operating_in: fin.operating_in,
-			operating_out: fin.operating_out,
-			operating: fin.operating,
-			investing_in: fin.investing_in,
-			investing_out: fin.investing_out + 1_500_000,
-			investing: fin.investing !== null ? fin.investing - 1_500_000 : null,
-			balance: fin.balance,
-			borrowing: fin.borrowing !== null ? fin.borrowing + 1_500_000 : null,
-			repayment: fin.repayment,
-			document_sha256: ORIG_DOC_SHA,
-			page: 18,
-			supplement: 1,
-			supplement_document_sha256: SUPP_DOC_SHA,
-			supplement_page: 6,
-		};
-	}
+	// Populate real non-null financial figures on root so /verlauf/aufgabe/#investitionen
+	// exercises both real figures and the "inkl. 1. Nachtrag" / "incl. 1st supplement" source.
+	rootNode.financial = [
+		{
+			fiscal_year: 2024,
+			role: "actual",
+			operating_in: 19_000_000,
+			operating_out: 18_500_000,
+			operating: 500_000,
+			investing_in: 1_200_000,
+			investing_out: 3_400_000,
+			investing: -2_200_000,
+			balance: -1_700_000,
+			borrowing: 2_000_000,
+			repayment: 900_000,
+		},
+		{
+			fiscal_year: 2025,
+			role: "previous_plan",
+			operating_in: 19_500_000,
+			operating_out: 19_200_000,
+			operating: 300_000,
+			investing_in: 1_500_000,
+			investing_out: 4_100_000,
+			investing: -2_600_000,
+			balance: -2_300_000,
+			borrowing: 2_500_000,
+			repayment: 1_000_000,
+		},
+		{
+			fiscal_year: 2026,
+			role: "plan",
+			operating_in: 20_000_000,
+			operating_out: 20_100_000,
+			operating: -100_000,
+			investing_in: 1_400_000,
+			investing_out: 4_688_000,
+			investing: -3_288_000,
+			balance: -3_388_000,
+			borrowing: 4_690_000,
+			repayment: 1_500_000,
+			replaced: {
+				operating_in: 20_000_000,
+				operating_out: 20_100_000,
+				operating: -100_000,
+				investing_in: 1_400_000,
+				investing_out: 6_188_000,
+				investing: -4_788_000,
+				balance: -4_888_000,
+				borrowing: 6_190_000,
+				repayment: 1_500_000,
+				document_sha256: ORIG_DOC_SHA,
+				page: 18,
+				supplement: 1,
+				supplement_document_sha256: SUPP_DOC_SHA,
+				supplement_page: 6,
+			},
+		},
+		{
+			fiscal_year: 2027,
+			role: "planning",
+			operating_in: 20_500_000,
+			operating_out: 20_700_000,
+			operating: -200_000,
+			investing_in: 1_100_000,
+			investing_out: 5_000_000,
+			investing: -3_900_000,
+			balance: -4_100_000,
+			borrowing: 4_000_000,
+			repayment: 1_600_000,
+		},
+	];
 
 	const node61200 = task2026.nodes.find((n) => n.unit?.slug === "produktbudget-61200");
 	node61200.figures[colIdx].expenses = 5_200_000;
@@ -326,8 +389,9 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 	];
 
 	// 2. Whole-unit expenses topic (2.1.1 / 2.1.2):
-	//    - unit 21101: expenses 6,895,500 instead of 6,927,500 (both round to 6.9M -> Req 2!)
-	//    - unit 21102: expenses UNCHANGED, income CHANGED -> must NOT appear in expenses topic notice!
+	//    - unit 21101: expenses 6,895,500 instead of 6,927,500 (both round to 6.9M -> Req 2!),
+	//      and BOTH an income kind (row 2, feeds 10) and an expense kind (row 11, feeds 18) changed (review_1 L1).
+	//    - unit 21102: expenses UNCHANGED, ONLY an income kind (row 2, feeds 10) changed (review_1 L1).
 	const node21101 = task2026.nodes.find((n) => n.unit?.slug === "produktbudget-21101");
 	node21101.figures[colIdx].expenses = 6_895_500;
 	node21101.figures[colIdx].replaced = {
@@ -340,6 +404,18 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 		supplement_document_sha256: SUPP_DOC_SHA,
 		supplement_page: 10,
 	};
+	const u21101IncomeKind = node21101.kinds?.find((k) => k.feeds === 10);
+	if (u21101IncomeKind) {
+		const origInc = u21101IncomeKind.amounts[colIdx];
+		u21101IncomeKind.amounts[colIdx] = origInc + 25_000;
+		u21101IncomeKind.replaced = [null, null, makeRepAmount(origInc, 41, 10), null];
+	}
+	const u21101ExpenseKind = node21101.kinds?.find((k) => k.feeds === 18);
+	if (u21101ExpenseKind) {
+		const origExp = u21101ExpenseKind.amounts[colIdx];
+		u21101ExpenseKind.amounts[colIdx] = origExp - 32_000;
+		u21101ExpenseKind.replaced = [null, null, makeRepAmount(origExp, 41, 10), null];
+	}
 	const node21102 = task2026.nodes.find((n) => n.unit?.slug === "produktbudget-21102");
 	node21102.figures[colIdx].income = 250_000;
 	node21102.figures[colIdx].replaced = {
@@ -352,6 +428,17 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 		supplement_document_sha256: SUPP_DOC_SHA,
 		supplement_page: 11,
 	};
+	node21102.kinds = [
+		...(node21102.kinds ?? []).filter((k) => k.row !== 2),
+		{
+			row: 2,
+			label: "Zuwendungen und allgemeine Umlagen",
+			sign: 1,
+			feeds: 10,
+			amounts: [200_000, 200_000, 250_000, 200_000],
+			replaced: [null, null, makeRepAmount(200_000, 42, 11), null],
+		},
+	];
 
 	// 3. Whole-unit income topic (1.1.2):
 	//    - unit 11201: income 420,000 instead of 380,000, expenses UNCHANGED
@@ -556,14 +643,55 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 				`${route}: unit 11101 whose interest did not change must NOT be listed (got: "${partsNotice}")`,
 			);
 
-			// Req 4: Interest chart has labelled y-axis values
+			// Req 4 + review_1 L5a: Interest chart has labelled y-axis values with unclipped left padding
 			const yearsSection = html.match(/<section[^>]*data-topic-years[\s\S]*?<\/section>/i)?.[0] ?? "";
-			const yTicks = [...yearsSection.matchAll(/<text[^>]*class="[^"]*\by-tick\b[^"]*"[^>]*>([^<]+)<\/text>/gi)].map(
-				(m) => m[1].trim(),
-			);
+			const yTickMatches = [
+				...yearsSection.matchAll(/<text[^>]*class="[^"]*\by-tick\b[^"]*"[^>]*\bx="([^"]+)"[^>]*>([^<]+)<\/text>/gi),
+			];
+			const yTicks = yTickMatches.map((m) => ({ x: Number.parseFloat(m[1]), label: m[2].trim() }));
 			assert.ok(
 				yTicks.length >= 2,
 				`${route}: interest years chart must have labelled y-axis ticks (got ${JSON.stringify(yTicks)})`,
+			);
+			for (const tick of yTicks) {
+				assert.ok(
+					tick.x >= 50,
+					`${route}: y-tick "${tick.label}" must have enough left padding to avoid clipping (x=${tick.x})`,
+				);
+			}
+		}
+
+		// --- review_1 L1: Per-unit picture notice scopes strictly to FEEDS_ORDINARY_EXPENSES ---
+		{
+			const unit21102De = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-21102/"), "utf8");
+			const unit21102Notice = extractSupplementNoticeText(unit21102De, "unit-picture");
+			assert.ok(unit21102Notice, "unit 21102 (income-only change) must still show hero-totals entry notice");
+			assert.match(
+				unit21102De,
+				/data-supplement-scope="unit-picture"[\s\S]*?data-supplement-originally/,
+				"unit 21102 (income-only change) must fall back to hero-totals notice (originally summary), not picture kinds",
+			);
+			assert.doesNotMatch(
+				unit21102Notice,
+				/Zuwendungen und allgemeine Umlagen/,
+				`unit 21102 income-only change must NOT list income kind row above expenses ring (got: "${unit21102Notice}")`,
+			);
+
+			const unit21101De = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-21101/"), "utf8");
+			const unit21101Notice = extractSupplementNoticeText(unit21101De, "unit-picture");
+			assert.ok(unit21101Notice, "unit 21101 must show picture notice for changed expense kind");
+			assert.match(unit21101Notice, /Personalaufwendungen/, "unit 21101 picture notice must list changed expense kind");
+			assert.doesNotMatch(
+				unit21101Notice,
+				/Zuwendungen und allgemeine Umlagen/,
+				`unit 21101 picture notice must NOT list changed income kind above expenses ring (got: "${unit21101Notice}")`,
+			);
+
+			const unitAstroSrc = await readFile(path.join(pkgRoot, "src/views/Unit.astro"), "utf8");
+			assert.doesNotMatch(
+				unitAstroSrc,
+				/feedsFilter:\s*new Set\(\[18\]\)/,
+				"Unit.astro must use named constant FEEDS_ORDINARY_EXPENSES rather than bare literal 18",
 			);
 		}
 
@@ -646,7 +774,7 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			);
 		}
 
-		// --- Req 1 & Req 6 (L1): Rows-fallback topic (`steuern`, DE & EN) ---
+		// --- Req 1, Req 6 (L1) & review_1 L6: Rows-fallback topic (`steuern`, DE & EN) ---
 		for (const [locale, route] of [
 			["de", "/2026/themen/steuern/"],
 			["en", "/en/2026/topics/steuern/"],
@@ -660,6 +788,25 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 					? /17,5\s*Mio\.\s*€\s+statt\s+17,0\s*Mio\.\s*€/
 					: /€17\.5\s+million\s+instead of\s+€17\.0\s+million/,
 				`${route}: rows-fallback course notice must compare in-force vs original row sums (got: "${yearsNotice}")`,
+			);
+
+			// review_1 L6: assert rows-fallback ring notice explicitly
+			const partsNotice = extractSupplementNoticeText(html, "topic-parts");
+			assert.ok(partsNotice, `${route}: expected topic-parts ring notice for rows-fallback topic`);
+			assert.match(
+				partsNotice,
+				/Zuwendungen und allgemeine Umlagen[\s\S]*5[.,]000[.,]000[\s\S]*4[.,]700[.,]000/,
+				`${route}: rows-fallback ring notice must report row 2 total change (got: "${partsNotice}")`,
+			);
+			assert.match(
+				partsNotice,
+				/Steuern und ähnliche Abgaben[\s\S]*12[.,]500[.,]000[\s\S]*12[.,]300[.,]000/,
+				`${route}: rows-fallback ring notice must report row 1 total change (got: "${partsNotice}")`,
+			);
+			assert.match(
+				html,
+				/data-supplement-dropped-note/,
+				`${route}: rows-fallback ring notice must state items dropped`,
 			);
 
 			// L1: Single-accounts course must name 2026 as original, never as a point of the line in force
@@ -695,11 +842,48 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			);
 		}
 
-		// --- Req 4: Investments course names "inkl. 1. Nachtrag" / "incl. 1st supplement" and has no "((UTF-8" ---
+		// --- review_1 L5b: Income-kind drill-down items course handles supplement-dropped year identically ---
+		for (const [locale, route] of [
+			["de", "/2026/einnahmen/steuern/"],
+			["en", "/en/2026/income/taxes/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.match(html, /data-items-course-dropped-note/, `${route}: income-kind course must name dropped year 2026`);
+			assert.match(
+				html,
+				/data-year-col="2026"[^>]*data-year-basis="original"/,
+				`${route}: income-kind course table must mark 2026 as original`,
+			);
+			assert.doesNotMatch(
+				html,
+				/data-point-year="2026"/,
+				`${route}: income-kind course must never plot 2026 on sparkline`,
+			);
+			const csvMatch = html.match(/href="(data:text\/csv[^"]+)"[^>]*data-items-course-csv/i);
+			assert.ok(csvMatch, `${route}: expected income-kind items course CSV link`);
+			const csv = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
+			assert.match(
+				csv.split(/\r?\n/)[0],
+				locale === "de" ? /2026 \(ursprünglicher Plan, EUR\)/ : /2026 \(original plan, EUR\)/,
+				`${route}: income-kind CSV header must mark 2026 as original`,
+			);
+		}
+
+		// --- Req 4: Investments course names "inkl. 1. Nachtrag" / "incl. 1st supplement" WITH real figures, no "((UTF-8" ---
 		const trendDe = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
 		const trendEn = await readFile(routeToDistFile(distDir, "/en/trend/task/"), "utf8");
 		const invRow2026De = trendDe.match(/<tr[^>]*data-trend-inv-year="2026"[\s\S]*?<\/tr>/i)?.[0] ?? "";
 		const invRow2026En = trendEn.match(/<tr[^>]*data-trend-inv-year="2026"[\s\S]*?<\/tr>/i)?.[0] ?? "";
+		assert.match(
+			invRow2026De,
+			/4\.688\.000/,
+			`DE investments trend row 2026 must carry real investing_out figure 4.688.000 (got: ${invRow2026De})`,
+		);
+		assert.match(
+			invRow2026En,
+			/4,688,000/,
+			`EN investments trend row 2026 must carry real investing_out figure 4,688,000 (got: ${invRow2026En})`,
+		);
 		assert.match(
 			invRow2026De,
 			/inkl\.\s*1\.\s*Nachtrag/,
@@ -719,8 +903,10 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			const csv = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
 			assert.match(
 				csv,
-				locale === "de" ? /2026,.*inkl\. 1\. Nachtrag/ : /2026,.*incl\. 1st supplement/i,
-				`${locale}: investments trend CSV must name supplement on 2026`,
+				locale === "de"
+					? /2026,1400000,4688000,.*inkl\. 1\. Nachtrag/
+					: /2026,1400000,4688000,.*incl\. 1st supplement/i,
+				`${locale}: investments trend CSV must carry figures and supplement label on 2026`,
 			);
 		}
 		assert.doesNotMatch(trendDe, /\(\(UTF-8/, "DE trend page must not have double opening bracket ((UTF-8");
@@ -993,6 +1179,57 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 					false,
 					`${locale}: item "${item.label}" must NEVER plot dropped year 2026 on sparkline in force`,
 				);
+				// review_1 L3: sparkline must leave an x-slot gap at dropped year 2026 and break the path across it.
+				const pt2024 = item.sparkPoints.find((pt) => pt.fiscalYear === 2024);
+				const pt2025 = item.sparkPoints.find((pt) => pt.fiscalYear === 2025);
+				const pt2027 = item.sparkPoints.find((pt) => pt.fiscalYear === 2027);
+				if (pt2024 && pt2025 && pt2027) {
+					const step = pt2025.x - pt2024.x;
+					assert.ok(step > 0, `${locale}: expected positive x step between 2024 and 2025`);
+					assert.ok(
+						Math.abs(pt2027.x - pt2025.x - 2 * step) < 1.5,
+						`${locale}: dropped year 2026 must leave a 2-step gap between 2025 (x=${pt2025.x}) and 2027 (x=${pt2027.x}), step=${step}`,
+					);
+					assert.equal(
+						item.sparkPaths.some((d) => d.includes(`L${pt2027.x},`)),
+						false,
+						`${locale}: sparkline path must NOT bridge across dropped year 2026 to 2027 (${JSON.stringify(item.sparkPaths)})`,
+					);
+				}
+				// review_1 L3: sparkAlt must keep 2026 out of the in-force line sequence, naming it in a separate sentence.
+				const [lineSentence, ...restSentences] = item.sparkAlt.split(/\.\s+/);
+				assert.doesNotMatch(
+					lineSentence,
+					/\b2026\b/,
+					`${locale}: sparkAlt line sentence must not list dropped year 2026 inline (got: "${item.sparkAlt}")`,
+				);
+				assert.match(
+					restSentences.join(". "),
+					/\b2026\b/,
+					`${locale}: sparkAlt must mention dropped year 2026 in a separate trailing note (got: "${item.sparkAlt}")`,
+				);
+			}
+
+			// review_1 L5b: prepareIncomeKindItemsCourse handles supplement-dropped year identically.
+			const incCourse = prepareIncomeKindItemsCourse({
+				row: 1,
+				kindLabel: "Steuern",
+				fiscalYear: 2026,
+				budget,
+				snapshots,
+				detailsByPlanYear,
+				locale,
+			});
+			assert.equal(incCourse.show, true);
+			const incYr2026 = incCourse.years.find((y) => y.year === 2026);
+			assert.ok(incYr2026, `${locale}: income-kind course must name dropped year 2026`);
+			assert.equal(incYr2026.basis, "original");
+			assert.ok(incCourse.droppedYearsNote?.includes("2026"));
+			for (const item of incCourse.items) {
+				assert.equal(
+					item.sparkPoints.some((pt) => pt.fiscalYear === 2026),
+					false,
+				);
 			}
 		}
 	} finally {
@@ -1000,13 +1237,450 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 	}
 });
 
-test("Req 6 L2 (static): no `sumAmounts(...) ?? 0` fallbacks remain in topics.ts or income.ts", async () => {
+/** Scan balanced parentheses after every `sumAmounts(` call and report any followed by `?? 0`. */
+function findSumAmountsZeroFallbacks(src) {
+	const hits = [];
+	const needle = "sumAmounts(";
+	let pos = 0;
+	while (true) {
+		const start = src.indexOf(needle, pos);
+		if (start === -1) break;
+		let depth = 1;
+		let i = start + needle.length;
+		while (i < src.length && depth > 0) {
+			if (src[i] === "(") depth += 1;
+			else if (src[i] === ")") depth -= 1;
+			i += 1;
+		}
+		const after = src.slice(i);
+		if (/^\s*\?\?\s*0\b/.test(after)) {
+			hits.push(src.slice(start, Math.min(src.length, i + 12)));
+		}
+		pos = i;
+	}
+	return hits;
+}
+
+test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and null-safe explorer behaviour", async () => {
+	// Verify the balanced-paren scanner catches nested calls that a flat regex misses.
+	assert.equal(findSumAmountsZeroFallbacks("const x = sumAmounts(a.map((i) => i.y)) ?? 0;").length, 1);
+	assert.equal(findSumAmountsZeroFallbacks("const x = sumAmounts(a.map((i) => i.y));").length, 0);
+
 	for (const rel of ["src/lib/topics.ts", "src/lib/income.ts"]) {
 		const src = await readFile(path.join(pkgRoot, rel), "utf8");
-		assert.doesNotMatch(
-			src,
-			/sumAmounts\s*\([^)]*\)\s*\?\?\s*0\b/,
+		assert.deepEqual(
+			findSumAmountsZeroFallbacks(src),
+			[],
 			`${rel} must handle null from sumAmounts() explicitly without \`?? 0\``,
 		);
 	}
+
+	// Behavioural test: every explorer with all-null / empty positive parts produces zero NaN and no fabricated "0 €".
+	const dummyNode = {
+		id: "unit-null",
+		kind: "unit",
+		label: "Unbekannt",
+		code: "1.1.1",
+		parent: "root",
+		figures: [{ fiscal_year: 2026, role: "plan", income: null, expenses: null, result: null }],
+		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Unbekannt", code: "1.1.1" },
+	};
+	const dummyTree = indexLensTree({
+		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		document: SAMPLE_ORIGINAL_DOC,
+		nodes: [
+			{
+				id: "root",
+				kind: "root",
+				label: "Gesamt",
+				code: null,
+				parent: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: null, expenses: null, result: null }],
+			},
+			dummyNode,
+		],
+	});
+	const dummyTopic = {
+		id: "null-topic",
+		nameDe: "Null-Thema",
+		nameEn: "Null topic",
+		measure: "expenses",
+		synonymsDe: [],
+		synonymsEn: [],
+		codes: ["1.1.1"],
+		unitNames: [],
+	};
+
+	for (const locale of ["de", "en"]) {
+		const missingWord = locale === "de" ? "nicht ausgewiesen" : "not reported";
+
+		const topicExp = prepareTopicExplorer(
+			{
+				topic: dummyTopic,
+				parts: [
+					{
+						node: dummyNode,
+						code: "1.1.1",
+						areaLabel: null,
+						areaSlot: "1",
+						income: null,
+						expenses: null,
+						result: null,
+					},
+				],
+				totalIncome: null,
+				totalExpenses: null,
+				totalResult: null,
+				totalSubsidy: null,
+				colorSlot: "1",
+				coveredNodeIds: new Set(["unit-null"]),
+			},
+			dummyTree,
+			2026,
+			locale,
+			false,
+		);
+		assert.equal(topicExp.segments.length, 0);
+		assert.equal(topicExp.centreAmountShort, missingWord);
+		assert.equal(Number.isNaN(topicExp.rows[0].share), false);
+		assert.equal(topicExp.rows[0].shareLabel, "—");
+
+		const accExp = prepareTopicAccountExplorer({
+			topic: { ...dummyTopic, items: ["5372000"] },
+			accounts: {
+				mode: "unreported",
+				entries: [],
+				totalAmount: null,
+				originalTotalAmount: null,
+				droppedOriginalItems: [],
+				droppedSupplementNumber: null,
+				coveredRows: [],
+				sources: [],
+				unreportedCount: 1,
+			},
+			baseColorSlot: "1",
+			fiscalYear: 2026,
+			locale,
+			isActual: false,
+		});
+		assert.equal(accExp.segments.length, 0);
+		assert.equal(accExp.centreAmountShort, missingWord);
+
+		const incOverviewExp = prepareIncomeOverviewExplorer({
+			incomeKinds: {
+				items: [{ row: 1, label: "Steuern", amount: null, isOther: false }],
+				positiveItems: [],
+				zeroItems: [],
+				unreportedItems: [{ row: 1, label: "Steuern", amount: null, isOther: false }],
+				totalReported: null,
+				printedTotal: null,
+			},
+			drilldownRows: new Set(),
+			locale,
+			fiscalYear: 2026,
+			isActual: false,
+			subpageView: "default",
+		});
+		assert.equal(incOverviewExp.segments.length, 0);
+		assert.equal(incOverviewExp.centreAmountShort, missingWord);
+		assert.equal(Number.isNaN(incOverviewExp.rows[0].share), false);
+
+		const incKindExp = prepareIncomeKindExplorer({
+			row: 1,
+			kindLabel: "Steuern",
+			extracted: {
+				row: 1,
+				rowLabel: "Steuern",
+				accounts: [],
+				rowFallbackEntries: [],
+				droppedOriginalAccounts: [],
+				droppedSupplementNumber: null,
+				accountsSum: null,
+				printedUnitsRowSum: null,
+				unitRowGap: null,
+				unreportedCount: 1,
+				sources: [],
+			},
+			parentIncomeKinds: {
+				items: [],
+				positiveItems: [],
+				zeroItems: [],
+				unreportedItems: [],
+				totalReported: null,
+				printedTotal: null,
+			},
+			drilldownRows: new Set(),
+			locale,
+			fiscalYear: 2026,
+			rootView: "default",
+			subpageView: "default",
+		});
+		assert.equal(incKindExp.segments.length, 0);
+		assert.equal(incKindExp.centreAmountShort, missingWord);
+	}
+});
+
+test("review_1 M1 + L5c (real build): item cut to 0 by supplement shows 0 EUR with supplement notice (never 'nicht ausgewiesen')", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-notices-m1-zero-"));
+	try {
+		const synthApi = path.join(tmpRoot, "api");
+		await cp(taxesApiRoot, synthApi, { recursive: true });
+		const arsDir = path.join(synthApi, "v1/budget/999990000000");
+		const budgetPath = path.join(synthApi, "v1/budget/999990000000.json");
+		const docsPath = path.join(arsDir, "documents.json");
+		const plan2026Path = path.join(arsDir, "plans/2026.json");
+		const task2026Path = path.join(arsDir, "plans/2026/lenses/task.json");
+		const unit61100Path = path.join(arsDir, "plans/2026/units/produktbudget-61100.json");
+
+		const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+		const docs = JSON.parse(await readFile(docsPath, "utf8"));
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const task2026 = JSON.parse(await readFile(task2026Path, "utf8"));
+		const unit61100 = JSON.parse(await readFile(unit61100Path, "utf8"));
+
+		const colIdx = 2;
+		plan2026.supplements = [SAMPLE_SUPPLEMENT];
+		task2026.supplements = [SAMPLE_SUPPLEMENT];
+		unit61100.supplements = [SAMPLE_SUPPLEMENT];
+		const planSummary2026 = budget.plans.find((p) => p.plan_year === 2026);
+		if (planSummary2026) planSummary2026.supplements = [SAMPLE_SUPPLEMENT];
+		docs.documents.push({
+			plan_year: 2026,
+			kind: "supplementary_budget",
+			supplement: 1,
+			title: SAMPLE_SUPPLEMENT.title,
+			official_url: SAMPLE_SUPPLEMENT.official_url,
+			sha256: SAMPLE_SUPPLEMENT.sha256,
+			pages: SAMPLE_SUPPLEMENT.pages,
+			source_date: SAMPLE_SUPPLEMENT.source_date,
+			fetched_at: SAMPLE_SUPPLEMENT.fetched_at,
+			tables: 2,
+			held_back: 0,
+		});
+
+		// Cut account 5372000 (Kreisumlage) from 2,100,000 to 0 in the 1st supplement, keeping 5373000 at 310,000.
+		const table = unit61100.tables[0];
+		for (const line of table.lines) {
+			if (line.row === 15 && line.item === "5372000") {
+				const origAmt = line.amounts[colIdx];
+				line.amounts[colIdx] = 0;
+				line.replaced = [
+					null,
+					null,
+					{
+						amount_eur: origAmt,
+						document_sha256: ORIG_DOC_SHA,
+						page: line.page ?? 96,
+						supplement: 1,
+						supplement_document_sha256: SUPP_DOC_SHA,
+						supplement_page: 15,
+					},
+					null,
+				];
+			} else if (line.row === 15 && line.item === null) {
+				const origAmt = line.amounts[colIdx];
+				line.amounts[colIdx] = origAmt - 2_100_000;
+				line.replaced = [
+					null,
+					null,
+					{
+						amount_eur: origAmt,
+						document_sha256: ORIG_DOC_SHA,
+						page: line.page ?? 96,
+						supplement: 1,
+						supplement_document_sha256: SUPP_DOC_SHA,
+						supplement_page: 15,
+					},
+					null,
+				];
+			}
+		}
+
+		await writeFile(budgetPath, JSON.stringify(budget), "utf8");
+		await writeFile(docsPath, JSON.stringify(docs), "utf8");
+		await writeFile(plan2026Path, JSON.stringify(plan2026), "utf8");
+		await writeFile(task2026Path, JSON.stringify(task2026), "utf8");
+		await writeFile(unit61100Path, JSON.stringify(unit61100), "utf8");
+
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			`
+[[topics]]
+id = "kreisumlage-nur"
+name_de = "Kreisumlage"
+name_en = "District levy"
+description_de = "Nur die Kreisumlage als Einzelposten."
+description_en = "Only the district levy as an individual account."
+measure = "expenses"
+synonyms_de = ["Kreisumlage"]
+synonyms_en = ["district levy"]
+codes = ["6.1.1"]
+unit_names = []
+items = ["5372000"]
+
+[[topics]]
+id = "umlagen-gemischt"
+name_de = "Kreis- und Finanzausgleichsumlage"
+name_en = "District and equalisation levies"
+description_de = "Zwei Umlagen, von denen eine im Nachtrag auf 0 € gekürzt wurde."
+description_en = "Two levies, one of which was cut to €0 in the supplement."
+measure = "expenses"
+synonyms_de = ["Umlagen"]
+synonyms_en = ["levies"]
+codes = ["6.1.1"]
+unit_names = []
+items = ["5372000", "5373000"]
+`,
+			"utf8",
+		);
+
+		const distDir = path.join(tmpRoot, "dist");
+		buildSiteToOutDir(synthApi, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
+
+		// Lone item cut to 0: headline is 0 EUR (never "nicht ausgewiesen"), notices show 0 EUR instead of 2,100,000 EUR.
+		for (const [locale, route] of [
+			["de", "/2026/themen/kreisumlage-nur/"],
+			["en", "/en/2026/topics/kreisumlage-nur/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const headSection = html.match(/<section[^>]*data-topic-head[\s\S]*?<\/section>/i)?.[0] ?? "";
+			const headText = stripTags(headSection);
+			assert.doesNotMatch(
+				headText,
+				/nicht ausgewiesen|not reported/i,
+				`${route}: lone item cut to 0 must NOT say "nicht ausgewiesen" in headline (got: "${headText}")`,
+			);
+			assert.match(headText, locale === "de" ? /0\s*€/ : /€0/, `${route}: headline must print 0 EUR`);
+			assert.doesNotMatch(html, /data-topic-unreported/, `${route}: must NOT render unreported-items message`);
+
+			const partsNotice = extractSupplementNoticeText(html, "topic-parts");
+			assert.ok(partsNotice, `${route}: expected topic-parts supplement notice for lone item cut to 0`);
+			assert.match(
+				partsNotice,
+				locale === "de" ? /0\s*€\s+statt\s+2\.100\.000\s*€/ : /€0\s+instead of\s+€2,100,000/,
+				`${route}: parts notice must show 0 EUR instead of 2,100,000 EUR (got: "${partsNotice}")`,
+			);
+
+			const yearsNotice = extractSupplementNoticeText(html, "topic-years");
+			assert.ok(yearsNotice, `${route}: expected topic-years supplement notice for lone item cut to 0`);
+			assert.match(
+				yearsNotice,
+				locale === "de" ? /0\s*€\s+statt\s+2,1\s*Mio\.\s*€/ : /€0\s+instead of\s+€2\.1\s+million/,
+				`${route}: years notice must show 0 EUR instead of 2.1M (got: "${yearsNotice}")`,
+			);
+
+			const row2026 = html.match(/<tr[^>]*data-topic-year-row="2026"[\s\S]*?<\/tr>/i)?.[0] ?? "";
+			assert.ok(row2026, `${route}: multi-year table must include row 2026`);
+			assert.doesNotMatch(row2026, /data-missing-year="true"/, `${route}: 2026 must NOT be marked missing`);
+		}
+
+		// Multi-item where one item is cut to 0 and another stays 310,000 -> 310k instead of 2.4M.
+		for (const [locale, route] of [
+			["de", "/2026/themen/umlagen-gemischt/"],
+			["en", "/en/2026/topics/umlagen-gemischt/"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const yearsNotice = extractSupplementNoticeText(html, "topic-years");
+			assert.ok(yearsNotice, `${route}: expected topic-years notice for mixed cut-to-0 topic`);
+			assert.match(
+				yearsNotice,
+				locale === "de"
+					? /310\s*Tsd\.\s*€\s+statt\s+2,4\s*Mio\.\s*€/
+					: /€310\s+thousand\s+instead of\s+€2\.4\s+million/,
+				`${route}: years notice must include the cut-to-0 item in the original total (got: "${yearsNotice}")`,
+			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("review_1 L7 (unit): extractNodeFinancialInterest and extractNodeInterestPaidSupplement share one interest-paid definition", async () => {
+	const col = { fiscalYear: 2026, role: "plan" };
+	const shapes = [
+		// Single row-21 kind with supplement
+		{
+			id: "u1",
+			kind: "unit",
+			label: "U1",
+			code: "6.1.2",
+			parent: "root",
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
+			kinds: [
+				{ row: 20, label: "Finanzerträge", sign: 1, feeds: 22, amounts: [120_000] },
+				{
+					row: 21,
+					label: "Zinsen",
+					sign: -1,
+					feeds: 22,
+					amounts: [589_100],
+					replaced: [
+						{
+							amount_eur: 908_200,
+							document_sha256: ORIG_DOC_SHA,
+							page: 14,
+							supplement: 1,
+							supplement_document_sha256: SUPP_DOC_SHA,
+							supplement_page: 4,
+						},
+					],
+				},
+			],
+		},
+		// Multiple feeds=22 sign=-1 rows summed together
+		{
+			id: "u2",
+			kind: "unit",
+			label: "U2",
+			code: "6.1.2",
+			parent: "root",
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
+			kinds: [
+				{ row: 21, label: "Zinsen A", sign: -1, feeds: 22, amounts: [40_000] },
+				{ row: 21, label: "Zinsen B", sign: -1, feeds: 22, amounts: [15_000] },
+			],
+		},
+		// Null interest amount
+		{
+			id: "u3",
+			kind: "unit",
+			label: "U3",
+			code: "6.1.2",
+			parent: "root",
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
+			kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [null] }],
+		},
+		// No kinds
+		{
+			id: "u4",
+			kind: "unit",
+			label: "U4",
+			code: "1.1.1",
+			parent: "root",
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
+		},
+	];
+	for (const node of shapes) {
+		const pagePaid = extractNodeFinancialInterest(node, col).paid;
+		const noticePaid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
+		assert.equal(
+			pagePaid,
+			noticePaid,
+			`node ${node.id}: page paid (${pagePaid}) must equal notice paid (${noticePaid})`,
+		);
+	}
+
+	// Ensure topics.ts delegates paid extraction instead of duplicating the feeds/sign filter.
+	const topicsSrc = await readFile(path.join(pkgRoot, "src/lib/topics.ts"), "utf8");
+	const fnBody = topicsSrc.match(/export function extractNodeFinancialInterest[\s\S]*?\n\}/)?.[0] ?? "";
+	assert.match(
+		fnBody,
+		/extractNodeInterestPaidSupplement/,
+		"extractNodeFinancialInterest must delegate paid interest to extractNodeInterestPaidSupplement",
+	);
 });
