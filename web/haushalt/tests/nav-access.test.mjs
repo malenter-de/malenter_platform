@@ -742,7 +742,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 		);
 
 		await t.test(
-			"Req 5 (Chromium print): closed <details> tables appear in print via CSS ::details-content and beforeprint fallback restores state",
+			"Req 5 (Chromium print): closed <details> tables and supplement page tables print unclipped via CSS ::details-content and beforeprint fallback",
 			async () => {
 				await browser.setViewport(1280, 900);
 				for (const route of ["/2026/", "/2026/einheit/produktbudget-11101/", "/statistik/"]) {
@@ -750,22 +750,97 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 					const printRes = await browser.eval(`(() => {
 					const ds = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
-					return ds.map((d) => ({
-						open: d.open,
-						detailsH: Math.round(d.getBoundingClientRect().height),
-						visible: d.querySelector("table").checkVisibility({ contentVisibilityAuto: true }),
-					}));
+					const scrollers = [...document.querySelectorAll("main .table-wrap, main .table-scroll, main .stats-table-wrap")];
+					return {
+						details: ds.map((d) => ({
+							open: d.open,
+							detailsH: Math.round(d.getBoundingClientRect().height),
+							visible: d.querySelector("table").checkVisibility({ contentVisibilityAuto: true }),
+						})),
+						scrollers: scrollers.map((el) => ({
+							cls: el.className,
+							overflowX: getComputedStyle(el).overflowX,
+						})),
+					};
 				})()`);
 					await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
-					assert.ok(printRes.length >= 1, `${route}: expected closed <details> containing tables`);
-					for (const item of printRes) {
+					assert.ok(printRes.details.length >= 1, `${route}: expected closed <details> containing tables`);
+					for (const item of printRes.details) {
 						assert.equal(item.open, false, `${route}: CSS ::details-content keeps DOM open=false`);
 						assert.equal(item.visible, true, `${route}: table inside closed <details> must be visible in print`);
 						assert.ok(item.detailsH > 100, `${route}: expanded print details height ${item.detailsH}px`);
 					}
+					for (const sc of printRes.scrollers) {
+						assert.equal(sc.overflowX, "visible", `${route}: "${sc.cls}" must not clip overflow in print`);
+					}
 				}
 
-				// Verify beforeprint/afterprint JS fallback when CSS.supports returns false.
+				// Supplement pages (DE & EN): verify all supplement tables print unclipped (overflow-x: visible)
+				// and that a closed <details> holding a table on the supplement page expands in print via both
+				// CSS ::details-content and the beforeprint/afterprint fallback.
+				for (const route of ["/2026/nachtrag/", "/en/2026/supplement/"]) {
+					await browser.goto(`${srvFixture.origin}${route}`);
+					const suppRes = await browser.eval(`(() => {
+						const main = document.querySelector("main");
+						const probe = document.createElement("details");
+						probe.setAttribute("data-print-probe", "1");
+						probe.innerHTML = "<summary>Supplement details</summary><table><tr><th>Row</th><td>1.234 €</td></tr><tr><th>Row 2</th><td>5.678 €</td></tr></table>";
+						main.appendChild(probe);
+						return {
+							probeClosedInScreen: !probe.open,
+							probeHiddenInScreen: !probe.querySelector("table").checkVisibility({ contentVisibilityAuto: true }),
+						};
+					})()`);
+					assert.equal(suppRes.probeClosedInScreen, true, `${route}: probe <details> starts closed`);
+					assert.equal(suppRes.probeHiddenInScreen, true, `${route}: probe table is hidden on screen`);
+
+					await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+					const suppPrint = await browser.eval(`(() => {
+						const scrollers = [...document.querySelectorAll("main .table-scroll")];
+						const probe = document.querySelector("[data-print-probe]");
+						return {
+							tableCount: document.querySelectorAll("main .table-scroll table").length,
+							scrollers: scrollers.map((el) => ({
+								aria: el.getAttribute("aria-label"),
+								overflowX: getComputedStyle(el).overflowX,
+							})),
+							probeOpen: probe.open,
+							probeTableVisible: probe.querySelector("table").checkVisibility({ contentVisibilityAuto: true }),
+							probeHeight: Math.round(probe.getBoundingClientRect().height),
+						};
+					})()`);
+					await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
+
+					assert.ok(suppPrint.tableCount >= 3, `${route}: expected >= 3 supplement tables`);
+					for (const sc of suppPrint.scrollers) {
+						assert.equal(
+							sc.overflowX,
+							"visible",
+							`${route}: .table-scroll ("${sc.aria}") must have overflow-x: visible in print, got "${sc.overflowX}"`,
+						);
+					}
+					assert.equal(suppPrint.probeOpen, false, `${route}: CSS ::details-content keeps DOM open=false`);
+					assert.equal(suppPrint.probeTableVisible, true, `${route}: folded table on supplement page must print`);
+					assert.ok(suppPrint.probeHeight > 50, `${route}: expanded probe height ${suppPrint.probeHeight}px`);
+
+					// Also verify beforeprint/afterprint fallback on the supplement page itself.
+					const suppFallback = await browser.eval(`(() => {
+						const origSupports = CSS.supports.bind(CSS);
+						CSS.supports = () => false;
+						const probe = document.querySelector("[data-print-probe]");
+						window.dispatchEvent(new Event("beforeprint"));
+						const openDuringPrint = probe.open;
+						window.dispatchEvent(new Event("afterprint"));
+						const closedAfterPrint = !probe.open;
+						CSS.supports = origSupports;
+						probe.remove();
+						return { openDuringPrint, closedAfterPrint };
+					})()`);
+					assert.equal(suppFallback.openDuringPrint, true, `${route}: beforeprint fallback must open folded table`);
+					assert.equal(suppFallback.closedAfterPrint, true, `${route}: afterprint fallback must restore closed state`);
+				}
+
+				// Verify beforeprint/afterprint JS fallback on /2026/ preserves user-opened <details>.
 				await browser.goto(`${srvFixture.origin}/2026/`);
 				const fallbackRes = await browser.eval(`(() => {
 				const origSupports = CSS.supports.bind(CSS);
