@@ -398,3 +398,42 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
         (date(2021, 12, 31), 1000, 490, 510, "Zensus 2011", "musterland_population"),
         (date(2022, 12, 31), 1020, 495, 525, "Zensus 2022", "musterland_population"),
     ]
+
+    # L1: basis mismatch with equal resident count also fails and rolls back.
+    csv_bad_basis = build_timeline_csv(
+        tmp_path / "770_bad_basis",
+        area_name="Musterstadt",
+        rows=[
+            (2000, [180, 70, 60, 290, 190, 190], 980),
+            (2021, [150, 60, 40, 215, 250, 285], 1000),
+            (2022, [145, 55, 45, 220, 255, 300], 1020),
+        ],
+        footnote=(
+            "Grundlage sind die Fortschreibungsergebnisse auf Basis der Volkszählung 1987 "
+            "(bis einschließlich 31.12.2010) und des Zensus 2022 (ab dem 31.12.2011)."
+        ),
+    )
+    with psycopg.connect(database_url) as conn, pytest.raises(LoadError, match=r"2021-12-31"):
+        load_files(
+            conn, [csv_bad_basis], instance=instance, source=hist_source, fetched_at="2026-12-22"
+        )
+
+    # M1: corrected workbook changing total while timeline CSV is loaded is refused without re-verification.
+    wb_2022_korr = build_workbook(
+        tmp_path / "pop_2022_korr.xlsx",
+        quarter_label="4. Quartal 2022",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2022 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 500, 525, 1025)],
+    )
+    with psycopg.connect(database_url) as conn, pytest.raises(LoadError, match=r"2022-12-31"):
+        load_files(
+            conn, [wb_2022_korr], instance=instance, source=wb_source, fetched_at="2026-12-23"
+        )
+
+    # Confirm 2022 stayed at 1020 after the refused correction.
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute(
+            "SELECT residents FROM bevoelkerung.population WHERE reference_date = %s",
+            (date(2022, 12, 31),),
+        ).fetchone() == (1020,)
