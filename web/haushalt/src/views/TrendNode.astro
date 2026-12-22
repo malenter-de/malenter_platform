@@ -19,6 +19,7 @@ import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { getColumnFinancial, prepareTrendInvestments } from "../lib/investments.ts";
+import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { buildMultiYearSupplementNotice, type MultiYearSupplementEntry } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -167,11 +168,20 @@ const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
 const displayNodeName = isRoot ? t.nodeKinds.root : meta.label;
-const pageTitle = isRoot ? tr.metaTitleRoot : fill(tr.metaTitleNode, { nodeName: meta.label });
-const description = fill(tr.metaDescription, {
-	nodeName: displayNodeName,
-	municipality: budget.area.name,
-});
+const trendNodeId = formatNodeIdentifier({ id: meta.id, kind: meta.kind, code: meta.code }, locale) ?? meta.id;
+const pageTitle = isRoot
+	? tr.metaTitleRoot
+	: buildDistinctTitle(meta.label, fill(tr.metaTitleNodeQualifier, { nodeId: trendNodeId }));
+const description = isRoot
+	? fill(tr.metaDescription, {
+			nodeName: displayNodeName,
+			municipality: budget.area.name,
+		})
+	: fill(tr.metaDescriptionNode, {
+			nodeName: displayNodeName,
+			nodeId: trendNodeId,
+			municipality: budget.area.name,
+		});
 
 const eyebrowText = meta.code
 	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
@@ -256,6 +266,7 @@ const distributionLink = {
 	municipality={budget.area.name}
 	release={budget.release}
 	bleed={true}
+	populationAttribution={trend.perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero">
 		<div class="wrap hero-stack">

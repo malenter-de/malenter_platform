@@ -652,6 +652,15 @@ const onwardLinks = [
 	{ href: routes.method[locale], label: ov.linkMethod },
 	{ href: routes.glossary[locale], label: ov.linkGlossary },
 ];
+const hasHomePerCapita = Boolean(
+	overviewYears.perCapita ||
+		planIncomePerCapita ||
+		planExpensesPerCapita ||
+		planResultPerCapita ||
+		actualIncomePerCapita ||
+		actualExpensesPerCapita ||
+		actualResultPerCapita,
+);
 ---
 
 <Layout
@@ -661,6 +670,7 @@ const onwardLinks = [
 	municipality={budget.area.name}
 	release={budget.release}
 	bleed={true}
+	populationAttribution={hasHomePerCapita && population ? population.source : null}
 >
 	<section class="section hero">
 		<div class="wrap hero-inner">

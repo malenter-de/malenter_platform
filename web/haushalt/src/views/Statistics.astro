@@ -8,9 +8,11 @@
 // small per-resident indicator charts (revenue in --hh-income, spending in
 // --hh-whole); (c) tax assessment rates step chart; (d) folded complete table of
 // every indicator and year with CSV download.
+import LicenceLink from "../components/LicenceLink.astro";
 import StepSeriesChart from "../components/StepSeriesChart.svelte";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
+import TextWithLicence from "../components/TextWithLicence.astro";
 import Trail from "../components/Trail.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
@@ -23,10 +25,10 @@ import {
 	statisticsRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getFinanceStats, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { getFinanceStats, getFinanceStatsSourceFiles, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import { prepareFinanceStatsPageModel } from "../lib/finance-stats.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill } from "../lib/text.ts";
+import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -39,9 +41,10 @@ const fs = t.financeStats;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [stats, population] = await Promise.all([
+const [stats, population, sourceFiles] = await Promise.all([
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStatsSourceFiles(selected.area.ars),
 ]);
 if (!stats) {
 	throw new Error(
@@ -49,7 +52,7 @@ if (!stats) {
 	);
 }
 
-const model = prepareFinanceStatsPageModel(stats, population, locale);
+const model = prepareFinanceStatsPageModel(stats, population, locale, sourceFiles);
 const alternates = statisticsAlternates();
 const trail = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -100,11 +103,38 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 									{src.publisher}
 								</span>
 								{": "}
-								<a class="source-link" href={src.address} rel="noopener noreferrer external">
-									{src.linkLabel}
-								</a>
+								{src.files.length === 1 ? (
+									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
+										{src.files[0].label}
+									</a>
+								) : (
+									<span lang={dataLang}>{src.title}</span>
+								)}
 								{" · "}
-								<span class="source-licence mono">{src.licenceNote}</span>
+								<span class="source-licence">
+									<TextWithLicence
+										template={src.licenceTemplate}
+										licence={src.licence}
+										locale={locale}
+										linkClass="source-link"
+									/>
+								</span>
+								{" · "}
+								<span class="source-change-note">{src.changeNote}</span>
+								{src.files.length > 1 && src.filesSummary && (
+									<details class="source-files-details" data-source-files-details>
+										<summary class="source-files-summary">{src.filesSummary}</summary>
+										<ul class="source-files-list">
+											{src.files.map((file) => (
+												<li>
+													<a class="source-link" href={file.url} rel="noopener noreferrer external">
+														{file.label}
+													</a>
+												</li>
+											))}
+										</ul>
+									</details>
+								)}
 							</li>
 						))}
 					</ul>
@@ -145,7 +175,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 						)}
 
 						{model.euroDebt && (
-							<aside class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
+							<section class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
 								<h3 id="euro-debt-heading" class="euro-debt-heading">
 									{fs.euroDebtHeading}
 								</h3>
@@ -210,13 +240,22 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 
 								{model.euroDebt.sourcePublisher && (
 									<p class="euro-debt-source">
-										{fill(fs.euroDebtSourceLine, {
-											publisher: model.euroDebt.sourcePublisher,
-											licence: model.euroDebt.sourceLicence,
-										})}
+										{tokenize(fs.euroDebtSourceLine).map((part) =>
+											part.kind === "text" ? (
+												part.value
+											) : part.key === "publisher" ? (
+												dataLang ? (
+													<span lang={dataLang}>{model.euroDebt?.sourcePublisher}</span>
+												) : (
+													model.euroDebt?.sourcePublisher
+												)
+											) : part.key === "licence" && model.euroDebt ? (
+												<LicenceLink id={model.euroDebt.sourceLicence} locale={locale} class="source-link" />
+											) : null,
+										)}
 									</p>
 								)}
-							</aside>
+							</section>
 						)}
 					</div>
 
@@ -559,7 +598,37 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 }
 
 [data-stats-page] .source-licence {
-	font-size: 0.82rem;
+	font-size: 0.84rem;
+}
+
+[data-stats-page] .source-change-note {
+	font-size: 0.84rem;
+}
+
+[data-stats-page] .source-files-details {
+	margin-top: 0.3rem;
+}
+
+[data-stats-page] .source-files-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.84rem;
+	font-weight: 600;
+	color: var(--blue);
+	cursor: pointer;
+}
+
+[data-stats-page] .source-files-summary:hover {
+	color: var(--blue-hover);
+}
+
+[data-stats-page] .source-files-list {
+	margin: 0.25rem 0 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.84rem;
 }
 
 [data-stats-page] .sources-leaving {

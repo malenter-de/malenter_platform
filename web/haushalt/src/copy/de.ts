@@ -173,18 +173,27 @@ export const de = {
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {
-			actual: "Haushalt {year} (tatsächlich)",
-			planned: "Haushalt {year} (geplant)",
+			actual: "Haushalt {year} – Ergebnis",
+			planned: "Haushalt {year} – Plan",
 		} satisfies Record<FigureMode, string>,
+		departmentRootTitle: "Haushalt {year}, nach Ämtern – {basis}",
 		pageTitle: "{title} – {portalName} {municipality}",
+		dynamicPageTitle: "{title} – {municipality}",
+		basisActual: "Ergebnis",
+		basisPlanned: "Plan",
+		unassignedTag: "ohne Zuordnung",
+		lensView: {
+			task: "nach Aufgaben",
+			department: "nach Ämtern",
+		} satisfies Record<LensId, string>,
 		homeDescription:
 			"{portalName} {municipality}: alle Haushaltsjahre im Überblick, der neueste Haushaltsplan und das neueste Ist-Ergebnis.",
 		lensDescription: {
-			actual: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): tatsächliche Ausgaben {amount}.",
-			planned: "{nodeName} im Haushalt {year} von {municipality} ({lensName}): geplante Ausgaben {amount}.",
+			actual: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: tatsächliche Ausgaben {amount}.",
+			planned: "{nodeName} ({nodeMeta}) im Haushalt {year} von {municipality}: geplante Ausgaben {amount}.",
 		} satisfies Record<FigureMode, string>,
 		unitDescription:
-			"{unitName} im Haushalt {year} von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
+			"{unitName} ({unitId}, {basis} {year}) im Haushalt von {municipality}: Teilpläne, Zahlen nach Spalten und Quelle im Originaldokument.",
 		dataDescription: "Veröffentlichte Haushaltsdaten, Originaldokumente und API-Adressen für {municipality}.",
 		methodDescription: "Wie die Haushaltszahlen von {municipality} gelesen, geprüft und eingeordnet werden.",
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
@@ -192,10 +201,13 @@ export const de = {
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Haushaltsportal nicht.",
+		previewImageAlt: "{portalName} {municipality}: Einnahmen, Ausgaben und Aufgaben im Überblick.",
 	},
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
 		germanDataNote: null as string | null,
+		populationAttributionPrefix: "Einwohnerzahlen:",
+		populationAttributionChangeNote: "Beträge je Einwohnerin und Einwohner von uns berechnet.",
 		meta: "Stand: {releaseDate} (Release {releaseLabel})",
 		printMeta: "Adresse: {url} · Release {releaseLabel}",
 		groups: {
@@ -210,11 +222,13 @@ export const de = {
 			method: "Methode: wie die Zahlen gelesen und geprüft werden",
 			data: "Daten und Downloads",
 			documents: "Originaldokumente (Quellen)",
-			licence: "Datenlizenz: {licence}",
+			licence: "Datenlizenz: {licence} ({host})",
+			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
 			project: "Malenter, das Projekt hinter dem Portal ({host})",
-			imprint: "Impressum und Kontakt ({host})",
+			imprint: "Impressum ({host})",
 			privacy: "Datenschutz ({host})",
+			accessibility: "Barrierefreiheit ({host})",
 		},
 	},
 	roles: {
@@ -474,10 +488,10 @@ export const de = {
 		eyebrowKind: "Einnahmenart · Einzelposten",
 		kindFallbackLabel: "Einnahmenart {row}",
 		metaTitleRoot: {
-			actual: "Einnahmen {year} (tatsächlich)",
-			planned: "Einnahmen {year} (geplant)",
+			actual: "Einnahmen – Ergebnis {year}",
+			planned: "Einnahmen – Plan {year}",
 		} satisfies Record<FigureMode, string>,
-		metaTitleKind: "{kindName} ({year}, {status})",
+		metaTitleKindQualifier: ", Einnahmen – {basis} {year}",
 		metaDescriptionRoot: {
 			actual: "Laufende Einnahmen {year} von {municipality} nach Art: tatsächlich {amount}.",
 			planned: "Laufende Einnahmen {year} von {municipality} nach Art: geplant {amount}.",
@@ -605,10 +619,12 @@ export const de = {
 		csvColAmount: "Betrag (EUR)",
 	},
 	trend: {
-		metaTitleRoot: "Über die Jahre",
-		metaTitleNode: "{nodeName} – Über die Jahre",
+		metaTitleRoot: "Haushalt über die Jahre",
+		metaTitleNodeQualifier: ", {nodeId} – über die Jahre",
 		metaDescription:
 			"Ausgaben für {nodeName} von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
+		metaDescriptionNode:
+			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
 		headingRoot: "Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
@@ -687,7 +703,7 @@ export const de = {
 		linkLabel: "Alle Aufgaben von A bis Z",
 		breadcrumb: "Verzeichnis",
 		eyebrow: "Namensverzeichnis {year}",
-		metaTitle: "Alle Aufgaben {year} von A bis Z ({status})",
+		metaTitle: "Verzeichnis A–Z – {basis} {year}",
 		metaDescription:
 			"Alle Aufgabenbereiche, Produktgruppen, Zuständigkeiten und Einheiten im Haushalt {year} von {municipality} von A bis Z.",
 		heading: "Alle Aufgaben {year} von A bis Z",
@@ -723,9 +739,9 @@ export const de = {
 	},
 	topics: {
 		eyebrow: "Thema · {year}",
-		metaTitle: "{topicName} ({year}, {status})",
+		metaTitleQualifier: ", Thema – {basis} {year}",
 		metaDescription:
-			"{topicName} im Haushalt {year} von {municipality}: Summe der zugehörigen Aufgaben, Anteile und Verlauf über die Jahre.",
+			"Thema {topicName} ({basis} {year}) im Haushalt von {municipality}: Summe der zugehörigen Aufgaben, Anteile und Verlauf über die Jahre.",
 		headingPlanned: "Was plant {municipality} {year} für „{topicName}“?",
 		headingActual: "Wie viel gab {municipality} {year} für „{topicName}“ aus?",
 		headingIncomePlanned: "Wie viel erwartet {municipality} {year} durch „{topicName}“?",
@@ -1002,8 +1018,13 @@ export const de = {
 		lead: "Diese Kennzahlen leiten andere Stellen nach einheitlichen Regeln aus den kommunalen Abschlüssen ab – sie können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde auf den anderen Seiten abweichen.",
 		sourcesHeading: "Quellen und Lizenzen",
 		sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+		sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+		sourceFileLinkLabel: "{years}: {file} ({host})",
+		sourceFileLinkNoYear: "{file} ({host})",
 		sourceLicenceLabel: "Lizenz: {licence}",
 		sourceCc0Note: "Lizenz: {licence} (keine Namensnennung erforderlich; zur Herkunft genannt)",
+		sourceChangeNote:
+			"Bearbeitung: Zahlen für die Gemeinde ausgewählt, nach Kennzahlen geordnet und für Diagramme aufbereitet.",
 		units: {
 			EUR: "Euro",
 			EUR_per_resident: "Euro je Einwohnerin und Einwohner",
@@ -1481,6 +1502,10 @@ export const de = {
 				coverageLabel: "Stichtage im Datensatz",
 				coverageRange: "{firstDate} bis {lastDate} ({count} Stichtage)",
 				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+				sourceFileLinkLabel: "{date}: {file} ({host})",
+				sourceChangeNote:
+					"Bearbeitung: Zahlen für die Gemeinde ausgewählt und je Einwohnerin und Einwohner umgerechnet.",
 				downloadsHeading: "Dateien der Bevölkerungsdaten",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der Bevölkerungsdaten stehen zum Herunterladen bereit (Lizenz: {licence}).",
@@ -1512,6 +1537,9 @@ export const de = {
 				coverageLabel: "Jahre im Datensatz",
 				coverageRange: "{firstYear} bis {lastYear} ({count} Kennzahlen)",
 				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+				sourceChangeNote:
+					"Bearbeitung: Zahlen für die Gemeinde ausgewählt, nach Kennzahlen geordnet und für Diagramme aufbereitet.",
 				downloadsHeading: "Dateien der amtlichen Finanzstatistik",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der amtlichen Finanzstatistik stehen zum Herunterladen bereit (Gesamtlizenz: {licence}; jede Zeile nennt zusätzlich die Lizenz ihrer eigenen Quelle).",

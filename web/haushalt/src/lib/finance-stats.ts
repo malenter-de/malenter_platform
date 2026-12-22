@@ -14,6 +14,7 @@ import type {
 	FinanceIndicatorUnit,
 	FinanceStats,
 	FinanceStatsSource,
+	FinanceStatsSourceFile,
 	Population,
 } from "./api/index.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, type ShadeStep } from "./colours.ts";
@@ -26,6 +27,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
+import { fileNameFromUrl, type LicenceInfo, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
 /** Formatted value derived from an indicator's numeric figure and unit. */
@@ -47,6 +49,13 @@ export interface ChartYTick {
 	label: string;
 }
 
+/** One publisher dataset file link for a finance-statistics source. */
+export interface FinanceStatsSourceFileLink {
+	url: string;
+	label: string;
+	host: string;
+}
+
 /** Prepared source attribution entry for the statistics page. */
 export interface FinanceStatsSourceCard {
 	key: string;
@@ -55,9 +64,14 @@ export interface FinanceStatsSourceCard {
 	address: string;
 	host: string;
 	licence: string;
+	licenceInfo: LicenceInfo;
 	isCc0: boolean;
 	linkLabel: string;
+	licenceTemplate: string;
 	licenceNote: string;
+	files: readonly FinanceStatsSourceFileLink[];
+	filesSummary: string | null;
+	changeNote: string;
 }
 
 /** Single-year debt-per-resident highlight for the start page card and year root line. */
@@ -639,31 +653,88 @@ export function selectDebtPerResidentForYear(
 	);
 }
 
+/**
+ * Build dataset file link entries for a finance-statistics source strictly from
+ * the publisher's `official_url` values in `indicators.csv`. Never falls back
+ * to linking the publisher front-page address (`src.address`).
+ */
+export function buildFinanceStatsSourceFiles(
+	src: FinanceStatsSource,
+	sourceFiles: readonly FinanceStatsSourceFile[] | undefined,
+	locale: Locale,
+): { files: FinanceStatsSourceFileLink[]; summary: string | null } {
+	const fsCopy = copy[locale].financeStats;
+	if (!sourceFiles || sourceFiles.length === 0) {
+		return { files: [], summary: null };
+	}
+	if (sourceFiles.length === 1) {
+		const only = sourceFiles[0];
+		const host = urlHost(only.url);
+		return {
+			files: [{ url: only.url, label: fill(fsCopy.sourceLinkLabel, { title: src.title, host }), host }],
+			summary: null,
+		};
+	}
+	const files: FinanceStatsSourceFileLink[] = sourceFiles.map((entry) => {
+		const host = urlHost(entry.url);
+		const file = fileNameFromUrl(entry.url);
+		const years =
+			entry.years.length === 0
+				? ""
+				: entry.years.length === 1
+					? String(entry.years[0])
+					: `${entry.years[0]}–${entry.years[entry.years.length - 1]}`;
+		return {
+			url: entry.url,
+			label: years
+				? fill(fsCopy.sourceFileLinkLabel, { years, file, host })
+				: fill(fsCopy.sourceFileLinkNoYear, { file, host }),
+			host,
+		};
+	});
+	return {
+		files,
+		summary: fill(fsCopy.sourceFilesSummary, { count: files.length }),
+	};
+}
+
 /** Prepare the complete build-time view model for `/statistik/` and `/en/statistics/`. */
 export function prepareFinanceStatsPageModel(
 	stats: FinanceStats,
 	population: Population | null,
 	locale: Locale,
+	sourceFilesByKey?: ReadonlyMap<string, readonly FinanceStatsSourceFile[]>,
 ): FinanceStatsPageModel {
 	const fsCopy = copy[locale].financeStats;
+	// Validate the release licence upfront so an unknown SPDX id fails the build.
+	resolveLicence(stats.release.licence);
 	const { firstYear, lastYear, yearsAsc } = collectYearSpan(stats);
 	const yearsDesc = [...yearsAsc].reverse();
 	const sourcesByKey = new Map(stats.sources.map((s) => [s.key, s]));
 	const byCode = new Map(stats.indicators.map((ind) => [ind.code, ind]));
 
 	const sources: FinanceStatsSourceCard[] = stats.sources.map((src) => {
-		const host = urlHost(src.address);
+		const licenceInfo = resolveLicence(src.licence);
 		const isCc0 = src.licence === "CC0-1.0";
+		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
+		const resolvedFiles = buildFinanceStatsSourceFiles(src, sourceFilesByKey?.get(src.key), locale);
+		const primaryUrl = resolvedFiles.files[0]?.url ?? src.address;
+		const host = urlHost(primaryUrl);
 		return {
 			key: src.key,
 			title: src.title,
 			publisher: src.publisher,
-			address: src.address,
+			address: primaryUrl,
 			host,
 			licence: src.licence,
+			licenceInfo,
 			isCc0,
-			linkLabel: fill(fsCopy.sourceLinkLabel, { title: src.title, host }),
-			licenceNote: fill(isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel, { licence: src.licence }),
+			linkLabel: resolvedFiles.files[0]?.label ?? fill(fsCopy.sourceLinkLabel, { title: src.title, host }),
+			licenceTemplate,
+			licenceNote: fill(licenceTemplate, { licence: licenceInfo.name[locale] }),
+			files: resolvedFiles.files,
+			filesSummary: resolvedFiles.summary,
+			changeNote: fsCopy.sourceChangeNote,
 		};
 	});
 

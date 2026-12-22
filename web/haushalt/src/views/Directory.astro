@@ -35,6 +35,7 @@ import {
 } from "../lib/api/index.ts";
 import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareDirectory } from "../lib/directory.ts";
+import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
 import { buildDirectorySupplementNotice, buildSourceSupplementItems } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
@@ -112,7 +113,8 @@ const directory = prepareDirectory({
 });
 
 const alternates = directoryAlternates(fiscalYear);
-const pageTitle = fill(dirCopy.metaTitle, { year: fiscalYear, status: statusTag });
+const shortBasis = shortBasisWord(ctx.isPartsActual, locale);
+const pageTitle = fill(dirCopy.metaTitle, { basis: shortBasis, year: fiscalYear });
 const description = fill(dirCopy.metaDescription, {
 	year: fiscalYear,
 	municipality: plan.area.name,

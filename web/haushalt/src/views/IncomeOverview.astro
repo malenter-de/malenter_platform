@@ -388,6 +388,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 	release={plan.release}
 	bleed={true}
 	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head data-income-overview>
 		<div class="wrap hero-stack">

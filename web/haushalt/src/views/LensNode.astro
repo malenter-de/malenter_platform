@@ -110,6 +110,7 @@ import {
 	loadGeneralFinanceUnitDetails,
 	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
+import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBasisWord } from "../lib/page-meta.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import {
 	prepareInvestmentsSummaryModel,
@@ -504,18 +505,42 @@ const pictureTrendLink = hasTrendPage
 				: fill(t.compare.viewOverYearsForNode, { nodeName: currentDisp.label }),
 		}
 	: null;
-const statusTag = planHeader.basisLabel ?? (heroIsActual ? t.ui.yearStatusActual : t.ui.yearStatusPlanned);
+const shortBasis = shortBasisWord(heroIsActual, locale);
+const nodeIdentifier = formatNodeIdentifier(currentNode, locale);
+const viewPhrase = lensTitleViewPhrase(lens, locale);
+const parentNodeForTitle = trailNodes.length >= 2 ? trailNodes[trailNodes.length - 2] : null;
+const unassignedParentTag =
+	currentNode.kind === "unassigned" && parentNodeForTitle && parentNodeForTitle.kind !== "root"
+		? formatNodeIdentifier(parentNodeForTitle, locale)
+		: null;
+const titleName = currentDisp.baseLabel ?? currentDisp.label;
+const lensNodeQualifier = (() => {
+	if (currentNode.kind === "unassigned" && !currentDisp.baseLabel) {
+		return unassignedParentTag
+			? `, ${unassignedParentTag}, ${viewPhrase} – ${shortBasis} ${fiscalYear}`
+			: `, ${viewPhrase} – ${shortBasis} ${fiscalYear}`;
+	}
+	const idPart = nodeIdentifier && unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier;
+	return idPart
+		? `, ${idPart}, ${viewPhrase} – ${shortBasis} ${fiscalYear}`
+		: `, ${viewPhrase} – ${shortBasis} ${fiscalYear}`;
+})();
 const pageTitle = isRoot
 	? lens === "task"
 		? fill(t.meta.yearHomeTitle[heroMode], { year: fiscalYear })
-		: `${t.lenses[lens].name} ${fiscalYear} (${statusTag})`
-	: `${currentDisp.label} (${fiscalYear}, ${statusTag})`;
+		: fill(t.meta.departmentRootTitle, { year: fiscalYear, basis: shortBasis })
+	: buildDistinctTitle(titleName, lensNodeQualifier);
 
+const descNodeMeta = isRoot
+	? `${viewPhrase}, ${shortBasis}`
+	: nodeIdentifier
+		? `${unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier}, ${viewPhrase}, ${shortBasis}`
+		: `${viewPhrase}, ${shortBasis}`;
 const description = fill(t.meta.lensDescription[heroMode], {
-	nodeName: isRoot ? t.nodeKinds.root : currentDisp.label,
+	nodeName: isRoot ? t.nodeKinds.root : titleName,
+	nodeMeta: descNodeMeta,
 	year: fiscalYear,
 	municipality: plan.area.name,
-	lensName: t.lenses[lens].name,
 	amount: nodeExpenses !== null ? formatEuroShort(nodeExpenses, locale) : t.lensView.notReported,
 });
 
@@ -804,6 +829,7 @@ const primaryApiPath =
 	release={plan.release}
 	bleed={true}
 	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head>
 		<div class="wrap hero-stack">

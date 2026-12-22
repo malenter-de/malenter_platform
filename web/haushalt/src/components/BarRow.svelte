@@ -12,6 +12,8 @@ type ShadeStep = 1 | 2 | 3 | 4 | 5;
 
 interface Props {
 	label: string;
+	/** Optional disambiguated accessible name for the link (e.g. when sibling rows share a label). */
+	ariaLabel?: string;
 	/** Optional language tag for the label (e.g. "de" for official German names on English pages). */
 	labelLang?: string;
 	/** Optional official printed label shown in brackets beside an everyday kind name. */
@@ -50,6 +52,7 @@ interface Props {
 
 const {
 	label,
+	ariaLabel,
 	labelLang,
 	printedLabel,
 	printedLabelLang,
@@ -103,7 +106,7 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		{/if}
 		<span class="bar-title">
 			{#if href}
-				<a class="bar-link" {href} lang={labelLang}>{label}</a>
+				<a class="bar-link" {href} lang={labelLang} aria-label={ariaLabel}>{label}</a>
 			{:else}
 				<span class="bar-name" lang={labelLang}>{label}</span>
 			{/if}

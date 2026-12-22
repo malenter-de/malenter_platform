@@ -138,18 +138,27 @@ export const en: Copy = {
 	meta: {
 		homeTitle: "{portalName} – {municipality}",
 		yearHomeTitle: {
-			actual: "Budget {year} (actual)",
-			planned: "Budget {year} (planned)",
+			actual: "Budget {year} – Result",
+			planned: "Budget {year} – Plan",
 		},
+		departmentRootTitle: "Budget {year}, by department – {basis}",
 		pageTitle: "{title} – {portalName} {municipality}",
+		dynamicPageTitle: "{title} – {municipality}",
+		basisActual: "Result",
+		basisPlanned: "Plan",
+		unassignedTag: "unassigned",
+		lensView: {
+			task: "by task",
+			department: "by department",
+		},
 		homeDescription:
 			"{portalName} {municipality}: all fiscal years at a glance, the latest budget plan and the latest actual result.",
 		lensDescription: {
-			actual: "{nodeName} in the {year} budget of {municipality} ({lensName}): actual expenses {amount}.",
-			planned: "{nodeName} in the {year} budget of {municipality} ({lensName}): planned expenses {amount}.",
+			actual: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: actual expenses {amount}.",
+			planned: "{nodeName} ({nodeMeta}) in the {year} budget of {municipality}: planned expenses {amount}.",
 		},
 		unitDescription:
-			"{unitName} in the {year} budget of {municipality}: partial plans, figures by column and official document source.",
+			"{unitName} ({unitId}, {basis} {year}) in the budget of {municipality}: partial plans, figures by column and official document source.",
 		dataDescription: "Released open budget data, official source documents and API endpoints for {municipality}.",
 		methodDescription: "How budget figures for {municipality} are extracted, verified and structured.",
 		glossaryDescription: "Municipal budget terms explained in plain sentences.",
@@ -157,11 +166,14 @@ export const en: Copy = {
 			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in this budget portal.",
+		previewImageAlt: "{portalName} {municipality}: income, expenses and municipal tasks at a glance.",
 	},
 	footer: {
 		independence: "Independent project – this is not an official site of {municipality}.",
 		germanDataNote:
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
+		populationAttributionPrefix: "Population figures:",
+		populationAttributionChangeNote: "per-resident amounts calculated by us.",
 		meta: "As of {releaseDate} (release {releaseLabel})",
 		printMeta: "URL: {url} · Release {releaseLabel}",
 		groups: {
@@ -176,11 +188,13 @@ export const en: Copy = {
 			method: "Method: how the figures are read and checked",
 			data: "Data and downloads",
 			documents: "Source documents",
-			licence: "Data licence: {licence}",
+			licence: "Data licence: {licence} ({host})",
+			licenceFile: "Licence notice (LICENSE.txt)",
 			sourceCode: "Source code ({host})",
 			project: "Malenter, the project behind the portal ({host})",
-			imprint: "Legal notice and contact ({host})",
-			privacy: "Privacy statement ({host})",
+			imprint: "Legal notice ({host})",
+			privacy: "Privacy ({host})",
+			accessibility: "Accessibility ({host})",
 		},
 	},
 	roles: {
@@ -425,10 +439,10 @@ export const en: Copy = {
 		eyebrowKind: "Income kind · items",
 		kindFallbackLabel: "Income kind {row}",
 		metaTitleRoot: {
-			actual: "Income {year} (actual)",
-			planned: "Income {year} (planned)",
+			actual: "Income – Result {year}",
+			planned: "Income – Plan {year}",
 		},
-		metaTitleKind: "{kindName} ({year}, {status})",
+		metaTitleKindQualifier: ", income – {basis} {year}",
 		metaDescriptionRoot: {
 			actual: "Operating income in {year} for {municipality} by kind: actual {amount}.",
 			planned: "Operating income in {year} for {municipality} by kind: planned {amount}.",
@@ -555,10 +569,12 @@ export const en: Copy = {
 		csvColAmount: "Amount (EUR)",
 	},
 	trend: {
-		metaTitleRoot: "Over the years",
-		metaTitleNode: "{nodeName} – Over the years",
+		metaTitleRoot: "Budget over the years",
+		metaTitleNodeQualifier: ", {nodeId} – over the years",
 		metaDescription:
 			"Expenses for {nodeName} in {municipality} across all released fiscal years: actual results and planned estimates.",
+		metaDescriptionNode:
+			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: actual results and planned estimates.",
 		breadcrumbRoot: "Over the years",
 		headingRoot: "How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
@@ -636,7 +652,7 @@ export const en: Copy = {
 		linkLabel: "All tasks from A to Z",
 		breadcrumb: "Directory",
 		eyebrow: "Index by name {year}",
-		metaTitle: "All tasks {year} from A to Z ({status})",
+		metaTitle: "Directory A–Z – {basis} {year}",
 		metaDescription:
 			"All product areas, product groups, departments and budget units in the {year} budget of {municipality}, sorted from A to Z.",
 		heading: "All tasks {year} from A to Z",
@@ -672,9 +688,9 @@ export const en: Copy = {
 	},
 	topics: {
 		eyebrow: "Topic · {year}",
-		metaTitle: "{topicName} ({year}, {status})",
+		metaTitleQualifier: ", topic – {basis} {year}",
 		metaDescription:
-			"{topicName} in the {year} budget of {municipality}: combined total of related tasks, breakdown and course over the years.",
+			"Topic {topicName} ({basis} {year}) in the budget of {municipality}: combined total of related tasks, breakdown and course over the years.",
 		headingPlanned: "What does {municipality} plan to spend on “{topicName}” in {year}?",
 		headingActual: "How much did {municipality} spend on “{topicName}” in {year}?",
 		headingIncomePlanned: "How much does {municipality} expect to raise from “{topicName}” in {year}?",
@@ -948,8 +964,13 @@ export const en: Copy = {
 		lead: "These figures are derived by external statistical bodies from the municipality's accounts using uniform rules, so they can differ from the budget plans and annual accounts shown elsewhere.",
 		sourcesHeading: "Sources and licences",
 		sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+		sourceFilesSummary: "Original files at the publisher ({count})",
+		sourceFileLinkLabel: "{years}: {file} ({host})",
+		sourceFileLinkNoYear: "{file} ({host})",
 		sourceLicenceLabel: "Licence: {licence}",
 		sourceCc0Note: "Licence: {licence} (no attribution required; named here for provenance)",
+		sourceChangeNote:
+			"Changes made: figures selected for the municipality, grouped by indicator and prepared for charts.",
 		units: {
 			EUR: "euros",
 			EUR_per_resident: "euros per resident",
@@ -1413,6 +1434,9 @@ export const en: Copy = {
 				coverageLabel: "Reference dates in dataset",
 				coverageRange: "{firstDate} to {lastDate} ({count} reference dates)",
 				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				sourceFilesSummary: "Original files at the publisher ({count})",
+				sourceFileLinkLabel: "{date}: {file} ({host})",
+				sourceChangeNote: "Changes made: figures selected for the municipality and converted to per-resident amounts.",
 				downloadsHeading: "Population dataset downloads",
 				downloadsIntro: "The complete files of this population release are available to download (licence: {licence}).",
 				fileLinkAriaLabel: "{fileName} (population dataset)",
@@ -1443,6 +1467,9 @@ export const en: Copy = {
 				coverageLabel: "Years in dataset",
 				coverageRange: "{firstYear} to {lastYear} ({count} indicators)",
 				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				sourceFilesSummary: "Original files at the publisher ({count})",
+				sourceChangeNote:
+					"Changes made: figures selected for the municipality, grouped by indicator and prepared for charts.",
 				downloadsHeading: "Official finance-statistics downloads",
 				downloadsIntro:
 					"The complete files of this official finance-statistics release are available to download (dataset licence: {licence}; each row also names its own source's licence).",

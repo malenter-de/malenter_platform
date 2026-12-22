@@ -5,8 +5,10 @@
 // held-back table counts and official links, links to the released dataset
 // files deployed beside the portal, and the six frozen API addresses.
 import CorrectionNotice from "../components/CorrectionNotice.astro";
+import LicenceLink from "../components/LicenceLink.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TextWithLicence from "../components/TextWithLicence.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -34,6 +36,7 @@ import {
 	getBudget,
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
+	getFinanceStatsSourceFiles,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -44,9 +47,9 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult } from "../lib/budget.ts";
-import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
+import { buildFinanceStatsSourceFiles } from "../lib/finance-stats.ts";
 import {
 	formatDate,
 	formatInteger,
@@ -54,8 +57,11 @@ import {
 	formatSignedCentsExact,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
+import { resolveLicence } from "../lib/licences.ts";
+import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import {
 	buildPerCapitaMultiYearNote,
+	collectPopulationSourceFiles,
 	computePerCapitaAmount,
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
@@ -79,17 +85,45 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, docList, releaseFiles, population, populationFiles, financeStats, financeStatsFiles] = await Promise.all(
-	[
-		getBudget(selected.area.ars),
-		listDocuments(selected.area.ars),
-		getReleaseFileList(),
-		getPopulation(selected.area.ars, selected.area.name),
-		getPopulationReleaseFileList(),
-		getFinanceStats(selected.area.ars, selected.area.name),
-		getFinanceStatsReleaseFileList(),
-	],
-);
+const [
+	budget,
+	docList,
+	releaseFiles,
+	population,
+	populationFiles,
+	financeStats,
+	financeStatsFiles,
+	financeStatsSourceFiles,
+] = await Promise.all([
+	getBudget(selected.area.ars),
+	listDocuments(selected.area.ars),
+	getReleaseFileList(),
+	getPopulation(selected.area.ars, selected.area.name),
+	getPopulationReleaseFileList(),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	getFinanceStatsReleaseFileList(),
+	getFinanceStatsSourceFiles(selected.area.ars),
+]);
+resolveLicence(docList.release.licence);
+if (population) {
+	resolveLicence(population.release.licence);
+	resolveLicence(population.source.licence);
+}
+if (financeStats) {
+	resolveLicence(financeStats.release.licence);
+	for (const src of financeStats.sources) {
+		resolveLicence(src.licence);
+	}
+}
+const populationSourceFileList = population ? collectPopulationSourceFiles(population, locale) : null;
+const financeStatsSourceCards = financeStats
+	? financeStats.sources.map((src) => ({
+			src,
+			isCc0: src.licence === "CC0-1.0",
+			licenceTemplate: src.licence === "CC0-1.0" ? t.financeStats.sourceCc0Note : t.financeStats.sourceLicenceLabel,
+			fileList: buildFinanceStatsSourceFiles(src, financeStatsSourceFiles.get(src.key), locale),
+		}))
+	: [];
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);
 const docShas = new Set(docList.documents.map((doc) => doc.sha256));
@@ -492,6 +526,7 @@ if (supplementedPlanYears.length > 0) {
 	bleed={true}
 	jsonLd={datasetJsonLd}
 	extraJsonLd={extraDatasetsJsonLd}
+	populationAttribution={hasDataPerCapita && population ? population.source : null}
 >
 	<div class="wrap data-page">
 		<Trail items={dataTrail} ariaLabel={t.ui.breadcrumb} />
@@ -500,7 +535,14 @@ if (supplementedPlanYears.length > 0) {
 
 		<section id="downloads" class="data-section" aria-labelledby="downloads-heading" data-downloads-section>
 			<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
-			<p class="downloads-intro">{fill(t.pages.data.downloadsIntro, { licence: docList.release.licence })}</p>
+			<p class="downloads-intro">
+				<TextWithLicence
+					template={t.pages.data.downloadsIntro}
+					licence={docList.release.licence}
+					locale={locale}
+					linkClass="source-doc-link"
+				/>
+			</p>
 			{releaseFiles.length > 0 && (
 				<ul class="dataset-list">
 					{releaseFiles.map((fileName) => (
@@ -513,9 +555,12 @@ if (supplementedPlanYears.length > 0) {
 								{fileName}
 							</a>
 							<p class="dataset-desc">
-								{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-									licence: docList.release.licence,
-								})}
+								<TextWithLicence
+									template={t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback}
+									licence={docList.release.licence}
+									locale={locale}
+									linkClass="source-doc-link"
+								/>
 							</p>
 						</li>
 					))}
@@ -568,7 +613,9 @@ if (supplementedPlanYears.length > 0) {
 				</div>
 				<div>
 					<dt>{t.pages.data.releaseLicence}</dt>
-					<dd class="mono">{docList.release.licence}</dd>
+					<dd>
+						<LicenceLink id={docList.release.licence} locale={locale} class="source-doc-link" />
+					</dd>
 				</div>
 				<div>
 					<dt>{t.pages.data.releaseArs}</dt>
@@ -933,7 +980,9 @@ if (supplementedPlanYears.length > 0) {
 							</div>
 							<div>
 								<dt>{t.pages.data.releaseLicence}</dt>
-								<dd class="mono">{population.release.licence}</dd>
+								<dd>
+									<LicenceLink id={population.release.licence} locale={locale} class="source-doc-link" />
+								</dd>
 							</div>
 							<div>
 								<dt>{t.pages.data.population.publisherLabel}</dt>
@@ -946,27 +995,64 @@ if (supplementedPlanYears.length > 0) {
 								</div>
 							)}
 						</dl>
-						<div class="doc-card arbo-surface">
+						<div class="doc-card arbo-surface" data-population-source>
 							<p class="doc-kind">{t.pages.data.population.sourceLabel}</p>
 							<h3 class="doc-title" lang={dataLang}>
 								{population.source.title}
 							</h3>
-							<p class="downloads-intro">
-								<a class="source-doc-link" href={population.source.address} rel="noopener noreferrer external">
-									{fill(t.pages.data.population.sourceLinkLabel, {
-										title: population.source.title,
-										host: urlHost(population.source.address),
-									})}
-								</a>
+							<p class="dataset-desc">
+								{t.pages.data.population.publisherLabel}: <span lang={dataLang}>{population.source.publisher}</span> ·{" "}
+								<TextWithLicence
+									template={t.financeStats.sourceLicenceLabel}
+									licence={population.source.licence}
+									locale={locale}
+									linkClass="source-doc-link"
+								/>{" "}
+								· {t.pages.data.population.sourceChangeNote}
+								{populationSourceFileList && populationSourceFileList.files.length === 1 && (
+									<>
+										{" · "}
+										<a
+											class="source-doc-link"
+											href={populationSourceFileList.files[0].url}
+											rel="noopener noreferrer external"
+										>
+											{populationSourceFileList.files[0].label}
+										</a>
+										{" · "}
+										{t.source.leavingNotice}
+									</>
+								)}
 							</p>
-							<p class="dataset-desc">{t.source.leavingNotice}</p>
+							{populationSourceFileList &&
+								populationSourceFileList.files.length > 1 &&
+								populationSourceFileList.summary && (
+									<details class="source-files-details" data-source-files-details>
+										<summary class="doc-detail-summary">{populationSourceFileList.summary}</summary>
+										<ul class="doc-held-back-list">
+											{populationSourceFileList.files.map((file) => (
+												<li>
+													<a class="source-doc-link" href={file.url} rel="noopener noreferrer external">
+														{file.label}
+													</a>
+												</li>
+											))}
+										</ul>
+										<p class="dataset-desc">{t.source.leavingNotice}</p>
+									</details>
+								)}
 						</div>
 
 						{populationFiles.length > 0 && (
 							<>
 								<h3 class="sub-heading">{t.pages.data.population.downloadsHeading}</h3>
 								<p class="downloads-intro">
-									{fill(t.pages.data.population.downloadsIntro, { licence: population.release.licence })}
+									<TextWithLicence
+										template={t.pages.data.population.downloadsIntro}
+										licence={population.release.licence}
+										locale={locale}
+										linkClass="source-doc-link"
+									/>
 								</p>
 								<ul class="dataset-list">
 									{populationFiles.map((fileName) => (
@@ -980,9 +1066,12 @@ if (supplementedPlanYears.length > 0) {
 												{fileName}
 											</a>
 											<p class="dataset-desc">
-												{fill(t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-													licence: population.release.licence,
-												})}
+												<TextWithLicence
+													template={t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback}
+													licence={population.release.licence}
+													locale={locale}
+													linkClass="source-doc-link"
+												/>
 											</p>
 										</li>
 									))}
@@ -1039,7 +1128,9 @@ if (supplementedPlanYears.length > 0) {
 							</div>
 							<div>
 								<dt>{t.pages.data.releaseLicence}</dt>
-								<dd class="mono">{financeStats.release.licence}</dd>
+								<dd>
+									<LicenceLink id={financeStats.release.licence} locale={locale} class="source-doc-link" />
+								</dd>
 							</div>
 							{financeStatsCoverageText && (
 								<div>
@@ -1052,23 +1143,43 @@ if (supplementedPlanYears.length > 0) {
 						<h3 class="sub-heading">{t.pages.data.financeStats.sourcesHeading}</h3>
 						<p class="docs-leaving-note">{t.source.leavingNotice}</p>
 						<div class="doc-list">
-							{financeStats.sources.map((src) => (
+							{financeStatsSourceCards.map(({ src, licenceTemplate, fileList }) => (
 								<div class="doc-card arbo-surface" data-finance-stats-source={src.key}>
-									<p class="doc-kind mono">{src.licence}</p>
 									<h4 class="doc-title" lang={dataLang}>
 										{src.title}
 									</h4>
 									<p class="dataset-desc">
-										{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span>
+										{t.pages.data.financeStats.publisherLabel}: <span lang={dataLang}>{src.publisher}</span> ·{" "}
+										<TextWithLicence
+											template={licenceTemplate}
+											licence={src.licence}
+											locale={locale}
+											linkClass="source-doc-link"
+										/>{" "}
+										· {t.pages.data.financeStats.sourceChangeNote}
+										{fileList.files.length === 1 && (
+											<>
+												{" · "}
+												<a class="source-doc-link" href={fileList.files[0].url} rel="noopener noreferrer external">
+													{fileList.files[0].label}
+												</a>
+											</>
+										)}
 									</p>
-									<p class="downloads-intro">
-										<a class="source-doc-link" href={src.address} rel="noopener noreferrer external">
-											{fill(t.pages.data.financeStats.sourceLinkLabel, {
-												title: src.title,
-												host: urlHost(src.address),
-											})}
-										</a>
-									</p>
+									{fileList.files.length > 1 && fileList.summary ? (
+										<details class="source-files-details" data-source-files-details>
+											<summary class="doc-detail-summary">{fileList.summary}</summary>
+											<ul class="doc-held-back-list">
+												{fileList.files.map((file) => (
+													<li>
+														<a class="source-doc-link" href={file.url} rel="noopener noreferrer external">
+															{file.label}
+														</a>
+													</li>
+												))}
+											</ul>
+										</details>
+									) : null}
 								</div>
 							))}
 						</div>
@@ -1077,7 +1188,12 @@ if (supplementedPlanYears.length > 0) {
 							<>
 								<h3 class="sub-heading">{t.pages.data.financeStats.downloadsHeading}</h3>
 								<p class="downloads-intro">
-									{fill(t.pages.data.financeStats.downloadsIntro, { licence: financeStats.release.licence })}
+									<TextWithLicence
+										template={t.pages.data.financeStats.downloadsIntro}
+										licence={financeStats.release.licence}
+										locale={locale}
+										linkClass="source-doc-link"
+									/>
 								</p>
 								<ul class="dataset-list">
 									{financeStatsFiles.map((fileName) => (
@@ -1091,9 +1207,14 @@ if (supplementedPlanYears.length > 0) {
 												{fileName}
 											</a>
 											<p class="dataset-desc">
-												{fill(t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
-													licence: financeStats.release.licence,
-												})}
+												<TextWithLicence
+													template={
+														t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback
+													}
+													licence={financeStats.release.licence}
+													locale={locale}
+													linkClass="source-doc-link"
+												/>
 											</p>
 										</li>
 									))}

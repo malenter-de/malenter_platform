@@ -64,9 +64,23 @@ test("Req 1: build without BEVOELKERUNG_API_DIR shows no per-resident figures, a
 		const resWithout = runAstroBuild(fixtureApiRoot, distWithout, undefined);
 		assert.equal(resWithout.status, 0, `build without population failed:\n${resWithout.stdout}\n${resWithout.stderr}`);
 
-		for (const route of ["/", "/en/", "/2026/", "/en/2026/", "/verlauf/aufgabe/", "/en/trend/task/"]) {
+		for (const route of [
+			"/",
+			"/en/",
+			"/2026/",
+			"/en/2026/",
+			"/verlauf/aufgabe/",
+			"/en/trend/task/",
+			"/daten/",
+			"/en/data/",
+		]) {
 			const html = await readFile(routeToDistFile(distWithout, route), "utf8");
 			assert.doesNotMatch(html, /data-per-capita/, `${route}: must have no per-capita elements when unset`);
+			assert.doesNotMatch(
+				html,
+				/data-footer-population-attribution/,
+				`${route}: must have no footer population attribution when unset`,
+			);
 			assert.doesNotMatch(html, /je=einwohner|per=resident/, `${route}: must have no per-capita switch when unset`);
 		}
 
@@ -151,7 +165,11 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 			"/2026/ source line must not have a space before the comma",
 		);
 		assert.ok(
-			deNote2026.replace(/<[^>]+>/g, "").includes("(Quelle: Statistisches Landesamt Musterland, Lizenz: DL-DE-BY-2.0)"),
+			deNote2026
+				.replace(/<[^>]+>/g, "")
+				.includes(
+					"(Quelle: Statistisches Landesamt Musterland, Lizenz: Datenlizenz Deutschland – Namensnennung – Version 2.0 (www.govdata.de))",
+				),
 			"/2026/ source line must format '(Quelle: …, Lizenz: …)' cleanly",
 		);
 
@@ -176,7 +194,9 @@ test("Req 2, 3, 4: full site build with BEVOELKERUNG_API_DIR renders per-residen
 		assert.ok(
 			enNote2026
 				.replace(/<[^>]+>/g, "")
-				.includes("(source: Statistisches Landesamt Musterland, licence: DL-DE-BY-2.0)"),
+				.includes(
+					"(source: Statistisches Landesamt Musterland, licence: Data licence Germany – attribution – Version 2.0 (www.govdata.de))",
+				),
 			"/en/2026/ source line must format '(source: …, licence: …)' cleanly",
 		);
 

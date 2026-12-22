@@ -6,7 +6,9 @@
 // data-basis on year pages) and footer. Every interface text comes from src/copy/.
 import "../styles/theme.css";
 import "../styles/global.css";
+import BrandMark from "../components/BrandMark.astro";
 import LanguageLinks from "../components/LanguageLinks.astro";
+import LicenceLink from "../components/LicenceLink.astro";
 import PlanYears from "../components/PlanYears.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
@@ -25,6 +27,8 @@ import {
 } from "../i18n/routes.ts";
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
+import { resolveLicence } from "../lib/licences.ts";
+import { registerIndexablePageMeta } from "../lib/page-meta.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
@@ -57,6 +61,8 @@ interface Props {
 	jsonLd?: Record<string, unknown>;
 	/** Optional additional schema.org JSON-LD objects (e.g. separate population dataset release). */
 	extraJsonLd?: Record<string, unknown>[];
+	/** Population source attribution shown as one quiet footer line on pages displaying per-resident amounts. */
+	populationAttribution?: { publisher: string; licence: string } | null;
 }
 
 const {
@@ -74,6 +80,7 @@ const {
 	alternateJsonHref,
 	jsonLd,
 	extraJsonLd = [],
+	populationAttribution = null,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
@@ -81,12 +88,22 @@ const altUrls = alternates ?? (page ? routes[page] : routes.home);
 const currentPath = noindex ? "" : altUrls[locale];
 const activeNav: NavKey | undefined = navCurrent ?? page;
 
+const isStaticSectionPage = Boolean(page) || navCurrent === "statistics";
 const fullTitle = title
-	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+	? isStaticSectionPage
+		? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
+		: fill(t.meta.dynamicPageTitle, { title, municipality })
 	: fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
+
+if (!noindex) {
+	registerIndexablePageMeta(locale, currentPath, fullTitle, description);
+}
 
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
+const siteName = fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
+const previewImageUrl = absolute(locale === "de" ? "/preview-de.png" : "/preview-en.png");
+const previewImageAlt = fill(t.meta.previewImageAlt, { portalName: t.portalName, municipality });
 
 const homeHref = routes.home[locale];
 const otherLocales = locales.filter((code) => code !== locale);
@@ -141,6 +158,7 @@ interface FooterLink {
 	href: string;
 	label: string;
 	external?: boolean;
+	beside?: { href: string; label: string };
 }
 
 interface FooterGroup {
@@ -151,6 +169,8 @@ interface FooterGroup {
 
 const releaseFiles = await getReleaseFileList();
 const hasLicenceFile = releaseFiles.includes("LICENSE.txt");
+const releaseLicence = resolveLicence(release.licence);
+const populationSectionHref = `${routes.data[locale]}#population`;
 
 const footerGroups: FooterGroup[] = [
 	{
@@ -172,14 +192,22 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{ href: routes.data[locale], label: t.footer.links.data },
 			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
-			...(hasLicenceFile
-				? [
-						{
-							href: datasetFileRoute(release.label, "LICENSE.txt"),
-							label: fill(t.footer.links.licence, { licence: release.licence }),
-						},
-					]
-				: []),
+			{
+				href: releaseLicence.url,
+				label: fill(t.footer.links.licence, {
+					licence: releaseLicence.name[locale],
+					host: urlHost(releaseLicence.url),
+				}),
+				external: true,
+				...(hasLicenceFile
+					? {
+							beside: {
+								href: datasetFileRoute(release.label, "LICENSE.txt"),
+								label: t.footer.links.licenceFile,
+							},
+						}
+					: {}),
+			},
 			{
 				href: externalLinks.sourceCode,
 				label: fill(t.footer.links.sourceCode, { host: urlHost(externalLinks.sourceCode) }),
@@ -206,6 +234,11 @@ const footerGroups: FooterGroup[] = [
 				label: fill(t.footer.links.privacy, { host: urlHost(externalLinks.privacy[locale]) }),
 				external: true,
 			},
+			{
+				href: externalLinks.accessibility[locale],
+				label: fill(t.footer.links.accessibility, { host: urlHost(externalLinks.accessibility[locale]) }),
+				external: true,
+			},
 		],
 	},
 ];
@@ -216,11 +249,31 @@ const footerGroups: FooterGroup[] = [
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 		{noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={absolute(currentPath)}>}
 		<meta name="description" content={description}>
 		<title>{fullTitle}</title>
 		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
 		{!noindex && <link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>}
+		{!noindex && (
+			<>
+				<meta property="og:type" content="website" />
+				<meta property="og:site_name" content={siteName} />
+				<meta property="og:title" content={fullTitle} />
+				<meta property="og:description" content={description} />
+				<meta property="og:url" content={absolute(currentPath)} />
+				<meta property="og:locale" content={localeInfo[locale].ogLocale} />
+				{otherLocales.map((code) => (
+					<meta property="og:locale:alternate" content={localeInfo[code].ogLocale} />
+				))}
+				<meta property="og:image" content={previewImageUrl} />
+				<meta property="og:image:width" content="1200" />
+				<meta property="og:image:height" content="630" />
+				<meta property="og:image:alt" content={previewImageAlt} />
+				<meta name="twitter:card" content="summary_large_image" />
+			</>
+		)}
 		{alternateJsonHref && <link rel="alternate" type="application/json" href={alternateJsonHref} />}
 		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		{extraJsonLd.map((entry) => (
@@ -237,6 +290,7 @@ const footerGroups: FooterGroup[] = [
 			<div class="wrap nav-inner" data-nav-compact={navItems.length >= 6 ? "" : undefined}>
 				<div class="brand-cluster">
 					<a class="brand" href={homeHref}>
+						<BrandMark />
 						<span class="brand-name">{t.portalName}</span>
 						<span class="brand-municipality" lang={dataLang}>{municipality}</span>
 					</a>
@@ -357,7 +411,7 @@ const footerGroups: FooterGroup[] = [
 							</p>
 							<ul aria-labelledby={group.id}>
 								{group.links.map((item) => (
-									<li>
+									<li class={item.beside ? "foot-link-pair" : undefined}>
 										<a
 											href={item.href}
 											rel={item.external ? "noopener noreferrer external" : undefined}
@@ -365,12 +419,32 @@ const footerGroups: FooterGroup[] = [
 										>
 											{item.label}
 										</a>
+										{item.beside && (
+											<>
+												<span class="foot-link-sep" aria-hidden="true">
+													·
+												</span>
+												<a href={item.beside.href}>{item.beside.label}</a>
+											</>
+										)}
 									</li>
 								))}
 							</ul>
 						</div>
 					))}
 				</nav>
+				{populationAttribution && (
+					<p class="foot-population" data-footer-population-attribution>
+						{t.footer.populationAttributionPrefix}{" "}
+						<a href={populationSectionHref} lang={dataLang}>
+							{populationAttribution.publisher}
+						</a>
+						{", "}
+						<LicenceLink id={populationAttribution.licence} locale={locale} />
+						{", "}
+						{t.footer.populationAttributionChangeNote}
+					</p>
+				)}
 				<p class="foot-meta mono">
 					{fill(t.footer.meta, {
 						releaseDate,
@@ -529,22 +603,32 @@ const footerGroups: FooterGroup[] = [
 
 .brand {
 	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
+	flex-wrap: nowrap;
+	align-items: center;
 	gap: 0.12rem 0.42rem;
 	min-height: var(--arbo-target);
-	align-content: center;
 	text-decoration: none;
 	color: var(--ink);
+}
+
+.brand :global(.mark) {
+	width: 1.75rem;
+	height: 1.75rem;
 }
 
 .nav-inner[data-nav-compact] .brand {
 	gap: 0.12rem 0.32rem;
 }
 
+.nav-inner[data-nav-compact] .brand :global(.mark) {
+	width: 1.55rem;
+	height: 1.55rem;
+}
+
 .brand-name {
 	font-weight: 650;
 	font-size: 0.98rem;
+	line-height: 1.2;
 	letter-spacing: -0.025em;
 	white-space: nowrap;
 }
@@ -552,6 +636,7 @@ const footerGroups: FooterGroup[] = [
 .brand-municipality {
 	font-size: 0.84rem;
 	font-weight: 500;
+	line-height: 1.25;
 	color: var(--area-text);
 	background: var(--area-soft);
 	padding: 0.08rem 0.45rem;
@@ -612,40 +697,72 @@ const footerGroups: FooterGroup[] = [
 
 @media (min-width: 77rem) {
 	.site-nav > .nav-inner {
-		width: min(1264px, 100% - 1rem);
 		flex-wrap: nowrap;
-		gap: 0.3rem 0.5rem;
+		gap: 0.3rem 0.4rem;
 	}
 
 	.site-nav > .nav-inner[data-nav-compact] {
-		gap: 0.25rem 0.32rem;
+		gap: 0.25rem 0.28rem;
 	}
 
 	.brand {
 		flex-wrap: nowrap;
+		gap: 0.12rem 0.35rem;
+	}
+
+	.brand :global(.mark) {
+		width: 1.55rem;
+		height: 1.55rem;
+	}
+
+	.header-context {
+		gap: 0.25rem 0.35rem;
+	}
+
+	.header-basis {
+		font-size: 0.74rem;
+		max-width: 13ch;
+	}
+
+	.nav-links {
+		gap: 0.06rem;
+	}
+
+	.nav-links a {
+		padding: 0 0.32rem;
+		font-size: 0.84rem;
+	}
+
+	.nav-inner[data-nav-compact] .brand {
+		gap: 0.12rem 0.26rem;
+	}
+
+	.nav-inner[data-nav-compact] .brand :global(.mark) {
+		width: 1.45rem;
+		height: 1.45rem;
 	}
 
 	.nav-inner[data-nav-compact] .brand-name {
-		font-size: 0.92rem;
+		font-size: 0.9rem;
 	}
 
 	.nav-inner[data-nav-compact] .brand-municipality {
-		font-size: 0.78rem;
-		padding: 0.06rem 0.36rem;
+		font-size: 0.76rem;
+		padding: 0.06rem 0.34rem;
 	}
 
 	.nav-inner[data-nav-compact] .header-context {
-		gap: 0.2rem 0.28rem;
+		gap: 0.18rem 0.24rem;
 	}
 
 	.nav-inner[data-nav-compact] .header-basis {
-		font-size: 0.72rem;
-		max-width: 15ch;
+		font-size: 0.71rem;
+		max-width: 14ch;
 	}
 
 	.nav-inner[data-nav-compact] .nav-links a {
-		padding: 0 0.28rem;
-		font-size: 0.8rem;
+		padding: 0 0.24rem;
+		font-size: 0.79rem;
 	}
 
 	.nav-inner[data-nav-compact] .nav-tools :global(.lang a),
@@ -777,8 +894,27 @@ const footerGroups: FooterGroup[] = [
 	max-width: 64ch;
 }
 
-.foot-data-note {
+.foot-data-note,
+.foot-population {
 	max-width: 72ch;
+}
+
+.foot-population {
+	font-size: 0.82rem;
+	line-height: 1.5;
+}
+
+.foot-population a,
+.foot-population :global(a) {
+	padding-block: 0.25rem;
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.foot-population a:hover,
+.foot-population :global(a:hover) {
+	color: var(--blue-hover);
 }
 
 .foot-nav {
@@ -830,10 +966,49 @@ const footerGroups: FooterGroup[] = [
 	text-decoration: none;
 }
 
+.foot-link-pair {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.35rem;
+	min-height: var(--arbo-target);
+	padding-block: 0.2rem;
+}
+
+.foot-link-pair a {
+	min-height: 1.5rem;
+	padding-block: 0.18rem;
+}
+
+.foot-link-sep {
+	color: var(--muted);
+}
+
 .foot-meta {
 	font-size: 0.8rem;
 	padding-top: 0.85rem;
 	border-top: 1px solid var(--arbo-hairline);
+}
+
+@media (max-width: 33.99rem) {
+	.site-foot {
+		padding-block: 1.5rem 2rem;
+	}
+
+	.foot-nav {
+		gap: 1rem;
+		padding-top: 0.9rem;
+	}
+
+	.foot-group a {
+		min-height: 2rem;
+		padding-block: 0.2rem;
+	}
+
+	.foot-link-pair {
+		min-height: 2rem;
+		padding-block: 0.15rem;
+	}
 }
 
 @media (min-width: 34rem) {
@@ -874,17 +1049,22 @@ const footerGroups: FooterGroup[] = [
 	.brand {
 		flex: 1 1 auto;
 		min-width: 0;
-		gap: 0.08rem 0.35rem;
+		gap: 0.08rem 0.32rem;
+	}
+
+	.brand :global(.mark) {
+		width: 1.5rem;
+		height: 1.5rem;
 	}
 
 	.brand-name {
-		font-size: 0.94rem;
+		font-size: 0.92rem;
 		line-height: 1.15;
 	}
 
 	.brand-municipality {
-		font-size: 0.78rem;
-		padding: 0.05rem 0.4rem;
+		font-size: 0.76rem;
+		padding: 0.05rem 0.38rem;
 	}
 
 	.phone-menu {

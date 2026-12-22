@@ -4,6 +4,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
+import { urlHost } from "../i18n/routes.ts";
 import type { FiscalYear, Population, PopulationFigure } from "./api/index.ts";
 import {
 	formatDate,
@@ -13,6 +14,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedEuroCents,
 } from "./format.ts";
+import { fileNameFromUrl, resolveLicence } from "./licences.ts";
 import { fill, tokenize } from "./text.ts";
 
 /** Resolved official population denominator for a single fiscal year. */
@@ -44,13 +46,24 @@ export interface PerCapitaCensusBreakProps {
 	afterBases: string;
 }
 
-/** Pre-formatted one-sentence attribution parts (keeping publisher separable for `lang="de"` on English pages). */
+/** Pre-formatted one-sentence attribution parts (keeping publisher separable for `lang="de"` on English pages and linking the licence text). */
 export interface PerCapitaNoteProps {
 	beforePublisher: string;
 	publisher: string;
 	publisherLang: string | undefined;
 	afterPublisher: string;
+	afterPublisherBeforeLicence: string;
+	licenceId: string;
+	afterLicence: string;
+	locale: Locale;
 	censusBreak?: PerCapitaCensusBreakProps | null;
+}
+
+/** One publisher file link extracted from `population.figures[].official_url`. */
+export interface PopulationSourceFileLink {
+	url: string;
+	label: string;
+	host: string;
 }
 
 /**
@@ -119,28 +132,97 @@ function splitPublisherSentence(
 	template: string,
 	values: Record<string, string | number>,
 	publisher: string,
+	licenceId: string,
 	locale: Locale,
 ): PerCapitaNoteProps {
+	const licenceInfo = resolveLicence(licenceId);
 	let beforePublisher = "";
-	let afterPublisher = "";
-	let seenPublisher = false;
+	let afterPublisherBeforeLicence = "";
+	let afterLicence = "";
+	let stage: "before" | "between" | "after" = "before";
 	for (const part of tokenize(template)) {
 		if (part.kind === "text") {
-			if (seenPublisher) afterPublisher += part.value;
-			else beforePublisher += part.value;
+			if (stage === "before") beforePublisher += part.value;
+			else if (stage === "between") afterPublisherBeforeLicence += part.value;
+			else afterLicence += part.value;
 		} else if (part.key === "publisher") {
-			seenPublisher = true;
+			stage = "between";
+		} else if (part.key === "licence") {
+			stage = "after";
 		} else {
 			const val = String(values[part.key] ?? "");
-			if (seenPublisher) afterPublisher += val;
-			else beforePublisher += val;
+			if (stage === "before") beforePublisher += val;
+			else if (stage === "between") afterPublisherBeforeLicence += val;
+			else afterLicence += val;
 		}
 	}
 	return {
 		beforePublisher,
 		publisher,
 		publisherLang: locale === "de" ? undefined : "de",
-		afterPublisher,
+		afterPublisher: `${afterPublisherBeforeLicence}${licenceInfo.name[locale]}${afterLicence}`,
+		afterPublisherBeforeLicence,
+		licenceId,
+		afterLicence,
+		locale,
+	};
+}
+
+/** Collect unique publisher file links (`official_url`) from population figures, newest first. */
+export function collectPopulationSourceFiles(
+	population: Population,
+	locale: Locale,
+): { files: PopulationSourceFileLink[]; summary: string | null } {
+	const popCopy = copy[locale].pages.data.population;
+	const byUrl = new Map<string, string[]>();
+	for (const fig of [...population.figures].sort((a, b) => b.reference_date.localeCompare(a.reference_date))) {
+		const url = fig.official_url?.trim();
+		if (!url) continue;
+		const dates = byUrl.get(url) ?? [];
+		dates.push(fig.reference_date);
+		byUrl.set(url, dates);
+	}
+	const entries = [...byUrl.entries()];
+	if (entries.length === 0) {
+		const host = urlHost(population.source.address);
+		return {
+			files: [
+				{
+					url: population.source.address,
+					label: fill(popCopy.sourceLinkLabel, { title: population.source.title, host }),
+					host,
+				},
+			],
+			summary: null,
+		};
+	}
+	if (entries.length === 1) {
+		const [url] = entries[0];
+		const host = urlHost(url);
+		return {
+			files: [
+				{
+					url,
+					label: fill(popCopy.sourceLinkLabel, { title: population.source.title, host }),
+					host,
+				},
+			],
+			summary: null,
+		};
+	}
+	const files: PopulationSourceFileLink[] = entries.map(([url, dates]) => {
+		const host = urlHost(url);
+		const file = fileNameFromUrl(url);
+		const dateText = dates.map((d) => formatDate(d, locale)).join(", ");
+		return {
+			url,
+			label: fill(popCopy.sourceFileLinkLabel, { date: dateText, file, host }),
+			host,
+		};
+	});
+	return {
+		files,
+		summary: fill(popCopy.sourceFilesSummary, { count: files.length }),
 	};
 }
 
@@ -157,9 +239,9 @@ export function buildPerCapitaSourceNote(
 		{
 			date: formatDate(denominator.referenceDate, locale),
 			residents: formatInteger(denominator.residents, locale),
-			licence: population.source.licence,
 		},
 		population.source.publisher,
+		population.source.licence,
 		locale,
 	);
 }
@@ -231,9 +313,9 @@ export function buildPerCapitaMultiYearNote(
 		{
 			date: formatDate(newest.referenceDate, locale),
 			residents: formatInteger(newest.residents, locale),
-			licence: population.source.licence,
 		},
 		population.source.publisher,
+		population.source.licence,
 		locale,
 	);
 	const censusBreak = buildPerCapitaCensusBreakNote(usedDenominators, locale);

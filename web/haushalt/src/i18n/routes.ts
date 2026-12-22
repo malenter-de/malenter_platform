@@ -597,12 +597,16 @@ export const externalLinks = {
 	},
 	sourceCode: "https://github.com/malenter-de/malenter_platform",
 	imprint: {
-		de: "https://malenter.de/#imprint",
-		en: "https://malenter.de/en/#imprint",
+		de: "https://malenter.de/impressum/",
+		en: "https://malenter.de/en/legal-notice/",
 	},
 	privacy: {
 		de: "https://malenter.de/datenschutz/",
 		en: "https://malenter.de/en/privacy/",
+	},
+	accessibility: {
+		de: "https://malenter.de/barrierefreiheit/",
+		en: "https://malenter.de/en/accessibility/",
 	},
 	// The portal is a prototype: corrections and suggestions go to the
 	// landing page's feedback block (mail and GitHub) or straight to an issue.
@@ -616,6 +620,7 @@ export const externalLinks = {
 	sourceCode: string;
 	imprint: Record<Locale, string>;
 	privacy: Record<Locale, string>;
+	accessibility: Record<Locale, string>;
 	feedback: Record<Locale, string>;
 	issues: string;
 };
