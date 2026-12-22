@@ -2286,7 +2286,7 @@ export const en: Copy = {
 		sec5DetailsPathLevy: "levies {pattern} ({years})",
 		sec5DetailsPlanViewPaths: "Plan view for {year} (annual accounts by kind only): {paths}.",
 		sec5DetailsAccountsOnlyNote:
-			"Note on annual accounts ({years}): Annual accounts report income by kind only (table above); individual taxes, grants and levies for {years} come from the budget plan.",
+			"Note on annual accounts ({years}): Annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",

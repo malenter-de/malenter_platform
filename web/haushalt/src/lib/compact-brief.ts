@@ -712,58 +712,31 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const { accountsByYear, snapshots, detailsByPlanYear } = ctx.inp;
 	const lines: string[] = [];
 
-	const kindCols: { year: number; header: string; supp: boolean; byRow: Map<number, number> }[] = [];
-	const kindLabels = new Map<number, string>();
-	for (const fy of navYearsAsc) {
-		const fromAcc = hasAccountsResult(fy);
-		const extracted =
-			fromAcc && accountsByYear.has(fy.fiscal_year)
-				? extractIncomeKindsFromAccounts(
-						accountsByYear.get(fy.fiscal_year) as AnnualAccounts,
-						fy.accounts?.totals.income ?? null,
-					)
-				: snapshots.get(fy.best.plan_year)?.taskIndex
-					? extractIncomeKindsFromNode(snapshots.get(fy.best.plan_year)?.taskIndex?.root as Node, {
-							fiscalYear: fy.fiscal_year,
-							role: fy.best.role,
-						})
-					: null;
-		if (!extracted?.positiveItems.length) continue;
-		const supp = suppNumber(fy, planByYear) !== null;
-		const header = fill(
-			fy.status === "actual" ? cb.sec5YearColActual : supp ? cb.sec5YearColPlanSupp : cb.sec5YearColPlan,
-			{ year: fy.fiscal_year },
-		);
-		const byRow = new Map<number, number>();
-		for (const it of extracted.items) {
-			if (it.amount === null) continue;
-			byRow.set(it.row, it.amount);
-			if (it.amount !== 0) kindLabels.set(it.row, normalizePrintedLabel(it.label));
+	// Most-asked figures first: (1) official tax assessment rates (Hebesätze),
+	// (2) individual taxes, grants and levies, (3) ordinary income by kind.
+	if (fsModel?.taxRatesChart?.series.length) {
+		const rateRows = fsModel.taxRatesChart.series
+			.map((s) => {
+				const pts = s.points.filter((p) => p.value !== null);
+				if (!pts.length) return null;
+				const [first, last] = [pts[0], pts[pts.length - 1]];
+				const val =
+					first.year === last.year
+						? `${last.year}: ${formatPercentValue(last.value as number, locale)}`
+						: `${first.year}: ${formatPercentValue(first.value as number, locale)} → ${last.year}: ${formatPercentValue(last.value as number, locale)}`;
+				return [s.label, clean(val)];
+			})
+			.filter((r): r is string[] => r !== null);
+		if (rateRows.length) {
+			lines.push(
+				`## ${cb.sec5RatesHeading}`,
+				"",
+				fill(cb.sec5RatesPathNote, { path: statisticsRoute(locale) }),
+				"",
+				...renderTable([cb.sec5ColKind, cb.sec5ColRate], rateRows, dash),
+				"",
+			);
 		}
-		kindCols.push({ year: fy.fiscal_year, header, supp, byRow });
-	}
-	if (kindCols.length && kindLabels.size) {
-		const newest = kindCols[kindCols.length - 1];
-		const rows = [...kindLabels.entries()]
-			.sort((a, b) => (newest.byRow.get(b[0]) ?? -Infinity) - (newest.byRow.get(a[0]) ?? -Infinity) || a[0] - b[0])
-			.map(([r, label]) => [
-				label,
-				...kindCols.map((c) => (c.byRow.has(r) ? fmtEuro(c.byRow.get(r), locale, dash) : dash)),
-			]);
-		const pat = incomeRoute(locale, SENTINEL_YEAR, "default").replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
-		lines.push(
-			`## ${cb.sec5KindsHeading}`,
-			"",
-			fill(kindCols.some((c) => c.supp) ? cb.sec5KindsPathNoteSupp : cb.sec5KindsPathNote, {
-				pattern: pat,
-				years: formatYearRanges(kindCols.map((c) => c.year)),
-			}),
-			"",
-			...renderTable([cb.sec5ColKind, ...kindCols.map((c) => c.header)], rows, dash),
-			"",
-		);
-	} else {
-		lines.push(cb.sec5NoDataNote, "");
 	}
 
 	type Cat = "tax" | "transfer" | "levy";
@@ -940,28 +913,57 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		lines.push(cb.sec5NoDetailsNote, "");
 	}
 
-	if (fsModel?.taxRatesChart?.series.length) {
-		const rateRows = fsModel.taxRatesChart.series
-			.map((s) => {
-				const pts = s.points.filter((p) => p.value !== null);
-				if (!pts.length) return null;
-				const [first, last] = [pts[0], pts[pts.length - 1]];
-				const val =
-					first.year === last.year
-						? `${last.year}: ${formatPercentValue(last.value as number, locale)}`
-						: `${first.year}: ${formatPercentValue(first.value as number, locale)} → ${last.year}: ${formatPercentValue(last.value as number, locale)}`;
-				return [s.label, clean(val)];
-			})
-			.filter((r): r is string[] => r !== null);
-		if (rateRows.length) {
-			lines.push(
-				`## ${cb.sec5RatesHeading}`,
-				"",
-				fill(cb.sec5RatesPathNote, { path: statisticsRoute(locale) }),
-				"",
-				...renderTable([cb.sec5ColKind, cb.sec5ColRate], rateRows, dash),
-			);
+	const kindCols: { year: number; header: string; supp: boolean; byRow: Map<number, number> }[] = [];
+	const kindLabels = new Map<number, string>();
+	for (const fy of navYearsAsc) {
+		const fromAcc = hasAccountsResult(fy);
+		const extracted =
+			fromAcc && accountsByYear.has(fy.fiscal_year)
+				? extractIncomeKindsFromAccounts(
+						accountsByYear.get(fy.fiscal_year) as AnnualAccounts,
+						fy.accounts?.totals.income ?? null,
+					)
+				: snapshots.get(fy.best.plan_year)?.taskIndex
+					? extractIncomeKindsFromNode(snapshots.get(fy.best.plan_year)?.taskIndex?.root as Node, {
+							fiscalYear: fy.fiscal_year,
+							role: fy.best.role,
+						})
+					: null;
+		if (!extracted?.positiveItems.length) continue;
+		const supp = suppNumber(fy, planByYear) !== null;
+		const header = fill(
+			fy.status === "actual" ? cb.sec5YearColActual : supp ? cb.sec5YearColPlanSupp : cb.sec5YearColPlan,
+			{ year: fy.fiscal_year },
+		);
+		const byRow = new Map<number, number>();
+		for (const it of extracted.items) {
+			if (it.amount === null) continue;
+			byRow.set(it.row, it.amount);
+			if (it.amount !== 0) kindLabels.set(it.row, normalizePrintedLabel(it.label));
 		}
+		kindCols.push({ year: fy.fiscal_year, header, supp, byRow });
+	}
+	if (kindCols.length && kindLabels.size) {
+		const newest = kindCols[kindCols.length - 1];
+		const rows = [...kindLabels.entries()]
+			.sort((a, b) => (newest.byRow.get(b[0]) ?? -Infinity) - (newest.byRow.get(a[0]) ?? -Infinity) || a[0] - b[0])
+			.map(([r, label]) => [
+				label,
+				...kindCols.map((c) => (c.byRow.has(r) ? fmtEuro(c.byRow.get(r), locale, dash) : dash)),
+			]);
+		const pat = incomeRoute(locale, SENTINEL_YEAR, "default").replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
+		lines.push(
+			`## ${cb.sec5KindsHeading}`,
+			"",
+			fill(kindCols.some((c) => c.supp) ? cb.sec5KindsPathNoteSupp : cb.sec5KindsPathNote, {
+				pattern: pat,
+				years: formatYearRanges(kindCols.map((c) => c.year)),
+			}),
+			"",
+			...renderTable([cb.sec5ColKind, ...kindCols.map((c) => c.header)], rows, dash),
+		);
+	} else {
+		lines.push(cb.sec5NoDataNote);
 	}
 
 	return wrapBriefFile(ctx, {
