@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -873,5 +873,235 @@ describe("deploy-sync CLI and workflow wiring", () => {
 		assert.match(deployDoc, /`without`/);
 		assert.match(deployDoc, /`full`/);
 		assert.match(deployDoc, /\.deploy-manifest\.json/);
+	});
+
+	it("F4 & F6: executes Check dataset inputs and Upload dist/ steps with fake lftp/getent (guards, incremental, full, failed fetch)", async () => {
+		const workflowPath = path.join(repoRoot, ".github", "workflows", "haushalt.yml");
+		const doc = YAML.parse(await readFile(workflowPath, "utf8"));
+		const steps = doc?.jobs?.deploy?.steps ?? [];
+		const checkInputsStep = steps.find((s) => s.name === "Check dataset inputs");
+		const manifestStep = steps.find((s) => s.name === "Write dist/ manifest");
+		const uploadStep = steps.find((s) => s.name === "Upload dist/");
+		assert.ok(checkInputsStep && manifestStep && uploadStep);
+
+		const tmp = await mkdtemp(path.join(os.tmpdir(), "deploy-workflow-exec-"));
+		try {
+			const binDir = path.join(tmp, "bin");
+			const workDir = path.join(tmp, "repo");
+			const runnerTemp = path.join(tmp, "runner-temp");
+			const distDir = path.join(workDir, "web", "haushalt", "dist");
+			await mkdir(binDir, { recursive: true });
+			await mkdir(path.join(workDir, "web", "haushalt", "scripts"), { recursive: true });
+			await mkdir(runnerTemp, { recursive: true });
+			await copyFile(deploySyncScript, path.join(workDir, "web", "haushalt", "scripts", "deploy-sync.mjs"));
+
+			// Fake getent and fake lftp shims on PATH (written in Node to avoid shell-quoting ambiguity).
+			const fakeGetent = path.join(binDir, "getent");
+			await writeFile(
+				fakeGetent,
+				[
+					`#!${process.execPath}`,
+					'if (process.env.FAKE_GETENT_FAIL === "1") process.exit(2);',
+					'console.log("127.0.0.1", process.argv[3] ?? "");',
+				].join("\n"),
+				"utf8",
+			);
+			await chmod(fakeGetent, 0o755);
+
+			const fakeLftp = path.join(binDir, "lftp");
+			await writeFile(
+				fakeLftp,
+				[
+					`#!${process.execPath}`,
+					'const { appendFileSync, copyFileSync } = require("node:fs");',
+					'const idx = process.argv.indexOf("-e");',
+					'const cmd = idx >= 0 ? (process.argv[idx + 1] ?? "") : "";',
+					'appendFileSync(process.env.FAKE_LFTP_LOG, cmd + "\\n", "utf8");',
+					'if (cmd.includes("cls -1a;")) {',
+					'  process.stdout.write(process.env.FAKE_CLSA_LIST ?? "");',
+					"  process.exit(0);",
+					"}",
+					'if (cmd.includes("cls -1;")) {',
+					'  process.stdout.write(process.env.FAKE_CLS_LIST ?? "");',
+					"  process.exit(0);",
+					"}",
+					"const getMatch = cmd.match(/get \\.\\/\\.deploy-manifest\\.json -o '([^']+)'/);",
+					"if (getMatch) {",
+					'  if (process.env.FAKE_GET_FAIL === "1") {',
+					'    console.error("lftp: simulated network timeout during get");',
+					"    process.exit(1);",
+					"  }",
+					"  copyFileSync(process.env.FAKE_REMOTE_MANIFEST_FILE, getMatch[1]);",
+					"  process.exit(0);",
+					"}",
+					"const srcMatch = cmd.match(/source '([^']+)'/);",
+					"if (srcMatch) {",
+					"  copyFileSync(srcMatch[1], process.env.FAKE_SOURCED_COPY);",
+					'  process.stdout.write(process.env.FAKE_SOURCE_OUTPUT ?? "");',
+					"  process.exit(0);",
+					"}",
+					'console.error("unexpected fake lftp command:", cmd);',
+					"process.exit(1);",
+				].join("\n"),
+				"utf8",
+			);
+			await chmod(fakeLftp, 0o755);
+
+			const baseEnv = {
+				...process.env,
+				PATH: `${binDir}:${process.env.PATH ?? ""}`,
+				RUNNER_TEMP: runnerTemp,
+			};
+
+			// F6 (1): Check dataset inputs fails on empty population without `without`.
+			const badInputs = spawnSync("bash", ["-c", String(checkInputsStep.run)], {
+				cwd: workDir,
+				env: {
+					...baseEnv,
+					INPUT_POPULATION: "",
+					INPUT_FINANCE_STATS: "finanzstatistik-data-2026-12-21.1",
+					INPUT_WITHOUT: "",
+				},
+				encoding: "utf8",
+			});
+			assert.notEqual(badInputs.status, 0, "Check dataset inputs must fail when population is missing");
+			assert.match(badInputs.stderr, /\bpopulation\b/);
+
+			// Build a small dist/ and run Write dist/ manifest step.
+			await writeTree(distDir, {
+				".htaccess": "ErrorDocument 404 /404.html\n",
+				"_astro/app.aaa.css": "body{}",
+				"daten/2026-12-22.1/manifest.json": '{"label":"2026-12-22.1"}',
+				"daten/index.html": "<p>data</p>",
+				"index.html": "<p>v2</p>",
+			});
+			const manStepRes = spawnSync("bash", ["-c", String(manifestStep.run)], {
+				cwd: workDir,
+				env: baseEnv,
+				encoding: "utf8",
+			});
+			assert.equal(manStepRes.status, 0, manStepRes.stderr);
+
+			const runUpload = async (extraEnv) => {
+				const lftpLog = path.join(tmp, `lftp-calls-${Math.random().toString(36).slice(2)}.log`);
+				const ghOut = path.join(tmp, `gh-out-${Math.random().toString(36).slice(2)}.txt`);
+				const sourcedCopy = path.join(tmp, `sourced-${Math.random().toString(36).slice(2)}.lftp`);
+				await writeFile(ghOut, "", "utf8");
+				const res = spawnSync("bash", ["-c", String(uploadStep.run)], {
+					cwd: workDir,
+					env: {
+						...baseEnv,
+						GITHUB_OUTPUT: ghOut,
+						FTP_HOST: "example.test",
+						FTP_USER: "deploy",
+						FTP_PASSWORD: "secret",
+						FORCE_FULL: "false",
+						FAKE_LFTP_LOG: lftpLog,
+						FAKE_SOURCED_COPY: sourcedCopy,
+						FAKE_CLS_LIST: "_astro/\nindex.html\n",
+						FAKE_CLSA_LIST: ".deploy-manifest.json\n_astro/\nindex.html\n",
+						...extraEnv,
+					},
+					encoding: "utf8",
+				});
+				const ghOutText = await readFile(ghOut, "utf8");
+				const callsText = await readFile(lftpLog, "utf8").catch(() => "");
+				const sourcedText = await readFile(sourcedCopy, "utf8").catch(() => null);
+				return { res, ghOutText, callsText, sourcedText };
+			};
+
+			// F6 (2): missing FTP_HOST secret fails before calling lftp.
+			const noHost = await runUpload({ FTP_HOST: "" });
+			assert.notEqual(noHost.res.status, 0, "missing HAUSHALT_FTP_HOST must fail");
+			assert.equal(noHost.callsText, "", "lftp must not be invoked when host secret is missing");
+
+			// F6 (3): foreign-folder guard exits non-zero when folder has no _astro/.
+			const foreign = await runUpload({ FAKE_CLS_LIST: "other-site/\nindex.html\n" });
+			assert.notEqual(foreign.res.status, 0, "foreign folder without _astro/ must fail");
+			assert.equal(foreign.sourcedText, null, "foreign folder must never source upload script");
+
+			// Prepare a remote manifest where only index.html differs.
+			const prevDist = path.join(tmp, "prev-dist");
+			await writeTree(prevDist, {
+				".htaccess": "ErrorDocument 404 /404.html\n",
+				"_astro/app.aaa.css": "body{}",
+				"daten/2026-12-22.1/manifest.json": '{"label":"2026-12-22.1"}',
+				"daten/index.html": "<p>data</p>",
+				"index.html": "<p>v1</p>",
+			});
+			const prevManifestFile = path.join(tmp, "remote-prev.json");
+			await writeFile(prevManifestFile, JSON.stringify(await buildManifest(prevDist)), "utf8");
+
+			// F6 (4): incremental upload uses fetched remote manifest, sources lftp script, writes started=true.
+			const inc = await runUpload({ FAKE_REMOTE_MANIFEST_FILE: prevManifestFile });
+			assert.equal(inc.res.status, 0, inc.res.stderr);
+			assert.match(inc.ghOutText, /^mode=incremental$/m);
+			assert.match(inc.ghOutText, /^started=true$/m);
+			assert.match(inc.ghOutText, /^counts=1 sent, 4 kept, 0 deleted$/m);
+			assert.ok(inc.sourcedText, "incremental upload must source generated lftp script");
+			assert.match(inc.sourcedText, /--transfer-all/);
+			assert.doesNotMatch(inc.sourcedText, /set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/);
+
+			// F6 (5): FORCE_FULL=true forces full mode, removes existing manifest strictly, and counts lftp deletions.
+			const forced = await runUpload({
+				FORCE_FULL: "true",
+				FAKE_REMOTE_MANIFEST_FILE: prevManifestFile,
+				FAKE_SOURCE_OUTPUT: "Removing old file `old1.html'\nRemoving old file `old2.html'\n",
+			});
+			assert.equal(forced.res.status, 0, forced.res.stderr);
+			assert.match(forced.ghOutText, /^mode=full$/m);
+			assert.match(forced.ghOutText, /^reason=forced$/m);
+			assert.match(forced.ghOutText, /^started=true$/m);
+			assert.match(forced.ghOutText, /^deleted=2$/m);
+			assert.match(forced.ghOutText, /^counts=5 sent, 0 kept, 2 deleted$/m);
+			assert.ok(forced.sourcedText);
+			assert.doesNotMatch(
+				forced.sourcedText,
+				/set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/,
+				"forced full with existing remote manifest must remove it strictly",
+			);
+
+			// F4: when cls -1a shows .deploy-manifest.json and get fails, fallback to full must remove it STRICTLY.
+			const failedGet = await runUpload({
+				FAKE_GET_FAIL: "1",
+				FAKE_SOURCE_OUTPUT: "Removing old file `stale.html'\n",
+			});
+			assert.equal(failedGet.res.status, 0, failedGet.res.stderr);
+			assert.match(failedGet.ghOutText, /^mode=full$/m);
+			assert.match(failedGet.ghOutText, /^reason=unreadable$/m);
+			assert.ok(failedGet.sourcedText);
+			assert.doesNotMatch(
+				failedGet.sourcedText,
+				/set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/,
+				"F4: existing remote manifest whose fetch failed must be removed strictly under cmd:fail-exit true",
+			);
+			assert.match(failedGet.sourcedText, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
+
+			// When cls -1a shows NO .deploy-manifest.json, full mode uses tolerant removal and skips get.
+			const absent = await runUpload({
+				FAKE_CLSA_LIST: "_astro/\nindex.html\n",
+				FAKE_GET_FAIL: "1",
+			});
+			assert.equal(absent.res.status, 0, absent.res.stderr);
+			assert.match(absent.ghOutText, /^mode=full$/m);
+			assert.match(absent.ghOutText, /^reason=missing$/m);
+			assert.doesNotMatch(absent.callsText, /get \.\/\.deploy-manifest\.json/);
+			assert.ok(absent.sourcedText);
+			assert.match(
+				absent.sourcedText,
+				/set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'\nset cmd:fail-exit true/,
+			);
+
+			// No-op: identical remote manifest skips sourcing lftp and does not mark started=true.
+			const sameManifestFile = path.join(tmp, "remote-same.json");
+			await writeFile(sameManifestFile, JSON.stringify(await buildManifest(distDir)), "utf8");
+			const noop = await runUpload({ FAKE_REMOTE_MANIFEST_FILE: sameManifestFile });
+			assert.equal(noop.res.status, 0, noop.res.stderr);
+			assert.match(noop.ghOutText, /^no_op=true$/m);
+			assert.doesNotMatch(noop.ghOutText, /^started=true$/m);
+			assert.equal(noop.sourcedText, null, "no-op must not source any upload lftp script");
+		} finally {
+			await rm(tmp, { recursive: true, force: true });
+		}
 	});
 });
