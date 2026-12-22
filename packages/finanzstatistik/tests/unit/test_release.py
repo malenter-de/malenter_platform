@@ -672,6 +672,12 @@ def test_release_inserts_breaks_only_within_released_series_span(
             'text_de = "Alter Bruch vor der Reihe."\n'
             'text_en = "Earlier break before the loaded span."\n\n'
             "[[breaks]]\n"
+            "fiscal_year = 2022\n"
+            'kind = "definition"\n'
+            'indicators = ["debt_core_total"]\n'
+            'text_de = "Bruch im ersten Jahr der Reihe."\n'
+            'text_en = "Break in the first year of the loaded span."\n\n'
+            "[[breaks]]\n"
             "fiscal_year = 2024\n"
             'kind = "definition"\n'
             'indicators = ["debt_core_total"]\n'

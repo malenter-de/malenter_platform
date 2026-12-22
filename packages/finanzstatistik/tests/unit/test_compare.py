@@ -75,6 +75,32 @@ def test_compare_observations_separates_rounding_from_real_differences() -> None
     assert "2023: left=215.90 right=214 diff=+1.90" in text
 
 
+def test_compare_observations_exact_rounding_boundary_is_not_reported() -> None:
+    """A difference of exactly +/- 0.50 is within half-euro rounding; +/- 0.51 is reported (L4)."""
+    debt_rep, _ = compare_observations(
+        {
+            "debt_core_per_resident": {
+                2020: Decimal("900.50"),
+                2021: Decimal("900.51"),
+                2022: Decimal("899.50"),
+                2023: Decimal("899.49"),
+            },
+            "wegweiser_debt_core_per_resident": {
+                2020: Decimal("900"),
+                2021: Decimal("900"),
+                2022: Decimal("900"),
+                2023: Decimal("900"),
+            },
+        }
+    )
+    by_year = {c.fiscal_year: c for c in debt_rep.comparisons}
+    assert by_year[2020].exceeds_rounding is False
+    assert by_year[2021].exceeds_rounding is True
+    assert by_year[2022].exceeds_rounding is False
+    assert by_year[2023].exceeds_rounding is True
+    assert [c.fiscal_year for c in debt_rep.differences_above_rounding] == [2021, 2023]
+
+
 def test_compare_indicator_rows_refuses_ambiguous_multi_area_without_ars() -> None:
     rows = (
         _row("999950028028", 2024, "debt_core_per_resident", "1640.00", "debt"),

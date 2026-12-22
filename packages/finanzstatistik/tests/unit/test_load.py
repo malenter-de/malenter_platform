@@ -603,3 +603,12 @@ def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
     assert prepared[0].official_url == "https://stats.example.invalid/rt_2008.pdf"
     assert prepared[1].filename == "rt_2022.xlsx"
     assert prepared[1].official_url == "https://stats.example.invalid/rt_2022.xlsx"
+
+    # A transcribed row with a foreign regional key (ars) must be refused (L4).
+    foreign_csv = tmp_path / "rt_2008_foreign.csv"
+    foreign_csv.write_text(
+        csv_path.read_text(encoding="utf-8").replace("999950028028", "999950099099"),
+        encoding="utf-8",
+    )
+    with pytest.raises(LoadError, match=r"999950099099|999950028028|ARS"):
+        prepare_files([foreign_csv], instance=inst, source=rt_src)

@@ -140,7 +140,14 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
     rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
     assert rt_csv.is_file()
 
-    # 1. Debt 2009-2020 PDFs + 2021-2024 XLSXs.
+    # 1. Debt 2009-2020 PDFs + 2021-2024 XLSXs (verify >1,000 municipalities per table).
+    for pdf_path in debt_pdfs:
+        for wb in read_debt_pdf(pdf_path):
+            assert len(wb.records) > 1000, f"{pdf_path.name} ({wb.fiscal_year}): too few rows"
+    wb_2021 = read_debt_workbook(debt_2021)
+    assert wb_2021.fiscal_year == 2021
+    assert len(wb_2021.records) > 1000
+
     prepared_debt = prepare_files(
         [*debt_pdfs, debt_2021, *debt_xlsxs],
         instance=instance,
@@ -159,9 +166,11 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
     assert debt_by_ind["debt_cash_credits_total"][2010] == Decimal("2000000")
     assert set(debt_by_ind["debt_cash_credits_total"]) == (set(range(2010, 2025)) - {2021})
     assert set(debt_by_ind["debt_cash_credits"]) == {2021, 2022, 2023, 2024}
-    # 2022-2024 workbooks: verify a municipality with non-zero public cash credits sums both parts (M1/M2).
+    # 2022-2024 workbooks: verify >1,000 municipalities and that rows with non-zero public
+    # cash credits sum both parts (M1/M2).
     for xlsx_path in debt_xlsxs:
         wb = read_debt_workbook(xlsx_path)
+        assert len(wb.records) > 1000, f"{xlsx_path.name}: too few rows"
         pub_cash_recs = [
             r
             for r in wb.records
@@ -192,6 +201,10 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         assert pdf_path.name == row.document_filename
         assert sha256_file(pdf_path) == row.document_sha256
         assert pdf_path.stat().st_size == row.document_bytes
+
+    for xlsx_path in rt_xlsxs:
+        rt_wb = read_real_tax_workbook(xlsx_path)
+        assert len(rt_wb.records) > 1000, f"{xlsx_path.name}: too few rows"
 
     prepared_rt = prepare_files([rt_csv, *rt_xlsxs], instance=instance, source=rt_source)
     rt_by_ind: dict[str, dict[int, Decimal]] = {}
@@ -347,6 +360,64 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         assert all(": unchanged " in line for line in run2.stdout.strip().splitlines())
 
     with psycopg.connect(database_url) as conn:
+        debt_total = conn.execute(
+            """
+            SELECT i.value, i.unit, d.kind, d.official_url
+            FROM finanzstatistik.indicator i
+            JOIN core.document d ON d.id = i.document_id
+            WHERE i.source_id = 'sh_core_budget_debt'
+              AND i.fiscal_year = 2024
+              AND i.indicator = 'debt_core_total'
+            """
+        ).fetchone()
+        assert debt_total is not None
+        assert debt_total[0] == EXPECTED_2024_DEBT_TOTAL_EUR
+        assert debt_total[1] == "EUR"
+        assert debt_total[2] == "finance_statistics"
+        assert str(debt_total[3]).startswith("https://")
+
+        debt_per_res_xlsx = conn.execute(
+            """
+            SELECT value
+            FROM finanzstatistik.indicator
+            WHERE source_id = 'sh_core_budget_debt'
+              AND fiscal_year = 2024
+              AND indicator = 'debt_core_per_resident'
+            """
+        ).fetchone()
+        assert debt_per_res_xlsx is not None
+        assert (
+            Decimal(debt_per_res_xlsx[0]).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
+        )
+
+        debt_per_res_ww = conn.execute(
+            """
+            SELECT value
+            FROM finanzstatistik.indicator
+            WHERE source_id = 'wegweiser_finances'
+              AND fiscal_year = 2024
+              AND indicator = 'wegweiser_debt_core_per_resident'
+            """
+        ).fetchone()
+        assert debt_per_res_ww == (EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR,)
+
+        indicators_2021 = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT indicator
+                FROM finanzstatistik.indicator
+                WHERE source_id = 'sh_core_budget_debt' AND fiscal_year = 2021
+                """
+            ).fetchall()
+        }
+        assert indicators_2021 == {
+            "debt_non_public_total",
+            "debt_investment_credits",
+            "debt_cash_credits",
+        }
+
         debt_years = [
             row[0]
             for row in conn.execute(
@@ -428,6 +499,7 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         2019,
         2024,
     ]
+    assert [b["fiscal_year"] for b in by_code["debt_core_yoy_pct"]["breaks"]] == [2016, 2019]
     assert [b["fiscal_year"] for b in by_code["debt_cash_credits_total"]["breaks"]] == [2016, 2019]
     assert [b["fiscal_year"] for b in by_code["debt_public_sector_total"]["breaks"]] == [
         2016,
@@ -436,6 +508,14 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
     assert "breaks" not in by_code["debt_cash_credits"]
     assert [b["fiscal_year"] for b in by_code["wegweiser_debt_core_per_resident"]["breaks"]] == [
         2010,
+        2013,
+        2022,
+    ]
+    assert [b["fiscal_year"] for b in by_code["debt_investment_credits_yoy_pct"]["breaks"]] == [
+        2013,
+        2022,
+    ]
+    assert [b["fiscal_year"] for b in by_code["debt_cash_credits_yoy_pct"]["breaks"]] == [
         2013,
         2022,
     ]

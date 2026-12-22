@@ -219,9 +219,22 @@ def test_read_real_tax_transcription_validates_all_checks_and_metadata(tmp_path:
     [
         ({"document_sha256": "not-a-sha"}, r"sha256"),
         ({"pages": "bad-pages"}, r"pages"),
-        ({"ga": "60010", "real_total": "2730010", "per_res_total": "273.00"}, r"base.*rate"),
+        (
+            {"ga": "60010", "real_total": "2730010", "per_res_total": "273.00"},
+            r"property tax A.*base.*rate",
+        ),
+        (
+            {"gb": "1200010", "real_total": "2730010", "per_res_total": "273.00"},
+            r"property tax B.*base.*rate",
+        ),
+        (
+            {"gw": "1470010", "real_total": "2730010", "per_res_total": "273.00"},
+            r"trade tax.*base.*rate",
+        ),
         ({"real_total": "2730099"}, r"real_total|sum"),
         ({"strength": "5310005", "per_res_strength": "531.00"}, r"strength"),
+        ({"per_res_total": "273.99"}, r"real_total per resident"),
+        ({"per_res_capacity": "285.99"}, r"capacity per resident"),
         ({"per_res_strength": "531.99"}, r"strength per resident"),
     ],
 )

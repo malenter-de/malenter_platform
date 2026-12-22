@@ -305,6 +305,18 @@ def test_read_debt_pdf_refuses_unknown_header_and_internal_sum_mismatch(
     with pytest.raises(DebtPdfError, match=r"non-public.*public|total"):
         read_debt_pdf(bad_sum)
 
+    # Cash credits exceeding total debt must be refused (L4).
+    bad_cash = build_text_pdf(
+        tmp_path / "bad_cash.pdf",
+        pages=[
+            _two_year_2009_2010_page(
+                [("99502849", "Musterstadt", "4 300", "4 500", "430", "2 300", "230", "")]
+            )
+        ],
+    )
+    with pytest.raises(DebtPdfError, match=r"cash credits.*exceed|total"):
+        read_debt_pdf(bad_cash)
+
 
 def test_read_debt_pdf_refuses_missing_file(tmp_path: Path) -> None:
     with pytest.raises(DebtPdfError, match=r"not found"):
