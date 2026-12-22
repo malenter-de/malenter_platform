@@ -502,12 +502,19 @@ class Checker:
         check: str,
         table: Table,
         released: Statement | None,
-        columns: Collection[int],
+        periods: Mapping[int, Period] | None = None,
     ) -> None:
+        """Compare a unit's printed table cell by cell.
+
+        Args:
+            periods: What each compared column holds, where the header prints no
+                years; else the header's years say it.
+        """
         # Accounts keep the signs they print; a budget unit reads like its plan.
         printed = printed_table(table, positive_outflows=table.unit_level is not None)
         self._unreadable(year, check, printed.unplaced)
         rows = printed.rows
+        periods = printed.periods if periods is None else periods
         if released is None:
             self.outcome.skip(year, check, "table not released", sum(map(len, rows.values())))
             return
@@ -517,21 +524,28 @@ class Checker:
                 self.outcome.skip(year, check, reason, len(cells))
                 continue
             for column, (value, page) in cells.items():
-                if column not in columns:
+                if column not in periods:
                     continue
                 found = released.rows.get(row, {}).get(column)
+                dated = released.periods.get(column, "?")
+                original = None if found is None else found.original
+                detail = ""
+                if found is not None and dated != periods[column]:
+                    # A figure under the wrong year is wrong however it reads.
+                    original, detail = None, f"the column holds {periods[column]}"
                 self.outcome.add(
                     year,
                     check,
                     row,
-                    f"{column}: {released.periods.get(column, '?')}",
+                    f"{column}: {dated}",
                     page,
                     value,
-                    None if found is None else found.original,
+                    original,
+                    detail=detail,
                 )
         for row, cells in released.rows.items():
             for column, value in cells.items():
-                if column not in rows.get(row, {}):
+                if column not in periods or column not in rows.get(row, {}):
                     self.outcome.add(
                         year,
                         check,
@@ -545,7 +559,10 @@ class Checker:
     def accounts(self, year: int, tables: Sequence[Table]) -> None:
         """Compare the statements of one year's annual accounts, previous year included.
 
-        The column before the last compares plan and result and is not released.
+        No header prints a year over a column, so its place says what it holds:
+        from the right, the authorisations carried into the next year, the
+        comparison of plan and result, which is not released, the year's result,
+        its plan and, where printed, the previous year's result.
         """
         unit = next(
             (
@@ -565,7 +582,8 @@ class Checker:
                     year, unit, table.statement, accounts=True, part=seen[table.statement]
                 )
             columns = [c for c in table.columns if c != table.columns[-2]]
-            self._printed_unit(year, f"accounts {table.statement}", table, released, columns)
+            periods = dict(zip(reversed(columns), (year + 1, year, year, year - 1), strict=False))
+            self._printed_unit(year, f"accounts {table.statement}", table, released, periods)
 
     def budget_unit(self, year: int, table: Table) -> None:
         """Compare the printed plan of a whole-budget unit other than the overall plan."""
@@ -578,7 +596,7 @@ class Checker:
             None,
         )
         released = self.release.statement(year, unit, table.statement) if unit else None
-        self._printed_unit(year, f"budget unit {table.statement}", table, released, table.columns)
+        self._printed_unit(year, f"budget unit {table.statement}", table, released)
 
     # --- verdict ------------------------------------------------------------
 
