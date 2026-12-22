@@ -238,15 +238,16 @@ jobs:
             echo "$listing" | head -20 >&2
             exit 1
           fi
-          # Fetch the remote SHA-256 list from the last complete upload (unless
-          # `full` was requested), plan the ordered upload and deletions via
+          # Fetch the remote SHA-256 list from the last complete upload (`full`
+          # only asks whether there is one), plan the ordered upload and deletions via
           # web/haushalt/scripts/deploy-sync.mjs, and execute the generated lftp
           # script: release folders -> _astro/ -> remove remote list -> pages ->
           # deletions (keeping earlier daten/*/ folders) -> write remote list.
+          # A full upload removes the remote list before anything else.
           # Try fetching ./.deploy-manifest.json directly first so FTP servers
           # that hide dotfiles in LIST still run incrementally. Only consult
-          # `set ftp:list-options -a; cls -1a` if `get` fails or `full` was
-          # requested, so an existing list whose fetch failed is removed
+          # `set ftp:list-options -a; cls -1a` if `get` fails, so an
+          # existing list whose fetch failed is removed
           # strictly under cmd:fail-exit true.
           remote_manifest="$RUNNER_TEMP/remote-deploy-manifest.json"
           plan_env="$RUNNER_TEMP/deploy-plan.env"
@@ -263,11 +264,8 @@ jobs:
           )
           if [ "$FORCE_FULL" = "true" ]; then
             plan_args+=(--full)
-            all_listing="$(ftp "set ftp:list-options -a; cls -1a")"
-            if grep -qx '\.deploy-manifest\.json' <<<"$all_listing"; then
-              plan_args+=(--remote-manifest-exists)
-            fi
-          elif ftp "get ./.deploy-manifest.json -o '$remote_manifest'" && [ -f "$remote_manifest" ]; then
+          fi
+          if ftp "get ./.deploy-manifest.json -o '$remote_manifest'" && [ -f "$remote_manifest" ]; then
             plan_args+=(--remote-manifest "$remote_manifest" --remote-manifest-exists)
           else
             rm -f "$remote_manifest"

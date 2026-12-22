@@ -78,8 +78,8 @@ The workflow:
       so earlier releases stay at their addresses);
    2. hashed assets under `_astro/` without deleting;
    3. remove the remote `.deploy-manifest.json` before the first page goes up —
-      or before step 1 whenever an existing release or `_astro/` file recorded
-      in the list is being overwritten — using plain `rm` under
+      or before step 1 in a full upload and whenever an existing release or
+      `_astro/` file recorded in the list is being overwritten — using plain `rm` under
       `cmd:fail-exit true` whenever a remote list is present, so an aborted
       upload never leaves a list that claims overwritten files or pages still
       match the previous deploy (unlinked new release or `_astro/` files left

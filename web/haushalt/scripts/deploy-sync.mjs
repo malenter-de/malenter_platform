@@ -373,6 +373,8 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	if (plan.mode === "full") {
 		const normDist = distDir.replace(/\/+$/, "");
 		lines.push(`# Full upload (reason: ${plan.reason})`);
+		// A full run overwrites every file, so the list goes before the first one.
+		removeRemoteManifestLines();
 		if (plan.releaseUploads.length > 0) {
 			lines.push(
 				"# 1. Release folders under daten/ first (unconditional transfer, no --delete; excludes daten/index.html)",
@@ -387,11 +389,11 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 				`mirror --reverse --transfer-all --parallel=8 --verbose ${quoteLftpArg(`${normDist}/_astro/`)} ./_astro/`,
 			);
 		}
-		removeRemoteManifestLines();
 		lines.push("# 3. Pages and root files including daten/index.html (unconditional transfer, no --delete)");
 		lines.push(
 			`mirror --reverse --transfer-all --parallel=8 --verbose --exclude '^daten/[^/]+/' --exclude '^_astro/' ${quoteLftpArg(`${normDist}/`)} ./`,
 		);
+		lines.push(`echo ${DELETION_MARKER}`);
 		lines.push("# 4. Deletions last (removes retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		lines.push(
 			`mirror --reverse --delete --ignore-time --ignore-size --parallel=8 --verbose --exclude '^daten/[^/]+/' ${quoteLftpArg(`${normDist}/`)} ./`,
@@ -432,7 +434,7 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	if (plan.deletions.length > 0) {
 		lines.push("# 4. Deletions last (retired pages and obsolete _astro/ assets; keeps daten/*/)");
 		for (const relPath of plan.deletions) {
-			lines.push(`rm -f ${quoteLftpArg(`./${relPath}`)}`);
+			lines.push(`rm ${quoteLftpArg(`./${relPath}`)}`);
 		}
 		if (plan.emptyDirs.length > 0) {
 			lines.push("set cmd:fail-exit false");
@@ -473,8 +475,13 @@ export function formatDeploySummary(plan) {
 	return `${lines.join("\n")}\n`;
 }
 
+/** Printed by the lftp script right before the deletion step of a full upload. */
+export const DELETION_MARKER = "deploy-sync:deletions";
+
 /**
  * Count how many remote files and directories `lftp mirror --delete --verbose` deleted.
+ * Only lines after {@link DELETION_MARKER} count: an upload prints `Removing old file`
+ * too, for every file it replaces.
  * `lftp` removes missing directories recursively with one `Removing old directory` line
  * without listing inner files, so both kinds are counted separately.
  * @param {string} lftpLog
@@ -483,8 +490,9 @@ export function formatDeploySummary(plan) {
 export function countLftpDeletions(lftpLog) {
 	let files = 0;
 	let directories = 0;
-	for (const line of lftpLog.split(/\r?\n/)) {
-		const trimmed = line.trim();
+	const logLines = lftpLog.split(/\r?\n/).map((line) => line.trim());
+	const start = logLines.indexOf(DELETION_MARKER);
+	for (const trimmed of start < 0 ? [] : logLines.slice(start + 1)) {
 		if (/^Removing old file\b/.test(trimmed)) {
 			files += 1;
 		} else if (/^Removing old directory\b/.test(trimmed)) {

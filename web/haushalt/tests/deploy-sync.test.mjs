@@ -12,6 +12,7 @@ import YAML from "yaml";
 import {
 	buildManifest,
 	countLftpDeletions,
+	DELETION_MARKER,
 	formatDeploySummary,
 	MANIFEST_FILENAME,
 	MANIFEST_VERSION,
@@ -204,7 +205,7 @@ describe("selectDeployPlan (pure content selection)", () => {
 			.filter((l) => l && !l.startsWith("#"));
 		const astroUploadIdx = lines.findIndex((l) => l.includes("/astro/' ./_astro/"));
 		const rmManifestIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
-		const rmOldAssetIdx = lines.indexOf("rm -f './_astro/Layout.old.css'");
+		const rmOldAssetIdx = lines.indexOf("rm './_astro/Layout.old.css'");
 		const rmdirDeepIdx = lines.indexOf("rmdir -f './2025/retired/sub'");
 		const rmdirTopIdx = lines.indexOf("rmdir -f './2025'");
 		const putManifestIdx = lines.indexOf(`put '/tmp/manifest.json' -o './${MANIFEST_FILENAME}'`);
@@ -300,6 +301,31 @@ describe("selectDeployPlan (pure content selection)", () => {
 		assert.match(deleteMirror, /--ignore-size\b/);
 	});
 
+	it("a forced full run removes a known list before it overwrites anything", () => {
+		const list = { version: MANIFEST_VERSION, files: { ...baseFiles } };
+		const plan = selectDeployPlan(list, list, { forceFull: true, remoteManifestExists: true });
+		const lines = renderLftpScript(plan, { distDir: "/dist", stageDir: "/stage", manifestPath: "/tmp/m.json" })
+			.split("\n")
+			.filter((l) => l && !l.startsWith("#"));
+		assert.equal(lines[0], `rm './${MANIFEST_FILENAME}'`, "an abort in step 1 must not leave a list of whole files");
+	});
+
+	it("counts only what the deletion step removes, not files replaced by an upload", async () => {
+		const plan = selectDeployPlan({ version: MANIFEST_VERSION, files: { ...baseFiles } }, null);
+		const script = renderLftpScript(plan, { distDir: "/dist", stageDir: "/stage", manifestPath: "/tmp/m.json" });
+		assert.ok(script.indexOf(`echo ${DELETION_MARKER}`) < script.indexOf("mirror --reverse --delete"));
+		// The wording is that of the deploy of 2026-12-22: lftp removes a file before it sends the new one.
+		const log = [
+			"Removing old file `404.html'",
+			"Transferring file `404.html'",
+			"Removing old file `_astro/a.css'",
+			"Transferring file `_astro/a.css'",
+			DELETION_MARKER,
+			"Removing old file `_astro/Topic.D372c5QL.css'",
+		].join("\n");
+		assert.deepEqual(countLftpDeletions(log), { files: 1, directories: 0 });
+	});
+
 	it("F2: every incremental upload phase uses --transfer-all (release, _astro, and pages)", () => {
 		const remote = {
 			version: MANIFEST_VERSION,
@@ -383,8 +409,8 @@ describe("selectDeployPlan (pure content selection)", () => {
 				stageDir,
 				manifestPath: path.join(tmp, "manifest.json"),
 			});
-			assert.ok(lftp.includes(`rm -f ${quoteLftpArg(`./${retired}`)}`));
-			assert.ok(lftp.includes("rm -f './alt/könig'\\''s rücklage.html'"));
+			assert.ok(lftp.includes(`rm ${quoteLftpArg(`./${retired}`)}`));
+			assert.ok(lftp.includes("rm './alt/könig'\\''s rücklage.html'"));
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
@@ -497,6 +523,44 @@ describe("selectDeployPlan (pure content selection)", () => {
 		assert.ok(
 			rmIdx < datenIdx,
 			"remote manifest must be removed BEFORE overwriting an existing release file so an abort cannot leave a stale hash",
+		);
+		assert.equal(putIdx, lines.length - 1);
+	});
+	it("removes remote manifest before step 1 when overwriting an existing asset file", () => {
+		const remote = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.aaa.css": fakeHash("1"),
+				"daten/2026-12-20.1/budget.csv": fakeHash("2"),
+				"index.html": fakeHash("3"),
+			},
+		};
+		const local = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.aaa.css": fakeHash("8"),
+				"daten/2026-12-20.1/budget.csv": fakeHash("2"),
+				"index.html": fakeHash("3"),
+			},
+		};
+		const plan = selectDeployPlan(local, remote);
+		const lftp = renderLftpScript(plan, {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const lines = lftp
+			.split("\n")
+			.map((l) => l.trim())
+			.filter((l) => l && !l.startsWith("#"));
+		const rmIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
+		const astroIdx = lines.findIndex((l) => l.endsWith("./_astro/"));
+		const putIdx = lines.indexOf(`put '/tmp/manifest.json' -o './${MANIFEST_FILENAME}'`);
+
+		assert.ok(rmIdx >= 0 && astroIdx >= 0);
+		assert.ok(
+			rmIdx < astroIdx,
+			"remote manifest must be removed BEFORE overwriting an existing asset so an abort cannot leave a stale hash",
 		);
 		assert.equal(putIdx, lines.length - 1);
 	});
@@ -781,6 +845,7 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				dirsOnlyLog,
 				[
 					"Transferring file `index.html'",
+					DELETION_MARKER,
 					"Removing old directory `2024/retired'",
 					"Removing old directory `2023/old-unit'",
 				].join("\n"),
@@ -807,6 +872,7 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				lftpLog,
 				[
 					"Transferring file `index.html'",
+					DELETION_MARKER,
 					"Removing old directory `2024/retired'",
 					"Removing old file `_astro/old.css'",
 					"Removing old file `old/page.html'",
@@ -899,6 +965,12 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				assert.equal(res.status, 0, res.stderr);
 				return readFile(summaryFile, "utf8");
 			};
+
+			// The step reads what the upload step really sets; a wrong name would call a
+			// half-finished upload "live site unchanged".
+			const workflowText = await readFile(path.join(repoRoot, ".github/workflows/haushalt.yml"), "utf8");
+			assert.match(workflowText, /UPLOAD_STARTED: \$\{\{ steps\.upload\.outputs\.started \}\}/);
+			assert.match(workflowText, /echo "started=true" >> "\$GITHUB_OUTPUT"/);
 
 			const smokeFailed = await runSummary({
 				JOB_STATUS: "failure",
@@ -1172,7 +1244,7 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			const forced = await runUpload({
 				FORCE_FULL: "true",
 				FAKE_REMOTE_MANIFEST_FILE: prevManifestFile,
-				FAKE_SOURCE_OUTPUT: "Removing old file `old1.html'\nRemoving old file `old2.html'\n",
+				FAKE_SOURCE_OUTPUT: `${DELETION_MARKER}\n` + "Removing old file `old1.html'\nRemoving old file `old2.html'\n",
 			});
 			assert.equal(forced.res.status, 0, forced.res.stderr);
 			assert.match(forced.ghOutText, /^mode=full$/m);
@@ -1192,7 +1264,7 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			const failedGet = await runUpload({
 				FAKE_HIDE_DOTFILES: "1",
 				FAKE_GET_FAIL: "1",
-				FAKE_SOURCE_OUTPUT: "Removing old file `stale.html'\n",
+				FAKE_SOURCE_OUTPUT: `${DELETION_MARKER}\n` + "Removing old file `stale.html'\n",
 			});
 			assert.equal(failedGet.res.status, 0, failedGet.res.stderr);
 			assert.match(failedGet.ghOutText, /^mode=full$/m);

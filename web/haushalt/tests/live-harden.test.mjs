@@ -586,7 +586,11 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		const pagesIdx = commands.indexOf(stepPages);
 		const deleteIdx = commands.indexOf(stepDelete);
 
-		assert.ok(rmIdx > astroIdx && rmIdx < pagesIdx, "remote manifest must be removed after _astro/ and before pages");
+		assert.ok(
+			rmIdx >= 0 && rmIdx < commands.indexOf(stepDaten),
+			"a full upload removes the remote manifest before it overwrites anything",
+		);
+		assert.ok(astroIdx < pagesIdx, "assets must go up before pages");
 		assert.equal(putIdx, commands.length - 1, "remote manifest must be written as the very last command");
 		assert.ok(putIdx > deleteIdx, "remote manifest must be written after deletions");
 
