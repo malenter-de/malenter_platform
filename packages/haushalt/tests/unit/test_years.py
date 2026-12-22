@@ -719,3 +719,56 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
     validator = load_contract_validator(haushalt_openapi_spec)
     for op_id, addr, payload in build_frozen_answers(release):
         validator.validate(op_id, addr, payload)
+
+
+def test_fiscal_years_newer_plan_wins_over_supplemented_older_plan_planning_columns() -> None:
+    """Plan 2026 beats Plan 2025's supplemented planning columns for 2026, 2027, and 2028."""
+    plan_2025_supplemented = {
+        "plan_year": 2025,
+        "supplements": [{"number": 1}],
+        "totals": [
+            _fig(2025, "plan", 29_664_150, 31_354_100, -2_137_350),
+            {
+                **_fig(2026, "planning", 29_000_000, 31_000_000, -2_000_000),
+                "replaced": {
+                    "supplement": 1,
+                    "income": 29_000_000,
+                    "expenses": 30_500_000,
+                    "result": -1_500_000,
+                },
+            },
+            {
+                **_fig(2027, "planning", 29_500_000, 31_500_000, -2_000_000),
+                "replaced": {
+                    "supplement": 1,
+                    "income": 29_500_000,
+                    "expenses": 30_800_000,
+                    "result": -1_300_000,
+                },
+            },
+            _fig(2028, "planning", 30_000_000, 31_200_000, -1_200_000),
+        ],
+    }
+    plan_2026 = {
+        "plan_year": 2026,
+        "totals": [
+            _fig(2025, "previous_plan", 29_664_150, 31_354_100, -2_137_350),
+            _fig(2026, "plan", 31_377_100, 31_846_100, -978_900),
+            _fig(2027, "planning", 31_500_000, 32_100_000, -600_000),
+            _fig(2028, "planning", 32_000_000, 32_400_000, -400_000),
+        ],
+    }
+
+    for ordering in ([plan_2025_supplemented, plan_2026], [plan_2026, plan_2025_supplemented]):
+        by_year = {entry["fiscal_year"]: entry for entry in fiscal_years(ordering)}
+        assert by_year[2025]["best"]["plan_year"] == 2025
+        assert by_year[2025]["best"]["supplement"] == 1
+        assert by_year[2026]["best"]["plan_year"] == 2026
+        assert by_year[2026]["best"]["role"] == "plan"
+        assert by_year[2026]["best"]["totals"]["expenses"] == 31_846_100
+        assert by_year[2027]["best"]["plan_year"] == 2026
+        assert by_year[2027]["best"]["role"] == "planning"
+        assert by_year[2027]["best"]["totals"]["expenses"] == 32_100_000
+        assert by_year[2028]["best"]["plan_year"] == 2026
+        assert by_year[2028]["best"]["role"] == "planning"
+        assert by_year[2028]["best"]["totals"]["expenses"] == 32_400_000

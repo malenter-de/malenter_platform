@@ -237,16 +237,23 @@ export function prepareInvestmentsSummaryModel(params: {
 	const borrowing = figures?.borrowing ?? null;
 	const repayment = figures?.repayment ?? null;
 	const rep = !isActual ? (figures?.replaced ?? null) : null;
-	const effectiveSuppNum = !isActual ? (rep?.supplement ?? supplementNumber ?? null) : null;
-	const supplementTag =
-		effectiveSuppNum !== null && effectiveSuppNum >= 1
-			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
-			: null;
 	const origLabelFor = (cur: number | null, old: number | null | undefined, signed: boolean): string | null => {
 		if (!rep || old === undefined || old === null || old === cur) return null;
 		const exactAmt = fmtExact(old, locale, signed);
 		return exactAmt ? fill(t.supplements.originally, { amount: exactAmt }) : null;
 	};
+	const anyFinancialChanged =
+		rep !== null &&
+		(origLabelFor(investingIn, rep.investing_in, false) !== null ||
+			origLabelFor(investingOut, rep.investing_out, false) !== null ||
+			origLabelFor(investing, rep.investing, true) !== null ||
+			origLabelFor(borrowing, rep.borrowing, false) !== null ||
+			origLabelFor(repayment, rep.repayment, false) !== null);
+	const effectiveSuppNum = anyFinancialChanged ? (rep.supplement ?? supplementNumber ?? null) : null;
+	const supplementTag =
+		effectiveSuppNum !== null && effectiveSuppNum >= 1
+			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
+			: null;
 
 	const rows: InvestmentsTableRow[] = [
 		{

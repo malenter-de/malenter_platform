@@ -73,7 +73,7 @@ columns:
   - name: page
     type: integer
     nullable: true
-    description: "The page of the document the amount stands on; null for upper-unit sums computed from descendant leaves in force (supplement_derived = 'upper_sum')."
+    description: "The page of the document the amount stands on; null for upper-unit sums computed from descendant leaves in force (supplement_derived = 'upper_sum') or overall financing rows attributed to the unique financing leaf (supplement_derived = 'overall_attribution')."
   - name: supplement
     type: smallint
     nullable: true
@@ -94,5 +94,5 @@ columns:
   - name: supplement_derived
     type: text
     nullable: true
-    codes: [partial_delta, upper_sum]
-    description: "How a supplemented figure in force was derived when not printed verbatim on a supplement page: `partial_delta` when a reviewed partial supplement unit applied its change to a combined plan unit, `upper_sum` when an upper unit was summed from its leaves in force; null for verbatim printed figures."
+    codes: [partial_delta, upper_sum, overall_attribution]
+    description: "How a supplemented figure in force was derived when not printed verbatim on a supplement page: `partial_delta` when a reviewed partial supplement unit applied its change to a combined plan unit, `upper_sum` when an upper unit was summed from its leaves in force, `overall_attribution` when an overall financial-plan financing row was attributed to the sole financial leaf carrying financing activity; null for verbatim printed figures."

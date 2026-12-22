@@ -2847,8 +2847,8 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
         ),
         "datapackage.json": (
-            15123,
-            "c70358f560d4d30cc30d0c3efa2e9f68f35b0ed3c2c9553fa4859135cd81de19",
+            15411,
+            "a31bdfc86d418dff94adf7af8e5aaab9718850b09699ab970f6a7138583d7433",
         ),
         "documents.csv": (
             526,
@@ -2856,7 +2856,7 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         "manifest.json": (
             1154,
-            "67f5867448641c0f165edcb78be8df943e0f859e4a42eb5effdfe84e3d318b47",
+            "9fd978eb9069413bf23c595c01b557b554f5a1e3e46521c1d7b46f55d81cdca1",
         ),
         "units.csv": (
             778,

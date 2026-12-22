@@ -62,12 +62,15 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     `replaced_*`, and `supplement_derived` columns. Every cell changed by an
     applied supplementary budget holds the figure in force in `amount_eur`,
     sets `document_sha256` to the supplement document, sets `page` to the
-    printed supplement page (or empty for intermediate upper-unit sums where no
-    supplement page prints that sum), sets `supplement` to the supplement
+    printed supplement page (or empty for intermediate upper-unit sums and
+    overall-financing leaf attributions where no unit supplement page prints
+    that figure), sets `supplement` to the supplement
     number, sets `supplement_derived` to `partial_delta` (when derived as
-    `plan + (new - previous)` via a reviewed `partial = true` pairing) or
+    `plan + (new - previous)` via a reviewed `partial = true` pairing),
     `upper_sum` (when summed from leaves in force for an intermediate upper
-    unit) and empty when printed verbatim in the supplement, and records the
+    unit), or `overall_attribution` (when an overall financial-plan financing
+    row 37–43 is attributed to the sole financial leaf carrying financing
+    activity) and empty when printed verbatim in the supplement, and records the
     plan as first decided in `replaced_amount_eur`, `replaced_document_sha256`,
     and `replaced_page`. Plan items below a row whose amount changed and that
     the supplement reprints without them (or extra financing items replaced by

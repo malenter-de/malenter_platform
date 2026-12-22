@@ -37,7 +37,11 @@ import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
 import { prepareDirectory } from "../lib/directory.ts";
 import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
-import { buildDirectorySupplementNotice, buildSourceSupplementItems } from "../lib/supplements.ts";
+import {
+	buildDirectorySupplementNotice,
+	buildSourceSupplementItems,
+	hasResultSupplementChanges,
+} from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
 import { collectTopicLeafUnits, isTopicItemsMode, resolveTopicParts } from "../lib/topics.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
@@ -91,8 +95,10 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	year: fiscalYear,
 });
 
+const directoryHasResultChanges =
+	hasResultSupplementChanges(taskIndex, ctx.column) || hasResultSupplementChanges(deptIndex, ctx.column);
 const directorySuppNotice =
-	!ctx.isPartsActual && plan.supplements?.length
+	!ctx.isPartsActual && plan.supplements?.length && directoryHasResultChanges
 		? buildDirectorySupplementNotice({
 				planYear: sourcePlanYear,
 				originalDoc: plan.document,

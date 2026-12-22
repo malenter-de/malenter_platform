@@ -794,8 +794,8 @@ export interface components {
 			replaced_document_sha256?: string | null;
 			/** @description Page in the plan document as first decided where the replaced amount stood; null when unchanged. */
 			replaced_page?: number | null;
-			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta` or `upper_sum`); null for verbatim figures. */
-			supplement_derived?: ("partial_delta" | "upper_sum") | null;
+			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta`, `upper_sum`, or `overall_attribution`); null for verbatim figures. */
+			supplement_derived?: ("partial_delta" | "upper_sum" | "overall_attribution") | null;
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {

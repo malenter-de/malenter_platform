@@ -129,6 +129,8 @@ const termIds: GlossaryTermId[] = [
 const allTermNotes = buildTermNotes(termIds, locale);
 const resultCaption = fill(p.resultCaption, { year: planYear, ordinal: latest.ordinal });
 const financialCaption = fill(p.financialCaption, { year: planYear, ordinal: latest.ordinal });
+const commitmentCaption = fill(p.commitmentCaption, { year: planYear, ordinal: latest.ordinal });
+const commitmentExplainer = fill(p.commitmentExplainer, { year: planYear });
 const unitsCaption = fill(p.unitsCaption, { year: planYear });
 ---
 
@@ -159,6 +161,12 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 			<p class="lead" data-supplement-intro>
 				<TermText segments={intro1Segments} /> <TermText segments={intro2Segments} />
 			</p>
+
+			{model.plainSummary && (
+				<p class="summary-callout arbo-surface" data-supplement-summary>
+					<strong>{model.plainSummary}</strong>
+				</p>
+			)}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />
 
@@ -222,43 +230,59 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	<section class="section rule-top" aria-labelledby="supp-result-heading" data-supplement-result-section>
 		<div class="wrap section-stack">
 			<h2 id="supp-result-heading" class="display-md">{p.resultHeading}</h2>
-			<p class="table-caption" data-table-caption aria-hidden="true">{resultCaption}</p>
-			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
-			<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.resultRegionLabel}>
-				<table class="supp-table tnum" data-supplement-result-table>
-					<caption class="sr-only">
+			{model.resultChanged ? (
+				<>
+					<p class="table-caption" data-table-caption aria-hidden="true">
 						{resultCaption}
-					</caption>
-					<thead>
-						<tr>
-							<th scope="col">{p.colItem}</th>
-							<th scope="col" class="num">{p.colOriginal}</th>
-							<th scope="col" class="num">{p.colInForce}</th>
-							<th scope="col" class="num">{p.colDiff}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{model.resultRows.map((row) => (
-							<tr class:list={[{ "is-changed": row.changed }]} data-supplement-result-row={row.key}>
-								<th scope="row">
-									{row.label}
-									{row.sourceNote && <span class="derived-badge"> ({row.sourceNote})</span>}
-								</th>
-								<td class="num" data-col="original">
-									{row.originalExact}
-								</td>
-								<td class="num" data-col="in-force">
-									<strong>{row.inForceExact}</strong>
-								</td>
-								<td class="num" data-col="diff">
-									{row.diffExact}
-									{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			</section>
+					</p>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+					<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.resultRegionLabel}>
+						<table class="supp-table tnum" data-supplement-result-table>
+							<caption class="sr-only">{resultCaption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{p.colItem}</th>
+									<th scope="col" class="num">
+										{p.colOriginal}
+									</th>
+									<th scope="col" class="num">
+										{p.colInForce}
+									</th>
+									<th scope="col" class="num">
+										{p.colDiff}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								{model.resultRows.map((row) => (
+									<tr class:list={[{ "is-changed": row.changed }]} data-supplement-result-row={row.key}>
+										<th scope="row">
+											{row.label}
+											{row.sourceNote && <span class="derived-badge"> ({row.sourceNote})</span>}
+										</th>
+										<td class="num" data-col="original">
+											{row.originalExact}
+										</td>
+										<td class="num" data-col="in-force">
+											<strong>{row.inForceExact}</strong>
+										</td>
+										<td class="num" data-col="diff">
+											{row.diffExact}
+											{row.diffPct && <span class="diff-pct"> ({row.diffPct})</span>}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</section>
+				</>
+			) : (
+				model.unchangedResultNote && (
+					<p class="section-lead tnum" data-supplement-result-unchanged>
+						{model.unchangedResultNote}
+					</p>
+				)
+			)}
 			{model.resultSourceLinks.length > 0 && (
 				<p class="table-source" data-supplement-result-sources>
 					{p.tableSourcePrefix}{" "}
@@ -278,7 +302,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 				</p>
 			)}
 
-			{model.financialRows.length > 0 && (
+			{model.financialRows.length > 0 && model.financialChanged && (
 				<div class="sub-block" data-supplement-financial-section>
 					<h2 id="supp-financial-heading" class="display-md">
 						{p.financialHeading}
@@ -330,6 +354,76 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 						<p class="table-source" data-supplement-financial-sources>
 							{p.tableSourcePrefix}{" "}
 							{model.financialSourceLinks.map((link, idx) => (
+								<>
+									{idx > 0 && <span aria-hidden="true"> · </span>}
+									<a
+										class="inline-link"
+										href={link.href}
+										rel="noopener noreferrer external"
+										data-supplement-link={link.kind}
+									>
+										{link.label}
+									</a>
+								</>
+							))}
+						</p>
+					)}
+				</div>
+			)}
+
+			{model.commitmentRow && (
+				<div class="sub-block" data-supplement-commitment-section>
+					<h2 id="supp-commitment-heading" class="display-md">
+						{p.commitmentHeading}
+					</h2>
+					<p class="section-lead">{commitmentExplainer}</p>
+					<p class="table-caption" data-table-caption aria-hidden="true">
+						{commitmentCaption}
+					</p>
+					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
+					<section class="table-scroll arbo-surface" tabindex="0" aria-label={p.commitmentRegionLabel}>
+						<table class="supp-table tnum" data-supplement-commitment-table>
+							<caption class="sr-only">{commitmentCaption}</caption>
+							<thead>
+								<tr>
+									<th scope="col">{p.colItem}</th>
+									<th scope="col" class="num">
+										{p.colOriginal}
+									</th>
+									<th scope="col" class="num">
+										{p.colInForce}
+									</th>
+									<th scope="col" class="num">
+										{p.colDiff}
+									</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr class="is-changed" data-supplement-commitment-row="commitment">
+									<th scope="row">
+										{model.commitmentRow.label}
+										{model.commitmentRow.sourceNote && (
+											<span class="derived-badge"> ({model.commitmentRow.sourceNote})</span>
+										)}
+									</th>
+									<td class="num" data-col="original">
+										{model.commitmentRow.originalExact}
+									</td>
+									<td class="num" data-col="in-force">
+										<strong>{model.commitmentRow.inForceExact}</strong>
+									</td>
+									<td class="num" data-col="diff">
+										{model.commitmentRow.diffExact}
+										{model.commitmentRow.diffPct && <span class="diff-pct"> ({model.commitmentRow.diffPct})</span>}
+									</td>
+								</tr>
+							</tbody>
+						</table>
+					</section>
+					{model.commitmentSourceLinks.length > 0 && (
+						<p class="table-source" data-supplement-commitment-sources>
+							{p.tableSourcePrefix}{" "}
+							{model.commitmentSourceLinks.map((link, idx) => (
 								<>
 									{idx > 0 && <span aria-hidden="true"> · </span>}
 									<a
@@ -515,6 +609,14 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	margin: 0;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.summary-callout {
+	margin: 0;
+	padding: 0.75rem 1rem;
+	max-width: 72ch;
+	font-size: 0.96rem;
+	color: var(--ink);
 }
 
 .meta-grid {

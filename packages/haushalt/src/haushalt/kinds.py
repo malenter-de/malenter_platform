@@ -394,7 +394,9 @@ def _row_replaced_dict(row: AmountLike) -> dict[str, Any] | None:
         "page": getattr(row, "replaced_page", None),
         "supplement": int(supp),
         "supplement_document_sha256": str(supp_sha),
-        "supplement_page": None if derived == "upper_sum" else getattr(row, "page", None),
+        "supplement_page": (
+            None if derived in ("upper_sum", "overall_attribution") else getattr(row, "page", None)
+        ),
     }
     if derived is not None:
         out["derived"] = True

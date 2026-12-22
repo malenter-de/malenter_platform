@@ -110,7 +110,9 @@ assumes, and by shortcuts that are now debts:
    them (`hh-history-web`). Series of two sources are never joined to one
    line. Tasks stay at 2019: the municipality changed its bookkeeping on
    1 January 2019 and never published an older plan online.
-4. **The 1st supplementary budget 2025.**
+4. **The 1st supplementary budget 2025**: reader, matching, reconciliation
+   with the overall financing and the pages are ready (`hh-supp-2025`); the
+   load and the release come next.
 5. **The plan 2027**, once the municipality publishes it. On 2026-12-22
    its finance page ended with 2026; the weekly source check
    (`.github/workflows/sources.yml`) reports a new document.
@@ -251,7 +253,21 @@ as a question about what the plans print:
    `supplements`, `YearSource.supplement`, and `getOriginalPlan` /
    `getOriginalLens`. The portal shows the
    figures in force beside the original decision (`hh-web-supp`).
-   **Still open:** the 1st supplementary budget of 2025.
+   `hh-supp-2025` brings the **1st supplementary budget of 2025** into force
+   as well: codeless supplement units pair generically by `(unit_level,
+   unit_key)` under the same 0 EUR `previous`-column check (pairing
+   `Budgetgruppe 8101` without a `corrections.toml` entry); overall
+   financial-plan financing rows (rows 37–43, outside partial financial
+   plans) reconcile onto the unique leaf carrying the plan's financing
+   activity when `previous` matches to 0 EUR (reconciling 2025's borrowing
+   fall from 4,759,800 € to 4,692,200 € to 0 EUR on all 24 overall result
+   and 48 overall financial rows without altering 2026); `years.py` ensures
+   Plan 2026 beats the 2025 supplement's 2026–2028 planning columns; and the
+   portal handles financial-only supplements, commitment authorisations
+   (*Verpflichtungsermächtigungen*) and multiple supplemented years without
+   disturbing unchanged figures or annual-accounts views. **Still open:**
+   loading and cutting the next database release with the 2025 supplement
+   in force.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:

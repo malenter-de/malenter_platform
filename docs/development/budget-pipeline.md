@@ -297,12 +297,25 @@ uv run --locked python -m haushalt.release \
     table must pass `exact` or `rounding`, both the overall result plan and the
     overall financial plan must be present with `previous` and `new` columns,
     every partial table must match a unique plan unit (by normalized framework
-    code after `[[assign]]`, disambiguated by exact `previous`-column equality
-    across every printed row and item, or by a reviewed `[[supplement_unit]]`
-    entry), every matched table's `previous` column must equal the plan's
-    current figure on every printed row and printed item (for `partial = true`,
-    `previous` plus the declared `unamended_rows` expanded through the
-    model-form rules must equal the plan figure on every row), and every
+    code after `[[assign]]` — or by printed `(level, key)` when the supplement
+    unit prints no framework code and no framework-code match exists —
+    disambiguated by exact `previous`-column equality across every printed row
+    and item, or by a reviewed `[[supplement_unit]]` entry), every matched
+    table's `previous` column must equal the plan's current figure on every
+    printed row and printed item (for `partial = true`, `previous` plus the
+    declared `unamended_rows` expanded through the model-form rules must equal
+    the plan figure on every row), when no partial financial table prints
+    financing rows 37–43 and the overall financial plan amends rows 37–42 whose
+    `previous` matches the plan's financial leaves to 0 EUR and strictly one
+    financial leaf carries the plan's financing activity, only the changed
+    financing rows (37–43) are attributed to that unique financing leaf with
+    `page` null, `supplement_derived = 'overall_attribution'` (API
+    `supplement_page: null` and `derived: true` on the leaf, while the
+    whole-budget root still verifies against
+    `published.haushalt_supplement_overall` and cites the printed overall page),
+    dropping only changed extra financing items below row 36 while leaving
+    unchanged financing items untouched without duplicating explicit rows, and
+    every
     printed row of both overall plans (`new` column) must match the figures in
     force (rows 1–22 of the overall result plan and rows 1–43 of the overall
     financial plan reconcile against leaf sums across both 26- and 27-row

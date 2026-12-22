@@ -1896,3 +1896,493 @@ def test_archived_2026_supplementary_budget_in_postgres(
     item_4021 = next(ln for ln in det_res["lines"] if ln["item"] == "4021000")
     assert item_4021["amounts"][col_2026] is None
     assert item_4021["replaced"][col_2026]["amount_eur"] == 5_923_700
+
+
+@pytest.mark.system
+def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """M3 + M1 + L3: codeless (level, key) pairing and overall_attribution financing rows in PostgreSQL."""
+    from budget_pdf.forms import OVERALL_FINANCIAL, OVERALL_RESULT_BASE
+    from budget_pdf.plans import Item
+    from haushalt.freeze import freeze_release
+    from haushalt.instance import load_corrections
+
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(
+        tmp_path / "instance",
+        corrections_toml=(
+            "[[assign]]\n"
+            "plan_year = 2025\n"
+            'unit_slug = "budgetgruppe-8101"\n'
+            'code = "1.2.6.00"\n'
+            'reason = "Plan 2025 prints 8101 without framework code."\n'
+        ),
+    )
+    state_path = instance_dir / "sources" / "budget_documents.state.json"
+    state_data = json.loads(state_path.read_text(encoding="utf-8"))
+    state_data["documents"].extend(
+        [
+            {
+                "url": "https://example.invalid/finanzen/Haushaltsplan_2025.pdf",
+                "title": "Haushaltsplan 2025",
+                "kind": "budget_plan",
+                "year": 2025,
+                "bytes": 1000,
+                "last_modified": "Wed, 01 Jan 2025 10:00:00 GMT",
+            },
+            {
+                "url": "https://example.invalid/finanzen/1._Nachtragshaushalt_2025.pdf",
+                "title": "1. Nachtragshaushalt 2025",
+                "kind": "supplementary_budget",
+                "year": 2025,
+                "bytes": 1000,
+                "last_modified": "Tue, 01 Jul 2025 10:00:00 GMT",
+            },
+        ]
+    )
+    state_path.write_text(json.dumps(state_data), encoding="utf-8")
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+    corrections_2025 = load_corrections(instance_dir, instance=instance)
+
+    res_cols = _columns("result", 2025)
+    fin_cols = _columns("financial", 2025)
+    supp_res_cols = [
+        Column(4, "plan", 2025, 200.0, part="previous"),
+        Column(5, "plan", 2025, 260.0, part="more"),
+        Column(6, "plan", 2025, 320.0, part="less"),
+        Column(7, "plan", 2025, 380.0, part="new"),
+    ]
+    supp_fin_cols = [
+        Column(4, "plan", 2025, 200.0, part="previous"),
+        Column(5, "plan", 2025, 260.0, part="delta"),
+        Column(6, "plan", 2025, 320.0, part="new"),
+        Column(7, "commitment", None, 380.0, part="previous"),
+        Column(8, "commitment", None, 440.0, part="delta"),
+        Column(9, "commitment", None, 500.0, part="new"),
+    ]
+
+    def _overall_rows(
+        statement: str,
+        prev_base: dict[int, int],
+        new_base: dict[int, int],
+        *,
+        page: int,
+    ) -> dict[int, Row]:
+        active_rules = (
+            tuple(r for r in OVERALL_FINANCIAL if r.total <= 44)
+            if statement == "financial"
+            else OVERALL_RESULT_BASE
+        )
+        last = 44 if statement == "financial" else 24
+        totals = {r.total for r in active_rules}
+        rows: dict[int, Row] = {}
+        for rn in range(1, last + 1):
+            if rn not in totals:
+                p, n = prev_base.get(rn, 0), new_base.get(rn, 0)
+                amts: dict[int, int] = {4: p, 7: n}
+                if n > p:
+                    amts[5] = n - p
+                elif n < p:
+                    amts[6] = p - n
+                rows[rn] = Row(number=rn, page=page, groups=[], words=[f"Zeile {rn}"], amounts=amts)
+        for rule in active_rules:
+            p = sum(rows[k].amounts[4] for k in rule.plus) - sum(
+                rows[k].amounts[4] for k in rule.minus
+            )
+            n = sum(rows[k].amounts[7] for k in rule.plus) - sum(
+                rows[k].amounts[7] for k in rule.minus
+            )
+            amts = {4: p, 7: n}
+            if n > p:
+                amts[5] = n - p
+            elif n < p:
+                amts[6] = p - n
+            rows[rule.total] = Row(
+                number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+            )
+        return dict(sorted(rows.items()))
+
+    def _partial_fin_supp_rows(
+        prev_inv: int,
+        new_inv: int,
+        prev_comm: int,
+        new_comm: int,
+        *,
+        page: int,
+    ) -> dict[int, Row]:
+        active_rules = tuple(r for r in RULES["financial"] if not r.optional)
+        totals = {r.total for r in active_rules}
+        rows: dict[int, Row] = {}
+        for rn in range(1, 37):
+            if rn not in totals:
+                p = prev_inv if rn == 29 else 0
+                n = new_inv if rn == 29 else 0
+                cp = prev_comm if rn == 29 else 0
+                cn = new_comm if rn == 29 else 0
+                rows[rn] = Row(
+                    number=rn,
+                    page=page,
+                    groups=[],
+                    words=[f"Zeile {rn}"],
+                    amounts={4: p, 5: n - p, 6: n, 7: cp, 8: cn - cp, 9: cn},
+                )
+        for rule in active_rules:
+            amts: dict[int, int] = {}
+            for col_no in (4, 5, 6, 7, 8, 9):
+                amts[col_no] = sum(rows[k].amounts[col_no] for k in rule.plus) - sum(
+                    rows[k].amounts[col_no] for k in rule.minus
+                )
+            rows[rule.total] = Row(
+                number=rule.total, page=page, groups=[], words=[f"Summe {rule.total}"], amounts=amts
+            )
+        return dict(sorted(rows.items()))
+
+    u_root = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
+    u_8101 = Unit("Budgetgruppe", "8101", None, "Feuerwehr")
+    u_9002 = Unit("Budgetgruppe", "9002", "6.1.2.00", "Sonstige allgemeine Finanzwirtschaft")
+
+    fin_9002_p1 = _rows_from_base("financial", fin_cols, {}, page=398)
+    fin_9002_p2 = _rows_from_base("financial", fin_cols, {}, page=399)
+    fin_9002_p2[36] = Row(
+        number=36,
+        page=399,
+        groups=[],
+        words=["Summe 36"],
+        amounts=fin_9002_p2[36].amounts,
+        items=[
+            Item(
+                number="6927000",
+                page=399,
+                label="Kreditaufnahme",
+                amounts={4: 0, 5: 500, 6: 0},
+                breakdown=False,
+            ),
+            Item(
+                number="7927000",
+                page=399,
+                label="Kredittilgung",
+                amounts={4: 0, 5: 120, 6: 0},
+                breakdown=False,
+            ),
+        ],
+    )
+
+    plan_reading = Reading(
+        tables=[
+            Table(
+                "result",
+                2025,
+                u_root,
+                [],
+                res_cols,
+                _rows_from_base("result", res_cols, {1: {4: 900, 5: 950, 6: 1000}}, page=10),
+                pages=[10],
+            ),
+            Table(
+                "result",
+                2025,
+                u_8101,
+                [u_root],
+                res_cols,
+                _rows_from_base("result", res_cols, {1: {4: 400, 5: 450, 6: 500}}, page=375),
+                pages=[375],
+            ),
+            Table(
+                "result",
+                2025,
+                u_9002,
+                [u_root],
+                res_cols,
+                _rows_from_base("result", res_cols, {1: {4: 500, 5: 500, 6: 500}}, page=396),
+                pages=[396],
+            ),
+            Table(
+                "financial",
+                2025,
+                u_8101,
+                [u_root],
+                fin_cols,
+                _rows_from_base("financial", fin_cols, {29: {4: 0, 5: 500, 6: 0}}, page=378),
+                pages=[378, 379],
+            ),
+            Table("financial", 2025, u_9002, [u_root], fin_cols, fin_9002_p1, pages=[398]),
+            Table("financial", 2025, u_9002, [u_root], fin_cols, fin_9002_p2, pages=[399]),
+        ]
+    )
+
+    supp_reading = Reading(
+        tables=[
+            Table(
+                "result",
+                2025,
+                Unit("", None, None, ""),
+                [],
+                supp_res_cols,
+                _overall_rows("result", {1: 1000}, {1: 1000}, page=18),
+                pages=[18],
+                supplement=1,
+            ),
+            Table(
+                "financial",
+                2025,
+                Unit("", None, None, ""),
+                [],
+                supp_res_cols,
+                _overall_rows(
+                    "financial",
+                    {29: 500, 37: 500, 40: 120},
+                    {29: 400, 37: 400, 40: 120},
+                    page=21,
+                ),
+                pages=[20, 21],
+                supplement=1,
+            ),
+            Table(
+                "result",
+                2025,
+                u_8101,
+                [],
+                supp_res_cols,
+                _overall_rows("result", {1: 500}, {1: 500}, page=45),
+                pages=[45],
+                supplement=1,
+            ),
+            Table(
+                "financial",
+                2025,
+                u_8101,
+                [],
+                supp_fin_cols,
+                _partial_fin_supp_rows(500, 400, 0, 950, page=47),
+                pages=[46, 47, 48],
+                supplement=1,
+            ),
+        ]
+    )
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            plan_reading,
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="Haushaltsplan_2025.pdf",
+            sha256="a" * 64,
+            file_bytes=1000,
+            fetched_at="2025-01-01T10:00:00Z",
+        )
+        load_reading(
+            conn,
+            supp_reading,
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename="1._Nachtragshaushalt_2025.pdf",
+            sha256="b" * 64,
+            file_bytes=1000,
+            fetched_at="2025-07-01T10:00:00Z",
+        )
+
+    with psycopg.connect(database_url) as conn:
+        res = release(
+            conn,
+            instance,
+            out_dir=tmp_path / "rel_2025",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+            corrections=corrections_2025,
+        )
+    assert res.released is True
+    assert res.plans[0].held_back_supplements == ()
+    assert len(res.plans[0].applied_supplements) == 1
+
+    # Verify PostgreSQL stored overall_attribution with page=NULL, no duplicate row 40/42,
+    # and dropped item 6927000 in published.haushalt_dropped_item.
+    with psycopg.connect(database_url) as conn:
+        rows_9002 = conn.execute(
+            """
+            SELECT part, row_no, item_no, amount_eur, page, supplement,
+                   replaced_amount_eur, supplement_derived
+            FROM published.haushalt_amount
+            WHERE plan_year = 2025 AND unit_slug = 'budgetgruppe-9002'
+              AND statement = 'financial' AND kind = 'plan' AND fiscal_year = 2025
+              AND (row_no >= 37 OR item_no IS NOT NULL)
+            ORDER BY part, row_no, item_no NULLS FIRST
+            """
+        ).fetchall()
+        dropped = conn.execute(
+            """
+            SELECT unit_slug, item_no, amount_eur
+            FROM published.haushalt_dropped_item
+            WHERE plan_year = 2025
+            """
+        ).fetchall()
+    assert rows_9002 == [
+        (1, 37, None, 400, None, 1, 500, "overall_attribution"),
+        (1, 43, None, 280, None, 1, 380, "overall_attribution"),
+        (2, 36, "7927000", 120, 399, None, None, None),
+    ]
+    assert dropped == [("budgetgruppe-9002", "6927000", 500)]
+
+    api_dir = tmp_path / "api_2025"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = instance.area.ars
+    dept_lens = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2025/lenses/department.json").read_text("utf-8")
+    )
+    by_id = {n["id"]: n for n in dept_lens["nodes"]}
+    root_fin = next(
+        f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert (root_fin["investing_out"], root_fin["borrowing"], root_fin["repayment"]) == (
+        400,
+        400,
+        120,
+    )
+    assert root_fin["replaced"]["supplement_page"] == 21
+    assert "derived" not in root_fin["replaced"]
+
+    leaf_9002 = next(
+        f
+        for f in by_id["budgetgruppe-9002"]["financial"]
+        if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert leaf_9002["borrowing"] == 400
+    assert leaf_9002["repayment"] == 120
+    assert leaf_9002["replaced"]["borrowing"] == 500
+    assert leaf_9002["replaced"]["derived"] is True
+    assert leaf_9002["replaced"]["supplement_page"] is None
+
+
+@pytest.mark.system
+@pytest.mark.timeout(480)
+def test_archived_2025_supplementary_budget_in_postgres(
+    database_url: str,
+    archive: Path,
+    haushalt_openapi_spec: Path,
+    instance_with_corrections: Path,
+    tmp_path: Path,
+) -> None:
+    """M3: real archived 2025 plan + 1st supplementary budget through real PostgreSQL roles."""
+    import re
+
+    from haushalt.freeze import freeze_release
+    from haushalt.instance import load_corrections
+    from haushalt.load import map_reading, read_pdf
+    from haushalt.structure import ResultTotals
+
+    plan_2025_re = re.compile(r"^haushaltsplan_2025\.pdf$", re.IGNORECASE)
+    supp_2025_re = re.compile(r"^1\._nachtrag.*2025\.pdf$", re.IGNORECASE)
+    pdf_2025 = next(
+        (p for p in sorted(archive.rglob("*.pdf")) if plan_2025_re.fullmatch(p.name)), None
+    )
+    pdf_supp = next(
+        (p for p in sorted(archive.rglob("*.pdf")) if supp_2025_re.fullmatch(p.name)), None
+    )
+    assert pdf_2025 is not None, f"Missing archived 2025 budget plan under {archive}"
+    assert pdf_supp is not None, f"Missing archived 1st supplementary budget 2025 under {archive}"
+
+    db.upgrade(database_url, "head")
+    instance = load_instance(instance_with_corrections)
+    source = load_source(instance_with_corrections, "budget_documents")
+    corrections_2025 = tuple(
+        c
+        for c in load_corrections(instance_with_corrections, instance=instance)
+        if c.plan_year == 2025
+    )
+
+    reading_2025, sha_2025, bytes_2025 = read_pdf(pdf_2025)
+    reading_supp, sha_supp, bytes_supp = read_pdf(pdf_supp)
+    mapped_supp = map_reading(reading_supp)
+    assert len(mapped_supp.tables) == 14
+    assert all(t.check_status == "exact" for t in mapped_supp.tables)
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            reading_2025,
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename=pdf_2025.name,
+            sha256=sha_2025,
+            file_bytes=bytes_2025,
+            fetched_at="2026-12-16T12:00:00Z",
+        )
+        load_reading(
+            conn,
+            reading_supp,
+            instance=instance,
+            source=source,
+            plan_year=2025,
+            filename=pdf_supp.name,
+            sha256=sha_supp,
+            file_bytes=bytes_supp,
+            fetched_at="2026-12-16T12:00:00Z",
+        )
+
+    with psycopg.connect(database_url) as conn:
+        res = release(
+            conn,
+            instance,
+            out_dir=tmp_path / "rel_2025",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 22, 12, 5, tzinfo=UTC),
+            corrections=corrections_2025,
+        )
+    assert res.released is True
+    assert res.plans[0].held_back_supplements == ()
+    assert len(res.plans[0].applied_supplements) == 1
+    assert res.plans[0].plan_year_totals == ResultTotals(
+        income=29_664_150, expenses=31_354_100, result=-2_137_350
+    )
+
+    api_dir = tmp_path / "api_2025"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = instance.area.ars
+    dept_lens = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2025/lenses/department.json").read_text("utf-8")
+    )
+    by_id = {n["id"]: n for n in dept_lens["nodes"]}
+    root_fin = next(
+        f for f in by_id["root"]["financial"] if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert (root_fin["investing_out"], root_fin["borrowing"], root_fin["repayment"]) == (
+        4_692_200,
+        4_692_200,
+        1_117_710,
+    )
+    assert root_fin["replaced"]["supplement_page"] == 20
+    assert "derived" not in root_fin["replaced"]
+
+    u_9002 = next(
+        f
+        for f in by_id["budgetgruppe-9002"]["financial"]
+        if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert u_9002["borrowing"] == 4_692_200
+    assert u_9002["repayment"] == 1_117_710
+    assert u_9002["replaced"]["borrowing"] == 4_759_800
+    assert u_9002["replaced"]["derived"] is True
+    assert u_9002["replaced"]["supplement_page"] is None
