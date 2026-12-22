@@ -46,6 +46,8 @@ interface Props {
 	ringSubLabel?: string;
 	/** Optional language tag for `subLabel`. */
 	subLabelLang?: string;
+	/** Optional cash-effect / internal-charge note shown on its own line below `subLabel` (Req 4). */
+	note?: string;
 	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
 	reported?: boolean;
 }
@@ -69,6 +71,7 @@ const {
 	subLabel,
 	ringSubLabel,
 	subLabelLang,
+	note,
 	reported = true,
 }: Props = $props();
 
@@ -200,6 +203,9 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 			{/if}
 		</p>
 	{/if}
+	{#if note}
+		<p class="bar-note" data-cash-effect-note>{note}</p>
+	{/if}
 </div>
 
 <style>
@@ -210,7 +216,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	grid-template-areas:
 		"label values"
 		"track track"
-		"sub sub";
+		"sub sub"
+		"note note";
 	align-items: center;
 	gap: 0.4rem 0.85rem;
 	padding-block: 0.75rem;
@@ -221,7 +228,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 .bar-row.is-unreported {
 	grid-template-areas:
 		"label values"
-		"sub sub";
+		"sub sub"
+		"note note";
 }
 
 .bar-row.has-link:hover {
@@ -338,7 +346,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 			"label"
 			"values"
 			"track"
-			"sub";
+			"sub"
+			"note";
 		gap: 0.25rem 0.5rem;
 	}
 
@@ -346,7 +355,8 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		grid-template-areas:
 			"label"
 			"values"
-			"sub";
+			"sub"
+			"note";
 	}
 
 	.bar-values {
@@ -435,5 +445,13 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
+}
+
+.bar-note {
+	grid-area: note;
+	margin: 0;
+	font-size: 0.84rem;
+	font-weight: 540;
+	color: var(--ink);
 }
 </style>

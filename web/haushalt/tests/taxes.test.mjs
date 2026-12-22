@@ -469,25 +469,32 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				assert.equal(rows.length, 9, `${route}: list must show all 9 tax accounts`);
 			}
 
-			// Row 2 drill-down (/2026/einnahmen/zuwendungen/): whole-budget row 2 (6.1M) > 6.1.1.00 row 2 (4.7M) -> difference named!
+			// Row 2 drill-down (/2026/einnahmen/zuwendungen/): whole-budget row 2 (6.1M) is the figure
+			// (central 6.1.1.00 accounts 4.7M + remaining 1.4M from other units), never "Der gesamte Haushalt weist hier ... mehr aus".
 			const zuwHtml = await readFile(routeToDistFile(distTaxes, "/2026/einnahmen/zuwendungen/"), "utf8");
 			assert.ok(zuwHtml.includes("Schlüsselzuweisungen"));
-			assert.match(
+			assert.doesNotMatch(
 				zuwHtml,
 				/data-income-other-units-note/,
-				"/2026/einnahmen/zuwendungen/: must name that the whole budget holds more than 6.1.1 accounts when other units also book grants",
+				"/2026/einnahmen/zuwendungen/: must not print the retired other-units-more disclaimer",
 			);
-			assert.match(zuwHtml, /6\.100\.000|6,1\s*Mio\./, "must state whole-budget row 2 amount");
-			assert.match(zuwHtml, /1\.400\.000|1,4\s*Mio\./, "must state difference booked in other units");
+			assert.match(zuwHtml, /6\.100\.000|6,1\s*Mio\./, "must show whole-budget row 2 amount (6.1M) as figure");
+			assert.ok(zuwHtml.includes("Grundschulen"), "must list contributing other units (Grundschulen, 480,000 EUR)");
+			assert.match(zuwHtml, /480\.000/, "must print Grundschulen exact amount");
+			assert.ok(zuwHtml.includes("Gemeinschaftsschule"), "must list Gemeinschaftsschule (400,000 EUR)");
 
-			// 2024 has both actual (/2024/einnahmen/steuern/) and distinct planned (/2024/plan/einnahmen/steuern/) tax drill-downs.
+			// 2024 has both final annual accounts (/2024/einnahmen/steuern/, 11,501,200 EUR) and distinct planned (/2024/plan/einnahmen/steuern/, 9,500,000 EUR).
 			const actual2024Tax = await readFile(routeToDistFile(distTaxes, "/2024/einnahmen/steuern/"), "utf8");
 			const plan2024Tax = await readFile(routeToDistFile(distTaxes, "/2024/plan/einnahmen/steuern/"), "utf8");
 			const plan2024TaxEn = await readFile(routeToDistFile(distTaxes, "/en/2024/plan/income/taxes/"), "utf8");
-			assert.match(actual2024Tax, /<main\b[^>]*data-basis="Ergebnis \(vorläufig\)"/);
+			assert.match(actual2024Tax, /<main\b[^>]*data-basis="Ergebnis"/);
 			assert.match(plan2024Tax, /<main\b[^>]*data-basis="Plan"/);
 			assert.match(plan2024TaxEn, /<main\b[^>]*data-basis="Plan"/);
-			assert.match(actual2024Tax, /11\.500\.000/, "/2024/einnahmen/steuern/ must show 2024 actual tax sum (11.5M)");
+			assert.match(
+				actual2024Tax,
+				/11\.501\.200/,
+				"/2024/einnahmen/steuern/ must show 2024 annual-accounts tax sum (11,501,200)",
+			);
 			assert.match(plan2024Tax, /9\.500\.000/, "/2024/plan/einnahmen/steuern/ must show 2024 planned tax sum (9.5M)");
 		});
 
@@ -499,10 +506,20 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 			);
 			const inc2023Html = await readFile(routeToDistFile(distTaxes, "/2023/einnahmen/"), "utf8");
 			assert.doesNotMatch(inc2023Html, /data-levies-section/, "2023 has null levy accounts so levies must not show");
+			// 2025 annual accounts carry real items on row 1 (10,200,000) -> /2025/einnahmen/steuern/ opens from annual accounts!
+			// Row 2 has items: [] in accounts/2025.json -> /2025/einnahmen/zuwendungen/ must NOT pass off planned accounts as actual.
 			assert.equal(
 				await fileExists(routeToDistFile(distTaxes, "/2025/einnahmen/steuern/")),
+				true,
+				"2025 annual accounts row 1 carries items so /2025/einnahmen/steuern/ opens",
+			);
+			const acc2025TaxHtml = await readFile(routeToDistFile(distTaxes, "/2025/einnahmen/steuern/"), "utf8");
+			assert.match(acc2025TaxHtml, /<main\b[^>]*data-basis="Ergebnis"/);
+			assert.match(acc2025TaxHtml, /10\.200\.000/, "2025 tax drill-down shows actual annual-accounts sum (10.2M)");
+			assert.equal(
+				await fileExists(routeToDistFile(distTaxes, "/2025/einnahmen/zuwendungen/")),
 				false,
-				"2025 accounts-only actual must not pass off planned accounts as actual",
+				"2025 accounts-only actual must not pass off planned accounts as actual for rows without accounts items",
 			);
 			assert.equal(
 				await fileExists(routeToDistFile(distTaxes, "/2025/plan/einnahmen/steuern/")),
@@ -510,8 +527,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 				"2025 plan view must build its planned tax drill-down page",
 			);
 			const inc2025Html = await readFile(routeToDistFile(distTaxes, "/2025/einnahmen/"), "utf8");
-			assert.match(inc2025Html, /data-income-accounts-only-note/);
-			assert.ok(inc2025Html.includes('href="/2025/plan/einnahmen/"'));
+			assert.ok(inc2025Html.includes('href="/2025/einnahmen/steuern/#bild"'));
 		});
 
 		await t.test("graceful absence on plain fixture without 6.1.1/6.1.2 units", async () => {
@@ -942,8 +958,9 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		labelLang: undefined,
 	});
 	assert.deepEqual(resolveIncomeKindLabel({ label: "Steuern" }, { rowLabel: null }, 1, "en"), {
-		label: "Steuern",
-		labelLang: "de",
+		label: "Taxes",
+		labelLang: undefined,
+		printedLabel: "Steuern",
 	});
 
 	// Finding 2 + hh-web-polish Req 2 & Req 3:
@@ -1060,7 +1077,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 			assert.doesNotMatch(anchor, /(?:zeile|row)-/, `${locale} row ${row}: anchor id must not use row numbers`);
 		}
 	}
-	assert.equal(incomeKindSlug(7, "de"), "sonstige-ertraege");
+	assert.equal(incomeKindSlug(7, "de"), "sonstiges");
 	assert.equal(incomeKindSlug(7, "en"), "other-income");
 	assert.equal(legacyIncomeKindSlug(7, "de"), "zeile-7");
 	assert.equal(legacyIncomeKindSlug(7, "en"), "row-7");
@@ -1109,7 +1126,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 
 		// Canonical row-7 pages exist at readable slugs.
 		for (const [canonicalRoute, legacyRoute, expectedKind] of [
-			["/2026/einnahmen/sonstige-ertraege/", "/2026/einnahmen/zeile-7/", "Sonstige Erträge"],
+			["/2026/einnahmen/sonstiges/", "/2026/einnahmen/zeile-7/", "Sonstiges"],
 			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Other income"],
 		]) {
 			const canonicalHtml = await readFile(routeToDistFile(distDir, canonicalRoute), "utf8");
@@ -1238,7 +1255,7 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
 
 		for (const [locale, dirRel, expectedSlugs] of [
-			["de", "2026/einnahmen", ["gebuehren-und-beitraege", "sonstige-ertraege"]],
+			["de", "2026/einnahmen", ["gebuehren-und-beitraege", "sonstiges"]],
 			["en", "en/2026/income", ["fees-and-contributions", "other-income"]],
 		]) {
 			for (const slug of expectedSlugs) {

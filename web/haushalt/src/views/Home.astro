@@ -43,6 +43,7 @@ import {
 	getFinanceStats,
 	getLens,
 	getPopulation,
+	loadAccountingSwitch,
 	loadTopics,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -71,6 +72,7 @@ import {
 import { extractInternalCharges, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
 import {
+	formatDate,
 	formatEuroExact,
 	formatEuroShort,
 	formatOrdinal,
@@ -110,11 +112,12 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, configuredTopics] = await Promise.all([
+const [budget, population, financeStats, configuredTopics, accountingSwitch] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadTopics(selected.area.ars),
+	loadAccountingSwitch(selected.area.ars),
 ]);
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const [snapshots, accountsDocsByYear] = await Promise.all([
@@ -638,6 +641,9 @@ if (newestDebtStats !== null) {
 if (hasAnySupplement) {
 	overviewTermIds.push("nachtragshaushalt");
 }
+if (accountingSwitch !== null) {
+	overviewTermIds.push("kameralistik", "doppik");
+}
 for (const id of collectCorrectionGlossaryIds([
 	...planCorrections,
 	...actualBestCorrections,
@@ -652,6 +658,16 @@ const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 const homeYearsTermTracker = createSectionTermTracker(locale, "home-years");
 const homePlanningNoteSegments = overviewYears.hasAnyPlanning
 	? annotateTextWithTerms(ov.planningNote, homeYearsTermTracker)
+	: undefined;
+const homeAccountingSwitchText = accountingSwitch
+	? fill(ov.accountingSwitchNote, {
+			year: accountingSwitch.doppikSinceYear,
+			date: formatDate(accountingSwitch.doppikSince, locale),
+			source: locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn,
+		})
+	: null;
+const homeAccountingSwitchSegments = homeAccountingSwitchText
+	? annotateTextWithTerms(homeAccountingSwitchText, homeYearsTermTracker)
 	: undefined;
 
 const description = fill(t.meta.homeDescription, {
@@ -1215,6 +1231,16 @@ const hasHomePerCapita = Boolean(
 						</p>
 					)}
 
+					{homeAccountingSwitchText && (
+						<p class="planning-note" data-accounting-switch-note>
+							{homeAccountingSwitchSegments ? (
+								<TermText segments={homeAccountingSwitchSegments} />
+							) : (
+								homeAccountingSwitchText
+							)}
+						</p>
+					)}
+
 					<p class="years-trend-row" data-overview-trend-link>
 						<a class="years-trend-link" href={trendRoute(locale)}>
 							{ov.trendLink}
@@ -1258,6 +1284,16 @@ const hasHomePerCapita = Boolean(
 						<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
 							{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
 						</a>
+					</p>
+				)}
+
+				{homeAccountingSwitchText && (
+					<p class="planning-note" data-accounting-switch-note>
+						{homeAccountingSwitchSegments ? (
+							<TermText segments={homeAccountingSwitchSegments} />
+						) : (
+							homeAccountingSwitchText
+						)}
 					</p>
 				)}
 

@@ -4,12 +4,19 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { accountsKindsCsvFileName, dataDocumentRoute, planKindsCsvFileName, tableCsvDataHref } from "../i18n/routes.ts";
+import {
+	accountsKindsCsvFileName,
+	dataDocumentRoute,
+	expenseKindRoute,
+	incomeKindRoute,
+	planKindsCsvFileName,
+	tableCsvDataHref,
+} from "../i18n/routes.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, Node } from "./api/index.ts";
-import { type ColumnRef, getColumnFigureIndex } from "./budget.ts";
+import { type ColumnRef, getColumnFigureIndex, PICTURE_ANCHOR } from "./budget.ts";
 import { FEEDS_FINANCIAL, FEEDS_INTERNAL, FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 
 export const ACCOUNTS_FEEDS_INCOME = 10;
 export const ACCOUNTS_FEEDS_EXPENSES = 17;
@@ -19,6 +26,7 @@ export interface AccountsKindRowView {
 	row: number;
 	label: string;
 	labelLang?: string;
+	href?: string;
 	amountPlain: string | null;
 	amountExact: string | null;
 	notReportedLabel: string;
@@ -77,6 +85,7 @@ function mapKindRows(
 	locale: Locale,
 	notReportedLabel: string,
 	dataLang: string | undefined,
+	hrefByRow?: ReadonlyMap<number, string>,
 ): AccountsKindRowView[] {
 	return [...rows]
 		.sort((a, b) => a.row - b.row)
@@ -84,8 +93,9 @@ function mapKindRows(
 			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 			return {
 				row: kind.row,
-				label: kind.label,
+				label: normalizePrintedLabel(kind.label),
 				labelLang: dataLang,
+				href: hrefByRow?.get(kind.row),
 				amountPlain: amt !== null ? formatEuroPlain(amt, locale) : null,
 				amountExact: amt !== null ? formatEuroExact(amt, locale) : null,
 				notReportedLabel,
@@ -117,12 +127,41 @@ export function prepareAccountsKindsModel(
 	const expenseRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_EXPENSES);
 	const financialRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_FINANCIAL);
 
+	// Link income and expense rows that carry single-account items to their drill-down pages (Reqs 1 & 6).
+	const incomeRowHrefs = new Map<number, string>();
+	for (const kind of incomeRaw) {
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		const items = kind.items ?? [];
+		const hasNonZeroItem = items.some((it) => {
+			const v = colIdx < it.amounts.length ? (it.amounts[colIdx] ?? null) : null;
+			return v !== null && v !== 0;
+		});
+		if (items.length > 0 && ((amt !== null && amt !== 0) || hasNonZeroItem)) {
+			incomeRowHrefs.set(
+				kind.row,
+				`${incomeKindRoute(locale, year, kind.row, "default", kind.label)}#${PICTURE_ANCHOR}`,
+			);
+		}
+	}
+	const expenseRowHrefs = new Map<number, string>();
+	for (const kind of expenseRaw) {
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		const items = kind.items ?? [];
+		const hasNonZeroItem = items.some((it) => {
+			const v = colIdx < it.amounts.length ? (it.amounts[colIdx] ?? null) : null;
+			return v !== null && v !== 0;
+		});
+		if (items.length > 0 && ((amt !== null && amt !== 0) || hasNonZeroItem)) {
+			expenseRowHrefs.set(kind.row, `${expenseKindRoute(locale, year, kind.row, kind.label)}#${PICTURE_ANCHOR}`);
+		}
+	}
+
 	const groups: AccountsKindGroupView[] = [];
 	if (incomeRaw.length > 0) {
 		groups.push({
 			id: "income",
 			heading: ak.groupIncome,
-			rows: mapKindRows(incomeRaw, colIdx, locale, notReported, dataLang),
+			rows: mapKindRows(incomeRaw, colIdx, locale, notReported, dataLang, incomeRowHrefs),
 			totalLabel: ak.totalIncome,
 			totalPlain: summary.totals.income !== null ? formatEuroPlain(summary.totals.income, locale) : null,
 			totalExact: summary.totals.income !== null ? formatEuroExact(summary.totals.income, locale) : null,
@@ -133,7 +172,7 @@ export function prepareAccountsKindsModel(
 		groups.push({
 			id: "expenses",
 			heading: ak.groupExpenses,
-			rows: mapKindRows(expenseRaw, colIdx, locale, notReported, dataLang),
+			rows: mapKindRows(expenseRaw, colIdx, locale, notReported, dataLang, expenseRowHrefs),
 			totalLabel: ak.totalExpenses,
 			totalPlain: summary.totals.expenses !== null ? formatEuroPlain(summary.totals.expenses, locale) : null,
 			totalExact: summary.totals.expenses !== null ? formatEuroExact(summary.totals.expenses, locale) : null,

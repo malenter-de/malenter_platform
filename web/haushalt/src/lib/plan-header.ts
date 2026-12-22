@@ -7,6 +7,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	directoryRoute,
+	expenseKindRoute,
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
@@ -17,6 +18,11 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
+import {
+	collectAccountsDrilldownRows,
+	extractAccountsKindBreakdown,
+	resolveAccountsKindLabels,
+} from "./accounts-items.ts";
 import {
 	type Budget,
 	fingerprintPlanFiles,
@@ -822,15 +828,23 @@ async function entryHasIncomePage(
 	return extractIncomeKindsFromNode(loaded.task.root, { fiscalYear: entry.fiscal_year, role: source.role }) !== null;
 }
 
-/** Resolve the display label for a fiscal year + view income-kind drill-down page, or null if none exists. */
-async function resolveEntryIncomeKindLabel(
+/** Resolve the display label and accounts-source flag for a fiscal year + view income-kind drill-down page, or null if none exists. */
+async function resolveEntryIncomeKindTarget(
 	ars: string,
 	cache: PlanCache,
 	entry: Budget["years"] extends (infer T)[] | undefined ? T : never,
 	view: YearViewMode,
 	row: number,
 	locale: Locale,
-): Promise<string | null> {
+): Promise<{ label: string; fromAccounts: boolean } | null> {
+	if (view === "default" && hasAccountsResult(entry) && entry.accounts) {
+		const accounts = await getAccounts(ars, entry.fiscal_year);
+		if (collectAccountsDrilldownRows(accounts, "income").includes(row)) {
+			const bd = extractAccountsKindBreakdown(accounts, row, "income", locale);
+			if (bd) return { label: bd.plainLabel, fromAccounts: true };
+		}
+		if (isAccountsOnlyActual(entry)) return null;
+	}
 	if (view === "default" && isAccountsOnlyActual(entry)) return null;
 	const source = view === "plan" && entry.planned ? entry.planned : entry.best;
 	const loaded = await cache.get(source.plan_year);
@@ -840,11 +854,14 @@ async function resolveEntryIncomeKindLabel(
 	const kindEntry = kinds?.positiveItems.find((k) => k.row === row);
 	if (!kindEntry) return null;
 	const gfUnits = findGeneralFinanceUnits(loaded.task);
-	if (gfUnits.allUnits.length === 0) return null;
-	const details = await loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits);
-	const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
-	if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0) return null;
-	return resolveIncomeKindLabel(kindEntry, extracted, row, locale).label;
+	if (gfUnits.allUnits.length > 0) {
+		const details = await loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits);
+		const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+		if (extracted.accounts.length > 0 || extracted.rowFallbackEntries.length > 0) {
+			return { label: resolveIncomeKindLabel(kindEntry, extracted, row, locale).label, fromAccounts: false };
+		}
+	}
+	return null;
 }
 
 /** Header year navigation and on-page basis control for income overview and income-kind drill-down pages. */
@@ -855,13 +872,14 @@ export async function buildIncomeContext(
 	kindRow: number | null,
 	locale: Locale,
 	kindLabel?: string,
+	fromAccounts = false,
 ): Promise<YearPageContext> {
 	const t = copy[locale];
 	const navigable = getNavigableYears(budget);
 	const isIncomeRoot = kindRow === null;
 	const stayInPlanView = ctx.view === "plan" && ctx.hasBothViews;
-	const currentBasis = resolveIncomePageBasis(ctx.entry, ctx.view, isIncomeRoot);
-	const defaultBasis = resolveIncomePageBasis(ctx.entry, "default", isIncomeRoot);
+	const currentBasis = resolveIncomePageBasis(ctx.entry, ctx.view, isIncomeRoot, fromAccounts);
+	const defaultBasis = resolveIncomePageBasis(ctx.entry, "default", isIncomeRoot, fromAccounts);
 	const currentHref = isIncomeRoot
 		? incomeRoute(locale, ctx.fiscalYear, ctx.view)
 		: incomeKindRoute(locale, ctx.fiscalYear, kindRow, ctx.view, kindLabel);
@@ -880,11 +898,13 @@ export async function buildIncomeContext(
 			let isFallback = false;
 			let fallbackTargetLabel: string | null = null;
 			let fallbackLocalized = false;
+			let targetFromAccounts = false;
 
 			if (!isIncomeRoot) {
-				const targetKindLabel = await resolveEntryIncomeKindLabel(ars, cache, entry, targetKindView, kindRow, locale);
-				if (targetKindLabel !== null) {
-					href = incomeKindRoute(locale, entry.fiscal_year, kindRow, targetKindView, targetKindLabel);
+				const targetKind = await resolveEntryIncomeKindTarget(ars, cache, entry, targetKindView, kindRow, locale);
+				if (targetKind !== null) {
+					href = incomeKindRoute(locale, entry.fiscal_year, kindRow, targetKindView, targetKind.label);
+					targetFromAccounts = targetKind.fromAccounts;
 				} else if (await entryHasIncomePage(ars, cache, entry, targetRootView)) {
 					href = incomeRoute(locale, entry.fiscal_year, targetRootView);
 					isFallback = true;
@@ -901,7 +921,7 @@ export async function buildIncomeContext(
 				isFallback = true;
 			}
 
-			const targetBasis = resolvePageBasisForHref(entry, href, locale);
+			const targetBasis = resolvePageBasisForHref(entry, href, locale, targetFromAccounts);
 			return buildMenuItem(
 				entry.fiscal_year,
 				targetBasis,
@@ -916,27 +936,9 @@ export async function buildIncomeContext(
 	);
 
 	const planningItems = buildPlanningMenuItems(budget, locale);
-	// On an accounts-only year's planned kind drill-down (/2025/plan/einnahmen/steuern/),
-	// the default (actual) view comes from annual accounts without account lines: link to /2025/einnahmen/.
-	if (!isIncomeRoot && isAccountsOnlyActual(ctx.entry)) {
-		const incomeActualHref = incomeRoute(locale, ctx.fiscalYear, "default");
-		return {
-			planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
-			basisControl: {
-				kind: "note",
-				reason: "fallback",
-				textBefore: `${fill(t.income.basisNoteAccountsOnly, { year: ctx.fiscalYear })} `,
-				link: {
-					href: incomeActualHref,
-					label: t.income.breadcrumb,
-					suffix: fill(t.ui.basisNoteFallbackSuffix, { status: t.ui.yearStatusActual }),
-				},
-				textAfter: ".",
-			},
-		};
-	}
 
 	let otherTarget: ResolvedPlaceTarget | null = null;
+	let otherFromAccounts = false;
 	if (ctx.hasBothViews && ctx.entry.planned) {
 		const otherView: YearViewMode = ctx.view === "default" ? "plan" : "default";
 		const otherRootView = canonicalYearView(ctx.entry, otherView, "root");
@@ -956,12 +958,30 @@ export async function buildIncomeContext(
 				};
 			}
 		} else {
-			const otherKindLabel = await resolveEntryIncomeKindLabel(ars, cache, ctx.entry, otherKindView, kindRow, locale);
-			if (otherKindLabel !== null) {
+			const otherKind = await resolveEntryIncomeKindTarget(ars, cache, ctx.entry, otherKindView, kindRow, locale);
+			if (otherKind !== null) {
+				otherFromAccounts = otherKind.fromAccounts;
 				otherTarget = {
-					href: incomeKindRoute(locale, ctx.fiscalYear, kindRow, otherKindView, otherKindLabel),
+					href: incomeKindRoute(locale, ctx.fiscalYear, kindRow, otherKindView, otherKind.label),
 					isFallback: false,
 					fallbackTargetLabel: null,
+				};
+			} else if (isAccountsOnlyActual(ctx.entry) && ctx.view === "plan") {
+				// Legacy accounts-only year whose accounts JSON carries no items: link to /year/einnahmen/.
+				const incomeActualHref = incomeRoute(locale, ctx.fiscalYear, "default");
+				return {
+					planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
+					basisControl: {
+						kind: "note",
+						reason: "fallback",
+						textBefore: `${fill(t.income.basisNoteAccountsOnly, { year: ctx.fiscalYear })} `,
+						link: {
+							href: incomeActualHref,
+							label: t.income.breadcrumb,
+							suffix: fill(t.ui.basisNoteFallbackSuffix, { status: t.ui.yearStatusActual }),
+						},
+						textAfter: ".",
+					},
 				};
 			} else if (await entryHasIncomePage(ars, cache, ctx.entry, otherRootView)) {
 				otherTarget = {
@@ -979,10 +999,52 @@ export async function buildIncomeContext(
 		}
 	}
 
+	const resolvedDefaultBasis =
+		ctx.view === "plan" && !isIncomeRoot
+			? resolveIncomePageBasis(ctx.entry, "default", false, otherFromAccounts)
+			: defaultBasis;
+
 	return {
 		planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
-		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, defaultBasis, locale),
+		basisControl: buildBasisControl(ctx, "level", currentHref, otherTarget, resolvedDefaultBasis, locale),
 	};
+}
+
+/** Header year navigation for annual-accounts expense-kind drill-down pages (`/{year}/ausgaben/{kind}/`). */
+export async function buildExpenseKindContext(
+	ars: string,
+	budget: Budget,
+	ctx: YearContext,
+	kindRow: number,
+	kindLabel: string,
+	locale: Locale,
+): Promise<PlanHeaderData> {
+	const navigable = getNavigableYears(budget);
+	const currentHref = expenseKindRoute(locale, ctx.fiscalYear, kindRow, kindLabel);
+
+	const items: YearMenuItem[] = await Promise.all(
+		navigable.map(async (entry) => {
+			if (entry.fiscal_year === ctx.fiscalYear) {
+				return buildMenuItem(entry.fiscal_year, "actual", currentHref, true, false, null, locale);
+			}
+			const targetRootView = canonicalYearView(entry, "default", "root");
+			let href = yearRoute(locale, entry.fiscal_year, targetRootView);
+			let isFallback = true;
+			if (hasAccountsResult(entry) && entry.accounts) {
+				const accounts = await getAccounts(ars, entry.fiscal_year);
+				if (collectAccountsDrilldownRows(accounts, "expenses").includes(kindRow)) {
+					const rowObj = accounts.result.find((r) => r.row === kindRow);
+					const labels = resolveAccountsKindLabels(kindRow, rowObj?.label ?? "", "expenses", locale);
+					href = expenseKindRoute(locale, entry.fiscal_year, kindRow, labels.plainLabel);
+					isFallback = false;
+				}
+			}
+			const targetBasis = resolvePageBasisForHref(entry, href, locale, !isFallback);
+			return buildMenuItem(entry.fiscal_year, targetBasis, href, false, isFallback, null, locale);
+		}),
+	);
+
+	return assemblePlanHeader(ctx.fiscalYear, "default", "actual", items, buildPlanningMenuItems(budget, locale), locale);
 }
 
 /** Header year navigation and on-page basis control for investments and loans pages (/{year}/investitionen/). */

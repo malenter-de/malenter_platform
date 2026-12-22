@@ -206,6 +206,7 @@ export interface ExplorerRow {
 	subLabel?: string;
 	ringSubLabel?: string;
 	subLabelLang?: string;
+	note?: string;
 	reported?: boolean;
 }
 
@@ -873,6 +874,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									subLabel={row.subLabel}
 									ringSubLabel={row.ringSubLabel}
 									subLabelLang={row.subLabelLang}
+									note={row.note}
 									reported={row.reported}
 								/>
 							</div>
@@ -896,6 +898,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								subLabel={row.subLabel}
 								ringSubLabel={row.ringSubLabel}
 								subLabelLang={row.subLabelLang}
+								note={row.note}
 								reported={row.reported}
 							/>
 						{/if}

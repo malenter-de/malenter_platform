@@ -27,6 +27,7 @@ import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
 	directoryRoute,
+	expenseKindRoute,
 	frozenApiUrl,
 	glossaryAnchor,
 	type GlossaryTermId,
@@ -42,6 +43,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
+import { collectAccountsDrilldownRows } from "../lib/accounts-items.ts";
 import {
 	getAccounts,
 	getBudget,
@@ -365,15 +367,22 @@ const rootIncomeKinds =
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
 const rootIncomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 let incomeBandHrefs: Map<number, string> | undefined;
+let expenseBandHrefs: Map<number, string> | undefined;
 let districtLevyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
 let interestKeyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
 if (rootIncomeKinds) {
-	let drilldownRows = new Set<number>();
+	const accountsIncomeRows = useAccountsAtHero && accounts ? collectAccountsDrilldownRows(accounts, "income") : [];
+	const drilldownRows = new Set<number>(accountsIncomeRows);
 	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
 		const gfUnits = findGeneralFinanceUnits(index);
+		const gfDetails =
+			gfUnits.allUnits.length > 0
+				? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
+				: new Map();
+		for (const rowNo of collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column)) {
+			drilldownRows.add(rowNo);
+		}
 		if (gfUnits.allUnits.length > 0) {
-			const gfDetails = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-			drilldownRows = new Set(collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column));
 			const yearTaxes = getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
 			const wholeBudgetInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 			const levies = extractDistrictStateLevies(
@@ -421,11 +430,21 @@ if (rootIncomeKinds) {
 		rootIncomeKindView,
 	);
 }
+if (isRoot && lens === "task" && useAccountsAtHero && accounts) {
+	const accountsExpenseRows = collectAccountsDrilldownRows(accounts, "expenses");
+	if (accountsExpenseRows.length > 0) {
+		expenseBandHrefs = new Map<number, string>();
+		for (const rowNo of accountsExpenseRows) {
+			const rowObj = accounts.result.find((r) => r.row === rowNo);
+			expenseBandHrefs.set(rowNo, `${expenseKindRoute(locale, fiscalYear, rowNo, rowObj?.label)}#${PICTURE_ANCHOR}`);
+		}
+	}
+}
 const rootFlowHeldBackCount = planColumnResultHeldBackCount(plan.document, budget, sourcePlanYear, ctx.column);
 const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
-			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs)
+			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs, expenseBandHrefs)
 			: prepareFlowModel(index, ctx, sourcePlanYear, rootFlowHeldBackCount, locale, incomeBandHrefs, plan.document)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);

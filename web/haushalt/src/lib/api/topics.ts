@@ -13,10 +13,16 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { extractInstanceArs, parseTopicsToml, type TopicConfig } from "../topics-toml.ts";
+import {
+	type AccountingSwitchConfig,
+	extractInstanceArs,
+	parseInstanceAccounting,
+	parseTopicsToml,
+	type TopicConfig,
+} from "../topics-toml.ts";
 import { resolveApiDir } from "./client.ts";
 
-export type { TopicConfig };
+export type { AccountingSwitchConfig, TopicConfig };
 
 export interface LoadTopicsOptions {
 	cwd?: string;
@@ -157,5 +163,73 @@ export async function loadTopics(ars: string, opts: LoadTopicsOptions = {}): Pro
 	const parsed = parseTopicsToml(raw);
 	cachedTopicsKey = cacheKey;
 	cachedTopicsValue = parsed;
+	return parsed;
+}
+
+async function resolveInstanceFilePath(ars: string, opts: LoadTopicsOptions): Promise<string | null> {
+	const explicit = process.env.HAUSHALT_INSTANCE_FILE?.trim();
+	if (explicit) {
+		return path.resolve(explicit);
+	}
+
+	// 1. Check sibling `instance.toml` beside HAUSHALT_API_DIR (self-contained test fixtures).
+	try {
+		const apiDir = resolveApiDir();
+		const besideApi = path.join(path.dirname(apiDir), "instance.toml");
+		const info = await stat(besideApi);
+		if (info.isFile()) return besideApi;
+	} catch {
+		// fall through to instances/ lookup
+	}
+
+	// 2. Match `instances/<dir>/instance.toml` by `[area].ars`.
+	const instancesDir = await findInstancesDir(opts);
+	if (!instancesDir) return null;
+	let entries: { name: string; isDirectory(): boolean }[];
+	try {
+		entries = await readdir(instancesDir, { withFileTypes: true });
+	} catch {
+		return null;
+	}
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const instPath = path.join(instancesDir, entry.name, "instance.toml");
+		try {
+			const instRaw = await readFile(instPath, "utf8");
+			if (extractInstanceArs(instRaw) === ars) return instPath;
+		} catch {
+			// skip incomplete instance directories
+		}
+	}
+	return null;
+}
+
+let cachedAccountingKey: string | null = null;
+let cachedAccountingValue: AccountingSwitchConfig | null = null;
+
+/**
+ * Load optional `[accounting]` switchover metadata (Kameralistik -> Doppik)
+ * from the active municipality's `instance.toml`. Returns `null` when absent.
+ */
+export async function loadAccountingSwitch(
+	ars: string,
+	opts: LoadTopicsOptions = {},
+): Promise<AccountingSwitchConfig | null> {
+	const filePath = await resolveInstanceFilePath(ars, opts);
+	if (!filePath) return null;
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = await stat(filePath);
+	} catch {
+		return null;
+	}
+	const cacheKey = `${filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedAccountingKey === cacheKey) {
+		return cachedAccountingValue;
+	}
+	const raw = await readFile(filePath, "utf8");
+	const parsed = parseInstanceAccounting(raw);
+	cachedAccountingKey = cacheKey;
+	cachedAccountingValue = parsed;
 	return parsed;
 }

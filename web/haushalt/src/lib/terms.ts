@@ -106,6 +106,8 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "hebesatz", phrase: "Hebesätzen" },
 		{ termId: "hebesatz", phrase: "Hebesätze" },
 		{ termId: "hebesatz", phrase: "Hebesatz" },
+		{ termId: "doppik", phrase: "Doppik" },
+		{ termId: "kameralistik", phrase: "Kameralistik" },
 	],
 	en: [
 		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges between units" },
@@ -153,6 +155,8 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "kernhaushalt", phrase: "core budget" },
 		{ termId: "hebesatz", phrase: "assessment rates" },
 		{ termId: "hebesatz", phrase: "assessment rate" },
+		{ termId: "doppik", phrase: "Doppik" },
+		{ termId: "kameralistik", phrase: "Kameralistik" },
 	],
 };
 

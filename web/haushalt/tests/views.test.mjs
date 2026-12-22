@@ -1399,6 +1399,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				kernhaushalt: /\bKernhaushalt(?:s|es)?\b/i,
 				hebesatz: /\bHebesatz\b|\bHebesätze(?:n)?\b/i,
 				nachtragshaushalt: /\bNachtragshaushalt(?:s|es)?\b|\bNachtragshaushälte(?:n)?\b/i,
+				doppik: /\bDoppik\b/i,
+				kameralistik: /\bKameralistik\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1421,6 +1423,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				kernhaushalt: /\bcore budget\b/i,
 				hebesatz: /\bassessment rates?\b/i,
 				nachtragshaushalt: /\bsupplementary budgets?\b/i,
+				doppik: /\bDoppik\b/i,
+				kameralistik: /\bKameralistik\b/i,
 			},
 		};
 
