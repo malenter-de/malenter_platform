@@ -387,3 +387,43 @@ def test_the_proof_reads_the_documents_without_budget_pdf() -> None:
 
     assert imported
     assert not {name for name in imported if name.startswith(("budget_pdf", "haushalt.load"))}
+
+
+# --- the statute's figures ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "für Investitionen und Investitionsförderungsmaßnahmen auf",
+        "für Investitionen und Investitionsfördermaßnahmen auf",
+        "f¾r Investitionen und Investitionsf¸rderma¡nahmen auf",
+    ],
+)
+def test_the_loans_are_read_in_every_wording(wording: str) -> None:
+    page = "\n".join(
+        [
+            "Haushaltssatzung für das Haushaltsjahr 2026",
+            "einem Gesamtbetrag der Erträge auf   1,00 EUR",
+            f"1. der Gesamtbetrag der Kredite {wording}   500,00 EUR",
+        ]
+    )
+
+    assert find_statutes([page])[0].figures["loans"] == 500
+
+
+def test_a_statute_figure_that_cannot_be_read_fails_the_proof(tmp_path: Path) -> None:
+    page = "\n".join(
+        [
+            "Haushaltssatzung für das Haushaltsjahr 2026",
+            "einem Gesamtbetrag der Erträge auf   1.200,00 EUR",
+            "der Gesamtbetrag der Kredite in anderen Worten   500,00 EUR",
+        ]
+    )
+    checker = check(make_release(tmp_path))
+
+    checker.statute(find_statutes([page])[0], "Satzung")
+    checker.require([])
+
+    assert (2026, "statute loans") in checker.outcome.missing
+    assert not checker.outcome.passed
