@@ -5,7 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { copy } from "../src/copy/index.ts";
 import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
+import { computePerCapitaAmount } from "../src/lib/population.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -189,6 +191,27 @@ test("Requirement 3 (unit): instance.toml [framework.areas_en] parser and area l
 	assert.equal(Object.keys(parseInstanceAreaNamesEn('[area]\nars = "999990000000"\n')).length, 0);
 });
 
+test("Requirement 2b (unit): no dead amountLineShort/shortLabel per-capita short form", () => {
+	assert.equal("amountLineShort" in copy.de.perCapita, false, "de.perCapita must not keep dead amountLineShort");
+	assert.equal("amountLineShort" in copy.en.perCapita, false, "en.perCapita must not keep dead amountLineShort");
+	const denom = {
+		figure: { reference_date: "2025-12-31", residents: 10_000, basis: null, official_url: null },
+		referenceDate: "2025-12-31",
+		residents: 10_000,
+		isFallbackDate: false,
+		isPlanning: false,
+	};
+	for (const [locale, unit] of [
+		["de", "je Einwohnerin und Einwohner"],
+		["en", "per resident"],
+	]) {
+		const pc = computePerCapitaAmount(1_000_000, denom, locale, false);
+		assert.ok(pc, `${locale}: expected per-capita amount`);
+		assert.equal("shortLabel" in pc, false, `${locale}: PerCapitaAmount must not keep dead shortLabel`);
+		assert.ok(pc.roundedLabel.endsWith(unit), `${locale}: roundedLabel "${pc.roundedLabel}" must end with "${unit}"`);
+	}
+});
+
 test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + live Chromium CDP)", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
@@ -289,6 +312,46 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						`${locale}: Weiterführende Seiten block must be removed`,
 					);
 					assert.doesNotMatch(homeMain, /\bpro\s+Kopf\b/i, `${locale}: start page must not use "pro Kopf"`);
+
+					// Req 2b: both start cards and the debt card use the exact same per-resident unit wording.
+					const expectedPerCapitaUnit = locale === "de" ? "je Einwohnerin und Einwohner" : "per resident";
+					const planCardHtml =
+						homeMain.match(/<article\b[^>]*data-overview-card="plan"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+					const actualCardHtml =
+						homeMain.match(/<article\b[^>]*data-overview-card="actual"[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? "";
+					const debtCardHtml =
+						homeMain.match(/<div\b[^>]*data-finance-stats-card[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/section>/i)?.[1] ??
+						homeMain.match(/<section\b[^>]*class="[^"]*stats-home-section[^"]*"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ??
+						"";
+					const extractUnits = (fragment, label) => {
+						const matches = [...fragment.matchAll(/<dd\b[^>]*data-per-capita[^>]*>([\s\S]*?)<\/dd>/gi)].map((m) =>
+							stripTags(m[1]),
+						);
+						assert.ok(matches.length >= 1, `${locale} ${label}: expected per-capita lines`);
+						return matches.map((line) => {
+							const suffix = line.replace(/^[+\-−]?(?:€\s*)?[\d.,\u00a0\s]+(?:€\s*)?/, "").trim();
+							assert.equal(
+								suffix,
+								expectedPerCapitaUnit,
+								`${locale} ${label}: per-capita line "${line}" must end with "${expectedPerCapitaUnit}"`,
+							);
+							return suffix;
+						});
+					};
+					const planUnits = extractUnits(planCardHtml, "plan card");
+					const actualUnits = extractUnits(actualCardHtml, "actual card");
+					assert.equal(
+						planUnits[0],
+						actualUnits[0],
+						`${locale}: plan and actual start cards must share identical wording`,
+					);
+					const debtPerCapitaText = stripTags(
+						debtCardHtml.match(/<[^>]*data-finance-stats-value[^>]*>([\s\S]*?)<\/[^>]+>/i)?.[1] ?? debtCardHtml,
+					);
+					assert.ok(
+						debtPerCapitaText.includes(expectedPerCapitaUnit),
+						`${locale}: debt card must use "${expectedPerCapitaUnit}", got "${debtPerCapitaText}"`,
+					);
 				}
 			},
 		);
