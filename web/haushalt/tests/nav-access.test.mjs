@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { copy } from "../src/copy/index.ts";
+import { loadAreaEnglishNames } from "../src/lib/api/instance.ts";
 import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
 import { computePerCapitaAmount } from "../src/lib/population.ts";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -190,6 +191,39 @@ test("Requirement 3 (unit): instance.toml [framework.areas_en] parser and area l
 	assert.equal(resolveAreaEnglishName({ id: "group-2-1", kind: "group", code: "21" }, malenteAreas), null);
 	assert.equal(resolveAreaEnglishName({ id: "unit-x", kind: "unit", code: "2.1.1" }, malenteAreas), null);
 	assert.equal(Object.keys(parseInstanceAreaNamesEn('[area]\nars = "999990000000"\n')).length, 0);
+});
+
+test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or matching ARS is missing", async () => {
+	const prevApiDir = process.env.HAUSHALT_API_DIR;
+	const prevInstFile = process.env.HAUSHALT_INSTANCE_FILE;
+	delete process.env.HAUSHALT_API_DIR;
+	delete process.env.HAUSHALT_INSTANCE_FILE;
+	try {
+		const missingDirWarnings = [];
+		const resMissing = await loadAreaEnglishNames("999999999999", {
+			cwd: "/tmp",
+			searchModuleDir: false,
+			warn: (msg) => missingDirWarnings.push(msg),
+		});
+		assert.deepEqual(resMissing, {});
+		assert.equal(missingDirWarnings.length, 1, "expected warning when instances/ cannot be located");
+		assert.match(missingDirWarnings[0], /instances\//);
+		assert.match(missingDirWarnings[0], /HAUSHALT_INSTANCE_FILE/);
+
+		const unmatchedWarnings = [];
+		const resUnmatched = await loadAreaEnglishNames("999999999999", {
+			cwd: repoRoot,
+			searchModuleDir: false,
+			warn: (msg) => unmatchedWarnings.push(msg),
+		});
+		assert.deepEqual(resUnmatched, {});
+		assert.equal(unmatchedWarnings.length, 1, "expected warning when no instance.toml matches [area].ars");
+		assert.match(unmatchedWarnings[0], /999999999999/);
+		assert.match(unmatchedWarnings[0], /HAUSHALT_INSTANCE_FILE/);
+	} finally {
+		if (prevApiDir !== undefined) process.env.HAUSHALT_API_DIR = prevApiDir;
+		if (prevInstFile !== undefined) process.env.HAUSHALT_INSTANCE_FILE = prevInstFile;
+	}
 });
 
 test("Requirement 2b (unit): no dead amountLineShort/shortLabel per-capita short form", () => {
@@ -483,6 +517,14 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				assert.match(trendHtml, /<span\b[^>]*lang="de"[^>]*>Schule und Kultur<\/span>/);
 				const trendAreaHtml = await readFile(routeToDistFile(distFixture, "/en/trend/task/area-1/"), "utf8");
 				assert.match(trendAreaHtml, /Central administration \(<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>\)/);
+
+				// Redirect page generated via static-paths.ts also carries English area name with German in brackets (F4).
+				const planRedirectHtml = await readFile(routeToDistFile(distFixture, "/en/2026/plan/task/area-1/"), "utf8");
+				assert.match(
+					planRedirectHtml,
+					/Central administration \(Innere Verwaltung\)/,
+					"/en/2026/plan/task/area-1/ redirect must use English area name with German in brackets",
+				);
 			},
 		);
 
