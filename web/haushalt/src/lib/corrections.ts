@@ -908,17 +908,22 @@ export function wholeBudgetResultDiffNotice(
 	if (!deptIndex) return null;
 	const rootFig = getColumnFigure(deptIndex.root.figures, col);
 	if (!rootFig) return null;
-	const overallFig = findPrintedWholeNodes(deptIndex)
-		.map((node) => getColumnFigure(node.figures, col))
-		.find((fig) => fig !== undefined);
-	if (!overallFig) return null;
-
 	const unitsVal = rootFig[measure];
-	const printedVal = overallFig[measure];
-	if (unitsVal === null || printedVal === null) return null;
-	const diff = Math.abs(printedVal - unitsVal);
+	if (unitsVal === null) return null;
 	const tolerance = col.role === "actual" ? ACTUAL_ROUNDING_TOLERANCE_EUR : 0;
-	if (diff <= tolerance) return null;
+	let printedVal: number | null = null;
+	let diff = 0;
+	for (const node of findPrintedWholeNodes(deptIndex)) {
+		const candidate = getColumnFigure(node.figures, col)?.[measure] ?? null;
+		if (candidate === null) continue;
+		const delta = Math.abs(candidate - unitsVal);
+		if (delta > tolerance) {
+			printedVal = candidate;
+			diff = delta;
+			break;
+		}
+	}
+	if (printedVal === null) return null;
 
 	const c = copy[locale].corrections;
 	const measureLabel =
@@ -953,10 +958,10 @@ export function wholeBudgetFinancialDiffNotice(
 ): CorrectionNoticeLine | null {
 	if (!deptIndex) return null;
 	const rootFin = getColumnFinancial(deptIndex.root.financial, col);
-	const overallFin = findPrintedWholeNodes(deptIndex)
+	const overallFins = findPrintedWholeNodes(deptIndex)
 		.map((node) => getColumnFinancial(node.financial, col))
-		.find((fin) => fin !== null);
-	if (!overallFin) return null;
+		.filter((fin): fin is NonNullable<typeof fin> => fin !== null);
+	if (overallFins.length === 0) return null;
 
 	const t = copy[locale];
 	const c = t.corrections;
@@ -974,27 +979,35 @@ export function wholeBudgetFinancialDiffNotice(
 		{ key: "repayment", label: inv.labelRepayment },
 	];
 
-	const diffs: {
+	type FinancialDiff = {
 		key: "investing_in" | "investing_out" | "investing" | "borrowing" | "repayment";
 		label: string;
 		units: number | null;
 		printed: number;
 		diff: number;
-	}[] = [];
+	};
 
-	for (const field of fields) {
-		const printed = overallFin[field.key];
-		const units = rootFin ? rootFin[field.key] : null;
-		if (printed === null) continue;
-		if (units === null) {
-			if (printed !== 0) {
-				diffs.push({ key: field.key, label: field.label, units: null, printed, diff: Math.abs(printed) });
+	let diffs: FinancialDiff[] = [];
+	for (const overallFin of overallFins) {
+		const candidateDiffs: FinancialDiff[] = [];
+		for (const field of fields) {
+			const printed = overallFin[field.key];
+			const units = rootFin ? rootFin[field.key] : null;
+			if (printed === null) continue;
+			if (units === null) {
+				if (printed !== 0) {
+					candidateDiffs.push({ key: field.key, label: field.label, units: null, printed, diff: Math.abs(printed) });
+				}
+				continue;
 			}
-			continue;
+			const delta = Math.abs(printed - units);
+			if (delta > tolerance) {
+				candidateDiffs.push({ key: field.key, label: field.label, units, printed, diff: delta });
+			}
 		}
-		const delta = Math.abs(printed - units);
-		if (delta > tolerance) {
-			diffs.push({ key: field.key, label: field.label, units, printed, diff: delta });
+		if (candidateDiffs.length > 0) {
+			diffs = candidateDiffs;
+			break;
 		}
 	}
 
