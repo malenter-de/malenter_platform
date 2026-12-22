@@ -523,3 +523,126 @@ test("Req 4: every indexable page carries complete Open Graph and Twitter Card t
 	}
 	assert.ok(indexableCount > 100, `Expected >100 indexable pages checked, got ${indexableCount}`);
 });
+
+test("Req 5: every indexable page in each language has a unique title and description, including equal-name fixture units", async () => {
+	// Confirm the fixture actually holds a same-name unit pair in 2026 (21107 & 21108 both named "Bücherei").
+	const task2026 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const u21107 = task2026.nodes.find((n) => n.id === "unit-produktbudget-21107");
+	const u21108 = task2026.nodes.find((n) => n.id === "unit-produktbudget-21108");
+	assert.ok(u21107 && u21108, "Fixture must contain units 21107 and 21108");
+	assert.equal(u21107.label, u21108.label, "Fixture must contain a pair of units sharing the exact same name");
+
+	const titlesByLang = { de: new Map(), en: new Map() };
+	const descsByLang = { de: new Map(), en: new Map() };
+
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		if (/<meta\b[^>]*name="robots"[^>]*content="[^"]*noindex/i.test(html)) continue;
+		const lang = rel.startsWith("en/") ? "en" : "de";
+		const title = html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
+		const desc = readMeta(html, "name", "description")?.trim() ?? "";
+		assert.ok(title.length > 0, `${rel}: title must be non-empty`);
+		assert.ok(desc.length > 0, `${rel}: description must be non-empty`);
+
+		const prevTitle = titlesByLang[lang].get(title);
+		assert.equal(prevTitle, undefined, `${lang}: duplicate <title> "${title}" shared by "${prevTitle}" and "${rel}"`);
+		titlesByLang[lang].set(title, rel);
+
+		const prevDesc = descsByLang[lang].get(desc);
+		assert.equal(prevDesc, undefined, `${lang}: duplicate description "${desc}" shared by "${prevDesc}" and "${rel}"`);
+		descsByLang[lang].set(desc, rel);
+	}
+
+	// Same unit across /aufgabe/, /amt/, and /einheit/ has name first, distinguishing view + kind/key, municipality last.
+	for (const [taskRoute, deptRoute, unitRoutePath, taskPhrase, deptPhrase] of [
+		[
+			"/2026/aufgabe/unit-produktbudget-11201/",
+			"/2026/amt/unit-produktbudget-11201/",
+			"/2026/einheit/produktbudget-11201/",
+			"nach Aufgaben",
+			"nach Ämtern",
+		],
+		[
+			"/en/2026/task/unit-produktbudget-11201/",
+			"/en/2026/department/unit-produktbudget-11201/",
+			"/en/2026/unit/produktbudget-11201/",
+			"by task",
+			"by department",
+		],
+	]) {
+		const readTitle = async (route) =>
+			(await readFile(routeToDistFile(distDir, route), "utf8")).match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+		const tTask = await readTitle(taskRoute);
+		const tDept = await readTitle(deptRoute);
+		const tUnit = await readTitle(unitRoutePath);
+		assert.equal(new Set([tTask, tDept, tUnit]).size, 3, "Task, department and unit titles must all differ");
+		for (const t of [tTask, tDept, tUnit]) {
+			assert.ok(t.startsWith("Bürgerbüro und Wahlen"), `Title must start with name: ${t}`);
+			assert.ok(t.includes("11201"), `Title must include unit number: ${t}`);
+			assert.ok(t.endsWith("Musterstadt"), `Title must end with municipality: ${t}`);
+		}
+		assert.ok(tTask.includes(taskPhrase), `Task title must name view "${taskPhrase}": ${tTask}`);
+		assert.ok(tDept.includes(deptPhrase), `Department title must name view "${deptPhrase}": ${tDept}`);
+	}
+
+	// Equal-name unit pair (21107 vs 21108) keeps visible H1 unchanged while titles/descriptions tell them apart.
+	for (const [r1, r2] of [
+		["/2026/einheit/produktbudget-21107/", "/2026/einheit/produktbudget-21108/"],
+		["/en/2026/unit/produktbudget-21107/", "/en/2026/unit/produktbudget-21108/"],
+	]) {
+		const h1 = await readFile(routeToDistFile(distDir, r1), "utf8");
+		const h2 = await readFile(routeToDistFile(distDir, r2), "utf8");
+		const t1 = h1.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+		const t2 = h2.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+		assert.notEqual(t1, t2, `Equal-name units ${r1} and ${r2} must have different titles`);
+		assert.ok(t1.includes("21107") && t2.includes("21108"), `Titles must carry unit numbers: "${t1}" vs "${t2}"`);
+		// Visible headings stay as they are ("Bücherei").
+		const visH1 = h1
+			.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]
+			?.replace(/<[^>]+>/g, "")
+			.trim();
+		const visH2 = h2
+			.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]
+			?.replace(/<[^>]+>/g, "")
+			.trim();
+		assert.equal(visH1, "Bücherei", `${r1}: visible H1 must stay unchanged`);
+		assert.equal(visH2, "Bücherei", `${r2}: visible H1 must stay unchanged`);
+	}
+});
+
+test("Req 5 (unit): title trimmer never cuts mid-word and build uniqueness check fails naming both pages", async () => {
+	const modPath = "../src/lib/page-meta.ts";
+	const { trimAtWordBoundary, buildDistinctTitle, createPageMetaChecker } = await import(modPath);
+
+	// Word-boundary trimming never cuts mid-word.
+	const longName = "Unterhaltung und Bewirtschaftung der sonstigen bebauten Grundstücke";
+	const trimmed = trimAtWordBoundary(longName, 34);
+	assert.ok(trimmed.length <= 34, `Trimmed length ${trimmed.length} must be <= 34: "${trimmed}"`);
+	assert.ok(trimmed.endsWith("…"), `Trimmed text must end with ellipsis: "${trimmed}"`);
+	assert.equal(trimmed.includes("Bewirtsch…"), false, `Must not cut mid-word: "${trimmed}"`);
+
+	// buildDistinctTitle keeps qualifier intact and aims near 65 chars for what matters.
+	const title = buildDistinctTitle(longName, ", Budgetgruppe 4301, nach Ämtern – Plan 2023");
+	assert.ok(title.includes("Budgetgruppe 4301, nach Ämtern – Plan 2023"), `Qualifier must stay intact: "${title}"`);
+	assert.ok(title.length <= 72, `What matters should stay concise around 65 chars (got ${title.length}): "${title}"`);
+
+	// Build uniqueness check fails naming both routes on duplicate title or duplicate description in one language.
+	const check = createPageMetaChecker();
+	check("de", "/2026/a/", "Same Title", "Unique Desc A");
+	assert.throws(
+		() => check("de", "/2026/b/", "Same Title", "Unique Desc B"),
+		/\/2026\/a\/[\s\S]*\/2026\/b\//,
+		"Duplicate title in same language must throw naming both pages",
+	);
+	assert.throws(
+		() => check("de", "/2026/c/", "Unique Title C", "Unique Desc A"),
+		/\/2026\/a\/[\s\S]*\/2026\/c\//,
+		"Duplicate description in same language must throw naming both pages",
+	);
+	// Different language does not collide with German.
+	assert.doesNotThrow(() => check("en", "/en/2026/a/", "Same Title", "Unique Desc A"));
+	// Re-rendering the exact same route (e.g. dev reload) does not falsely collide with itself.
+	assert.doesNotThrow(() => check("de", "/2026/a/", "Same Title", "Unique Desc A"));
+});
