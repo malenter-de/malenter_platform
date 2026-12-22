@@ -17,12 +17,12 @@
 //    year menu ("Jahr wählen" / "Choose a year") is present on the start page.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,7 +30,6 @@ const repoRoot = path.resolve(pkgRoot, "../..");
 const plainApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function routeToDistFile(distDir, routePath) {
 	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
@@ -50,16 +49,8 @@ function stripTags(html) {
 		.trim();
 }
 
-function runAstroBuild(apiDir, outDir, popDir) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
-	if (popDir) env.BEVOELKERUNG_API_DIR = popDir;
-	else delete env.BEVOELKERUNG_API_DIR;
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+function runAstroBuild(apiDir, outDir, popApiDir) {
+	buildSiteToOutDir(apiDir, outDir, popApiDir ? { BEVOELKERUNG_API_DIR: popApiDir } : {});
 }
 
 /**

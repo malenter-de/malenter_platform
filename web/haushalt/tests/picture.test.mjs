@@ -12,33 +12,24 @@
 // 11. YearsOverviewChart columns on start and trend pages link to the year's page or the level in that year, with visible focus.
 
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
-import { findHeadlessChrome } from "./helpers/chrome.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
-const execFileAsync = promisify(execFile);
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 async function collectFiles(dir, baseDir = dir) {
@@ -699,239 +690,28 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				st.skip("No headless Chromium binary found; skipping live 375 px browser verification");
 				return;
 			}
-			const MIME_TYPES = {
-				".html": "text/html; charset=utf-8",
-				".css": "text/css; charset=utf-8",
-				".js": "text/javascript; charset=utf-8",
-				".svg": "image/svg+xml",
-			};
-			const PROBE = `<script>addEventListener("load",()=>{const swRing=document.documentElement.scrollWidth;const vw=document.documentElement.clientWidth;let minEff=999,parentEff=999,clipped=0;const svg=document.querySelector(".ring-svg");if(svg){const sr=svg.getBoundingClientRect();const vb=svg.viewBox.baseVal;const scale=vb&&vb.width?sr.width/vb.width:1;for(const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")){const ef=parseFloat(getComputedStyle(el).fontSize)*scale;if(ef<minEff)minEff=ef;}for(const t of svg.querySelectorAll("text[data-ring-label]")){const r=t.getBoundingClientRect();if(r.width>0&&(r.left<sr.left-2||r.right>sr.right+2||r.top<sr.top-2||r.bottom>sr.bottom+2))clipped++;}const par=document.querySelector(".rc-parent");if(par)parentEff=parseFloat(getComputedStyle(par).fontSize);}const barsRadio=document.querySelector('input[type="radio"][value="bars"]');let swBars=swRing,picsDisplay="",barH=0,listW=0,wrapW=0,valSameLine=1,strayRing="",markVis=1;if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));swBars=document.documentElement.scrollWidth;const pics=document.querySelector(".pics");picsDisplay=pics?getComputedStyle(pics).display:"";const track=document.querySelector(".bar-track-wrap");const vals=document.querySelector(".bar-values");const tr=track?track.getBoundingClientRect():null;const vr=vals?vals.getBoundingClientRect():null;barH=tr?tr.height:0;valSameLine=tr&&vr&&Math.abs((tr.top+tr.height/2)-(vr.top+vr.height/2))<=12&&vr.left>=tr.right-2?1:0;const list=document.querySelector(".explorer-list");listW=list?list.getBoundingClientRect().width:0;const exp=document.querySelector("[data-level-explorer]");wrapW=exp?exp.getBoundingClientRect().width:0;const listText=list?list.innerText:"";const rm=listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);strayRing=rm?rm[0]:"";const marks=[...document.querySelectorAll(".bar-mark")];markVis=marks.length>0&&marks.every((el)=>{const r=el.getBoundingClientRect();return getComputedStyle(el).display!=="none"&&r.width>=10&&r.height>=10;})?1:0;}document.title="PIC vw="+vw+" swRing="+swRing+" swBars="+swBars+" pics="+picsDisplay+" barH="+Math.round(barH)+" listW="+Math.round(listW)+" wrapW="+Math.round(wrapW)+" sameLine="+valSameLine+" minEff="+minEff.toFixed(1)+" parEff="+parentEff.toFixed(1)+" clip="+clipped+" markVis="+markVis+" stray="+strayRing;});</script>`;
-			const server = http.createServer(async (req, res) => {
-				try {
-					const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-					if (urlObj.pathname === "/__ring-audit.html") {
-						// Single-process Chromium audit across every built page with a .ring-svg at 375 px (Review 3 M1).
-						const ringRoutes = [...allHtmlMap.entries()]
-							.filter(([, html]) => html.includes('class="ring-svg'))
-							.map(([r]) => (r === "index.html" ? "/" : `/${r.replace(/\/index\.html$/, "/")}`))
-							.sort();
-						const auditHtml = `<!doctype html><html><body style="margin:0"><iframe id="f" style="width:375px;height:900px;border:0"></iframe><script>
-(async () => {
-	const routes = ${JSON.stringify(ringRoutes)};
-	const frame = document.getElementById("f");
-	const failures = [];
-	let checked = 0;
-	for (const route of routes) {
-		await new Promise((resolve) => {
-			frame.onload = () => resolve();
-			frame.src = route;
-		});
-		const doc = frame.contentDocument;
-		const win = frame.contentWindow;
-		const svg = doc.querySelector(".ring-svg");
-		if (!svg) continue;
-		checked++;
-		const sr = svg.getBoundingClientRect();
-		const vb = svg.viewBox.baseVal;
-		const scaleX = vb && vb.width ? sr.width / vb.width : 1;
-		const ringGroup = svg.querySelector("g");
-		const gr = ringGroup ? ringGroup.getBoundingClientRect() : sr;
-		const cx = gr.left + gr.width / 2;
-		const cy = gr.top + gr.height / 2;
-		const ringR = ringGroup ? Math.max(gr.width, gr.height) / 2 : 0;
-		const texts = [...svg.querySelectorAll("text[data-ring-label]")];
-		const boxes = texts.map((el) => ({
-			text: (el.textContent || "").replace(/\\s+/g, " ").trim(),
-			rect: el.getBoundingClientRect(),
-		}));
-		// 1. Pairwise label-to-label overlap check.
-		for (let i = 0; i < boxes.length; i++) {
-			for (let j = i + 1; j < boxes.length; j++) {
-				const a = boxes[i].rect;
-				const b = boxes[j].rect;
-				if (a.width <= 0 || b.width <= 0) continue;
-				const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-				const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-				if (ox > 0.5 && oy > 0.5) {
-					failures.push(route + ": overlap [" + boxes[i].text + "] vs [" + boxes[j].text + "]");
+
+			const server = await startDistServer(distDir, (html, urlObj) => {
+				const mode = urlObj.searchParams.get("probe");
+				if (mode === "nojs") {
+					// Review 2 L1: strip every built <script> (ThemeScript) so only pure CSS :has() can drive bars mode.
+					return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
 				}
-			}
-		}
-		// 2. Label-to-ring annulus collision check + viewBox clipping check.
-		for (const item of boxes) {
-			const r = item.rect;
-			if (r.width <= 0) continue;
-			if (r.left < sr.left - 1.5 || r.right > sr.right + 1.5 || r.top < sr.top - 1.5 || r.bottom > sr.bottom + 1.5) {
-				failures.push(route + ": clip [" + item.text + "]");
-			}
-			const nearX = Math.max(r.left, Math.min(cx, r.right));
-			const nearY = Math.max(r.top, Math.min(cy, r.bottom));
-			const dist = Math.hypot(nearX - cx, nearY - cy);
-			if (dist < ringR + 1) {
-				failures.push(route + ": ring-touch [" + item.text + "] (dist=" + dist.toFixed(1) + " < r=" + ringR.toFixed(1) + ")");
-			}
-		}
-		// 3. Minimum effective font size >= 10 px at 375 px.
-		for (const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")) {
-			const ef = parseFloat(win.getComputedStyle(el).fontSize) * scaleX;
-			if (ef < 10) {
-				failures.push(route + ": small-font " + ef.toFixed(1) + "px");
-				break;
-			}
-		}
-		// 4. Review 1 (post-merge) L3 & Review 2 Findings 1-2:
-		// - ring centre content must fit strictly inside the inner hole at 375 px and 320 px;
-		// - .rc-parent and .rc-lbl must NEVER be truncated (scrollWidth/scrollHeight <= clientWidth/clientHeight + 1);
-		// - at 375 px, .rc-lbl font size >= 10 px and rendered ring diameter >= 48% of SVG width.
-		const checkCentre = (wLabel) => {
-			const curSvg = doc.querySelector(".ring-svg");
-			const centre = doc.querySelector(".ring-centre");
-			if (!curSvg || !centre) return;
-			const curSr = curSvg.getBoundingClientRect();
-			const curVb = curSvg.viewBox.baseVal;
-			const curScale = curVb && curVb.width ? curSr.width / curVb.width : 1;
-			const curGroup = curSvg.querySelector("g");
-			const curGr = curGroup ? curGroup.getBoundingClientRect() : curSr;
-			const curCx = curGr.left + curGr.width / 2;
-			const curCy = curGr.top + curGr.height / 2;
-			const innerRUnits = Number(curSvg.dataset.innerR) || (curSvg.closest(".ring-box-outer") ? 84 : 92);
-			const innerR = innerRUnits * curScale;
-			if (wLabel === "375") {
-				const ringDiamRatio = curSr.width > 0 ? curGr.width / curSr.width : 0;
-				if (ringDiamRatio < 0.48) {
-					failures.push(route + "@375: ring-small ratio=" + ringDiamRatio.toFixed(2) + " (<0.48)");
+				if (mode === "prepaint") {
+					// Seed localStorage before ThemeScript runs, then measure .pics display inline
+					// before DOMContentLoaded fires to verify zero pre-paint flash of ring mode (L2).
+					return html
+						.replace("<script>", '<script>localStorage.setItem("picture","bars");</script><script>')
+						.replace(
+							'<div class="explorer-list',
+							'<script>window.__prePaintPics=getComputedStyle(document.querySelector(".pics")).display;</script><div class="explorer-list',
+						);
 				}
-				const lbl = centre.querySelector(".rc-lbl");
-				if (lbl) {
-					const lblFs = parseFloat(win.getComputedStyle(lbl).fontSize);
-					if (lblFs < 10) {
-						failures.push(route + "@375: small-centre-lbl " + lblFs.toFixed(1) + "px");
-					}
-				}
-			}
-			if (centre.scrollHeight > centre.clientHeight + 1) {
-				failures.push(route + "@" + wLabel + ": centre-scroll " + centre.scrollHeight + ">" + centre.clientHeight);
-			}
-			for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent")) {
-				const r = child.getBoundingClientRect();
-				if (r.width <= 0 || r.height <= 0) continue;
-				if (child.scrollWidth > child.clientWidth + 1 || child.scrollHeight > child.clientHeight + 1) {
-					failures.push(
-						route +
-							"@" +
-							wLabel +
-							": centre-truncated " +
-							child.className +
-							" (" +
-							child.scrollWidth +
-							"x" +
-							child.scrollHeight +
-							" > " +
-							child.clientWidth +
-							"x" +
-							child.clientHeight +
-							")",
-					);
-				}
-				const maxCorner = Math.max(
-					Math.hypot(r.left - curCx, r.top - curCy),
-					Math.hypot(r.right - curCx, r.top - curCy),
-					Math.hypot(r.left - curCx, r.bottom - curCy),
-					Math.hypot(r.right - curCx, r.bottom - curCy),
-				);
-				if (maxCorner > innerR - 0.5) {
-					failures.push(
-						route + "@" + wLabel + ": centre-outside " + child.className + " (" + maxCorner.toFixed(1) + ">" + innerR.toFixed(1) + ")",
-					);
-				}
-			}
-		};
-		checkCentre("375");
-		// 5. Review 2 Finding 3: list-row names (.bar-link / .bar-name) must not break inside words at 375 px in ring mode.
-		for (const el of doc.querySelectorAll(".bar-link,.bar-name")) {
-			const walker = doc.createTreeWalker(el, 4 /* SHOW_TEXT */);
-			let node;
-			while ((node = walker.nextNode())) {
-				const text = node.nodeValue || "";
-				for (const wm of text.matchAll(/[^\\s-]+/g)) {
-					if (wm[0].length < 4) continue;
-					const range = doc.createRange();
-					range.setStart(node, wm.index);
-					range.setEnd(node, wm.index + wm[0].length);
-					const rects = [...range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
-					const lines = [];
-					for (const rc of rects) {
-						if (!lines.some((y) => Math.abs(y - rc.top) <= 4)) lines.push(rc.top);
-					}
-					if (lines.length > 1) {
-						failures.push(route + "@375: mid-word-break [" + wm[0] + "] (" + lines.length + " lines)");
-					}
-				}
-			}
-		}
-		frame.style.width = "320px";
-		void frame.contentDocument.body.offsetWidth;
-		checkCentre("320");
-		frame.style.width = "375px";
-	}
-	document.title = "AUDIT checked=" + checked + " fails=" + failures.length;
-	const pre = document.createElement("pre");
-	pre.id = "audit-log";
-	pre.textContent = failures.join("\\n");
-	document.body.appendChild(pre);
-})();
-</script></body></html>`;
-						res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-						res.end(auditHtml);
-						return;
-					}
-					let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
-					if (rel === "" || rel.endsWith("/")) rel += "index.html";
-					const filePath = path.resolve(distDir, rel);
-					if (!filePath.startsWith(distDir)) {
-						res.writeHead(403).end();
-						return;
-					}
-					const ext = path.extname(filePath).toLowerCase();
-					let content = await readFile(filePath);
-					if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
-						content = Buffer.from(content.toString("utf8").replace("</body>", `${PROBE}</body>`), "utf8");
-					} else if (ext === ".html" && urlObj.searchParams.get("probe") === "nojs") {
-						// Review 2 L1: strip every built <script> (ThemeScript) so only pure CSS :has() can drive bars mode.
-						const stripped = content
-							.toString("utf8")
-							.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-							.replace(
-								"</body>",
-								`<script>addEventListener("load",()=>{const r=document.querySelector('input[type="radio"][value="bars"]');r.click();const pics=getComputedStyle(document.querySelector(".pics")).display;const barH=Math.round(document.querySelector(".bar-track-wrap").getBoundingClientRect().height);const sc=getComputedStyle(document.querySelector(".bar-fill-scaled")).display;const sh=getComputedStyle(document.querySelector(".bar-fill-share")).display;document.title="NOJS attr="+(document.documentElement.dataset.picture||"none")+" pics="+pics+" barH="+barH+" sc="+sc+" sh="+sh;});</script></body>`,
-							);
-						content = Buffer.from(stripped, "utf8");
-					} else if (ext === ".html" && urlObj.searchParams.get("probe") === "prepaint") {
-						// Seed localStorage before ThemeScript runs, then measure .pics display inline
-						// before DOMContentLoaded fires to verify zero pre-paint flash of ring mode (L2).
-						const seeded = content
-							.toString("utf8")
-							.replace("<script>", '<script>localStorage.setItem("picture","bars");</script><script>')
-							.replace(
-								'<div class="explorer-list',
-								'<script>window.__prePaintPics=getComputedStyle(document.querySelector(".pics")).display;</script><div class="explorer-list',
-							)
-							.replace(
-								"</body>",
-								'<script>addEventListener("load",()=>{document.title="PREPAINT pics="+window.__prePaintPics+" attr="+document.documentElement.dataset.picture;});</script></body>',
-							);
-						content = Buffer.from(seeded, "utf8");
-					}
-					res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
-					res.end(content);
-				} catch {
-					res.writeHead(404).end();
-				}
+				return html;
 			});
-			await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-			const address = server.address();
-			const port = typeof address === "object" && address ? address.port : 0;
+			const browser = await launchCdpBrowser(chromeBin);
 			try {
+				await browser.setViewport(375, 900);
 				const probeRoutes = [
 					"/",
 					"/en/",
@@ -942,128 +722,319 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					"/verlauf/aufgabe/area-2/",
 				];
 				for (const route of probeRoutes) {
-					const url = `http://127.0.0.1:${port}${route}?probe=1`;
-					const { stdout } = await execFileAsync(
-						chromeBin,
-						[
-							"--headless",
-							"--no-sandbox",
-							"--hide-scrollbars",
-							"--window-size=375,900",
-							"--virtual-time-budget=3000",
-							"--dump-dom",
-							url,
-						],
-						{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
-					);
-					const m = stdout.match(
-						/<title>PIC vw=(\d+) swRing=(\d+) swBars=(\d+) pics=([^ ]*) barH=(\d+) listW=(\d+) wrapW=(\d+) sameLine=(\d) minEff=([0-9.]+) parEff=([0-9.]+) clip=(\d+) markVis=(\d) stray=([^<]*)<\/title>/,
-					);
-					assert.ok(m, `${route}: Chromium probe did not report metrics`);
-					const vw = Number(m[1]);
-					const swRing = Number(m[2]);
-					const swBars = Number(m[3]);
-					const picsDisplay = m[4];
-					const barH = Number(m[5]);
-					const listW = Number(m[6]);
-					const wrapW = Number(m[7]);
-					const sameLine = Number(m[8]);
-					const minEff = Number(m[9]);
-					const parEff = Number(m[10]);
-					const clipped = Number(m[11]);
-					const markVis = Number(m[12]);
-					const strayRing = m[13];
-					assert.ok(swRing <= vw, `${route}: ring mode overflows 375 px (${swRing} > ${vw})`);
-					assert.ok(swBars <= vw, `${route}: bars mode overflows 375 px (${swBars} > ${vw})`);
+					await browser.goto(`${server.origin}${route}`);
+					const m = await browser.eval(`(() => {
+						const swRing = document.documentElement.scrollWidth;
+						const vw = document.documentElement.clientWidth;
+						let minEff = 999;
+						let parentEff = 999;
+						let clipped = 0;
+						const svg = document.querySelector(".ring-svg");
+						if (svg) {
+							const sr = svg.getBoundingClientRect();
+							const vb = svg.viewBox.baseVal;
+							const scale = vb && vb.width ? sr.width / vb.width : 1;
+							for (const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")) {
+								const ef = parseFloat(getComputedStyle(el).fontSize) * scale;
+								if (ef < minEff) minEff = ef;
+							}
+							for (const t of svg.querySelectorAll("text[data-ring-label]")) {
+								const r = t.getBoundingClientRect();
+								if (
+									r.width > 0 &&
+									(r.left < sr.left - 2 || r.right > sr.right + 2 || r.top < sr.top - 2 || r.bottom > sr.bottom + 2)
+								) {
+									clipped++;
+								}
+							}
+							const par = document.querySelector(".rc-parent");
+							if (par) parentEff = parseFloat(getComputedStyle(par).fontSize);
+						}
+						const barsRadio = document.querySelector('input[type="radio"][value="bars"]');
+						let swBars = swRing;
+						let picsDisplay = "";
+						let barH = 0;
+						let listW = 0;
+						let wrapW = 0;
+						let sameLine = 1;
+						let strayRing = "";
+						let markVis = 1;
+						if (barsRadio) {
+							barsRadio.click();
+							barsRadio.dispatchEvent(new Event("change", { bubbles: true }));
+							swBars = document.documentElement.scrollWidth;
+							const pics = document.querySelector(".pics");
+							picsDisplay = pics ? getComputedStyle(pics).display : "";
+							const track = document.querySelector(".bar-track-wrap");
+							const vals = document.querySelector(".bar-values");
+							const tr = track ? track.getBoundingClientRect() : null;
+							const vr = vals ? vals.getBoundingClientRect() : null;
+							barH = tr ? Math.round(tr.height) : 0;
+							sameLine =
+								tr &&
+								vr &&
+								Math.abs(tr.top + tr.height / 2 - (vr.top + vr.height / 2)) <= 12 &&
+								vr.left >= tr.right - 2
+									? 1
+									: 0;
+							const list = document.querySelector(".explorer-list");
+							listW = list ? Math.round(list.getBoundingClientRect().width) : 0;
+							const exp = document.querySelector("[data-level-explorer]");
+							wrapW = exp ? Math.round(exp.getBoundingClientRect().width) : 0;
+							const listText = list ? list.innerText : "";
+							const rm = listText.match(/\\b(?:Ring|Grafik|chart)\\b|Übrige|“Other”/i);
+							strayRing = rm ? rm[0] : "";
+							const marks = [...document.querySelectorAll(".bar-mark")];
+							markVis =
+								marks.length > 0 &&
+								marks.every((el) => {
+									const r = el.getBoundingClientRect();
+									return getComputedStyle(el).display !== "none" && r.width >= 10 && r.height >= 10;
+								})
+									? 1
+									: 0;
+							localStorage.removeItem("picture");
+						}
+						return { vw, swRing, swBars, picsDisplay, barH, listW, wrapW, sameLine, minEff, parentEff, clipped, markVis, strayRing };
+					})()`);
+					assert.equal(m.vw, 375, `${route}: Chromium viewport clientWidth must be 375 px, got ${m.vw}`);
+					assert.ok(m.swRing <= m.vw, `${route}: ring mode overflows 375 px (${m.swRing} > ${m.vw})`);
+					assert.ok(m.swBars <= m.vw, `${route}: bars mode overflows 375 px (${m.swBars} > ${m.vw})`);
 					if (!route.startsWith("/verlauf/")) {
-						assert.equal(picsDisplay, "none", `${route}: bars mode must hide .pics`);
-						assert.ok(barH >= 16, `${route}: bars mode bar height must be >= 1 rem (16 px), got ${barH} px`);
+						assert.equal(m.picsDisplay, "none", `${route}: bars mode must hide .pics`);
+						assert.ok(m.barH >= 16, `${route}: bars mode bar height must be >= 1 rem (16 px), got ${m.barH} px`);
 						assert.ok(
-							Math.abs(listW - wrapW) <= 2,
-							`${route}: bars mode list width (${listW}) must fill explorer width (${wrapW})`,
+							Math.abs(m.listW - m.wrapW) <= 2,
+							`${route}: bars mode list width (${m.listW}) must fill explorer width (${m.wrapW})`,
 						);
-						assert.equal(sameLine, 1, `${route}: bars mode amount/share must sit on the bar's line`);
+						assert.equal(m.sameLine, 1, `${route}: bars mode amount/share must sit on the bar's line`);
 						assert.equal(
-							markVis,
+							m.markVis,
 							1,
 							`${route}: hh-web-colours-2 Req 3: every row in bar mode must keep a visible .bar-mark swatch beside its name`,
 						);
 						assert.ok(
-							minEff >= 10,
-							`${route}: Review 2 M1: ring label effective font size at 375 px must be >= 10 px, got ${minEff} px`,
+							m.minEff >= 10,
+							`${route}: Review 2 M1: ring label effective font size at 375 px must be >= 10 px, got ${m.minEff.toFixed(1)} px`,
 						);
 						assert.ok(
-							parEff >= 10,
-							`${route}: Review 2 M1: ring centre parent link font size at 375 px must be >= 10 px, got ${parEff} px`,
+							m.parentEff >= 10,
+							`${route}: Review 2 M1: ring centre parent link font size at 375 px must be >= 10 px, got ${m.parentEff.toFixed(1)} px`,
 						);
-						assert.equal(clipped, 0, `${route}: Review 2 M1: ${clipped} ring labels clipped outside SVG viewBox`);
+						assert.equal(m.clipped, 0, `${route}: Review 2 M1: ${m.clipped} ring labels clipped outside SVG viewBox`);
 						assert.equal(
-							strayRing,
+							m.strayRing,
 							"",
-							`${route}: Review 2 L4: bars mode must not leave visible text pointing at hidden ring (found "${strayRing}")`,
+							`${route}: Review 2 L4: bars mode must not leave visible text pointing at hidden ring (found "${m.strayRing}")`,
 						);
 					}
 				}
 
-				// Review 3 M1 (Chromium): audit EVERY built page with a .ring-svg at 375 px for
-				// zero label-to-label overlap, zero label-to-ring collision, zero clipping, and >= 10 px font.
-				const auditUrl = `http://127.0.0.1:${port}/__ring-audit.html`;
-				const { stdout: auditOut } = await execFileAsync(
-					chromeBin,
-					[
-						"--headless",
-						"--no-sandbox",
-						"--hide-scrollbars",
-						"--window-size=400,950",
-						"--virtual-time-budget=20000",
-						"--dump-dom",
-						auditUrl,
-					],
-					{ maxBuffer: 16 * 1024 * 1024, timeout: 60000 },
-				);
-				const auditMatch = auditOut.match(/<title>AUDIT checked=(\d+) fails=(\d+)<\/title>/);
-				assert.ok(auditMatch, "ring audit Chromium probe did not finish");
-				const auditChecked = Number(auditMatch[1]);
-				const auditFails = Number(auditMatch[2]);
-				const auditLog = auditOut.match(/<pre id="audit-log">([\s\S]*?)<\/pre>/i)?.[1] ?? "";
+				// Review 3 M1 (Chromium CDP): audit EVERY built page with a .ring-svg at 375 px and 320 px for
+				// zero label-to-label overlap, zero label-to-ring collision, zero clipping, >= 10 px font,
+				// zero centre truncation, and zero mid-word breaks in list names.
+				const ringRoutes = [...allHtmlMap.entries()]
+					.filter(([, html]) => html.includes('class="ring-svg'))
+					.map(([r]) => (r === "index.html" ? "/" : `/${r.replace(/\/index\.html$/, "/")}`))
+					.sort();
+
+				const auditFailures = [];
+				let auditChecked = 0;
+
+				const checkCentreExpr = (route, wLabel) => `(() => {
+					const route = ${JSON.stringify(route)};
+					const wLabel = ${JSON.stringify(wLabel)};
+					const failures = [];
+					const curSvg = document.querySelector(".ring-svg");
+					const centre = document.querySelector(".ring-centre");
+					if (!curSvg || !centre) return failures;
+					const curSr = curSvg.getBoundingClientRect();
+					const curVb = curSvg.viewBox.baseVal;
+					const curScale = curVb && curVb.width ? curSr.width / curVb.width : 1;
+					const curGroup = curSvg.querySelector("g");
+					const curGr = curGroup ? curGroup.getBoundingClientRect() : curSr;
+					const curCx = curGr.left + curGr.width / 2;
+					const curCy = curGr.top + curGr.height / 2;
+					const innerRUnits = Number(curSvg.dataset.innerR) || (curSvg.closest(".ring-box-outer") ? 84 : 92);
+					const innerR = innerRUnits * curScale;
+					if (wLabel === "375") {
+						const ringDiamRatio = curSr.width > 0 ? curGr.width / curSr.width : 0;
+						if (ringDiamRatio < 0.48) {
+							failures.push(route + "@375: ring-small ratio=" + ringDiamRatio.toFixed(2) + " (<0.48)");
+						}
+						const lbl = centre.querySelector(".rc-lbl");
+						if (lbl) {
+							const lblFs = parseFloat(getComputedStyle(lbl).fontSize);
+							if (lblFs < 10) {
+								failures.push(route + "@375: small-centre-lbl " + lblFs.toFixed(1) + "px");
+							}
+						}
+					}
+					if (centre.scrollHeight > centre.clientHeight + 1) {
+						failures.push(route + "@" + wLabel + ": centre-scroll " + centre.scrollHeight + ">" + centre.clientHeight);
+					}
+					for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent")) {
+						const r = child.getBoundingClientRect();
+						if (r.width <= 0 || r.height <= 0) continue;
+						if (child.scrollWidth > child.clientWidth + 1 || child.scrollHeight > child.clientHeight + 1) {
+							failures.push(
+								route +
+									"@" +
+									wLabel +
+									": centre-truncated " +
+									child.className +
+									" (" +
+									child.scrollWidth +
+									"x" +
+									child.scrollHeight +
+									" > " +
+									child.clientWidth +
+									"x" +
+									child.clientHeight +
+									")",
+							);
+						}
+						const maxCorner = Math.max(
+							Math.hypot(r.left - curCx, r.top - curCy),
+							Math.hypot(r.right - curCx, r.top - curCy),
+							Math.hypot(r.left - curCx, r.bottom - curCy),
+							Math.hypot(r.right - curCx, r.bottom - curCy),
+						);
+						if (maxCorner > innerR - 0.5) {
+							failures.push(
+								route + "@" + wLabel + ": centre-outside " + child.className + " (" + maxCorner.toFixed(1) + ">" + innerR.toFixed(1) + ")",
+							);
+						}
+					}
+					return failures;
+				})()`;
+
+				for (const route of ringRoutes) {
+					await browser.setViewport(375, 900);
+					await browser.goto(`${server.origin}${route}`);
+					const res375 = await browser.eval(`(() => {
+						const route = ${JSON.stringify(route)};
+						const svg = document.querySelector(".ring-svg");
+						if (!svg) return { checked: false, failures: [] };
+						const failures = [];
+						const sr = svg.getBoundingClientRect();
+						const vb = svg.viewBox.baseVal;
+						const scaleX = vb && vb.width ? sr.width / vb.width : 1;
+						const ringGroup = svg.querySelector("g");
+						const gr = ringGroup ? ringGroup.getBoundingClientRect() : sr;
+						const cx = gr.left + gr.width / 2;
+						const cy = gr.top + gr.height / 2;
+						const ringR = ringGroup ? Math.max(gr.width, gr.height) / 2 : 0;
+						const texts = [...svg.querySelectorAll("text[data-ring-label]")];
+						const boxes = texts.map((el) => ({
+							text: (el.textContent || "").replace(/\\s+/g, " ").trim(),
+							rect: el.getBoundingClientRect(),
+						}));
+						for (let i = 0; i < boxes.length; i++) {
+							for (let j = i + 1; j < boxes.length; j++) {
+								const a = boxes[i].rect;
+								const b = boxes[j].rect;
+								if (a.width <= 0 || b.width <= 0) continue;
+								const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+								const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+								if (ox > 0.5 && oy > 0.5) {
+									failures.push(route + ": overlap [" + boxes[i].text + "] vs [" + boxes[j].text + "]");
+								}
+							}
+						}
+						for (const item of boxes) {
+							const r = item.rect;
+							if (r.width <= 0) continue;
+							if (r.left < sr.left - 1.5 || r.right > sr.right + 1.5 || r.top < sr.top - 1.5 || r.bottom > sr.bottom + 1.5) {
+								failures.push(route + ": clip [" + item.text + "]");
+							}
+							const nearX = Math.max(r.left, Math.min(cx, r.right));
+							const nearY = Math.max(r.top, Math.min(cy, r.bottom));
+							const dist = Math.hypot(nearX - cx, nearY - cy);
+							if (dist < ringR + 1) {
+								failures.push(route + ": ring-touch [" + item.text + "] (dist=" + dist.toFixed(1) + " < r=" + ringR.toFixed(1) + ")");
+							}
+						}
+						for (const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")) {
+							const ef = parseFloat(getComputedStyle(el).fontSize) * scaleX;
+							if (ef < 10) {
+								failures.push(route + ": small-font " + ef.toFixed(1) + "px");
+								break;
+							}
+						}
+						for (const el of document.querySelectorAll(".bar-link,.bar-name")) {
+							const walker = document.createTreeWalker(el, 4 /* SHOW_TEXT */);
+							let node;
+							while ((node = walker.nextNode())) {
+								const text = node.nodeValue || "";
+								for (const wm of text.matchAll(/[^\\s-]+/g)) {
+									if (wm[0].length < 4) continue;
+									const range = document.createRange();
+									range.setStart(node, wm.index);
+									range.setEnd(node, wm.index + wm[0].length);
+									const rects = [...range.getClientRects()].filter((rc) => rc.width > 0 && rc.height > 0);
+									const lines = [];
+									for (const rc of rects) {
+										if (!lines.some((y) => Math.abs(y - rc.top) <= 4)) lines.push(rc.top);
+									}
+									if (lines.length > 1) {
+										failures.push(route + "@375: mid-word-break [" + wm[0] + "] (" + lines.length + " lines)");
+									}
+								}
+							}
+						}
+						failures.push(...${checkCentreExpr(route, "375")});
+						return { checked: true, failures };
+					})()`);
+					if (!res375.checked) continue;
+					auditChecked++;
+					auditFailures.push(...res375.failures);
+					await browser.setViewport(320, 900);
+					auditFailures.push(...(await browser.eval(checkCentreExpr(route, "320"))));
+				}
 				assert.ok(auditChecked >= 50, `expected >= 50 built ring pages audited, got ${auditChecked}`);
 				assert.equal(
-					auditFails,
+					auditFailures.length,
 					0,
-					`Review 3 M1: ${auditFails} ring label collisions/touches across ${auditChecked} pages:\n${auditLog}`,
+					`Review 3 M1: ${auditFailures.length} ring label collisions/touches across ${auditChecked} pages:\n${auditFailures.join("\n")}`,
 				);
 
-				// Review 2 L1 (Chromium): strip ThemeScript completely so only CSS :has() switches to bars mode.
-				const noJsUrl = `http://127.0.0.1:${port}/2026/aufgabe/group-2-1/?probe=nojs`;
-				const { stdout: noJsOut } = await execFileAsync(
-					chromeBin,
-					["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", noJsUrl],
-					{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
-				);
-				const noJsMatch = noJsOut.match(
-					/<title>NOJS attr=([^ ]*) pics=([^ ]*) barH=(\d+) sc=([^ ]*) sh=([^<]*)<\/title>/,
-				);
-				assert.ok(noJsMatch, "no-JS Chromium probe did not report metrics");
-				assert.equal(noJsMatch[1], "none", `L1: no-JS probe must not set html[data-picture], got "${noJsMatch[1]}"`);
-				assert.equal(noJsMatch[2], "none", `L1: CSS :has() without JS must hide .pics, got "${noJsMatch[2]}"`);
-				assert.ok(Number(noJsMatch[3]) >= 16, `L1: CSS :has() bar height must be >= 16 px, got ${noJsMatch[3]} px`);
-				assert.notEqual(noJsMatch[4], "none", `L1: CSS :has() must show .bar-fill-scaled, got "${noJsMatch[4]}"`);
-				assert.equal(noJsMatch[5], "none", `L1: CSS :has() must hide .bar-fill-share, got "${noJsMatch[5]}"`);
+				// Review 2 L1 (Chromium CDP): strip ThemeScript completely so only CSS :has() switches to bars mode.
+				await browser.setViewport(375, 900);
+				await browser.goto(`${server.origin}/2026/aufgabe/group-2-1/?probe=nojs`);
+				const noJs = await browser.eval(`(() => {
+					const r = document.querySelector('input[type="radio"][value="bars"]');
+					r.click();
+					return {
+						attr: document.documentElement.dataset.picture || "none",
+						pics: getComputedStyle(document.querySelector(".pics")).display,
+						barH: Math.round(document.querySelector(".bar-track-wrap").getBoundingClientRect().height),
+						sc: getComputedStyle(document.querySelector(".bar-fill-scaled")).display,
+						sh: getComputedStyle(document.querySelector(".bar-fill-share")).display,
+					};
+				})()`);
+				assert.equal(noJs.attr, "none", `L1: no-JS probe must not set html[data-picture], got "${noJs.attr}"`);
+				assert.equal(noJs.pics, "none", `L1: CSS :has() without JS must hide .pics, got "${noJs.pics}"`);
+				assert.ok(noJs.barH >= 16, `L1: CSS :has() bar height must be >= 16 px, got ${noJs.barH} px`);
+				assert.notEqual(noJs.sc, "none", `L1: CSS :has() must show .bar-fill-scaled, got "${noJs.sc}"`);
+				assert.equal(noJs.sh, "none", `L1: CSS :has() must hide .bar-fill-share, got "${noJs.sh}"`);
 
-				// Review 1 L2 (Chromium): with stored picture=bars, .pics must already be display:none
+				// Review 1 L2 (Chromium CDP): with stored picture=bars, .pics must already be display:none
 				// during parsing BEFORE DOMContentLoaded fires (zero flash of ring mode).
-				const preUrl = `http://127.0.0.1:${port}/2026/?probe=prepaint`;
-				const { stdout: preOut } = await execFileAsync(
-					chromeBin,
-					["--headless", "--no-sandbox", "--window-size=375,900", "--virtual-time-budget=3000", "--dump-dom", preUrl],
-					{ maxBuffer: 8 * 1024 * 1024, timeout: 30000 },
-				);
-				const preMatch = preOut.match(/<title>PREPAINT pics=([^ ]*) attr=([^<]*)<\/title>/);
-				assert.ok(preMatch, "pre-paint Chromium probe did not report metrics");
-				assert.equal(preMatch[1], "none", `L2: .pics must be hidden before DOMContentLoaded, got "${preMatch[1]}"`);
-				assert.equal(preMatch[2], "bars", `L2: html[data-picture] must be "bars" in <head>, got "${preMatch[2]}"`);
+				await browser.goto(`${server.origin}/2026/?probe=prepaint`);
+				const pre = await browser.eval(`(() => {
+					const out = {
+						pics: window.__prePaintPics,
+						attr: document.documentElement.dataset.picture,
+					};
+					localStorage.removeItem("picture");
+					return out;
+				})()`);
+				assert.equal(pre.pics, "none", `L2: .pics must be hidden before DOMContentLoaded, got "${pre.pics}"`);
+				assert.equal(pre.attr, "bars", `L2: html[data-picture] must be "bars" in <head>, got "${pre.attr}"`);
 			} finally {
-				await new Promise((resolve) => server.close(resolve));
+				await browser.close();
+				await server.close();
 			}
 		});
 	} finally {

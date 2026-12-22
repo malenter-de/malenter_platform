@@ -3,7 +3,6 @@
 // labels/units strictly from the API answer, CSV export, and glossary terms.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -26,6 +25,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "../src/lib/format.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,23 +33,16 @@ const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const statsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const statsFixturePath = path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json");
 const popFixturePath = path.join(pkgRoot, "tests/fixture/population/api/v1/population/999990000000.json");
 const NBSP = "\u00A0";
 const MINUS = "\u2212";
 
 function runAstroBuild(apiDir, outDir, { popApiDir, statsApiDir } = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
-	if (popApiDir === undefined) delete env.BEVOELKERUNG_API_DIR;
-	else env.BEVOELKERUNG_API_DIR = popApiDir;
-	if (statsApiDir === undefined) delete env.FINANZSTATISTIK_API_DIR;
-	else env.FINANZSTATISTIK_API_DIR = statsApiDir;
-	return spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
+	const extraEnv = {};
+	if (popApiDir !== undefined) extraEnv.BEVOELKERUNG_API_DIR = popApiDir;
+	if (statsApiDir !== undefined) extraEnv.FINANZSTATISTIK_API_DIR = statsApiDir;
+	return buildSiteToOutDir(apiDir, outDir, extraEnv, { allowFailure: true });
 }
 
 function routeToDistFile(distDir, routePath) {

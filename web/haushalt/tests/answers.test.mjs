@@ -9,7 +9,6 @@
 // 7. Rounding consistency and explicit "Rundungsdifferenz" / "Rounding difference" notes
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -25,26 +24,16 @@ import { countHeldBackBreakdown, planColumnResultHeldBackCount } from "../src/li
 import { extractDistrictStateLevies, prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
 const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: {
-			...process.env,
-			ASTRO_TELEMETRY_DISABLED: "1",
-			HAUSHALT_API_DIR: apiDir,
-			BEVOELKERUNG_API_DIR: popApiRoot,
-		},
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, { BEVOELKERUNG_API_DIR: popApiRoot });
 }
 
 function routeToDistFile(distDir, routePath) {

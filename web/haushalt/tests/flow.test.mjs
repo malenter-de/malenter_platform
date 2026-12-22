@@ -14,7 +14,6 @@
 // - Rule 11: docs/ideas/haushalt-portal.md carries rule for the picture (one middle node, no direct income-to-task band)
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -29,11 +28,11 @@ import { indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
 import { extractFlowData, prepareFlowModel } from "../src/lib/flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
 import { fill } from "../src/lib/text.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function loadJson(relPath) {
 	return JSON.parse(await readFile(path.join(fixtureApiRoot, relPath), "utf8"));
@@ -75,12 +74,7 @@ async function loadSvelteComponent(filename) {
 }
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 function routeToDistFile(distDir, routePath) {

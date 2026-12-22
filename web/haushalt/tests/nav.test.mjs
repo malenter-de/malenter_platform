@@ -3,7 +3,6 @@
 // and external link host disclosure (hh-web-nav).
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -20,10 +19,10 @@ import {
 	routes,
 } from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const expectedRepoUrl = "https://github.com/malenter-de/malenter_platform";
 
 async function collectFiles(dir, baseDir = dir) {
@@ -240,12 +239,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 	const distDir = await mkdtemp(path.join(astroCache, "test-nav-"));
 
 	try {
-		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(fixtureApiRoot, distDir);
 
 		const budgetMeta = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget.json"), "utf8"));
 		const release = budgetMeta.release;

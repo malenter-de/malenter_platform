@@ -17,11 +17,11 @@
 //        and a real contrasting separating stroke/gap in both light and dark themes in Chromium.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,15 +29,9 @@ const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const fixturePopRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const fixtureFsRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 /**

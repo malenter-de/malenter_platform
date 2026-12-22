@@ -14,7 +14,6 @@
 // Req 12: docs/ideas/haushalt-portal.md rules 3, 6 and views table updated
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -25,11 +24,11 @@ import { en } from "../src/copy/en.ts";
 import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLeadCompare, preparePartsCompare, resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function collectFiles(dir, baseDir = dir) {
 	const entries = await readdir(dir, { withFileTypes: true });
@@ -99,12 +98,7 @@ function extractCssRules(css) {
 }
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 /** Assert every rounded amount span inside `fragment` carries exact whole-euro text in both `title` and `.sr-only`. */

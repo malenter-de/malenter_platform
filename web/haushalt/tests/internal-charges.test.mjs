@@ -4,18 +4,15 @@
 // without `kinds` (or without `feeds === 26` rows).
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { extractInternalCharges } from "../src/lib/explain.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
-
-const execFileAsync = promisify(execFile);
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -113,14 +110,7 @@ describe("Internal charges in built site (Requirement 14)", () => {
 	before(async () => {
 		await mkdir(astroCache, { recursive: true });
 		distDir = await mkdtemp(path.join(astroCache, "internal-charges-dist-"));
-		await execFileAsync("pnpm", ["exec", "astro", "build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: {
-				...process.env,
-				ASTRO_TELEMETRY_DISABLED: "1",
-				HAUSHALT_API_DIR: fixtureApiDir,
-			},
-		});
+		buildSiteToOutDir(fixtureApiDir, distDir);
 	});
 
 	after(async () => {

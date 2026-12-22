@@ -19,7 +19,6 @@
 //    "Häufig gesucht" capped at <= 8 entries.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -37,25 +36,16 @@ import {
 	resolveTopicParts,
 } from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const taxesFixtureRoot = path.join(pkgRoot, "tests/fixture-taxes");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv };
-	if (!("BEVOELKERUNG_API_DIR" in extraEnv)) delete env.BEVOELKERUNG_API_DIR;
-	if (!("FINANZSTATISTIK_API_DIR" in extraEnv)) delete env.FINANZSTATISTIK_API_DIR;
-	if (!("HAUSHALT_TOPICS_FILE" in extraEnv)) delete env.HAUSHALT_TOPICS_FILE;
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 function routeToDistFile(distDir, routePath) {

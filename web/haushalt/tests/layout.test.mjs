@@ -21,7 +21,6 @@
 //   < 3,500 px at 375 px.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -29,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { tableCsvDataHref } from "../src/i18n/routes.ts";
 import { normalizeAccountLabel, normalizePrintedLabel } from "../src/lib/text.ts";
 import { resolveUnitShareSentenceKind } from "../src/lib/view-helpers.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,20 +39,9 @@ const fixturePopApi = path.join(fixtureRoot, "population/api");
 const fixtureStatsApi = path.join(fixtureRoot, "finanzstatistik/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: {
-			...process.env,
-			ASTRO_TELEMETRY_DISABLED: "1",
-			HAUSHALT_API_DIR: apiDir,
-			...extraEnv,
-		},
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 function routeToDistFile(distDir, routePath) {

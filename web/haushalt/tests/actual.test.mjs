@@ -38,11 +38,11 @@ import {
 } from "../src/lib/budget.ts";
 import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function loadJson(filePath) {
 	return JSON.parse(await readFile(filePath, "utf8"));
@@ -161,12 +161,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 	const distDir = await mkdtemp(path.join(astroCache, "test-actual-"));
 
 	try {
-		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(fixtureApiRoot, distDir);
 
 		const budget = await loadJson(path.join(fixtureApiRoot, "v1/budget/999990000000.json"));
 		const navigable = getNavigableYears(budget);
@@ -741,12 +736,7 @@ test("Requirement 3: / never picks a planning year even when only actual and pla
 		budget.years = computeFiscalYears(budget.plans).filter((y) => y.fiscal_year === 2024 || y.fiscal_year === 2027);
 		await writeFile(budgetPath, JSON.stringify(budget, null, 2), "utf8");
 
-		const res = spawnSync(astroBin, ["build", "--outDir", tmpOut], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: tmpApi },
-			encoding: "utf8",
-		});
-		assert.equal(res.status, 0, `Build failed:\n${res.stdout}\n${res.stderr}`);
+		buildSiteToOutDir(tmpApi, tmpOut);
 
 		const deHome = await readFile(routeToDistFile(tmpOut, "/"), "utf8");
 		assert.match(

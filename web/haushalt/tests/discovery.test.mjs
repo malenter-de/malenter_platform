@@ -4,17 +4,14 @@
 // page, and `<link rel="alternate" type="application/json">` on every plan page.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import YAML from "yaml";
 
 import astroConfig from "../astro.config.mjs";
-
-const execFileAsync = promisify(execFile);
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -41,15 +38,7 @@ async function collectFiles(dir, prefix = "") {
 }
 
 async function runBuild(outDir, apiDir, extraEnv = {}) {
-	await execFileAsync("pnpm", ["exec", "astro", "build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: {
-			...process.env,
-			ASTRO_TELEMETRY_DISABLED: "1",
-			HAUSHALT_API_DIR: apiDir,
-			...extraEnv,
-		},
-	});
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 describe("Machine discovery endpoints (Requirement 13)", () => {

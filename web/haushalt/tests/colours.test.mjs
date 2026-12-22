@@ -27,34 +27,25 @@
 //           list unchanged, bars carry the same slot class as the ring segment of the same node.
 
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { countIndividualSegments, groupLevelChildren, indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
 import { areaSlot, nodeColour, SHADE_STEPS } from "../src/lib/colours.ts";
-import { findHeadlessChrome } from "./helpers/chrome.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
-const execFileAsync = promisify(execFile);
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const srcDir = path.join(pkgRoot, "src");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 function routeToDistFile(distDir, routePath) {
@@ -1407,105 +1398,89 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 	await mkdir(astroCache, { recursive: true });
 	const tmpOut = await mkdtemp(path.join(astroCache, "test-colours-chrome-"));
 
-	const PROBE_SCRIPT = `<script>addEventListener("load",()=>{
-		const params=new URLSearchParams(location.search);
-		if(params.get("dark")==="1") document.documentElement.dataset.theme="dark";
-		const out={};
-		const seg0=document.querySelector('[data-ring-segment="0"] .ring-seg');
-		const seg1=document.querySelector('[data-ring-segment="1"] .ring-seg');
-		const fill0=document.querySelector('li[data-seg="0"] .bar-fill');
-		const mark0=document.querySelector('li[data-seg="0"] .bar-mark');
-		const hl=document.querySelector('.ring-hl');
-		const flowA2=document.querySelector('[data-flow-svg="desktop"] [data-flow-id="area-2"] .flow-bar');
-		const flowMid=document.querySelector('[data-flow-svg="desktop"] .flow-middle-bar');
-		const flowInc=document.querySelector('[data-flow-svg="desktop"] .bar-income');
-		if(seg0) out.seg0=getComputedStyle(seg0).fill;
-		if(seg1) out.seg1=getComputedStyle(seg1).fill;
-		if(fill0) out.fill0=getComputedStyle(fill0).fill;
-		if(mark0) out.mark0=getComputedStyle(mark0).backgroundColor;
-		if(hl) out.hl=getComputedStyle(hl).fill;
-		if(flowA2) out.flowA2=getComputedStyle(flowA2).fill;
-		if(flowMid) out.flowMid=getComputedStyle(flowMid).fill;
-		if(flowInc) out.flowInc=getComputedStyle(flowInc).fill;
-		if(params.get("bars")==="1"){
-			const barsRadio=document.querySelector('input[type="radio"][value="bars"]');
-			if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));}
-			out.barMarks=[...document.querySelectorAll("li[data-seg] .bar-mark")].map((el)=>{
-				const r=el.getBoundingClientRect();
-				return {
-					seg: el.closest("li[data-seg]")?.getAttribute("data-seg"),
-					display: getComputedStyle(el).display,
-					width: Math.round(r.width),
-					height: Math.round(r.height),
-					bg: getComputedStyle(el).backgroundColor,
-				};
-			});
-		}
-		if(params.get("matrix")==="1"){
-			const cv=document.createElement("canvas");
-			cv.width=1;cv.height=1;
-			const ctx=cv.getContext("2d",{willReadFrequently:true});
-			const toRgb=(c)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle="#000";ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];};
-			const measure=(cls,bg)=>{const el=document.createElement("div");if(cls) el.className=cls;el.style.backgroundColor=bg;document.body.appendChild(el);const comp=getComputedStyle(el).backgroundColor;el.remove();return toRgb(comp);};
-			out.groundRgb=measure("","var(--ground)");
-			out.surfaceRgb=measure("","var(--surface)");
-			out.surface2Rgb=measure("","var(--arbo-surface-2)");
-			out.correctedRgb=measure("","var(--hh-corrected)");
-			out.baseSlots={};
-			out.shades={};
-			for(const slot of ["1","2","3","4","5","6","7","8","other","unassigned","neutral"]){
-				out.baseSlots[slot]=measure("slot-"+slot,"var(--hh-color)");
-				out.shades[slot]=[1,2,3,4,5].map((sh)=>measure("slot-"+slot+" shade-"+sh,"var(--hh-color)"));
-			}
-		}
-		document.title="PROBE "+JSON.stringify(out);
-	});</script>`;
-
-	const MIME = {
-		".html": "text/html; charset=utf-8",
-		".css": "text/css; charset=utf-8",
-		".js": "text/javascript; charset=utf-8",
-		".svg": "image/svg+xml",
-		".woff2": "font/woff2",
-	};
-
 	let server;
+	let browser;
 	try {
 		runAstroBuild(fixtureApiRoot, tmpOut);
-		server = http.createServer(async (req, res) => {
-			try {
-				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-				let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
-				if (rel === "" || rel.endsWith("/")) rel += "index.html";
-				const filePath = path.resolve(tmpOut, rel);
-				if (!filePath.startsWith(tmpOut)) {
-					res.writeHead(403).end();
-					return;
-				}
-				const ext = path.extname(filePath).toLowerCase();
-				let buf = await readFile(filePath);
-				if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
-					buf = Buffer.from(buf.toString("utf8").replace("</body>", `${PROBE_SCRIPT}</body>`), "utf8");
-				}
-				res.writeHead(200, { "Content-Type": MIME[ext] ?? "application/octet-stream" });
-				res.end(buf);
-			} catch {
-				res.writeHead(404).end();
-			}
-		});
-		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-		const { port } = server.address();
+		server = await startDistServer(tmpOut);
+		browser = await launchCdpBrowser(chromeBin);
+		await browser.setViewport(1280, 900);
 
 		const probe = async (route, dark = false, matrix = false, bars = false) => {
-			const url = `http://127.0.0.1:${port}${route}?probe=1${dark ? "&dark=1" : ""}${matrix ? "&matrix=1" : ""}${bars ? "&bars=1" : ""}`;
-			const { stdout } = await execFileAsync(
-				chromeBin,
-				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
-				{ maxBuffer: 16 * 1024 * 1024 },
-			);
-			const m = stdout.match(/<title>PROBE (\{[\s\S]*?\})<\/title>/);
-			assert.ok(m, `Missing PROBE title for ${route}`);
-			return JSON.parse(m[1].replaceAll("&quot;", '"'));
+			await browser.goto(`${server.origin}${route}`);
+			return browser.eval(`(() => {
+				if (${JSON.stringify(dark)}) document.documentElement.dataset.theme = "dark";
+				else delete document.documentElement.dataset.theme;
+				const out = {};
+				const seg0 = document.querySelector('[data-ring-segment="0"] .ring-seg');
+				const seg1 = document.querySelector('[data-ring-segment="1"] .ring-seg');
+				const fill0 = document.querySelector('li[data-seg="0"] .bar-fill');
+				const mark0 = document.querySelector('li[data-seg="0"] .bar-mark');
+				const hl = document.querySelector(".ring-hl");
+				const flowA2 = document.querySelector('[data-flow-svg="desktop"] [data-flow-id="area-2"] .flow-bar');
+				const flowMid = document.querySelector('[data-flow-svg="desktop"] .flow-middle-bar');
+				const flowInc = document.querySelector('[data-flow-svg="desktop"] .bar-income');
+				if (seg0) out.seg0 = getComputedStyle(seg0).fill;
+				if (seg1) out.seg1 = getComputedStyle(seg1).fill;
+				if (fill0) out.fill0 = getComputedStyle(fill0).fill;
+				if (mark0) out.mark0 = getComputedStyle(mark0).backgroundColor;
+				if (hl) out.hl = getComputedStyle(hl).fill;
+				if (flowA2) out.flowA2 = getComputedStyle(flowA2).fill;
+				if (flowMid) out.flowMid = getComputedStyle(flowMid).fill;
+				if (flowInc) out.flowInc = getComputedStyle(flowInc).fill;
+				if (${JSON.stringify(bars)}) {
+					const barsRadio = document.querySelector('input[type="radio"][value="bars"]');
+					if (barsRadio) {
+						barsRadio.click();
+						barsRadio.dispatchEvent(new Event("change", { bubbles: true }));
+					}
+					out.barMarks = [...document.querySelectorAll("li[data-seg] .bar-mark")].map((el) => {
+						const r = el.getBoundingClientRect();
+						return {
+							seg: el.closest("li[data-seg]")?.getAttribute("data-seg"),
+							display: getComputedStyle(el).display,
+							width: Math.round(r.width),
+							height: Math.round(r.height),
+							bg: getComputedStyle(el).backgroundColor,
+						};
+					});
+					localStorage.removeItem("picture");
+				}
+				if (${JSON.stringify(matrix)}) {
+					const cv = document.createElement("canvas");
+					cv.width = 1;
+					cv.height = 1;
+					const ctx = cv.getContext("2d", { willReadFrequently: true });
+					const toRgb = (c) => {
+						ctx.clearRect(0, 0, 1, 1);
+						ctx.fillStyle = "#000";
+						ctx.fillStyle = c;
+						ctx.fillRect(0, 0, 1, 1);
+						const d = ctx.getImageData(0, 0, 1, 1).data;
+						return [d[0], d[1], d[2]];
+					};
+					const measure = (cls, bg) => {
+						const el = document.createElement("div");
+						if (cls) el.className = cls;
+						el.style.backgroundColor = bg;
+						document.body.appendChild(el);
+						const comp = getComputedStyle(el).backgroundColor;
+						el.remove();
+						return toRgb(comp);
+					};
+					out.groundRgb = measure("", "var(--ground)");
+					out.surfaceRgb = measure("", "var(--surface)");
+					out.surface2Rgb = measure("", "var(--arbo-surface-2)");
+					out.correctedRgb = measure("", "var(--hh-corrected)");
+					out.baseSlots = {};
+					out.shades = {};
+					for (const slot of ["1", "2", "3", "4", "5", "6", "7", "8", "other", "unassigned", "neutral"]) {
+						out.baseSlots[slot] = measure("slot-" + slot, "var(--hh-color)");
+						out.shades[slot] = [1, 2, 3, 4, 5].map((sh) => measure("slot-" + slot + " shade-" + sh, "var(--hh-color)"));
+					}
+				}
+				return out;
+			})()`);
 		};
 
 		// On /2026/: seg0 is area-2 (largest); ring, bar-fill, bar-mark and flow area-2 band must compute identically;
@@ -1647,7 +1622,8 @@ test("Req 3, 4, 5, 8 (live Chromium): computed colours match between ring, bar, 
 			}
 		}
 	} finally {
-		if (server) await new Promise((resolve) => server.close(resolve));
+		if (browser) await browser.close();
+		if (server) await server.close();
 		await rm(tmpOut, { recursive: true, force: true });
 	}
 });
@@ -1668,53 +1644,8 @@ test("hh-web-colours-2 Req 1 (live Chromium, 7-department fixture): no two named
 	const tmpApi = path.join(tmpBase, "api");
 	const tmpOut = path.join(tmpBase, "dist");
 
-	const DEPT_PROBE_SCRIPT = `<script>addEventListener("load",()=>{
-		const params=new URLSearchParams(location.search);
-		if(params.get("dark")==="1") document.documentElement.dataset.theme="dark";
-		const cv=document.createElement("canvas");
-		cv.width=1;cv.height=1;
-		const ctx=cv.getContext("2d",{willReadFrequently:true});
-		const toRgb=(c)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle="#000";ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];};
-		const namedSegs=[];
-		let otherSeg=null;
-		for(const wrap of document.querySelectorAll("[data-ring-segment]")){
-			const key=wrap.getAttribute("data-ring-segment");
-			const pathEl=wrap.querySelector(".ring-seg");
-			if(!pathEl) continue;
-			if(key==="other"){
-				const bgRect=document.querySelector(".other-stripe-bg");
-				otherSeg={
-					key,
-					hasPattern: pathEl.hasAttribute("data-other-pattern"),
-					fillAttr: pathEl.getAttribute("fill")||"",
-					rgb: bgRect ? toRgb(getComputedStyle(bgRect).fill) : toRgb(getComputedStyle(pathEl).fill),
-				};
-			} else {
-				namedSegs.push({
-					key,
-					rgb: toRgb(getComputedStyle(pathEl).fill),
-				});
-			}
-		}
-		const listRowCount=document.querySelectorAll("li[data-seg]").length;
-		const barsRadio=document.querySelector('input[type="radio"][value="bars"]');
-		if(barsRadio){barsRadio.click();barsRadio.dispatchEvent(new Event("change",{bubbles:true}));}
-		const barMarksVisible=[...document.querySelectorAll("li[data-seg] .bar-mark")].every((el)=>{
-			const r=el.getBoundingClientRect();
-			return getComputedStyle(el).display!=="none"&&r.width>=10&&r.height>=10;
-		});
-		document.title="DEPT7 "+JSON.stringify({namedSegs,otherSeg,listRowCount,barMarksVisible});
-	});</script>`;
-
-	const MIME = {
-		".html": "text/html; charset=utf-8",
-		".css": "text/css; charset=utf-8",
-		".js": "text/javascript; charset=utf-8",
-		".svg": "image/svg+xml",
-		".woff2": "font/woff2",
-	};
-
 	let server;
+	let browser;
 	try {
 		await cp(fixtureApiRoot, tmpApi, { recursive: true });
 		const dept2026Path = path.join(tmpApi, "v1/budget/999990000000/plans/2026/lenses/department.json");
@@ -1759,40 +1690,61 @@ test("hh-web-colours-2 Req 1 (live Chromium, 7-department fixture): no two named
 
 		runAstroBuild(tmpApi, tmpOut);
 
-		server = http.createServer(async (req, res) => {
-			try {
-				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-				let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
-				if (rel === "" || rel.endsWith("/")) rel += "index.html";
-				const filePath = path.resolve(tmpOut, rel);
-				if (!filePath.startsWith(tmpOut)) {
-					res.writeHead(403).end();
-					return;
-				}
-				const ext = path.extname(filePath).toLowerCase();
-				let buf = await readFile(filePath);
-				if (ext === ".html" && urlObj.searchParams.get("probe") === "1") {
-					buf = Buffer.from(buf.toString("utf8").replace("</body>", `${DEPT_PROBE_SCRIPT}</body>`), "utf8");
-				}
-				res.writeHead(200, { "Content-Type": MIME[ext] ?? "application/octet-stream" });
-				res.end(buf);
-			} catch {
-				res.writeHead(404).end();
-			}
-		});
-		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-		const { port } = server.address();
+		server = await startDistServer(tmpOut);
+		browser = await launchCdpBrowser(chromeBin);
+		await browser.setViewport(1280, 900);
 
 		for (const dark of [false, true]) {
-			const url = `http://127.0.0.1:${port}/2026/amt/?probe=1${dark ? "&dark=1" : ""}`;
-			const { stdout } = await execFileAsync(
-				chromeBin,
-				["--headless", "--disable-gpu", "--no-sandbox", "--window-size=1280,900", "--dump-dom", url],
-				{ maxBuffer: 16 * 1024 * 1024 },
-			);
-			const m = stdout.match(/<title>DEPT7 (\{[\s\S]*?\})<\/title>/);
-			assert.ok(m, `Missing DEPT7 probe output (dark=${dark})`);
-			const data = JSON.parse(m[1].replaceAll("&quot;", '"'));
+			await browser.goto(`${server.origin}/2026/amt/`);
+			const data = await browser.eval(`(() => {
+				if (${JSON.stringify(dark)}) document.documentElement.dataset.theme = "dark";
+				else delete document.documentElement.dataset.theme;
+				const cv = document.createElement("canvas");
+				cv.width = 1;
+				cv.height = 1;
+				const ctx = cv.getContext("2d", { willReadFrequently: true });
+				const toRgb = (c) => {
+					ctx.clearRect(0, 0, 1, 1);
+					ctx.fillStyle = "#000";
+					ctx.fillStyle = c;
+					ctx.fillRect(0, 0, 1, 1);
+					const d = ctx.getImageData(0, 0, 1, 1).data;
+					return [d[0], d[1], d[2]];
+				};
+				const namedSegs = [];
+				let otherSeg = null;
+				for (const wrap of document.querySelectorAll("[data-ring-segment]")) {
+					const key = wrap.getAttribute("data-ring-segment");
+					const pathEl = wrap.querySelector(".ring-seg");
+					if (!pathEl) continue;
+					if (key === "other") {
+						const bgRect = document.querySelector(".other-stripe-bg");
+						otherSeg = {
+							key,
+							hasPattern: pathEl.hasAttribute("data-other-pattern"),
+							fillAttr: pathEl.getAttribute("fill") || "",
+							rgb: bgRect ? toRgb(getComputedStyle(bgRect).fill) : toRgb(getComputedStyle(pathEl).fill),
+						};
+					} else {
+						namedSegs.push({
+							key,
+							rgb: toRgb(getComputedStyle(pathEl).fill),
+						});
+					}
+				}
+				const listRowCount = document.querySelectorAll("li[data-seg]").length;
+				const barsRadio = document.querySelector('input[type="radio"][value="bars"]');
+				if (barsRadio) {
+					barsRadio.click();
+					barsRadio.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+				const barMarksVisible = [...document.querySelectorAll("li[data-seg] .bar-mark")].every((el) => {
+					const r = el.getBoundingClientRect();
+					return getComputedStyle(el).display !== "none" && r.width >= 10 && r.height >= 10;
+				});
+				localStorage.removeItem("picture");
+				return { namedSegs, otherSeg, listRowCount, barMarksVisible };
+			})()`);
 
 			assert.equal(data.listRowCount, 7, `dark=${dark}: all 7 departments must appear in list`);
 			assert.equal(data.namedSegs.length, 5, `dark=${dark}: 5 named segments on ring (more than 5 fold into Übrige)`);
@@ -1837,7 +1789,8 @@ test("hh-web-colours-2 Req 1 (live Chromium, 7-department fixture): no two named
 			);
 		}
 	} finally {
-		if (server) await new Promise((resolve) => server.close(resolve));
+		if (browser) await browser.close();
+		if (server) await server.close();
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
