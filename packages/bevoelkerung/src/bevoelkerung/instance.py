@@ -1,9 +1,12 @@
 """Instance and population-source configuration reader and ARS-to-AGS mapping.
 
 Reads an instance's ``instance.toml`` (its ``[area]`` declaration) and a
-population source's ``sources/<id>.toml`` (its source metadata and per-date
-file URLs). Every missing or malformed field raises :class:`InstanceConfigError`
-naming both the file and the field. Knows no municipality.
+population source's ``sources/<id>.toml`` (its source metadata, format and
+publisher file URLs). Supports both annual A I 2 workbooks (``format =
+"workbook"``, the default) and regional-database time-series CSV exports
+(``format = "timeline_csv"``). Every missing or malformed field raises
+:class:`InstanceConfigError` naming both the file and the field. Knows no
+municipality.
 """
 
 from __future__ import annotations
@@ -11,14 +14,17 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from malenter.register import DatasetConfig, parse_datasets
 
+SourceFormat = Literal["workbook", "timeline_csv"]
+
 AREA_LEVELS = frozenset({"municipality"})
+SOURCE_FORMATS = frozenset({"workbook", "timeline_csv"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 URL_PREFIXES = ("https://", "http://")
@@ -59,6 +65,9 @@ class SourceConfig:
     terms: str | None
     files: Mapping[date, str]
     toml_path: Path
+    format: SourceFormat = "workbook"
+    export_url: str | None = None
+    area_name: str | None = field(default=None)
 
     def url_for(self, reference_date: date) -> str:
         """Return the publisher's official file URL for ``reference_date``.
@@ -81,6 +90,20 @@ class SourceConfig:
             )
             raise InstanceConfigError(msg)
         return url
+
+    def url_for_export(self) -> str:
+        """Return the publisher's official export URL for a ``timeline_csv`` source.
+
+        Returns:
+            The declared ``[files].export`` URL.
+
+        Raises:
+            InstanceConfigError: If no ``export`` URL is declared under ``[files]``.
+        """
+        if self.export_url is None:
+            msg = f"{self.toml_path}: no 'export' URL declared under [files] (source {self.id!r})"
+            raise InstanceConfigError(msg)
+        return self.export_url
 
 
 def ars_to_ags(ars: str) -> str:
@@ -107,28 +130,43 @@ def ars_to_ags(ars: str) -> str:
     return ars[:5] + ars[9:]
 
 
-def _field_error(path: Path, field: str, reason: str) -> InstanceConfigError:
-    return InstanceConfigError(f"{path}: field {field!r} {reason}")
+def _field_error(path: Path, field_name: str, reason: str) -> InstanceConfigError:
+    return InstanceConfigError(f"{path}: field {field_name!r} {reason}")
 
 
-def _require_non_empty_str(mapping: Mapping[str, Any], key: str, path: Path, field: str) -> str:
+def _require_non_empty_str(
+    mapping: Mapping[str, Any], key: str, path: Path, field_name: str
+) -> str:
     if key not in mapping:
-        raise _field_error(path, field, "is missing")
+        raise _field_error(path, field_name, "is missing")
     value = mapping[key]
     if not isinstance(value, str) or not value.strip():
-        raise _field_error(path, field, "must be a non-empty string")
+        raise _field_error(path, field_name, "must be a non-empty string")
     return value.strip()
 
 
 def _optional_non_empty_str(
-    mapping: Mapping[str, Any], key: str, path: Path, field: str
+    mapping: Mapping[str, Any], key: str, path: Path, field_name: str
 ) -> str | None:
     if key not in mapping:
         return None
     value = mapping[key]
     if not isinstance(value, str) or not value.strip():
-        raise _field_error(path, field, "must be a non-empty string")
+        raise _field_error(path, field_name, "must be a non-empty string")
     return value.strip()
+
+
+def _validate_url(raw_url: Any, path: Path, field_name: str) -> str:
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        raise _field_error(path, field_name, "must be a non-empty URL string")
+    url = raw_url.strip()
+    if not url.startswith(URL_PREFIXES):
+        raise _field_error(
+            path,
+            field_name,
+            f"must start with http:// or https://, got {url!r}",
+        )
+    return url
 
 
 def _read_toml(path: Path) -> dict[str, Any]:
@@ -234,6 +272,12 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     raw = _read_toml(toml_path)
 
     declared_id = _require_non_empty_str(raw, "id", toml_path, "id")
+    raw_format = _optional_non_empty_str(raw, "format", toml_path, "format") or "workbook"
+    if raw_format not in SOURCE_FORMATS:
+        allowed = ", ".join(sorted(SOURCE_FORMATS))
+        raise _field_error(toml_path, "format", f"must be one of ({allowed}), got {raw_format!r}")
+    source_format: SourceFormat = "timeline_csv" if raw_format == "timeline_csv" else "workbook"
+
     address = _optional_non_empty_str(raw, "address", toml_path, "address")
     base = _optional_non_empty_str(raw, "base", toml_path, "base")
     resolved_address = address or base
@@ -244,37 +288,43 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     publisher = _require_non_empty_str(raw, "publisher", toml_path, "publisher")
     licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
     terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
+    area_name = _optional_non_empty_str(raw, "area_name", toml_path, "area_name")
 
     files_raw = raw.get("files")
     if not isinstance(files_raw, Mapping) or not files_raw:
         raise _field_error(toml_path, "files", "is missing or must be a non-empty table")
 
     parsed_files: dict[date, str] = {}
-    for raw_date, raw_url in files_raw.items():
-        if not isinstance(raw_date, str) or not ISO_DATE_PATTERN.fullmatch(raw_date):
+    export_url: str | None = None
+
+    if source_format == "workbook":
+        for raw_date, raw_url in files_raw.items():
+            if not isinstance(raw_date, str) or not ISO_DATE_PATTERN.fullmatch(raw_date):
+                raise _field_error(
+                    toml_path,
+                    f"files.{raw_date}",
+                    "key must be an ISO 8601 date (YYYY-MM-DD)",
+                )
+            try:
+                ref_date = date.fromisoformat(raw_date)
+            except ValueError as exc:
+                raise _field_error(
+                    toml_path,
+                    f"files.{raw_date}",
+                    f"is not a valid calendar date: {exc}",
+                ) from exc
+            parsed_files[ref_date] = _validate_url(raw_url, toml_path, f"files.{raw_date}")
+    else:
+        if "export" not in files_raw:
+            raise _field_error(toml_path, "files.export", "is missing")
+        unknown_keys = sorted(k for k in files_raw if k != "export")
+        if unknown_keys:
             raise _field_error(
                 toml_path,
-                f"files.{raw_date}",
-                "key must be an ISO 8601 date (YYYY-MM-DD)",
+                f"files.{unknown_keys[0]}",
+                "is not supported for format 'timeline_csv' (expected only 'export')",
             )
-        try:
-            ref_date = date.fromisoformat(raw_date)
-        except ValueError as exc:
-            raise _field_error(
-                toml_path,
-                f"files.{raw_date}",
-                f"is not a valid calendar date: {exc}",
-            ) from exc
-        if not isinstance(raw_url, str) or not raw_url.strip():
-            raise _field_error(toml_path, f"files.{raw_date}", "must be a non-empty URL string")
-        url = raw_url.strip()
-        if not url.startswith(URL_PREFIXES):
-            raise _field_error(
-                toml_path,
-                f"files.{raw_date}",
-                f"must start with http:// or https://, got {url!r}",
-            )
-        parsed_files[ref_date] = url
+        export_url = _validate_url(files_raw["export"], toml_path, "files.export")
 
     return SourceConfig(
         id=declared_id,
@@ -285,4 +335,7 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         terms=terms,
         files=parsed_files,
         toml_path=toml_path,
+        format=source_format,
+        export_url=export_url,
+        area_name=area_name,
     )

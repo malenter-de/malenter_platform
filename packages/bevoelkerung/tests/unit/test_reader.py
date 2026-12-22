@@ -11,8 +11,11 @@ import pytest
 
 from bevoelkerung.reader import (
     MunicipalityPopulation,
+    PopulationTimeline,
     PopulationWorkbook,
+    TimelineFigure,
     WorkbookError,
+    read_timeline_csv,
     read_workbook,
 )
 
@@ -267,3 +270,89 @@ def test_read_workbook_refuses_non_integer_or_negative_counts_and_missing_file(
 
     with pytest.raises(WorkbookError, match=r"not found"):
         read_workbook(tmp_path / "does_not_exist.xlsx")
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_parses_three_census_eras_and_checks_age_group_sums(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """UTF-8 BOM CSV with semicolon delimiter, trailing blanks and three census intervals parses."""
+    csv_path = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=[
+            (2000, [180, 70, 60, 290, 220, 230], 1050),
+            (2010, [160, 70, 50, 270, 210, 300], 1060),
+            (2011, [155, 65, 45, 255, 220, 290], 1030),
+            (2021, [150, 60, 40, 215, 270, 325], 1060),
+            (2022, [145, 55, 45, 220, 270, 320], 1055),
+            (2025, [140, 60, 45, 225, 260, 330], 1060),
+        ],
+    )
+
+    result = read_timeline_csv(csv_path)
+    assert result == PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2000, 12, 31), 1050, "Volkszählung 1987"),
+            TimelineFigure(date(2010, 12, 31), 1060, "Volkszählung 1987"),
+            TimelineFigure(date(2011, 12, 31), 1030, "Zensus 2011"),
+            TimelineFigure(date(2021, 12, 31), 1060, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1055, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
+        ),
+    )
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_age_group_sum_mismatch_and_malformed_inputs(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """Age-group sum mismatch, duplicate year, missing footnote and missing file are refused."""
+    bad_sum = build_timeline_csv(
+        tmp_path / "bad_sum.csv",
+        rows=[(2000, [180, 70, 60, 290, 220, 230], 1051)],
+    )
+    with pytest.raises(WorkbookError, match=r"2000.*1050.*1051"):
+        read_timeline_csv(bad_sum)
+
+    dup_year = build_timeline_csv(
+        tmp_path / "dup.csv",
+        rows=[
+            (2010, [160, 70, 50, 270, 210, 300], 1060),
+            (2010, [160, 70, 50, 270, 210, 300], 1060),
+        ],
+    )
+    with pytest.raises(WorkbookError, match=r"duplicate year 2010"):
+        read_timeline_csv(dup_year)
+
+    no_footnote = build_timeline_csv(
+        tmp_path / "no_fn.csv",
+        rows=[(2010, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote="Keine Zensusangabe.",
+    )
+    with pytest.raises(WorkbookError, match=r"census basis footnote"):
+        read_timeline_csv(no_footnote)
+
+    uncovered = build_timeline_csv(
+        tmp_path / "uncovered.csv",
+        rows=[(2005, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote="Grundlage ist der Zensus 2011 (ab dem 31.12.2011).",
+    )
+    with pytest.raises(WorkbookError, match=r"2005-12-31.*not covered"):
+        read_timeline_csv(uncovered)
+
+    overlapping = build_timeline_csv(
+        tmp_path / "overlap.csv",
+        rows=[(2011, [160, 70, 50, 270, 210, 300], 1060)],
+        footnote=(
+            "Volkszählung 1987 (bis einschließlich 31.12.2011) und Zensus 2011 (ab dem 31.12.2011)."
+        ),
+    )
+    with pytest.raises(WorkbookError, match=r"overlapping census intervals"):
+        read_timeline_csv(overlapping)
+
+    with pytest.raises(WorkbookError, match=r"not found"):
+        read_timeline_csv(tmp_path / "missing_csv")

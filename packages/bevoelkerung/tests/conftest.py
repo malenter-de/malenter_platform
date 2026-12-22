@@ -15,6 +15,7 @@ import pytest
 PACKAGES_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = PACKAGES_DIR.parent
 POPULATION_ARCHIVE_ENV = "POPULATION_ARCHIVE"
+POPULATION_HISTORY_ARCHIVE_ENV = "POPULATION_HISTORY_ARCHIVE"
 
 
 def _load_sibling_conftest(package: str) -> ModuleType:
@@ -45,6 +46,85 @@ def population_archive() -> Path:
     archive_dir = Path(raw).expanduser()
     assert archive_dir.is_dir(), f"{POPULATION_ARCHIVE_ENV} is not a directory: {archive_dir}"
     return archive_dir
+
+
+@pytest.fixture
+def population_history_archive() -> Path:
+    """Return the path to the archived regional-database timeline CSV or skip when unset."""
+    raw = os.environ.get(POPULATION_HISTORY_ARCHIVE_ENV, "").strip()
+    if not raw:
+        pytest.skip(f"{POPULATION_HISTORY_ARCHIVE_ENV} is not set")
+    archive_path = Path(raw).expanduser()
+    assert archive_path.exists(), f"{POPULATION_HISTORY_ARCHIVE_ENV} does not exist: {archive_path}"
+    return archive_path
+
+
+def write_population_timeline_csv(
+    path: Path,
+    *,
+    area_name: str = "Musterstadt",
+    day_month: str = "31.12.",
+    rows: Sequence[tuple[int, Sequence[int], int]],
+    age_groups: Sequence[str] = (
+        "0-17 Jahre",
+        "18-24 Jahre",
+        "25-29 Jahre",
+        "30-49 Jahre",
+        "50-64 Jahre",
+        "65 Jahre und älter",
+    ),
+    footnote: str = (
+        "Grundlage sind die Fortschreibungsergebnisse auf Basis der Volkszählung 1987 "
+        "(bis einschließlich 31.12.2010), des Zensus 2011 (ab dem 31.12.2011) und des "
+        "Zensus 2022 (ab dem 31.12.2022)."
+    ),
+    with_bom: bool = True,
+) -> Path:
+    """Write a synthetic regional-database population time-series CSV for testing."""
+    group_header = '""'
+    sub_header = "Zeit"
+    for label in age_groups:
+        group_header += f";{label};"
+        sub_header += ";Anzahl;%"
+    group_header += ";Insgesamt"
+    sub_header += ";Anzahl;%"
+
+    lines = [
+        f"Zeitreihe für {area_name}",
+        '""',
+        f"Bevölkerungsstand nach Altersgruppen in {area_name} am {day_month}",
+        '""',
+        group_header,
+        sub_header,
+    ]
+    for year, counts, total in rows:
+        cells = [str(year)]
+        for count in counts:
+            pct = f"{(count / total * 100.0) if total else 0.0:.1f}".replace(".", ",")
+            cells.append(f"{count} ")
+            cells.append(f"{pct} ")
+        cells.append(f"{total} ")
+        cells.append("100,0 ")
+        lines.append(";".join(cells))
+    lines.extend(
+        [
+            '""',
+            "Informationen zur Bevölkerungsstatistik",
+            footnote,
+            '""',
+            "© Statistisches Landesamt Musterland 2026",
+        ]
+    )
+    text = "\n".join(lines) + "\n"
+    encoding = "utf-8-sig" if with_bom else "utf-8"
+    path.write_text(text, encoding=encoding)
+    return path
+
+
+@pytest.fixture
+def build_timeline_csv() -> Any:
+    """Return the synthetic population time-series CSV builder helper."""
+    return write_population_timeline_csv
 
 
 def write_population_workbook(
@@ -180,6 +260,21 @@ licence = "DL-DE-BY-2.0"
 "2021-12-31" = "https://stats.example.invalid/pop_2021.xlsx"
 "2022-12-31" = "https://stats.example.invalid/pop_2022.xlsx"
 "2025-12-31" = "https://stats.example.invalid/pop_2025.xlsx"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    (sources / "population_history.toml").write_text(
+        """
+id = "musterland_population_timeline"
+format = "timeline_csv"
+title = "Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12."
+publisher = "Statistisches Landesamt Musterland"
+address = "https://opendata.example.invalid"
+licence = "DL-DE-BY-2.0"
+
+[files]
+export = "https://region.example.invalid/detail_timelineexport/999/"
 """.strip()
         + "\n",
         encoding="utf-8",

@@ -1,14 +1,15 @@
-# Population pipeline: from official workbooks to a release folder with answers
+# Population pipeline: from official files to a release folder with answers
 
 > **Status:** Normative · **Scope:** anyone configuring an instance's
-> population source or running official population workbooks through register,
-> load, release and freeze
+> population sources or running official population workbooks and
+> regional-database time-series CSVs through register, load, release and freeze
 
 Population is a dataset of its own beside the budget
 ([ARCHITECTURE.md](../../ARCHITECTURE.md), "The data store"). This guide
-takes an operator from archived official population workbooks (Statistischer
-Bericht A I 2, fourth quarter) to a published release folder and frozen
-read-API answers. Starting and migrating the database is in
+takes an operator from archived official population files — quarterly municipal
+workbooks (Statistischer Bericht A I 2, fourth quarter) and, optionally, a
+historical regional-database time-series CSV export — to a published release
+folder and frozen read-API answers. Starting and migrating the database is in
 [database.md](database.md). Every command reads `MALENTER_DATABASE_URL` from
 the environment (or the gitignored `.env` loaded by `just`) and never takes a
 connection string on the command line.
@@ -37,19 +38,22 @@ more than one record.
 
 ### `sources/<id>.toml`
 
-A population source declaration (for example `sources/population.toml`) states
-the metadata written to `core.source` and the publisher's official address per
-reference date:
+A population source declaration (for example `sources/population.toml` for A I 2
+workbooks and `sources/population_history.toml` for a historical
+regional-database time-series CSV) states the metadata written to `core.source`
+and the publisher's official file addresses:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `id` | yes | Stable source identifier written to `core.source.id`. |
+| `id` | yes | Stable source identifier written to `core.source.id` and `published.bevoelkerung_population.source_id`. |
+| `format` | no (default `"workbook"`) | `"workbook"` (annual A I 2 `.xlsx` workbooks) or `"timeline_csv"` (regional-database multi-year `;`-delimited UTF-8 CSV export). |
 | `title` | yes | Official source title. |
 | `publisher` | yes | Publishing office (credited in `LICENSE.txt` and API answers). |
 | `address` | yes | Portal or source landing page URL (`base` is accepted as fallback). |
 | `licence` | no for load; required before release | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
 | `terms` | no | Terms-of-use note. |
-| `[files]` `"YYYY-MM-DD" = "<url>"` | yes | Publisher's own file address per reference date, recorded in `core.document.official_url`. |
+| `area_name` | no (`timeline_csv` only) | Expected municipality name in the CSV header; defaults to `[area] name` from `instance.toml`. |
+| `[files]` | yes | For `"workbook"`: `"YYYY-MM-DD" = "<url>"` per reference date. For `"timeline_csv"`: `export = "<url>"` for the CSV export. Recorded in `core.document.official_url`. |
 
 ## Step by step
 
@@ -71,7 +75,7 @@ just budget-register --instance instances/<name>
 - **Person decides:** confirm the dataset's title, description, SPDX licence
   (`DL-DE-BY-2.0`) and cadence (`yearly`) before the first release.
 
-### 2. Load population workbooks
+### 2. Load population workbooks (`format = "workbook"`)
 
 ```sh
 just population-load \
@@ -98,15 +102,56 @@ This runs `uv run --locked python -m bevoelkerung load ...`:
    `kind = 'population'`, SHA-256, byte size, `official_url` and `pages = NULL`),
    and writes `bevoelkerung.population`:
    - **New date:** inserts one row (`inserted`).
-   - **Same file again (same SHA-256):** changes nothing (`unchanged`).
-   - **Different file checksum for an already-loaded date:** records the new
-     file in `core.document` and replaces the `bevoelkerung.population` row,
+   - **Same source, same file again (same SHA-256):** changes nothing (`unchanged`).
+   - **Same source, different checksum for an already-loaded date:** records the
+     new file in `core.document` and replaces the `bevoelkerung.population` row,
      updating its figures, `basis`, `document_id` and `loaded_at` (`updated`).
+   - **Different source already loaded (e.g. a timeline CSV loaded earlier):**
+     verifies that both sources agree identically on `residents` and `basis`
+     (rolling back on any disagreement), then upgrades the row to the workbook
+     with its `male`/`female` breakdown and workbook `document_id` (`updated`).
 
 Exits `0` after printing one summary line per file, or `1` with
 `error: <reason>` on stderr (leaving the database unchanged).
 
-### 3. Release population figures and write the dataset files
+### 3. Load a historical time-series CSV (`format = "timeline_csv"`)
+
+```sh
+just population-load \
+  --instance instances/<name> \
+  --source population_history \
+  --fetched-at <ISO date or timestamp> \
+  /path/to/2000-2025/770
+```
+
+This runs `uv run --locked python -m bevoelkerung load ...` for the second
+source:
+
+1. **Reads and checks the CSV before opening a transaction.** The reader
+   decodes UTF-8 (with optional BOM) semicolon-delimited rows, locates the
+   `Zeit`/`Anzahl` header and `Insgesamt` (plus any age-group `Anzahl` columns)
+   by cell content, verifies that the age-group counts sum to `Insgesamt` on
+   every row, reads the municipality name and reference day/month (`31.12.`)
+   from the header lines, and parses every census continuation interval from
+   the file's own footnote (`Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`).
+   Age-group counts are used only for the row-sum check and are not stored in
+   the population table.
+2. **Matches the instance's area and declared export URL.** The CSV's area name
+   must match `area_name` in `sources/population_history.toml` (or `[area] name`
+   in `instance.toml`), and `[files].export` supplies `core.document.official_url`.
+3. **Verifies overlap with workbooks and writes in one transaction.**
+   - **Years not yet in `bevoelkerung.population` (e.g. 2000–2017):** inserts
+     one row per reference date with `male = NULL`, `female = NULL`, `basis`
+     set from the footnote, and the CSV's `document_id` (`inserted`).
+   - **Years already loaded from the workbook source (2018–2025):** proves that
+     both sources agree identically on `residents` and `basis` — if any year
+     disagrees, the entire transaction rolls back and nothing is written. When
+     every overlapping year agrees, the workbook rows stay untouched with their
+     `male`/`female` counts and workbook `document_id` (`verified`).
+   - **Re-loading the same CSV:** historical rows stay `unchanged` and
+     overlapping workbook rows stay `verified`.
+
+### 4. Release population figures and write the dataset files
 
 ```sh
 just population-release \
@@ -119,17 +164,20 @@ just population-release \
 This runs `uv run --locked python -m bevoelkerung release ...`:
 
 - **Needs:** `bevoelkerung` registered in `core.dataset` (Step 1), at least one
-  loaded row for the instance's area in `bevoelkerung.population` (Step 2),
+  loaded row for the instance's area in `bevoelkerung.population` (Steps 2–3),
   `--released-by` set explicitly, and `MALENTER_DATABASE_URL` as a login role
   that may `SET LOCAL ROLE malenter_release`.
 - **Does:** opens a single transaction as `malenter_release`, writes a new row
   in `core.release` and `published.release` with label `YYYY-MM-DD.<n>`, copies
-  the release's source into `published.source` and the instance's area's rows
-  from `bevoelkerung.population` into `published.bevoelkerung_population`, and
-  atomically writes `<out>/bevoelkerung/<label>/` containing `population.csv`,
-  `population.parquet`, `datapackage.json`, `LICENSE.txt` (crediting the
-  publisher under the source's licence) and `manifest.json`
-  ([spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md)).
+  every source cited by the release into `published.source` and the instance's
+  area's rows from `bevoelkerung.population` into
+  `published.bevoelkerung_population` (recording `source_id`, `official_url`
+  and `sha256` per row; migration `0013`), and atomically writes
+  `<out>/bevoelkerung/<label>/` containing `population.csv`,
+  `population.parquet`, `datapackage.json`, `LICENSE.txt` (crediting every
+  source and publisher) and `manifest.json` (naming both the primary `source`
+  and the full `sources` list;
+  [spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md)).
   Earlier releases in the database and on disk are left untouched. Releasing
   when no rows exist for the area fails with an error message and writes
   nothing.
@@ -137,7 +185,7 @@ This runs `uv run --locked python -m bevoelkerung release ...`:
   ([ARCHITECTURE.md](../../ARCHITECTURE.md), "Release") before putting your
   name in `--released-by`.
 
-### 4. Freeze read-API answers
+### 5. Freeze read-API answers
 
 ```sh
 just population-freeze \
@@ -147,7 +195,7 @@ just population-freeze \
 
 This runs `uv run --locked python -m bevoelkerung freeze ...`:
 
-- **Needs:** a committed release in `published.*` (Step 3),
+- **Needs:** a committed release in `published.*` (Step 4),
   `MALENTER_DATABASE_URL` with at least `malenter_api` rights, and the OpenAPI
   contract ([spec/api/bevoelkerung.openapi.yaml](../../spec/api/bevoelkerung.openapi.yaml);
   override with `--spec <path>` if needed).
@@ -155,27 +203,35 @@ This runs `uv run --locked python -m bevoelkerung freeze ...`:
   `published.bevoelkerung_population` only (`SELECT` under `malenter_api`), so
   `--out` may point to `<release_dir>/api` or any other directory.
 - **Prints / exits:** validates every frozen answer (`listPopulationAreas` at
-  `v1/population.json` and `getPopulation` at `v1/population/<ars>.json`)
+  `v1/population.json` and `getPopulation` at `v1/population/<ars>.json`,
+  including `sources` and per-figure `source_id`, `official_url` and `sha256`)
   against the OpenAPI contract before writing, prunes stale `*.json` files
   under `<out>/v1/population/` on re-freeze, and prints
   `wrote <N> files to <out>`. Exits `0` on success, `1` with
   `error: <reason>` on stderr on any error (leaving `--out` untouched on
   validation failure).
 
-## Census break
+## Census breaks
 
-Figures through 31 December 2021 are continued from `Zensus 2011`; figures from
-31 December 2022 onward are continued from `Zensus 2022`. Each row records its
-census in `bevoelkerung.population.basis`, `published.bevoelkerung_population.basis`
-and `PopulationFigure.basis` so readers and downstream views do not silently
-treat both halves as one unbroken time series.
+Figures across the 2000–2025 series span three census continuation bases:
+
+- **Through 31 December 2010:** `Volkszählung 1987`
+- **31 December 2011 through 31 December 2021:** `Zensus 2011`
+- **31 December 2022 onward:** `Zensus 2022`
+
+Each row records its census in `bevoelkerung.population.basis`,
+`published.bevoelkerung_population.basis` and `PopulationFigure.basis` so
+breaks are visible directly in the data without reading a footnote, and
+downstream views do not silently treat separate census eras as one unbroken
+time series.
 
 ## Verifying against PostgreSQL and the archive
 
 With `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL (or via
-`just test-db`), the system suite migrates a fresh database, registers
-`bevoelkerung`, loads workbooks, releases into `published`, verifies every file
-in the release folder against
+`just test-db`), the system suite migrates a fresh database through migration
+`0013`, registers `bevoelkerung`, loads single- and two-source inputs, verifies
+overlap agreement and rollback on mismatch, releases into `published`, verifies
+every file in the release folder against
 [spec/release/bevoelkerung/README.md](../../spec/release/bevoelkerung/README.md),
 and freezes and validates the answers under `malenter_api`:
 
@@ -183,10 +239,14 @@ and freezes and validates the answers under `malenter_api`:
 just test-db
 ```
 
-With `POPULATION_ARCHIVE` also pointing at the archived `BEVOELKERUNG_GEMEINDEN`
-directory, the archive system test loads all eight years (2018-2025) and
-verifies every date, figure and census basis:
+With `POPULATION_ARCHIVE` pointing at `BEVOELKERUNG_GEMEINDEN` and
+`POPULATION_HISTORY_ARCHIVE` pointing at `BEVOELKERUNGSSTAND_MALENTE`, the
+archive system tests verify all eight workbooks (2018–2025), all 26 historical
+rows (2000–2025), exact agreement on every overlapping year, and the full
+two-source load into PostgreSQL:
 
 ```sh
-POPULATION_ARCHIVE=~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN just test-db
+POPULATION_ARCHIVE=~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN \
+POPULATION_HISTORY_ARCHIVE=~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE \
+just test-db
 ```

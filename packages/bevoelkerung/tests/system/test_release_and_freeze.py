@@ -285,6 +285,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
     inst_dir = _create_instance_with_datasets(tmp_path / "instance")
     instance = load_instance(inst_dir)
     expected_source = SourceInfo(
+        id="musterland_population",
         title="Bevölkerung der Gemeinden im Musterland",
         publisher="Statistisches Landesamt Musterland",
         address="https://opendata.example.invalid",
@@ -407,6 +408,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "Zensus 2011",
             "https://stats.example.invalid/pop_2021.xlsx",
             wb_2021_sha,
+            "musterland_population",
         ),
         (
             "990550028028",
@@ -418,6 +420,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "Zensus 2022",
             "https://stats.example.invalid/pop_2025.xlsx",
             wb_2025_v1_sha,
+            "musterland_population",
         ),
     ]
 
@@ -474,6 +477,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "Zensus 2022",
             "https://stats.example.invalid/pop_2025.xlsx",
             wb_2025_v2_sha,
+            "musterland_population",
         ),
     ]
     load_run_2 = subprocess.run(
@@ -543,10 +547,11 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
                 row[6],
                 row[7],
                 row[8].strip(),
+                row[9],
             )
             for row in conn.execute(
                 """
-                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256
+                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256, source_id
                 FROM published.bevoelkerung_population
                 WHERE release_id = %s
                 ORDER BY ars ASC, reference_date ASC
@@ -572,10 +577,11 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
                 row[6],
                 row[7],
                 row[8].strip(),
+                row[9],
             )
             for row in conn.execute(
                 """
-                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256
+                SELECT ars, area_name, reference_date, residents, male, female, basis, official_url, sha256, source_id
                 FROM published.bevoelkerung_population
                 WHERE release_id = %s
                 ORDER BY ars ASC, reference_date ASC
@@ -668,6 +674,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
                 "basis": "Zensus 2011",
                 "official_url": "https://stats.example.invalid/pop_2021.xlsx",
                 "sha256": wb_2021_sha,
+                "source_id": "musterland_population",
             },
             {
                 "reference_date": "2025-12-31",
@@ -677,6 +684,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
                 "basis": "Zensus 2022",
                 "official_url": "https://stats.example.invalid/pop_2025.xlsx",
                 "sha256": wb_2025_v1_sha,
+                "source_id": "musterland_population",
             },
         ]
 
@@ -755,6 +763,7 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "basis": "Zensus 2011",
             "official_url": "https://stats.example.invalid/pop_2021.xlsx",
             "sha256": wb_2021_sha,
+            "source_id": "musterland_population",
         },
         {
             "reference_date": "2025-12-31",
@@ -764,5 +773,140 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             "basis": "Zensus 2022",
             "official_url": "https://stats.example.invalid/pop_2025.xlsx",
             "sha256": wb_2025_v2_sha,
+            "source_id": "musterland_population",
         },
+    ]
+
+
+@pytest.mark.timeout(30)
+def test_multi_source_release_and_freeze_round_trip(
+    database_url: str,
+    cli_database_env: dict[str, str],
+    tmp_path: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """Two-source release writes both published.source rows and freezes contract-valid JSON."""
+    db.upgrade(database_url, "head")
+    inst_dir = _create_instance_with_datasets(tmp_path / "instance")
+    (inst_dir / "sources" / "population_history.toml").write_text(
+        (
+            'id = "musterland_population_timeline"\n'
+            'format = "timeline_csv"\n'
+            'title = "Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12."\n'
+            'publisher = "Statistisches Landesamt Musterland"\n'
+            'address = "https://opendata.example.invalid"\n'
+            'licence = "DL-DE-BY-2.0"\n\n'
+            "[files]\n"
+            'export = "https://region.example.invalid/detail_timelineexport/999/"\n'
+        ),
+        encoding="utf-8",
+    )
+
+    reg = subprocess.run(
+        [sys.executable, "-m", "haushalt.register", "--instance", str(inst_dir)],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert reg.returncode == 0, reg.stderr
+
+    wb_2021 = build_workbook(
+        tmp_path / "pop_2021.xlsx",
+        quarter_label="4. Quartal 2021",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2011",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 490, 510, 1000)],
+    )
+    csv_hist = build_timeline_csv(
+        tmp_path / "770",
+        area_name="Musterstadt",
+        rows=[
+            (2000, [180, 70, 60, 290, 190, 190], 980),
+            (2010, [170, 70, 50, 270, 210, 220], 990),
+            (2011, [160, 65, 45, 255, 220, 230], 975),
+            (2021, [150, 60, 40, 215, 250, 285], 1000),
+        ],
+    )
+
+    for source_arg, file_path in (("population", wb_2021), ("population_history", csv_hist)):
+        run = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "bevoelkerung",
+                "load",
+                "--instance",
+                str(inst_dir),
+                "--source",
+                source_arg,
+                "--fetched-at",
+                "2026-12-22",
+                str(file_path),
+            ],
+            env=cli_database_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == 0, run.stderr
+
+    releases_out = tmp_path / "releases"
+    rel_run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bevoelkerung",
+            "release",
+            "--instance",
+            str(inst_dir),
+            "--out",
+            str(releases_out),
+            "--released-by",
+            "releaser",
+            "--note",
+            "Add historical population timeline",
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rel_run.returncode == 0, rel_run.stderr
+
+    api_dir = tmp_path / "frozen_api"
+    freeze_run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bevoelkerung",
+            "freeze",
+            "--release",
+            "latest",
+            "--out",
+            str(api_dir),
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert freeze_run.returncode == 0, freeze_run.stderr
+
+    validator = load_contract_validator(OPENAPI_SPEC)
+    pop = json.loads((api_dir / "v1" / "population" / "990550028028.json").read_text("utf-8"))
+    validator.validate("getPopulation", "/v1/population/990550028028", pop)
+    assert [s["id"] for s in pop["sources"]] == [
+        "musterland_population",
+        "musterland_population_timeline",
+    ]
+    assert pop["source"]["title"] == "Bevölkerung der Gemeinden im Musterland"
+    assert [
+        (f["reference_date"], f["basis"], f["source_id"], f["male"]) for f in pop["figures"]
+    ] == [
+        ("2000-12-31", "Volkszählung 1987", "musterland_population_timeline", None),
+        ("2010-12-31", "Volkszählung 1987", "musterland_population_timeline", None),
+        ("2011-12-31", "Zensus 2011", "musterland_population_timeline", None),
+        ("2021-12-31", "Zensus 2011", "musterland_population", 490),
     ]

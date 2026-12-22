@@ -1,11 +1,17 @@
-"""Match parsed population workbooks to an instance's area and load them transactionally.
+"""Match parsed population files to an instance's area and load them transactionally.
 
-Registers ``core.area``, ``core.source`` and ``core.document`` (kind
-``population``) and writes one row per ``(area_id, reference_date)`` into
-``bevoelkerung.population`` using only the privileges of ``malenter_loader``.
-Re-loading the exact same file changes nothing; loading a file with a different
-checksum for an already-loaded reference date replaces the row and names the
-new document. Knows no municipality.
+Supports both quarterly municipal workbooks (``format = "workbook"``) and
+regional-database historical time-series CSV exports (``format =
+"timeline_csv"``). Registers ``core.area``, ``core.source`` and
+``core.document`` (kind ``population``) and writes one row per ``(area_id,
+reference_date)`` into ``bevoelkerung.population`` using only the privileges of
+``malenter_loader``.
+
+When two different sources cover the same reference date, the loader proves
+that both agree on ``residents`` and ``basis`` (failing transactionally on any
+disagreement), while keeping the workbook row (which carries ``male`` and
+``female`` counts) over the timeline CSV row regardless of load order. Knows no
+municipality.
 """
 
 from __future__ import annotations
@@ -21,7 +27,14 @@ from typing import Any
 import psycopg
 
 from bevoelkerung.instance import InstanceConfig, SourceConfig, ars_to_ags
-from bevoelkerung.reader import MunicipalityPopulation, PopulationWorkbook, read_workbook
+from bevoelkerung.reader import (
+    MunicipalityPopulation,
+    PopulationTimeline,
+    PopulationWorkbook,
+    TimelineFigure,
+    read_timeline_csv,
+    read_workbook,
+)
 
 DOCUMENT_KIND = "population"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -29,12 +42,12 @@ ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class LoadError(ValueError):
-    """Raised when a population workbook or its metadata cannot be loaded validly."""
+    """Raised when a population file or its metadata cannot be loaded validly."""
 
 
 @dataclass(frozen=True)
 class PopulationLoadResult:
-    """Summary of one loaded population row for one area and reference date."""
+    """Summary of one loaded or verified population row for one area and reference date."""
 
     row_id: int
     area_id: int
@@ -42,20 +55,26 @@ class PopulationLoadResult:
     document_id: int
     reference_date: date
     residents: int
-    male: int
-    female: int
+    male: int | None
+    female: int | None
     basis: str
-    action: str  # "inserted", "updated", or "unchanged"
+    action: str  # "inserted", "updated", "unchanged", or "verified"
 
 
 @dataclass(frozen=True)
 class _PreparedLoad:
-    workbook: PopulationWorkbook
-    record: MunicipalityPopulation
+    reference_date: date
+    residents: int
+    male: int | None
+    female: int | None
+    basis: str
     official_url: str
     filename: str
     sha256: str
     file_bytes: int
+    doc_title_suffix: str
+    workbook: PopulationWorkbook | None = None
+    record: MunicipalityPopulation | None = None
 
 
 def sha256_file(path: Path) -> str:
@@ -140,6 +159,65 @@ def match_area_record(
     return matches[0]
 
 
+def verify_timeline_area(
+    timeline: PopulationTimeline,
+    *,
+    expected_name: str,
+    filename: str = "<timeline>",
+) -> None:
+    """Verify that a parsed time-series CSV names the expected municipality."""
+    if timeline.area_name.casefold() != expected_name.strip().casefold():
+        msg = f"{filename}: CSV names area {timeline.area_name!r}, expected {expected_name!r}"
+        raise LoadError(msg)
+
+
+def verify_overlap(
+    workbooks: Sequence[PopulationWorkbook],
+    timeline: PopulationTimeline,
+    *,
+    ars: str,
+    expected_area_name: str | None = None,
+) -> tuple[date, ...]:
+    """Prove that overlapping years between workbooks and a time-series CSV agree identically.
+
+    Args:
+        workbooks: Parsed municipal population workbooks.
+        timeline: Parsed regional-database time-series CSV.
+        ars: 12-digit regional key of the instance's municipality.
+        expected_area_name: Optional expected municipality name checked against
+            ``timeline.area_name``.
+
+    Returns:
+        Sorted tuple of overlapping reference dates that agreed on both
+        ``residents`` and ``basis``.
+
+    Raises:
+        LoadError: If the area name mismatches or any overlapping reference date
+            disagrees on ``residents`` or ``basis``.
+    """
+    if expected_area_name is not None:
+        verify_timeline_area(timeline, expected_name=expected_area_name)
+
+    by_date: dict[date, TimelineFigure] = {fig.reference_date: fig for fig in timeline.figures}
+    verified: list[date] = []
+
+    for wb in sorted(workbooks, key=lambda item: item.reference_date):
+        tl_fig = by_date.get(wb.reference_date)
+        if tl_fig is None:
+            continue
+        wb_rec = match_area_record(wb, ars=ars)
+        if wb_rec.total != tl_fig.residents or wb.basis != tl_fig.basis:
+            msg = (
+                f"Overlap mismatch on {wb.reference_date.isoformat()}: "
+                f"workbook has {wb_rec.total} residents ({wb.basis!r}), "
+                f"timeline CSV has {tl_fig.residents} residents ({tl_fig.basis!r})"
+            )
+            raise LoadError(msg)
+        verified.append(wb.reference_date)
+
+    return tuple(sorted(verified))
+
+
 def read_population_file(path: Path) -> tuple[PopulationWorkbook, str, int]:
     """Read a population workbook from disk and return ``(workbook, sha256, bytes)``.
 
@@ -160,6 +238,28 @@ def read_population_file(path: Path) -> tuple[PopulationWorkbook, str, int]:
     digest = sha256_file(path)
     workbook = read_workbook(path)
     return workbook, digest, file_bytes
+
+
+def read_timeline_file(path: Path) -> tuple[PopulationTimeline, str, int]:
+    """Read a population time-series CSV from disk and return ``(timeline, sha256, bytes)``.
+
+    Args:
+        path: Path to the CSV file.
+
+    Returns:
+        A tuple of the parsed :class:`PopulationTimeline`, its lower-case
+        SHA-256 hex digest, and its size in bytes.
+
+    Raises:
+        LoadError: If ``path`` does not exist or is not a regular file.
+    """
+    if not path.is_file():
+        msg = f"Population file not found: {path}"
+        raise LoadError(msg)
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    timeline = read_timeline_csv(path)
+    return timeline, digest, file_bytes
 
 
 def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
@@ -252,15 +352,7 @@ def _ensure_document(
     return int(created[0])
 
 
-def _prepare_load(
-    workbook: PopulationWorkbook,
-    *,
-    instance: InstanceConfig,
-    source: SourceConfig,
-    filename: str,
-    sha256: str,
-    file_bytes: int,
-) -> _PreparedLoad:
+def _validate_file_meta(filename: str, sha256: str, file_bytes: int) -> str:
     if not SHA256_PATTERN.fullmatch(sha256):
         msg = f"sha256 must be 64 lower-case hex characters, got {sha256!r}"
         raise LoadError(msg)
@@ -270,17 +362,72 @@ def _prepare_load(
     if not filename or not filename.strip():
         msg = "filename must be a non-empty string"
         raise LoadError(msg)
+    return filename.strip()
 
-    record = match_area_record(workbook, ars=instance.area.ars, filename=filename)
+
+def _prepare_load(
+    workbook: PopulationWorkbook,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+    filename: str,
+    sha256: str,
+    file_bytes: int,
+) -> _PreparedLoad:
+    clean_name = _validate_file_meta(filename, sha256, file_bytes)
+    record = match_area_record(workbook, ars=instance.area.ars, filename=clean_name)
     official_url = source.url_for(workbook.reference_date)
     return _PreparedLoad(
-        workbook=workbook,
-        record=record,
+        reference_date=workbook.reference_date,
+        residents=record.total,
+        male=record.male,
+        female=record.female,
+        basis=workbook.basis,
         official_url=official_url,
-        filename=filename.strip(),
+        filename=clean_name,
         sha256=sha256,
         file_bytes=file_bytes,
+        doc_title_suffix=workbook.reference_date.isoformat(),
+        workbook=workbook,
+        record=record,
     )
+
+
+def _prepare_timeline_load(
+    timeline: PopulationTimeline,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+    filename: str,
+    sha256: str,
+    file_bytes: int,
+) -> tuple[_PreparedLoad, ...]:
+    clean_name = _validate_file_meta(filename, sha256, file_bytes)
+    expected_name = source.area_name or instance.area.name
+    verify_timeline_area(timeline, expected_name=expected_name, filename=clean_name)
+    official_url = source.url_for_export()
+    first_year = timeline.figures[0].reference_date.year
+    last_year = timeline.figures[-1].reference_date.year
+    title_suffix = f"{first_year}-{last_year}"
+    return tuple(
+        _PreparedLoad(
+            reference_date=fig.reference_date,
+            residents=fig.residents,
+            male=None,
+            female=None,
+            basis=fig.basis,
+            official_url=official_url,
+            filename=clean_name,
+            sha256=sha256,
+            file_bytes=file_bytes,
+            doc_title_suffix=title_suffix,
+        )
+        for fig in timeline.figures
+    )
+
+
+def _has_sex_breakdown(male: int | None, female: int | None) -> bool:
+    return male is not None and female is not None
 
 
 def _upsert_population(
@@ -291,32 +438,39 @@ def _upsert_population(
     source_title: str,
     prepared: _PreparedLoad,
     fetched_at: datetime,
+    doc_cache: dict[str, int],
 ) -> PopulationLoadResult:
-    wb = prepared.workbook
-    rec = prepared.record
-    doc_title = f"{source_title} ({wb.reference_date.isoformat()})"
-    document_id = _ensure_document(
-        cur,
-        source_id=source_id,
-        title=doc_title,
-        official_url=prepared.official_url,
-        filename=prepared.filename,
-        sha256=prepared.sha256,
-        file_bytes=prepared.file_bytes,
-        fetched_at=fetched_at,
-    )
+    def _resolve_doc_id() -> int:
+        cached = doc_cache.get(prepared.sha256)
+        if cached is not None:
+            return cached
+        doc_title = f"{source_title} ({prepared.doc_title_suffix})"
+        doc_id = _ensure_document(
+            cur,
+            source_id=source_id,
+            title=doc_title,
+            official_url=prepared.official_url,
+            filename=prepared.filename,
+            sha256=prepared.sha256,
+            file_bytes=prepared.file_bytes,
+            fetched_at=fetched_at,
+        )
+        doc_cache[prepared.sha256] = doc_id
+        return doc_id
 
     existing = cur.execute(
         """
-        SELECT id, document_id
-        FROM bevoelkerung.population
-        WHERE area_id = %s AND reference_date = %s
-        FOR UPDATE
+        SELECT p.id, p.residents, p.male, p.female, p.basis, p.document_id, d.source_id
+        FROM bevoelkerung.population p
+        JOIN core.document d ON d.id = p.document_id
+        WHERE p.area_id = %s AND p.reference_date = %s
+        FOR UPDATE OF p
         """,
-        (area_id, wb.reference_date),
+        (area_id, prepared.reference_date),
     ).fetchone()
 
     if existing is None:
+        document_id = _resolve_doc_id()
         inserted = cur.execute(
             """
             INSERT INTO bevoelkerung.population
@@ -324,18 +478,55 @@ def _upsert_population(
             VALUES (%s, %s, %s, %s, %s, %s, %s, now())
             RETURNING id
             """,
-            (area_id, wb.reference_date, rec.total, rec.male, rec.female, wb.basis, document_id),
+            (
+                area_id,
+                prepared.reference_date,
+                prepared.residents,
+                prepared.male,
+                prepared.female,
+                prepared.basis,
+                document_id,
+            ),
         ).fetchone()
         if inserted is None:
             msg = "INSERT INTO bevoelkerung.population did not return an id"
             raise RuntimeError(msg)
-        row_id = int(inserted[0])
-        action = "inserted"
-    elif int(existing[1]) == document_id:
-        row_id = int(existing[0])
-        action = "unchanged"
-    else:
-        row_id = int(existing[0])
+        return PopulationLoadResult(
+            row_id=int(inserted[0]),
+            area_id=area_id,
+            source_id=source_id,
+            document_id=document_id,
+            reference_date=prepared.reference_date,
+            residents=prepared.residents,
+            male=prepared.male,
+            female=prepared.female,
+            basis=prepared.basis,
+            action="inserted",
+        )
+
+    row_id = int(existing[0])
+    existing_residents = int(existing[1])
+    existing_male = None if existing[2] is None else int(existing[2])
+    existing_female = None if existing[3] is None else int(existing[3])
+    existing_basis = None if existing[4] is None else str(existing[4])
+    existing_doc_id = int(existing[5])
+    existing_source_id = str(existing[6]).strip()
+
+    if existing_source_id == source_id:
+        document_id = _resolve_doc_id()
+        if existing_doc_id == document_id:
+            return PopulationLoadResult(
+                row_id=row_id,
+                area_id=area_id,
+                source_id=source_id,
+                document_id=document_id,
+                reference_date=prepared.reference_date,
+                residents=prepared.residents,
+                male=prepared.male,
+                female=prepared.female,
+                basis=prepared.basis,
+                action="unchanged",
+            )
         cur.execute(
             """
             UPDATE bevoelkerung.population
@@ -347,21 +538,88 @@ def _upsert_population(
                 loaded_at = now()
             WHERE id = %s
             """,
-            (rec.total, rec.male, rec.female, wb.basis, document_id, row_id),
+            (
+                prepared.residents,
+                prepared.male,
+                prepared.female,
+                prepared.basis,
+                document_id,
+                row_id,
+            ),
         )
-        action = "updated"
+        return PopulationLoadResult(
+            row_id=row_id,
+            area_id=area_id,
+            source_id=source_id,
+            document_id=document_id,
+            reference_date=prepared.reference_date,
+            residents=prepared.residents,
+            male=prepared.male,
+            female=prepared.female,
+            basis=prepared.basis,
+            action="updated",
+        )
 
+    # Cross-source overlap: both sources must agree identically on residents and basis.
+    if existing_residents != prepared.residents or existing_basis != prepared.basis:
+        msg = (
+            f"Cross-source population mismatch on {prepared.reference_date.isoformat()}: "
+            f"existing source {existing_source_id!r} has {existing_residents} residents "
+            f"({existing_basis!r}), incoming source {source_id!r} ({prepared.filename}) has "
+            f"{prepared.residents} residents ({prepared.basis!r})"
+        )
+        raise LoadError(msg)
+
+    # A workbook row (with male/female breakdown) takes precedence over a timeline CSV row.
+    if _has_sex_breakdown(prepared.male, prepared.female) and not _has_sex_breakdown(
+        existing_male, existing_female
+    ):
+        document_id = _resolve_doc_id()
+        cur.execute(
+            """
+            UPDATE bevoelkerung.population
+            SET residents = %s,
+                male = %s,
+                female = %s,
+                basis = %s,
+                document_id = %s,
+                loaded_at = now()
+            WHERE id = %s
+            """,
+            (
+                prepared.residents,
+                prepared.male,
+                prepared.female,
+                prepared.basis,
+                document_id,
+                row_id,
+            ),
+        )
+        return PopulationLoadResult(
+            row_id=row_id,
+            area_id=area_id,
+            source_id=source_id,
+            document_id=document_id,
+            reference_date=prepared.reference_date,
+            residents=prepared.residents,
+            male=prepared.male,
+            female=prepared.female,
+            basis=prepared.basis,
+            action="updated",
+        )
+
+    # Otherwise keep the existing row untouched and report it as verified.
     return PopulationLoadResult(
         row_id=row_id,
         area_id=area_id,
-        source_id=source_id,
-        document_id=document_id,
-        reference_date=wb.reference_date,
-        residents=rec.total,
-        male=rec.male,
-        female=rec.female,
-        basis=wb.basis,
-        action=action,
+        source_id=existing_source_id,
+        document_id=existing_doc_id,
+        reference_date=prepared.reference_date,
+        residents=existing_residents,
+        male=existing_male,
+        female=existing_female,
+        basis=existing_basis or prepared.basis,
+        action="verified",
     )
 
 
@@ -389,7 +647,8 @@ def load_population(
         fetched_at: ISO date/timestamp, :class:`date`, or :class:`datetime`.
 
     Returns:
-        A :class:`PopulationLoadResult` describing what was inserted, updated or unchanged.
+        A :class:`PopulationLoadResult` describing what was inserted, updated,
+        unchanged or verified.
     """
     fetched_dt = parse_fetched_at(fetched_at)
     prepared = _prepare_load(
@@ -401,6 +660,7 @@ def load_population(
         file_bytes=file_bytes,
     )
 
+    doc_cache: dict[str, int] = {}
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
         area_id = _ensure_area(cur, instance)
@@ -412,7 +672,43 @@ def load_population(
             source_title=source.title,
             prepared=prepared,
             fetched_at=fetched_dt,
+            doc_cache=doc_cache,
         )
+
+
+def load_timeline(
+    connection: psycopg.Connection[Any],
+    timeline: PopulationTimeline,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+    filename: str,
+    sha256: str,
+    file_bytes: int,
+    fetched_at: datetime | date | str,
+) -> tuple[PopulationLoadResult, ...]:
+    """Write one parsed population time-series CSV into PostgreSQL as ``malenter_loader``.
+
+    Overlapping dates already loaded from a workbook source are verified for
+    identical ``residents`` and ``basis`` and left untouched; non-overlapping
+    dates are inserted with ``male = NULL`` and ``female = NULL``.
+    """
+    fetched_dt = parse_fetched_at(fetched_at)
+    prepared_items = _prepare_timeline_load(
+        timeline,
+        instance=instance,
+        source=source,
+        filename=filename,
+        sha256=sha256,
+        file_bytes=file_bytes,
+    )
+    return load_prepared(
+        connection,
+        prepared_items,
+        instance=instance,
+        source=source,
+        fetched_at=fetched_dt,
+    )
 
 
 def prepare_files(
@@ -421,24 +717,46 @@ def prepare_files(
     instance: InstanceConfig,
     source: SourceConfig,
 ) -> tuple[_PreparedLoad, ...]:
-    """Read and validate one or more population workbooks before touching the database."""
+    """Read and validate one or more population files before touching the database."""
     if not paths:
-        msg = "At least one population workbook file is required"
+        msg = "At least one population file is required"
         raise LoadError(msg)
 
     prepared_items: list[_PreparedLoad] = []
-    for path in paths:
-        workbook, digest, file_bytes = read_population_file(path)
-        prepared_items.append(
-            _prepare_load(
-                workbook,
+    if source.format == "timeline_csv":
+        seen_dates: dict[date, str] = {}
+        for path in paths:
+            timeline, digest, file_bytes = read_timeline_file(path)
+            batch = _prepare_timeline_load(
+                timeline,
                 instance=instance,
                 source=source,
                 filename=path.name,
                 sha256=digest,
                 file_bytes=file_bytes,
             )
-        )
+            for item in batch:
+                if item.reference_date in seen_dates:
+                    msg = (
+                        f"Duplicate reference date {item.reference_date.isoformat()} across "
+                        f"files {seen_dates[item.reference_date]!r} and {path.name!r}"
+                    )
+                    raise LoadError(msg)
+                seen_dates[item.reference_date] = path.name
+            prepared_items.extend(batch)
+    else:
+        for path in paths:
+            workbook, digest, file_bytes = read_population_file(path)
+            prepared_items.append(
+                _prepare_load(
+                    workbook,
+                    instance=instance,
+                    source=source,
+                    filename=path.name,
+                    sha256=digest,
+                    file_bytes=file_bytes,
+                )
+            )
     return tuple(prepared_items)
 
 
@@ -450,13 +768,14 @@ def load_prepared(
     source: SourceConfig,
     fetched_at: datetime | date | str,
 ) -> tuple[PopulationLoadResult, ...]:
-    """Write already-validated population workbooks in one transaction as ``malenter_loader``."""
+    """Write already-validated population rows in one transaction as ``malenter_loader``."""
     if not prepared_items:
-        msg = "At least one population workbook file is required"
+        msg = "At least one population file is required"
         raise LoadError(msg)
     fetched_dt = parse_fetched_at(fetched_at)
 
     results: list[PopulationLoadResult] = []
+    doc_cache: dict[str, int] = {}
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
         area_id = _ensure_area(cur, instance)
@@ -470,6 +789,7 @@ def load_prepared(
                     source_title=source.title,
                     prepared=prepared,
                     fetched_at=fetched_dt,
+                    doc_cache=doc_cache,
                 )
             )
     return tuple(results)
@@ -483,24 +803,26 @@ def load_files(
     source: SourceConfig,
     fetched_at: datetime | date | str,
 ) -> tuple[PopulationLoadResult, ...]:
-    """Read, validate and load one or more population workbooks in one transaction.
+    """Read, validate and load one or more population files in one transaction.
 
     Every file is read and matched against the instance's area and source URL
-    table before the transaction opens, so a single bad file leaves the database
-    untouched.
+    declaration before the transaction opens, so a single bad file leaves the
+    database untouched.
 
     Args:
         connection: Open ``psycopg`` connection allowed to ``SET LOCAL ROLE malenter_loader``.
-        paths: One or more ``.xlsx`` workbook paths.
+        paths: One or more ``.xlsx`` workbooks (``format = "workbook"``) or
+            regional-database CSV exports (``format = "timeline_csv"``).
         instance: Validated instance configuration.
         source: Validated population source declaration.
         fetched_at: ISO date/timestamp, :class:`date`, or :class:`datetime`.
 
     Returns:
-        Tuple of :class:`PopulationLoadResult` in the order of ``paths``.
+        Tuple of :class:`PopulationLoadResult` in prepared order.
 
     Raises:
-        LoadError: If ``paths`` is empty or any file fails validation.
+        LoadError: If ``paths`` is empty or any file fails validation or
+            cross-source overlap verification.
     """
     fetched_dt = parse_fetched_at(fetched_at)
     prepared_items = prepare_files(paths, instance=instance, source=source)

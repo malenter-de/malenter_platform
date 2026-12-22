@@ -44,3 +44,9 @@ columns:
   - name: sha256
     type: char(64)
     description: SHA-256 of that file.
+  - name: source_id
+    type: text
+    nullable: true
+    description: >-
+      Identifier of the source the row was read from, matching
+      `published.source.source_id`; null on releases cut before migration 0013.

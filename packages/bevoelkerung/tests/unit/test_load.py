@@ -15,11 +15,18 @@ from bevoelkerung.load import (
     LoadError,
     PopulationLoadResult,
     load_population,
+    load_timeline,
     match_area_record,
     parse_fetched_at,
     sha256_file,
+    verify_overlap,
 )
-from bevoelkerung.reader import MunicipalityPopulation, PopulationWorkbook
+from bevoelkerung.reader import (
+    MunicipalityPopulation,
+    PopulationTimeline,
+    PopulationWorkbook,
+    TimelineFigure,
+)
 
 
 @pytest.mark.unit
@@ -66,12 +73,36 @@ class _FakePopulationDb:
     """In-memory fake psycopg connection recording SQL statements and simulating upsert state."""
 
     def __init__(
-        self, *, existing_pop: tuple[int, int] | None = None, existing_doc_id: int | None = None
+        self,
+        *,
+        existing_pop: dict[date, tuple[int, int, int | None, int | None, str | None, int, str]]
+        | tuple[int, int]
+        | None = None,
+        existing_doc_id: int | None = None,
+        existing_source_id: str = "musterland_population",
     ) -> None:
         self.statements: list[tuple[str, Any]] = []
-        self.existing_pop = existing_pop
+        if isinstance(existing_pop, dict):
+            self.existing_by_date = dict(existing_pop)
+        elif existing_pop is not None:
+            row_id, doc_id = existing_pop
+            self.existing_by_date = {
+                date(2025, 12, 31): (
+                    row_id,
+                    1050,
+                    500,
+                    550,
+                    "Zensus 2022",
+                    doc_id,
+                    existing_source_id,
+                )
+            }
+        else:
+            self.existing_by_date = {}
         self.existing_doc_id = existing_doc_id
         self._last_sql = ""
+        self._last_params: Any = None
+        self._next_row_id = 101
 
     @contextmanager
     def transaction(self) -> Any:
@@ -95,6 +126,7 @@ class _FakePopulationCursor:
         compact = " ".join(query.split())
         self._db.statements.append((compact, params))
         self._db._last_sql = compact
+        self._db._last_params = params
         return self
 
     def fetchone(self) -> tuple[Any, ...] | None:
@@ -105,10 +137,13 @@ class _FakePopulationCursor:
             return (self._db.existing_doc_id,) if self._db.existing_doc_id is not None else None
         if q.startswith("INSERT INTO core.document"):
             return (42,)
-        if q.startswith("SELECT id, document_id FROM bevoelkerung.population"):
-            return self._db.existing_pop
+        if "FROM bevoelkerung.population p JOIN core.document d" in q:
+            ref_date = self._db._last_params[1]
+            return self._db.existing_by_date.get(ref_date)
         if q.startswith("INSERT INTO bevoelkerung.population"):
-            return (101,)
+            rid = self._db._next_row_id
+            self._db._next_row_id += 1
+            return (rid,)
         return None
 
 
@@ -247,3 +282,163 @@ def test_cli_reports_errors_cleanly_and_formats_summary(
         )
     )
     assert summary == "2025-12-31: inserted (1050 residents, Zensus 2022, document 3)"
+
+
+@pytest.mark.unit
+def test_verify_overlap_checks_residents_and_basis_and_refuses_mismatch() -> None:
+    wb_2021 = PopulationWorkbook(
+        reference_date=date(2021, 12, 31),
+        basis="Zensus 2011",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 490, 510, 1000),),
+    )
+    wb_2022 = PopulationWorkbook(
+        reference_date=date(2022, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 500, 520, 1020),),
+    )
+    tl_ok = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+        ),
+    )
+    verified = verify_overlap(
+        [wb_2021, wb_2022], tl_ok, ars="990550028028", expected_area_name="Musterstadt"
+    )
+    assert verified == (date(2021, 12, 31), date(2022, 12, 31))
+
+    # Count mismatch fails.
+    tl_bad_count = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(TimelineFigure(date(2021, 12, 31), 1001, "Zensus 2011"),),
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31.*1000.*1001"):
+        verify_overlap([wb_2021], tl_bad_count, ars="990550028028")
+
+    # Basis mismatch fails.
+    tl_bad_basis = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2022"),),
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31.*Zensus 2011.*Zensus 2022"):
+        verify_overlap([wb_2021], tl_bad_basis, ars="990550028028")
+
+    # Area name mismatch fails.
+    with pytest.raises(LoadError, match=r"Musterstadt.*Nachbardorf"):
+        verify_overlap([wb_2021], tl_ok, ars="990550028028", expected_area_name="Nachbardorf")
+
+
+@pytest.mark.unit
+def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_mismatch(
+    musterstadt_dir: Path,
+) -> None:
+    """Timeline inserts non-overlapping years with null male/female and verifies workbook overlap."""
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    timeline = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2017, 12, 31), 995, "Zensus 2011"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
+        ),
+    )
+    fake_db = _FakePopulationDb(
+        existing_pop={
+            date(2025, 12, 31): (
+                88,
+                1050,
+                500,
+                550,
+                "Zensus 2022",
+                11,
+                "musterland_population",
+            )
+        }
+    )
+
+    results = load_timeline(
+        fake_db,  # type: ignore[arg-type]
+        timeline,
+        instance=instance,
+        source=hist_source,
+        filename="770",
+        sha256="d" * 64,
+        file_bytes=3000,
+        fetched_at="2026-12-22",
+    )
+    assert [
+        (r.reference_date, r.action, r.male, r.female, r.basis, r.document_id) for r in results
+    ] == [
+        (date(2010, 12, 31), "inserted", None, None, "Volkszählung 1987", 42),
+        (date(2017, 12, 31), "inserted", None, None, "Zensus 2011", 42),
+        (date(2025, 12, 31), "verified", 500, 550, "Zensus 2022", 11),
+    ]
+    # Workbook row was NOT overwritten.
+    assert not any(
+        stmt.startswith("UPDATE bevoelkerung.population") for stmt, _ in fake_db.statements
+    )
+
+    # Disagreement on overlapping workbook row raises LoadError.
+    bad_db = _FakePopulationDb(
+        existing_pop={
+            date(2025, 12, 31): (
+                88,
+                1051,
+                501,
+                550,
+                "Zensus 2022",
+                11,
+                "musterland_population",
+            )
+        }
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31.*1051.*1050"):
+        load_timeline(
+            bad_db,  # type: ignore[arg-type]
+            timeline,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+    # Reverse load order: workbook upgrades an agreeing timeline row to keep male/female.
+    wb = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 500, 550, 1050),),
+    )
+    rev_db = _FakePopulationDb(
+        existing_pop={
+            date(2025, 12, 31): (
+                99,
+                1050,
+                None,
+                None,
+                "Zensus 2022",
+                42,
+                "musterland_population_timeline",
+            )
+        }
+    )
+    res_upgrade = load_population(
+        rev_db,  # type: ignore[arg-type]
+        wb,
+        instance=instance,
+        source=wb_source,
+        filename="pop_2025.xlsx",
+        sha256="a" * 64,
+        file_bytes=1234,
+        fetched_at="2026-12-22",
+    )
+    assert res_upgrade.action == "updated"
+    assert res_upgrade.male == 500
+    assert res_upgrade.female == 550
+    assert any(stmt.startswith("UPDATE bevoelkerung.population") for stmt, _ in rev_db.statements)

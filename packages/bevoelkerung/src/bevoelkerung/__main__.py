@@ -65,7 +65,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     load_parser = subparsers.add_parser(
         "load",
-        help="Read one or more population workbooks and load them into the database.",
+        help="Read one or more population workbooks or time-series CSVs and load them into the database.",
     )
     load_parser.add_argument(
         "--instance",
@@ -88,7 +88,7 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=Path,
         metavar="file",
-        help="One or more official population .xlsx workbooks to read and load.",
+        help="One or more official population .xlsx workbooks or regional-database CSV exports to read and load.",
     )
 
     release_parser = subparsers.add_parser(

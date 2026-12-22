@@ -290,3 +290,111 @@ def test_cli_loads_multiple_files_and_rolls_back_on_error(
             (date(2021, 12, 31), 1000, "Zensus 2011"),
             (date(2022, 12, 31), 1020, "Zensus 2022"),
         ]
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
+    database_url: str,
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """Two-source load keeps workbook rows on overlap, adds earlier years with null sex, and fails on mismatch."""
+    db.upgrade(database_url, "head")
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    wb_2021 = build_workbook(
+        tmp_path / "pop_2021.xlsx",
+        quarter_label="4. Quartal 2021",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2011",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 490, 510, 1000)],
+    )
+    wb_2022 = build_workbook(
+        tmp_path / "pop_2022.xlsx",
+        quarter_label="4. Quartal 2022",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 30. Dezember 2022 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 495, 525, 1020)],
+    )
+    csv_ok = build_timeline_csv(
+        tmp_path / "770_ok",
+        area_name="Musterstadt",
+        rows=[
+            (2000, [180, 70, 60, 290, 190, 190], 980),
+            (2010, [170, 70, 50, 270, 210, 220], 990),
+            (2011, [160, 65, 45, 255, 220, 230], 975),
+            (2021, [150, 60, 40, 215, 250, 285], 1000),
+            (2022, [145, 55, 45, 220, 255, 300], 1020),
+        ],
+    )
+    csv_bad = build_timeline_csv(
+        tmp_path / "770_bad",
+        area_name="Musterstadt",
+        rows=[
+            (2000, [180, 70, 60, 290, 190, 190], 980),
+            (2021, [150, 60, 40, 215, 250, 286], 1001),
+        ],
+    )
+
+    with psycopg.connect(database_url) as conn:
+        load_files(
+            conn, [wb_2021, wb_2022], instance=instance, source=wb_source, fetched_at="2026-12-17"
+        )
+
+    # A mismatching CSV rolls back completely so 2000 is not inserted either.
+    from bevoelkerung.load import LoadError
+
+    with psycopg.connect(database_url) as conn, pytest.raises(LoadError, match=r"2021-12-31"):
+        load_files(conn, [csv_bad], instance=instance, source=hist_source, fetched_at="2026-12-22")
+
+    with psycopg.connect(database_url) as conn:
+        assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (2,)
+
+    # Agreeing CSV inserts 2000..2011 with null male/female and verifies 2021..2022 without overwriting.
+    with psycopg.connect(database_url) as conn:
+        results = load_files(
+            conn, [csv_ok], instance=instance, source=hist_source, fetched_at="2026-12-22"
+        )
+    assert [(r.reference_date, r.action) for r in results] == [
+        (date(2000, 12, 31), "inserted"),
+        (date(2010, 12, 31), "inserted"),
+        (date(2011, 12, 31), "inserted"),
+        (date(2021, 12, 31), "verified"),
+        (date(2022, 12, 31), "verified"),
+    ]
+
+    with psycopg.connect(database_url) as conn:
+        rows = conn.execute(
+            """
+            SELECT p.reference_date, p.residents, p.male, p.female, p.basis, d.source_id
+            FROM bevoelkerung.population p
+            JOIN core.document d ON d.id = p.document_id
+            ORDER BY p.reference_date
+            """
+        ).fetchall()
+    assert rows == [
+        (
+            date(2000, 12, 31),
+            980,
+            None,
+            None,
+            "Volkszählung 1987",
+            "musterland_population_timeline",
+        ),
+        (
+            date(2010, 12, 31),
+            990,
+            None,
+            None,
+            "Volkszählung 1987",
+            "musterland_population_timeline",
+        ),
+        (date(2011, 12, 31), 975, None, None, "Zensus 2011", "musterland_population_timeline"),
+        (date(2021, 12, 31), 1000, 490, 510, "Zensus 2011", "musterland_population"),
+        (date(2022, 12, 31), 1020, 495, 525, "Zensus 2022", "musterland_population"),
+    ]

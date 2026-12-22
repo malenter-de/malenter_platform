@@ -40,6 +40,7 @@ class PopulationRow:
     basis: str | None
     official_url: str
     sha256: str
+    source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class PublishedPopulationRelease:
     release: ReleaseRow
     source: SourceInfo
     rows: tuple[PopulationRow, ...]
+    sources: tuple[SourceInfo, ...] = ()
 
 
 def _load_population_rows(
@@ -66,7 +68,8 @@ def _load_population_rows(
             female,
             basis,
             official_url,
-            sha256
+            sha256,
+            source_id
         FROM published.bevoelkerung_population
         WHERE release_id = %s
         ORDER BY ars ASC, reference_date ASC
@@ -84,35 +87,66 @@ def _load_population_rows(
             basis=None if row[6] is None else str(row[6]),
             official_url=str(row[7]),
             sha256=str(row[8]).strip(),
+            source_id=None if len(row) <= 9 or row[9] is None else str(row[9]).strip(),
         )
         for row in raw_rows
     )
 
 
-def _load_single_published_source(
+def _load_published_sources(
     cur: psycopg.Cursor[Any],
     release_obj: ReleaseRow,
-) -> SourceInfo:
-    sources = load_published_release_sources(cur, release_obj.release_id)
-    if len(sources) != 1:
+    rows: tuple[PopulationRow, ...],
+) -> tuple[SourceInfo, tuple[SourceInfo, ...]]:
+    raw_sources = load_published_release_sources(cur, release_obj.release_id)
+    if not raw_sources:
         msg = (
             f"Release {release_obj.label!r} (id {release_obj.release_id}) has "
-            f"{len(sources)} row(s) in published.source; expected exactly 1."
+            "no rows in published.source; expected at least 1."
         )
         raise ValueError(msg)
-    src = sources[0]
-    if not src.licence:
-        msg = (
-            f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
-            "has no licence."
+
+    sources: list[SourceInfo] = []
+    for src in raw_sources:
+        if not src.licence:
+            msg = (
+                f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
+                "has no licence."
+            )
+            raise ValueError(msg)
+        sources.append(
+            SourceInfo(
+                id=src.source_id,
+                title=src.title,
+                publisher=src.publisher,
+                address=src.address,
+                licence=src.licence,
+            )
         )
-        raise ValueError(msg)
-    return SourceInfo(
-        title=src.title,
-        publisher=src.publisher,
-        address=src.address,
-        licence=src.licence,
+
+    sources_by_id = {src.id: src for src in sources if src.id is not None}
+    missing_ids = sorted(
+        {
+            row.source_id
+            for row in rows
+            if row.source_id is not None and row.source_id not in sources_by_id
+        }
     )
+    if missing_ids:
+        msg = (
+            f"Release {release_obj.label!r} references source(s) {missing_ids} missing from "
+            "published.source."
+        )
+        raise ValueError(msg)
+
+    ordered = tuple(sources)
+    primary = ordered[0]
+    dated_with_source = [row for row in rows if row.source_id is not None]
+    if dated_with_source:
+        latest_row = max(dated_with_source, key=lambda item: (item.reference_date, item.ars))
+        if latest_row.source_id is not None:
+            primary = sources_by_id[latest_row.source_id]
+    return primary, ordered
 
 
 def load_release(
@@ -133,19 +167,24 @@ def load_release(
         dataset_id: Dataset identifier in ``published.release`` (default ``"bevoelkerung"``).
 
     Returns:
-        A :class:`PublishedPopulationRelease` holding the release, its source and its rows.
+        A :class:`PublishedPopulationRelease` holding the release, its source(s) and its rows.
 
     Raises:
         ProblemError: If no matching release exists in ``published.release``.
-        ValueError: If ``published.source`` does not hold exactly one licensed source
-            for the release.
+        ValueError: If ``published.source`` is empty, lacks a licence, or omits a
+            source referenced by the released rows.
     """
     with connection.cursor() as cur:
         release_obj = load_published_release_row(cur, dataset_id, release)
-        source = _load_single_published_source(cur, release_obj)
         rows = _load_population_rows(cur, release_obj.release_id)
+        primary_source, sources = _load_published_sources(cur, release_obj, rows)
 
-    return PublishedPopulationRelease(release=release_obj, source=source, rows=rows)
+    return PublishedPopulationRelease(
+        release=release_obj,
+        source=primary_source,
+        rows=rows,
+        sources=sources,
+    )
 
 
 def _resolve_release(
@@ -168,6 +207,14 @@ def _group_rows_by_area(
     return dict(grouped)
 
 
+def _ordered_release_sources(data: PublishedPopulationRelease) -> tuple[SourceInfo, ...]:
+    if data.sources:
+        return tuple(sorted(data.sources, key=lambda src: (src.id or "", src.title)))
+    if data.source.id:
+        return (data.source,)
+    return ()
+
+
 def list_population_areas(
     source_data: PublishedPopulationRelease | psycopg.Connection[Any],
     *,
@@ -180,6 +227,7 @@ def list_population_areas(
     """
     data = _resolve_release(source_data, release)
     by_area = _group_rows_by_area(data)
+    ordered_sources = _ordered_release_sources(data)
 
     areas: list[dict[str, Any]] = []
     for ars in sorted(by_area):
@@ -193,11 +241,14 @@ def list_population_areas(
             }
         )
 
-    return {
+    payload: dict[str, Any] = {
         "release": release_dict(data.release),
         "source": data.source.to_dict(),
         "areas": areas,
     }
+    if ordered_sources and all(src.id for src in ordered_sources):
+        payload["sources"] = [src.to_entry_dict() for src in ordered_sources]
+    return payload
 
 
 def get_population(
@@ -224,8 +275,31 @@ def get_population(
             status=404,
         )
 
-    figures = [
-        {
+    ordered_sources = _ordered_release_sources(data)
+    sources_by_id = {src.id: src for src in ordered_sources if src.id is not None}
+
+    used_source_ids = {row.source_id for row in area_rows if row.source_id is not None}
+    missing_ids = sorted(sid for sid in used_source_ids if sid not in sources_by_id)
+    if missing_ids:
+        msg = f"Area {ars!r} references source(s) {missing_ids} missing from release sources."
+        raise ValueError(msg)
+
+    area_sources: tuple[SourceInfo, ...]
+    if used_source_ids:
+        area_sources = tuple(sources_by_id[sid] for sid in sorted(used_source_ids))
+        latest_source_id = area_rows[-1].source_id
+        primary_source = (
+            sources_by_id[latest_source_id]
+            if latest_source_id is not None and latest_source_id in sources_by_id
+            else area_sources[0]
+        )
+    else:
+        area_sources = ordered_sources
+        primary_source = data.source
+
+    figures: list[dict[str, Any]] = []
+    for row in area_rows:
+        fig: dict[str, Any] = {
             "reference_date": row.reference_date.isoformat(),
             "residents": row.residents,
             "male": row.male,
@@ -234,12 +308,16 @@ def get_population(
             "official_url": row.official_url,
             "sha256": row.sha256,
         }
-        for row in area_rows
-    ]
+        if row.source_id is not None:
+            fig["source_id"] = row.source_id
+        figures.append(fig)
 
-    return {
+    payload: dict[str, Any] = {
         "release": release_dict(data.release),
-        "source": data.source.to_dict(),
+        "source": primary_source.to_dict(),
         "area": area_dict(ars, area_rows[-1].area_name),
         "figures": figures,
     }
+    if area_sources and all(src.id for src in area_sources):
+        payload["sources"] = [src.to_entry_dict() for src in area_sources]
+    return payload
