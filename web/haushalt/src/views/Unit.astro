@@ -62,7 +62,7 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../lib/corrections.ts";
-import { extractInternalCharges } from "../lib/explain.ts";
+import { extractInternalCharges, FEEDS_ORDINARY_EXPENSES } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
@@ -258,6 +258,7 @@ const unitPictureSupplementNotice =
 				originalDoc: detail.document,
 				supplements: unitSupplements,
 				locale,
+				feedsFilter: new Set([FEEDS_ORDINARY_EXPENSES]),
 			})
 		: null;
 const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;

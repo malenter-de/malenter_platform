@@ -83,19 +83,17 @@ import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildTopicContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
-	buildAccountLinesSupplementNotice,
-	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
-	buildPartialDroppedTopicNotice,
 	buildSourceSupplementItems,
 	formatPagesOrDerived,
 	getLatestSupplement,
-	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
+	buildTopicPartsSupplementNotice,
+	buildTopicYearsSupplementEntries,
 	collectTopicLeafUnits,
 	extractTopicAccountParts,
 	isTopicItemsMode,
@@ -439,7 +437,8 @@ if (isInterestTopic) {
 }
 
 // Build-time invariant (Req 5): fail if a topic page would print 0 EUR as its
-// headline while the underlying unit/parts total is not 0.
+// headline while the underlying unit/parts total is not 0 (unless a supplement
+// explicitly cut the topic's matched account(s) from a non-zero amount to 0).
 const headlineStripItem = totalsStrip.items.find((item) => item.isHeadline);
 assertTopicHeadlineNotZeroWhenUnitNonZero({
 	topicId: topic.id,
@@ -448,6 +447,7 @@ assertTopicHeadlineNotZeroWhenUnitNonZero({
 	headlineAmount,
 	headlineText: headlineStripItem?.amountShort ?? null,
 	unitTotal: resolvedTopicTotal(resolved),
+	allowCutToZeroBySupplement: Boolean(accountParts?.cutToZeroBySupplement),
 });
 
 const perCapitaNote =
@@ -456,128 +456,45 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const topicRowFilter =
-	accountParts && accountParts.coveredRows.length > 0 ? new Set(accountParts.coveredRows) : undefined;
 const topicPartsSuppNotice =
 	!isActual && plan.supplements?.length
-		? isPartialDropped
-			? buildPartialDroppedTopicNotice({
-					topicName,
-					planYear: sourcePlanYear,
-					originalDoc: plan.document,
-					supplements: plan.supplements,
-					supplementNumber: accountParts?.droppedSupplementNumber ?? latestPlanSupp?.number ?? null,
-					locale,
-				})
-			: isUnreportedItems
-				? null
-				: isItemsTopic
-					? buildAccountLinesSupplementNotice({
-							details: currentUnitDetails,
-							unitSlugs: [...currentUnitDetails.keys()],
-							rowFilter: topicRowFilter,
-							col: ctx.column,
-							planYear: sourcePlanYear,
-							originalDoc: plan.document,
-							supplements: plan.supplements,
-							locale,
-						})
-					: buildChildrenSupplementNotice({
-							children: resolved.parts.map((part) => part.node),
-							col: ctx.column,
-							planYear: sourcePlanYear,
-							originalDoc: plan.document,
-							supplements: plan.supplements,
-							locale,
-							index: taskIndex,
-						})
+		? buildTopicPartsSupplementNotice({
+				topic,
+				topicName,
+				taskIndex,
+				accountParts,
+				currentUnitDetails,
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				latestSupplementNumber: latestPlanSupp?.number ?? null,
+				locale,
+			})
 		: null;
 const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
-const topicYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const fy of getNavigableYears(budget)) {
-	if (fy.best.role === "actual") continue;
-	const snap = snapshots.get(fy.best.plan_year);
-	if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
-	const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-	const res = resolveTopicParts(topic, snap.taskIndex, col);
-	if (isItemsTopic) {
-		const yearDetails = detailsByPlanYear.get(fy.best.plan_year);
-		if (yearDetails && res.parts.length > 0) {
-			const ap = extractTopicAccountParts({
-				topic,
-				resolved: res,
-				taskIndex: snap.taskIndex,
-				detailsBySlug: yearDetails,
-				col,
-				locale,
-			});
-			if (ap) {
-				if (
-					ap.mode !== "partial-dropped" &&
-					ap.mode !== "unreported" &&
-					ap.totalAmount !== null &&
-					ap.originalTotalAmount !== null &&
-					ap.totalAmount !== ap.originalTotalAmount
-				) {
-					topicYearsSuppEntries.push({
-						fiscalYear: fy.fiscal_year,
-						planYear: fy.best.plan_year,
-						originalDoc: snap.document,
-						supplements: snap.supplements,
-						supplementNumber: ap.droppedSupplementNumber ?? snap.supplements[0].number,
-						inForce: ap.totalAmount,
-						original: ap.originalTotalAmount,
-					});
-				}
-				continue;
-			}
-		}
-	}
-	let changed = false;
-	let inForceSum = 0;
-	let origSum = 0;
-	let suppNum = 0;
-	let anyDerived = false;
-	for (const part of res.parts) {
-		const fig = part.node.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
-		if (!fig) continue;
-		const curVal = isIncomeTopic ? fig.income : fig.expenses;
-		const repVal = fig.replaced ? (isIncomeTopic ? fig.replaced.income : fig.replaced.expenses) : curVal;
-		if (curVal !== null) inForceSum += curVal;
-		if (repVal !== null) origSum += repVal;
-		if (fig.replaced && curVal !== repVal) {
-			changed = true;
-			if (fig.replaced.supplement > suppNum) suppNum = fig.replaced.supplement;
-			if (fig.replaced.derived) anyDerived = true;
-		}
-	}
-	if (changed && inForceSum !== origSum) {
-		topicYearsSuppEntries.push({
-			fiscalYear: fy.fiscal_year,
-			planYear: fy.best.plan_year,
-			originalDoc: snap.document,
-			supplements: snap.supplements,
-			supplementNumber: suppNum || snap.supplements[0].number,
-			inForce: inForceSum,
-			original: origSum,
-			derived: anyDerived,
-		});
-	}
-}
+const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
+	topic,
+	budget,
+	snapshots,
+	detailsByPlanYear,
+	locale,
+});
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
-const explorer = isNoItemFigure
-	? null
-	: accountParts
-		? prepareTopicAccountExplorer({
-				topic,
-				accounts: accountParts,
-				baseColorSlot: resolved.colorSlot,
-				fiscalYear,
-				locale,
-				isActual,
-			})
-		: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
+const explorer =
+	isNoItemFigure || accountParts?.cutToZeroBySupplement
+		? null
+		: accountParts
+			? prepareTopicAccountExplorer({
+					topic,
+					accounts: accountParts,
+					baseColorSlot: resolved.colorSlot,
+					fiscalYear,
+					locale,
+					isActual,
+				})
+			: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
 
 // Build prominent cross-links to /{year}/einnahmen/#kreis-und-land (for levies & interest)
 // and /{year}/einnahmen/steuern/ (for taxes), verified against live answers so zero links break.
@@ -587,39 +504,41 @@ let prominentCrossLink: { href: string; label: string; kind: "levies" | "taxes" 
 const gfUnits = findGeneralFinanceUnits(taskIndex);
 const rootIncomeKinds = extractIncomeKindsFromNode(taskIndex.root, ctx.column);
 
+const loadAllGfDetails = async (): Promise<Map<string, UnitDetail>> => {
+	const merged = new Map(currentUnitDetails);
+	const missing = gfUnits.allUnits.filter((u) => !u.unit?.slug || !merged.has(u.unit.slug));
+	if (missing.length > 0) {
+		const extra = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, missing);
+		for (const [k, v] of extra.entries()) merged.set(k, v);
+	}
+	return merged;
+};
+
 if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
-	if (rootIncomeKinds) {
-		let hasLeviesAnchor = false;
-		if (gfUnits.allUnits.length > 0 && (!ctx.isAccountsOnlyActual || isActual)) {
-			const gfDetails =
-				currentUnitDetails.size > 0
-					? currentUnitDetails
-					: await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-			const yearTaxes = getRootKindAmount(taskIndex.root, TAXES_INCOME_ROW, ctx.column);
-			const wholeInterest = extractWholeBudgetInterest(taskIndex, gfUnits.financeUnits, ctx.column);
-			const levies = extractDistrictStateLevies(
-				gfUnits.taxTransferUnits,
-				gfUnits.financeUnits,
-				gfDetails,
-				ctx.column,
-				yearTaxes,
-				wholeInterest,
-			);
-			hasLeviesAnchor = levies !== null;
+	// Mirror IncomeOverview.astro's exact guard: render the "Kreis und Land" link
+	// ONLY when /{year}/einnahmen/ actually renders the section with its anchor.
+	if (rootIncomeKinds && gfUnits.allUnits.length > 0 && !(ctx.isAccountsOnlyActual && rootIncomeView === "default")) {
+		const gfDetails = await loadAllGfDetails();
+		const yearTaxes = getRootKindAmount(taskIndex.root, TAXES_INCOME_ROW, ctx.column);
+		const wholeInterest = extractWholeBudgetInterest(taskIndex, gfUnits.financeUnits, ctx.column);
+		const levies = extractDistrictStateLevies(
+			gfUnits.taxTransferUnits,
+			gfUnits.financeUnits,
+			gfDetails,
+			ctx.column,
+			yearTaxes,
+			wholeInterest,
+		);
+		if (levies !== null) {
+			prominentCrossLink = {
+				href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
+				label: fill(tp.leviesLinkLabel, { year: fiscalYear }),
+				kind: "levies",
+			};
 		}
-		prominentCrossLink = {
-			href: hasLeviesAnchor
-				? `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`
-				: incomeRoute(locale, fiscalYear, rootIncomeView),
-			label: fill(tp.leviesLinkLabel, { year: fiscalYear }),
-			kind: "levies",
-		};
 	}
 } else if (isItemsTopic && isIncomeTopic && rootIncomeKinds && gfUnits.allUnits.length > 0) {
-	const gfDetails =
-		currentUnitDetails.size > 0
-			? currentUnitDetails
-			: await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
+	const gfDetails = await loadAllGfDetails();
 	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column);
 	if (drilldownRows.includes(TAXES_INCOME_ROW)) {
 		const taxTargetView = ctx.isAccountsOnlyActual ? "plan" : incomeKindView;
@@ -952,6 +871,7 @@ const showBestBasisCol =
 						hasAnyCompositionChange={yearsModel.hasCompositionChange}
 						compositionNote={compositionNoteText}
 						emptyBarsNote={emptyBarsNoteText}
+						yTicks={yearsModel.yTicks}
 						colorSlot={yearsModel.colorSlot}
 						slots={yearsModel.slots}
 					/>
@@ -974,6 +894,7 @@ const showBestBasisCol =
 							legendPlanning={t.chartTextures.planning}
 							hasAnyPlanning={yearsModel.hasAnyPlanning}
 							emptyBarsNote={emptyBarsNoteText}
+							yTicks={yearsModel.coreSeries.yTicks}
 							colorSlot={yearsModel.colorSlot}
 							slots={yearsModel.coreSeries.slots}
 						/>

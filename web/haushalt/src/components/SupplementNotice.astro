@@ -7,7 +7,7 @@
 // budget document/page, and the original plan document/page.
 // Imports no catalogue or formatter.
 
-import type { SupplementNoticeData } from "../lib/supplements.ts";
+import { assertNoEqualSupplementNoticeStrings, type SupplementNoticeData } from "../lib/supplements.ts";
 
 interface Props {
 	notice: SupplementNoticeData | null | undefined;
@@ -18,6 +18,9 @@ interface Props {
 }
 
 const { notice, scope, compact = false, fold = false } = Astro.props;
+if (notice) {
+	assertNoEqualSupplementNoticeStrings(notice, scope);
+}
 const compactBody = compact && notice ? (notice.compactText ?? notice.originallySummary ?? null) : null;
 const entrySuppLink = fold && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
 const entryDocLinks = fold && notice ? notice.links.filter((l) => l.kind !== "supplement-page") : [];

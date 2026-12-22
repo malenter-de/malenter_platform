@@ -117,7 +117,11 @@ const {
 
 const PAD_TOP = $derived(showIncomeAndResult ? 42 : censusBreaks.length > 0 ? 36 : 32);
 const PAD_BOTTOM = $derived(compact ? 34 : 42);
-const PAD_LEFT = $derived(yTicks.length > 0 ? 58 : 20);
+const PAD_LEFT = $derived.by(() => {
+	if (yTicks.length === 0) return 20;
+	const maxLen = Math.max(...yTicks.map((t) => t.label.length));
+	return Math.max(58, Math.ceil(maxLen * 7.2) + 14);
+});
 const PAD_RIGHT = 20;
 const TOP_PANEL_HEIGHT = 148;
 const PANEL_GAP = 42;

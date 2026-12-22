@@ -1325,7 +1325,7 @@ test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes 
 	assert.equal(notice.topChanges.length, 2, "distinct changes in part 1 and part 2 on the same row must both be kept");
 });
 
-test("review_1 F4 (unit): prepareTopicItemsCourse omits a rows-fallback year without injecting 0 EUR or row totals", async () => {
+test("review_1 F4 + hh-supp-notices L1 (unit): prepareTopicItemsCourse names a rows-fallback year as original, never as a point in force or row pseudo-item", async () => {
 	const [steuernTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
 	const { taskIndex: task2026, detail61100: detail2026 } = await buildDroppedItemsFixture();
 	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
@@ -1374,11 +1374,17 @@ test("review_1 F4 (unit): prepareTopicItemsCourse omits a rows-fallback year wit
 	assert.equal(course.show, true, "course should still show 2024 and 2025 single-account years");
 	const courseYears = course.years.map((y) => y.year);
 	assert.ok(courseYears.includes(2024) && courseYears.includes(2025), `expected 2024 & 2025 in ${courseYears}`);
-	assert.equal(
-		courseYears.includes(2026),
-		false,
-		"rows-fallback year 2026 must not appear with fabricated 0 EUR or row-level pseudo-items in per-account course",
-	);
+	const yr2026 = course.years.find((y) => y.year === 2026);
+	assert.ok(yr2026, "rows-fallback year 2026 must be named explicitly in per-account course");
+	assert.equal(yr2026.basis, "original", "rows-fallback year 2026 must be marked as original, never as in-force plan");
+	assert.ok(course.droppedYearsNote?.includes("2026"), "course note must name dropped year 2026");
+	for (const item of course.items) {
+		assert.equal(
+			item.sparkPoints.some((pt) => pt.fiscalYear === 2026),
+			false,
+			"rows-fallback year 2026 must never be plotted as a point of the sparkline in force",
+		);
+	}
 	assert.equal(
 		course.items.some((s) => /Steuern und ähnliche Abgaben|Zuwendungen und allgemeine Umlagen/.test(s.label)),
 		false,
