@@ -242,8 +242,12 @@ export async function startDistServer(distDir, transformHtml) {
  * Launch one headless Chromium instance speaking Chrome DevTools Protocol over
  * WebSocket so tests can navigate, resize viewports, scroll, click, press keys,
  * and evaluate expressions in a single fast browser process.
+ *
+ * `readyTimeoutMs` only bounds the wait: the first start on a fresh CI machine
+ * can take longer than 15 s. A browser that fails to come up is ended before the
+ * error is passed on, because its open pipes would keep the test run alive.
  */
-export async function launchCdpBrowser(chromeBin) {
+export async function launchCdpBrowser(chromeBin, { readyTimeoutMs = 60_000 } = {}) {
 	const proc = spawn(
 		chromeBin,
 		[
@@ -259,12 +263,27 @@ export async function launchCdpBrowser(chromeBin) {
 		],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
+	try {
+		return await connectCdp(proc, readyTimeoutMs);
+	} catch (err) {
+		await endProcess(proc);
+		throw err;
+	}
+}
 
+async function endProcess(proc) {
+	if (proc.exitCode !== null || proc.signalCode !== null || proc.pid === undefined) return;
+	const gone = new Promise((resolve) => proc.once("exit", resolve));
+	proc.kill("SIGKILL");
+	await gone;
+}
+
+async function connectCdp(proc, readyTimeoutMs) {
 	const wsUrl = await new Promise((resolve, reject) => {
 		let stderrBuf = "";
 		const timer = setTimeout(() => {
 			reject(new Error(`Timed out waiting for Chromium CDP endpoint. stderr:\n${stderrBuf}`));
-		}, 15000);
+		}, readyTimeoutMs);
 		proc.stderr.on("data", (chunk) => {
 			stderrBuf += chunk.toString("utf8");
 			const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
@@ -272,6 +291,10 @@ export async function launchCdpBrowser(chromeBin) {
 				clearTimeout(timer);
 				resolve(m[1]);
 			}
+		});
+		proc.once("error", (err) => {
+			clearTimeout(timer);
+			reject(err);
 		});
 		proc.once("exit", (code) => {
 			clearTimeout(timer);
@@ -396,8 +419,7 @@ export async function launchCdpBrowser(chromeBin) {
 			try {
 				ws.close();
 			} catch {}
-			proc.kill("SIGKILL");
-			await new Promise((resolve) => proc.once("exit", resolve));
+			await endProcess(proc);
 		},
 	};
 }

@@ -240,3 +240,17 @@ test("Requirement 3 (version announcement): binary path and version are logged o
 		await rm(tmpDir, { recursive: true, force: true });
 	}
 });
+
+test("a browser that never answers is ended, so the test run fails instead of hanging", async () => {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "mute-chrome-"));
+	const pidFile = path.join(dir, "pid");
+	const bin = path.join(dir, "chrome");
+	await writeFile(bin, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 600\n`, { mode: 0o755 });
+	try {
+		await assert.rejects(chromeHelper.launchCdpBrowser(bin, { readyTimeoutMs: 500 }), /Timed out waiting for Chromium/);
+		const pid = Number((await readFile(pidFile, "utf8")).trim());
+		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "the browser process must be gone");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
