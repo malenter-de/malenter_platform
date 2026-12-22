@@ -1191,3 +1191,159 @@ def test_same_source_reload_updates_moved_official_url(
     assert second[0].document_id == first[0].document_id
     assert second[0].years[0].action == "unchanged"
     assert db.documents[doc_sha][3] == new_url
+
+
+@pytest.mark.unit
+def test_joint_correction_of_both_tax_rate_sources_reports_warning_then_clears(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_text_pdf: Any,
+    build_real_tax_workbook: Any,
+) -> None:
+    """L2 (review 2): load reports overlap discrepancies without deadlocking joint corrections."""
+    (musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml").write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            '"2024" = "https://musterstadt.example.invalid/satzung_2024.pdf"\n'
+        ),
+        encoding="utf-8",
+    )
+    (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
+        (
+            'id = "musterland_real_tax"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "realsteuer_table"\n'
+            'title = "Realsteuervergleich Musterland"\n'
+            'publisher = "Landesamt"\n'
+            'address = "https://opendata.example.invalid"\n'
+            'licence = "DL-DE-BY-2.0"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2024" = "https://stats.example.invalid/rt_2024.xlsx"\n'
+        ),
+        encoding="utf-8",
+    )
+
+    def _make_bylaw(name: str, gb_rate: int) -> Path:
+        return build_text_pdf(
+            tmp_path / name,
+            pages=[
+                [
+                    (250.5, 560.5, "Haushaltssatzung"),
+                    (190.5, 545.5, "der Gemeinde Musterstadt für das Haushaltsjahr 2024"),
+                    (260.5, 400.5, "§ 3"),
+                    (
+                        50.5,
+                        380.5,
+                        "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:",
+                    ),
+                    (
+                        65.5,
+                        345.5,
+                        "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
+                    ),
+                    (460.5, 345.5, "300 %"),
+                    (65.5, 330.5, "b) für die Grundstücke (Grundsteuer B)"),
+                    (460.5, 330.5, f"{gb_rate} %"),
+                    (50.5, 315.5, "2. Gewerbesteuer"),
+                    (460.5, 315.5, "350 %"),
+                ]
+            ],
+        )
+
+    def _make_rt(name: str, gb_rate: int) -> Path:
+        district_key = "".join(("9", "9", "5"))
+        gb_rev = 3000 * gb_rate
+        real_total = 60000 + gb_rev + 1470000
+        return build_real_tax_workbook(
+            tmp_path / name,
+            year=2024,
+            rows=[
+                (district_key, "Kreis Musterkreis", *(None,) * 20),
+                (
+                    "028",
+                    "Musterstadt",
+                    60000,
+                    300,
+                    20000,
+                    gb_rev,
+                    gb_rate,
+                    300000,
+                    1470000,
+                    350,
+                    420000,
+                    real_total,
+                    2850000,
+                    1600000,
+                    2500000,
+                    160000,
+                    200000,
+                    5310000,
+                    real_total / 10000,
+                    285.0,
+                    531.0,
+                    10000,
+                ),
+            ],
+        )
+
+    inst = load_instance(musterstadt_dir)
+    bylaw_src = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    rt_src = load_source(musterstadt_dir, "real_tax_comparison")
+    db = _InMemoryFinanceDb()
+
+    # Initial load of both sources at 400 % succeeds.
+    r_bylaw_1 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([_make_bylaw("s_400.pdf", 400)], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-22",
+    )
+    r_rt_1 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([_make_rt("rt_400.xlsx", 400)], instance=inst, source=rt_src),
+        instance=inst,
+        source=rt_src,
+        fetched_at="2026-12-22",
+    )
+
+    # Joint correction to 420 %: updating Realsteuer first succeeds with an overlap warning
+    # (release still refuses until the bylaw is updated as well).
+    r_rt_2 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([_make_rt("rt_420.xlsx", 420)], instance=inst, source=rt_src),
+        instance=inst,
+        source=rt_src,
+        fetched_at="2026-12-23",
+    )
+    assert r_bylaw_1[0].years[0].overlap_warnings == ()
+    assert r_rt_1[0].years[0].overlap_warnings == ()
+    assert r_rt_2[0].years[0].action == "updated"
+    assert len(r_rt_2[0].years[0].overlap_warnings) == 1
+    assert "Tax-rate disagreement for fiscal year 2024" in r_rt_2[0].years[0].overlap_warnings[0]
+    summary_warn = cli_mod.format_summary(r_rt_2[0])
+    assert "overlap warning" in summary_warn
+    assert "2024" in summary_warn
+
+    # Updating the bylaw to 420 % completes the joint correction and clears the warning.
+    r_bylaw_2 = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([_make_bylaw("s_420.pdf", 420)], instance=inst, source=bylaw_src),
+        instance=inst,
+        source=bylaw_src,
+        fetched_at="2026-12-23",
+    )
+    assert r_bylaw_2[0].years[0].action == "updated"
+    assert r_bylaw_2[0].years[0].overlap_warnings == ()
+    assert db.indicators[(1, 2024, "property_tax_b_rate", rt_src.id)].value == Decimal("420.00")
+    assert db.indicators[(1, 2024, "bylaw_property_tax_b_rate", bylaw_src.id)].value == Decimal(
+        "420.00"
+    )
