@@ -1118,7 +1118,8 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
             parsed.words.insert(0, str(parsed.row))
             parsed.row = None
         line_h = max(line.y1 - line.y0, 1.0)
-        close = last_y is None or last_y - line.y0 <= 1.5 * line_h
+        gap = None if last_y is None else last_y - line.y0
+        close = gap is None or gap <= 1.5 * line_h
         last_y = line.y0
         if parsed.row is not None:
             if pending_y is not None and pending_y - line.y0 <= 1.5 * line_h:
@@ -1322,7 +1323,15 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 pending_amounts, pending_twice, pending_unknown = {}, [], []
                 pending_y = None
                 current = None
-        elif current is not None and close and (not table.bare_plan or not current.amounts):
+        elif (
+            current is not None
+            and close
+            and (
+                not table.bare_plan
+                or (not current.amounts and (parsed.words or not current.groups))
+                or (parsed.groups and not parsed.words and gap is not None and gap < line_h)
+            )
+        ):
             if page.decoded:
                 bad_wrap = _unknown_words(parsed.words)
                 if bad_wrap:
