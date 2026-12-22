@@ -262,10 +262,11 @@ extract_newest_year() {
 		| head -n 1 || true
 }
 
-# Check all common Requirement 1 security headers and compression on a response.
+# Check all common Requirement 1 security headers and (for compressible types) compression on a response.
 check_common_headers() {
 	local label="$1"
 	local hdr_file="$2"
+	local require_compression="${3:-yes}"
 
 	local hsts xcto refp perm csp enc
 	hsts="$(get_header "$hdr_file" "Strict-Transport-Security")"
@@ -312,10 +313,12 @@ check_common_headers() {
 		fail "$label: Content-Security-Policy invalid or missing required directives: '${csp:-<missing>}'"
 	fi
 
-	if [[ "${enc,,}" =~ (gzip|br|deflate) ]]; then
-		pass "$label: Content-Encoding ($enc)"
-	else
-		fail "$label: Content-Encoding expected compressed response (gzip/br/deflate), got '${enc:-<missing>}'"
+	if [ "$require_compression" = "yes" ]; then
+		if [[ "${enc,,}" =~ (gzip|br|deflate) ]]; then
+			pass "$label: Content-Encoding ($enc)"
+		else
+			fail "$label: Content-Encoding expected compressed response (gzip/br/deflate), got '${enc:-<missing>}'"
+		fi
 	fi
 }
 
@@ -645,15 +648,21 @@ else
 	fail "page /daten/: unexpected Access-Control-Allow-Origin '$daten_cors' on HTML"
 fi
 
-# Asset under /_astro/
-ASSET_PATH="$(grep -oE '/_astro/[^"'\''[:space:]>]+' "$HOME_BODY" | head -n 1 || true)"
+# Asset under /_astro/: prefer a compressible text asset (.css/.js/.mjs/.svg) so a binary
+# preload (e.g. .woff2) earlier in <head> does not trigger a false compression failure.
+ASSET_PATH="$(grep -oE '/_astro/[^"'\''[:space:]>]+\.(css|m?js|svg)' "$HOME_BODY" | head -n 1 || true)"
+asset_require_compression="yes"
+if [ -z "$ASSET_PATH" ]; then
+	ASSET_PATH="$(grep -oE '/_astro/[^"'\''[:space:]>]+' "$HOME_BODY" | head -n 1 || true)"
+	asset_require_compression="no"
+fi
 if [ -n "$ASSET_PATH" ]; then
 	ASSET_HDR="$TMP_DIR/asset.hdr"
 	ASSET_BODY="$TMP_DIR/asset.body"
 	fetch_url "${BASE_URL}${ASSET_PATH}" "$ASSET_HDR" "$ASSET_BODY" --compressed || true
 	if [ "$FETCH_STATUS" = "200" ]; then
 		pass "GET $ASSET_PATH -> 200"
-		check_common_headers "asset $ASSET_PATH" "$ASSET_HDR"
+		check_common_headers "asset $ASSET_PATH" "$ASSET_HDR" "$asset_require_compression"
 		asset_cc="$(get_header "$ASSET_HDR" "Cache-Control")"
 		if [[ "${asset_cc,,}" == *"max-age=31536000"* ]] && [[ "${asset_cc,,}" == *"immutable"* ]]; then
 			pass "asset $ASSET_PATH: Cache-Control immutable ($asset_cc)"
