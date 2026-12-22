@@ -1916,32 +1916,22 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
         corrections_toml=(
             "[[assign]]\n"
             "plan_year = 2025\n"
-            'unit_slug = "budgetgruppe-8101"\n'
+            'slug = "budgetgruppe-8101"\n'
             'code = "1.2.6.00"\n'
             'reason = "Plan 2025 prints 8101 without framework code."\n'
         ),
     )
     state_path = instance_dir / "sources" / "budget_documents.state.json"
     state_data = json.loads(state_path.read_text(encoding="utf-8"))
-    state_data["documents"].extend(
-        [
-            {
-                "url": "https://example.invalid/finanzen/Haushaltsplan_2025.pdf",
-                "title": "Haushaltsplan 2025",
-                "kind": "budget_plan",
-                "year": 2025,
-                "bytes": 1000,
-                "last_modified": "Wed, 01 Jan 2025 10:00:00 GMT",
-            },
-            {
-                "url": "https://example.invalid/finanzen/1._Nachtragshaushalt_2025.pdf",
-                "title": "1. Nachtragshaushalt 2025",
-                "kind": "supplementary_budget",
-                "year": 2025,
-                "bytes": 1000,
-                "last_modified": "Tue, 01 Jul 2025 10:00:00 GMT",
-            },
-        ]
+    state_data["documents"].append(
+        {
+            "url": "https://example.invalid/finanzen/1._Nachtragshaushalt_2025.pdf",
+            "title": "1. Nachtragshaushalt 2025",
+            "kind": "supplementary_budget",
+            "year": 2025,
+            "bytes": 1000,
+            "last_modified": "Tue, 01 Jul 2025 10:00:00 GMT",
+        }
     )
     state_path.write_text(json.dumps(state_data), encoding="utf-8")
     instance = load_instance(instance_dir)
@@ -1958,10 +1948,10 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
     ]
     supp_fin_cols = [
         Column(4, "plan", 2025, 200.0, part="previous"),
-        Column(5, "plan", 2025, 260.0, part="delta"),
+        Column(5, "plan", 2025, 260.0, part="change"),
         Column(6, "plan", 2025, 320.0, part="new"),
         Column(7, "commitment", None, 380.0, part="previous"),
-        Column(8, "commitment", None, 440.0, part="delta"),
+        Column(8, "commitment", None, 440.0, part="change"),
         Column(9, "commitment", None, 500.0, part="new"),
     ]
 
@@ -1973,11 +1963,11 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
         page: int,
     ) -> dict[int, Row]:
         active_rules = (
-            tuple(r for r in OVERALL_FINANCIAL if r.total <= 44)
+            tuple(r for r in OVERALL_FINANCIAL if r.total <= 43)
             if statement == "financial"
             else OVERALL_RESULT_BASE
         )
-        last = 44 if statement == "financial" else 24
+        last = 43 if statement == "financial" else 22
         totals = {r.total for r in active_rules}
         rows: dict[int, Row] = {}
         for rn in range(1, last + 1):
@@ -2041,37 +2031,39 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
             )
         return dict(sorted(rows.items()))
 
+    def _partial_result_supp_rows(unchanged_income: int, *, page: int) -> dict[int, Row]:
+        active_rules = tuple(r for r in RULES["result"] if not r.optional)
+        totals = {r.total for r in active_rules}
+        rows: dict[int, Row] = {}
+        for rn in range(1, 27):
+            if rn not in totals:
+                v = unchanged_income if rn == 1 else 0
+                rows[rn] = Row(number=rn, page=page, words=[f"Zeile {rn}"], amounts={4: v, 7: v})
+        for rule in active_rules:
+            amts = {
+                c: sum(rows[k].amounts[c] for k in rule.plus)
+                - sum(rows[k].amounts[c] for k in rule.minus)
+                for c in (4, 7)
+            }
+            rows[rule.total] = Row(
+                number=rule.total, page=page, words=[f"Summe {rule.total}"], amounts=amts
+            )
+        return dict(sorted(rows.items()))
+
     u_root = Unit("Gesamtbudget", None, None, "Gesamthaushalt")
     u_8101 = Unit("Budgetgruppe", "8101", None, "Feuerwehr")
     u_9002 = Unit("Budgetgruppe", "9002", "6.1.2.00", "Sonstige allgemeine Finanzwirtschaft")
 
     fin_9002_p1 = _rows_from_base("financial", fin_cols, {}, page=398)
     fin_9002_p2 = _rows_from_base("financial", fin_cols, {}, page=399)
-    fin_9002_p2[36] = Row(
-        number=36,
-        page=399,
-        groups=[],
-        words=["Summe 36"],
-        amounts=fin_9002_p2[36].amounts,
-        items=[
-            Item(
-                number="6927000",
-                page=399,
-                label="Kreditaufnahme",
-                amounts={4: 0, 5: 500, 6: 0},
-                breakdown=False,
-            ),
-            Item(
-                number="7927000",
-                page=399,
-                label="Kredittilgung",
-                amounts={4: 0, 5: 120, 6: 0},
-                breakdown=False,
-            ),
-        ],
-    )
+    # The reader files accounts below the last total row as extra items (breakdown false).
+    extra_9002 = [
+        Item("6927000", 36, 399, words=["Kreditaufnahme"], amounts={4: 0, 5: 500, 6: 0}),
+        Item("7927000", 36, 399, words=["Kredittilgung"], amounts={4: 0, 5: 120, 6: 0}),
+    ]
 
     plan_reading = Reading(
+        pages=400,
         tables=[
             Table(
                 "result",
@@ -2110,11 +2102,21 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
                 pages=[378, 379],
             ),
             Table("financial", 2025, u_9002, [u_root], fin_cols, fin_9002_p1, pages=[398]),
-            Table("financial", 2025, u_9002, [u_root], fin_cols, fin_9002_p2, pages=[399]),
-        ]
+            Table(
+                "financial",
+                2025,
+                u_9002,
+                [u_root],
+                fin_cols,
+                fin_9002_p2,
+                extra=extra_9002,
+                pages=[399],
+            ),
+        ],
     )
 
     supp_reading = Reading(
+        pages=60,
         tables=[
             Table(
                 "result",
@@ -2125,6 +2127,7 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
                 _overall_rows("result", {1: 1000}, {1: 1000}, page=18),
                 pages=[18],
                 supplement=1,
+                overall=True,
             ),
             Table(
                 "financial",
@@ -2140,6 +2143,7 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
                 ),
                 pages=[20, 21],
                 supplement=1,
+                overall=True,
             ),
             Table(
                 "result",
@@ -2147,7 +2151,7 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
                 u_8101,
                 [],
                 supp_res_cols,
-                _overall_rows("result", {1: 500}, {1: 500}, page=45),
+                _partial_result_supp_rows(500, page=45),
                 pages=[45],
                 supplement=1,
             ),
@@ -2161,7 +2165,7 @@ def test_codeless_supplement_and_overall_financing_attribution_in_postgres(
                 pages=[46, 47, 48],
                 supplement=1,
             ),
-        ]
+        ],
     )
 
     with psycopg.connect(database_url) as conn:
