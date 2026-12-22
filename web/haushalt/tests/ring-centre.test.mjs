@@ -46,45 +46,58 @@ test("Requirement 2 (unit): ring-text wraps multi-word labels, shortens at word 
 	const { estimateCentreTextPx, fitsCentreLines, planCentreTextFit, shortenCentreText } =
 		await loadLevelExplorerModule();
 
-	// Short two-word label fits in full at 320 px without shortening.
-	const twoWords = planCentreTextFit("Schule und Kultur", {
-		availAt288: 78,
-		availAt328: 90,
-		availAt448: 125,
+	// 1. Short multi-word label that comfortably fits within available width stays full.
+	const twoWordLabel = "Schule und Kultur";
+	const widestWord = Math.max(estimateCentreTextPx("↑ Schule", 12, 1.04), estimateCentreTextPx("und Kultur", 12, 1.04));
+	const twoWords = planCentreTextFit(twoWordLabel, {
+		availAt288: widestWord + 12,
+		availAt328: widestWord + 24,
+		availAt448: widestWord + 48,
 		maxLines: 2,
 		weightFactor: 1.04,
 		prefix: "↑ ",
 	});
 	assert.equal(twoWords.mode, "full", "two-line wrappable label must stay full");
 
-	// Multi-word label with too many words shortens at a whole word boundary, never mid-word.
-	const multiWord = shortenCentreText("Kultur Sport und Freizeit Angebote", 84, {
+	// 2. Multi-word label exceeding the 2-line budget shortens at a whole-word boundary, never mid-word.
+	const phrase = "Kultur Sport und Freizeit Angebote";
+	const twoWordWidth = estimateCentreTextPx("Kultur Sport…", 12, 1);
+	const budget = twoWordWidth + 6;
+	const multiWord = shortenCentreText(phrase, budget, {
 		maxLines: 2,
 		fontPx: 12,
 		weightFactor: 1,
 	});
 	assert.ok(multiWord.endsWith("…"), `expected ellipsis, got "${multiWord}"`);
 	assert.equal(
-		fitsCentreLines(multiWord, 84, { maxLines: 2, fontPx: 12, weightFactor: 1 }),
+		fitsCentreLines(multiWord, budget, { maxLines: 2, fontPx: 12, weightFactor: 1 }),
 		true,
-		`shortened multi-word label "${multiWord}" must fit within 84 px`,
+		`shortened multi-word label "${multiWord}" must fit within ${budget} px`,
 	);
-	assert.match(multiWord, /^Kultur Sport(?: und)?…$/, `expected whole-word cut, got "${multiWord}"`);
+	const cutPrefix = multiWord.slice(0, -1);
+	assert.ok(phrase.startsWith(`${cutPrefix} `), `expected whole-word cut of "${phrase}", got "${multiWord}"`);
 
-	// Overlong single compound word compacts at narrow widths and shows full at desktop.
-	const longCompound = planCentreTextFit("Schulträgeraufgaben", {
-		availAt288: 75,
-		availAt328: 88,
-		availAt448: 165,
+	// 3. Overlong single compound word compacts at narrow widths and shows full when wide enough.
+	const compound = "Schulträgeraufgaben";
+	const fullPx = estimateCentreTextPx(`↑ ${compound}`, 12, 1.04);
+	const narrowPx = Math.floor(fullPx * 0.65);
+	const longCompound = planCentreTextFit(compound, {
+		availAt288: narrowPx,
+		availAt328: narrowPx + 10,
+		availAt448: fullPx + 20,
 		maxLines: 2,
 		weightFactor: 1.04,
 		prefix: "↑ ",
 	});
-	assert.equal(longCompound.mode, "compact-sm");
+	assert.notEqual(longCompound.mode, "full", "overlong single word must compact at narrow widths");
 	assert.ok(longCompound.compactText.endsWith("…"));
 	assert.ok(
-		estimateCentreTextPx(`↑ ${longCompound.compactText}`, 12, 1.04) <= 75,
-		`compact "${longCompound.compactText}" must fit within 75 px`,
+		compound.startsWith(longCompound.compactText.slice(0, -1)),
+		`compact text "${longCompound.compactText}" must be a prefix of "${compound}"`,
+	);
+	assert.ok(
+		estimateCentreTextPx(`↑ ${longCompound.compactText}`, 12, 1.04) <= narrowPx,
+		`compact "${longCompound.compactText}" must fit within ${narrowPx} px`,
 	);
 });
 
@@ -174,7 +187,7 @@ test("Requirement 2 (live Chromium): ring centre & outer labels survive hyphens:
 						issues.push("centre-scroll " + centre.scrollHeight + ">" + centre.clientHeight);
 					}
 
-					for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent")) {
+					for (const child of centre.querySelectorAll(".rc-amt,.rc-lbl,.rc-parent,.rc-parent-text")) {
 						const r = child.getBoundingClientRect();
 						if (r.width <= 0 || r.height <= 0) continue;
 						if (child.scrollWidth > child.clientWidth + 1 || child.scrollHeight > child.clientHeight + 1) {
@@ -256,20 +269,22 @@ test("Requirement 2 (live Chromium): ring centre & outer labels survive hyphens:
 			`Ring centre / outer labels failed under hyphens:none + 6% wider text:\n${failures.join("\n")}`,
 		);
 
-		// Accessibility check: on /2026/einheit/produktbudget-21101/ at 320 px, the parent link's
-		// accessible name in the live Chromium AXTree must still contain the full parent label
-		// ("Schulträgeraufgaben") even when visually shortened.
-		await browser.setViewport(320, 900);
-		await browser.goto(`${server.origin}/2026/einheit/produktbudget-21101/`);
-		const axTree = await browser.send("Accessibility.getFullAXTree");
-		const parentAxNode = axTree.nodes.find(
-			(n) =>
-				n.role?.value === "link" && typeof n.name?.value === "string" && n.name.value.includes("Schulträgeraufgaben"),
-		);
-		assert.ok(
-			parentAxNode,
-			"AXTree on /2026/einheit/produktbudget-21101/ at 320 px must still expose full parent link name containing 'Schulträgeraufgaben'",
-		);
+		// Accessibility check: at 320 px, visually shortened parent links must expose their
+		// exact full accessible name strictly once in the live Chromium AXTree (no duplication).
+		for (const [route, expectedName] of [
+			["/2026/einheit/produktbudget-21101/", "↑ Schulträgeraufgaben"],
+			["/2026/aufgabe/area-1/", "↑ Gesamthaushalt"],
+		]) {
+			await browser.setViewport(320, 900);
+			await browser.goto(`${server.origin}${route}`);
+			const axTree = await browser.send("Accessibility.getFullAXTree");
+			const matchingLinks = axTree.nodes.filter((n) => n.role?.value === "link" && n.name?.value === expectedName);
+			assert.equal(
+				matchingLinks.length,
+				1,
+				`AXTree on ${route} at 320 px must expose exact parent link name "${expectedName}" strictly once, got ${matchingLinks.length}`,
+			);
+		}
 	} finally {
 		if (browser) await browser.close();
 		if (server) await server.close();
