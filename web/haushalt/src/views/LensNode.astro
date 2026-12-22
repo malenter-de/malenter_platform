@@ -532,10 +532,10 @@ const pageTitle = isRoot
 	: buildDistinctTitle(titleName, lensNodeQualifier);
 
 const descNodeMeta = isRoot
-	? `${t.lenses[lens].name}, ${shortBasis}`
+	? `${viewPhrase}, ${shortBasis}`
 	: nodeIdentifier
-		? `${unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier}, ${t.lenses[lens].name}, ${shortBasis}`
-		: `${t.lenses[lens].name}, ${shortBasis}`;
+		? `${unassignedParentTag ? `${nodeIdentifier} (${unassignedParentTag})` : nodeIdentifier}, ${viewPhrase}, ${shortBasis}`
+		: `${viewPhrase}, ${shortBasis}`;
 const description = fill(t.meta.lensDescription[heroMode], {
 	nodeName: isRoot ? t.nodeKinds.root : titleName,
 	nodeMeta: descNodeMeta,
