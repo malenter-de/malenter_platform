@@ -40,6 +40,12 @@ columns:
     type: integer
     description: The file the row was read from.
     references: core.document.id
+  - name: page
+    type: integer
+    nullable: true
+    description: >-
+      1-based PDF page the figure was read from; null for spreadsheets, CSV
+      exports or multi-page tables without a single page.
   - name: loaded_at
     type: timestamptz
     description: When the row was written.

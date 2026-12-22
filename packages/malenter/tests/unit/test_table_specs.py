@@ -1448,3 +1448,55 @@ def test_finanzstatistik_break_migration_adds_table_with_expected_privileges_and
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.finanzstatistik_break" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_finanzstatistik_page_migration_adds_nullable_column_and_downgrade(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0016 adds nullable positive page to finance-statistics indicator tables."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    for table_name in ("finanzstatistik.indicator", "published.finanzstatistik_indicator"):
+        cols = {c["name"]: c for c in specs_by_table[table_name]["columns"]}
+        assert cols["page"]["type"] == "integer"
+        assert cols["page"]["nullable"] is True
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["finanzstatistik.indicator"] == {
+        "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_release": frozenset({"SELECT"}),
+        "malenter_api": frozenset(),
+    }
+    assert relations["published.finanzstatistik_indicator"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0015:0016", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "ck_finanzstatistik_indicator_page_positive" in step_sql
+    assert "ck_published_finanzstatistik_indicator_page_positive" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0016:0015", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "ALTER TABLE published.finanzstatistik_indicator DROP COLUMN IF EXISTS page" in (
+        downgrade_sql
+    )
+    assert "ALTER TABLE finanzstatistik.indicator DROP COLUMN IF EXISTS page" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql

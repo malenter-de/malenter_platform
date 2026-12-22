@@ -4,9 +4,11 @@ Registers ``core.area``, ``core.source`` and ``core.document`` (kind
 ``finance_statistics``) and writes one row per
 ``(area_id, fiscal_year, indicator, source_id)`` into
 ``finanzstatistik.indicator`` using only the privileges of ``malenter_loader``.
-Re-loading the exact same file changes nothing; loading a file with a different
-checksum for a fiscal year already loaded replaces that source's rows for that
-year and names the new document. Knows no municipality.
+Re-loading a fiscal year with identical document id, indicator codes, units,
+values and page changes nothing; loading a file with a different checksum or
+any changed indicator set, unit, value or page (for example after correcting a
+transcription CSV or fixing a reader) replaces that source's rows for that year.
+Knows no municipality.
 """
 
 from __future__ import annotations
@@ -22,6 +24,11 @@ from typing import Any, Literal
 
 import psycopg
 
+from finanzstatistik.bylaw_reader import (
+    BylawTaxRates,
+    read_bylaw_pdf,
+    read_bylaw_transcription,
+)
 from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import DebtWorkbook, MunicipalityDebt, read_debt_workbook
 from finanzstatistik.indicators import require_indicator
@@ -38,6 +45,15 @@ DOCUMENT_KIND = "finance_statistics"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+_PAIRED_EXACT_TAX_RATES: dict[str, str] = {
+    "bylaw_property_tax_a_rate": "property_tax_a_rate",
+    "property_tax_a_rate": "bylaw_property_tax_a_rate",
+    "bylaw_property_tax_b_rate": "property_tax_b_rate",
+    "property_tax_b_rate": "bylaw_property_tax_b_rate",
+    "bylaw_trade_tax_rate": "trade_tax_rate",
+    "trade_tax_rate": "bylaw_trade_tax_rate",
+}
+
 LoadAction = Literal["inserted", "updated", "unchanged"]
 
 
@@ -53,6 +69,7 @@ class YearLoadResult:
     rows_written: int
     action: LoadAction
     missing_columns: tuple[str, ...] = ()
+    overlap_warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +89,7 @@ class _PreparedYear:
     # Tuple of (indicator_code, unit, value) with every code validated against INDICATORS.
     indicators: tuple[tuple[str, str, Decimal], ...]
     missing_columns: tuple[str, ...] = ()
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -245,6 +263,27 @@ def match_wegweiser_area(
         raise LoadError(msg)
 
 
+def match_bylaw_area(
+    rates: BylawTaxRates,
+    *,
+    expected_area_name: str,
+    filename: str = "<pdf>",
+) -> None:
+    """Verify that a budget bylaw heading names the instance's municipality."""
+    actual = " ".join(rates.area_name.split())
+    expected = " ".join(expected_area_name.split())
+    if not expected:
+        msg = f"{filename}: expected area name must be non-empty"
+        raise LoadError(msg)
+    pattern = re.compile(rf"(?<!\w){re.escape(expected)}(?!\w)", re.IGNORECASE)
+    if pattern.search(actual) is None:
+        msg = (
+            f"{filename} ({rates.fiscal_year}, page {rates.page}): budget bylaw heading names "
+            f"area {actual!r}, expected {expected!r}"
+        )
+        raise LoadError(msg)
+
+
 def _validated_indicators(
     pairs: Sequence[tuple[str, Decimal]],
 ) -> tuple[tuple[str, str, Decimal], ...]:
@@ -395,6 +434,71 @@ def _prepare_real_tax_transcription_file(
     return tuple(prepared)
 
 
+def _prepare_bylaw_pdf_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> _PreparedFile:
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    rates = read_bylaw_pdf(path)
+    expected_name = source.area_name or instance.area.name
+    match_bylaw_area(rates, expected_area_name=expected_name, filename=path.name)
+    official_url = source.url_for_year(rates.fiscal_year)
+    validated = _validated_indicators(rates.to_indicator_values())
+    doc_title = f"{source.title} ({rates.fiscal_year})"
+    return _PreparedFile(
+        filename=path.name,
+        sha256=digest,
+        file_bytes=file_bytes,
+        official_url=official_url,
+        document_title=doc_title,
+        years=(
+            _PreparedYear(fiscal_year=rates.fiscal_year, indicators=validated, page=rates.page),
+        ),
+    )
+
+
+def _prepare_bylaw_transcription_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> tuple[_PreparedFile, ...]:
+    rows = read_bylaw_transcription(path)
+    expected_name = source.area_name or instance.area.name
+    prepared: list[_PreparedFile] = []
+    for row in rows:
+        if row.ars != instance.area.ars:
+            msg = (
+                f"{path.name} ({row.fiscal_year}): transcribed bylaw row has ARS {row.ars}, "
+                f"expected instance ARS {instance.area.ars}"
+            )
+            raise LoadError(msg)
+        match_bylaw_area(row.rates, expected_area_name=expected_name, filename=path.name)
+        official_url = source.url_for_year(row.fiscal_year)
+        validated = _validated_indicators(row.rates.to_indicator_values())
+        doc_title = f"{source.title} ({row.fiscal_year})"
+        prepared.append(
+            _PreparedFile(
+                filename=row.document_filename,
+                sha256=row.document_sha256,
+                file_bytes=row.document_bytes,
+                official_url=official_url,
+                document_title=doc_title,
+                years=(
+                    _PreparedYear(
+                        fiscal_year=row.fiscal_year,
+                        indicators=validated,
+                        page=row.page,
+                    ),
+                ),
+            )
+        )
+    return tuple(prepared)
+
+
 def _prepare_wegweiser_file(
     path: Path,
     *,
@@ -467,6 +571,20 @@ def _prepare_one_path(
         msg = (
             f"{path.name}: unsupported file suffix {suffix!r} for format 'realsteuer_table' "
             "(expected '.xlsx' or '.csv')"
+        )
+        raise LoadError(msg)
+    if source.format == "bylaw_pdf":
+        return (_prepare_bylaw_pdf_file(path, instance=instance, source=source),)
+    if source.format == "bylaw_csv":
+        return _prepare_bylaw_transcription_file(path, instance=instance, source=source)
+    if source.format == "bylaw_table":
+        if suffix == ".pdf":
+            return (_prepare_bylaw_pdf_file(path, instance=instance, source=source),)
+        if suffix == ".csv":
+            return _prepare_bylaw_transcription_file(path, instance=instance, source=source)
+        msg = (
+            f"{path.name}: unsupported file suffix {suffix!r} for format 'bylaw_table' "
+            "(expected '.pdf' or '.csv')"
         )
         raise LoadError(msg)
     return (_prepare_wegweiser_file(path, source=source),)
@@ -579,17 +697,27 @@ def _ensure_document(
         msg = f"sha256 must be 64 lower-case hex characters, got {sha256!r}"
         raise LoadError(msg)
     existing = cur.execute(
-        "SELECT id, source_id FROM core.document WHERE sha256 = %s",
+        "SELECT id, source_id, official_url FROM core.document WHERE sha256 = %s",
         (sha256,),
     ).fetchone()
     if existing is not None:
-        existing_id, existing_source_id = int(existing[0]), str(existing[1])
-        if existing_source_id != source_id:
-            msg = (
-                f"File {filename!r} (sha256={sha256}) is already registered under source "
-                f"{existing_source_id!r}, cannot load under {source_id!r}"
+        existing_id, existing_source_id, existing_url = (
+            int(existing[0]),
+            str(existing[1]),
+            str(existing[2]),
+        )
+        if existing_url != official_url:
+            if existing_source_id != source_id:
+                msg = (
+                    f"File {filename!r} (sha256={sha256}) is already registered under source "
+                    f"{existing_source_id!r} with differing official_url {existing_url!r} "
+                    f"(incoming {official_url!r})"
+                )
+                raise LoadError(msg)
+            cur.execute(
+                "UPDATE core.document SET official_url = %s WHERE id = %s",
+                (official_url, existing_id),
             )
-            raise LoadError(msg)
         return existing_id
     created = cur.execute(
         """
@@ -611,6 +739,45 @@ def _as_stored(value: Decimal) -> Decimal:
     return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _find_tax_rate_overlap_warnings(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    source_id: str,
+    prepared_year: _PreparedYear,
+) -> tuple[str, ...]:
+    """Return disagreement warnings when a tax-rate row differs from a companion source.
+
+    Reported during ``load`` rather than raising so a joint correction of both
+    sources for an overlapping year does not deadlock; :func:`finanzstatistik.release.release`
+    unconditionally refuses to publish any disagreement.
+    """
+    warnings: list[str] = []
+    for code, _unit, incoming_value in prepared_year.indicators:
+        companion_code = _PAIRED_EXACT_TAX_RATES.get(code)
+        if companion_code is None:
+            continue
+        companion_rows = cur.execute(
+            """
+            SELECT value, source_id
+            FROM finanzstatistik.indicator
+            WHERE area_id = %s AND fiscal_year = %s AND indicator = %s
+            """,
+            (area_id, prepared_year.fiscal_year, companion_code),
+        ).fetchall()
+        for existing_raw, existing_source in companion_rows:
+            existing_val = (
+                existing_raw if isinstance(existing_raw, Decimal) else Decimal(str(existing_raw))
+            )
+            if existing_val != incoming_value:
+                warnings.append(
+                    f"Tax-rate disagreement for fiscal year {prepared_year.fiscal_year}: "
+                    f"{code} ({source_id}) = {incoming_value} != "
+                    f"{companion_code} ({existing_source}) = {existing_val}"
+                )
+    return tuple(warnings)
+
+
 def _upsert_year(
     cur: psycopg.Cursor[Any],
     *,
@@ -619,17 +786,21 @@ def _upsert_year(
     document_id: int,
     prepared_year: _PreparedYear,
 ) -> YearLoadResult:
+    overlap_warnings = _find_tax_rate_overlap_warnings(
+        cur,
+        area_id=area_id,
+        source_id=source_id,
+        prepared_year=prepared_year,
+    )
     existing = cur.execute(
         """
-        SELECT id, indicator, document_id, unit, value
+        SELECT id, indicator, document_id, page, unit, value
         FROM finanzstatistik.indicator
         WHERE area_id = %s AND source_id = %s AND fiscal_year = %s
         FOR UPDATE
         """,
         (area_id, source_id, prepared_year.fiscal_year),
     ).fetchall()
-
-    incoming = {code: (unit, _as_stored(value)) for code, unit, value in prepared_year.indicators}
 
     if not existing:
         if not prepared_year.indicators:
@@ -638,37 +809,57 @@ def _upsert_year(
                 rows_written=0,
                 action="unchanged",
                 missing_columns=prepared_year.missing_columns,
+                overlap_warnings=overlap_warnings,
             )
         for code, unit, value in prepared_year.indicators:
             cur.execute(
                 """
                 INSERT INTO finanzstatistik.indicator
-                    (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, now())
+                    (area_id, fiscal_year, indicator, value, unit, source_id, document_id, page, loaded_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now())
                 """,
-                (area_id, prepared_year.fiscal_year, code, value, unit, source_id, document_id),
+                (
+                    area_id,
+                    prepared_year.fiscal_year,
+                    code,
+                    value,
+                    unit,
+                    source_id,
+                    document_id,
+                    prepared_year.page,
+                ),
             )
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=len(prepared_year.indicators),
             action="inserted",
             missing_columns=prepared_year.missing_columns,
+            overlap_warnings=overlap_warnings,
         )
 
-    existing_doc_ids = {int(row[2]) for row in existing}
-    stored = {str(row[1]): (str(row[3]), _as_stored(row[4])) for row in existing}
-    # The values are compared too: a transcription carries the checksum of its
-    # scanned original, which stays the same when a digit is corrected.
-    if existing_doc_ids == {document_id} and stored == incoming:
+    existing_by_code = {
+        str(row[1]): (
+            str(row[4]),
+            _as_stored(Decimal(str(row[5]))),
+            int(row[2]),
+            None if row[3] is None else int(row[3]),
+        )
+        for row in existing
+    }
+    incoming_by_code = {
+        code: (unit, _as_stored(value), document_id, prepared_year.page)
+        for code, unit, value in prepared_year.indicators
+    }
+    if existing_by_code == incoming_by_code:
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=0,
             action="unchanged",
             missing_columns=prepared_year.missing_columns,
+            overlap_warnings=overlap_warnings,
         )
 
-    # Another document, or other figures from the same one, replace this source's rows
-    # for this fiscal year.
+    # A file with another checksum, page, indicator set, unit, or value replaces this source's rows for this fiscal year.
     cur.execute(
         """
         DELETE FROM finanzstatistik.indicator
@@ -680,16 +871,26 @@ def _upsert_year(
         cur.execute(
             """
             INSERT INTO finanzstatistik.indicator
-                (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, now())
+                (area_id, fiscal_year, indicator, value, unit, source_id, document_id, page, loaded_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now())
             """,
-            (area_id, prepared_year.fiscal_year, code, value, unit, source_id, document_id),
+            (
+                area_id,
+                prepared_year.fiscal_year,
+                code,
+                value,
+                unit,
+                source_id,
+                document_id,
+                prepared_year.page,
+            ),
         )
     return YearLoadResult(
         fiscal_year=prepared_year.fiscal_year,
         rows_written=len(prepared_year.indicators),
         action="updated",
         missing_columns=prepared_year.missing_columns,
+        overlap_warnings=overlap_warnings,
     )
 
 

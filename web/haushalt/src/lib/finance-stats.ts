@@ -27,7 +27,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
-import { fileNameFromUrl, type LicenceInfo, resolveLicence } from "./licences.ts";
+import { fileNameFromUrl, isNoAttributionLicence, type LicenceInfo, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
 /** Formatted value derived from an indicator's numeric figure and unit. */
@@ -107,6 +107,8 @@ export interface DebtChartModel {
 	code: string;
 	label: string;
 	unitLabel: string;
+	firstYear: number;
+	lastYear: number;
 	sentence: string;
 	altSentence: string;
 	colorSlot: ChartSlot;
@@ -198,6 +200,8 @@ export interface StepChartSeries {
 
 /** Model for the tax-rates (Hebesätze) step chart. */
 export interface TaxRatesChartModel {
+	firstYear: number;
+	lastYear: number;
 	captionTitle: string;
 	sentence: string;
 	altSentence: string;
@@ -227,6 +231,8 @@ export interface AllIndicatorsTableModel {
 export interface FinanceStatsPageModel {
 	firstYear: number;
 	lastYear: number;
+	indicatorsFirstYear: number;
+	indicatorsLastYear: number;
 	yearsAsc: readonly number[];
 	yearsDesc: readonly number[];
 	sources: readonly FinanceStatsSourceCard[];
@@ -412,10 +418,14 @@ export function detectFinanceStatsCensusBreaks(
 	return [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, label]) => ({ year, label }));
 }
 
-function collectYearSpan(stats: FinanceStats): { firstYear: number; lastYear: number; yearsAsc: number[] } {
+function collectSeriesYearSpan(seriesList: readonly FinanceIndicatorSeries[]): {
+	firstYear: number;
+	lastYear: number;
+	yearsAsc: number[];
+} {
 	let minYear = Number.POSITIVE_INFINITY;
 	let maxYear = Number.NEGATIVE_INFINITY;
-	for (const ind of stats.indicators) {
+	for (const ind of seriesList) {
 		for (const pt of ind.values) {
 			if (pt.fiscal_year < minYear) minYear = pt.fiscal_year;
 			if (pt.fiscal_year > maxYear) maxYear = pt.fiscal_year;
@@ -429,6 +439,10 @@ function collectYearSpan(stats: FinanceStats): { firstYear: number; lastYear: nu
 		yearsAsc.push(y);
 	}
 	return { firstYear: minYear, lastYear: maxYear, yearsAsc };
+}
+
+function collectYearSpan(stats: FinanceStats): { firstYear: number; lastYear: number; yearsAsc: number[] } {
+	return collectSeriesYearSpan(stats.indicators);
 }
 
 function valueMap(series: FinanceIndicatorSeries | undefined): Map<number, number> {
@@ -715,7 +729,7 @@ export function prepareFinanceStatsPageModel(
 
 	const sources: FinanceStatsSourceCard[] = stats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
-		const isCc0 = src.licence === "CC0-1.0";
+		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
 		const resolvedFiles = buildFinanceStatsSourceFiles(src, sourceFilesByKey?.get(src.key), locale);
 		const primaryUrl = resolvedFiles.files[0]?.url ?? src.address;
@@ -746,11 +760,16 @@ export function prepareFinanceStatsPageModel(
 	const debtYoyPct = byCode.get("debt_core_yoy_pct");
 
 	const primaryDebtSeries = selectPrimaryDebtPerResidentSeries(stats);
+	const debtSpan = collectSeriesYearSpan(
+		[primaryDebtSeries, wegweiserDebt, statOfficeDebtPerRes, debtTotalEur, debtNonPublicEur].filter(
+			(s): s is FinanceIndicatorSeries => s !== null && s !== undefined,
+		),
+	);
 	let debtChart: DebtChartModel | null = null;
-	if (primaryDebtSeries && yearsAsc.length > 0) {
+	if (primaryDebtSeries && debtSpan.yearsAsc.length > 0) {
 		const label = seriesLabel(primaryDebtSeries, locale);
 		const unitLabel = fsCopy.units[primaryDebtSeries.unit];
-		const slots = buildSeriesBarSlots(primaryDebtSeries, yearsAsc, locale);
+		const slots = buildSeriesBarSlots(primaryDebtSeries, debtSpan.yearsAsc, locale);
 		const presentValues = primaryDebtSeries.values.map((v) => v.value);
 		const censusBreaks = detectFinanceStatsCensusBreaks(
 			primaryDebtSeries.values.map((v) => v.fiscal_year),
@@ -764,7 +783,7 @@ export function prepareFinanceStatsPageModel(
 		const totalEurMap = valueMap(debtTotalEur);
 		const nonPublicMap = valueMap(debtNonPublicEur);
 
-		const tableRows: DebtTableRow[] = yearsAsc.map((year) => {
+		const tableRows: DebtTableRow[] = debtSpan.yearsAsc.map((year) => {
 			const wv = wegMap.get(year);
 			const sv = statPerResMap.get(year);
 			const tv = totalEurMap.get(year);
@@ -789,7 +808,7 @@ export function prepareFinanceStatsPageModel(
 		if (debtTotalEur) csvHeaders.push(`${seriesLabel(debtTotalEur, locale)} (${debtTotalEur.unit})`);
 		if (debtNonPublicEur) csvHeaders.push(`${seriesLabel(debtNonPublicEur, locale)} (${debtNonPublicEur.unit})`);
 
-		const csvRows = yearsAsc.map((year) => {
+		const csvRows = debtSpan.yearsAsc.map((year) => {
 			const row = [String(year)];
 			if (wegweiserDebt) row.push(wegMap.has(year) ? String(wegMap.get(year)) : "");
 			if (statOfficeDebtPerRes) row.push(statPerResMap.has(year) ? String(statPerResMap.get(year)) : "");
@@ -800,7 +819,9 @@ export function prepareFinanceStatsPageModel(
 
 		const firstPresent = primaryDebtSeries.values[0];
 		const lastPresent = primaryDebtSeries.values[primaryDebtSeries.values.length - 1];
-		const altParts = [fill(fsCopy.debtChartAltPrefix, { label, firstYear, lastYear })];
+		const altParts = [
+			fill(fsCopy.debtChartAltPrefix, { label, firstYear: debtSpan.firstYear, lastYear: debtSpan.lastYear }),
+		];
 		if (firstPresent && lastPresent) {
 			const fFmt = formatStatValue(firstPresent.value, primaryDebtSeries.unit, locale);
 			const lFmt = formatStatValue(lastPresent.value, primaryDebtSeries.unit, locale);
@@ -813,7 +834,14 @@ export function prepareFinanceStatsPageModel(
 			code: primaryDebtSeries.code,
 			label,
 			unitLabel,
-			sentence: fill(fsCopy.debtChartSentence, { label, firstYear, lastYear, unit: unitLabel }),
+			firstYear: debtSpan.firstYear,
+			lastYear: debtSpan.lastYear,
+			sentence: fill(fsCopy.debtChartSentence, {
+				label,
+				firstYear: debtSpan.firstYear,
+				lastYear: debtSpan.lastYear,
+				unit: unitLabel,
+			}),
 			altSentence: altParts.join(" "),
 			colorSlot: indicatorColourSlot(primaryDebtSeries.code),
 			slots,
@@ -907,13 +935,15 @@ export function prepareFinanceStatsPageModel(
 	}
 
 	// --- Section (b): Seven small per-resident indicator bar charts ---
+	const keyIndicatorSeriesList = KEY_INDICATOR_CODES.map((code) => byCode.get(code)).filter(
+		(s): s is FinanceIndicatorSeries => s !== undefined && s.values.length > 0,
+	);
+	const keyIndicatorsSpan = collectSeriesYearSpan(keyIndicatorSeriesList);
 	const indicatorCharts: SmallIndicatorChartModel[] = [];
-	for (const code of KEY_INDICATOR_CODES) {
-		const series = byCode.get(code);
-		if (!series || series.values.length === 0) continue;
+	for (const series of keyIndicatorSeriesList) {
 		const label = seriesLabel(series, locale);
 		const unitLabel = fsCopy.units[series.unit];
-		const slots = buildSeriesBarSlots(series, yearsAsc, locale);
+		const slots = buildSeriesBarSlots(series, keyIndicatorsSpan.yearsAsc, locale);
 		const presentValues = series.values.map((v) => v.value);
 		const censusBreaks = detectFinanceStatsCensusBreaks(
 			series.values.map((v) => v.fiscal_year),
@@ -928,13 +958,18 @@ export function prepareFinanceStatsPageModel(
 
 		const firstPt = series.values[0];
 		const firstFmt = formatStatValue(firstPt.value, series.unit, locale);
-		const altSentence = `${fill(fsCopy.indicatorChartAltPrefix, { label, firstYear, lastYear })} ${fill(fsCopy.slotPointAlt, { year: firstPt.fiscal_year, display: firstFmt.display, exact: firstFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: latest.fiscal_year, display: latestFmt.display, exact: latestFmt.exact })}.`;
+		const altSentence = `${fill(fsCopy.indicatorChartAltPrefix, { label, firstYear: keyIndicatorsSpan.firstYear, lastYear: keyIndicatorsSpan.lastYear })} ${fill(fsCopy.slotPointAlt, { year: firstPt.fiscal_year, display: firstFmt.display, exact: firstFmt.exact })}; ${fill(fsCopy.slotPointAlt, { year: latest.fiscal_year, display: latestFmt.display, exact: latestFmt.exact })}.`;
 
 		indicatorCharts.push({
 			code: series.code,
 			label,
 			unitLabel,
-			sentence: fill(fsCopy.indicatorChartSentence, { label, firstYear, lastYear, unit: unitLabel }),
+			sentence: fill(fsCopy.indicatorChartSentence, {
+				label,
+				firstYear: keyIndicatorsSpan.firstYear,
+				lastYear: keyIndicatorsSpan.lastYear,
+				unit: unitLabel,
+			}),
 			altSentence,
 			colorSlot: indicatorColourSlot(series.code),
 			slots,
@@ -952,8 +987,9 @@ export function prepareFinanceStatsPageModel(
 	const taxRateSeriesList = TAX_RATE_CODES.map((code) => byCode.get(code)).filter(
 		(s): s is FinanceIndicatorSeries => s !== undefined && s.values.length > 0,
 	);
+	const taxRatesSpan = collectSeriesYearSpan(taxRateSeriesList);
 	let taxRatesChart: TaxRatesChartModel | null = null;
-	if (taxRateSeriesList.length > 0 && yearsAsc.length > 0) {
+	if (taxRateSeriesList.length > 0 && taxRatesSpan.yearsAsc.length > 0) {
 		const shadeSteps: readonly ShadeStep[] = [incomeColour(1).shade ?? 2, incomeColour(4).shade ?? 5];
 		const lineStyles: readonly ("solid" | "dashed")[] = ["solid", "dashed"];
 		const markerShapes: readonly ("circle" | "square")[] = ["circle", "square"];
@@ -963,7 +999,7 @@ export function prepareFinanceStatsPageModel(
 			const label = seriesLabel(series, locale);
 			const unitLabel = fsCopy.units[series.unit];
 			const map = valueMap(series);
-			const points: StepSeriesPoint[] = yearsAsc.map((year) => {
+			const points: StepSeriesPoint[] = taxRatesSpan.yearsAsc.map((year) => {
 				const raw = map.get(year);
 				if (raw === undefined) {
 					return {
@@ -1007,10 +1043,19 @@ export function prepareFinanceStatsPageModel(
 		});
 
 		taxRatesChart = {
-			captionTitle: fill(fsCopy.taxRatesChartCaption, { firstYear, lastYear }),
-			sentence: fill(fsCopy.taxRatesChartSentence, { series: seriesNames, firstYear, lastYear }),
-			altSentence: `${fill(fsCopy.taxRatesChartAltPrefix, { firstYear, lastYear })} ${altSummaries.join("; ")}.`,
-			years: yearsAsc,
+			firstYear: taxRatesSpan.firstYear,
+			lastYear: taxRatesSpan.lastYear,
+			captionTitle: fill(fsCopy.taxRatesChartCaption, {
+				firstYear: taxRatesSpan.firstYear,
+				lastYear: taxRatesSpan.lastYear,
+			}),
+			sentence: fill(fsCopy.taxRatesChartSentence, {
+				series: seriesNames,
+				firstYear: taxRatesSpan.firstYear,
+				lastYear: taxRatesSpan.lastYear,
+			}),
+			altSentence: `${fill(fsCopy.taxRatesChartAltPrefix, { firstYear: taxRatesSpan.firstYear, lastYear: taxRatesSpan.lastYear })} ${altSummaries.join("; ")}.`,
+			years: taxRatesSpan.yearsAsc,
 			yTicks: buildRateYTicks(allRateValues, locale),
 			series: seriesModels,
 		};
@@ -1055,6 +1100,8 @@ export function prepareFinanceStatsPageModel(
 	return {
 		firstYear,
 		lastYear,
+		indicatorsFirstYear: keyIndicatorsSpan.firstYear,
+		indicatorsLastYear: keyIndicatorsSpan.lastYear,
 		yearsAsc,
 		yearsDesc,
 		sources,

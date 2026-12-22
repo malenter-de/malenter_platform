@@ -10,10 +10,14 @@ info:
 
     These are the official statistics' figures, derived and published by
     external statistical bodies (such as state statistical offices and
-    Wegweiser Kommune) from municipal accounts — not the municipality's
-    own budget plans or annual accounts. Because statistical definitions,
-    coverage and rounding differ from local accounting documents, these
-    figures can differ from the plans and accounts shown elsewhere.
+    Wegweiser Kommune) from municipal accounts — complemented by a separate
+    source for the municipality's own enacted real-tax assessment rates
+    (from its budget bylaws, `Haushaltssatzung`), so the long tax-rate
+    series reaches the newest bylaw year while keeping external statistics
+    and municipal bylaws distinct. Because statistical definitions,
+    coverage and rounding differ from local accounting documents, external
+    statistical figures can differ from the plans and accounts shown
+    elsewhere.
 
     This dataset stands alone. It knows nothing of the municipality's own
     budget or population datasets; cross-dataset views are joined by
@@ -22,8 +26,8 @@ info:
     Every source used is listed in `sources` with its own SPDX licence
     and publisher page. The release data files (`indicators.csv` and
     `indicators.parquet`) additionally carry the publisher's own file
-    address and SHA-256 per row. The platform does not hand out the
-    original files themselves.
+    address, SHA-256 and (where applicable) 1-based PDF `page` per row.
+    The platform does not hand out the original files themselves.
 
     Operations marked `x-frozen: true` take no query parameters. A
     release writes every answer of theirs as a file, under the path of
@@ -135,7 +139,7 @@ components:
         address: {type: string, format: uri, description: "The publisher's page for the source."}
         licence:
           type: string
-          description: SPDX id of this source's licence (for example `DL-DE-BY-2.0` or `CC0-1.0`).
+          description: SPDX id of this source's licence (for example `DL-DE-BY-2.0`, `CC0-1.0` or `CC-PDM-1.0`).
     FinanceStatsAreaList:
       type: object
       description: >-
@@ -269,3 +273,10 @@ components:
         value:
           type: number
           description: Official statistical figure in the indicator's `unit`.
+        page:
+          type: integer
+          minimum: 1
+          description: >-
+            1-based PDF page the figure was read from (present when the source
+            document is a PDF page such as a municipal budget bylaw; omitted
+            for spreadsheets, CSV exports or multi-page tables).

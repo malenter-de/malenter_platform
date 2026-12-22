@@ -25,6 +25,7 @@ from pathlib import Path
 import psycopg
 
 from finanzstatistik.answers import load_release
+from finanzstatistik.bylaw_reader import BylawTaxRatesError
 from finanzstatistik.compare import (
     PairComparisonReport,
     compare_indicator_rows,
@@ -73,10 +74,16 @@ def format_summary(result: FileLoadResult) -> str:
     missing_suffix = (
         f"; blank printed column(s): {'; '.join(missing_notes)}" if missing_notes else ""
     )
+    overlap_notes = [msg for yr in result.years for msg in yr.overlap_warnings]
+    overlap_suffix = (
+        f"; overlap warning(s): {'; '.join(overlap_notes)} (release will refuse until resolved)"
+        if overlap_notes
+        else ""
+    )
     return (
         f"{result.source_id} ({year_label}): {action_label} "
         f"({total_rows} rows across {len(result.years)} year(s), "
-        f"document {result.document_id}{missing_suffix})"
+        f"document {result.document_id}{missing_suffix}{overlap_suffix})"
     )
 
 
@@ -276,6 +283,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (
         config.ConfigError,
         InstanceConfigError,
+        BylawTaxRatesError,
         DebtWorkbookError,
         RealTaxError,
         WegweiserError,

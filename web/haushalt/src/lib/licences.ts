@@ -42,6 +42,15 @@ const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 		url: "https://creativecommons.org/publicdomain/zero/1.0/",
 		host: "creativecommons.org",
 	},
+	"CC-PDM-1.0": {
+		id: "CC-PDM-1.0",
+		name: {
+			de: "CC Public Domain Mark 1.0",
+			en: "CC Public Domain Mark 1.0",
+		},
+		url: "https://creativecommons.org/publicdomain/mark/1.0/",
+		host: "creativecommons.org",
+	},
 	MIT: {
 		id: "MIT",
 		name: {
@@ -52,6 +61,16 @@ const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 		host: "opensource.org",
 	},
 };
+
+const NO_ATTRIBUTION_LICENCES: ReadonlySet<string> = new Set(["CC0-1.0", "CC-PDM-1.0"]);
+
+/**
+ * Return true when an SPDX identifier represents a public-domain dedication or
+ * public-domain mark that requires no legal attribution (named for provenance only).
+ */
+export function isNoAttributionLicence(spdxId: string): boolean {
+	return NO_ATTRIBUTION_LICENCES.has(spdxId);
+}
 
 /**
  * Resolve an SPDX licence identifier to its localized display name and official

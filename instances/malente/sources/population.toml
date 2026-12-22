@@ -3,6 +3,7 @@
 # The originals are archived in the dataset catalogue as
 # OPENDATA_SH/BEVOELKERUNG_GEMEINDEN (~/code/infra/datasets).
 id = "sh_population_municipalities"
+dataset = "bevoelkerung"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself and the statistical report.
 title = "Bevölkerung der Gemeinden in Schleswig-Holstein (Statistischer Bericht A I 2)"

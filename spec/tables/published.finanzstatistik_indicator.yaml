@@ -46,3 +46,9 @@ columns:
   - name: sha256
     type: char(64)
     description: SHA-256 of that file.
+  - name: page
+    type: integer
+    nullable: true
+    description: >-
+      1-based PDF page the figure was read from; null for spreadsheets, CSV
+      exports or multi-page tables without a single page.

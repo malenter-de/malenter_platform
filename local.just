@@ -95,7 +95,7 @@ population-freeze *args:
 
 # === Official Finance Statistics ===
 
-# Read official finance-statistics files (debt PDF/XLSX, Realsteuer XLSX/CSV, Wegweiser CSV) and load them into the database (reads MALENTER_DATABASE_URL)
+# Read official finance-statistics files (debt PDF/XLSX, Realsteuer XLSX/CSV, budget bylaw PDF/CSV, Wegweiser CSV) and load them into the database (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 finance-stats-load *args:

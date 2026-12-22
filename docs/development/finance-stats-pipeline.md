@@ -2,7 +2,8 @@
 
 > **Status:** Normative · **Scope:** anyone configuring an instance's official
 > finance-statistics sources or running core-budget debt tables (PDF and XLSX),
-> Realsteuervergleich tables (XLSX and verified PDF transcription) and
+> Realsteuervergleich tables (XLSX and verified PDF transcription), municipal
+> budget bylaw tax rates (PDF and dual-evidenced scan transcription) and
 > Wegweiser Kommune exports through register, load, release and freeze
 
 Official finance statistics form a dataset of their own (`finanzstatistik`)
@@ -35,7 +36,7 @@ transcription CSV beside the source file.
 
 ### `sources/<id>.toml`
 
-Seven source `format` values are supported:
+Ten source `format` values are supported:
 
 | `format` | Files accepted | `[files]` layout |
 |---|---|---|
@@ -45,6 +46,9 @@ Seven source `format` values are supported:
 | `"realsteuer_table"` | Both `.xlsx` (2012+) Realsteuervergleich L II 7 workbooks and `.csv` verified scanned-PDF transcriptions (2004–2011), dispatched by suffix | `"YYYY" = "<url>"` per fiscal year |
 | `"realsteuer_xlsx"` | `.xlsx` Realsteuervergleich workbooks only | `"YYYY" = "<url>"` per fiscal year |
 | `"realsteuer_csv"` | `.csv` verified Realsteuervergleich transcriptions only | `"YYYY" = "<url>"` per fiscal year |
+| `"bylaw_table"` | Both `.pdf` (standalone `Haushaltssatzung` or plan-embedded bylaw with readable text) and `.csv` dual-evidenced scanned-bylaw transcriptions, dispatched by suffix | `"YYYY" = "<url>"` per fiscal year |
+| `"bylaw_pdf"` | `.pdf` municipal budget bylaws with readable text only | `"YYYY" = "<url>"` per fiscal year |
+| `"bylaw_csv"` | `.csv` dual-evidenced scanned-bylaw transcriptions only | `"YYYY" = "<url>"` per fiscal year |
 | `"wegweiser_csv"` | Wegweiser Kommune multi-year Latin-1 CSV export | `export = "<url>"` (and optionally `definitions = "<url>"`) |
 
 Common fields in `sources/<id>.toml`:
@@ -52,7 +56,8 @@ Common fields in `sources/<id>.toml`:
 | Field | Required | Meaning |
 |---|---|---|
 | `id` | yes | Stable source identifier written to `core.source.id` and `finanzstatistik.indicator.source_id`. |
-| `format` | yes | One of the seven formats above. |
+| `dataset` | recommended (`"finanzstatistik"`) | Dataset the source file belongs to (`"finanzstatistik"`). Source files under `sources/` belonging to another dataset declare their own `dataset = "…"` (for example `"bevoelkerung"` or `"haushalt"`) and are skipped by `load_all_sources`. |
+| `format` | yes | One of the ten formats above. |
 | `title` | yes | Official publication title. |
 | `publisher` | yes | Publishing body. |
 | `address` | yes | Publisher or portal landing page URL (`base` accepted as fallback). |
@@ -74,7 +79,8 @@ just budget-register --instance instances/<name>
 (Or directly `uv run --locked python -m malenter.register --instance instances/<name>`.)
 
 - **Needs:** a migrated database ([database.md](database.md), through migration
-  `0015` for `published.finanzstatistik_break`), `[datasets.finanzstatistik]` in
+  `0016` for `published.finanzstatistik_break` and nullable `page`),
+  `[datasets.finanzstatistik]` in
   `instance.toml`, and `MALENTER_DATABASE_URL` with the **database owner's**
   rights (other roles cannot write `core.dataset`).
 - **Prints / exits:** one line per `[datasets.<id>]` entry in `instance.toml`
@@ -135,8 +141,10 @@ This runs `uv run --locked python -m finanzstatistik load ...`:
    `SET LOCAL ROLE malenter_loader`, ensures `core.area` and `core.source`,
    records each file in `core.document` (`kind = 'finance_statistics'`,
    SHA-256, byte size, `official_url`, `pages = NULL`), and writes
-   `finanzstatistik.indicator` (idempotent on identical SHA-256, replaces a
-   source's year rows on a new SHA-256).
+   `finanzstatistik.indicator` (idempotent when document, indicator set, units,
+   values and page are unchanged; replaces a source's year rows whenever the
+   checksum, indicator set, unit, value or page changes — so correcting a
+   transcription CSV and re-running `load` rewrites the year in place).
 
 ### 3. Load Realsteuervergleich L II 7 tables (`realsteuer_table`: 2004–2011 transcription and 2012–2024 XLSXs)
 
@@ -178,7 +186,59 @@ just finance-stats-load \
    both combined `shared_taxes_share` and separate `income_tax_share` /
    `turnover_tax_share`.
 
-### 4. Load a Wegweiser Kommune CSV export (`wegweiser_csv`: 2006–2024)
+### 4. Load municipal budget bylaw tax rates (`bylaw_table`: 2020–2026 PDFs)
+
+```sh
+just finance-stats-load \
+  --instance instances/malente \
+  --source budget_bylaw_tax_rates \
+  --fetched-at 2026-12-16 \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/haushaltssatzung2020.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltssatzung_2022.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltssatzung_2025_01.pdf \
+  ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/Haushaltssatzung_2026.pdf
+```
+
+1. **PDF bylaw reader (`read_bylaw_pdf`):** scans the opening pages of either
+   a standalone enacted `Haushaltssatzung` PDF or a full `Haushaltsplan` PDF,
+   locates the non-supplementary `Haushaltssatzung … für das Haushaltsjahr
+   YYYY` heading and its `Hebesätze` section strictly by printed wording and
+   visual row alignment, matches the municipality name against the instance,
+   extracts all three assessment rates (`bylaw_property_tax_a_rate`,
+   `bylaw_property_tax_b_rate`, `bylaw_trade_tax_rate`), and records both the
+   document's SHA-256 and the 1-based PDF `page` in `finanzstatistik.indicator`
+   (migration `0016`). Scanned, CID-garbled, draft (including placeholder
+   resolution dates such as `xx.xx.xxxx`), supplementary or incomplete PDFs are
+   refused.
+2. **Dual-evidenced transcription CSV (`read_bylaw_transcription`):** when a
+   municipality's bylaw page exists only as a scan without readable text, an
+   instance may provide a UTF-8 CSV transcription declaring the scanned PDF's
+   `document_filename`, `document_sha256`, `document_bytes` and `page` **plus**
+   a second printed place (`evidence_document`, `evidence_sha256`,
+   `evidence_page`, such as the preliminary report or next plan). Rows lacking
+   valid second-place evidence are refused; a year without evidence stays
+   absent. Correcting a value or page in the CSV and re-running `load` updates
+   the stored rows even though the scanned PDF's SHA-256 is unchanged.
+3. **Overlap check against official real-tax statistics:** whenever both the
+   municipality's budget bylaws and Realsteuervergleich L II 7 cover the same
+   fiscal year (2020–2024 for Malente), `load` reports any tax-rate
+   disagreement as a warning (so correcting both sources for an overlapping
+   year never deadlocks) and `release` refuses to publish until property tax A,
+   property tax B and trade tax rates agree with `0` tolerance.
+4. **Shared `core.document` rows and moved addresses:** when a bylaw PDF or
+   transcription references a full `Haushaltsplan` PDF whose SHA-256 is already
+   registered in `core.document` under another source (such as `haushalt`), the
+   loader reuses that existing `core.document` row untouched provided its
+   `official_url` matches (a differing `official_url` on a foreign source's
+   document is refused). When the publisher moves an unchanged file registered
+   under the **same** source, updating `[files]` and reloading updates
+   `core.document.official_url` in place. Each `finanzstatistik.indicator` row
+   still carries its own `source_id` and `page`.
+
+### 5. Load a Wegweiser Kommune CSV export (`wegweiser_csv`: 2006–2024)
 
 ```sh
 just finance-stats-load \
@@ -196,7 +256,7 @@ just finance-stats-load \
    written; re-loading the same CSV is a no-op; loading a revised CSV replaces
    that source's rows for every year present in the file.
 
-### 5. Release finance-statistics figures and write the dataset files
+### 6. Release finance-statistics figures and write the dataset files
 
 ```sh
 just finance-stats-release \
@@ -225,7 +285,7 @@ This runs `uv run --locked python -m finanzstatistik release ...`:
   `datapackage.json`, `LICENSE.txt` and `manifest.json`;
   [spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md)).
 
-### 6. Freeze read-API answers
+### 7. Freeze read-API answers
 
 ```sh
 just finance-stats-freeze \
@@ -246,15 +306,20 @@ just finance-stats-freeze \
 
 ## Cross-source comparison check
 
-When two official sources measure the same concept — core-budget debt per
-resident (`debt_core_per_resident` vs `wegweiser_debt_core_per_resident`) and
-property tax B revenue per resident (`property_tax_b_per_resident` vs
-`grundsteuer_b_per_resident`) — both stay separate series of their own.
+When two sources measure the same concept — core-budget debt per resident
+(`debt_core_per_resident` vs `wegweiser_debt_core_per_resident`), property tax
+B revenue per resident (`property_tax_b_per_resident` vs
+`grundsteuer_b_per_resident`), and the three real-tax assessment rates
+(`bylaw_property_tax_a_rate` vs `property_tax_a_rate`,
+`bylaw_property_tax_b_rate` vs `property_tax_b_rate`, `bylaw_trade_tax_rate` vs
+`trade_tax_rate`) — each source keeps its own indicator series.
 `finanzstatistik.compare` (`compare_observations`, `compare_indicator_rows`,
-`format_comparison_report`) compares each overlapping year against whole-euro
-rounding (`<= 0.50 EUR`) and lists every larger difference (such as differing
-census switchover years or 2016's population reporting-date fallback). Run it
-directly against any committed release under `malenter_api`:
+`verify_tax_rate_agreement`, `format_comparison_report`) compares per-resident
+euro pairs against whole-euro rounding (`<= 0.50 EUR`) and real-tax assessment
+rate pairs for exact agreement (`0 percent` tolerance). `load`
+warns about any disagreement on overlapping tax-rate years, and `release`
+refuses it. Run the full
+comparison report directly against any committed release under `malenter_api`:
 
 ```sh
 just finance-stats-compare --release latest
@@ -262,11 +327,11 @@ just finance-stats-compare --release latest
 
 ## Finance indicator catalogue
 
-Every row written to `finanzstatistik.indicator` carries one of the 54 codes
+Every row written to `finanzstatistik.indicator` carries one of the 57 codes
 declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (8
 from the core-budget debt table, 16 from the Realsteuervergleich L II 7 report,
-and 30 from Wegweiser Kommune; overlapping concepts across sources keep
-distinct codes).
+3 from the municipality's budget bylaws, and 30 from Wegweiser Kommune;
+overlapping concepts across sources keep distinct codes).
 
 | Code | Unit | English label | German label | Source wording |
 |---|---|---|---|---|
@@ -294,6 +359,9 @@ distinct codes).
 | `trade_tax_levy` | `EUR` | Trade tax levy | Gewerbesteuerumlage | Gewerbesteuerumlage in Euro (Statistisches Amt, L II 7) |
 | `tax_strength_total` | `EUR` | Tax revenue strength (total) | Steuereinnahmekraft insgesamt | Steuereinnahmekraft in Euro (Statistisches Amt, L II 7) |
 | `tax_strength_per_resident` | `EUR_per_resident` | Tax revenue strength per resident | Steuereinnahmekraft je Einwohnerin und Einwohner | Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7) |
+| `bylaw_property_tax_a_rate` | `percent` | Property tax A assessment rate (budget bylaw) | Grundsteuer A – Hebesatz (Haushaltssatzung) | Hebesätze für die Realsteuern – Grundsteuer A in % (Haushaltssatzung) |
+| `bylaw_property_tax_b_rate` | `percent` | Property tax B assessment rate (budget bylaw) | Grundsteuer B – Hebesatz (Haushaltssatzung) | Hebesätze für die Realsteuern – Grundsteuer B in % (Haushaltssatzung) |
+| `bylaw_trade_tax_rate` | `percent` | Trade tax assessment rate (budget bylaw) | Gewerbesteuer – Hebesatz (Haushaltssatzung) | Hebesätze für die Realsteuern – Gewerbesteuer in % (Haushaltssatzung) |
 | `current_receipts_per_resident` | `EUR_per_resident` | Current administrative receipts per resident | Einzahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Einzahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `current_payments_per_resident` | `EUR_per_resident` | Current administrative payments per resident | Auszahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Auszahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `primary_balance_per_resident` | `EUR_per_resident` | Primary balance per resident | Primärsaldo je Einwohnerin und Einwohner | Primärsaldo (Euro je Einwohner:in) |
@@ -329,12 +397,13 @@ distinct codes).
 
 With `MALENTER_TEST_DATABASE_URL` pointing at a PostGIS superuser URL (or via
 `just test-db`), the system suite migrates a fresh database through revision
-`0015`, verifies schema and role privileges (including
-`published.finanzstatistik_break`), tests loading, idempotency, replacement and
-rollback under `malenter_loader`, registers `finanzstatistik`, releases into
-`published`, verifies every file in the release folder against
+`0016`, verifies schema and role privileges (including
+`published.finanzstatistik_break` and nullable `page`), tests loading,
+idempotency, replacement and rollback under `malenter_loader`, registers
+`finanzstatistik`, releases into `published`, verifies every file in the
+release folder against
 [spec/release/finanzstatistik/README.md](../../spec/release/finanzstatistik/README.md),
-and freezes and validates the answers (including `breaks`) under
+and freezes and validates the answers (including `breaks` and `page`) under
 `malenter_api`:
 
 ```sh
@@ -342,11 +411,13 @@ just test-db
 ```
 
 With `FINANZSTATISTIK_ARCHIVE` also pointing at the datasets root
-(`~/datasets`), the archive system test reads and loads all three archived
+(`~/datasets`), the archive system test reads and loads all four archived
 sources across their full histories — debt 2009–2020 PDFs and 2021–2024 XLSXs,
-Realsteuervergleich 2004–2011 verified transcription and 2012–2024 XLSXs, and
-Wegweiser Kommune 2006–2024 — verifies the cross-source comparison check, cuts
-a release with breaks, and freezes contract-validated JSON:
+Realsteuervergleich 2004–2011 verified transcription and 2012–2024 XLSXs,
+municipal budget bylaw PDFs 2020–2026 (with exact 2020–2024 tax-rate overlap
+agreement), and Wegweiser Kommune 2006–2024 — verifies the cross-source
+comparison check, cuts a release with breaks and PDF page provenance, and
+freezes contract-validated JSON:
 
 ```sh
 FINANZSTATISTIK_ARCHIVE=~/datasets just test-db

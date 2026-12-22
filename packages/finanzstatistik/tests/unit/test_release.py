@@ -156,6 +156,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "CC0-1.0",
             "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
             "b" * 64,
+            "",
         ],
         [
             "999950028028",
@@ -170,6 +171,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "DL-DE-BY-2.0",
             "https://stats.example.invalid/debt_2024.xlsx",
             "a" * 64,
+            "",
         ],
         [
             "999950028028",
@@ -184,6 +186,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "CC0-1.0",
             "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
             "b" * 64,
+            "",
         ],
     ]
 
@@ -208,10 +211,14 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
         "licence": pl.String,
         "official_url": pl.String,
         "sha256": pl.String,
+        "page": pl.Int32,
     }
     assert df.height == 3
     for pq_row, csv_row in zip(df.iter_rows(), parsed_csv[1:], strict=True):
-        formatted = [format(v, "f") if isinstance(v, Decimal) else str(v) for v in pq_row]
+        formatted = [
+            "" if v is None else (format(v, "f") if isinstance(v, Decimal) else str(v))
+            for v in pq_row
+        ]
         assert formatted == csv_row
 
     # Deterministic bytes across two runs.
@@ -387,6 +394,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
                         row[10],
                         row[11],
                         f"{row[12]} ",
+                        row[13],
                     )
                     for row in self.inserted_rows
                 ]
@@ -478,7 +486,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
     assert result.sources == SAMPLE_SOURCES
     assert result.out_dir == tmp_path / "finanzstatistik" / "2026-12-19.2"
     assert (result.out_dir / "indicators.parquet").is_file()
-    assert ok_conn.cur.inserted_rows == [(2, *r) for r in SAMPLE_ROWS]
+    assert ok_conn.cur.inserted_rows == [(2, *r, None) for r in SAMPLE_ROWS]
     assert ok_conn.cur.inserted_sources == [
         (2, s.key, s.title, s.publisher, s.address, s.licence) for s in SAMPLE_SOURCES
     ]
@@ -819,3 +827,286 @@ def test_release_2021_to_2024_upgrade_keeps_non_public_cash_label_and_no_2021_br
         for yr in (2021, 2022, 2023, 2024)
     ]
     assert _collect_release_breaks(1, loaded_rows, sources) == []
+
+
+def test_release_omits_break_after_last_released_year(
+    musterstadt_dir: Path,
+) -> None:
+    """A release whose series ends before a declared break leaves that break out (L3)."""
+    from finanzstatistik.instance import load_all_sources
+    from finanzstatistik.release import _collect_release_breaks
+
+    (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
+        (
+            f'id = "{SAMPLE_DEBT_SOURCE.key}"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "debt_table"\n'
+            f'title = "{SAMPLE_DEBT_SOURCE.title}"\n'
+            f'publisher = "{SAMPLE_DEBT_SOURCE.publisher}"\n'
+            f'address = "{SAMPLE_DEBT_SOURCE.address}"\n'
+            f'licence = "{SAMPLE_DEBT_SOURCE.licence}"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2020" = "https://stats.example.invalid/debt_2020.xlsx"\n'
+            '"2023" = "https://stats.example.invalid/debt_2023.xlsx"\n'
+            '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2024\n"
+            'kind = "population_basis"\n'
+            'indicators = ["debt_core_per_resident"]\n'
+            'text_de = "Neue Bevölkerungsbasis ab 2024."\n'
+            'text_en = "New population basis from 2024."\n'
+        ),
+        encoding="utf-8",
+    )
+    sources = load_all_sources(musterstadt_dir)
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            yr,
+            "debt_core_per_resident",
+            Decimal("1000.00"),
+            "EUR_per_resident",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            f"https://stats.example.invalid/debt_{yr}.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+        )
+        for yr in (2020, 2021, 2022, 2023)
+    ]
+    assert _collect_release_breaks(1, loaded_rows, sources) == []
+
+
+def test_render_license_text_marks_cc_pdm_as_no_attribution_and_release_refuses_rate_mismatch(
+    musterstadt_dir: Path,
+) -> None:
+    """``CC-PDM-1.0`` requires no attribution in ``LICENSE.txt`` and ``release`` refuses rate conflicts."""
+    bylaw_src = SourceInfo(
+        key="musterstadt_budget_bylaw_tax_rates",
+        title="Haushaltssatzungen der Gemeinde Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/finanzen",
+        licence="CC-PDM-1.0",
+    )
+    text = render_license_text(
+        label="2026-12-22.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="999950028028",
+        sources=(SAMPLE_DEBT_SOURCE, bylaw_src),
+        project_name="Musterstadt Open Data",
+    )
+    assert "CC-PDM-1.0 — public domain mark, no attribution required" in text
+
+    instance = load_instance(musterstadt_dir)
+    conflicting_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "property_tax_b_rate",
+            Decimal("415.00"),
+            "percent",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/rt_2024.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+            None,
+        ),
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "bylaw_property_tax_b_rate",
+            Decimal("430.00"),
+            "percent",
+            bylaw_src.key,
+            bylaw_src.title,
+            bylaw_src.publisher,
+            bylaw_src.licence,
+            "https://musterstadt.example.invalid/satzung_2024.pdf",
+            "b" * 64,
+            bylaw_src.address,
+            1,
+        ),
+    ]
+
+    class _MismatchCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _MismatchCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _MismatchCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self._all = list(conflicting_rows)
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _MismatchConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _MismatchCur:
+            return _MismatchCur()
+
+    with pytest.raises(ReleaseError, match=r"property_tax_b_rate 2024"):
+        release(_MismatchConn(), instance, released_by="tester")  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+def test_release_preserves_non_null_page_in_published_rows_csv_and_parquet(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+) -> None:
+    """L1: non-null page flows from release() into published DB rows, CSV and Parquet."""
+    instance = load_instance(musterstadt_dir)
+    bylaw_src = SourceInfo(
+        key="musterstadt_budget_bylaw_tax_rates",
+        title="Haushaltssatzungen der Gemeinde Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/finanzen",
+        licence="CC-PDM-1.0",
+    )
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "debt_core_total",
+            Decimal("16400000.00"),
+            "EUR",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/debt_2024.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+            None,
+        ),
+        (
+            "999950028028",
+            "Musterstadt",
+            2025,
+            "bylaw_property_tax_a_rate",
+            Decimal("515.00"),
+            "percent",
+            bylaw_src.key,
+            bylaw_src.title,
+            bylaw_src.publisher,
+            bylaw_src.licence,
+            "https://musterstadt.example.invalid/satzung_2025.pdf",
+            "b" * 64,
+            bylaw_src.address,
+            3,
+        ),
+    ]
+
+    class _PagedCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+            self.inserted_rows: list[tuple[Any, ...]] = []
+
+        def __enter__(self) -> _PagedCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _PagedCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self._all = list(loaded_rows)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (7,)
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [
+                    (
+                        row[1],
+                        row[2],
+                        row[3],
+                        row[4],
+                        row[5],
+                        row[6],
+                        row[7],
+                        row[8],
+                        row[9],
+                        row[10],
+                        row[11],
+                        row[12],
+                        row[13],
+                    )
+                    for row in self.inserted_rows
+                ]
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            q = " ".join(query.split())
+            if "INSERT INTO published.finanzstatistik_indicator" in q:
+                self.inserted_rows = [tuple(row) for row in params]
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _PagedConn:
+        def __init__(self) -> None:
+            self.cur = _PagedCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _PagedCur:
+            return self.cur
+
+    conn = _PagedConn()
+    res = release(conn, instance, released_by="tester", out_dir=tmp_path)  # type: ignore[arg-type]
+    assert res.out_dir is not None
+
+    # 1. Published DB INSERT carries page=3 for the bylaw row and None for the debt row.
+    pages_inserted = {row[4]: row[13] for row in conn.cur.inserted_rows}
+    assert pages_inserted == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}
+
+    # 2. CSV export preserves page="3" and empty cell for null.
+    with (res.out_dir / "indicators.csv").open(encoding="utf-8", newline="") as handle:
+        csv_by_ind = {row["indicator"]: row["page"] for row in csv.DictReader(handle)}
+    assert csv_by_ind == {"debt_core_total": "", "bylaw_property_tax_a_rate": "3"}
+
+    # 3. Parquet export preserves Int32 page=3 and None for null.
+    df = pl.read_parquet(res.out_dir / "indicators.parquet")
+    pq_by_ind = dict(zip(df["indicator"].to_list(), df["page"].to_list(), strict=True))
+    assert pq_by_ind == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}

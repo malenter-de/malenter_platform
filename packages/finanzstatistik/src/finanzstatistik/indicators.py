@@ -235,6 +235,28 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Tax revenue strength per resident",
         source_wording=("Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7)"),
     ),
+    # --- Municipal budget bylaws (Haushaltssatzung, § 3 Hebesätze) ---
+    FinanceIndicator(
+        code="bylaw_property_tax_a_rate",
+        unit="percent",
+        label_de="Grundsteuer A – Hebesatz (Haushaltssatzung)",
+        label_en="Property tax A assessment rate (budget bylaw)",
+        source_wording="Hebesätze für die Realsteuern – Grundsteuer A in % (Haushaltssatzung)",
+    ),
+    FinanceIndicator(
+        code="bylaw_property_tax_b_rate",
+        unit="percent",
+        label_de="Grundsteuer B – Hebesatz (Haushaltssatzung)",
+        label_en="Property tax B assessment rate (budget bylaw)",
+        source_wording="Hebesätze für die Realsteuern – Grundsteuer B in % (Haushaltssatzung)",
+    ),
+    FinanceIndicator(
+        code="bylaw_trade_tax_rate",
+        unit="percent",
+        label_de="Gewerbesteuer – Hebesatz (Haushaltssatzung)",
+        label_en="Trade tax assessment rate (budget bylaw)",
+        source_wording="Hebesätze für die Realsteuern – Gewerbesteuer in % (Haushaltssatzung)",
+    ),
     # --- Wegweiser Kommune finance indicators ---
     FinanceIndicator(
         code="current_receipts_per_resident",
@@ -506,6 +528,12 @@ REAL_TAX_INDICATOR_CODES: Final[tuple[str, ...]] = (
     "trade_tax_levy",
     "tax_strength_total",
     "tax_strength_per_resident",
+)
+
+BYLAW_TAX_RATE_INDICATOR_CODES: Final[tuple[str, ...]] = (
+    "bylaw_property_tax_a_rate",
+    "bylaw_property_tax_b_rate",
+    "bylaw_trade_tax_rate",
 )
 
 INDICATOR_BY_CODE: Final[dict[str, FinanceIndicator]] = {ind.code: ind for ind in INDICATORS}

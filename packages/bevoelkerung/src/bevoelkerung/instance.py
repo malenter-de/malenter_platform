@@ -272,6 +272,13 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     toml_path = _resolve_source_toml(instance_dir, source_id.strip())
     raw = _read_toml(toml_path)
 
+    declared_dataset = _optional_non_empty_str(raw, "dataset", toml_path, "dataset")
+    if declared_dataset is not None and declared_dataset != "bevoelkerung":
+        raise _field_error(
+            toml_path,
+            "dataset",
+            f"belongs to dataset {declared_dataset!r}, not 'bevoelkerung'",
+        )
     declared_id = _require_non_empty_str(raw, "id", toml_path, "id")
     raw_format = _optional_non_empty_str(raw, "format", toml_path, "format") or "workbook"
     if raw_format not in SOURCE_FORMATS:

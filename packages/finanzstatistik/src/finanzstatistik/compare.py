@@ -1,9 +1,10 @@
 """Cross-source comparison checks for indicators measuring the same concept.
 
 When two independent official sources publish the same municipal measure
-(core-budget debt per resident; property tax B revenue per resident), both
-stay separate series in the dataset and read API. This module compares each
-pair year by year and reports differences exceeding whole-euro rounding.
+(core-budget debt per resident; property tax B revenue per resident; the three
+tax rates), both stay separate series in the dataset and read API. This module
+compares each pair year by year: euro figures may differ by whole-euro
+rounding, tax rates not at all.
 Knows no municipality.
 """
 
@@ -13,11 +14,13 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from finanzstatistik.answers import IndicatorRow
+if TYPE_CHECKING:
+    from finanzstatistik.answers import IndicatorRow
 
 DEFAULT_ROUNDING_TOLERANCE: Final[Decimal] = Decimal("0.50")
+EXACT_RATE_TOLERANCE: Final[Decimal] = Decimal("0")
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,30 @@ class CrossSourcePair:
     unit: str
     rounding_tolerance: Decimal = DEFAULT_ROUNDING_TOLERANCE
 
+
+TAX_RATE_CROSS_SOURCE_PAIRS: Final[tuple[CrossSourcePair, ...]] = (
+    CrossSourcePair(
+        name="property_tax_a_rate",
+        left_indicator="bylaw_property_tax_a_rate",
+        right_indicator="property_tax_a_rate",
+        unit="percent",
+        rounding_tolerance=EXACT_RATE_TOLERANCE,
+    ),
+    CrossSourcePair(
+        name="property_tax_b_rate",
+        left_indicator="bylaw_property_tax_b_rate",
+        right_indicator="property_tax_b_rate",
+        unit="percent",
+        rounding_tolerance=EXACT_RATE_TOLERANCE,
+    ),
+    CrossSourcePair(
+        name="trade_tax_rate",
+        left_indicator="bylaw_trade_tax_rate",
+        right_indicator="trade_tax_rate",
+        unit="percent",
+        rounding_tolerance=EXACT_RATE_TOLERANCE,
+    ),
+)
 
 CROSS_SOURCE_PAIRS: Final[tuple[CrossSourcePair, ...]] = (
     CrossSourcePair(
@@ -46,6 +73,7 @@ CROSS_SOURCE_PAIRS: Final[tuple[CrossSourcePair, ...]] = (
         unit="EUR_per_resident",
         rounding_tolerance=DEFAULT_ROUNDING_TOLERANCE,
     ),
+    *TAX_RATE_CROSS_SOURCE_PAIRS,
 )
 
 
@@ -147,6 +175,33 @@ def compare_indicator_rows(
         by_indicator[row.indicator][row.fiscal_year] = row.value
 
     return compare_observations(by_indicator, pairs=pairs)
+
+
+def verify_tax_rate_agreement(
+    by_indicator: Mapping[str, Mapping[int, Decimal]],
+) -> tuple[PairComparisonReport, ...]:
+    """Verify exact agreement between budget-bylaw and Realsteuer tax rates on every overlapping year.
+
+    Raises:
+        ValueError: If any overlapping fiscal year differs between a bylaw rate
+            and the corresponding statistical-office real-tax rate.
+    """
+    reports = compare_observations(by_indicator, pairs=TAX_RATE_CROSS_SOURCE_PAIRS)
+    mismatches: list[str] = []
+    for report in reports:
+        for item in report.differences_above_rounding:
+            mismatches.append(
+                f"{item.pair_name} {item.fiscal_year}: "
+                f"{item.left_indicator}={item.left_value} vs "
+                f"{item.right_indicator}={item.right_value}"
+            )
+    if mismatches:
+        msg = (
+            "Budget bylaw tax rates disagree with Realsteuervergleich on overlapping year(s): "
+            + ("; ".join(mismatches))
+        )
+        raise ValueError(msg)
+    return reports
 
 
 def format_comparison_report(reports: Sequence[PairComparisonReport]) -> str:

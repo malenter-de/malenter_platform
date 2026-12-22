@@ -9,7 +9,8 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
                                      (excluding api/) with its size and SHA-256
   LICENSE.txt                        the dataset licence (stricter of the sources' licences,
                                      e.g. DL-DE-BY-2.0) and per-source credits (naming CC0-1.0
-                                     sources as well, noting no credit is required for them)
+                                     and CC-PDM-1.0 sources as well, noting no credit is
+                                     required for them)
   indicators.csv   indicators.parquet
                                      published.finanzstatistik_indicator of this release,
                                      without release_id
@@ -32,13 +33,13 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
   (`fiscal_year` as `int32`, `value` as `decimal(18, 2)`), matching
   `indicators.csv` row by row and cell by cell.
 - **Mixed licences:** a release may combine sources under different
-  licences (for example `DL-DE-BY-2.0` and `CC0-1.0`). Each row in
-  `indicators.csv` and `indicators.parquet` records its own source's
-  SPDX licence in `licence`; `LICENSE.txt` names every source and its
-  licence (crediting attribution-requiring sources and naming `CC0-1.0`
-  sources for provenance while noting that CC0 requires no credit); the
-  dataset-level licence in `manifest.json` and `datapackage.json` is the
-  stricter licence declared in `core.dataset`.
+  licences (for example `DL-DE-BY-2.0`, `CC0-1.0` and `CC-PDM-1.0`). Each row
+  in `indicators.csv` and `indicators.parquet` records its own source's SPDX
+  licence in `licence`; `LICENSE.txt` names every source and its licence
+  (crediting attribution-requiring sources and naming `CC0-1.0` and
+  `CC-PDM-1.0` sources for provenance while noting that neither requires
+  credit); the dataset-level licence in `manifest.json` and `datapackage.json`
+  is the stricter licence declared in `core.dataset`.
 - **`api/` is the API, frozen:** every answer the read API gives for
   this release, stored under the path of its address. A client reading
   these files and a client asking a running API get the same bytes, so
@@ -48,8 +49,10 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
   `published.finanzstatistik_break` when a released span crosses a
   document-proven methodological, population-basis or source break.
 - **Originals stay with the publisher:** every row carries the
-  publisher's `official_url` and the `sha256` of the file that was read;
-  the original workbooks and CSV exports are not redistributed.
+  publisher's `official_url`, the `sha256` of the file that was read, and
+  (where the figure came from a single PDF page, such as a municipal budget
+  bylaw) its 1-based `page`; the original workbooks, PDFs and CSV exports are
+  not redistributed.
 
 ## Versioning and address stability
 

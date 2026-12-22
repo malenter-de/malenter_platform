@@ -156,6 +156,15 @@ def test_load_source_supports_timeline_csv_and_rejects_invalid_format(
     with pytest.raises(InstanceConfigError, match=r"files\.extra"):
         load_source(tmp_path, "history")
 
+    toml_path.write_text(
+        'id = "h"\ndataset = "finanzstatistik"\nformat = "timeline_csv"\ntitle = "T"\n'
+        'publisher = "P"\naddress = "https://example.invalid"\n'
+        '[files]\nexport = "https://example.invalid/x"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"dataset.*finanzstatistik"):
+        load_source(tmp_path, "history")
+
 
 @pytest.mark.unit
 def test_declared_instance_population_sources_validate() -> None:

@@ -530,3 +530,218 @@ def test_get_finance_stats_sorts_breaks_and_validates_against_openapi() -> None:
     by_code = {item["code"]: item for item in payload["indicators"]}
     assert [b["kind"] for b in by_code["debt_core_total"]["breaks"]] == ["definition", "source"]
     assert "breaks" not in by_code["debt_non_public_total"]
+
+
+def test_get_finance_stats_filters_breaks_per_area_in_multi_area_release() -> None:
+    """Two areas in one release each see only their own breaks (L3)."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base = _sample_release()
+    multi_area = PublishedFinanceStatsRelease(
+        release=base.release,
+        sources=base.sources,
+        rows=base.rows,
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2023,
+                kind="definition",
+                text_de="Bruch nur für Musterstadt.",
+                text_en="Break only for Musterstadt.",
+            ),
+            SeriesBreakRow(
+                ars="999950001001",
+                indicator="debt_core_total",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                fiscal_year=2024,
+                kind="source",
+                text_de="Bruch nur für Altdorf.",
+                text_en="Break only for Altdorf.",
+            ),
+        ),
+    )
+
+    musterstadt = get_finance_stats(multi_area, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", musterstadt)
+    m_by_code = {item["code"]: item for item in musterstadt["indicators"]}
+    assert m_by_code["debt_core_total"]["breaks"] == [
+        {
+            "fiscal_year": 2023,
+            "kind": "definition",
+            "text_de": "Bruch nur für Musterstadt.",
+            "text_en": "Break only for Musterstadt.",
+        }
+    ]
+
+    altdorf = get_finance_stats(multi_area, "999950001001")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950001001", altdorf)
+    a_by_code = {item["code"]: item for item in altdorf["indicators"]}
+    assert a_by_code["debt_core_total"]["breaks"] == [
+        {
+            "fiscal_year": 2024,
+            "kind": "source",
+            "text_de": "Bruch nur für Altdorf.",
+            "text_en": "Break only for Altdorf.",
+        }
+    ]
+
+
+def test_get_finance_stats_emits_optional_page_when_present_and_omits_when_null() -> None:
+    """``FiscalYearValue.page`` is emitted when set and omitted when null, matching OpenAPI."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base = _sample_release()
+    paged = PublishedFinanceStatsRelease(
+        release=base.release,
+        sources=(SAMPLE_DEBT_SOURCE,),
+        rows=(
+            IndicatorRow(
+                ars="999950028028",
+                area_name="Musterstadt",
+                fiscal_year=2023,
+                indicator="debt_core_total",
+                value=Decimal("15000000.00"),
+                unit="EUR",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                source_title=SAMPLE_DEBT_SOURCE.title,
+                publisher=SAMPLE_DEBT_SOURCE.publisher,
+                licence=SAMPLE_DEBT_SOURCE.licence,
+                official_url="https://stats.example.invalid/debt_2023.pdf",
+                sha256="a" * 64,
+                page=3,
+            ),
+            IndicatorRow(
+                ars="999950028028",
+                area_name="Musterstadt",
+                fiscal_year=2024,
+                indicator="debt_core_total",
+                value=Decimal("16400000.00"),
+                unit="EUR",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                source_title=SAMPLE_DEBT_SOURCE.title,
+                publisher=SAMPLE_DEBT_SOURCE.publisher,
+                licence=SAMPLE_DEBT_SOURCE.licence,
+                official_url="https://stats.example.invalid/debt_2024.xlsx",
+                sha256="b" * 64,
+                page=None,
+            ),
+        ),
+    )
+    payload = get_finance_stats(paged, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", payload)
+    assert payload["indicators"][0]["values"] == [
+        {"fiscal_year": 2023, "value": 15000000.0, "page": 3},
+        {"fiscal_year": 2024, "value": 16400000.0},
+    ]
+
+
+def test_load_release_preserves_non_null_page_into_answers() -> None:
+    """L1: load_release reads non-null page from published.finanzstatistik_indicator into answers."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    bylaw_src = SourceInfo(
+        key="musterstadt_budget_bylaw_tax_rates",
+        title="Haushaltssatzungen der Gemeinde Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/finanzen",
+        licence="CC-PDM-1.0",
+    )
+
+    class _PagedApiCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _PagedApiCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _PagedApiCur:
+            q = " ".join(query.split())
+            if "FROM published.release" in q:
+                self._one = (
+                    1,
+                    "finanzstatistik",
+                    "2026-12-22.1",
+                    datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+                    "DL-DE-BY-2.0",
+                    "999950028028  ",
+                    "Musterstadt",
+                    None,
+                )
+            elif "FROM published.source" in q:
+                self._all = [
+                    (
+                        SAMPLE_DEBT_SOURCE.key,
+                        SAMPLE_DEBT_SOURCE.title,
+                        SAMPLE_DEBT_SOURCE.publisher,
+                        SAMPLE_DEBT_SOURCE.address,
+                        SAMPLE_DEBT_SOURCE.licence,
+                    ),
+                    (
+                        bylaw_src.key,
+                        bylaw_src.title,
+                        bylaw_src.publisher,
+                        bylaw_src.address,
+                        bylaw_src.licence,
+                    ),
+                ]
+            elif "FROM published.finanzstatistik_indicator" in q:
+                self._all = [
+                    (
+                        "999950028028  ",
+                        "Musterstadt",
+                        2024,
+                        "debt_core_total",
+                        Decimal("16400000.00"),
+                        "EUR",
+                        SAMPLE_DEBT_SOURCE.key,
+                        SAMPLE_DEBT_SOURCE.title,
+                        SAMPLE_DEBT_SOURCE.publisher,
+                        SAMPLE_DEBT_SOURCE.licence,
+                        "https://stats.example.invalid/debt_2024.xlsx",
+                        f"{'a' * 64}  ",
+                        None,
+                    ),
+                    (
+                        "999950028028  ",
+                        "Musterstadt",
+                        2025,
+                        "bylaw_property_tax_a_rate",
+                        Decimal("515.00"),
+                        "percent",
+                        bylaw_src.key,
+                        bylaw_src.title,
+                        bylaw_src.publisher,
+                        bylaw_src.licence,
+                        "https://musterstadt.example.invalid/satzung_2025.pdf",
+                        f"{'b' * 64}  ",
+                        3,
+                    ),
+                ]
+            elif "FROM published.finanzstatistik_break" in q:
+                self._all = []
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _PagedApiConn:
+        def cursor(self) -> _PagedApiCur:
+            return _PagedApiCur()
+
+    loaded = load_release(_PagedApiConn())  # type: ignore[arg-type]
+    pages_by_code = {r.indicator: r.page for r in loaded.rows}
+    assert pages_by_code == {"debt_core_total": None, "bylaw_property_tax_a_rate": 3}
+
+    payload = get_finance_stats(loaded, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", payload)
+    by_code = {ind["code"]: ind["values"] for ind in payload["indicators"]}
+    assert by_code["debt_core_total"] == [{"fiscal_year": 2024, "value": 16400000.0}]
+    assert by_code["bylaw_property_tax_a_rate"] == [
+        {"fiscal_year": 2025, "value": 515.0, "page": 3}
+    ]

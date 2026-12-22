@@ -193,7 +193,10 @@ def _verify_release_folder(
     assert df.schema["fiscal_year"] == pl.Int32
     assert df.schema["value"] == pl.Decimal(18, 2)
     for pq_row, csv_row in zip(df.iter_rows(), csv_rows[1:], strict=True):
-        formatted = [format(v, "f") if isinstance(v, Decimal) else str(v) for v in pq_row]
+        formatted = [
+            "" if v is None else (format(v, "f") if isinstance(v, Decimal) else str(v))
+            for v in pq_row
+        ]
         assert formatted == csv_row
 
     raw_spec = yaml.safe_load(

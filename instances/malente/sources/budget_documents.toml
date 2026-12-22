@@ -5,6 +5,7 @@
 # The originals are archived in the dataset catalogue as MALENTE_DE/HAUSHALT
 # (~/code/infra/datasets); docs/development/sources.md says how.
 id = "malente_budget_documents"
+dataset = "haushalt"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself and its page; the address is the first of `pages`.
 title = "Haushaltsdokumente der Gemeinde Malente"

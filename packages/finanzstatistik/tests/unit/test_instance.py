@@ -107,10 +107,18 @@ def test_load_source_parses_and_validates_breaks_and_load_all_sources(tmp_path: 
     foreign.write_text(
         'id = "foreign"\ndataset = "bevoelkerung"\nformat = "timeline_csv"\n', encoding="utf-8"
     )
+    # Source belonging to another dataset (even with its own 'format') is skipped by load_all_sources
+    # and refused by load_source.
+    (sources / "population_history.toml").write_text(
+        'id = "pop_hist"\ndataset = "bevoelkerung"\nformat = "timeline_csv"\n'
+        'title = "Pop"\npublisher = "P"\naddress = "https://example.invalid"\n'
+        '[files]\nexport = "https://example.invalid/pop.csv"\n',
+        encoding="utf-8",
+    )
 
     good = sources / "debt.toml"
     good.write_text(
-        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'id = "s_debt"\ndataset = "finanzstatistik"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
         'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
         '[[breaks]]\nfiscal_year = 2024\nkind = "population_basis"\n'
         'indicators = ["debt_core_per_resident"]\n'
@@ -121,6 +129,8 @@ def test_load_source_parses_and_validates_breaks_and_load_all_sources(tmp_path: 
     assert set(loaded) == {"s_debt"}
     assert len(loaded["s_debt"].breaks) == 1
     assert loaded["s_debt"].breaks[0].kind == "population_basis"
+    with pytest.raises(InstanceConfigError, match=r"dataset.*bevoelkerung"):
+        load_source(tmp_path, "population_history")
 
     # An unknown format without another dataset's name is an error, not skipped.
     foreign.write_text('id = "foreign"\nformat = "timeline_csv"\n', encoding="utf-8")
@@ -249,7 +259,28 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
                 "tax_strength_per_resident",
             }
         all_sources = load_all_sources(inst_dir)
-        assert {src.id, "sh_core_budget_debt", "wegweiser_finances"}.issubset(all_sources)
+        assert {
+            src.id,
+            "sh_core_budget_debt",
+            "wegweiser_finances",
+            "malente_budget_bylaw_tax_rates",
+        }.issubset(all_sources)
+
+    bylaw_sources = sorted(instances_root.glob("*/sources/budget_bylaw_tax_rates.toml"))
+    assert bylaw_sources, f"No sources/budget_bylaw_tax_rates.toml found under {instances_root}"
+    for toml_path in bylaw_sources:
+        inst_dir = toml_path.parents[1]
+        src = load_source(inst_dir, "budget_bylaw_tax_rates")
+        assert src.format == "bylaw_table"
+        assert src.licence == "CC-PDM-1.0"
+        assert set(range(2020, 2027)).issubset(src.year_urls)
+        assert [(brk.fiscal_year, brk.kind) for brk in src.breaks] == [(2025, "definition")]
+        assert set(src.breaks[0].indicators) == {
+            "bylaw_property_tax_a_rate",
+            "bylaw_property_tax_b_rate",
+        }
+        assert "Grundsteuerreform" in src.breaks[0].text_de
+        assert "property tax reform" in src.breaks[0].text_en
 
 
 @pytest.mark.unit

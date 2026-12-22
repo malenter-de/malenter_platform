@@ -10,6 +10,7 @@
 # harmonized cash-based formula and states no methodological break. Therefore
 # no 2019 bookkeeping break is declared here.
 id = "wegweiser_finances"
+dataset = "finanzstatistik"
 format = "wegweiser_csv"
 # What the loader records about the source in core.source. German, as the
 # publisher names the portal and topic.

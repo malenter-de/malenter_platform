@@ -57,7 +57,7 @@ import {
 	formatSignedCentsExact,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
-import { resolveLicence } from "../lib/licences.ts";
+import { isNoAttributionLicence, resolveLicence } from "../lib/licences.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -117,12 +117,15 @@ if (financeStats) {
 }
 const populationSourceFileList = population ? collectPopulationSourceFiles(population, locale) : null;
 const financeStatsSourceCards = financeStats
-	? financeStats.sources.map((src) => ({
-			src,
-			isCc0: src.licence === "CC0-1.0",
-			licenceTemplate: src.licence === "CC0-1.0" ? t.financeStats.sourceCc0Note : t.financeStats.sourceLicenceLabel,
-			fileList: buildFinanceStatsSourceFiles(src, financeStatsSourceFiles.get(src.key), locale),
-		}))
+	? financeStats.sources.map((src) => {
+			const noAttribution = isNoAttributionLicence(src.licence);
+			return {
+				src,
+				isCc0: noAttribution,
+				licenceTemplate: noAttribution ? t.financeStats.sourceCc0Note : t.financeStats.sourceLicenceLabel,
+				fileList: buildFinanceStatsSourceFiles(src, financeStatsSourceFiles.get(src.key), locale),
+			};
+		})
 	: [];
 const releaseDate = formatDate(docList.release.released_at, locale);
 const fiscalYears = [...(budget.years ?? [])].sort((a, b) => b.fiscal_year - a.fiscal_year);

@@ -154,6 +154,104 @@ test("Req 1: SPDX licence map resolves CC-BY-4.0, DL-DE-BY-2.0, CC0-1.0 and MIT 
 	assert.throws(() => resolveLicence("UNKNOWN-9.9"), /UNKNOWN-9\.9/);
 });
 
+test("H1: every instance source licence resolves and a CC-PDM-1.0 finance-stats source builds with a no-attribution note", async () => {
+	const modPath = "../src/lib/licences.ts";
+	const { resolveLicence } = await import(modPath);
+
+	// Every licence declared in instances/*/sources/*.toml must be registered in licences.ts.
+	const instancesDir = path.resolve(pkgRoot, "../../instances");
+	const instanceEntries = await readdir(instancesDir, { withFileTypes: true });
+	const declaredLicences = new Set();
+	for (const inst of instanceEntries) {
+		if (!inst.isDirectory()) continue;
+		const sourcesDir = path.join(instancesDir, inst.name, "sources");
+		let files;
+		try {
+			files = await readdir(sourcesDir, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		for (const file of files) {
+			if (!file.isFile() || !file.name.endsWith(".toml")) continue;
+			const text = await readFile(path.join(sourcesDir, file.name), "utf8");
+			for (const match of text.matchAll(/^licence\s*=\s*"([^"]+)"/gm)) {
+				declaredLicences.add(match[1]);
+			}
+		}
+	}
+	assert.ok(declaredLicences.size > 0, "must discover at least one instance source licence");
+	assert.ok(declaredLicences.has("CC-PDM-1.0"), "instance sources must declare CC-PDM-1.0");
+	for (const spdxId of declaredLicences) {
+		const info = resolveLicence(spdxId);
+		assert.equal(info.id, spdxId);
+		assert.match(info.url, /^https:\/\//);
+	}
+	assert.equal(resolveLicence("CC-PDM-1.0").url, "https://creativecommons.org/publicdomain/mark/1.0/");
+
+	// A finance-statistics release containing a CC-PDM-1.0 budget bylaw source must build cleanly.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-legal-ccpdm-"));
+	try {
+		const statsDir = path.join(tmpBase, "finanzstatistik");
+		await cp(path.join(fixtureRoot, "finanzstatistik"), statsDir, { recursive: true });
+
+		const bylawSource = {
+			key: "musterstadt_budget_bylaw_tax_rates",
+			title: "Haushaltssatzungen der Musterstadt (Hebesätze)",
+			publisher: "Musterstadt",
+			address: "https://example.invalid/musterstadt/finanzen",
+			licence: "CC-PDM-1.0",
+		};
+		const indexPath = path.join(statsDir, "api/v1/finance-stats.json");
+		const indexData = JSON.parse(await readFile(indexPath, "utf8"));
+		indexData.sources.push(bylawSource);
+		await writeFile(indexPath, JSON.stringify(indexData, null, 2), "utf8");
+
+		const areaPath = path.join(statsDir, "api/v1/finance-stats/999990000000.json");
+		const areaData = JSON.parse(await readFile(areaPath, "utf8"));
+		areaData.sources.push(bylawSource);
+		areaData.indicators.push({
+			code: "bylaw_property_tax_a_rate",
+			label_de: "Hebesatz Grundsteuer A (Haushaltssatzung)",
+			label_en: "Property tax A rate (budget bylaw)",
+			unit: "percent",
+			source_key: bylawSource.key,
+			source_wording: "§ 3 Haushaltssatzung — Grundsteuer A",
+			values: [{ fiscal_year: 2024, value: 325, page: 1 }],
+		});
+		await writeFile(areaPath, JSON.stringify(areaData, null, 2), "utf8");
+
+		const csvPath = path.join(statsDir, "indicators.csv");
+		const existingCsv = await readFile(csvPath, "utf8");
+		const bylawRow =
+			"999990000000,Musterstadt,2024,bylaw_property_tax_a_rate,325.00,percent,musterstadt_budget_bylaw_tax_rates,Haushaltssatzungen der Musterstadt (Hebesätze),Musterstadt,CC-PDM-1.0,https://example.invalid/musterstadt/haushaltssatzung-2024.pdf,4400000000000000000000000000000000000000000000000000000000000001\n";
+		await writeFile(csvPath, existingCsv + bylawRow, "utf8");
+
+		const distOut = path.join(tmpBase, "dist");
+		const res = runAstroBuild(distOut, { FINANZSTATISTIK_API_DIR: path.join(statsDir, "api") });
+		assert.equal(res.status, 0, `build with CC-PDM-1.0 source failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [route, noCreditRe] of [
+			["/statistik/", /keine Namensnennung erforderlich/i],
+			["/en/statistics/", /no attribution required/i],
+			["/daten/", /keine Namensnennung erforderlich/i],
+			["/en/data/", /no attribution required/i],
+		]) {
+			const html = await readFile(routeToDistFile(distOut, route), "utf8");
+			assert.ok(
+				html.includes('href="https://creativecommons.org/publicdomain/mark/1.0/"'),
+				`${route}: must link CC-PDM-1.0 licence text`,
+			);
+			const pdmIdx = html.indexOf("https://creativecommons.org/publicdomain/mark/1.0/");
+			const snippet = html.slice(Math.max(0, pdmIdx - 300), pdmIdx + 400);
+			assert.match(snippet, noCreditRe, `${route}: CC-PDM-1.0 source must carry no-attribution provenance note`);
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
 test("Req 1: /statistik/ and /daten/ (DE & EN) show complete 4-part dl-de/by-2-0 attribution with official_url files and linked licences", async () => {
 	// /statistik/ and /en/statistics/
 	for (const [route, locale] of [
