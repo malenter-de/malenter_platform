@@ -916,29 +916,56 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				`check-live.sh failed without explicit labels:\n${autoRes.stdout}\n${autoRes.stderr}`,
 			);
 
-			// 3. Multi-failure run: injects 7 simultaneous defects and asserts ALL are reported in one run.
+			// 3. Multi-failure run: injects 7 simultaneous defects on distinct routes and asserts every [FAIL] line is emitted.
 			const sitemapXml = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
-			const firstLoc = sitemapXml.match(/<loc>([^<]+)<\/loc>/)?.[1];
-			assert.ok(firstLoc);
-			const firstPath = new URL(firstLoc).pathname;
+			const allLocs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+			assert.ok(allLocs.length >= 2, "expected multiple sitemap entries");
+			const lastLoc = allLocs.at(-1);
+			assert.ok(lastLoc);
+			const lastPath = new URL(lastLoc).pathname;
+			assert.ok(
+				!["/", "/en/", "/daten/", "/en/data/", "/methode/", `/${newestYear}/`].includes(lastPath),
+				`last sitemap entry must not shadow key pages, got ${lastPath}`,
+			);
 			faults.staleDatenLabel = true;
 			faults.dropHstsOnRoot = true;
 			faults.corsOnRootHtml = true;
 			faults.breakAccessibilityLink = true;
-			faults.breakSitemapPath = firstPath;
+			faults.breakSitemapPath = lastPath;
 			faults.okOn404 = true;
 			faults.dropSitemapFromRobots = true;
 
 			const failRes = await runCheckLive([origin, "--label", releaseLabel]);
 			assert.equal(failRes.code, 1, "check-live.sh must exit 1 on defects");
-			const combined = `${failRes.stdout}\n${failRes.stderr}`;
-			assert.match(combined, /\/daten\//, "must report stale release label on /daten/");
-			assert.match(combined, /Strict-Transport-Security/i, "must report missing HSTS");
-			assert.match(combined, /Access-Control-Allow-Origin/i, "must report CORS on HTML");
-			assert.match(combined, /mock-ext\/accessibility/, "must report broken accessibility footer link");
-			assert.match(combined, /404/, "must report missing 404 status");
-			assert.match(combined, /robots\.txt/i, "must report missing Sitemap line in robots.txt");
-			assert.match(combined, /sitemap/i, "must report failing sitemap sample entry");
+			const failLines = failRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				failLines.length >= 7,
+				`expected at least 7 distinct [FAIL] lines, got ${failLines.length}:\n${failLines.join("\n")}`,
+			);
+			const assertFailLine = (pattern, desc) => {
+				assert.ok(
+					failLines.some((line) => pattern.test(line)),
+					`missing [FAIL] line for ${desc}; got:\n${failLines.join("\n")}`,
+				);
+			};
+			assertFailLine(/^\[FAIL\] Page \/daten\/ carries release label 2020-01-01\.1/, "stale release label on /daten/");
+			assertFailLine(/^\[FAIL\] page \/: Strict-Transport-Security /, "missing HSTS on /");
+			assertFailLine(/^\[FAIL\] page \/: unexpected Access-Control-Allow-Origin /, "CORS leaked onto / HTML");
+			assertFailLine(
+				/^\[FAIL\] footer link .*\/mock-ext\/accessibility expected 200, got 404/,
+				"broken accessibility footer link",
+			);
+			assertFailLine(
+				/^\[FAIL\] GET \/diesen-pfad-gibt-es-nicht\/ expected 404/,
+				"unknown path returning 200 instead of 404",
+			);
+			assertFailLine(/^\[FAIL\] robots\.txt does not name Sitemap:/, "missing Sitemap line in robots.txt");
+			assertFailLine(
+				new RegExp(
+					`^\\[FAIL\\] sitemap entry .*${lastPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} expected 200, got 500`,
+				),
+				"failing sitemap sample entry",
+			);
 		} finally {
 			await new Promise((resolve) => server.close(resolve));
 			await new Promise((resolve) => redirectServer.close(resolve));
