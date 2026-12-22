@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -628,6 +628,49 @@ test("Req 5: every indexable page in each language has a unique title and descri
 			visH1?.includes("Bücherei") && !visH1.includes("21107"),
 			`${r1}: visible H1 should not inject unit key: "${visH1}"`,
 		);
+	}
+
+	// Equal-name siblings in a level list/table carry disambiguated aria-labels while keeping visible text clean.
+	for (const parentRoute of ["/2024/amt/", "/2026/aufgabe/group-2-1/"]) {
+		const html = await readFile(routeToDistFile(distDir, parentRoute), "utf8");
+		assert.match(
+			html,
+			/aria-label="Bücherei \(Produktbudget 21107\)"/,
+			`${parentRoute}: must disambiguate 21107 sibling link aria-label`,
+		);
+		assert.match(
+			html,
+			/aria-label="Bücherei \(Produktbudget 21108\)"/,
+			`${parentRoute}: must disambiguate 21108 sibling link aria-label`,
+		);
+	}
+});
+
+test("Req 5 (build guard): astro build fails naming both routes when two indexable pages collide in Layout.astro", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpCollide = await mkdtemp(path.join(astroCache, "test-legal-collide-"));
+	try {
+		const apiCopy = path.join(tmpCollide, "api");
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		// Give produktbudget-21108 the exact same name, level and key as produktbudget-21107 so their
+		// indexable unit pages produce identical titles and trigger Layout.astro's build check.
+		const unit21108Path = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-21108.json");
+		const unit21108 = JSON.parse(await readFile(unit21108Path, "utf8"));
+		unit21108.unit.key = "21107";
+		await writeFile(unit21108Path, JSON.stringify(unit21108), "utf8");
+
+		const outDir = path.join(tmpCollide, "dist");
+		const res = runAstroBuild(outDir, { HAUSHALT_API_DIR: apiCopy });
+		const combined = `${res.stdout}\n${res.stderr}`;
+		assert.notEqual(res.status, 0, `Colliding build must fail with non-zero exit code:\n${combined}`);
+		assert.match(combined, /Duplicate <title>/, `Colliding build must report Duplicate <title>:\n${combined}`);
+		assert.ok(
+			combined.includes("produktbudget-21107") && combined.includes("produktbudget-21108"),
+			`Colliding build error must name both routes:\n${combined}`,
+		);
+	} finally {
+		await rm(tmpCollide, { recursive: true, force: true });
 	}
 });
 
