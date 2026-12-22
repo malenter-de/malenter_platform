@@ -6,6 +6,7 @@
 import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
+	compactBriefRoutes,
 	datasetFileRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
@@ -178,6 +179,10 @@ export const GET: APIRoute = async ({ site }) => {
 		}
 	}
 
+	const compactDeUrl = abs(compactBriefRoutes.de);
+	const compactEnUrl = abs(compactBriefRoutes.en);
+	const askAiDeUrl = abs(routes.askAi.de);
+	const askAiEnUrl = abs(routes.askAi.en);
 	const openApiUrl = abs(openApiRoutes.haushalt);
 	const glossaryDeUrl = abs(routes.glossary.de);
 	const glossaryEnUrl = abs(routes.glossary.en);
@@ -382,6 +387,15 @@ export const GET: APIRoute = async ({ site }) => {
 		`> ${fill(t.summary, { municipality: selected.area.name, ars })}`,
 		"",
 		`${copy.en.prototype.label}: ${copy.en.prototype.text}`,
+		"",
+		`## ${t.compactHeading}`,
+		"",
+		t.compactSummary,
+		"",
+		`- ${t.compactDeLabel}: ${compactDeUrl}`,
+		`- ${t.compactEnLabel}: ${compactEnUrl}`,
+		`- ${t.askAiDeLabel}: ${askAiDeUrl}`,
+		`- ${t.askAiEnLabel}: ${askAiEnUrl}`,
 		"",
 		`## ${t.releaseHeading}`,
 		"",

@@ -13,7 +13,28 @@ export const routes = {
 	data: { de: "/daten/", en: "/en/data/" },
 	method: { de: "/methode/", en: "/en/method/" },
 	glossary: { de: "/glossar/", en: "/en/glossary/" },
+	askAi: { de: "/ki-fragen/", en: "/en/ask-ai/" },
 } as const satisfies Record<string, Record<Locale, string>>;
+
+/** Self-contained plain-text compact budget briefs generated at build time per language. */
+export const compactBriefRoutes = {
+	de: "/haushalt-kompakt.txt",
+	en: "/en/budget-brief.txt",
+} as const satisfies Record<Locale, string>;
+
+/** File name for downloading the compact brief, carrying municipality and release label. */
+export function compactBriefDownloadFileName(locale: Locale, municipality: string, releaseLabel: string): string {
+	const slug = slugifyIncomeKindLabel(municipality) || "budget";
+	const prefix = locale === "de" ? "haushalt-kompakt" : "budget-brief";
+	return `${prefix}-${slug}-${releaseLabel}.txt`;
+}
+
+/** Everyday AI web apps linked as plain external links on /ki-fragen/ and /en/ask-ai/ (no logos, no ?q= prefill). */
+export const aiAppLinks = [
+	{ id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+	{ id: "gemini", name: "Gemini", url: "https://gemini.google.com/" },
+	{ id: "claude", name: "Claude", url: "https://claude.ai/" },
+] as const;
 
 export type PageKey = keyof typeof routes;
 

@@ -1255,8 +1255,8 @@ unit_names = []
 							);
 							assert.equal(
 								hdr.linkCount,
-								6,
-								`${vpW}px ${route}: expected 6 desktop links incl. Statistik + Verzeichnis`,
+								7,
+								`${vpW}px ${route}: expected 7 desktop links incl. Statistik + KI fragen + Verzeichnis`,
 							);
 							assert.ok(hdr.sw <= hdr.vw, `${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
 							assert.ok(

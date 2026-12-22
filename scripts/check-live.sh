@@ -474,7 +474,7 @@ else
 	fail "Could not discover newest fiscal year from / plan-years navigation"
 fi
 
-KEY_PATHS=("/" "/en/" "/daten/" "/en/data/" "/methode/")
+KEY_PATHS=("/" "/en/" "/daten/" "/en/data/" "/methode/" "/ki-fragen/" "/en/ask-ai/")
 if [ -n "$NEWEST_YEAR" ]; then
 	KEY_PATHS+=("/${NEWEST_YEAR}/")
 fi
@@ -745,6 +745,36 @@ if [ "$FETCH_STATUS" = "200" ]; then
 else
 	fail "GET /glossar.json expected 200, got $FETCH_STATUS"
 fi
+
+# Compact plain-text briefs (/haushalt-kompakt.txt, /en/budget-brief.txt): text/plain UTF-8, no-cache, CORS *
+for brief_path in "/haushalt-kompakt.txt" "/en/budget-brief.txt"; do
+	brief_hdr="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').hdr"
+	brief_body="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').txt"
+	fetch_url "${BASE_URL}${brief_path}" "$brief_hdr" "$brief_body" --compressed || true
+	if [ "$FETCH_STATUS" = "200" ] && [ -s "$brief_body" ]; then
+		pass "GET $brief_path -> 200"
+		br_cc="$(get_header "$brief_hdr" "Cache-Control")"
+		br_cors="$(get_header "$brief_hdr" "Access-Control-Allow-Origin")"
+		br_ct="$(get_header "$brief_hdr" "Content-Type")"
+		if [[ "${br_cc,,}" == *"no-cache"* ]]; then
+			pass "$brief_path: Cache-Control no-cache"
+		else
+			fail "$brief_path: Cache-Control expected no-cache, got '${br_cc:-<missing>}'"
+		fi
+		if [ "$br_cors" = "*" ]; then
+			pass "$brief_path: Access-Control-Allow-Origin *"
+		else
+			fail "$brief_path: Access-Control-Allow-Origin expected '*', got '${br_cors:-<missing>}'"
+		fi
+		if [[ "${br_ct,,}" == *"text/plain"* ]] && [[ "${br_ct,,}" == *"utf-8"* ]]; then
+			pass "$brief_path: Content-Type text/plain UTF-8 ($br_ct)"
+		else
+			fail "$brief_path: Content-Type expected text/plain with UTF-8, got '${br_ct:-<missing>}'"
+		fi
+	else
+		fail "GET $brief_path expected 200 with non-empty body, got HTTP $FETCH_STATUS"
+	fi
+done
 
 # 7. Sitemap: 200, no-cache, deterministic sample of 40 entries all answer 200.
 SITEMAP_HDR="$TMP_DIR/sitemap.hdr"

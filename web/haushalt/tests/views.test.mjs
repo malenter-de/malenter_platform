@@ -593,7 +593,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const scripts = allScripts.filter((s) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(s[1]));
 			const hasFlowPicture = html.includes('data-flow-svg="desktop"');
 			const hasDirectorySearch = html.includes("data-directory-search");
-			const expectedScripts = 1 + (hasFlowPicture ? 1 : 0) + (hasDirectorySearch ? 1 : 0);
+			const hasCopyPrompt = html.includes("data-ask-ai-root");
+			const expectedScripts = 1 + (hasFlowPicture ? 1 : 0) + (hasDirectorySearch ? 1 : 0) + (hasCopyPrompt ? 1 : 0);
 			assert.equal(
 				scripts.length,
 				expectedScripts,
@@ -614,6 +615,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					scripts[1][2],
 					/data-directory-search/,
 					`${label}: second executable inline script is DirectorySearchScript`,
+				);
+			}
+			if (hasCopyPrompt) {
+				assert.match(
+					scripts[1][2],
+					/data-ask-ai-root/,
+					`${label}: second executable inline script is CopyPromptScript`,
 				);
 			}
 
