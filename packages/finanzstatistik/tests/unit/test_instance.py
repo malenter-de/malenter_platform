@@ -188,6 +188,15 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert src.state_code == inst.area.ars[:2]
         assert set(range(2009, 2025)).issubset(src.year_urls)
         assert src.breaks
+        debt_break_map = {(brk.fiscal_year, brk.kind): set(brk.indicators) for brk in src.breaks}
+        expected_cash_office_indicators = {
+            "debt_core_total",
+            "debt_core_per_resident",
+            "debt_cash_credits_total",
+            "debt_public_sector_total",
+        }
+        assert expected_cash_office_indicators <= debt_break_map.get((2016, "definition"), set())
+        assert expected_cash_office_indicators <= debt_break_map.get((2019, "definition"), set())
         finanz_datasets = [d for d in inst.datasets if d.id == "finanzstatistik"]
         assert len(finanz_datasets) == 1, (
             f"{inst_dir / 'instance.toml'} must declare [datasets.finanzstatistik]"

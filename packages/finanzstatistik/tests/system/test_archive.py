@@ -392,12 +392,20 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         (api_out / "v1" / "finance-stats" / f"{inst.area.ars}.json").read_text("utf-8")
     )
     by_code = {item["code"]: item for item in payload["indicators"]}
-    assert [b["fiscal_year"] for b in by_code["debt_core_total"]["breaks"]] == [2010]
+    assert [b["fiscal_year"] for b in by_code["debt_core_total"]["breaks"]] == [2010, 2016, 2019]
     assert [b["fiscal_year"] for b in by_code["debt_core_per_resident"]["breaks"]] == [
         2010,
         2013,
+        2016,
+        2019,
         2024,
     ]
+    assert [b["fiscal_year"] for b in by_code["debt_cash_credits_total"]["breaks"]] == [2016, 2019]
+    assert [b["fiscal_year"] for b in by_code["debt_public_sector_total"]["breaks"]] == [
+        2016,
+        2019,
+    ]
+    assert "breaks" not in by_code["debt_cash_credits"]
     assert [b["fiscal_year"] for b in by_code["wegweiser_debt_core_per_resident"]["breaks"]] == [
         2010,
         2011,
