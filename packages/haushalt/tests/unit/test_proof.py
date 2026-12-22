@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import csv
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -18,6 +18,7 @@ from haushalt.proof.explanations import (
     ProofConfigError,
     load_explanations,
 )
+from haushalt.proof.outcome import Outcome
 from haushalt.proof.partial import read_unit_page
 from haushalt.proof.printed import printed_table
 from haushalt.proof.prose import OverviewRow, find_overviews, find_statutes
@@ -230,7 +231,7 @@ def make_release(folder: Path, leaf_taxes: int = 1200) -> Path:
                 "slug": "one",
                 "level": "Produkt",
                 "key": "11100",
-                "code": "1.1.1",
+                "code": "1.1.1.00",
                 "parent_slug": "whole",
             },
         ],
@@ -263,6 +264,9 @@ def make_release(folder: Path, leaf_taxes: int = 1200) -> Path:
     return folder
 
 
+UNIT_TITLE = "Teilergebnisplan 2026\n     Produkt   11100 1.1.1.00 Name"
+
+
 def check(
     folder: Path,
     explanations: Explanations | None = None,
@@ -272,12 +276,12 @@ def check(
 ) -> Checker:
     pages = [
         overall_page(whole_taxes),
-        overall_page(unit_taxes).replace("Ergebnisplan 2026", "Teilergebnisplan 2026"),
+        overall_page(unit_taxes).replace("Ergebnisplan 2026", UNIT_TITLE),
     ]
     explanations = explanations or Explanations((), {})
     checker = Checker(load_release(folder), amends, explanations, ("Gesamtbudget",))
     tables = find_tables(pages)
-    checker.units(2026, pages, tables, [])
+    checker.units(2026, pages, [])
     for table in tables:
         checker.overall_plan(2026, table)
     checker.explain()
@@ -308,14 +312,17 @@ def test_a_wrong_unit_figure_is_unexplained_and_so_is_the_sum(tmp_path: Path) ->
     assert "| leaf sums result | 1 | 6: 2026 | 1 | 1,200 | 1,250 |" in markdown(outcome)
 
 
-def test_a_sum_off_although_every_unit_is_as_printed_is_the_documents(tmp_path: Path) -> None:
+def test_a_sum_off_although_every_unit_is_as_printed_needs_a_finding(tmp_path: Path) -> None:
     release = make_release(tmp_path, leaf_taxes=1250)
 
     outcome = check(release, unit_taxes="1.250").outcome
-
     assert [(item.check, item.cause) for item in outcome.differences] == [
-        ("leaf sums result", "document")
+        ("leaf sums result", "unexplained")
     ]
+    assert "printed so" in outcome.differences[0].detail
+
+    finding = Known(2026, "leaf sums result", "1", "6: 2026", 1200, 1250, "document", "im Plan")
+    outcome = check(release, Explanations((finding,), {}), unit_taxes="1.250").outcome
     assert outcome.passed
 
 
@@ -363,8 +370,8 @@ def test_a_check_that_compared_nothing_fails_unless_the_instance_says_why(
 def test_findings_are_read_and_refused_when_a_field_is_unknown(tmp_path: Path) -> None:
     path = tmp_path / "proof.toml"
     path.write_text(
-        '[[finding]]\nplan_year = 2026\ncheck = "statute"\nrow = "loans"\nreason = "fehlt"\n'
-        'cells = [{ column = "2026", printed = 0, released = 5 }]\n',
+        '[[finding]]\nplan_year = 2026\ncheck = "statute"\nreason = "fehlt"\n'
+        'cells = [{ row = "loans", column = "2026", printed = 0, released = 5 }]\n',
         encoding="utf-8",
     )
     assert load_explanations(path).known == (
@@ -453,8 +460,7 @@ def check_outflows(
     )
     pages = [overall_page(), unit]
     checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
-    tables = find_tables(pages)
-    checker.units(2026, pages, tables, [])
+    checker.units(2026, pages, [])
     return checker
 
 
@@ -484,3 +490,62 @@ def test_a_commitment_released_negative_is_unexplained(tmp_path: Path) -> None:
     outcome = check_outflows(wrong, -1, -1, commitment=True).outcome
 
     assert outcome.unexplained
+
+
+# --- what a unit's page says about the unit -------------------------------
+
+
+def rewrite(path: Path, change: Callable[[list[dict[str, str]]], list[dict[str, str]]]) -> None:
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    _write(path, list(rows[0]), change(rows))
+
+
+def unit_findings(outcome: Outcome) -> list[str]:
+    return [item.row for item in outcome.unexplained if item.check == "unit tables"]
+
+
+def test_a_unit_column_dated_to_another_year_is_ours(tmp_path: Path) -> None:
+    def swap(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        for row in rows:
+            if row["unit_slug"] == "one":
+                year = row["fiscal_year"]
+                row["fiscal_year"] = {"2025": "2026", "2026": "2025"}.get(year, year)
+        return rows
+
+    rewrite(make_release(tmp_path) / "amounts.csv", swap)
+
+    outcome = check(tmp_path).outcome
+
+    assert "one result columns" in unit_findings(outcome)
+    assert not outcome.passed
+
+
+def test_two_units_read_from_one_page_are_ours(tmp_path: Path) -> None:
+    def twice_unit(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        return rows + [row | {"slug": "two"} for row in rows if row["slug"] == "one"]
+
+    def twice_amounts(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        return rows + [row | {"unit_slug": "two"} for row in rows if row["unit_slug"] == "one"]
+
+    make_release(tmp_path)
+    rewrite(tmp_path / "units.csv", twice_unit)
+    rewrite(tmp_path / "amounts.csv", twice_amounts)
+
+    outcome = check(tmp_path).outcome
+
+    assert {"one result page", "two result page"} <= set(unit_findings(outcome))
+    assert not outcome.passed
+
+
+@pytest.mark.parametrize("code", ["5.1.1.00", ""])
+def test_a_unit_code_its_page_does_not_print_is_ours(tmp_path: Path, code: str) -> None:
+    def recode(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [row | {"code": code} if row["slug"] == "one" else row for row in rows]
+
+    rewrite(make_release(tmp_path) / "units.csv", recode)
+
+    outcome = check(tmp_path).outcome
+
+    assert "one code" in unit_findings(outcome)
+    assert not outcome.passed
