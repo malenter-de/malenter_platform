@@ -31,7 +31,7 @@ import { en } from "../src/copy/en.ts";
 import { compactBriefDownloadFileName, compactBriefRoutes, routes } from "../src/i18n/routes.ts";
 import { buildAskAiPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { MAX_COMPACT_BRIEF_BYTES, renderCompactBrief } from "../src/lib/compact-brief.ts";
+import { MAX_COMPACT_BRIEF_BYTES, MAX_SUPPLEMENT_CHANGED_UNITS, renderCompactBrief } from "../src/lib/compact-brief.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 
@@ -270,6 +270,902 @@ test("Unit (Req 1 & 3): prompt length <= 900 chars, URL & fallback rule, downloa
 	);
 });
 
+/**
+ * Build a realistic real-size synthetic release (7 plans 2020–2026, 7 annual
+ * accounts 2019–2025 with 2025 accounts-only, 3 planning years 2027–2029,
+ * 6 areas, 36 product groups, 125 leaf units, 22 investments, 9 curated topics,
+ * 2 supplements with 35 changed units each, 2026 supplement-dropped single
+ * accounts with original-plan `replaced` values, population & finance stats,
+ * and 4 held-back tables). Ensures small fixtures can never hide size overflow
+ * or supplement-dropped regressions.
+ */
+function createRealSizeBriefInputs() {
+	const ars = "999990000125";
+	const area = { ars, name: "Musterstadt" };
+	const release = { label: "2026-12-22.2", released_at: "2026-12-22T12:00:00Z", licence: "CC-BY-4.0" };
+
+	const planYears = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
+	const accountYears = [2019, 2020, 2021, 2022, 2023, 2024, 2025];
+	const supplementedYears = new Set([2025, 2026]);
+
+	const makeIncomeKinds = (cols, baseMult) => [
+		{
+			row: 1,
+			feeds: 10,
+			sign: 1,
+			label: "Steuern und ähnliche Abgaben",
+			amounts: cols.map((_, i) => Math.round((10_800_000 + i * 700_000) * baseMult)),
+		},
+		{
+			row: 2,
+			feeds: 10,
+			sign: 1,
+			label: "Zuwendungen und allgemeine Umlagen",
+			amounts: cols.map((_, i) => Math.round((5_800_000 + i * 250_000) * baseMult)),
+		},
+		{
+			row: 4,
+			feeds: 10,
+			sign: 1,
+			label: "öffentlich-rechtliche Leistungsentgelte",
+			amounts: cols.map((_, i) => Math.round((1_400_000 + i * 180_000) * baseMult)),
+		},
+		{
+			row: 5,
+			feeds: 10,
+			sign: 1,
+			label: "privatrechtliche Leistungsentgelte",
+			amounts: cols.map((_, i) => Math.round((3_200_000 + i * 150_000) * baseMult)),
+		},
+		{
+			row: 6,
+			feeds: 10,
+			sign: 1,
+			label: "Kostenerstattungen und Kostenumlagen",
+			amounts: cols.map((_, i) => Math.round((300_000 + i * 20_000) * baseMult)),
+		},
+		{
+			row: 7,
+			feeds: 10,
+			sign: 1,
+			label: "sonstige Erträge",
+			amounts: cols.map((_, i) => Math.round((1_200_000 + i * 60_000) * baseMult)),
+		},
+		{
+			row: 20,
+			feeds: 22,
+			sign: 1,
+			label: "Zinsen und sonstige Finanzerträge",
+			amounts: cols.map((_, i) => 60_000 + i * 10_000),
+		},
+		{
+			row: 21,
+			feeds: 22,
+			sign: -1,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			amounts: cols.map((_, i) => 300_000 + i * 90_000),
+		},
+	];
+
+	const makeDoc = (py, kind, suppNum = null) => ({
+		plan_year: py,
+		kind,
+		supplement: suppNum,
+		title:
+			kind === "annual_accounts"
+				? `Jahresabschluss ${py}`
+				: suppNum
+					? `${suppNum}. Nachtragshaushalt ${py}`
+					: `Haushaltsplan ${py}`,
+		official_url: `https://example.invalid/${kind}-${py}${suppNum ? `-n${suppNum}` : ""}.pdf`,
+		sha256: `${String(py)}${suppNum ?? 0}`.padEnd(64, "a"),
+		pages: suppNum ? 236 : 580,
+		fetched_at: `${py}-12-01T08:00:00Z`,
+		source_date: `${py}-12-01`,
+		tables: 125,
+		held_back: py === 2025 && kind === "budget_plan" ? 4 : 0,
+		held_back_tables:
+			py === 2025 && kind === "budget_plan"
+				? [
+						{
+							unit: { slug: "produktbudget-810101", level: "Produktbudget", key: "810101", name: "Brandschutz" },
+							statement: "financial",
+							reason: "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts.",
+						},
+						{
+							unit: { slug: "produktbudget-810101", level: "Produktbudget", key: "810101", name: "Brandschutz" },
+							statement: "result",
+							reason: "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts.",
+						},
+						{
+							unit: { slug: "produktbudget-810102", level: "Produktbudget", key: "810102", name: "Katastrophenschutz" },
+							statement: "financial",
+							reason: "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts.",
+						},
+						{
+							unit: { slug: "produktbudget-810102", level: "Produktbudget", key: "810102", name: "Katastrophenschutz" },
+							statement: "result",
+							reason: "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts.",
+						},
+					]
+				: [],
+	});
+
+	const areaDefs = [
+		{ code: "1", name: "Zentrale Verwaltung", groups: ["1.1.1", "1.2.1", "1.2.2", "1.2.6", "1.2.8", "1.1.2"] },
+		{ code: "2", name: "Schule und Kultur", groups: ["2.1.1", "2.1.7", "2.1.8", "2.2.1", "2.4.1", "2.7.2"] },
+		{ code: "3", name: "Soziales und Jugend", groups: ["3.1.1", "3.1.5", "3.3.1", "3.6.2", "3.6.5", "3.6.6"] },
+		{ code: "4", name: "Gesundheit und Sport", groups: ["4.1.2", "4.1.8", "4.2.1", "4.2.4", "4.2.5", "4.2.6"] },
+		{ code: "5", name: "Gestaltung der Umwelt", groups: ["5.1.1", "5.2.2", "5.3.8", "5.4.1", "5.4.6", "5.7.5"] },
+		{ code: "6", name: "Zentrale Finanzleistungen", groups: ["6.1.1", "6.1.2", "6.1.3", "6.1.4", "6.1.5", "6.1.6"] },
+	];
+
+	const makeTaskTreeForPlan = (py, deltaOffset = 0) => {
+		const cols = [
+			{ fiscal_year: py - 2, role: "actual" },
+			{ fiscal_year: py - 1, role: "previous_plan" },
+			{ fiscal_year: py, role: "plan" },
+			{ fiscal_year: py + 1, role: "planning" },
+			{ fiscal_year: py + 2, role: "planning" },
+			{ fiscal_year: py + 3, role: "planning" },
+		];
+		const baseExp = 24_000_000 + (py - 2020) * 1_200_000 + deltaOffset;
+		const baseInc = baseExp - 900_000;
+		const rootFigs = cols.map((c, idx) => ({
+			fiscal_year: c.fiscal_year,
+			role: c.role,
+			income: baseInc + idx * 350_000,
+			expenses: baseExp + idx * 400_000,
+			result: baseInc - baseExp - idx * 50_000,
+		}));
+		const rootFin = cols.map((c, idx) => ({
+			fiscal_year: c.fiscal_year,
+			role: c.role,
+			operating_in: baseInc + idx * 300_000,
+			operating_out: baseExp - 600_000 + idx * 320_000,
+			operating: baseInc - baseExp + 600_000,
+			investing_in: 0,
+			investing_out: 4_688_000 + deltaOffset * 3,
+			investing: -(4_688_000 + deltaOffset * 3),
+			financing_balance: -(4_688_000 + deltaOffset * 3) + 300_000,
+			borrowing: 4_688_000 + deltaOffset * 3,
+			repayment: 1_467_700 + idx * 120_000,
+		}));
+
+		const nodes = [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: rootFigs,
+				financial: rootFin,
+				kinds: makeIncomeKinds(cols, 1 + (py - 2020) * 0.04),
+			},
+		];
+
+		let unitSeq = 0;
+		const groupList = [];
+		for (const aDef of areaDefs) {
+			const areaId = `area-${aDef.code}`;
+			nodes.push({
+				id: areaId,
+				parent: "root",
+				kind: "area",
+				label: aDef.name,
+				code: aDef.code,
+				unit: null,
+				figures: cols.map((c, idx) => ({
+					fiscal_year: c.fiscal_year,
+					role: c.role,
+					income: 2_000_000 + Number(aDef.code) * 300_000 + idx * 50_000,
+					expenses: 4_000_000 + Number(aDef.code) * 200_000 + idx * 60_000,
+					result: -2_000_000 + Number(aDef.code) * 100_000,
+				})),
+			});
+			for (const gCode of aDef.groups) {
+				const gId = `group-${gCode.replaceAll(".", "-")}`;
+				groupList.push({ gId, gCode, areaId });
+				nodes.push({
+					id: gId,
+					parent: areaId,
+					kind: "group",
+					label: `Produktgruppe ${gCode} Fachbereich`,
+					code: gCode,
+					unit: null,
+					figures: cols.map((c, idx) => ({
+						fiscal_year: c.fiscal_year,
+						role: c.role,
+						income: 250_000 + idx * 10_000,
+						expenses: 600_000 + idx * 15_000,
+						result: -350_000 - idx * 5_000,
+					})),
+				});
+			}
+		}
+
+		// Create 125 realistic leaf units distributed across the 36 product groups.
+		// Unit 1 is general finance 6.1.1.00 (with total expenses 5,213,800 in 2026 vs row 15 = 5,132,800).
+		for (let i = 1; i <= 125; i += 1) {
+			unitSeq += 1;
+			const isGf = i === 1;
+			const isRoad = i === 2;
+			const isKita = i === 3;
+			const isFire = i === 4;
+			const isSwim = i === 5;
+			const isSchool = i === 6;
+			const isTour = i === 7;
+			const isFin = i === 8;
+			const grp = isGf
+				? groupList.find((g) => g.gCode === "6.1.1")
+				: isRoad
+					? groupList.find((g) => g.gCode === "5.4.1")
+					: isKita
+						? groupList.find((g) => g.gCode === "3.6.5")
+						: isFire
+							? groupList.find((g) => g.gCode === "1.2.6")
+							: isSwim
+								? groupList.find((g) => g.gCode === "4.2.4")
+								: isSchool
+									? groupList.find((g) => g.gCode === "2.1.1")
+									: isTour
+										? groupList.find((g) => g.gCode === "5.7.5")
+										: isFin
+											? groupList.find((g) => g.gCode === "6.1.2")
+											: groupList[(i - 1) % groupList.length];
+			const slug = `produktbudget-${String(100000 + unitSeq)}`;
+			const code = isGf ? "6.1.1.00" : isFin ? "6.1.2.00" : `${grp.gCode}.${String(i % 100).padStart(2, "0")}`;
+			const label = isGf
+				? "Steuern, allgemeine Zuweisungen und allgemeine Umlagen"
+				: isRoad
+					? "Gemeindestraßen und Straßenbeleuchtung"
+					: isKita
+						? "Tageseinrichtungen für Kinder"
+						: isFire
+							? "Brandschutz und Katastrophenschutz"
+							: isSwim
+								? "Strandbad am See und Badeanstalten"
+								: isSchool
+									? "Grundschule Musterstadt"
+									: isTour
+										? "Tourismus GmbH"
+										: isFin
+											? "Sonstige allgemeine Finanzwirtschaft"
+											: `Kommunale Einrichtung und Dienstleistung ${i}`;
+			const unitDelta = i <= 35 ? deltaOffset * (36 - i) : 0;
+			const baseUExp = isGf ? 5_213_800 : (130 - i) * 28_000 + unitDelta;
+			const baseUInc = isGf ? 20_197_800 : Math.round(baseUExp * 0.25);
+			const invOut = i <= 22 ? (23 - i) * 45_000 + (i <= 15 ? Math.abs(unitDelta) : 0) : 0;
+			nodes.push({
+				id: `unit-${slug}`,
+				parent: grp.gId,
+				kind: "unit",
+				label,
+				code,
+				unit: { slug, level: "Produktbudget", key: String(100000 + unitSeq), code, name: label },
+				figures: cols.map((c, idx) => ({
+					fiscal_year: c.fiscal_year,
+					role: c.role,
+					income: baseUInc + idx * 5_000,
+					expenses: isGf && c.fiscal_year === 2026 ? 5_213_800 : baseUExp + idx * 6_000,
+					result: baseUInc - baseUExp - idx * 1_000,
+				})),
+				financial:
+					invOut > 0
+						? cols.map((c) => ({
+								fiscal_year: c.fiscal_year,
+								role: c.role,
+								investing_in: 0,
+								investing_out: invOut,
+								investing: -invOut,
+								borrowing: isFin ? 4_688_000 + deltaOffset * 3 : 0,
+								repayment: isFin ? 1_467_700 : 0,
+							}))
+						: undefined,
+			});
+		}
+
+		return { release, area, plan_year: py, lens: "task", nodes };
+	};
+
+	const makeGfUnitDetail = (py) => {
+		const cols = [
+			{ column: 1, kind: "actual", role: "actual", fiscal_year: py - 2 },
+			{ column: 2, kind: "previous_plan", role: "previous_plan", fiscal_year: py - 1 },
+			{ column: 3, kind: "plan", role: "plan", fiscal_year: py },
+			{ column: 4, kind: "planning", role: "planning", fiscal_year: py + 1 },
+			{ column: 5, kind: "planning", role: "planning", fiscal_year: py + 2 },
+			{ column: 6, kind: "planning", role: "planning", fiscal_year: py + 3 },
+		];
+		const isSupp2026 = py === 2026;
+		const makeItemLine = (row, item, label, vAct, vPrev, vPlan, vOrigPlan = vPlan) => ({
+			row,
+			item,
+			label,
+			breakdown: true,
+			amounts: [vAct, vPrev, isSupp2026 ? null : vPlan, vPlan + 10_000, vPlan + 20_000, vPlan + 30_000],
+			replaced: isSupp2026
+				? [null, null, { amount_eur: vOrigPlan, supplement: 1, page: 584 }, null, null, null]
+				: undefined,
+			page: 584,
+		});
+		const lines = [
+			{
+				row: 1,
+				item: null,
+				label: "Steuern und ähnliche Abgaben",
+				amounts: [10_836_381, 12_387_400, 13_624_100, 13_046_600, 13_349_500, 13_656_800],
+				replaced: isSupp2026
+					? [null, null, { amount_eur: 13_553_300, supplement: 1, page: 584 }, null, null, null]
+					: undefined,
+				page: 584,
+			},
+			makeItemLine(1, "4011000", "Grundsteuer A", 75_848, 86_300, 101_000, 101_000),
+			makeItemLine(1, "4012000", "Grundsteuer B", 1_852_882, 2_396_900, py === 2025 ? 2_396_900 : 2_374_500, 2_374_500),
+			makeItemLine(1, "4013000", "Gewerbesteuer", 2_143_047, 1_950_000, py === 2025 ? 1_950_000 : 2_000_000, 2_000_000),
+			makeItemLine(1, "4021000", "Gemeindeanteil Einkommenssteuer", 5_441_805, 5_846_800, 5_923_700, 5_923_700),
+			makeItemLine(1, "4022000", "Gemeindeanteil Umsatzsteuer", 519_683, 544_300, 551_000, 551_000),
+			makeItemLine(1, "4031000", "Vergnügungssteuer", 147_682, 130_000, 140_000, 140_000),
+			makeItemLine(1, "4032000", "Hundesteuer", 123_263, 137_500, 140_000, 140_000),
+			makeItemLine(1, "4034000", "Zweitwohnungssteuer", 379_349, 750_000, 1_700_000, 1_700_000),
+			makeItemLine(1, "4051000", "Leistungen nach dem Familienleistungsausgleich", 532_172, 545_600, 623_100, 623_100),
+			{
+				row: 2,
+				item: null,
+				label: "Zuwendungen und allgemeine Umlagen",
+				amounts: [5_860_628, 6_141_300, 6_573_700, 6_470_300, 6_724_700, 6_923_000],
+				replaced: isSupp2026
+					? [null, null, { amount_eur: 6_285_200, supplement: 1, page: 584 }, null, null, null]
+					: undefined,
+				page: 584,
+			},
+			makeItemLine(2, "4111000", "Schlüsselzuweisung vom Land", 5_305_764, 5_780_900, 5_905_500, 5_905_500),
+			makeItemLine(2, "4112000", "Schlüsselzuweisungen an die Zentralen Orte", 248_172, 250_400, 269_700, 269_700),
+			makeItemLine(2, "4131000", "Zuweisungen für übergemeindliche Aufgaben", 111_189, 110_000, 110_000, 110_000),
+			makeItemLine(2, "4142000", "Zuweisung Gemeinde Kreis", 195_503, 0, 0, 0),
+			{
+				row: 15,
+				item: null,
+				label: "Transferaufwendungen",
+				amounts: [4_533_473, 4_806_700, 5_132_800, 5_100_100, 5_173_800, 5_248_600],
+				replaced: isSupp2026
+					? [null, null, { amount_eur: 5_027_400, supplement: 1, page: 584 }, null, null, null]
+					: undefined,
+				page: 584,
+			},
+			makeItemLine(15, "5372000", "Kreisumlage", 4_381_193, 4_611_700, 4_842_400, 4_842_400),
+			makeItemLine(15, "5341000", "Gewerbesteuerumlage", 152_280, 195_000, 185_000, 185_000),
+		];
+		return {
+			release,
+			area,
+			plan_year: py,
+			unit: {
+				slug: "produktbudget-100001",
+				level: "Produktbudget",
+				key: "100001",
+				code: "6.1.1.00",
+				name: "Steuern, allgemeine Zuweisungen und allgemeine Umlagen",
+			},
+			tables: [{ statement: "result", detailed: true, pages: [584], columns: cols, lines }],
+		};
+	};
+
+	const documents = [];
+	const plansSummary = [];
+	const snapshots = new Map();
+	const detailsByPlanYear = new Map();
+	const supplementBundles = [];
+
+	for (const py of planYears) {
+		const doc = makeDoc(py, "budget_plan");
+		documents.push(doc);
+		const isSupp = supplementedYears.has(py);
+		const suppRef = isSupp
+			? [
+					{
+						number: 1,
+						title: `1. Nachtragshaushalt ${py}`,
+						official_url: `https://example.invalid/nachtrag-${py}.pdf`,
+						sha256: `${py}f`.padEnd(64, "f"),
+						pages: 236,
+						source_date: `${py}-12-02`,
+					},
+				]
+			: undefined;
+		if (isSupp) documents.push(makeDoc(py, "budget_plan", 1));
+
+		const taskTree = makeTaskTreeForPlan(py, 0);
+		const taskIndex = indexLensTree(taskTree);
+		const rootFigs = taskTree.nodes[0].figures;
+		plansSummary.push({
+			plan_year: py,
+			document: doc,
+			supplements: suppRef,
+			units: 125,
+			totals: rootFigs,
+		});
+		snapshots.set(py, {
+			planYear: py,
+			columns: rootFigs.map((f, idx) => ({ column: idx + 1, kind: f.role, role: f.role, fiscal_year: f.fiscal_year })),
+			heldBack: doc.held_back,
+			document: doc,
+			taskIndex,
+		});
+		detailsByPlanYear.set(py, new Map([["produktbudget-100001", makeGfUnitDetail(py)]]));
+
+		if (isSupp) {
+			const origTaskTree = makeTaskTreeForPlan(py, 40_000);
+			const planObj = {
+				release,
+				area,
+				plan_year: py,
+				document: doc,
+				supplements: suppRef,
+				lenses: ["task"],
+				units: 125,
+				totals: rootFigs,
+				financial: taskTree.nodes[0].financial,
+			};
+			const origPlanObj = {
+				...planObj,
+				supplements: undefined,
+				totals: origTaskTree.nodes[0].figures,
+				financial: origTaskTree.nodes[0].financial,
+			};
+			supplementBundles.push({
+				plan: planObj,
+				originalPlan: origPlanObj,
+				taskTree,
+				originalTaskTree: origTaskTree,
+				deptTree: null,
+				originalDeptTree: null,
+			});
+		}
+	}
+
+	const accountsByYear = new Map();
+	for (const ay of accountYears) {
+		const doc = makeDoc(ay, "annual_accounts");
+		documents.push(doc);
+		const inc = 24_500_000 + (ay - 2019) * 1_100_000;
+		const exp = inc - 450_000;
+		accountsByYear.set(ay, {
+			release,
+			area,
+			fiscal_year: ay,
+			document: doc,
+			columns: [{ column: 1, kind: "actual", role: "actual", fiscal_year: ay }],
+			totals: { income: inc, expenses: exp, result: inc - exp },
+			financial: {
+				operating_in: inc,
+				operating_out: exp,
+				operating: inc - exp,
+				investing_in: 0,
+				investing_out: 2_500_000,
+				investing: -2_500_000,
+				financing_balance: -2_050_000,
+				borrowing: 1_000_000 + (ay % 3) * 1_000_000,
+				repayment: 900_000 + (ay - 2019) * 60_000,
+			},
+			result: [
+				{
+					row: 1,
+					feeds: 10,
+					sign: 1,
+					label: "Steuern und ähnliche Abgaben",
+					amounts: [10_500_000 + (ay - 2019) * 500_000],
+				},
+				{
+					row: 2,
+					feeds: 10,
+					sign: 1,
+					label: "Zuwendungen und allgemeine Umlagen",
+					amounts: [5_500_000 + (ay - 2019) * 200_000],
+				},
+				{
+					row: 4,
+					feeds: 10,
+					sign: 1,
+					label: "öffentlich-rechtliche Leistungsentgelte",
+					amounts: [1_300_000 + (ay - 2019) * 120_000],
+				},
+				{
+					row: 5,
+					feeds: 10,
+					sign: 1,
+					label: "privatrechtliche Leistungsentgelte",
+					amounts: [3_000_000 + (ay - 2019) * 100_000],
+				},
+				{
+					row: 6,
+					feeds: 10,
+					sign: 1,
+					label: "Kostenerstattungen und Kostenumlagen",
+					amounts: [300_000 + (ay - 2019) * 15_000],
+				},
+				{ row: 7, feeds: 10, sign: 1, label: "sonstige Erträge", amounts: [1_100_000 + (ay - 2019) * 50_000] },
+				{
+					row: 19,
+					feeds: 21,
+					sign: 1,
+					label: "Zinsen und sonstige Finanzerträge",
+					amounts: [40_000 + (ay - 2019) * 12_000],
+				},
+				{
+					row: 20,
+					feeds: 21,
+					sign: -1,
+					label: "Zinsen und sonstige Finanzaufwendungen",
+					amounts: [150_000 + (ay - 2019) * 35_000],
+				},
+			],
+		});
+	}
+
+	const years = [];
+	for (let fy = 2019; fy <= 2029; fy += 1) {
+		const acc = accountsByYear.get(fy);
+		const planActualPlanYear = fy + 2 <= 2026 ? fy + 2 : null;
+		const ownPlanSnap = snapshots.get(fy);
+		if (fy <= 2025) {
+			const bestPlanYear = planActualPlanYear ?? fy;
+			const bestRole = planActualPlanYear ? "actual" : "plan";
+			const bestTotals = snapshots
+				.get(bestPlanYear)
+				.taskIndex.root.figures.find((f) => f.fiscal_year === fy && f.role === bestRole);
+			const plannedTotals = ownPlanSnap?.taskIndex.root.figures.find((f) => f.fiscal_year === fy && f.role === "plan");
+			years.push({
+				fiscal_year: fy,
+				status: "actual",
+				best: { plan_year: bestPlanYear, role: bestRole, totals: bestTotals },
+				planned: plannedTotals ? { plan_year: fy, role: "plan", totals: plannedTotals } : null,
+				accounts: acc ? { fiscal_year: fy, totals: acc.totals, financial: acc.financial } : null,
+			});
+		} else if (fy === 2026) {
+			const bestTotals = snapshots
+				.get(2026)
+				.taskIndex.root.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+			years.push({
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", supplement: 1, totals: bestTotals },
+				planned: { plan_year: 2026, role: "plan", supplement: 1, totals: bestTotals },
+				accounts: null,
+			});
+		} else {
+			const planTotals = snapshots
+				.get(2026)
+				.taskIndex.root.figures.find((f) => f.fiscal_year === fy && f.role === "planning");
+			years.push({
+				fiscal_year: fy,
+				status: "planning",
+				best: { plan_year: 2026, role: "planning", totals: planTotals },
+				planned: null,
+				accounts: null,
+			});
+		}
+	}
+
+	const population = {
+		release: { label: "2026-12-17.1", released_at: "2026-12-17T10:00:00Z", licence: "DL-DE-BY-2.0" },
+		area,
+		source: {
+			publisher: "Statistisches Amt",
+			title: "Bevölkerung der Gemeinden",
+			licence: "DL-DE-BY-2.0",
+			official_url: "https://example.invalid/pop",
+		},
+		figures: Array.from({ length: 15 }, (_, idx) => ({
+			reference_date: `${2011 + idx}-12-31`,
+			residents: 10_650 + idx * 20,
+			census_basis: 2011 + idx === 2022 ? "2022" : null,
+		})),
+	};
+
+	const financeStats = {
+		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
+		area,
+		sources: [
+			{
+				id: "stat-amt",
+				publisher: "Statistisches Amt",
+				title: "Schulden Kernhaushalte",
+				licence: "DL-DE-BY-2.0",
+				official_url: "https://example.invalid/debt",
+			},
+			{
+				id: "wegweiser",
+				publisher: "Bertelsmann Stiftung",
+				title: "Wegweiser Kommune",
+				licence: "CC-BY-4.0",
+				official_url: "https://example.invalid/wk",
+			},
+		],
+		indicators: [
+			{
+				code: "wegweiser_debt_core",
+				label_de: "Schulden Kernhaushalt je Einwohner",
+				label_en: "Core budget debt per resident",
+				unit: "EUR_per_resident",
+				source: "wegweiser",
+				values: Array.from({ length: 19 }, (_, idx) => ({ fiscal_year: 2006 + idx, value: 300 + idx * 80 })),
+			},
+			{
+				code: "stat_debt_core_total",
+				label_de: "Schulden Kernhaushalt gesamt",
+				label_en: "Total core budget debt",
+				unit: "EUR",
+				source: "stat-amt",
+				values: [
+					{ fiscal_year: 2022, value: 18_557_000 },
+					{ fiscal_year: 2023, value: 16_022_000 },
+					{ fiscal_year: 2024, value: 19_659_197 },
+				],
+			},
+			{
+				code: "tax_rate_property_b",
+				label_de: "Hebesatz Grundsteuer B",
+				label_en: "Property tax B assessment rate",
+				unit: "percent",
+				source: "stat-amt",
+				values: [
+					{ fiscal_year: 2009, value: 360 },
+					{ fiscal_year: 2024, value: 425 },
+				],
+			},
+			{
+				code: "tax_rate_trade",
+				label_de: "Hebesatz Gewerbesteuer",
+				label_en: "Trade tax assessment rate",
+				unit: "percent",
+				source: "stat-amt",
+				values: [
+					{ fiscal_year: 2009, value: 360 },
+					{ fiscal_year: 2024, value: 380 },
+				],
+			},
+		],
+	};
+
+	const topics = [
+		{
+			id: "kinderbetreuung",
+			nameDe: "Kinderbetreuung",
+			nameEn: "Childcare",
+			descriptionDe: "Kitas",
+			descriptionEn: "Childcare",
+			measure: "expenses",
+			synonymsDe: ["Kita", "Kindergarten", "Krippe"],
+			synonymsEn: ["childcare", "daycare"],
+			codes: ["3.6.5"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "schulen",
+			nameDe: "Schulen",
+			nameEn: "Schools",
+			descriptionDe: "Schulen",
+			descriptionEn: "Schools",
+			measure: "expenses",
+			synonymsDe: ["Schule", "Grundschule", "Bildung"],
+			synonymsEn: ["school", "education"],
+			codes: ["2.1", "2.2", "2.4"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "feuerwehr",
+			nameDe: "Feuerwehr",
+			nameEn: "Fire brigade",
+			descriptionDe: "Feuerwehr",
+			descriptionEn: "Fire",
+			measure: "expenses",
+			synonymsDe: ["Feuerwehr", "Brandschutz"],
+			synonymsEn: ["fire brigade", "fire service"],
+			codes: ["1.2.6"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "baden",
+			nameDe: "Baden und Schwimmen",
+			nameEn: "Swimming",
+			descriptionDe: "Bäder",
+			descriptionEn: "Swimming",
+			measure: "expenses",
+			synonymsDe: ["Schwimmbad", "Strandbad"],
+			synonymsEn: ["swimming", "lido"],
+			codes: ["4.2.4"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "tourismus",
+			nameDe: "Tourismus und Kur",
+			nameEn: "Tourism and spa",
+			descriptionDe: "Tourismus",
+			descriptionEn: "Tourism",
+			measure: "expenses",
+			synonymsDe: ["Tourismus", "Kur"],
+			synonymsEn: ["tourism", "spa"],
+			codes: ["5.7.5"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "steuern",
+			nameDe: "Steuern und Zuweisungen",
+			nameEn: "Taxes and grants",
+			descriptionDe: "Steuern",
+			descriptionEn: "Taxes",
+			measure: "income",
+			synonymsDe: ["Grundsteuer", "Gewerbesteuer", "Steuern"],
+			synonymsEn: ["property tax", "trade tax", "taxes"],
+			codes: ["6.1.1"],
+			unitNames: [],
+			items: ["4011000", "4012000", "4013000", "4021000", "4022000", "411"],
+			itemsGroupRest: true,
+			featured: true,
+		},
+		{
+			id: "kreisumlage",
+			nameDe: "Kreisumlage und andere Umlagen",
+			nameEn: "District levy and other levies",
+			descriptionDe: "Umlagen",
+			descriptionEn: "Levies",
+			measure: "expenses",
+			synonymsDe: ["Kreisumlage", "Gewerbesteuerumlage", "Umlage"],
+			synonymsEn: ["district levy", "trade tax levy"],
+			codes: ["6.1.1"],
+			unitNames: [],
+			items: ["Umlage"],
+			featured: true,
+		},
+		{
+			id: "zinsen",
+			nameDe: "Zinsen für Kredite",
+			nameEn: "Interest on loans",
+			descriptionDe: "Zinsen",
+			descriptionEn: "Interest",
+			measure: "interest",
+			synonymsDe: ["Zinsen", "Kreditzinsen"],
+			synonymsEn: ["interest", "loan interest"],
+			codes: ["6.1.2"],
+			unitNames: [],
+			featured: true,
+		},
+		{
+			id: "strassen",
+			nameDe: "Straßen",
+			nameEn: "Roads and streets",
+			descriptionDe: "Straßen",
+			descriptionEn: "Roads",
+			measure: "expenses",
+			synonymsDe: ["Straße", "Gemeindestraßen", "Straßenbeleuchtung"],
+			synonymsEn: ["roads", "streets"],
+			codes: ["5.4.1", "5.4.6"],
+			unitNames: [],
+			featured: false,
+		},
+	];
+
+	return {
+		site: siteUrl,
+		budget: { release, area, plans: plansSummary, years },
+		documents,
+		snapshots,
+		accountsByYear,
+		detailsByPlanYear,
+		supplementBundles: supplementBundles.reverse(), // newest first
+		population,
+		financeStats,
+		topics,
+	};
+}
+
+test("Real-size synthetic release (Round 2 Reqs 1–5): 7 plans, 7 annual accounts, 125 units, 2 supplements stay well under 60,000 bytes with all 125 units, accurate supplement-dropped topics, 2025 plan + 2026 original-plan taxes, and year-specific topic paths", (t) => {
+	const realSizeBase = createRealSizeBriefInputs();
+	for (const locale of ["de", "en"]) {
+		const res = renderCompactBrief({ ...realSizeBase, locale });
+		t.diagnostic(
+			`real-size ${locale}: ${res.bytes} bytes (${MAX_COMPACT_BRIEF_BYTES - res.bytes} B spare), units ${res.unitsShown}/${res.unitsTotal}`,
+		);
+		assertCleanCompactText(res.text, `real-size ${locale}`);
+		assert.equal(res.truncatedUnits, false, `real-size ${locale} must include all 125 units without truncation`);
+		assert.equal(res.unitsShown, 125, `real-size ${locale} unitsShown`);
+		assert.equal(res.unitsTotal, 125, `real-size ${locale} unitsTotal`);
+		assert.ok(
+			res.bytes <= MAX_COMPACT_BRIEF_BYTES,
+			`real-size ${locale} (${res.bytes} B) must stay <= ${MAX_COMPACT_BRIEF_BYTES} B`,
+		);
+
+		// Point 1: single base address at top + relative paths in tables (not repeating full origin per row).
+		assert.ok(res.text.includes(siteOrigin), `${locale}: base address in section 1`);
+		const originOccurrences = res.text.split(siteOrigin).length - 1;
+		assert.ok(
+			originOccurrences <= 4,
+			`${locale}: full origin should appear only in metadata/originals links, found ${originOccurrences} times`,
+		);
+
+		// Point 1 (Section 11): both supplements present, capped to MAX_SUPPLEMENT_CHANGED_UNITS with remaining count.
+		const expectedMoreRe =
+			locale === "de"
+				? new RegExp(`Weitere ${35 - MAX_SUPPLEMENT_CHANGED_UNITS} geänderte Einheiten`)
+				: new RegExp(`${35 - MAX_SUPPLEMENT_CHANGED_UNITS} more changed units`);
+		assert.match(res.text, expectedMoreRe, `${locale}: section 11 must state count of remaining changed units`);
+		assert.ok(
+			res.text.includes(locale === "de" ? "/2026/nachtrag/" : "/en/2026/supplement/"),
+			`${locale}: section 11 must link 2026 comparison page`,
+		);
+		assert.ok(
+			res.text.includes(locale === "de" ? "/2025/nachtrag/" : "/en/2025/supplement/"),
+			`${locale}: section 11 must link 2025 comparison page`,
+		);
+
+		// Point 3: supplement-dropped `kreisumlage` omits lump 5,213,800 € for 2026 and names row 15 (5,132,800 €).
+		const topicSecStart = res.text.indexOf("\n## 8. ");
+		const topicSecEnd = res.text.indexOf("\n## 9. ");
+		const sec8Text = res.text.slice(topicSecStart, topicSecEnd);
+		const levyHeading = locale === "de" ? "### Kreisumlage und andere Umlagen" : "### District levy and other levies";
+		const levyStart = sec8Text.indexOf(levyHeading);
+		const levyEnd = sec8Text.indexOf("\n### ", levyStart + levyHeading.length);
+		const levyBlock = sec8Text.slice(levyStart, levyEnd === -1 ? undefined : levyEnd);
+		const wrongUnitTotal = locale === "de" ? "5.213.800 €" : "€5,213,800";
+		const rightRow15 =
+			locale === "de" ? "Transferaufwendungen (Zeile 15): 5.132.800 €" : "Transferaufwendungen (row 15): €5,132,800";
+		assert.equal(
+			levyBlock.includes(wrongUnitTotal),
+			false,
+			`${locale}: kreisumlage topic must NOT print whole-unit expenses ${wrongUnitTotal} for 2026`,
+		);
+		assert.ok(levyBlock.includes(rightRow15), `${locale}: kreisumlage topic must state row 15 sum "${rightRow15}"`);
+
+		// Point 4: Section 5 shows 2025 (Plan) Grundsteuer B (2,396,900) with accounts-by-kind note AND
+		// 2026 original-plan single taxes (Grundsteuer B 2,374,500; Gewerbesteuer 2,000,000) marked as original plan.
+		const sec5Text = res.text.slice(res.text.indexOf("\n## 5. "), res.text.indexOf("\n## 6. "));
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "2025 (Plan)" : "2025 (plan)"),
+			`${locale}: section 5 must label 2025 single-accounts column as plan`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "2026 (Ursprungsplan)" : "2026 (orig. plan)"),
+			`${locale}: section 5 must label 2026 single-accounts column as original plan`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "2.396.900 €" : "€2,396,900"),
+			`${locale}: section 5 must include 2025 planned Grundsteuer B (2,396,900)`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "2.374.500 €" : "€2,374,500"),
+			`${locale}: section 5 must include 2026 original-plan Grundsteuer B (2,374,500)`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "2.000.000 €" : "€2,000,000"),
+			`${locale}: section 5 must include 2026 original-plan Gewerbesteuer (2,000,000)`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "nur nach Arten" : "by kind only"),
+			`${locale}: section 5 must explain that 2025 annual accounts report income by kind only`,
+		);
+
+		// Point 5: Section 8 gives year-parameterized topic path, never hardcoding /2026/ for multi-year series.
+		const expectedRoadsPattern = locale === "de" ? "/<Jahr>/themen/strassen/" : "/en/<year>/topics/strassen/";
+		assert.ok(
+			sec8Text.includes(expectedRoadsPattern),
+			`${locale}: section 8 must provide year pattern ${expectedRoadsPattern}`,
+		);
+		assert.equal(
+			sec8Text.includes(locale === "de" ? "/2026/themen/strassen/" : "/en/2026/topics/strassen/"),
+			false,
+			`${locale}: section 8 must not pin multi-year topic to 2026 alone`,
+		);
+	}
+});
+
 test("Build (Reqs 1–6): compact files match pages (totals, topic, tax, investment, supplement), clean minimal build, ways in, head link, llms.txt, sitemap, and .htaccess", async () => {
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-ask-ai-build-"));
@@ -335,9 +1231,9 @@ test("Build (Reqs 1–6): compact files match pages (totals, topic, tax, investm
 		// Parity check: one supplemented before/after value (Grundschulen 3.600.000 € -> 3.000.000 €; overall 20.400.000 € -> 20.000.000 €).
 		const suppDe = stripTags(await readFile(path.join(distFull, "2026/nachtrag/index.html"), "utf8"));
 		assert.ok(suppDe.includes("3.600.000 €") && suppDe.includes("3.000.000 €"), "supplement page before/after");
-		assert.match(deBrief, /Grundschulen\s*\|\s*Ausgaben\s*\|\s*3\.600\.000 €\s*\|\s*3\.000\.000 €\s*\|\s*−600\.000 €/);
-		assert.match(deBrief, /Ausgaben\s*\|\s*20\.400\.000 €\s*\|\s*20\.000\.000 €\s*\|\s*−400\.000 €/);
-		assert.match(enBrief, /Grundschulen\s*\|\s*Expenses\s*\|\s*€3,600,000\s*\|\s*€3,000,000\s*\|\s*−€600,000/);
+		assert.match(deBrief, /Grundschulen\|[^|\n]*Ausgaben: 3\.600\.000 € → 3\.000\.000 € \(−600\.000 €\)/);
+		assert.match(deBrief, /Ausgaben\|20\.400\.000 €\|20\.000\.000 €\|−400\.000 €/);
+		assert.match(enBrief, /Grundschulen\|[^|\n]*Expenses: €3,600,000 → €3,000,000 \(−€600,000\)/);
 
 		// Parity check: debt from official finance statistics (13.150.000 € in 2024).
 		assert.ok(deBrief.includes("13.150.000 €"), "DE brief must include official debt total");
