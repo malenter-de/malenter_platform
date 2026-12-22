@@ -619,6 +619,104 @@ def test_a_unit_figure_that_differs_is_shown_in_the_releases_sign(tmp_path: Path
     assert [(item.printed, item.released) for item in checker.outcome.differences] == [(400, 500)]
 
 
+# --- every figure of a unit's row, under its column ------------------------
+
+
+def unit_row_differences(folder: Path) -> list[tuple[str, str, int | None, int | None]]:
+    return [
+        (item.row, item.column, item.printed, item.released)
+        for item in check(folder).outcome.unexplained
+        if item.check == "unit tables"
+    ]
+
+
+def test_a_figure_dropped_from_a_units_row_is_ours(tmp_path: Path) -> None:
+    rewrite(
+        make_release(tmp_path) / "amounts.csv",
+        lambda rows: [
+            row
+            for row in rows
+            if (row["unit_slug"], row["row_no"], row["column_no"]) != ("one", "1", "5")
+        ],
+    )
+
+    assert unit_row_differences(tmp_path) == [("one result row 1", "5: 2025", 1100, None)]
+
+
+def test_a_units_figure_under_the_column_beside_it_is_ours(tmp_path: Path) -> None:
+    def shift(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        for row in rows:
+            if (row["unit_slug"], row["row_no"], row["column_no"]) == ("one", "11", "4"):
+                row["column_no"], row["fiscal_year"] = "5", "2025"
+        return rows
+
+    rewrite(make_release(tmp_path) / "amounts.csv", shift)
+
+    assert unit_row_differences(tmp_path) == [
+        ("one result row 11", "4: 2024", 300, None),
+        ("one result row 11", "5: 2025", None, 300),
+    ]
+
+
+@pytest.mark.parametrize(("supplement", "differences"), [("1", 0), ("", 1)])
+def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
+    tmp_path: Path, supplement: str, differences: int
+) -> None:
+    def with_account(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        first = next(row for row in rows if row["unit_slug"] == "one")
+        account = [
+            first
+            | {"row_no": "1", "item_no": "4012000", "breakdown": "true", "column_no": str(column)}
+            | {"fiscal_year": str(year), "amount_eur": str(value)}
+            for column, year, value in ((4, 2024, 10), (5, 2025, 11))
+        ]
+        for row in rows:
+            if (row["unit_slug"], row["row_no"], row["column_no"]) == ("one", "1", "6"):
+                row["supplement"] = supplement
+        return rows + account
+
+    rewrite(make_release(tmp_path) / "amounts.csv", with_account)
+    pages = [
+        overall_page(),
+        overall_page().replace("Ergebnisplan 2026", UNIT_TITLE)
+        + "\n"
+        + line("    4012000 Grundsteuer", "10", "11", "12"),
+    ]
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.units(2026, pages, [])
+
+    assert len(checker.outcome.differences) == differences
+
+
+def test_a_financing_row_made_of_account_lines_may_hold_one_year_only(tmp_path: Path) -> None:
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            rows[0]
+            | {"statement": "financial", "unit_slug": "one", "row_no": row, "page": "1"}
+            | {"item_no": item, "breakdown": "true" if item else ""}
+            | {"column_no": str(column), "fiscal_year": str(year), "amount_eur": str(value)}
+            for row, item, column, year, value in (
+                ("36", "6927000", 4, 2024, 300),
+                ("36", "6927000", 5, 2025, 400),
+                ("36", "6927000", 6, 2026, 500),
+                ("37", "", 6, 2026, 500),
+            )
+        ],
+    )
+    page = plan_page(
+        "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
+        line("    6927000 Kredite", "300", "400", "500"),
+    )
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.units(2026, [page], [])
+
+    assert checker.outcome.differences == []
+
+
 # --- the other paths ------------------------------------------------------
 
 
