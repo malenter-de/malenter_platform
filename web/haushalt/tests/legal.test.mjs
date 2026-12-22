@@ -462,3 +462,64 @@ test("Req 3: shared favicon.svg, 180x180 apple-touch-icon.png, decorative BrandM
 		await server.close();
 	}
 });
+
+function readMeta(html, attrName, attrVal) {
+	const escaped = attrVal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const re = new RegExp(`<meta\\b[^>]*\\b${attrName}="${escaped}"[^>]*>`, "i");
+	const tag = html.match(re)?.[0];
+	if (!tag) return null;
+	return tag.match(/\bcontent="([^"]*)"/i)?.[1] ?? null;
+}
+
+test("Req 4: every indexable page carries complete Open Graph and Twitter Card tags with 1200x630 preview PNGs", async () => {
+	// 1. Both preview PNGs exist in public/ and dist/ at 1200x630.
+	for (const file of ["preview-de.png", "preview-en.png"]) {
+		const pubBuf = await readFile(path.join(pkgRoot, "public", file));
+		const distBuf = await readFile(path.join(distDir, file));
+		assert.equal(Buffer.compare(pubBuf, distBuf), 0, `dist/${file} must match public/${file}`);
+		assert.deepEqual(
+			[...distBuf.subarray(0, 8)],
+			[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+			`${file} must be a valid PNG`,
+		);
+		assert.equal(distBuf.readUInt32BE(16), 1200, `${file} width must be 1200`);
+		assert.equal(distBuf.readUInt32BE(20), 630, `${file} height must be 630`);
+	}
+
+	let indexableCount = 0;
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		const isNoindex = /<meta\b[^>]*name="robots"[^>]*content="[^"]*noindex/i.test(html);
+		if (isNoindex) {
+			assert.equal(readMeta(html, "property", "og:url"), null, `${rel}: noindex page must not emit og:url`);
+			continue;
+		}
+		indexableCount++;
+		const isEn = rel.startsWith("en/");
+		const canonical = html.match(/<link\b[^>]*rel="canonical"[^>]*href="([^"]*)"/i)?.[1] ?? "";
+		const title = html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+		const desc = readMeta(html, "name", "description") ?? "";
+
+		assert.equal(readMeta(html, "property", "og:type"), "website", `${rel}: og:type`);
+		assert.ok((readMeta(html, "property", "og:site_name") ?? "").length > 0, `${rel}: og:site_name`);
+		assert.equal(readMeta(html, "property", "og:title"), title, `${rel}: og:title must match <title>`);
+		assert.equal(readMeta(html, "property", "og:description"), desc, `${rel}: og:description must match description`);
+		assert.equal(readMeta(html, "property", "og:url"), canonical, `${rel}: og:url must match canonical`);
+		assert.match(readMeta(html, "property", "og:url") ?? "", /^https:\/\//, `${rel}: og:url must be absolute`);
+		assert.equal(readMeta(html, "property", "og:locale"), isEn ? "en_GB" : "de_DE", `${rel}: og:locale`);
+		assert.equal(
+			readMeta(html, "property", "og:locale:alternate"),
+			isEn ? "de_DE" : "en_GB",
+			`${rel}: og:locale:alternate`,
+		);
+		const expectedImg = isEn ? "/preview-en.png" : "/preview-de.png";
+		const ogImage = readMeta(html, "property", "og:image") ?? "";
+		assert.match(ogImage, /^https:\/\//, `${rel}: og:image must be absolute`);
+		assert.ok(ogImage.endsWith(expectedImg), `${rel}: og:image must end with ${expectedImg} (got ${ogImage})`);
+		assert.equal(readMeta(html, "property", "og:image:width"), "1200", `${rel}: og:image:width`);
+		assert.equal(readMeta(html, "property", "og:image:height"), "630", `${rel}: og:image:height`);
+		assert.ok((readMeta(html, "property", "og:image:alt") ?? "").length > 10, `${rel}: og:image:alt`);
+		assert.equal(readMeta(html, "name", "twitter:card"), "summary_large_image", `${rel}: twitter:card`);
+	}
+	assert.ok(indexableCount > 100, `Expected >100 indexable pages checked, got ${indexableCount}`);
+});
