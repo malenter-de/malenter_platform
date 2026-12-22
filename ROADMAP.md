@@ -93,8 +93,10 @@ assumes, and by shortcuts that are now debts:
 1. **Kyell's reading** of the drafts in `corrections.toml` and the points
    under "By hand": it is what separates the prototype from a portal
    without that word.
-2. **The 1st supplementary budget 2025** and, once it is decided, the
-   plan 2027. Both are the everyday case the reader is built for.
+2. **Next budget release with the 1st supplementary budget 2025** (reader,
+   matching, overall-financing reconciliation and portal support are ready;
+   the database load and release cut happen next) and, once it is decided,
+   the plan 2027. Both are the everyday case the reader is built for.
 3. **The overall plans of the yearly plans** as a check of every total
    against the printed whole (data strand, step 2).
 4. **Balance sheets and debt from the annual accounts** (step 6): what
@@ -221,7 +223,21 @@ as a question about what the plans print:
    `supplements`, `YearSource.supplement`, and `getOriginalPlan` /
    `getOriginalLens`. The portal shows the
    figures in force beside the original decision (`hh-web-supp`).
-   **Still open:** the 1st supplementary budget of 2025.
+   `hh-supp-2025` brings the **1st supplementary budget of 2025** into force
+   as well: codeless supplement units pair generically by `(unit_level,
+   unit_key)` under the same 0 EUR `previous`-column check (pairing
+   `Budgetgruppe 8101` without a `corrections.toml` entry); overall
+   financial-plan financing rows (rows 37–43, outside partial financial
+   plans) reconcile onto the unique leaf carrying the plan's financing
+   activity when `previous` matches to 0 EUR (reconciling 2025's borrowing
+   fall from 4,759,800 € to 4,692,200 € to 0 EUR on all 24 overall result
+   and 48 overall financial rows without altering 2026); `years.py` ensures
+   Plan 2026 beats the 2025 supplement's 2026–2028 planning columns; and the
+   portal handles financial-only supplements, commitment authorisations
+   (*Verpflichtungsermächtigungen*) and multiple supplemented years without
+   disturbing unchanged figures or annual-accounts views. **Still open:**
+   loading and cutting the next database release with the 2025 supplement
+   in force.
 
 A council member's reading of the live portal on 2026-12-17 adds to
 these steps, each still to be checked against the documents:
