@@ -733,6 +733,8 @@ def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
     checker.units(2026, pages, [])
 
     assert len(checker.outcome.differences) == differences
+    # The figure the supplement replaced is listed as not compared.
+    assert sum(checker.outcome.skipped.values()) == 1 - differences
 
 
 @pytest.mark.parametrize(("supplement", "missing"), [("1", []), ("", [300, 400])])
