@@ -119,6 +119,11 @@ This runs `uv run --locked python -m bevoelkerung load ...`:
        --verify-timeline /path/to/2000-2025/770 \
        /path/to/corrected_2023.xlsx
      ```
+     If the updated CSV also revised historical years (before the workbook
+     years), load the updated CSV afterwards with
+     `just population-load --instance instances/<name> --source population_history ...`
+     so those historical rows update as well while every workbook year is
+     re-verified.
    - **Different source already loaded:** verifies that both sources agree
      identically on `residents` and `basis` (rolling back on any disagreement),
      then upgrades the row to the workbook with its `male`/`female` breakdown
@@ -144,20 +149,23 @@ source:
    decodes UTF-8 (with optional BOM) semicolon-delimited rows, locates the
    `Zeit`/`Anzahl` header and `Insgesamt` (plus any age-group `Anzahl` columns)
    by cell content, verifies that the age-group counts sum to `Insgesamt` on
-   every row, reads the municipality name and reference day/month (`31.12.`)
-   from the header lines, and parses every census continuation interval from
-   the file's own footnote (`Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`).
-   Age-group counts are used only for the row-sum check and are not stored in
-   the population table.
+   every row and that no calendar year is missing between the first and last
+   row (nor hidden after a blank line), reads the municipality name and
+   reference day/month (`31.12.`) from the header lines, and parses every
+   census continuation interval from the file's own footnote
+   (`Volkszählung 1987`, `Zensus 2011`, `Zensus 2022`). Age-group counts are
+   used only for the row-sum check and are not stored in the population table.
 2. **Matches the instance's area and declared export URL.** The CSV's area name
    must match `area_name` in `sources/population_history.toml` (or `[area] name`
    in `instance.toml`), and `[files].export` supplies `core.document.official_url`.
 3. **Verifies overlap with workbooks and writes in one transaction.**
-   - **Workbooks must be loaded first when `workbook_source` is declared:**
-     every reference date listed under `[files]` in the companion workbook
-     source (2018–2025) must already exist in `bevoelkerung.population` from
-     that workbook source; loading the CSV on a fresh database or with any
-     declared workbook missing fails with `LoadError` before committing any row.
+   - **Workbooks must be loaded first and covered in full when `workbook_source`
+     is declared:** before any row is written, the loader checks that every
+     reference date listed under `[files]` in the companion workbook source
+     (2018–2025) is present both in the CSV and in `bevoelkerung.population`
+     from that workbook source. Loading a CSV that omits a declared workbook
+     year, or loading on a fresh database or with any declared workbook
+     missing, fails with `LoadError` before writing any row.
    - **Years not yet in `bevoelkerung.population` (e.g. 2000–2017):** inserts
      one row per reference date with `male = NULL`, `female = NULL`, `basis`
      set from the footnote, and the CSV's `document_id` (`inserted`).

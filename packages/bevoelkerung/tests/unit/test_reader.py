@@ -278,31 +278,32 @@ def test_read_timeline_csv_parses_three_census_eras_and_checks_age_group_sums(
     build_timeline_csv: Any,
 ) -> None:
     """UTF-8 BOM CSV with semicolon delimiter, trailing blanks and three census intervals parses."""
+    rows = [
+        (year, [160, 70, 50, 270, 210, 290 + (year - 2010)], 1050 + (year - 2010))
+        for year in range(2010, 2023)
+    ]
     csv_path = build_timeline_csv(
         tmp_path / "770",
         area_name="Musterstadt",
-        rows=[
-            (2000, [180, 70, 60, 290, 220, 230], 1050),
-            (2010, [160, 70, 50, 270, 210, 300], 1060),
-            (2011, [155, 65, 45, 255, 220, 290], 1030),
-            (2021, [150, 60, 40, 215, 270, 325], 1060),
-            (2022, [145, 55, 45, 220, 270, 320], 1055),
-            (2025, [140, 60, 45, 225, 260, 330], 1060),
-        ],
+        rows=rows,
     )
 
     result = read_timeline_csv(csv_path)
+    expected_figures = tuple(
+        TimelineFigure(
+            date(year, 12, 31),
+            1050 + (year - 2010),
+            "Volkszählung 1987"
+            if year <= 2010
+            else ("Zensus 2011" if year <= 2021 else "Zensus 2022"),
+        )
+        for year in range(2010, 2023)
+    )
     assert result == PopulationTimeline(
         area_name="Musterstadt",
-        figures=(
-            TimelineFigure(date(2000, 12, 31), 1050, "Volkszählung 1987"),
-            TimelineFigure(date(2010, 12, 31), 1060, "Volkszählung 1987"),
-            TimelineFigure(date(2011, 12, 31), 1030, "Zensus 2011"),
-            TimelineFigure(date(2021, 12, 31), 1060, "Zensus 2011"),
-            TimelineFigure(date(2022, 12, 31), 1055, "Zensus 2022"),
-            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
-        ),
+        figures=expected_figures,
     )
+    assert result.source_name == "770"
 
 
 @pytest.mark.unit

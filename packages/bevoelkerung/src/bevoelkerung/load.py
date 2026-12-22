@@ -26,7 +26,13 @@ from typing import Any
 
 import psycopg
 
-from bevoelkerung.instance import InstanceConfig, SourceConfig, ars_to_ags, load_source
+from bevoelkerung.instance import (
+    InstanceConfig,
+    InstanceConfigError,
+    SourceConfig,
+    ars_to_ags,
+    load_source,
+)
 from bevoelkerung.reader import (
     MunicipalityPopulation,
     PopulationTimeline,
@@ -197,6 +203,7 @@ def verify_overlap(
     *,
     ars: str,
     expected_area_name: str | None = None,
+    timeline_filename: str | None = None,
 ) -> tuple[date, ...]:
     """Prove that overlapping years between workbooks and a time-series CSV agree identically.
 
@@ -206,6 +213,8 @@ def verify_overlap(
         ars: 12-digit regional key of the instance's municipality.
         expected_area_name: Optional expected municipality name checked against
             ``timeline.area_name``.
+        timeline_filename: Optional filename shown in error messages; defaults
+            to ``timeline.source_name`` or ``"<timeline>"``.
 
     Returns:
         Sorted tuple of overlapping reference dates that agreed on both
@@ -216,7 +225,11 @@ def verify_overlap(
             disagrees on ``residents`` or ``basis``.
     """
     if expected_area_name is not None:
-        verify_timeline_area(timeline, expected_name=expected_area_name)
+        verify_timeline_area(
+            timeline,
+            expected_name=expected_area_name,
+            filename=timeline_filename or timeline.source_name or "<timeline>",
+        )
 
     by_date: dict[date, TimelineFigure] = {fig.reference_date: fig for fig in timeline.figures}
     verified: list[date] = []
@@ -487,32 +500,120 @@ def _query_other_loaded_sources(
     return tuple(str(row[0]).strip() for row in rows)
 
 
+def _resolve_timeline_area_name(
+    instance: InstanceConfig,
+    source: SourceConfig,
+    other_sources: Sequence[str],
+) -> str:
+    """Resolve the municipality name expected in a verification timeline CSV.
+
+    Prefers the declared ``area_name`` of a loaded or companion ``timeline_csv``
+    source before falling back to ``instance.area.name``.
+    """
+    for sid in other_sources:
+        try:
+            other_src = load_source(instance.root, sid)
+        except InstanceConfigError:
+            continue
+        if other_src.format == "timeline_csv" and other_src.area_name is not None:
+            return other_src.area_name
+
+    sources_dir = instance.root / "sources"
+    if sources_dir.is_dir():
+        wb_keys = {source.id, source.toml_path.stem}
+        for toml_path in sorted(sources_dir.glob("*.toml")):
+            try:
+                candidate = load_source(instance.root, toml_path.stem)
+            except InstanceConfigError:
+                continue
+            if (
+                candidate.format == "timeline_csv"
+                and candidate.workbook_source in wb_keys
+                and candidate.area_name is not None
+            ):
+                return candidate.area_name
+
+    return instance.area.name
+
+
+def _verify_required_workbooks_loaded(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    required_workbook_source_id: str,
+    required_workbook_dates: frozenset[date],
+) -> None:
+    """Ensure every declared workbook reference date is already loaded from the workbook source."""
+    rows = cur.execute(
+        """
+        SELECT p.reference_date, d.source_id
+        FROM bevoelkerung.population p
+        JOIN core.document d ON d.id = p.document_id
+        WHERE p.area_id = %s
+        ORDER BY p.reference_date ASC
+        """,
+        (area_id,),
+    ).fetchall()
+    stored_sources = {row[0]: str(row[1]).strip() for row in rows}
+
+    missing = sorted(d for d in required_workbook_dates if d not in stored_sources)
+    if missing:
+        listed = ", ".join(d.isoformat() for d in missing)
+        msg = (
+            f"Reference date(s) {listed} are declared by workbook source "
+            f"{required_workbook_source_id!r} but are not loaded in the database; "
+            "load all declared workbooks first so both sources can be verified"
+        )
+        raise LoadError(msg)
+
+    wrong_source = sorted(
+        (d, stored_sources[d])
+        for d in required_workbook_dates
+        if stored_sources[d] != required_workbook_source_id
+    )
+    if wrong_source:
+        details = ", ".join(f"{d.isoformat()} ({sid!r})" for d, sid in wrong_source)
+        msg = (
+            f"Reference date(s) declared by workbook source "
+            f"{required_workbook_source_id!r} belong to another source in the database: "
+            f"{details}; load the workbooks first so both sources can be verified"
+        )
+        raise LoadError(msg)
+
+
 def _verify_stored_rows_against_timeline(
     cur: psycopg.Cursor[Any],
     *,
     area_id: int,
+    workbook_source_id: str,
     timeline: PopulationTimeline,
     skip_dates: frozenset[date],
 ) -> None:
+    """Verify every other stored workbook row agrees with the supplied verification timeline."""
     by_date = {fig.reference_date: fig for fig in timeline.figures}
     stored_rows = cur.execute(
         """
         SELECT p.reference_date, p.residents, p.basis
         FROM bevoelkerung.population p
-        WHERE p.area_id = %s
+        JOIN core.document d ON d.id = p.document_id
+        WHERE p.area_id = %s AND d.source_id = %s
         ORDER BY p.reference_date ASC
         """,
-        (area_id,),
+        (area_id, workbook_source_id),
     ).fetchall()
     for ref_date, residents, basis in stored_rows:
         if ref_date in skip_dates:
             continue
         tl_fig = by_date.get(ref_date)
         if tl_fig is None:
-            continue
+            msg = (
+                f"Verification timeline CSV does not cover stored workbook reference date "
+                f"{ref_date.isoformat()} for source {workbook_source_id!r}"
+            )
+            raise LoadError(msg)
         _assert_figures_agree(
             ref_date,
-            left_label="stored database row",
+            left_label="stored workbook row",
             left_residents=int(residents),
             left_basis=None if basis is None else str(basis),
             right_label="verification timeline CSV",
@@ -530,8 +631,6 @@ def _upsert_population(
     prepared: _PreparedLoad,
     fetched_at: datetime,
     doc_cache: dict[str, int],
-    required_workbook_source_id: str | None = None,
-    required_workbook_dates: frozenset[date] = frozenset(),
     other_loaded_sources: tuple[str, ...] = (),
     verified_timeline_dates: frozenset[date] = frozenset(),
 ) -> PopulationLoadResult:
@@ -565,16 +664,6 @@ def _upsert_population(
     ).fetchone()
 
     if existing is None:
-        if (
-            required_workbook_source_id is not None
-            and prepared.reference_date in required_workbook_dates
-        ):
-            msg = (
-                f"Reference date {prepared.reference_date.isoformat()} is declared by workbook "
-                f"source {required_workbook_source_id!r} but is not loaded in the database; "
-                "load the workbook first so both sources can be verified"
-            )
-            raise LoadError(msg)
         document_id = _resolve_doc_id()
         inserted = cur.execute(
             """
@@ -616,18 +705,6 @@ def _upsert_population(
     existing_basis = None if existing[4] is None else str(existing[4])
     existing_doc_id = int(existing[5])
     existing_source_id = str(existing[6]).strip()
-
-    if (
-        required_workbook_source_id is not None
-        and prepared.reference_date in required_workbook_dates
-        and existing_source_id != required_workbook_source_id
-    ):
-        msg = (
-            f"Reference date {prepared.reference_date.isoformat()} is declared by workbook "
-            f"source {required_workbook_source_id!r} but the database row belongs to "
-            f"{existing_source_id!r}; load the workbook first so both sources can be verified"
-        )
-        raise LoadError(msg)
 
     if existing_source_id == source_id:
         document_id = _resolve_doc_id()
@@ -766,6 +843,7 @@ def load_population(
     file_bytes: int,
     fetched_at: datetime | date | str,
     verify_timeline: PopulationTimeline | None = None,
+    verify_timeline_name: str | None = None,
 ) -> PopulationLoadResult:
     """Write one parsed population workbook into PostgreSQL as ``malenter_loader``.
 
@@ -781,6 +859,7 @@ def load_population(
         verify_timeline: Optional updated :class:`PopulationTimeline` required
             when a corrected workbook changes ``residents`` or ``basis`` while
             another population source is already loaded for the area.
+        verify_timeline_name: Optional filename of ``verify_timeline`` for error messages.
 
     Returns:
         A :class:`PopulationLoadResult` describing what was inserted, updated,
@@ -802,6 +881,7 @@ def load_population(
         source=source,
         fetched_at=fetched_dt,
         verify_timeline=verify_timeline,
+        verify_timeline_name=verify_timeline_name,
     )
     return results[0]
 
@@ -901,47 +981,67 @@ def load_prepared(
     source: SourceConfig,
     fetched_at: datetime | date | str,
     verify_timeline: PopulationTimeline | None = None,
+    verify_timeline_name: str | None = None,
 ) -> tuple[PopulationLoadResult, ...]:
     """Write already-validated population rows in one transaction as ``malenter_loader``."""
     if not prepared_items:
         msg = "At least one population file is required"
         raise LoadError(msg)
     fetched_dt = parse_fetched_at(fetched_at)
+    batch_dates = frozenset(item.reference_date for item in prepared_items)
 
     required_wb_source_id, required_wb_dates = _resolve_required_workbook_dates(instance, source)
-
-    verified_timeline_dates: frozenset[date] = frozenset()
-    if verify_timeline is not None:
-        if source.format != "workbook":
-            msg = "verify_timeline is only supported when loading a 'workbook' source"
-            raise LoadError(msg)
-        workbooks = [item.workbook for item in prepared_items if item.workbook is not None]
-        verified_timeline_dates = frozenset(
-            verify_overlap(
-                workbooks,
-                verify_timeline,
-                ars=instance.area.ars,
-                expected_area_name=instance.area.name,
+    if required_wb_source_id is not None and required_wb_dates:
+        missing_in_csv = sorted(required_wb_dates - batch_dates)
+        if missing_in_csv:
+            listed = ", ".join(d.isoformat() for d in missing_in_csv)
+            msg = (
+                f"Time-series CSV for source {source.id!r} does not cover reference date(s) "
+                f"declared by workbook source {required_wb_source_id!r}: {listed}; "
+                "all declared workbook years must appear in the CSV so overlap can be proven"
             )
-        )
+            raise LoadError(msg)
+
+    if verify_timeline is not None and source.format != "workbook":
+        msg = "verify_timeline is only supported when loading a 'workbook' source"
+        raise LoadError(msg)
 
     results: list[PopulationLoadResult] = []
     doc_cache: dict[str, int] = {}
-    batch_dates = frozenset(item.reference_date for item in prepared_items)
 
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
         area_id = _ensure_area(cur, instance)
         source_id = _ensure_source(cur, source)
+        if required_wb_source_id is not None and required_wb_dates:
+            _verify_required_workbooks_loaded(
+                cur,
+                area_id=area_id,
+                required_workbook_source_id=required_wb_source_id,
+                required_workbook_dates=required_wb_dates,
+            )
         other_sources = (
             _query_other_loaded_sources(cur, area_id=area_id, source_id=source_id)
             if source.format == "workbook"
             else ()
         )
+        verified_timeline_dates: frozenset[date] = frozenset()
         if verify_timeline is not None:
+            expected_area = _resolve_timeline_area_name(instance, source, other_sources)
+            workbooks = [item.workbook for item in prepared_items if item.workbook is not None]
+            verified_timeline_dates = frozenset(
+                verify_overlap(
+                    workbooks,
+                    verify_timeline,
+                    ars=instance.area.ars,
+                    expected_area_name=expected_area,
+                    timeline_filename=verify_timeline_name,
+                )
+            )
             _verify_stored_rows_against_timeline(
                 cur,
                 area_id=area_id,
+                workbook_source_id=source_id,
                 timeline=verify_timeline,
                 skip_dates=batch_dates,
             )
@@ -955,8 +1055,6 @@ def load_prepared(
                     prepared=prepared,
                     fetched_at=fetched_dt,
                     doc_cache=doc_cache,
-                    required_workbook_source_id=required_wb_source_id,
-                    required_workbook_dates=required_wb_dates,
                     other_loaded_sources=other_sources,
                     verified_timeline_dates=verified_timeline_dates,
                 )
@@ -972,6 +1070,7 @@ def load_files(
     source: SourceConfig,
     fetched_at: datetime | date | str,
     verify_timeline: PopulationTimeline | None = None,
+    verify_timeline_name: str | None = None,
 ) -> tuple[PopulationLoadResult, ...]:
     """Read, validate and load one or more population files in one transaction.
 
@@ -989,6 +1088,7 @@ def load_files(
         verify_timeline: Optional updated :class:`PopulationTimeline` required
             when a corrected workbook changes ``residents`` or ``basis`` while
             another population source is already loaded for the area.
+        verify_timeline_name: Optional filename of ``verify_timeline`` for error messages.
 
     Returns:
         Tuple of :class:`PopulationLoadResult` in prepared order.
@@ -1006,4 +1106,5 @@ def load_files(
         source=source,
         fetched_at=fetched_dt,
         verify_timeline=verify_timeline,
+        verify_timeline_name=verify_timeline_name,
     )

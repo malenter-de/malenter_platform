@@ -128,16 +128,23 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
         table_title="Tabelle 1: Bevölkerung am 30. Dezember 2022 nach Gemeinden und Kreisen",
         rows=[("99055028", "Musterstadt", 2650, 2750, 5400)],
     )
+    csv_rows = [
+        (2010, [850, 350, 250, 1400, 1150, 1250], 5250),
+        *(
+            (
+                year,
+                [800, 340, 220, 1350, 1140, 1250 + (year - 2011) * 10],
+                5100 + (year - 2011) * 10,
+            )
+            for year in range(2011, 2021)
+        ),
+        (2021, [780, 320, 240, 1160, 1300, 1500], 5300),
+        (2022, [790, 310, 250, 1200, 1320, 1530], 5400),
+    ]
     csv_path = build_timeline_csv(
         tmp_path / "770",
         area_name="Musterstadt",
-        rows=[
-            (2000, [900, 350, 300, 1450, 1100, 1100], 5200),
-            (2010, [850, 350, 250, 1400, 1150, 1250], 5250),
-            (2011, [800, 340, 220, 1350, 1140, 1250], 5100),
-            (2021, [780, 320, 240, 1160, 1300, 1500], 5300),
-            (2022, [790, 310, 250, 1200, 1320, 1530], 5400),
-        ],
+        rows=csv_rows,
     )
 
     wbs = [read_workbook(wb_2021), read_workbook(wb_2022)]
@@ -149,13 +156,13 @@ def test_timeline_csv_and_workbooks_prepare_and_verify_overlap(
     assert verified == (date(2021, 12, 31), date(2022, 12, 31))
 
     prepared = prepare_files([csv_path], instance=instance, source=hist_source)
-    assert [(p.reference_date, p.residents, p.male, p.female, p.basis) for p in prepared] == [
-        (date(2000, 12, 31), 5200, None, None, "Volkszählung 1987"),
-        (date(2010, 12, 31), 5250, None, None, "Volkszählung 1987"),
-        (date(2011, 12, 31), 5100, None, None, "Zensus 2011"),
-        (date(2021, 12, 31), 5300, None, None, "Zensus 2011"),
-        (date(2022, 12, 31), 5400, None, None, "Zensus 2022"),
-    ]
+    assert len(prepared) == 13
+    assert all(p.male is None and p.female is None for p in prepared)
+    by_date = {p.reference_date: (p.residents, p.basis) for p in prepared}
+    assert by_date[date(2010, 12, 31)] == (5250, "Volkszählung 1987")
+    assert by_date[date(2011, 12, 31)] == (5100, "Zensus 2011")
+    assert by_date[date(2021, 12, 31)] == (5300, "Zensus 2011")
+    assert by_date[date(2022, 12, 31)] == (5400, "Zensus 2022")
 
     bad_csv = build_timeline_csv(
         tmp_path / "770_bad",

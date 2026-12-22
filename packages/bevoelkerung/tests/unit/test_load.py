@@ -154,10 +154,16 @@ class _FakePopulationCursor:
                 {row[6] for row in self._db.existing_by_date.values() if row[6] != exclude_source}
             )
             return [(sid,) for sid in others]
+        if "SELECT p.reference_date, d.source_id FROM bevoelkerung.population p" in q:
+            return [
+                (ref_date, row[6]) for ref_date, row in sorted(self._db.existing_by_date.items())
+            ]
         if "SELECT p.reference_date, p.residents, p.basis FROM bevoelkerung.population p" in q:
+            target_source = self._db._last_params[1]
             return [
                 (ref_date, row[1], row[4])
                 for ref_date, row in sorted(self._db.existing_by_date.items())
+                if row[6] == target_source
             ]
         return []
 
@@ -359,11 +365,15 @@ def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_
         figures=(
             TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
             TimelineFigure(date(2017, 12, 31), 995, "Zensus 2011"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
             TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
         ),
     )
     fake_db = _FakePopulationDb(
         existing_pop={
+            date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 10, "musterland_population"),
+            date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
             date(2025, 12, 31): (
                 88,
                 1050,
@@ -372,7 +382,7 @@ def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_
                 "Zensus 2022",
                 11,
                 "musterland_population",
-            )
+            ),
         }
     )
 
@@ -391,6 +401,8 @@ def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_
     ] == [
         (date(2010, 12, 31), "inserted", None, None, "Volkszählung 1987", 42),
         (date(2017, 12, 31), "inserted", None, None, "Zensus 2011", 42),
+        (date(2021, 12, 31), "verified", 490, 510, "Zensus 2011", 10),
+        (date(2022, 12, 31), "verified", 495, 525, "Zensus 2022", 12),
         (date(2025, 12, 31), "verified", 500, 550, "Zensus 2022", 11),
     ]
     # Workbook row was NOT overwritten.
@@ -401,6 +413,8 @@ def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_
     # Disagreement on overlapping workbook row raises LoadError.
     bad_db = _FakePopulationDb(
         existing_pop={
+            date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 10, "musterland_population"),
+            date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
             date(2025, 12, 31): (
                 88,
                 1051,
@@ -409,7 +423,7 @@ def test_load_timeline_inserts_new_years_verifies_workbook_overlap_and_fails_on_
                 "Zensus 2022",
                 11,
                 "musterland_population",
-            )
+            ),
         }
     )
     with pytest.raises(LoadError, match=r"2025-12-31.*1051.*1050"):
@@ -471,10 +485,16 @@ def test_load_timeline_and_workbook_refuse_basis_mismatch_with_equal_total(
     # Timeline over stored workbook: equal total (1050), wrong basis (Zensus 2011 vs Zensus 2022).
     tl_wrong_basis = PopulationTimeline(
         area_name="Musterstadt",
-        figures=(TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2011"),),
+        figures=(
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2011"),
+        ),
     )
     db_with_wb = _FakePopulationDb(
         existing_pop={
+            date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 10, "musterland_population"),
+            date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
             date(2025, 12, 31): (
                 88,
                 1050,
@@ -483,7 +503,7 @@ def test_load_timeline_and_workbook_refuse_basis_mismatch_with_equal_total(
                 "Zensus 2022",
                 11,
                 "musterland_population",
-            )
+            ),
         }
     )
     with pytest.raises(LoadError, match=r"2025-12-31.*Zensus 2022.*Zensus 2011"):
@@ -592,6 +612,8 @@ def test_m1_timeline_csv_requires_declared_workbooks_to_be_loaded(
         area_name="Musterstadt",
         figures=(
             TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
             TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
         ),
     )
@@ -820,7 +842,7 @@ def test_review2_l1_coordinated_revision_of_history_and_workbook_year_succeeds(
             None,
             None,
             "Zensus 2011",
-            42,
+            41,
             "musterland_population_timeline",
         ),
         date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
@@ -1007,7 +1029,7 @@ def test_review2_l3_guards_for_stored_workbook_check_wrong_source_and_basis_only
             None,
             None,
             "Zensus 2011",
-            42,
+            41,
             "musterland_population_timeline",
         ),
         date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
@@ -1117,3 +1139,77 @@ def test_review2_l3_guards_for_stored_workbook_check_wrong_source_and_basis_only
             file_bytes=1250,
             fetched_at="2026-12-23",
         )
+
+
+@pytest.mark.unit
+def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Review 2 L3: ``python -m bevoelkerung load --verify-timeline`` wires CSV parsing and filename."""
+    wb_2025 = build_workbook(
+        tmp_path / "pop_2025_korr.xlsx",
+        quarter_label="4. Quartal 2025",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 505, 555, 1060)],
+    )
+    csv_ok = build_timeline_csv(
+        tmp_path / "770_updated",
+        area_name="Musterstadt",
+        rows=[
+            (2021, [150, 60, 40, 215, 250, 285], 1000),
+            (2022, [145, 55, 45, 220, 255, 300], 1020),
+            (2023, [145, 55, 45, 225, 260, 300], 1030),
+            (2024, [145, 55, 45, 225, 260, 310], 1040),
+            (2025, [140, 60, 45, 225, 260, 330], 1060),
+        ],
+    )
+
+    fake_db = _FakePopulationDb(
+        existing_pop={
+            date(2020, 12, 31): (
+                70,
+                990,
+                None,
+                None,
+                "Zensus 2011",
+                40,
+                "musterland_population_timeline",
+            ),
+            date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+            date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+            date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+        }
+    )
+
+    @contextmanager
+    def _fake_connect(_conninfo: str) -> Any:
+        yield fake_db
+
+    monkeypatch.setattr(
+        cli_mod.config, "database_url", lambda: "postgresql+psycopg://u:p@localhost/db"
+    )
+    monkeypatch.setattr(cli_mod.psycopg, "connect", _fake_connect)
+
+    exit_code = cli_mod.main(
+        [
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "population",
+            "--fetched-at",
+            "2026-12-23",
+            "--verify-timeline",
+            str(csv_ok),
+            str(wb_2025),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == 0, captured.err
+    assert "2025-12-31: updated (1060 residents, Zensus 2022" in captured.out

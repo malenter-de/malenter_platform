@@ -296,12 +296,13 @@ def test_cli_loads_multiple_files_and_rolls_back_on_error(
 @pytest.mark.timeout(30)
 def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
     database_url: str,
+    cli_database_env: dict[str, str],
     tmp_path: Path,
     musterstadt_dir: Path,
     build_workbook: Any,
     build_timeline_csv: Any,
 ) -> None:
-    """Two-source load keeps workbook rows on overlap, adds earlier years with null sex, and fails on mismatch."""
+    """Two-source load enforces complete workbook overlap, rolls back on mismatch, and supports --verify-timeline."""
     db.upgrade(database_url, "head")
     instance = load_instance(musterstadt_dir)
     wb_source = load_source(musterstadt_dir, "population")
@@ -321,52 +322,83 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
         table_title="Tabelle 1: Bevölkerung am 30. Dezember 2022 nach Gemeinden und Kreisen",
         rows=[("99055028", "Musterstadt", 495, 525, 1020)],
     )
+    wb_2025 = build_workbook(
+        tmp_path / "pop_2025.xlsx",
+        quarter_label="4. Quartal 2025",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 500, 550, 1050)],
+    )
+
+    def _history_rows(
+        *,
+        total_2015: int = 990,
+        total_2021: int = 1000,
+        total_2022: int = 1020,
+        total_2025: int = 1050,
+    ) -> list[tuple[int, list[int], int]]:
+        totals = {
+            2010: 980,
+            2011: 975,
+            2012: 978,
+            2013: 982,
+            2014: 986,
+            2015: total_2015,
+            2016: 992,
+            2017: 994,
+            2018: 996,
+            2019: 997,
+            2020: 998,
+            2021: total_2021,
+            2022: total_2022,
+            2023: 1030,
+            2024: 1040,
+            2025: total_2025,
+        }
+        return [
+            (year, [150, 60, 40, 215, 250, total - 715], total) for year, total in totals.items()
+        ]
+
     csv_ok = build_timeline_csv(
         tmp_path / "770_ok",
         area_name="Musterstadt",
-        rows=[
-            (2000, [180, 70, 60, 290, 190, 190], 980),
-            (2010, [170, 70, 50, 270, 210, 220], 990),
-            (2011, [160, 65, 45, 255, 220, 230], 975),
-            (2021, [150, 60, 40, 215, 250, 285], 1000),
-            (2022, [145, 55, 45, 220, 255, 300], 1020),
-        ],
+        rows=_history_rows(),
     )
     csv_bad = build_timeline_csv(
         tmp_path / "770_bad",
         area_name="Musterstadt",
-        rows=[
-            (2000, [180, 70, 60, 290, 190, 190], 980),
-            (2021, [150, 60, 40, 215, 250, 286], 1001),
-        ],
+        rows=_history_rows(total_2021=1001),
     )
 
     with psycopg.connect(database_url) as conn:
         load_files(
-            conn, [wb_2021, wb_2022], instance=instance, source=wb_source, fetched_at="2026-12-17"
+            conn,
+            [wb_2021, wb_2022, wb_2025],
+            instance=instance,
+            source=wb_source,
+            fetched_at="2026-12-17",
         )
 
-    # A mismatching CSV rolls back completely so 2000 is not inserted either.
+    # A mismatching CSV rolls back completely so no historical year is inserted either.
     from bevoelkerung.load import LoadError
 
     with psycopg.connect(database_url) as conn, pytest.raises(LoadError, match=r"2021-12-31"):
         load_files(conn, [csv_bad], instance=instance, source=hist_source, fetched_at="2026-12-22")
 
     with psycopg.connect(database_url) as conn:
-        assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM bevoelkerung.population").fetchone() == (3,)
 
-    # Agreeing CSV inserts 2000..2011 with null male/female and verifies 2021..2022 without overwriting.
+    # Agreeing CSV inserts non-workbook years with null male/female and verifies 2021, 2022, 2025.
     with psycopg.connect(database_url) as conn:
         results = load_files(
             conn, [csv_ok], instance=instance, source=hist_source, fetched_at="2026-12-22"
         )
-    assert [(r.reference_date, r.action) for r in results] == [
-        (date(2000, 12, 31), "inserted"),
-        (date(2010, 12, 31), "inserted"),
-        (date(2011, 12, 31), "inserted"),
-        (date(2021, 12, 31), "verified"),
-        (date(2022, 12, 31), "verified"),
-    ]
+    by_action = {r.reference_date: r.action for r in results}
+    assert by_action[date(2010, 12, 31)] == "inserted"
+    assert by_action[date(2015, 12, 31)] == "inserted"
+    assert by_action[date(2021, 12, 31)] == "verified"
+    assert by_action[date(2022, 12, 31)] == "verified"
+    assert by_action[date(2025, 12, 31)] == "verified"
 
     with psycopg.connect(database_url) as conn:
         rows = conn.execute(
@@ -374,40 +406,30 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
             SELECT p.reference_date, p.residents, p.male, p.female, p.basis, d.source_id
             FROM bevoelkerung.population p
             JOIN core.document d ON d.id = p.document_id
+            WHERE p.reference_date IN ('2010-12-31', '2015-12-31', '2021-12-31', '2022-12-31', '2025-12-31')
             ORDER BY p.reference_date
             """
         ).fetchall()
     assert rows == [
         (
-            date(2000, 12, 31),
+            date(2010, 12, 31),
             980,
             None,
             None,
             "Volkszählung 1987",
             "musterland_population_timeline",
         ),
-        (
-            date(2010, 12, 31),
-            990,
-            None,
-            None,
-            "Volkszählung 1987",
-            "musterland_population_timeline",
-        ),
-        (date(2011, 12, 31), 975, None, None, "Zensus 2011", "musterland_population_timeline"),
+        (date(2015, 12, 31), 990, None, None, "Zensus 2011", "musterland_population_timeline"),
         (date(2021, 12, 31), 1000, 490, 510, "Zensus 2011", "musterland_population"),
         (date(2022, 12, 31), 1020, 495, 525, "Zensus 2022", "musterland_population"),
+        (date(2025, 12, 31), 1050, 500, 550, "Zensus 2022", "musterland_population"),
     ]
 
-    # L1: basis mismatch with equal resident count also fails and rolls back.
+    # Basis mismatch with equal resident count also fails and rolls back.
     csv_bad_basis = build_timeline_csv(
         tmp_path / "770_bad_basis",
         area_name="Musterstadt",
-        rows=[
-            (2000, [180, 70, 60, 290, 190, 190], 980),
-            (2021, [150, 60, 40, 215, 250, 285], 1000),
-            (2022, [145, 55, 45, 220, 255, 300], 1020),
-        ],
+        rows=_history_rows(),
         footnote=(
             "Grundlage sind die Fortschreibungsergebnisse auf Basis der Volkszählung 1987 "
             "(bis einschließlich 31.12.2010) und des Zensus 2022 (ab dem 31.12.2011)."
@@ -418,7 +440,7 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
             conn, [csv_bad_basis], instance=instance, source=hist_source, fetched_at="2026-12-22"
         )
 
-    # M1: corrected workbook changing total while timeline CSV is loaded is refused without re-verification.
+    # Corrected workbook changing total while timeline CSV is loaded is refused without --verify-timeline.
     wb_2022_korr = build_workbook(
         tmp_path / "pop_2022_korr.xlsx",
         quarter_label="4. Quartal 2022",
@@ -431,9 +453,70 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
             conn, [wb_2022_korr], instance=instance, source=wb_source, fetched_at="2026-12-23"
         )
 
-    # Confirm 2022 stayed at 1020 after the refused correction.
     with psycopg.connect(database_url) as conn:
         assert conn.execute(
             "SELECT residents FROM bevoelkerung.population WHERE reference_date = %s",
             (date(2022, 12, 31),),
         ).fetchone() == (1020,)
+
+    # Review 2 L1 & L3: coordinated revision of 2015 (history) and 2022 (workbook) via CLI --verify-timeline.
+    csv_revised = build_timeline_csv(
+        tmp_path / "770_revised",
+        area_name="Musterstadt",
+        rows=_history_rows(total_2015=995, total_2022=1025),
+    )
+    wb_cli = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bevoelkerung",
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "population",
+            "--fetched-at",
+            "2026-12-23",
+            "--verify-timeline",
+            str(csv_revised),
+            str(wb_2022_korr),
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert wb_cli.returncode == 0, wb_cli.stderr
+    assert "2022-12-31: updated (1025 residents, Zensus 2022" in wb_cli.stdout
+
+    csv_cli = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bevoelkerung",
+            "load",
+            "--instance",
+            str(musterstadt_dir),
+            "--source",
+            "population_history",
+            "--fetched-at",
+            "2026-12-23",
+            str(csv_revised),
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert csv_cli.returncode == 0, csv_cli.stderr
+
+    with psycopg.connect(database_url) as conn:
+        revised_rows = conn.execute(
+            """
+            SELECT reference_date, residents
+            FROM bevoelkerung.population
+            WHERE reference_date IN ('2015-12-31', '2022-12-31')
+            ORDER BY reference_date
+            """
+        ).fetchall()
+    assert revised_rows == [(date(2015, 12, 31), 995), (date(2022, 12, 31), 1025)]

@@ -820,18 +820,44 @@ def test_multi_source_release_and_freeze_round_trip(
         table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
         rows=[("99055028", "Musterstadt", 490, 510, 1000)],
     )
+    wb_2025 = build_workbook(
+        tmp_path / "pop_2025.xlsx",
+        quarter_label="4. Quartal 2025",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 500, 550, 1050)],
+    )
+    hist_totals = {
+        2010: 990,
+        2011: 975,
+        2012: 978,
+        2013: 980,
+        2014: 982,
+        2015: 984,
+        2016: 986,
+        2017: 988,
+        2018: 992,
+        2019: 995,
+        2020: 998,
+        2021: 1000,
+        2022: 1020,
+        2023: 1030,
+        2024: 1040,
+        2025: 1050,
+    }
     csv_hist = build_timeline_csv(
         tmp_path / "770",
         area_name="Musterstadt",
         rows=[
-            (2000, [180, 70, 60, 290, 190, 190], 980),
-            (2010, [170, 70, 50, 270, 210, 220], 990),
-            (2011, [160, 65, 45, 255, 220, 230], 975),
-            (2021, [150, 60, 40, 215, 250, 285], 1000),
+            (year, [150, 60, 40, 215, 250, total - 715], total)
+            for year, total in hist_totals.items()
         ],
     )
 
-    for source_arg, file_path in (("population", wb_2021), ("population_history", csv_hist)):
+    for source_arg, file_paths in (
+        ("population", [wb_2021, wb_2025]),
+        ("population_history", [csv_hist]),
+    ):
         run = subprocess.run(
             [
                 sys.executable,
@@ -844,7 +870,7 @@ def test_multi_source_release_and_freeze_round_trip(
                 source_arg,
                 "--fetched-at",
                 "2026-12-22",
-                str(file_path),
+                *(str(p) for p in file_paths),
             ],
             env=cli_database_env,
             capture_output=True,
@@ -903,11 +929,14 @@ def test_multi_source_release_and_freeze_round_trip(
         "musterland_population_timeline",
     ]
     assert pop["source"]["title"] == "Bevölkerung der Gemeinden im Musterland"
+    assert len(pop["figures"]) == 16
+    by_date = {f["reference_date"]: f for f in pop["figures"]}
     assert [
-        (f["reference_date"], f["basis"], f["source_id"], f["male"]) for f in pop["figures"]
+        (by_date[d]["basis"], by_date[d]["source_id"], by_date[d]["male"])
+        for d in ("2010-12-31", "2011-12-31", "2021-12-31", "2025-12-31")
     ] == [
-        ("2000-12-31", "Volkszählung 1987", "musterland_population_timeline", None),
-        ("2010-12-31", "Volkszählung 1987", "musterland_population_timeline", None),
-        ("2011-12-31", "Zensus 2011", "musterland_population_timeline", None),
-        ("2021-12-31", "Zensus 2011", "musterland_population", 490),
+        ("Volkszählung 1987", "musterland_population_timeline", None),
+        ("Zensus 2011", "musterland_population_timeline", None),
+        ("Zensus 2011", "musterland_population", 490),
+        ("Zensus 2022", "musterland_population", 500),
     ]

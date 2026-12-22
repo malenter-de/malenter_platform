@@ -170,6 +170,7 @@ def _run_load(args: argparse.Namespace) -> tuple[PopulationLoadResult, ...]:
     verify_timeline = (
         read_timeline_csv(args.verify_timeline) if args.verify_timeline is not None else None
     )
+    verify_timeline_name = args.verify_timeline.name if args.verify_timeline is not None else None
 
     with psycopg.connect(conninfo) as conn:
         return load_prepared(
@@ -179,6 +180,7 @@ def _run_load(args: argparse.Namespace) -> tuple[PopulationLoadResult, ...]:
             source=source,
             fetched_at=fetched_at,
             verify_timeline=verify_timeline,
+            verify_timeline_name=verify_timeline_name,
         )
 
 

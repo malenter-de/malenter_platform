@@ -14,7 +14,7 @@ import csv
 import itertools
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -129,6 +129,7 @@ class PopulationTimeline:
 
     area_name: str
     figures: tuple[TimelineFigure, ...]
+    source_name: str | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -900,6 +901,16 @@ def read_timeline_csv(path: Path) -> PopulationTimeline:
         msg = f"{path}: population time-series table contained no yearly records"
         raise WorkbookError(msg)
 
+    years_sorted = sorted(seen_years)
+    missing_years = [y for y in range(years_sorted[0], years_sorted[-1] + 1) if y not in seen_years]
+    if missing_years:
+        listed = ", ".join(str(y) for y in missing_years)
+        msg = (
+            f"{path}: population time-series has missing year(s) between "
+            f"{years_sorted[0]} and {years_sorted[-1]}: {listed}"
+        )
+        raise WorkbookError(msg)
+
     footer_rows = rows[data_end_idx:]
     for offset, footer_row in enumerate(footer_rows):
         if _is_blank_csv_row(footer_row):
@@ -922,4 +933,4 @@ def read_timeline_csv(path: Path) -> PopulationTimeline:
         )
         for ref_date, total in sorted(parsed_entries, key=lambda item: item[0])
     )
-    return PopulationTimeline(area_name=area_name, figures=figures)
+    return PopulationTimeline(area_name=area_name, figures=figures, source_name=path.name)
