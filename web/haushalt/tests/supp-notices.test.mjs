@@ -37,6 +37,7 @@ import { buildSiteToOutDir } from "./helpers/build.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
 const fixtureApiRoot = path.join(here, "fixture/api");
+const fixtureAccountsApiRoot = path.join(here, "fixture-accounts/api");
 const taxesApiRoot = path.join(here, "fixture-taxes/api");
 const popFixtureApiRoot = path.join(here, "fixture/population/api");
 const astroCache = path.join(pkgRoot, ".astro");
@@ -204,6 +205,7 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 
 	const arsDir = path.join(synthApi, "v1/budget/999990000000");
 	const budgetPath = path.join(synthApi, "v1/budget/999990000000.json");
+	const docsPath = path.join(arsDir, "documents.json");
 	const plan2026Path = path.join(arsDir, "plans/2026.json");
 	const task2026Path = path.join(arsDir, "plans/2026/lenses/task.json");
 	const dept2026Path = path.join(arsDir, "plans/2026/lenses/department.json");
@@ -211,11 +213,26 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 	const unit61200Path = path.join(arsDir, "plans/2026/units/produktbudget-61200.json");
 
 	const budget = JSON.parse(await readFile(budgetPath, "utf8"));
+	const docs = JSON.parse(await readFile(docsPath, "utf8"));
 	const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
 	const task2026 = JSON.parse(await readFile(task2026Path, "utf8"));
 	const dept2026 = JSON.parse(await readFile(dept2026Path, "utf8"));
 	const unit61100 = JSON.parse(await readFile(unit61100Path, "utf8"));
 	const unit61200 = JSON.parse(await readFile(unit61200Path, "utf8"));
+
+	docs.documents.push({
+		plan_year: 2026,
+		kind: "supplementary_budget",
+		supplement: 1,
+		title: SAMPLE_SUPPLEMENT.title,
+		official_url: SAMPLE_SUPPLEMENT.official_url,
+		sha256: SAMPLE_SUPPLEMENT.sha256,
+		pages: SAMPLE_SUPPLEMENT.pages,
+		source_date: SAMPLE_SUPPLEMENT.source_date,
+		fetched_at: SAMPLE_SUPPLEMENT.fetched_at,
+		tables: 6,
+		held_back: 0,
+	});
 
 	const colIdx = 2; // 2026 plan column
 	const makeRepAmount = (origAmt, page, suppPage, derived = false) => ({
@@ -385,8 +402,8 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 			line.amounts[colIdx] = nextAmt;
 			line.replaced = [null, null, makeRepAmount(origAmt, line.page ?? 95, 14), null];
 		} else if (line.row === 15 && line.item === "5372000") {
-			// Kreisumlage: 2,000,000 -> 2,040,000 (both round to 2,0 Mio. €)
-			line.amounts[colIdx] = 2_040_000;
+			// Kreisumlage: 2,100,000 -> 2,120,000 (both round to 2,1 Mio. €)
+			line.amounts[colIdx] = 2_120_000;
 			line.replaced = [null, null, makeRepAmount(origAmt, line.page ?? 96, 15), null];
 		} else if (line.row === 15 && line.item === "5373000") {
 			// Finanzausgleichsumlage: 310,000 -> 360,000 (not matched by `kreisumlage-nur`)
@@ -408,6 +425,7 @@ async function buildSupplementNoticesFixture(tmpRoot) {
 	}
 
 	await writeFile(budgetPath, JSON.stringify(budget), "utf8");
+	await writeFile(docsPath, JSON.stringify(docs), "utf8");
 	await writeFile(plan2026Path, JSON.stringify(plan2026), "utf8");
 	await writeFile(task2026Path, JSON.stringify(task2026), "utf8");
 	await writeFile(dept2026Path, JSON.stringify(dept2026), "utf8");
@@ -549,7 +567,7 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			);
 		}
 
-		// --- Req 1 & Req 2: Whole-unit expenses topic (rounding collision 6,895,500 vs 6,927,500 -> both 6.9M) ---
+		// --- Req 1 & Req 2: Whole-unit expenses topic (21101 6,895,500 vs 6,927,500 + 21102 2,500,000 -> both 9.4M!) ---
 		for (const [locale, route] of [
 			["de", "/2026/themen/bildung/"],
 			["en", "/en/2026/topics/bildung/"],
@@ -561,14 +579,14 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			assert.ok(yearsNotice, `${route}: expected topic-years supplement notice`);
 			assert.doesNotMatch(
 				yearsNotice,
-				/(?:6,9\s*Mio\.\s*€\s+statt\s+6,9\s*Mio\.\s*€|€6\.9M\s+instead of\s+€6\.9M)/i,
+				/(?:9,4\s*Mio\.\s*€\s+statt\s+9,4\s*Mio\.\s*€|€9\.4\s+million\s+instead of\s+€9\.4\s+million)/i,
 				`${route}: compact notice must NEVER print X statt X (got: "${yearsNotice}")`,
 			);
 			// Whole euros + signed difference (−32,000)
 			assert.match(yearsNotice, /−€?32[.,]000/, `${route}: must include signed diff −32,000 (got: "${yearsNotice}")`);
 			assert.match(
 				yearsNotice,
-				locale === "de" ? /6\.895\.500\s*€\s+statt\s+6\.927\.500\s*€/ : /€6,895,500\s+instead of\s+€6,927,500/,
+				locale === "de" ? /9\.395\.500\s*€\s+statt\s+9\.427\.500\s*€/ : /€9,395,500\s+instead of\s+€9,427,500/,
 				`${route}: must switch both to exact whole euros (got: "${yearsNotice}")`,
 			);
 
@@ -597,7 +615,7 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			);
 		}
 
-		// --- Req 1 & Req 2: Single-item topic (`kreisumlage-nur`, items mode, 2,040,000 vs 2,000,000 -> both 2.0M) ---
+		// --- Req 1 & Req 2: Single-item topic (`kreisumlage-nur`, items mode, 2,120,000 vs 2,100,000 -> both 2.1M) ---
 		for (const [locale, route] of [
 			["de", "/2026/themen/kreisumlage-nur/"],
 			["en", "/en/2026/topics/kreisumlage-nur/"],
@@ -609,15 +627,15 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			assert.ok(yearsNotice, `${route}: expected topic-years notice for items topic`);
 			assert.doesNotMatch(
 				yearsNotice,
-				/(?:2,0\s*Mio\.\s*€\s+statt\s+2,0\s*Mio\.\s*€|€2\.0M\s+instead of\s+€2\.0M)/i,
+				/(?:2,1\s*Mio\.\s*€\s+statt\s+2,1\s*Mio\.\s*€|€2\.1\s+million\s+instead of\s+€2\.1\s+million)/i,
 				`${route}: items topic course notice must NEVER print X statt X (got: "${yearsNotice}")`,
 			);
 			assert.match(
 				yearsNotice,
-				locale === "de" ? /2\.040\.000\s*€\s+statt\s+2\.000\.000\s*€/ : /€2,040,000\s+instead of\s+€2,000,000/,
+				locale === "de" ? /2\.120\.000\s*€\s+statt\s+2\.100\.000\s*€/ : /€2,120,000\s+instead of\s+€2,100,000/,
 				`${route}: items topic course notice must use exact euros + diff (got: "${yearsNotice}")`,
 			);
-			assert.match(yearsNotice, /\+€?40[.,]000/, `${route}: must show +40,000 diff (got: "${yearsNotice}")`);
+			assert.match(yearsNotice, /\+€?20[.,]000/, `${route}: must show +20,000 diff (got: "${yearsNotice}")`);
 
 			assert.ok(partsNotice, `${route}: expected topic-parts notice for items topic`);
 			assert.match(partsNotice, /Kreisumlage/, `${route}: must list matched item Kreisumlage`);
@@ -657,10 +675,23 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 				/data-year-col="2026"[^>]*data-year-basis="original"/,
 				`${route}: items course table must include 2026 column marked as basis="original"`,
 			);
+			assert.match(
+				itemsCourseSection,
+				/data-original-before-supplement="true"/,
+				`${route}: items course must mark original-plan amounts with data-original-before-supplement`,
+			);
 			assert.doesNotMatch(
 				itemsCourseSection,
 				/data-point-year="2026"/,
 				`${route}: dropped year 2026 must NEVER be plotted as a point of the sparkline in force`,
+			);
+			const itemsCsvMatch = html.match(/href="(data:text\/csv[^"]+)"[^>]*data-items-course-csv/i);
+			assert.ok(itemsCsvMatch, `${route}: expected items course CSV link`);
+			const itemsCsv = decodeURIComponent(itemsCsvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
+			assert.match(
+				itemsCsv.split(/\r?\n/)[0],
+				locale === "de" ? /2026 \(ursprünglicher Plan, EUR\)/ : /2026 \(original plan, EUR\)/,
+				`${route}: items course CSV header must mark 2026 as original plan`,
 			);
 		}
 
@@ -679,6 +710,19 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			/incl\.\s*1st\s*supplement/i,
 			`EN investments trend row 2026 must name "incl. 1st supplement" (got: ${invRow2026En})`,
 		);
+		for (const [locale, html] of [
+			["de", trendDe],
+			["en", trendEn],
+		]) {
+			const csvMatch = html.match(/href="(data:text\/csv[^"]+)"[^>]*data-trend-investments-csv/i);
+			assert.ok(csvMatch, `${locale}: expected trend investments CSV link`);
+			const csv = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
+			assert.match(
+				csv,
+				locale === "de" ? /2026,.*inkl\. 1\. Nachtrag/ : /2026,.*incl\. 1st supplement/i,
+				`${locale}: investments trend CSV must name supplement on 2026`,
+			);
+		}
 		assert.doesNotMatch(trendDe, /\(\(UTF-8/, "DE trend page must not have double opening bracket ((UTF-8");
 		assert.doesNotMatch(trendEn, /\(\(UTF-8/, "EN trend page must not have double opening bracket ((UTF-8");
 
@@ -693,12 +737,18 @@ test("Req 3 (real build): levies link is omitted when /einnahmen/ has no #kreis-
 	await mkdir(astroCache, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-notices-links-"));
 	try {
-		// Build default fixture/api (has no #kreis-und-land on some/all years) and check all fragment links.
+		// Build default fixture/api and fixture-accounts/api and check all fragment links across every built page.
 		const defaultDist = path.join(tmpRoot, "dist-default");
 		buildSiteToOutDir(fixtureApiRoot, defaultDist, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 		});
 		await assertAllInternalFragmentLinksResolve(defaultDist, "default fixture build");
+
+		const accountsDist = path.join(tmpRoot, "dist-accounts");
+		buildSiteToOutDir(fixtureAccountsApiRoot, accountsDist, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+		});
+		await assertAllInternalFragmentLinksResolve(accountsDist, "fixture-accounts build");
 
 		// Build a fixture-taxes clone where 2026 has NO levies or interest on 6.1.1/6.1.2 (so /2026/einnahmen/
 		// omits #kreis-und-land), while /2026/themen/zinsen/ still renders via root interest.

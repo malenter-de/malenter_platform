@@ -8,15 +8,17 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { tableCsvDataHref } from "../i18n/routes.ts";
 import type { ChartSlot, ShadeStep } from "./colours.ts";
-import { formatEuroExact, formatEuroShort } from "./format.ts";
+import { formatEuroExact, formatEuroShort, formatOrdinal } from "./format.ts";
 import { fill } from "./text.ts";
 
-export type ItemCourseBasis = "actual" | "plan" | "planning";
+export type ItemCourseBasis = "actual" | "plan" | "planning" | "original";
 
 export interface RawItemCourseYear {
 	year: number;
 	basis: ItemCourseBasis;
 	isCurrentYear?: boolean;
+	/** Supplement number that dropped single accounts when `basis === "original"`. */
+	droppedSupplementNumber?: number | null;
 }
 
 export interface RawItemCourseSeries {
@@ -60,6 +62,7 @@ export interface ItemsCourseSummaryEntry {
 	label: string;
 	amountShort: string;
 	amountExact: string;
+	isOriginal?: boolean;
 }
 
 export interface ItemsCourseSeriesView {
@@ -81,6 +84,8 @@ export interface PreparedItemsCourse {
 	show: boolean;
 	heading: string;
 	lead: string;
+	/** Plain-language note naming any year whose single accounts were dropped by a supplement. */
+	droppedYearsNote: string | null;
 	tableSummary: string;
 	tableCaption: string;
 	tableRegionLabel: string;
@@ -118,8 +123,10 @@ function buildSparkGeometry(
 	years: readonly RawItemCourseYear[],
 	amountsByYear: ReadonlyMap<number, number | null>,
 ): { paths: string[]; points: ItemsCourseSparkPoint[] } {
+	// Never plot or connect an original-only supplement-dropped year as a point of the line in force.
+	const inForceYears = years.filter((y) => y.basis !== "original");
 	const numericValues: number[] = [];
-	for (const y of years) {
+	for (const y of inForceYears) {
 		const v = amountsByYear.get(y.year);
 		if (v !== null && v !== undefined) numericValues.push(v);
 	}
@@ -129,7 +136,7 @@ function buildSparkGeometry(
 	const minVal = Math.min(...numericValues);
 	const maxVal = Math.max(...numericValues);
 	const span = maxVal - minVal;
-	const n = years.length;
+	const n = inForceYears.length;
 	const innerW = SPARK_W - SPARK_PAD_X * 2;
 	const innerH = SPARK_H - SPARK_PAD_Y * 2;
 
@@ -144,8 +151,8 @@ function buildSparkGeometry(
 	const paths: string[] = [];
 	let currentPath: string[] = [];
 
-	for (let i = 0; i < years.length; i++) {
-		const y = years[i];
+	for (let i = 0; i < inForceYears.length; i++) {
+		const y = inForceYears[i];
 		const val = amountsByYear.get(y.year) ?? null;
 		if (val === null) {
 			if (currentPath.length >= 2) {
@@ -197,13 +204,21 @@ export function prepareItemsCourseModel(params: {
 	const tp = t.topics;
 
 	const basisLabelFor = (basis: ItemCourseBasis): string =>
-		basis === "actual" ? tp.itemsBasisActual : basis === "plan" ? tp.itemsBasisPlan : tp.itemsBasisPlanning;
+		basis === "actual"
+			? tp.itemsBasisActual
+			: basis === "plan"
+				? tp.itemsBasisPlan
+				: basis === "original"
+					? tp.itemsBasisOriginal
+					: tp.itemsBasisPlanning;
 	const basisShortFor = (basis: ItemCourseBasis): string =>
 		basis === "actual"
 			? tp.itemsBasisActualShort
 			: basis === "plan"
 				? tp.itemsBasisPlanShort
-				: tp.itemsBasisPlanningShort;
+				: basis === "original"
+					? tp.itemsBasisOriginalShort
+					: tp.itemsBasisPlanningShort;
 
 	const sortedYears = [...rawYears].sort((a, b) => a.year - b.year);
 	const years: ItemsCourseYearView[] = sortedYears.map((y) => ({
@@ -213,6 +228,16 @@ export function prepareItemsCourseModel(params: {
 		basisShort: basisShortFor(y.basis),
 		isCurrentYear: y.isCurrentYear === true,
 	}));
+
+	const droppedYearNotes = sortedYears
+		.filter((y) => y.basis === "original")
+		.map((y) =>
+			fill(tp.itemsDroppedYearNote, {
+				year: y.year,
+				ordinal: formatOrdinal(y.droppedSupplementNumber ?? 1, locale),
+			}),
+		);
+	const droppedYearsNote = droppedYearNotes.length > 0 ? droppedYearNotes.join(" ") : null;
 
 	const hasAnyPlan = years.some((y) => y.basis === "plan");
 	const hasAnyPlanning = years.some((y) => y.basis === "planning");
@@ -232,12 +257,18 @@ export function prepareItemsCourseModel(params: {
 				};
 			});
 
-			// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (deduplicated).
-			const reportedCells = cells.filter((c) => c.amount !== null && c.amountShort !== null && c.amountExact !== null);
-			const earliest = reportedCells[0] ?? null;
-			const latestActual = [...reportedCells].reverse().find((c) => c.basis === "actual") ?? null;
-			const latestPlan = [...reportedCells].reverse().find((c) => c.basis === "plan") ?? null;
-			const latestAny = reportedCells[reportedCells.length - 1] ?? null;
+			// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (in force),
+			// plus any supplement-dropped original year clearly marked as original.
+			const reportedInForceCells = cells.filter(
+				(c) => c.basis !== "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
+			);
+			const reportedOriginalCells = cells.filter(
+				(c) => c.basis === "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
+			);
+			const earliest = reportedInForceCells[0] ?? null;
+			const latestActual = [...reportedInForceCells].reverse().find((c) => c.basis === "actual") ?? null;
+			const latestPlan = [...reportedInForceCells].reverse().find((c) => c.basis === "plan") ?? null;
+			const latestAny = reportedInForceCells[reportedInForceCells.length - 1] ?? null;
 
 			const pickedYears = new Set<number>();
 			const summaryEntries: ItemsCourseSummaryEntry[] = [];
@@ -250,6 +281,7 @@ export function prepareItemsCourseModel(params: {
 					label: `${cell.year} (${basisLabelFor(cell.basis)})`,
 					amountShort: cell.amountShort,
 					amountExact: cell.amountExact,
+					...(cell.basis === "original" ? { isOriginal: true } : {}),
 				});
 			};
 			pushCell(earliest);
@@ -257,6 +289,9 @@ export function prepareItemsCourseModel(params: {
 			pushCell(latestPlan);
 			if (summaryEntries.length < 2 && latestAny) {
 				pushCell(latestAny);
+			}
+			for (const origCell of reportedOriginalCells) {
+				pushCell(origCell);
 			}
 			summaryEntries.sort((a, b) => a.year - b.year);
 
@@ -266,7 +301,13 @@ export function prepareItemsCourseModel(params: {
 					return fill(tp.itemsPointMissing, { year: c.year });
 				}
 				const tpl =
-					c.basis === "actual" ? tp.itemsPointActual : c.basis === "plan" ? tp.itemsPointPlan : tp.itemsPointPlanning;
+					c.basis === "actual"
+						? tp.itemsPointActual
+						: c.basis === "plan"
+							? tp.itemsPointPlan
+							: c.basis === "original"
+								? tp.itemsPointOriginal
+								: tp.itemsPointPlanning;
 				return fill(tpl, { year: c.year, amount: c.amountShort });
 			});
 
@@ -311,6 +352,7 @@ export function prepareItemsCourseModel(params: {
 		show,
 		heading,
 		lead,
+		droppedYearsNote,
 		tableSummary,
 		tableCaption,
 		tableRegionLabel,

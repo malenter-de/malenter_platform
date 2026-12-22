@@ -841,12 +841,15 @@ export function prepareIncomeOverviewExplorer(params: {
 	const dataLang = locale === "de" ? undefined : "de";
 
 	const positiveItems = incomeKinds.positiveItems;
-	const positiveTotal = sumAmounts(positiveItems.map((item) => item.amount)) ?? 0;
-	const headCount = countIndividualByAmounts(
-		positiveItems.map((item) => item.amount),
-		positiveTotal,
-		MAX_SHADED_SEGMENTS,
-	);
+	const positiveTotal = sumAmounts(positiveItems.map((item) => item.amount));
+	const headCount =
+		positiveTotal !== null
+			? countIndividualByAmounts(
+					positiveItems.map((item) => item.amount),
+					positiveTotal,
+					MAX_SHADED_SEGMENTS,
+				)
+			: 0;
 	const otherCount = positiveItems.length - headCount;
 	const overflow = otherCount > 0;
 
@@ -855,14 +858,14 @@ export function prepareIncomeOverviewExplorer(params: {
 	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const totalDisplay = incomeKinds.printedTotal ?? incomeKinds.totalReported;
-	const shareDenom = positiveTotal > 0 ? positiveTotal : (totalDisplay ?? 0);
+	const shareDenom = positiveTotal !== null && positiveTotal > 0 ? positiveTotal : totalDisplay;
 
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = incomeKinds.items.map((item) => {
 		const reported = item.amount !== null;
 		const amt = item.amount ?? 0;
 		const isPositive = reported && amt > 0;
-		const share = isPositive && shareDenom > 0 ? amt / shareDenom : 0;
+		const share = isPositive && shareDenom !== null && shareDenom > 0 ? amt / shareDenom : 0;
 
 		let colorSlot: ChartSlot | undefined;
 		let colorShade: ShadeStep | undefined;
@@ -892,7 +895,7 @@ export function prepareIncomeOverviewExplorer(params: {
 			labelLang: dataLang,
 			amountShort: reported ? formatAmtShort(amt) : t.lensView.notReported,
 			amountExact: reported ? formatAmtExact(amt) : t.lensView.notReported,
-			shareLabel: reported && shareDenom > 0 ? formatPct(amt / shareDenom) : "–",
+			shareLabel: reported && shareDenom !== null && shareDenom > 0 ? formatPct(amt / shareDenom) : "–",
 			share,
 			colorSlot,
 			colorShade,
@@ -915,7 +918,7 @@ export function prepareIncomeOverviewExplorer(params: {
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const item = positiveItems[i];
-		const share = shareDenom > 0 ? item.amount / shareDenom : 0;
+		const share = shareDenom !== null && shareDenom > 0 ? item.amount / shareDenom : 0;
 		const c = incomeColour(i);
 		segments.push({
 			key: String(i),
@@ -941,7 +944,7 @@ export function prepareIncomeOverviewExplorer(params: {
 		const tail = positiveItems.slice(headCount);
 		const tailAmt = sumAmounts(tail.map((item) => item.amount));
 		if (tailAmt !== null) {
-			const tailShare = shareDenom > 0 ? tailAmt / shareDenom : 0;
+			const tailShare = shareDenom !== null && shareDenom > 0 ? tailAmt / shareDenom : 0;
 			segments.push({
 				key: "other",
 				label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
@@ -1035,12 +1038,15 @@ export function prepareIncomeKindExplorer(params: {
 
 	const accounts = [...extracted.accounts, ...(extracted.rowFallbackEntries ?? [])];
 	const positiveAccounts = accounts.filter((a) => a.amount > 0);
-	const positiveTotal = sumAmounts(positiveAccounts.map((a) => a.amount)) ?? 0;
-	const headCount = countIndividualByAmounts(
-		positiveAccounts.map((a) => a.amount),
-		positiveTotal,
-		MAX_SHADED_SEGMENTS,
-	);
+	const positiveTotal = sumAmounts(positiveAccounts.map((a) => a.amount));
+	const headCount =
+		positiveTotal !== null
+			? countIndividualByAmounts(
+					positiveAccounts.map((a) => a.amount),
+					positiveTotal,
+					MAX_SHADED_SEGMENTS,
+				)
+			: 0;
 	const otherCount = positiveAccounts.length - headCount;
 	const overflow = otherCount > 0;
 
@@ -1055,7 +1061,7 @@ export function prepareIncomeKindExplorer(params: {
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = accounts.map((acc) => {
 		const isPositive = acc.amount > 0;
-		const share = isPositive && shareDenom > 0 ? acc.amount / shareDenom : 0;
+		const share = isPositive && shareDenom !== null && shareDenom > 0 ? acc.amount / shareDenom : 0;
 		let colorSlot: ChartSlot | undefined;
 		let colorShade: ShadeStep | undefined;
 		let segmentKey = "negative";
@@ -1091,7 +1097,7 @@ export function prepareIncomeKindExplorer(params: {
 			labelLang: dataLang,
 			amountShort: formatAmtShort(acc.amount),
 			amountExact: formatAmtExact(acc.amount),
-			shareLabel: shareDenom > 0 ? formatPct(acc.amount / shareDenom) : "–",
+			shareLabel: shareDenom !== null && shareDenom > 0 ? formatPct(acc.amount / shareDenom) : "–",
 			share,
 			colorSlot,
 			colorShade,
@@ -1115,7 +1121,7 @@ export function prepareIncomeKindExplorer(params: {
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const acc = positiveAccounts[i];
-		const share = shareDenom > 0 ? acc.amount / shareDenom : 0;
+		const share = shareDenom !== null && shareDenom > 0 ? acc.amount / shareDenom : 0;
 		const c = incomeColour(i);
 		segments.push({
 			key: String(i),
@@ -1139,7 +1145,7 @@ export function prepareIncomeKindExplorer(params: {
 		const tail = positiveAccounts.slice(headCount);
 		const tailAmt = sumAmounts(tail.map((a) => a.amount));
 		if (tailAmt !== null) {
-			const tailShare = shareDenom > 0 ? tailAmt / shareDenom : 0;
+			const tailShare = shareDenom !== null && shareDenom > 0 ? tailAmt / shareDenom : 0;
 			segments.push({
 				key: "other",
 				label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
@@ -1519,26 +1525,39 @@ export function prepareIncomeKindItemsCourse(params: {
 	const amountsByKey = new Map<string, Map<number, number | null>>();
 	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
 
-	const tryExtractRowForPlan = (planYear: number, col: ColumnRef): ExtractedRowAccounts | null => {
+	type RowCourseHit =
+		| { kind: "in-force"; extracted: ExtractedRowAccounts }
+		| { kind: "dropped-original"; extracted: ExtractedRowAccounts };
+
+	const tryExtractRowForPlan = (planYear: number, col: ColumnRef): RowCourseHit | null => {
 		const snap = snapshots.get(planYear);
 		const details = detailsByPlanYear.get(planYear);
 		if (!snap?.taskIndex || !details) return null;
 		const gf = findGeneralFinanceUnits(snap.taskIndex);
 		if (gf.allUnits.length === 0) return null;
 		const extracted = extractRowAccounts(gf.allUnits, details, row, col);
-		return extracted.accounts.length > 0 ? extracted : null;
+		if (extracted.accounts.length > 0) return { kind: "in-force", extracted };
+		if (extracted.droppedOriginalAccounts.length > 0) return { kind: "dropped-original", extracted };
+		return null;
 	};
 
 	const resolveDetailedForFiscalYear = (
 		fy: (typeof allFy)[number],
-	): { extracted: ExtractedRowAccounts; basis: ItemCourseBasis } | null => {
+	): { extracted: ExtractedRowAccounts; basis: ItemCourseBasis; droppedSupplementNumber?: number | null } | null => {
 		if (fy.status === "planning") {
 			const direct = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
-			if (direct) return { extracted: direct, basis: "planning" };
+			if (direct?.kind === "in-force") return { extracted: direct.extracted, basis: "planning" };
+			if (direct?.kind === "dropped-original") {
+				return {
+					extracted: direct.extracted,
+					basis: "original",
+					droppedSupplementNumber: direct.extracted.droppedSupplementNumber,
+				};
+			}
 			for (const py of planYearsDesc) {
 				if (py === fy.best.plan_year) continue;
 				const alt = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
-				if (alt) return { extracted: alt, basis: "planning" };
+				if (alt?.kind === "in-force") return { extracted: alt.extracted, basis: "planning" };
 			}
 			return null;
 		}
@@ -1546,59 +1565,82 @@ export function prepareIncomeKindItemsCourse(params: {
 		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
 		if (hasPlanActualColumn(fy)) {
 			const directActual = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (directActual) return { extracted: directActual, basis: "actual" };
+			if (directActual?.kind === "in-force") return { extracted: directActual.extracted, basis: "actual" };
 		}
 		for (const py of planYearsDesc) {
 			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
 			const altActual = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (altActual) return { extracted: altActual, basis: "actual" };
+			if (altActual?.kind === "in-force") return { extracted: altActual.extracted, basis: "actual" };
 		}
 
-		// Priority 2: planned column from fy.planned or any detailed plan carrying plan / previous_plan for this year
-		// (marked honestly as "plan", never passed off as actual).
+		// Priority 2: planned column from fy.planned (including supplement-dropped years marked as original)
+		// or any detailed plan carrying plan / previous_plan for this year.
 		if (fy.planned) {
 			const directPlan = tryExtractRowForPlan(fy.planned.plan_year, {
 				fiscalYear: fy.fiscal_year,
 				role: fy.planned.role,
 			});
-			if (directPlan) return { extracted: directPlan, basis: "plan" };
+			if (directPlan?.kind === "in-force") return { extracted: directPlan.extracted, basis: "plan" };
+			if (directPlan?.kind === "dropped-original") {
+				return {
+					extracted: directPlan.extracted,
+					basis: "original",
+					droppedSupplementNumber: directPlan.extracted.droppedSupplementNumber,
+				};
+			}
 		}
 		for (const role of ["plan", "previous_plan"] as const) {
 			for (const py of planYearsDesc) {
 				const altPlan = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role });
-				if (altPlan) return { extracted: altPlan, basis: "plan" };
+				if (altPlan?.kind === "in-force") return { extracted: altPlan.extracted, basis: "plan" };
 			}
 		}
 		return null;
 	};
 
+	const recordAccountAmount = (item: string, label: string, year: number, amount: number) => {
+		const cleanLabel = normalizeAccountLabel(label);
+		const key = item ? `item:${item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
+		let yearMap = amountsByKey.get(key);
+		if (!yearMap) {
+			yearMap = new Map();
+			amountsByKey.set(key, yearMap);
+		}
+		const prev = yearMap.get(year);
+		yearMap.set(year, prev === undefined || prev === null ? amount : prev + amount);
+
+		const existing = itemMeta.get(key);
+		if (!existing || year >= existing.latestYear) {
+			itemMeta.set(key, {
+				itemCode: item || existing?.itemCode || null,
+				label: cleanLabel,
+				latestAmount: yearMap.get(year) ?? amount,
+				latestYear: year,
+			});
+		}
+	};
+
 	for (const fy of allFy) {
 		const hit = resolveDetailedForFiscalYear(fy);
 		if (!hit) continue;
-		const { extracted, basis } = hit;
+		const { extracted, basis, droppedSupplementNumber } = hit;
 
-		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
+		rawYears.push({
+			year: fy.fiscal_year,
+			basis,
+			isCurrentYear: fy.fiscal_year === fiscalYear,
+			...(basis === "original" ? { droppedSupplementNumber } : {}),
+		});
+
+		if (basis === "original") {
+			for (const acc of extracted.droppedOriginalAccounts) {
+				recordAccountAmount(acc.item, acc.label, fy.fiscal_year, acc.originalAmount);
+			}
+			continue;
+		}
 
 		for (const acc of extracted.accounts) {
-			const cleanLabel = normalizeAccountLabel(acc.label);
-			const key = acc.item ? `item:${acc.item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
-			let yearMap = amountsByKey.get(key);
-			if (!yearMap) {
-				yearMap = new Map();
-				amountsByKey.set(key, yearMap);
-			}
-			const prev = yearMap.get(fy.fiscal_year);
-			yearMap.set(fy.fiscal_year, prev === undefined || prev === null ? acc.amount : prev + acc.amount);
-
-			const existing = itemMeta.get(key);
-			if (!existing || fy.fiscal_year >= existing.latestYear) {
-				itemMeta.set(key, {
-					itemCode: acc.item || existing?.itemCode || null,
-					label: cleanLabel,
-					latestAmount: yearMap.get(fy.fiscal_year) ?? acc.amount,
-					latestYear: fy.fiscal_year,
-				});
-			}
+			recordAccountAmount(acc.item, acc.label, fy.fiscal_year, acc.amount);
 		}
 	}
 

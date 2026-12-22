@@ -1550,7 +1550,7 @@ export function prepareTopicExplorer(
 	const positiveAmounts = explorerParts
 		.map((p) => topicPartMeasure(p, measure))
 		.filter((v): v is number => v !== null && v > 0);
-	const positiveTotal = sumAmounts(positiveAmounts) ?? 0;
+	const positiveTotal = sumAmounts(positiveAmounts);
 	const shareDenom = primaryTotal !== null && primaryTotal > 0 ? primaryTotal : positiveTotal;
 
 	// Detect equal-name parts inside the same topic (e.g. "Strandbad am Dieksee" building vs operating).
@@ -1572,7 +1572,10 @@ export function prepareTopicExplorer(
 		individualCount = positiveParts.length;
 	} else {
 		for (let i = 0; i < Math.min(MAX_SHADED_SEGMENTS, positiveParts.length); i++) {
-			const share = positiveTotal > 0 ? (topicPartMeasure(positiveParts[i], measure) ?? 0) / positiveTotal : 0;
+			const share =
+				positiveTotal !== null && positiveTotal > 0
+					? (topicPartMeasure(positiveParts[i], measure) ?? 0) / positiveTotal
+					: 0;
 			if (share >= MIN_SEGMENT_SHARE) {
 				individualCount += 1;
 			}
@@ -1595,7 +1598,7 @@ export function prepareTopicExplorer(
 		const partAmount = topicPartMeasure(part, measure);
 		const reported = partAmount !== null;
 		const val = partAmount ?? 0;
-		const share = reported && shareDenom > 0 ? val / shareDenom : 0;
+		const share = reported && shareDenom !== null && shareDenom > 0 ? val / shareDenom : 0;
 		const inRing = individualIds.has(part.node.id);
 		const slotRank = rankBySlot.get(part.areaSlot) ?? 0;
 		rankBySlot.set(part.areaSlot, slotRank + 1);
@@ -1642,7 +1645,7 @@ export function prepareTopicExplorer(
 			labelLang: disp.labelLang,
 			amountShort: reported ? formatEuroShort(val, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(val, locale) : t.lensView.notReported,
-			shareLabel: reported && shareDenom > 0 ? formatShare(share, locale) : "—",
+			shareLabel: reported && shareDenom !== null && shareDenom > 0 ? formatShare(share, locale) : "—",
 			share: reported && val > 0 ? share : 0,
 			colorSlot: part.areaSlot,
 			colorShade: shade,
@@ -1678,7 +1681,7 @@ export function prepareTopicExplorer(
 	}
 
 	let otherNote: string | undefined;
-	if (otherCount >= 2 && otherValue > 0 && positiveTotal > 0) {
+	if (otherCount >= 2 && otherValue > 0 && positiveTotal !== null && positiveTotal > 0) {
 		const otherShare = otherValue / positiveTotal;
 		const otherLabel = fill(exp.otherSegmentWithCount, { label: exp.otherSegment, count: otherCount });
 		segments.push({
@@ -1749,7 +1752,7 @@ export function prepareTopicAccountExplorer(params: {
 	const isIncome = topic.measure === "income";
 
 	const positiveEntries = accounts.entries.filter((e) => e.amount > 0);
-	const positiveTotal = sumAmounts(positiveEntries.map((e) => e.amount)) ?? 0;
+	const positiveTotal = sumAmounts(positiveEntries.map((e) => e.amount));
 	const shareDenom = accounts.totalAmount !== null && accounts.totalAmount > 0 ? accounts.totalAmount : positiveTotal;
 
 	// Cap named shaded ring segments at MAX_SHADED_SEGMENTS (5) so no two named segments share a shade (rule 16.2).
@@ -1758,7 +1761,7 @@ export function prepareTopicAccountExplorer(params: {
 		individualCount = positiveEntries.length;
 	} else {
 		for (let i = 0; i < Math.min(MAX_SHADED_SEGMENTS, positiveEntries.length); i++) {
-			const share = positiveTotal > 0 ? positiveEntries[i].amount / positiveTotal : 0;
+			const share = positiveTotal !== null && positiveTotal > 0 ? positiveEntries[i].amount / positiveTotal : 0;
 			if (share >= MIN_SEGMENT_SHARE) {
 				individualCount += 1;
 			}
@@ -1777,7 +1780,7 @@ export function prepareTopicAccountExplorer(params: {
 
 	for (const entry of accounts.entries) {
 		const isPositive = entry.amount > 0;
-		const share = shareDenom > 0 ? entry.amount / shareDenom : 0;
+		const share = shareDenom !== null && shareDenom > 0 ? entry.amount / shareDenom : 0;
 		const inRing = isPositive && individualIds.has(entry.id);
 
 		let colorSlot: ChartSlot | undefined;
@@ -1814,7 +1817,7 @@ export function prepareTopicAccountExplorer(params: {
 			labelLang: entry.labelLang,
 			amountShort: formatEuroShort(entry.amount, locale),
 			amountExact: formatEuroExact(entry.amount, locale),
-			shareLabel: shareDenom > 0 ? formatShare(share, locale) : "—",
+			shareLabel: shareDenom !== null && shareDenom > 0 ? formatShare(share, locale) : "—",
 			share: isPositive ? share : 0,
 			colorSlot,
 			colorShade,
@@ -1849,7 +1852,7 @@ export function prepareTopicAccountExplorer(params: {
 	}
 
 	let otherNote: string | undefined;
-	if (otherCount >= 2 && otherValue > 0 && positiveTotal > 0) {
+	if (otherCount >= 2 && otherValue > 0 && positiveTotal !== null && positiveTotal > 0) {
 		const otherShare = otherValue / positiveTotal;
 		const otherLabel = fill(exp.otherSegmentWithCount, { label: exp.otherSegment, count: otherCount });
 		segments.push({
@@ -1941,7 +1944,11 @@ export function prepareTopicItemsCourse(params: {
 	const amountsByKey = new Map<string, Map<number, number | null>>();
 	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
 
-	const tryExtractForPlan = (planYear: number, col: ColumnRef): ResolvedTopicAccounts | null => {
+	type ExtractedCourseHit =
+		| { kind: "in-force"; extracted: ResolvedTopicAccounts }
+		| { kind: "dropped-original"; extracted: ResolvedTopicAccounts };
+
+	const tryExtractForPlan = (planYear: number, col: ColumnRef): ExtractedCourseHit | null => {
 		const snap = snapshots.get(planYear);
 		const details = detailsByPlanYear.get(planYear);
 		if (!snap?.taskIndex || !details) return null;
@@ -1955,21 +1962,36 @@ export function prepareTopicItemsCourse(params: {
 			col,
 			locale,
 		});
-		return extracted && extracted.mode === "items" && extracted.entries.length > 0 && extracted.totalAmount !== null
-			? extracted
-			: null;
+		if (!extracted) return null;
+		if (extracted.mode === "items" && extracted.entries.length > 0 && extracted.totalAmount !== null) {
+			return { kind: "in-force", extracted };
+		}
+		if (
+			(extracted.mode === "rows-fallback" || extracted.mode === "partial-dropped") &&
+			extracted.droppedOriginalItems.length > 0
+		) {
+			return { kind: "dropped-original", extracted };
+		}
+		return null;
 	};
 
 	const resolveDetailedForFiscalYear = (
 		fy: (typeof allFy)[number],
-	): { extracted: ResolvedTopicAccounts; basis: ItemCourseBasis } | null => {
+	): { extracted: ResolvedTopicAccounts; basis: ItemCourseBasis; droppedSupplementNumber?: number | null } | null => {
 		if (fy.status === "planning") {
 			const direct = tryExtractForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
-			if (direct) return { extracted: direct, basis: "planning" };
+			if (direct?.kind === "in-force") return { extracted: direct.extracted, basis: "planning" };
+			if (direct?.kind === "dropped-original") {
+				return {
+					extracted: direct.extracted,
+					basis: "original",
+					droppedSupplementNumber: direct.extracted.droppedSupplementNumber,
+				};
+			}
 			for (const py of planYearsDesc) {
 				if (py === fy.best.plan_year) continue;
 				const alt = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
-				if (alt) return { extracted: alt, basis: "planning" };
+				if (alt?.kind === "in-force") return { extracted: alt.extracted, basis: "planning" };
 			}
 			return null;
 		}
@@ -1977,58 +1999,107 @@ export function prepareTopicItemsCourse(params: {
 		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
 		if (hasPlanActualColumn(fy)) {
 			const directActual = tryExtractForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (directActual) return { extracted: directActual, basis: "actual" };
+			if (directActual?.kind === "in-force") return { extracted: directActual.extracted, basis: "actual" };
 		}
 		for (const py of planYearsDesc) {
 			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
 			const altActual = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (altActual) return { extracted: altActual, basis: "actual" };
+			if (altActual?.kind === "in-force") return { extracted: altActual.extracted, basis: "actual" };
 		}
 
-		// Priority 2: planned column from fy.planned or any detailed plan carrying plan / previous_plan for this year
-		// (marked honestly as "plan", never passed off as actual).
+		// Priority 2: planned column from fy.planned (including supplement-dropped years marked as original)
+		// or any detailed plan carrying plan / previous_plan for this year.
 		if (fy.planned) {
 			const directPlan = tryExtractForPlan(fy.planned.plan_year, {
 				fiscalYear: fy.fiscal_year,
 				role: fy.planned.role,
 			});
-			if (directPlan) return { extracted: directPlan, basis: "plan" };
+			if (directPlan?.kind === "in-force") return { extracted: directPlan.extracted, basis: "plan" };
+			if (directPlan?.kind === "dropped-original") {
+				return {
+					extracted: directPlan.extracted,
+					basis: "original",
+					droppedSupplementNumber: directPlan.extracted.droppedSupplementNumber,
+				};
+			}
 		}
 		for (const role of ["plan", "previous_plan"] as const) {
 			for (const py of planYearsDesc) {
 				const altPlan = tryExtractForPlan(py, { fiscalYear: fy.fiscal_year, role });
-				if (altPlan) return { extracted: altPlan, basis: "plan" };
+				if (altPlan?.kind === "in-force") return { extracted: altPlan.extracted, basis: "plan" };
 			}
 		}
 		return null;
 	};
 
+	const recordItemAmount = (
+		key: string,
+		year: number,
+		amount: number,
+		meta: { itemCode: string | null; label: string; labelLang?: string; isOtherGroup: boolean },
+	) => {
+		let yearMap = amountsByKey.get(key);
+		if (!yearMap) {
+			yearMap = new Map();
+			amountsByKey.set(key, yearMap);
+		}
+		const prev = yearMap.get(year);
+		yearMap.set(year, prev === undefined || prev === null ? amount : prev + amount);
+
+		const existing = itemMeta.get(key);
+		if (!existing || year >= existing.latestYear) {
+			itemMeta.set(key, {
+				itemCode: meta.itemCode || existing?.itemCode || null,
+				label: meta.label,
+				labelLang: meta.labelLang,
+				isOtherGroup: meta.isOtherGroup,
+				latestAmount: yearMap.get(year) ?? amount,
+				latestYear: year,
+			});
+		}
+	};
+
 	for (const fy of allFy) {
 		const hit = resolveDetailedForFiscalYear(fy);
 		if (!hit) continue;
-		const { extracted, basis } = hit;
+		const { extracted, basis, droppedSupplementNumber } = hit;
 
-		rawYears.push({ year: fy.fiscal_year, basis, isCurrentYear: fy.fiscal_year === fiscalYear });
+		rawYears.push({
+			year: fy.fiscal_year,
+			basis,
+			isCurrentYear: fy.fiscal_year === fiscalYear,
+			...(basis === "original" ? { droppedSupplementNumber } : {}),
+		});
+
+		if (basis === "original") {
+			for (const dropped of extracted.droppedOriginalItems) {
+				if (dropped.matched) {
+					const key = dropped.itemCode ? `item:${dropped.itemCode}` : `lbl:${normalizeSearchText(dropped.label)}`;
+					recordItemAmount(key, fy.fiscal_year, dropped.originalAmount, {
+						itemCode: dropped.itemCode || null,
+						label: dropped.label,
+						labelLang: dropped.labelLang,
+						isOtherGroup: false,
+					});
+				} else if (topic.itemsGroupRest) {
+					recordItemAmount("__other_items__", fy.fiscal_year, dropped.originalAmount, {
+						itemCode: null,
+						label: tp.otherItemsLabel,
+						labelLang: undefined,
+						isOtherGroup: true,
+					});
+				}
+			}
+			continue;
+		}
 
 		for (const entry of extracted.entries) {
-			let yearMap = amountsByKey.get(entry.key);
-			if (!yearMap) {
-				yearMap = new Map();
-				amountsByKey.set(entry.key, yearMap);
-			}
-			yearMap.set(fy.fiscal_year, entry.amount);
-
-			const existing = itemMeta.get(entry.key);
-			if (!existing || fy.fiscal_year >= existing.latestYear) {
-				itemMeta.set(entry.key, {
-					itemCode: entry.itemCode || existing?.itemCode || null,
-					label: entry.label,
-					labelLang: entry.labelLang,
-					isOtherGroup: entry.isOtherGroup,
-					latestAmount: entry.amount,
-					latestYear: fy.fiscal_year,
-				});
-			}
+			recordItemAmount(entry.key, fy.fiscal_year, entry.amount, {
+				itemCode: entry.itemCode || null,
+				label: entry.label,
+				labelLang: entry.labelLang,
+				isOtherGroup: entry.isOtherGroup,
+			});
 		}
 	}
 

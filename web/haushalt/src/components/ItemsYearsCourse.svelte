@@ -21,6 +21,10 @@ const SPARK_H = 30;
 <div class="items-course" data-items-course>
 	<p class="items-course-lead">{model.lead}</p>
 
+	{#if model.droppedYearsNote}
+		<p class="items-course-dropped-note" data-items-course-dropped-note>{model.droppedYearsNote}</p>
+	{/if}
+
 	<div class="items-course-legend" data-items-course-legend>
 		<span class="leg-item"><span class="leg-dot is-actual" aria-hidden="true"></span>{model.legendActual}</span>
 		{#if model.hasAnyPlan}
@@ -51,7 +55,10 @@ const SPARK_H = 30;
 							{#if idx > 0}
 								<span class="item-sep" aria-hidden="true"> · </span>
 							{/if}
-							<span class="item-fig">
+							<span
+								class={`item-fig${entry.isOriginal ? " is-original" : ""}`}
+								data-original-before-supplement={entry.isOriginal ? "true" : undefined}
+							>
 								<span class="item-fig-lbl">{entry.label}:</span>{" "}
 								<span class="item-fig-amt" title={entry.amountExact}>
 									<span aria-hidden="true">{entry.amountShort}</span>
@@ -110,9 +117,10 @@ const SPARK_H = 30;
 							{#each model.years as yr (yr.year)}
 								<th
 									scope="col"
-									class={`col-num${yr.isCurrentYear ? " is-current-year" : ""}`}
+									class={`col-num${yr.isCurrentYear ? " is-current-year" : ""}${yr.basis === "original" ? " is-original" : ""}`}
 									data-year-col={yr.year}
 									data-year-basis={yr.basis}
+									data-original-before-supplement={yr.basis === "original" ? "true" : undefined}
 									aria-label={yr.basisShort !== yr.basisLabel ? `${yr.year} (${yr.basisLabel})` : undefined}
 								>
 									<span class="yr-num">{yr.year}</span>{" "}
@@ -132,7 +140,8 @@ const SPARK_H = 30;
 								{/if}
 								{#each item.cells as cell (cell.year)}
 									<td
-										class={`num-cell${cell.year === model.years.find((y) => y.isCurrentYear)?.year ? " is-current-year" : ""}`}
+										class={`num-cell${cell.year === model.years.find((y) => y.isCurrentYear)?.year ? " is-current-year" : ""}${cell.basis === "original" ? " is-original" : ""}`}
+										data-original-before-supplement={cell.basis === "original" ? "true" : undefined}
 										title={cell.amountExact ?? undefined}
 									>
 										{#if cell.amountExact}
@@ -169,6 +178,25 @@ const SPARK_H = 30;
 	font-size: 0.94rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.items-course-dropped-note {
+	margin: 0;
+	padding: 0.55rem 0.85rem;
+	border: 1px solid var(--arbo-hairline);
+	border-inline-start: 3px solid var(--arbo-info);
+	border-radius: var(--radius);
+	background: var(--surface);
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.item-fig.is-original .item-fig-amt,
+.num-cell.is-original {
+	color: var(--muted);
+	font-style: italic;
 }
 
 .items-course-legend {
