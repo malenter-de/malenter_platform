@@ -2066,7 +2066,8 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 			assert.ok(planCard.includes(tag), `${route}: 2026 plan card must still show "${tag}"`);
 		}
 
-		// F. /verlauf/aufgabe/ investments trend notice must NOT cite 2025 (2025 displayed bar is annual accounts, not plan).
+		// F. /verlauf/aufgabe/ investments trend notice must NOT cite 2025 (2025 displayed bar is annual accounts, not plan),
+		//    and trend source lines (review 1 L5) must NOT label Plan 2025 as "inkl. 1. Nachtrag" when 2025 result figures did not change.
 		const trendHtml = await readFile(routeToDistFile(distDir, "/verlauf/aufgabe/"), "utf8");
 		const trendInvNotice =
 			trendHtml.match(/<div\b[^>]*data-supplement-scope="trend-investments"[^>]*>[\s\S]*?<\/div>/i)?.[0] ?? "";
@@ -2079,6 +2080,19 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 			false,
 			"/verlauf/aufgabe/: trend-investments notice must not cite 2025 when 2025 is shown from annual accounts",
 		);
+		for (const route of ["/verlauf/aufgabe/", "/verlauf/aufgabe/area-1/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const text = stripTags(html);
+			assert.ok(
+				text.includes("Plan 2026 (inkl. 1. Nachtrag)"),
+				`${route}: trend source line must keep "Plan 2026 (inkl. 1. Nachtrag)" for changed 2026 result figures`,
+			);
+			assert.equal(
+				text.includes("Plan 2025 (inkl. 1. Nachtrag)"),
+				false,
+				`${route}: trend source line must not label unchanged 2025 result figures as "Plan 2025 (inkl. 1. Nachtrag)"`,
+			);
+		}
 
 		// G. /daten/, /methode/, and /llms.txt list BOTH 2026 and 2025 supplement pages.
 		for (const route of ["/daten/", "/methode/"]) {
