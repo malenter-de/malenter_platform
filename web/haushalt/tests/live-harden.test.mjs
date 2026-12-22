@@ -542,28 +542,63 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		}
 	});
 
-	it("Req 3 & 4: lftp upload orders daten/ releases -> _astro/ -> pages (by time, with daten/index.html) -> deletions last", async () => {
+	it("Req 3 & 4: lftp upload orders daten/ releases -> _astro/ -> remove manifest -> pages -> deletions -> write manifest", async () => {
 		const workflow = await readFile(path.join(repoRoot, ".github", "workflows", "haushalt.yml"), "utf8");
 		// Foreign-folder guard stays intact.
 		assert.match(workflow, /listing="\$\(ftp "cls -1"\)"/);
 		assert.match(workflow, /\[ "\$listing" = "index\.htm" \]/);
 		assert.match(workflow, /grep -qx '_astro\/\\\?' <<<"\$listing"/);
-		assert.match(workflow, /haushalt-mirror\.lftp/, "haushalt.yml must execute scripts/haushalt-mirror.lftp");
+		assert.match(
+			workflow,
+			/deploy-sync\.mjs/,
+			"haushalt.yml must plan uploads via web/haushalt/scripts/deploy-sync.mjs",
+		);
 
-		const lftpRaw = await readFile(path.join(repoRoot, "scripts", "haushalt-mirror.lftp"), "utf8");
+		const { renderLftpScript, selectDeployPlan } = await import("../scripts/deploy-sync.mjs");
+		const hash = (ch) => ch.repeat(64);
+		const localManifest = {
+			version: 1,
+			files: {
+				".htaccess": hash("1"),
+				"_astro/Layout.abc.css": hash("2"),
+				"daten/2026-12-21.4/manifest.json": hash("3"),
+				"daten/index.html": hash("4"),
+				"index.html": hash("5"),
+			},
+		};
+		const fullPlan = selectDeployPlan(localManifest, null);
+		const lftpRaw = renderLftpScript(fullPlan, {
+			distDir: "dist",
+			stageDir: "/tmp/stage",
+			manifestPath: "/tmp/deploy-manifest.json",
+		});
 		const commands = lftpRaw
 			.split(/\r?\n/)
 			.map((line) => line.trim())
 			.filter((line) => line.length > 0 && !line.startsWith("#"));
-		assert.equal(commands.length, 4, `expected 4 ordered lftp mirror commands, got ${commands.length}`);
+		const mirrorCommands = commands.filter((line) => line.startsWith("mirror "));
+		assert.equal(mirrorCommands.length, 4, `expected 4 ordered lftp mirror commands, got ${mirrorCommands.length}`);
 
-		const [stepDaten, stepAstro, stepPages, stepDelete] = commands;
+		const [stepDaten, stepAstro, stepPages, stepDelete] = mirrorCommands;
+		const rmIdx = commands.findIndex((line) => line.includes("rm -f") && line.includes(".deploy-manifest.json"));
+		const putIdx = commands.findIndex((line) => line.startsWith("put ") && line.includes(".deploy-manifest.json"));
+		const astroIdx = commands.indexOf(stepAstro);
+		const pagesIdx = commands.indexOf(stepPages);
+		const deleteIdx = commands.indexOf(stepDelete);
+
+		assert.ok(
+			rmIdx >= 0 && rmIdx < commands.indexOf(stepDaten),
+			"a full upload removes the remote manifest before it overwrites anything",
+		);
+		assert.ok(astroIdx < pagesIdx, "assets must go up before pages");
+		assert.equal(putIdx, commands.length - 1, "remote manifest must be written as the very last command");
+		assert.ok(putIdx > deleteIdx, "remote manifest must be written after deletions");
 
 		const extractExcludes = (cmd) =>
 			[...cmd.matchAll(/--exclude\s+(?:'([^']+)'|"([^"]+)"|(\S+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
 
 		// Step 1: release folders under daten/ first, without --delete, excluding daten/index.html.
-		assert.match(stepDaten, /^mirror\b.*\bdist\/daten\/\s+\.\/daten\/$/);
+		assert.match(stepDaten, /^mirror\b.*'dist\/daten\/'\s+\.\/daten\/$/);
 		assert.match(stepDaten, /--reverse\b/);
 		assert.doesNotMatch(stepDaten, /--delete\b/);
 		const datenExcludes = extractExcludes(stepDaten).map((rx) => new RegExp(rx));
@@ -587,14 +622,19 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		}
 
 		// Step 2: _astro/ without deleting.
-		assert.match(stepAstro, /^mirror\b.*\bdist\/_astro\/\s+\.\/_astro\/$/);
+		assert.match(stepAstro, /^mirror\b.*'dist\/_astro\/'\s+\.\/_astro\/$/);
 		assert.match(stepAstro, /--reverse\b/);
 		assert.doesNotMatch(stepAstro, /--delete\b/);
 
-		// Step 3: pages compared by time (no --ignore-time), no --delete, includes daten/index.html, excludes daten/*/ and _astro/.
-		assert.match(stepPages, /^mirror\b.*\bdist\/\s+\.\/$/);
+		// Step 3: pages transferred unconditionally (no --ignore-time, no --delete), includes daten/index.html, excludes daten/*/ and _astro/.
+		assert.match(stepPages, /^mirror\b.*'dist\/'\s+\.\/$/);
 		assert.match(stepPages, /--reverse\b/);
-		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must compare by time so same-size pages update");
+		assert.match(
+			stepPages,
+			/--transfer-all\b/,
+			"pages mirror must transfer unconditionally so equal-size pages update",
+		);
+		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must not use --ignore-time");
 		assert.doesNotMatch(stepPages, /--delete\b/, "pages mirror must not delete before all pages are uploaded");
 		const pageExcludeStrings = extractExcludes(stepPages);
 		const pageDatenExcludeStr = pageExcludeStrings.find((rx) => rx.includes("daten"));
@@ -605,7 +645,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/Layout.abc.css"), true);
 
 		// Step 4: deletions last, preserving earlier release folders under daten/.
-		assert.match(stepDelete, /^mirror\b.*\bdist\/\s+\.\/$/);
+		assert.match(stepDelete, /^mirror\b.*'dist\/'\s+\.\/$/);
 		assert.match(stepDelete, /--reverse\b/);
 		assert.match(stepDelete, /--delete\b/);
 		const deleteExcludeStrings = extractExcludes(stepDelete);

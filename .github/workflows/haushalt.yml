@@ -1,11 +1,11 @@
 # Publish the budget portal: build web/haushalt from the files of one data
-# release, mirror dist/ onto its webspace over FTPS, then ask the address
-# whether it serves this build. After the landing page's deploy workflow
-# (malenter.de, .github/workflows/deploy.yml), whose upload it repeats.
+# release, upload new and changed files of dist/ onto its webspace over FTPS
+# (by SHA-256), then ask the address whether it serves this build. After the
+# landing page's deploy workflow (malenter.de, .github/workflows/deploy.yml).
 #
 # Started by hand ("Run workflow" on GitHub, or `gh workflow run haushalt.yml
-# -f release=<tag>`), never by a push: what is on a server changes when someone
-# decides it does.
+# -f release=<tag> -f population=<tag> -f finance_stats=<tag>`), never by a
+# push: what is on a server changes when someone decides it does.
 #
 # The data is not in the repository. A release of the dataset is a GitHub
 # release of this repository whose asset `haushalt-release.tar.gz` holds the
@@ -26,15 +26,24 @@ on:
         type: string
         required: true
       population:
-        description: "Tag of the GitHub release of the population figures (bevoelkerung-data-<label>); empty for none"
+        description: "Tag of the GitHub release of the population figures (bevoelkerung-data-<label>); leave empty only if listed in 'without'"
         type: string
         required: false
         default: ""
       finance_stats:
-        description: "Tag of the GitHub release of the official finance statistics (finanzstatistik-data-<label>); empty for none"
+        description: "Tag of the GitHub release of the official finance statistics (finanzstatistik-data-<label>); leave empty only if listed in 'without'"
         type: string
         required: false
         default: ""
+      without:
+        description: "Comma-separated optional parts to omit on purpose (population, finance_stats)"
+        type: string
+        required: false
+        default: ""
+      full:
+        description: "Force a full upload, ignoring the remote file list"
+        type: boolean
+        default: false
       smoke:
         description: "Check the address after the upload (off while its certificate is not issued yet)"
         type: boolean
@@ -52,8 +61,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # A first upload of every page takes long over FTP: one connection per
-    # file. Later uploads send only what changed in size.
+    # A full upload transfers every file in dist/ unconditionally over FTPS
+    # (one connection per file; 40+ minutes for ~6,700 files); incremental
+    # uploads send only files whose SHA-256 changed.
     timeout-minutes: 120
     # Only main goes live, whatever branch the button was pressed on.
     if: github.ref == 'refs/heads/main'
@@ -72,6 +82,14 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+      # Fail loudly before installing dependencies or building if an optional
+      # dataset tag was forgotten rather than omitted on purpose via `without`.
+      - name: Check dataset inputs
+        env:
+          INPUT_POPULATION: ${{ inputs.population }}
+          INPUT_FINANCE_STATS: ${{ inputs.finance_stats }}
+          INPUT_WITHOUT: ${{ inputs.without }}
+        run: node web/haushalt/scripts/deploy-sync.mjs check-inputs
       - run: pnpm --dir web install --frozen-lockfile
       - name: Fetch the data release
         env:
@@ -172,12 +190,16 @@ jobs:
           # public/.htaccess carries ErrorDocument 404 /404.html for this static webspace;
           # lftp mirror uploads dotfiles from dist/ and the smoke test below verifies HTTP 404.
           test -f web/haushalt/dist/.htaccess
+      - name: Write dist/ manifest
+        run: node web/haushalt/scripts/deploy-sync.mjs manifest web/haushalt/dist "$RUNNER_TEMP/deploy-manifest.json"
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/
+        id: upload
         env:
           FTP_HOST: ${{ secrets.HAUSHALT_FTP_HOST }}
           FTP_USER: ${{ secrets.HAUSHALT_FTP_USER }}
           FTP_PASSWORD: ${{ secrets.HAUSHALT_FTP_PASSWORD }}
+          FORCE_FULL: ${{ inputs.full }}
         run: |
           set -euo pipefail
           host="${FTP_HOST:?repository secret HAUSHALT_FTP_HOST is not set}"
@@ -216,16 +238,64 @@ jobs:
             echo "$listing" | head -20 >&2
             exit 1
           fi
-          cd web/haushalt
-          # Upload order is defined in scripts/haushalt-mirror.lftp so tests can
-          # verify both the step order and the daten/ exclude pattern:
-          # release folders under daten/ first, then _astro/ without deletions,
-          # then pages (by time, including daten/index.html), then deletions last
-          # while keeping earlier release folders under daten/.
-          ftp "source ../../scripts/haushalt-mirror.lftp"
+          # Fetch the remote SHA-256 list from the last complete upload (`full`
+          # only asks whether there is one), plan the ordered upload and deletions via
+          # web/haushalt/scripts/deploy-sync.mjs, and execute the generated lftp
+          # script: release folders -> _astro/ -> remove remote list -> pages ->
+          # deletions (keeping earlier daten/*/ folders) -> write remote list.
+          # A full upload removes the remote list before anything else.
+          # Try fetching ./.deploy-manifest.json directly first so FTP servers
+          # that hide dotfiles in LIST still run incrementally. Only consult
+          # `set ftp:list-options -a; cls -1a` if `get` fails, so an
+          # existing list whose fetch failed is removed
+          # strictly under cmd:fail-exit true.
+          remote_manifest="$RUNNER_TEMP/remote-deploy-manifest.json"
+          plan_env="$RUNNER_TEMP/deploy-plan.env"
+          lftp_log="$RUNNER_TEMP/haushalt-upload.log"
+          rm -f "$remote_manifest" "$plan_env" "$lftp_log"
+          plan_args=(
+            plan
+            --dist web/haushalt/dist
+            --local-manifest "$RUNNER_TEMP/deploy-manifest.json"
+            --stage-dir "$RUNNER_TEMP/upload-stage"
+            --lftp-out "$RUNNER_TEMP/haushalt-upload.lftp"
+            --github-output "$GITHUB_OUTPUT"
+            --plan-env "$plan_env"
+          )
+          if [ "$FORCE_FULL" = "true" ]; then
+            plan_args+=(--full)
+          fi
+          if ftp "get ./.deploy-manifest.json -o '$remote_manifest'" && [ -f "$remote_manifest" ]; then
+            plan_args+=(--remote-manifest "$remote_manifest" --remote-manifest-exists)
+          else
+            rm -f "$remote_manifest"
+            all_listing="$(ftp "set ftp:list-options -a; cls -1a")"
+            if grep -qx '\.deploy-manifest\.json' <<<"$all_listing"; then
+              echo "Warning: ./.deploy-manifest.json is present on the webspace but could not be downloaded; falling back to full upload and strict removal." >&2
+              plan_args+=(--remote-manifest-exists)
+            else
+              echo "Note: ./.deploy-manifest.json could not be downloaded and was not listed by cls -1a (ftp:list-options -a); treating as no remote list and running full upload." >&2
+            fi
+          fi
+          node web/haushalt/scripts/deploy-sync.mjs "${plan_args[@]}"
+          # shellcheck source=/dev/null
+          source "$plan_env"
+          if [ "$PLAN_NO_OP" = "true" ]; then
+            echo "Remote webspace already matches dist/; nothing to upload or delete."
+            exit 0
+          fi
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          ftp "source '$RUNNER_TEMP/haushalt-upload.lftp'" 2>&1 | tee "$lftp_log"
+          if [ "$PLAN_MODE" = "full" ]; then
+            node web/haushalt/scripts/deploy-sync.mjs finish-full \
+              --sent "$PLAN_SENT" \
+              --lftp-log "$lftp_log" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
       # The upload is not the end: verify every page, release dataset, header,
       # sitemap sample, redirect, certificate and footer link against the live address.
       - name: Smoke test
+        id: smoke
         if: inputs.smoke
         run: |
           set -euo pipefail
@@ -237,3 +307,72 @@ jobs:
             args+=(--finance-stats "$FINANCE_STATS_LABEL")
           fi
           bash scripts/check-live.sh "${args[@]}"
+      # Always record whether the upload completed so a red run caused by the
+      # smoke test is never misread as "not live".
+      - name: Write deploy summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          UPLOAD_STARTED: ${{ steps.upload.outputs.started }}
+          UPLOAD_MODE: ${{ steps.upload.outputs.mode }}
+          UPLOAD_COUNTS: ${{ steps.upload.outputs.counts }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          RELEASE_TAG: ${{ inputs.release }}
+          POPULATION_TAG: ${{ inputs.population }}
+          FINANCE_STATS_TAG: ${{ inputs.finance_stats }}
+          WITHOUT_PARTS: ${{ inputs.without }}
+          FORCE_FULL: ${{ inputs.full }}
+        run: |
+          set -euo pipefail
+          summary_file="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ "$UPLOAD_OUTCOME" = "success" ]; then
+            if [ "$SMOKE_OUTCOME" = "failure" ]; then
+              upload_line="complete — this release is live; the run failed in the post-deploy smoke test"
+            elif [ "$JOB_STATUS" != "success" ]; then
+              upload_line="complete — this release is live (a later step did not succeed: smoke test ${SMOKE_OUTCOME:-unknown})"
+            else
+              upload_line="complete — this release is live"
+            fi
+          elif [ "$UPLOAD_OUTCOME" = "failure" ] || [ "$UPLOAD_OUTCOME" = "cancelled" ]; then
+            if [ "$UPLOAD_STARTED" = "true" ]; then
+              upload_line="incomplete — failed during upload (remote file list not updated; next run will do a full upload if pages were touched)"
+            else
+              upload_line="not complete — failed in upload guards before transferring files (live site unchanged)"
+            fi
+          else
+            upload_line="not complete — workflow stopped before upload (live site unchanged)"
+          fi
+          if [ -n "${POPULATION_TAG:-}" ]; then
+            pop_display="\`${POPULATION_TAG}\`"
+          else
+            pop_display="omitted"
+          fi
+          if [ -n "${FINANCE_STATS_TAG:-}" ]; then
+            fs_display="\`${FINANCE_STATS_TAG}\`"
+          else
+            fs_display="omitted"
+          fi
+          {
+            echo "## Deploy summary"
+            echo ""
+            echo "- **Run status:** ${JOB_STATUS:-unknown}"
+            echo "- **Upload:** ${upload_line}"
+            if [ -n "${UPLOAD_MODE:-}" ]; then
+              if [ "$UPLOAD_OUTCOME" = "success" ]; then
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (${UPLOAD_COUNTS})}"
+              else
+                echo "- **Upload mode:** ${UPLOAD_MODE}${UPLOAD_COUNTS:+ (planned: ${UPLOAD_COUNTS})}"
+              fi
+            fi
+            echo "- **Smoke test:** ${SMOKE_OUTCOME:-not run}"
+            echo "- **Release:** \`${RELEASE_TAG}\`"
+            echo "- **Population:** ${pop_display}"
+            echo "- **Finance stats:** ${fs_display}"
+            if [ -n "${WITHOUT_PARTS:-}" ]; then
+              echo "- **Without:** \`${WITHOUT_PARTS}\`"
+            fi
+            if [ "${FORCE_FULL:-false}" = "true" ]; then
+              echo "- **Full upload requested:** yes"
+            fi
+          } | tee -a "$summary_file"

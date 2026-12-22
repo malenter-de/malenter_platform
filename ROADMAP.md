@@ -82,7 +82,7 @@ assumes, and by shortcuts that are now debts:
 |---|---|---|
 | Four packages were merged as built, before their blind review ended | Open low findings in every package | **Settled:** `hh-harden-core` (`3d59c45`), `hh-harden-pipeline` (`fa1b958`) and `hh-web-ux1` (`3ee680e`) are merged |
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
-| The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
+| The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** `hh-platform-deploy` diffs `dist/` by SHA-256 against the remote `.deploy-manifest.json` and transfers only new and changed files unconditionally (following commit `8149cce`); rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** Sonnet 5.6 read every entry of `corrections.toml` against the printed pages (2026-12-22, `docs/reviews/2026-12-22-proof-corrections.md`); the texts are open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
@@ -118,11 +118,11 @@ assumes, and by shortcuts that are now debts:
    (`.github/workflows/sources.yml`) reports a new document.
 6. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
-7. **A faster upload.** A deploy takes about 40 minutes, because every
-   page carries the release label and goes up by FTP. `hh-deploy-harden`
-   (upload by content hash, branch `wp/hh-deploy-harden`) passed its
-   review in 2026-12 and has since fallen behind `main`; it is built anew
-   on today's workflow, not merged.
+7. **A faster upload.** Upload by SHA-256 content hash (`hh-platform-deploy`)
+   replaced `hh-deploy-harden`, so deploys with an unchanged release and small
+   portal edits send only changed files. Every page still carries the release
+   label, so a new data release still changes most pages over FTPS; decoupling
+   that or moving to rsync over SSH remains a later step.
 8. **The check of the sources** (licence, terms of use, database right;
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
@@ -166,7 +166,7 @@ wording and tests.
 | `hh-deploy` | The workflow: build from a release, upload to All-Inkl, smoke test | `hh-web-base` | deep | A run started by hand puts the portal online and verifies it; no secret is readable by a pull request |
 | `hh-harden-core` | The database layer's open findings: privileges that survive a move, role creation safe in parallel, every role's rights pinned by a test | milestone 1 | deep | Its reviews' findings are closed |
 | `hh-harden-pipeline` | Loader, release and API answers: open findings; registering a dataset as a command; who released, said and not guessed; held-back tables in the manifest | milestone 1 | default | A plan goes from PDF to release folder by documented commands alone |
-| `hh-deploy-harden` | The upload by content hash, the archive unpacked safely, the smoke test as a script, the workflow read as an attacker would, the database tests in CI | milestone 1 | deep | A second deploy of an unchanged portal uploads nothing; a changed figure of equal length is uploaded |
+| `hh-deploy-harden` | Superseded in parts: smoke test script delivered by `hh-live-harden`, upload by content hash delivered by `hh-platform-deploy`; archive unpacking, workflow threat review and database tests in CI remain open | milestone 1 | deep | A second deploy of an unchanged portal uploads nothing; a changed figure of equal length is uploaded |
 | `hh-web-ux1` | The year in every page's header, a start page per year, the change over a period within a plan, the dataset's files on the data page | milestone 1 | default | [haushalt-portal.md](docs/ideas/haushalt-portal.md), rule 6, within one plan |
 | `hh-web-ux2` | What the reviews of 2026-12-17 find for residents, council members, assistive technology and an unfamiliar agent | the reviews, `hh-web-ux1`, `hh-explain-web` | default | Their blockers and violations are closed; every address a page prints answers |
 | `hh-web-flow` | Where a year's money comes from and where it goes: one picture on a year's own page, income by kind on the left, the ordinary expenses in the middle, the task areas on the right, each stream explorable by pointer, keyboard and touch, with its table | `hh-web-ux2` | default | The bands add up to the page's figures to the euro; the page reads the same without script |
