@@ -557,7 +557,7 @@ export const en: Copy = {
 	},
 	accountsItems: {
 		tableHeading: "All items in the {year} annual accounts",
-		tableCaption: "Line items for “{kindName}” in the {year} annual accounts (whole euros, rounded).",
+		tableCaption: "Line items for “{kindName}” in the {year} annual accounts (whole euros).",
 		tableRegionLabel: "Line items for {kindName} in the {year} annual accounts",
 		colAccount: "Account",
 		colLabel: "Description",
@@ -567,7 +567,14 @@ export const en: Copy = {
 		colPage: "Page",
 		pagePrefix: "p. {page}",
 		totalLabel: "Printed annual-accounts total",
-		roundingNote: "Rounding difference: line items rounded to whole euros differ by {diff} from the printed total.",
+		explorerSumExactNoRounding: "(exact {exactAmount}; the rows add up to this total).",
+		explorerSumDiff: "(exact {exactAmount}; sum of listed rows: {itemsExact}).",
+		roundingNoteActual:
+			"Rounding difference in “{col}”: due to cent rounding, the line items differ by {diff} from the printed total (shares are rounded).",
+		roundingNotePlan:
+			"Rounding difference in “{col}”: due to cent rounding, the line items differ by {diff} from the printed total; “{actualCol}” adds up exactly (shares are rounded).",
+		roundingNoteBoth:
+			"Rounding difference due to cent rounding: “{actualCol}” differs by {actualDiff}, “{planCol}” by {planDiff} (shares are rounded).",
 		csvLabel: "Download all items as CSV",
 		csvMeta: "(UTF-8 with BOM, comma-separated, whole euros)",
 		csvColAccount: "Account",

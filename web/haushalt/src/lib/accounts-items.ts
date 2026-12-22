@@ -341,17 +341,30 @@ export function prepareAccountsItemsTableModel(
 		notReportedLabel: notReported,
 	}));
 
-	const diffs: number[] = [];
-	if (breakdown.roundingDiffActual !== 0) diffs.push(Math.abs(breakdown.roundingDiffActual));
-	if (breakdown.roundingDiffPlan !== 0 && !diffs.includes(Math.abs(breakdown.roundingDiffPlan))) {
-		diffs.push(Math.abs(breakdown.roundingDiffPlan));
+	const actualColLabel = fill(ai.colActual, { year: fiscalYear });
+	const planColLabel = fill(ai.colUpdatedPlan, { year: fiscalYear });
+	const absActualDiff = Math.abs(breakdown.roundingDiffActual);
+	const absPlanDiff = breakdown.hasUpdatedPlan ? Math.abs(breakdown.roundingDiffPlan) : 0;
+	let roundingNote: string | null = null;
+	if (absActualDiff > 0 && absPlanDiff > 0) {
+		roundingNote = fill(ai.roundingNoteBoth, {
+			actualCol: actualColLabel,
+			actualDiff: formatEuroExact(absActualDiff, locale),
+			planCol: planColLabel,
+			planDiff: formatEuroExact(absPlanDiff, locale),
+		});
+	} else if (absActualDiff > 0) {
+		roundingNote = fill(ai.roundingNoteActual, {
+			col: actualColLabel,
+			diff: formatEuroExact(absActualDiff, locale),
+		});
+	} else if (absPlanDiff > 0) {
+		roundingNote = fill(ai.roundingNotePlan, {
+			col: planColLabel,
+			actualCol: actualColLabel,
+			diff: formatEuroExact(absPlanDiff, locale),
+		});
 	}
-	const roundingNote =
-		diffs.length > 0
-			? fill(ai.roundingNote, {
-					diff: diffs.map((d) => formatEuroExact(d, locale)).join(" / "),
-				})
-			: null;
 
 	// Build CSV with UTF-8 BOM and ASCII minus for spreadsheets (Rule 7).
 	const csvHeader = [
@@ -649,6 +662,17 @@ export function prepareAccountsKindExplorer(params: {
 	const hasNegative = activeItems.some((it) => (it.actual ?? 0) < 0);
 	const shortAmount = totalDisplay !== null ? formatAmtShort(totalDisplay) : t.lensView.notReported;
 	const exactAmount = totalDisplay !== null ? formatAmtExact(totalDisplay) : t.lensView.notReported;
+	const hasAnyTableRoundingDiff =
+		breakdown.roundingDiffActual !== 0 || (breakdown.hasUpdatedPlan && breakdown.roundingDiffPlan !== 0);
+	const sumSummaryDetail =
+		breakdown.roundingDiffActual !== 0 && breakdown.itemsActualSum !== null
+			? fill(t.accountsItems.explorerSumDiff, {
+					exactAmount,
+					itemsExact: formatAmtExact(breakdown.itemsActualSum),
+				})
+			: hasAnyTableRoundingDiff
+				? fill(t.accountsItems.explorerSumExactNoRounding, { exactAmount })
+				: fill(t.explorer.sumDetail, { exactAmount });
 
 	return {
 		rows,
@@ -672,7 +696,7 @@ export function prepareAccountsKindExplorer(params: {
 		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail,
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }

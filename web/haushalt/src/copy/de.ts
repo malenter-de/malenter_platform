@@ -607,7 +607,7 @@ export const de = {
 	},
 	accountsItems: {
 		tableHeading: "Alle Posten im Jahresabschluss {year}",
-		tableCaption: "Einzelne Posten für „{kindName}“ im Jahresabschluss {year} (ganze Euro, auf Euro gerundet).",
+		tableCaption: "Einzelne Posten für „{kindName}“ im Jahresabschluss {year} (ganze Euro).",
 		tableRegionLabel: "Einzelne Posten für {kindName} im Jahresabschluss {year}",
 		colAccount: "Konto",
 		colLabel: "Bezeichnung",
@@ -617,8 +617,14 @@ export const de = {
 		colPage: "Seite",
 		pagePrefix: "S. {page}",
 		totalLabel: "Summe laut Jahresabschluss",
-		roundingNote:
-			"Rundungsdifferenz: Die auf ganze Euro gerundeten Einzelposten weichen durch Cent-Rundung um {diff} von der gedruckten Summe ab.",
+		explorerSumExactNoRounding: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag).",
+		explorerSumDiff: "(genau {exactAmount}; Summe der einzelnen Zeilen: {itemsExact}).",
+		roundingNoteActual:
+			"Rundungsdifferenz in „{col}“: Durch Cent-Rundung weichen die Einzelposten um {diff} von der gedruckten Summe ab (Anteile sind gerundet).",
+		roundingNotePlan:
+			"Rundungsdifferenz in „{col}“: Durch Cent-Rundung weichen die Einzelposten um {diff} von der gedruckten Summe ab; „{actualCol}“ geht genau auf (Anteile sind gerundet).",
+		roundingNoteBoth:
+			"Rundungsdifferenz durch Cent-Rundung: „{actualCol}“ weicht um {actualDiff} ab, „{planCol}“ um {planDiff} (Anteile sind gerundet).",
 		csvLabel: "Alle Posten als CSV herunterladen",
 		csvMeta: "(UTF-8 mit BOM, kommagetrennt, ganze Euro)",
 		csvColAccount: "Konto",
