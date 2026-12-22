@@ -15,6 +15,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
@@ -322,5 +323,142 @@ test("Req 1: footer links data licence text + keeps LICENSE.txt, and pages with 
 			/data-footer-population-attribution/,
 			`${route}: page without per-resident amounts must not show footer population attribution`,
 		);
+	}
+});
+
+test("Req 3: shared favicon.svg, 180x180 apple-touch-icon.png, decorative BrandMark in header, and 375/768/1280 px geometry", async (t) => {
+	// 1. public/favicon.svg copied into dist/favicon.svg with three-wave mark.
+	const publicFavicon = await readFile(path.join(pkgRoot, "public/favicon.svg"), "utf8");
+	const distFavicon = await readFile(path.join(distDir, "favicon.svg"), "utf8");
+	assert.equal(distFavicon, publicFavicon, "dist/favicon.svg must match public/favicon.svg verbatim");
+	assert.equal((distFavicon.match(/<path\b/gi) ?? []).length, 3, "favicon.svg must draw the three-wave mark");
+
+	// 2. dist/apple-touch-icon.png generated at build as a 180x180 PNG.
+	const touchPng = await readFile(path.join(distDir, "apple-touch-icon.png"));
+	assert.deepEqual(
+		[...touchPng.subarray(0, 8)],
+		[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+		"apple-touch-icon.png must have a valid PNG header",
+	);
+	assert.equal(touchPng.readUInt32BE(16), 180, "apple-touch-icon.png width must be 180 px");
+	assert.equal(touchPng.readUInt32BE(20), 180, "apple-touch-icon.png height must be 180 px");
+
+	// 3. <head> links favicon + apple-touch-icon, and header puts decorative BrandMark left of brand-name.
+	for (const route of ["/", "/en/", "/2026/", "/en/2026/"]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		assert.match(html, /<link\b[^>]*rel="icon"[^>]*href="\/favicon\.svg"/i, `${route}: <head> must link /favicon.svg`);
+		assert.match(
+			html,
+			/<link\b[^>]*rel="apple-touch-icon"[^>]*href="\/apple-touch-icon\.png"/i,
+			`${route}: <head> must link /apple-touch-icon.png`,
+		);
+		const brandMatch = html.match(/<a\b[^>]*class="brand[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
+		assert.ok(brandMatch, `${route}: missing <a class="brand">`);
+		const brandHtml = brandMatch[1];
+		const markIdx = brandHtml.search(/<span\b[^>]*class="mark[^"]*"[^>]*aria-hidden="true"/i);
+		const nameIdx = brandHtml.search(/<span\b[^>]*class="brand-name[^"]*"/i);
+		assert.ok(markIdx >= 0, `${route}: brand must include decorative .mark[aria-hidden="true"]`);
+		assert.ok(nameIdx > markIdx, `${route}: BrandMark must stand left of .brand-name in DOM`);
+		assert.equal(
+			(brandHtml.match(/<path\b/gi) ?? []).length,
+			3,
+			`${route}: BrandMark SVG must draw the three-wave mark`,
+		);
+	}
+
+	// 4. Live Chromium geometry at 375, 768 and 1280 px.
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found for header geometry check");
+		return;
+	}
+	const server = await startDistServer(distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+	try {
+		for (const width of [375, 768, 1280]) {
+			await browser.setViewport(width, 900);
+			for (const route of ["/", "/en/", "/2026/", "/en/2026/"]) {
+				await browser.goto(`${server.origin}${route}`);
+				const m = await browser.eval(`(() => {
+					const header = document.querySelector("header.site-nav");
+					const cluster = document.querySelector(".brand-cluster");
+					const context = document.querySelector(".header-context");
+					const brand = document.querySelector(".brand");
+					const mark = document.querySelector(".brand .mark");
+					const name = document.querySelector(".brand-name");
+					const muni = document.querySelector(".brand-municipality");
+					const navLink = document.querySelector(".nav-links a");
+					const yearBtn = document.querySelector(".header-context summary, .header-context button");
+					const contentWrap = document.querySelector("main .wrap");
+					const rect = (el) => el ? el.getBoundingClientRect().toJSON() : null;
+					return {
+						scrollWidth: document.documentElement.scrollWidth,
+						innerWidth: window.innerWidth,
+						header: rect(header),
+						cluster: rect(cluster),
+						context: rect(context),
+						brand: rect(brand),
+						mark: rect(mark),
+						name: rect(name),
+						muni: rect(muni),
+						navLink: rect(navLink),
+						yearBtn: rect(yearBtn),
+						contentWrap: rect(contentWrap),
+					};
+				})()`);
+
+				assert.ok(
+					m.scrollWidth <= m.innerWidth,
+					`${route} @${width}px: horizontal overflow (scrollWidth=${m.scrollWidth} > ${m.innerWidth})`,
+				);
+				assert.ok(m.mark && m.name && m.brand, `${route} @${width}px: brand elements must be visible`);
+				assert.ok(m.mark.right <= m.name.left + 1, `${route} @${width}px: BrandMark must sit left of portal name`);
+				assert.ok(m.name.height <= 28, `${route} @${width}px: portal name must not wrap (height=${m.name.height})`);
+				const markCy = m.mark.top + m.mark.height / 2;
+				const nameCy = m.name.top + m.name.height / 2;
+				assert.ok(
+					Math.abs(markCy - nameCy) <= 4,
+					`${route} @${width}px: BrandMark and portal name must sit on one line (|${markCy.toFixed(1)}-${nameCy.toFixed(1)}|) `,
+				);
+
+				if (width === 375) {
+					assert.ok(
+						m.cluster.height <= 56,
+						`${route} @375px: brand row must not grow taller (height=${m.cluster.height})`,
+					);
+					assert.ok(
+						m.context.height <= 49,
+						`${route} @375px: sticky year row must stay <= 48 px (height=${m.context.height})`,
+					);
+				} else {
+					assert.ok(
+						m.header.height <= 72,
+						`${route} @${width}px: header must stay single-row <= 72 px (height=${m.header.height})`,
+					);
+				}
+
+				if (width === 1280) {
+					const navCy = m.navLink.top + m.navLink.height / 2;
+					const yearCy = m.yearBtn.top + m.yearBtn.height / 2;
+					assert.ok(
+						Math.abs(nameCy - navCy) <= 2.5,
+						`${route} @1280px: brand name vertical center (${nameCy.toFixed(1)}) must align with nav links (${navCy.toFixed(1)})`,
+					);
+					assert.ok(
+						Math.abs(nameCy - yearCy) <= 2.5,
+						`${route} @1280px: brand name vertical center (${nameCy.toFixed(1)}) must align with year control (${yearCy.toFixed(1)})`,
+					);
+					if (route === "/" || route === "/en/") {
+						assert.ok(
+							Math.abs(m.brand.left - m.contentWrap.left) <= 2,
+							`${route} @1280px: brand left (${m.brand.left.toFixed(1)}) must align with content .wrap left (${m.contentWrap.left.toFixed(1)})`,
+						);
+					}
+				}
+			}
+		}
+	} finally {
+		await browser.close();
+		await server.close();
 	}
 });
