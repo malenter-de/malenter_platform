@@ -602,7 +602,23 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 								)
 							: null;
 
+						const overlaps = [...document.querySelectorAll(".card-fig")].flatMap((fig) => {
+							const boxes = [...fig.querySelectorAll("dt, dd")].map((el) => {
+								const range = document.createRange();
+								range.selectNodeContents(el);
+								const r = range.getBoundingClientRect();
+								return { text: el.textContent.trim().replace(/\\s+/g, " "), l: r.left, r: r.right, t: r.top, b: r.bottom };
+							});
+							return boxes.flatMap((a, i) =>
+								boxes
+									.slice(i + 1)
+									.filter((b) => a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 4 && b.t < a.b - 4)
+									.map((b) => a.text + " / " + b.text),
+							);
+						});
+
 						return {
+							overlaps,
 							pageHeight: Math.round(document.documentElement.scrollHeight),
 							suppNoticeTotalH,
 							suppNoticeAboveBildH,
@@ -634,6 +650,8 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 
 					assert.equal(m.vw, vp.width, `${vp.width}px ${sc.name} ${route}: viewport width`);
 					assert.ok(m.sw <= m.vw, `${vp.width}px ${sc.name} ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
+
+					assert.deepEqual(m.overlaps, [], `${vp.width}px ${sc.name} ${route}: texts of a card row lie on each other`);
 
 					// Hard cap on compact start-page supplement notice height so notices can never grow unchecked (F1).
 					assert.ok(

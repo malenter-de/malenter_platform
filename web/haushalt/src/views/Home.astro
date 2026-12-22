@@ -731,7 +731,8 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planIncomePerCapita && (
 											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
-												{planIncomePerCapita.roundedLabel}
+												<span class="pc-long">{planIncomePerCapita.roundedLabel}</span>
+												<span class="pc-short">{planIncomePerCapita.shortLabel}</span>
 											</dd>
 										)}
 									</>
@@ -770,7 +771,8 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planExpensesPerCapita && (
 											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
-												{planExpensesPerCapita.roundedLabel}
+												<span class="pc-long">{planExpensesPerCapita.roundedLabel}</span>
+												<span class="pc-short">{planExpensesPerCapita.shortLabel}</span>
 											</dd>
 										)}
 									</>
@@ -806,7 +808,8 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planResultPerCapita && (
 											<dd class="card-per-capita" title={planResultPerCapita.exactLabel} data-per-capita>
-												{planResultPerCapita.roundedLabel}
+												<span class="pc-long">{planResultPerCapita.roundedLabel}</span>
+												<span class="pc-short">{planResultPerCapita.shortLabel}</span>
 											</dd>
 										)}
 									</>
@@ -1331,7 +1334,6 @@ const hasHomePerCapita = Boolean(
 				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
 					{ov.sourceLineCsvLink}
 				</a>
-				{hasAnySupplement && <> — {t.source.leavingNotice}</>}
 			</p>
 
 			{overviewYears.perCapita && <PerCapitaNote {...overviewYears.perCapita.note} />}
@@ -1438,6 +1440,16 @@ const hasHomePerCapita = Boolean(
 	gap: 0.25rem;
 }
 
+/* Beside the original figure a narrow card has no room for the long wording
+   of the per-resident amount, whatever the window's width. */
+.card-figures {
+	container-type: inline-size;
+}
+
+.pc-short {
+	display: none;
+}
+
 .card-fig {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -1517,6 +1529,16 @@ const hasHomePerCapita = Boolean(
 	grid-row: 2;
 	text-align: right;
 	white-space: nowrap;
+}
+
+@container (max-width: 24rem) {
+	.card-fig:has(.card-original) .pc-long {
+		display: none;
+	}
+
+	.card-fig:has(.card-original) .pc-short {
+		display: inline;
+	}
 }
 
 .card-supp-tag {

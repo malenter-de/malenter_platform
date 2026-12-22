@@ -133,6 +133,7 @@ export const de = {
 	},
 	perCapita: {
 		amountLine: "{amount} je Einwohnerin und Einwohner",
+		amountLineShort: "{amount} pro Kopf",
 		unitSwitchLabel: "Beträge gesamt oder je Einwohnerin und Einwohner",
 		choiceTotal: "gesamt",
 		choicePerCapita: "je Einwohnerin und Einwohner",

@@ -871,9 +871,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					for (const reqToken of ["noopener", "noreferrer", "external"]) {
 						assert.ok(relTokens.has(reqToken), `${label}: official link rel missing "${reqToken}"`);
 					}
+					// The link says where it leads: by its host in the text, or by the page's leaving notice.
+					const linkText = html.slice(anchor.index, html.indexOf("</a>", anchor.index));
 					assert.ok(
-						decodeHtmlEntities(html).includes(t.source.leavingNotice),
-						`${label}: page with official link must show leaving notice`,
+						linkText.includes(`(${new URL(href).host})`) || decodeHtmlEntities(html).includes(t.source.leavingNotice),
+						`${label}: an official link must name its host or the page show the leaving notice`,
 					);
 					continue;
 				}

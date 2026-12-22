@@ -99,6 +99,7 @@ export const en: Copy = {
 	},
 	perCapita: {
 		amountLine: "{amount} per resident",
+		amountLineShort: "{amount} per resident",
 		unitSwitchLabel: "Show amounts total or per resident",
 		choiceTotal: "total",
 		choicePerCapita: "per resident",
