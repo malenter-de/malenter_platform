@@ -644,6 +644,17 @@ test("Req 5: every indexable page in each language has a unique title and descri
 			`${parentRoute}: must disambiguate 21108 sibling link aria-label`,
 		);
 	}
+
+	// Review 2 F1: short/medium names (like 27-char "Allgemeine Finanzwirtschaft") must never be truncated with "…".
+	for (const route of ["/2026/aufgabe/unassigned/", "/2024/aufgabe/unassigned/"]) {
+		const html = await readFile(routeToDistFile(distDir, route), "utf8");
+		const title = html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "";
+		assert.equal(title.includes("…"), false, `${route}: short/medium page name must not be cut with "…": "${title}"`);
+		assert.ok(
+			title.startsWith("Allgemeine Finanzwirtschaft"),
+			`${route}: title must keep full name "Allgemeine Finanzwirtschaft": "${title}"`,
+		);
+	}
 });
 
 test("Req 5 (build guard): astro build fails naming both routes when two indexable pages collide in Layout.astro", async () => {
@@ -685,10 +696,26 @@ test("Req 5 (unit): title trimmer never cuts mid-word and build uniqueness check
 	assert.ok(trimmed.endsWith("…"), `Trimmed text must end with ellipsis: "${trimmed}"`);
 	assert.equal(trimmed.includes("Bewirtsch…"), false, `Must not cut mid-word: "${trimmed}"`);
 
-	// buildDistinctTitle keeps qualifier intact and aims near 65 chars for what matters.
+	// Review 2 F1: the brief's own example name (33 chars) stays whole with no "…".
+	const briefExample = buildDistinctTitle(
+		"Verwaltungssteuerung und -Service",
+		", Budgetgruppe 4301, nach Ämtern – Plan 2023",
+	);
+	assert.equal(
+		briefExample,
+		"Verwaltungssteuerung und -Service, Budgetgruppe 4301, nach Ämtern – Plan 2023",
+		`Brief example must keep full name without ellipsis: "${briefExample}"`,
+	);
+
+	// Genuinely overlong names (> 48 chars) trim cleanly at word boundaries while keeping qualifier intact.
 	const title = buildDistinctTitle(longName, ", Budgetgruppe 4301, nach Ämtern – Plan 2023");
 	assert.ok(title.includes("Budgetgruppe 4301, nach Ämtern – Plan 2023"), `Qualifier must stay intact: "${title}"`);
-	assert.ok(title.length <= 72, `What matters should stay concise around 65 chars (got ${title.length}): "${title}"`);
+	const namePart = title.split(", Budgetgruppe 4301")[0];
+	assert.ok(
+		namePart.endsWith("…") && namePart.length <= 48,
+		`Overlong name part should trim <= 48 chars: "${namePart}"`,
+	);
+	assert.equal(namePart.includes("Grundst…"), false, `Must not cut mid-word: "${namePart}"`);
 
 	// Build uniqueness check fails naming both routes on duplicate title or duplicate description in one language.
 	const check = createPageMetaChecker();
