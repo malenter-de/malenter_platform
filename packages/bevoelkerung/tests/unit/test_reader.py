@@ -356,3 +356,27 @@ def test_read_timeline_csv_refuses_age_group_sum_mismatch_and_malformed_inputs(
 
     with pytest.raises(WorkbookError, match=r"not found"):
         read_timeline_csv(tmp_path / "missing_csv")
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_blank_line_followed_by_year_rows(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """L4: a blank line inside the table must fail instead of silently dropping later years."""
+    csv_path = build_timeline_csv(
+        tmp_path / "split.csv",
+        area_name="Musterstadt",
+        rows=[
+            (2017, [150, 60, 40, 215, 250, 285], 1000),
+            (2018, [155, 65, 45, 220, 255, 280], 1020),
+        ],
+    )
+    # Insert a blank line between 2017 and 2018.
+    lines = csv_path.read_text(encoding="utf-8-sig").splitlines()
+    idx_2018 = next(i for i, line in enumerate(lines) if line.startswith("2018;"))
+    lines.insert(idx_2018, '""')
+    csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+
+    with pytest.raises(WorkbookError, match=r"2018.*blank"):
+        read_timeline_csv(csv_path)
