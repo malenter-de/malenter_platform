@@ -4,9 +4,11 @@ Registers ``core.area``, ``core.source`` and ``core.document`` (kind
 ``finance_statistics``) and writes one row per
 ``(area_id, fiscal_year, indicator, source_id)`` into
 ``finanzstatistik.indicator`` using only the privileges of ``malenter_loader``.
-Re-loading the exact same file changes nothing; loading a file with a different
-checksum for a fiscal year already loaded replaces that source's rows for that
-year and names the new document. Knows no municipality.
+Re-loading a fiscal year with identical document id, indicator codes, units,
+values and page changes nothing; loading a file with a different checksum or
+any changed indicator set, unit, value or page (for example after correcting a
+transcription CSV or fixing a reader) replaces that source's rows for that year.
+Knows no municipality.
 """
 
 from __future__ import annotations

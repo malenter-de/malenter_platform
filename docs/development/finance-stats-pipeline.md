@@ -141,8 +141,10 @@ This runs `uv run --locked python -m finanzstatistik load ...`:
    `SET LOCAL ROLE malenter_loader`, ensures `core.area` and `core.source`,
    records each file in `core.document` (`kind = 'finance_statistics'`,
    SHA-256, byte size, `official_url`, `pages = NULL`), and writes
-   `finanzstatistik.indicator` (idempotent on identical SHA-256, replaces a
-   source's year rows on a new SHA-256).
+   `finanzstatistik.indicator` (idempotent when document, indicator set, units,
+   values and page are unchanged; replaces a source's year rows whenever the
+   checksum, indicator set, unit, value or page changes — so correcting a
+   transcription CSV and re-running `load` rewrites the year in place).
 
 ### 3. Load Realsteuervergleich L II 7 tables (`realsteuer_table`: 2004–2011 transcription and 2012–2024 XLSXs)
 
@@ -218,7 +220,8 @@ just finance-stats-load \
    a second printed place (`evidence_document`, `evidence_sha256`,
    `evidence_page`, such as the preliminary report or next plan). Rows lacking
    valid second-place evidence are refused; a year without evidence stays
-   absent.
+   absent. Correcting a value or page in the CSV and re-running `load` updates
+   the stored rows even though the scanned PDF's SHA-256 is unchanged.
 3. **Overlap check against official real-tax statistics:** whenever both the
    municipality's budget bylaws and Realsteuervergleich L II 7 cover the same
    fiscal year (2020–2024 for Malente), `load` reports any tax-rate

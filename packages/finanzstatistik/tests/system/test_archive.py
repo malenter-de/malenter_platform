@@ -2,10 +2,10 @@
 
 Reads the datasets data root pointed to by ``FINANZSTATISTIK_ARCHIVE`` and
 skips cleanly when the environment variable is unset. Covers the complete
-history across all three sources: core-budget debt (2009-2020 PDFs + 2021-2024
+history across all four sources: core-budget debt (2009-2020 PDFs + 2021-2024
 XLSXs), Realsteuervergleich L II 7 (2004-2011 checked-in transcription +
-2012-2024 XLSXs), and Wegweiser Kommune (2006-2024 CSV), plus the cross-source
-comparison check.
+2012-2024 XLSXs), municipal budget bylaws (2020-2026 PDFs), and Wegweiser
+Kommune (2006-2024 CSV), plus the cross-source comparison check.
 """
 
 from __future__ import annotations
@@ -410,7 +410,7 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
     cli_database_env: dict[str, str],
     tmp_path: Path,
 ) -> None:
-    """Load all three archived sources (2004-2024), release with breaks, and freeze validated JSON."""
+    """Load all four archived sources (2004-2026), release with breaks, and freeze validated JSON."""
     db.upgrade(database_url, "head")
     debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
     _rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
