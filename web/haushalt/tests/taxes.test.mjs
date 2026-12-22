@@ -1124,28 +1124,31 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 
 		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
 
-		// Canonical row-7 pages exist at readable slugs.
-		for (const [canonicalRoute, legacyRoute, expectedKind] of [
-			["/2026/einnahmen/sonstiges/", "/2026/einnahmen/zeile-7/", "Sonstiges"],
-			["/en/2026/income/other-income/", "/en/2026/income/row-7/", "Other income"],
+		// Canonical row-7 pages exist at readable slugs, and both legacy zeile-7 and retired
+		// published slugs (sonstige-ertraege) emit < 3 KB noindex redirect stubs (review_1 M1).
+		for (const [canonicalRoute, legacyRoutes, expectedKind] of [
+			["/2026/einnahmen/sonstiges/", ["/2026/einnahmen/zeile-7/", "/2026/einnahmen/sonstige-ertraege/"], "Sonstiges"],
+			["/en/2026/income/other-income/", ["/en/2026/income/row-7/"], "Other income"],
 		]) {
 			const canonicalHtml = await readFile(routeToDistFile(distDir, canonicalRoute), "utf8");
 			assert.match(canonicalHtml, /<main\b/i, `${canonicalRoute}: must be a full content page`);
 			assert.doesNotMatch(canonicalHtml, /http-equiv="refresh"/i, `${canonicalRoute}: must not be a redirect`);
 			assert.ok(canonicalHtml.includes("Erstattungen aus Vorjahren"), `${canonicalRoute}: must list row-7 account`);
 
-			// Legacy redirect stub exists, points to readable slug, names target, and stays < 3 KB.
-			const legacyHtml = await readFile(routeToDistFile(distDir, legacyRoute), "utf8");
-			const bytes = Buffer.byteLength(legacyHtml, "utf8");
-			assert.ok(bytes < 3072, `${legacyRoute}: legacy redirect stub must stay below 3 KB (got ${bytes} B)`);
-			assert.match(
-				legacyHtml,
-				new RegExp(`http-equiv="refresh"[^>]*content="0;\\s*url=${canonicalRoute.replaceAll("/", "\\/")}"`, "i"),
-				`${legacyRoute}: must redirect to ${canonicalRoute}`,
-			);
-			assert.match(legacyHtml, /name="robots"[^>]*content="noindex,\s*nofollow"/i, `${legacyRoute}: must be noindex`);
-			assert.doesNotMatch(legacyHtml, /<link\b[^>]*rel="stylesheet"/i, `${legacyRoute}: no external stylesheet`);
-			assert.ok(legacyHtml.includes(expectedKind), `${legacyRoute}: must name its target "${expectedKind}"`);
+			// Every legacy/retired redirect stub exists, points to canonical slug, names target, and stays < 3 KB.
+			for (const legacyRoute of legacyRoutes) {
+				const legacyHtml = await readFile(routeToDistFile(distDir, legacyRoute), "utf8");
+				const bytes = Buffer.byteLength(legacyHtml, "utf8");
+				assert.ok(bytes < 3072, `${legacyRoute}: legacy redirect stub must stay below 3 KB (got ${bytes} B)`);
+				assert.match(
+					legacyHtml,
+					new RegExp(`http-equiv="refresh"[^>]*content="0;\\s*url=${canonicalRoute.replaceAll("/", "\\/")}"`, "i"),
+					`${legacyRoute}: must redirect to ${canonicalRoute}`,
+				);
+				assert.match(legacyHtml, /name="robots"[^>]*content="noindex,\s*nofollow"/i, `${legacyRoute}: must be noindex`);
+				assert.doesNotMatch(legacyHtml, /<link\b[^>]*rel="stylesheet"/i, `${legacyRoute}: no external stylesheet`);
+				assert.ok(legacyHtml.includes(expectedKind), `${legacyRoute}: must name its target "${expectedKind}"`);
+			}
 		}
 
 		// Walk every built HTML file: no canonical (non-redirect) route or link anywhere may contain zeile- or row-.
