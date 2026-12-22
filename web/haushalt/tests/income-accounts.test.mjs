@@ -50,11 +50,29 @@ function extractRingCentreExact(html) {
 }
 
 test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unnamed accounts, dominance and [accounting] parser", () => {
-	// Every chart entry has a numeric prefix, a state-chart source, and names no municipality.
+	// Every chart entry has a numeric prefix, a concrete statutory/document citation (review_1 L5),
+	// and names no municipality.
 	assert.ok(ACCOUNT_CHART_ENTRIES.length >= 25, "chart table must cover non-cash, internal and truncated accounts");
 	for (const entry of ACCOUNT_CHART_ENTRIES) {
 		assert.match(entry.prefix, /^\d{2,7}$/, `prefix "${entry.prefix}" must be numeric`);
-		assert.ok(entry.source.includes("GemHVO-Doppik SH"), `entry ${entry.prefix} must cite state chart of accounts`);
+		assert.match(
+			entry.source,
+			/VV-Kontenrahmen SH,\s*Anlage\s+2/,
+			`L5: entry ${entry.prefix} must cite a concrete document & annex ("VV-Kontenrahmen SH, Anlage 2")`,
+		);
+		const prefixHead = entry.prefix.slice(0, Math.min(4, entry.prefix.length));
+		assert.match(
+			entry.source,
+			new RegExp(`(?:Kontengruppe|Kontenart)\\s+${prefixHead}`),
+			`L5: entry ${entry.prefix} source must cite its exact Kontengruppe/Kontenart ${prefixHead}`,
+		);
+		if (entry.cashEffect) {
+			assert.match(
+				entry.source,
+				/§\s*\d+[^;)]*GemHVO-Doppik SH/,
+				`L5: cash-effect entry ${entry.prefix} must cite its concrete § in GemHVO-Doppik SH`,
+			);
+		}
 		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
 	}
 
@@ -91,6 +109,24 @@ test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unn
 	);
 	assert.equal(exp4582.wasExpanded, true);
 	assert.match(exp4582.label, /Auflösung oder Herabsetzung von Verbindlichkeiten/);
+
+	// review_1 L7: EÖB Korrektur (opening-balance correction) is written out on its chart-of-accounts entries.
+	for (const [code, printed] of [
+		["4161001", "Erträge aus der Auflösung von Zuschüssen EÖB Korrektur"],
+		["4573001", "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur"],
+		["4581001", "Erträge aus Zuschreibungen EÖB Korrektur"],
+		["5471001", "Wertveränderungen bei Sachanlagen EÖB Korrektur"],
+		["5498001", "Aufw. aus der Zuführung zu Sonderposten EÖB Korrektur"],
+		["5711001", "Abschreibungen Sachanlagen EÖB Korrektur"],
+	]) {
+		const expanded = formatChartAccountLabel(code, printed, "de");
+		assert.equal(expanded.wasExpanded, true, `L7: ${code} must expand EÖB Korrektur`);
+		assert.ok(
+			expanded.label.includes("Eröffnungsbilanz-Korrektur"),
+			`L7: ${code} must write out Eröffnungsbilanz-Korrektur (got "${expanded.label}")`,
+		);
+		assert.doesNotMatch(expanded.label, /\bEÖB\b/, `L7: ${code} must not leave bare EÖB`);
+	}
 
 	const unknown = formatChartAccountLabel("4599999", "Sonderposten Eigenbezeichnung XYZ", "de");
 	assert.equal(unknown.wasExpanded, false);
