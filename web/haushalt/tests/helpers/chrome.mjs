@@ -349,6 +349,8 @@ export async function launchCdpBrowser(chromeBin) {
 
 	return {
 		send,
+		/** The parameters of the next CDP event of that name; subscribe before causing it. */
+		nextEvent: onceEvent,
 		async setViewport(width, height) {
 			await send("Emulation.setDeviceMetricsOverride", {
 				width,

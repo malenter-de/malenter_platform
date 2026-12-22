@@ -472,6 +472,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			await browser.send("Browser.setDownloadBehavior", {
 				behavior: "allow",
 				downloadPath: downloadDir,
+				eventsEnabled: true,
 			});
 			await browser.send("Page.addScriptToEvaluateOnNewDocument", {
 				source: `
@@ -505,7 +506,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assert.equal(await browser.eval("document.documentElement.dataset.theme"), "light");
 			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "theme toggle caused CSP violation");
 
-			// Click CSV download link and verify file lands in downloadDir with CSV content.
+			// The click must start a download with the table in it. Whether the file is then written is the
+			// browser's part: the Chromium of the CI runner cancels every download, with or without a CSP.
+			const downloadBegins = browser.nextEvent("Browser.downloadWillBegin");
 			const downloadFileName = await browser.eval(`(() => {
 				const link = document.querySelector('a[download][href^="data:text/csv"]');
 				if (!link) return null;
@@ -513,19 +516,12 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				return link.getAttribute("download");
 			})()`);
 			assert.ok(downloadFileName, "start page must have a data:text/csv download link");
-			// A slow runner may need seconds, and the name can exist before its content: wait for the content.
-			let downloadedContent = "";
-			let seen = [];
-			for (const until = Date.now() + 15_000; !downloadedContent.includes(",") && Date.now() < until; ) {
-				await new Promise((r) => setTimeout(r, 50));
-				seen = await readdir(downloadDir);
-				if (seen.includes(downloadFileName)) {
-					downloadedContent = await readFile(path.join(downloadDir, downloadFileName), "utf8");
-				}
-			}
+			const download = await downloadBegins;
+			assert.equal(download.suggestedFilename, downloadFileName);
+			const csv = decodeURIComponent(download.url.slice(download.url.indexOf(",") + 1));
 			assert.ok(
-				downloadedContent.includes(","),
-				`CSV download ${downloadFileName} must have content after 15 s; the folder holds: ${seen.join(", ") || "nothing"}`,
+				csv.trim().split("\n").length > 1 && csv.includes(","),
+				`CSV download must hold a table, got: ${csv.slice(0, 80)}`,
 			);
 			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "CSV download caused CSP violation");
 
