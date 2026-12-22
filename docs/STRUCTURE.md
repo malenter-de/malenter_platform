@@ -18,6 +18,9 @@ Development docs describe *process* — how to commit, how to test, how to
 release. They never paraphrase source code, and never duplicate what
 `pyproject.toml` or the `justfile` already states.
 
+`docs/reviews/` holds dated records of a check against the sources
+(`YYYY-MM-DD-<subject>.md`); they are not updated afterwards.
+
 ## 2. Overlay documentation (`docs/<overlay>/`)
 
 If an overlay template is applied (expert report, thesis), it owns exactly one
