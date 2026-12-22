@@ -1,8 +1,15 @@
 // Pure helpers for preliminary-report tax overview fallback (§ 6 Abs. 1 Nr. 1 GemHVO).
-// Leaf module with no imports from income.ts, topics.ts, or supplements.ts so all three
+// Leaf module with no imports from income.ts, topics.ts, or supplements.ts so all callers
 // share the exact same supplement-lookup and printed-row rounding guard cleanly.
 
-import type { Table, TaxOverview, TaxOverviewObservation, TaxOverviewYearValue, UnitDetail } from "./api/index.ts";
+import type {
+	Table,
+	TaxOverview,
+	TaxOverviewLine,
+	TaxOverviewObservation,
+	TaxOverviewYearValue,
+	UnitDetail,
+} from "./api/index.ts";
 import type { ColumnRef } from "./budget.ts";
 
 export interface AcceptedTaxOverviewAccountMatch {
@@ -12,6 +19,23 @@ export interface AcceptedTaxOverviewAccountMatch {
 	sourcePlanYear: number;
 	page: number;
 	documentSha256: string;
+}
+
+export interface AcceptedTaxOverviewRow {
+	row: number;
+	rowLabel: string | null;
+	lines: { line: TaxOverviewLine; obs: TaxOverviewObservation }[];
+	accountsByCode: Map<string, AcceptedTaxOverviewAccountMatch>;
+	accountsSum: number;
+	printedUnitsRowSum: number;
+	unitRowPages: number[];
+	meta: {
+		supplement: number;
+		sourcePlanYear: number;
+		page: number;
+		precisionEur: number;
+		documentSha256: string;
+	};
 }
 
 function findTableColumnIndex(table: Table, col: ColumnRef): number {
@@ -58,16 +82,18 @@ export function findSupplementTaxOverviewObservation(
 
 /**
  * Sum the unit(s)' printed row header total (`line.row === row && line.item === null`)
- * for `(row, col)`. Returns null when no unit prints a non-null row header amount.
+ * for `(row, col)` and collect the unit partial-plan PDF page(s) where that row appears.
+ * Returns `sum: null` when no unit prints a non-null row header amount.
  */
 export function sumPrintedUnitRowTotal(
 	details: readonly UnitDetail[],
 	row: number,
 	col: ColumnRef,
-): { sum: number | null; rowLabel: string | null } {
+): { sum: number | null; rowLabel: string | null; pages: number[] } {
 	let rowLabel: string | null = null;
 	let printedRowSum = 0;
 	let hasPrintedRow = false;
+	const pageSet = new Set<number>();
 	for (const detail of details) {
 		const table = pickRowResultTable(detail, row);
 		if (!table) continue;
@@ -86,46 +112,60 @@ export function sumPrintedUnitRowTotal(
 			if (unitRowAmt !== null) {
 				hasPrintedRow = true;
 				printedRowSum += unitRowAmt;
+				if (rowHeaderLine.page !== null && rowHeaderLine.page > 0) {
+					pageSet.add(rowHeaderLine.page);
+				}
 			}
 		}
 	}
-	return { sum: hasPrintedRow ? printedRowSum : null, rowLabel };
+	return {
+		sum: hasPrintedRow ? printedRowSum : null,
+		rowLabel,
+		pages: [...pageSet].sort((a, b) => a - b),
+	};
 }
 
 /**
- * Return account-keyed preliminary-report fallback figures for `(row, col)` ONLY
- * when the unit(s)' printed row header total agrees with the sum of the
- * preliminary-report lines for that row within rounding (`lineCount * precisionEur`).
+ * Single canonical acceptance check for preliminary-report tax overview fallback
+ * on one form row `(row, col)`:
+ * 1. Requires `col.role === "plan"` and at least one non-total `supplementary_budget`
+ *    line (in `val` or `val.others`) matching `row` (and optional `section`).
+ * 2. Requires a non-null printed row header total across `details` whose difference
+ *    from the overview row sum lies within rounding (`lineCount * precisionEur`).
+ * Returns `null` when the row is absent or fails the rounding guard.
  */
-export function resolveAcceptedTaxOverviewRowAccounts(
+export function resolveAcceptedTaxOverviewRow(
 	taxOverview: TaxOverview | null | undefined,
 	row: number,
 	col: ColumnRef,
 	details: readonly UnitDetail[],
-): Map<string, AcceptedTaxOverviewAccountMatch> {
-	const result = new Map<string, AcceptedTaxOverviewAccountMatch>();
-	if (!taxOverview || col.role !== "plan") return result;
+	options?: { section?: "revenue" | "levy" },
+): AcceptedTaxOverviewRow | null {
+	if (!taxOverview || col.role !== "plan") return null;
 
-	const matching: { line: TaxOverview["lines"][number]; obs: TaxOverviewObservation }[] = [];
+	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
 	for (const line of taxOverview.lines) {
 		if (line.total || line.budget_row !== row) continue;
+		if (options?.section && line.section !== options.section) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
 		const obs = findSupplementTaxOverviewObservation(val);
 		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
 		matching.push({ line, obs });
 	}
-	if (matching.length === 0) return result;
+	if (matching.length === 0) return null;
 
-	const { sum: printedUnitsRowSum } = sumPrintedUnitRowTotal(details, row, col);
+	const { sum: printedUnitsRowSum, rowLabel, pages: unitRowPages } = sumPrintedUnitRowTotal(details, row, col);
 	const accountsSum = matching.reduce((sum, m) => sum + m.obs.amount_eur, 0);
-	const precisionEur = matching[0].obs.precision_eur;
+	const firstObs = matching[0].obs;
+	const precisionEur = firstObs.precision_eur;
 	if (printedUnitsRowSum === null || Math.abs(printedUnitsRowSum - accountsSum) > matching.length * precisionEur) {
-		return result;
+		return null;
 	}
 
+	const accountsByCode = new Map<string, AcceptedTaxOverviewAccountMatch>();
 	for (const { line, obs } of matching) {
 		if (!line.account) continue;
-		result.set(line.account.trim(), {
+		accountsByCode.set(line.account.trim(), {
 			amountEur: obs.amount_eur,
 			precisionEur: obs.precision_eur,
 			supplement: obs.supplement ?? 1,
@@ -134,5 +174,34 @@ export function resolveAcceptedTaxOverviewRowAccounts(
 			documentSha256: obs.document_sha256,
 		});
 	}
-	return result;
+
+	return {
+		row,
+		rowLabel,
+		lines: matching,
+		accountsByCode,
+		accountsSum,
+		printedUnitsRowSum,
+		unitRowPages,
+		meta: {
+			supplement: firstObs.supplement ?? 1,
+			sourcePlanYear: firstObs.source_plan_year,
+			page: firstObs.page,
+			precisionEur: firstObs.precision_eur,
+			documentSha256: firstObs.document_sha256,
+		},
+	};
+}
+
+/**
+ * Convenience wrapper returning only the account-keyed map for an accepted row
+ * (empty map when the row is absent or declined by the rounding guard).
+ */
+export function resolveAcceptedTaxOverviewRowAccounts(
+	taxOverview: TaxOverview | null | undefined,
+	row: number,
+	col: ColumnRef,
+	details: readonly UnitDetail[],
+): Map<string, AcceptedTaxOverviewAccountMatch> {
+	return resolveAcceptedTaxOverviewRow(taxOverview, row, col, details)?.accountsByCode ?? new Map();
 }

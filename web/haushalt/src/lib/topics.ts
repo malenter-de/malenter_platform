@@ -48,7 +48,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
-import { findSupplementTaxOverviewObservation, sumPrintedUnitRowTotal } from "./tax-overview.ts";
+import { resolveAcceptedTaxOverviewRow, sumPrintedUnitRowTotal } from "./tax-overview.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -638,6 +638,34 @@ function pickDetailedTablesByRow(detail: UnitDetail, measure: TopicConfig["measu
 }
 
 /**
+ * Collect the set of result-statement form rows belonging to `measure` across the
+ * leaf units of a resolved topic (derived from `node.kinds` feeds, never hard-coded).
+ */
+export function collectTopicMeasureRows(
+	detailsBySlug: ReadonlyMap<string, UnitDetail>,
+	resolved: ResolvedTopic,
+	taskIndex: LensIndex,
+	measure: TopicConfig["measure"],
+): Set<number> {
+	const rows = new Set<number>();
+	for (const unitNode of collectTopicLeafUnits(resolved, taskIndex)) {
+		const slug = unitNode.unit?.slug;
+		if (!slug) continue;
+		const detail = detailsBySlug.get(slug);
+		if (!detail) continue;
+		for (const tbl of detail.tables) {
+			if (tbl.statement !== "result") continue;
+			for (const line of tbl.lines) {
+				if (isRowForTopicMeasure(line.row, measure, unitNode)) {
+					rows.add(line.row);
+				}
+			}
+		}
+	}
+	return rows;
+}
+
+/**
  * Extract printed account lines matching `topic.items` from the matched units'
  * `UnitDetail` tables for `col`. Returns `null` when no detailed breakdown lines
  * exist for the topic's measure in `detailsBySlug` (so simplified fixtures fall
@@ -669,7 +697,10 @@ export function extractTopicAccountParts(params: {
 	>();
 	let hasAnyDetailedLine = false;
 	let unreportedCount = 0;
-	const rowStats = new Map<number, { reported: number; unreported: number; detail: UnitDetail; unitNode: Node }>();
+	const rowStats = new Map<
+		number,
+		{ reported: number; unreported: number; hasMatchingDroppedItem: boolean; detail: UnitDetail; unitNode: Node }
+	>();
 	let taxOverviewSource: TaxOverviewFallbackMeta | undefined;
 
 	const touchSource = (detail: UnitDetail, unitNode: Node, page: number | null) => {
@@ -746,7 +777,13 @@ export function extractTopicAccountParts(params: {
 			const itemLines = table.lines.filter((l) => l.row === rowNo && l.item !== null && l.breakdown !== false);
 			if (itemLines.length === 0) continue;
 			hasAnyDetailedLine = true;
-			const stat = rowStats.get(rowNo) ?? { reported: 0, unreported: 0, detail, unitNode };
+			const stat = rowStats.get(rowNo) ?? {
+				reported: 0,
+				unreported: 0,
+				hasMatchingDroppedItem: false,
+				detail,
+				unitNode,
+			};
 			rowStats.set(rowNo, stat);
 
 			for (const line of itemLines) {
@@ -754,6 +791,12 @@ export function extractTopicAccountParts(params: {
 				if (amt === null) {
 					unreportedCount += 1;
 					stat.unreported += 1;
+					if (
+						topic.itemsGroupRest ||
+						patterns.some((pat) => itemMatchesPattern({ item: line.item?.trim() || null, label: line.label }, pat))
+					) {
+						stat.hasMatchingDroppedItem = true;
+					}
 					continue;
 				}
 				stat.reported += 1;
@@ -772,51 +815,35 @@ export function extractTopicAccountParts(params: {
 	}
 
 	// Fallback for rows whose single accounts were dropped by a supplementary budget:
-	// fill from the supplement's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO)
-	// ONLY for rows whose overview sum agrees with the unit(s)' printed row header total
-	// within rounding (`lineCount * precisionEur`).
+	// 1. Try the supplement's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO) via
+	//    the shared rounding guard (`resolveAcceptedTaxOverviewRow`).
+	// 2. If a dropped row that matches the topic is not covered by the tax overview (or is
+	//    declined by the rounding guard, e.g. Row 2 grants), include the unit's printed row
+	//    header sum so the topic total and years series never drop millions of euros (H1).
 	let resolvedUnreportedCount = unreportedCount;
-	if (taxOverview && col.role === "plan") {
-		const targetSection = topic.measure === "income" ? "revenue" : "levy";
-		const leafDetails: UnitDetail[] = [];
-		for (const unitNode of leafUnits) {
-			const slug = unitNode.unit?.slug;
-			if (!slug) continue;
-			const detail = detailsBySlug.get(slug);
-			if (detail) leafDetails.push(detail);
-		}
-		for (const [rowNo, stat] of rowStats.entries()) {
-			if (stat.reported !== 0 || stat.unreported <= 0) continue;
-			const rowMatches: {
-				line: TaxOverview["lines"][number];
-				obs: NonNullable<ReturnType<typeof findSupplementTaxOverviewObservation>>;
-			}[] = [];
-			for (const line of taxOverview.lines) {
-				if (line.total || line.section !== targetSection || line.budget_row !== rowNo) continue;
-				const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
-				const obs = findSupplementTaxOverviewObservation(val);
-				if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
-				rowMatches.push({ line, obs });
-			}
-			if (rowMatches.length === 0) continue;
-			const { sum: printedRowSum } = sumPrintedUnitRowTotal(leafDetails, rowNo, col);
-			const overviewRowSum = rowMatches.reduce((sum, m) => sum + m.obs.amount_eur, 0);
-			const precisionEur = rowMatches[0].obs.precision_eur;
-			if (printedRowSum === null || Math.abs(printedRowSum - overviewRowSum) > rowMatches.length * precisionEur) {
-				continue;
-			}
+	const leafDetails: UnitDetail[] = [];
+	for (const unitNode of leafUnits) {
+		const slug = unitNode.unit?.slug;
+		if (!slug) continue;
+		const detail = detailsBySlug.get(slug);
+		if (detail) leafDetails.push(detail);
+	}
+	const targetSection = topic.measure === "income" ? "revenue" : "levy";
+	for (const [rowNo, stat] of rowStats.entries()) {
+		if (stat.reported !== 0 || stat.unreported <= 0) continue;
+		const accepted =
+			taxOverview && col.role === "plan"
+				? resolveAcceptedTaxOverviewRow(taxOverview, rowNo, col, leafDetails, { section: targetSection })
+				: null;
+		if (accepted) {
 			resolvedUnreportedCount = Math.max(0, resolvedUnreportedCount - stat.unreported);
-			for (const { line, obs } of rowMatches) {
+			if (!taxOverviewSource) {
+				taxOverviewSource = accepted.meta;
+			}
+			// L3: cite the unit's own partial-plan page on the unit source entry, never page 12.
+			const unitPage = accepted.unitRowPages[0] ?? 0;
+			for (const { line, obs } of accepted.lines) {
 				hasAnyDetailedLine = true;
-				if (!taxOverviewSource) {
-					taxOverviewSource = {
-						supplement: obs.supplement ?? 1,
-						sourcePlanYear: obs.source_plan_year,
-						page: obs.page,
-						precisionEur: obs.precision_eur,
-						documentSha256: obs.document_sha256,
-					};
-				}
 				recordAccountLine({
 					itemCode: line.account ?? "",
 					label: line.label_de,
@@ -824,13 +851,50 @@ export function extractTopicAccountParts(params: {
 					rowNo,
 					detail: stat.detail,
 					unitNode: stat.unitNode,
-					page: obs.page,
+					page: unitPage > 0 ? unitPage : null,
 				});
+			}
+			continue;
+		}
+		if (stat.hasMatchingDroppedItem) {
+			const { sum: printedRowSum, rowLabel, pages: rowPages } = sumPrintedUnitRowTotal(leafDetails, rowNo, col);
+			if (printedRowSum !== null) {
+				resolvedUnreportedCount = Math.max(0, resolvedUnreportedCount - stat.unreported);
+				if (printedRowSum !== 0) {
+					const rowKey = `row:${rowNo}`;
+					const cleanRowLabel = normalizeAccountLabel(rowLabel ?? "");
+					for (const p of rowPages) {
+						touchSource(stat.detail, stat.unitNode, p);
+					}
+					if (rowPages.length === 0) {
+						touchSource(stat.detail, stat.unitNode, null);
+					}
+					matchedByKey.set(rowKey, {
+						id: `row-${rowNo}`,
+						key: rowKey,
+						itemCode: "",
+						label: cleanRowLabel,
+						labelLang: dataLang,
+						amount: printedRowSum,
+						row: rowNo,
+						unitSlug: stat.detail.unit.slug,
+						unitCode: stat.detail.unit.code ?? stat.unitNode.code ?? null,
+						unitName: stat.detail.unit.name,
+						pages: rowPages,
+						isOtherGroup: false,
+						groupedCount: 1,
+					});
+				}
 			}
 		}
 	}
 
 	if (!hasAnyDetailedLine) return null;
+	// If any matching dropped row could neither be filled from the preliminary report nor from
+	// a printed row header total, fall back to unit-level totals rather than understating.
+	if (resolvedUnreportedCount > 0 && matchedByKey.size > 0 && taxOverviewSource) {
+		return null;
+	}
 
 	const entries = [...matchedByKey.values()].sort((a, b) => {
 		if (b.amount !== a.amount) return b.amount - a.amount;

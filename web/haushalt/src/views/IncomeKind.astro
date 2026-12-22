@@ -159,7 +159,6 @@ for (const [planYear, snap] of snapshots.entries()) {
 					if (!rep) continue;
 					let inForce = line.amounts[colIdx] ?? null;
 					let isTaxOverviewRounded = false;
-					let suppPage = rep.supplement_page;
 					if (inForce === null && line.item !== null && taxOverview) {
 						let accepted = acceptedByFy.get(col.fiscal_year);
 						if (!accepted) {
@@ -175,7 +174,6 @@ for (const [planYear, snap] of snapshots.entries()) {
 						if (match) {
 							inForce = match.amountEur;
 							isTaxOverviewRounded = true;
-							suppPage = match.page;
 						}
 					}
 					if (inForce === rep.amount_eur) continue;
@@ -190,7 +188,7 @@ for (const [planYear, snap] of snapshots.entries()) {
 						label: line.label,
 						derived: Boolean(rep.derived),
 						isTaxOverviewRounded,
-						supplementPage: suppPage,
+						supplementPage: rep.supplement_page,
 						originalPage: rep.page,
 					});
 				}

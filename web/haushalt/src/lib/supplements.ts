@@ -673,8 +673,10 @@ export function buildUnitTableSupplementNotice(params: {
 	originalDoc: Document;
 	supplements: readonly SupplementRef[] | undefined | null;
 	locale: Locale;
+	detail?: UnitDetail | null;
+	taxOverview?: TaxOverview | null;
 }): SupplementNoticeData | null {
-	const { table, planYear, originalDoc, supplements, locale } = params;
+	const { table, planYear, originalDoc, supplements, locale, detail, taxOverview } = params;
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
@@ -683,12 +685,43 @@ export function buildUnitTableSupplementNotice(params: {
 	let allDerived = true;
 	let topRep: ReplacedAmount | null = null;
 
+	const acceptedByRowYear = new Map<string, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	const getAcceptedFor = (rowNo: number, fiscalYear: number) => {
+		const cacheKey = `${rowNo}:${fiscalYear}`;
+		let cached = acceptedByRowYear.get(cacheKey);
+		if (!cached) {
+			cached =
+				detail && taxOverview
+					? resolveAcceptedTaxOverviewRowAccounts(taxOverview, rowNo, { fiscalYear, role: "plan" }, [detail])
+					: new Map();
+			acceptedByRowYear.set(cacheKey, cached);
+		}
+		return cached;
+	};
+
 	for (const line of table.lines) {
 		if (!line.replaced || line.replaced.length === 0) continue;
 		for (let colIdx = 0; colIdx < line.replaced.length; colIdx++) {
 			const rep = line.replaced[colIdx];
 			if (!rep) continue;
-			const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+			const col = table.columns[colIdx];
+			let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+			let isTaxOverviewRounded = false;
+			if (
+				inForce === null &&
+				line.item !== null &&
+				table.statement === "result" &&
+				detail &&
+				taxOverview &&
+				col?.role === "plan" &&
+				col.fiscal_year !== null
+			) {
+				const match = getAcceptedFor(line.row, col.fiscal_year).get(line.item.trim());
+				if (match) {
+					inForce = match.amountEur;
+					isTaxOverviewRounded = true;
+				}
+			}
 			if (inForce === rep.amount_eur) continue;
 			if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
 			const isDerived = Boolean(rep.derived);
@@ -696,7 +729,6 @@ export function buildUnitTableSupplementNotice(params: {
 			else allDerived = false;
 			if (!isDerived) suppPages.push(rep.supplement_page);
 			origPages.push(rep.page);
-			const col = table.columns[colIdx];
 			const colTag = col?.fiscal_year != null && col.fiscal_year !== planYear ? ` (${col.fiscal_year})` : "";
 			const baseLabel = normalizePrintedLabel(line.label);
 			const label = `${baseLabel}${colTag}`;
@@ -708,6 +740,7 @@ export function buildUnitTableSupplementNotice(params: {
 					original: rep.amount_eur,
 					signed: line.total && line.row >= 22,
 					isDerived,
+					isTaxOverviewRounded,
 					locale,
 				}),
 			);
@@ -996,13 +1029,11 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (!rep) continue;
 				let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				let isTaxOverviewRounded = false;
-				let suppPage = rep.supplement_page;
 				if (inForce === null && line.item !== null && taxOverview && col.role === "plan") {
 					const match = getAcceptedRowAccounts(line.row).get(line.item.trim());
 					if (match) {
 						inForce = match.amountEur;
 						isTaxOverviewRounded = true;
-						suppPage = match.page;
 					}
 				}
 				if (inForce === rep.amount_eur) continue;
@@ -1013,7 +1044,9 @@ export function buildAccountLinesSupplementNotice(params: {
 				const isDerived = Boolean(rep.derived);
 				if (isDerived) anyDerived = true;
 				else allDerived = false;
-				if (!isDerived) suppPages.push(suppPage);
+				// L3: keep the unit partial-plan page (`rep.supplement_page`) on the notice's
+				// supplement link instead of mixing it with the preliminary-report page.
+				if (!isDerived) suppPages.push(rep.supplement_page);
 				origPages.push(rep.page);
 				changes.push(
 					makeChangeItem({

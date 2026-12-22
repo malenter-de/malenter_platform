@@ -95,6 +95,7 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	collectTopicLeafUnits,
+	collectTopicMeasureRows,
 	extractTopicAccountParts,
 	isTopicItemsMode,
 	prepareTopicAccountExplorer,
@@ -409,7 +410,7 @@ const topicPartsSuppNotice =
 			? buildAccountLinesSupplementNotice({
 					details: currentUnitDetails,
 					unitSlugs: [...currentUnitDetails.keys()],
-					rowFilter: new Set(isIncomeTopic ? [1, 2, 3, 4, 5, 6, 7, 19] : [11, 12, 13, 14, 15, 16, 21]),
+					rowFilter: collectTopicMeasureRows(currentUnitDetails, resolved, taskIndex, topic.measure),
 					col: ctx.column,
 					planYear: sourcePlanYear,
 					originalDoc: plan.document,

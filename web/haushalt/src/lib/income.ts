@@ -38,7 +38,6 @@ import {
 	type Node,
 	type Table,
 	type TaxOverview,
-	type TaxOverviewObservation,
 	type UnitDetail,
 } from "./api/index.ts";
 import {
@@ -65,7 +64,7 @@ import {
 } from "./items-course.ts";
 import { normalizeSearchText } from "./search.ts";
 import { formatPagesOrDerived } from "./supplements.ts";
-import { findSupplementTaxOverviewObservation, sumPrintedUnitRowTotal } from "./tax-overview.ts";
+import { resolveAcceptedTaxOverviewRow } from "./tax-overview.ts";
 import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -336,20 +335,6 @@ export function extractTaxOverviewRowAccounts(
 	units: readonly Node[],
 	detailsBySlug: ReadonlyMap<string, UnitDetail>,
 ): ExtractedRowAccounts | null {
-	if (!taxOverview || col.role !== "plan") return null;
-	const matching: {
-		line: TaxOverview["lines"][number];
-		value: TaxOverviewObservation;
-	}[] = [];
-	for (const line of taxOverview.lines) {
-		if (line.total || line.budget_row !== row) continue;
-		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
-		const obs = findSupplementTaxOverviewObservation(val);
-		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
-		matching.push({ line, value: obs });
-	}
-	if (matching.length === 0) return null;
-
 	const firstUnit = units[0];
 	const firstSlug = firstUnit?.unit?.slug ?? "";
 	const firstDetail = firstSlug ? detailsBySlug.get(firstSlug) : undefined;
@@ -360,56 +345,46 @@ export function extractTaxOverviewRowAccounts(
 		const detail = detailsBySlug.get(slug);
 		if (detail) unitDetails.push(detail);
 	}
-	const { sum: printedUnitsRowSum, rowLabel } = sumPrintedUnitRowTotal(unitDetails, row, col);
+	const accepted = resolveAcceptedTaxOverviewRow(taxOverview, row, col, unitDetails);
+	if (!accepted) return null;
 
-	const firstVal = matching[0].value;
-	const accounts: PrintedAccountLine[] = matching
-		.map(({ line, value }) => ({
+	const accounts: PrintedAccountLine[] = accepted.lines
+		.map(({ line, obs }) => ({
 			unitSlug: firstDetail?.unit.slug ?? firstSlug,
 			unitCode: firstDetail?.unit.code ?? firstUnit?.code ?? null,
 			unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
 			row,
 			item: line.account ?? "",
 			label: line.label_de,
-			amount: value.amount_eur,
-			page: value.page,
+			amount: obs.amount_eur,
+			page: obs.page,
 		}))
 		.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
 
-	const accountsSum = accounts.reduce((sum, a) => sum + a.amount, 0);
-	const precisionEur = firstVal.precision_eur;
-	if (printedUnitsRowSum === null || Math.abs(printedUnitsRowSum - accountsSum) > matching.length * precisionEur) {
-		return null;
-	}
-	const unitRowGap = printedUnitsRowSum - accountsSum;
-	const pages = [...new Set(matching.map((m) => m.value.page))].sort((a, b) => a - b);
+	const unitRowGap = accepted.printedUnitsRowSum - accepted.accountsSum;
+	// L3: cite the unit's own partial-plan page(s) on the unit source entry, never preliminary-report
+	// page 12 (which is already cited explicitly via `taxOverviewSource.page`).
 	const sources: AccountUnitSource[] = firstDetail
 		? [
 				{
 					slug: firstDetail.unit.slug,
 					code: firstDetail.unit.code ?? firstUnit?.code ?? null,
 					name: firstDetail.unit.name,
-					pages,
+					pages: accepted.unitRowPages,
 				},
 			]
 		: [];
 
 	return {
 		row,
-		rowLabel,
+		rowLabel: accepted.rowLabel,
 		accounts,
-		accountsSum,
-		printedUnitsRowSum,
+		accountsSum: accepted.accountsSum,
+		printedUnitsRowSum: accepted.printedUnitsRowSum,
 		unitRowGap,
 		unreportedCount: 0,
 		sources,
-		taxOverviewSource: {
-			supplement: firstVal.supplement ?? 1,
-			sourcePlanYear: firstVal.source_plan_year,
-			page: firstVal.page,
-			precisionEur: firstVal.precision_eur,
-			documentSha256: firstVal.document_sha256,
-		},
+		taxOverviewSource: accepted.meta,
 	};
 }
 

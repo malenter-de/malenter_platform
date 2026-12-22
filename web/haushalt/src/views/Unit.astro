@@ -38,7 +38,15 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAssignedCodeForUnit, getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAssignedCodeForUnit,
+	getBudget,
+	getLens,
+	getPlan,
+	getTaxOverview,
+	getUnit,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalInvestmentsView,
 	canonicalYearView,
@@ -114,10 +122,11 @@ const unitIsActual = ctx.isPartsActual;
 const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
-const [plan, detail, assignedCode] = await Promise.all([
+const [plan, detail, assignedCode, taxOverview] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getUnit(selected.area.ars, sourcePlanYear, slug),
 	getAssignedCodeForUnit(sourcePlanYear, slug),
+	getTaxOverview(selected.area.ars),
 ]);
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,
@@ -379,6 +388,8 @@ const preparedTables = detail.tables.map((table) => {
 						originalDoc: detail.document,
 						supplements: unitSupplements,
 						locale,
+						detail,
+						taxOverview,
 					})
 				: null,
 		captionTitle,
