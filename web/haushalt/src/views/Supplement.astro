@@ -296,6 +296,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 								data-supplement-link={link.kind}
 							>
 								{link.label}
+								<span class="sr-only"> {p.sourceLinkForResult}</span>
 							</a>
 						</>
 					))}
@@ -363,6 +364,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 										data-supplement-link={link.kind}
 									>
 										{link.label}
+										<span class="sr-only"> {p.sourceLinkForFinancial}</span>
 									</a>
 								</>
 							))}
@@ -523,6 +525,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 															data-supplement-link="supplement-doc"
 														>
 															{unit.supplementPageLink.label}
+															<span class="sr-only"> {fill(p.sourceLinkForUnit, { unit: unit.name })}</span>
 														</a>
 													) : (
 														<span>–</span>

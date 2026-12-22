@@ -554,8 +554,8 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 		assert.equal(resFull.status, 0, `full build failed:\n${resFull.stdout}\n${resFull.stderr}`);
 
 		for (const [locale, route, expectedH1, navLabel] of [
-			["de", "/statistik/", "Finanzen laut amtlicher Statistik", "Amtliche Statistik"],
-			["en", "/en/statistics/", "Finances according to official statistics", "Official statistics"],
+			["de", "/statistik/", "Statistik: Finanzen laut amtlicher Statistik", "Statistik"],
+			["en", "/en/statistics/", "Statistics: finances according to official statistics", "Statistics"],
 		]) {
 			const html = await readFile(routeToDistFile(distFull, route), "utf8");
 			const h1 = stripTags(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");

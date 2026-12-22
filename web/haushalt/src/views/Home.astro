@@ -43,6 +43,7 @@ import {
 	getFinanceStats,
 	getLens,
 	getPopulation,
+	loadAreaEnglishNames,
 	loadTopics,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -110,11 +111,12 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, configuredTopics] = await Promise.all([
+const [budget, population, financeStats, configuredTopics, areasEn] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadTopics(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const [snapshots, accountsDocsByYear] = await Promise.all([
@@ -598,6 +600,10 @@ const featuredExplorer = prepareLevelExplorer(
 	featuredCol,
 	"default",
 	featuredIsActual,
+	undefined,
+	"default",
+	null,
+	areasEn,
 );
 
 const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
@@ -660,11 +666,6 @@ const description = fill(t.meta.homeDescription, {
 	municipality: budget.area.name,
 });
 
-const onwardLinks = [
-	{ href: routes.data[locale], label: ov.linkData },
-	{ href: routes.method[locale], label: ov.linkMethod },
-	{ href: routes.glossary[locale], label: ov.linkGlossary },
-];
 const hasHomePerCapita = Boolean(
 	overviewYears.perCapita ||
 		planIncomePerCapita ||
@@ -744,8 +745,7 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planIncomePerCapita && (
 											<dd class="card-per-capita" title={planIncomePerCapita.exactLabel} data-per-capita>
-												<span class="pc-long">{planIncomePerCapita.roundedLabel}</span>
-												<span class="pc-short">{planIncomePerCapita.shortLabel}</span>
+												{planIncomePerCapita.roundedLabel}
 											</dd>
 										)}
 									</>
@@ -784,8 +784,7 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planExpensesPerCapita && (
 											<dd class="card-per-capita" title={planExpensesPerCapita.exactLabel} data-per-capita>
-												<span class="pc-long">{planExpensesPerCapita.roundedLabel}</span>
-												<span class="pc-short">{planExpensesPerCapita.shortLabel}</span>
+												{planExpensesPerCapita.roundedLabel}
 											</dd>
 										)}
 									</>
@@ -821,8 +820,7 @@ const hasHomePerCapita = Boolean(
 										)}
 										{planResultPerCapita && (
 											<dd class="card-per-capita" title={planResultPerCapita.exactLabel} data-per-capita>
-												<span class="pc-long">{planResultPerCapita.roundedLabel}</span>
-												<span class="pc-short">{planResultPerCapita.shortLabel}</span>
+												{planResultPerCapita.roundedLabel}
 											</dd>
 										)}
 									</>
@@ -1064,7 +1062,15 @@ const hasHomePerCapita = Boolean(
 			)}
 
 			{featuredSupplementNotice && (
-				<SupplementNotice notice={featuredSupplementNotice} scope="home-areas" compact={true} />
+				<SupplementNotice
+					notice={featuredSupplementNotice}
+					scope="home-areas"
+					oneLine={true}
+					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
+						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
+						year: featuredSupplementNotice.planYear,
+					})}
+				/>
 			)}
 
 			<LevelExplorer
@@ -1100,12 +1106,81 @@ const hasHomePerCapita = Boolean(
 					</a>
 				</p>
 			</div>
+		</div>
+	</section>
 
-			{homeTopics.length > 0 && (
+	{newestDebtStats &&
+		(() => {
+			const debtPublishers = [
+				newestDebtStats.sourcePublisher,
+				newestDebtStats.totalSourcePublisher && newestDebtStats.totalSourcePublisher !== newestDebtStats.sourcePublisher
+					? newestDebtStats.totalSourcePublisher
+					: null,
+			].filter((p): p is string => Boolean(p));
+			return (
+				<section class="section rule-top stats-home-section" aria-labelledby="stats-home-heading">
+					<div class="wrap">
+						<article class="stats-home-card arbo-surface" data-finance-stats-card>
+							<div class="stats-home-main">
+								<h2 id="stats-home-heading" class="stats-home-heading">
+									{t.financeStats.homeCardHeading}
+								</h2>
+								<p class="stats-home-amount tnum">
+									<span title={newestDebtStats.exactWithUnit} data-finance-stats-per-resident>
+										<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
+										<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
+									</span>
+									{newestDebtStats.totalFormatted && newestDebtStats.totalExact && (
+										<>
+											{" · "}
+											<span
+												class="stats-home-total"
+												title={fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
+												data-finance-stats-total
+											>
+												<span aria-hidden="true">
+													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalFormatted })}
+												</span>
+												<span class="sr-only">
+													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
+												</span>
+											</span>
+										</>
+									)}
+								</p>
+								<p class="stats-home-sub" data-finance-stats-source>
+									{debtPublishers.length > 0 ? (
+										<>
+											{fill(t.financeStats.homeCardSourcePrefix, { year: newestDebtStats.fiscalYear })}{" "}
+											{debtPublishers.map((publisher, idx) => [
+												idx > 0 ? ", " : null,
+												dataLang ? <span lang={dataLang}>{publisher}</span> : publisher,
+											])}
+										</>
+									) : (
+										fill(t.financeStats.homeCardSubline, {
+											label: newestDebtStats.indicatorLabel,
+											year: newestDebtStats.fiscalYear,
+										})
+									)}
+								</p>
+							</div>
+							<a class="stats-home-link" href={statisticsRoute(locale)}>
+								{t.financeStats.homeCardLink}
+							</a>
+						</article>
+					</div>
+				</section>
+			);
+		})()}
+
+	{homeTopics.length > 0 && (
+		<div class="section rule-top home-topics-section">
+			<div class="wrap">
 				<nav class="home-topics" aria-labelledby="home-topics-heading" data-home-topics>
-					<h3 id="home-topics-heading" class="home-topics-heading">
+					<h2 id="home-topics-heading" class="home-topics-heading">
 						{ov.topicsHeading}
-					</h3>
+					</h2>
 					<ul class="home-topics-list">
 						{homeTopics.map((topic) => (
 							<li>
@@ -1116,9 +1191,9 @@ const hasHomePerCapita = Boolean(
 						))}
 					</ul>
 				</nav>
-			)}
+			</div>
 		</div>
-	</section>
+	)}
 
 	<section class="section rule-top years-section" aria-labelledby="years-overview-heading">
 		{overviewYears.showChart && overviewYears.perCapita ? (
@@ -1217,6 +1292,7 @@ const hasHomePerCapita = Boolean(
 					)}
 
 					<p class="years-trend-row" data-overview-trend-link>
+						<span>{ov.trendLinkPrefix}</span>{" "}
 						<a class="years-trend-link" href={trendRoute(locale)}>
 							{ov.trendLink}
 						</a>
@@ -1263,92 +1339,17 @@ const hasHomePerCapita = Boolean(
 				)}
 
 				<p class="years-trend-row" data-overview-trend-link>
+					<span>{ov.trendLinkPrefix}</span>{" "}
 					<a class="years-trend-link" href={trendRoute(locale)}>
 						{ov.trendLink}
 					</a>
 				</p>
 			</div>
 		)}
-
-		{newestDebtStats &&
-			(() => {
-				const debtPublishers = [
-					newestDebtStats.sourcePublisher,
-					newestDebtStats.totalSourcePublisher &&
-					newestDebtStats.totalSourcePublisher !== newestDebtStats.sourcePublisher
-						? newestDebtStats.totalSourcePublisher
-						: null,
-				].filter((p): p is string => Boolean(p));
-				return (
-					<div class="wrap stats-home-wrap">
-						<article class="stats-home-card arbo-surface" data-finance-stats-card>
-							<div class="stats-home-main">
-								<h3 class="stats-home-heading">{t.financeStats.homeCardHeading}</h3>
-								<p class="stats-home-amount tnum">
-									<span title={newestDebtStats.exactWithUnit} data-finance-stats-per-resident>
-										<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
-										<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
-									</span>
-									{newestDebtStats.totalFormatted && newestDebtStats.totalExact && (
-										<>
-											{" · "}
-											<span
-												class="stats-home-total"
-												title={fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
-												data-finance-stats-total
-											>
-												<span aria-hidden="true">
-													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalFormatted })}
-												</span>
-												<span class="sr-only">
-													{fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
-												</span>
-											</span>
-										</>
-									)}
-								</p>
-								<p class="stats-home-sub" data-finance-stats-source>
-									{debtPublishers.length > 0 ? (
-										<>
-											{fill(t.financeStats.homeCardSourcePrefix, { year: newestDebtStats.fiscalYear })}{" "}
-											{debtPublishers.map((publisher, idx) => [
-												idx > 0 ? ", " : null,
-												dataLang ? <span lang={dataLang}>{publisher}</span> : publisher,
-											])}
-										</>
-									) : (
-										fill(t.financeStats.homeCardSubline, {
-											label: newestDebtStats.indicatorLabel,
-											year: newestDebtStats.fiscalYear,
-										})
-									)}
-								</p>
-							</div>
-							<a class="stats-home-link" href={statisticsRoute(locale)}>
-								{fill(t.financeStats.homeCardLink, {
-									firstYear: newestDebtStats.firstYear,
-									lastYear: newestDebtStats.lastYear,
-								})}
-							</a>
-						</article>
-					</div>
-				);
-			})()}
 	</section>
 
-	<section class="section rule-top links-section" aria-labelledby="overview-links-heading">
+	<section class="section rule-top links-section">
 		<div class="wrap section-stack">
-			<h2 id="overview-links-heading" class="sr-only">{ov.linksHeading}</h2>
-			<ul class="overview-links" data-overview-links>
-				{onwardLinks.map((item) => (
-					<li>
-						<a class="overview-link" href={item.href}>
-							{item.label}
-						</a>
-					</li>
-				))}
-			</ul>
-
 			<p class="overview-source" data-overview-source>
 				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")} ·{" "}
 				<a href={routes.data[locale]}>{ov.sourceLineDataLink}</a> ·{" "}
@@ -1403,8 +1404,9 @@ const hasHomePerCapita = Boolean(
 }
 
 .years-section,
-.links-section {
-	padding-block: clamp(1.1rem, 2vw, 1.5rem);
+.links-section,
+.stats-home-section {
+	padding-block: clamp(0.85rem, 1.8vw, 1.3rem);
 }
 
 /* The portal is a prototype: one quiet line after the cards, never between H1 and the first figure. */
@@ -1459,16 +1461,7 @@ const hasHomePerCapita = Boolean(
 	margin: 0;
 	display: grid;
 	gap: 0.25rem;
-}
-
-/* Beside the original figure a narrow card has no room for the long wording
-   of the per-resident amount, whatever the window's width. */
-.card-figures {
 	container-type: inline-size;
-}
-
-.pc-short {
-	display: none;
 }
 
 .card-fig {
@@ -1553,12 +1546,16 @@ const hasHomePerCapita = Boolean(
 }
 
 @container (max-width: 24rem) {
-	.card-fig:has(.card-original) .pc-long {
-		display: none;
+	.card-fig:has(.card-original):has(.card-per-capita) .card-original {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		text-align: right;
 	}
 
-	.card-fig:has(.card-original) .pc-short {
-		display: inline;
+	.card-fig:has(.card-original):has(.card-per-capita) .card-per-capita {
+		grid-column: 1 / -1;
+		grid-row: 3;
+		text-align: right;
 	}
 }
 
@@ -1644,10 +1641,12 @@ const hasHomePerCapita = Boolean(
 
 .years-trend-row {
 	margin: 0;
-}
-
-.stats-home-wrap {
-	margin-top: 0.9rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.45rem;
+	font-size: 0.92rem;
+	color: var(--muted);
 }
 
 .stats-home-card {
@@ -1861,33 +1860,8 @@ const hasHomePerCapita = Boolean(
 	font-weight: 600;
 }
 
-.overview-links {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem 1.4rem;
-}
-
-.overview-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.overview-link:hover {
-	color: var(--blue-hover);
-}
-
 .overview-source {
 	margin: 0;
-	padding-top: 0.8rem;
-	border-top: 1px solid var(--arbo-hairline);
 	font-size: 0.88rem;
 	color: var(--muted);
 	line-height: 1.55;
@@ -1999,9 +1973,11 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section,
+	.stats-home-section,
+	.home-topics-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.3rem;
+		padding-block: 0.28rem;
 	}
 
 	.section-stack {
@@ -2161,35 +2137,45 @@ const hasHomePerCapita = Boolean(
 	}
 
 	/* Keep every stretched bar row well above WCAG 2.5.8 (24 px) while fitting
-	   a 7-area + 8-topic start page in default ring mode under 3,500 px at 375 px. */
+	   a 7-area + 8-topic start page with the debt card above y = 1,800 at 375 px. */
+	.areas-section :global(.ranked-list) {
+		gap: 0.28rem;
+	}
+
 	.areas-section :global(.bar-row) {
-		padding-block: 0.08rem;
-		gap: 0.04rem 0.4rem;
-		min-height: 2.15rem;
-		font-size: 0.88rem;
+		padding-block: 0.04rem;
+		gap: 0.02rem 0.35rem;
+		min-height: 2rem;
+		font-size: 0.86rem;
 	}
 
 	.areas-section :global(.bar-link) {
 		min-height: 0;
-		line-height: 1.15;
+		line-height: 1.12;
 	}
 
 	.areas-section :global(.bar-track-wrap) {
-		height: 0.3rem;
+		height: 0.28rem;
 	}
 
 	.areas-section :global(.rank-sum) {
-		margin-top: 0.18rem;
-		font-size: 0.8rem;
-		line-height: 1.24;
+		margin-top: 0.14rem;
+		font-size: 0.78rem;
+		line-height: 1.2;
 	}
 
 	.areas-section :global(.ring-basis-details) {
-		margin-top: 0.15rem;
+		margin-top: 0.1rem;
+	}
+
+	.areas-section :global(.ring-basis-summary) {
+		min-height: 1.85rem;
+		padding-block: 0.1rem;
 	}
 
 	.areas-section :global(.directory-prompt) {
-		margin-top: 0.1rem;
+		margin-top: 0.05rem;
+		padding-top: 0.05rem;
 		font-size: 0.82rem;
 	}
 
@@ -2261,10 +2247,6 @@ const hasHomePerCapita = Boolean(
 		font-size: 0.84rem;
 	}
 
-	.stats-home-wrap {
-		margin-top: 0.28rem;
-	}
-
 	.stats-home-card {
 		padding: 0.38rem 0.65rem;
 		gap: 0.12rem 0.65rem;
@@ -2299,17 +2281,9 @@ const hasHomePerCapita = Boolean(
 		font-size: 0.8rem;
 	}
 
-	.overview-links {
-		gap: 0 0.85rem;
-		font-size: 0.84rem;
-	}
-
-	.overview-link {
-		min-height: 1.9rem;
-	}
-
 	.overview-source {
-		padding-top: 0.28rem;
+		padding-top: 0.15rem;
+		border-top: 0;
 		font-size: 0.76rem;
 		line-height: 1.3;
 	}

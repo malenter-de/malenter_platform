@@ -293,8 +293,10 @@ h4 {
 	}
 
 	.skip,
+	.dir-skip-alpha,
 	.site-nav,
 	.nav-links,
+	.phone-actions,
 	.phone-menu,
 	.nav-tools,
 	.header-context,
@@ -315,11 +317,24 @@ h4 {
 		display: none;
 	}
 
-	.table-wrap,
-	.years-table-wrap,
-	.compare-table-wrap,
-	.flow-table-wrap,
-	.chart-scroll {
+	@supports selector(::details-content) {
+		main details:has(table):not([open])::details-content {
+			content-visibility: visible;
+			display: block;
+		}
+	}
+
+	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scroll wrappers in print. */
+	main
+		[class]:is(
+			.table-wrap,
+			.table-scroll,
+			.stats-table-wrap,
+			.years-table-wrap,
+			.compare-table-wrap,
+			.flow-table-wrap,
+			.chart-scroll
+		) {
 		overflow: visible;
 		max-width: none;
 		border: 0;

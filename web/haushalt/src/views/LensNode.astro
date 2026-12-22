@@ -50,6 +50,7 @@ import {
 	getPlan,
 	getPopulation,
 	type LensId,
+	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -151,10 +152,11 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats] = await Promise.all([
+const [budget, population, financeStats, areasEn] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -214,10 +216,10 @@ const { planHeader, basisControl } = await buildLensContext(
 );
 
 const trailNodes = getTrail(index, currentNode.id);
-const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index);
+const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index, areasEn);
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const currentDisp = displayNodeLabel(currentNode, locale, index);
+const currentDisp = displayNodeLabel(currentNode, locale, index, areasEn);
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
 const nodeExpenses =
@@ -343,7 +345,17 @@ const leadCompareEntries = prepareLeadCompare(
 				accountsDocsByYear,
 			},
 );
-const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale, accountsDocsByYear);
+const partsCompare = preparePartsCompare(
+	index,
+	currentNode,
+	ctx,
+	lens,
+	budget,
+	snapshots,
+	locale,
+	accountsDocsByYear,
+	areasEn,
+);
 const explorer = prepareLevelExplorer(
 	index,
 	currentNode,
@@ -356,6 +368,7 @@ const explorer = prepareLevelExplorer(
 	partsCompare.hasComparable ? partsCompare.rows : null,
 	ctx.view,
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
+	areasEn,
 );
 const rootIncomeKinds =
 	isRoot && lens === "task"
@@ -427,7 +440,16 @@ const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
 			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs)
-			: prepareFlowModel(index, ctx, sourcePlanYear, rootFlowHeldBackCount, locale, incomeBandHrefs, plan.document)
+			: prepareFlowModel(
+					index,
+					ctx,
+					sourcePlanYear,
+					rootFlowHeldBackCount,
+					locale,
+					incomeBandHrefs,
+					plan.document,
+					areasEn,
+				)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -452,6 +474,7 @@ const explainProps =
 				ctx.subpageView,
 				heroIsActual,
 				investmentsHref,
+				areasEn,
 			);
 const rootFinResolved =
 	isRoot && lens === "task" ? resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column) : null;
@@ -870,14 +893,20 @@ const primaryApiPath =
 								fiscalYear
 							) : part.key === "nodeName" ? (
 								currentDisp.baseLabel && currentDisp.note ? (
-									<>
-										{currentDisp.baseLabelLang ? (
+									[
+										currentDisp.baseLabelLang ? (
 											<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
 										) : (
 											currentDisp.baseLabel
-										)}{" "}
-										({currentDisp.note})
-									</>
+										),
+										" (",
+										currentDisp.noteLang ? (
+											<span lang={currentDisp.noteLang}>{currentDisp.note}</span>
+										) : (
+											currentDisp.note
+										),
+										")",
+									]
 								) : currentDisp.labelLang ? (
 									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
 								) : (

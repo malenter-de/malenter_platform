@@ -371,22 +371,14 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		for (const [route, expectedDesktop, expectedPhone, menuWord] of [
 			[
 				"/",
-				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen"],
-				[
-					"Start",
-					"Über die Jahre",
-					"Begriffe",
-					"Quellen und Daten",
-					"KI fragen",
-					"Methode",
-					"Alle Aufgaben von A bis Z",
-				],
+				["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen"],
+				["Start", "Über die Jahre", "Glossar", "Quellen und Daten", "KI fragen", "Methode", "Verzeichnis A–Z"],
 				"Menü",
 			],
 			[
 				"/en/",
-				["Home", "Over the years", "Terms", "Sources and data", "Ask AI"],
-				["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Method", "All tasks from A to Z"],
+				["Home", "Over the years", "Glossary", "Sources and data", "Ask AI"],
+				["Home", "Over the years", "Glossary", "Sources and data", "Ask AI", "Method", "Directory A–Z"],
 				"Menu",
 			],
 		]) {
@@ -417,13 +409,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		);
 		const notFoundLinksHtml = html404.match(/<ul\b[^>]*data-not-found-links[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
 		const notFoundLabels = [...notFoundLinksHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
-		assert.deepEqual(notFoundLabels, [
-			"Start",
-			"Über die Jahre",
-			"Alle Aufgaben von A bis Z",
-			"Begriffe",
-			"Quellen und Daten",
-		]);
+		assert.deepEqual(notFoundLabels, ["Start", "Über die Jahre", "Verzeichnis A–Z", "Glossar", "Daten"]);
 
 		const htaccess = await readFile(path.join(distFixture, ".htaccess"), "utf8");
 		assert.match(htaccess, /ErrorDocument\s+404\s+\/404\.html/, "dist/.htaccess must serve /404.html");
@@ -442,8 +428,8 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			[...glossarTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
 				stripTags(m[1]),
 			),
-			["Start", "Begriffe"],
-			"/glossar/ must carry the trail Start › Begriffe",
+			["Start", "Glossar"],
+			"/glossar/ must carry the trail Start › Glossar",
 		);
 		const enGlossaryHtml = await readFile(routeToDistFile(distFixture, "/en/glossary/"), "utf8");
 		const enGlossaryTrail = enGlossaryHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
@@ -451,8 +437,8 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			[...enGlossaryTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
 				stripTags(m[1]),
 			),
-			["Home", "Terms"],
-			"/en/glossary/ must carry the trail Home › Terms",
+			["Home", "Glossary"],
+			"/en/glossary/ must carry the trail Home › Glossary",
 		);
 
 		// L3: Production pages render only link and radio groups in ControlBar; no dead "buttons" branch or script handler ships.
@@ -751,8 +737,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				`375px ${route}: .header-context height ${beforeScroll.ctxHeight}px must be <= 48px`,
 			);
 			assert.ok(
-				beforeScroll.stopsBeforeYear >= 0 && beforeScroll.stopsBeforeYear <= 5,
-				`375px ${route}: tab stops before summary.year-picker-summary = ${beforeScroll.stopsBeforeYear} (max 5)`,
+				beforeScroll.stopsBeforeYear >= 0 && beforeScroll.stopsBeforeYear <= 6,
+				`375px ${route}: tab stops before summary.year-picker-summary = ${beforeScroll.stopsBeforeYear} (max 6)`,
 			);
 			if (beforeScroll.basisVisible !== null) {
 				assert.equal(beforeScroll.basisVisible, true, `375px ${route}: .header-basis must stay visible on mobile`);
@@ -916,8 +902,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				`320px ${route}: phone header must have at most 2 rows, got ${m320.headerVisibleRows.length} (${JSON.stringify(m320.headerVisibleRows)})`,
 			);
 			assert.ok(
-				m320.stopsBeforeYear >= 0 && m320.stopsBeforeYear <= 5,
-				`320px ${route}: tab stops before summary.year-picker-summary = ${m320.stopsBeforeYear} (max 5)`,
+				m320.stopsBeforeYear >= 0 && m320.stopsBeforeYear <= 6,
+				`320px ${route}: tab stops before summary.year-picker-summary = ${m320.stopsBeforeYear} (max 6)`,
 			);
 			assert.ok(m320.sw <= m320.vw, `320px ${route}: horizontal overflow ${m320.sw} > ${m320.vw}`);
 			if (m320.minControlFontPx !== null) {

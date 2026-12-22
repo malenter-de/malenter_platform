@@ -362,16 +362,24 @@ test("build from fixture renders all four pages in both languages with full shel
 	assert.ok(enIndex.includes(`€20.5${NBSP}million`), "English start page must show planned income in en-GB");
 	assert.ok(enIndex.includes(`+€500${NBSP}thousand`), "English start page must show planned result in en-GB");
 	assert.equal([...enIndex.matchAll(/data-bar-row\b/g)].length, 3, "English start page must render 3 bar rows");
-	const germanPrintedLabels = [
-		"Schule und Kultur",
-		"Innere Verwaltung",
-		...(soleUnassignedChildLabel ? [soleUnassignedChildLabel] : []),
+	const englishAreaRows = [
+		["Schools and culture", "Schule und Kultur"],
+		["Central administration", "Innere Verwaltung"],
 	];
-	for (const label of germanPrintedLabels) {
+	for (const [enLabel, deLabel] of englishAreaRows) {
 		assert.match(
 			enIndex,
-			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${label}<\\/a>`),
-			`English start page must mark "${label}" with lang="de"`,
+			new RegExp(
+				`<a\\b[^>]*class="bar-link[^"]*"[^>]*>${enLabel}<\\/a>[\\s\\S]*?<span\\b[^>]*lang="de"[^>]*>${deLabel}<\\/span>`,
+			),
+			`English start page must show "${enLabel}" with German "${deLabel}" in brackets with lang="de"`,
+		);
+	}
+	if (soleUnassignedChildLabel) {
+		assert.match(
+			enIndex,
+			new RegExp(`<a\\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>${soleUnassignedChildLabel}<\\/a>`),
+			`English start page must mark "${soleUnassignedChildLabel}" with lang="de"`,
 		);
 	}
 	if (soleUnassignedChildLabel) {

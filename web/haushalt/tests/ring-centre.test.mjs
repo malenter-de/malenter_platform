@@ -273,7 +273,7 @@ test("Requirement 2 (live Chromium): ring centre & outer labels survive hyphens:
 		// exact full accessible name strictly once in the live Chromium AXTree (no duplication).
 		for (const [route, expectedName] of [
 			["/2026/einheit/produktbudget-21101/", "↑ Schulträgeraufgaben"],
-			["/2026/aufgabe/area-1/", "↑ Gesamthaushalt"],
+			["/2026/aufgabe/area-1/", "↑ Alle Aufgaben"],
 		]) {
 			await browser.setViewport(320, 900);
 			await browser.goto(`${server.origin}${route}`);

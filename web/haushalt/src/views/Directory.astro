@@ -29,6 +29,7 @@ import {
 	getLens,
 	getPlan,
 	getUnit,
+	loadAreaEnglishNames,
 	loadTopics,
 	resolveMunicipality,
 	type UnitDetail,
@@ -56,7 +57,11 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
+const [budget, topics, areasEn] = await Promise.all([
+	getBudget(selected.area.ars),
+	loadTopics(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
+]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
 const plan = await getPlan(selected.area.ars, sourcePlanYear);
@@ -116,6 +121,7 @@ const directory = prepareDirectory({
 	locale,
 	topics,
 	unitDetailsBySlug,
+	areasEn,
 });
 
 const alternates = directoryAlternates(fiscalYear);
@@ -225,39 +231,55 @@ const termNotes = buildTermNotes(termIds, locale);
 					{directory.areaLegend.map((item) => (
 						<li class="dir-legend-item" data-legend-slot={item.colorSlot}>
 							<span class={`dir-swatch slot-${item.colorSlot}`} aria-hidden="true"></span>
-							<span lang={item.labelLang}>{item.label}</span>
+							<span>
+								{item.labelLang ? <span lang={item.labelLang}>{item.label}</span> : item.label}
+								{item.printedLabel && [
+									" (",
+									item.printedLabelLang ? (
+										<span lang={item.printedLabelLang}>{item.printedLabel}</span>
+									) : (
+										item.printedLabel
+									),
+									")",
+								]}
+							</span>
 						</li>
 					))}
 				</ul>
 			)}
 
-			<nav class="alpha-nav" aria-label={dirCopy.alphaNavLabel} data-directory-alpha>
-				<ol class="alpha-list">
-					{directory.alphaLinks.map((item) => (
-						<li>
-							{item.hasEntries ? (
-								<a
-									class="alpha-link"
-									href={`#${item.anchorId}`}
-									aria-label={fill(dirCopy.alphaJumpTo, { letter: item.letter })}
-									data-alpha-letter={item.letter}
-								>
-									{item.letter}
-								</a>
-							) : (
-								<span class="alpha-empty" aria-hidden="true" data-alpha-empty={item.letter}>
-									{item.letter}
-								</span>
-							)}
-						</li>
-					))}
-				</ol>
-			</nav>
+			<div class="alpha-nav-wrap">
+				<a class="skip dir-skip-alpha" href="#dir-entries" data-directory-skip-alpha>
+					{dirCopy.skipAlpha}
+				</a>
+				<nav class="alpha-nav" aria-label={dirCopy.alphaNavLabel} data-directory-alpha>
+					<ol class="alpha-list">
+						{directory.alphaLinks.map((item) => (
+							<li>
+								{item.hasEntries ? (
+									<a
+										class="alpha-link"
+										href={`#${item.anchorId}`}
+										aria-label={fill(dirCopy.alphaJumpTo, { letter: item.letter })}
+										data-alpha-letter={item.letter}
+									>
+										{item.letter}
+									</a>
+								) : (
+									<span class="alpha-empty" aria-hidden="true" data-alpha-empty={item.letter}>
+										{item.letter}
+									</span>
+								)}
+							</li>
+						))}
+					</ol>
+				</nav>
+			</div>
 		</div>
 	</section>
 
 	<section class="section rule-top" data-directory-sections>
-		<div class="wrap dir-groups">
+		<div id="dir-entries" class="wrap dir-groups" tabindex="-1">
 			{directory.topics.length > 0 && (
 				<section
 					id="dir-topics"
@@ -348,7 +370,11 @@ const termNotes = buildTermNotes(termIds, locale);
 									>
 										{entry.label}
 									</a>
-									{entry.note && <span class="dir-note"> ({entry.note})</span>}
+									{entry.note && (
+										<span class="dir-note">
+											{[" (", entry.noteLang ? <span lang={entry.noteLang}>{entry.note}</span> : entry.note, ")"]}
+										</span>
+									)}
 									{entry.disambiguator && (
 										<span class="dir-context" data-directory-disambiguator>
 											{entry.disambiguator.badge && <span class="dir-badge">{entry.disambiguator.badge}</span>}
@@ -364,14 +390,12 @@ const termNotes = buildTermNotes(termIds, locale);
 											<span class="dir-badge dir-badge-moved">{entry.moved.badge}</span>
 											<span class="dir-moved-target">
 												{" → "}
-												{entry.moved.targetLabel ? (
-													<>
-														<span lang={entry.moved.targetLabelLang}>{entry.moved.targetLabel}</span> (
-														{entry.moved.targetKey})
-													</>
-												) : (
-													entry.moved.targetKey
-												)}
+												{entry.moved.targetLabel
+													? [
+															<span lang={entry.moved.targetLabelLang}>{entry.moved.targetLabel}</span>,
+															` (${entry.moved.targetKey})`,
+														]
+													: entry.moved.targetKey}
 											</span>
 										</span>
 									)}
@@ -546,6 +570,19 @@ const termNotes = buildTermNotes(termIds, locale);
 	height: 0.85rem;
 	border-radius: 3px;
 	background: var(--hh-color);
+}
+
+.alpha-nav-wrap {
+	position: relative;
+}
+
+.dir-skip-alpha[hidden] {
+	display: none;
+}
+
+.dir-skip-alpha:focus {
+	left: 0;
+	top: 0;
 }
 
 .alpha-nav {

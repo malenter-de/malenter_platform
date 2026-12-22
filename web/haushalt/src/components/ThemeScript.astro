@@ -55,6 +55,34 @@
 	});
 	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
 		window.addEventListener("pageshow", () => syncPicture(readStoredPicture()));
+		const supportsPrintDetailsCss = () => {
+			try {
+				return (
+					typeof CSS !== "undefined" &&
+					typeof CSS.supports === "function" &&
+					CSS.supports("selector(::details-content)") &&
+					CSS.supports("selector(:has(*))")
+				);
+			} catch {
+				return false;
+			}
+		};
+		let printOpenedDetails = [];
+		window.addEventListener("beforeprint", () => {
+			if (supportsPrintDetailsCss()) return;
+			for (const details of document.querySelectorAll("main details:not([open])")) {
+				if (details.querySelector("table")) {
+					details.open = true;
+					printOpenedDetails.push(details);
+				}
+			}
+		});
+		window.addEventListener("afterprint", () => {
+			for (const details of printOpenedDetails) {
+				details.open = false;
+			}
+			printOpenedDetails = [];
+		});
 	}
 	document.addEventListener("change", (event) => {
 		const target = event.target;

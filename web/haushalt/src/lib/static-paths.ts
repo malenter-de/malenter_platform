@@ -12,6 +12,7 @@ import {
 	getPlan,
 	getUnit,
 	type LensId,
+	loadAreaEnglishNames,
 	loadTopics,
 	resolveMunicipality,
 	type UnitDetail,
@@ -107,7 +108,7 @@ export async function getLensRootPaths(lens: LensId, view: YearViewMode = "defau
 /** Static paths for non-root lens nodes that have children. */
 export async function getLensNodePaths(lens: LensId, view: YearViewMode = "default", locale: Locale = "de") {
 	const selected = await resolveMunicipality();
-	const budget = await getBudget(selected.area.ars);
+	const [budget, areasEn] = await Promise.all([getBudget(selected.area.ars), loadAreaEnglishNames(selected.area.ars)]);
 	const paths: {
 		params: { year: string; node: string };
 		props: {
@@ -128,7 +129,7 @@ export async function getLensNodePaths(lens: LensId, view: YearViewMode = "defau
 		const index = indexLensTree(tree);
 		for (const node of getBranchNodes(index)) {
 			if (node.kind === "root") continue;
-			const disp = displayNodeLabel(node, locale, index);
+			const disp = displayNodeLabel(node, locale, index, areasEn);
 			paths.push({
 				params: { year: String(entry.fiscalYear), node: node.id },
 				props: {

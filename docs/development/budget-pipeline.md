@@ -24,6 +24,7 @@ municipality:
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 | `root_levels` | no | Levels identifying the whole-budget root unit (default `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. |
 | `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). |
+| `[framework.areas_en]` | no | Map of single-digit top-level product-area codes (`"1"`–`"6"`) to plain-English area names shown alongside the German printed name in brackets on English portal pages. |
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
 
 ### `sources/<id>.toml` and `<stem>.state.json`

@@ -1070,7 +1070,20 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 					assert.match(row[1], /class="dir-amount/, `${route}: row missing amount`);
 					assert.match(row[1], /<a\b[^>]*class="dir-link/, `${route}: row missing link`);
 					if (locale === "en") {
-						assert.match(row[1], /<a\b[^>]*class="dir-link[^"]*"[^>]*lang="de"/, `${route}: EN row missing lang="de"`);
+						const isAreaRow = /<span\b[^>]*class="dir-kind[^"]*"[^>]*>\s*Product area\s*<\/span>/i.test(row[1]);
+						if (isAreaRow) {
+							assert.match(
+								row[1],
+								/<span\b[^>]*lang="de"[^>]*>/,
+								`${route}: EN area row must mark German name in brackets with lang="de"`,
+							);
+						} else {
+							assert.match(
+								row[1],
+								/<a\b[^>]*class="dir-link[^"]*"[^>]*lang="de"/,
+								`${route}: EN row missing lang="de"`,
+							);
+						}
 					}
 				}
 				// Year menu switches directly between years' directory pages and matches <main data-basis>.
