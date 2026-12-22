@@ -445,31 +445,39 @@ class Checker:
                     if found is not None:
                         whole = found.in_force if in_force else found.original
                     self.outcome.add(year, check, row, name, page, value, whole)
-                if row in _SUMMABLE[statement]:
-                    total, terms = leaves.total(row, year, in_force=in_force)
-                    value -= sum(
-                        printed.rows.get(other, {}).get(column, (0, 0))[0]
-                        for other in _WHOLE_ONLY_TERMS.get((statement, row), ())
-                    )
-                    self.outcome.add(
-                        year,
-                        f"supplement leaf sums {statement}",
-                        row,
-                        name,
-                        page,
-                        value,
-                        total,
-                        terms=terms,
-                        # The unit check reads the plan's pages, not the supplement's.
-                        proven=not in_force and self._proven(year, statement, [row]),
-                    )
-                elif released is None:
+                if row not in _SUMMABLE[statement] and released is None:
                     self.outcome.skip(year, check, f"row {row} is not in the release files")
         if released is not None and current is not None:
             for row, cells in released.rows.items():
                 found = cells.get(current)
                 if found is not None and row not in printed.rows:
                     self.outcome.add(year, check, row, "new", found.page, None, found.in_force)
+        for column, (name, in_force) in sides.items():
+            for row in sorted(_SUMMABLE[statement]):
+                cell = printed.rows.get(row, {}).get(column)
+                total, terms = leaves.total(row, year, in_force=in_force)
+                # A row the supplement leaves blank must be nothing in the leaves too.
+                if cell is None and not total:
+                    continue
+                value, page = None, None
+                if cell is not None:
+                    value, page = cell
+                    value -= sum(
+                        printed.rows.get(other, {}).get(column, (0, 0))[0]
+                        for other in _WHOLE_ONLY_TERMS.get((statement, row), ())
+                    )
+                self.outcome.add(
+                    year,
+                    f"supplement leaf sums {statement}",
+                    row,
+                    name,
+                    page,
+                    value,
+                    total,
+                    terms=terms,
+                    # The unit check reads the plan's pages, not the supplement's.
+                    proven=not in_force and self._proven(year, statement, [row]),
+                )
 
     # --- annual accounts and printed budget units -----------------------------
 
