@@ -340,3 +340,35 @@ def test_check_break_text_amounts_catches_swapped_pairs_and_unrelated_indicators
         ),
     )
     assert check_release_break_amounts(valid_release) == ()
+
+
+def test_extract_and_check_break_amounts_handles_alternate_units_and_rejects_unrecognised_numbers() -> (
+    None
+):
+    """Alternate currency units are recognised, and any unrecognised non-year number fails (L4)."""
+    assert extract_break_amounts("Ab 2010 gelten 1,5 Millionen Euro.", "de") == (
+        Decimal("1500000"),
+    )
+    assert extract_break_amounts("Ab 2010 gelten 1.234 TEUR.", "de") == (Decimal("1234000"),)
+    assert extract_break_amounts("Ab 2010 gelten 1.234 T€.", "de") == (Decimal("1234000"),)
+    assert extract_break_amounts("Ab 2010 gelten 1.234 Tausend Euro.", "de") == (
+        Decimal("1234000"),
+    )
+    assert extract_break_amounts("From 2010, EUR 1,234k apply.", "en") == (Decimal("1234000"),)
+    assert extract_break_amounts("From 2010, 1.5 million EUR apply.", "en") == (Decimal("1500000"),)
+
+    # An unrecognised unit with a non-year number must never pass silently even when both
+    # languages omit a known unit.
+    unknown_de = "Ab 2010 entfallen 1.234 XEUR auf Kassenkredite."
+    unknown_en = "From 2010, 1,234 XEUR are cash credits."
+    mismatches = check_break_text_amounts(
+        [("demo_debt", 2010, unknown_de, unknown_en)],
+        {("demo_debt", 2010): (Decimal("1234000"),)},
+    )
+    assert mismatches != ()
+    assert any("unrecognised" in m.reason.lower() for m in mismatches)
+
+    # Four-digit calendar years alone stay accepted.
+    years_de = "Ab 2013 gilt der Zensus 2011 statt 1987."
+    years_en = "From 2013 onward, the 2011 census replaces 1987."
+    assert check_break_text_amounts([("demo_debt", 2013, years_de, years_en)], {}) == ()
