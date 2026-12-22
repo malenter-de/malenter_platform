@@ -1,0 +1,742 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
+const fixtureApiRoot = path.join(__dirname, "fixture/api");
+const popFixtureApiRoot = path.join(__dirname, "fixture/population/api");
+const statsFixtureApiRoot = path.join(__dirname, "fixture/finanzstatistik/api");
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&nbsp;/g, "\u00a0")
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed ? path.join(distDir, trimmed, "index.html") : path.join(distDir, "index.html");
+}
+
+function runAstroBuild(apiDir, outDir, extraEnv = {}) {
+	execFileSync(astroBin, ["build", "--outDir", outDir], {
+		cwd: pkgRoot,
+		env: {
+			...process.env,
+			ASTRO_TELEMETRY_DISABLED: "1",
+			HAUSHALT_API_DIR: apiDir,
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsFixtureApiRoot,
+			...extraEnv,
+		},
+		stdio: "pipe",
+	});
+}
+
+async function collectHtmlFiles(dir, prefix = "") {
+	const out = [];
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) {
+			out.push(...(await collectHtmlFiles(path.join(dir, entry.name), rel)));
+		} else if (entry.name.endsWith(".html")) {
+			out.push(rel);
+		}
+	}
+	return out.sort();
+}
+
+async function createRealisticStartFixture(baseDir) {
+	await cp(fixtureApiRoot, baseDir, { recursive: true });
+	const taskPath = path.join(baseDir, "v1/budget/999990000000/plans/2026/lenses/task.json");
+	const task = JSON.parse(await readFile(taskPath, "utf8"));
+	// Expand to 6 Malente-like areas plus 1 moved forwarding unit in area 1 for directory testing.
+	const extraAreas = [
+		["area-3", "3", "Soziales und Jugend", 3_100_000],
+		["area-4", "4", "Gesundheit und Sport", 1_400_000],
+		["area-5", "5", "Räumliche Planung, Bau und Verkehr", 4_200_000],
+		["area-6", "6", "Zentrale Finanzwirtschaft", 2_300_000],
+	];
+	for (const [id, code, label, exp] of extraAreas) {
+		task.nodes.push({
+			id,
+			parent: "root",
+			kind: "area",
+			label,
+			code,
+			unit: null,
+			figures: [
+				{
+					fiscal_year: 2026,
+					role: "plan",
+					income: Math.round(exp * 0.4),
+					expenses: exp,
+					result: -Math.round(exp * 0.6),
+				},
+			],
+		});
+		task.nodes.push({
+			id: `group-${code}-1`,
+			parent: id,
+			kind: "group",
+			label: `${label} – Bereich`,
+			code: `${code}1`,
+			unit: null,
+			figures: [
+				{
+					fiscal_year: 2026,
+					role: "plan",
+					income: Math.round(exp * 0.4),
+					expenses: exp,
+					result: -Math.round(exp * 0.6),
+				},
+			],
+		});
+	}
+	// Add a moved 0 EUR forwarding unit pointing to 11101 to verify no "( 11101)" space regression.
+	task.nodes.push({
+		id: "unit-produktbudget-332001",
+		parent: "group-1-1",
+		kind: "unit",
+		label: "Alte Stelle ab 2026: 11101",
+		code: "1.1.1",
+		unit: {
+			slug: "produktbudget-332001",
+			level: "Produktbudget",
+			key: "332001",
+			name: "Alte Stelle ab 2026: 11101",
+			code: "1.1.1",
+		},
+		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 }],
+	});
+	await writeFile(taskPath, JSON.stringify(task, null, 2), "utf8");
+
+	// Also create a unit JSON file for the moved unit so Astro builds cleanly.
+	const sampleUnitPath = path.join(baseDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+	const sampleUnit = JSON.parse(await readFile(sampleUnitPath, "utf8"));
+	sampleUnit.unit = {
+		slug: "produktbudget-332001",
+		level: "Produktbudget",
+		key: "332001",
+		name: "Alte Stelle ab 2026: 11101",
+		code: "1.1.1",
+	};
+	await writeFile(
+		path.join(baseDir, "v1/budget/999990000000/plans/2026/units/produktbudget-332001.json"),
+		JSON.stringify(sampleUnit, null, 2),
+		"utf8",
+	);
+
+	// 8 curated topics matching Malente's start-page topic bar.
+	const topicsToml = [
+		["verwaltung", "Verwaltung", "Administration", "1.1"],
+		["schule", "Schulen", "Schools", "2.1"],
+		["soziales", "Soziales", "Social services", "3"],
+		["sport", "Sport und Bäder", "Sports", "4"],
+		["bauen", "Bauen und Straßen", "Building", "5"],
+		["finanzen", "Finanzen", "Finance", "6"],
+		["gremien", "Gremien", "Council", "1.1.1"],
+		["buergerservice", "Bürgerservice", "Citizen services", "1.2"],
+	]
+		.map(
+			([id, nameDe, nameEn, code]) =>
+				`[[topic]]\nid = "${id}"\nname_de = "${nameDe}"\nname_en = "${nameEn}"\ndescription_de = "Beschreibung ${nameDe}"\ndescription_en = "Description ${nameEn}"\nfeatured = true\ncodes = ["${code}"]\n`,
+		)
+		.join("\n");
+	const topicsPath = path.join(baseDir, "topics.toml");
+	await writeFile(topicsPath, topicsToml, "utf8");
+	return topicsPath;
+}
+
+test("Requirement 3 (unit): instance.toml [framework.areas_en] parser and area lookup", async () => {
+	const malenteToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
+	assert.equal(parseInstanceArs(malenteToml), "010550028028");
+	const malenteAreas = parseInstanceAreaNamesEn(malenteToml);
+	assert.equal(
+		Object.keys(malenteAreas).length,
+		6,
+		"instances/malente/instance.toml must define all 6 English area names",
+	);
+	assert.equal(malenteAreas["1"], "Central administration");
+	assert.equal(malenteAreas["2"], "Schools and culture");
+	assert.equal(malenteAreas["3"], "Social affairs and youth");
+	assert.equal(malenteAreas["4"], "Health and sport");
+	assert.equal(malenteAreas["5"], "Shaping the environment");
+	assert.equal(malenteAreas["6"], "Central finance");
+
+	assert.equal(resolveAreaEnglishName({ id: "area-2", kind: "area", code: "2" }, malenteAreas), "Schools and culture");
+	// NodeRef without .code still resolves via canonical area-N id.
+	assert.equal(resolveAreaEnglishName({ id: "area-1", kind: "area" }, malenteAreas), "Central administration");
+	// Groups and units stay untouched.
+	assert.equal(resolveAreaEnglishName({ id: "group-2-1", kind: "group", code: "21" }, malenteAreas), null);
+	assert.equal(resolveAreaEnglishName({ id: "unit-x", kind: "unit", code: "2.1.1" }, malenteAreas), null);
+	assert.equal(Object.keys(parseInstanceAreaNamesEn('[area]\nars = "999990000000"\n')).length, 0);
+});
+
+test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + live Chromium CDP)", async (t) => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-nav-access-"));
+	const distFixture = path.join(tmpBase, "dist-fixture");
+	const realisticApi = path.join(tmpBase, "realistic-api");
+	const distRealistic = path.join(tmpBase, "dist-realistic");
+
+	let srvFixture = null;
+	let srvRealistic = null;
+	let browser = null;
+
+	try {
+		const realisticTopics = await createRealisticStartFixture(realisticApi);
+		runAstroBuild(fixtureApiRoot, distFixture);
+		runAstroBuild(realisticApi, distRealistic, { HAUSHALT_TOPICS_FILE: realisticTopics });
+
+		// ------------------------------------------------------------------
+		// Requirement 1: One canonical name per target across header, H1,
+		// breadcrumb, footer, and start page (DE & EN).
+		// ------------------------------------------------------------------
+		await t.test(
+			"Req 1 (static): one name per target across header, H1, breadcrumb, footer, and start page",
+			async () => {
+				const targets = {
+					de: {
+						glossary: { route: "/glossar/", name: "Glossar" },
+						data: { route: "/daten/", name: "Daten" },
+						statistics: { route: "/statistik/", name: "Statistik" },
+						directory: { route: "/2026/verzeichnis/", name: "Verzeichnis A–Z" },
+						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre" },
+					},
+					en: {
+						glossary: { route: "/en/glossary/", name: "Glossary" },
+						data: { route: "/en/data/", name: "Data" },
+						statistics: { route: "/en/statistics/", name: "Statistics" },
+						directory: { route: "/en/2026/index/", name: "Directory A–Z" },
+						trend: { route: "/en/trend/task/", name: "Over the years" },
+					},
+				};
+
+				for (const locale of ["de", "en"]) {
+					const homeRoute = locale === "de" ? "/" : "/en/";
+					const yearRoute = locale === "de" ? "/2026/" : "/en/2026/";
+					const homeHtml = await readFile(routeToDistFile(distFixture, homeRoute), "utf8");
+					const yearHtml = await readFile(routeToDistFile(distFixture, yearRoute), "utf8");
+
+					const headerLinksYear = new Map();
+					const navHtml = yearHtml.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+					for (const m of navHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+						headerLinksYear.set(m[1], stripTags(m[2]));
+					}
+
+					const footerLinksYear = new Map();
+					const footHtml = yearHtml.match(/<nav\b[^>]*id="footer-nav"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+					for (const m of footHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+						footerLinksYear.set(m[1], stripTags(m[2]));
+					}
+
+					const homeMain = homeHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+					const homeLinks = new Map();
+					for (const m of homeMain.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+						const txt = stripTags(m[2]);
+						if (!homeLinks.has(m[1])) homeLinks.set(m[1], new Set());
+						homeLinks.get(m[1]).add(txt);
+					}
+
+					for (const [key, { route, name }] of Object.entries(targets[locale])) {
+						assert.equal(headerLinksYear.get(route), name, `${locale} header name for ${key}`);
+						assert.equal(footerLinksYear.get(route), name, `${locale} footer name for ${key}`);
+
+						const pageHtml = await readFile(routeToDistFile(distFixture, route), "utf8");
+						const h1 = stripTags(pageHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? "");
+						assert.ok(
+							h1 === name || h1.startsWith(`${name}:`),
+							`${locale} ${route}: H1 "${h1}" must equal "${name}" or start with "${name}:"`,
+						);
+						const trailCurrent = stripTags(
+							pageHtml.match(
+								/<span\b[^>]*class="trail-current[^"]*"[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/span>/i,
+							)?.[1] ?? "",
+						);
+						assert.equal(trailCurrent, name, `${locale} ${route}: breadcrumb current text must be "${name}"`);
+
+						// Start page links to trend, directory, statistics, data carry exact canonical name.
+						if (homeLinks.has(route)) {
+							assert.ok(
+								homeLinks.get(route).has(name),
+								`${locale} start page link to ${route} must include "${name}", got ${JSON.stringify([...homeLinks.get(route)])}`,
+							);
+						}
+					}
+
+					// "Weiterführende Seiten" block is gone on start page; no "pro Kopf" on start page.
+					assert.doesNotMatch(
+						homeMain,
+						/data-overview-links/,
+						`${locale}: Weiterführende Seiten block must be removed`,
+					);
+					assert.doesNotMatch(homeMain, /\bpro\s+Kopf\b/i, `${locale}: start page must not use "pro Kopf"`);
+				}
+			},
+		);
+
+		// ------------------------------------------------------------------
+		// Requirement 3: English area names with German in brackets on ring,
+		// lists, tables, breadcrumbs; lower levels remain German as printed.
+		// ------------------------------------------------------------------
+		await t.test(
+			"Req 3 (static): English area names with German in brackets across ring, lists, tables, breadcrumbs",
+			async () => {
+				for (const route of ["/en/", "/en/2026/"]) {
+					const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+					assert.match(html, /Schools and culture/, `${route}: missing English area name`);
+					assert.match(html, /Central administration/, `${route}: missing English area name`);
+					assert.match(
+						html,
+						/<span\b[^>]*lang="de"[^>]*>Schule und Kultur<\/span>/,
+						`${route}: missing German in brackets`,
+					);
+					assert.match(
+						html,
+						/<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>/,
+						`${route}: missing German in brackets`,
+					);
+					// Ring SVG contains both English name and German name in brackets.
+					const ringSvg = html.match(/<svg\b[^>]*class="[^"]*\bring-svg\b[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+					assert.match(ringSvg, /Schools/, `${route}: ring SVG missing English area name`);
+					assert.match(ringSvg, /Schule/, `${route}: ring SVG missing German area name in brackets`);
+				}
+
+				// Area page breadcrumb + H1 + lower group stays German.
+				const areaHtml = await readFile(routeToDistFile(distFixture, "/en/2026/task/area-1/"), "utf8");
+				assert.match(areaHtml, /Central administration \(<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>\)/);
+				assert.match(
+					areaHtml,
+					/<a\b[^>]*class="bar-link[^"]*"[^>]*lang="de"[^>]*>Steuerung und Service<\/a>/,
+					"Product groups below area stay German as printed",
+				);
+
+				// Unit page breadcrumb & eyebrow show English area with German in brackets; unit stays German.
+				const unitHtml = await readFile(routeToDistFile(distFixture, "/en/2026/unit/produktbudget-11101/"), "utf8");
+				const eyebrow = unitHtml.match(/<p\b[^>]*data-unit-eyebrow[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+				assert.match(eyebrow, /Central administration\s+\(<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>\)/);
+
+				// Directory & trend pages show English area with German in brackets.
+				const dirHtml = await readFile(routeToDistFile(distFixture, "/en/2026/index/"), "utf8");
+				assert.match(dirHtml, /Central administration/);
+				assert.match(dirHtml, /<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>/);
+				const trendHtml = await readFile(routeToDistFile(distFixture, "/en/trend/task/"), "utf8");
+				assert.match(trendHtml, /Schools and culture/);
+				assert.match(trendHtml, /<span\b[^>]*lang="de"[^>]*>Schule und Kultur<\/span>/);
+				const trendAreaHtml = await readFile(routeToDistFile(distFixture, "/en/trend/task/area-1/"), "utf8");
+				assert.match(trendAreaHtml, /Central administration \(<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>\)/);
+			},
+		);
+
+		// ------------------------------------------------------------------
+		// Requirement 4: Unique accessible link names across all built pages,
+		// disambiguated supplement evidence links, bundled /daten/ licences.
+		// ------------------------------------------------------------------
+		await t.test(
+			"Req 4 (static): unique link names across all built pages, disambiguated evidence links, bundled licences",
+			async () => {
+				const htmlFiles = await collectHtmlFiles(distFixture);
+				for (const rel of htmlFiles) {
+					const html = await readFile(path.join(distFixture, rel), "utf8");
+					if (/http-equiv="refresh"/i.test(html)) continue;
+					const seen = new Map();
+					for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+						if (/\baria-hidden="true"/i.test(m[1])) continue;
+						const href = m[1].match(/\bhref="([^"]+)"/i)?.[1];
+						if (!href) continue;
+						const ariaLabel = m[1].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+						const name = (ariaLabel ?? stripTags(m[2])).trim();
+						if (!name) continue;
+						const prev = seen.get(name);
+						if (prev !== undefined) {
+							assert.equal(prev, href, `${rel}: duplicate link name "${name}" pointing to "${prev}" vs "${href}"`);
+						} else {
+							seen.set(name, href);
+						}
+					}
+				}
+
+				// Supplement evidence links carry visually hidden "für <unit>" / "for <unit>".
+				for (const [route, suffixWord] of [
+					["/2026/nachtrag/", "für"],
+					["/en/2026/supplement/", "for"],
+				]) {
+					const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+					const unitsTable =
+						html.match(/<table\b[^>]*data-supplement-units-table[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? "";
+					const evidenceLinks = [
+						...unitsTable.matchAll(/<a\b[^>]*data-supplement-link="supplement-doc"[^>]*>([\s\S]*?)<\/a>/gi),
+					];
+					assert.ok(evidenceLinks.length >= 1, `${route}: expected unit evidence links`);
+					for (const link of evidenceLinks) {
+						assert.match(
+							link[1],
+							new RegExp(`<span\\b[^>]*class="sr-only"[^>]*>\\s*${suffixWord}\\s+[^<]+<\\/span>`),
+							`${route}: unit evidence link must carry visually hidden "${suffixWord} <unit>"`,
+						);
+					}
+				}
+
+				// /daten/ and /en/data/: licence links are bundled in intro, NOT repeated inside per-file ul.dataset-list li.
+				for (const route of ["/daten/", "/en/data/"]) {
+					const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+					const lists = [...html.matchAll(/<ul\b[^>]*class="dataset-list[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi)];
+					assert.ok(lists.length >= 3, `${route}: expected dataset lists`);
+					for (const list of lists) {
+						assert.doesNotMatch(
+							list[1],
+							/creativecommons\.org|govdata\.de/i,
+							`${route}: dataset file list must not repeat per-file licence links`,
+						);
+					}
+					const intros = [...html.matchAll(/<p\b[^>]*class="downloads-intro[^"]*"[^>]*>([\s\S]*?)<\/p>/gi)];
+					assert.ok(intros.length >= 3, `${route}: expected bundled licence intros`);
+					for (const intro of intros) {
+						assert.match(intro[1], /<a\b[^>]*href="https?:\/\//i, `${route}: downloads-intro must link the licence`);
+					}
+				}
+			},
+		);
+
+		// ------------------------------------------------------------------
+		// Requirement 7 (static): leftovers — no space before ":" on /statistik/,
+		// no "( 11101)" in directory, no "↑ Gesam…".
+		// ------------------------------------------------------------------
+		await t.test("Req 7 (static): typography leftovers fixed on statistics, directory, and ring centre", async () => {
+			for (const route of ["/statistik/", "/en/statistics/"]) {
+				const html = await readFile(routeToDistFile(distFixture, route), "utf8");
+				const sources = html.match(/<div\b[^>]*data-stats-sources[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+				const rawText = sources.replace(/<[^>]+>/g, "");
+				assert.doesNotMatch(
+					rawText,
+					/Statistisches Landesamt Musterland\s+:|Muster-Stiftung\s+:/,
+					`${route}: must have no space before ":"`,
+				);
+				assert.match(
+					rawText,
+					/Statistisches Landesamt Musterland:/,
+					`${route}: colon must sit directly after publisher name`,
+				);
+			}
+
+			const dirHtml = await readFile(routeToDistFile(distRealistic, "/2026/verzeichnis/"), "utf8");
+			const movedBlock = dirHtml.match(/data-directory-moved[^>]*>([\s\S]*?)<\/span>\s*<\/div>/i)?.[1] ?? "";
+			assert.ok(movedBlock.length > 0, "realistic directory must contain a moved unit row");
+			assert.doesNotMatch(movedBlock, /\(\s+11101\)/, "directory moved target must not render '( 11101)'");
+			assert.match(movedBlock, /\(11101\)/, "directory moved target must render '(11101)' without space");
+
+			const areaHtml = await readFile(routeToDistFile(distFixture, "/2026/aufgabe/area-1/"), "utf8");
+			const rcParentHtml = areaHtml.match(/<a\b[^>]*class="[^"]*\brc-parent\b[^"]*"[^>]*>([\s\S]*?)<\/a>/i)?.[1] ?? "";
+			const rcParentText = stripTags(rcParentHtml);
+			assert.doesNotMatch(rcParentText, /↑\s*Gesam/, "ring centre must never render '↑ Gesam…'");
+			assert.match(
+				rcParentText,
+				/↑\s*Alle Aufgaben/,
+				`ring centre must render '↑ Alle Aufgaben', got "${rcParentText}"`,
+			);
+		});
+
+		// ------------------------------------------------------------------
+		// Live Chromium CDP checks covering Reqs 1, 2, 3, 5, 6, 7 & a11y
+		// ------------------------------------------------------------------
+		const chromeBin = findHeadlessChrome();
+		if (!chromeBin) {
+			if (process.env.REQUIRE_CHROMIUM === "1") {
+				assert.fail("REQUIRE_CHROMIUM=1 set, but no headless Chromium binary was found");
+			}
+			t.skip("No headless Chromium binary found");
+			return;
+		}
+
+		srvFixture = await startDistServer(distFixture);
+		srvRealistic = await startDistServer(distRealistic);
+		browser = await launchCdpBrowser(chromeBin);
+
+		await t.test(
+			"Req 1 (Chromium 1280px): header stays one line with trial 'Fragen' / 'Questions' (+ 'KI fragen')",
+			async () => {
+				await browser.setViewport(1280, 900);
+				for (const [route, trialLabels] of [
+					["/2026/", ["Fragen"]],
+					["/2026/", ["KI fragen", "Fragen"]],
+					["/en/2026/", ["Questions"]],
+					["/en/2026/", ["Ask AI", "Questions"]],
+				]) {
+					await browser.goto(`${srvFixture.origin}${route}`);
+					const res = await browser.eval(`(() => {
+					const nav = document.querySelector("nav.nav-links");
+					const template = nav.querySelector("a:not([aria-current])") ?? nav.querySelector("a");
+					for (const label of ${JSON.stringify(trialLabels)}) {
+						const a = template.cloneNode(true);
+						a.href = "#trial";
+						a.removeAttribute("aria-current");
+						a.textContent = label;
+						nav.appendChild(a);
+					}
+					const header = document.querySelector("header.site-nav") ?? document.querySelector("header");
+					const links = [...nav.querySelectorAll("a")];
+					const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
+					const heights = links.map((a) => Math.round(a.getBoundingClientRect().height));
+					return {
+						headerH: Math.round(header.getBoundingClientRect().height),
+						maxTopSpread: Math.max(...tops) - Math.min(...tops),
+						maxLinkH: Math.max(...heights),
+						overflow: document.documentElement.scrollWidth > window.innerWidth,
+					};
+				})()`);
+					assert.ok(res.headerH <= 72, `${route} with ${trialLabels.join("+")}: header height ${res.headerH}px > 72px`);
+					assert.ok(
+						res.maxTopSpread <= 4,
+						`${route} with ${trialLabels.join("+")}: nav links wrapped (spread=${res.maxTopSpread}px)`,
+					);
+					assert.equal(res.overflow, false, `${route} with ${trialLabels.join("+")}: horizontal overflow`);
+				}
+			},
+		);
+
+		await t.test(
+			"Req 2 (Chromium 375px & 320px): visible EN/DE beside Menü (>=44px), 1-line supplement notice, debt card < 1800, ring below totals",
+			async () => {
+				for (const [label, srv] of [
+					["fixture", srvFixture],
+					["realistic-6-areas-8-topics", srvRealistic],
+				]) {
+					for (const [route, expectedText, expectedFullName] of [
+						["/", "EN", "English"],
+						["/en/", "DE", "Deutsch"],
+					]) {
+						await browser.setViewport(375, 812);
+						await browser.goto(`${srv.origin}${route}`);
+						const m = await browser.eval(`(() => {
+						const lang = document.querySelector("[data-phone-lang-link]");
+						const menu = document.querySelector("details.phone-menu > summary");
+						const header = document.querySelector("header");
+						const langRect = lang?.getBoundingClientRect();
+						const menuRect = menu?.getBoundingClientRect();
+						const cards = document.querySelector("[data-overview-cards]")?.getBoundingClientRect();
+						const ring = document.querySelector(".ring-svg")?.getBoundingClientRect();
+						const supp = document.querySelector('[data-supplement-scope="home-areas"]')?.getBoundingClientRect();
+						const debt = document.querySelector("[data-finance-stats-card]")?.getBoundingClientRect();
+						const rows = new Set(
+							[...header.querySelectorAll("a, summary, button")]
+								.filter((el) => {
+									const r = el.getBoundingClientRect();
+									const s = getComputedStyle(el);
+									return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && !el.closest("details:not([open]) > :not(summary)");
+								})
+								.map((el) => Math.round(el.getBoundingClientRect().top / 16)),
+						);
+						return {
+							langText: lang?.textContent?.trim(),
+							langAria: lang?.getAttribute("aria-label"),
+							langW: langRect ? Math.round(langRect.width) : 0,
+							langH: langRect ? Math.round(langRect.height) : 0,
+							sameRowAsMenu: langRect && menuRect ? Math.abs(langRect.top - menuRect.top) <= 4 : false,
+							headerRowCount: rows.size,
+							cardsBottom: cards ? Math.round(cards.bottom + window.scrollY) : null,
+							ringTop: ring ? Math.round(ring.top + window.scrollY) : null,
+							suppH: supp ? Math.round(supp.height) : null,
+							debtTop: debt ? Math.round(debt.top + window.scrollY) : null,
+							overflow: document.documentElement.scrollWidth > window.innerWidth,
+						};
+					})()`);
+						assert.equal(m.langText, expectedText, `${label} ${route}: phone language button text`);
+						assert.ok(
+							m.langAria?.includes(expectedFullName),
+							`${label} ${route}: phone language aria-label must name "${expectedFullName}", got "${m.langAria}"`,
+						);
+						assert.ok(
+							m.langW >= 44 && m.langH >= 44,
+							`${label} ${route}: EN/DE touch target ${m.langW}x${m.langH} < 44px`,
+						);
+						assert.equal(m.sameRowAsMenu, true, `${label} ${route}: EN/DE must sit beside Menü on row 1`);
+						assert.ok(m.headerRowCount <= 2, `${label} ${route}: header must have <= 2 rows, got ${m.headerRowCount}`);
+						assert.ok(
+							m.suppH !== null && m.suppH <= 40,
+							`${label} ${route}: supplement notice height ${m.suppH}px > 40px (must be 1 line)`,
+						);
+						assert.ok(
+							m.ringTop > m.cardsBottom && m.ringTop < m.debtTop,
+							`${label} ${route}: ring must stay right below totals and above debt card`,
+						);
+						assert.ok(
+							m.debtTop !== null && m.debtTop < 1800,
+							`${label} ${route}: debt card must start above y=1800, got y=${m.debtTop}`,
+						);
+						assert.equal(m.overflow, false, `${label} ${route}: horizontal overflow at 375px`);
+					}
+				}
+
+				// 320 px narrow phone check.
+				await browser.setViewport(320, 568);
+				await browser.goto(`${srvFixture.origin}/`);
+				const m320 = await browser.eval(`(() => {
+				const lang = document.querySelector("[data-phone-lang-link]")?.getBoundingClientRect();
+				return {
+					w: lang ? Math.round(lang.width) : 0,
+					h: lang ? Math.round(lang.height) : 0,
+					overflow: document.documentElement.scrollWidth > window.innerWidth,
+				};
+			})()`);
+				assert.ok(m320.w >= 44 && m320.h >= 44, `320px /: EN button ${m320.w}x${m320.h} < 44px`);
+				assert.equal(m320.overflow, false, "320px /: horizontal overflow");
+			},
+		);
+
+		await t.test(
+			"Req 5 (Chromium print): closed <details> tables appear in print via CSS ::details-content and beforeprint fallback restores state",
+			async () => {
+				await browser.setViewport(1280, 900);
+				for (const route of ["/2026/", "/2026/einheit/produktbudget-11101/", "/statistik/"]) {
+					await browser.goto(`${srvFixture.origin}${route}`);
+					await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+					const printRes = await browser.eval(`(() => {
+					const ds = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
+					return ds.map((d) => ({
+						open: d.open,
+						detailsH: Math.round(d.getBoundingClientRect().height),
+						visible: d.querySelector("table").checkVisibility({ contentVisibilityAuto: true }),
+					}));
+				})()`);
+					await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
+					assert.ok(printRes.length >= 1, `${route}: expected closed <details> containing tables`);
+					for (const item of printRes) {
+						assert.equal(item.open, false, `${route}: CSS ::details-content keeps DOM open=false`);
+						assert.equal(item.visible, true, `${route}: table inside closed <details> must be visible in print`);
+						assert.ok(item.detailsH > 100, `${route}: expanded print details height ${item.detailsH}px`);
+					}
+				}
+
+				// Verify beforeprint/afterprint JS fallback when CSS.supports returns false.
+				await browser.goto(`${srvFixture.origin}/2026/`);
+				const fallbackRes = await browser.eval(`(() => {
+				const origSupports = CSS.supports.bind(CSS);
+				CSS.supports = () => false;
+				const tableDetails = [...document.querySelectorAll("main details")].filter((d) => d.querySelector("table"));
+				const nonTableDetails = [...document.querySelectorAll("main details")].filter((d) => !d.querySelector("table"));
+				// Manually open the first table <details> before print to verify it stays open after print.
+				tableDetails[0].open = true;
+				window.dispatchEvent(new Event("beforeprint"));
+				const duringPrint = {
+					allTableOpen: tableDetails.every((d) => d.open),
+					nonTableStayClosed: nonTableDetails.every((d) => !d.open),
+				};
+				window.dispatchEvent(new Event("afterprint"));
+				const afterPrint = {
+					firstRemainsOpen: tableDetails[0].open,
+					othersRestoredClosed: tableDetails.slice(1).every((d) => !d.open),
+				};
+				CSS.supports = origSupports;
+				return { duringPrint, afterPrint };
+			})()`);
+				assert.equal(
+					fallbackRes.duringPrint.allTableOpen,
+					true,
+					"beforeprint fallback must open closed table <details>",
+				);
+				assert.equal(fallbackRes.duringPrint.nonTableStayClosed, true, "beforeprint must not open non-table <details>");
+				assert.equal(fallbackRes.afterPrint.firstRemainsOpen, true, "afterprint must keep user-opened <details> open");
+				assert.equal(
+					fallbackRes.afterPrint.othersRestoredClosed,
+					true,
+					"afterprint must close fallback-opened <details>",
+				);
+			},
+		);
+
+		await t.test("Req 6 (Chromium keyboard): directory skip link jumps over A–Z letters to #dir-entries", async () => {
+			await browser.setViewport(1280, 900);
+			for (const route of ["/2026/verzeichnis/", "/en/2026/index/"]) {
+				await browser.goto(`${srvFixture.origin}${route}`);
+				const res = await browser.eval(`(() => {
+					const skip = document.querySelector("[data-directory-skip-alpha]");
+					const alpha = document.querySelector("[data-directory-alpha]");
+					if (!skip || !alpha) return { ok: false };
+					skip.focus();
+					const focusedRect = skip.getBoundingClientRect();
+					skip.click();
+					const target = document.getElementById("dir-entries");
+					target.focus();
+					return {
+						ok: true,
+						href: skip.getAttribute("href"),
+						focusedW: Math.round(focusedRect.width),
+						focusedH: Math.round(focusedRect.height),
+						onScreen: focusedRect.left >= 0 && focusedRect.top >= 0,
+						beforeAlphaInDom: Boolean(skip.compareDocumentPosition(alpha) & Node.DOCUMENT_POSITION_FOLLOWING),
+						activeId: document.activeElement?.id,
+					};
+				})()`);
+				assert.equal(res.ok, true, `${route}: missing directory skip link`);
+				assert.equal(res.href, "#dir-entries");
+				assert.equal(res.beforeAlphaInDom, true, `${route}: skip link must precede A–Z nav in DOM`);
+				assert.ok(res.focusedH >= 44 && res.onScreen, `${route}: focused skip link must be visible >= 44px`);
+				assert.equal(res.activeId, "dir-entries", `${route}: target #dir-entries must receive focus`);
+			}
+		});
+
+		await t.test(
+			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, clean AXTree and zero overflow",
+			async () => {
+				for (const route of ["/2026/einnahmen/", "/en/2026/income/"]) {
+					await browser.setViewport(1280, 900);
+					await browser.goto(`${srvFixture.origin}${route}`);
+					const standaloneEllipses = await browser.eval(`(() => {
+					return [...document.querySelectorAll(".ring-svg text tspan")]
+						.map((el) => el.textContent.trim())
+						.filter((txt) => txt === "…" || txt === "...");
+				})()`);
+					assert.deepEqual(standaloneEllipses, [], `${route}: ring SVG must have no standalone "…" line`);
+				}
+
+				// Broad viewport & theme sweep (375 & 1280, light & dark) for overflow, single H1, and AXTree link names.
+				const auditRoutes = ["/", "/en/", "/2026/", "/2026/nachtrag/", "/daten/", "/statistik/", "/2026/verzeichnis/"];
+				for (const [vw, vh] of [
+					[375, 812],
+					[1280, 900],
+				]) {
+					await browser.setViewport(vw, vh);
+					for (const route of auditRoutes) {
+						await browser.goto(`${srvFixture.origin}${route}`);
+						for (const theme of ["light", "dark"]) {
+							const check = await browser.eval(`(() => {
+							document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+							return {
+								overflow: document.documentElement.scrollWidth > window.innerWidth,
+								h1Count: document.querySelectorAll("h1").length,
+								mainCount: document.querySelectorAll("main").length,
+							};
+						})()`);
+							assert.equal(check.overflow, false, `${route}@${vw} (${theme}): horizontal overflow`);
+							assert.equal(check.h1Count, 1, `${route}@${vw} (${theme}): expected exactly 1 H1`);
+							assert.equal(check.mainCount, 1, `${route}@${vw} (${theme}): expected exactly 1 <main>`);
+						}
+					}
+				}
+			},
+		);
+	} finally {
+		if (browser) await browser.close();
+		if (srvFixture) await srvFixture.close();
+		if (srvRealistic) await srvRealistic.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

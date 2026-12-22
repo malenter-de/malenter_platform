@@ -17,6 +17,7 @@ import {
 	externalLinks,
 	lensRoute,
 	routes,
+	trendRoute,
 } from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -110,15 +111,18 @@ function findLiteralHttpUrls(source) {
 }
 
 test("catalogues, layout types, component boundaries, and external links satisfy hh-web-nav rules", async () => {
-	// Requirement 1 + hh-web-yearnav Req 8: nav.explore stays removed; desktop header holds
-	// home, trend, glossary ("Begriffe"/"Terms"), data ("Quellen und Daten"/"Sources and data"),
-	// and phone menu adds method.
+	// Requirement 1 + hh-web-yearnav Req 8 + hh-nav-access: nav.explore stays removed;
+	// every target keeps one canonical name across header, H1, breadcrumb, footer, and start page.
 	assert.equal("explore" in de.nav, false, "de.nav must not contain explore");
 	assert.equal("explore" in en.nav, false, "en.nav must not contain explore");
-	assert.equal(de.nav.glossary, "Begriffe");
-	assert.equal(en.nav.glossary, "Terms");
-	assert.equal(de.nav.data, "Quellen und Daten");
-	assert.equal(en.nav.data, "Sources and data");
+	assert.equal(de.nav.glossary, "Glossar");
+	assert.equal(en.nav.glossary, "Glossary");
+	assert.equal(de.nav.data, "Daten");
+	assert.equal(en.nav.data, "Data");
+	assert.equal(de.nav.statistics, "Statistik");
+	assert.equal(en.nav.statistics, "Statistics");
+	assert.equal(de.nav.directory, "Verzeichnis A–Z");
+	assert.equal(en.nav.directory, "Directory A–Z");
 	assert.equal(de.nav.trend, "Über die Jahre");
 	assert.equal(en.nav.trend, "Over the years");
 
@@ -378,11 +382,13 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const expectedDirectoryHref = directoryRoute(locale, expectedDirectoryYear);
 
 			// Requirement 10: two skip links in exact order, second targeting footer-nav with tabindex="-1".
-			const skipLinks = [...html.matchAll(/<a\b[^>]*class="skip"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
+			// Directory pages add a third skip link right before the A–Z letter bar (#dir-entries).
+			const skipLinks = [...html.matchAll(/<a\b[^>]*class="skip(?:\s+[^"]*)?"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
 				href: m[0].match(/\bhref="([^"]+)"/i)?.[1],
 				text: stripTags(m[1]),
 			}));
-			assert.equal(skipLinks.length, 2, `${label}: expected exactly 2 skip links`);
+			const isDirPage = /\/(?:verzeichnis|index)\/$/.test(route);
+			assert.equal(skipLinks.length, isDirPage ? 3 : 2, `${label}: expected ${isDirPage ? 3 : 2} skip links`);
 			assert.equal(skipLinks[0].href, "#main", `${label}: first skip link targets #main`);
 			assert.equal(skipLinks[0].text, locale === "de" ? "Zum Inhalt springen" : "Skip to content");
 			assert.equal(skipLinks[1].href, "#footer-nav", `${label}: second skip link targets #footer-nav`);
@@ -392,6 +398,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 					? "Zur Übersicht aller Seiten am Seitenende springen"
 					: "Skip to the list of all pages at the end of the page",
 			);
+			if (isDirPage) {
+				assert.equal(skipLinks[2].href, "#dir-entries", `${label}: third skip link targets #dir-entries`);
+			}
 
 			// Requirement 1 & 2 + hh-web-yearnav Req 8: header brand link, 4 desktop links, and 5-link phone <details> menu.
 			const headerMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
@@ -409,11 +418,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const isYearPage = yearMatch !== null;
 			const expectedMainNav = isYearPage
 				? locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Directory"]
+					? ["Start", "Über die Jahre", "Glossar", "Daten", "Verzeichnis A–Z"]
+					: ["Home", "Over the years", "Glossary", "Data", "Directory A–Z"]
 				: locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]
-					: ["Home", "Over the years", "Terms", "Sources and data"];
+					? ["Start", "Über die Jahre", "Glossar", "Daten"]
+					: ["Home", "Over the years", "Glossary", "Data"];
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
 				expectedMainNav,
@@ -428,11 +437,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const phoneMenuLinks = parseAnchors(phoneNavMatch[1]);
 			const expectedPhoneMenu = isYearPage
 				? locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis", "Methode"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Directory", "Method"]
+					? ["Start", "Über die Jahre", "Glossar", "Daten", "Verzeichnis A–Z", "Methode"]
+					: ["Home", "Over the years", "Glossary", "Data", "Directory A–Z", "Method"]
 				: locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"];
+					? ["Start", "Über die Jahre", "Glossar", "Daten", "Methode", "Verzeichnis A–Z"]
+					: ["Home", "Over the years", "Glossary", "Data", "Method", "Directory A–Z"];
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
 				expectedPhoneMenu,
@@ -452,13 +461,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				`${label}: phone menu tools must include theme toggle button`,
 			);
 
-			// Requirement 1: no header link reads Erkunden, Explore, Glossar or Glossary.
+			// Requirement 1: no header link reads Erkunden or Explore.
 			for (const a of parseAnchors(headerHtml)) {
-				assert.doesNotMatch(
-					a.text,
-					/^(?:Erkunden|Explore|Glossar|Glossary)$/i,
-					`${label}: forbidden header link "${a.text}"`,
-				);
+				assert.doesNotMatch(a.text, /^(?:Erkunden|Explore)$/i, `${label}: forbidden header link "${a.text}"`);
 			}
 
 			// Requirement 5 & 6: footer order, single <nav>, three <h2> + <ul aria-labelledby> groups, release line.
@@ -515,15 +520,16 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Haushalt verstehen",
 								links: [
 									{ text: "Start", href: expectedHomeHref },
-									{ text: "Alle Aufgaben von A bis Z", href: expectedDirectoryHref },
-									{ text: "Glossar: Begriffe in einem Satz", href: routes.glossary.de },
-									{ text: "Methode: wie die Zahlen gelesen und geprüft werden", href: routes.method.de },
+									{ text: "Über die Jahre", href: trendRoute("de") },
+									{ text: "Verzeichnis A–Z", href: expectedDirectoryHref },
+									{ text: "Glossar", href: routes.glossary.de },
+									{ text: "Methode", href: routes.method.de },
 								],
 							},
 							{
 								heading: "Daten nutzen",
 								links: [
-									{ text: "Daten und Downloads", href: routes.data.de },
+									{ text: "Daten", href: routes.data.de },
 									{ text: "Originaldokumente (Quellen)", href: dataDocumentsRoute("de") },
 									{
 										text: "Datenlizenz: CC BY 4.0 (creativecommons.org)",
@@ -551,15 +557,16 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Understanding the budget",
 								links: [
 									{ text: "Home", href: expectedHomeHref },
-									{ text: "All tasks from A to Z", href: expectedDirectoryHref },
-									{ text: "Glossary: terms in one sentence", href: routes.glossary.en },
-									{ text: "Method: how the figures are read and checked", href: routes.method.en },
+									{ text: "Over the years", href: trendRoute("en") },
+									{ text: "Directory A–Z", href: expectedDirectoryHref },
+									{ text: "Glossary", href: routes.glossary.en },
+									{ text: "Method", href: routes.method.en },
 								],
 							},
 							{
 								heading: "Using the data",
 								links: [
-									{ text: "Data and downloads", href: routes.data.en },
+									{ text: "Data", href: routes.data.en },
 									{ text: "Source documents", href: dataDocumentsRoute("en") },
 									{
 										text: "Data licence: CC BY 4.0 (creativecommons.org)",
@@ -708,23 +715,17 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				}
 			}
 
-			// Overview pages (/ and /en/): three links include "Daten und Downloads" / "Data and downloads", and no lens switch (hh-web-overview req 1 & 2).
+			// Overview pages (/ and /en/): no lens switch and no "Weiterführende Seiten" block (footer holds the same links).
 			if (route === "/" || route === "/en/") {
 				assert.equal(
 					html.includes('data-control-group="lens"'),
 					false,
 					`${label}: overview page must hold no lens switch`,
 				);
-				const linksMatch = html.match(/<ul\b[^>]*data-overview-links[^>]*>([\s\S]*?)<\/ul>/i);
-				assert.ok(linksMatch, `${label}: missing overview links list`);
-				const overviewLinks = parseAnchors(linksMatch[1]);
-				assert.equal(overviewLinks.length, 3, `${label}: expected 3 links on overview page`);
-				const dataLink = overviewLinks.find((l) => l.href === routes.data[locale]);
-				assert.ok(dataLink, `${label}: missing data link on overview page`);
-				assert.equal(
-					dataLink.text,
-					locale === "de" ? "Daten und Downloads" : "Data and downloads",
-					`${label}: data link must read "Daten und Downloads" / "Data and downloads"`,
+				assert.doesNotMatch(
+					html,
+					/data-overview-links/,
+					`${label}: "Weiterführende Seiten" block is removed on overview page`,
 				);
 			}
 

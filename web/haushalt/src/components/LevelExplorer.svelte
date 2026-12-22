@@ -325,11 +325,20 @@ const RING_CX = RING_WIDTH / 2;
 const MIN_LABEL_SHARE = 0.056;
 const MIN_LABEL_ANGLE = MIN_LABEL_SHARE * Math.PI * 2;
 
-/** Split a short ring label into balanced word-boundary lines (at most three) when wider than `maxLineChars`. */
-function wrapRingLabel(text: string, maxLineChars = 12): string[] {
-	const trimmed = text.trim();
-	if (trimmed.length <= maxLineChars || !trimmed.includes(" ")) return [trimmed];
-	const words = trimmed.split(/\s+/);
+/** Split a single paragraph into balanced word-boundary lines, gluing standalone "…" to the preceding word so no line is ever just "…". */
+function wrapRingParagraph(text: string, maxLineChars: number, maxLines: number): string[] {
+	const rawWords = text.trim().split(/\s+/).filter(Boolean);
+	if (rawWords.length === 0) return [];
+	const words: string[] = [];
+	for (const w of rawWords) {
+		if (w === "…" && words.length > 0) {
+			words[words.length - 1] = `${words[words.length - 1]} …`;
+		} else {
+			words.push(w);
+		}
+	}
+	const joined = words.join(" ");
+	if (joined.length <= maxLineChars || words.length === 1) return [joined];
 	let bestSplit = 1;
 	let bestScore = Number.POSITIVE_INFINITY;
 	for (let i = 1; i < words.length; i++) {
@@ -342,16 +351,15 @@ function wrapRingLabel(text: string, maxLineChars = 12): string[] {
 		}
 	}
 	const two = [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
-	if (Math.max(two[0].length, two[1].length) <= maxLineChars + 2 || words.length < 3) {
+	if (Math.max(two[0].length, two[1].length) <= maxLineChars + 2 || words.length < 3 || maxLines <= 2) {
 		return two;
 	}
-	// Greedy wrap into at most 3 lines when a 2-line split still leaves a very wide line.
 	const lines: string[] = [];
 	let current = "";
 	for (const word of words) {
 		if (!current) {
 			current = word;
-		} else if (current.length + 1 + word.length <= maxLineChars || lines.length >= 2) {
+		} else if (current.length + 1 + word.length <= maxLineChars || lines.length >= maxLines - 1) {
 			current = `${current} ${word}`;
 		} else {
 			lines.push(current);
@@ -360,6 +368,20 @@ function wrapRingLabel(text: string, maxLineChars = 12): string[] {
 	}
 	if (current) lines.push(current);
 	return lines;
+}
+
+/** Split a short ring label into balanced word-boundary lines (supporting explicit line breaks for bilingual area labels). */
+function wrapRingLabel(text: string, maxLineChars = 12): string[] {
+	const trimmed = text.trim();
+	if (!trimmed) return [];
+	if (trimmed.includes("\n")) {
+		const paragraphs = trimmed
+			.split("\n")
+			.map((p) => p.trim())
+			.filter(Boolean);
+		return paragraphs.flatMap((p) => wrapRingParagraph(p, maxLineChars, 2));
+	}
+	return wrapRingParagraph(trimmed, maxLineChars, 3);
 }
 
 /** Estimate proportional SVG text width in user units so narrow letters don't waste width and wide letters never clip. */

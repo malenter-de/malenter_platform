@@ -44,8 +44,19 @@ const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = 
 								›
 							</span>
 						)}
-						<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
-							{item.label}
+						<a href={item.href} lang={item.printedLabel ? undefined : item.labelLang} aria-label={item.ariaLabel}>
+							{item.printedLabel
+								? [
+										item.labelLang ? <span lang={item.labelLang}>{item.label}</span> : item.label,
+										" (",
+										item.printedLabelLang ? (
+											<span lang={item.printedLabelLang}>{item.printedLabel}</span>
+										) : (
+											item.printedLabel
+										),
+										")",
+									]
+								: item.label}
 						</a>
 					</>
 				))}
@@ -57,11 +68,22 @@ const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = 
 		<a
 			class="parent-link"
 			href={parentStep.href}
-			lang={parentStep.labelLang}
+			lang={parentStep.printedLabel ? undefined : parentStep.labelLang}
 			aria-label={parentAriaLabel}
 			data-parent-link
 		>
-			{parentStep.label}
+			{parentStep.printedLabel
+				? [
+						parentStep.labelLang ? <span lang={parentStep.labelLang}>{parentStep.label}</span> : parentStep.label,
+						" (",
+						parentStep.printedLabelLang ? (
+							<span lang={parentStep.printedLabelLang}>{parentStep.printedLabel}</span>
+						) : (
+							parentStep.printedLabel
+						),
+						")",
+					]
+				: parentStep.label}
 		</a>
 
 		<details class="trail-details" data-trail-details>
@@ -73,15 +95,35 @@ const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = 
 						<ol class="trail-details-list">
 							{group.items.map((item, idx) => {
 								const isLast = idx === group.items.length - 1;
+								const labelNodes = item.printedLabel
+									? [
+											item.labelLang ? <span lang={item.labelLang}>{item.label}</span> : item.label,
+											" (",
+											item.printedLabelLang ? (
+												<span lang={item.printedLabelLang}>{item.printedLabel}</span>
+											) : (
+												item.printedLabel
+											),
+											")",
+										]
+									: item.label;
 								return (
 									<li>
 										{isLast ? (
-											<span class="trail-current" lang={item.labelLang} aria-current="page">
-												{item.label}
+											<span
+												class="trail-current"
+												lang={item.printedLabel ? undefined : item.labelLang}
+												aria-current="page"
+											>
+												{labelNodes}
 											</span>
 										) : (
-											<a href={item.href} lang={item.labelLang} aria-label={item.ariaLabel}>
-												{item.label}
+											<a
+												href={item.href}
+												lang={item.printedLabel ? undefined : item.labelLang}
+												aria-label={item.ariaLabel}
+											>
+												{labelNodes}
 											</a>
 										)}
 									</li>

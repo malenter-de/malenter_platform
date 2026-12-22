@@ -332,22 +332,8 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 		runAstroBuild(accountsApiRoot, distAccounts, popFixtureApiRoot);
 
 		for (const [locale, route, labels, trendHref, trendText, yearSummary] of [
-			[
-				"de",
-				"/",
-				["Einnahmen", "Ausgaben", "Ergebnis"],
-				"/verlauf/aufgabe/",
-				"Als Tabelle und nach Aufgaben: Über die Jahre",
-				"Jahr wählen",
-			],
-			[
-				"en",
-				"/en/",
-				["Income", "Expenses", "Result"],
-				"/en/trend/task/",
-				"As a table and by task: Over the years",
-				"Choose a year",
-			],
+			["de", "/", ["Einnahmen", "Ausgaben", "Ergebnis"], "/verlauf/aufgabe/", "Über die Jahre", "Jahr wählen"],
+			["en", "/en/", ["Income", "Expenses", "Result"], "/en/trend/task/", "Over the years", "Choose a year"],
 		]) {
 			const html = await readFile(routeToDistFile(distAccounts, route), "utf8");
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
@@ -369,7 +355,6 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 			const idxPicture = mainHtml.indexOf('id="bild"');
 			const idxChart = mainHtml.indexOf("data-years-chart");
 			const idxTrend = mainHtml.indexOf("data-overview-trend-link");
-			const idxLinks = mainHtml.indexOf("data-overview-links");
 			const idxSource = mainHtml.indexOf("data-overview-source");
 			const idxTerms = mainHtml.indexOf('class="term-notes');
 
@@ -382,10 +367,14 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 					idxPicture > idxProto &&
 					idxChart > idxPicture &&
 					idxTrend > idxChart &&
-					idxLinks > idxTrend &&
-					idxSource > idxLinks &&
+					idxSource > idxTrend &&
 					idxTerms > idxSource,
 				`${route}: Req 2 & 3 & 6 — wrong section order`,
+			);
+			assert.doesNotMatch(
+				mainHtml,
+				/data-overview-links/,
+				`${route}: "Weiterführende Seiten" block is removed (footer holds the same links)`,
 			);
 			assert.ok(
 				idxProto > idxFirstAmount,

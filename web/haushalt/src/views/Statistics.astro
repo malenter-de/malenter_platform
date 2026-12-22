@@ -99,10 +99,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 					<ul class="sources-list">
 						{model.sources.map((src) => (
 							<li data-stats-source={src.key}>
-								<span class="source-publisher" lang={dataLang}>
-									{src.publisher}
-								</span>
-								{": "}
+								{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
 								{src.files.length === 1 ? (
 									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
 										{src.files[0].label}

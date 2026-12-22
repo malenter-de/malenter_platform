@@ -113,12 +113,12 @@ export const de = {
 	nav: {
 		home: "Start",
 		trend: "Über die Jahre",
-		glossary: "Begriffe",
-		statistics: "Amtliche Statistik",
-		data: "Quellen und Daten",
+		glossary: "Glossar",
+		statistics: "Statistik",
+		data: "Daten",
 		method: "Methode",
-		directory: "Alle Aufgaben von A bis Z",
-		directoryHeader: "Verzeichnis",
+		directory: "Verzeichnis A–Z",
+		directoryHeader: "Verzeichnis A–Z",
 	},
 	prototype: {
 		label: "Prototyp",
@@ -133,7 +133,7 @@ export const de = {
 	},
 	perCapita: {
 		amountLine: "{amount} je Einwohnerin und Einwohner",
-		amountLineShort: "{amount} pro Kopf",
+		amountLineShort: "{amount} je Einwohnerin und Einwohner",
 		unitSwitchLabel: "Beträge gesamt oder je Einwohnerin und Einwohner",
 		choiceTotal: "gesamt",
 		choicePerCapita: "je Einwohnerin und Einwohner",
@@ -219,11 +219,11 @@ export const de = {
 			project: "Projekt und Rechtliches",
 		},
 		links: {
-			directory: "Alle Aufgaben von A bis Z",
-			statistics: "Amtliche Statistik: Kennzahlen ab {firstYear}",
-			glossary: "Glossar: Begriffe in einem Satz",
-			method: "Methode: wie die Zahlen gelesen und geprüft werden",
-			data: "Daten und Downloads",
+			directory: "Verzeichnis A–Z",
+			statistics: "Statistik",
+			glossary: "Glossar",
+			method: "Methode",
+			data: "Daten",
 			documents: "Originaldokumente (Quellen)",
 			licence: "Datenlizenz: {licence} ({host})",
 			licenceFile: "Lizenzhinweis (LICENSE.txt)",
@@ -298,6 +298,7 @@ export const de = {
 		task: {
 			name: "Nach Aufgabe",
 			rootTrail: "Nach Aufgabe ({year})",
+			rootParentLabel: "Alle Aufgaben",
 			switchLabel: "Nach Aufgabe",
 			explainer:
 				"Geordnet nach dem Produktrahmen des Landes (Produktbereich, Produktgruppe, Produkt) – vergleichbar über Jahre und Gemeinden.",
@@ -310,6 +311,7 @@ export const de = {
 		department: {
 			name: "Nach Zuständigkeit",
 			rootTrail: "Nach Zuständigkeit ({year})",
+			rootParentLabel: "Alle Ämter",
 			switchLabel: "Nach Zuständigkeit",
 			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
 			rootRingHeading: "Die Zuständigkeiten {year}",
@@ -323,6 +325,7 @@ export const de = {
 		{
 			name: string;
 			rootTrail: string;
+			rootParentLabel: string;
 			switchLabel: string;
 			explainer: string;
 			rootRingHeading: string;
@@ -629,7 +632,7 @@ export const de = {
 		metaDescriptionNode:
 			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
-		headingRoot: "Wie haben sich die Ausgaben von {municipality} entwickelt?",
+		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
 		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
 		leadActualOnly:
@@ -703,13 +706,14 @@ export const de = {
 	},
 	directory: {
 		prompt: "Etwas Bestimmtes suchen?",
-		linkLabel: "Alle Aufgaben von A bis Z",
-		breadcrumb: "Verzeichnis",
+		linkLabel: "Verzeichnis A–Z",
+		breadcrumb: "Verzeichnis A–Z",
 		eyebrow: "Namensverzeichnis {year}",
 		metaTitle: "Verzeichnis A–Z – {basis} {year}",
 		metaDescription:
 			"Alle Aufgabenbereiche, Produktgruppen, Zuständigkeiten und Einheiten im Haushalt {year} von {municipality} von A bis Z.",
-		heading: "Alle Aufgaben {year} von A bis Z",
+		heading: "Verzeichnis A–Z: Haushalt {year}",
+		skipAlpha: "Buchstaben überspringen",
 		lead: "{count} Einträge im Haushalt {year} ({status}), alphabetisch nach Name geordnet.",
 		searchLandmarkLabel: "Suche im Verzeichnis",
 		searchLabel: "Suchen im Verzeichnis",
@@ -1015,9 +1019,9 @@ export const de = {
 		unitsShareBelowMin: "unter 0,1 %",
 	},
 	financeStats: {
-		pageHeading: "Finanzen laut amtlicher Statistik",
-		breadcrumb: "Amtliche Statistik",
-		eyebrow: "Amtliche Statistik · {firstYear}–{lastYear}",
+		pageHeading: "Statistik: Finanzen laut amtlicher Statistik",
+		breadcrumb: "Statistik",
+		eyebrow: "Statistik · {firstYear}–{lastYear}",
 		lead: "Diese Kennzahlen leiten andere Stellen nach einheitlichen Regeln aus den kommunalen Abschlüssen ab – sie können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde auf den anderen Seiten abweichen.",
 		sourcesHeading: "Quellen und Lizenzen",
 		sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
@@ -1093,10 +1097,10 @@ export const de = {
 		homeCardTotalInline: "{amount} gesamt",
 		homeCardSubline: "{label} · Stand {year}",
 		homeCardSourcePrefix: "Stand {year} · Quelle:",
-		homeCardLink: "Alle Kennzahlen {firstYear}–{lastYear} ansehen",
+		homeCardLink: "Statistik",
 		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
 		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
-		yearRootLineLink: "Zur Statistikseite ({firstYear}–{lastYear})",
+		yearRootLineLink: "Statistik",
 	},
 	source: {
 		heading: "Quelle",
@@ -1261,15 +1265,12 @@ export const de = {
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
 		areasYearLink: "Das ganze Jahr {year} ansehen",
 		topicsHeading: "Häufig gesucht",
-		trendLink: "Als Tabelle und nach Aufgaben: Über die Jahre",
-		linksHeading: "Weiterführende Seiten",
-		linkData: "Daten und Downloads",
-		linkMethod: "So entstehen die Zahlen",
-		linkGlossary: "Glossar",
+		trendLinkPrefix: "Als Tabelle und nach Aufgaben:",
+		trendLink: "Über die Jahre",
 		sourceLinePrefix: "Quelle:",
 		sourceLinePlan: "Haushaltsplan {planYear}",
 		sourceLineAccounts: "Jahresabschluss {year}",
-		sourceLineDataLink: "Alle Quellen und Daten",
+		sourceLineDataLink: "Daten",
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
 	totalsStrip: {
@@ -1459,20 +1460,18 @@ export const de = {
 				"Die vollständigen Dateien dieser Veröffentlichung stehen zum Herunterladen bereit (Lizenz: {licence}); einzelne Tabellen lassen sich zusätzlich auf jeder Einheitsseite als CSV speichern.",
 			datasetFiles: {
 				"amounts.csv":
-					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) als flache Tabelle mit einer Zeile je Betrag in ganzen Euro; Spalten für Nachträge: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) als flache Tabelle mit einer Zeile je Betrag in ganzen Euro; Spalten für Nachträge: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
 				"amounts.parquet":
-					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) im spaltenorientierten Parquet-Format mit den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
-				"units.csv":
-					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) im spaltenorientierten Parquet-Format mit den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
+				"units.csv": "Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung.",
 				"documents.csv":
-					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
-				"datapackage.json":
-					"Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien (Lizenz: {licence}).",
+					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen.",
+				"datapackage.json": "Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien.",
 				"manifest.json":
-					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
 				"LICENSE.txt": "Lizenzhinweis ({licence}) mit Verweis auf den Lizenztext und der erbetenen Quellenangabe.",
 			} as Record<string, string>,
-			datasetFileFallback: "Datei dieser Veröffentlichung (Lizenz: {licence}).",
+			datasetFileFallback: "Datei dieser Veröffentlichung.",
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
 				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
@@ -1514,14 +1513,12 @@ export const de = {
 					"Die vollständigen Dateien dieser Veröffentlichung der Bevölkerungsdaten stehen zum Herunterladen bereit (Lizenz: {licence}).",
 				fileLinkAriaLabel: "{fileName} (Bevölkerungsdaten)",
 				datasetFiles: {
-					"population.csv":
-						"Alle veröffentlichten amtlichen Einwohnerzahlen als flache CSV-Tabelle je Stichtag (Lizenz: {licence}).",
+					"population.csv": "Alle veröffentlichten amtlichen Einwohnerzahlen als flache CSV-Tabelle je Stichtag.",
 					"population.parquet":
-						"Alle veröffentlichten amtlichen Einwohnerzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
-					"datapackage.json":
-						"Frictionless-Data-Paketbeschreibung der Bevölkerungsdaten mit Spaltentypen (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Einwohnerzahlen im spaltenorientierten Parquet-Format.",
+					"datapackage.json": "Frictionless-Data-Paketbeschreibung der Bevölkerungsdaten mit Spaltentypen.",
 					"manifest.json":
-						"Maschinenlesbare Beschreibung der Bevölkerungs-Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+						"Maschinenlesbare Beschreibung der Bevölkerungs-Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
 					"LICENSE.txt":
 						"Lizenzhinweis ({licence}) für die Bevölkerungsdaten mit der erbetenen Quellenangabe der herausgebenden Stelle.",
 				} as Record<string, string>,
@@ -1549,13 +1546,12 @@ export const de = {
 				fileLinkAriaLabel: "{fileName} (Amtliche Finanzstatistik)",
 				datasetFiles: {
 					"indicators.csv":
-						"Alle veröffentlichten amtlichen Finanzkennzahlen als flache CSV-Tabelle mit Quelle, Lizenz und Prüfsumme je Zeile (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Finanzkennzahlen als flache CSV-Tabelle mit Quelle, Lizenz und Prüfsumme je Zeile.",
 					"indicators.parquet":
-						"Alle veröffentlichten amtlichen Finanzkennzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
-					"datapackage.json":
-						"Frictionless-Data-Paketbeschreibung der amtlichen Finanzstatistik mit Spaltentypen (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Finanzkennzahlen im spaltenorientierten Parquet-Format.",
+					"datapackage.json": "Frictionless-Data-Paketbeschreibung der amtlichen Finanzstatistik mit Spaltentypen.",
 					"manifest.json":
-						"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Quellen, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+						"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Quellen, Lizenz, Dateiliste und Prüfsummen.",
 					"LICENSE.txt":
 						"Lizenzhinweis ({licence}) für die amtliche Finanzstatistik mit den Quellenangaben aller enthaltenen Stellen.",
 				} as Record<string, string>,
@@ -1939,6 +1935,9 @@ export const de = {
 			colInForce: "Jetzt gültig",
 			colDiff: "Änderung",
 			colSource: "Beleg",
+			sourceLinkForUnit: "für {unit}",
+			sourceLinkForResult: "für den Gesamtergebnisplan",
+			sourceLinkForFinancial: "für den Gesamtfinanzplan",
 			measureIncome: "Einnahmen",
 			measureExpenses: "Ausgaben",
 			measureResult: "Ergebnis",

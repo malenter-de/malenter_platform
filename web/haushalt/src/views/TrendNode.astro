@@ -16,7 +16,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { directoryRoute, glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { getBudget, getPopulation, loadAreaEnglishNames, resolveMunicipality } from "../lib/api/index.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { getColumnFinancial, prepareTrendInvestments } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
@@ -39,15 +39,16 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, areasEn] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
 ]);
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear);
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear, areasEn);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
@@ -167,7 +168,11 @@ const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplemen
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
-const displayNodeName = isRoot ? t.nodeKinds.root : meta.label;
+const displayNodeName = isRoot
+	? t.nodeKinds.root
+	: meta.printedLabel
+		? `${meta.label} (${meta.printedLabel})`
+		: meta.label;
 const trendNodeId = formatNodeIdentifier({ id: meta.id, kind: meta.kind, code: meta.code }, locale) ?? meta.id;
 const pageTitle = isRoot
 	? tr.metaTitleRoot
@@ -298,8 +303,19 @@ const distributionLink = {
 							part.kind === "text" ? (
 								part.value
 							) : part.key === "nodeName" ? (
-								dataLang ? (
-									<span lang={dataLang}>{meta.label}</span>
+								meta.printedLabel ? (
+									[
+										meta.labelLang ? <span lang={meta.labelLang}>{meta.label}</span> : meta.label,
+										" (",
+										meta.printedLabelLang ? (
+											<span lang={meta.printedLabelLang}>{meta.printedLabel}</span>
+										) : (
+											meta.printedLabel
+										),
+										")",
+									]
+								) : meta.labelLang ? (
+									<span lang={meta.labelLang}>{meta.label}</span>
 								) : (
 									meta.label
 								)
@@ -413,8 +429,19 @@ const distributionLink = {
 						part.kind === "text" ? (
 							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
-							!isRoot && dataLang ? (
-								<span lang={dataLang}>{displayNodeName}</span>
+							!isRoot && meta.printedLabel ? (
+								[
+									meta.labelLang ? <span lang={meta.labelLang}>{meta.label}</span> : meta.label,
+									" (",
+									meta.printedLabelLang ? (
+										<span lang={meta.printedLabelLang}>{meta.printedLabel}</span>
+									) : (
+										meta.printedLabel
+									),
+									")",
+								]
+							) : !isRoot && meta.labelLang ? (
+								<span lang={meta.labelLang}>{meta.label}</span>
 							) : (
 								displayNodeName
 							)

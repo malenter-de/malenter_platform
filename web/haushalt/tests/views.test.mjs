@@ -1344,8 +1344,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.ok(downloadsSection, `Data page (${locale}) missing downloads section`);
 			const licenceMentions = downloadsSection[1].split(budgetList.release.licence).length - 1;
 			assert.ok(
-				licenceMentions >= datasetFileNames.length,
-				`Data page (${locale}) downloads section must state the licence beside each file (found ${licenceMentions})`,
+				licenceMentions >= 1,
+				`Data page (${locale}) downloads section must state the bundled licence in its intro (found ${licenceMentions})`,
 			);
 
 			const glossHtml = htmlByFile.get(routeToDistFile(routes.glossary[locale]));

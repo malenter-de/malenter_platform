@@ -40,6 +40,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareChange,
 } from "./format.ts";
+import type { AreaEnglishNames } from "./instance-config.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -151,6 +152,7 @@ export function prepareExplainProps(
 	view: YearViewMode = "default",
 	isActual?: boolean,
 	investmentsHref?: string,
+	areasEn?: AreaEnglishNames | null,
 ): ExplainProps | null {
 	if (!node) return null;
 	const children = index ? (index.childrenByParent.get(node.id) ?? []) : [];
@@ -400,7 +402,7 @@ export function prepareExplainProps(
 		const resolveChildDisp = (child: { id: string; label: string }) => {
 			const childNode = childById.get(child.id);
 			return childNode
-				? displayNodeLabel(childNode, locale, index)
+				? displayNodeLabel(childNode, locale, index, areasEn)
 				: { label: normalizePrintedLabel(child.label), labelLang: locale === "de" ? undefined : "de" };
 		};
 

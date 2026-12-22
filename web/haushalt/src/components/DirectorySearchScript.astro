@@ -18,6 +18,7 @@ const inlineScript = `(() => {
 	if (!input || !statusEl) return;
 
 	const alphaNav = document.querySelector("[data-directory-alpha]");
+	const skipAlpha = document.querySelector("[data-directory-skip-alpha]");
 	const topicsSection = document.querySelector("[data-directory-topics]");
 	const topicRows = [...document.querySelectorAll("[data-directory-topic-row]")];
 	const groups = [...document.querySelectorAll("[data-dir-group]")];
@@ -83,6 +84,9 @@ const inlineScript = `(() => {
 
 		if (alphaNav) {
 			alphaNav.hidden = isFiltering;
+		}
+		if (skipAlpha) {
+			skipAlpha.hidden = isFiltering;
 		}
 
 		if (!announce) {

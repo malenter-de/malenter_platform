@@ -38,7 +38,15 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAssignedCodeForUnit, getBudget, getLens, getPlan, getUnit, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAssignedCodeForUnit,
+	getBudget,
+	getLens,
+	getPlan,
+	getUnit,
+	loadAreaEnglishNames,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalInvestmentsView,
 	canonicalYearView,
@@ -106,7 +114,7 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, areasEn] = await Promise.all([getBudget(selected.area.ars), loadAreaEnglishNames(selected.area.ars)]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 // A unit's figures always come from a budget plan, never from annual accounts (Req 1).
@@ -138,11 +146,11 @@ const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
 const taskTrailSteps =
 	taskIndex && detail.trails.task.length > 0
-		? buildUnitTrail(detail.trails.task, taskIndex, locale, fiscalYear, "task", slug, ctx.view)
+		? buildUnitTrail(detail.trails.task, taskIndex, locale, fiscalYear, "task", slug, ctx.view, areasEn)
 		: [];
 const deptTrailSteps =
 	deptIndex && detail.trails.department.length > 0
-		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view)
+		? buildUnitTrail(detail.trails.department, deptIndex, locale, fiscalYear, "department", slug, ctx.view, areasEn)
 		: [];
 
 const allUnitTrails = [
@@ -221,6 +229,7 @@ const unitKindExplorer = prepareUnitKindExplorer(
 	ctx.column,
 	ctx.subpageView,
 	ctx.view,
+	areasEn,
 );
 const hasUnitPictureSection = explainProps !== null && explainProps.composition !== null;
 const nodeFigures = unitNode?.figures ?? [];
@@ -299,7 +308,7 @@ const lowerInvSummarySegments = lowerInvestmentsLine
 	: undefined;
 const childrenIntroSegments =
 	detail.children.length > 0 ? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker) : undefined;
-const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale);
+const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale, taskIndex, areasEn);
 const unitSourceMetaParts: string[] = [];
 if (detail.unit.key) unitSourceMetaParts.push(fill(t.unitView.eyebrowKey, { key: detail.unit.key }));
 if (detail.unit.code) unitSourceMetaParts.push(fill(t.unitView.eyebrowCode, { code: detail.unit.code }));
@@ -314,7 +323,7 @@ const shareOfWhole = rootExpenses > 0 && activeExpenses !== null ? activeExpense
 const shareOfParent = parentExpenses > 0 && activeExpenses !== null ? activeExpenses / parentExpenses : 0;
 const shareParentDisp =
 	parentNode && parentNode.kind !== "root" && !parentIsSingleUnassigned
-		? displayNodeLabel(parentNode, locale, primaryIndex)
+		? displayNodeLabel(parentNode, locale, primaryIndex, areasEn)
 		: null;
 const shareSentenceKind =
 	hasColFigures && rootExpenses > 0 && activeExpenses !== null
@@ -552,6 +561,15 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 					<>
 						{unitEyebrow.inAreaBefore}
 						{unitEyebrow.areaLang ? <span lang={unitEyebrow.areaLang}>{unitEyebrow.area}</span> : unitEyebrow.area}
+						{unitEyebrow.areaPrinted && [
+							" (",
+							unitEyebrow.areaPrintedLang ? (
+								<span lang={unitEyebrow.areaPrintedLang}>{unitEyebrow.areaPrinted}</span>
+							) : (
+								unitEyebrow.areaPrinted
+							),
+							")",
+						]}
 						{unitEyebrow.inAreaAfter}
 					</>
 				)}

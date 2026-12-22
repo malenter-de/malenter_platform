@@ -82,6 +82,8 @@ export {
 	readFinanceStatsReleaseManifest,
 	resolveFinanceStatsApiDir,
 } from "./finance-stats.ts";
+export type { AreaEnglishNames } from "./instance.ts";
+export { loadAreaEnglishNames } from "./instance.ts";
 export type {
 	Population,
 	PopulationArea,

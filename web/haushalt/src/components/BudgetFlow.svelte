@@ -142,8 +142,8 @@ function wrapLines(text: string, maxChars: number): string[] {
 		}
 	}
 	if (current) lines.push(current);
-	if (lines.length <= 2) return lines;
-	return [lines[0], lines.slice(1).join(" ")];
+	if (lines.length <= 3) return lines;
+	return [lines[0], lines[1], lines.slice(2).join(" ")];
 }
 
 function relaxVerticalLabels(items: { desiredY: number; height: number }[], minTop: number): number[] {

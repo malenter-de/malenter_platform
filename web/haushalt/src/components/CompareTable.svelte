@@ -37,6 +37,8 @@ export interface CompareRow {
 	label: string;
 	ariaLabel?: string;
 	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	href?: string;
 	currentAmountShort: string | null;
 	currentAmountExact: string | null;
@@ -265,6 +267,10 @@ const {
 										<a class="part-link" href={row.href} lang={row.labelLang} aria-label={row.ariaLabel}>{row.label}</a>
 									{:else}
 										<span lang={row.labelLang}>{row.label}</span>
+									{/if}
+									{#if row.printedLabel}
+										{" "}
+										<span class="part-printed">(<span lang={row.printedLabelLang}>{row.printedLabel}</span>)</span>
 									{/if}
 								</th>
 
@@ -635,6 +641,11 @@ const {
 
 .part-link:hover {
 	color: var(--blue-hover);
+}
+
+.part-printed {
+	font-weight: 450;
+	color: var(--muted);
 }
 
 .cmp-amt {

@@ -104,13 +104,13 @@ const [
 	getFinanceStatsReleaseFileList(),
 	getFinanceStatsSourceFiles(selected.area.ars),
 ]);
-resolveLicence(docList.release.licence);
+const releaseLicenceName = resolveLicence(docList.release.licence).name[locale];
+const populationLicenceName = population ? resolveLicence(population.release.licence).name[locale] : "";
+const financeStatsLicenceName = financeStats ? resolveLicence(financeStats.release.licence).name[locale] : "";
 if (population) {
-	resolveLicence(population.release.licence);
 	resolveLicence(population.source.licence);
 }
 if (financeStats) {
-	resolveLicence(financeStats.release.licence);
 	for (const src of financeStats.sources) {
 		resolveLicence(src.licence);
 	}
@@ -555,12 +555,9 @@ if (supplementedPlanYears.length > 0) {
 								{fileName}
 							</a>
 							<p class="dataset-desc">
-								<TextWithLicence
-									template={t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback}
-									licence={docList.release.licence}
-									locale={locale}
-									linkClass="source-doc-link"
-								/>
+								{fill(t.pages.data.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+									licence: releaseLicenceName,
+								})}
 							</p>
 						</li>
 					))}
@@ -1066,12 +1063,9 @@ if (supplementedPlanYears.length > 0) {
 												{fileName}
 											</a>
 											<p class="dataset-desc">
-												<TextWithLicence
-													template={t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback}
-													licence={population.release.licence}
-													locale={locale}
-													linkClass="source-doc-link"
-												/>
+												{fill(t.pages.data.population.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+													licence: populationLicenceName,
+												})}
 											</p>
 										</li>
 									))}
@@ -1207,14 +1201,9 @@ if (supplementedPlanYears.length > 0) {
 												{fileName}
 											</a>
 											<p class="dataset-desc">
-												<TextWithLicence
-													template={
-														t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback
-													}
-													licence={financeStats.release.licence}
-													locale={locale}
-													linkClass="source-doc-link"
-												/>
+												{fill(t.pages.data.financeStats.datasetFiles[fileName] ?? t.pages.data.datasetFileFallback, {
+													licence: financeStatsLicenceName,
+												})}
 											</p>
 										</li>
 									))}

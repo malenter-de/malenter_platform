@@ -15,25 +15,42 @@ interface Props {
 	compact?: boolean;
 	/** Fold original figures and document links into a closed `<details>` for entry pictures (review_3 F1). */
 	fold?: boolean;
+	/** Single-line notice with a link to the supplement overview page (start page above the ring). */
+	oneLine?: boolean;
 }
 
-const { notice, scope, compact = false, fold = false } = Astro.props;
+const { notice, scope, compact = false, fold = false, oneLine = false } = Astro.props;
 const compactBody = compact && notice ? (notice.compactText ?? notice.originallySummary ?? null) : null;
-const entrySuppLink = fold && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
+const entrySuppLink =
+	(fold || oneLine) && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
+const oneLineLead =
+	oneLine && notice ? (notice.compactLead ?? notice.entryLead ?? notice.lead).replace(/\s*\([^)]*\)/, "") : "";
 const entryDocLinks = fold && notice ? notice.links.filter((l) => l.kind !== "supplement-page") : [];
 const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges) : [];
 ---
 
 {notice && (
 	<div
-		class={`supplement-notice${compact ? " is-compact" : ""}${fold ? " is-entry-fold" : ""}`}
+		class={`supplement-notice${compact || oneLine ? " is-compact" : ""}${fold ? " is-entry-fold" : ""}`}
 		role="note"
 		data-supplement-notice
 		data-supplement-scope={scope}
 		data-supplement-year={String(notice.planYear)}
 		data-supplement-number={String(notice.supplementNumber)}
 	>
-		{fold ? (
+		{oneLine ? (
+			<p class="supplement-lead supplement-one-line" data-supplement-lead>
+				<span>{oneLineLead}</span>
+				{entrySuppLink && (
+					<>
+						{" "}
+						<a class="supplement-link" href={entrySuppLink.href} data-supplement-link={entrySuppLink.kind}>
+							{entrySuppLink.compactLabel ?? entrySuppLink.label}
+						</a>
+					</>
+				)}
+			</p>
+		) : fold ? (
 			<>
 				<p class="supplement-lead" data-supplement-lead>
 					{notice.entryLead ?? notice.lead}
@@ -211,6 +228,13 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 	gap: 0.05rem;
 	font-size: 0.78rem;
 	line-height: 1.28;
+}
+
+.supplement-one-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.4rem;
 }
 
 .supplement-notice.is-entry-fold {

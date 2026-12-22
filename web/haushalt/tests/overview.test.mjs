@@ -390,7 +390,6 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			const idxRanked = mainHtml.indexOf('class="ranked-list');
 			const idxFigure = mainHtml.indexOf("<figure");
 			const idxTrend = mainHtml.indexOf("data-overview-trend-link");
-			const idxLinks = mainHtml.indexOf("data-overview-links");
 			const idxSource = mainHtml.indexOf("data-overview-source");
 			const idxTerms = mainHtml.indexOf('class="term-notes');
 			assert.ok(
@@ -402,10 +401,9 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 					idxRanked > idxPicture &&
 					idxFigure > idxRanked &&
 					idxTrend > idxFigure &&
-					idxLinks > idxTrend &&
-					idxSource > idxLinks &&
+					idxSource > idxTrend &&
 					idxTerms > idxSource,
-				`${route}: hh-web-home Req 2 & 6 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxProto, idxPicture, idxRanked, idxFigure, idxTrend, idxLinks, idxSource, idxTerms].join(", ")})`,
+				`${route}: hh-web-home Req 2 & 6 — elements out of required order (${[idxH1, idxPlanCard, idxActualCard, idxProto, idxPicture, idxRanked, idxFigure, idxTrend, idxSource, idxTerms].join(", ")})`,
 			);
 			assert.doesNotMatch(mainHtml, /<table\b/i, `${route}: hh-web-home Req 2 — start page holds no years table`);
 			assert.doesNotMatch(
@@ -547,7 +545,7 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 			assert.equal(
 				trendAnchors[0].text,
-				locale === "de" ? "Als Tabelle und nach Aufgaben: Über die Jahre" : "As a table and by task: Over the years",
+				locale === "de" ? "Über die Jahre" : "Over the years",
 				`${route}: hh-web-home Req 2 — exact trend link wording`,
 			);
 
@@ -572,14 +570,8 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 				}
 			}
 
-			// Req 1: three onward links (data, method, glossary).
-			const linksUl = mainHtml.match(/<ul\b[^>]*data-overview-links[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
-			const onwardAnchors = parseAnchors(linksUl);
-			assert.deepEqual(
-				onwardAnchors.map((a) => a.href),
-				[routes.data[locale], routes.method[locale], routes.glossary[locale]],
-				`${route}: Req 1 — three links must target data, method, glossary`,
-			);
+			// "Weiterführende Seiten" block removed (footer holds the same links).
+			assert.doesNotMatch(mainHtml, /data-overview-links/, `${route}: overview links block must be removed`);
 
 			// Req 7 & L2: source line prose (outside <a> tags, so CSV data URLs cannot false-pass) names every plan read.
 			const sourceLine = mainHtml.match(/<p\b[^>]*data-overview-source[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
