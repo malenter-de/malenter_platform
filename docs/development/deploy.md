@@ -62,17 +62,21 @@ The workflow:
    stored outside `dist/`).
 4. Verifies the FTP target folder is empty (or holds only `index.htm`) or already
    contains `_astro/`.
-5. Fetches `.deploy-manifest.json` of the last complete upload from the webspace
-   and computes the upload plan in `deploy-sync.mjs` (logging how many files are
-   sent, kept, and deleted). If no remote list exists, the remote list is
-   unreadable or of another format version, or the `full` workflow input is
-   `true`, the workflow falls back to a full upload; otherwise it transfers only
-   new and changed files and deletes retired files. Both modes keep the same
-   order:
+5. Checks via `cls -1a` whether `.deploy-manifest.json` of the last complete
+   upload exists on the webspace, fetches it when present, and computes the
+   upload plan in `deploy-sync.mjs`. If no remote list exists, fetching fails,
+   the list is unreadable or of another format version, or the `full` workflow
+   input is `true`, the workflow falls back to a full upload (transferring every
+   file unconditionally via `lftp mirror --transfer-all` and counting deleted
+   remote files from `lftp --verbose` after the run); otherwise it stages only
+   new and changed files (also transferred unconditionally via `--transfer-all`)
+   and deletes retired files. Both modes log how many files are sent, kept, and
+   deleted and keep the same order:
    1. release folders under `daten/` (excluding `daten/index.html`, no deletions,
       so earlier releases stay at their addresses);
    2. hashed assets under `_astro/` without deleting;
-   3. remove the remote `.deploy-manifest.json` before the first page goes up,
+   3. remove the remote `.deploy-manifest.json` before the first page goes up
+      (strictly under `cmd:fail-exit true` whenever `cls -1a` showed the file),
       so an aborted upload never leaves a list that claims the new or old state
       is complete;
    4. HTML pages and root files (including `daten/index.html`, `.htaccess`,
@@ -153,8 +157,10 @@ summary, and exits 1 if any check fails:
 
 ## 5. What the `.htaccess` headers are for
 
-`public/.htaccess` keeps `ErrorDocument 404 /404.html`. At build time,
-`live-build.mjs` appends the following blocks, each wrapped in `<IfModule>`:
+`public/.htaccess` keeps `ErrorDocument 404 /404.html` and denies HTTP access
+to `.deploy-manifest.json` (`Require all denied` inside `<IfModule mod_authz_core.c>`)
+so the deploy file list is only read over FTPS. At build time, `live-build.mjs`
+appends the following blocks, each wrapped in `<IfModule>`:
 
 | Rule / Header | Purpose |
 |---|---|
