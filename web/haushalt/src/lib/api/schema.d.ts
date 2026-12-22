@@ -64,6 +64,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/tax-overview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Multi-year overview of taxes, key general grants and levies from preliminary reports.
+		 * @description The statutory preliminary-report overview of taxes, key financial grants and levies (section 6 (1) no. 1 GemHVO), reconciled across all released budget plans, supplementary budgets and annual accounts. Per line and fiscal year, the canonical figure comes from the newest document printing a verified result for that year (with annual accounts winning where a printed result differs beyond rounding of 1,000 EUR), otherwise from the newest plan or supplementary budget; every other observation is kept under `others`. Structural breaks (such as cameral-budget figures before double-entry adoption) are carried in `breaks`, and reviewed column-head corrections or annual-accounts overrides in `corrections`.
+		 */
+		get: operations["getTaxOverview"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/accounts/{fiscal_year}": {
 		parameters: {
 			query?: never;
@@ -768,6 +788,117 @@ export interface components {
 			/** @description How a supplemented figure in force was derived when not printed verbatim (`partial_delta` or `upper_sum`); null for verbatim figures. */
 			supplement_derived?: ("partial_delta" | "upper_sum") | null;
 		};
+		/** @description Reconciled multi-year overview of taxes, key general grants and levies from preliminary reports (section 6 (1) no. 1 GemHVO), verified against released annual accounts where available. */
+		TaxOverview: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			/** @description Distinct fiscal years present in `lines`, ascending. */
+			years: number[];
+			/** @description Lines in statutory catalogue order. */
+			lines: components["schemas"]["TaxOverviewLine"][];
+			/** @description Structural series breaks (for example cameral to double-entry accounting). */
+			breaks: components["schemas"]["SeriesBreak"][];
+			/** @description Reviewed column-head corrections (`column_head`) and annual-accounts overrides (`accounts_override`) applied during this release. */
+			corrections: components["schemas"]["TaxOverviewCorrection"][];
+		};
+		TaxOverviewLine: {
+			/** @description Canonical catalogue identifier of the line. */
+			code: string;
+			/**
+			 * @description Block of the overview: `revenue`, `levy`, or `balance`.
+			 * @enum {string}
+			 */
+			section: "revenue" | "levy" | "balance";
+			/** @description True for subtotal or balance lines. */
+			total: boolean;
+			/** @description Canonical German display label. */
+			label_de: string;
+			/** @description Canonical English display label. */
+			label_en: string;
+			/** @description Corresponding model-form row number in the result statement, or null. */
+			budget_row: number | null;
+			/** @description Corresponding 7-digit single account number where 1:1, or null. */
+			account: string | null;
+			/** @description One canonical entry per fiscal year, ascending, with all non-selected observations in `others`. */
+			values: components["schemas"]["TaxOverviewYearValue"][];
+		};
+		TaxOverviewObservation: {
+			/** @description Figure in whole euros (a multiple of `precision_eur`). */
+			amount_eur: number;
+			/**
+			 * @description Whether the figure is a verified actual result or a planned figure.
+			 * @enum {string}
+			 */
+			kind: "result" | "plan";
+			/**
+			 * @description Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides).
+			 * @enum {integer}
+			 */
+			precision_eur: 1 | 1000;
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			/** @description Supplement number when `source_kind` is `supplementary_budget`; null otherwise. */
+			supplement: number | null;
+			document_sha256: string;
+			page: number;
+			/** @description Verbatim footnote attached to this column, or null. */
+			footnote: string | null;
+		};
+		TaxOverviewYearValue: {
+			fiscal_year: number;
+			/** @description Canonical figure in whole euros (a multiple of `precision_eur`). */
+			amount_eur: number;
+			/** @enum {string} */
+			kind: "result" | "plan";
+			/** @enum {integer} */
+			precision_eur: 1 | 1000;
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			page: number;
+			footnote: string | null;
+			/** @description All non-selected observations for this line and fiscal year, newest source first. */
+			others: components["schemas"]["TaxOverviewObservation"][];
+		};
+		/** @description A structural break in a multi-year time series before `before_year`. */
+		SeriesBreak: {
+			/** @description First fiscal year after the break (figures strictly before this year belong to the earlier basis). */
+			before_year: number;
+			/**
+			 * @description Kind of structural break (`accounting_basis` for cameral vs double-entry).
+			 * @enum {string}
+			 */
+			kind: "accounting_basis";
+			/** @description Plain-language German description of the break. */
+			label_de: string;
+			/** @description Plain-language English description of the break. */
+			label_en: string;
+			/** @description Verbatim footnote from the source document. */
+			footnote: string;
+			document_sha256: string;
+			page: number;
+		};
+		/** @description One applied column-head correction or annual-accounts override for the tax overview. */
+		TaxOverviewCorrection: {
+			/** @enum {string} */
+			kind: "column_head" | "accounts_override";
+			fiscal_year: number;
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			page: number;
+			printed_head: string | null;
+			/** @enum {string} */
+			resolved_kind: "result" | "plan";
+			line_code: string | null;
+			printed_eur: number | null;
+			accounts_eur: number | null;
+			note: string;
+			note_en: string | null;
+		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
 			/** Format: uri-reference */
@@ -936,6 +1067,34 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["DocumentList"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getTaxOverview: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The reconciled tax, grant and levy overview. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TaxOverview"];
 				};
 			};
 			404: components["responses"]["NotFound"];

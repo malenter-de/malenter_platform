@@ -40,7 +40,7 @@ document requires:
 ### `corrections.toml` (optional)
 
 Lists reviewed corrections for defects and omissions printed in the official
-PDFs themselves. Five kinds exist; pick the narrowest one the evidence supports:
+PDFs themselves. Six kinds exist; pick the narrowest one the evidence supports:
 
 | Kind | When to use | Effect |
 |---|---|---|
@@ -49,6 +49,7 @@ PDFs themselves. Five kinds exist; pick the narrowest one the evidence supports:
 | `[[amend]]` | A specific printed amount is wrong (or blank) and the right figure is proven from the document's own arithmetic or another published document. | Replaces that cell before re-running `budget_pdf.checks.check` and the structure check, publishes the corrected amount, and records it under `amended` and `published.haushalt_correction`. |
 | `[[assign]]` | A budget-plan unit prints no product-framework code (and does not derive one via `[framework] key_levels`), and the evidence proves which framework code it belongs to. | Writes the reviewed code to `published.haushalt_unit` so the task lens and multi-year series group the unit under its code instead of `unassigned`, and records it under `assigned` in `manifest.json`. |
 | `[[supplement_unit]]` | A supplementary budget's partial plan cannot be paired to its plan unit by framework code and `previous`-column equality alone (for example, when two units have identical `previous` columns or the supplement amends one product inside a combined plan unit). | Pairs the supplement table with `plan_slug` during release (either replacing rows with `new` or, with `partial = true` and declared `unamended_rows`, verifying `previous + unamended_rows == plan` on every row and adding the delta `new - previous` while marking derived cells `supplement_derived = 'partial_delta'`), and records it under `supplement_units` in `manifest.json`. |
+| `[[tax_overview_column]]` | A preliminary-report tax overview table (§ 6 Abs. 1 Nr. 1 GemHVO) prints a typo or wrong column kind (for example `"Ergebinis"` or `"Ergebnis"` over a column that actually prints plan figures). | Classifies that column as `result` or `plan` during release (checking `printed_head` strictly against the loaded table), writes the entry to `published.haushalt_tax_overview_correction` and `manifest.json["tax_overview_corrections"]`, and surfaces it in `getTaxOverview`. |
 
 #### `[[hold_back]]`
 
@@ -176,6 +177,37 @@ every cell written with `supplement_derived = 'partial_delta'` under
 When a loaded supplementary budget is evaluated, any `[[supplement_unit]]`
 entry for that `(plan_year, supplement)` whose `plan_slug` does not exist in
 the plan or that matches no table in the supplement aborts the release.
+
+#### `[[tax_overview_column]]`
+
+Corrects a misprinted or mislabeled column head in the statutory
+preliminary-report tax overview table (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 EUR).
+Every applied entry is persisted in `published.haushalt_tax_overview_correction`,
+listed in `manifest.json["tax_overview_corrections"]`, and returned by
+`getTaxOverview`:
+
+| Field | Required | Meaning |
+|---|---|---|
+| `plan_year` | yes | Budget year of the plan or supplementary budget containing the table. |
+| `supplement` | for supplements | Supplement number (`1` for the 1st supplementary budget); omit for yearly budget plans. |
+| `page` | yes | 1-based PDF page where the tax overview table stands. |
+| `fiscal_year` | yes | Fiscal year of the column being corrected. |
+| `printed_head` | yes | Exact column head printed above the year (for example `"Ergebinis"` or `"Ergebnis"`); verified strictly against the loaded table so stale entries fail. |
+| `corrected_kind` | yes | Resolved kind: `"result"` or `"plan"`. |
+| `reason` | yes | Evidence explaining the correction, shown in the release summary and `manifest.json`. |
+| `note` | yes | Plain-language German reader note surfaced in `getTaxOverview`. |
+| `note_en` | when `[portal] languages` includes English | Faithful English rendering of `note` for English portal pages. |
+
+Every column classified as `"result"` is also verified against released annual
+accounts' single accounts (`Ergebnisrechnung` item lines) whenever accounts are
+released for that fiscal year. Where a printed overview result differs from the
+annual accounts by more than 1,000 EUR rounding, the annual accounts' figure
+wins (`precision_eur = 1`, `source_kind = "annual_accounts"`), the difference
+is printed in the release summary and written to
+`manifest.json["tax_overview_accounts_diffs"]`, and an `accounts_override`
+entry is recorded in `published.haushalt_tax_overview_correction` (add a
+`[[tax_overview_column]]` entry in `corrections.toml` once reviewed when the
+column head itself was misprinted).
 
 ## Step by step
 
@@ -344,11 +376,24 @@ uv run --locked python -m haushalt.release \
     `published.haushalt_accounts_check` — the previous-year chain in exact
     cents against earlier released accounts, and whole-euro differences
     (income, expenses, result) against every released budget plan printing a
-    previous-year result column for that closing year.
+    previous-year result column for that closing year;
+  - for preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO): every
+    passing overview table loaded into `haushalt.tax_overview_table` is
+    reconciled across all released plans and applied supplements, verified
+    against released annual accounts' single accounts (with accounts winning
+    where a printed result differs beyond 1,000 EUR rounding), written to
+    `published.haushalt_tax_overview` (`tax_overview.csv`) and
+    `published.haushalt_tax_overview_correction`, and summarised with its
+    selected/kept row count, applied `[[tax_overview_column]]` entries, and
+    any annual-accounts discrepancies. Footnotes marking cameral-budget years
+    are preserved so `haushalt.freeze` derives `breaks` automatically in
+    `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`).
   Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
+  `tax_overview.csv` (when tax overview tables are present),
   `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
   entries for every held-back table and held-back supplementary budget, plus
-  `supplements` and `supplement_units` when supplementary budgets were applied)
+  `supplements`, `supplement_units`, `tax_overview_corrections`, and
+  `tax_overview_accounts_diffs` when present)
   under `<out>/haushalt/<label>/`
   ([spec/release/haushalt/README.md](../../spec/release/haushalt/README.md)).
   Exits `0` if at least one plan was released, `1` otherwise or on error.

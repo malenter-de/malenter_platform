@@ -77,7 +77,22 @@ _SUPPLEMENT_UNIT_FIELDS = frozenset(
         "note_en",
     }
 )
-_CORRECTION_SECTIONS = frozenset({"hold_back", "refile", "amend", "assign", "supplement_unit"})
+_TAX_OVERVIEW_COLUMN_FIELDS = frozenset(
+    {
+        "plan_year",
+        "supplement",
+        "page",
+        "fiscal_year",
+        "printed_head",
+        "corrected_kind",
+        "reason",
+        "note",
+        "note_en",
+    }
+)
+_CORRECTION_SECTIONS = frozenset(
+    {"hold_back", "refile", "amend", "assign", "supplement_unit", "tax_overview_column"}
+)
 
 __all__ = [
     "ALLOWED_CORRECTION_STATEMENTS",
@@ -104,6 +119,7 @@ __all__ = [
     "SourceConfig",
     "StateDocument",
     "SupplementUnit",
+    "TaxOverviewColumn",
     "framework_area_codes",
     "load_corrections",
     "load_instance",
@@ -310,7 +326,36 @@ class SupplementUnit:
         return ", ".join(parts)
 
 
-type Correction = HoldBack | Refile | Amend | Assign | SupplementUnit
+@dataclass(frozen=True)
+class TaxOverviewColumn:
+    """One reviewed ``[[tax_overview_column]]`` correction from ``corrections.toml``."""
+
+    plan_year: int
+    page: int
+    fiscal_year: int
+    corrected_kind: str
+    reason: str
+    note: str
+    supplement: int | None = None
+    printed_head: str | None = None
+    note_en: str | None = None
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error and status output."""
+        parts = [f"plan_year={self.plan_year}"]
+        if self.supplement is not None:
+            parts.append(f"supplement={self.supplement}")
+        parts.extend(
+            [
+                f"page={self.page}",
+                f"fiscal_year={self.fiscal_year}",
+                f"corrected_kind={self.corrected_kind!r}",
+            ]
+        )
+        return ", ".join(parts)
+
+
+type Correction = HoldBack | Refile | Amend | Assign | SupplementUnit | TaxOverviewColumn
 
 
 @dataclass(frozen=True)
@@ -727,8 +772,10 @@ def validate_corrections(
             section = "amend"
         elif isinstance(entry, Assign):
             section = "assign"
-        else:
+        elif isinstance(entry, SupplementUnit):
             section = "supplement_unit"
+        else:
+            section = "tax_overview_column"
         index = counts.get(section, 0)
         counts[section] = index + 1
         _require_note_en_if_needed(
@@ -1421,6 +1468,109 @@ def parse_corrections(
                 raise CorrectionsError(msg)
             seen_su_targets.add(su_target_key)
             entries.append(supp_unit)
+
+    if "tax_overview_column" in raw:
+        raw_toc = raw["tax_overview_column"]
+        if not isinstance(raw_toc, list):
+            raise _corrections_error(
+                path,
+                "tax_overview_column",
+                "must be an array of tables ([[tax_overview_column]])",
+            )
+        seen_toc_targets: set[tuple[int, int | None, int, int]] = set()
+        for index, entry in enumerate(raw_toc):
+            prefix = f"tax_overview_column[{index}]"
+            if not isinstance(entry, Mapping):
+                raise _corrections_error(path, prefix, "must be a TOML table")
+            unknown_fields = sorted(set(entry) - _TAX_OVERVIEW_COLUMN_FIELDS)
+            if unknown_fields:
+                names = ", ".join(f"{name!r}" for name in unknown_fields)
+                raise _corrections_error(path, prefix, f"contains unknown field(s): {names}")
+
+            plan_year_raw = entry.get("plan_year")
+            if (
+                isinstance(plan_year_raw, bool)
+                or not isinstance(plan_year_raw, int)
+                or plan_year_raw <= 0
+            ):
+                raise _corrections_error(
+                    path, f"{prefix}.plan_year", "must be a positive integer budget year"
+                )
+            plan_year = plan_year_raw
+
+            supplement_val: int | None = None
+            if "supplement" in entry:
+                supp_raw = entry["supplement"]
+                if isinstance(supp_raw, bool) or not isinstance(supp_raw, int) or supp_raw < 1:
+                    raise _corrections_error(
+                        path, f"{prefix}.supplement", "must be an integer >= 1"
+                    )
+                supplement_val = supp_raw
+
+            page_raw = entry.get("page")
+            if isinstance(page_raw, bool) or not isinstance(page_raw, int) or page_raw < 1:
+                raise _corrections_error(
+                    path, f"{prefix}.page", "must be a positive integer page number"
+                )
+            page_no = page_raw
+
+            fy_raw = entry.get("fiscal_year")
+            if isinstance(fy_raw, bool) or not isinstance(fy_raw, int) or fy_raw <= 0:
+                raise _corrections_error(
+                    path, f"{prefix}.fiscal_year", "must be a positive integer fiscal year"
+                )
+            fiscal_year = fy_raw
+
+            printed_head: str | None = None
+            if "printed_head" in entry:
+                head_raw = entry["printed_head"]
+                if not isinstance(head_raw, str) or not head_raw.strip():
+                    raise _corrections_error(
+                        path, f"{prefix}.printed_head", "must be a non-empty string"
+                    )
+                printed_head = head_raw.strip()
+
+            kind_raw = entry.get("corrected_kind")
+            if not isinstance(kind_raw, str) or kind_raw.strip() not in ("result", "plan"):
+                raise _corrections_error(
+                    path, f"{prefix}.corrected_kind", "must be 'result' or 'plan'"
+                )
+            corrected_kind = kind_raw.strip()
+
+            reason_raw = entry.get("reason")
+            if not isinstance(reason_raw, str) or not reason_raw.strip():
+                raise _corrections_error(path, f"{prefix}.reason", "must be a non-empty string")
+            reason = reason_raw.strip()
+
+            note_raw = entry.get("note")
+            if not isinstance(note_raw, str) or not note_raw.strip():
+                raise _corrections_error(path, f"{prefix}.note", "must be a non-empty string")
+            note = note_raw.strip()
+
+            note_en = _optional_correction_note_en(entry, path, prefix)
+            toc = TaxOverviewColumn(
+                plan_year=plan_year,
+                supplement=supplement_val,
+                page=page_no,
+                fiscal_year=fiscal_year,
+                printed_head=printed_head,
+                corrected_kind=corrected_kind,
+                reason=reason,
+                note=note,
+                note_en=note_en,
+            )
+            _require_note_en_if_needed(
+                toc, path=path, prefix=prefix, require_note_en=require_note_en
+            )
+            toc_key = (plan_year, supplement_val, page_no, fiscal_year)
+            if toc_key in seen_toc_targets:
+                msg = (
+                    f"{path}: duplicate tax_overview_column entry for same target "
+                    f"({toc.describe()})"
+                )
+                raise CorrectionsError(msg)
+            seen_toc_targets.add(toc_key)
+            entries.append(toc)
 
     return tuple(entries)
 

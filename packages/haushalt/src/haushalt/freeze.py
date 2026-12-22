@@ -30,6 +30,7 @@ from haushalt.answers import (
     get_original_lens,
     get_original_plan,
     get_plan,
+    get_tax_overview,
     get_unit,
     list_budgets,
     list_documents,
@@ -106,6 +107,9 @@ def build_frozen_answers(
         ars = str(entry["area"]["ars"])
         answers.append(("getBudget", f"/v1/budget/{ars}", get_budget(data, ars)))
         answers.append(("listDocuments", f"/v1/budget/{ars}/documents", list_documents(data, ars)))
+        answers.append(
+            ("getTaxOverview", f"/v1/budget/{ars}/tax-overview", get_tax_overview(data, ars))
+        )
 
         for plan_year in entry["plan_years"]:
             year = int(plan_year)

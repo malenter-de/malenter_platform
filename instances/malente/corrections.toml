@@ -15,7 +15,10 @@
 #   product's exact base-row amounts: every printed row is still checked
 #   against `previous + expanded(unamended_rows) == plan`, the supplement's
 #   change `new - previous` is applied while preserving the sibling product,
-#   and every changed cell's provenance is marked derived.
+#   and every changed cell's provenance is marked derived;
+# - [[tax_overview_column]] corrects a misprinted column head or mislabeled
+#   column kind (for example "Ergebnis" printing plan figures) in a
+#   preliminary-report tax overview table (§ 6 Abs. 1 Nr. 1 GemHVO).
 #
 # The release manifest records every applied entry (and
 # published.haushalt_correction records amends and refiles). Every entry is to
@@ -1401,3 +1404,40 @@ unamended_rows = { "10" = 700, "12" = 10800 }
 reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, pp. 570-571); Plan 2026 p. 69 (and Supplement 1 p. 19) proves the 11,500 EUR Katastrophenschutz share; Supplement 1 pp. 92-93 amend Produkt 12600 Brandschutz alone (previous differing solely by 700 EUR row 10 staff and 10,800 EUR row 12 goods/services), reconciling every row and the overall financial plan (pp. 29-31) to 0 EUR"
 note = "Im Haushaltsplan 2026 stehen Brandschutz und Katastrophenschutz gemeinsam im Produktbudget 810101 (S. 570–571). Der 1. Nachtragshaushalt 2026 (S. 92–93) ändert nur den Brandschutz; die 11.500 EUR für den Katastrophenschutz (700 EUR Personalauszahlungen in Zeile 10 und 10.800 EUR Auszahlungen für Sach- und Dienstleistungen in Zeile 12) bleiben wie geplant."
 note_en = "Budget plan 2026 (pp. 26, 28, 570–571) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101, whereas plan p. 69 (and supplement p. 19) proves the €11,500 share of 1.2.8.10 Katastrophenschutz; the 1st supplementary budget 2026 (pp. 92–93) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 10 and €10,800 goods/services in row 12), reconciling every row and the overall financial plan (pp. 29–31) to €0."
+
+# Preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO):
+# Budget plan 2025 (Vorbericht p. 28) misprints the column heading above 2022 as
+# "Ergebinis" instead of "Ergebnis". All 13 single-account lines in that column
+# match Jahresabschluss 2022 within 1,000 EUR rounding (Grundsteuer B 1,867 TEUR,
+# Gewerbesteuer 3,067 TEUR, Einkommensteueranteil 4,758 TEUR, Kreisumlage 4,402 TEUR).
+# drafted by hh-tax-overview, awaiting review
+[[tax_overview_column]]
+plan_year = 2025
+page = 28
+fiscal_year = 2022
+printed_head = "Ergebinis"
+corrected_kind = "result"
+reason = "Plan 2025 Vorbericht p. 28 misprints the 2022 column heading as 'Ergebinis' instead of 'Ergebnis'; all 13 single-account lines match Jahresabschluss 2022 within 1,000 EUR rounding"
+note = "Im Vorbericht des Haushaltsplans 2025 (S. 28) ist die Spaltenüberschrift für 2022 als „Ergebinis“ verdruckt; alle Zahlen der Spalte entsprechen dem Jahresabschluss 2022 (Ergebnis)."
+note_en = "Budget plan 2025's preliminary report (p. 28) misprints the 2022 column heading as 'Ergebinis' instead of 'Ergebnis'; all figures in the column match the 2022 annual accounts (result)."
+
+# 1st supplementary budget 2026 (Vorbericht p. 12) labels its 2024 column
+# "Ergebnis 2024", but prints the 2024 plan figures (identical to Plan 2025 p. 28
+# column "Plan 2024": Gewerbesteuer 1,950 TEUR vs Jahresabschluss 2024 2,143 TEUR,
+# Grundsteuer B 1,847 vs 1,853 TEUR, Einkommensteueranteil 5,367 vs 5,442 TEUR,
+# Zweitwohnungssteuer 540 vs 0 TEUR, Kreisumlage 4,581 vs 4,381 TEUR — 12 of 13
+# single accounts differ from Jahresabschluss 2024 by more than 1,000 EUR).
+# Reclassifying the column as 'plan' keeps its figures intact while allowing
+# 2024's verified result to come from Plan 2026 p. 29 (matching Jahresabschluss
+# 2024 on every single account within 1,000 EUR).
+# drafted by hh-tax-overview, awaiting review
+[[tax_overview_column]]
+plan_year = 2026
+supplement = 1
+page = 12
+fiscal_year = 2024
+printed_head = "Ergebnis"
+corrected_kind = "plan"
+reason = "1st supplementary budget 2026 Vorbericht p. 12 labels column 2024 'Ergebnis' but prints Plan 2024 figures (identical to Plan 2025 p. 28 'Plan 2024': trade tax 1,950 TEUR vs annual accounts 2024 2,143 TEUR, second-home tax 540 vs 0 TEUR, district levy 4,581 vs 4,381 TEUR; 12 of 13 single accounts differ from Jahresabschluss 2024 beyond 1,000 EUR rounding)"
+note = "Der Vorbericht des 1. Nachtragshaushalts 2026 (S. 12) überschreibt die Spalte 2024 mit „Ergebnis“, druckt aber die Planwerte 2024 (z. B. Gewerbesteuer 1.950 statt 2.143 T€, Zweitwohnungssteuer 540 statt 0 T€, Kreisumlage 4.581 statt 4.381 T€ laut Jahresabschluss 2024). Die Spalte wird als Plan eingeordnet; für das Ergebnis 2024 gelten die geprüften Werte laut Haushaltsplan 2026 bzw. Jahresabschluss 2024."
+note_en = "The preliminary report of the 1st supplementary budget 2026 (p. 12) labels the 2024 column 'Ergebnis' (result) but prints the 2024 plan figures (e.g. trade tax €1,950k instead of €2,143k, second-home tax €540k instead of €0, district levy €4,581k instead of €4,381k in the 2024 annual accounts). The column is classified as a plan; the verified 2024 result comes from budget plan 2026 / annual accounts 2024."

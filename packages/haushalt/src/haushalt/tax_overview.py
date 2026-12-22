@@ -1,0 +1,765 @@
+"""Map, verify, and reconcile preliminary-report tax overview tables (§ 6 (1) no. 1 GemHVO).
+
+Pure domain logic shared between :mod:`haushalt.load` and :mod:`haushalt.release`:
+- :func:`map_tax_overviews` converts :class:`budget_pdf.tax_overview.TaxOverviewTable`
+  objects into validated database rows for ``haushalt.tax_overview_table`` and
+  ``haushalt.tax_overview_amount``.
+- :func:`reconcile_tax_overviews` applies reviewed ``[[tax_overview_column]]``
+  corrections from ``corrections.toml``, classifies unlabeled columns from
+  older layouts, checks every ``result`` column against released annual
+  accounts' single accounts (letting annual accounts win wherever they differ
+  by more than rounding of 1,000 EUR), and selects one canonical figure per
+  ``(line_code, fiscal_year)`` (newest verified result, else newest plan) while
+  keeping all other observations.
+
+Knows no municipality, year, page, or document filename.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from budget_pdf.plans import Reading
+from budget_pdf.tax_overview import (
+    CATALOGUE_BY_CODE,
+    CATALOGUE_ORDER,
+    TaxOverviewTable,
+    check_tax_overview,
+)
+from haushalt.instance import CorrectionsError, TaxOverviewColumn
+
+ALLOWED_SECTIONS = frozenset({"revenue", "levy", "balance"})
+ALLOWED_KINDS = frozenset({"result", "plan"})
+ALLOWED_CHECK_STATUSES = frozenset({"exact", "rounding"})
+# Rounding tolerance when comparing 1,000-EUR overview figures against cent-exact annual accounts.
+ACCOUNTS_ROUNDING_TOLERANCE_CENTS = 100_000  # 1,000.00 EUR
+
+
+def _round_cents_half_away_from_zero(cents: int) -> int:
+    if cents >= 0:
+        return (cents + 50) // 100
+    return -((-cents + 50) // 100)
+
+
+def _format_tax_overview_notes(table: TaxOverviewTable, status_notes: Sequence[str]) -> str | None:
+    parts = [*table.problems, *status_notes, *table.notes]
+    if not parts:
+        return None
+    return "; ".join(parts)
+
+
+@dataclass(frozen=True)
+class MappedTaxOverviewAmount:
+    """One row for ``haushalt.tax_overview_amount``."""
+
+    position: int
+    line_code: str
+    section: str
+    is_total: bool
+    label: str
+    column_pos: int
+    fiscal_year: int
+    printed_kind: str | None
+    raw_kind: str | None
+    footnote_marks: tuple[str, ...]
+    amount_eur: int
+
+
+@dataclass(frozen=True)
+class MappedTaxOverviewTable:
+    """One row for ``haushalt.tax_overview_table`` with its cell amounts."""
+
+    page: int
+    unit_eur: int
+    check_status: str
+    check_notes: str | None
+    footnotes_json: str | None
+    amounts: tuple[MappedTaxOverviewAmount, ...]
+
+
+def map_tax_overviews(reading: Reading) -> tuple[MappedTaxOverviewTable, ...]:
+    """Convert all tax-overview tables in ``reading`` into validated DB row bundles."""
+    mapped: list[MappedTaxOverviewTable] = []
+    for table in reading.tax_overviews:
+        verdict = check_tax_overview(table)
+        finding_notes = [
+            f"line {f.line_code} ({f.fiscal_year}): printed {f.printed_teur} TEUR, "
+            f"computed {f.computed_teur} TEUR"
+            for f in verdict.findings
+        ]
+        check_notes = _format_tax_overview_notes(table, [*verdict.missing, *finding_notes])
+        footnotes_json = (
+            json.dumps(table.footnotes, ensure_ascii=False, sort_keys=True)
+            if table.footnotes
+            else None
+        )
+        col_by_pos = {col.position: col for col in table.columns}
+        cells: list[MappedTaxOverviewAmount] = []
+        for pos, line in enumerate(table.lines, 1):
+            for col_pos, amount_teur in sorted(line.amounts_teur.items()):
+                col = col_by_pos[col_pos]
+                cells.append(
+                    MappedTaxOverviewAmount(
+                        position=pos,
+                        line_code=line.code,
+                        section=line.section,
+                        is_total=line.is_total,
+                        label=line.label,
+                        column_pos=col_pos,
+                        fiscal_year=col.fiscal_year,
+                        printed_kind=col.printed_kind,
+                        raw_kind=col.raw_kind,
+                        footnote_marks=col.footnote_marks,
+                        amount_eur=amount_teur * table.unit_eur,
+                    )
+                )
+        mapped.append(
+            MappedTaxOverviewTable(
+                page=table.page,
+                unit_eur=table.unit_eur,
+                check_status=verdict.status,
+                check_notes=check_notes,
+                footnotes_json=footnotes_json,
+                amounts=tuple(cells),
+            )
+        )
+    return tuple(mapped)
+
+
+@dataclass(frozen=True)
+class LoadedTaxOverviewAmount:
+    """One cell loaded from ``haushalt.tax_overview_amount``."""
+
+    position: int
+    line_code: str
+    section: str
+    is_total: bool
+    label: str
+    column_pos: int
+    fiscal_year: int
+    printed_kind: str | None
+    raw_kind: str | None
+    footnote_marks: tuple[str, ...]
+    amount_eur: int
+
+
+@dataclass(frozen=True)
+class LoadedTaxOverviewTable:
+    """One tax-overview table loaded from ``haushalt.tax_overview_table`` with document metadata."""
+
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    document_title: str
+    page: int
+    unit_eur: int
+    check_status: str
+    check_notes: str | None
+    footnotes: Mapping[str, str]
+    amounts: tuple[LoadedTaxOverviewAmount, ...]
+
+
+@dataclass(frozen=True)
+class AccountsSingleAccount:
+    """One actual single-account figure from released annual accounts."""
+
+    fiscal_year: int
+    item_no: str
+    amount_cents: int
+    document_sha256: str
+    page: int
+
+
+@dataclass(frozen=True)
+class TaxOverviewAccountsDiff:
+    """One discrepancy beyond rounding between a tax-overview result column and annual accounts."""
+
+    fiscal_year: int
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+    line_code: str
+    account: str
+    printed_eur: int
+    accounts_eur: int
+    accounts_cents: int
+    diff_eur: int
+    overridden: bool
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this accounts-comparison discrepancy for ``manifest.json``."""
+        return {
+            "fiscal_year": self.fiscal_year,
+            "source_plan_year": self.source_plan_year,
+            "supplement": self.source_supplement,
+            "document": self.document_sha256,
+            "page": self.page,
+            "line_code": self.line_code,
+            "account": self.account,
+            "printed_eur": self.printed_eur,
+            "accounts_eur": self.accounts_eur,
+            "diff_eur": self.diff_eur,
+            "overridden": self.overridden,
+        }
+
+
+@dataclass(frozen=True)
+class TaxOverviewCorrectionRecord:
+    """One visible column-head correction or annual-accounts override."""
+
+    kind: str  # "column_head" | "accounts_override"
+    fiscal_year: int
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+    printed_head: str | None
+    resolved_kind: str
+    line_code: str | None
+    printed_eur: int | None
+    accounts_eur: int | None
+    note: str
+    note_en: str | None
+
+    def to_manifest_dict(self) -> dict[str, Any]:
+        """Serialise this correction entry for ``manifest.json``."""
+        entry: dict[str, Any] = {
+            "kind": self.kind,
+            "fiscal_year": self.fiscal_year,
+            "source_plan_year": self.source_plan_year,
+            "supplement": self.source_supplement,
+            "document": self.document_sha256,
+            "page": self.page,
+            "printed_head": self.printed_head,
+            "resolved_kind": self.resolved_kind,
+            "note": self.note,
+        }
+        if self.line_code is not None:
+            entry["line_code"] = self.line_code
+        if self.printed_eur is not None:
+            entry["printed_eur"] = self.printed_eur
+        if self.accounts_eur is not None:
+            entry["accounts_eur"] = self.accounts_eur
+        if self.note_en is not None:
+            entry["note_en"] = self.note_en
+        return entry
+
+
+@dataclass(frozen=True)
+class ReleasedTaxOverviewRow:
+    """One row for ``published.haushalt_tax_overview``."""
+
+    ars: str
+    line_code: str
+    section: str
+    is_total: bool
+    label: str
+    fiscal_year: int
+    kind: str
+    amount_eur: int
+    precision_eur: int
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+    selected: bool
+    footnote: str | None
+
+
+@dataclass(frozen=True)
+class TaxOverviewReconciliation:
+    """Complete output of reconciling all loaded tax-overview tables for one release."""
+
+    rows: tuple[ReleasedTaxOverviewRow, ...]
+    corrections: tuple[TaxOverviewCorrectionRecord, ...]
+    accounts_diffs: tuple[TaxOverviewAccountsDiff, ...]
+    skipped_tables: tuple[tuple[int, int | None, int, str], ...] = ()
+
+
+def _table_passes_after_head_fixes(
+    table: LoadedTaxOverviewTable,
+    fixed_raw_heads: Mapping[int, str],
+) -> bool:
+    """Return True when a table's check passes after resolving reviewed column-head typos."""
+    if table.check_status in ALLOWED_CHECK_STATUSES:
+        return True
+    if table.check_status != "incomplete" or not table.check_notes:
+        return False
+    # Only allow promoting an `incomplete` table when EVERY problem in check_notes is an
+    # unknown column head that has an explicit reviewed `[[tax_overview_column]]` fix.
+    remaining: list[str] = []
+    for raw_note in table.check_notes.split("; "):
+        note = raw_note.strip()
+        if not note:
+            continue
+        if "non-sequential column numbers" in note or note == "columns read by headers":
+            continue
+        matched_fix = False
+        for fy, raw_head in fixed_raw_heads.items():
+            if f"unknown column head {raw_head!r} for year {fy}" in note:
+                matched_fix = True
+                break
+        if not matched_fix:
+            remaining.append(note)
+    return len(remaining) == 0
+
+
+def _resolve_footnote_text(
+    marks: Sequence[str],
+    footnotes: Mapping[str, str],
+) -> str | None:
+    texts = [footnotes[m].strip() for m in marks if m in footnotes and footnotes[m].strip()]
+    if not texts:
+        return None
+    return "; ".join(dict.fromkeys(texts))
+
+
+def _compare_column_against_accounts(
+    col_cells: Sequence[LoadedTaxOverviewAmount],
+    accounts_year: Mapping[str, AccountsSingleAccount],
+) -> tuple[int, list[tuple[LoadedTaxOverviewAmount, AccountsSingleAccount]]]:
+    """Compare single-account lines in one column against annual accounts.
+
+    Returns ``(checked_count, diffs)`` where each diff exceeds
+    :data:`ACCOUNTS_ROUNDING_TOLERANCE_CENTS` (1,000 EUR).
+    """
+    checked = 0
+    diffs: list[tuple[LoadedTaxOverviewAmount, AccountsSingleAccount]] = []
+    for cell in col_cells:
+        spec = CATALOGUE_BY_CODE.get(cell.line_code)
+        if spec is None or spec.account is None:
+            continue
+        acct = accounts_year.get(spec.account)
+        if acct is None:
+            continue
+        checked += 1
+        if abs(cell.amount_eur * 100 - acct.amount_cents) > ACCOUNTS_ROUNDING_TOLERANCE_CENTS:
+            diffs.append((cell, acct))
+    return checked, diffs
+
+
+def _classify_unlabeled_column(
+    *,
+    fiscal_year: int,
+    source_plan_year: int,
+    footnote_text: str | None,
+    col_cells: Sequence[LoadedTaxOverviewAmount],
+    accounts_by_year: Mapping[int, Mapping[str, AccountsSingleAccount]],
+) -> str:
+    """Classify an unlabeled column (from older plan layouts) as ``result`` or ``plan``."""
+    if fiscal_year >= source_plan_year:
+        return "plan"
+    accounts_year = accounts_by_year.get(fiscal_year)
+    if accounts_year:
+        checked, diffs = _compare_column_against_accounts(col_cells, accounts_year)
+        if checked > 0:
+            if not diffs:
+                return "result"
+            # A column with many accounts differing from annual accounts is a plan column;
+            # a prior-year (plan_year - 1) column with any discrepancy is also treated as plan.
+            if fiscal_year == source_plan_year - 1 or len(diffs) > 2:
+                return "plan"
+            return "result"
+    if footnote_text and "kameral" in footnote_text.lower():
+        return "result"
+    if fiscal_year <= source_plan_year - 2:
+        return "result"
+    return "plan"
+
+
+def _source_recency_key(
+    source_plan_year: int,
+    source_supplement: int | None,
+    source_kind: str,
+    document_sha256: str,
+) -> tuple[int, int, int, str]:
+    kind_rank = {"budget_plan": 1, "supplementary_budget": 2, "annual_accounts": 0}.get(
+        source_kind, 0
+    )
+    return (source_plan_year, source_supplement or 0, kind_rank, document_sha256)
+
+
+def reconcile_tax_overviews(
+    tables: Sequence[LoadedTaxOverviewTable],
+    *,
+    accounts_by_year: Mapping[int, Mapping[str, AccountsSingleAccount]],
+    column_corrections: Sequence[TaxOverviewColumn],
+    ars: str,
+) -> TaxOverviewReconciliation:
+    """Reconcile all loaded tax-overview tables against annual accounts and corrections.
+
+    Args:
+        tables: Loaded tax-overview tables across passing plans and applied supplements.
+        accounts_by_year: Mapping ``fiscal_year -> {item_no -> AccountsSingleAccount}``
+            from released annual accounts.
+        column_corrections: Reviewed ``[[tax_overview_column]]`` entries from
+            ``corrections.toml``.
+        ars: 12-digit municipal regional key.
+
+    Returns:
+        :class:`TaxOverviewReconciliation` holding all published rows (selected and
+        kept), visible correction records, accounts discrepancies, and any skipped
+        tables.
+
+    Raises:
+        CorrectionsError: If any ``[[tax_overview_column]]`` entry matches no loaded
+            table/column or disagrees with its ``printed_head``.
+    """
+    if not tables:
+        if column_corrections:
+            desc = "; ".join(c.describe() for c in column_corrections)
+            msg = f"Unmatched [[tax_overview_column]] correction(s) (no tax overview tables loaded): {desc}"
+            raise CorrectionsError(msg)
+        return TaxOverviewReconciliation(rows=(), corrections=(), accounts_diffs=())
+
+    # Index tables by (plan_year, supplement, page) for strict correction matching.
+    tables_by_key: dict[tuple[int, int | None, int], LoadedTaxOverviewTable] = {}
+    for tbl in tables:
+        tables_by_key[(tbl.source_plan_year, tbl.source_supplement, tbl.page)] = tbl
+
+    corr_by_table_col: dict[tuple[int, int | None, int, int], TaxOverviewColumn] = {}
+    fixed_heads_by_table: dict[tuple[int, int | None, int], dict[int, str]] = defaultdict(dict)
+    for corr in column_corrections:
+        tkey = (corr.plan_year, corr.supplement, corr.page)
+        tbl = tables_by_key.get(tkey)
+        if tbl is None:
+            msg = (
+                f"[[tax_overview_column]] matched no loaded tax-overview table ({corr.describe()})"
+            )
+            raise CorrectionsError(msg)
+        col_cells = [a for a in tbl.amounts if a.fiscal_year == corr.fiscal_year]
+        if not col_cells:
+            msg = f"[[tax_overview_column]] matched no column for fiscal_year ({corr.describe()})"
+            raise CorrectionsError(msg)
+        raw_head = col_cells[0].raw_kind
+        if corr.printed_head is not None and raw_head != corr.printed_head:
+            msg = (
+                f"[[tax_overview_column]] printed_head mismatch ({corr.describe()}): "
+                f"expected {corr.printed_head!r}, loaded {raw_head!r}"
+            )
+            raise CorrectionsError(msg)
+        corr_by_table_col[(*tkey, corr.fiscal_year)] = corr
+        if raw_head is not None:
+            fixed_heads_by_table[tkey][corr.fiscal_year] = raw_head
+
+    correction_records: list[TaxOverviewCorrectionRecord] = []
+    accounts_diffs: list[TaxOverviewAccountsDiff] = []
+    skipped_tables: list[tuple[int, int | None, int, str]] = []
+
+    # Candidate observations grouped by (line_code, fiscal_year).
+    # Tuple stores: (row_without_selected, differs_from_accounts)
+    candidates: dict[tuple[str, int], list[tuple[ReleasedTaxOverviewRow, bool]]] = defaultdict(list)
+    seen_pk: set[tuple[str, int, str, int, str]] = set()
+
+    for tbl in sorted(
+        tables,
+        key=lambda t: (t.source_plan_year, t.source_supplement or 0, t.page, t.document_sha256),
+    ):
+        tkey = (tbl.source_plan_year, tbl.source_supplement, tbl.page)
+        if not _table_passes_after_head_fixes(tbl, fixed_heads_by_table.get(tkey, {})):
+            skipped_tables.append(
+                (
+                    tbl.source_plan_year,
+                    tbl.source_supplement,
+                    tbl.page,
+                    tbl.check_notes or tbl.check_status,
+                )
+            )
+            continue
+
+        by_col_year: dict[int, list[LoadedTaxOverviewAmount]] = defaultdict(list)
+        for cell in tbl.amounts:
+            by_col_year[cell.fiscal_year].append(cell)
+
+        for fiscal_year in sorted(by_col_year):
+            col_cells = by_col_year[fiscal_year]
+            first = col_cells[0]
+            footnote_text = _resolve_footnote_text(first.footnote_marks, tbl.footnotes)
+            corr = corr_by_table_col.get((*tkey, fiscal_year))
+
+            if corr is not None:
+                resolved_kind = corr.corrected_kind
+                correction_records.append(
+                    TaxOverviewCorrectionRecord(
+                        kind="column_head",
+                        fiscal_year=fiscal_year,
+                        source_plan_year=tbl.source_plan_year,
+                        source_supplement=tbl.source_supplement,
+                        document_sha256=tbl.document_sha256,
+                        page=tbl.page,
+                        printed_head=first.raw_kind,
+                        resolved_kind=resolved_kind,
+                        line_code=None,
+                        printed_eur=None,
+                        accounts_eur=None,
+                        note=corr.note,
+                        note_en=corr.note_en,
+                    )
+                )
+            elif first.printed_kind is not None:
+                resolved_kind = first.printed_kind
+            else:
+                resolved_kind = _classify_unlabeled_column(
+                    fiscal_year=fiscal_year,
+                    source_plan_year=tbl.source_plan_year,
+                    footnote_text=footnote_text,
+                    col_cells=col_cells,
+                    accounts_by_year=accounts_by_year,
+                )
+
+            # Requirement 3: compare every "Ergebnis" (printed or resolved `result`) against
+            # released annual accounts' single accounts.
+            accounts_year = accounts_by_year.get(fiscal_year, {})
+            diff_line_codes: set[str] = set()
+            if accounts_year and (resolved_kind == "result" or first.printed_kind == "result"):
+                _checked, diffs = _compare_column_against_accounts(col_cells, accounts_year)
+                for cell, acct in diffs:
+                    accounts_eur = _round_cents_half_away_from_zero(acct.amount_cents)
+                    overridden = resolved_kind == "result"
+                    diff_line_codes.add(cell.line_code)
+                    accounts_diffs.append(
+                        TaxOverviewAccountsDiff(
+                            fiscal_year=fiscal_year,
+                            source_plan_year=tbl.source_plan_year,
+                            source_supplement=tbl.source_supplement,
+                            document_sha256=tbl.document_sha256,
+                            page=tbl.page,
+                            line_code=cell.line_code,
+                            account=acct.item_no,
+                            printed_eur=cell.amount_eur,
+                            accounts_eur=accounts_eur,
+                            accounts_cents=acct.amount_cents,
+                            diff_eur=cell.amount_eur - accounts_eur,
+                            overridden=overridden,
+                        )
+                    )
+                    if overridden:
+                        # Emit an annual-accounts candidate so the accounts win over a differing
+                        # printed "Ergebnis" cell, and record the override visibly.
+                        spec = CATALOGUE_BY_CODE[cell.line_code]
+                        acct_pk = (
+                            cell.line_code,
+                            fiscal_year,
+                            acct.document_sha256,
+                            acct.page,
+                            "result",
+                        )
+                        if acct_pk not in seen_pk:
+                            seen_pk.add(acct_pk)
+                            candidates[(cell.line_code, fiscal_year)].append(
+                                (
+                                    ReleasedTaxOverviewRow(
+                                        ars=ars,
+                                        line_code=cell.line_code,
+                                        section=spec.section,
+                                        is_total=False,
+                                        label=spec.label_de,
+                                        fiscal_year=fiscal_year,
+                                        kind="result",
+                                        amount_eur=accounts_eur,
+                                        precision_eur=1,
+                                        source_kind="annual_accounts",
+                                        source_plan_year=fiscal_year,
+                                        source_supplement=None,
+                                        document_sha256=acct.document_sha256,
+                                        page=acct.page,
+                                        selected=False,
+                                        footnote=None,
+                                    ),
+                                    False,
+                                )
+                            )
+                        supp_de = (
+                            f" ({tbl.source_supplement}. Nachtrag {tbl.source_plan_year})"
+                            if tbl.source_supplement is not None
+                            else f" (Haushaltsplan {tbl.source_plan_year})"
+                        )
+                        supp_en = (
+                            f" (supplement {tbl.source_supplement} to plan {tbl.source_plan_year})"
+                            if tbl.source_supplement is not None
+                            else f" (budget plan {tbl.source_plan_year})"
+                        )
+                        correction_records.append(
+                            TaxOverviewCorrectionRecord(
+                                kind="accounts_override",
+                                fiscal_year=fiscal_year,
+                                source_plan_year=tbl.source_plan_year,
+                                source_supplement=tbl.source_supplement,
+                                document_sha256=tbl.document_sha256,
+                                page=tbl.page,
+                                printed_head=first.raw_kind,
+                                resolved_kind="result",
+                                line_code=cell.line_code,
+                                printed_eur=cell.amount_eur,
+                                accounts_eur=accounts_eur,
+                                note=(
+                                    f"Die Vorberichts-Übersicht{supp_de} druckt auf Seite {tbl.page} "
+                                    f"für {spec.label_de} {fiscal_year} {cell.amount_eur:,} EUR; "
+                                    f"der Jahresabschluss {fiscal_year} weist {accounts_eur:,} EUR aus "
+                                    "(Jahresabschluss hat Vorrang)."
+                                ).replace(",", "."),
+                                note_en=(
+                                    f"The preliminary-report overview{supp_en} prints "
+                                    f"€{cell.amount_eur:,} for {spec.label_en} ({fiscal_year}) on "
+                                    f"page {tbl.page}; annual accounts {fiscal_year} report "
+                                    f"€{accounts_eur:,} (annual accounts take precedence)."
+                                ),
+                            )
+                        )
+
+            for cell in col_cells:
+                pk = (
+                    cell.line_code,
+                    fiscal_year,
+                    tbl.document_sha256,
+                    tbl.page,
+                    resolved_kind,
+                )
+                if pk in seen_pk:
+                    continue
+                seen_pk.add(pk)
+                spec = CATALOGUE_BY_CODE.get(cell.line_code)
+                canonical_label = spec.label_de if spec is not None else cell.label
+                row_differs = resolved_kind == "result" and (
+                    cell.line_code in diff_line_codes or (cell.is_total and bool(diff_line_codes))
+                )
+                candidates[(cell.line_code, fiscal_year)].append(
+                    (
+                        ReleasedTaxOverviewRow(
+                            ars=ars,
+                            line_code=cell.line_code,
+                            section=cell.section,
+                            is_total=cell.is_total,
+                            label=canonical_label,
+                            fiscal_year=fiscal_year,
+                            kind=resolved_kind,
+                            amount_eur=cell.amount_eur,
+                            precision_eur=tbl.unit_eur,
+                            source_kind=tbl.source_kind,
+                            source_plan_year=tbl.source_plan_year,
+                            source_supplement=tbl.source_supplement,
+                            document_sha256=tbl.document_sha256,
+                            page=tbl.page,
+                            selected=False,
+                            footnote=footnote_text,
+                        ),
+                        row_differs,
+                    )
+                )
+
+    # Requirement 2 & 3 selection: per (line_code, fiscal_year), choose the newest document
+    # printing a verified result (accounts winning where a printed result differs beyond rounding),
+    # else the newest plan; keep all other observations with selected=False.
+    released_rows: list[ReleasedTaxOverviewRow] = []
+    for (_line_code, _fiscal_year), obs_list in sorted(
+        candidates.items(),
+        key=lambda item: (CATALOGUE_ORDER.get(item[0][0], 999), item[0][0], item[0][1]),
+    ):
+        results = [(row, differs) for row, differs in obs_list if row.kind == "result"]
+        if results:
+            clean_overview_results = [
+                row
+                for row, differs in results
+                if not differs and row.source_kind != "annual_accounts"
+            ]
+            acct_results = [row for row, _ in results if row.source_kind == "annual_accounts"]
+            if acct_results:
+                winner = max(
+                    acct_results,
+                    key=lambda r: _source_recency_key(
+                        r.source_plan_year, r.source_supplement, r.source_kind, r.document_sha256
+                    ),
+                )
+            elif clean_overview_results:
+                winner = max(
+                    clean_overview_results,
+                    key=lambda r: _source_recency_key(
+                        r.source_plan_year, r.source_supplement, r.source_kind, r.document_sha256
+                    ),
+                )
+            else:
+                winner = max(
+                    (row for row, _ in results),
+                    key=lambda r: _source_recency_key(
+                        r.source_plan_year, r.source_supplement, r.source_kind, r.document_sha256
+                    ),
+                )
+        else:
+            winner = max(
+                (row for row, _ in obs_list),
+                key=lambda r: _source_recency_key(
+                    r.source_plan_year, r.source_supplement, r.source_kind, r.document_sha256
+                ),
+            )
+
+        winner_key = (winner.document_sha256, winner.page, winner.kind)
+        for row, _ in obs_list:
+            is_winner = (row.document_sha256, row.page, row.kind) == winner_key
+            released_rows.append(
+                ReleasedTaxOverviewRow(
+                    ars=row.ars,
+                    line_code=row.line_code,
+                    section=row.section,
+                    is_total=row.is_total,
+                    label=row.label,
+                    fiscal_year=row.fiscal_year,
+                    kind=row.kind,
+                    amount_eur=row.amount_eur,
+                    precision_eur=row.precision_eur,
+                    source_kind=row.source_kind,
+                    source_plan_year=row.source_plan_year,
+                    source_supplement=row.source_supplement,
+                    document_sha256=row.document_sha256,
+                    page=row.page,
+                    selected=is_winner,
+                    footnote=row.footnote,
+                )
+            )
+
+    released_rows.sort(
+        key=lambda r: (
+            CATALOGUE_ORDER.get(r.line_code, 999),
+            r.line_code,
+            r.fiscal_year,
+            not r.selected,
+            -r.source_plan_year,
+            -(r.source_supplement or 0),
+            r.document_sha256,
+            r.page,
+            r.kind,
+        )
+    )
+    correction_records.sort(
+        key=lambda c: (
+            c.fiscal_year,
+            c.source_plan_year,
+            c.source_supplement or 0,
+            c.page,
+            c.kind,
+            c.line_code or "",
+        )
+    )
+    accounts_diffs.sort(
+        key=lambda d: (
+            d.fiscal_year,
+            d.source_plan_year,
+            d.source_supplement or 0,
+            d.page,
+            CATALOGUE_ORDER.get(d.line_code, 999),
+            d.line_code,
+        )
+    )
+
+    return TaxOverviewReconciliation(
+        rows=tuple(released_rows),
+        corrections=tuple(correction_records),
+        accounts_diffs=tuple(accounts_diffs),
+        skipped_tables=tuple(skipped_tables),
+    )

@@ -98,7 +98,7 @@ def test_budget_release_writes_published_source_for_released_documents(tmp_path:
                     (100, 18, "plan", 2026, 400),
                     (100, 26, "plan", 2026, 100),
                 ]
-            elif "FROM core.release" in q:
+            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
                 self._all = []
             return self
 

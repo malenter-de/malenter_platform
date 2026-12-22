@@ -517,11 +517,14 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
 
     actual_paths = {p.relative_to(out_dir).as_posix() for p in written}
-    assert actual_paths == set(_BASELINE_FROZEN_SHA256)
+    tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel}
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
+        if rel == tax_overview_rel:
+            continue
         # Documents later gained held_back_tables; every other key must still match.
         raw_bytes = _encode(_without_held_back_tables(json.loads(path.read_bytes())))
         if rel == budget_rel:

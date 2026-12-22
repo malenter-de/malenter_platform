@@ -616,7 +616,11 @@ def test_release_orchestration_missing_dataset_and_happy_path_without_db(
                         "gesamtbudget",
                     ),
                 ]
-            elif "FROM published.haushalt_held_back" in q:
+            elif (
+                "FROM published.haushalt_held_back" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM published.haushalt_tax_overview" in q
+            ):
                 self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
@@ -788,7 +792,7 @@ def test_release_publishes_unit_and_ancestors_for_financial_only_released_table(
                     (101, 18, "plan", 2026, 400),
                     (101, 26, "plan", 2026, 100),
                 ]
-            elif "FROM core.release" in q:
+            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
                 self._all = []
             return self
 
@@ -942,7 +946,7 @@ def test_release_label_uses_local_calendar_date_not_utc_date(
                     (100, 18, "plan", 2026, 400),
                     (100, 26, "plan", 2026, 100),
                 ]
-            elif "FROM core.release" in q:
+            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
                 self._all = []
             return self
 
@@ -1061,7 +1065,11 @@ def test_release_leaves_no_output_directory_if_commit_fails(
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
-            elif "FROM published.haushalt_held_back" in q:
+            elif (
+                "FROM published.haushalt_held_back" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM published.haushalt_tax_overview" in q
+            ):
                 self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
@@ -1175,7 +1183,11 @@ def test_cli_runs_real_release_and_writes_files_without_mocking_release(
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
-            elif "FROM published.haushalt_held_back" in q:
+            elif (
+                "FROM published.haushalt_held_back" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM published.haushalt_tax_overview" in q
+            ):
                 self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
@@ -1521,7 +1533,11 @@ def test_release_keeps_staged_files_and_names_path_when_post_commit_rename_fails
                 self._all = []
             elif "FROM published.haushalt_unit" in q:
                 self._all = [(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamt", None)]
-            elif "FROM published.haushalt_held_back" in q:
+            elif (
+                "FROM published.haushalt_held_back" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM published.haushalt_tax_overview" in q
+            ):
                 self._all = []
             elif "FROM published.haushalt_document" in q:
                 self._all = [
@@ -2683,7 +2699,7 @@ def test_release_publishes_annual_accounts_alongside_plan_and_persists_checks(
                         ]
                     )
                 self._all = out_plan
-            elif "FROM core.release" in q:
+            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
                 self._all = []
             return self
 
@@ -3072,7 +3088,7 @@ def test_release_applies_refile_before_structure_check_and_records_manifest(
                         ]
                     )
                 self._all = rows
-            elif "FROM core.release" in q:
+            elif "FROM core.release" in q or "FROM haushalt.tax_overview" in q:
                 self._all = []
             elif "FROM published.haushalt_amount" in q:
                 self._all = [
@@ -4017,6 +4033,8 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
             elif (
                 "FROM core.document d JOIN core.source" in q
                 or "FROM published.haushalt_amount" in q
+                or "FROM haushalt.tax_overview" in q
+                or "FROM published.haushalt_tax_overview" in q
             ):
                 self._all = []
             elif "FROM published.haushalt_unit" in q:

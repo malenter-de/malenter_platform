@@ -401,6 +401,139 @@
           }
         }
       }
+    },
+    "tax_overview_corrections": {
+      "type": "array",
+      "description": "Reviewed [[tax_overview_column]] corrections and annual-accounts overrides applied to preliminary-report tax overview tables in this release.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "fiscal_year",
+          "source_plan_year",
+          "supplement",
+          "document",
+          "page",
+          "printed_head",
+          "resolved_kind",
+          "note"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["column_head", "accounts_override"]
+          },
+          "fiscal_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source_plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "supplement": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "printed_head": {
+            "type": ["string", "null"]
+          },
+          "resolved_kind": {
+            "type": "string",
+            "enum": ["result", "plan"]
+          },
+          "line_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "printed_eur": {
+            "type": "integer"
+          },
+          "accounts_eur": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note_en": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "tax_overview_accounts_diffs": {
+      "type": "array",
+      "description": "Discrepancies beyond 1,000 EUR rounding found when comparing preliminary-report tax overview result columns against released annual accounts' single accounts.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fiscal_year",
+          "source_plan_year",
+          "supplement",
+          "document",
+          "page",
+          "line_code",
+          "account",
+          "printed_eur",
+          "accounts_eur",
+          "diff_eur",
+          "overridden"
+        ],
+        "properties": {
+          "fiscal_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source_plan_year": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "supplement": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "document": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "line_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "account": {
+            "type": "string",
+            "minLength": 1
+          },
+          "printed_eur": {
+            "type": "integer"
+          },
+          "accounts_eur": {
+            "type": "integer"
+          },
+          "diff_eur": {
+            "type": "integer"
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   },
   "$defs": {

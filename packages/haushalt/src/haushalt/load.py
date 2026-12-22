@@ -26,6 +26,7 @@ from budget_pdf.forms import totals
 from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
+from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
 ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
@@ -148,6 +149,7 @@ class MappedReading:
     units: tuple[MappedUnit, ...]
     tables: tuple[MappedTable, ...]
     supplement: int | None = None
+    tax_overviews: tuple[MappedTaxOverviewTable, ...] = ()
 
     @property
     def line_count(self) -> int:
@@ -181,6 +183,7 @@ class LoadResult:
     statuses: dict[str, int]
     supplement: int | None = None
     amends_load_id: int | None = None
+    tax_overview_tables: int = 0
 
 
 def budget_pdf_version() -> str:
@@ -617,10 +620,12 @@ def map_reading(reading: Reading) -> MappedReading:
             )
         )
 
+    mapped_tax_overviews = map_tax_overviews(reading)
     return MappedReading(
         units=mapped_units,
         tables=tuple(mapped_tables),
         supplement=supplement,
+        tax_overviews=mapped_tax_overviews,
     )
 
 
@@ -886,6 +891,63 @@ def _insert_amounts(
     )
 
 
+def _insert_tax_overviews(
+    cur: psycopg.Cursor[Any],
+    load_id: int,
+    tax_overviews: Sequence[MappedTaxOverviewTable],
+) -> None:
+    if not tax_overviews:
+        return
+    for table in tax_overviews:
+        row = cur.execute(
+            """
+            INSERT INTO haushalt.tax_overview_table
+                (load_id, page, unit_eur, check_status, check_notes, footnotes)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                load_id,
+                table.page,
+                table.unit_eur,
+                table.check_status,
+                table.check_notes,
+                table.footnotes_json,
+            ),
+        ).fetchone()
+        if row is None:
+            msg = "INSERT INTO haushalt.tax_overview_table did not return an id"
+            raise RuntimeError(msg)
+        table_id = int(row[0])
+        if table.amounts:
+            cur.executemany(
+                """
+                INSERT INTO haushalt.tax_overview_amount (
+                    table_id, position, line_code, section, is_total, label,
+                    column_pos, fiscal_year, printed_kind, raw_kind, footnote_marks, amount_eur
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        table_id,
+                        amt.position,
+                        amt.line_code,
+                        amt.section,
+                        amt.is_total,
+                        amt.label,
+                        amt.column_pos,
+                        amt.fiscal_year,
+                        amt.printed_kind,
+                        amt.raw_kind,
+                        list(amt.footnote_marks),
+                        amt.amount_eur,
+                    )
+                    for amt in table.amounts
+                ],
+            )
+
+
 def load_reading(
     connection: psycopg.Connection[Any],
     reading: Reading,
@@ -1062,6 +1124,7 @@ def load_reading(
         table_ids = _insert_plan_tables(cur, load_id, unit_ids, mapped.tables)
         inserted_lines = _insert_lines(cur, table_ids, mapped.tables)
         _insert_amounts(cur, inserted_lines)
+        _insert_tax_overviews(cur, load_id, mapped.tax_overviews)
 
     return LoadResult(
         load_id=load_id,
@@ -1075,4 +1138,5 @@ def load_reading(
         statuses=mapped.status_counts,
         supplement=mapped.supplement,
         amends_load_id=amends_load_id,
+        tax_overview_tables=len(mapped.tax_overviews),
     )
