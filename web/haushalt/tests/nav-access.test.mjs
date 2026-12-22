@@ -349,18 +349,18 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 			async () => {
 				const targets = {
 					de: {
-						glossary: { route: "/glossar/", name: "Glossar" },
-						data: { route: "/daten/", name: "Daten" },
-						statistics: { route: "/statistik/", name: "Statistik" },
-						directory: { route: "/2026/verzeichnis/", name: "Verzeichnis A–Z" },
-						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre" },
+						glossary: { route: "/glossar/", name: "Glossar", onHome: false },
+						data: { route: "/daten/", name: "Daten", onHome: true },
+						statistics: { route: "/statistik/", name: "Statistik", onHome: true },
+						directory: { route: "/2026/verzeichnis/", name: "Verzeichnis A–Z", onHome: true },
+						trend: { route: "/verlauf/aufgabe/", name: "Über die Jahre", onHome: true },
 					},
 					en: {
-						glossary: { route: "/en/glossary/", name: "Glossary" },
-						data: { route: "/en/data/", name: "Data" },
-						statistics: { route: "/en/statistics/", name: "Statistics" },
-						directory: { route: "/en/2026/index/", name: "Directory A–Z" },
-						trend: { route: "/en/trend/task/", name: "Over the years" },
+						glossary: { route: "/en/glossary/", name: "Glossary", onHome: false },
+						data: { route: "/en/data/", name: "Data", onHome: true },
+						statistics: { route: "/en/statistics/", name: "Statistics", onHome: true },
+						directory: { route: "/en/2026/index/", name: "Directory A–Z", onHome: true },
+						trend: { route: "/en/trend/task/", name: "Over the years", onHome: true },
 					},
 				};
 
@@ -390,7 +390,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						homeLinks.get(m[1]).add(txt);
 					}
 
-					for (const [key, { route, name }] of Object.entries(targets[locale])) {
+					for (const [key, { route, name, onHome }] of Object.entries(targets[locale])) {
 						assert.equal(headerLinksYear.get(route), name, `${locale} header name for ${key}`);
 						assert.equal(footerLinksYear.get(route), name, `${locale} footer name for ${key}`);
 
@@ -407,8 +407,9 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						);
 						assert.equal(trailCurrent, name, `${locale} ${route}: breadcrumb current text must be "${name}"`);
 
-						// Start page links to trend, directory, statistics, data carry exact canonical name.
-						if (homeLinks.has(route)) {
+						// Start page links to trend, directory, statistics, data must exist and carry exact canonical name.
+						if (onHome) {
+							assert.ok(homeLinks.has(route), `${locale} start page <main> must contain a link to ${route}`);
 							assert.ok(
 								homeLinks.get(route).has(name),
 								`${locale} start page link to ${route} must include "${name}", got ${JSON.stringify([...homeLinks.get(route)])}`,
@@ -545,13 +546,31 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						const href = m[1].match(/\bhref="([^"]+)"/i)?.[1];
 						if (!href) continue;
 						const ariaLabel = m[1].match(/\baria-label="([^"]+)"/i)?.[1]?.trim();
+						const download = m[1].match(/\bdownload(?:="([^"]*)")?/i)?.[1] ?? (/\bdownload\b/i.test(m[1]) ? "" : null);
+						const title = m[1].match(/\btitle="([^"]+)"/i)?.[1]?.trim() ?? null;
 						const name = (ariaLabel ?? stripTags(m[2])).trim();
 						if (!name) continue;
 						const prev = seen.get(name);
 						if (prev !== undefined) {
-							assert.equal(prev, href, `${rel}: duplicate link name "${name}" pointing to "${prev}" vs "${href}"`);
+							assert.equal(
+								prev.href,
+								href,
+								`${rel}: duplicate link name "${name}" pointing to "${prev.href}" vs "${href}"`,
+							);
+							assert.equal(
+								prev.download,
+								download,
+								`${rel}: duplicate link name "${name}" with different download purpose ("${prev.download}" vs "${download}")`,
+							);
+							if (prev.title && title) {
+								assert.equal(
+									prev.title,
+									title,
+									`${rel}: duplicate link name "${name}" with different title purpose ("${prev.title}" vs "${title}")`,
+								);
+							}
 						} else {
-							seen.set(name, href);
+							seen.set(name, { href, download, title });
 						}
 					}
 				}
@@ -933,8 +952,6 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					skip.focus();
 					const focusedRect = skip.getBoundingClientRect();
 					skip.click();
-					const target = document.getElementById("dir-entries");
-					target.focus();
 					return {
 						ok: true,
 						href: skip.getAttribute("href"),
@@ -943,18 +960,24 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						onScreen: focusedRect.left >= 0 && focusedRect.top >= 0,
 						beforeAlphaInDom: Boolean(skip.compareDocumentPosition(alpha) & Node.DOCUMENT_POSITION_FOLLOWING),
 						activeId: document.activeElement?.id,
+						hash: window.location.hash,
 					};
 				})()`);
 				assert.equal(res.ok, true, `${route}: missing directory skip link`);
 				assert.equal(res.href, "#dir-entries");
 				assert.equal(res.beforeAlphaInDom, true, `${route}: skip link must precede A–Z nav in DOM`);
 				assert.ok(res.focusedH >= 44 && res.onScreen, `${route}: focused skip link must be visible >= 44px`);
-				assert.equal(res.activeId, "dir-entries", `${route}: target #dir-entries must receive focus`);
+				assert.equal(res.hash, "#dir-entries", `${route}: clicking skip link must navigate to #dir-entries`);
+				assert.equal(
+					res.activeId,
+					"dir-entries",
+					`${route}: clicking skip link must genuinely move focus to #dir-entries without manual target.focus()`,
+				);
 			}
 		});
 
 		await t.test(
-			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, live AXTree names/roles, computed WCAG contrast, and zero overflow",
+			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, live AXTree names/roles, full-page WCAG contrast, DOM a11y invariants, and zero overflow",
 			async () => {
 				for (const route of ["/2026/einnahmen/", "/en/2026/income/"]) {
 					await browser.setViewport(1280, 900);
@@ -967,9 +990,11 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					assert.deepEqual(standaloneEllipses, [], `${route}: ring SVG must have no standalone "…" line`);
 				}
 
-				// Broad viewport & theme sweep (375 & 1280, light & dark):
-				// overflow, single H1/main, live Chromium Accessibility.getFullAXTree names/roles,
-				// and computed WCAG 2.1 contrast (>= 4.5:1) on changed controls.
+				// Broad viewport & theme sweep (375 & 1280, light & dark) across 10 routes:
+				// overflow, duplicate IDs, ARIA IDREFs, aria-hidden focusables, valid lang,
+				// landmark structure & unique nav labels, heading hierarchy, target sizes,
+				// live Chromium Accessibility.getFullAXTree names/roles (including nested lang spans),
+				// and full-page computed WCAG 2.1 AA contrast across visible text & controls.
 				const auditRoutes = [
 					"/",
 					"/en/",
@@ -979,6 +1004,8 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					"/statistik/",
 					"/2026/verzeichnis/",
 					"/en/2026/index/",
+					"/en/2026/task/area-1/",
+					"/en/2026/unit/produktbudget-11101/",
 				];
 				for (const [vw, vh] of [
 					[375, 812],
@@ -994,6 +1021,72 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 							});
 							const check = await browser.eval(`(() => {
 							document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+							const domIssues = [];
+
+							// 1. Duplicate IDs (WCAG 4.1.1 / duplicate-id)
+							const idCounts = new Map();
+							for (const el of document.querySelectorAll("[id]")) {
+								idCounts.set(el.id, (idCounts.get(el.id) ?? 0) + 1);
+							}
+							for (const [id, count] of idCounts) {
+								if (count > 1) domIssues.push("duplicate-id:" + id + "(" + count + ")");
+							}
+
+							// 2. Valid ARIA IDREFs
+							for (const attr of ["aria-labelledby", "aria-describedby", "aria-controls"]) {
+								for (const el of document.querySelectorAll("[" + attr + "]")) {
+									for (const ref of el.getAttribute(attr).trim().split(/\\s+/)) {
+										if (ref && !document.getElementById(ref)) domIssues.push("broken-" + attr + ":" + ref);
+									}
+								}
+							}
+
+							// 3. No focusable descendants inside aria-hidden="true" (aria-hidden-focus)
+							for (const el of document.querySelectorAll("[aria-hidden=true]")) {
+								for (const desc of el.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]")) {
+									if (desc.tabIndex >= 0) domIssues.push("aria-hidden-focus:" + desc.tagName);
+								}
+							}
+
+							// 4. Valid BCP-47 lang attributes on <html> and descendants
+							const htmlLang = document.documentElement.getAttribute("lang");
+							if (!htmlLang || !/^(de|en)(-[A-Z]{2})?$/i.test(htmlLang)) domIssues.push("html-lang:" + htmlLang);
+							for (const el of document.querySelectorAll("[lang]")) {
+								const l = el.getAttribute("lang");
+								if (!l || !/^(de|en)(-[A-Z]{2})?$/i.test(l)) domIssues.push("invalid-lang:" + l);
+							}
+
+							// 5. Landmark structure & unique accessible names for visible <nav>
+							const mains = [...document.querySelectorAll("main")];
+							if (mains.length !== 1) domIssues.push("main-count:" + mains.length);
+							if (mains[0]?.closest("header, nav, footer, aside")) domIssues.push("main-nested");
+							const navLabels = new Map();
+							for (const nav of document.querySelectorAll("nav")) {
+								const r = nav.getBoundingClientRect();
+								const s = getComputedStyle(nav);
+								if (r.width === 0 || r.height === 0 || s.display === "none") continue;
+								const lbl = (nav.getAttribute("aria-label") || nav.getAttribute("aria-labelledby") || "").trim();
+								if (!lbl) domIssues.push("unnamed-nav:" + nav.className);
+								else navLabels.set(lbl, (navLabels.get(lbl) ?? 0) + 1);
+							}
+							for (const [lbl, count] of navLabels) {
+								if (count > 1) domIssues.push("dup-nav-label:" + lbl + "(" + count + ")");
+							}
+
+							// 6. Heading hierarchy: no empty headings, no skipped levels
+							const headings = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter((h) => {
+								const r = h.getBoundingClientRect();
+								return r.width > 0 && r.height > 0 && getComputedStyle(h).display !== "none";
+							});
+							let prevLvl = 0;
+							for (const h of headings) {
+								const lvl = Number(h.tagName[1]);
+								if (!h.textContent.trim()) domIssues.push("empty-heading:" + h.tagName);
+								if (prevLvl > 0 && lvl > prevLvl + 1) domIssues.push("heading-skip:h" + prevLvl + "->h" + lvl);
+								prevLvl = lvl;
+							}
+
+							// 7. Full-page computed WCAG 2.1 AA contrast across ALL visible text & controls
 							const canvas = document.createElement("canvas");
 							canvas.width = 1;
 							canvas.height = 1;
@@ -1042,25 +1135,28 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 								return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 							};
 
-							const selectors = [
-								"[data-phone-lang-link]",
-								".phone-menu-summary",
-								"nav.nav-links a",
-								"[data-supplement-scope=home-areas]",
-								"[data-supplement-scope=home-areas] a",
-								"[data-finance-stats-card] a",
-								".card-per-capita",
-							];
 							const contrastFailures = [];
-							for (const sel of selectors) {
-								for (const el of document.querySelectorAll(sel)) {
-									const r = el.getBoundingClientRect();
-									const s = getComputedStyle(el);
-									if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.display === "none") continue;
-									const ratio = contrastOf(el);
-									if (ratio < 4.5) {
-										contrastFailures.push({ sel, text: el.textContent?.trim(), ratio: Number(ratio.toFixed(2)) });
-									}
+							const textNodes = document.querySelectorAll(
+								"header a, header button, header summary, main a, main button, main summary, main h1, main h2, main h3, main p, main dt, main dd, main th, main td, main li, main label, [role=note], footer a, footer p",
+							);
+							for (const el of textNodes) {
+								if (el.closest(".sr-only, [aria-hidden=true], details:not([open]) > :not(summary), svg")) continue;
+								const s = getComputedStyle(el);
+								const r = el.getBoundingClientRect();
+								if (r.width < 2 || r.height < 2 || s.visibility === "hidden" || s.display === "none" || parseFloat(s.opacity) === 0) continue;
+								const hasDirectText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+								if (!hasDirectText) continue;
+								const ratio = contrastOf(el);
+								const fontSize = parseFloat(s.fontSize);
+								const fontWeight = Number.parseInt(s.fontWeight, 10) || 400;
+								const minReq = fontSize >= 24 || (fontSize >= 18.67 && fontWeight >= 700) ? 3.0 : 4.5;
+								if (ratio < minReq) {
+									contrastFailures.push({
+										el: el.tagName + "." + String(el.className || "").slice(0, 32),
+										text: el.textContent?.trim().slice(0, 40),
+										ratio: Number(ratio.toFixed(2)),
+										minReq,
+									});
 								}
 							}
 							const dirSkip = document.querySelector("[data-directory-skip-alpha]");
@@ -1069,9 +1165,10 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 								const ratio = contrastOf(dirSkip);
 								if (ratio < 4.5) {
 									contrastFailures.push({
-										sel: "[data-directory-skip-alpha]:focus",
+										el: "[data-directory-skip-alpha]:focus",
 										text: dirSkip.textContent?.trim(),
 										ratio: Number(ratio.toFixed(2)),
+										minReq: 4.5,
 									});
 								}
 								dirSkip.blur();
@@ -1080,30 +1177,31 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 							return {
 								overflow: document.documentElement.scrollWidth > window.innerWidth,
 								h1Count: document.querySelectorAll("h1").length,
-								mainCount: document.querySelectorAll("main").length,
+								mainCount: mains.length,
+								domIssues,
 								contrastFailures,
 							};
 						})()`);
 							assert.equal(check.overflow, false, `${route}@${vw} (${theme}): horizontal overflow`);
 							assert.equal(check.h1Count, 1, `${route}@${vw} (${theme}): expected exactly 1 H1`);
 							assert.equal(check.mainCount, 1, `${route}@${vw} (${theme}): expected exactly 1 <main>`);
+							assert.deepEqual(check.domIssues, [], `${route}@${vw} (${theme}): DOM accessibility invariant failures`);
 							assert.deepEqual(
 								check.contrastFailures,
 								[],
-								`${route}@${vw} (${theme}): WCAG AA contrast failures (< 4.5:1)`,
+								`${route}@${vw} (${theme}): full-page WCAG AA contrast failures`,
 							);
 
 							const ax = await browser.send("Accessibility.getFullAXTree");
 							const liveNodes = ax.nodes.filter((n) => !n.ignored);
+							const interactiveRoles = new Set(["link", "button", "textbox", "combobox", "radio", "checkbox"]);
 							const unnamedInteractive = liveNodes
-								.filter(
-									(n) => (n.role?.value === "link" || n.role?.value === "button") && !(n.name?.value ?? "").trim(),
-								)
+								.filter((n) => interactiveRoles.has(n.role?.value) && !(n.name?.value ?? "").trim())
 								.map((n) => ({ role: n.role?.value, nodeId: n.nodeId }));
 							assert.deepEqual(
 								unnamedInteractive,
 								[],
-								`${route}@${vw} (${theme}): unnamed links/buttons in Chromium AXTree`,
+								`${route}@${vw} (${theme}): unnamed interactive controls in Chromium AXTree`,
 							);
 
 							const linkNames = new Set(
@@ -1130,6 +1228,18 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 									isEn ? /skip/i.test(name) && /a–z|letters|index/i.test(name) : /überspringen/i.test(name),
 								);
 								assert.equal(hasSkipLink, true, `${route}@${vw} (${theme}): AXTree must expose directory skip link`);
+							}
+							if (route === "/en/" && vw === 1280) {
+								assert.ok(
+									linkNames.has("Central administration"),
+									`${route}@1280 (${theme}): AXTree must expose English area link "Central administration"`,
+								);
+							}
+							if (route === "/en/2026/unit/produktbudget-11101/" && vw === 1280) {
+								assert.ok(
+									linkNames.has("Central administration (Innere Verwaltung) (By task)"),
+									`${route}@1280 (${theme}): AXTree breadcrumb link with nested <span lang="de"> must expose full concatenated name`,
+								);
 							}
 						}
 					}
