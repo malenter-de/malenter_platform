@@ -199,26 +199,9 @@ def _value(line: Mapping[str, str], supplements: Collection[str]) -> Value:
 def _load_dropped_items(
     folder: Path,
 ) -> tuple[dict[tuple[int, str, str, int, str, int], DroppedItem], bool]:
-    """Read supplement-dropped account-line cells from frozen unit API answers or CSV."""
+    """Read supplement-dropped account-line cells from frozen unit API answers."""
     dropped: dict[tuple[int, str, str, int, str, int], DroppedItem] = {}
     has_list = False
-    dropped_csv = folder / "dropped_items.csv"
-    if dropped_csv.is_file():
-        has_list = True
-        for line in _rows(dropped_csv):
-            item = line.get("item_no", "")
-            if not item:
-                continue
-            key = (
-                int(line["plan_year"]),
-                line["unit_slug"],
-                line["statement"],
-                int(line["part"]),
-                item,
-                int(line["column_no"]),
-            )
-            page = int(line["page"]) if line.get("page") else None
-            dropped[key] = DroppedItem(int(line["amount_eur"]), page, line.get("supplement", ""))
     api_budget = folder / "api" / "v1" / "budget"
     if api_budget.is_dir():
         unit_files = sorted(api_budget.glob("*/plans/*/units/*.json"))

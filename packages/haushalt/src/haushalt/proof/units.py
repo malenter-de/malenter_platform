@@ -504,29 +504,23 @@ class UnitCheck:
             table.periods[column] in (self.year, COMMITMENT) for column, _ in cells
         )
         account = account_of(row)
-        account_line = len(account) == 7
 
         def dropped_reason(column: int, found: int) -> str | None:
             """Return the skip reason when a supplement dropped this printed cell, else None."""
             period = table.periods.get(column)
             dropped = self.release.dropped.get((self.year, slug, statement, part, account, column))
-            if dropped is not None:
-                matches_dropped = (
-                    abs(found) == dropped.amount_eur
-                    if sign < 0 and period == COMMITMENT
-                    else found == sign * dropped.amount_eur
-                )
-                if not matches_dropped:
-                    return None
-                if period == COMMITMENT and not found:
-                    return "an account line's empty commitment, which the supplement dropped"
-                return "an account line cell dropped by a supplementary budget"
-            if not self.release.has_dropped_list and account_line and unit_supplemented:
-                if period == self.year:
-                    return "an account line's budget year, which the supplement replaced"
-                if period == COMMITMENT and not found:
-                    return "an account line's empty commitment, which the supplement replaced"
-            return None
+            if dropped is None:
+                return None
+            matches_dropped = (
+                abs(found) == dropped.amount_eur
+                if sign < 0 and period == COMMITMENT
+                else found == sign * dropped.amount_eur
+            )
+            if not matches_dropped:
+                return None
+            if period == COMMITMENT and not found:
+                return "an account line's empty commitment, which the supplement dropped"
+            return "an account line cell dropped by a supplementary budget"
 
         def extra(line: Figures) -> Figures:
             """Return the printed figures the release has no cell for and should have."""

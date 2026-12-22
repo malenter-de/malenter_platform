@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
@@ -722,6 +723,49 @@ def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
         return rows + account
 
     rewrite(make_release(tmp_path) / "amounts.csv", with_account)
+    if supplement:
+        unit_api = tmp_path / "api" / "v1" / "budget" / "010550028028" / "plans" / "2026" / "units"
+        unit_api.mkdir(parents=True)
+        (unit_api / "one.json").write_text(
+            json.dumps(
+                {
+                    "plan_year": 2026,
+                    "unit": {"slug": "one"},
+                    "tables": [
+                        {
+                            "statement": "result",
+                            "part": 1,
+                            "columns": [
+                                {"column": 4, "fiscal_year": 2024, "role": "actual"},
+                                {"column": 5, "fiscal_year": 2025, "role": "previous_plan"},
+                                {"column": 6, "fiscal_year": 2026, "role": "plan"},
+                            ],
+                            "lines": [
+                                {
+                                    "row": 1,
+                                    "item": "4012000",
+                                    "breakdown": True,
+                                    "amounts": [10, 11, None],
+                                    "replaced": [
+                                        None,
+                                        None,
+                                        {
+                                            "amount_eur": 12,
+                                            "document_sha256": "a",
+                                            "page": 2,
+                                            "supplement": 1,
+                                            "supplement_document_sha256": "s",
+                                            "supplement_page": 3,
+                                        },
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
     pages = [
         overall_page(),
         overall_page().replace("Ergebnisplan 2026", UNIT_TITLE)
@@ -1110,6 +1154,55 @@ def test_empty_commitment_skip_reason_distinguished_from_budget_year(tmp_path: P
             },
         ],
     )
+    unit_api = tmp_path / "api" / "v1" / "budget" / "010550028028" / "plans" / "2026" / "units"
+    unit_api.mkdir(parents=True)
+    (unit_api / "one.json").write_text(
+        json.dumps(
+            {
+                "plan_year": 2026,
+                "unit": {"slug": "one"},
+                "tables": [
+                    {
+                        "statement": "financial",
+                        "part": 1,
+                        "columns": [
+                            {"column": 4, "fiscal_year": 2024, "role": "actual"},
+                            {"column": 6, "fiscal_year": 2026, "role": "plan"},
+                            {"column": 7, "fiscal_year": None, "role": "commitment"},
+                        ],
+                        "lines": [
+                            {
+                                "row": 36,
+                                "item": "6927000",
+                                "breakdown": False,
+                                "amounts": [100, None, None],
+                                "replaced": [
+                                    None,
+                                    {
+                                        "amount_eur": 300,
+                                        "document_sha256": "a",
+                                        "page": 1,
+                                        "supplement": 1,
+                                        "supplement_document_sha256": "s",
+                                        "supplement_page": 3,
+                                    },
+                                    {
+                                        "amount_eur": 0,
+                                        "document_sha256": "a",
+                                        "page": 1,
+                                        "supplement": 1,
+                                        "supplement_document_sha256": "s",
+                                        "supplement_page": 3,
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
 
     checker.units(2026, [page], [])
@@ -1117,14 +1210,13 @@ def test_empty_commitment_skip_reason_distinguished_from_budget_year(tmp_path: P
     assert checker.outcome.differences == []
     reasons = {reason for (_, _, reason) in checker.outcome.skipped}
     assert any("commitment" in r for r in reasons), f"Expected commitment skip reason in {reasons}"
-    assert any("budget year" in r for r in reasons), (
-        f"Expected budget-year skip reason in {reasons}"
+    assert any("dropped by a supplementary budget" in r for r in reasons), (
+        f"Expected dropped-item skip reason in {reasons}"
     )
 
 
 def test_dropped_item_known_from_release_api_list_across_parts(tmp_path: Path) -> None:
     """Dropped financing item on part 2 is confirmed from api/ dropped-item list (overall_attribution)."""
-    import json
 
     make_release(tmp_path)
     # Part 1 carries attributed row 37 (supplement=1); part 2 carries item 6927000 with col 6 dropped.

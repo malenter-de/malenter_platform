@@ -71,6 +71,14 @@ def run_proof(
         ProofError: If a released document is not in the archive.
     """
     release = load_release(release_folder)
+    if (
+        any(doc.kind == SUPPLEMENT_KIND for doc in release.documents)
+        and not release.has_dropped_list
+    ):
+        raise ProofError(
+            "release has a supplementary budget but no frozen api/ unit answers; "
+            "run haushalt.freeze into <release>/api before haushalt.proof"
+        )
     corrections = load_corrections(where, instance=instance)
     checker = Checker(
         release,

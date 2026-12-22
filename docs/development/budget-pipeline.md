@@ -450,7 +450,8 @@ just budget-proof \
   writes the table per year and every difference. Exits `0` when everything is
   explained, `1` on an unexplained difference, a finding that matches nothing,
   a check that compared nothing or a statute figure it could not read, `2` when
-  it cannot run. It takes well under a minute.
+  it cannot run (for example a missing archived PDF or a supplemented release
+  without frozen `api/` unit answers). It takes well under a minute.
 - **Person decides:** read every unexplained figure on its page. An error of the
   pipeline is fixed in the reader and released again; an error of the document
   gets the narrowest entry in `corrections.toml` that the evidence proves, or,
