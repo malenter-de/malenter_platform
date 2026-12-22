@@ -135,6 +135,31 @@ fetch_url() {
 	return 1
 }
 
+# Fetch the leaf TLS certificate with per-attempt timeout and up to MAX_ATTEMPTS retries.
+fetch_tls_cert() {
+	local host="$1"
+	local port="$2"
+	local cert_file="$3"
+	local raw_file="$TMP_DIR/tls_raw.txt"
+	local attempt=1
+
+	while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+		: >"$cert_file"
+		: >"$raw_file"
+		timeout "$TIMEOUT" openssl s_client -servername "$host" -connect "${host}:${port}" \
+			</dev/null >"$raw_file" 2>/dev/null || true
+		if openssl x509 -in "$raw_file" >"$cert_file" 2>/dev/null && [ -s "$cert_file" ]; then
+			return 0
+		fi
+		if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && [ "$RETRY_PAUSE" != "0" ]; then
+			sleep "$RETRY_PAUSE"
+		fi
+		attempt=$((attempt + 1))
+	done
+
+	return 1
+}
+
 # Read a response header from the last HTTP response block in hdr_file (case-insensitive).
 get_header() {
 	local hdr_file="$1"
@@ -624,8 +649,7 @@ if [[ "$BASE_URL" == https://* ]]; then
 		tls_port="443"
 	fi
 	cert_pem="$TMP_DIR/cert.pem"
-	if openssl s_client -servername "$tls_host" -connect "${tls_host}:${tls_port}" </dev/null 2>/dev/null \
-		| openssl x509 >"$cert_pem" 2>/dev/null && [ -s "$cert_pem" ]; then
+	if fetch_tls_cert "$tls_host" "$tls_port" "$cert_pem"; then
 		enddate="$(openssl x509 -in "$cert_pem" -noout -enddate 2>/dev/null || true)"
 		if openssl x509 -in "$cert_pem" -noout -checkend "$CERT_MIN_SECONDS" >/dev/null 2>&1; then
 			pass "TLS certificate valid >= 14 days ($enddate)"
