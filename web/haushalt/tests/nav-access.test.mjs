@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -220,6 +220,41 @@ test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or m
 		assert.equal(unmatchedWarnings.length, 1, "expected warning when no instance.toml matches [area].ars");
 		assert.match(unmatchedWarnings[0], /999999999999/);
 		assert.match(unmatchedWarnings[0], /HAUSHALT_INSTANCE_FILE/);
+
+		// Finding 3: a sibling instance.toml belonging to another municipality must be refused.
+		const tmpForeign = await mkdtemp(path.join(pkgRoot, ".astro/test-foreign-inst-"));
+		try {
+			const foreignApiDir = path.join(tmpForeign, "api");
+			await mkdir(foreignApiDir, { recursive: true });
+			await writeFile(
+				path.join(tmpForeign, "instance.toml"),
+				'[area]\nars = "000000000001"\n\n[framework.areas_en]\n"1" = "Foreign Administration"\n',
+				"utf8",
+			);
+			process.env.HAUSHALT_API_DIR = foreignApiDir;
+			const foreignWarnings = [];
+			const resForeign = await loadAreaEnglishNames("999990000000", {
+				cwd: tmpForeign,
+				searchModuleDir: false,
+				warn: (msg) => foreignWarnings.push(msg),
+			});
+			assert.deepEqual(resForeign, {}, "sibling instance.toml of another municipality must be refused");
+			assert.equal(foreignWarnings.length, 1, "expected ARS mismatch warning for foreign sibling instance.toml");
+			assert.match(foreignWarnings[0], /000000000001/);
+			assert.match(foreignWarnings[0], /999990000000/);
+
+			// Explicit HAUSHALT_INSTANCE_FILE with another municipality's ARS must also be refused.
+			process.env.HAUSHALT_INSTANCE_FILE = path.join(tmpForeign, "instance.toml");
+			await assert.rejects(
+				() => loadAreaEnglishNames("999990000000", { cwd: tmpForeign, searchModuleDir: false }),
+				/000000000001/,
+				"HAUSHALT_INSTANCE_FILE of another municipality must be refused",
+			);
+		} finally {
+			delete process.env.HAUSHALT_API_DIR;
+			delete process.env.HAUSHALT_INSTANCE_FILE;
+			await rm(tmpForeign, { recursive: true, force: true });
+		}
 	} finally {
 		if (prevApiDir !== undefined) process.env.HAUSHALT_API_DIR = prevApiDir;
 		if (prevInstFile !== undefined) process.env.HAUSHALT_INSTANCE_FILE = prevInstFile;
@@ -262,12 +297,17 @@ async function renderAstroComponent(componentPath, props) {
 		internalURL: serverUrl,
 		resultScopedSlot: true,
 	});
+	const componentDir = path.dirname(componentPath);
 	const code = compiled.code
 		.replace(/,\s*createMetadata as \$\$createMetadata/g, "")
 		.replace(/export const \$\$metadata = \$\$createMetadata\([\s\S]*?\);\n/, "")
 		.replace(/import\s+"[^"]*\?astro&type=style[^"]*";/g, "")
 		.replace(/import\s+type\s+[^;]+;/g, "")
-		.replace(/interface\s+Props\s*\{[\s\S]*?\n\}/, "");
+		.replace(/interface\s+Props\s*\{[\s\S]*?\n\}/, "")
+		.replace(
+			/(from\s+)(["'])(\.\.?\/[^"']+)\2/g,
+			(_, prefix, quote, rel) => `${prefix}${quote}${pathToFileURL(path.resolve(componentDir, rel)).href}${quote}`,
+		);
 	const mod = await import(`data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`);
 	const container = await experimental_AstroContainer.create();
 	return container.renderToString(mod.default, { props });
@@ -526,6 +566,49 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					/Central administration \(Innere Verwaltung\)/,
 					"/en/2026/plan/task/area-1/ redirect must use English area name with German in brackets",
 				);
+
+				// Finding 2: English investments pages carry English area name with German in brackets.
+				for (const invRoute of ["/en/2026/investments/", "/en/2024/investments/"]) {
+					const invHtml = await readFile(routeToDistFile(distFixture, invRoute), "utf8");
+					assert.match(
+						invHtml,
+						/Central administration\s*\(<span\b[^>]*lang="de"[^>]*>Innere Verwaltung<\/span>\)/,
+						`${invRoute}: investments unit list must show English area name with German in brackets`,
+					);
+				}
+
+				// Finding 2 sweep over all built /en/ pages: no configured German area name appears
+				// without its English area name directly before it (excluding fenced supplement-derived lines).
+				const areaPairs = [
+					["Central administration", "Innere Verwaltung"],
+					["Schools and culture", "Schule und Kultur"],
+				];
+				const allEnHtmlFiles = (await collectHtmlFiles(distFixture)).filter((rel) => rel.startsWith("en/"));
+				const unpairedHits = [];
+				for (const rel of allEnHtmlFiles) {
+					const rawHtml = await readFile(path.join(distFixture, rel), "utf8");
+					// Strip script/style/meta/title/supplement notices (fenced by brief) before plain-text scan.
+					const cleaned = rawHtml
+						.replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+						.replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+						.replace(/<div\b[^>]*data-supplement-notice[\s\S]*?<\/div>/gi, " ")
+						.replace(/<section\b[^>]*data-supplement-units[\s\S]*?<\/section>/gi, " ");
+					const text = stripTags(cleaned);
+					for (const [enName, deName] of areaPairs) {
+						const re = new RegExp(deName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+						for (const m of text.matchAll(re)) {
+							const before = text.slice(Math.max(0, (m.index ?? 0) - enName.length - 6), m.index ?? 0);
+							if (!before.includes(enName)) {
+								unpairedHits.push(`${rel}: "${deName}" without "${enName}" (context: "${before}${deName}")`);
+							}
+						}
+					}
+				}
+				assert.deepEqual(
+					unpairedHits,
+					[],
+					"Every built /en/ page must show configured English area name directly before its German name",
+				);
 			},
 		);
 
@@ -550,6 +633,28 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						const title = m[1].match(/\btitle="([^"]+)"/i)?.[1]?.trim() ?? null;
 						const name = (ariaLabel ?? stripTags(m[2])).trim();
 						if (!name) continue;
+						// Finding 1 (WCAG 2.5.3 Label in Name): when an anchor sets aria-label, its accessible
+						// name must contain its visible text (excluding .sr-only / aria-hidden spans,
+						// ignoring punctuation/whitespace differences as WCAG 2.5.3 / axe-core specify).
+						if (ariaLabel) {
+							const norm253 = (s) =>
+								s
+									.replace(/[^\p{L}\p{N}]+/gu, " ")
+									.trim()
+									.toLowerCase();
+							const visibleOnly = stripTags(
+								m[2]
+									.replace(/<span\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi, " ")
+									.replace(/<[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/[^>]+>/gi, " "),
+							);
+							const normVisible = norm253(visibleOnly);
+							if (normVisible) {
+								assert.ok(
+									norm253(ariaLabel).includes(normVisible),
+									`${rel}: WCAG 2.5.3 label-content-name-mismatch on <a href="${href}">: aria-label="${ariaLabel}" must contain visible text "${visibleOnly}"`,
+								);
+							}
+						}
 						const prev = seen.get(name);
 						if (prev !== undefined) {
 							assert.equal(
@@ -1007,6 +1112,9 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					"/en/2026/task/area-1/",
 					"/en/2026/unit/produktbudget-11101/",
 				];
+				const axeCorePath =
+					process.env.AXE_CORE_PATH || "/var/tmp/malenter-review-a11y/tool/node_modules/axe-core/axe.min.js";
+				const axeSource = existsSync(axeCorePath) ? await readFile(axeCorePath, "utf8") : null;
 				for (const [vw, vh] of [
 					[375, 812],
 					[1280, 900],
@@ -1019,6 +1127,27 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 							await browser.send("Emulation.setEmulatedMedia", {
 								features: [{ name: "prefers-color-scheme", value: theme }],
 							});
+							if (axeSource) {
+								await browser.eval(`(() => {
+									document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+									if (!window.axe) {
+										const s = document.createElement("script");
+										s.textContent = ${JSON.stringify(axeSource)};
+										document.head.appendChild(s);
+									}
+								})()`);
+								const axeViolations = await browser.eval(`(async () => {
+									const res = await window.axe.run(document, {
+										runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] },
+									});
+									return res.violations.map((v) => ({
+										id: v.id,
+										impact: v.impact,
+										nodes: v.nodes.slice(0, 3).map((n) => n.html.slice(0, 120)),
+									}));
+								})()`);
+								assert.deepEqual(axeViolations, [], `${route}@${vw} (${theme}): axe-core violations`);
+							}
 							const check = await browser.eval(`(() => {
 							document.documentElement.dataset.theme = ${JSON.stringify(theme)};
 							const domIssues = [];
