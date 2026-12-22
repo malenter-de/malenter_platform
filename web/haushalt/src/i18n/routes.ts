@@ -300,6 +300,25 @@ export function legacyIncomeKindSlug(row: number, locale: Locale): string | null
 	return locale === "de" ? `zeile-${row}` : `row-${row}`;
 }
 
+/** Previously published income-kind slugs replaced by plain everyday names; emitted as < 3 KB noindex redirects (review_1 M1). */
+const RETIRED_INCOME_KIND_SLUGS: Partial<Record<number, Partial<Record<Locale, readonly string[]>>>> = {
+	5: { de: ["entgelte"], en: ["charges"] },
+	6: { de: ["kostenerstattungen"], en: ["cost-reimbursements"] },
+	7: { de: ["sonstige-ertraege"] },
+	9: { en: ["changes-in-inventory"] },
+};
+
+/** All retired/legacy slugs for an income-kind row that must emit noindex redirect stubs to the canonical slug. */
+export function legacyIncomeKindSlugs(row: number, locale: Locale): string[] {
+	const slugs: string[] = [];
+	const rowSlug = legacyIncomeKindSlug(row, locale);
+	if (rowSlug) slugs.push(rowSlug);
+	for (const retired of RETIRED_INCOME_KIND_SLUGS[row]?.[locale] ?? []) {
+		if (!slugs.includes(retired)) slugs.push(retired);
+	}
+	return slugs;
+}
+
 /** Localized readable URL slug for an income-kind drill-down page, derived from the
  * kind's display label (with rows 1 and 2 keeping their pre-existing live slugs). */
 export function incomeKindSlug(row: number, locale: Locale, label?: string): string {

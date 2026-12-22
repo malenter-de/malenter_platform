@@ -3,7 +3,7 @@
 // answers solely through src/lib/api/ and Budget.years.
 
 import type { Locale } from "../i18n/locales.ts";
-import { expenseKindSlug, incomeKindSlug, legacyIncomeKindSlug, type YearViewMode } from "../i18n/routes.ts";
+import { expenseKindSlug, incomeKindSlug, legacyIncomeKindSlugs, type YearViewMode } from "../i18n/routes.ts";
 import { collectAccountsDrilldownRows, resolveAccountsKindLabels } from "./accounts-items.ts";
 import {
 	type FiscalYear,
@@ -276,8 +276,8 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 						canonicalView: "default",
 					},
 				});
-				const legacySlug = legacyIncomeKindSlug(row, locale);
-				if (legacySlug && legacySlug !== slug) {
+				for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+					if (legacySlug === slug) continue;
 					paths.push({
 						params: { year: String(entry.fiscalYear), kind: legacySlug },
 						props: {
@@ -334,10 +334,10 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 					canonicalView,
 				},
 			});
-			// Keep the retired `zeile-{row}` / `row-{row}` address as a minimal noindex redirect stub
-			// pointing to the new readable slug whenever that row has a drill-down page.
-			const legacySlug = legacyIncomeKindSlug(row, locale);
-			if (legacySlug && legacySlug !== slug) {
+			// Keep retired `zeile-{row}` / `row-{row}` and previously published slugs as minimal noindex
+			// redirect stubs pointing to the current canonical slug whenever that row has a drill-down page.
+			for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+				if (legacySlug === slug) continue;
 				paths.push({
 					params: { year: String(entry.fiscalYear), kind: legacySlug },
 					props: {
