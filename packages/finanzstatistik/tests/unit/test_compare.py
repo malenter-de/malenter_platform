@@ -15,6 +15,7 @@ from finanzstatistik.compare import (
     check_release_break_amounts,
     compare_indicator_rows,
     compare_observations,
+    extract_break_amount_pairs,
     extract_break_amounts,
     format_comparison_report,
 )
@@ -229,11 +230,19 @@ def test_checked_in_instance_break_texts_agree_between_de_and_en() -> None:
         for source in load_all_sources(inst_dir).values():
             for brk in source.breaks:
                 checked += 1
-                de_amounts = sorted(a.normalize() for a in extract_break_amounts(brk.text_de, "de"))
-                en_amounts = sorted(a.normalize() for a in extract_break_amounts(brk.text_en, "en"))
+                de_amounts = [a.normalize() for a in extract_break_amounts(brk.text_de, "de")]
+                en_amounts = [a.normalize() for a in extract_break_amounts(brk.text_en, "en")]
                 assert de_amounts == en_amounts, (
                     f"{source.toml_path} ({brk.fiscal_year}): DE amounts {de_amounts} != EN {en_amounts}"
                 )
+                for part, total in extract_break_amount_pairs(brk.text_de, "de"):
+                    assert part <= total, (
+                        f"{source.toml_path} ({brk.fiscal_year}): part {part} > total {total}"
+                    )
+                for part, total in extract_break_amount_pairs(brk.text_en, "en"):
+                    assert part <= total, (
+                        f"{source.toml_path} ({brk.fiscal_year}): part {part} > total {total}"
+                    )
     assert checked > 0
 
 

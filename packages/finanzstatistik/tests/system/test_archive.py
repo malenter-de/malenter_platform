@@ -283,19 +283,20 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         }
         assert ww_pop_break_years == {2013, 2022}
 
-    # 6. Every currency amount typed into [[breaks]] texts matches the archived figures.
-    values_by_source_year: dict[tuple[str, int], list[Decimal]] = {}
+    # 6. Every currency amount typed into [[breaks]] texts matches the archived figures
+    # for the break's declared indicators and part/total ordering.
+    values_by_source_year: dict[tuple[str, int], dict[str, Decimal]] = {}
     for src_id, ind_map in (
         (debt_source.id, debt_by_ind),
         (rt_source.id, rt_by_ind),
         (ww_source.id, ww_by_ind),
     ):
-        for year_map in ind_map.values():
+        for ind_code, year_map in ind_map.items():
             for fy, val in year_map.items():
-                values_by_source_year.setdefault((src_id, fy), []).append(val)
+                values_by_source_year.setdefault((src_id, fy), {})[ind_code] = val
 
     declared_breaks = [
-        (src.id, brk.fiscal_year, brk.text_de, brk.text_en)
+        (src.id, brk.fiscal_year, brk.text_de, brk.text_en, brk.indicators)
         for src in (debt_source, rt_source, ww_source)
         for brk in src.breaks
     ]

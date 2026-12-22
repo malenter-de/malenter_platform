@@ -174,7 +174,8 @@ def format_comparison_report(reports: Sequence[PairComparisonReport]) -> str:
 _DE_NUM = r"(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?"
 _DE_UNIT = r"(?:Tsd\.\s*(?:Euro|EUR|€)|Mio\.\s*(?:Euro|EUR|€)|Euro|EUR|€)"
 _DE_AMOUNT_RE = re.compile(
-    rf"(?P<p1>{_DE_NUM})\s+von\s+(?:insgesamt\s+)?(?P<p2>{_DE_NUM})\s*(?P<pu>{_DE_UNIT})"
+    rf"(?P<q1>{_DE_NUM})\s*(?P<qu1>{_DE_UNIT})\s+der\s+insgesamt\s+(?P<q2>{_DE_NUM})\s*(?P<qu2>{_DE_UNIT})"
+    rf"|(?P<p1>{_DE_NUM})\s+von\s+(?:insgesamt\s+)?(?P<p2>{_DE_NUM})\s*(?P<pu>{_DE_UNIT})"
     rf"|(?P<s1>{_DE_NUM})\s*(?P<su>{_DE_UNIT})",
     re.IGNORECASE,
 )
@@ -182,10 +183,13 @@ _DE_AMOUNT_RE = re.compile(
 _EN_NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _EN_UNIT = r"(?:thousand\s+(?:EUR|euros?)|million\s+(?:EUR|euros?)|EUR|euros?|€)"
 _EN_AMOUNT_RE = re.compile(
-    rf"(?P<p1>{_EN_NUM})\s+of\s+(?:the\s+)?(?P<p2>{_EN_NUM})\s*(?P<pu>{_EN_UNIT})"
+    rf"(?P<q1>{_EN_NUM})\s*(?P<qu1>{_EN_UNIT})\s+of\s+(?:the\s+)?(?P<q2>{_EN_NUM})\s*(?P<qu2>{_EN_UNIT})"
+    rf"|(?P<p1>{_EN_NUM})\s+of\s+(?:the\s+)?(?P<p2>{_EN_NUM})\s*(?P<pu>{_EN_UNIT})"
     rf"|(?P<s1>{_EN_NUM})\s*(?P<su>{_EN_UNIT})",
     re.IGNORECASE,
 )
+
+type BreakTextEntry = tuple[str, int, str, str] | tuple[str, int, str, str, Collection[str]]
 
 
 @dataclass(frozen=True)
@@ -224,7 +228,10 @@ def extract_break_amounts(text: str, lang: Literal["de", "en"]) -> tuple[Decimal
     pattern = _DE_AMOUNT_RE if lang == "de" else _EN_AMOUNT_RE
     found: list[Decimal] = []
     for match in pattern.finditer(text):
-        if match.group("p1") is not None:
+        if match.group("q1") is not None:
+            found.append(_parse_amount(match.group("q1"), match.group("qu1"), lang))
+            found.append(_parse_amount(match.group("q2"), match.group("qu2"), lang))
+        elif match.group("p1") is not None:
             unit = match.group("pu")
             found.append(_parse_amount(match.group("p1"), unit, lang))
             found.append(_parse_amount(match.group("p2"), unit, lang))
@@ -233,33 +240,65 @@ def extract_break_amounts(text: str, lang: Literal["de", "en"]) -> tuple[Decimal
     return tuple(found)
 
 
+def extract_break_amount_pairs(
+    text: str, lang: Literal["de", "en"]
+) -> tuple[tuple[Decimal, Decimal], ...]:
+    """Extract ``(part, total)`` currency pairs from a ``[[breaks]]`` sentence."""
+    pattern = _DE_AMOUNT_RE if lang == "de" else _EN_AMOUNT_RE
+    pairs: list[tuple[Decimal, Decimal]] = []
+    for match in pattern.finditer(text):
+        if match.group("q1") is not None:
+            pairs.append(
+                (
+                    _parse_amount(match.group("q1"), match.group("qu1"), lang),
+                    _parse_amount(match.group("q2"), match.group("qu2"), lang),
+                )
+            )
+        elif match.group("p1") is not None:
+            unit = match.group("pu")
+            pairs.append(
+                (
+                    _parse_amount(match.group("p1"), unit, lang),
+                    _parse_amount(match.group("p2"), unit, lang),
+                )
+            )
+    return tuple(pairs)
+
+
 def check_break_text_amounts(
-    breaks: Sequence[tuple[str, int, str, str]],
-    values_by_source_year: Mapping[tuple[str, int], Collection[Decimal]],
+    breaks: Sequence[BreakTextEntry],
+    values_by_source_year: Mapping[tuple[str, int], Mapping[str, Decimal] | Collection[Decimal]],
 ) -> tuple[BreakAmountMismatch, ...]:
     """Verify every currency amount typed in ``[[breaks]]`` texts against released values.
 
     Args:
-        breaks: Sequence of ``(source_key, fiscal_year, text_de, text_en)`` tuples.
+        breaks: Sequence of ``(source_key, fiscal_year, text_de, text_en)`` or
+            ``(source_key, fiscal_year, text_de, text_en, indicators)`` tuples.
         values_by_source_year: Released indicator values keyed by
-            ``(source_key, fiscal_year)``.
+            ``(source_key, fiscal_year)`` — either a plain collection of values
+            or an ``{indicator: value}`` mapping. When both ``indicators`` and
+            an indicator mapping are supplied, pair totals (or standalone
+            amounts) must match one of the break's declared indicators and pair
+            parts must match a distinct indicator of the same source and year.
 
     Returns:
-        Empty tuple when every DE/EN break text agrees and every typed amount
-        matches a released value for that source and year; otherwise every
-        mismatch found.
+        Empty tuple when every DE/EN break text agrees in amount and order,
+        every ``(part, total)`` pair has ``part <= total``, and every typed
+        amount matches the released figures; otherwise every mismatch found.
     """
-    seen: set[tuple[str, int, str, str]] = set()
-    mismatches: list[BreakAmountMismatch] = []
+    grouped: dict[tuple[str, int, str, str], set[str]] = {}
     for entry in breaks:
-        if entry in seen:
-            continue
-        seen.add(entry)
-        source_key, fiscal_year, text_de, text_en = entry
+        key = (entry[0], entry[1], entry[2], entry[3])
+        inds = grouped.setdefault(key, set())
+        if len(entry) == 5:
+            inds.update(entry[4])
+
+    mismatches: list[BreakAmountMismatch] = []
+    for (source_key, fiscal_year, text_de, text_en), indicators in grouped.items():
         de_amounts = extract_break_amounts(text_de, "de")
         en_amounts = extract_break_amounts(text_en, "en")
-        de_norm = sorted(a.normalize() for a in de_amounts)
-        en_norm = sorted(a.normalize() for a in en_amounts)
+        de_norm = [a.normalize() for a in de_amounts]
+        en_norm = [a.normalize() for a in en_amounts]
         if de_norm != en_norm:
             mismatches.append(
                 BreakAmountMismatch(
@@ -267,15 +306,41 @@ def check_break_text_amounts(
                     fiscal_year=fiscal_year,
                     amount=None,
                     reason=(
-                        f"DE and EN break texts state different amounts: "
+                        f"DE and EN break texts state different amounts or order: "
                         f"de={de_amounts!r} vs en={en_amounts!r}"
                     ),
                 )
             )
+        de_pairs = extract_break_amount_pairs(text_de, "de")
+        en_pairs = extract_break_amount_pairs(text_en, "en")
+        pairs_to_check = de_pairs or en_pairs
+        for part, total in pairs_to_check:
+            if part > total:
+                mismatches.append(
+                    BreakAmountMismatch(
+                        source_key=source_key,
+                        fiscal_year=fiscal_year,
+                        amount=part,
+                        reason=(
+                            f"part amount {part} exceeds total {total} in break text "
+                            f"for ({source_key!r}, {fiscal_year})"
+                        ),
+                    )
+                )
         if not de_amounts:
             continue
-        released = values_by_source_year.get((source_key, fiscal_year), ())
-        released_norm = {val.normalize() for val in released}
+        released_raw = values_by_source_year.get((source_key, fiscal_year), ())
+        if isinstance(released_raw, Mapping):
+            indicator_map: dict[str, Decimal] = {
+                k: v
+                for k, v in released_raw.items()
+                if isinstance(k, str) and isinstance(v, Decimal)
+            }
+            released_vals = list(indicator_map.values())
+        else:
+            indicator_map = {}
+            released_vals = list(released_raw)
+        released_norm = {val.normalize() for val in released_vals}
         for amount in de_amounts:
             if amount.normalize() not in released_norm:
                 mismatches.append(
@@ -285,10 +350,66 @@ def check_break_text_amounts(
                         amount=amount,
                         reason=(
                             f"typed amount {amount} not found among released values "
-                            f"{sorted(released)} for ({source_key!r}, {fiscal_year})"
+                            f"{sorted(released_vals)} for ({source_key!r}, {fiscal_year})"
                         ),
                     )
                 )
+        if indicator_map and indicators:
+            own_codes = {
+                code: indicator_map[code].normalize()
+                for code in indicators
+                if code in indicator_map
+            }
+            if pairs_to_check:
+                for part, total in pairs_to_check:
+                    matching_total_codes = {
+                        code for code, val in own_codes.items() if val == total.normalize()
+                    }
+                    if not matching_total_codes:
+                        mismatches.append(
+                            BreakAmountMismatch(
+                                source_key=source_key,
+                                fiscal_year=fiscal_year,
+                                amount=total,
+                                reason=(
+                                    f"pair total {total} does not match any declared break "
+                                    f"indicator {sorted(indicators)} for ({source_key!r}, {fiscal_year})"
+                                ),
+                            )
+                        )
+                        continue
+                    part_norm = part.normalize()
+                    has_distinct_part = any(
+                        val.normalize() == part_norm
+                        and any(code != t_code for t_code in matching_total_codes)
+                        for code, val in indicator_map.items()
+                    )
+                    if not has_distinct_part:
+                        mismatches.append(
+                            BreakAmountMismatch(
+                                source_key=source_key,
+                                fiscal_year=fiscal_year,
+                                amount=part,
+                                reason=(
+                                    f"pair part {part} does not match an indicator distinct from "
+                                    f"total {total} for ({source_key!r}, {fiscal_year})"
+                                ),
+                            )
+                        )
+            else:
+                own_values = set(own_codes.values())
+                if not any(a.normalize() in own_values for a in de_amounts):
+                    mismatches.append(
+                        BreakAmountMismatch(
+                            source_key=source_key,
+                            fiscal_year=fiscal_year,
+                            amount=de_amounts[0],
+                            reason=(
+                                f"typed amounts {de_amounts!r} do not match any declared break "
+                                f"indicator {sorted(indicators)} for ({source_key!r}, {fiscal_year})"
+                            ),
+                        )
+                    )
     return tuple(mismatches)
 
 
@@ -296,10 +417,11 @@ def check_release_break_amounts(
     release: PublishedFinanceStatsRelease,
 ) -> tuple[BreakAmountMismatch, ...]:
     """Check every currency amount typed in a released dataset's breaks against its rows."""
-    values_by_source_year: dict[tuple[str, int], list[Decimal]] = defaultdict(list)
+    values_by_source_year: dict[tuple[str, int], dict[str, Decimal]] = defaultdict(dict)
     for row in release.rows:
-        values_by_source_year[(row.source_key, row.fiscal_year)].append(row.value)
-    breaks = tuple(
-        (brk.source_key, brk.fiscal_year, brk.text_de, brk.text_en) for brk in release.breaks
+        values_by_source_year[(row.source_key, row.fiscal_year)][row.indicator] = row.value
+    breaks: tuple[BreakTextEntry, ...] = tuple(
+        (brk.source_key, brk.fiscal_year, brk.text_de, brk.text_en, (brk.indicator,))
+        for brk in release.breaks
     )
     return check_break_text_amounts(breaks, values_by_source_year)
