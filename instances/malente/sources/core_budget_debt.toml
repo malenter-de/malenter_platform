@@ -67,6 +67,30 @@ text_de = "Ab der Erhebung 2013 beruhen die Werte je Einwohnerin und Einwohner a
 text_en = "From the 2013 survey onward, per-resident values use population counts based on the 2011 census instead of projections from the 1987 census."
 
 [[breaks]]
+fiscal_year = 2016
+kind = "definition"
+indicators = [
+  "debt_core_total",
+  "debt_core_per_resident",
+  "debt_cash_credits_total",
+  "debt_public_sector_total",
+]
+text_de = "Seit dem Berichtsjahr 2016 werden unter den Kassenkrediten beim öffentlichen Bereich auch Verbindlichkeiten im Rahmen von Amts- oder Einheitskassen nachgewiesen."
+text_en = "From 2016 onward, cash credits owed to the public sector also include liabilities held within shared municipal cash offices (Amts- oder Einheitskassen)."
+
+[[breaks]]
+fiscal_year = 2019
+kind = "definition"
+indicators = [
+  "debt_core_total",
+  "debt_core_per_resident",
+  "debt_cash_credits_total",
+  "debt_public_sector_total",
+]
+text_de = "Ab dem Berichtsjahr 2019 gehören die Verbindlichkeiten des Amts- oder Einheitskassenführers gegenüber den teilnehmenden Einheiten nicht mehr zu den Kassenkrediten."
+text_en = "From 2019 onward, liabilities of the body operating a shared cash office toward participating entities are no longer counted as cash credits."
+
+[[breaks]]
 fiscal_year = 2024
 kind = "population_basis"
 indicators = ["debt_core_per_resident"]
