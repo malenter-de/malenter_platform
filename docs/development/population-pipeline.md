@@ -46,6 +46,7 @@ and the publisher's official file addresses:
 | Field | Required | Meaning |
 |---|---|---|
 | `id` | yes | Stable source identifier written to `core.source.id` and `published.bevoelkerung_population.source_id`. |
+| `dataset` | recommended (`"bevoelkerung"`) | Dataset the source file belongs to (`"bevoelkerung"`). Source files belonging to another dataset declare their own `dataset = "…"` so multi-dataset loaders skip foreign sources cleanly. |
 | `format` | no (default `"workbook"`) | `"workbook"` (annual A I 2 `.xlsx` workbooks) or `"timeline_csv"` (regional-database multi-year `;`-delimited UTF-8 CSV export). |
 | `title` | yes | Official source title. |
 | `publisher` | yes | Publishing office (credited in `LICENSE.txt` and API answers). |

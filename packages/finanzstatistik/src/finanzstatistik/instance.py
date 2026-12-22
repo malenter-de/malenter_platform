@@ -333,7 +333,17 @@ def _resolve_source_toml(instance_dir: Path, source_id: str) -> Path:
     return direct
 
 
+_DATASET_ID = "finanzstatistik"
+
+
 def _parse_source_toml(toml_path: Path, raw: Mapping[str, Any]) -> SourceConfig:
+    declared_dataset = _optional_non_empty_str(raw, "dataset", toml_path, "dataset")
+    if declared_dataset is not None and declared_dataset != _DATASET_ID:
+        raise _field_error(
+            toml_path,
+            "dataset",
+            f"belongs to dataset {declared_dataset!r}, not {_DATASET_ID!r}",
+        )
     declared_id = _require_non_empty_str(raw, "id", toml_path, "id")
     raw_format = _require_non_empty_str(raw, "format", toml_path, "format")
     if raw_format not in SOURCE_FORMATS:
@@ -428,10 +438,11 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
 def load_all_sources(instance_dir: Path) -> dict[str, SourceConfig]:
     """Read and validate every finance-statistics source TOML under ``<instance_dir>/sources/``.
 
-    Skips non-finance-statistics source files (such as budget document or
-    population declarations that do not declare a ``format`` field). Returns a
-    mapping from ``source.id`` to :class:`SourceConfig`. Returns an empty
-    mapping if ``<instance_dir>/sources`` does not exist.
+    Skips source files belonging to another dataset (those declaring
+    ``dataset`` other than ``"finanzstatistik"``, or legacy non-statistics
+    files without ``dataset`` or ``format``). Returns a mapping from
+    ``source.id`` to :class:`SourceConfig`. Returns an empty mapping if
+    ``<instance_dir>/sources`` does not exist.
     """
     sources_dir = instance_dir / "sources"
     if not sources_dir.is_dir():
@@ -440,7 +451,10 @@ def load_all_sources(instance_dir: Path) -> dict[str, SourceConfig]:
     result: dict[str, SourceConfig] = {}
     for candidate in sorted(sources_dir.glob("*.toml")):
         raw = _read_toml(candidate)
-        if "format" not in raw:
+        declared_dataset = _optional_non_empty_str(raw, "dataset", candidate, "dataset")
+        if declared_dataset is not None and declared_dataset != _DATASET_ID:
+            continue
+        if declared_dataset is None and "format" not in raw:
             continue
         source = _parse_source_toml(candidate, raw)
         if source.id in result:

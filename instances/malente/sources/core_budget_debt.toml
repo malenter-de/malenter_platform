@@ -19,6 +19,7 @@
 # `debt_non_public_total` (2012-2024) and `debt_cash_credits` (2021-2024) bridge
 # the gap.
 id = "sh_core_budget_debt"
+dataset = "finanzstatistik"
 format = "debt_table"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself and the statistical publication.

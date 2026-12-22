@@ -52,6 +52,7 @@ Common fields in `sources/<id>.toml`:
 | Field | Required | Meaning |
 |---|---|---|
 | `id` | yes | Stable source identifier written to `core.source.id` and `finanzstatistik.indicator.source_id`. |
+| `dataset` | recommended (`"finanzstatistik"`) | Dataset the source file belongs to (`"finanzstatistik"`). Source files under `sources/` belonging to another dataset declare their own `dataset = "…"` (for example `"bevoelkerung"` or `"haushalt"`) and are skipped by `load_all_sources`. |
 | `format` | yes | One of the seven formats above. |
 | `title` | yes | Official publication title. |
 | `publisher` | yes | Publishing body. |

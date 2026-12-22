@@ -9,6 +9,7 @@
 # original PDF's SHA-256 and byte size. 2012 to 2024 are machine-readable XLSX
 # workbooks (2015 and 2019 are the statistical office's corrected editions).
 id = "sh_real_tax_comparison"
+dataset = "finanzstatistik"
 format = "realsteuer_table"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself and the statistical report.

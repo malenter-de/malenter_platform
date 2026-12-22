@@ -102,10 +102,18 @@ def test_load_source_parses_and_validates_breaks_and_load_all_sources(tmp_path: 
     sources.mkdir()
     # Non-finanzstatistik TOML without 'format' is skipped by load_all_sources.
     (sources / "other.toml").write_text('id = "other"\ntitle = "Other"\n', encoding="utf-8")
+    # Source belonging to another dataset (even with its own 'format') is skipped by load_all_sources
+    # and refused by load_source.
+    (sources / "population_history.toml").write_text(
+        'id = "pop_hist"\ndataset = "bevoelkerung"\nformat = "timeline_csv"\n'
+        'title = "Pop"\npublisher = "P"\naddress = "https://example.invalid"\n'
+        '[files]\nexport = "https://example.invalid/pop.csv"\n',
+        encoding="utf-8",
+    )
 
     good = sources / "debt.toml"
     good.write_text(
-        'id = "s_debt"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
+        'id = "s_debt"\ndataset = "finanzstatistik"\nformat = "debt_table"\ntitle = "T"\npublisher = "P"\n'
         'address = "https://example.invalid"\n[files]\n"2024" = "https://example.invalid/a.xlsx"\n'
         '[[breaks]]\nfiscal_year = 2024\nkind = "population_basis"\n'
         'indicators = ["debt_core_per_resident"]\n'
@@ -116,6 +124,8 @@ def test_load_source_parses_and_validates_breaks_and_load_all_sources(tmp_path: 
     assert set(loaded) == {"s_debt"}
     assert len(loaded["s_debt"].breaks) == 1
     assert loaded["s_debt"].breaks[0].kind == "population_basis"
+    with pytest.raises(InstanceConfigError, match=r"dataset.*bevoelkerung"):
+        load_source(tmp_path, "population_history")
 
     # Invalid break kind
     good.write_text(
