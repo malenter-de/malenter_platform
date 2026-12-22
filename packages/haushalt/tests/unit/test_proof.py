@@ -608,6 +608,35 @@ def test_a_row_a_supplement_leaves_blank_is_nothing_in_the_units_either(tmp_path
     ] == [("11", "previous", None, 400), ("11", "new", None, 400)]
 
 
+@pytest.mark.parametrize(
+    ("previous", "new", "blank"), [("100", "", "new"), ("", "100", "previous")]
+)
+def test_a_side_a_supplement_leaves_blank_is_compared_with_the_whole(
+    tmp_path: Path, previous: str, new: str, blank: str
+) -> None:
+    rewrite(
+        make_release(tmp_path) / "amounts.csv",
+        lambda rows: [
+            *rows,
+            rows[0]
+            | {"row_no": "23", "label": "Inanspruchnahme der Ausgleichsrücklage"}
+            | {"column_no": "6", "fiscal_year": "2026", "amount_eur": "100"},
+        ],
+    )
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    page = supplement_page(
+        supplement_row("       23   Inanspruchnahme der Ausgleichsrücklage", previous, new)
+    )
+
+    checker.supplement(2026, find_tables([page])[0])
+
+    assert [
+        (item.column, item.printed, item.released)
+        for item in checker.outcome.unexplained
+        if (item.check, item.row) == ("supplement result", "reserve_use")
+    ] == [(blank, None, 100)]
+
+
 def test_a_unit_figure_that_differs_is_shown_in_the_releases_sign(tmp_path: Path) -> None:
     checker = check_outflows(tmp_path, -1, 1)
     rewrite(
