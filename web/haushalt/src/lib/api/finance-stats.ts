@@ -204,8 +204,10 @@ function parseCsvLine(line: string): string[] {
 
 /**
  * Collect the publisher's own file addresses (`official_url`) per `source_key`
- * for `ars` from `indicators.csv` beside FINANZSTATISTIK_API_DIR. Returns an
- * empty map when FINANZSTATISTIK_API_DIR is unset or `indicators.csv` is absent.
+ * for `ars` from `indicators.csv` beside FINANZSTATISTIK_API_DIR. Fails loudly
+ * when a release directory (carrying `manifest.json`) lacks a readable
+ * `indicators.csv` or when the CSV omits required columns; warns when a bare
+ * API-only directory (without `manifest.json`) omits `indicators.csv`.
  */
 export async function getFinanceStatsSourceFiles(ars: string): Promise<Map<string, FinanceStatsSourceFile[]>> {
 	assertArs(ars);
@@ -216,17 +218,36 @@ export async function getFinanceStatsSourceFiles(ars: string): Promise<Map<strin
 	let raw: string;
 	try {
 		raw = await readFile(csvPath, "utf8");
-	} catch {
+	} catch (err) {
+		const manifest = await readFinanceStatsReleaseManifest();
+		if (manifest !== null) {
+			const reason = err instanceof Error ? err.message : String(err);
+			throw new Error(
+				`Finance-statistics release at "${path.dirname(apiDir)}" is missing readable indicators.csv at "${csvPath}" (${reason}).`,
+			);
+		}
+		console.warn(
+			`[finance-stats] indicators.csv not found beside bare API directory "${apiDir}" (${csvPath}); falling back to publisher addresses.`,
+		);
 		return result;
 	}
 	const lines = raw.replace(/^\uFEFF/, "").split(/\r?\n/);
-	if (lines.length < 2) return result;
+	if (lines.length < 2) {
+		throw new Error(`Finance-statistics CSV "${csvPath}" is empty or missing data rows.`);
+	}
 	const header = parseCsvLine(lines[0]);
 	const arsIdx = header.indexOf("ars");
 	const yearIdx = header.indexOf("fiscal_year");
 	const sourceKeyIdx = header.indexOf("source_key");
 	const urlIdx = header.indexOf("official_url");
-	if (arsIdx === -1 || sourceKeyIdx === -1 || urlIdx === -1) return result;
+	const missingCols = [
+		...(arsIdx === -1 ? ["ars"] : []),
+		...(sourceKeyIdx === -1 ? ["source_key"] : []),
+		...(urlIdx === -1 ? ["official_url"] : []),
+	];
+	if (missingCols.length > 0) {
+		throw new Error(`Finance-statistics CSV "${csvPath}" is missing required column(s): ${missingCols.join(", ")}.`);
+	}
 
 	const bySource = new Map<string, Map<string, Set<number>>>();
 	for (let i = 1; i < lines.length; i++) {
