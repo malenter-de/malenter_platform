@@ -136,9 +136,17 @@ cells = [
     { row = "53 operating in", column = "2019", printed = 780872, released = 781433 },
     { row = "53 operating out", column = "2019", printed = 201478, released = 293476 },
     { row = "54 operating balance", column = "2019", printed = -166521, released = -166523 },
-    { row = "6 operating balance", column = "2019", printed = 0, released = 9284470 },
     { row = "61 operating balance", column = "2019", printed = 9284461, released = 9284470 },
     { row = "61 operating in", column = "2019", printed = 13749410, released = 13749419 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview financial"
+reason = "PDF p. 80 prints 0.00 as the operating balance of 2019 on the heading line of main area 6, where no figure belongs; area 61 below it prints 9,284,461 EUR."
+cells = [
+    { row = "6 operating balance", column = "2019", printed = 0, released = 9284470 },
 ]
 
 # D8
