@@ -1,0 +1,478 @@
+// Verification tests for hh-live-harden:
+// - Req 1: build-generated .htaccess (redirects, charset, security headers + CSP script hashes, cache, CORS, compression)
+// - Req 2: build-generated sitemap.xml (indexable self-canonical pages, hreflang, lastmod, deterministic order, limits) and robots.txt
+// - Browser CSP test: headless Chromium served with the generated .htaccess CSP across key pages, theme toggle, ring/bars switch, and CSV download.
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import astroConfig from "../astro.config.mjs";
+import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
+
+const execFileAsync = promisify(execFile);
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(here, "..");
+const fixtureApiDir = path.join(here, "fixture", "api");
+const popFixtureApiDir = path.join(here, "fixture", "population", "api");
+const fsFixtureApiDir = path.join(here, "fixture", "finanzstatistik", "api");
+const astroCache = path.join(pkgRoot, ".astro");
+
+const siteUrl = new URL(astroConfig.site);
+const siteOrigin = siteUrl.origin;
+const siteHost = siteUrl.host;
+
+/** Recursively list all files under `dir` as POSIX relative paths. */
+async function listFiles(dir, prefix = "") {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const entry of entries) {
+		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...(await listFiles(full, rel)));
+		} else if (entry.isFile()) {
+			out.push(rel);
+		}
+	}
+	return out.sort();
+}
+
+/** Collect exact SHA-256 CSP hashes of all executable inline scripts in `distDir`. */
+async function expectedScriptHashes(distDir) {
+	const files = await listFiles(distDir);
+	const executableTypes = new Set(["", "module", "text/javascript", "application/javascript"]);
+	const hashes = new Set();
+	for (const rel of files) {
+		if (!rel.endsWith(".html")) continue;
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+			const type = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i)?.[1] ?? "";
+			if (/\bsrc\s*=/i.test(attrs) || !executableTypes.has(type.toLowerCase()) || !body) continue;
+			const digest = createHash("sha256").update(body.replaceAll("\r\n", "\n")).digest("base64");
+			hashes.add(`'sha256-${digest}'`);
+		}
+	}
+	return [...hashes].sort();
+}
+
+/** Extract `Header always set Content-Security-Policy "..."` value from `.htaccess`. */
+function extractCspFromHtaccess(htaccess) {
+	const m = htaccess.match(/^\s*Header\s+always\s+set\s+Content-Security-Policy\s+"([^"]+)"/m);
+	return m ? m[1] : null;
+}
+
+/** Extract every `<If "...">...</If>` block setting a given header name and value. */
+function extractIfExprsForHeader(htaccess, headerName, valuePattern) {
+	const exprs = [];
+	for (const m of htaccess.matchAll(/<If\s+"([^"]+)">([\s\S]*?)<\/If>/gi)) {
+		const [, expr, body] = m;
+		const re = new RegExp(`Header\\s+(?:always\\s+)?set\\s+${headerName}\\s+"([^"]+)"`, "i");
+		const hm = body.match(re);
+		if (hm && valuePattern.test(hm[1])) {
+			exprs.push(expr);
+		}
+	}
+	return exprs;
+}
+
+/** Evaluate a simple Apache `<If>` expression using `%{REQUEST_URI} =~ m#...#` and `!~ m#...#` joined by `&&`. */
+function evalApacheUriExpr(expr, requestUri) {
+	const parts = expr.split(/\s*&&\s*/);
+	return parts.every((part) => {
+		const m = part.trim().match(/^%\{REQUEST_URI\}\s*(=~|!~)\s*m#(.+)#$/);
+		assert.ok(m, `Unsupported Apache <If> clause in test evaluator: ${part}`);
+		const [, op, pattern] = m;
+		const matched = new RegExp(pattern).test(requestUri);
+		return op === "=~" ? matched : !matched;
+	});
+}
+
+/** Start a static HTTP server for `distDir` that attaches `extraHeaders` to every response. */
+async function startServerWithCsp(distDir, cspHeader) {
+	const resolvedRoot = path.resolve(distDir);
+	const server = http.createServer(async (req, res) => {
+		try {
+			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+			let rel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, "");
+			if (rel === "" || rel.endsWith("/")) rel += "index.html";
+			const filePath = path.resolve(resolvedRoot, rel);
+			if (!filePath.startsWith(resolvedRoot)) {
+				res.writeHead(403).end();
+				return;
+			}
+			const ext = path.extname(filePath).toLowerCase();
+			const content = await readFile(filePath);
+			res.writeHead(200, {
+				"content-type": MIME_TYPES[ext] ?? "application/octet-stream",
+				"content-security-policy": cspHeader,
+			});
+			res.end(content);
+		} catch {
+			try {
+				const fallback = await readFile(path.join(resolvedRoot, "404.html"));
+				res.writeHead(404, {
+					"content-type": "text/html; charset=utf-8",
+					"content-security-policy": cspHeader,
+				});
+				res.end(fallback);
+			} catch {
+				res.writeHead(404).end();
+			}
+		}
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const addr = server.address();
+	const port = typeof addr === "object" && addr ? addr.port : 0;
+	return {
+		port,
+		origin: `http://127.0.0.1:${port}`,
+		close: () => new Promise((resolve) => server.close(resolve)),
+	};
+}
+
+describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => {
+	let distDir;
+	let budgetList;
+	let releaseLabel;
+	let releaseDate;
+	let newestYear;
+
+	before(async () => {
+		await mkdir(astroCache, { recursive: true });
+		distDir = await mkdtemp(path.join(astroCache, "live-harden-dist-"));
+		await execFileAsync("pnpm", ["exec", "astro", "build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: fixtureApiDir,
+				BEVOELKERUNG_API_DIR: popFixtureApiDir,
+				FINANZSTATISTIK_API_DIR: fsFixtureApiDir,
+			},
+		});
+		budgetList = JSON.parse(await readFile(path.join(fixtureApiDir, "v1", "budget.json"), "utf8"));
+		releaseLabel = budgetList.release.label;
+		releaseDate = budgetList.release.released_at.slice(0, 10);
+		newestYear = Math.max(...budgetList.budgets[0].plan_years);
+	});
+
+	after(async () => {
+		if (distDir) {
+			await rm(distDir, { recursive: true, force: true });
+		}
+	});
+
+	it("Req 1: appends complete Apache server rules to dist/.htaccess inside <IfModule> blocks", async () => {
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const publicHtaccess = (await readFile(path.join(pkgRoot, "public", ".htaccess"), "utf8")).trim();
+
+		// Preserves ErrorDocument 404 from public/.htaccess at the top.
+		assert.ok(htaccess.startsWith(publicHtaccess), "dist/.htaccess must start with public/.htaccess content");
+		assert.match(htaccess, /^ErrorDocument\s+404\s+\/404\.html$/m);
+
+		// Everything appended after public/.htaccess must stand inside <IfModule ...> blocks.
+		const generatedPart = htaccess.slice(publicHtaccess.length);
+		assert.ok(generatedPart.trim().length > 0, "build must append server rules to dist/.htaccess");
+		let depth = 0;
+		for (const rawLine of generatedPart.split("\n")) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("#")) continue;
+			if (/^<IfModule\b[^>]*>$/i.test(line)) {
+				depth += 1;
+				continue;
+			}
+			if (/^<\/IfModule>$/i.test(line)) {
+				depth -= 1;
+				assert.ok(depth >= 0, "unbalanced </IfModule> in generated .htaccess");
+				continue;
+			}
+			assert.ok(depth > 0, `generated directive stands outside <IfModule>: ${line}`);
+		}
+		assert.equal(depth, 0, "unclosed <IfModule> in generated .htaccess");
+
+		// HTTP -> HTTPS and canonical host 301 from astro.config.mjs `site`.
+		const escapedHost = siteHost.replaceAll(".", "\\.");
+		assert.match(htaccess, /<IfModule\s+mod_rewrite\.c>[\s\S]*?RewriteEngine\s+On[\s\S]*?<\/IfModule>/);
+		assert.match(htaccess, /RewriteCond\s+%\{SERVER_PORT\}\s+!=443\s+\[OR\]/);
+		assert.match(htaccess, new RegExp(`RewriteCond\\s+%\\{HTTP_HOST\\}\\s+!\\^${escapedHost}\\$\\s+\\[NC\\]`));
+		assert.match(
+			htaccess,
+			new RegExp(`RewriteRule\\s+\\^\\(\\.\\*\\)\\$\\s+https://${escapedHost}/\\$1\\s+\\[R=301,L\\]`),
+		);
+
+		// Charset: AddDefaultCharset utf-8 and UTF-8 for .csv, .json, .txt.
+		assert.match(htaccess, /AddDefaultCharset\s+utf-8/i);
+		const charsetMatch = htaccess.match(/^\s*AddCharset\s+utf-8\s+(.+)$/im);
+		assert.ok(charsetMatch, "missing AddCharset utf-8 directive");
+		for (const ext of [".csv", ".json", ".txt"]) {
+			assert.ok(charsetMatch[1].split(/\s+/).includes(ext), `AddCharset utf-8 must include ${ext}`);
+		}
+
+		// Security headers.
+		const hstsMatch = htaccess.match(/^\s*Header\s+always\s+set\s+Strict-Transport-Security\s+"([^"]+)"/m);
+		assert.ok(hstsMatch, "missing Strict-Transport-Security header");
+		assert.equal(hstsMatch[1], "max-age=31536000");
+		assert.doesNotMatch(hstsMatch[1], /includeSubDomains|preload/i);
+		assert.match(htaccess, /^\s*Header\s+always\s+set\s+X-Content-Type-Options\s+"nosniff"/m);
+		assert.match(htaccess, /^\s*Header\s+always\s+set\s+Referrer-Policy\s+"strict-origin-when-cross-origin"/m);
+		assert.match(
+			htaccess,
+			/^\s*Header\s+always\s+set\s+Permissions-Policy\s+"camera=\(\), geolocation=\(\), microphone=\(\)"/m,
+		);
+
+		// CSP with every final executable inline script hash (no JSON-LD hashes).
+		const csp = extractCspFromHtaccess(htaccess);
+		assert.ok(csp, "missing Content-Security-Policy header");
+		const hashes = await expectedScriptHashes(distDir);
+		assert.ok(hashes.length >= 2, `expected at least 2 inline script hashes, got ${hashes.length}`);
+		assert.ok(csp.includes("default-src 'self'"));
+		assert.ok(csp.includes(`script-src 'self' ${hashes.join(" ")}`), `CSP script-src mismatch: ${csp}`);
+		assert.ok(csp.includes("style-src 'self' 'unsafe-inline'"));
+		assert.ok(csp.includes("img-src 'self' data:"));
+		assert.ok(csp.includes("font-src 'self'"));
+		assert.ok(csp.includes("object-src 'none'"));
+		assert.ok(csp.includes("base-uri 'self'"));
+		assert.ok(csp.includes("form-action 'self'"));
+		assert.ok(csp.includes("frame-ancestors 'none'"));
+
+		// Cache rules: /_astro/* and release folders immutable; html/xml/txt and root json no-cache.
+		const immutableExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /max-age=31536000.*immutable/);
+		assert.ok(immutableExprs.length >= 2, "expected immutable Cache-Control rules for /_astro/ and release folders");
+		const isImmutable = (uri) => immutableExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		assert.equal(isImmutable("/_astro/Layout.abc123.css"), true);
+		assert.equal(isImmutable(`/daten/${releaseLabel}/manifest.json`), true);
+		assert.equal(isImmutable(`/daten/${releaseLabel}/api/v1/budget.json`), true);
+		assert.equal(isImmutable(`/daten/bevoelkerung/${releaseLabel}/manifest.json`), true);
+		assert.equal(isImmutable(`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`), true);
+		assert.equal(isImmutable("/daten/"), false, "/daten/ HTML page must not be immutable");
+		assert.equal(isImmutable("/daten/index.html"), false, "/daten/index.html must not be immutable");
+		assert.equal(isImmutable("/glossar.json"), false, "root JSON file must not be immutable");
+
+		assert.match(
+			htaccess,
+			/<FilesMatch\s+"\\\.\(html\|xml\|txt\)\$">[\s\S]*?Header\s+set\s+Cache-Control\s+"no-cache"/,
+		);
+		const noCacheExprs = extractIfExprsForHeader(htaccess, "Cache-Control", /^no-cache$/);
+		assert.ok(noCacheExprs.length >= 1, "expected no-cache rule for root JSON files");
+		const isRootNoCache = (uri) => noCacheExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		assert.equal(isRootNoCache("/glossar.json"), true);
+		assert.equal(isRootNoCache("/themen.json"), true);
+		assert.equal(isRootNoCache(`/daten/${releaseLabel}/manifest.json`), false);
+
+		// CORS: * for /daten/ non-HTML files and root machine files, never for HTML.
+		const corsExprs = extractIfExprsForHeader(htaccess, "Access-Control-Allow-Origin", /^\*$/);
+		assert.ok(corsExprs.length >= 2, "expected CORS rules for /daten/ files and root machine files");
+		const hasCors = (uri) => corsExprs.some((expr) => evalApacheUriExpr(expr, uri));
+		for (const uri of [
+			`/daten/${releaseLabel}/manifest.json`,
+			`/daten/${releaseLabel}/amounts.csv`,
+			`/daten/${releaseLabel}/api/v1/budget.json`,
+			`/daten/bevoelkerung/${releaseLabel}/api/v1/population.json`,
+			`/daten/finanzstatistik/${releaseLabel}/api/v1/finance-stats.json`,
+			"/openapi.yaml",
+			"/bevoelkerung.openapi.yaml",
+			"/finanzstatistik.openapi.yaml",
+			"/glossar.json",
+			"/themen.json",
+			"/llms.txt",
+		]) {
+			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
+		}
+		for (const htmlUri of ["/", "/index.html", "/daten/", "/daten/index.html", `/${newestYear}/`, "/404.html"]) {
+			assert.equal(hasCors(htmlUri), false, `HTML address must not get CORS: ${htmlUri}`);
+		}
+
+		// Compression: landing page types plus text/csv.
+		const deflateMatch = htaccess.match(
+			/<IfModule\s+mod_deflate\.c>[\s\S]*?<IfModule\s+mod_filter\.c>[\s\S]*?AddOutputFilterByType\s+DEFLATE\s+([^\n]+)[\s\S]*?<\/IfModule>[\s\S]*?<\/IfModule>/,
+		);
+		assert.ok(deflateMatch, "missing mod_deflate / mod_filter compression block");
+		const deflateTypes = deflateMatch[1].trim().split(/\s+/);
+		for (const mime of [
+			"text/html",
+			"text/css",
+			"text/plain",
+			"text/csv",
+			"text/xml",
+			"application/xml",
+			"application/javascript",
+			"application/json",
+			"image/svg+xml",
+		]) {
+			assert.ok(deflateTypes.includes(mime), `DEFLATE must include ${mime}`);
+		}
+	});
+
+	it("Req 2: generates deterministic sitemap.xml with hreflang and lastmod, and names it in robots.txt", async () => {
+		const sitemap = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+		assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+		assert.ok(sitemap.includes('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'));
+		assert.ok(sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'));
+
+		const urlBlocks = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]);
+		assert.ok(urlBlocks.length > 20, `expected > 20 sitemap entries, got ${urlBlocks.length}`);
+
+		const locs = [];
+		const byLoc = new Map();
+		for (const block of urlBlocks) {
+			const loc = block.match(/<loc>([^<]+)<\/loc>/)?.[1];
+			const lastmod = block.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+			assert.ok(loc, "every <url> must have <loc>");
+			assert.equal(lastmod, releaseDate, `${loc}: <lastmod> must equal release date ${releaseDate}`);
+			const alternates = [
+				...block.matchAll(/<xhtml:link\s+rel="alternate"\s+hreflang="([^"]+)"\s+href="([^"]+)"\s*\/>/g),
+			].map((m) => [m[1], m[2]]);
+			locs.push(loc);
+			byLoc.set(loc, alternates);
+		}
+
+		// Deterministic sorted order without duplicates.
+		const sorted = [...locs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+		assert.deepEqual(locs, sorted, "sitemap URLs must be in deterministic lexicographical order");
+		assert.equal(new Set(locs).size, locs.length, "sitemap must contain no duplicate URLs");
+
+		// Compare against all HTML files in distDir.
+		const files = await listFiles(distDir);
+		const expectedUrls = new Set();
+		for (const rel of files) {
+			if (!rel.endsWith(".html")) continue;
+			const html = await readFile(path.join(distDir, rel), "utf8");
+			const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+			const isNoindex = /<meta\b[^>]*name=["']?robots["']?[^>]*noindex/i.test(head);
+			const isRefresh = /<meta\b[^>]*http-equiv=["']?refresh/i.test(head);
+			const ownUrl =
+				rel === "index.html"
+					? `${siteOrigin}/`
+					: rel.endsWith("/index.html")
+						? `${siteOrigin}/${rel.slice(0, -10)}`
+						: `${siteOrigin}/${rel}`;
+			const canonical = head.match(/<link\b[^>]*rel=["']?canonical["']?[^>]*href=["']([^"']+)["']/i)?.[1];
+			if (isNoindex || isRefresh || canonical !== ownUrl) {
+				assert.equal(
+					byLoc.has(ownUrl),
+					false,
+					`non-indexable or non-canonical page must stay out of sitemap: ${ownUrl}`,
+				);
+				continue;
+			}
+			expectedUrls.add(ownUrl);
+			assert.equal(byLoc.has(ownUrl), true, `indexable self-canonical page missing from sitemap: ${ownUrl}`);
+			const pageAlts = [...head.matchAll(/<link\b[^>]*rel=["']?alternate["']?[^>]*>/gi)]
+				.map((m) => {
+					const tag = m[0];
+					const hreflang = tag.match(/\bhreflang=["']([^"']+)["']/i)?.[1];
+					const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1];
+					return hreflang && href ? [hreflang, href] : null;
+				})
+				.filter(Boolean);
+			assert.deepEqual(
+				new Map(byLoc.get(ownUrl)),
+				new Map(pageAlts),
+				`${ownUrl}: sitemap hreflang alternates must match page <head>`,
+			);
+		}
+		assert.equal(locs.length, expectedUrls.size, "sitemap must contain only built indexable pages");
+		assert.equal(byLoc.has(`${siteOrigin}/404.html`), false, "404.html must not be in sitemap");
+
+		// robots.txt names the sitemap from `site`.
+		const robots = await readFile(path.join(distDir, "robots.txt"), "utf8");
+		assert.match(robots, /^User-agent:\s*\*$/m);
+		assert.match(robots, /^Allow:\s*\/$/m);
+		assert.match(robots, new RegExp(`^Sitemap:\\s*${siteOrigin.replaceAll(".", "\\.")}/sitemap\\.xml$`, "m"));
+	});
+
+	it("Browser CSP test: zero CSP violations on key pages; theme toggle, ring/bars switch, and CSV download work", async (t) => {
+		const chromeBin = findHeadlessChrome();
+		if (!chromeBin) {
+			t.skip("No headless Chromium binary available");
+			return;
+		}
+		const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+		const csp = extractCspFromHtaccess(htaccess);
+		assert.ok(csp, "generated .htaccess must contain a Content-Security-Policy header");
+
+		const server = await startServerWithCsp(distDir, csp);
+		const downloadDir = await mkdtemp(path.join(astroCache, "live-harden-dl-"));
+		const browser = await launchCdpBrowser(chromeBin);
+		try {
+			await browser.setViewport(1280, 900);
+			await browser.send("Browser.setDownloadBehavior", {
+				behavior: "allow",
+				downloadPath: downloadDir,
+			});
+			await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+				source: `
+					window.__cspViolations = [];
+					document.addEventListener("securitypolicyviolation", (event) => {
+						window.__cspViolations.push({
+							effectiveDirective: event.effectiveDirective,
+							violatedDirective: event.violatedDirective,
+							blockedURI: event.blockedURI,
+							sourceFile: event.sourceFile,
+							lineNumber: event.lineNumber,
+						});
+					});
+				`,
+			});
+
+			const pagesToVisit = ["/", `/${newestYear}/`, "/verlauf/aufgabe/", "/daten/"];
+			for (const route of pagesToVisit) {
+				await browser.goto(`${server.origin}${route}`);
+				const violations = await browser.eval("window.__cspViolations");
+				assert.deepEqual(violations, [], `${route}: unexpected CSP violation(s)`);
+			}
+
+			// Start page: theme toggle + CSV download work under CSP.
+			await browser.goto(`${server.origin}/`);
+			const beforeTheme = await browser.eval("document.documentElement.dataset.theme");
+			assert.equal(beforeTheme, "light");
+			await browser.eval('document.querySelector(".nav-tools .theme-toggle").click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.theme"), "dark");
+			await browser.eval('document.querySelector(".nav-tools .theme-toggle").click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.theme"), "light");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "theme toggle caused CSP violation");
+
+			// Click CSV download link and verify file lands in downloadDir with CSV content.
+			const downloadFileName = await browser.eval(`(() => {
+				const link = document.querySelector('a[download][href^="data:text/csv"]');
+				if (!link) return null;
+				link.click();
+				return link.getAttribute("download");
+			})()`);
+			assert.ok(downloadFileName, "start page must have a data:text/csv download link");
+			let downloadedContent = null;
+			for (let i = 0; i < 40; i++) {
+				const files = await readdir(downloadDir);
+				const target = files.find((name) => name === downloadFileName && !name.endsWith(".crdownload"));
+				if (target) {
+					downloadedContent = await readFile(path.join(downloadDir, target), "utf8");
+					break;
+				}
+				await new Promise((r) => setTimeout(r, 50));
+			}
+			assert.ok(downloadedContent?.includes(","), "CSV download must produce non-empty CSV content");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "CSV download caused CSP violation");
+
+			// Year page: ring/bars switch works under CSP.
+			await browser.goto(`${server.origin}/${newestYear}/`);
+			assert.equal(await browser.eval("document.documentElement.dataset.picture ?? 'ring'"), "ring");
+			await browser.eval('document.querySelector(\'input[type="radio"][data-picture-choice][value="bars"]\').click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.picture"), "bars");
+			await browser.eval('document.querySelector(\'input[type="radio"][data-picture-choice][value="ring"]\').click()');
+			assert.equal(await browser.eval("document.documentElement.dataset.picture ?? 'ring'"), "ring");
+			assert.deepEqual(await browser.eval("window.__cspViolations"), [], "ring/bars switch caused CSP violation");
+		} finally {
+			await browser.close();
+			await server.close();
+			await rm(downloadDir, { recursive: true, force: true });
+		}
+	});
+});
