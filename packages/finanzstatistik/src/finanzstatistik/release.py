@@ -21,6 +21,7 @@ from typing import Any
 
 import psycopg
 
+from finanzstatistik.compare import verify_tax_rate_agreement
 from finanzstatistik.indicators import UnknownIndicatorError, require_indicator
 from finanzstatistik.instance import (
     InstanceConfig,
@@ -162,9 +163,12 @@ def render_license_text(
 
     project_label = project_name or DEFAULT_PROJECT_NAME
     source_lines: list[str] = ["Sources of the figures:"]
+    no_attribution_licences = frozenset({"CC0-1.0", "CC-PDM-1.0"})
     for src in ordered_sources:
         if src.licence == "CC0-1.0":
             note = "public domain dedication, no attribution required; named here for provenance"
+        elif src.licence == "CC-PDM-1.0":
+            note = "public domain mark, no attribution required; named here for provenance"
         else:
             note = "attribution required"
         source_lines.append(
@@ -178,7 +182,9 @@ def render_license_text(
     )
     source_lines.append("   in this release.")
 
-    credited_sources = [src for src in ordered_sources if src.licence != "CC0-1.0"]
+    credited_sources = [
+        src for src in ordered_sources if src.licence not in no_attribution_licences
+    ]
     attribution_sources = credited_sources or list(ordered_sources)
     source_citations = "; ".join(
         f"{src.publisher} — {src.title} ({src.licence})" for src in attribution_sources
@@ -602,6 +608,13 @@ def release(
                 raise ReleaseError(msg)
 
             sources = _validate_and_collect_sources(loaded_rows)
+            by_indicator: dict[str, dict[int, Decimal]] = defaultdict(dict)
+            for row in loaded_rows:
+                by_indicator[str(row[3])][int(row[2])] = _normalize_decimal_value(row[4])
+            try:
+                verify_tax_rate_agreement(by_indicator)
+            except ValueError as exc:
+                raise ReleaseError(str(exc)) from exc
             years = [int(row[2]) for row in loaded_rows]
             first_year = min(years)
             last_year = max(years)

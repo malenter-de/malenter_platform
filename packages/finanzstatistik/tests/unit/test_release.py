@@ -879,3 +879,99 @@ def test_release_omits_break_after_last_released_year(
         for yr in (2020, 2021, 2022, 2023)
     ]
     assert _collect_release_breaks(1, loaded_rows, sources) == []
+
+
+def test_render_license_text_marks_cc_pdm_as_no_attribution_and_release_refuses_rate_mismatch(
+    musterstadt_dir: Path,
+) -> None:
+    """``CC-PDM-1.0`` requires no attribution in ``LICENSE.txt`` and ``release`` refuses rate conflicts."""
+    bylaw_src = SourceInfo(
+        key="musterstadt_budget_bylaw_tax_rates",
+        title="Haushaltssatzungen der Gemeinde Musterstadt",
+        publisher="Gemeinde Musterstadt",
+        address="https://musterstadt.example.invalid/finanzen",
+        licence="CC-PDM-1.0",
+    )
+    text = render_license_text(
+        label="2026-12-22.1",
+        licence="DL-DE-BY-2.0",
+        area_name="Musterstadt",
+        ars="999950028028",
+        sources=(SAMPLE_DEBT_SOURCE, bylaw_src),
+        project_name="Musterstadt Open Data",
+    )
+    assert "CC-PDM-1.0 — public domain mark, no attribution required" in text
+
+    instance = load_instance(musterstadt_dir)
+    conflicting_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "property_tax_b_rate",
+            Decimal("425.00"),
+            "percent",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/rt_2024.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+            None,
+        ),
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "bylaw_property_tax_b_rate",
+            Decimal("430.00"),
+            "percent",
+            bylaw_src.key,
+            bylaw_src.title,
+            bylaw_src.publisher,
+            bylaw_src.licence,
+            "https://musterstadt.example.invalid/satzung_2024.pdf",
+            "b" * 64,
+            bylaw_src.address,
+            1,
+        ),
+    ]
+
+    class _MismatchCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _MismatchCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _MismatchCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self._all = list(conflicting_rows)
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _MismatchConn:
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _MismatchCur:
+            return _MismatchCur()
+
+    with pytest.raises(ReleaseError, match=r"property_tax_b_rate 2024"):
+        release(_MismatchConn(), instance, released_by="tester")  # type: ignore[arg-type]

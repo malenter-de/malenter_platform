@@ -219,6 +219,16 @@ class _InMemoryFinanceCursor:
             return self
 
         if "FINANZSTATISTIK.INDICATOR" in upper:
+            if upper.startswith("SELECT VALUE, SOURCE_ID"):
+                where_part = compact.split("WHERE", 1)[1]
+                where_cols = _WHERE_COL_RE.findall(where_part)
+                self._rows = [
+                    (row.value, row.source_id)
+                    for row in self._db.indicators.values()
+                    if self._db._matches_where(row, where_cols, params)
+                ]
+                return self
+
             if upper.startswith("SELECT"):
                 where_part = compact.split("WHERE", 1)[1]
                 where_cols = _WHERE_COL_RE.findall(where_part)
@@ -726,3 +736,184 @@ def test_prepare_debt_pdf_refuses_differing_urls_for_same_multi_year_pdf(
     src = load_source(musterstadt_dir, "core_budget_debt")
     with pytest.raises(LoadError, match=r"differing \[files\] URLs"):
         prepare_files([pdf_path], instance=inst, source=src)
+
+
+@pytest.mark.unit
+def test_bylaw_prepare_load_and_overlap_agreement_check(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_text_pdf: Any,
+    build_real_tax_workbook: Any,
+) -> None:
+    """Budget bylaws prepare with page, check municipality name, and enforce overlap agreement."""
+    (musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml").write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            '"2024" = "https://musterstadt.example.invalid/satzung_2024.pdf"\n'
+            '"2025" = "https://musterstadt.example.invalid/satzung_2025.pdf"\n'
+        ),
+        encoding="utf-8",
+    )
+    (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
+        (
+            'id = "musterland_real_tax"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "realsteuer_table"\n'
+            'title = "Realsteuervergleich Musterland"\n'
+            'publisher = "Landesamt"\n'
+            'address = "https://opendata.example.invalid"\n'
+            'licence = "DL-DE-BY-2.0"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2024" = "https://stats.example.invalid/rt_2024.xlsx"\n'
+        ),
+        encoding="utf-8",
+    )
+
+    bylaw_2024 = build_text_pdf(
+        tmp_path / "satzung_2024.pdf",
+        pages=[
+            [
+                (250.0, 560.0, "Haushaltssatzung"),
+                (190.0, 545.0, "der Gemeinde Musterstadt für das Haushaltsjahr 2024"),
+                (260.0, 400.0, "§ 3"),
+                (50.0, 380.0, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
+                (
+                    65.0,
+                    345.0,
+                    "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
+                ),
+                (460.0, 345.0, "300 %"),
+                (65.0, 330.0, "b) für die Grundstücke (Grundsteuer B)"),
+                (460.0, 330.0, "400 %"),
+                (50.0, 315.0, "2. Gewerbesteuer"),
+                (460.0, 315.0, "350 %"),
+            ]
+        ],
+    )
+    bylaw_wrong_area = build_text_pdf(
+        tmp_path / "satzung_other.pdf",
+        pages=[
+            [
+                (250.0, 560.0, "Haushaltssatzung"),
+                (190.0, 545.0, "der Gemeinde Nachbardorf für das Haushaltsjahr 2024"),
+                (260.0, 400.0, "§ 3"),
+                (50.0, 380.0, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
+                (
+                    65.0,
+                    345.0,
+                    "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
+                ),
+                (460.0, 345.0, "300 %"),
+                (65.0, 330.0, "b) für die Grundstücke (Grundsteuer B)"),
+                (460.0, 330.0, "400 %"),
+                (50.0, 315.0, "2. Gewerbesteuer"),
+                (460.0, 315.0, "350 %"),
+            ]
+        ],
+    )
+    bylaw_2025_csv = tmp_path / "bylaw_2025.csv"
+    bylaw_2025_csv.write_text(
+        "year,ars,area_name,document_filename,document_sha256,document_bytes,page,"
+        "property_tax_a_rate,property_tax_b_rate,trade_tax_rate,"
+        "evidence_document,evidence_sha256,evidence_page\n"
+        f"2025,999950028028,Musterstadt,plan_2025.pdf,{'d' * 64},120000,4,"
+        f"540,600,380,plan_2025.pdf,{'d' * 64},60\n",
+        encoding="utf-8",
+    )
+    district_key = "".join(("9", "9", "5"))
+    rt_2024_ok = build_real_tax_workbook(
+        tmp_path / "rt_2024_ok.xlsx",
+        year=2024,
+        rows=[
+            (district_key, "Kreis Musterkreis", *(None,) * 20),
+            (
+                "028",
+                "Musterstadt",
+                60000,
+                300,
+                20000,
+                1200000,
+                400,
+                300000,
+                1470000,
+                350,
+                420000,
+                2730000,
+                2850000,
+                1600000,
+                2500000,
+                160000,
+                200000,
+                5310000,
+                273.0,
+                285.0,
+                531.0,
+                10000,
+            ),
+        ],
+    )
+    rt_2024_mismatch = build_real_tax_workbook(
+        tmp_path / "rt_2024_mismatch.xlsx",
+        year=2024,
+        rows=[
+            (district_key, "Kreis Musterkreis", *(None,) * 20),
+            (
+                "028",
+                "Musterstadt",
+                60000,
+                300,
+                20000,
+                1260000,
+                420,
+                300000,
+                1470000,
+                350,
+                420000,
+                2790000,
+                2850000,
+                1600000,
+                2500000,
+                160000,
+                200000,
+                5310000,
+                279.0,
+                285.0,
+                531.0,
+                10000,
+            ),
+        ],
+    )
+
+    inst = load_instance(musterstadt_dir)
+    bylaw_src = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    rt_src = load_source(musterstadt_dir, "real_tax_comparison")
+
+    with pytest.raises(LoadError, match=r"Nachbardorf"):
+        prepare_files([bylaw_wrong_area], instance=inst, source=bylaw_src)
+
+    prep_bylaw = prepare_files([bylaw_2024, bylaw_2025_csv], instance=inst, source=bylaw_src)
+    assert prep_bylaw[0].years[0].page == 1
+    assert prep_bylaw[1].years[0].page == 4
+    assert prep_bylaw[1].sha256 == "d" * 64
+
+    db = _InMemoryFinanceDb()
+    load_prepared(db, prep_bylaw, instance=inst, source=bylaw_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+    assert db.indicators[(1, 2024, "bylaw_property_tax_b_rate", bylaw_src.id)].page == 1
+    assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].page == 4
+
+    # Agreeing Realsteuer workbook for 2024 loads cleanly.
+    prep_rt_ok = prepare_files([rt_2024_ok], instance=inst, source=rt_src)
+    load_prepared(db, prep_rt_ok, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+
+    # Disagreeing Realsteuer workbook for 2024 (420 vs 400) is refused.
+    prep_rt_bad = prepare_files([rt_2024_mismatch], instance=inst, source=rt_src)
+    with pytest.raises(LoadError, match=r"Tax-rate disagreement.*2024"):
+        load_prepared(db, prep_rt_bad, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]

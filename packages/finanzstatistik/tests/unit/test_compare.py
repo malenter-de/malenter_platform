@@ -12,6 +12,7 @@ from finanzstatistik.compare import (
     compare_indicator_rows,
     compare_observations,
     format_comparison_report,
+    verify_tax_rate_agreement,
 )
 
 pytestmark = pytest.mark.unit
@@ -59,7 +60,7 @@ def test_compare_observations_separates_rounding_from_real_differences() -> None
     )
     assert [r.pair.name for r in reports] == [p.name for p in CROSS_SOURCE_PAIRS]
 
-    debt_rep, gb_rep = reports
+    debt_rep, gb_rep, *_ = reports
     assert debt_rep.overlapping_years == (2020, 2022, 2024)
     # 2020 exact, 2024 within <= 0.50 rounding; only 2022 exceeds rounding.
     assert [c.fiscal_year for c in debt_rep.differences_above_rounding] == [2022]
@@ -77,7 +78,7 @@ def test_compare_observations_separates_rounding_from_real_differences() -> None
 
 def test_compare_observations_exact_rounding_boundary_is_not_reported() -> None:
     """A difference of exactly +/- 0.50 is within half-euro rounding; +/- 0.51 is reported (L4)."""
-    debt_rep, _ = compare_observations(
+    debt_rep, *_ = compare_observations(
         {
             "debt_core_per_resident": {
                 2020: Decimal("900.50"),
@@ -164,3 +165,41 @@ def test_cli_compare_subcommand_prints_cross_source_report(
     assert "debt_per_resident" in out
     assert "2022: left=1450.00 right=1465 diff=-15.00" in out
     assert "property_tax_b_per_resident" in out
+
+
+def test_verify_tax_rate_agreement_checks_exact_overlap_and_refuses_mismatch() -> None:
+    """Budget-bylaw and Realsteuervergleich rates must match exactly on every overlapping year."""
+    agreeing = {
+        "bylaw_property_tax_a_rate": {
+            2020: Decimal("380.00"),
+            2024: Decimal("380.00"),
+            2025: Decimal("540.00"),
+        },
+        "property_tax_a_rate": {2020: Decimal("380.00"), 2024: Decimal("380.00")},
+        "bylaw_property_tax_b_rate": {
+            2020: Decimal("425.00"),
+            2024: Decimal("425.00"),
+            2025: Decimal("600.00"),
+        },
+        "property_tax_b_rate": {2020: Decimal("425.00"), 2024: Decimal("425.00")},
+        "bylaw_trade_tax_rate": {
+            2020: Decimal("380.00"),
+            2024: Decimal("380.00"),
+            2025: Decimal("380.00"),
+        },
+        "trade_tax_rate": {2020: Decimal("380.00"), 2024: Decimal("380.00")},
+    }
+    reports = verify_tax_rate_agreement(agreeing)
+    assert [r.pair.name for r in reports] == [
+        "property_tax_a_rate",
+        "property_tax_b_rate",
+        "trade_tax_rate",
+    ]
+    for rep in reports:
+        assert rep.overlapping_years == (2020, 2024)
+        assert rep.differences_above_rounding == ()
+
+    disagreeing = dict(agreeing)
+    disagreeing["bylaw_property_tax_b_rate"] = {2020: Decimal("425.00"), 2024: Decimal("425.01")}
+    with pytest.raises(ValueError, match=r"property_tax_b_rate 2024"):
+        verify_tax_rate_agreement(disagreeing)

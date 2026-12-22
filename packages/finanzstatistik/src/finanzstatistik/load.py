@@ -22,6 +22,11 @@ from typing import Any, Literal
 
 import psycopg
 
+from finanzstatistik.bylaw_reader import (
+    BylawTaxRates,
+    read_bylaw_pdf,
+    read_bylaw_transcription,
+)
 from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import DebtWorkbook, MunicipalityDebt, read_debt_workbook
 from finanzstatistik.indicators import require_indicator
@@ -37,6 +42,15 @@ from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
 DOCUMENT_KIND = "finance_statistics"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+_PAIRED_EXACT_TAX_RATES: dict[str, str] = {
+    "bylaw_property_tax_a_rate": "property_tax_a_rate",
+    "property_tax_a_rate": "bylaw_property_tax_a_rate",
+    "bylaw_property_tax_b_rate": "property_tax_b_rate",
+    "property_tax_b_rate": "bylaw_property_tax_b_rate",
+    "bylaw_trade_tax_rate": "trade_tax_rate",
+    "trade_tax_rate": "bylaw_trade_tax_rate",
+}
 
 LoadAction = Literal["inserted", "updated", "unchanged"]
 
@@ -246,6 +260,27 @@ def match_wegweiser_area(
         raise LoadError(msg)
 
 
+def match_bylaw_area(
+    rates: BylawTaxRates,
+    *,
+    expected_area_name: str,
+    filename: str = "<pdf>",
+) -> None:
+    """Verify that a budget bylaw heading names the instance's municipality."""
+    actual = " ".join(rates.area_name.split())
+    expected = " ".join(expected_area_name.split())
+    if not expected:
+        msg = f"{filename}: expected area name must be non-empty"
+        raise LoadError(msg)
+    pattern = re.compile(rf"(?<!\w){re.escape(expected)}(?!\w)", re.IGNORECASE)
+    if pattern.search(actual) is None:
+        msg = (
+            f"{filename} ({rates.fiscal_year}, page {rates.page}): budget bylaw heading names "
+            f"area {actual!r}, expected {expected!r}"
+        )
+        raise LoadError(msg)
+
+
 def _validated_indicators(
     pairs: Sequence[tuple[str, Decimal]],
 ) -> tuple[tuple[str, str, Decimal], ...]:
@@ -396,6 +431,71 @@ def _prepare_real_tax_transcription_file(
     return tuple(prepared)
 
 
+def _prepare_bylaw_pdf_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> _PreparedFile:
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    rates = read_bylaw_pdf(path)
+    expected_name = source.area_name or instance.area.name
+    match_bylaw_area(rates, expected_area_name=expected_name, filename=path.name)
+    official_url = source.url_for_year(rates.fiscal_year)
+    validated = _validated_indicators(rates.to_indicator_values())
+    doc_title = f"{source.title} ({rates.fiscal_year})"
+    return _PreparedFile(
+        filename=path.name,
+        sha256=digest,
+        file_bytes=file_bytes,
+        official_url=official_url,
+        document_title=doc_title,
+        years=(
+            _PreparedYear(fiscal_year=rates.fiscal_year, indicators=validated, page=rates.page),
+        ),
+    )
+
+
+def _prepare_bylaw_transcription_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> tuple[_PreparedFile, ...]:
+    rows = read_bylaw_transcription(path)
+    expected_name = source.area_name or instance.area.name
+    prepared: list[_PreparedFile] = []
+    for row in rows:
+        if row.ars != instance.area.ars:
+            msg = (
+                f"{path.name} ({row.fiscal_year}): transcribed bylaw row has ARS {row.ars}, "
+                f"expected instance ARS {instance.area.ars}"
+            )
+            raise LoadError(msg)
+        match_bylaw_area(row.rates, expected_area_name=expected_name, filename=path.name)
+        official_url = source.url_for_year(row.fiscal_year)
+        validated = _validated_indicators(row.rates.to_indicator_values())
+        doc_title = f"{source.title} ({row.fiscal_year})"
+        prepared.append(
+            _PreparedFile(
+                filename=row.document_filename,
+                sha256=row.document_sha256,
+                file_bytes=row.document_bytes,
+                official_url=official_url,
+                document_title=doc_title,
+                years=(
+                    _PreparedYear(
+                        fiscal_year=row.fiscal_year,
+                        indicators=validated,
+                        page=row.page,
+                    ),
+                ),
+            )
+        )
+    return tuple(prepared)
+
+
 def _prepare_wegweiser_file(
     path: Path,
     *,
@@ -468,6 +568,20 @@ def _prepare_one_path(
         msg = (
             f"{path.name}: unsupported file suffix {suffix!r} for format 'realsteuer_table' "
             "(expected '.xlsx' or '.csv')"
+        )
+        raise LoadError(msg)
+    if source.format == "bylaw_pdf":
+        return (_prepare_bylaw_pdf_file(path, instance=instance, source=source),)
+    if source.format == "bylaw_csv":
+        return _prepare_bylaw_transcription_file(path, instance=instance, source=source)
+    if source.format == "bylaw_table":
+        if suffix == ".pdf":
+            return (_prepare_bylaw_pdf_file(path, instance=instance, source=source),)
+        if suffix == ".csv":
+            return _prepare_bylaw_transcription_file(path, instance=instance, source=source)
+        msg = (
+            f"{path.name}: unsupported file suffix {suffix!r} for format 'bylaw_table' "
+            "(expected '.pdf' or '.csv')"
         )
         raise LoadError(msg)
     return (_prepare_wegweiser_file(path, source=source),)
@@ -607,6 +721,39 @@ def _ensure_document(
     return int(created[0])
 
 
+def _check_tax_rate_overlap(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    source_id: str,
+    prepared_year: _PreparedYear,
+) -> None:
+    """Refuse loading a tax-rate row that disagrees with an already-loaded companion source."""
+    for code, _unit, incoming_value in prepared_year.indicators:
+        companion_code = _PAIRED_EXACT_TAX_RATES.get(code)
+        if companion_code is None:
+            continue
+        companion_rows = cur.execute(
+            """
+            SELECT value, source_id
+            FROM finanzstatistik.indicator
+            WHERE area_id = %s AND fiscal_year = %s AND indicator = %s
+            """,
+            (area_id, prepared_year.fiscal_year, companion_code),
+        ).fetchall()
+        for existing_raw, existing_source in companion_rows:
+            existing_val = (
+                existing_raw if isinstance(existing_raw, Decimal) else Decimal(str(existing_raw))
+            )
+            if existing_val != incoming_value:
+                msg = (
+                    f"Tax-rate disagreement for fiscal year {prepared_year.fiscal_year}: "
+                    f"{code} ({source_id}) = {incoming_value} != "
+                    f"{companion_code} ({existing_source}) = {existing_val}"
+                )
+                raise LoadError(msg)
+
+
 def _upsert_year(
     cur: psycopg.Cursor[Any],
     *,
@@ -615,6 +762,12 @@ def _upsert_year(
     document_id: int,
     prepared_year: _PreparedYear,
 ) -> YearLoadResult:
+    _check_tax_rate_overlap(
+        cur,
+        area_id=area_id,
+        source_id=source_id,
+        prepared_year=prepared_year,
+    )
     existing = cur.execute(
         """
         SELECT id, indicator, document_id, page

@@ -33,6 +33,9 @@ SourceFormat = Literal[
     "realsteuer_xlsx",
     "realsteuer_csv",
     "realsteuer_table",
+    "bylaw_pdf",
+    "bylaw_csv",
+    "bylaw_table",
 ]
 
 AREA_LEVELS = frozenset({"municipality"})
@@ -44,6 +47,9 @@ YEAR_INDEXED_FORMATS = frozenset(
         "realsteuer_xlsx",
         "realsteuer_csv",
         "realsteuer_table",
+        "bylaw_pdf",
+        "bylaw_csv",
+        "bylaw_table",
     }
 )
 SOURCE_FORMATS = YEAR_INDEXED_FORMATS | frozenset({"wegweiser_csv"})

@@ -25,6 +25,7 @@ from pathlib import Path
 import psycopg
 
 from finanzstatistik.answers import load_release
+from finanzstatistik.bylaw_reader import BylawTaxRatesError
 from finanzstatistik.compare import (
     PairComparisonReport,
     compare_indicator_rows,
@@ -276,6 +277,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (
         config.ConfigError,
         InstanceConfigError,
+        BylawTaxRatesError,
         DebtWorkbookError,
         RealTaxError,
         WegweiserError,
