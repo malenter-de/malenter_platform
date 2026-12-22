@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import astroConfig from "../astro.config.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { briefTopicRoute, compactBriefRoutes } from "../src/i18n/routes.ts";
+import { briefTopicPart, briefTopicRoute, compactBriefRoutes } from "../src/i18n/routes.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
@@ -41,6 +41,8 @@ import {
 	MAX_SUPPLEMENT_CHANGED_UNITS,
 	renderCompactBriefs,
 } from "../src/lib/compact-brief.ts";
+import { formatEuroExact, formatPercentValue } from "../src/lib/format.ts";
+import { codeMatchesPattern } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 
@@ -552,6 +554,7 @@ function createRealSizeBriefInputs() {
 			for (const gCode of aDef.groups) {
 				const gId = `group-${gCode.replaceAll(".", "-")}`;
 				groupList.push({ gId, gCode, areaId });
+				const gIdx = groupList.length;
 				nodes.push({
 					id: gId,
 					parent: areaId,
@@ -559,13 +562,17 @@ function createRealSizeBriefInputs() {
 					label: `Produktgruppe ${gCode} Fachbereich`,
 					code: gCode,
 					unit: null,
-					figures: cols.map((c, idx) => ({
-						fiscal_year: c.fiscal_year,
-						role: c.role,
-						income: 250_000 + idx * 10_000,
-						expenses: 600_000 + idx * 15_000,
-						result: -350_000 - idx * 5_000,
-					})),
+					figures: cols.map((c, idx) => {
+						const gInc = 180_000 + gIdx * 7_100 + idx * 10_000;
+						const gExp = 600_000 + gIdx * 23_300 + idx * 15_000;
+						return {
+							fiscal_year: c.fiscal_year,
+							role: c.role,
+							income: gInc,
+							expenses: gExp,
+							result: gInc - gExp,
+						};
+					}),
 				});
 			}
 		}
@@ -629,7 +636,7 @@ function createRealSizeBriefInputs() {
 			const unitDelta = i <= 35 ? deltaOffset * (36 - i) : 0;
 			const baseUExp = isGf ? 5_213_800 : (130 - i) * 28_000 + unitDelta;
 			const baseUInc = isGf ? 20_197_800 : Math.round(baseUExp * 0.25);
-			const invOut = i <= 22 ? (23 - i) * 45_000 + (i <= 15 ? Math.abs(unitDelta) : 0) : 0;
+			const invOut = i <= 22 ? (23 - i) * 47_300 + (i <= 15 ? Math.abs(unitDelta) : 0) : 0;
 			nodes.push({
 				id: `unit-${slug}`,
 				parent: grp.gId,
@@ -1258,6 +1265,16 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 			),
 		);
 		assert.ok(taxesText.includes(locale === "de" ? "/2025/plan/einnahmen/steuern/" : "/en/2025/plan/income/taxes/"));
+		// F3 restored regression guards (c) & (d): accounts-only explanation and 2026 original-plan supplement note.
+		assert.ok(
+			taxesText.includes(locale === "de" ? "nur nach Arten" : "by kind only"),
+			`${locale}: taxes brief must explain that 2025 annual accounts report income by kind only`,
+		);
+		assert.ok(
+			taxesText.includes(locale === "de" ? "Seiten: /2026/einnahmen/steuern/" : "pages: /en/2026/income/taxes/") &&
+				taxesText.includes(locale === "de" ? "/2026/nachtrag/" : "/en/2026/supplement/"),
+			`${locale}: taxes brief must include the 2026 original-plan supplement note and links`,
+		);
 
 		// Topics file: supplement-dropped kreisumlage omits whole-unit expenses (5,213,800) and points to taxes file.
 		const topicsText = byTopic.get("topics")[0].text;
@@ -1268,6 +1285,51 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		assert.equal(levyBlock.includes(locale === "de" ? "5.213.800 €" : "€5,213,800"), false);
 		assert.ok(levyBlock.includes(locale === "de" ? "5.132.800 €" : "€5,132,800"));
 		assert.ok(levyBlock.includes(briefTopicRoute(locale, "taxes")));
+
+		// F3 restored regression guards (a) & (b): every topic course line names its measure (never "(Ergebnis)" in DE)
+		// and multi-year topic paths use year placeholders instead of pinning /2026/.
+		const topicSections = topicsText.split("\n### ").slice(1);
+		assert.equal(topicSections.length, realSizeBase.topics.length, `${locale}: expected all curated topics rendered`);
+		const courseLineRe =
+			locale === "de"
+				? /^- Verlauf \((Ausgaben|Einnahmen|gezahlte Zinsen)\): /
+				: /^- Over the years \((expenses|income|interest paid)\): /;
+		for (const sec of topicSections) {
+			const courseLine = sec.split("\n").find((l) => l.startsWith(locale === "de" ? "- Verlauf" : "- Over the years"));
+			assert.ok(
+				courseLine && courseLineRe.test(courseLine),
+				`${locale}: topic course line must name measure: ${courseLine}`,
+			);
+			if (locale === "de") {
+				assert.equal(
+					courseLine.includes("(Ergebnis)"),
+					false,
+					`de: course line must never say "(Ergebnis)": ${courseLine}`,
+				);
+			}
+		}
+		assert.ok(
+			topicsText.includes(locale === "de" ? "/<Jahr>/themen/strassen/" : "/en/<year>/topics/strassen/"),
+			`${locale}: multi-year topic path must stay year-parameterised`,
+		);
+		assert.equal(
+			topicsText.includes(locale === "de" ? "/2026/themen/strassen/" : "/en/2026/topics/strassen/"),
+			false,
+			`${locale}: multi-year topic path must not pin /2026/`,
+		);
+
+		// F3 restored regression guard (e): base siteOrigin stays in head/index links and never repeats inside table rows.
+		for (const f of files) {
+			for (const line of f.text.split("\n")) {
+				if (line.startsWith("|")) {
+					assert.equal(
+						line.includes(siteOrigin),
+						false,
+						`${locale} ${f.path}: table row must not repeat siteOrigin: ${line}`,
+					);
+				}
+			}
+		}
 
 		// Supplements file carries both 2026 and 2025 supplements and remaining changed-unit count.
 		const suppText = byTopic.get("supplements")[0].text;
@@ -1284,47 +1346,110 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		assertNoAttachmentPrompt(mainPrompt, locale, `real-size main prompt ${locale}`);
 		t.diagnostic(`real-size ${locale} main prompt: ${mainPrompt.length} chars (max ${MAX_ASK_AI_PROMPT_CHARS})`);
 
-		// Requirement 5: Every one of the 10 example questions names ONLY 1–2 files AND its answer's figure is in those files!
+		// Requirement 5 (F2): Every one of the 10 example questions names ONLY 1–2 files AND its answering figures
+		// computed directly from `realSizeBase` appear inside those 1–2 files.
 		const fileByUrl = new Map(files.map((f) => [`${siteOrigin}${f.path}`, f]));
 		const allQuestions = copyCat.askAi.questionGroups.flatMap((g) => g.questions);
 		assert.equal(allQuestions.length, 10, `${locale}: expected 10 example questions`);
 
-		const expectedNeedlesPerQuestion =
-			locale === "de"
-				? [
-						["### Kinderbetreuung", "### Schulen", "Zuschuss"],
-						["### Kinderbetreuung", "Verlauf (Ausgaben):"],
-						["Grundsteuer B", "2.374.500 €", "Gewerbesteuer", "2.000.000 €", "425 %"],
-						["Kreisumlage", "4.842.400 €", "5.132.800 €"],
-						["19.659.197 €", "4.688.000 €", "Zinsen gezahlt"],
-						["4.688.000 €", "Auszahlungen"],
-						["### Feuerwehr", "1.2.6"],
-						["Gesundheit und Sport", "### Baden und Schwimmen"],
-						["### Straßen", "Verlauf (Ausgaben):"],
-						["Fehlbetrag", "1. Nachtragshaushalt 2026"],
-					]
-				: [
-						["### Childcare", "### Schools", "municipal subsidy"],
-						["### Childcare", "Over the years (expenses):"],
-						["Grundsteuer B", "€2,374,500", "Gewerbesteuer", "€2,000,000", "425%"],
-						["Kreisumlage", "€4,842,400", "€5,132,800"],
-						["€19,659,197", "€4,688,000", "Interest paid"],
-						["€4,688,000", "Payments out"],
-						["### Fire brigade", "1.2.6"],
-						["Gesundheit und Sport", "### Swimming"],
-						["### Roads and streets", "Over the years (expenses):"],
-						["deficit", "1st supplementary budget 2026"],
-					];
+		const fmtAmt = (val) => formatEuroExact(val, locale).replaceAll("\u00a0", " ");
+		const fmtPct = (val) => formatPercentValue(val, locale).replaceAll("\u00a0", " ");
+		const sumCodeGroups = (planYear, fy, role, patterns) => {
+			const snap = realSizeBase.snapshots.get(planYear);
+			let expenses = 0;
+			let income = 0;
+			for (const node of snap.taskIndex.byId.values()) {
+				if (node.kind !== "group") continue;
+				const code = node.code ?? "";
+				if (!patterns.some((pat) => codeMatchesPattern(code, pat))) continue;
+				const fig = node.figures.find((f) => f.fiscal_year === fy && f.role === role);
+				if (!fig) continue;
+				expenses += fig.expenses ?? 0;
+				income += fig.income ?? 0;
+			}
+			return { expenses, income, net: expenses - income };
+		};
+		const getGfLineAmount = (planYear, itemCode, replaced = false) => {
+			const gfDetail = realSizeBase.detailsByPlanYear.get(planYear).get("produktbudget-100001");
+			const line = gfDetail.tables[0].lines.find((l) => l.item === itemCode);
+			return replaced ? line.replaced[2].amount_eur : line.amounts[2];
+		};
+		const latestIndicatorValue = (code) => {
+			const ind = realSizeBase.financeStats.indicators.find((i) => i.code === code);
+			return ind.values.at(-1).value;
+		};
+
+		const childcare2026 = sumCodeGroups(2026, 2026, "plan", ["3.6.5"]);
+		const childcare2024 = sumCodeGroups(2026, 2024, "actual", ["3.6.5"]);
+		const schools2026 = sumCodeGroups(2026, 2026, "plan", ["2.1", "2.2", "2.4"]);
+		const fire2026 = sumCodeGroups(2026, 2026, "plan", ["1.2.6"]);
+		const swim2026 = sumCodeGroups(2026, 2026, "plan", ["4.2.4"]);
+		const roads2026 = sumCodeGroups(2026, 2026, "plan", ["5.4.1", "5.4.6"]);
+		const roads2024 = sumCodeGroups(2026, 2024, "actual", ["5.4.1", "5.4.6"]);
+		const area4Node2026 = [...realSizeBase.snapshots.get(2026).taskIndex.byId.values()].find(
+			(n) => n.kind === "area" && n.code === "4",
+		);
+		const area4Exp2026 = area4Node2026.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan").expenses;
+		const root2026Fin = realSizeBase.snapshots
+			.get(2026)
+			.taskIndex.root.financial.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+		const invUnitAmounts2026 = [...realSizeBase.snapshots.get(2026).taskIndex.byId.values()]
+			.filter((n) => n.kind === "unit" && Array.isArray(n.financial))
+			.map((n) => n.financial.find((f) => f.fiscal_year === 2026 && f.role === "plan")?.investing_out ?? 0)
+			.filter((v) => v > 0)
+			.sort((a, b) => b - a);
+		const maxInvUnit2026 = invUnitAmounts2026[0];
+		const midInvUnit2026 = invUnitAmounts2026[15];
+		const plan2026Year = realSizeBase.budget.years.find((y) => y.fiscal_year === 2026);
+		const plan2026SuppBundle = realSizeBase.supplementBundles.find((b) => b.plan.plan_year === 2026);
+		const orig2026Result = plan2026SuppBundle.originalPlan.totals.find(
+			(f) => f.fiscal_year === 2026 && f.role === "plan",
+		).result;
+
+		// Data-derived answering figures for each of the 10 example questions (zero hand-typed numbers or heading-only needles).
+		const expectedFiguresPerQuestion = [
+			// Q1: Childcare & schools 2026 expenses and net municipal subsidy
+			[
+				fmtAmt(childcare2026.expenses),
+				fmtAmt(childcare2026.net),
+				fmtAmt(schools2026.expenses),
+				fmtAmt(schools2026.net),
+			],
+			// Q2: Childcare spending over the years (2024 actual & 2026 plan)
+			[fmtAmt(childcare2024.expenses), fmtAmt(childcare2026.expenses)],
+			// Q3: Property tax B, trade tax (2026 orig. plan), and both official assessment rates (Hebesätze)
+			[
+				fmtAmt(getGfLineAmount(2026, "4012000", true)),
+				fmtAmt(getGfLineAmount(2026, "4013000", true)),
+				fmtPct(latestIndicatorValue("hebesatz_grundsteuer_b")),
+				fmtPct(latestIndicatorValue("hebesatz_gewerbesteuer")),
+			],
+			// Q4: District levy (Kreisumlage) 2025 plan + 2026 orig. plan
+			[fmtAmt(getGfLineAmount(2025, "5372000", false)), fmtAmt(getGfLineAmount(2026, "5372000", true))],
+			// Q5: Core debt total (2024), planned borrowing (2026), and loan repayment (2026)
+			[fmtAmt(latestIndicatorValue("debt_core_total")), fmtAmt(root2026Fin.borrowing), fmtAmt(root2026Fin.repayment)],
+			// Q6: Total 2026 planned investment payments out, largest project, and an investment project exclusive to investments brief
+			[fmtAmt(root2026Fin.investing_out), fmtAmt(maxInvUnit2026), fmtAmt(midInvUnit2026)],
+			// Q7: Fire brigade 2026 expenses and net subsidy
+			[fmtAmt(fire2026.expenses), fmtAmt(fire2026.net)],
+			// Q8: Health & sport area 2026 expenses + swimming 2026 expenses and net subsidy
+			[fmtAmt(area4Exp2026), fmtAmt(swim2026.expenses), fmtAmt(swim2026.net)],
+			// Q9: Roads 2024 actual & 2026 planned expenses
+			[fmtAmt(roads2024.expenses), fmtAmt(roads2026.expenses)],
+			// Q10: 2026 in-force deficit & 2026 original-plan deficit before the supplement
+			[fmtAmt(plan2026Year.best.totals.result), fmtAmt(orig2026Result)],
+		];
 
 		for (let i = 0; i < allQuestions.length; i += 1) {
 			const q = allQuestions[i];
-			const fullText = buildExampleQuestionPrompt(locale, "Musterstadt", siteUrl, files, q.files, q.text);
+			const fullText = buildExampleQuestionPrompt(locale, "Musterstadt", siteUrl, files, q.files, q.text, q.areaCodes);
 			assertNoAttachmentPrompt(fullText.slice(0, fullText.lastIndexOf("\n")), locale, `real-size Q${i + 1} ${locale}`);
 			const urls = [...fullText.matchAll(/https:\/\/[^\s]+/g)].map((m) => m[0]);
 			assert.ok(
 				urls.length >= 1 && urls.length <= 2,
 				`${locale} Q${i + 1}: must name strictly 1–2 files, got ${urls.length}: ${urls.join(", ")}`,
 			);
+			const selectedUrls = new Set(urls);
 			const combinedAnswers = urls
 				.map((u) => {
 					const found = fileByUrl.get(u);
@@ -1332,12 +1457,22 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 					return found.text;
 				})
 				.join("\n");
-			for (const needle of expectedNeedlesPerQuestion[i]) {
+			const unnamedText = dataFiles
+				.filter((f) => !selectedUrls.has(`${siteOrigin}${f.path}`))
+				.map((f) => f.text)
+				.join("\n");
+			for (const figure of expectedFiguresPerQuestion[i]) {
 				assert.ok(
-					combinedAnswers.includes(needle),
-					`${locale} Q${i + 1}: expected answer figure/marker "${needle}" inside its 1–2 files (${urls.join(", ")})`,
+					combinedAnswers.includes(figure),
+					`${locale} Q${i + 1}: expected data-derived figure "${figure}" inside its 1–2 files (${urls.join(", ")})`,
 				);
 			}
+			// At least one distinctive answering figure for every question is exclusive to its named 1–2 files
+			// (never leaked/duplicated across unnamed files), proving the prompt picks the exact right file(s).
+			assert.ok(
+				expectedFiguresPerQuestion[i].some((figure) => !unnamedText.includes(figure)),
+				`${locale} Q${i + 1}: at least one answering figure must be unique to its named 1–2 files (${urls.join(", ")})`,
+			);
 		}
 	}
 });
@@ -2109,53 +2244,59 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 	}
 });
 
-test("Docs & live-check (Req 7): docs/ideas/haushalt-portal.md records the measurement and new files; deploy.md and check-live.sh name the new files", async () => {
+test("Docs & live-check routes (F7, Req 7): every brief route referenced in docs and check-live.sh matches emitted topic routes", async () => {
+	const topicIds = Object.keys(briefTopicPart);
+	const validDeRoutes = new Set(topicIds.map((id) => briefTopicRoute("de", id)));
+	const validEnRoutes = new Set(topicIds.map((id) => briefTopicRoute("en", id)));
+	const extractConcreteBriefPaths = (text) => ({
+		de: [...new Set(text.match(/\/haushalt-[a-z]+\.txt\b/g) ?? [])],
+		en: [...new Set(text.match(/\/en\/budget-[a-z]+\.txt\b/g) ?? [])],
+	});
+
+	// 1. docs/ideas/haushalt-portal.md: every concrete brief route matches briefTopicPart, all DE topics are listed,
+	//    and the numeric cap constants match MAX_BRIEF_FILE_CHARS and MAX_ASK_AI_PROMPT_CHARS.
 	const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
-	for (const needle of [
-		"/ki-fragen/",
-		"/en/ask-ai/",
-		"/haushalt-kompakt.txt",
-		"/haushalt-steuern.txt",
-		"/haushalt-aufgaben.txt",
-		"/haushalt-themen.txt",
-		"/haushalt-einheiten.txt",
-		"/haushalt-investitionen.txt",
-		"/haushalt-nachtrag.txt",
-		"44,301",
-		"11,557",
-		"13,997",
-		"9,000",
-		"1,500",
-		"Ende der Datei",
-	]) {
-		assert.ok(ideaDoc.includes(needle), `docs/ideas/haushalt-portal.md must mention "${needle}"`);
+	const ideaRoutes = extractConcreteBriefPaths(ideaDoc);
+	for (const r of ideaRoutes.de)
+		assert.ok(validDeRoutes.has(r), `docs/ideas/haushalt-portal.md cites unknown DE route ${r}`);
+	for (const r of ideaRoutes.en)
+		assert.ok(validEnRoutes.has(r), `docs/ideas/haushalt-portal.md cites unknown EN route ${r}`);
+	for (const r of validDeRoutes) {
+		assert.ok(ideaRoutes.de.includes(r), `docs/ideas/haushalt-portal.md missing emitted DE brief route ${r}`);
 	}
+	assert.ok(
+		ideaDoc.includes(MAX_BRIEF_FILE_CHARS.toLocaleString("en-US")),
+		`docs/ideas/haushalt-portal.md must stay synced with MAX_BRIEF_FILE_CHARS (${MAX_BRIEF_FILE_CHARS})`,
+	);
+	assert.ok(
+		ideaDoc.includes(MAX_ASK_AI_PROMPT_CHARS.toLocaleString("en-US")),
+		`docs/ideas/haushalt-portal.md must stay synced with MAX_ASK_AI_PROMPT_CHARS (${MAX_ASK_AI_PROMPT_CHARS})`,
+	);
+
+	// 2. docs/development/deploy.md: every concrete brief route matches briefTopicPart, and every non-splittable DE topic is listed.
 	const deployDoc = await readFile(path.join(repoRoot, "docs/development/deploy.md"), "utf8");
-	for (const needle of [
-		"/haushalt-kompakt.txt",
-		"/haushalt-steuern.txt",
-		"/haushalt-nachtrag.txt",
-		"/en/budget-*.txt",
-	]) {
-		assert.ok(deployDoc.includes(needle), `docs/development/deploy.md must mention "${needle}"`);
+	const deployRoutes = extractConcreteBriefPaths(deployDoc);
+	for (const r of deployRoutes.de)
+		assert.ok(validDeRoutes.has(r), `docs/development/deploy.md cites unknown DE route ${r}`);
+	for (const r of deployRoutes.en)
+		assert.ok(validEnRoutes.has(r), `docs/development/deploy.md cites unknown EN route ${r}`);
+	for (const id of topicIds) {
+		if (id === "units") continue; // listed with wildcard /haushalt-einheiten*.txt
+		const r = briefTopicRoute("de", id);
+		assert.ok(deployRoutes.de.includes(r), `docs/development/deploy.md missing DE brief route ${r}`);
 	}
+
+	// 3. scripts/check-live.sh: every concrete brief route matches briefTopicPart, every non-splittable DE+EN topic
+	//    is checked, and the end-of-file markers match the DE/EN copy catalogues.
 	const checkLive = await readFile(path.join(repoRoot, "scripts/check-live.sh"), "utf8");
-	for (const needle of [
-		"/haushalt-kompakt.txt",
-		"/haushalt-steuern.txt",
-		"/haushalt-aufgaben.txt",
-		"/haushalt-themen.txt",
-		"/haushalt-investitionen.txt",
-		"/haushalt-nachtrag.txt",
-		"/en/budget-brief.txt",
-		"/en/budget-taxes.txt",
-		"/en/budget-tasks.txt",
-		"/en/budget-topics.txt",
-		"/en/budget-investments.txt",
-		"/en/budget-supplements.txt",
-		"Ende der Datei",
-		"End of file",
-	]) {
-		assert.ok(checkLive.includes(needle), `scripts/check-live.sh must check "${needle}"`);
+	const liveRoutes = extractConcreteBriefPaths(checkLive);
+	for (const r of liveRoutes.de) assert.ok(validDeRoutes.has(r), `scripts/check-live.sh cites unknown DE route ${r}`);
+	for (const r of liveRoutes.en) assert.ok(validEnRoutes.has(r), `scripts/check-live.sh cites unknown EN route ${r}`);
+	for (const id of topicIds) {
+		if (id === "units") continue; // discovered dynamically from overview links because units may split
+		assert.ok(liveRoutes.de.includes(briefTopicRoute("de", id)), `scripts/check-live.sh missing DE route for ${id}`);
+		assert.ok(liveRoutes.en.includes(briefTopicRoute("en", id)), `scripts/check-live.sh missing EN route for ${id}`);
 	}
+	assert.ok(checkLive.includes(de.compactBrief.endOfFile), "scripts/check-live.sh must verify DE end-of-file marker");
+	assert.ok(checkLive.includes(en.compactBrief.endOfFile), "scripts/check-live.sh must verify EN end-of-file marker");
 });
