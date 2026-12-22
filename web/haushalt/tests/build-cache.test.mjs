@@ -1,0 +1,210 @@
+// Requirement 4 (hh-ci-green): shared content-addressed build cache for Astro test builds.
+// Verifies:
+// - Identical sources + fixture + env produce one build and reuse the cached distDir.
+// - Changing any source file, fixture file, sibling manifest.json, or build env invalidates the key.
+// - Four concurrent child processes requesting the same cold key execute exactly one build.
+// - Crash leftovers (stale lock owned by a dead PID + orphaned staging dir) are cleaned up and rebuilt,
+//   while an already-published cache entry stays valid.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const helperPath = path.join(pkgRoot, "tests/helpers/build.mjs");
+
+async function loadBuildHelper() {
+	assert.equal(existsSync(helperPath), true, "tests/helpers/build.mjs must exist");
+	return import(pathToFileURL(helperPath).href);
+}
+
+test("Requirement 4 (cache hit & invalidation): reuses identical inputs and invalidates on any source, fixture, manifest, or env change", async () => {
+	const { buildSiteCached, computeBuildCacheKey } = await loadBuildHelper();
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-build-cache-unit-"));
+	try {
+		const cacheDir = path.join(tmpRoot, "cache");
+		const srcDir = path.join(tmpRoot, "src");
+		const releaseDir = path.join(tmpRoot, "release");
+		const apiDir = path.join(releaseDir, "api");
+		await mkdir(srcDir, { recursive: true });
+		await mkdir(apiDir, { recursive: true });
+		await writeFile(path.join(srcDir, "page.astro"), "<h1>v1</h1>", "utf8");
+		await writeFile(path.join(apiDir, "budget.json"), '{"v":1}', "utf8");
+		await writeFile(path.join(releaseDir, "manifest.json"), '{"files":["a.csv"]}', "utf8");
+
+		let buildCount = 0;
+		const fsSync = await import("node:fs");
+		const realMockRunner = (env, outDir) => {
+			buildCount += 1;
+			fsSync.mkdirSync(outDir, { recursive: true });
+			fsSync.writeFileSync(path.join(outDir, "index.html"), `ok:${buildCount}:${env.HAUSHALT_ARS ?? ""}`, "utf8");
+			return { status: 0, stdout: `built ${buildCount}`, stderr: "" };
+		};
+
+		const r1 = buildSiteCached(apiDir, {}, { cacheDir, sourcePaths: [srcDir], buildRunner: realMockRunner });
+		const r2 = buildSiteCached(apiDir, {}, { cacheDir, sourcePaths: [srcDir], buildRunner: realMockRunner });
+		assert.equal(buildCount, 1, "second call with identical inputs must hit cache without rebuilding");
+		assert.equal(r1.cached, false);
+		assert.equal(r2.cached, true);
+		assert.equal(r1.distDir, r2.distDir);
+		assert.equal(await readFile(path.join(r2.distDir, "index.html"), "utf8"), "ok:1:");
+
+		// 1. Source file change invalidates key.
+		const keyBefore = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		await writeFile(path.join(srcDir, "page.astro"), "<h1>v2</h1>", "utf8");
+		const keyAfterSrc = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		assert.notEqual(keyAfterSrc, keyBefore, "editing a source file must change the cache key");
+		const r3 = buildSiteCached(apiDir, {}, { cacheDir, sourcePaths: [srcDir], buildRunner: realMockRunner });
+		assert.equal(r3.cached, false);
+		assert.equal(buildCount, 2);
+
+		// 2. Fixture file change invalidates key.
+		await writeFile(path.join(apiDir, "budget.json"), '{"v":2}', "utf8");
+		const keyAfterFix = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		assert.notEqual(keyAfterFix, keyAfterSrc, "editing a fixture file must change the cache key");
+
+		// 3. Sibling manifest.json change (or removal) invalidates key.
+		await writeFile(path.join(releaseDir, "manifest.json"), '{"files":["b.csv"]}', "utf8");
+		const keyAfterManifest = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		assert.notEqual(keyAfterManifest, keyAfterFix, "editing sibling manifest.json must change the cache key");
+		await rm(path.join(releaseDir, "manifest.json"));
+		const keyNoManifest = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		assert.notEqual(keyNoManifest, keyAfterManifest, "removing sibling manifest.json must change the cache key");
+
+		// 4. Env var change invalidates key.
+		const keyWithArs = computeBuildCacheKey(apiDir, { HAUSHALT_ARS: "999990000002" }, { sourcePaths: [srcDir] });
+		assert.notEqual(keyWithArs, keyNoManifest, "changing HAUSHALT_ARS must change the cache key");
+
+		// 5. Failed builds are never cached.
+		let failCalls = 0;
+		const failRunner = () => {
+			failCalls += 1;
+			return { status: 1, stdout: "", stderr: "boom" };
+		};
+		const f1 = buildSiteCached(
+			apiDir,
+			{ HAUSHALT_ARS: "999990000999" },
+			{ cacheDir, sourcePaths: [srcDir], buildRunner: failRunner, allowFailure: true },
+		);
+		const f2 = buildSiteCached(
+			apiDir,
+			{ HAUSHALT_ARS: "999990000999" },
+			{ cacheDir, sourcePaths: [srcDir], buildRunner: failRunner, allowFailure: true },
+		);
+		assert.equal(f1.status, 1);
+		assert.equal(f2.status, 1);
+		assert.equal(failCalls, 2, "failed builds must never be cached");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Requirement 4 (concurrency & crash recovery): 4 parallel processes build once and stale dead-PID locks recover cleanly", async () => {
+	const { buildSiteCached, computeBuildCacheKey } = await loadBuildHelper();
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-build-cache-conc-"));
+	try {
+		const cacheDir = path.join(tmpRoot, "cache");
+		const srcDir = path.join(tmpRoot, "src");
+		const apiDir = path.join(tmpRoot, "api");
+		const countLog = path.join(tmpRoot, "builds.log");
+		await mkdir(srcDir, { recursive: true });
+		await mkdir(apiDir, { recursive: true });
+		await writeFile(path.join(srcDir, "index.astro"), "<p>conc</p>", "utf8");
+		await writeFile(path.join(apiDir, "data.json"), '{"ok":true}', "utf8");
+
+		// Pre-seed crash leftovers: a stale lock owned by a non-existent PID and an orphaned staging directory.
+		const key = computeBuildCacheKey(apiDir, {}, { sourcePaths: [srcDir] });
+		await mkdir(path.join(cacheDir, `${key}.lock`), { recursive: true });
+		await writeFile(
+			path.join(cacheDir, `${key}.lock`, "owner.json"),
+			JSON.stringify({ pid: 999999999, startedAt: Date.now() - 60000 }),
+			"utf8",
+		);
+		await mkdir(path.join(cacheDir, `${key}.tmp-999999999-stale`, "dist"), { recursive: true });
+		await writeFile(path.join(cacheDir, `${key}.tmp-999999999-stale`, "dist", "partial.html"), "corrupt", "utf8");
+
+		// Launch 4 separate Node processes simultaneously asking for the exact same cold cache key.
+		const workerScript = `
+			import fs from "node:fs";
+			import path from "node:path";
+			import { buildSiteCached } from ${JSON.stringify(pathToFileURL(helperPath).href)};
+			const res = buildSiteCached(${JSON.stringify(apiDir)}, {}, {
+				cacheDir: ${JSON.stringify(cacheDir)},
+				sourcePaths: [${JSON.stringify(srcDir)}],
+				buildRunner: (_env, outDir) => {
+					fs.appendFileSync(${JSON.stringify(countLog)}, process.pid + "\\n", "utf8");
+					Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+					fs.mkdirSync(outDir, { recursive: true });
+					fs.writeFileSync(path.join(outDir, "index.html"), "shared-build-ok", "utf8");
+					return { status: 0, stdout: "ok", stderr: "" };
+				},
+			});
+			const html = fs.readFileSync(path.join(res.distDir, "index.html"), "utf8");
+			process.stdout.write(JSON.stringify({ cached: res.cached, html, distDir: res.distDir }));
+		`;
+
+		const spawnWorker = () =>
+			new Promise((resolve, reject) => {
+				const child = spawn(process.execPath, ["--input-type=module", "-e", workerScript], {
+					stdio: ["ignore", "pipe", "pipe"],
+				});
+				let out = "";
+				let err = "";
+				child.stdout.on("data", (d) => {
+					out += d.toString("utf8");
+				});
+				child.stderr.on("data", (d) => {
+					err += d.toString("utf8");
+				});
+				child.once("exit", (code) => {
+					if (code !== 0) reject(new Error(`worker exited ${code}:\n${err}`));
+					else resolve(JSON.parse(out));
+				});
+			});
+
+		const results = await Promise.all([spawnWorker(), spawnWorker(), spawnWorker(), spawnWorker()]);
+		for (const r of results) {
+			assert.equal(r.html, "shared-build-ok");
+			assert.equal(r.distDir, results[0].distDir);
+		}
+		const buildLines = (await readFile(countLog, "utf8")).trim().split(/\r?\n/).filter(Boolean);
+		assert.equal(
+			buildLines.length,
+			1,
+			`expected exactly 1 build across 4 concurrent workers, got ${buildLines.length}`,
+		);
+		assert.equal(results.filter((r) => !r.cached).length, 1, "exactly one worker should report cached=false");
+		assert.equal(
+			existsSync(path.join(cacheDir, `${key}.tmp-999999999-stale`)),
+			false,
+			"orphaned dead-PID staging dir must be swept",
+		);
+
+		// Sanity: published entry remains valid on a fresh call even without buildRunner running.
+		const after = buildSiteCached(
+			apiDir,
+			{},
+			{
+				cacheDir,
+				sourcePaths: [srcDir],
+				buildRunner: () => {
+					throw new Error("must not rebuild");
+				},
+			},
+		);
+		assert.equal(after.cached, true);
+		assert.equal(await readFile(path.join(after.distDir, "index.html"), "utf8"), "shared-build-ok");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
