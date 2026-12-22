@@ -83,16 +83,28 @@ def test_require_indicator_and_wegweiser_lookup_refuse_unknown_entries() -> None
 
 @pytest.mark.unit
 def test_every_indicator_code_is_documented_in_pipeline_guide() -> None:
-    """The finance-statistics pipeline guide documents every indicator code in the catalogue."""
+    """The finance-statistics pipeline guide's catalogue table matches INDICATORS row for row (L2)."""
     guide_path = (
         Path(__file__).resolve().parents[4] / "docs" / "development" / "finance-stats-pipeline.md"
     )
     assert guide_path.is_file(), f"Missing pipeline guide: {guide_path}"
     guide_text = guide_path.read_text(encoding="utf-8")
-    for ind in INDICATORS:
-        assert f"`{ind.code}`" in guide_text, (
-            f"Indicator {ind.code!r} is missing from {guide_path.name}"
-        )
+
+    documented_rows: dict[str, tuple[str, str, str, str]] = {}
+    for line in guide_text.splitlines():
+        if not line.startswith("| `"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) != 5:
+            continue
+        code = cells[0].strip("`")
+        unit = cells[1].strip("`")
+        documented_rows[code] = (unit, cells[2], cells[3], cells[4])
+
+    expected_rows = {
+        ind.code: (ind.unit, ind.label_en, ind.label_de, ind.source_wording) for ind in INDICATORS
+    }
+    assert documented_rows == expected_rows
 
 
 @pytest.mark.unit
