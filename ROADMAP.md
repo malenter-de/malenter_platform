@@ -95,21 +95,33 @@ assumes, and by shortcuts that are now debts:
    statement) **and of every total against the printed overall plans**
    (data strand, step 2). Decided (Kyell, 2026-12-22): Sonnet 5.6 does it
    as work packages, a model of the other family reviews.
-2. **The 1st supplementary budget 2025.**
-3. **The plan 2027**, once the municipality publishes it. On 2026-12-22
+2. **Wrong or missing income, found live on 2026-12-22.** The topic pages
+   "Steuern und Zuweisungen" and "Kreisumlage" of 2026 say 0 EUR, because
+   the supplement prints rows only (`hh-topic-dropped`). The annual
+   accounts' single accounts, about 60 of income in 2025, are released but
+   not in the API's answer (`hh-accounts-items`) and so on no page
+   (`hh-income-web`).
+3. **Long official series with their breaks marked** (Kyell, 2026-12-22):
+   debt from 2009, taxes and tax rates from 2004 (`hh-stats-history`),
+   residents from 2000 (`hh-population-history`), then one page over all of
+   them (`hh-history-web`). Series of two sources are never joined to one
+   line. Tasks stay at 2019: the municipality changed its bookkeeping on
+   1 January 2019 and never published an older plan online.
+4. **The 1st supplementary budget 2025.**
+5. **The plan 2027**, once the municipality publishes it. On 2026-12-22
    its finance page ended with 2026; the weekly source check
    (`.github/workflows/sources.yml`) reports a new document.
-4. **Balance sheets and debt from the annual accounts** (step 6): what
+6. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
-5. **A faster upload.** A deploy takes about 40 minutes, because every
+7. **A faster upload.** A deploy takes about 40 minutes, because every
    page carries the release label and goes up by FTP. `hh-deploy-harden`
    (upload by content hash, branch `wp/hh-deploy-harden`) passed its
    review in 2026-12 and has since fallen behind `main`; it is built anew
    on today's workflow, not merged.
-6. **The check of the sources** (licence, terms of use, database right;
+8. **The check of the sources** (licence, terms of use, database right;
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).
-7. **The next part of the platform**, after the budget stands: council
+9. **The next part of the platform**, after the budget stands: council
    meetings or elections. A running API and the MCP server come with
    the first part that needs a server.
 
