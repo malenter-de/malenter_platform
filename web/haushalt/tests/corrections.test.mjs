@@ -2013,12 +2013,6 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			root.financial = structuredClone(unitsFin2025);
 		}
 		const rootDept2025 = dept2025.nodes.find((n) => n.id === "root");
-		const overallFigs2025 = structuredClone(rootDept2025.figures);
-		for (const fig of overallFigs2025) {
-			if (fig.fiscal_year === 2025 && fig.role === "plan" && fig.income !== null) {
-				fig.income += 15_000;
-			}
-		}
 		for (const node of dept2025.nodes) {
 			if (node.parent === "root") node.parent = "gesamthaushalt";
 		}
@@ -2029,7 +2023,7 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			label: "Gesamthaushalt",
 			code: null,
 			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
-			figures: overallFigs2025,
+			figures: structuredClone(rootDept2025.figures),
 			financial: overallFin2025,
 			kinds: structuredClone(rootDept2025.kinds ?? []),
 			financial_kinds: structuredClone(rootDept2025.financial_kinds ?? []),
@@ -2061,6 +2055,9 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 		for (const fig of overallFigs2026) {
 			if (fig.fiscal_year === 2024 && fig.role === "actual" && fig.expenses !== null) {
 				fig.expenses += 42_234;
+			}
+			if (fig.fiscal_year === 2026 && fig.role === "plan" && fig.income !== null) {
+				fig.income += 15_000;
 			}
 		}
 		for (const node of dept2026.nodes) {
@@ -2120,16 +2117,16 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			);
 		}
 
-		// L3 + M2: /2025/plan/einnahmen/ and /en/2025/plan/income/ show the 15,000 EUR income diff notice without a dead /daten/ link.
+		// L3 + M2: /2026/einnahmen/ and /en/2026/income/ show the 15,000 EUR income diff notice without a dead /daten/ link.
 		for (const [route, diffText] of [
-			["/2025/plan/einnahmen/", "15.000"],
-			["/en/2025/plan/income/", "€15,000"],
+			["/2026/einnahmen/", "15.000"],
+			["/en/2026/income/", "€15,000"],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, route), "utf8");
 			const match = html.match(
-				/<div\b[^>]*data-correction-notice[^>]*data-correction-scope="hero"[^>]*>([\s\S]*?)<\/div>/i,
+				/<div\b[^>]*data-correction-notice[^>]*data-correction-scope="income-overall"[^>]*>([\s\S]*?)<\/div>/i,
 			);
-			assert.ok(match, `${route}: expected hero CorrectionNotice for income diff (L3)`);
+			assert.ok(match, `${route}: expected income-overall CorrectionNotice for income diff (L3)`);
 			assert.ok(match[1].includes(diffText), `${route}: income notice must name ${diffText}`);
 			assert.doesNotMatch(
 				match[1],

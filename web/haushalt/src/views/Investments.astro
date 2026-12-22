@@ -35,7 +35,7 @@ import {
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
-import { buildCorrectionDataLink, wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
@@ -83,7 +83,6 @@ const deptIndex =
 		: null;
 const invWholeDiffLine =
 	rootFin.sourceKind === "plan" ? wholeBudgetFinancialDiffNotice(deptIndex, plan.document, ctx.column, locale) : null;
-const invWholeDiffDataLink = invWholeDiffLine ? buildCorrectionDataLink(plan.document, locale) : null;
 const useAccounts = rootFin.sourceKind === "accounts" || rootFin.sourceKind === "accounts-held-back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;
@@ -300,9 +299,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 				{invModel.heading}
 			</h2>
 
-			{invWholeDiffLine && (
-				<CorrectionNotice items={[invWholeDiffLine]} dataLink={invWholeDiffDataLink} scope="investments-summary" />
-			)}
+			{invWholeDiffLine && <CorrectionNotice items={[invWholeDiffLine]} scope="investments-summary" />}
 
 			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
 

@@ -664,7 +664,7 @@ const directHeroCorrections = [
 	),
 	...(heroWholeDiffLine ? [heroWholeDiffLine] : []),
 ];
-const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
+const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 const movedRefilesHero =
 	!hasColFigures && currentNode.kind === "unit" && currentNode.unit
 		? unitMovedAwayRefiles(plan.document, currentNode.unit, new Set()).map((entry) =>
@@ -733,14 +733,11 @@ const breakdownOverallCorrections = [
 	...(breakdownWholeDiffLine ? [breakdownWholeDiffLine] : []),
 ];
 const breakdownOverallDataLink =
-	breakdownOverallCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
+	breakdownOverallRawCorrections.length > 0 ? buildCorrectionDataLink(plan.document, locale) : null;
 const rootInvestmentsWholeDiffLine =
 	rootFinResolved && rootFinResolved.sourceKind === "plan"
 		? wholeBudgetFinancialDiffNotice(deptIndexForWhole, plan.document, ctx.column, locale)
 		: null;
-const rootInvestmentsWholeDiffDataLink = rootInvestmentsWholeDiffLine
-	? buildCorrectionDataLink(plan.document, locale)
-	: null;
 const accountsPlanDiffAbs =
 	useAccountsAtHero && !ctx.isAccountsOnlyActual && nodeExpenses !== null && rootExpenses !== nodeExpenses
 		? Math.abs(nodeExpenses - rootExpenses)
@@ -1174,11 +1171,7 @@ const primaryApiPath =
 					{rootInvestmentsModel.heading}
 				</h2>
 				{rootInvestmentsWholeDiffLine && (
-					<CorrectionNotice
-						items={[rootInvestmentsWholeDiffLine]}
-						dataLink={rootInvestmentsWholeDiffDataLink}
-						scope="lens-investments"
-					/>
+					<CorrectionNotice items={[rootInvestmentsWholeDiffLine]} scope="lens-investments" />
 				)}
 				{rootInvestmentsSupplementNotice && (
 					<SupplementNotice notice={rootInvestmentsSupplementNotice} scope="lens-investments" />

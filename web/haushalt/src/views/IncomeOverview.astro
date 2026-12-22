@@ -240,7 +240,7 @@ const directHeroCorrections = [
 	),
 	...(incomeWholeDiffLine ? [incomeWholeDiffLine] : []),
 ];
-const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
+const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
