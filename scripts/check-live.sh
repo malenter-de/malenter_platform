@@ -877,9 +877,7 @@ else
 	[ "$has_project_link" -eq 1 ] || fail "footer missing project page link in foot-project"
 	[ "$has_imprint_link" -eq 1 ] || fail "footer missing legal notice (imprint) link in foot-project"
 	[ "$has_privacy_link" -eq 1 ] || fail "footer missing privacy link in foot-project"
-	if [ "$has_accessibility_link" -eq 0 ]; then
-		skip "footer accessibility link (none present in page footer yet)"
-	fi
+	[ "$has_accessibility_link" -eq 1 ] || fail "footer missing accessibility link in foot-project"
 	for link in "${FOOTER_URLS[@]}"; do
 		f_hdr="$TMP_DIR/footer.hdr"
 		f_body="$TMP_DIR/footer.body"

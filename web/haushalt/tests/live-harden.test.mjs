@@ -851,6 +851,8 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 							.replaceAll(externalLinks.privacy.de, `${origin}/mock-ext/privacy`)
 							.replaceAll(externalLinks.imprint.en, `${origin}/mock-ext/imprint#imprint`)
 							.replaceAll(externalLinks.imprint.de, `${origin}/mock-ext/imprint#imprint`)
+							.replaceAll(externalLinks.accessibility.en, `${origin}/mock-ext/accessibility`)
+							.replaceAll(externalLinks.accessibility.de, `${origin}/mock-ext/accessibility`)
 							.replaceAll(externalLinks.project.en, `${origin}/mock-ext/project`)
 							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`);
 						if (faults.dropPrivacyLink) {
@@ -941,8 +943,8 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assert.ok(requestLog.includes("/mock-ext/privacy"), "check-live.sh must follow footer privacy link");
 			assert.match(
 				okRes.stdout,
-				/^\[SKIP\] footer accessibility link/m,
-				"unmodified built footer has no accessibility link yet; check-live.sh must log [SKIP] explicitly",
+				/^\[OK\] +footer link .*\/mock-ext\/accessibility -> 200/m,
+				"check-live.sh must follow the footer's accessibility link",
 			);
 			assert.ok(
 				requestLog.length >= 45,

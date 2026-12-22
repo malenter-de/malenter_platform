@@ -98,8 +98,8 @@ summary, and exits 1 if any check fails:
 - Plain HTTP redirects with HTTP 301 to HTTPS.
 - Security, charset, cache, CORS, and compression headers match the build rules
   on a page, a `/_astro/` asset (preferring compressible `.css`/`.js`/`.svg`),
-  a release data file, and a root machine file, with no CORS header on HTML
-  pages, and `Content-Security-Policy` `script-src` hashes match the inline
+  and a release data file, `/glossar.json` carries its cache, charset and CORS
+  headers, HTML pages carry no CORS header, and `Content-Security-Policy` `script-src` hashes match the inline
   scripts of the fetched key pages.
 - A deterministic sample of 40 entries from `sitemap.xml` all return HTTP 200.
 - `robots.txt` declares `Sitemap: <origin>/sitemap.xml`.
