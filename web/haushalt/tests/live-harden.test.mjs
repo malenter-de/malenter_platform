@@ -662,7 +662,9 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			staleDatenLabel: false,
 			dropHstsOnRoot: false,
 			corsOnRootHtml: false,
-			breakAccessibilityLink: false,
+			breakPrivacyLink: false,
+			dropPrivacyLink: false,
+			addBrokenFootProjectLink: false,
 			breakSitemapPath: null,
 			okOn404: false,
 			dropSitemapFromRobots: false,
@@ -695,9 +697,12 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					return;
 				}
 
-				// Mock external footer pages (project, legal notice, privacy, accessibility).
+				// Mock external footer pages (project, legal notice, privacy, and optional extra foot-project link).
 				if (pathname.startsWith("/mock-ext/")) {
-					if (faults.breakAccessibilityLink && pathname === "/mock-ext/accessibility") {
+					if (
+						(faults.breakPrivacyLink && pathname === "/mock-ext/privacy") ||
+						(faults.addBrokenFootProjectLink && pathname === "/mock-ext/extra-statement")
+					) {
 						res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
 						res.end("not found");
 						return;
@@ -835,11 +840,16 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 							.replaceAll(externalLinks.imprint.en, `${origin}/mock-ext/imprint#imprint`)
 							.replaceAll(externalLinks.imprint.de, `${origin}/mock-ext/imprint#imprint`)
 							.replaceAll(externalLinks.project.en, `${origin}/mock-ext/project`)
-							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`)
-							.replace(
+							.replaceAll(externalLinks.project.de, `${origin}/mock-ext/project`);
+						if (faults.dropPrivacyLink) {
+							text = text.replace(/<li[^>]*>\s*<a[^>]*\/mock-ext\/privacy[^>]*>[\s\S]*?<\/a>\s*<\/li>/gi, "");
+						}
+						if (faults.addBrokenFootProjectLink) {
+							text = text.replace(
 								/(<ul\s+aria-labelledby="foot-project"[^>]*>)/,
-								`$1<li><a href="${origin}/mock-ext/accessibility">Barrierefreiheit</a></li>`,
+								`$1<li><a href="${origin}/mock-ext/extra-statement">Erklärung</a></li>`,
 							);
+						}
 					}
 					if (faults.staleDatenLabel && pathname === "/daten/") {
 						text = text.replaceAll(releaseLabel, "2020-01-01.1");
@@ -908,9 +918,14 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assert.equal(okRes.code, 0, `check-live.sh failed on healthy local server:\n${okRes.stdout}\n${okRes.stderr}`);
 			assert.equal(maxInFlight, 1, "check-live.sh must not send parallel requests");
 			assert.equal(transientHit.has("/methode/"), true, "retry test must have hit transient 503 on /methode/");
-			assert.ok(requestLog.includes("/mock-ext/accessibility"), "check-live.sh must follow footer accessibility link");
-			assert.ok(requestLog.includes("/mock-ext/privacy"), "check-live.sh must follow footer privacy link");
 			assert.ok(requestLog.includes("/mock-ext/project"), "check-live.sh must follow footer project link");
+			assert.ok(requestLog.includes("/mock-ext/imprint"), "check-live.sh must follow footer imprint link");
+			assert.ok(requestLog.includes("/mock-ext/privacy"), "check-live.sh must follow footer privacy link");
+			assert.match(
+				okRes.stdout,
+				/^\[SKIP\] footer accessibility link/m,
+				"unmodified built footer has no accessibility link yet; check-live.sh must log [SKIP] explicitly",
+			);
 			assert.ok(
 				requestLog.length >= 45,
 				`expected >= 45 sequential requests (40 sitemap + pages/data/footer), got ${requestLog.length}`,
@@ -939,7 +954,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			faults.staleDatenLabel = true;
 			faults.dropHstsOnRoot = true;
 			faults.corsOnRootHtml = true;
-			faults.breakAccessibilityLink = true;
+			faults.breakPrivacyLink = true;
 			faults.breakSitemapPath = lastPath;
 			faults.okOn404 = true;
 			faults.dropSitemapFromRobots = true;
@@ -960,10 +975,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assertFailLine(/^\[FAIL\] Page \/daten\/ carries release label 2020-01-01\.1/, "stale release label on /daten/");
 			assertFailLine(/^\[FAIL\] page \/: Strict-Transport-Security /, "missing HSTS on /");
 			assertFailLine(/^\[FAIL\] page \/: unexpected Access-Control-Allow-Origin /, "CORS leaked onto / HTML");
-			assertFailLine(
-				/^\[FAIL\] footer link .*\/mock-ext\/accessibility expected 200, got 404/,
-				"broken accessibility footer link",
-			);
+			assertFailLine(/^\[FAIL\] footer link .*\/mock-ext\/privacy expected 200, got 404/, "broken privacy footer link");
 			assertFailLine(
 				/^\[FAIL\] GET \/diesen-pfad-gibt-es-nicht\/ expected 404/,
 				"unknown path returning 200 instead of 404",
@@ -980,7 +992,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			faults.staleDatenLabel = false;
 			faults.dropHstsOnRoot = false;
 			faults.corsOnRootHtml = false;
-			faults.breakAccessibilityLink = false;
+			faults.breakPrivacyLink = false;
 			faults.breakSitemapPath = null;
 			faults.okOn404 = false;
 			faults.dropSitemapFromRobots = false;
@@ -993,6 +1005,26 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				staleFailLines.some((line) => /^\[FAIL\] page \/: Content-Security-Policy .*'sha256-/.test(line)),
 				`expected [FAIL] for mismatched inline script hash on /, got:\n${staleFailLines.join("\n")}`,
 			);
+
+			// 5. Missing required footer link & arbitrary extra foot-project link (Review 2 F1).
+			faults.staleCspHashes = false;
+			faults.dropPrivacyLink = true;
+			faults.addBrokenFootProjectLink = true;
+			const footerRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(footerRes.code, 1, "check-live.sh must fail when a required footer link is missing or broken");
+			const footerFailLines = footerRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				footerFailLines.some((line) => /^\[FAIL\] footer missing privacy link/i.test(line)),
+				`expected [FAIL] for missing privacy link in foot-project, got:\n${footerFailLines.join("\n")}`,
+			);
+			assert.ok(
+				footerFailLines.some((line) =>
+					/^\[FAIL\] footer link .*\/mock-ext\/extra-statement expected 200, got 404/.test(line),
+				),
+				`expected [FAIL] for broken extra foot-project link regardless of label, got:\n${footerFailLines.join("\n")}`,
+			);
+			faults.dropPrivacyLink = false;
+			faults.addBrokenFootProjectLink = false;
 		} finally {
 			await new Promise((resolve) => server.close(resolve));
 			await new Promise((resolve) => redirectServer.close(resolve));
