@@ -253,7 +253,12 @@ property tax B revenue per resident (`property_tax_b_per_resident` vs
 `finanzstatistik.compare` (`compare_observations`, `compare_indicator_rows`,
 `format_comparison_report`) compares each overlapping year against whole-euro
 rounding (`<= 0.50 EUR`) and lists every larger difference (such as differing
-census switchover years or 2016's population reporting-date fallback).
+census switchover years or 2016's population reporting-date fallback). Run it
+directly against any committed release under `malenter_api`:
+
+```sh
+just finance-stats-compare --release latest
+```
 
 ## Finance indicator catalogue
 

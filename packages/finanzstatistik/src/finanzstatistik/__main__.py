@@ -8,6 +8,7 @@ Usage::
         --released-by <name> [--note <text>]
     python -m finanzstatistik freeze --release <label|latest> --out <dir> \\
         [--spec <path>]
+    python -m finanzstatistik compare [--release <label|latest>] [--ars <ars>]
 
 Reads the database connection URL from :mod:`malenter.config`
 (``MALENTER_DATABASE_URL``) and nowhere else. Exits ``0`` on success and ``1``
@@ -23,6 +24,12 @@ from pathlib import Path
 
 import psycopg
 
+from finanzstatistik.answers import load_release
+from finanzstatistik.compare import (
+    PairComparisonReport,
+    compare_indicator_rows,
+    format_comparison_report,
+)
 from finanzstatistik.debt_reader import DebtWorkbookError
 from finanzstatistik.freeze import (
     DEFAULT_SPEC_PATH,
@@ -158,6 +165,21 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Path to the OpenAPI contract (default: {DEFAULT_SPEC_PATH}).",
     )
+
+    compare_parser = subparsers.add_parser(
+        "compare",
+        help="Compare overlapping cross-source indicator pairs in a released snapshot.",
+    )
+    compare_parser.add_argument(
+        "--release",
+        default="latest",
+        help='Release label (for example "2026-12-22.1") or "latest" (default: latest).',
+    )
+    compare_parser.add_argument(
+        "--ars",
+        default=None,
+        help="Optional 12-digit regional key when a release contains multiple areas.",
+    )
     return parser
 
 
@@ -219,6 +241,14 @@ def _run_freeze(args: argparse.Namespace) -> list[Path]:
         )
 
 
+def _run_compare(args: argparse.Namespace) -> tuple[PairComparisonReport, ...]:
+    url = config.database_url()
+    conninfo = db.psycopg_url(url)
+    with psycopg.connect(conninfo) as conn:
+        data = load_release(conn, release=args.release)
+    return compare_indicator_rows(data.rows, ars=args.ars)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``python -m finanzstatistik`` CLI.
 
@@ -240,6 +270,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "freeze":
             written = _run_freeze(args)
             print(f"wrote {len(written)} files to {args.out}")
+        elif args.command == "compare":
+            reports = _run_compare(args)
+            print(format_comparison_report(reports))
     except (
         config.ConfigError,
         InstanceConfigError,

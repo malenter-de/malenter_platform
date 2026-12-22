@@ -231,8 +231,9 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
     # Overlapping years: debt 2009-2024 except 2021 (15 years); property tax B 2006-2024 (19 years).
     assert debt_cmp.overlapping_years == tuple(y for y in range(2009, 2025) if y != 2021)
     assert gb_cmp.overlapping_years == tuple(range(2006, 2025))
-    # Known document-explained differences above 0.50 EUR rounding:
-    # 2016 (SN 31.12.2015 pop fallback), 2022 & 2023 (Zensus 2022 vs 2011), plus 2008 for Gb (+0.66).
+    # Differences above 0.50 EUR rounding: 2016 (SN 31.12.2015 pop fallback) and 2022/2023
+    # (Zensus 2022 vs 2011) are document-explained; property tax B 2008 (107.66 vs 107) is
+    # unexplained by the available documents.
     assert [c.fiscal_year for c in debt_cmp.differences_above_rounding] == [2016, 2022, 2023]
     assert [c.fiscal_year for c in gb_cmp.differences_above_rounding] == [2008, 2016, 2022, 2023]
 
