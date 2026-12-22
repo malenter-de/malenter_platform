@@ -14,7 +14,6 @@ from budget_pdf.checks import check as check_table
 from budget_pdf.forms import RULES
 from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
 from haushalt.instance import (
-    DEFAULT_ROOT_LEVELS,
     FRAMEWORK_CODE_PATTERN,
     Amend,
     Assign,
@@ -177,7 +176,7 @@ def _check_acyclic(parent: Mapping[str, str | None]) -> None:
 def build_plan_tree(
     units: Sequence[PlanUnit],
     *,
-    root_levels: Collection[str] = DEFAULT_ROOT_LEVELS,
+    root_levels: Collection[str] = (),
 ) -> PlanTree:
     """Build the single unit tree for one plan and identify units with figures and leaves.
 
@@ -201,7 +200,7 @@ def build_plan_tree(
     Args:
         units: Distinct units of one plan (order preserved for deterministic output).
         root_levels: Ordered level names designating the plan's root unit(s)
-            (default ``("Gesamtbudget",)``).
+            (declared by the instance; empty means no designated root level).
 
     Returns:
         The resolved :class:`PlanTree`.

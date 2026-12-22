@@ -111,6 +111,7 @@ def _create_test_instance(root: Path, *, corrections_toml: str | None = None) ->
     root.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
+            'root_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999990000000"\n'
             'name = "Musterstadt"\n'

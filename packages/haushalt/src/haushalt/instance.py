@@ -34,7 +34,6 @@ AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
 FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
-DEFAULT_ROOT_LEVELS: tuple[str, ...] = ("Gesamtbudget",)
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _PORTAL_FIELDS = frozenset({"languages"})
 _HOLD_BACK_FIELDS = frozenset(
@@ -84,7 +83,6 @@ __all__ = [
     "AREA_LEVELS",
     "ARS_PATTERN",
     "DATASET_CADENCES",
-    "DEFAULT_ROOT_LEVELS",
     "FRAMEWORK_CODE_PATTERN",
     "PORTAL_LANGUAGE_PATTERN",
     "SPDX_LICENCE_PATTERN",
@@ -154,8 +152,8 @@ class InstanceConfig:
 
     root: Path
     area: AreaConfig
+    root_levels: tuple[str, ...]
     framework: FrameworkConfig = FrameworkConfig()
-    root_levels: tuple[str, ...] = DEFAULT_ROOT_LEVELS
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
@@ -545,10 +543,10 @@ def _optional_str_list(
 def load_instance(instance_dir: Path) -> InstanceConfig:
     """Read and validate ``<instance_dir>/instance.toml``.
 
-    Reads the required ``[area]`` table, optional ``[framework]`` settings
-    (``key_levels`` and optionally ``root_levels``), optional top-level
-    ``root_levels`` (defaulting to :data:`DEFAULT_ROOT_LEVELS`), and optional
-    ``[project]`` metadata (``name``).
+    Reads the required ``[area]`` table, required ``root_levels`` (declared
+    either at top level or under ``[framework]``, never both), optional
+    ``[framework]`` settings (``key_levels``), and optional ``[project]``
+    metadata (``name``).
 
     Args:
         instance_dir: Path to the instance directory (for example ``instances/<name>``).
@@ -604,7 +602,13 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     elif framework_root_levels is not None:
         root_levels = framework_root_levels
     else:
-        root_levels = DEFAULT_ROOT_LEVELS
+        raise _field_error(
+            path,
+            "root_levels",
+            "is missing (declare root_levels at top level or under [framework])",
+        )
+    if not root_levels:
+        raise _field_error(path, "root_levels", "must be a non-empty list of strings")
 
     project_name: str | None = None
     if "project" in raw:

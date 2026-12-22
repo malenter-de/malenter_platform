@@ -22,7 +22,7 @@ municipality:
 | `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
 | `[datasets.<id>]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title, description, SPDX licence identifier (e.g. `CC-BY-4.0`), and cadence (`yearly`, `daily`, `hourly`, `realtime`). |
 | `[project]` `name` | no | Attribution name credited as reader/checker in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
-| `root_levels` | no | Levels identifying the whole-budget root unit (default `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. |
+| `root_levels` | yes | Non-empty list of level names identifying the whole-budget root unit (e.g. `["Gesamtbudget"]`). May be placed at top level or inside `[framework]`, never both. |
 | `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). |
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
 
@@ -271,7 +271,7 @@ uv run --locked python -m haushalt load \
 ```sh
 uv run --locked python -m haushalt.release \
   --instance instances/<name> \
-  --out _workspace/releases \
+  --out _workspace/release \
   --released-by "<your name>" \
   --note "<what changed>"
 ```
@@ -386,10 +386,10 @@ documents by a second reader of its own. The proof reads the PDFs with
 
 ```sh
 just budget-proof \
-  --release _workspace/releases/haushalt/<label> \
+  --release _workspace/release/haushalt/<label> \
   --archive <folder of the archived PDFs> \
   --instance instances/<name> \
-  --report _workspace/releases/haushalt/<label>-proof.md
+  --report _workspace/release/haushalt/<label>-proof.md
 ```
 
 - **Needs:** the release folder of Step 3 and, below `--archive`, every PDF
@@ -436,7 +436,7 @@ What the proof cannot settle by itself, in the instance directory:
 ```sh
 uv run --locked python -m haushalt.freeze \
   --release <label or latest> \
-  --out _workspace/releases/haushalt/<label>/api
+  --out _workspace/release/haushalt/<label>/api
 ```
 
 - **Needs:** a committed release in `published.*` (Step 3),
@@ -483,7 +483,7 @@ uv run --locked python -m haushalt.freeze \
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
   database access fails (leaving `--out` untouched on validation failure).
 - **Person decides:** choose the release label to publish and hand the release
-  folder (`_workspace/releases/haushalt/<label>/`, containing the CSVs,
+  folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
   **Rollout ordering for annual accounts:** do not publish a release containing
   `annual_accounts` to a portal built from the current `web/haushalt` before

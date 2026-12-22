@@ -30,7 +30,7 @@ languages = ["de", "en"]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.
 title = "Haushalt der Gemeinde Malente"
-description = "Teilpläne (Ergebnis- und Finanzpläne) aus den amtlichen Haushaltsplänen der Gemeinde Malente, maschinenlesbar erfasst und rechnerisch geprüft."
+description = "Haushaltspläne, Nachtragshaushalte und Jahresabschlüsse der Gemeinde Malente (Ergebnis- und Finanzpläne sowie Ergebnis- und Finanzrechnungen), maschinenlesbar erfasst und rechnerisch geprüft."
 licence = "CC-BY-4.0"
 cadence = "yearly"
 

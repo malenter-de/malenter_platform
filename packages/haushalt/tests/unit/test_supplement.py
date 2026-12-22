@@ -535,6 +535,7 @@ def _make_instance(tmp_path: Path) -> InstanceConfig:
     return InstanceConfig(
         root=tmp_path,
         area=AreaConfig(ars=ARS, name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
         framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
     )
 

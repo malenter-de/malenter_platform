@@ -1,3 +1,5 @@
+root_levels = ["Gesamtbudget"]
+
 [area]
 ars = "999990000000"
 name = "Musterstadt"

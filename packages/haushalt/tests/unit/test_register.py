@@ -34,7 +34,10 @@ def _write_instance_with_dataset(
     include_dataset: bool = True,
 ) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    body = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    body = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    )
     if include_dataset:
         body += (
             "\n[datasets.haushalt]\n"
