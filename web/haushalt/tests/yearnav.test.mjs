@@ -371,14 +371,22 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		for (const [route, expectedDesktop, expectedPhone, menuWord] of [
 			[
 				"/",
-				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"],
-				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"],
+				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen"],
+				[
+					"Start",
+					"Über die Jahre",
+					"Begriffe",
+					"Quellen und Daten",
+					"KI fragen",
+					"Methode",
+					"Alle Aufgaben von A bis Z",
+				],
 				"Menü",
 			],
 			[
 				"/en/",
-				["Home", "Over the years", "Terms", "Sources and data"],
-				["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"],
+				["Home", "Over the years", "Terms", "Sources and data", "Ask AI"],
+				["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Method", "All tasks from A to Z"],
 				"Menu",
 			],
 		]) {

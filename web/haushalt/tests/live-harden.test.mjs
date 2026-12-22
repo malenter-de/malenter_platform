@@ -298,6 +298,8 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/glossar.json",
 			"/themen.json",
 			"/llms.txt",
+			"/haushalt-kompakt.txt",
+			"/en/budget-brief.txt",
 		]) {
 			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
 		}
@@ -832,7 +834,11 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				} else if (ext === ".html" || ext === ".xml" || ext === ".txt" || /^\/[^/]+\.(?:json|ya?ml)$/.test(pathname)) {
 					extraHeaders["cache-control"] = "no-cache";
 				}
-				if (/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt)$/.test(pathname)) {
+				if (
+					/^\/(?:(?:[a-z0-9-]+\.)?openapi\.yaml|glossar\.json|themen\.json|llms\.txt|haushalt-kompakt\.txt|en\/budget-brief\.txt)$/.test(
+						pathname,
+					)
+				) {
 					extraHeaders["access-control-allow-origin"] = "*";
 				}
 
@@ -1154,11 +1160,11 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				res.stderr,
 				new RegExp(`^\\[FAIL\\] Could not retrieve TLS certificate from 127\\.0\\.0\\.1:${stallPort}$`, "m"),
 			);
-			// 10 fetch_url checks * 3 attempts (30) + 3 TLS cert attempts = 33 connections.
+			// 14 fetch_url checks * 3 attempts (42) + 3 TLS cert attempts = 45 connections.
 			assert.equal(
 				connections,
-				33,
-				`expected 30 HTTP/HTTPS curl attempts + 3 TLS cert attempts (= 33), got ${connections}`,
+				45,
+				`expected 42 HTTP/HTTPS curl attempts + 3 TLS cert attempts (= 45), got ${connections}`,
 			);
 		} finally {
 			for (const s of sockets) s.destroy();

@@ -1,0 +1,523 @@
+---
+// Shared "Ask with ChatGPT, Gemini or Claude" page view rendered at
+// `/ki-fragen/` (de) and `/en/ask-ai/` (en).
+// Complete without JavaScript: selectable prompt, plain external app links
+// (leaving the portal, no logos, no ?q=), grouped example questions with
+// prompt+question copy buttons, compact brief file download, and honest box.
+import CopyPromptScript from "../components/CopyPromptScript.astro";
+import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	aiAppLinks,
+	compactBriefDownloadFileName,
+	compactBriefRoutes,
+	type GlossaryTermId,
+	routes,
+	urlHost,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import { resolveMunicipality } from "../lib/api/index.ts";
+import { buildAskAiPrompt, formatCompactFileSizeKb } from "../lib/ask-ai.ts";
+import { loadAndRenderCompactBrief } from "../lib/compact-brief.ts";
+import { fill } from "../lib/text.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = copy[locale];
+const ai = t.askAi;
+const selected = await resolveMunicipality();
+const municipality = selected.area.name;
+
+const brief = await loadAndRenderCompactBrief(locale, Astro.site);
+const promptText = buildAskAiPrompt(locale, municipality, Astro.site);
+const compactHref = compactBriefRoutes[locale];
+const downloadFileName = compactBriefDownloadFileName(locale, municipality, selected.release.label);
+const sizeLabel = formatCompactFileSizeKb(brief.bytes);
+
+const askAiTrail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: t.nav.askAi, href: routes.askAi[locale] },
+];
+
+const askAiTermIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"nachtragshaushalt",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"fehlbetrag-ueberschuss",
+	"ansatz",
+	"ist-ergebnis",
+	"finanzplanung",
+];
+const askAiTermNotes = buildTermNotes(askAiTermIds, locale);
+
+const resolvedGroups = ai.questionGroups.map((group) => ({
+	id: group.id,
+	heading: group.heading,
+	questions: group.questions.map((raw, idx) => ({
+		id: `ask-ai-q-${group.id}-${idx + 1}`,
+		text: fill(raw, { municipality }),
+	})),
+}));
+---
+
+<Layout
+	locale={locale}
+	page="askAi"
+	title={ai.heading}
+	description={fill(t.meta.askAiDescription, { municipality })}
+	municipality={municipality}
+	release={selected.release}
+>
+	<div class="ask-ai" data-ask-ai-root data-copied-msg={ai.copiedMessage} data-failed-msg={ai.copyFailedMessage}>
+		<Trail items={askAiTrail} ariaLabel={t.ui.breadcrumb} />
+		<h1>{ai.heading}</h1>
+		<p class="lead">{fill(ai.lead, { municipality })}</p>
+
+		<section class="ask-step" aria-labelledby="step-1-heading" data-ask-step="1">
+			<h2 id="step-1-heading">{ai.step1Heading}</h2>
+			<p>{ai.step1Intro}</p>
+
+			<div class="copy-control copy-control-main" data-copy-control>
+				<button
+					type="button"
+					class="copy-btn copy-btn-primary"
+					command="--copy"
+					commandfor="ask-ai-prompt"
+					data-copy-prompt-btn
+				>
+					<svg
+						class="copy-icon copy-icon-idle"
+						viewBox="0 0 20 20"
+						width="18"
+						height="18"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						aria-hidden="true"
+					>
+						<rect x="7" y="7" width="10" height="10" rx="2" />
+						<path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+					</svg>
+					<svg
+						class="copy-icon copy-icon-done"
+						viewBox="0 0 20 20"
+						width="18"
+						height="18"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						aria-hidden="true"
+					>
+						<path d="M4.5 10.5 8.5 14.5 15.5 6.5" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+					<span>{ai.copyPromptButton}</span>
+				</button>
+				<span class="copy-status" role="status" data-copy-status></span>
+			</div>
+
+			<div class="prompt-wrap arbo-surface">
+				<label class="sr-only" for="ask-ai-prompt">{ai.promptLabel}</label>
+				<textarea id="ask-ai-prompt" class="prompt-box" readonly rows={12} data-prompt-box>{promptText}</textarea>
+			</div>
+
+			<noscript>
+				<p class="noscript-hint">{ai.noscriptHint}</p>
+			</noscript>
+		</section>
+
+		<section class="ask-step" aria-labelledby="step-2-heading" data-ask-step="2">
+			<h2 id="step-2-heading">{ai.step2Heading}</h2>
+			<p>{ai.step2Intro}</p>
+			<p class="external-note">{ai.step2LeavesPortal}</p>
+			<ul class="ai-app-list" data-ai-app-links>
+				{aiAppLinks.map((app) => {
+					const host = urlHost(app.url);
+					return (
+						<li>
+							<a class="ai-app-link" href={app.url} rel="noopener noreferrer external">
+								{fill(ai.step2AppLink, { name: app.name, host })}
+							</a>
+						</li>
+					);
+				})}
+			</ul>
+			<p>{ai.step2OtherApps}</p>
+		</section>
+
+		<section class="ask-step" aria-labelledby="step-3-heading" data-ask-step="3">
+			<h2 id="step-3-heading">{ai.step3Heading}</h2>
+			<p>{ai.step3Intro}</p>
+
+			<div class="question-groups" data-question-groups>
+				{resolvedGroups.map((group) => (
+					<div class="question-group" data-question-group={group.id}>
+						<h3>{group.heading}</h3>
+						<ul class="question-list">
+							{group.questions.map((q) => (
+								<li class="question-item arbo-surface" data-question-item>
+									<p id={q.id} class="question-text">
+										{q.text}
+									</p>
+									<div class="copy-control copy-control-question" data-copy-control>
+										<button
+											type="button"
+											class="copy-btn copy-btn-secondary"
+											command="--copy-question"
+											commandfor={q.id}
+											data-copy-question-btn
+										>
+											<svg
+												class="copy-icon copy-icon-idle"
+												viewBox="0 0 20 20"
+												width="16"
+												height="16"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.6"
+												aria-hidden="true"
+											>
+												<rect x="7" y="7" width="10" height="10" rx="2" />
+												<path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+											</svg>
+											<svg
+												class="copy-icon copy-icon-done"
+												viewBox="0 0 20 20"
+												width="16"
+												height="16"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												aria-hidden="true"
+											>
+												<path d="M4.5 10.5 8.5 14.5 15.5 6.5" stroke-linecap="round" stroke-linejoin="round" />
+											</svg>
+											<span>{ai.copyQuestionButton}</span>
+											<span class="sr-only"> {fill(ai.copyQuestionAriaSuffix, { question: q.text })}</span>
+										</button>
+										<span class="copy-status" role="status" data-copy-status></span>
+									</div>
+								</li>
+							))}
+						</ul>
+					</div>
+				))}
+			</div>
+		</section>
+
+		<section class="ask-step ask-fallback arbo-surface" aria-labelledby="fallback-heading" data-ask-fallback>
+			<h2 id="fallback-heading">{ai.fallbackHeading}</h2>
+			<p>{ai.fallbackIntro}</p>
+			<p>{ai.fallbackComputer} {ai.fallbackPhone}</p>
+			<div class="fallback-actions">
+				<a class="download-brief-link" href={compactHref} download={downloadFileName} data-brief-download>
+					{fill(ai.downloadLabel, { fileName: downloadFileName, size: sizeLabel })}
+				</a>
+				<a class="view-brief-link" href={compactHref} data-brief-view>
+					{ai.viewFileLabel}
+				</a>
+			</div>
+		</section>
+
+		<aside class="honest-box arbo-surface" aria-labelledby="honest-box-heading" data-honest-box>
+			<h2 id="honest-box-heading">{ai.honestHeading}</h2>
+			<ul class="honest-list">
+				{ai.honestItems.map((item) => <li>{item}</li>)}
+			</ul>
+		</aside>
+
+		<TermNotes heading={t.ui.termsHeading} items={askAiTermNotes} />
+	</div>
+
+	<CopyPromptScript />
+</Layout>
+
+<style>
+.ask-ai {
+	display: grid;
+	gap: 1.5rem;
+}
+
+.ask-ai > h1 {
+	margin: 0;
+}
+
+.ask-step {
+	display: grid;
+	gap: 0.75rem;
+	padding-top: 1.4rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.ask-step h2 {
+	margin: 0;
+	font-size: clamp(1.2rem, 2.2vw, 1.48rem);
+	font-weight: 650;
+	letter-spacing: -0.02em;
+	color: var(--ink);
+}
+
+.ask-step h3 {
+	margin: 0;
+	font-size: 1.02rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.ask-step p {
+	margin: 0;
+}
+
+.copy-control {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: 0.65rem;
+	min-height: var(--arbo-target);
+}
+
+.copy-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	min-width: var(--arbo-target);
+	padding: 0.45rem 1rem;
+	border-radius: var(--radius);
+	font: inherit;
+	font-size: 0.94rem;
+	font-weight: 620;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+.copy-btn-primary {
+	border: 1px solid var(--blue);
+	background: var(--blue);
+	color: var(--on-blue);
+}
+
+.copy-btn-primary:hover {
+	background: var(--blue-hover);
+	border-color: var(--blue-hover);
+}
+
+.copy-btn-secondary {
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.88rem;
+	padding: 0.35rem 0.85rem;
+}
+
+.copy-btn-secondary:hover {
+	background: var(--surface-2);
+}
+
+.copy-icon {
+	flex: none;
+}
+
+.copy-icon-done {
+	display: none;
+}
+
+.copy-btn[data-copied] .copy-icon-idle {
+	display: none;
+}
+
+.copy-btn[data-copied] .copy-icon-done {
+	display: block;
+}
+
+.copy-btn[data-copied] {
+	border-color: var(--area-text);
+}
+
+/* Status live region stays in flow with reserved line-height and fades via opacity
+   (never display:none / visibility:hidden) so screen readers always announce it
+   and toggling causes zero layout shift. */
+.copy-status {
+	font-size: 0.85rem;
+	font-weight: 560;
+	line-height: 1.25;
+	min-height: 1.25em;
+	color: var(--area-text);
+	opacity: 0;
+	transition: opacity 160ms ease;
+}
+
+.copy-status:not(:empty) {
+	opacity: 1;
+}
+
+.copy-btn[data-failed] + .copy-status {
+	color: var(--ink);
+}
+
+.prompt-wrap {
+	padding: 0.95rem 1.05rem;
+	overflow: hidden;
+}
+
+.prompt-box {
+	display: block;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	resize: none;
+	field-sizing: content;
+	font-family: var(--body);
+	font-size: 0.95rem;
+	line-height: 1.58;
+	color: var(--ink);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.noscript-hint {
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.external-note {
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.ai-app-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.55rem 0.85rem;
+}
+
+.ai-app-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.35rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.ai-app-link:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.question-groups {
+	display: grid;
+	gap: 1.35rem;
+	margin-top: 0.25rem;
+}
+
+.question-group {
+	display: grid;
+	gap: 0.55rem;
+}
+
+.question-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.65rem;
+}
+
+.question-item {
+	display: grid;
+	gap: 0.55rem;
+	padding: 0.8rem 0.95rem;
+}
+
+.question-text {
+	color: var(--ink);
+	font-size: 0.96rem;
+	line-height: 1.5;
+}
+
+.ask-fallback {
+	padding: 1.15rem 1.2rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.fallback-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.55rem 1.1rem;
+	margin-top: 0.25rem;
+}
+
+.download-brief-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.45rem 0.95rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--blue);
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
+}
+
+.download-brief-link:hover {
+	background: var(--area-soft);
+	color: var(--blue-hover);
+}
+
+.view-brief-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	font-size: 0.92rem;
+	font-weight: 560;
+}
+
+.honest-box {
+	padding: 1.15rem 1.2rem;
+	border-left: 3px solid var(--arbo-border-strong);
+	display: grid;
+	gap: 0.65rem;
+}
+
+.honest-box h2 {
+	margin: 0;
+	font-size: 1.12rem;
+	font-weight: 650;
+	color: var(--ink);
+}
+
+.honest-list {
+	margin: 0;
+	padding-left: 1.25rem;
+	display: grid;
+	gap: 0.5rem;
+	color: var(--muted);
+	line-height: 1.6;
+}
+</style>

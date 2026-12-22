@@ -1074,11 +1074,19 @@ const hasHomePerCapita = Boolean(
 				lensExplainer={ov.areasExplainer}
 			/>
 
-			<DirectoryLink
-				prompt={t.directory.prompt}
-				label={t.directory.linkLabel}
-				href={directoryRoute(locale, featuredYear.fiscal_year)}
-			/>
+			<div class="picture-prompts">
+				<DirectoryLink
+					prompt={t.directory.prompt}
+					label={t.directory.linkLabel}
+					href={directoryRoute(locale, featuredYear.fiscal_year)}
+				/>
+				<p class="home-ask-ai" data-home-ask-ai>
+					<span>{ov.askAiPrompt}</span>{" "}
+					<a class="home-ask-ai-link" href={routes.askAi[locale]} data-home-ask-ai-link>
+						{ov.askAiLink}
+					</a>
+				</p>
+			</div>
 
 			{homeTopics.length > 0 && (
 				<nav class="home-topics" aria-labelledby="home-topics-heading" data-home-topics>
@@ -1890,6 +1898,37 @@ const hasHomePerCapita = Boolean(
 	color: var(--blue-hover);
 }
 
+.picture-prompts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 1.75rem;
+}
+
+.home-ask-ai {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.45rem;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.home-ask-ai-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.home-ask-ai-link:hover {
+	color: var(--blue-hover);
+}
+
 .home-topics {
 	display: grid;
 	gap: 0.35rem;
@@ -2137,12 +2176,27 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section :global(.directory-prompt) {
-		margin-top: 0.1rem;
+		margin-top: 0.08rem;
 		font-size: 0.82rem;
+		line-height: 1.3;
 	}
 
+	.areas-section :global(.directory-link),
 	.areas-section :global(.directory-prompt-link) {
-		min-height: 1.85rem;
+		min-height: 1.75rem;
+	}
+
+	.picture-prompts {
+		gap: 0.04rem 0.85rem;
+	}
+
+	.home-ask-ai {
+		font-size: 0.82rem;
+		line-height: 1.3;
+	}
+
+	.home-ask-ai-link {
+		min-height: 1.75rem;
 	}
 
 	.home-topics {

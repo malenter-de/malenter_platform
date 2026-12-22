@@ -60,7 +60,13 @@ function assertAllowedInlineScripts(html, pageLabel) {
 	const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 	const jsonLdScripts = allScripts.filter((m) => /\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
 	const scripts = allScripts.filter((m) => !/\btype\s*=\s*["']application\/ld\+json["']/i.test(m[1]));
-	assert.equal(scripts.length, 1, `${pageLabel}: expected strictly 1 executable inline <script> (ThemeScript)`);
+	const hasCopyPrompt = html.includes("data-ask-ai-root");
+	const expectedScripts = 1 + (hasCopyPrompt ? 1 : 0);
+	assert.equal(
+		scripts.length,
+		expectedScripts,
+		`${pageLabel}: expected strictly ${expectedScripts} executable inline <script>`,
+	);
 	for (const match of allScripts) {
 		assert.doesNotMatch(match[1], /\bsrc\s*=/i, `${pageLabel}: script must be inline without src`);
 	}
@@ -74,6 +80,9 @@ function assertAllowedInlineScripts(html, pageLabel) {
 	assert.match(themeBody, /localStorage/, `${pageLabel}: theme script must manage localStorage`);
 	assert.match(themeBody, /removeItem/, `${pageLabel}: theme script must clear storage on returning to light`);
 	assert.match(themeBody, /theme-toggle/, `${pageLabel}: theme script must wire .theme-toggle`);
+	if (hasCopyPrompt) {
+		assert.match(scripts[1][2], /data-ask-ai-root/, `${pageLabel}: second inline script must be CopyPromptScript`);
+	}
 
 	const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
 	assert.ok(headMatch, `${pageLabel}: missing <head>`);

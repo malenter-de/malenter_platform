@@ -88,9 +88,9 @@ up to three attempts per request, and an overall time budget (default 480 s,
 below the 10-minute workflow timeout) so it always collects failures, prints the
 summary, and exits 1 if any check fails:
 
-- `/`, `/en/`, `/daten/`, `/en/data/`, `/methode/`, and the newest fiscal year's
-  page return HTTP 200 and show one consistent release label (matching `--label`
-  when given).
+- `/`, `/en/`, `/daten/`, `/en/data/`, `/methode/`, `/ki-fragen/`, `/en/ask-ai/`,
+  and the newest fiscal year's page return HTTP 200 and show one consistent
+  release label (matching `--label` when given).
 - `/daten/<label>/manifest.json` and `/daten/<label>/api/v1/budget.json` return
   HTTP 200 with the release label, along with the population and
   finance-statistics endpoints when provided or linked from `/daten/`.
@@ -98,9 +98,11 @@ summary, and exits 1 if any check fails:
 - Plain HTTP redirects with HTTP 301 to HTTPS.
 - Security, charset, cache, CORS, and compression headers match the build rules
   on a page, a `/_astro/` asset (preferring compressible `.css`/`.js`/`.svg`),
-  and a release data file, `/glossar.json` carries its cache, charset and CORS
-  headers, HTML pages carry no CORS header, and `Content-Security-Policy` `script-src` hashes match the inline
-  scripts of the fetched key pages.
+  and a release data file, `/glossar.json`, `/haushalt-kompakt.txt` and
+  `/en/budget-brief.txt` carry their cache, charset (`text/plain; charset=utf-8`
+  for the briefs) and CORS headers, HTML pages carry no CORS header, and
+  `Content-Security-Policy` `script-src` hashes match the inline scripts of the
+  fetched key pages.
 - A deterministic sample of 40 entries from `sitemap.xml` all return HTTP 200.
 - `robots.txt` declares `Sitemap: <origin>/sitemap.xml`.
 - The TLS certificate is valid for at least 14 more days (fetched with timeout
@@ -126,5 +128,5 @@ summary, and exits 1 if any check fails:
 | `Permissions-Policy` | Disables `camera`, `geolocation`, and `microphone` features the static portal never uses. |
 | `Content-Security-Policy` | Restricts scripts to `'self'` plus the exact SHA-256 hashes of the build's final executable inline scripts (excluding JSON-LD data blocks), disables plugins (`object-src 'none'`), and forbids framing (`frame-ancestors 'none'`). |
 | `Cache-Control` | Caches `/_astro/*` and immutable release folders (`/daten/<label>/…`, `/daten/bevoelkerung/<label>/…`, `/daten/finanzstatistik/<label>/…`) for one year (`public, max-age=31536000, immutable`); sets `no-cache` on HTML, XML, TXT, and root JSON/YAML files so deploys appear immediately. |
-| `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and root machine files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`), while excluding HTML pages. |
+| `Access-Control-Allow-Origin: *` | Allows third-party browser apps to fetch open data files under `/daten/` and machine-readable files (`openapi.yaml`, `*.openapi.yaml`, `glossar.json`, `themen.json`, `llms.txt`, `haushalt-kompakt.txt`, `en/budget-brief.txt`), while excluding HTML pages. |
 | `mod_deflate` | Compresses HTML, CSS, plain text, CSV, XML, JS, JSON, YAML, and SVG responses. |

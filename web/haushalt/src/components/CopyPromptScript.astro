@@ -1,0 +1,122 @@
+---
+// Progressive-enhancement copy handler for /ki-fragen/ and /en/ask-ai/.
+// Follows Modern Web Guidance (`copy-button`): Invoker Commands (`command` +
+// `commandfor`) with click fallback when `CommandEvent` is absent, Async
+// Clipboard API with synchronous fallback, live-region confirmation outside
+// the button (`role="status"`), non-colour icon swap, VoiceOver repeat-message
+// handling, and zero layout shift. Imports no copy catalogue or formatter.
+
+const inlineScript = `(() => {
+	const root = document.querySelector("[data-ask-ai-root]");
+	if (!root) return;
+	const promptEl = document.getElementById("ask-ai-prompt");
+	if (!promptEl) return;
+
+	const copiedMsg = root.dataset.copiedMsg || "";
+	const failedMsg = root.dataset.failedMsg || "";
+	const timers = new WeakMap();
+	let lastMessage = "";
+
+	function legacyCopy(text) {
+		const prevFocus = document.activeElement;
+		const field = document.createElement("textarea");
+		field.value = text;
+		field.setAttribute("readonly", "");
+		field.style.cssText = "position:fixed;inset-block-start:0;inset-inline-start:0;opacity:0;pointer-events:none";
+		document.body.append(field);
+		field.select();
+		try {
+			return document.execCommand("copy");
+		} catch {
+			return false;
+		} finally {
+			field.remove();
+			if (prevFocus && typeof prevFocus.focus === "function") {
+				prevFocus.focus({ preventScroll: true });
+			}
+		}
+	}
+
+	function report(button, ok) {
+		const wrap = button.closest("[data-copy-control]");
+		const status = wrap ? wrap.querySelector("[data-copy-status]") : null;
+		clearTimeout(timers.get(button));
+		button.removeAttribute("data-copied");
+		button.removeAttribute("data-failed");
+		let message = ok ? copiedMsg : failedMsg;
+		if (message && message === lastMessage) {
+			message += "\\u00A0";
+		}
+		lastMessage = message;
+		if (status) status.textContent = "";
+		void button.offsetWidth;
+		button.setAttribute(ok ? "data-copied" : "data-failed", "");
+		if (status) {
+			requestAnimationFrame(() => {
+				status.textContent = message;
+			});
+		}
+		timers.set(
+			button,
+			setTimeout(() => {
+				button.removeAttribute("data-copied");
+				button.removeAttribute("data-failed");
+				if (status) status.textContent = "";
+			}, 2500),
+		);
+	}
+
+	function readText(el) {
+		if (!el) return "";
+		if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+			return el.value.trim();
+		}
+		return el.textContent ? el.textContent.trim() : "";
+	}
+
+	async function handleCopy(button, target, command) {
+		if (!button || !target) return;
+		const basePrompt = readText(promptEl);
+		const targetText = readText(target);
+		const text = command === "--copy-question" ? (basePrompt && targetText ? basePrompt + "\\n" + targetText : targetText) : targetText;
+		if (!text) return;
+		try {
+			if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+				await navigator.clipboard.writeText(text);
+				report(button, true);
+				return;
+			}
+		} catch {
+			// Fall through to synchronous fallback below.
+		}
+		report(button, legacyCopy(text));
+	}
+
+	if ("CommandEvent" in window) {
+		document.addEventListener(
+			"command",
+			(event) => {
+				const cmd = event.command || "";
+				if (cmd === "--copy" || cmd === "--copy-question") {
+					handleCopy(event.source, event.target, cmd);
+				}
+			},
+			true,
+		);
+	} else {
+		document.addEventListener("click", (event) => {
+			if (event.defaultPrevented) return;
+			const targetEl = event.target instanceof Element ? event.target : null;
+			const button = targetEl ? targetEl.closest('button[command^="--copy"]') : null;
+			if (!button) return;
+			const forId = button.getAttribute("commandfor");
+			const target = forId ? document.getElementById(forId) : null;
+			if (target) {
+				handleCopy(button, target, button.getAttribute("command") || "--copy");
+			}
+		});
+	}
+})();`;
+---
+
+<script is:inline set:html={inlineScript} />

@@ -409,11 +409,11 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const isYearPage = yearMatch !== null;
 			const expectedMainNav = isYearPage
 				? locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Directory"]
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen", "Verzeichnis"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Directory"]
 				: locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten"]
-					: ["Home", "Over the years", "Terms", "Sources and data"];
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Ask AI"];
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
 				expectedMainNav,
@@ -428,11 +428,19 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			const phoneMenuLinks = parseAnchors(phoneNavMatch[1]);
 			const expectedPhoneMenu = isYearPage
 				? locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Verzeichnis", "Methode"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Directory", "Method"]
+					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen", "Verzeichnis", "Methode"]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Directory", "Method"]
 				: locale === "de"
-					? ["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "Methode", "Alle Aufgaben von A bis Z"]
-					: ["Home", "Over the years", "Terms", "Sources and data", "Method", "All tasks from A to Z"];
+					? [
+							"Start",
+							"Über die Jahre",
+							"Begriffe",
+							"Quellen und Daten",
+							"KI fragen",
+							"Methode",
+							"Alle Aufgaben von A bis Z",
+						]
+					: ["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Method", "All tasks from A to Z"];
 			assert.deepEqual(
 				phoneMenuLinks.map((a) => a.text),
 				expectedPhoneMenu,
@@ -525,6 +533,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								links: [
 									{ text: "Daten und Downloads", href: routes.data.de },
 									{ text: "Originaldokumente (Quellen)", href: dataDocumentsRoute("de") },
+									{ text: "KI fragen: mit ChatGPT, Gemini oder Claude", href: routes.askAi.de },
 									{
 										text: "Datenlizenz: CC BY 4.0 (creativecommons.org)",
 										href: "https://creativecommons.org/licenses/by/4.0/",
@@ -561,6 +570,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								links: [
 									{ text: "Data and downloads", href: routes.data.en },
 									{ text: "Source documents", href: dataDocumentsRoute("en") },
+									{ text: "Ask AI: with ChatGPT, Gemini or Claude", href: routes.askAi.en },
 									{
 										text: "Data licence: CC BY 4.0 (creativecommons.org)",
 										href: "https://creativecommons.org/licenses/by/4.0/",

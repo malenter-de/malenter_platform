@@ -738,8 +738,8 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			const linkCount = [...navLinksHtml.matchAll(/<a\b/gi)].length;
 			const isYearRoute = /^\/(?:en\/)?20\d{2}\//.test(route);
 			assert.ok(
-				linkCount <= (isYearRoute ? 6 : 5),
-				`M1 structural ${route}: expected <= ${isYearRoute ? 6 : 5} desktop nav links, got ${linkCount}`,
+				linkCount <= (isYearRoute ? 7 : 6),
+				`M1 structural ${route}: expected <= ${isYearRoute ? 7 : 6} desktop nav links, got ${linkCount}`,
 			);
 		}
 

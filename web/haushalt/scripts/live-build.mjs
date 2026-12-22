@@ -19,7 +19,8 @@ export const MAX_SITEMAP_URLS = 50_000;
 export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
 
 const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
-const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|[^/]+\.(?:json|ya?ml))$/i;
+const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-kompakt\.txt|[^/]+\.(?:json|ya?ml))$/i;
+const EXTRA_MACHINE_FILES = ["en/budget-brief.txt"];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 
 /** @param {string} a @param {string} b */
@@ -104,16 +105,22 @@ export function collectInlineScriptHashes(htmlSources) {
 }
 
 /**
- * Discover top-level machine-readable files built in `outDir` (JSON, YAML, llms.txt).
+ * Discover machine-readable files built in `outDir` (root JSON, YAML, llms.txt,
+ * haushalt-kompakt.txt, and en/budget-brief.txt).
  * @param {string} outDir
  * @returns {Promise<string[]>}
  */
 export async function discoverRootMachineFiles(outDir) {
 	const entries = await readdir(outDir, { withFileTypes: true });
-	return entries
+	const files = entries
 		.filter((entry) => entry.isFile() && ROOT_MACHINE_FILE_RE.test(entry.name))
-		.map((entry) => entry.name)
-		.sort(codePointOrder);
+		.map((entry) => entry.name);
+	for (const rel of EXTRA_MACHINE_FILES) {
+		if (existsSync(path.join(outDir, ...rel.split("/")))) {
+			files.push(rel);
+		}
+	}
+	return files.sort(codePointOrder);
 }
 
 /**
@@ -139,7 +146,7 @@ export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles }) {
 
 	const rootCorsBlock =
 		rootMachineFiles.length > 0
-			? `# Root machine-readable files (OpenAPI specs, glossary/topics JSON, llms.txt)
+			? `# Machine-readable files (OpenAPI specs, glossary/topics JSON, llms.txt, compact briefs)
 <If "%{REQUEST_URI} =~ m#^/(?:${rootMachineFiles.map(escapeRegex).join("|")})$#">
 Header set Access-Control-Allow-Origin "*"
 </If>
