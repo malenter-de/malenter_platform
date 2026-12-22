@@ -105,7 +105,7 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class AccountsItemsMismatch:
-    """One row/column where an annual accounts row's items fail the sum check."""
+    """One annual accounts breakdown anomaly reported during freeze."""
 
     fiscal_year: int
     statement: str
@@ -117,6 +117,7 @@ class AccountsItemsMismatch:
     items_sum: int
     item_count: int
     difference: int
+    reason: str | None = None
 
     def format_warning(self) -> str:
         """Format a single-line diagnostic naming the row, column and difference."""
@@ -125,6 +126,12 @@ class AccountsItemsMismatch:
             if self.fiscal_year_column is not None
             else self.role
         )
+        if self.reason is not None:
+            return (
+                f"accounts {self.fiscal_year} {self.statement} row {self.row} "
+                f"column {self.column} ({col_desc}): {self.reason} "
+                f"(sum {self.items_sum} EUR across {self.item_count} items)"
+            )
         row_str = "null" if self.row_amount is None else str(self.row_amount)
         return (
             f"accounts {self.fiscal_year} {self.statement} row {self.row} "
@@ -2474,9 +2481,16 @@ def _accounts_statement_items(
     data: PublishedRelease,
     doc: DocumentRow,
     statement: str,
+    *,
+    mismatches: list[AccountsItemsMismatch] | None = None,
 ) -> tuple[AmountRow, ...]:
-    """Return single-account breakdown rows from the first accounts table that prints them."""
+    """Return single-account breakdown rows from the first accounts table that prints them.
+
+    Any breakdown items present in another part of the same statement are reported
+    into ``mismatches`` rather than silently dropped.
+    """
     ars = data.release.ars
+    closing_year = doc.plan_year
     by_part: dict[int, list[AmountRow]] = defaultdict(list)
     for row in data.amounts:
         if (
@@ -2490,7 +2504,38 @@ def _accounts_statement_items(
             by_part[row.part].append(row)
     if not by_part:
         return ()
-    return tuple(by_part[min(by_part)])
+    chosen_part = min(by_part)
+    if mismatches is not None and len(by_part) > 1:
+        for extra_part in sorted(by_part):
+            if extra_part == chosen_part:
+                continue
+            by_row_col: dict[tuple[int, int, int | None, str], list[int]] = defaultdict(list)
+            for extra in by_part[extra_part]:
+                role = accounts_column_role(extra.kind, extra.fiscal_year, closing_year)
+                by_row_col[(extra.row_no, extra.column_no, extra.fiscal_year, role)].append(
+                    extra.amount_eur
+                )
+            for (row_no, col_no, fy, role), vals in sorted(by_row_col.items()):
+                vals_sum = sum(vals)
+                mismatches.append(
+                    AccountsItemsMismatch(
+                        fiscal_year=closing_year,
+                        statement=statement,
+                        row=row_no,
+                        column=col_no,
+                        fiscal_year_column=fy,
+                        role=role,
+                        row_amount=None,
+                        items_sum=vals_sum,
+                        item_count=len(vals),
+                        difference=vals_sum,
+                        reason=(
+                            f"breakdown items in part {extra_part} ignored "
+                            f"(chosen part {chosen_part})"
+                        ),
+                    )
+                )
+    return tuple(by_part[chosen_part])
 
 
 def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[str, Any]:
@@ -2706,10 +2751,36 @@ def _accounts_kinds_for_statement(
         label_by_row.setdefault(row.row_no, row.label)
 
     items_by_row_pos: dict[int, dict[int, list[AmountRow]]] = defaultdict(lambda: defaultdict(list))
+    uncarried_by_row_col: dict[tuple[int, int, int | None, str], list[int]] = defaultdict(list)
     for item_row in item_rows:
-        if item_row.row_no not in specs_by_row or item_row.item_no is None:
+        if item_row.item_no is None:
+            continue
+        if item_row.row_no not in specs_by_row:
+            role = accounts_column_role(item_row.kind, item_row.fiscal_year, closing_year)
+            uncarried_by_row_col[
+                (item_row.row_no, item_row.column_no, item_row.fiscal_year, role)
+            ].append(item_row.amount_eur)
             continue
         items_by_row_pos[item_row.row_no][item_row.position].append(item_row)
+
+    if uncarried_by_row_col and mismatches is not None:
+        for (row_no, col_no, fy, role), vals in sorted(uncarried_by_row_col.items()):
+            vals_sum = sum(vals)
+            mismatches.append(
+                AccountsItemsMismatch(
+                    fiscal_year=closing_year,
+                    statement=statement,
+                    row=row_no,
+                    column=col_no,
+                    fiscal_year_column=fy,
+                    role=role,
+                    row_amount=None,
+                    items_sum=vals_sum,
+                    item_count=len(vals),
+                    difference=vals_sum,
+                    reason=f"breakdown items under uncarried {statement} row {row_no}",
+                )
+            )
 
     target_keys = [(col.fiscal_year, col.role) for col in target_columns]
     kinds: list[dict[str, Any]] = []
@@ -2792,11 +2863,12 @@ def get_accounts(
     _require_area(data, ars)
     _require_accounts_year(data, fiscal_year)
 
+    found_mismatches: list[AccountsItemsMismatch] = []
     doc = _select_accounts_document(data.documents, fiscal_year)
     res_rows = _accounts_first_statement_rows(data, doc, "result")
     fin_rows = _accounts_first_statement_rows(data, doc, "financial")
-    res_items = _accounts_statement_items(data, doc, "result")
-    fin_items = _accounts_statement_items(data, doc, "financial")
+    res_items = _accounts_statement_items(data, doc, "result", mismatches=found_mismatches)
+    fin_items = _accounts_statement_items(data, doc, "financial", mismatches=found_mismatches)
 
     table_columns: list[tuple[_ColumnSpec, ...]] = []
     if res_rows:
@@ -2805,7 +2877,6 @@ def get_accounts(
         table_columns.append(_extract_accounts_columns(fin_rows, fiscal_year))
     unified_columns = _collect_statement_columns(table_columns, by_key_max=True)
 
-    found_mismatches: list[AccountsItemsMismatch] = []
     result_kinds = _accounts_kinds_for_statement(
         res_rows,
         item_rows=res_items,

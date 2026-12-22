@@ -236,3 +236,12 @@ def test_archived_accounts_2025_rows_1_2_4_5_7_match_released_figures(
     assert row1_by_item["4021000"]["amounts"][actual_2025_idx] == 6_024_078
     assert row1_by_item["4012000"]["amounts"][actual_2025_idx] == 2_427_477
     assert row1_by_item["4013000"]["amounts"][actual_2025_idx] == 2_401_931
+
+    # 2020 prints account 4162001 without a name (`label == ""`); verify it survives freeze cleanly.
+    if 2020 in pdfs:
+        acc_2020 = json.loads(
+            (out_dir / f"v1/budget/{_SYNTHETIC_ARS}/accounts/2020.json").read_text(encoding="utf-8")
+        )
+        row2_2020 = next(entry for entry in acc_2020["result"] if entry["row"] == 2)
+        item_4162001 = next(it for it in row2_2020["items"] if it["item"] == "4162001")
+        assert item_4162001["label"] == ""
