@@ -67,7 +67,12 @@ import {
 	formatPagesOrDerived,
 } from "./supplements.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
+import {
+	assignEllipsisFreeRingLabels,
+	assignRingShortLabels,
+	formatPages,
+	type PreparedLevelExplorer,
+} from "./view-helpers.ts";
 
 export const TAX_TRANSFER_CODE_PREFIX = "6.1.1";
 export const GENERAL_FINANCE_CODE_PREFIX = "6.1.2";
@@ -1300,18 +1305,19 @@ export function prepareIncomeKindExplorer(params: {
 	}
 
 	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
-	if (overflow) segSources.push(t.explorer.otherSegment);
-	const segShortLabels = assignRingShortLabels(segSources);
+	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const part = positiveParts[i];
 		const share = shareDenom > 0 ? part.amount / shareDenom : 0;
 		const c = incomeColour(i);
+		const ringLabel = segShortLabels[i];
 		segments.push({
 			key: String(i),
 			label: part.label,
-			shortLabel: segShortLabels[i],
+			shortLabel: ringLabel ?? undefined,
+			preferNumberKey: ringLabel === null,
 			labelLang: part.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(part.amount),
@@ -1334,7 +1340,7 @@ export function prepareIncomeKindExplorer(params: {
 			segments.push({
 				key: "other",
 				label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
-				shortLabel: segShortLabels[headCount],
+				shortLabel: t.explorer.otherSegment,
 				labelLang: undefined,
 				isOther: true,
 				amountShort: formatAmtShort(tailAmt),

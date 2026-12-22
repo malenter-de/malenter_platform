@@ -43,7 +43,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { assignRingShortLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
+import { assignEllipsisFreeRingLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
 
 export type AccountsKindSide = "income" | "expenses";
 
@@ -523,8 +523,7 @@ export function prepareAccountsKindExplorer(params: {
 	}
 
 	const segSources = positiveItems.slice(0, headCount).map((it) => it.label);
-	if (overflow) segSources.push(t.explorer.otherSegment);
-	const segShortLabels = assignRingShortLabels(segSources);
+	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -532,10 +531,12 @@ export function prepareAccountsKindExplorer(params: {
 		const amt = it.actual as number;
 		const share = shareDenom > 0 ? amt / shareDenom : 0;
 		const c = slotForIndex(i);
+		const ringLabel = segShortLabels[i];
 		segments.push({
 			key: String(i),
 			label: it.label,
-			shortLabel: segShortLabels[i],
+			shortLabel: ringLabel ?? undefined,
+			preferNumberKey: ringLabel === null,
 			labelLang: it.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(amt),
@@ -558,7 +559,7 @@ export function prepareAccountsKindExplorer(params: {
 			segments.push({
 				key: "other",
 				label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
-				shortLabel: segShortLabels[headCount],
+				shortLabel: t.explorer.otherSegment,
 				labelLang: undefined,
 				isOther: true,
 				amountShort: formatAmtShort(tailAmt),

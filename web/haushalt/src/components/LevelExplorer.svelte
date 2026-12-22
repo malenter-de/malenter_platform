@@ -214,6 +214,8 @@ export interface ExplorerSegment {
 	key: string;
 	label: string;
 	shortLabel?: string;
+	/** When true, show the ranked number key on the ring instead of a long truncated text label (review_1 L1). */
+	preferNumberKey?: boolean;
 	labelLang?: string;
 	isOther: boolean;
 	amountShort: string;
@@ -427,7 +429,8 @@ const ringData = $derived.by(() => {
 	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
-		const showFullLabel = datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9;
+		const showFullLabel =
+			!datum.data.preferNumberKey && (datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9);
 		const sin = Math.sin(midAngle);
 		const cos = Math.cos(midAngle);
 		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
