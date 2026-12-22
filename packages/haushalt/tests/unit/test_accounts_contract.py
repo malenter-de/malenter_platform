@@ -51,6 +51,20 @@ def _valid_accounts_payload() -> dict[str, object]:
                 "sign": 1,
                 "feeds": 10,
                 "amounts": [1000, 1100, 1050, None],
+                "items": [
+                    {
+                        "item": "4012000",
+                        "label": "Grundsteuer B",
+                        "page": 77,
+                        "amounts": [400, 450, 420, 0],
+                    },
+                    {
+                        "item": "4021000",
+                        "label": "Gemeindeanteil Einkommenssteuer",
+                        "page": 77,
+                        "amounts": [600, 650, 630, 0],
+                    },
+                ],
             },
             {
                 "row": 11,
@@ -58,6 +72,7 @@ def _valid_accounts_payload() -> dict[str, object]:
                 "sign": -1,
                 "feeds": 17,
                 "amounts": [800, 900, 850, 20],
+                "items": [],
             },
         ],
         "financial": [
@@ -67,6 +82,7 @@ def _valid_accounts_payload() -> dict[str, object]:
                 "sign": 1,
                 "feeds": 9,
                 "amounts": [1000, 1100, 1040, None],
+                "items": [],
             },
         ],
         "checks": {
@@ -190,6 +206,75 @@ def test_get_accounts_is_a_frozen_operation_and_validates_payload(
     extra["unexpected"] = True
     with pytest.raises(ContractValidationError):
         validator.validate("getAccounts", address, extra)
+
+
+def test_accounts_kind_figures_and_items_contract_rules(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """AccountsKindFigures requires `items`, validates AccountsItem, and keeps KindFigures separate."""
+    validator = load_contract_validator(haushalt_openapi_spec)
+    address = f"/v1/budget/{SYNTHETIC_ARS}/accounts/2024"
+    payload = _valid_accounts_payload()
+
+    # Row missing `items` is rejected on AnnualAccounts.result and .financial.
+    missing_res_items = copy.deepcopy(payload)
+    res_rows = missing_res_items["result"]
+    assert isinstance(res_rows, list) and isinstance(res_rows[0], dict)
+    del res_rows[0]["items"]
+    with pytest.raises(ContractValidationError):
+        validator.validate("getAccounts", address, missing_res_items)
+
+    missing_fin_items = copy.deepcopy(payload)
+    fin_rows = missing_fin_items["financial"]
+    assert isinstance(fin_rows, list) and isinstance(fin_rows[0], dict)
+    del fin_rows[0]["items"]
+    with pytest.raises(ContractValidationError):
+        validator.validate("getAccounts", address, missing_fin_items)
+
+    # AccountsItem requires item, label, page (>= 1) and amounts, and forbids extra fields.
+    bad_page = copy.deepcopy(payload)
+    res_rows_p = bad_page["result"]
+    assert isinstance(res_rows_p, list) and isinstance(res_rows_p[0], dict)
+    items_p = res_rows_p[0]["items"]
+    assert isinstance(items_p, list) and isinstance(items_p[0], dict)
+    items_p[0]["page"] = 0
+    with pytest.raises(ContractValidationError):
+        validator.validate("getAccounts", address, bad_page)
+
+    extra_item_field = copy.deepcopy(payload)
+    res_rows_e = extra_item_field["result"]
+    assert isinstance(res_rows_e, list) and isinstance(res_rows_e[0], dict)
+    items_e = res_rows_e[0]["items"]
+    assert isinstance(items_e, list) and isinstance(items_e[0], dict)
+    items_e[0]["extra"] = True
+    with pytest.raises(ContractValidationError):
+        validator.validate("getAccounts", address, extra_item_field)
+
+    # KindFigures (used by getLens / Node.kinds) remains untouched and rejects `items`.
+    validator.validate_component(
+        "KindFigures",
+        "/test/kind_figures",
+        {
+            "row": 1,
+            "label": "Steuern und ähnliche Abgaben",
+            "sign": 1,
+            "feeds": 10,
+            "amounts": [1000, 1100],
+        },
+    )
+    with pytest.raises(ContractValidationError):
+        validator.validate_component(
+            "KindFigures",
+            "/test/kind_figures_with_items",
+            {
+                "row": 1,
+                "label": "Steuern und ähnliche Abgaben",
+                "sign": 1,
+                "feeds": 10,
+                "amounts": [1000, 1100],
+                "items": [],
+            },
+        )
 
 
 def test_fiscal_year_accounts_is_optional_and_validates_summary_and_null(

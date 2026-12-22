@@ -73,7 +73,7 @@ export interface paths {
 		};
 		/**
 		 * One fiscal year's annual accounts, its statements and cross-document checks.
-		 * @description The released annual accounts (Jahresabschluss) that close one fiscal year: the document, its columns (previous-year result, updated plan, actual result, carried-over authorisations), the overall result and financial statements by kind of income, expense or payment, and the cross-document checks computed during the release.
+		 * @description The released annual accounts (Jahresabschluss) that close one fiscal year: the document, its columns (previous-year result, updated plan, actual result, carried-over authorisations), the overall result and financial statements by kind of income, expense or payment (each row with its printed breakdown into single accounts under `items`, where present and verified against the row total), and the cross-document checks computed during the release.
 		 */
 		get: operations["getAccounts"];
 		put?: never;
@@ -531,11 +531,40 @@ export interface components {
 			document: components["schemas"]["Document"];
 			/** @description The columns of the annual accounts statements, in printed order: `actual` for previous-year and current-year results, `updated_plan` for the updated plan, `carryover` for authorisations carried over into the next year. */
 			columns: components["schemas"]["Column"][];
-			/** @description The overall result statement (Ergebnisrechnung) by kind of income and expense: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash). `feeds` is 10 for ordinary income, 17 for ordinary expenses, 21 for financial income and expenses; `sign` is 1 for income and -1 for expenses (with negative outflow rows normalised to positive magnitudes). Empty if the result statement was held back. */
-			result: components["schemas"]["KindFigures"][];
-			/** @description The overall financial statement (Finanzrechnung) by kind of payment: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash). `feeds` is 9, 16, 26, 34, 43 as in `Node.financial_kinds`; `sign` is 1 for inflows and -1 for outflows (with negative outflow rows normalised to positive magnitudes). Empty if the financial statement was held back. */
-			financial: components["schemas"]["KindFigures"][];
+			/** @description The overall result statement (Ergebnisrechnung) by kind of income and expense: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash) and `items` holding its printed single accounts where present and verified against the row total (empty otherwise). `feeds` is 10 for ordinary income, 17 for ordinary expenses, 21 for financial income and expenses; `sign` is 1 for income and -1 for expenses (with negative outflow rows normalised to positive magnitudes). Empty if the result statement was held back. */
+			result: components["schemas"]["AccountsKindFigures"][];
+			/** @description The overall financial statement (Finanzrechnung) by kind of payment: one entry per non-total component row in the form's order, with `amounts` aligned to `columns` (null where a column is absent or prints a dash) and `items` holding its printed single accounts where present and verified against the row total (empty otherwise). `feeds` is 9, 16, 26, 34, 43 as in `Node.financial_kinds`; `sign` is 1 for inflows and -1 for outflows (with negative outflow rows normalised to positive magnitudes). Empty if the financial statement was held back. */
+			financial: components["schemas"]["AccountsKindFigures"][];
 			checks: components["schemas"]["AccountsChecks"];
+		};
+		/** @description One kind of income or expense, or of payment, in an annual accounts statement (`AnnualAccounts.result` or `AnnualAccounts.financial`), across `AnnualAccounts.columns`, together with its single-account breakdown (`items`) when the document prints one. */
+		AccountsKindFigures: {
+			/** @description The row's number in the model form. */
+			row: number;
+			/** @description The row's label as printed, `Steuern und ähnliche Abgaben`. */
+			label: string;
+			/**
+			 * @description How the row enters the statement total: 1 for income or inflows, -1 for expenses or outflows.
+			 * @enum {integer}
+			 */
+			sign: 1 | -1;
+			/** @description The total row the form adds this row into first (10, 17 or 21 in the result statement; 9, 16, 26, 34 or 43 in the financial statement). */
+			feeds: number;
+			/** @description Whole euros, aligned to `AnnualAccounts.columns`; null where a column is absent or prints a dash. */
+			amounts: (number | null)[];
+			/** @description The single accounts printed below this row, in printed order. Always present in answers frozen from this schema revision on (older frozen answers lack it; clients reading earlier releases should treat a missing field as empty). Empty where the document prints no single accounts for this row, where the detailed table carrying them was held back (named in `document.held_back_tables`), or where the items do not add up to the row within rounding (half a euro per item). Accounts with a dash in every column are left out. */
+			items: components["schemas"]["AccountsItem"][];
+		};
+		/** @description One single account printed below a row of an annual accounts statement (`AnnualAccounts.result` or `AnnualAccounts.financial`). Accounts with a dash in every column are omitted. */
+		AccountsItem: {
+			/** @description The account number as printed (for example `4021000`). */
+			item: string;
+			/** @description The account's label as read from the document (including any printed truncation; wording is left to the client). */
+			label: string;
+			/** @description The PDF page the account stands on, counted from 1. */
+			page: number;
+			/** @description Whole euros, aligned to `AnnualAccounts.columns` under the same rules as its row (null where a column is absent or prints a dash, same sign rule as the row). */
+			amounts: (number | null)[];
 		};
 		/** @description Cross-document checks computed during the release for this fiscal year's annual accounts. Neither check blocks a release. */
 		AccountsChecks: {

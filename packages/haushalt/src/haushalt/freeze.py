@@ -13,6 +13,7 @@ writing, and writes deterministic UTF-8 JSON with sorted keys.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -22,6 +23,7 @@ import psycopg
 
 from haushalt.answers import (
     ACCOUNTS_UNIT_SLUG,
+    AccountsItemsMismatch,
     ProblemError,
     PublishedRelease,
     get_accounts,
@@ -50,10 +52,12 @@ from malenter.freeze import (
 )
 
 DEFAULT_SPEC_PATH = Path("spec/api/haushalt.openapi.yaml")
+_LOGGER = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_SPEC_PATH",
     "JSON_SCHEMA_2020_12",
+    "AccountsItemsMismatch",
     "ContractValidationError",
     "ContractValidator",
     "build_frozen_answers",
@@ -72,6 +76,7 @@ def build_frozen_answers(
     data: PublishedRelease,
     *,
     product_areas: Mapping[str, str] | None = None,
+    warnings: list[AccountsItemsMismatch] | None = None,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """Build every frozen operation answer for ``data``.
 
@@ -79,12 +84,15 @@ def build_frozen_answers(
         data: In-memory release snapshot read from ``published.*``.
         product_areas: Optional product-area digit-to-name table; defaults to
             ``haushalt/frameworks/product_areas.toml``.
+        warnings: Optional list receiving any annual-accounts item-sum
+            mismatches; when omitted, mismatches are logged as warnings.
 
     Returns:
         Ordered list of ``(operation_id, address, payload)`` tuples.
     """
     areas_table = load_product_areas() if product_areas is None else product_areas
     answers: list[tuple[str, str, dict[str, Any]]] = []
+    found_warnings: list[AccountsItemsMismatch] = []
 
     budgets_payload = list_budgets(data)
     answers.append(("listBudgets", "/v1/budget", budgets_payload))
@@ -154,9 +162,15 @@ def build_frozen_answers(
                 (
                     "getAccounts",
                     f"/v1/budget/{ars}/accounts/{fiscal_year}",
-                    get_accounts(data, ars, fiscal_year),
+                    get_accounts(data, ars, fiscal_year, mismatches=found_warnings),
                 )
             )
+
+    if warnings is not None:
+        warnings.extend(found_warnings)
+    else:
+        for mismatch in found_warnings:
+            _LOGGER.warning("%s", mismatch.format_warning())
 
     return answers
 
@@ -168,12 +182,15 @@ def freeze_release(
     release: str = "latest",
     spec_path: Path = DEFAULT_SPEC_PATH,
     product_areas: Mapping[str, str] | None = None,
+    warnings: list[AccountsItemsMismatch] | None = None,
 ) -> list[Path]:
     """Validate and write every frozen answer of a release to ``out_dir``.
 
     Every answer is validated against ``spec_path`` before any file is written.
     If any answer fails validation, :class:`ContractValidationError` is raised
-    naming the address and fault and nothing is written.
+    naming the address and fault and nothing is written. Any annual-accounts
+    row whose items fail the sum check has ``items`` omitted and is reported on
+    ``stderr`` (and appended to ``warnings`` when provided).
 
     Args:
         source: Either an in-memory :class:`PublishedRelease` or an open
@@ -182,19 +199,30 @@ def freeze_release(
         release: Release label or ``"latest"`` (used when ``source`` is a connection).
         spec_path: Path to the OpenAPI 3.1 contract YAML file.
         product_areas: Optional product-area digit-to-name mapping.
+        warnings: Optional list receiving any annual-accounts item-sum mismatches.
 
     Returns:
         List of written JSON file paths in deterministic order.
     """
     validator = load_contract_validator(spec_path)
     data = source if isinstance(source, PublishedRelease) else load_release(source, release=release)
-    answers = build_frozen_answers(data, product_areas=product_areas)
-    return write_frozen_answers(
+    found_warnings: list[AccountsItemsMismatch] = []
+    answers = build_frozen_answers(
+        data,
+        product_areas=product_areas,
+        warnings=found_warnings,
+    )
+    written = write_frozen_answers(
         answers,
         out_dir,
         validator=validator,
         prune_subdir=Path("v1/budget"),
     )
+    if warnings is not None:
+        warnings.extend(found_warnings)
+    for mismatch in found_warnings:
+        print(f"warning: {mismatch.format_warning()}", file=sys.stderr)
+    return written
 
 
 def _resolve_default_spec(spec_arg: Path | None) -> Path:

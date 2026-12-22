@@ -8,6 +8,8 @@ import process from "node:process";
 import type { components, operations } from "./schema";
 
 export type AccountsChecks = components["schemas"]["AccountsChecks"];
+export type AccountsItem = components["schemas"]["AccountsItem"];
+export type AccountsKindFigures = components["schemas"]["AccountsKindFigures"];
 export type AccountsSummary = components["schemas"]["AccountsSummary"];
 export type AnnualAccounts = operations["getAccounts"]["responses"]["200"]["content"]["application/json"];
 export type Area = components["schemas"]["Area"];
@@ -176,7 +178,14 @@ export async function listDocuments(ars: string): Promise<DocumentList> {
 export async function getAccounts(ars: string, fiscalYear: number): Promise<AnnualAccounts> {
 	assertArs(ars);
 	assertPlanYear(fiscalYear);
-	return readFrozenJson<AnnualAccounts>(`/v1/budget/${ars}/accounts/${fiscalYear}`);
+	const raw = await readFrozenJson<AnnualAccounts>(`/v1/budget/${ars}/accounts/${fiscalYear}`);
+	// Older frozen releases omit `items` on AnnualAccounts rows; default missing arrays to []
+	// so builds against older releases keep working without page changes.
+	return {
+		...raw,
+		result: raw.result.map((row) => (Array.isArray(row.items) ? row : { ...row, items: [] })),
+		financial: raw.financial.map((row) => (Array.isArray(row.items) ? row : { ...row, items: [] })),
+	};
 }
 
 /** Read one budget plan with its columns, totals and lenses. */

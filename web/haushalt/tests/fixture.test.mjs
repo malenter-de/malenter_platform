@@ -2,7 +2,8 @@
 // using AJV (JSON Schema Draft 2020-12) and verifies tree summation invariants.
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -431,4 +432,44 @@ test("finance-statistics fixture validates against finanzstatistik.openapi.yaml,
 		/daten\/finanzstatistik\/\$\{FS_LABEL\}\/api\/v1\/finance-stats\.json/,
 		"scripts/check-live.sh must verify frozen finance-stats.json answer",
 	);
+});
+
+test("gen-fixture-accounts.mjs generates schema-valid accounts JSON carrying items matching fixture-accounts", async () => {
+	const getValidator = await buildValidator();
+	const validateAccounts = getValidator("AnnualAccounts");
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-gen-accounts-"));
+
+	try {
+		await mkdir(path.join(tmpRoot, "scripts"), { recursive: true });
+		await mkdir(path.join(tmpRoot, "tests/fixture"), { recursive: true });
+		await cp(
+			path.join(pkgRoot, "scripts/gen-fixture-accounts.mjs"),
+			path.join(tmpRoot, "scripts/gen-fixture-accounts.mjs"),
+		);
+		await cp(path.join(pkgRoot, "scripts/gen-fixture-years.mjs"), path.join(tmpRoot, "scripts/gen-fixture-years.mjs"));
+		await cp(fixtureRoot, path.join(tmpRoot, "tests/fixture/api"), { recursive: true });
+
+		execFileSync("node", [path.join(tmpRoot, "scripts/gen-fixture-accounts.mjs")], { cwd: tmpRoot });
+
+		for (const year of [2024, 2025]) {
+			const genPath = path.join(tmpRoot, `tests/fixture-accounts/api/v1/budget/999990000000/accounts/${year}.json`);
+			const refPath = path.join(accountsFixtureRoot, `v1/budget/999990000000/accounts/${year}.json`);
+			const generated = JSON.parse(await readFile(genPath, "utf8"));
+			const checkedIn = JSON.parse(await readFile(refPath, "utf8"));
+			assert.equal(
+				validateAccounts(generated),
+				true,
+				`gen-fixture-accounts.mjs output for ${year} failed AnnualAccounts schema: ${JSON.stringify(validateAccounts.errors)}`,
+			);
+			assert.deepEqual(
+				generated,
+				checkedIn,
+				`gen-fixture-accounts.mjs output for ${year} drifted from fixture-accounts`,
+			);
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
 });

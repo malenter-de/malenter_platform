@@ -402,6 +402,18 @@ uv run --locked python -m haushalt.freeze \
   The plan as first decided is also frozen under
   `getOriginalPlan` (`/v1/budget/{ars}/plans/{plan_year}/original`) and
   `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
+  For annual accounts (`getAccounts`), each row of `result` and `financial`
+  carries its single-account breakdown in `items` (always present in answers
+  frozen from now on; older frozen answers lack it). `items` is empty where the
+  document prints none for that row, where the detailed table carrying them was
+  held back (named in `document.held_back_tables`), or where the items fail the
+  sum check; accounts with a dash in every column are omitted, and labels stay
+  as read from the document (including any printed truncation). Every row's
+  items are checked against the row total in every column within half a euro
+  per item (including items under rows absent from the summary table or in
+  columns absent from the statement); where any column differs by more than
+  rounding, `items` is left empty for that row and the freeze prints a warning
+  naming the row, column and difference to `stderr`.
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
   database access fails (leaving `--out` untouched on validation failure).
 - **Person decides:** choose the release label to publish and hand the release
@@ -442,7 +454,8 @@ which plan and column to read for each fiscal year:
 - **`accounts`** is `null` where no annual accounts are released for the year,
   or an `AccountsSummary` (`sha256`, `totals` with `role: "actual"`,
   `updated_plan` with `role: "plan"`, and `financial` or `null`). Detailed
-  statement kinds and cross-document checks live at `getAccounts`
+  statement kinds (each row with its verified single-account breakdown under
+  `items`) and cross-document checks live at `getAccounts`
   (`v1/budget/<ars>/accounts/<fiscal_year>.json`).
 - **`planned`** follows the same order without `actual` and without `planning`,
   and is `null` when neither exists (where `best` is itself a plan, `planned`
