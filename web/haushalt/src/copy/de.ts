@@ -2309,7 +2309,13 @@ export const de = {
 					"Änderungen durch Nachtragshaushalte: Gesamtwerte und größte Änderungen nach Einheiten (vorher/nachher).",
 				promptLabel: "Nachtragshaushalte (vorher und nachher)",
 			},
+			terms: {
+				title: "Wichtige Begriffe (Glossar)",
+				description: "Alle wichtigen Haushaltsbegriffe in je einem Satz erklärt.",
+				promptLabel: "Begriffe und Glossar",
+			},
 		} satisfies Record<BriefTopicId, { title: string; description: string; promptLabel: string }>,
+		sec3Heading: "Wichtige Begriffe (je ein Satz)",
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
 		splitPromptLabel: "{label} ({areas})",

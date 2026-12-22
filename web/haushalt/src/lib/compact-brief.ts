@@ -1498,6 +1498,29 @@ function renderSupplementsFile(ctx: BriefCtx): CompactBriefFile {
 	});
 }
 
+// ── File 8: Key budget terms (one-sentence glossary definitions) ──
+
+function renderTermsFile(ctx: BriefCtx): CompactBriefFile {
+	const { locale, cb, t } = ctx;
+	const lines = [
+		`## ${cb.sec3Heading}`,
+		"",
+		...t.pages.glossary.terms.map((entry) =>
+			entry.germanTerm
+				? `- **${entry.term} (${entry.germanTerm})**: ${entry.short}`
+				: `- **${entry.term}**: ${entry.short}`,
+		),
+		"",
+		`- ${cb.metaGlossary}: ${routes.glossary[locale]}`,
+	];
+	return wrapBriefFile(ctx, {
+		topic: "terms",
+		part: briefTopicPart.terms[locale],
+		...cb.files.terms,
+		bodyLines: lines,
+	});
+}
+
 // ── Public builders & cached loader ──
 
 /** Pure builder producing all self-contained topic brief files (overview first, each <= 9,000 characters). */
@@ -1544,6 +1567,7 @@ export function renderCompactBriefs(inputs: CompactBriefInputs): CompactBriefFil
 		...renderUnitsFiles(ctx),
 		...renderInvestmentsFiles(ctx),
 		renderSupplementsFile(ctx),
+		renderTermsFile(ctx),
 	];
 	return [renderOverviewFile(ctx, others), ...others];
 }

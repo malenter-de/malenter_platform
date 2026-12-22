@@ -799,6 +799,7 @@ DE_REQUIRED_BRIEFS=(
 	"/haushalt-themen.txt"
 	"/haushalt-investitionen.txt"
 	"/haushalt-nachtrag.txt"
+	"/haushalt-begriffe.txt"
 )
 EN_REQUIRED_BRIEFS=(
 	"/en/budget-taxes.txt"
@@ -806,6 +807,7 @@ EN_REQUIRED_BRIEFS=(
 	"/en/budget-topics.txt"
 	"/en/budget-investments.txt"
 	"/en/budget-supplements.txt"
+	"/en/budget-terms.txt"
 )
 FOUND_DE_OVERVIEW=0
 FOUND_EN_OVERVIEW=0

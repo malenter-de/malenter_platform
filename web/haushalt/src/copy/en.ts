@@ -2222,7 +2222,13 @@ export const en: Copy = {
 				description: "What supplementary budgets changed: overall totals and largest changes by unit (before/after).",
 				promptLabel: "Supplementary budgets (before and after)",
 			},
+			terms: {
+				title: "Key terms (glossary)",
+				description: "All key municipal budget terms explained in one sentence each.",
+				promptLabel: "Terms and glossary",
+			},
 		},
+		sec3Heading: "Key terms (one sentence each)",
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
 		splitPromptLabel: "{label} ({areas})",

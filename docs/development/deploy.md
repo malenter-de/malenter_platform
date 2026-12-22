@@ -101,8 +101,9 @@ summary, and exits 1 if any check fails:
   and a release data file, `/glossar.json`, and all plain-text brief files
   (`/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`,
   `/haushalt-themen.txt`, `/haushalt-einheiten*.txt`,
-  `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`, and their
-  `/en/budget-*.txt` equivalents) carry their cache, charset (`text/plain;
+  `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`,
+  `/haushalt-begriffe.txt`, and their `/en/budget-*.txt` equivalents) carry
+  their cache, charset (`text/plain;
   charset=utf-8` for the briefs), end-of-file marker, and CORS headers, HTML
   pages carry no CORS header, and
   `Content-Security-Policy` `script-src` hashes match the inline scripts of the

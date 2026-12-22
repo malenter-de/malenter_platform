@@ -17,7 +17,15 @@ export const routes = {
 } as const satisfies Record<string, Record<Locale, string>>;
 
 /** Topic identifiers for the split plain-text budget briefs. */
-export type BriefTopicId = "overview" | "taxes" | "tasks" | "topics" | "units" | "investments" | "supplements";
+export type BriefTopicId =
+	| "overview"
+	| "taxes"
+	| "tasks"
+	| "topics"
+	| "units"
+	| "investments"
+	| "supplements"
+	| "terms";
 
 /** Plain route slug per brief topic and language (after `haushalt-` / `budget-`). */
 export const briefTopicPart = {
@@ -28,6 +36,7 @@ export const briefTopicPart = {
 	units: { de: "einheiten", en: "units" },
 	investments: { de: "investitionen", en: "investments" },
 	supplements: { de: "nachtrag", en: "supplements" },
+	terms: { de: "begriffe", en: "terms" },
 } as const satisfies Record<BriefTopicId, Record<Locale, string>>;
 
 /** Root-relative address for a brief file part slug (`kompakt`, `steuern`, `einheiten-1`, ...). */

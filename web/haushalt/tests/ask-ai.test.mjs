@@ -56,7 +56,7 @@ const fixtureTaxesApiDir = path.join(here, "fixture-taxes/api");
 const popFixtureApiDir = path.join(here, "fixture/population/api");
 const fsFixtureApiDir = path.join(here, "fixture/finanzstatistik/api");
 
-const EXPECTED_TOPICS = ["overview", "taxes", "tasks", "topics", "units", "investments", "supplements"];
+const EXPECTED_TOPICS = ["overview", "taxes", "tasks", "topics", "units", "investments", "supplements", "terms"];
 
 async function collectFiles(dir, prefix = "") {
 	const entries = await readdir(dir, { withFileTypes: true });

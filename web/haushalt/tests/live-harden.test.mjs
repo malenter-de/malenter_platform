@@ -305,6 +305,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/haushalt-einheiten.txt",
 			"/haushalt-investitionen.txt",
 			"/haushalt-nachtrag.txt",
+			"/haushalt-begriffe.txt",
 			"/en/budget-brief.txt",
 			"/en/budget-taxes.txt",
 			"/en/budget-tasks.txt",
@@ -312,6 +313,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			"/en/budget-units.txt",
 			"/en/budget-investments.txt",
 			"/en/budget-supplements.txt",
+			"/en/budget-terms.txt",
 		]) {
 			assert.equal(hasCors(uri), true, `expected Access-Control-Allow-Origin: * for ${uri}`);
 		}
