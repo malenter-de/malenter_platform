@@ -343,6 +343,16 @@ jobs:
           else
             upload_line="not complete — workflow stopped before upload (live site unchanged)"
           fi
+          if [ -n "${POPULATION_TAG:-}" ]; then
+            pop_display="\`${POPULATION_TAG}\`"
+          else
+            pop_display="omitted"
+          fi
+          if [ -n "${FINANCE_STATS_TAG:-}" ]; then
+            fs_display="\`${FINANCE_STATS_TAG}\`"
+          else
+            fs_display="omitted"
+          fi
           {
             echo "## Deploy summary"
             echo ""
@@ -353,8 +363,8 @@ jobs:
             fi
             echo "- **Smoke test:** ${SMOKE_OUTCOME:-not run}"
             echo "- **Release:** \`${RELEASE_TAG}\`"
-            echo "- **Population:** ${POPULATION_TAG:+\`${POPULATION_TAG}\`}${POPULATION_TAG:-omitted}"
-            echo "- **Finance stats:** ${FINANCE_STATS_TAG:+\`${FINANCE_STATS_TAG}\`}${FINANCE_STATS_TAG:-omitted}"
+            echo "- **Population:** ${pop_display}"
+            echo "- **Finance stats:** ${fs_display}"
             if [ -n "${WITHOUT_PARTS:-}" ]; then
               echo "- **Without:** \`${WITHOUT_PARTS}\`"
             fi
