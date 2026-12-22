@@ -257,8 +257,8 @@ census switchover years or 2016's population reporting-date fallback).
 
 ## Finance indicator catalogue
 
-Every row written to `finanzstatistik.indicator` carries one of the 53 codes
-declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (7
+Every row written to `finanzstatistik.indicator` carries one of the 54 codes
+declared in `packages/finanzstatistik/src/finanzstatistik/indicators.py` (8
 from the core-budget debt table, 16 from the Realsteuervergleich L II 7 report,
 and 30 from Wegweiser Kommune; overlapping concepts across sources keep
 distinct codes).
@@ -270,7 +270,8 @@ distinct codes).
 | `debt_core_yoy_pct` | `percent` | Core budget debt year-on-year change | Veränderung der Verschuldung im Kernhaushalt gegenüber Vorjahr | Insgesamt – Veränd. gegenüber Vorjahr in % (Statistisches Amt) |
 | `debt_non_public_total` | `EUR` | Debt to non-public sector (total) | Schulden beim nicht-öffentlichen Bereich insgesamt | davon beim nicht-öffentlichen Bereich – insgesamt, 1 000 Euro / volle Euro (Statistisches Amt) |
 | `debt_investment_credits` | `EUR` | Investment credits (non-public sector) | Investitionskredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Investitions-kredite, 1 000 Euro / volle Euro (Statistisches Amt) |
-| `debt_cash_credits` | `EUR` | Cash credits (core budget) | Kassenkredite im Kernhaushalt | darunter Kassenkredite (1 000 Euro) / davon beim nicht-öffentlichen Bereich – davon Kassen-kredite (1 000 Euro / volle Euro, Statistisches Amt) |
+| `debt_cash_credits` | `EUR` | Cash credits (non-public sector) | Kassenkredite beim nicht-öffentlichen Bereich | davon beim nicht-öffentlichen Bereich – davon Kassen-kredite, 1 000 Euro / volle Euro (Statistisches Amt) |
+| `debt_cash_credits_total` | `EUR` | Cash credits (total, core budget) | Kassenkredite im Kernhaushalt insgesamt | darunter Kassenkredite (1 000 Euro) / Summe nicht-öffentlicher und öffentlicher Kassenkredite, 1 000 Euro / volle Euro (Statistisches Amt) |
 | `debt_public_sector_total` | `EUR` | Debt to public sector (total) | Schulden beim öffentlichen Bereich insgesamt | davon beim öffentlichen Bereich – insgesamt, 1 000 Euro / volle Euro (Statistisches Amt) |
 | `property_tax_a_revenue` | `EUR` | Property tax A revenue | Grundsteuer A – Istaufkommen | Grundsteuer A – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `property_tax_a_rate` | `percent` | Property tax A assessment rate | Grundsteuer A – Hebesatz | Grundsteuer A – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |

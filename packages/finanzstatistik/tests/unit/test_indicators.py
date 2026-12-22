@@ -24,7 +24,7 @@ from finanzstatistik.indicators import (
 @pytest.mark.unit
 def test_indicator_catalogue_is_unique_complete_and_well_formed() -> None:
     """Every indicator has a unique snake_case English code, allowed unit, labels and source wording."""
-    assert len(INDICATORS) == 53
+    assert len(INDICATORS) == 54
     assert len(INDICATOR_BY_CODE) == len(INDICATORS)
     assert set(ALLOWED_BREAK_KINDS) == {"definition", "population_basis", "source"}
 

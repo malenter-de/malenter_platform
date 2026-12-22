@@ -867,8 +867,10 @@ def read_debt_pdf(path: Path) -> tuple[DebtWorkbook, ...]:
                     yoy_change_pct=yoy_change_pct,
                     non_public_total_eur=non_public_total_eur,
                     investment_credits_eur=None,
-                    cash_credits_eur=cash_credits_eur,
+                    cash_credits_eur=None,
                     public_sector_total_eur=public_sector_total_eur,
+                    public_cash_credits_eur=None,
+                    total_cash_credits_eur=cash_credits_eur,
                 )
             )
 

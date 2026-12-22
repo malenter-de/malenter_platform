@@ -359,7 +359,7 @@ def test_load_prepared_enforces_loader_role_idempotency_replacement_and_source_i
         for k, r in db.indicators.items()
         if r.source_id == debt_source.id
     }
-    assert len(debt_rows_before) == 7
+    assert len(debt_rows_before) == 8
 
     # 3. Re-loading identical ww_v1 leaves every row and loaded_at tick untouched.
     res_same = load_prepared(

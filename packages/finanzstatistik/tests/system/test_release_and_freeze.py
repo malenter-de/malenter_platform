@@ -462,8 +462,8 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
         )
         assert load_run.returncode == 0, load_run.stderr
 
-    # Expected Musterstadt rows: 3 (debt 2021) + 7 (debt 2024) + 5 (Wegweiser 3 + 2 non-k.A.) = 15.
-    expected_count = 15
+    # Expected Musterstadt rows: 3 (debt 2021) + 8 (debt 2024) + 5 (Wegweiser 3 + 2 non-k.A.) = 16.
+    expected_count = 16
 
     # 4. Cut Release #1 under SET ROLE malenter_release (stamped 2 days earlier so Release #2 is newer).
     ts_1 = datetime.now(UTC) - timedelta(days=2)

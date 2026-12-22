@@ -87,11 +87,21 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
     FinanceIndicator(
         code="debt_cash_credits",
         unit="EUR",
-        label_de="Kassenkredite im Kernhaushalt",
-        label_en="Cash credits (core budget)",
+        label_de="Kassenkredite beim nicht-öffentlichen Bereich",
+        label_en="Cash credits (non-public sector)",
         source_wording=(
-            "darunter Kassenkredite (1 000 Euro) / davon beim nicht-öffentlichen Bereich – "
-            "davon Kassen-kredite (1 000 Euro / volle Euro, Statistisches Amt)"
+            "davon beim nicht-öffentlichen Bereich – davon Kassen-kredite, "
+            "1 000 Euro / volle Euro (Statistisches Amt)"
+        ),
+    ),
+    FinanceIndicator(
+        code="debt_cash_credits_total",
+        unit="EUR",
+        label_de="Kassenkredite im Kernhaushalt insgesamt",
+        label_en="Cash credits (total, core budget)",
+        source_wording=(
+            "darunter Kassenkredite (1 000 Euro) / Summe nicht-öffentlicher und öffentlicher "
+            "Kassenkredite, 1 000 Euro / volle Euro (Statistisches Amt)"
         ),
     ),
     FinanceIndicator(
@@ -475,6 +485,7 @@ DEBT_INDICATOR_CODES: Final[tuple[str, ...]] = (
     "debt_non_public_total",
     "debt_investment_credits",
     "debt_cash_credits",
+    "debt_cash_credits_total",
     "debt_public_sector_total",
 )
 

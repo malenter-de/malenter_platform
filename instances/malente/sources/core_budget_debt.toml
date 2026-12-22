@@ -8,14 +8,16 @@
 # 1,000 EUR through 2023 and whole EUR in 2024).
 #
 # Note on 2021: the 2021 XLSX reports only debt "beim nicht-öffentlichen Bereich"
-# (excluding public-sector debt) and lacks an overall "Insgesamt" block. Neither
-# the table header nor the Impressum equates non-public debt to overall total
-# debt (Malente held 960 thousand EUR of public-sector debt in 2020 and 1,179
-# thousand EUR in 2022). The reader therefore loads only its three matching
-# non-public indicators (`debt_non_public_total`, `debt_investment_credits`,
-# `debt_cash_credits`) and emits no `debt_core_total`, `debt_core_per_resident`,
-# `debt_core_yoy_pct`, or `debt_public_sector_total` for 2021; `debt_non_public_total`
-# provides an unbroken 2012-2024 bridge.
+# (excluding public-sector debt) and lacks an overall "Insgesamt" block and any
+# public-sector cash-credits column. Neither the table header nor the Impressum
+# equates non-public debt to overall total debt (Malente held 960 thousand EUR of
+# public-sector debt in 2020 and 1,179 thousand EUR in 2022). The reader
+# therefore loads only its three matching non-public indicators
+# (`debt_non_public_total`, `debt_investment_credits`, `debt_cash_credits`) and
+# emits no `debt_core_total`, `debt_core_per_resident`, `debt_core_yoy_pct`,
+# `debt_cash_credits_total`, or `debt_public_sector_total` for 2021;
+# `debt_non_public_total` (2012-2024) and `debt_cash_credits` (2021-2024) bridge
+# the gap.
 id = "sh_core_budget_debt"
 format = "debt_table"
 # What the loader records about the source in core.source. German, as the
@@ -63,13 +65,6 @@ kind = "population_basis"
 indicators = ["debt_core_per_resident"]
 text_de = "Ab der Erhebung 2013 beruhen die Werte je Einwohnerin und Einwohner auf dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987."
 text_en = "From the 2013 survey onward, per-resident values use population counts based on the 2011 census instead of projections from the 1987 census."
-
-[[breaks]]
-fiscal_year = 2021
-kind = "definition"
-indicators = ["debt_cash_credits"]
-text_de = "Ab dem Berichtsjahr 2021 weisen die Tabellen nur noch die Kassenkredite beim nicht-öffentlichen Bereich statt aller Kassenkredite insgesamt aus."
-text_en = "From 2021 onward, the tables report only cash credits owed to the non-public sector instead of total cash credits across all creditors."
 
 [[breaks]]
 fiscal_year = 2024

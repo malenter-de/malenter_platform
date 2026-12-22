@@ -84,6 +84,8 @@ class MunicipalityDebt:
     investment_credits_eur: Decimal | None
     cash_credits_eur: Decimal | None
     public_sector_total_eur: Decimal | None
+    public_cash_credits_eur: Decimal | None = None
+    total_cash_credits_eur: Decimal | None = None
 
     def to_indicator_values(self) -> tuple[tuple[str, Decimal], ...]:
         """Return validated ``(indicator_code, value)`` pairs for every non-null figure."""
@@ -94,6 +96,7 @@ class MunicipalityDebt:
             ("debt_non_public_total", self.non_public_total_eur),
             ("debt_investment_credits", self.investment_credits_eur),
             ("debt_cash_credits", self.cash_credits_eur),
+            ("debt_cash_credits_total", self.total_cash_credits_eur),
             ("debt_public_sector_total", self.public_sector_total_eur),
         ]
         result: list[tuple[str, Decimal]] = []
@@ -131,6 +134,7 @@ class _DebtHeader:
     investment_col: int
     cash_col: int
     public_total_col: int | None
+    public_cash_col: int | None
     unit_multiplier: int
 
 
@@ -283,6 +287,7 @@ def _inspect_sheet_header(
         investment_col: int | None = None
         cash_col: int | None = None
         public_total_col: int | None = None
+        public_cash_col: int | None = None
 
         col_stacks: list[list[str]] = [
             [grid[r][c] for r in range(len(grid)) if grid[r][c]] for c in range(width)
@@ -323,6 +328,8 @@ def _inspect_sheet_header(
                     non_public_total_col = col_idx
             elif is_pub and has_insgesamt and not has_cash and public_total_col is None:
                 public_total_col = col_idx
+            elif is_pub and has_cash and public_cash_col is None:
+                public_cash_col = col_idx
 
         if total_col is None and non_public_total_col is None:
             return (
@@ -363,6 +370,7 @@ def _inspect_sheet_header(
             per_resident_col = None
             yoy_col = None
             public_total_col = None
+            public_cash_col = None
             primary_amount_col = non_public_total_col
 
         assert investment_col is not None and cash_col is not None
@@ -382,6 +390,8 @@ def _inspect_sheet_header(
             eur_cols.append(("non-public total", non_public_total_col))
         if public_total_col is not None:
             eur_cols.append(("public-sector total", public_total_col))
+        if public_cash_col is not None:
+            eur_cols.append(("public-sector cash credits", public_cash_col))
         for label, c_idx in eur_cols:
             col_mult = _detect_unit_multiplier(col_stacks[c_idx])
             if col_mult is not None and col_mult != unit_multiplier:
@@ -406,6 +416,7 @@ def _inspect_sheet_header(
                 investment_col=investment_col,
                 cash_col=cash_col,
                 public_total_col=public_total_col,
+                public_cash_col=public_cash_col,
                 unit_multiplier=unit_multiplier,
             ),
             None,
@@ -742,6 +753,30 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
             assert raw_pub is not None
             public_sector_total_eur = _scale_eur(raw_pub, header.unit_multiplier)
 
+        public_cash_credits_eur: Decimal | None = None
+        total_cash_credits_eur: Decimal | None = None
+        if header.public_cash_col is not None:
+            raw_pub_cash = _parse_decimal_cell(
+                _cell_at(row, header.public_cash_col),
+                path=path,
+                row_number=row_number,
+                key=key,
+                column_label="public sector cash credits ('darunter Kassen-kredite')",
+            )
+            assert raw_pub_cash is not None
+            public_cash_credits_eur = _scale_eur(raw_pub_cash, header.unit_multiplier)
+            if (
+                public_sector_total_eur is not None
+                and public_cash_credits_eur > public_sector_total_eur + tolerance
+            ):
+                msg = (
+                    f"{path}: row {row_number} ({key}, {name}): public cash credits "
+                    f"({public_cash_credits_eur}) exceed public-sector total debt "
+                    f"({public_sector_total_eur})"
+                )
+                raise DebtWorkbookError(msg)
+            total_cash_credits_eur = cash_credits_eur + public_cash_credits_eur
+
         # Arithmetic check 1: investment credits + cash credits == non-public total
         # (or overall total when the table has no public-sector split).
         inv_plus_cash = investment_credits_eur + cash_credits_eur
@@ -775,6 +810,8 @@ def read_debt_workbook(path: Path) -> DebtWorkbook:
                 investment_credits_eur=investment_credits_eur,
                 cash_credits_eur=cash_credits_eur,
                 public_sector_total_eur=public_sector_total_eur,
+                public_cash_credits_eur=public_cash_credits_eur,
+                total_cash_credits_eur=total_cash_credits_eur,
             )
         )
 

@@ -137,6 +137,8 @@ def test_read_debt_workbook_whole_euros_parses_all_figures_and_skips_districts_a
         investment_credits_eur=Decimal("10200000"),
         cash_credits_eur=Decimal("1200000"),
         public_sector_total_eur=Decimal("1000000"),
+        public_cash_credits_eur=Decimal("0"),
+        total_cash_credits_eur=Decimal("1200000"),
     )
     assert dict(result.records[1].to_indicator_values()) == {
         "debt_core_total": Decimal("12400000"),
@@ -145,6 +147,7 @@ def test_read_debt_workbook_whole_euros_parses_all_figures_and_skips_districts_a
         "debt_non_public_total": Decimal("11400000"),
         "debt_investment_credits": Decimal("10200000"),
         "debt_cash_credits": Decimal("1200000"),
+        "debt_cash_credits_total": Decimal("1200000"),
         "debt_public_sector_total": Decimal("1000000"),
     }
 

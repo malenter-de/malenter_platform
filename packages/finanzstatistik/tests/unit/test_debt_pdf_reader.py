@@ -171,10 +171,12 @@ def test_read_debt_pdf_parses_combined_two_year_table_and_scales_to_eur(
     assert r09.total_eur == Decimal("2300000")
     assert r09.per_resident_eur == Decimal("230.00")
     assert r09.cash_credits_eur is None
+    assert r09.total_cash_credits_eur is None
 
     r10 = wb_10.records[0]
     assert r10.total_eur == Decimal("4300000")
-    assert r10.cash_credits_eur == Decimal("1300000")
+    assert r10.cash_credits_eur is None
+    assert r10.total_cash_credits_eur == Decimal("1300000")
     assert r10.per_resident_eur == Decimal("430.00")
 
 
@@ -233,13 +235,15 @@ def test_read_debt_pdf_locates_columns_by_header_when_davon_and_darunter_swap(
     r19 = wb_19.records[0]
 
     assert r15.total_eur == Decimal("7500000")
-    assert r15.cash_credits_eur == Decimal("1200000")
+    assert r15.cash_credits_eur is None
+    assert r15.total_cash_credits_eur == Decimal("1200000")
     assert r15.non_public_total_eur == Decimal("6300000")
     assert r15.public_sector_total_eur == Decimal("1200000")
     assert r15.yoy_change_pct == Decimal("12.50")
 
     assert r19.total_eur == Decimal("7500000")
-    assert r19.cash_credits_eur == Decimal("1200000")
+    assert r19.cash_credits_eur is None
+    assert r19.total_cash_credits_eur == Decimal("1200000")
     assert r19.non_public_total_eur == Decimal("6300000")
     assert r19.public_sector_total_eur == Decimal("1200000")
     assert r19.yoy_change_pct == Decimal("1234.50")
