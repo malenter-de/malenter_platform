@@ -437,7 +437,8 @@ if (isInterestTopic) {
 }
 
 // Build-time invariant (Req 5): fail if a topic page would print 0 EUR as its
-// headline while the underlying unit/parts total is not 0.
+// headline while the underlying unit/parts total is not 0 (unless a supplement
+// explicitly cut the topic's matched account(s) from a non-zero amount to 0).
 const headlineStripItem = totalsStrip.items.find((item) => item.isHeadline);
 assertTopicHeadlineNotZeroWhenUnitNonZero({
 	topicId: topic.id,
@@ -446,6 +447,7 @@ assertTopicHeadlineNotZeroWhenUnitNonZero({
 	headlineAmount,
 	headlineText: headlineStripItem?.amountShort ?? null,
 	unitTotal: resolvedTopicTotal(resolved),
+	allowCutToZeroBySupplement: Boolean(accountParts?.cutToZeroBySupplement),
 });
 
 const perCapitaNote =
@@ -480,18 +482,19 @@ const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
-const explorer = isNoItemFigure
-	? null
-	: accountParts
-		? prepareTopicAccountExplorer({
-				topic,
-				accounts: accountParts,
-				baseColorSlot: resolved.colorSlot,
-				fiscalYear,
-				locale,
-				isActual,
-			})
-		: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
+const explorer =
+	isNoItemFigure || accountParts?.cutToZeroBySupplement
+		? null
+		: accountParts
+			? prepareTopicAccountExplorer({
+					topic,
+					accounts: accountParts,
+					baseColorSlot: resolved.colorSlot,
+					fiscalYear,
+					locale,
+					isActual,
+				})
+			: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
 
 // Build prominent cross-links to /{year}/einnahmen/#kreis-und-land (for levies & interest)
 // and /{year}/einnahmen/steuern/ (for taxes), verified against live answers so zero links break.

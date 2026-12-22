@@ -123,10 +123,12 @@ function buildSparkGeometry(
 	years: readonly RawItemCourseYear[],
 	amountsByYear: ReadonlyMap<number, number | null>,
 ): { paths: string[]; points: ItemsCourseSparkPoint[] } {
-	// Never plot or connect an original-only supplement-dropped year as a point of the line in force.
-	const inForceYears = years.filter((y) => y.basis !== "original");
+	// Scale y strictly from in-force amounts, while keeping every year (including
+	// supplement-dropped `original` years) on the x-axis so a dropped year leaves
+	// a visible gap and breaks the line in force rather than closing over it.
 	const numericValues: number[] = [];
-	for (const y of inForceYears) {
+	for (const y of years) {
+		if (y.basis === "original") continue;
 		const v = amountsByYear.get(y.year);
 		if (v !== null && v !== undefined) numericValues.push(v);
 	}
@@ -136,7 +138,7 @@ function buildSparkGeometry(
 	const minVal = Math.min(...numericValues);
 	const maxVal = Math.max(...numericValues);
 	const span = maxVal - minVal;
-	const n = inForceYears.length;
+	const n = years.length;
 	const innerW = SPARK_W - SPARK_PAD_X * 2;
 	const innerH = SPARK_H - SPARK_PAD_Y * 2;
 
@@ -151,9 +153,9 @@ function buildSparkGeometry(
 	const paths: string[] = [];
 	let currentPath: string[] = [];
 
-	for (let i = 0; i < inForceYears.length; i++) {
-		const y = inForceYears[i];
-		const val = amountsByYear.get(y.year) ?? null;
+	for (let i = 0; i < years.length; i++) {
+		const y = years[i];
+		const val = y.basis === "original" ? null : (amountsByYear.get(y.year) ?? null);
 		if (val === null) {
 			if (currentPath.length >= 2) {
 				paths.push(currentPath.join(" "));
@@ -296,20 +298,26 @@ export function prepareItemsCourseModel(params: {
 			summaryEntries.sort((a, b) => a.year - b.year);
 
 			const spark = buildSparkGeometry(sortedYears, s.amountsByYear);
-			const pointTexts = cells.map((c) => {
-				if (c.amountShort === null) {
-					return fill(tp.itemsPointMissing, { year: c.year });
-				}
-				const tpl =
-					c.basis === "actual"
-						? tp.itemsPointActual
-						: c.basis === "plan"
-							? tp.itemsPointPlan
-							: c.basis === "original"
-								? tp.itemsPointOriginal
-								: tp.itemsPointPlanning;
-				return fill(tpl, { year: c.year, amount: c.amountShort });
-			});
+			// Keep the line-in-force alt text strictly to in-force years, naming any
+			// supplement-dropped original year in a separate trailing sentence.
+			const inForcePointTexts = cells
+				.filter((c) => c.basis !== "original")
+				.map((c) => {
+					if (c.amountShort === null) {
+						return fill(tp.itemsPointMissing, { year: c.year });
+					}
+					const tpl =
+						c.basis === "actual" ? tp.itemsPointActual : c.basis === "plan" ? tp.itemsPointPlan : tp.itemsPointPlanning;
+					return fill(tpl, { year: c.year, amount: c.amountShort });
+				});
+			const originalPointTexts = cells
+				.filter((c) => c.basis === "original" && c.amountShort !== null)
+				.map((c) => fill(tp.itemsPointOriginal, { year: c.year, amount: c.amountShort ?? "" }));
+			const baseAlt = fill(tp.itemsSparkAlt, { label: s.label, points: inForcePointTexts.join(", ") });
+			const sparkAlt =
+				originalPointTexts.length > 0
+					? `${baseAlt} ${fill(tp.itemsSparkAltOriginalSuffix, { points: originalPointTexts.join(", ") })}`
+					: baseAlt;
 
 			return {
 				id: s.id,
@@ -323,7 +331,7 @@ export function prepareItemsCourseModel(params: {
 				cells,
 				sparkPaths: spark.paths,
 				sparkPoints: spark.points,
-				sparkAlt: fill(tp.itemsSparkAlt, { label: s.label, points: pointTexts.join(", ") }),
+				sparkAlt,
 			};
 		});
 

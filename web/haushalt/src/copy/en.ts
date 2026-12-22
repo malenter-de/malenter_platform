@@ -800,6 +800,7 @@ export const en: Copy = {
 		itemsBasisPlanning: "financial planning",
 		itemsBasisOriginal: "original plan",
 		itemsSparkAlt: "Course of {label} (not adjusted for inflation): {points}.",
+		itemsSparkAltOriginalSuffix: "Not on the line in force: {points}.",
 		itemsPointActual: "{year} (actual) {amount}",
 		itemsPointPlan: "{year} (planned) {amount}",
 		itemsPointPlanning: "{year} (financial planning) {amount}",

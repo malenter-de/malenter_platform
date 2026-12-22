@@ -1579,7 +1579,7 @@ items = ["5372000", "5373000"]
 			assert.doesNotMatch(row2026, /data-missing-year="true"/, `${route}: 2026 must NOT be marked missing`);
 		}
 
-		// Multi-item where one item is cut to 0 and another stays 310,000 -> 310k instead of 2.4M.
+		// Multi-item where one item is cut to 0 (was 2,100,000) and 5373000 stays 200,000 -> 200k instead of 2.3M.
 		for (const [locale, route] of [
 			["de", "/2026/themen/umlagen-gemischt/"],
 			["en", "/en/2026/topics/umlagen-gemischt/"],
@@ -1590,8 +1590,8 @@ items = ["5372000", "5373000"]
 			assert.match(
 				yearsNotice,
 				locale === "de"
-					? /310\s*Tsd\.\s*€\s+statt\s+2,4\s*Mio\.\s*€/
-					: /€310\s+thousand\s+instead of\s+€2\.4\s+million/,
+					? /200\s*Tsd\.\s*€\s+statt\s+2,3\s*Mio\.\s*€/
+					: /€200\s+thousand\s+instead of\s+€2\.3\s+million/,
 				`${route}: years notice must include the cut-to-0 item in the original total (got: "${yearsNotice}")`,
 			);
 		}

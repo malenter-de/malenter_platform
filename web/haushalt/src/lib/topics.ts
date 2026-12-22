@@ -204,24 +204,20 @@ export function extractNodeFinancialInterest(
 	if (!node?.kinds || node.kinds.length === 0) return { paid: null, received: null };
 	const colIdx = getColumnFigureIndex(node.figures, col);
 	if (colIdx === -1) return { paid: null, received: null };
-	let paidSum = 0;
-	let hasPaid = false;
+	// Single source of truth for gross interest paid (`feeds === 22`, `sign === -1`),
+	// shared with supplement notices so page figures and notices can never drift apart.
+	const paid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
 	let receivedSum = 0;
 	let hasReceived = false;
 	for (const kind of node.kinds) {
-		if (kind.feeds !== FEEDS_FINANCIAL) continue;
+		if (kind.feeds !== FEEDS_FINANCIAL || kind.sign !== 1) continue;
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) continue;
-		if (kind.sign === -1) {
-			paidSum += amt;
-			hasPaid = true;
-		} else if (kind.sign === 1) {
-			receivedSum += amt;
-			hasReceived = true;
-		}
+		receivedSum += amt;
+		hasReceived = true;
 	}
 	return {
-		paid: hasPaid ? paidSum : null,
+		paid,
 		received: hasReceived ? receivedSum : null,
 	};
 }
@@ -930,13 +926,25 @@ export interface TopicAccountItemEntry {
 
 export type TopicAccountResolutionMode = "items" | "rows-fallback" | "partial-dropped" | "unreported";
 
+export interface TopicCutToZeroItem {
+	key: string;
+	itemCode: string;
+	label: string;
+	labelLang?: string;
+	isOtherGroup: boolean;
+}
+
 export interface ResolvedTopicAccounts {
 	mode: TopicAccountResolutionMode;
 	entries: TopicAccountItemEntry[];
-	/** Exact sum of `entries`, or `null` when absent (never `0` over an empty set). */
+	/** Exact sum of `entries` (or `0` when all matched items were explicitly cut to `0` by a supplement), else `null`. */
 	totalAmount: number | null;
 	/** Exact sum of original amounts before the supplement when changed/dropped, else `null`. */
 	originalTotalAmount: number | null;
+	/** True when a supplement explicitly cut every matched item of the topic from a non-zero original amount to `0`. */
+	cutToZeroBySupplement?: boolean;
+	/** Matched items explicitly cut from a non-zero original amount to `0` by a supplement. */
+	cutToZeroItems?: TopicCutToZeroItem[];
 	/** Non-zero original single accounts dropped by a supplement, sorted by row then amount descending. */
 	droppedOriginalItems: TopicDroppedOriginalItem[];
 	/** Highest supplement number that dropped items, if any. */
@@ -1034,6 +1042,7 @@ export function extractTopicAccountParts(params: {
 	const matchedByKey = new Map<string, TopicAccountItemEntry>();
 	const unmatchedLines: { amount: number; originalAmount: number; unitSlug: string; page: number }[] = [];
 	const rowFallbackByKey = new Map<string, TopicAccountItemEntry>();
+	const cutToZeroByKey = new Map<string, TopicCutToZeroItem>();
 	const droppedOriginalItems: TopicDroppedOriginalItem[] = [];
 	const coveredRowsSet = new Set<number>();
 	const sourcesBySlug = new Map<
@@ -1211,6 +1220,35 @@ export function extractTopicAccountParts(params: {
 							coveredRowsSet.add(rowNo);
 							itemsHadReplaced = true;
 							itemsOriginalSum += rep.amount_eur;
+							if (
+								droppedSupplementNumber === null ||
+								(rep.supplement !== null && rep.supplement > droppedSupplementNumber)
+							) {
+								droppedSupplementNumber = rep.supplement;
+							}
+							touchSource(detail, unitNode, line.page);
+							if (matchedZero) {
+								const cleanLabel = normalizeAccountLabel(line.label);
+								const itemCode = line.item?.trim() ?? "";
+								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
+								if (!cutToZeroByKey.has(key)) {
+									cutToZeroByKey.set(key, {
+										key,
+										itemCode,
+										label: cleanLabel,
+										labelLang: dataLang,
+										isOtherGroup: false,
+									});
+								}
+							} else if (!cutToZeroByKey.has("__other_items__")) {
+								cutToZeroByKey.set("__other_items__", {
+									key: "__other_items__",
+									itemCode: "",
+									label: t.topics.otherItemsLabel,
+									labelLang: undefined,
+									isOtherGroup: true,
+								});
+							}
 						}
 					}
 					continue;
@@ -1320,7 +1358,23 @@ export function extractTopicAccountParts(params: {
 	}
 
 	const totalAmount = sumAmounts(entries.map((e) => e.amount));
+	const cutToZeroItems = [...cutToZeroByKey.values()];
 	if (totalAmount === null) {
+		if (cutToZeroItems.length > 0 && itemsHadReplaced) {
+			return {
+				mode: "items",
+				entries: [],
+				totalAmount: 0,
+				originalTotalAmount: itemsOriginalSum,
+				cutToZeroBySupplement: true,
+				cutToZeroItems,
+				droppedOriginalItems,
+				droppedSupplementNumber,
+				coveredRows,
+				sources,
+				unreportedCount,
+			};
+		}
 		return {
 			mode: "unreported",
 			entries: [],
@@ -1349,6 +1403,7 @@ export function extractTopicAccountParts(params: {
 		entries,
 		totalAmount,
 		originalTotalAmount,
+		...(cutToZeroItems.length > 0 ? { cutToZeroItems } : {}),
 		droppedOriginalItems,
 		droppedSupplementNumber,
 		coveredRows,
@@ -1359,7 +1414,8 @@ export function extractTopicAccountParts(params: {
 
 /**
  * Build-time guard: fail the build if a topic page would print 0 EUR as its
- * headline while the underlying unit/parts total is non-zero.
+ * headline while the underlying unit/parts total is non-zero (unless a
+ * supplement explicitly cut the topic's matched account(s) from non-zero to 0).
  */
 export function assertTopicHeadlineNotZeroWhenUnitNonZero(params: {
 	topicId: string;
@@ -1368,8 +1424,18 @@ export function assertTopicHeadlineNotZeroWhenUnitNonZero(params: {
 	headlineAmount: number | null;
 	headlineText?: string | null;
 	unitTotal: number | null;
+	allowCutToZeroBySupplement?: boolean;
 }): void {
-	const { topicId, fiscalYear, locale, headlineAmount, headlineText, unitTotal } = params;
+	const {
+		topicId,
+		fiscalYear,
+		locale,
+		headlineAmount,
+		headlineText,
+		unitTotal,
+		allowCutToZeroBySupplement = false,
+	} = params;
+	if (allowCutToZeroBySupplement) return;
 	if (unitTotal === null || unitTotal === 0) return;
 	const normalizedText = headlineText?.replace(/\u00a0/g, " ").trim() ?? "";
 	const printsZeroText = /^(?:0\s*€|€\s*0)$/.test(normalizedText);
@@ -1963,7 +2029,11 @@ export function prepareTopicItemsCourse(params: {
 			locale,
 		});
 		if (!extracted) return null;
-		if (extracted.mode === "items" && extracted.entries.length > 0 && extracted.totalAmount !== null) {
+		if (
+			extracted.mode === "items" &&
+			extracted.totalAmount !== null &&
+			(extracted.entries.length > 0 || extracted.cutToZeroBySupplement)
+		) {
 			return { kind: "in-force", extracted };
 		}
 		if (
@@ -2100,6 +2170,16 @@ export function prepareTopicItemsCourse(params: {
 				labelLang: entry.labelLang,
 				isOtherGroup: entry.isOtherGroup,
 			});
+		}
+		for (const zeroItem of extracted.cutToZeroItems ?? []) {
+			if (!extracted.entries.some((e) => e.key === zeroItem.key)) {
+				recordItemAmount(zeroItem.key, fy.fiscal_year, 0, {
+					itemCode: zeroItem.itemCode || null,
+					label: zeroItem.label,
+					labelLang: zeroItem.labelLang,
+					isOtherGroup: zeroItem.isOtherGroup,
+				});
+			}
 		}
 	}
 
@@ -2426,12 +2506,20 @@ export function prepareTopicYears(
 		if (extracted.mode === "unreported") {
 			return { status: "unreported", planYear };
 		}
-		if (extracted.entries.length === 0 || extracted.totalAmount === null) return { status: "no-detail" };
+		if (extracted.totalAmount === null || (extracted.entries.length === 0 && !extracted.cutToZeroBySupplement)) {
+			return { status: "no-detail" };
+		}
 		const partMap = new Map<string, string>();
 		const amounts = new Map<string, number | null>();
 		for (const e of extracted.entries) {
 			partMap.set(e.key, e.label);
 			amounts.set(e.key, e.amount);
+		}
+		for (const z of extracted.cutToZeroItems ?? []) {
+			if (!partMap.has(z.key)) {
+				partMap.set(z.key, z.label);
+				amounts.set(z.key, 0);
+			}
 		}
 		return {
 			status: "resolved",

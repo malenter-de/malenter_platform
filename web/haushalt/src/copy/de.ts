@@ -851,6 +851,7 @@ export const de = {
 		itemsBasisPlanning: "Finanzplanung",
 		itemsBasisOriginal: "ursprünglicher Plan",
 		itemsSparkAlt: "Verlauf von {label} (nicht preisbereinigt): {points}.",
+		itemsSparkAltOriginalSuffix: "Nicht im gültigen Verlauf: {points}.",
 		itemsPointActual: "{year} (tatsächlich) {amount}",
 		itemsPointPlan: "{year} (geplant) {amount}",
 		itemsPointPlanning: "{year} (Finanzplanung) {amount}",
