@@ -840,7 +840,8 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					assert.equal(suppFallback.closedAfterPrint, true, `${route}: afterprint fallback must restore closed state`);
 				}
 
-				// Verify beforeprint/afterprint JS fallback on /2026/ preserves user-opened <details>.
+				// Verify beforeprint/afterprint JS fallback on /2026/ preserves user-opened <details>
+				// AND restores state even when beforeprint fires twice before afterprint (Review 2 F2).
 				await browser.goto(`${srvFixture.origin}/2026/`);
 				const fallbackRes = await browser.eval(`(() => {
 				const origSupports = CSS.supports.bind(CSS);
@@ -849,6 +850,8 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				const nonTableDetails = [...document.querySelectorAll("main details")].filter((d) => !d.querySelector("table"));
 				// Manually open the first table <details> before print to verify it stays open after print.
 				tableDetails[0].open = true;
+				window.dispatchEvent(new Event("beforeprint"));
+				// Fire beforeprint a second time before afterprint (e.g. print preview re-render).
 				window.dispatchEvent(new Event("beforeprint"));
 				const duringPrint = {
 					allTableOpen: tableDetails.every((d) => d.open),
@@ -872,7 +875,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 				assert.equal(
 					fallbackRes.afterPrint.othersRestoredClosed,
 					true,
-					"afterprint must close fallback-opened <details>",
+					"afterprint must close fallback-opened <details> even after repeated beforeprint",
 				);
 			},
 		);
