@@ -2,6 +2,8 @@
 
 export type {
 	AccountsChecks,
+	AccountsItem,
+	AccountsKindFigures,
 	AccountsSummary,
 	AnnualAccounts,
 	Area,

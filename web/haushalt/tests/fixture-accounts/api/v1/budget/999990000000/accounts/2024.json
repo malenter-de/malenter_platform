@@ -53,105 +53,139 @@
 			"label": "Steuern und ähnliche Abgaben",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [9100000, 9500000, 11501200, null]
+			"amounts": [9100000, 9500000, 11501200, null],
+			"items": [
+				{
+					"item": "4021000",
+					"label": "Gemeindeanteil Einkommenssteuer",
+					"page": 10,
+					"amounts": [5100000, 5300000, 6401200, 0]
+				},
+				{
+					"item": "4012000",
+					"label": "Grundsteuer B",
+					"page": 10,
+					"amounts": [2200000, 2300000, 2600000, 0]
+				},
+				{
+					"item": "4013000",
+					"label": "Gewerbesteuer",
+					"page": 10,
+					"amounts": [1800000, 1900000, 2500000, 0]
+				}
+			]
 		},
 		{
 			"row": 2,
 			"label": "Zuwendungen und allgemeine Umlagen",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [4200000, 4400000, 5590000, null]
+			"amounts": [4200000, 4400000, 5590000, null],
+			"items": []
 		},
 		{
 			"row": 4,
 			"label": "Öffentlich-rechtliche Leistungsentgelte",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [1000000, 1000000, 1080000, null]
+			"amounts": [1000000, 1000000, 1080000, null],
+			"items": []
 		},
 		{
 			"row": 5,
 			"label": "Privatrechtliche Leistungsentgelte",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [460000, 400000, 430000, null]
+			"amounts": [460000, 400000, 430000, null],
+			"items": []
 		},
 		{
 			"row": 6,
 			"label": "Kostenerstattungen und Kostenumlagen",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [300000, 300000, 300000, null]
+			"amounts": [300000, 300000, 300000, null],
+			"items": []
 		},
 		{
 			"row": 7,
 			"label": "Sonstige ordentliche Erträge",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [100000, 100000, 100000, null]
+			"amounts": [100000, 100000, 100000, null],
+			"items": []
 		},
 		{
 			"row": 8,
 			"label": "Aktivierte Eigenleistungen",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [0, 0, 0, null]
+			"amounts": [0, 0, 0, null],
+			"items": []
 		},
 		{
 			"row": 11,
 			"label": "Personalaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [7200000, 7500000, 9120045, null]
+			"amounts": [7200000, 7500000, 9120045, null],
+			"items": []
 		},
 		{
 			"row": 12,
 			"label": "Versorgungsaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [80000, 85000, 90000, null]
+			"amounts": [80000, 85000, 90000, null],
+			"items": []
 		},
 		{
 			"row": 13,
 			"label": "Aufwendungen für Sach- und Dienstleistungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [4100000, 4250000, 5040000, 12000]
+			"amounts": [4100000, 4250000, 5040000, 12000],
+			"items": []
 		},
 		{
 			"row": 14,
 			"label": "Bilanzielle Abschreibungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [900000, 950000, 1120000, null]
+			"amounts": [900000, 950000, 1120000, null],
+			"items": []
 		},
 		{
 			"row": 15,
 			"label": "Transferaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [2120000, 2215000, 2700000, null]
+			"amounts": [2120000, 2215000, 2700000, null],
+			"items": []
 		},
 		{
 			"row": 16,
 			"label": "Sonstige ordentliche Aufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [300000, 300000, 330000, null]
+			"amounts": [300000, 300000, 330000, null],
+			"items": []
 		},
 		{
 			"row": 19,
 			"label": "Finanzerträge",
 			"sign": 1,
 			"feeds": 21,
-			"amounts": [30000, 35000, 42000, null]
+			"amounts": [30000, 35000, 42000, null],
+			"items": []
 		},
 		{
 			"row": 20,
 			"label": "Zinsen und sonstige Finanzaufwendungen",
 			"sign": -1,
 			"feeds": 21,
-			"amounts": [30000, 35000, 40800, null]
+			"amounts": [30000, 35000, 40800, null],
+			"items": []
 		}
 	],
 	"financial": [
@@ -160,14 +194,16 @@
 			"label": "Steuern und ähnliche Abgaben",
 			"sign": 1,
 			"feeds": 9,
-			"amounts": [9100000, 9500000, 11500000, null]
+			"amounts": [9100000, 9500000, 11500000, null],
+			"items": []
 		},
 		{
 			"row": 10,
 			"label": "Personalauszahlungen",
 			"sign": -1,
 			"feeds": 16,
-			"amounts": [7200000, 7500000, 9100000, null]
+			"amounts": [7200000, 7500000, 9100000, null],
+			"items": []
 		}
 	],
 	"checks": {

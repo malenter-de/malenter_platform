@@ -379,12 +379,23 @@ def test_get_accounts_aligns_columns_normalises_signs_and_404s_unknown_year(
     # Result row 1 omits 2023 column -> aligned as None at index 0.
     r1 = next(k for k in acc_2024["result"] if k["row"] == 1)
     assert r1["amounts"] == [None, 1100, 1050, None]
+    assert r1["items"] == []
     # Result row 20 was printed negative (-60, -45) -> normalised positive with sign=-1, feeds=21.
     r20 = next(k for k in acc_2024["result"] if k["row"] == 20)
-    assert (r20["sign"], r20["feeds"], r20["amounts"]) == (-1, 21, [None, 60, 45, 0])
+    assert (r20["sign"], r20["feeds"], r20["amounts"], r20["items"]) == (
+        -1,
+        21,
+        [None, 60, 45, 0],
+        [],
+    )
     # Financial row 40 was printed negative (-40, -50, -45) -> normalised positive with sign=-1, feeds=43.
     f40 = next(k for k in acc_2024["financial"] if k["row"] == 40)
-    assert (f40["sign"], f40["feeds"], f40["amounts"]) == (-1, 43, [40, 50, 45, 0])
+    assert (f40["sign"], f40["feeds"], f40["amounts"], f40["items"]) == (
+        -1,
+        43,
+        [40, 50, 45, 0],
+        [],
+    )
     assert acc_2024["checks"]["previous_year"] is None
     assert len(acc_2024["checks"]["plan_comparisons"]) == 1
     assert acc_2024["checks"]["plan_comparisons"][0]["plan_year"] == 2026
@@ -725,3 +736,346 @@ def test_fiscal_year_stays_plan_status_when_accounts_result_is_held_back(
     }
     assert by_year[2025]["accounts"]["financial"] is not None
     assert by_year[2025]["status"] == "plan"
+
+
+def _accounts_item_rows(
+    ars: str,
+    closing_year: int,
+    sha: str,
+    *,
+    statement: str,
+    part: int,
+    entries: list[tuple[int, int, str, str, int, list[tuple[int, str, int | None, int | None]]]],
+) -> list[AmountRow]:
+    """Build synthetic single-account AmountRows for an annual accounts statement."""
+    out: list[AmountRow] = []
+    for pos, row_no, item_no, label, page, col_vals in entries:
+        for col_no, kind, fy, val in col_vals:
+            if val is None:
+                continue
+            out.append(
+                AmountRow(
+                    ars=ars,
+                    plan_year=closing_year,
+                    statement=statement,
+                    unit_slug="jahresabschluss",
+                    part=part,
+                    position=pos,
+                    row_no=row_no,
+                    item_no=item_no,
+                    breakdown=True,
+                    is_total=False,
+                    account_groups=(),
+                    label=label,
+                    column_no=col_no,
+                    kind=kind,
+                    fiscal_year=fy,
+                    amount_eur=val,
+                    check_status="exact",
+                    document_sha256=sha,
+                    page=page,
+                )
+            )
+    return out
+
+
+def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Accounts rows attach printed items in order, keep truncated labels, omit all-dash items, and allow 0.5 EUR/item rounding."""
+    from haushalt.answers import AccountsItemsMismatch, get_accounts
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+    # In _release_with_accounts, 2025 result part=1 has:
+    #   cols: (4, result, 2024), (5, plan, 2025), (6, result, 2025), (8, carryover, 2026)
+    #   row 1:  [950, 1100, 1050, None]
+    #   row 11: [800, 900, 850, 15]   (left without items!)
+    #   row 19: [20, 30, 25, None]    (3 items with +1 rounding diff in 2025 -> allowed: 1 <= 1.5)
+    #   row 20: [-50, -60, -45, 0]    (normalised to [50, 60, 45, 0]; items printed positive!)
+    part2_items = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            # Row 1: printed order 4021000 before 4012000 (not sorted by item_no!),
+            # plus a truncated label kept verbatim and an item with dashes in every aligned column.
+            (
+                2,
+                1,
+                "4021000",
+                "Gemeindeanteil Einkommenssteuer",
+                74,
+                [
+                    (4, "result", 2024, 600),
+                    (5, "plan", 2025, 700),
+                    (6, "result", 2025, 650),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            (
+                3,
+                1,
+                "4012000",
+                "Grundsteuer B ... Kostenumlagen vo",
+                74,
+                [
+                    (4, "result", 2024, 350),
+                    (5, "plan", 2025, 400),
+                    (6, "result", 2025, 400),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            # Account with amounts only in a column outside target_columns -> all None after alignment -> omitted!
+            (
+                4,
+                1,
+                "4099000",
+                "Nur Striche in allen Spalten",
+                74,
+                [(9, "plan", 2099, 0)],
+            ),
+            # Row 19: 3 items summing to 26 in 2025 vs row 25 (diff +1 <= 0.5 * 3 = 1.5 -> valid rounding).
+            (
+                10,
+                19,
+                "4611000",
+                "Zinsertrag A",
+                82,
+                [
+                    (4, "result", 2024, 10),
+                    (5, "plan", 2025, 10),
+                    (6, "result", 2025, 9),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            (
+                11,
+                19,
+                "4612000",
+                "Zinsertrag B",
+                82,
+                [
+                    (4, "result", 2024, 5),
+                    (5, "plan", 2025, 10),
+                    (6, "result", 2025, 9),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            (
+                12,
+                19,
+                "4613000",
+                "Zinsertrag C",
+                82,
+                [
+                    (4, "result", 2024, 5),
+                    (5, "plan", 2025, 10),
+                    (6, "result", 2025, 8),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            # Row 20: negated outflow row normalised positive; items printed positive (with one dash cell).
+            (
+                20,
+                20,
+                "5511000",
+                "Zinsen für Kassenkredite",
+                83,
+                [
+                    (4, "result", 2024, 20),
+                    (5, "plan", 2025, 25),
+                    (6, "result", 2025, 15),
+                    (8, "carryover", 2026, None),
+                ],
+            ),
+            (
+                21,
+                20,
+                "5517000",
+                "Zinsen Kreditmarkt",
+                83,
+                [
+                    (4, "result", 2024, 30),
+                    (5, "plan", 2025, 35),
+                    (6, "result", 2025, 30),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+        ],
+    )
+    with_items = replace(combined, amounts=(*combined.amounts, *part2_items))
+    validator = load_contract_validator(haushalt_openapi_spec)
+    mismatches: list[AccountsItemsMismatch] = []
+
+    with caplog.at_level("WARNING"):
+        acc = get_accounts(with_items, ars, 2025, mismatches=mismatches)
+
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2025", acc)
+    assert mismatches == []
+    assert caplog.records == []
+
+    by_row = {entry["row"]: entry for entry in acc["result"]}
+    # Row 1: exact printed order, truncated label verbatim, all-dash item omitted.
+    assert by_row[1]["items"] == [
+        {
+            "item": "4021000",
+            "label": "Gemeindeanteil Einkommenssteuer",
+            "page": 74,
+            "amounts": [600, 700, 650, 0],
+        },
+        {
+            "item": "4012000",
+            "label": "Grundsteuer B ... Kostenumlagen vo",
+            "page": 74,
+            "amounts": [350, 400, 400, 0],
+        },
+    ]
+    # Row 11: no items printed -> empty list, no warning.
+    assert by_row[11]["items"] == []
+    # Row 19: within 0.5 EUR/item rounding tolerance -> kept.
+    assert [it["item"] for it in by_row[19]["items"]] == ["4611000", "4612000", "4613000"]
+    # Row 20: matches normalised positive row, preserves dash as None.
+    assert by_row[20]["amounts"] == [50, 60, 45, 0]
+    assert by_row[20]["items"] == [
+        {
+            "item": "5511000",
+            "label": "Zinsen für Kassenkredite",
+            "page": 83,
+            "amounts": [20, 25, 15, None],
+        },
+        {
+            "item": "5517000",
+            "label": "Zinsen Kreditmarkt",
+            "page": 83,
+            "amounts": [30, 35, 30, 0],
+        },
+    ]
+
+
+def test_get_accounts_and_freeze_omit_and_report_items_failing_sum_check(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """When a row's items fail the sum check, items stays empty and freeze reports row, column and diff."""
+    from haushalt.answers import AccountsItemsMismatch, get_accounts
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+    # Row 1: exact items (kept!).
+    # Row 11: 2 items summing to 852 vs row 850 in actual 2025 (diff +2 > 0.5 * 2 = 1.0 -> FAILS!).
+    # Row 19: 1 item differing by +1 (diff +1 > 0.5 * 1 = 0.5 -> FAILS!).
+    bad_items = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [
+                    (4, "result", 2024, 950),
+                    (5, "plan", 2025, 1100),
+                    (6, "result", 2025, 1050),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            (
+                10,
+                11,
+                "5011000",
+                "Beamte",
+                78,
+                [
+                    (4, "result", 2024, 300),
+                    (5, "plan", 2025, 400),
+                    (6, "result", 2025, 352),
+                    (8, "carryover", 2026, 5),
+                ],
+            ),
+            (
+                11,
+                11,
+                "5012000",
+                "Arbeitnehmer",
+                78,
+                [
+                    (4, "result", 2024, 500),
+                    (5, "plan", 2025, 500),
+                    (6, "result", 2025, 500),
+                    (8, "carryover", 2026, 10),
+                ],
+            ),
+            (
+                20,
+                19,
+                "4611000",
+                "Zinsertrag",
+                82,
+                [
+                    (4, "result", 2024, 20),
+                    (5, "plan", 2025, 30),
+                    (6, "result", 2025, 26),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+        ],
+    )
+    with_bad = replace(combined, amounts=(*combined.amounts, *bad_items))
+
+    # Direct get_accounts without collector logs warning (never silent).
+    with caplog.at_level("WARNING"):
+        acc = get_accounts(with_bad, ars, 2025)
+    by_row = {entry["row"]: entry for entry in acc["result"]}
+    assert len(by_row[1]["items"]) == 1
+    assert by_row[11]["items"] == []
+    assert by_row[19]["items"] == []
+    assert any(
+        "row 11" in rec.message and "column 6" in rec.message and "+2" in rec.message
+        for rec in caplog.records
+    )
+    assert any(
+        "row 19" in rec.message and "column 6" in rec.message and "+1" in rec.message
+        for rec in caplog.records
+    )
+
+    # freeze_release validates, writes empty items for failing rows, and prints warning to stderr.
+    out_dir = tmp_path / "api"
+    warnings: list[AccountsItemsMismatch] = []
+    freeze_release(
+        with_bad,
+        out_dir,
+        spec_path=haushalt_openapi_spec,
+        warnings=warnings,
+    )
+    captured = capsys.readouterr()
+    assert len(warnings) == 2
+    assert {(w.row, w.column, w.difference) for w in warnings} == {
+        (11, 6, 2),
+        (19, 6, 1),
+    }
+    assert "warning:" in captured.err
+    assert "row 11" in captured.err and "column 6" in captured.err and "+2" in captured.err
+    assert "row 19" in captured.err and "column 6" in captured.err and "+1" in captured.err
+
+    frozen_2025 = json.loads(
+        (out_dir / f"v1/budget/{ars}/accounts/2025.json").read_text(encoding="utf-8")
+    )
+    frozen_by_row = {entry["row"]: entry for entry in frozen_2025["result"]}
+    assert len(frozen_by_row[1]["items"]) == 1
+    assert frozen_by_row[11]["items"] == []
+    assert frozen_by_row[19]["items"] == []

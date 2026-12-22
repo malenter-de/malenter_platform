@@ -115,8 +115,10 @@ paths:
         The released annual accounts (Jahresabschluss) that close one fiscal
         year: the document, its columns (previous-year result, updated plan,
         actual result, carried-over authorisations), the overall result and
-        financial statements by kind of income, expense or payment, and the
-        cross-document checks computed during the release.
+        financial statements by kind of income, expense or payment (each row
+        with its printed breakdown into single accounts under `items`, where
+        present and verified against the row total), and the cross-document
+        checks computed during the release.
       x-frozen: true
       parameters:
         - {$ref: "#/components/parameters/ars"}
@@ -1075,24 +1077,99 @@ components:
             The overall result statement (Ergebnisrechnung) by kind of income
             and expense: one entry per non-total component row in the form's
             order, with `amounts` aligned to `columns` (null where a column is
-            absent or prints a dash). `feeds` is 10 for ordinary income, 17 for
-            ordinary expenses, 21 for financial income and expenses; `sign` is
-            1 for income and -1 for expenses (with negative outflow rows
-            normalised to positive magnitudes). Empty if the result statement
-            was held back.
-          items: {$ref: "#/components/schemas/KindFigures"}
+            absent or prints a dash) and `items` holding its printed single
+            accounts where present and verified against the row total (empty
+            otherwise). `feeds` is 10 for ordinary income, 17 for ordinary
+            expenses, 21 for financial income and expenses; `sign` is 1 for
+            income and -1 for expenses (with negative outflow rows normalised
+            to positive magnitudes). Empty if the result statement was held
+            back.
+          items: {$ref: "#/components/schemas/AccountsKindFigures"}
         financial:
           type: array
           description: >-
             The overall financial statement (Finanzrechnung) by kind of
             payment: one entry per non-total component row in the form's order,
             with `amounts` aligned to `columns` (null where a column is absent
-            or prints a dash). `feeds` is 9, 16, 26, 34, 43 as in
-            `Node.financial_kinds`; `sign` is 1 for inflows and -1 for outflows
-            (with negative outflow rows normalised to positive magnitudes).
-            Empty if the financial statement was held back.
-          items: {$ref: "#/components/schemas/KindFigures"}
+            or prints a dash) and `items` holding its printed single accounts
+            where present and verified against the row total (empty otherwise).
+            `feeds` is 9, 16, 26, 34, 43 as in `Node.financial_kinds`; `sign`
+            is 1 for inflows and -1 for outflows (with negative outflow rows
+            normalised to positive magnitudes). Empty if the financial
+            statement was held back.
+          items: {$ref: "#/components/schemas/AccountsKindFigures"}
         checks: {$ref: "#/components/schemas/AccountsChecks"}
+    AccountsKindFigures:
+      type: object
+      description: >-
+        One kind of income or expense, or of payment, in an annual accounts
+        statement (`AnnualAccounts.result` or `AnnualAccounts.financial`),
+        across `AnnualAccounts.columns`, together with its single-account
+        breakdown (`items`) when the document prints one.
+      additionalProperties: false
+      required: [row, label, sign, feeds, amounts, items]
+      properties:
+        row:
+          type: integer
+          description: The row's number in the model form.
+        label:
+          type: string
+          description: "The row's label as printed, `Steuern und ähnliche Abgaben`."
+        sign:
+          type: integer
+          enum: [1, -1]
+          description: >-
+            How the row enters the statement total: 1 for income or inflows,
+            -1 for expenses or outflows.
+        feeds:
+          type: integer
+          description: >-
+            The total row the form adds this row into first (10, 17 or 21 in
+            the result statement; 9, 16, 26, 34 or 43 in the financial
+            statement).
+        amounts:
+          type: array
+          description: >-
+            Whole euros, aligned to `AnnualAccounts.columns`; null where a
+            column is absent or prints a dash.
+          items: {type: [integer, "null"]}
+        items:
+          type: array
+          description: >-
+            The single accounts printed below this row, in printed order.
+            Always present; empty where the document prints no single accounts
+            for this row or where the items do not add up to the row within
+            rounding (half a euro per item). Accounts with a dash in every
+            column are left out.
+          items: {$ref: "#/components/schemas/AccountsItem"}
+    AccountsItem:
+      type: object
+      description: >-
+        One single account printed below a row of an annual accounts statement
+        (`AnnualAccounts.result` or `AnnualAccounts.financial`). Accounts with
+        a dash in every column are omitted.
+      additionalProperties: false
+      required: [item, label, page, amounts]
+      properties:
+        item:
+          type: string
+          description: "The account number as printed (for example `4021000`)."
+        label:
+          type: string
+          description: >-
+            The account's label as printed (preserved verbatim, including any
+            printed truncation).
+        page:
+          type: integer
+          minimum: 1
+          description: The PDF page the account stands on, counted from 1.
+        amounts:
+          type: array
+          description: >-
+            Whole euros, aligned to `AnnualAccounts.columns` under the same
+            rules as its row (null where a column is absent or prints a dash,
+            same sign rule as the row).
+          items: {type: [integer, "null"]}
     AccountsChecks:
       type: object
       description: >-

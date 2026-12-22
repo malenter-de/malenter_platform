@@ -15,7 +15,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from budget_pdf.plans import Column, Reading, Row, SubRow, Table, Unit
+from budget_pdf.plans import Column, Item, Reading, Row, SubRow, Table, Unit
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
@@ -54,11 +54,40 @@ def _synthetic_accounts_reading(
         v_p = prev_income_cents if n == 1 else 0
         v_pl = plan_inc if n == 1 else 0
         v_a = income_cents if n == 1 else 0
+        items: list[Item] = []
+        if n == 1:
+            p_half = prev_income_cents // 2
+            pl_half = plan_inc // 2
+            a_half = income_cents // 2
+            items = [
+                Item(
+                    1,
+                    "4012000",
+                    76,
+                    words=["Grundsteuer", "B"],
+                    amounts={4: p_half, 5: pl_half, 6: a_half, 8: 0},
+                    comparison=pl_half - a_half,
+                ),
+                Item(
+                    1,
+                    "4021000",
+                    76,
+                    words=["Gemeindeanteil", "Einkommenssteuer"],
+                    amounts={
+                        4: prev_income_cents - p_half,
+                        5: plan_inc - pl_half,
+                        6: income_cents - a_half,
+                        8: 0,
+                    },
+                    comparison=(plan_inc - pl_half) - (income_cents - a_half),
+                ),
+            ]
         res_rows[n] = Row(
             n,
             75,
             words=[f"Ertrag {n}"],
             amounts={4: v_p, 5: v_pl, 6: v_a},
+            items=items,
             comparison=v_pl - v_a,
             dashes={8},
         )
@@ -530,10 +559,16 @@ def test_accounts_load_release_and_freeze_as_malenter_api(
     assert acc24["document"]["held_back"] == 1
     assert acc24["financial"] == []
     assert acc24["checks"]["previous_year"]["matches"] is True
+    acc24_by_row = {entry["row"]: entry for entry in acc24["result"]}
+    assert [it["item"] for it in acc24_by_row[1]["items"]] == ["4012000", "4021000"]
+    assert acc24_by_row[11]["items"] == []
 
     acc23 = json.loads(
         (api_dir / f"v1/budget/{SYNTHETIC_ARS}/accounts/2023.json").read_text(encoding="utf-8")
     )
     validator.validate("getAccounts", f"/v1/budget/{SYNTHETIC_ARS}/accounts/2023", acc23)
     assert len(acc23["financial"]) > 0
+    assert all(entry["items"] == [] for entry in acc23["financial"])
+    acc23_by_row = {entry["row"]: entry for entry in acc23["result"]}
+    assert [it["item"] for it in acc23_by_row[1]["items"]] == ["4012000", "4021000"]
     assert acc23["checks"]["plan_comparisons"][0]["income_diff_eur"] == 3

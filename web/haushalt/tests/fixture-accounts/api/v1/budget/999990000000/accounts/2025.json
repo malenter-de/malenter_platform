@@ -53,98 +53,131 @@
 			"label": "Steuern und ähnliche Abgaben",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [11501200, 9800000, 10200000, null]
+			"amounts": [11501200, 9800000, 10200000, null],
+			"items": [
+				{
+					"item": "4021000",
+					"label": "Gemeindeanteil Einkommenssteuer",
+					"page": 11,
+					"amounts": [6401200, 5400000, 5600000, 0]
+				},
+				{
+					"item": "4012000",
+					"label": "Grundsteuer B",
+					"page": 11,
+					"amounts": [2600000, 2300000, 2400000, 0]
+				},
+				{
+					"item": "4013000",
+					"label": "Gewerbesteuer",
+					"page": 11,
+					"amounts": [2500000, 2100000, 2200000, 0]
+				}
+			]
 		},
 		{
 			"row": 2,
 			"label": "Zuwendungen und allgemeine Umlagen",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [5590000, 4600000, 4950000, null]
+			"amounts": [5590000, 4600000, 4950000, null],
+			"items": []
 		},
 		{
 			"row": 4,
 			"label": "Öffentlich-rechtliche Leistungsentgelte",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [1080000, 1100000, 1120000, null]
+			"amounts": [1080000, 1100000, 1120000, null],
+			"items": []
 		},
 		{
 			"row": 5,
 			"label": "Privatrechtliche Leistungsentgelte",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [430000, 440000, 420000, null]
+			"amounts": [430000, 440000, 420000, null],
+			"items": []
 		},
 		{
 			"row": 6,
 			"label": "Kostenerstattungen und Kostenumlagen",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [300000, 310000, 310000, null]
+			"amounts": [300000, 310000, 310000, null],
+			"items": []
 		},
 		{
 			"row": 7,
 			"label": "Sonstige ordentliche Erträge",
 			"sign": 1,
 			"feeds": 10,
-			"amounts": [100000, 100000, 100000, null]
+			"amounts": [100000, 100000, 100000, null],
+			"items": []
 		},
 		{
 			"row": 11,
 			"label": "Personalaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [9120045, 7900000, 8600000, null]
+			"amounts": [9120045, 7900000, 8600000, null],
+			"items": []
 		},
 		{
 			"row": 12,
 			"label": "Versorgungsaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [90000, 100000, 110000, null]
+			"amounts": [90000, 100000, 110000, null],
+			"items": []
 		},
 		{
 			"row": 13,
 			"label": "Aufwendungen für Sach- und Dienstleistungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [5040000, 4600000, 4900000, 18500]
+			"amounts": [5040000, 4600000, 4900000, 18500],
+			"items": []
 		},
 		{
 			"row": 14,
 			"label": "Bilanzielle Abschreibungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [1120000, 1050000, 1080000, null]
+			"amounts": [1120000, 1050000, 1080000, null],
+			"items": []
 		},
 		{
 			"row": 15,
 			"label": "Transferaufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [2700000, 2300000, 2450000, null]
+			"amounts": [2700000, 2300000, 2450000, null],
+			"items": []
 		},
 		{
 			"row": 16,
 			"label": "Sonstige ordentliche Aufwendungen",
 			"sign": -1,
 			"feeds": 17,
-			"amounts": [330000, 300000, 310000, null]
+			"amounts": [330000, 300000, 310000, null],
+			"items": []
 		},
 		{
 			"row": 19,
 			"label": "Finanzerträge",
 			"sign": 1,
 			"feeds": 21,
-			"amounts": [42000, 35000, 35000, null]
+			"amounts": [42000, 35000, 35000, null],
+			"items": []
 		},
 		{
 			"row": 20,
 			"label": "Zinsen und sonstige Finanzaufwendungen",
 			"sign": -1,
 			"feeds": 21,
-			"amounts": [40800, 45000, 45000, null]
+			"amounts": [40800, 45000, 45000, null],
+			"items": []
 		}
 	],
 	"financial": [
@@ -153,14 +186,16 @@
 			"label": "Steuern und ähnliche Abgaben",
 			"sign": 1,
 			"feeds": 9,
-			"amounts": [11500000, 9800000, 10200000, null]
+			"amounts": [11500000, 9800000, 10200000, null],
+			"items": []
 		},
 		{
 			"row": 10,
 			"label": "Personalauszahlungen",
 			"sign": -1,
 			"feeds": 16,
-			"amounts": [9100000, 7900000, 8600000, null]
+			"amounts": [9100000, 7900000, 8600000, null],
+			"items": []
 		}
 	],
 	"checks": {

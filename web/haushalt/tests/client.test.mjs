@@ -2,7 +2,7 @@
 // that keeps all filesystem/network/env access inside src/lib/api/.
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -24,6 +24,7 @@ import {
 	listPopulationAreas,
 	resolveMunicipality,
 } from "../src/lib/api/index.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -111,7 +112,45 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.equal(accounts.fiscal_year, 2025);
 		assert.equal(accounts.document.kind, "annual_accounts");
 		assert.ok(accounts.result.length > 0);
+		const row1 = accounts.result.find((r) => r.row === 1);
+		assert.ok(row1 && row1.items.length === 3, "row 1 in accounts fixture must carry single-account items");
+		const row2 = accounts.result.find((r) => r.row === 2);
+		assert.deepEqual(row2?.items, []);
+		assert.ok(accounts.financial.every((r) => Array.isArray(r.items) && r.items.length === 0));
 	});
+});
+
+test("getAccounts and web build stay compatible with an older frozen release without items", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-older-accounts-"));
+	const olderApiDir = path.join(tmpRoot, "api");
+	const distDir = path.join(tmpRoot, "dist");
+
+	try {
+		await cp(accountsFixtureRoot, olderApiDir, { recursive: true });
+		for (const year of [2024, 2025]) {
+			const accPath = path.join(olderApiDir, `v1/budget/999990000000/accounts/${year}.json`);
+			const raw = JSON.parse(await readFile(accPath, "utf8"));
+			for (const row of [...raw.result, ...raw.financial]) {
+				delete row.items;
+			}
+			await writeFile(accPath, JSON.stringify(raw, null, "\t"), "utf8");
+		}
+
+		await withApiDir(olderApiDir, async () => {
+			const acc2025 = await getAccounts("999990000000", 2025);
+			assert.ok(acc2025.result.length > 0);
+			assert.ok(acc2025.result.every((row) => Array.isArray(row.items) && row.items.length === 0));
+			assert.ok(acc2025.financial.every((row) => Array.isArray(row.items) && row.items.length === 0));
+		});
+
+		buildSiteToOutDir(olderApiDir, distDir);
+		const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");
+		assert.ok(homeHtml.includes("Musterstadt"));
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
 });
 
 test("missing HAUSHALT_API_DIR throws an error naming the variable without falling back", async () => {
