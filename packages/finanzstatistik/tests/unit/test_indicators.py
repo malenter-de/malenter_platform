@@ -8,10 +8,12 @@ from pathlib import Path
 import pytest
 
 from finanzstatistik.indicators import (
+    ALLOWED_BREAK_KINDS,
     ALLOWED_UNITS,
     DEBT_INDICATOR_CODES,
     INDICATOR_BY_CODE,
     INDICATORS,
+    REAL_TAX_INDICATOR_CODES,
     WEGWEISER_LABEL_TO_INDICATOR,
     UnknownIndicatorError,
     lookup_wegweiser_indicator,
@@ -22,8 +24,9 @@ from finanzstatistik.indicators import (
 @pytest.mark.unit
 def test_indicator_catalogue_is_unique_complete_and_well_formed() -> None:
     """Every indicator has a unique snake_case English code, allowed unit, labels and source wording."""
-    assert len(INDICATORS) >= 34
+    assert len(INDICATORS) == 53
     assert len(INDICATOR_BY_CODE) == len(INDICATORS)
+    assert set(ALLOWED_BREAK_KINDS) == {"definition", "population_basis", "source"}
 
     code_re = re.compile(r"^[a-z][a-z0-9_]*$")
     for ind in INDICATORS:
@@ -55,6 +58,8 @@ def test_indicator_catalogue_contains_required_core_and_wegweiser_codes() -> Non
         assert ind.unit == unit
 
     assert set(DEBT_INDICATOR_CODES).issubset(INDICATOR_BY_CODE)
+    assert set(REAL_TAX_INDICATOR_CODES).issubset(INDICATOR_BY_CODE)
+    assert len(REAL_TAX_INDICATOR_CODES) == 16
     assert len(WEGWEISER_LABEL_TO_INDICATOR) == 30
 
 
@@ -92,13 +97,13 @@ def test_every_indicator_code_is_documented_in_pipeline_guide() -> None:
 
 @pytest.mark.unit
 def test_debt_table_and_wegweiser_indicator_codes_are_disjoint() -> None:
-    """Debt-table indicators and Wegweiser indicators must not share a code (L2)."""
+    """Debt-table, real-tax, and Wegweiser indicator codes must be mutually disjoint."""
     debt_codes = set(DEBT_INDICATOR_CODES)
+    real_tax_codes = set(REAL_TAX_INDICATOR_CODES)
     wegweiser_codes = {ind.code for ind in WEGWEISER_LABEL_TO_INDICATOR.values()}
-    assert debt_codes.isdisjoint(wegweiser_codes), (
-        f"Debt and Wegweiser indicators must not share codes: "
-        f"{sorted(debt_codes & wegweiser_codes)}"
-    )
+    assert debt_codes.isdisjoint(wegweiser_codes)
+    assert real_tax_codes.isdisjoint(wegweiser_codes)
+    assert debt_codes.isdisjoint(real_tax_codes)
     assert (
         lookup_wegweiser_indicator("Verschuldung im Kernhaushalt (Euro je Einwohner:in)").code
         == "wegweiser_debt_core_per_resident"

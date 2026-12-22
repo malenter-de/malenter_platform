@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 IndicatorUnit = Literal["EUR", "EUR_per_resident", "percent"]
+BreakKind = Literal["definition", "population_basis", "source"]
 
 ALLOWED_UNITS: Final[frozenset[str]] = frozenset({"EUR", "EUR_per_resident", "percent"})
+ALLOWED_BREAK_KINDS: Final[frozenset[str]] = frozenset({"definition", "population_basis", "source"})
 
 
 class UnknownIndicatorError(ValueError):
@@ -67,7 +69,10 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         unit="EUR",
         label_de="Schulden beim nicht-öffentlichen Bereich insgesamt",
         label_en="Debt to non-public sector (total)",
-        source_wording="davon beim nicht-öffentlichen Bereich – insgesamt (Statistisches Amt)",
+        source_wording=(
+            "davon beim nicht-öffentlichen Bereich – insgesamt, "
+            "1 000 Euro / volle Euro (Statistisches Amt)"
+        ),
     ),
     FinanceIndicator(
         code="debt_investment_credits",
@@ -75,16 +80,18 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_de="Investitionskredite beim nicht-öffentlichen Bereich",
         label_en="Investment credits (non-public sector)",
         source_wording=(
-            "davon beim nicht-öffentlichen Bereich – davon Investitions-kredite (Statistisches Amt)"
+            "davon beim nicht-öffentlichen Bereich – davon Investitions-kredite, "
+            "1 000 Euro / volle Euro (Statistisches Amt)"
         ),
     ),
     FinanceIndicator(
         code="debt_cash_credits",
         unit="EUR",
-        label_de="Kassenkredite beim nicht-öffentlichen Bereich",
-        label_en="Cash credits (non-public sector)",
+        label_de="Kassenkredite im Kernhaushalt",
+        label_en="Cash credits (core budget)",
         source_wording=(
-            "davon beim nicht-öffentlichen Bereich – davon Kassen-kredite (Statistisches Amt)"
+            "darunter Kassenkredite (1 000 Euro) / davon beim nicht-öffentlichen Bereich – "
+            "davon Kassen-kredite (1 000 Euro / volle Euro, Statistisches Amt)"
         ),
     ),
     FinanceIndicator(
@@ -92,7 +99,131 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         unit="EUR",
         label_de="Schulden beim öffentlichen Bereich insgesamt",
         label_en="Debt to public sector (total)",
-        source_wording="davon beim öffentlichen Bereich – insgesamt (Statistisches Amt)",
+        source_wording=(
+            "davon beim öffentlichen Bereich – insgesamt, "
+            "1 000 Euro / volle Euro (Statistisches Amt)"
+        ),
+    ),
+    # --- Real-tax comparison (statistical report L II 7) ---
+    FinanceIndicator(
+        code="property_tax_a_revenue",
+        unit="EUR",
+        label_de="Grundsteuer A – Istaufkommen",
+        label_en="Property tax A revenue",
+        source_wording="Grundsteuer A – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_a_rate",
+        unit="percent",
+        label_de="Grundsteuer A – Hebesatz",
+        label_en="Property tax A assessment rate",
+        source_wording="Grundsteuer A – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_a_base",
+        unit="EUR",
+        label_de="Grundsteuer A – Grundbetrag",
+        label_en="Property tax A base amount",
+        source_wording="Grundsteuer A – Grundbetrag in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_b_revenue",
+        unit="EUR",
+        label_de="Grundsteuer B – Istaufkommen",
+        label_en="Property tax B revenue",
+        source_wording="Grundsteuer B – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_b_rate",
+        unit="percent",
+        label_de="Grundsteuer B – Hebesatz",
+        label_en="Property tax B assessment rate",
+        source_wording="Grundsteuer B – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_b_base",
+        unit="EUR",
+        label_de="Grundsteuer B – Grundbetrag",
+        label_en="Property tax B base amount",
+        source_wording="Grundsteuer B – Grundbetrag in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="property_tax_b_per_resident",
+        unit="EUR_per_resident",
+        label_de="Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (Statistisches Amt)",
+        label_en="Property tax B revenue per resident (statistical office)",
+        source_wording=(
+            "Grundsteuer B – Istaufkommen / Einwohner am 30.06. in Euro je Einwohner:in "
+            "(Statistisches Amt, L II 7)"
+        ),
+    ),
+    FinanceIndicator(
+        code="trade_tax_revenue",
+        unit="EUR",
+        label_de="Gewerbesteuer – Istaufkommen",
+        label_en="Trade tax revenue",
+        source_wording="Gewerbesteuer – Istaufkommen in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="trade_tax_rate",
+        unit="percent",
+        label_de="Gewerbesteuer – Hebesatz",
+        label_en="Trade tax assessment rate",
+        source_wording="Gewerbesteuer – Hebesatz in % / v.H. (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="trade_tax_base",
+        unit="EUR",
+        label_de="Gewerbesteuer – Grundbetrag",
+        label_en="Trade tax base amount",
+        source_wording="Gewerbesteuer – Grundbetrag in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="shared_taxes_share",
+        unit="EUR",
+        label_de="Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer)",
+        label_en="Municipal share of joint taxes (income and turnover tax)",
+        source_wording=(
+            "Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) in Euro "
+            "(Statistisches Amt, L II 7)"
+        ),
+    ),
+    FinanceIndicator(
+        code="income_tax_share",
+        unit="EUR",
+        label_de="Gemeindeanteil an der Einkommensteuer",
+        label_en="Municipal share of income tax",
+        source_wording=(
+            "Gemeindeanteil an der Einkommensteuer in Euro (Statistisches Amt, L II 7)"
+        ),
+    ),
+    FinanceIndicator(
+        code="turnover_tax_share",
+        unit="EUR",
+        label_de="Gemeindeanteil an der Umsatzsteuer",
+        label_en="Municipal share of turnover tax",
+        source_wording=("Gemeindeanteil an der Umsatzsteuer in Euro (Statistisches Amt, L II 7)"),
+    ),
+    FinanceIndicator(
+        code="trade_tax_levy",
+        unit="EUR",
+        label_de="Gewerbesteuerumlage",
+        label_en="Trade tax levy",
+        source_wording="Gewerbesteuerumlage in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="tax_strength_total",
+        unit="EUR",
+        label_de="Steuereinnahmekraft insgesamt",
+        label_en="Tax revenue strength (total)",
+        source_wording="Steuereinnahmekraft in Euro (Statistisches Amt, L II 7)",
+    ),
+    FinanceIndicator(
+        code="tax_strength_per_resident",
+        unit="EUR_per_resident",
+        label_de="Steuereinnahmekraft je Einwohnerin und Einwohner",
+        label_en="Tax revenue strength per resident",
+        source_wording=("Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7)"),
     ),
     # --- Wegweiser Kommune finance indicators ---
     FinanceIndicator(
@@ -345,6 +476,25 @@ DEBT_INDICATOR_CODES: Final[tuple[str, ...]] = (
     "debt_investment_credits",
     "debt_cash_credits",
     "debt_public_sector_total",
+)
+
+REAL_TAX_INDICATOR_CODES: Final[tuple[str, ...]] = (
+    "property_tax_a_revenue",
+    "property_tax_a_rate",
+    "property_tax_a_base",
+    "property_tax_b_revenue",
+    "property_tax_b_rate",
+    "property_tax_b_base",
+    "property_tax_b_per_resident",
+    "trade_tax_revenue",
+    "trade_tax_rate",
+    "trade_tax_base",
+    "shared_taxes_share",
+    "income_tax_share",
+    "turnover_tax_share",
+    "trade_tax_levy",
+    "tax_strength_total",
+    "tax_strength_per_resident",
 )
 
 INDICATOR_BY_CODE: Final[dict[str, FinanceIndicator]] = {ind.code: ind for ind in INDICATORS}

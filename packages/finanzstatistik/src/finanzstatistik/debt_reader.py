@@ -65,12 +65,14 @@ class DebtWorkbookError(ValueError):
 
 @dataclass(frozen=True)
 class MunicipalityDebt:
-    """One municipality's core-budget debt figures in euros from one workbook.
+    """One municipality's core-budget debt figures in euros from one table.
 
-    In workbooks that report only debt to the non-public sector (such as 2021),
-    ``total_eur``, ``per_resident_eur``, ``yoy_change_pct`` and
-    ``public_sector_total_eur`` are ``None`` so only the matching non-public
-    indicators are emitted.
+    Columns not printed in a given year's publication are ``None`` so only the
+    matching indicators are emitted (for example, non-public-only workbooks
+    omit ``total_eur``, ``per_resident_eur``, ``yoy_change_pct`` and
+    ``public_sector_total_eur``; older PDF tables omit ``investment_credits_eur``
+    and, before the creditor split, ``non_public_total_eur`` and
+    ``public_sector_total_eur``).
     """
 
     key: str
@@ -78,9 +80,9 @@ class MunicipalityDebt:
     total_eur: Decimal | None
     per_resident_eur: Decimal | None
     yoy_change_pct: Decimal | None
-    non_public_total_eur: Decimal
-    investment_credits_eur: Decimal
-    cash_credits_eur: Decimal
+    non_public_total_eur: Decimal | None
+    investment_credits_eur: Decimal | None
+    cash_credits_eur: Decimal | None
     public_sector_total_eur: Decimal | None
 
     def to_indicator_values(self) -> tuple[tuple[str, Decimal], ...]:
