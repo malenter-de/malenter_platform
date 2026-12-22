@@ -8,9 +8,9 @@
 [[not_compared]]
 plan_year = 2020
 check = "overview result"
-reason = "The overview by product area (PDF page 81) is a scanned image without text."
+reason = "The overview by product area (PDF page 81) is a scanned image without text; docs/reviews/2026-12-22-proof-totals.md reads it by eye."
 
 [[not_compared]]
 plan_year = 2020
 check = "overview financial"
-reason = "The overview by product area (PDF page 82) is a scanned image without text."
+reason = "The overview by product area (PDF page 82) is a scanned image without text; docs/reviews/2026-12-22-proof-totals.md reads it by eye."

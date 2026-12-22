@@ -42,7 +42,7 @@ output)*:
 |---|---|---|---|
 | Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 32 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021 and 2025: yes; 2023: the fire brigade's financial plan is printed twice; 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes, but for one unit's internal charge; 2022: no unit prints the borrowing, and one row of ours is wrong |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -58,8 +58,8 @@ release and above the figures it changed. Units a plan prints without a product-
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
 of 2024 to 2026 (`1.2.6.00`) are released and still await Kyell's review.
-The balance sheets and the overall plans of the yearly plans are still
-open; the overall plans of the 2026 supplement are read and hold.
+The balance sheets are still open. Every total of the release was compared
+with the printed documents on 2026-12-22 (data strand, step 2).
 
 ### Milestones
 
@@ -84,7 +84,7 @@ assumes, and by shortcuts that are now debts:
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,191 of 209,259 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row), still to be fixed |
 
 ### What comes next
 
@@ -95,8 +95,11 @@ assumes, and by shortcuts that are now debts:
    without that word.
 2. **The 1st supplementary budget 2025** and, once it is decided, the
    plan 2027. Both are the everyday case the reader is built for.
-3. **The overall plans of the yearly plans** as a check of every total
-   against the printed whole (data strand, step 2).
+3. **What the proof of the totals found**
+   ([report](docs/reviews/2026-12-22-proof-totals.md)): our one error (E1,
+   the reader), the fire brigade's financial plan printed twice in 2023 (D1,
+   a `[[hold_back]]`) and one unit's internal charge in 2020 (D2, four
+   `[[amend]]`). Then a release, with `just budget-proof` before it.
 4. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
 5. **A faster upload.** A deploy takes about 40 minutes, because every
@@ -177,7 +180,15 @@ as a question about what the plans print:
    tables from distinct ones, attribute every table to its unit, and add
    the check that children add up to their parent.
 2. **Read the overall plans** (Gesamtergebnisplan, Gesamtfinanzplan) and
-   check every plan's departments against them.
+   check every plan's departments against them. **Proven** on 2026-12-22 by
+   `just budget-proof`, a second reader, for release 2026-12-21.4
+   ([report](docs/reviews/2026-12-22-proof-totals.md)): the released overall
+   plans, the accounts of 2019 to 2025 and the supplement equal their print
+   but for named corrections; every released unit figure is printed on its
+   page but for one row of plan 2022; the sums of the units differ from the
+   overall plans, statutes and overviews only where the documents contradict
+   themselves, or through that row. No overall financial plan is released for
+   2023 to 2026: there the printed one was compared with the units.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a
