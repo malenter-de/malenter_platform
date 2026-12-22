@@ -280,20 +280,20 @@ distinct codes).
 | `debt_public_sector_total` | `EUR` | Debt to public sector (total) | Schulden beim öffentlichen Bereich insgesamt | davon beim öffentlichen Bereich – insgesamt, 1 000 Euro / volle Euro (Statistisches Amt) |
 | `property_tax_a_revenue` | `EUR` | Property tax A revenue | Grundsteuer A – Istaufkommen | Grundsteuer A – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `property_tax_a_rate` | `percent` | Property tax A assessment rate | Grundsteuer A – Hebesatz | Grundsteuer A – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
-| `property_tax_a_base` | `EUR` | Property tax A base amount | Grundsteuer A – Grundbeträge | Grundsteuer A – Grundbeträge in Euro (Statistisches Amt, L II 7) |
+| `property_tax_a_base` | `EUR` | Property tax A base amount | Grundsteuer A – Grundbetrag | Grundsteuer A – Grundbetrag in Euro (Statistisches Amt, L II 7) |
 | `property_tax_b_revenue` | `EUR` | Property tax B revenue | Grundsteuer B – Istaufkommen | Grundsteuer B – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `property_tax_b_rate` | `percent` | Property tax B assessment rate | Grundsteuer B – Hebesatz | Grundsteuer B – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
-| `property_tax_b_base` | `EUR` | Property tax B base amount | Grundsteuer B – Grundbeträge | Grundsteuer B – Grundbeträge in Euro (Statistisches Amt, L II 7) |
-| `property_tax_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident (L II 7) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (L II 7) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner in Euro, abgeleitet aus Istaufkommen / Einwohner am 30.06. (Statistisches Amt, L II 7) |
+| `property_tax_b_base` | `EUR` | Property tax B base amount | Grundsteuer B – Grundbetrag | Grundsteuer B – Grundbetrag in Euro (Statistisches Amt, L II 7) |
+| `property_tax_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident (statistical office) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (Statistisches Amt) | Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts (30.06., 2016: 31.12.2015) in Euro je Einwohner:in (Statistisches Amt, L II 7) |
 | `trade_tax_revenue` | `EUR` | Trade tax revenue | Gewerbesteuer – Istaufkommen | Gewerbesteuer – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `trade_tax_rate` | `percent` | Trade tax assessment rate | Gewerbesteuer – Hebesatz | Gewerbesteuer – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
-| `trade_tax_base` | `EUR` | Trade tax base amount | Gewerbesteuer – Grundbeträge | Gewerbesteuer – Grundbeträge in Euro (Statistisches Amt, L II 7) |
-| `shared_taxes_share` | `EUR` | Municipal share of shared taxes (income and turnover tax) | Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) | Gemeindeanteile an Gemeinschaftsteuern / Summe Gemeindeanteil an der Einkommen- und Umsatzsteuer in Euro (Statistisches Amt, L II 7) |
+| `trade_tax_base` | `EUR` | Trade tax base amount | Gewerbesteuer – Grundbetrag | Gewerbesteuer – Grundbetrag in Euro (Statistisches Amt, L II 7) |
+| `shared_taxes_share` | `EUR` | Municipal share of joint taxes (income and turnover tax) | Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) | Gemeindeanteile an Gemeinschaftsteuern (Einkommen- und Umsatzsteuer) in Euro (Statistisches Amt, L II 7) |
 | `income_tax_share` | `EUR` | Municipal share of income tax | Gemeindeanteil an der Einkommensteuer | Gemeindeanteil an der Einkommensteuer in Euro (Statistisches Amt, L II 7) |
 | `turnover_tax_share` | `EUR` | Municipal share of turnover tax | Gemeindeanteil an der Umsatzsteuer | Gemeindeanteil an der Umsatzsteuer in Euro (Statistisches Amt, L II 7) |
 | `trade_tax_levy` | `EUR` | Trade tax levy | Gewerbesteuerumlage | Gewerbesteuerumlage in Euro (Statistisches Amt, L II 7) |
-| `tax_strength_total` | `EUR` | Tax revenue strength (total) | Steuereinnahmekraft insgesamt | Steuereinnahmekraft insgesamt in Euro (Statistisches Amt, L II 7) |
-| `tax_strength_per_resident` | `EUR_per_resident` | Tax revenue strength per resident | Steuereinnahmekraft je Einwohnerin und Einwohner | Steuereinnahmekraft je Einwohnerin und Einwohner in Euro (Statistisches Amt, L II 7) |
+| `tax_strength_total` | `EUR` | Tax revenue strength (total) | Steuereinnahmekraft insgesamt | Steuereinnahmekraft in Euro (Statistisches Amt, L II 7) |
+| `tax_strength_per_resident` | `EUR_per_resident` | Tax revenue strength per resident | Steuereinnahmekraft je Einwohnerin und Einwohner | Steuereinnahmekraft je Einwohner:in in Euro (Statistisches Amt, L II 7) |
 | `current_receipts_per_resident` | `EUR_per_resident` | Current administrative receipts per resident | Einzahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Einzahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `current_payments_per_resident` | `EUR_per_resident` | Current administrative payments per resident | Auszahlungen aus laufender Verwaltungstätigkeit je Einwohnerin und Einwohner | Auszahlungen lfd. Verwaltung (Euro je Einwohner:in) |
 | `primary_balance_per_resident` | `EUR_per_resident` | Primary balance per resident | Primärsaldo je Einwohnerin und Einwohner | Primärsaldo (Euro je Einwohner:in) |
