@@ -1126,4 +1126,13 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			await rm(tmp, { recursive: true, force: true });
 		}
 	});
+
+	it("F8: public/.htaccess denies HTTP access to .deploy-manifest.json inside <IfModule mod_authz_core.c>", async () => {
+		const htaccess = await readFile(path.join(pkgRoot, "public", ".htaccess"), "utf8");
+		assert.match(
+			htaccess,
+			/<IfModule\s+mod_authz_core\.c>[\s\S]*?<Files\s+"\.deploy-manifest\.json">[\s\S]*?Require\s+all\s+denied[\s\S]*?<\/Files>[\s\S]*?<\/IfModule>/,
+			"public/.htaccess must block HTTP access to .deploy-manifest.json",
+		);
+	});
 });
