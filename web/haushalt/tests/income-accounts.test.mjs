@@ -621,15 +621,16 @@ source_en = "2020 budget plan, preliminary report"
 						check.sw <= check.cw,
 						`${route} @ ${width}px must not overflow horizontally (${check.sw} > ${check.cw})`,
 					);
+					// Req 3 & review_1 L1: no SVG ring label on overview OR detail kind pages may end in an ellipsis from 320 px up.
+					assert.ok(check.svgLabels.length >= 2, `${route} @ ${width}px must render ring labels`);
+					for (const lbl of check.svgLabels) {
+						assert.equal(
+							lbl.includes("…") || lbl.endsWith("..."),
+							false,
+							`Req 3 / L1: ${route} @ ${width}px ring label "${lbl}" must not end in an ellipsis`,
+						);
+					}
 					if (isOverview) {
-						assert.ok(check.svgLabels.length >= 4, `${route} @ ${width}px must render ring labels`);
-						for (const lbl of check.svgLabels) {
-							assert.equal(
-								lbl.includes("…") || lbl.endsWith("..."),
-								false,
-								`Req 3: ${route} @ ${width}px ring label "${lbl}" must not end in an ellipsis`,
-							);
-						}
 						for (const c of check.centreTexts) {
 							assert.equal(
 								c.txt.includes("…"),
