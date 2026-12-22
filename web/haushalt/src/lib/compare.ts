@@ -1744,6 +1744,7 @@ export function prepareTrendPage(
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
 	const usedDenominators: ResolvedDenominator[] = [];
 	const plannedResultByYear = new Map<number, number>();
+	const supplementedResultPlanYears = new Set<number>();
 
 	for (const fy of navigable) {
 		const rootAccountsActual = meta.kind === "root" && hasAccountsResult(fy);
@@ -1869,6 +1870,9 @@ export function prepareTrendPage(
 							(plannedFig.income !== plannedFig.replaced.income || plannedFig.result !== plannedFig.replaced.result))),
 			);
 			const latestPlannedSupp = plannedResultChanged ? getLatestSupplement(plannedSnap?.supplements) : null;
+			if (latestPlannedSupp) {
+				supplementedResultPlanYears.add(plannedPlanYear);
+			}
 			sources.push({
 				planYear: plannedPlanYear,
 				label: latestPlannedSupp
@@ -2566,7 +2570,9 @@ export function prepareTrendPage(
 		...[...budget.plans]
 			.sort((a, b) => a.plan_year - b.plan_year)
 			.map((plan) => {
-				const latestSupp = getLatestSupplement(plan.supplements);
+				const latestSupp = supplementedResultPlanYears.has(plan.plan_year)
+					? getLatestSupplement(plan.supplements)
+					: null;
 				return latestSupp
 					? formatPlanWithSupplementLabel(plan.plan_year, latestSupp.number, locale)
 					: fill(ov.sourceLinePlan, { planYear: plan.plan_year });
