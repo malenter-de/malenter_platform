@@ -11,11 +11,11 @@
 # haushaltssatzung_bekanntmachung.pdf (approved 2021-12-21, page 1 text).
 # Note on 2025: while Haushaltsplan_2025.pdf embeds the bylaw on page 4 with a
 # CID-encoded font, the standalone Finanzen/Haushaltssatzung_2025_01.pdf has a
-# full Unicode text layer on page 1, confirmed by the preliminary report in
-# Haushaltsplan_2025.pdf (PDF pages 47 and 60, citing council resolution
-# 17.10.2024 VO/21/2024/0153) and Haushaltsplan_2026.pdf (PDF pages 50 and 66).
-# Neither the 1st supplementary budget 2025 nor the 1st supplementary budget
-# 2026 amended § 3 (Hebesätze).
+# full Unicode text layer on page 1, confirmed by Haushaltsplan_2025.pdf (PDF
+# p. 47 for the 17.10.2024 decision and rates, p. 60 for VO/21/2024/0153) and
+# Haushaltsplan_2026.pdf (PDF p. 50 for date and rates, p. 66 for
+# VO/21/2024/0153). Neither the 1st supplementary budget 2025 nor the 1st
+# supplementary budget 2026 amended § 3 (Hebesätze).
 id = "malente_budget_bylaw_tax_rates"
 dataset = "finanzstatistik"
 format = "bylaw_table"
@@ -39,22 +39,24 @@ terms = "Amtliches Werk nach § 5 Abs. 1 UrhG (gemeinfrei); Originaldateien blei
 "2025" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2025_01.pdf"
 "2026" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2026.pdf"
 
-# Document-proven series break for the 2025 property tax reform (Grundsteuerreform).
+# Document-backed series break for the 2025 property tax rate increase and reform.
 # Evidence on disk under ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/:
+# - Haushaltssatzung_2024.pdf (p. 1) vs Haushaltssatzung_2025_01.pdf (p. 1):
+#   Grundsteuer A rose from 380 % to 540 % and Grundsteuer B from 425 % to
+#   600 %, while Gewerbesteuer stayed at 380 %.
+# - Haushaltsplan_2025.pdf, PDF p. 47 (and Haushaltsplan_2026.pdf, PDF p. 50):
+#   council decision of 17.10.2024 adjusted the property tax rates from 2025;
+#   PDF p. 60 (and Haushaltsplan_2026.pdf, PDF p. 66) cites council paper
+#   VO/21/2024/0153.
 # - Jahresabschluss_2025_ohne_Teilrechnungen.pdf, PDF p. 48 (Lagebericht p. 8):
 #   "Bedingt durch die Grundsteuerreform sind die Grundsteuererträge in 2025 stark angestiegen."
-# - Jahresabschluss_2025_ohne_Teilrechnungen.pdf, PDF p. 74 (Ergebnisrechnung 2025):
-#   Grundsteuer A actual revenue rose +33.9% (75,847.56 -> 101,564.98 EUR) while
-#   its rate rose +42.1% (380% -> 540%); Grundsteuer B actual revenue rose +31.0%
-#   (1,852,881.69 -> 2,427,477.12 EUR) while its rate rose +41.2% (425% -> 600%),
-#   showing that the reform changed tax base and rate together.
-# - Haushaltsplan_2025.pdf, PDF pp. 47 and 60 (Vorbericht): council decision of
-#   17.10.2024 (VO/21/2024/0153) set Grundsteuer A to 540 v.H. and Grundsteuer B
-#   to 600 v.H. from 2025 onward; Gewerbesteuer remained unchanged at 380 v.H.
-# text_de is German for public portal readers (writing out both forms per AGENTS.md).
+# No archived PDF on disk states the new tax base (Messbetrag / Grundsteuerwert)
+# directly (VO/21/2024/0153 is not yet archived), so the break names only the
+# documented rate increase and the 2025 reform without claiming a proved base change.
+# text_de is German for public portal readers.
 [[breaks]]
 fiscal_year = 2025
 kind = "definition"
 indicators = ["bylaw_property_tax_a_rate", "bylaw_property_tax_b_rate"]
-text_de = "Ab 2025 änderten sich durch die Grundsteuerreform Bemessungsgrundlage und Hebesatz gleichzeitig, sodass der Hebesatz allein nicht zeigt, was Bürgerinnen und Bürger tatsächlich zahlen."
-text_en = "From 2025 onward, the property tax reform changed both the tax base and the assessment rate together, so the rate alone does not show what a resident pays."
+text_de = "2025 stiegen die Hebesätze der Grundsteuer A von 380 auf 540 Prozent und der Grundsteuer B von 425 auf 600 Prozent. Im selben Jahr wirkte die Grundsteuerreform."
+text_en = "In 2025, the assessment rates rose from 380 to 540 percent for property tax A and from 425 to 600 percent for property tax B. The property tax reform took effect in the same year."

@@ -322,54 +322,28 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         with pytest.raises(BylawTaxRatesError):
             read_bylaw_pdf(draft_copy_2021)
 
-    # Prove 2025 property tax reform break sentence from Jahresabschluss 2025 on disk:
-    # - PDF p. 48 (Lagebericht p. 8) attributes the 2025 revenue jump to the Grundsteuerreform.
-    # - PDF p. 74 (Ergebnisrechnung 2025) prints 2024 and 2025 actual revenue for 4011000
-    #   Grundsteuer A and 4012000 Grundsteuer B; dividing revenue by the enacted rate shows the
-    #   effective tax base moved materially between 2024 and 2025 as well.
-    from pdfminer.high_level import extract_pages, extract_text
-    from pdfminer.layout import LTTextContainer, LTTextLine
+    # Verify the cited wording behind the 2025 break entry in budget_bylaw_tax_rates.toml:
+    # - Jahresabschluss 2025 PDF p. 48 (Lagebericht p. 8) names the 2025 Grundsteuerreform.
+    # - Plan 2025 PDF p. 47 and Plan 2026 PDF p. 50 state the 17.10.2024 rate decision;
+    #   Plan 2025 PDF p. 60 and Plan 2026 PDF p. 66 cite VO/21/2024/0153.
+    from pdfminer.high_level import extract_text
 
     ja_2025 = haushalt_root / "Finanzen" / "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
     assert ja_2025.is_file()
-    ja_2025_p48 = extract_text(str(ja_2025), page_numbers=[47]) or ""
-    assert "Grundsteuerreform" in ja_2025_p48
+    ja_2025_p48 = " ".join((extract_text(str(ja_2025), page_numbers=[47]) or "").split())
+    assert "Bedingt durch die Grundsteuerreform sind die Grundsteuererträge in 2025" in ja_2025_p48
 
-    p74_rows: dict[str, list[tuple[float, str]]] = {}
-    for layout in extract_pages(str(ja_2025), page_numbers=[73]):
-        fragments: list[tuple[float, float, str]] = []
-        for element in layout:
-            if isinstance(element, LTTextContainer):
-                for line in element:
-                    if isinstance(line, LTTextLine):
-                        text = " ".join(line.get_text().split())
-                        if text:
-                            fragments.append((line.y0, line.x0, text))
-        for y0, x0, text in fragments:
-            for key in ("4011000 Grundsteuer A", "4012000 Grundsteuer B"):
-                if text == key:
-                    row_vals = sorted(
-                        (fx, ft) for fy, fx, ft in fragments if abs(fy - y0) <= 2.5 and fx > x0
-                    )
-                    p74_rows[key] = row_vals
-
-    def _parse_de_eur(raw: str) -> Decimal:
-        return Decimal(raw.replace(".", "").replace(",", "."))
-
-    # Columns after label on p. 74: [0] 2024 actual (Vorjahr), [1] 2025 budget, [2] 2025 actual.
-    ga_2024_rev = _parse_de_eur(p74_rows["4011000 Grundsteuer A"][0][1])
-    ga_2025_rev = _parse_de_eur(p74_rows["4011000 Grundsteuer A"][2][1])
-    gb_2024_rev = _parse_de_eur(p74_rows["4012000 Grundsteuer B"][0][1])
-    gb_2025_rev = _parse_de_eur(p74_rows["4012000 Grundsteuer B"][2][1])
-    assert (ga_2024_rev, ga_2025_rev) == (Decimal("75847.56"), Decimal("101564.98"))
-    assert (gb_2024_rev, gb_2025_rev) == (Decimal("1852881.69"), Decimal("2427477.12"))
-
-    ga_base_2024 = ga_2024_rev / (bylaw_by_ind["bylaw_property_tax_a_rate"][2024] / Decimal("100"))
-    ga_base_2025 = ga_2025_rev / (bylaw_by_ind["bylaw_property_tax_a_rate"][2025] / Decimal("100"))
-    gb_base_2024 = gb_2024_rev / (bylaw_by_ind["bylaw_property_tax_b_rate"][2024] / Decimal("100"))
-    gb_base_2025 = gb_2025_rev / (bylaw_by_ind["bylaw_property_tax_b_rate"][2025] / Decimal("100"))
-    assert abs(ga_base_2025 / ga_base_2024 - Decimal("1")) > Decimal("0.05")
-    assert abs(gb_base_2025 / gb_base_2024 - Decimal("1")) > Decimal("0.05")
+    plan_2025_p47 = " ".join((extract_text(str(plan_pdfs[2025]), page_numbers=[46]) or "").split())
+    plan_2025_p60 = " ".join((extract_text(str(plan_pdfs[2025]), page_numbers=[59]) or "").split())
+    plan_2026_p50 = " ".join((extract_text(str(plan_pdfs[2026]), page_numbers=[49]) or "").split())
+    plan_2026_p66 = " ".join((extract_text(str(plan_pdfs[2026]), page_numbers=[65]) or "").split())
+    for date_text in (plan_2025_p47, plan_2026_p50):
+        assert "17.10.2024" in date_text
+        assert "540 v.H." in date_text
+        assert "600 v.H." in date_text
+    for paper_text in (plan_2025_p60, plan_2026_p66):
+        assert "17.10.2024" in paper_text
+        assert "VO/21/2024/0153" in paper_text
 
     # 4. Cross-source comparison build check (debt per resident, property tax B per resident,
     #    and exact 2020-2024 tax-rate agreement between budget bylaws and Realsteuervergleich).
