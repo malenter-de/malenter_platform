@@ -670,6 +670,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			dropSitemapFromRobots: false,
 			transientFailOncePath: null,
 			staleCspHashes: false,
+			prependWoff2Preload: false,
 		};
 		const transientHit = new Set();
 		const requestLog = [];
@@ -749,6 +750,17 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 						res.end(bodyBuf);
 					}
 				};
+
+				// Serve an uncompressed binary font preload asset when testing Review 2 F4.
+				if (pathname === "/_astro/preload-font.woff2") {
+					res.writeHead(200, {
+						...baseSecurityHeaders,
+						"content-type": "font/woff2",
+						"cache-control": "public, max-age=31536000, immutable",
+					});
+					res.end(Buffer.from("wOF2mockfontbytes"));
+					return;
+				}
 
 				// Serve frozen release datasets under /daten/<label>/...
 				if (pathname === `/daten/${releaseLabel}/manifest.json`) {
@@ -848,6 +860,12 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 							text = text.replace(
 								/(<ul\s+aria-labelledby="foot-project"[^>]*>)/,
 								`$1<li><a href="${origin}/mock-ext/extra-statement">Erklärung</a></li>`,
+							);
+						}
+						if (faults.prependWoff2Preload && pathname === "/") {
+							text = text.replace(
+								/<head>/i,
+								'<head><link rel="preload" href="/_astro/preload-font.woff2" as="font" type="font/woff2" crossorigin>',
 							);
 						}
 					}
@@ -1025,6 +1043,16 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			);
 			faults.dropPrivacyLink = false;
 			faults.addBrokenFootProjectLink = false;
+
+			// 6. Binary /_astro/ asset preceding CSS in <head> (Review 2 F4): must still pass.
+			faults.prependWoff2Preload = true;
+			const woffRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(
+				woffRes.code,
+				0,
+				`check-live.sh must not fail when an uncompressed .woff2 preload precedes CSS:\n${woffRes.stdout}\n${woffRes.stderr}`,
+			);
+			faults.prependWoff2Preload = false;
 		} finally {
 			await new Promise((resolve) => server.close(resolve));
 			await new Promise((resolve) => redirectServer.close(resolve));
