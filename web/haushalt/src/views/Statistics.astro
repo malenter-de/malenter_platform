@@ -145,7 +145,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 						)}
 
 						{model.euroDebt && (
-							<aside class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
+							<section class="euro-debt-card arbo-surface" aria-labelledby="euro-debt-heading" data-euro-debt-panel>
 								<h3 id="euro-debt-heading" class="euro-debt-heading">
 									{fs.euroDebtHeading}
 								</h3>
@@ -216,7 +216,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 										})}
 									</p>
 								)}
-							</aside>
+							</section>
 						)}
 					</div>
 

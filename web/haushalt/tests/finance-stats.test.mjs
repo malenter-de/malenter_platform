@@ -604,7 +604,7 @@ test("Reqs 2, 3, 4, 5, 6 (full build): statistics page, euro debt + 2021 non-pub
 			assert.match(debtFold[2], /download="[^"]+\.csv"/, `${route}: debt table must include CSV download`);
 
 			// Req 3: debt in euros panel beside per-resident series; 2022–2024 in total block, 2021 ONLY in non-public block.
-			const euroPanel = html.match(/<aside\b[^>]*data-euro-debt-panel[^>]*>([\s\S]*?)<\/aside>/i)?.[1] ?? "";
+			const euroPanel = html.match(/<section\b[^>]*data-euro-debt-panel[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
 			const npIdx = euroPanel.indexOf("data-euro-debt-non-public");
 			const totIdx = euroPanel.indexOf("data-euro-debt-total");
 			assert.ok(
