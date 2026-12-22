@@ -593,9 +593,8 @@ export function extractOtherContributingUnits(
 
 /**
  * Return the list of ordinary income rows that open as drill-down pages in a
- * budget plan: any positive row with reported accounts in 6.1.1 / 6.1.2, OR
- * (when `index` is supplied) any positive row booked across >= 2 leaf units so
- * every multi-unit income kind breaks down cleanly to its contributing units.
+ * budget plan: positive rows with reported account lines (or supplement row
+ * fallbacks) in the central general-finance units (`6.1.1` / `6.1.2`).
  */
 export function collectDrilldownIncomeRows(
 	incomeKinds: ExtractedIncomeKinds,
