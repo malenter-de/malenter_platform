@@ -3,9 +3,11 @@
 Reads the archived 2020 and 2023 budget plans without a database, evaluates them
 through ``haushalt.release._evaluate_plans`` with the instance's
 ``corrections.toml``, and verifies that:
-- D1: holding back the duplicate fire-brigade financial plan makes the sum of
-  2023 financial leaf units equal the printed overall financial plan (p. 100)
-  for every summable row in 2023 to 2026;
+- D1: amending the duplicate 2023-2026 and commitment columns of the fire
+  brigade's former financial plan (3103-produktgruppe-126, pp. 189-190) to 0
+  makes the sum of 2023 financial leaf units equal the printed overall
+  financial plan (p. 100) for every summable row in 2023 to 2026 while keeping
+  its 2021 actual investment payments (562,428 EUR) and 2021 leaf sums intact;
 - D2: amending the misbooked internal charge in 2020 makes the sum of leaf
   units' internal income and expenses equal the printed overall result plan
   (p. 92) for 2019 and 2020.
@@ -90,7 +92,7 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
 ) -> None:
-    """D1: with 3103-produktgruppe-126 financial held back, 2023 leaf sums match p. 100."""
+    """D1: 2023-2026 leaf sums equal p. 100 while 2021 fire-brigade payments stay released."""
     instance = load_instance(instance_with_corrections)
     corrections = load_corrections(instance_with_corrections, instance=instance)
 
@@ -130,9 +132,31 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
 
     assert ev.summary.released is True
     assert blocks_release(ev.summary.structure_mismatches, 2023) == ()
-    assert [(hb.unit_slug, hb.statement) for hb in ev.summary.held_back_tables] == [
-        ("3103-produktgruppe-126", "financial")
-    ]
+
+    # The fire brigade's 2021 actual investment payments (562,428 EUR) stay released.
+    fire_2021_inv_out: int | None = None
+    for tid in ev.candidate_table_ids:
+        table = cursor.mapped_table_by_id[tid]
+        if table.statement != "financial":
+            continue
+        override = ev.table_overrides.get(tid)
+        slug = (
+            override.unit_slug if override is not None else cursor.mapped_unit_by_table_id[tid].slug
+        )
+        if slug != "3103-produktgruppe-126":
+            continue
+        lines = (
+            override.amended_lines
+            if override is not None and override.amended_lines is not None
+            else table.lines
+        )
+        for line in lines:
+            if line.row_no == 34 and line.item_no is None:
+                for amt in line.amounts:
+                    if amt.fiscal_year == 2021:
+                        fire_2021_inv_out = amt.amount_eur
+    assert fire_2021_inv_out == 562_428
+    assert ev.summary.held_back_tables == ()
 
     leaf_sums = _leaf_financial_sums(ev, cursor)
 
@@ -142,6 +166,16 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
         t for t in find_tables(pages, instance.root_levels) if t.statement == "financial"
     )
     printed = printed_table(overall_fin)
+
+    for row in _SUMMABLE_FIN_ROWS:
+        expected_2021 = printed.cell(row, 2021)
+        if expected_2021 is None:
+            continue
+        actual_2021 = leaf_sums.get((row, 2021), 0)
+        assert abs(actual_2021 - expected_2021) <= 3, (
+            f"Plan 2023 financial row {row} year 2021: "
+            f"leaf sum {actual_2021} differs from printed {expected_2021} beyond rounding"
+        )
 
     for year in (2023, 2024, 2025, 2026):
         for row in _SUMMABLE_FIN_ROWS:
