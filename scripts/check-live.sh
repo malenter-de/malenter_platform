@@ -261,6 +261,71 @@ check_common_headers() {
 	fi
 }
 
+# Verify that every executable inline <script> in body_file is allowed by a
+# matching 'sha256-...' hash inside the response's Content-Security-Policy.
+check_page_csp_hashes() {
+	local label="$1"
+	local hdr_file="$2"
+	local body_file="$3"
+
+	local csp script_src
+	csp="$(get_header "$hdr_file" "Content-Security-Policy")"
+	script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | awk '/^[[:space:]]*script-src[[:space:]]/ { print; exit }')"
+
+	local script_dir="$TMP_DIR/inline_scripts"
+	rm -rf "$script_dir"
+	mkdir -p "$script_dir"
+
+	awk -v outdir="$script_dir" '
+		{ gsub(/\r/, ""); doc = (NR == 1 ? $0 : doc "\n" $0) }
+		END {
+			n = 0
+			rest = doc
+			while (match(rest, /<[Ss][Cc][Rr][Ii][Pp][Tt]([[:space:]][^>]*)?>/)) {
+				tag = substr(rest, RSTART, RLENGTH)
+				after = substr(rest, RSTART + RLENGTH)
+				end_pos = match(after, /<\/[Ss][Cc][Rr][Ii][Pp][Tt][[:space:]]*>/)
+				if (!end_pos) break
+				body = substr(after, 1, RSTART - 1)
+				rest = substr(after, RSTART + RLENGTH)
+				low = tolower(tag)
+				if (low ~ /[[:space:]]src[[:space:]]*=/) continue
+				type = ""
+				if (match(low, /[[:space:]]type[[:space:]]*=[[:space:]]*("[^"]*"|\x27[^\x27]*\x27|[^[:space:]>]+)/)) {
+					t = substr(low, RSTART, RLENGTH)
+					sub(/^[[:space:]]*type[[:space:]]*=[[:space:]]*/, "", t)
+					gsub(/^["\x27]|["\x27]$/, "", t)
+					type = t
+				}
+				if (type != "" && type != "module" && type != "text/javascript" && type != "application/javascript") continue
+				if (length(body) == 0) continue
+				n++
+				f = sprintf("%s/s_%03d.js", outdir, n)
+				printf "%s", body > f
+				close(f)
+			}
+		}
+	' "$body_file"
+
+	local count=0
+	local missing=0
+	local f digest token
+	for f in "$script_dir"/s_*.js; do
+		[ -f "$f" ] || continue
+		count=$((count + 1))
+		digest="$(openssl dgst -sha256 -binary "$f" | openssl base64 -A)"
+		token="'sha256-${digest}'"
+		if [[ "$script_src" != *"$token"* ]]; then
+			fail "$label: Content-Security-Policy script-src missing hash $token for live inline script"
+			missing=$((missing + 1))
+		fi
+	done
+
+	if [ "$count" -gt 0 ] && [ "$missing" -eq 0 ]; then
+		pass "$label: Content-Security-Policy script-src matches all $count inline script hash(es)"
+	fi
+}
+
 # Extract hrefs from <ul aria-labelledby="foot-project"> and any accessibility link in footer-nav.
 extract_footer_links() {
 	local body_file="$1"
@@ -470,6 +535,18 @@ fi
 
 # 6. Requirement 1 headers on page (/), asset (/_astro/*), data file (/daten/<label>/manifest.json), and root machine file.
 check_common_headers "page /" "$HOME_HDR"
+for p in "${KEY_PATHS[@]}"; do
+	if [ "$p" = "/" ]; then
+		p_hdr="$HOME_HDR"
+		p_body="$HOME_BODY"
+	else
+		p_hdr="$TMP_DIR/page_$(printf '%s' "$p" | tr '/' '_').hdr"
+		p_body="$TMP_DIR/page_$(printf '%s' "$p" | tr '/' '_').html"
+	fi
+	if [ -s "$p_hdr" ] && [ -s "$p_body" ]; then
+		check_page_csp_hashes "page $p" "$p_hdr" "$p_body"
+	fi
+done
 
 page_ct="$(get_header "$HOME_HDR" "Content-Type")"
 page_cc="$(get_header "$HOME_HDR" "Cache-Control")"
