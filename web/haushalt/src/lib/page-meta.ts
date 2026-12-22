@@ -85,15 +85,17 @@ export function trimAtWordBoundary(text: string, maxLength: number): string {
 /**
  * Build the core title ("what matters": name first, distinguishing qualifier
  * next) aiming at ~65 characters. Never trims the distinguishing qualifier so
- * uniqueness across views, kinds, unit keys and years is always preserved.
+ * uniqueness across views, kinds, unit keys and years is always preserved, and
+ * keeps names up to `minNameLength` (default 48) intact so normal municipal
+ * names are not truncated to a single word just to make room for a qualifier.
  */
-export function buildDistinctTitle(name: string, qualifier: string, targetCoreLength = 65): string {
+export function buildDistinctTitle(name: string, qualifier: string, targetCoreLength = 65, minNameLength = 48): string {
 	const cleanName = name.trim().replace(/\s+/g, " ");
 	const cleanQual = qualifier.replace(/\s+/g, " ").trimEnd();
 	if (!cleanQual) return trimAtWordBoundary(cleanName, targetCoreLength);
 	const full = `${cleanName}${cleanQual}`;
 	if (full.length <= targetCoreLength) return full;
-	const maxNameLen = Math.max(24, targetCoreLength - cleanQual.length);
+	const maxNameLen = Math.max(minNameLength, targetCoreLength - cleanQual.length);
 	if (cleanName.length <= maxNameLen) return full;
 	return `${trimAtWordBoundary(cleanName, maxNameLen)}${cleanQual}`;
 }
