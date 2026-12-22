@@ -16,11 +16,14 @@ const selected = await resolveMunicipality();
 const budget = await getBudget(selected.area.ars);
 const planHeader = buildNeutralPlanHeader(budget, locale);
 const startYear = selectStartYear(budget).fiscal_year;
+const questionsHref = (routes as Record<string, Record<typeof locale, string>>).questions?.[locale] ?? null;
 
 const mainLinks = [
 	{ href: routes.home[locale], label: t.nav.home },
-	{ href: trendRoute(locale), label: t.nav.trend },
 	{ href: directoryRoute(locale, startYear), label: t.nav.directory },
+	{ href: trendRoute(locale), label: t.nav.trend },
+	...(questionsHref ? [{ href: questionsHref, label: t.nav.questions }] : []),
+	{ href: routes.askAi[locale], label: t.nav.askAi },
 	{ href: routes.glossary[locale], label: t.nav.glossary },
 	{ href: routes.data[locale], label: t.nav.data },
 ];

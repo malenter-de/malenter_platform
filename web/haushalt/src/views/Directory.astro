@@ -180,7 +180,8 @@ const termNotes = buildTermNotes(termIds, locale);
 
 			<p class="eyebrow mono">{fill(dirCopy.eyebrow, { year: fiscalYear })}</p>
 
-			<h1 class="display-lg">{fill(dirCopy.heading, { year: fiscalYear })}</h1>
+			<h1 class="display-lg">{dirCopy.heading}</h1>
+			<p class="dir-subtitle">{fill(dirCopy.subtitle, { year: fiscalYear })}</p>
 
 			{controlBarNote && <ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />}
 
@@ -457,6 +458,13 @@ const termNotes = buildTermNotes(termIds, locale);
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+.dir-subtitle {
+	margin: -0.35rem 0 0;
+	font-size: 1.08rem;
+	font-weight: 560;
+	color: var(--muted);
 }
 
 .lead {

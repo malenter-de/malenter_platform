@@ -16,7 +16,6 @@ import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
 	compactBriefRoutes,
-	dataDocumentsRoute,
 	datasetFileRoute,
 	directoryRoute,
 	externalLinks,
@@ -33,7 +32,7 @@ import { registerIndexablePageMeta } from "../lib/page-meta.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
-export type NavKey = PageKey | "trend" | "directory" | "statistics";
+export type NavKey = PageKey | "trend" | "directory" | "statistics" | "questions";
 
 interface Props {
 	locale: Locale;
@@ -117,39 +116,24 @@ const resolvedPlanHeader: PlanHeaderData =
 	planHeader ?? buildNeutralPlanHeader(await getBudget(selectedMunicipality.area.ars), locale);
 
 // Active fiscal year on year pages, else newest navigable year from the year menu.
-const isYearPage = resolvedPlanHeader.fiscalYear !== null;
 const directoryYear =
 	resolvedPlanHeader.fiscalYear ??
 	resolvedPlanHeader.items[0]?.year ??
 	resolvedPlanHeader.decadeGroups[0]?.items[0]?.year ??
 	null;
 const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
+const questionsHref = (routes as Record<string, Record<Locale, string>>).questions?.[locale] ?? null;
 
-// Desktop header links at 48 rem and wider:
-// - Always: Start · Über die Jahre · Glossar · [Amtliche Statistik] · Quellen und Daten · KI fragen
-// - On every year page: also appends "Verzeichnis A–Z" / "Directory A–Z" at the end
-//   (keeping Glossar / Glossary within <= 6 tab stops in the phone menu).
+// Main navigation, identical on every page and in the mobile menu:
+// Start · Aufgaben A–Z · Über die Jahre (· Häufige Fragen once /fragen/ exists).
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
+	...(directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
-	{ key: "glossary", href: routes.glossary[locale], label: t.nav.glossary },
-	...(financeStats ? [{ key: "statistics" as const, href: statisticsRoute(locale), label: t.nav.statistics }] : []),
-	{ key: "data", href: routes.data[locale], label: t.nav.data },
-	{ key: "askAi", href: routes.askAi[locale], label: t.nav.askAi },
-	...(isYearPage && directoryHref
-		? [{ key: "directory" as const, href: directoryHref, label: t.nav.directoryHeader }]
-		: []),
+	...(questionsHref ? [{ key: "questions" as const, href: questionsHref, label: t.nav.questions }] : []),
 ];
 
-// Phone menu holds the desktop links plus "Methode", and on non-year pages also
-// "Verzeichnis A–Z" / "Directory A–Z" (appended after the desktop links so
-// "Glossar"/"Glossary" stays within 6 tab stops at 375 px; year pages already
-// carry it at the end of navItems).
-const phoneMenuItems: { key: NavKey; href: string; label: string }[] = [
-	...navItems,
-	{ key: "method", href: routes.method[locale], label: t.nav.method },
-	...(!isYearPage && directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
-];
+const phoneMenuItems: { key: NavKey; href: string; label: string }[] = navItems;
 
 interface FooterLink {
 	href: string;
@@ -175,8 +159,10 @@ const footerGroups: FooterGroup[] = [
 		heading: t.footer.groups.understand,
 		links: [
 			{ href: homeHref, label: t.nav.home },
-			{ href: trendRoute(locale), label: t.nav.trend },
+			...(questionsHref ? [{ href: questionsHref, label: t.footer.links.questions }] : []),
+			{ href: routes.askAi[locale], label: t.footer.links.askAi },
 			...(directoryHref ? [{ href: directoryHref, label: t.footer.links.directory }] : []),
+			{ href: trendRoute(locale), label: t.nav.trend },
 			...(financeStats ? [{ href: statisticsRoute(locale), label: t.footer.links.statistics }] : []),
 			{ href: routes.glossary[locale], label: t.footer.links.glossary },
 			{ href: routes.method[locale], label: t.footer.links.method },
@@ -187,8 +173,6 @@ const footerGroups: FooterGroup[] = [
 		heading: t.footer.groups.data,
 		links: [
 			{ href: routes.data[locale], label: t.footer.links.data },
-			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
-			{ href: routes.askAi[locale], label: t.footer.links.askAi },
 			{
 				href: releaseLicence.url,
 				label: fill(t.footer.links.licence, {
@@ -290,7 +274,7 @@ const footerGroups: FooterGroup[] = [
 
 		{/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: explicit role="banner" preserves the banner landmark where mobile CSS applies display: contents on <header> */}
 		<header class="site-nav arbo-glass" role="banner">
-			<div class="wrap nav-inner" data-nav-compact={isYearPage && navItems.length >= 6 ? "" : undefined}>
+			<div class="wrap nav-inner">
 				<div class="brand-cluster">
 					<a class="brand" href={homeHref}>
 						<BrandMark />
@@ -317,18 +301,12 @@ const footerGroups: FooterGroup[] = [
 										))}
 									</ul>
 								</nav>
+								<div class="phone-menu-footer-jump">
+									<a class="phone-menu-more" href="#footer-nav" aria-label={t.ui.morePagesAria} data-phone-menu-more>
+										{t.ui.morePages} <span aria-hidden="true">↓</span>
+									</a>
+								</div>
 								<div class="phone-menu-tools" data-phone-menu-tools>
-									{otherLocales.map((code) => (
-										<a
-											class="phone-menu-lang"
-											href={altUrls[code]}
-											hreflang={code}
-											lang={localeInfo[code].htmlLang}
-											aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
-										>
-											{localeInfo[code].name}
-										</a>
-									))}
 									<ThemeToggle
 										label={t.ui.themeToggle}
 										labelDark={t.ui.themeToggleToDark}
@@ -499,10 +477,6 @@ const footerGroups: FooterGroup[] = [
 	padding-block: 0.32rem;
 }
 
-.nav-inner[data-nav-compact] {
-	gap: 0.4rem 0.45rem;
-}
-
 .brand-cluster {
 	display: flex;
 	align-items: center;
@@ -617,6 +591,30 @@ const footerGroups: FooterGroup[] = [
 	font-weight: 650;
 }
 
+.phone-menu-footer-jump {
+	margin-top: 0.35rem;
+	padding-top: 0.35rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.phone-menu-more {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: var(--arbo-target);
+	padding: 0 0.65rem;
+	border-radius: var(--radius);
+	color: var(--muted);
+	text-decoration: none;
+	font-size: 0.86rem;
+	font-weight: 540;
+}
+
+.phone-menu-more:hover {
+	color: var(--ink);
+	background: var(--surface-2);
+}
+
 .header-context {
 	display: flex;
 	flex-wrap: nowrap;
@@ -648,15 +646,6 @@ const footerGroups: FooterGroup[] = [
 	height: 1.75rem;
 }
 
-.nav-inner[data-nav-compact] .brand {
-	gap: 0.12rem 0.32rem;
-}
-
-.nav-inner[data-nav-compact] .brand :global(.mark) {
-	width: 1.55rem;
-	height: 1.55rem;
-}
-
 .brand-name {
 	font-weight: 650;
 	font-size: 0.98rem;
@@ -683,10 +672,6 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.12rem;
 }
 
-.nav-inner[data-nav-compact] .nav-links {
-	gap: 0.04rem;
-}
-
 .nav-links a {
 	display: inline-flex;
 	align-items: center;
@@ -698,11 +683,6 @@ const footerGroups: FooterGroup[] = [
 	font-weight: 520;
 	color: var(--muted);
 	white-space: nowrap;
-}
-
-.nav-inner[data-nav-compact] .nav-links a {
-	padding: 0 0.34rem;
-	font-size: 0.83rem;
 }
 
 .nav-links a:hover {
@@ -723,18 +703,10 @@ const footerGroups: FooterGroup[] = [
 	flex: none;
 }
 
-.nav-inner[data-nav-compact] .nav-tools {
-	gap: 0.12rem;
-}
-
-@media (min-width: 77rem) {
+@media (min-width: 70rem) {
 	.site-nav > .nav-inner {
 		flex-wrap: nowrap;
 		gap: 0.3rem 0.4rem;
-	}
-
-	.site-nav > .nav-inner[data-nav-compact] {
-		gap: 0.2rem 0.22rem;
 	}
 
 	.brand {
@@ -753,66 +725,25 @@ const footerGroups: FooterGroup[] = [
 
 	.header-basis {
 		font-size: 0.74rem;
-		max-width: 13ch;
+		max-width: 12ch;
 	}
 
 	.nav-links {
-		gap: 0.06rem;
+		flex-wrap: nowrap;
+		gap: 0.08rem;
 	}
 
 	.nav-links a {
-		padding: 0 0.32rem;
-		font-size: 0.84rem;
-	}
-
-	.nav-inner[data-nav-compact] .brand {
-		gap: 0.1rem 0.22rem;
-	}
-
-	.nav-inner[data-nav-compact] .brand :global(.mark) {
-		width: 1.45rem;
-		height: 1.45rem;
-	}
-
-	.nav-inner[data-nav-compact] .brand-name {
-		font-size: 0.9rem;
-	}
-
-	.nav-inner[data-nav-compact] .brand-municipality {
-		font-size: 0.76rem;
-		padding: 0.06rem 0.3rem;
-	}
-
-	.nav-inner[data-nav-compact] .header-context {
-		gap: 0.14rem 0.18rem;
-	}
-
-	.nav-inner[data-nav-compact] .header-basis {
-		font-size: 0.71rem;
-		max-width: 11ch;
-	}
-
-	.nav-inner[data-nav-compact] .nav-links {
-		gap: 0.02rem;
-	}
-
-	.nav-inner[data-nav-compact] .nav-links a {
-		padding: 0 0.18rem;
-		font-size: 0.79rem;
-	}
-
-	.nav-inner[data-nav-compact] .nav-tools :global(.lang a),
-	.nav-inner[data-nav-compact] .nav-tools :global(.lang .lang-current) {
-		min-width: 1.85rem;
-		padding: 0 0.24rem;
+		padding: 0 0.4rem;
+		font-size: 0.88rem;
 	}
 }
 
-/* Tablet and 1,024 px laptop (48 rem .. < 77 rem): single-line compact header
-   (<= 72 px tall) that moves main nav links into the compact <details> menu
-   instead of wrapping onto a second row, keeping brand + menu + year/status +
+/* Tablet and 1,024 px laptop (48 rem .. < 70 rem): single-line header
+   (<= 72 px tall) that moves main nav links into the <details> menu instead
+   of wrapping onto a second row, keeping brand + menu + year/status +
    language/theme tools on one line in exact DOM/Tab order. */
-@media (min-width: 48rem) and (max-width: 76.99rem) {
+@media (min-width: 48rem) and (max-width: 69.99rem) {
 	.nav-inner {
 		flex-wrap: nowrap;
 		gap: 0.35rem 0.65rem;
@@ -861,10 +792,6 @@ const footerGroups: FooterGroup[] = [
 	gap: 0.15rem;
 }
 
-.nav-inner[data-nav-compact] .nav-tools :global(.lang) {
-	gap: 0.1rem;
-}
-
 .nav-tools :global(.lang a),
 .nav-tools :global(.lang .lang-current) {
 	display: inline-flex;
@@ -878,11 +805,6 @@ const footerGroups: FooterGroup[] = [
 	font-size: 0.85rem;
 	font-weight: 560;
 	color: var(--muted);
-}
-
-.nav-inner[data-nav-compact] .nav-tools :global(.lang a),
-.nav-inner[data-nav-compact] .nav-tools :global(.lang .lang-current) {
-	padding: 0 0.35rem;
 }
 
 .nav-tools :global(.lang a:hover) {
@@ -1115,28 +1037,11 @@ const footerGroups: FooterGroup[] = [
 	.phone-menu-tools {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: 0.5rem;
 		margin-top: 0.35rem;
 		padding-top: 0.35rem;
 		border-top: 1px solid var(--arbo-hairline);
-	}
-
-	.phone-menu-lang {
-		display: inline-flex;
-		align-items: center;
-		min-height: var(--arbo-target);
-		min-width: var(--arbo-target);
-		padding: 0 0.65rem;
-		border-radius: var(--radius);
-		color: var(--ink);
-		text-decoration: none;
-		font-size: 0.9rem;
-		font-weight: 560;
-	}
-
-	.phone-menu-lang:hover {
-		background: var(--surface-2);
 	}
 
 	.phone-menu-tools :global(.theme-toggle) {

@@ -113,6 +113,16 @@
 			}
 		}
 		if (!element || typeof element.closest !== "function") return;
+		const moreLink = element.closest("[data-phone-menu-more]");
+		if (moreLink) {
+			const parentMenu = moreLink.closest("details.phone-menu");
+			if (parentMenu) parentMenu.open = false;
+			const footerNav = document.getElementById("footer-nav");
+			if (footerNav && typeof footerNav.focus === "function") {
+				footerNav.focus();
+			}
+			return;
+		}
 		if (!element.closest(".theme-toggle")) return;
 		const next = root.dataset.theme === "dark" ? "light" : "dark";
 		try {

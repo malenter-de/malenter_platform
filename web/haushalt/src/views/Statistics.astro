@@ -92,6 +92,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 				<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
 				<p class="eyebrow mono">{fill(fs.eyebrow, { firstYear: model.firstYear, lastYear: model.lastYear })}</p>
 				<h1 class="display-lg">{fs.pageHeading}</h1>
+				<p class="stats-subtitle">{fs.pageSubtitle}</p>
 				<p class="lead" data-stats-lead>{fs.lead}</p>
 
 				<div class="sources-strip arbo-surface" data-stats-sources>
@@ -547,6 +548,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+[data-stats-page] .stats-subtitle {
+	margin: -0.35rem 0 0;
+	font-size: 1.08rem;
+	font-weight: 560;
+	color: var(--muted);
 }
 
 [data-stats-page] .lead,
