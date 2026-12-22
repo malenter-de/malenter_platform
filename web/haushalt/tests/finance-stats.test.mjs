@@ -531,9 +531,9 @@ test("buildFinanceStatsMethodBody derives source count, census years and non-pub
 	};
 	const deSingle = buildFinanceStatsMethodBody(minimalStats, null, "de");
 	const enSingle = buildFinanceStatsMethodBody(minimalStats, null, "en");
-	assert.match(deSingle, /aus einer externen Quelle:/);
+	assert.match(deSingle, /\. Sie kommen aus einer externen Quelle:/);
 	assert.doesNotMatch(deSingle, /Volkszählung|nicht-öffentlichen/);
-	assert.match(enSingle, /from one external source:/);
+	assert.match(enSingle, /\. They come from one external source:/);
 	assert.doesNotMatch(enSingle, /population count|non-public/);
 });
 
