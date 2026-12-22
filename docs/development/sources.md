@@ -11,30 +11,34 @@ rules) or declare `[manual_check]` with a `reason` and the `month` (1–12) in
 which a person checks it. A source with neither — or a watched page that
 returns a non-200 status or yields zero matching links — fails the run loudly.
 
-For sources that also declare a `[files]` table, `malenter.discover` checks
-both the watched overview pages / year probes for new editions and every known
-URL in `[files]` with a HEAD request for changed size, date or ETag (or
-withdrawal). Its state, the `.state.json` beside the TOML, records the last
-seen headers and archived document list.
+For **watched** sources that also declare a `[files]` table,
+`malenter.discover` checks both the watched overview pages / year probes for
+new editions and every known URL in `[files]` with a HEAD request for changed
+size, date or ETag (or withdrawal). A `[manual_check]` source makes no HTTP
+requests at all. Its state, the `.state.json` beside the TOML, records either
+the last seen headers and archived document list (for watched sources) or the
+date of the last completed manual check.
 
 Every Monday `.github/workflows/sources.yml` runs `scripts/watch-sources.sh`
 over every `instances/*/sources/*.toml` and keeps one open issue per source,
-labelled `source-update`, that names the source, every new, changed or
-withdrawn document or file (or a due manual check), and which entry of which
-file records it (`[ingest]`). `just sources` runs the same comparison locally
-and writes nothing.
+labelled `source-update`, that names the source, every new, changed,
+unseeded or withdrawn document or file (or a due manual check), and which
+entry of which file records it (`[ingest]`). `just sources` runs the same
+comparison locally and writes nothing.
 
 ## Handling an issue
 
 1. **Read the report.** Every document or file in it should be one the source
    is about. One that is not means the TOML's `[match]` rules (`keywords`,
-   `exclude`, or `file_pattern`) are too wide; tighten them, commit, and the
-   next run drops it. For a manual-check reminder, inspect the publisher
-   address named in the issue.
+   `broad_keywords`, `exclude`, or `file_pattern`) are too wide; tighten them,
+   commit, and the next run drops it. For a manual-check reminder, inspect the
+   publisher address named in the issue.
 2. **Update the source entry and state:**
    - For a `[files]` source, add or update the entry named under *Where to
      record it* in `instances/<instance>/sources/<id>.toml`.
-   - Record the new state for watched sources:
+   - Record the new state (for watched sources, the current headers and
+     withdrawn status; for `[manual_check]` sources, today's completion date so
+     the reminder stays quiet for the rest of that month):
 
      ```bash
      uv run python -m malenter.discover instances/<instance>/sources/<id>.toml \
@@ -45,8 +49,11 @@ and writes nothing.
    `~/code/infra/datasets`, under that repository's `AGENTS.md` (its commit
    default is propose). The catalogue entry is named in the issue and in the
    TOML's `[ingest]` table (for example `MALENTE_DE/HAUSHALT` or
-   `OPENDATA_SH/REALSTEUERVERGLEICH`). Add the new or changed version there,
-   then run `just fetch <id>`, `just record <id>`, `just index`, `just test`.
+   `OPENDATA_SH/REALSTEUERVERGLEICH`). Copy the new state beside the manifest
+   as `<entry>_<date>.json` and add a version whose `record` is that file and
+   whose `files` name only the new and changed documents; the entry's loader
+   fetches what a version names. Then `just fetch <id>`, `just record <id>`,
+   `just index`, `just test` there.
 4. **Commit the updated TOML / state here** with `Closes #<issue>` in the
    message.
 

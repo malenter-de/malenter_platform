@@ -24,7 +24,8 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    # A run takes a few minutes: about forty HEAD requests, one a second.
+    # A run takes a few minutes: roughly a hundred HTTP requests across all
+    # watched sources, one a second.
     timeout-minutes: 30
     permissions:
       contents: read
