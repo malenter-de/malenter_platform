@@ -707,3 +707,413 @@ def test_m1_corrected_workbook_succeeds_with_matching_verify_timeline_and_fails_
     )
     assert res_same.action == "updated"
     assert res_same.male == 501
+
+
+@pytest.mark.unit
+def test_review2_m1_timeline_csv_requires_all_declared_workbook_years_in_csv_and_db(
+    musterstadt_dir: Path,
+) -> None:
+    """Review 2 M1: CSV must cover every declared workbook year and every declared workbook must be in DB."""
+    instance = load_instance(musterstadt_dir)
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    # musterstadt_dir declares workbook years 2021, 2022, 2025.
+    all_workbooks_in_db = {
+        date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+        date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+        date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+    }
+
+    # Case 1a: CSV omits declared workbook year 2022.
+    tl_missing_2022 = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2022-12-31"):
+        load_timeline(
+            _FakePopulationDb(existing_pop=all_workbooks_in_db),  # type: ignore[arg-type]
+            tl_missing_2022,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+    # Case 1b: older CSV ends at 2022 (omits declared workbook year 2025).
+    tl_missing_2025 = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31"):
+        load_timeline(
+            _FakePopulationDb(existing_pop=all_workbooks_in_db),  # type: ignore[arg-type]
+            tl_missing_2025,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+    # Case 2: CSV stops at 2017 (zero overlap with declared workbooks).
+    tl_only_history = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2017, 12, 31), 995, "Zensus 2011"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31.*2022-12-31.*2025-12-31"):
+        load_timeline(
+            _FakePopulationDb(existing_pop=all_workbooks_in_db),  # type: ignore[arg-type]
+            tl_only_history,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+    # Case 3: 2025 workbook forgotten in DB AND CSV ends at 2022.
+    db_missing_2025 = {
+        date(2021, 12, 31): all_workbooks_in_db[date(2021, 12, 31)],
+        date(2022, 12, 31): all_workbooks_in_db[date(2022, 12, 31)],
+    }
+    with pytest.raises(LoadError, match=r"2025-12-31"):
+        load_timeline(
+            _FakePopulationDb(existing_pop=db_missing_2025),  # type: ignore[arg-type]
+            tl_missing_2025,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+
+@pytest.mark.unit
+def test_review2_l1_coordinated_revision_of_history_and_workbook_year_succeeds(
+    musterstadt_dir: Path,
+) -> None:
+    """Review 2 L1: revising both a historical year and a workbook year works via --verify-timeline."""
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    existing_state = {
+        date(2015, 12, 31): (
+            75,
+            990,
+            None,
+            None,
+            "Zensus 2011",
+            42,
+            "musterland_population_timeline",
+        ),
+        date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+        date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+        date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+    }
+    # Office revises both 2015 (990 -> 995) and 2025 (1050 -> 1060) consistently.
+    wb_2025_revised = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 505, 555, 1060),),
+    )
+    csv_revised = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2015, 12, 31), 995, "Zensus 2011"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
+        ),
+    )
+
+    # Step 1: load corrected workbook with --verify-timeline (stored 2015 timeline row must not block it).
+    wb_db = _FakePopulationDb(existing_pop=existing_state)
+    res_wb = load_population(
+        wb_db,  # type: ignore[arg-type]
+        wb_2025_revised,
+        instance=instance,
+        source=wb_source,
+        filename="pop_2025_korr.xlsx",
+        sha256="e" * 64,
+        file_bytes=1250,
+        fetched_at="2026-12-23",
+        verify_timeline=csv_revised,
+    )
+    assert res_wb.action == "updated"
+    assert res_wb.residents == 1060
+
+    # Step 2: load revised CSV afterwards -> updates 2015 and verifies 2021, 2022, 2025.
+    after_wb_state = dict(existing_state)
+    after_wb_state[date(2025, 12, 31)] = (
+        85,
+        1060,
+        505,
+        555,
+        "Zensus 2022",
+        42,
+        "musterland_population",
+    )
+    csv_db = _FakePopulationDb(existing_pop=after_wb_state)
+    res_csv = load_timeline(
+        csv_db,  # type: ignore[arg-type]
+        csv_revised,
+        instance=instance,
+        source=hist_source,
+        filename="770_rev",
+        sha256="f" * 64,
+        file_bytes=3100,
+        fetched_at="2026-12-23",
+    )
+    assert [(r.reference_date, r.action, r.residents) for r in res_csv] == [
+        (date(2015, 12, 31), "updated", 995),
+        (date(2021, 12, 31), "verified", 1000),
+        (date(2022, 12, 31), "verified", 1020),
+        (date(2025, 12, 31), "verified", 1060),
+    ]
+
+
+@pytest.mark.unit
+def test_review2_l2_verify_timeline_honours_declared_area_name_and_reports_filename(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """Review 2 L2: --verify-timeline uses the timeline source's area_name and reports the file name."""
+    from bevoelkerung.reader import read_timeline_csv
+
+    inst = tmp_path / "inst"
+    sources = inst / "sources"
+    sources.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Musterstadt, Gemeinde"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (sources / "population.toml").write_text(
+        'id = "musterland_population"\n'
+        'title = "Bevölkerung"\n'
+        'publisher = "Amt"\n'
+        'address = "https://example.invalid"\n'
+        'licence = "DL-DE-BY-2.0"\n'
+        '[files]\n"2025-12-31" = "https://example.invalid/2025.xlsx"\n',
+        encoding="utf-8",
+    )
+    (sources / "population_history.toml").write_text(
+        'id = "musterland_population_timeline"\n'
+        'format = "timeline_csv"\n'
+        'workbook_source = "population"\n'
+        'area_name = "Musterstadt"\n'
+        'title = "Zeitreihe"\n'
+        'publisher = "Amt"\n'
+        'address = "https://example.invalid"\n'
+        'licence = "DL-DE-BY-2.0"\n'
+        '[files]\nexport = "https://example.invalid/770"\n',
+        encoding="utf-8",
+    )
+
+    instance = load_instance(inst)
+    wb_source = load_source(inst, "population")
+
+    existing_state = {
+        date(2024, 12, 31): (
+            74,
+            1040,
+            None,
+            None,
+            "Zensus 2022",
+            42,
+            "musterland_population_timeline",
+        ),
+        date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+    }
+    wb_corrected = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt, Gemeinde", 505, 555, 1060),),
+    )
+
+    ok_csv = build_timeline_csv(
+        tmp_path / "770_ok",
+        area_name="Musterstadt",
+        rows=[
+            (2024, [145, 55, 45, 220, 260, 315], 1040),
+            (2025, [140, 60, 45, 225, 260, 330], 1060),
+        ],
+    )
+    res = load_population(
+        _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+        wb_corrected,
+        instance=instance,
+        source=wb_source,
+        filename="pop_2025_korr.xlsx",
+        sha256="e" * 64,
+        file_bytes=1250,
+        fetched_at="2026-12-23",
+        verify_timeline=read_timeline_csv(ok_csv),
+    )
+    assert res.action == "updated"
+    assert res.residents == 1060
+
+    wrong_area_csv = build_timeline_csv(
+        tmp_path / "770_wrong_area",
+        area_name="Nachbardorf",
+        rows=[
+            (2024, [145, 55, 45, 220, 260, 315], 1040),
+            (2025, [140, 60, 45, 225, 260, 330], 1060),
+        ],
+    )
+    with pytest.raises(LoadError, match=r"770_wrong_area:.*Nachbardorf.*Musterstadt"):
+        load_population(
+            _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+            wb_corrected,
+            instance=instance,
+            source=wb_source,
+            filename="pop_2025_korr.xlsx",
+            sha256="e" * 64,
+            file_bytes=1250,
+            fetched_at="2026-12-23",
+            verify_timeline=read_timeline_csv(wrong_area_csv),
+        )
+
+
+@pytest.mark.unit
+def test_review2_l3_guards_for_stored_workbook_check_wrong_source_and_basis_only_change(
+    musterstadt_dir: Path,
+) -> None:
+    """Review 2 L3: cover stored-workbook verification, wrong-source guard, and basis-only correction."""
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    existing_state = {
+        date(2015, 12, 31): (
+            75,
+            990,
+            None,
+            None,
+            "Zensus 2011",
+            42,
+            "musterland_population_timeline",
+        ),
+        date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+        date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+        date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+    }
+    wb_2025_corrected = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 505, 555, 1060),),
+    )
+
+    # Guard 1a: verify_timeline agrees on incoming 2025 (passes verify_overlap) but disagrees on stored 2021.
+    tl_bad_2021 = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2015, 12, 31), 990, "Zensus 2011"),
+            TimelineFigure(date(2021, 12, 31), 999, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31.*1000.*999"):
+        load_population(
+            _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+            wb_2025_corrected,
+            instance=instance,
+            source=wb_source,
+            filename="pop_2025_korr.xlsx",
+            sha256="e" * 64,
+            file_bytes=1250,
+            fetched_at="2026-12-23",
+            verify_timeline=tl_bad_2021,
+        )
+
+    # Guard 1b: verify_timeline agrees on incoming 2025 but omits stored workbook row 2021.
+    tl_omits_2021 = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2021-12-31"):
+        load_population(
+            _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+            wb_2025_corrected,
+            instance=instance,
+            source=wb_source,
+            filename="pop_2025_korr.xlsx",
+            sha256="e" * 64,
+            file_bytes=1250,
+            fetched_at="2026-12-23",
+            verify_timeline=tl_omits_2021,
+        )
+
+    # Guard 2: CSV load refuses when a declared workbook date exists in DB under a non-workbook source.
+    wrong_owner_db = _FakePopulationDb(
+        existing_pop={
+            date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+            date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+            date(2025, 12, 31): (
+                85,
+                1050,
+                None,
+                None,
+                "Zensus 2022",
+                42,
+                "musterland_population_timeline",
+            ),
+        }
+    )
+    tl_full = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31.*musterland_population_timeline"):
+        load_timeline(
+            wrong_owner_db,  # type: ignore[arg-type]
+            tl_full,
+            instance=instance,
+            source=hist_source,
+            filename="770",
+            sha256="d" * 64,
+            file_bytes=3000,
+            fetched_at="2026-12-22",
+        )
+
+    # Guard 3: corrected workbook keeping identical residents (1050) but changing basis is refused.
+    wb_basis_changed = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2011",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 500, 550, 1050),),
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31.*Zensus 2022.*Zensus 2011"):
+        load_population(
+            _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+            wb_basis_changed,
+            instance=instance,
+            source=wb_source,
+            filename="pop_2025_basis_fix.xlsx",
+            sha256="e" * 64,
+            file_bytes=1250,
+            fetched_at="2026-12-23",
+        )

@@ -380,3 +380,21 @@ def test_read_timeline_csv_refuses_blank_line_followed_by_year_rows(
 
     with pytest.raises(WorkbookError, match=r"2018.*blank"):
         read_timeline_csv(csv_path)
+
+
+@pytest.mark.unit
+def test_read_timeline_csv_refuses_missing_year_gap_in_series(
+    tmp_path: Path,
+    build_timeline_csv: Any,
+) -> None:
+    """Review 2 M1: a missing calendar year inside the series must fail instead of leaving a gap."""
+    csv_path = build_timeline_csv(
+        tmp_path / "gap.csv",
+        area_name="Musterstadt",
+        rows=[
+            (2011, [155, 65, 45, 255, 220, 290], 1030),
+            (2013, [150, 60, 40, 250, 225, 300], 1025),
+        ],
+    )
+    with pytest.raises(WorkbookError, match=r"2012"):
+        read_timeline_csv(csv_path)
