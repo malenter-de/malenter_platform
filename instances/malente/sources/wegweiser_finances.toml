@@ -35,8 +35,19 @@ indicators = ["wegweiser_debt_core_per_resident"]
 text_de = "Ab dem Berichtsjahr 2010 umfasst die Verschuldung im Kernhaushalt auch Liquiditätskredite; in Malente entfallen 2010 davon 185 von 492 Euro je Einwohnerin und Einwohner auf Liquiditätskredite."
 text_en = "From 2010 onward, core budget debt includes cash (liquidity) credits; in Malente, 185 of the 492 EUR per resident in 2010 are liquidity credits."
 
+# Note on the Zensus-2011 switchover year: the CSV footer states
+# "Ab dem Berichtsjahr 2011 und 2022 nach dem Zensus 2011 bzw. 2022", but the
+# actual 2011 and 2012 values in the export still divide by the 1987-based
+# population count (for Malente: 2011 debt 4,944,000 / 456 = 10,842 and
+# property tax B 1,452,415 / 134 = 10,839 vs printed 10,852; 2012 debt
+# 5,245,000 / 485 = 10,814 and property tax B 1,470,791 / 136 = 10,815 vs
+# printed 10,809; 2013 debt 5,214,000 / 502 = 10,386 and property tax B
+# 1,521,769 / 147 = 10,352 vs printed Zensus-2011 count 10,389; investment
+# credits and liquidity credits match the same 2013 switch). Because all
+# per-resident indicators share one export and denominator, the break is placed
+# at 2013 across all of them.
 [[breaks]]
-fiscal_year = 2011
+fiscal_year = 2013
 kind = "population_basis"
 indicators = [
   "current_receipts_per_resident",
@@ -66,8 +77,8 @@ indicators = [
   "social_benefits_per_resident",
   "youth_welfare_per_resident",
 ]
-text_de = "Ab dem Berichtsjahr 2011 beruhen die Werte je Einwohnerin und Einwohner auf den Bevölkerungszahlen nach dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987."
-text_en = "From 2011 onward, per-resident values use population counts based on the 2011 census instead of projections from the 1987 census."
+text_de = "Ab dem Berichtsjahr 2013 beruhen die Werte je Einwohnerin und Einwohner tatsächlich auf den Bevölkerungszahlen nach dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987 (die Fußnote des Wegweiser-Exports nennt 2011, doch die Werte für 2011 und 2012 verwenden noch die Fortschreibung von 1987)."
+text_en = "From 2013 onward, per-resident values actually use population counts based on the 2011 census instead of projections from the 1987 census (the Wegweiser export footer names 2011, but the 2011 and 2012 figures still divide by the 1987-based count)."
 
 [[breaks]]
 fiscal_year = 2022
