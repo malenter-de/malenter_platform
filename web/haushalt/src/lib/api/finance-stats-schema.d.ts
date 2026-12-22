@@ -75,7 +75,7 @@ export interface components {
 			 * @description The publisher's page for the source.
 			 */
 			address: string;
-			/** @description SPDX id of this source's licence (for example `DL-DE-BY-2.0` or `CC0-1.0`). */
+			/** @description SPDX id of this source's licence (for example `DL-DE-BY-2.0`, `CC0-1.0` or `CC-PDM-1.0`). */
 			licence: string;
 		};
 		/** @description Areas with released official finance-statistics figures (external statistics, not the municipality's own budget plans or annual accounts). */
