@@ -448,41 +448,16 @@ cells = [
     { row = "51 personnel", column = "2020", printed = 835676, released = 808703 },
 ]
 
-# D1 (prior-year columns) + D9
+# D9
 [[finding]]
 plan_year = 2023
 check = "leaf sums financial"
-reason = "Holding back 3103-produktgruppe-126's duplicate 2023-2026 financial plan (pp. 189-190) also excludes its 2021 and 2022 prior-year columns, where 8101 prints zeros; in 2022, rows 29 and 34-36 also carry the pre-existing partial-plan shortfall."
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2022."
 cells = [
-    { row = "4", column = "4: 2021", printed = 476159, released = 473137 },
-    { row = "4", column = "5: 2022", printed = 641600, released = 636600 },
-    { row = "5", column = "5: 2022", printed = 1149800, released = 1147300 },
-    { row = "6", column = "4: 2021", printed = 212614, released = 188297 },
-    { row = "9", column = "4: 2021", printed = 20311343, released = 20284002 },
-    { row = "9", column = "5: 2022", printed = 21640800, released = 21633300 },
-    { row = "10", column = "4: 2021", printed = 5075762, released = 4965778 },
-    { row = "10", column = "5: 2022", printed = 5775500, released = 5651200 },
-    { row = "12", column = "4: 2021", printed = 2825063, released = 2618563 },
-    { row = "12", column = "5: 2022", printed = 3742100, released = 3414400 },
-    { row = "14", column = "5: 2022", printed = 11575100, released = 11570100 },
-    { row = "15", column = "4: 2021", printed = 1948497, released = 1843469 },
-    { row = "15", column = "5: 2022", printed = 2336100, released = 2184400 },
-    { row = "16", column = "4: 2021", printed = 20224493, released = 19802981 },
-    { row = "16", column = "5: 2022", printed = 23816200, released = 23207500 },
-    { row = "17", column = "4: 2021", printed = 86850, released = 481023 },
-    { row = "17", column = "5: 2022", printed = -2175400, released = -1574200 },
-    { row = "18", column = "4: 2021", printed = 113181, released = 26541 },
-    { row = "20", column = "4: 2021", printed = 14200, released = 0 },
-    { row = "26", column = "4: 2021", printed = 682553, released = 581713 },
-    { row = "29", column = "4: 2021", printed = 338095, released = 122498 },
-    { row = "29", column = "5: 2022", printed = 687000, released = 228100 },
-    { row = "31", column = "4: 2021", printed = 2652586, released = 2305755 },
-    { row = "34", column = "4: 2021", printed = 3096658, released = 2534228 },
-    { row = "34", column = "5: 2022", printed = 6060100, released = 5601200 },
-    { row = "35", column = "4: 2021", printed = -2414105, released = -1952515 },
-    { row = "35", column = "5: 2022", printed = -4001200, released = -3542300 },
-    { row = "36", column = "4: 2021", printed = -2327255, released = -1471493 },
-    { row = "36", column = "5: 2022", printed = -6176600, released = -5116500 },
+    { row = "29", column = "5: 2022", printed = 687000, released = 324600 },
+    { row = "34", column = "5: 2022", printed = 6060100, released = 5697700 },
+    { row = "35", column = "5: 2022", printed = -4001200, released = -3638800 },
+    { row = "36", column = "5: 2022", printed = -6176600, released = -5814200 },
 ]
 
 # D9
@@ -499,44 +474,18 @@ cells = [
     { row = "22", column = "4: 2021", printed = -1359060, released = -1359568 },
 ]
 
-# D1 (prior-year columns) + D9
-[[finding]]
-plan_year = 2023
-check = "overview financial"
-reason = "Holding back 3103-produktgruppe-126's duplicate 2023-2026 financial plan (pp. 189-190) also excludes its 2021 and 2022 prior-year columns from product area 12 and area 1, where 8101 prints zeros; in 2022, areas 1 and 12 investing rows also carry the pre-existing partial-plan shortfall."
-cells = [
-    { row = "1 operating in", column = "2021", printed = 1262130, released = 1234791 },
-    { row = "1 operating out", column = "2021", printed = 4557316, released = 4135804 },
-    { row = "1 operating balance", column = "2021", printed = -3295186, released = -2901013 },
-    { row = "1 investing in", column = "2021", printed = 100840, released = 0 },
-    { row = "1 investing out", column = "2021", printed = 1916631, released = 1354202 },
-    { row = "1 investing balance", column = "2021", printed = -1815791, released = -1354202 },
-    { row = "1 operating in", column = "2022", printed = 1338400, released = 1330900 },
-    { row = "1 operating out", column = "2022", printed = 5349100, released = 4740400 },
-    { row = "1 operating balance", column = "2022", printed = -4010700, released = -3409500 },
-    { row = "1 investing out", column = "2022", printed = 2838700, released = 2488100 },
-    { row = "1 investing balance", column = "2022", printed = -1748700, released = -1398100 },
-    { row = "12 operating in", column = "2021", printed = 266838, released = 239499 },
-    { row = "12 operating out", column = "2021", printed = 1167518, released = 746006 },
-    { row = "12 operating balance", column = "2021", printed = -900680, released = -506506 },
-    { row = "12 investing in", column = "2021", printed = 100840, released = 0 },
-    { row = "12 investing out", column = "2021", printed = 562944, released = 516 },
-    { row = "12 investing balance", column = "2021", printed = -462104, released = -516 },
-    { row = "12 operating in", column = "2022", printed = 180500, released = 173000 },
-    { row = "12 operating out", column = "2022", printed = 1430900, released = 822200 },
-    { row = "12 operating balance", column = "2022", printed = -1250400, released = -649200 },
-    { row = "12 investing out", column = "2022", printed = 272000, released = 0 },
-    { row = "12 investing balance", column = "2022", printed = -272000, released = 0 },
-]
-
 # D9
 [[finding]]
 plan_year = 2023
 check = "overview financial"
 reason = "The overview agrees with the overall plan in the column 2022, the partial plans do not add up to it there."
 cells = [
+    { row = "1 investing balance", column = "2022", printed = -1748700, released = -1494600 },
+    { row = "1 investing out", column = "2022", printed = 2838700, released = 2584600 },
     { row = "11 investing balance", column = "2022", printed = -1476700, released = -1398100 },
     { row = "11 investing out", column = "2022", printed = 2566700, released = 2488100 },
+    { row = "12 investing balance", column = "2022", printed = -272000, released = -96500 },
+    { row = "12 investing out", column = "2022", printed = 272000, released = 96500 },
     { row = "2 investing balance", column = "2022", printed = 900, released = 98900 },
     { row = "2 investing out", column = "2022", printed = 118000, released = 20000 },
     { row = "21-24 investing balance", column = "2022", printed = 4900, released = 102900 },
