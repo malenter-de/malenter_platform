@@ -142,6 +142,17 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 		const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
 		const sitemapFiles = allFiles.filter((f) => /sitemap.*\.xml$/i.test(f));
 		const sitemapTexts = await Promise.all(sitemapFiles.map((f) => readFile(path.join(distDir, f), "utf8")));
+		const sitemapPaths = new Set();
+		for (const sm of sitemapTexts) {
+			for (const m of sm.matchAll(/<loc>([^<]+)<\/loc>|href="([^"]+)"/g)) {
+				const rawUrl = m[1] ?? m[2];
+				try {
+					sitemapPaths.add(new URL(rawUrl).pathname);
+				} catch {
+					sitemapPaths.add(rawUrl);
+				}
+			}
+		}
 
 		// hh-web-polish Req 12: every redirect stub stays under 3 KB, carries no full page CSS,
 		// and names its target (not only the year for subpage redirects).
@@ -209,9 +220,7 @@ async function verifyBuiltSiteAddresses(apiDir, label) {
 				}
 				// Missing from llms.txt and any sitemap.
 				assert.equal(llmsTxt.includes(route), false, `${label}:${route}: redirect must not appear in llms.txt`);
-				for (const sm of sitemapTexts) {
-					assert.equal(sm.includes(route), false, `${label}:${route}: redirect must not appear in sitemap`);
-				}
+				assert.equal(sitemapPaths.has(route), false, `${label}:${route}: redirect must not appear in sitemap`);
 			} else {
 				const planMain = extractMainText(html);
 				assert.ok(planMain && planMain.length > 0, `${label}:${route}: content /plan/ page must have <main>`);

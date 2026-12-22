@@ -14,6 +14,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import astroConfig from "../astro.config.mjs";
+import {
+	collectInlineScriptHashes,
+	parseHtmlHeadInfo,
+	renderRobotsTxt,
+	renderSitemapXml,
+} from "../scripts/live-build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -199,13 +205,16 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.equal(depth, 0, "unclosed <IfModule> in generated .htaccess");
 
 		// HTTP -> HTTPS and canonical host 301 from astro.config.mjs `site`.
-		const escapedHost = siteHost.replaceAll(".", "\\.");
+		const escapedHostInHtaccess = siteHost.replaceAll(".", "\\.");
 		assert.match(htaccess, /<IfModule\s+mod_rewrite\.c>[\s\S]*?RewriteEngine\s+On[\s\S]*?<\/IfModule>/);
 		assert.match(htaccess, /RewriteCond\s+%\{SERVER_PORT\}\s+!=443\s+\[OR\]/);
-		assert.match(htaccess, new RegExp(`RewriteCond\\s+%\\{HTTP_HOST\\}\\s+!\\^${escapedHost}\\$\\s+\\[NC\\]`));
-		assert.match(
-			htaccess,
-			new RegExp(`RewriteRule\\s+\\^\\(\\.\\*\\)\\$\\s+https://${escapedHost}/\\$1\\s+\\[R=301,L\\]`),
+		assert.ok(
+			htaccess.includes(`RewriteCond %{HTTP_HOST} !^${escapedHostInHtaccess}$ [NC]`),
+			"missing canonical HTTP_HOST RewriteCond",
+		);
+		assert.ok(
+			htaccess.includes(`RewriteRule ^(.*)$ https://${siteHost}/$1 [R=301,L]`),
+			"missing https canonical RewriteRule [R=301,L]",
 		);
 
 		// Charset: AddDefaultCharset utf-8 and UTF-8 for .csv, .json, .txt.
@@ -387,6 +396,56 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.match(robots, /^User-agent:\s*\*$/m);
 		assert.match(robots, /^Allow:\s*\/$/m);
 		assert.match(robots, new RegExp(`^Sitemap:\\s*${siteOrigin.replaceAll(".", "\\.")}/sitemap\\.xml$`, "m"));
+	});
+
+	it("Req 1 & 2 (unit): sitemap enforces 50,000-URL and 50 MB limits, filters non-indexable/non-self-canonical pages, and hashes only executable inline scripts", () => {
+		const sampleEntry = { loc: "https://example.invalid/", alternates: [] };
+		assert.throws(
+			() =>
+				renderSitemapXml([sampleEntry, { loc: "https://example.invalid/a/", alternates: [] }], "2026-01-15", {
+					maxUrls: 1,
+				}),
+			/maximum URL count/,
+		);
+		assert.throws(() => renderSitemapXml([sampleEntry], "2026-01-15", { maxBytes: 50 }), /maximum size/);
+
+		const selfUrl = "https://example.invalid/page/";
+		assert.equal(
+			parseHtmlHeadInfo(
+				`<html><head><link rel="canonical" href="${selfUrl}"><meta name="robots" content="noindex"></head></html>`,
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(
+				`<html><head><link rel="canonical" href="${selfUrl}"><meta http-equiv="refresh" content="0; url=/other/"></head></html>`,
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(
+				'<html><head><link rel="canonical" href="https://example.invalid/other/"></head></html>',
+				selfUrl,
+			).indexable,
+			false,
+		);
+		assert.equal(
+			parseHtmlHeadInfo(`<html><head><link rel="canonical" href="${selfUrl}"></head></html>`, selfUrl).indexable,
+			true,
+		);
+
+		const hashes = collectInlineScriptHashes([
+			'<script type="application/ld+json">{"@type":"Dataset"}</script><script src="/app.js"></script><script>console.log(1)</script>',
+		]);
+		assert.equal(hashes.length, 1);
+		assert.equal(hashes[0], `'sha256-${createHash("sha256").update("console.log(1)").digest("base64")}'`);
+
+		assert.equal(
+			renderRobotsTxt("User-agent: *\nAllow: /\n", "https://portal.example"),
+			"User-agent: *\nAllow: /\nSitemap: https://portal.example/sitemap.xml\n",
+		);
 	});
 
 	it("Browser CSP test: zero CSP violations on key pages; theme toggle, ring/bars switch, and CSV download work", async (t) => {
