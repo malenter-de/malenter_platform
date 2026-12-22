@@ -125,6 +125,26 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [9_100_000, 9_500_000, 11_501_200, null],
+			items: [
+				{
+					item: "4021000",
+					label: "Gemeindeanteil Einkommenssteuer",
+					page: 10,
+					amounts: [5_100_000, 5_300_000, 6_401_200, 0],
+				},
+				{
+					item: "4012000",
+					label: "Grundsteuer B",
+					page: 10,
+					amounts: [2_200_000, 2_300_000, 2_600_000, 0],
+				},
+				{
+					item: "4013000",
+					label: "Gewerbesteuer",
+					page: 10,
+					amounts: [1_800_000, 1_900_000, 2_500_000, 0],
+				},
+			],
 		},
 		{
 			row: 2,
@@ -132,6 +152,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [4_200_000, 4_400_000, 5_590_000, null],
+			items: [],
 		},
 		{
 			row: 4,
@@ -139,6 +160,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [1_000_000, 1_000_000, 1_080_000, null],
+			items: [],
 		},
 		{
 			row: 5,
@@ -146,6 +168,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [460_000, 400_000, 430_000, null],
+			items: [],
 		},
 		{
 			row: 6,
@@ -153,6 +176,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [300_000, 300_000, 300_000, null],
+			items: [],
 		},
 		{
 			row: 7,
@@ -160,6 +184,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [100_000, 100_000, 100_000, null],
+			items: [],
 		},
 		{
 			row: 8,
@@ -167,6 +192,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [0, 0, 0, null],
+			items: [],
 		},
 		{
 			row: 11,
@@ -174,6 +200,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [7_200_000, 7_500_000, 9_120_045, null],
+			items: [],
 		},
 		{
 			row: 12,
@@ -181,6 +208,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [80_000, 85_000, 90_000, null],
+			items: [],
 		},
 		{
 			row: 13,
@@ -188,6 +216,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [4_100_000, 4_250_000, 5_040_000, 12_000],
+			items: [],
 		},
 		{
 			row: 14,
@@ -195,6 +224,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [900_000, 950_000, 1_120_000, null],
+			items: [],
 		},
 		{
 			row: 15,
@@ -202,6 +232,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [2_120_000, 2_215_000, 2_700_000, null],
+			items: [],
 		},
 		{
 			row: 16,
@@ -209,6 +240,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [300_000, 300_000, 330_000, null],
+			items: [],
 		},
 		{
 			row: 19,
@@ -216,6 +248,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 21,
 			amounts: [30_000, 35_000, 42_000, null],
+			items: [],
 		},
 		{
 			row: 20,
@@ -223,6 +256,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 21,
 			amounts: [30_000, 35_000, 40_800, null],
+			items: [],
 		},
 	],
 	financial: [
@@ -232,6 +266,7 @@ const ACCOUNTS_2024 = {
 			sign: 1,
 			feeds: 9,
 			amounts: [9_100_000, 9_500_000, 11_500_000, null],
+			items: [],
 		},
 		{
 			row: 10,
@@ -239,6 +274,7 @@ const ACCOUNTS_2024 = {
 			sign: -1,
 			feeds: 16,
 			amounts: [7_200_000, 7_500_000, 9_100_000, null],
+			items: [],
 		},
 	],
 	checks: {
@@ -273,6 +309,26 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [11_501_200, 9_800_000, 10_200_000, null],
+			items: [
+				{
+					item: "4021000",
+					label: "Gemeindeanteil Einkommenssteuer",
+					page: 11,
+					amounts: [6_401_200, 5_400_000, 5_600_000, 0],
+				},
+				{
+					item: "4012000",
+					label: "Grundsteuer B",
+					page: 11,
+					amounts: [2_600_000, 2_300_000, 2_400_000, 0],
+				},
+				{
+					item: "4013000",
+					label: "Gewerbesteuer",
+					page: 11,
+					amounts: [2_500_000, 2_100_000, 2_200_000, 0],
+				},
+			],
 		},
 		{
 			row: 2,
@@ -280,6 +336,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [5_590_000, 4_600_000, 4_950_000, null],
+			items: [],
 		},
 		{
 			row: 4,
@@ -287,6 +344,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [1_080_000, 1_100_000, 1_120_000, null],
+			items: [],
 		},
 		{
 			row: 5,
@@ -294,6 +352,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [430_000, 440_000, 420_000, null],
+			items: [],
 		},
 		{
 			row: 6,
@@ -301,6 +360,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [300_000, 310_000, 310_000, null],
+			items: [],
 		},
 		{
 			row: 7,
@@ -308,6 +368,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 10,
 			amounts: [100_000, 100_000, 100_000, null],
+			items: [],
 		},
 		{
 			row: 11,
@@ -315,6 +376,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [9_120_045, 7_900_000, 8_600_000, null],
+			items: [],
 		},
 		{
 			row: 12,
@@ -322,6 +384,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [90_000, 100_000, 110_000, null],
+			items: [],
 		},
 		{
 			row: 13,
@@ -329,6 +392,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [5_040_000, 4_600_000, 4_900_000, 18_500],
+			items: [],
 		},
 		{
 			row: 14,
@@ -336,6 +400,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [1_120_000, 1_050_000, 1_080_000, null],
+			items: [],
 		},
 		{
 			row: 15,
@@ -343,6 +408,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [2_700_000, 2_300_000, 2_450_000, null],
+			items: [],
 		},
 		{
 			row: 16,
@@ -350,6 +416,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 17,
 			amounts: [330_000, 300_000, 310_000, null],
+			items: [],
 		},
 		{
 			row: 19,
@@ -357,6 +424,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 21,
 			amounts: [42_000, 35_000, 35_000, null],
+			items: [],
 		},
 		{
 			row: 20,
@@ -364,6 +432,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 21,
 			amounts: [40_800, 45_000, 45_000, null],
+			items: [],
 		},
 	],
 	financial: [
@@ -373,6 +442,7 @@ const ACCOUNTS_2025 = {
 			sign: 1,
 			feeds: 9,
 			amounts: [11_500_000, 9_800_000, 10_200_000, null],
+			items: [],
 		},
 		{
 			row: 10,
@@ -380,6 +450,7 @@ const ACCOUNTS_2025 = {
 			sign: -1,
 			feeds: 16,
 			amounts: [9_100_000, 7_900_000, 8_600_000, null],
+			items: [],
 		},
 	],
 	checks: {
