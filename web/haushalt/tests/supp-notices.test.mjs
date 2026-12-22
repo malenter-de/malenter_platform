@@ -507,13 +507,13 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			assert.ok(yearsNotice, `${route}: expected topic-years supplement notice`);
 			assert.doesNotMatch(
 				yearsNotice,
-				/5,8\s*Mio\.|€5\.8M/i,
+				/5,8\s*Mio\.|€5\.8\s*million/i,
 				`${route}: interest course notice must NEVER show 5.8M ordinary expenses (got: "${yearsNotice}")`,
 			);
 			if (locale === "de") {
 				assert.match(yearsNotice, /589\s*Tsd\.\s*€\s+statt\s+908\s*Tsd\.\s*€/, `${route}: got "${yearsNotice}"`);
 			} else {
-				assert.match(yearsNotice, /€589k\s+instead of\s+€908k/, `${route}: got "${yearsNotice}"`);
+				assert.match(yearsNotice, /€589\s+thousand\s+instead of\s+€908\s+thousand/, `${route}: got "${yearsNotice}"`);
 			}
 
 			assert.ok(partsNotice, `${route}: expected topic-parts supplement notice`);
@@ -638,7 +638,9 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 			assert.ok(yearsNotice, `${route}: expected topic-years notice for rows-fallback topic`);
 			assert.match(
 				yearsNotice,
-				locale === "de" ? /17,5\s*Mio\.\s*€\s+statt\s+17,0\s*Mio\.\s*€/ : /€17\.5M\s+instead of\s+€17\.0M/,
+				locale === "de"
+					? /17,5\s*Mio\.\s*€\s+statt\s+17,0\s*Mio\.\s*€/
+					: /€17\.5\s+million\s+instead of\s+€17\.0\s+million/,
 				`${route}: rows-fallback course notice must compare in-force vs original row sums (got: "${yearsNotice}")`,
 			);
 
@@ -854,10 +856,10 @@ test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and buildChil
 			assertNoEqualSupplementNoticesInHtml([
 				{
 					rel: "en/2026/topics/bildung/index.html",
-					html: "<div data-supplement-notice><p>1st supplement 2026: 2026 €6.9M instead of €6.9M.</p></div>",
+					html: "<div data-supplement-notice><p>1st supplement 2026: 2026 €6.9 million instead of €6.9 million.</p></div>",
 				},
 			]),
-		/€6\.9M instead of €6\.9M/,
+		/€6\.9 million instead of €6\.9 million/,
 	);
 	// Distinct values pass cleanly.
 	assert.doesNotThrow(() =>

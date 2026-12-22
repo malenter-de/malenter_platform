@@ -22,8 +22,10 @@ const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "appli
 const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|[^/]+\.(?:json|ya?ml))$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 const NOTICE_COMPARE_RE = /\b(?:statt(?:\s+ursprünglich)?|instead of(?:\s+originally)?)\b/gi;
-const NOTICE_TRAILING_AMT_RE = /([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)\s*$/;
-const NOTICE_LEADING_AMT_RE = /^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)/;
+const NOTICE_TRAILING_AMT_RE =
+	/([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)\s*$/;
+const NOTICE_LEADING_AMT_RE =
+	/^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)/;
 
 /**
  * Strip HTML tags and decode entities inside a notice block for equal-string inspection.

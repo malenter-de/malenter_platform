@@ -8,7 +8,7 @@
 // derives a comparable core series plus multi-year per-item courses.
 
 import type { ExplorerRow, ExplorerSegment } from "../components/LevelExplorer.svelte";
-import type { OverviewChartSlotInput } from "../components/YearsOverviewChart.svelte";
+import type { OverviewChartSlotInput, OverviewChartYTick } from "../components/YearsOverviewChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
@@ -2135,6 +2135,7 @@ export interface TopicCoreSeries {
 	partLabels: string[];
 	partCount: number;
 	slots: OverviewChartSlotInput[];
+	yTicks: readonly OverviewChartYTick[];
 	chartAltSentence: string;
 }
 
@@ -2146,6 +2147,7 @@ export interface TopicYearsModel {
 	showInterestBreakdown: boolean;
 	colorSlot: ChartSlot;
 	slots: OverviewChartSlotInput[];
+	yTicks: readonly OverviewChartYTick[];
 	rows: TopicYearRow[];
 	hasAnyPlanning: boolean;
 	hasPartCountVariation: boolean;
@@ -2162,6 +2164,43 @@ export interface TopicYearsModel {
 export interface PrepareTopicYearsOptions {
 	accountsByYear?: ReadonlyMap<number, AnnualAccounts>;
 	detailsByPlanYear?: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
+}
+
+function niceEuroCeil(value: number): number {
+	if (!Number.isFinite(value) || value <= 0) return 0;
+	const exp = Math.floor(Math.log10(value));
+	const unit = 10 ** exp;
+	for (const mult of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+		const cand = mult * unit;
+		if (cand >= value) return Math.round(cand);
+	}
+	return Math.round(10 * unit);
+}
+
+/** Build readable y-axis euro ticks (0, mid, top) for a topic course bar chart. */
+export function buildEuroBarYTicks(slots: readonly OverviewChartSlotInput[], locale: Locale): OverviewChartYTick[] {
+	const values: number[] = [];
+	for (const s of slots) {
+		if (s.actualExpenses !== null) values.push(s.actualExpenses);
+		if (s.plannedExpenses !== null) values.push(s.plannedExpenses);
+		if (s.planningExpenses != null) values.push(s.planningExpenses);
+	}
+	if (values.length === 0) return [];
+	const maxPos = Math.max(0, ...values);
+	const minNeg = Math.min(0, ...values);
+	const top = niceEuroCeil(maxPos);
+	const ticks: number[] = [];
+	if (minNeg < 0) {
+		ticks.push(-niceEuroCeil(Math.abs(minNeg)));
+	}
+	ticks.push(0);
+	if (top > 0) {
+		ticks.push(Math.round(top / 2), top);
+	}
+	return ticks.map((value) => ({
+		value,
+		label: formatEuroShort(value, locale),
+	}));
 }
 
 function csvCell(value: string | number | null | undefined): string {
@@ -2985,12 +3024,14 @@ export function prepareTopicYears(
 		}
 	}
 
+	const yTicks = buildEuroBarYTicks(slots, locale);
 	const coreSeries: TopicCoreSeries | null =
 		hasCompositionChange && coreKeys.size > 0
 			? {
 					partLabels: corePartLabels,
 					partCount: coreKeys.size,
 					slots: coreSlots,
+					yTicks: buildEuroBarYTicks(coreSlots, locale),
 					chartAltSentence: `${fill(tp.coreChartAltPrefix, { topicName, parts: corePartLabels.join(", ") })} ${coreAltPoints.join("; ")}.`,
 				}
 			: null;
@@ -3064,6 +3105,7 @@ export function prepareTopicYears(
 		showInterestBreakdown,
 		colorSlot,
 		slots,
+		yTicks,
 		rows,
 		hasAnyPlanning,
 		hasPartCountVariation,

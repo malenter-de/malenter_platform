@@ -13,6 +13,7 @@ import {
 	glossaryAnchor,
 	investmentsCsvFileName,
 	investmentsRoute,
+	supplementRoute,
 	tableCsvDataHref,
 	trendInvestmentsCsvFileName,
 	unitRoute,
@@ -42,6 +43,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
+import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 const MINUS = "\u2212";
@@ -661,6 +663,7 @@ export function prepareTrendInvestments(
 				sourceHref: dataDocumentRoute(locale, fy.accounts.sha256),
 			};
 		}
+		const latestSupp = !resolved.isActual ? getLatestSupplement(snap?.supplements) : null;
 		return {
 			year: fy.fiscal_year,
 			status: resolved.isActual ? "actual" : "plan",
@@ -668,7 +671,10 @@ export function prepareTrendInvestments(
 			figures: resolved.figures,
 			sourceLabel: resolved.isActual
 				? fill(ov.sourcePlanActual, { planYear: fy.best.plan_year })
-				: fill(ov.sourcePlanPlanned, { planYear: fy.best.plan_year }),
+				: latestSupp
+					? formatPlanWithSupplementLabel(fy.best.plan_year, latestSupp.number, locale)
+					: fill(ov.sourcePlanPlanned, { planYear: fy.best.plan_year }),
+			sourceHref: latestSupp ? supplementRoute(locale, fy.best.plan_year) : undefined,
 		};
 	};
 

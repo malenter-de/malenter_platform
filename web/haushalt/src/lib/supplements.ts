@@ -343,8 +343,10 @@ function normalizeNoticeCompareText(text: string): string {
 }
 
 const COMPARE_CONJUNCTION_RE = /\b(?:statt(?:\s+ursprünglich)?|instead of(?:\s+originally)?)\b/gi;
-const TRAILING_AMOUNT_RE = /([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)\s*$/;
-const LEADING_AMOUNT_RE = /^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)/;
+const TRAILING_AMOUNT_RE =
+	/([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)\s*$/;
+const LEADING_AMOUNT_RE =
+	/^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)/;
 
 /**
  * Detect any equal before/after strings around "statt" / "instead of" inside a

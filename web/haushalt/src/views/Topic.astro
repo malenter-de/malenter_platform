@@ -501,39 +501,41 @@ let prominentCrossLink: { href: string; label: string; kind: "levies" | "taxes" 
 const gfUnits = findGeneralFinanceUnits(taskIndex);
 const rootIncomeKinds = extractIncomeKindsFromNode(taskIndex.root, ctx.column);
 
+const loadAllGfDetails = async (): Promise<Map<string, UnitDetail>> => {
+	const merged = new Map(currentUnitDetails);
+	const missing = gfUnits.allUnits.filter((u) => !u.unit?.slug || !merged.has(u.unit.slug));
+	if (missing.length > 0) {
+		const extra = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, missing);
+		for (const [k, v] of extra.entries()) merged.set(k, v);
+	}
+	return merged;
+};
+
 if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
-	if (rootIncomeKinds) {
-		let hasLeviesAnchor = false;
-		if (gfUnits.allUnits.length > 0 && (!ctx.isAccountsOnlyActual || isActual)) {
-			const gfDetails =
-				currentUnitDetails.size > 0
-					? currentUnitDetails
-					: await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-			const yearTaxes = getRootKindAmount(taskIndex.root, TAXES_INCOME_ROW, ctx.column);
-			const wholeInterest = extractWholeBudgetInterest(taskIndex, gfUnits.financeUnits, ctx.column);
-			const levies = extractDistrictStateLevies(
-				gfUnits.taxTransferUnits,
-				gfUnits.financeUnits,
-				gfDetails,
-				ctx.column,
-				yearTaxes,
-				wholeInterest,
-			);
-			hasLeviesAnchor = levies !== null;
+	// Mirror IncomeOverview.astro's exact guard: render the "Kreis und Land" link
+	// ONLY when /{year}/einnahmen/ actually renders the section with its anchor.
+	if (rootIncomeKinds && gfUnits.allUnits.length > 0 && !(ctx.isAccountsOnlyActual && rootIncomeView === "default")) {
+		const gfDetails = await loadAllGfDetails();
+		const yearTaxes = getRootKindAmount(taskIndex.root, TAXES_INCOME_ROW, ctx.column);
+		const wholeInterest = extractWholeBudgetInterest(taskIndex, gfUnits.financeUnits, ctx.column);
+		const levies = extractDistrictStateLevies(
+			gfUnits.taxTransferUnits,
+			gfUnits.financeUnits,
+			gfDetails,
+			ctx.column,
+			yearTaxes,
+			wholeInterest,
+		);
+		if (levies !== null) {
+			prominentCrossLink = {
+				href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
+				label: fill(tp.leviesLinkLabel, { year: fiscalYear }),
+				kind: "levies",
+			};
 		}
-		prominentCrossLink = {
-			href: hasLeviesAnchor
-				? `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`
-				: incomeRoute(locale, fiscalYear, rootIncomeView),
-			label: fill(tp.leviesLinkLabel, { year: fiscalYear }),
-			kind: "levies",
-		};
 	}
 } else if (isItemsTopic && isIncomeTopic && rootIncomeKinds && gfUnits.allUnits.length > 0) {
-	const gfDetails =
-		currentUnitDetails.size > 0
-			? currentUnitDetails
-			: await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
+	const gfDetails = await loadAllGfDetails();
 	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column);
 	if (drilldownRows.includes(TAXES_INCOME_ROW)) {
 		const taxTargetView = ctx.isAccountsOnlyActual ? "plan" : incomeKindView;
@@ -866,6 +868,7 @@ const showBestBasisCol =
 						hasAnyCompositionChange={yearsModel.hasCompositionChange}
 						compositionNote={compositionNoteText}
 						emptyBarsNote={emptyBarsNoteText}
+						yTicks={yearsModel.yTicks}
 						colorSlot={yearsModel.colorSlot}
 						slots={yearsModel.slots}
 					/>
@@ -888,6 +891,7 @@ const showBestBasisCol =
 							legendPlanning={t.chartTextures.planning}
 							hasAnyPlanning={yearsModel.hasAnyPlanning}
 							emptyBarsNote={emptyBarsNoteText}
+							yTicks={yearsModel.coreSeries.yTicks}
 							colorSlot={yearsModel.colorSlot}
 							slots={yearsModel.coreSeries.slots}
 						/>
