@@ -61,9 +61,15 @@ const trail = [
 
 const debtTermTracker = createSectionTermTracker(locale, `stats-debt-${locale}`);
 const ratesTermTracker = createSectionTermTracker(locale, `stats-rates-${locale}`);
-const debtHeadingText = fill(fs.debtSectionHeading, { firstYear: model.firstYear, lastYear: model.lastYear });
+const debtHeadingText = fill(fs.debtSectionHeading, {
+	firstYear: model.debtChart?.firstYear ?? model.firstYear,
+	lastYear: model.debtChart?.lastYear ?? model.lastYear,
+});
 const debtHeadingSegments = annotateTextWithTerms(debtHeadingText, debtTermTracker);
-const ratesHeadingText = fill(fs.taxRatesSectionHeading, { firstYear: model.firstYear, lastYear: model.lastYear });
+const ratesHeadingText = fill(fs.taxRatesSectionHeading, {
+	firstYear: model.taxRatesChart?.firstYear ?? model.firstYear,
+	lastYear: model.taxRatesChart?.lastYear ?? model.lastYear,
+});
 const ratesHeadingSegments = annotateTextWithTerms(ratesHeadingText, ratesTermTracker);
 
 const statsTermIds: GlossaryTermId[] = ["kernhaushalt", "hebesatz", "einwohner-amtlich"];
@@ -396,7 +402,10 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 			<section class="section rule-top" aria-labelledby="stats-indicators-heading" data-stats-indicators-section>
 				<div class="wrap section-stack">
 					<h2 id="stats-indicators-heading" class="display-md">
-						{fill(fs.indicatorsSectionHeading, { firstYear: model.firstYear, lastYear: model.lastYear })}
+						{fill(fs.indicatorsSectionHeading, {
+							firstYear: model.indicatorsFirstYear,
+							lastYear: model.indicatorsLastYear,
+						})}
 					</h2>
 					<p class="section-lead">{fs.indicatorsSectionLead}</p>
 
