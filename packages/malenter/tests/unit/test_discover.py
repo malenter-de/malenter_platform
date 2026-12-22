@@ -1,5 +1,9 @@
-"""The discovery of a source's documents, against a website served from memory."""
+"""The discovery of a source's documents, against websites served from memory."""
 
+from __future__ import annotations
+
+import subprocess
+import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -8,19 +12,28 @@ import pytest
 
 from malenter.discover import (
     Client,
+    DiscoveryError,
     Document,
+    IngestTarget,
     Listing,
+    ManualCheck,
     Probe,
     Source,
+    SourceConfigError,
     compare,
     describe,
     entry_links,
+    file_links,
+    load_source,
+    main,
+    markdown,
     pdf_links,
     read_state,
     run,
     write_state,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[4]
 BASE = "https://example.org"
 
 SOURCE = Source(
@@ -65,6 +78,32 @@ FILES = {
     "/files/Haushaltsplan_2027.pdf": 400,
 }
 
+# Hand-written HTML extracts mirroring a statistical office's overview page.
+STATS_OVERVIEW_UNCHANGED = """
+<html><body>
+  <a href="/fileadmin/Dokumente/L_II_7_j23_SH.xlsx">Realsteuervergleich 2023 (XLSX)</a>
+  <a href="/fileadmin/Dokumente/L_II_7_j23_SH.pdf">Realsteuervergleich 2023 (PDF)</a>
+  <a href="/fileadmin/Dokumente/L_II_7_j24_SH.xlsx">Realsteuervergleich 2024 (XLSX)</a>
+  <a href="/fileadmin/Dokumente/L_II_7_j24_SH.pdf">Realsteuervergleich 2024 (PDF)</a>
+</body></html>
+"""
+
+STATS_OVERVIEW_NEW_YEAR = """
+<html><body>
+  <a href="/fileadmin/Dokumente/L_II_7_j23_SH.xlsx">Realsteuervergleich 2023 (XLSX)</a>
+  <a href="/fileadmin/Dokumente/L_II_7_j24_SH.xlsx">Realsteuervergleich 2024 (XLSX)</a>
+  <a href="/fileadmin/Dokumente/L_II_7_j25_SH.xlsx">Realsteuervergleich 2025 (XLSX)</a>
+</body></html>
+"""
+
+STATS_OVERVIEW_NO_MATCH = """
+<html><body>
+  <h1>Wartungsarbeiten</h1>
+  <a href="/impressum">Impressum</a>
+  <a href="/fileadmin/Dokumente/other_report.pdf">Anderer Bericht</a>
+</body></html>
+"""
+
 
 def serve(request: httpx.Request) -> httpx.Response:
     """Answer like the website above."""
@@ -81,9 +120,54 @@ def serve(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
-def client() -> Client:
-    """A client that reaches the website above and nothing else."""
-    return Client(SOURCE, httpx.Client(transport=httpx.MockTransport(serve)))
+def client(
+    source: Source = SOURCE,
+    handler=serve,
+) -> Client:
+    """A client that reaches an in-memory mock website and nothing else."""
+    return Client(source, httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def _stats_source() -> Source:
+    return Source(
+        id="demo_real_tax",
+        base=BASE,
+        user_agent="test",
+        pages=("/finanzen/realsteuer",),
+        extensions=(".xlsx",),
+        file_pattern=r"(?i)L_II_7_j_?\d{2}_SH.*\.xlsx$",
+        year_pattern=r"(?i)L_II_7_j_?(\d{2})_SH",
+        default_kind="real_tax_workbook",
+        files=(
+            ("2023", f"{BASE}/fileadmin/Dokumente/L_II_7_j23_SH.xlsx"),
+            ("2024", f"{BASE}/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"),
+        ),
+        ingest=IngestTarget(
+            file="instances/demo/sources/real_tax.toml",
+            entry='[files] ("YYYY" = "<url>") and real_tax.state.json',
+            catalogue="DEMO/REAL_TAX",
+        ),
+        delay_seconds=0,
+    )
+
+
+def _stats_handler(
+    overview_html: str | None,
+    file_headers: dict[str, dict[str, str]],
+    *,
+    overview_status: int = 200,
+):
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/finanzen/realsteuer" and request.method == "GET":
+            if overview_html is None:
+                return httpx.Response(overview_status)
+            return httpx.Response(overview_status, text=overview_html)
+        if path in file_headers:
+            return httpx.Response(200, headers=file_headers[path])
+        return httpx.Response(404)
+
+    return handle
 
 
 @pytest.mark.unit
@@ -102,6 +186,10 @@ def test_links_are_absolute_and_listing_pages_are_not_entries() -> None:
         f"{BASE}/files/Haushaltsplan_2025.pdf",
         "Haushaltsplan 2025",
     )
+    assert file_links(STATS_OVERVIEW_UNCHANGED, f"{BASE}/finanzen/realsteuer", (".xlsx",)) == [
+        (f"{BASE}/fileadmin/Dokumente/L_II_7_j23_SH.xlsx", "Realsteuervergleich 2023 (XLSX)"),
+        (f"{BASE}/fileadmin/Dokumente/L_II_7_j24_SH.xlsx", "Realsteuervergleich 2024 (XLSX)"),
+    ]
     entries = dict(entry_links(PAGES["/notices"], f"{BASE}/notices", "/notices/"))
     assert f"{BASE}/notices/seite-2" not in entries
     assert entries[f"{BASE}/notices/sitzung"] == "Sitzung der Gemeindevertretung"
@@ -145,3 +233,540 @@ def test_a_second_run_on_its_own_state_reports_nothing(tmp_path: Path) -> None:
     write_state(state, SOURCE, documents, datetime(2026, 12, 16, tzinfo=UTC))
     _, report = run(SOURCE, read_state(state), client(), full=False, today=date(2026, 12, 16))
     assert report.empty()
+
+
+@pytest.mark.unit
+def test_files_source_extracts_nothing_new_and_new_year(tmp_path: Path) -> None:
+    """Hand-written HTML extracts: nothing new stays quiet, a new year is reported."""
+    src = _stats_source()
+    headers = {
+        "/fileadmin/Dokumente/L_II_7_j23_SH.xlsx": {
+            "content-length": "50000",
+            "last-modified": "Fri, 16 May 2025 10:00:00 GMT",
+            "etag": '"v23"',
+        },
+        "/fileadmin/Dokumente/L_II_7_j24_SH.xlsx": {
+            "content-length": "52000",
+            "last-modified": "Mon, 10 Aug 2026 10:00:00 GMT",
+            "etag": '"v24"',
+        },
+        "/fileadmin/Dokumente/L_II_7_j25_SH.xlsx": {
+            "content-length": "54000",
+            "last-modified": "Tue, 18 May 2027 10:00:00 GMT",
+            "etag": '"v25"',
+        },
+    }
+
+    # Unseeded state against unchanged page: declared [files] are already known -> nothing new.
+    docs, report = run(
+        src,
+        [],
+        client(src, _stats_handler(STATS_OVERVIEW_UNCHANGED, headers)),
+        full=False,
+        today=date(2026, 12, 22),
+    )
+    assert report.empty()
+    assert len(docs) == 2
+
+    state_file = tmp_path / "real_tax.state.json"
+    write_state(state_file, src, docs, datetime(2026, 12, 22, tzinfo=UTC))
+
+    # Second run against unchanged page -> still nothing new.
+    _, report_same = run(
+        src,
+        read_state(state_file),
+        client(src, _stats_handler(STATS_OVERVIEW_UNCHANGED, headers)),
+        full=False,
+        today=date(2026, 12, 22),
+    )
+    assert report_same.empty()
+
+    # New year 2025 appears on the overview page -> reported as New with year 2025.
+    _, report_new = run(
+        src,
+        read_state(state_file),
+        client(src, _stats_handler(STATS_OVERVIEW_NEW_YEAR, headers)),
+        full=False,
+        today=date(2027, 5, 20),
+    )
+    assert not report_new.empty()
+    assert len(report_new.new) == 1
+    assert report_new.new[0].url == f"{BASE}/fileadmin/Dokumente/L_II_7_j25_SH.xlsx"
+    assert report_new.new[0].year == 2025
+    assert report_new.new[0].kind == "real_tax_workbook"
+
+    body = markdown(report_new, src, source_path=Path("instances/demo/sources/real_tax.toml"))
+    assert "demo_real_tax" in body
+    assert "L_II_7_j25_SH.xlsx" in body
+    assert "instances/demo/sources/real_tax.toml" in body
+    assert '[files] ("YYYY" = "<url>")' in body
+    assert "DEMO/REAL_TAX" in body
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("overview_html", "status", "expected_fragment"),
+    [
+        (None, 404, "HTTP 404"),
+        (None, 503, "HTTP 503"),
+        (STATS_OVERVIEW_NO_MATCH, 200, "yielded no matching documents"),
+    ],
+)
+def test_page_gone_or_without_match_is_an_error(
+    overview_html: str | None,
+    status: int,
+    expected_fragment: str,
+) -> None:
+    """A vanished overview page or a page matching nothing raises DiscoveryError, not 'nothing new'."""
+    src = _stats_source()
+    with pytest.raises(DiscoveryError, match=expected_fragment):
+        run(
+            src,
+            [],
+            client(src, _stats_handler(overview_html, {}, overview_status=status)),
+            full=False,
+            today=date(2026, 12, 22),
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("field_changed", "updated_headers"),
+    [
+        (
+            "bytes",
+            {
+                "content-length": "52999",
+                "last-modified": "Mon, 10 Aug 2026 10:00:00 GMT",
+                "etag": '"v24"',
+            },
+        ),
+        (
+            "last_modified",
+            {
+                "content-length": "52000",
+                "last-modified": "Tue, 11 Aug 2026 10:00:00 GMT",
+                "etag": '"v24"',
+            },
+        ),
+        (
+            "etag",
+            {
+                "content-length": "52000",
+                "last-modified": "Mon, 10 Aug 2026 10:00:00 GMT",
+                "etag": '"v24-revised"',
+            },
+        ),
+    ],
+)
+def test_known_files_entry_content_change_is_reported(
+    field_changed: str,
+    updated_headers: dict[str, str],
+) -> None:
+    """A known [files] entry whose size, date or ETag changed is reported like a new one."""
+    src = _stats_source()
+    initial_headers = {
+        "/fileadmin/Dokumente/L_II_7_j23_SH.xlsx": {
+            "content-length": "50000",
+            "last-modified": "Fri, 16 May 2025 10:00:00 GMT",
+            "etag": '"v23"',
+        },
+        "/fileadmin/Dokumente/L_II_7_j24_SH.xlsx": {
+            "content-length": "52000",
+            "last-modified": "Mon, 10 Aug 2026 10:00:00 GMT",
+            "etag": '"v24"',
+        },
+    }
+    state, initial_report = run(
+        src,
+        [],
+        client(src, _stats_handler(STATS_OVERVIEW_UNCHANGED, initial_headers)),
+        full=False,
+        today=date(2026, 12, 22),
+    )
+    assert initial_report.empty()
+
+    mutated = dict(initial_headers)
+    mutated["/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"] = updated_headers
+    _, changed_report = run(
+        src,
+        state,
+        client(src, _stats_handler(STATS_OVERVIEW_UNCHANGED, mutated)),
+        full=False,
+        today=date(2026, 12, 22),
+    )
+    assert len(changed_report.changed) == 1, f"expected change for {field_changed}"
+    _, after = changed_report.changed[0]
+    assert after.url == f"{BASE}/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"
+
+    body = markdown(changed_report, src, source_path=Path("instances/demo/sources/real_tax.toml"))
+    assert "### Changed" in body
+    assert "`[files].2024`" in body
+    assert "### Where to record it" in body
+
+
+@pytest.mark.unit
+def test_rule_based_probe_notices_next_year_csv_and_ignores_html() -> None:
+    """A probe source detects a new year's CSV export and ignores non-CSV 200 answers."""
+    src = Source(
+        id="demo_wegweiser",
+        base=BASE,
+        user_agent="test",
+        probes=(
+            Probe(
+                pattern="/data-api/rest/export/finanzen+demo+2006-{year}+tabelle.csv",
+                years_back=2,
+                years_ahead=0,
+                content_types=("csv", "text/plain"),
+            ),
+        ),
+        default_kind="wegweiser_export",
+        files=(
+            ("export", f"{BASE}/data-api/rest/export/finanzen+demo+2006-2024+tabelle.csv"),
+            ("definitions", f"{BASE}/data-api/rest/indicator/export/finanzen.pdf"),
+        ),
+        ingest=IngestTarget(
+            file="instances/demo/sources/wegweiser.toml",
+            entry="[files].export",
+        ),
+        delay_seconds=0,
+    )
+
+    served: dict[str, tuple[str, str]] = {
+        "/data-api/rest/export/finanzen+demo+2006-2024+tabelle.csv": ("text/csv", "4601"),
+        "/data-api/rest/indicator/export/finanzen.pdf": ("application/pdf", "129085"),
+        # 2026 returns an HTML error page with status 200 -> must not count as CSV.
+        "/data-api/rest/export/finanzen+demo+2006-2026+tabelle.csv": ("text/html", "900"),
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path in served:
+            ct, length = served[request.url.path]
+            return httpx.Response(
+                200,
+                headers={"content-type": ct, "content-length": length, "etag": '"e1"'},
+            )
+        return httpx.Response(404)
+
+    state, report_none = run(src, [], client(src, handle), full=False, today=date(2026, 12, 22))
+    assert report_none.empty()
+
+    # Now 2025 export goes live as text/csv -> reported as New.
+    served["/data-api/rest/export/finanzen+demo+2006-2025+tabelle.csv"] = ("text/csv", "4900")
+    _, report_new = run(src, state, client(src, handle), full=False, today=date(2026, 12, 22))
+    assert [d.url for d in report_new.new] == [
+        f"{BASE}/data-api/rest/export/finanzen+demo+2006-2025+tabelle.csv"
+    ]
+    assert report_new.new[0].year == 2025
+    body = markdown(report_new, src, source_path=Path("instances/demo/sources/wegweiser.toml"))
+    assert "[files].export" in body
+    assert "instances/demo/sources/wegweiser.toml" in body
+
+
+@pytest.mark.unit
+def test_manual_check_source_reminds_only_in_its_month(tmp_path: Path) -> None:
+    """An unwatchable source makes no HTTP calls and reminds only in its configured month."""
+    toml = tmp_path / "manual.toml"
+    toml.write_text(
+        'id = "demo_manual"\n'
+        'address = "https://example.org/portal"\n'
+        "[files]\n"
+        'export = "https://example.org/export/1"\n'
+        "[manual_check]\n"
+        'reason = "Dynamic export at one fixed URL without an overview page."\n'
+        "month = 7\n"
+        "[ingest]\n"
+        'file = "instances/demo/sources/manual.toml"\n'
+        'entry = "[files].export"\n',
+        encoding="utf-8",
+    )
+    src = load_source(toml)
+    assert src.manual_check == ManualCheck(
+        reason="Dynamic export at one fixed URL without an overview page.",
+        month=7,
+    )
+
+    def fail_if_called(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"manual_check source must not issue HTTP request: {request.url}")
+
+    _, off_month = run(src, [], client(src, fail_if_called), full=False, today=date(2026, 12, 22))
+    assert off_month.empty()
+
+    _, due_month = run(src, [], client(src, fail_if_called), full=False, today=date(2027, 7, 5))
+    assert not due_month.empty()
+    assert due_month.manual_reminder == src.manual_check
+
+    body = markdown(due_month, src, source_path=toml)
+    assert "demo_manual" in body
+    assert "July" in body
+    assert "Dynamic export at one fixed URL" in body
+    assert "https://example.org/export/1" in body
+    assert "instances/demo/sources/manual.toml" in body
+    assert "[files].export" in body
+
+    # CLI exit codes: 0 off-month, 3 in check month.
+    state = tmp_path / "manual.state.json"
+    report = tmp_path / "report.md"
+    assert main([str(toml), "--state", str(state), "--today", "2026-12-22"]) == 0
+    assert (
+        main(
+            [
+                str(toml),
+                "--state",
+                str(state),
+                "--report",
+                str(report),
+                "--today",
+                "2027-07-05",
+            ]
+        )
+        == 3
+    )
+    assert "Manual check due (July)" in report.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("extra_toml", "expected_error"),
+    [
+        ("", "must declare pages, listings, or probes"),
+        (
+            'pages = ["/p"]\nuser_agent = "t"\n[match]\nkeywords = ["a"]\n'
+            '[manual_check]\nreason = "x"\nmonth = 7\n',
+            "cannot declare both",
+        ),
+        ('[manual_check]\nreason = "x"\nmonth = 13\n', "between 1 and 12"),
+        ('[manual_check]\nreason = ""\nmonth = 7\n', "non-empty string"),
+        ('[manual_check]\nreason = "x"\nmonth = true\n', "between 1 and 12"),
+    ],
+)
+def test_source_without_watch_or_invalid_manual_check_is_error(
+    tmp_path: Path,
+    extra_toml: str,
+    expected_error: str,
+) -> None:
+    """A source with neither watch rules nor [manual_check], or invalid fields, fails loudly."""
+    toml = tmp_path / "bad.toml"
+    toml.write_text(
+        'id = "bad_source"\n'
+        'address = "https://example.org"\n' + extra_toml + "[files]\n"
+        '"2024" = "https://example.org/2024.xlsx"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(SourceConfigError, match=expected_error):
+        load_source(toml)
+    assert main([str(toml), "--state", str(tmp_path / "bad.state.json")]) == 1
+
+
+@pytest.mark.unit
+def test_malente_supplement_titles_2025_and_2026_matched_without_haushalt() -> None:
+    """Supplements lacking 'Haushalt' in title/filename are found; non-budget statutes are skipped."""
+    budget_toml = REPO_ROOT / "instances" / "malente" / "sources" / "budget_documents.toml"
+    src = load_source(budget_toml)
+
+    # 2025 and 2026 supplement titles and filenames — both with and without "Haushalt".
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragssatzung_2025.pdf",
+        "1. Nachtragshaushaltssatzung der Gemeinde Malente für das Haushaltsjahr 2025",
+        src,
+    ) == ("supplementary_budget", 2025)
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragssatzung_2025.pdf",
+        "1. Nachtragssatzung 2025",
+        src,
+    ) == ("supplementary_budget", 2025)
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragssatzung_2025.pdf",
+        "",
+        src,
+    ) == ("supplementary_budget", 2025)
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
+        "",
+        src,
+    ) == ("supplementary_budget", 2026)
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtrag_2026.pdf",
+        "1. Nachtrag 2026",
+        src,
+    ) == ("supplementary_budget", 2026)
+    assert describe(
+        f"{BASE}/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragsplan_2026.pdf",
+        "1. Nachtragsplan 2026",
+        src,
+    ) == ("supplementary_budget", 2026)
+
+    # Non-budget statute amendments must still be ignored via `exclude`.
+    assert (
+        describe(
+            f"{BASE}/Amtl._Bekanntmachungen/2026/Juni/2._Nachtragssatzung_Hauptsatzung.pdf",
+            "2. Nachtragssatzung zur Hauptsatzung",
+            src,
+        )
+        is None
+    )
+    assert (
+        describe(
+            f"{BASE}/Amtl._Bekanntmachungen/2026/Oktober/III._Nachtragssatzung.pdf",
+            "III. Nachtragssatzung über die Erhebung von Benutzungsgebühren für Wohnraum",
+            src,
+        )
+        is None
+    )
+    assert (
+        describe(
+            f"{BASE}/Amtl._Bekanntmachungen/2026/Hundesteuer_Nachtrag.pdf",
+            "1. Nachtragssatzung zur Hundesteuersatzung 2026",
+            src,
+        )
+        is None
+    )
+
+    # End-to-end listing run: a 2026 supplement notice without "Haushalt" is opened and found.
+    mock_src = Source(
+        id=src.id,
+        base=BASE,
+        user_agent="test",
+        keywords=src.keywords,
+        exclude=src.exclude,
+        kinds=src.kinds,
+        pages=("/finanzen",),
+        listings=(Listing(url="/notices", entry_prefix="/notices/", pages=1),),
+        delay_seconds=0,
+    )
+    pages_html = {
+        "/finanzen": '<a href="/files/Haushaltsplan_2026.pdf">Haushaltsplan 2026</a>',
+        "/notices": (
+            '<a href="/notices/1-nachtragssatzung-2025">1. Nachtragssatzung 2025</a>'
+            '<a href="/notices/1-nachtrag-2026">1. Nachtrag 2026</a>'
+            '<a href="/notices/hauptsatzung">2. Nachtragssatzung zur Hauptsatzung</a>'
+            '<a href="/notices/gebuehren">III. Nachtragssatzung über Benutzungsgebühren</a>'
+        ),
+        "/notices/1-nachtragssatzung-2025": '<a href="/files/1._Nachtragssatzung_2025.pdf">PDF</a>',
+        "/notices/1-nachtrag-2026": '<a href="/files/Anlage_1.pdf">Anlage 1</a>',
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path in pages_html and request.method == "GET":
+            return httpx.Response(200, text=pages_html[request.url.path])
+        if request.url.path.startswith("/files/"):
+            return httpx.Response(
+                200,
+                headers={
+                    "content-type": "application/pdf",
+                    "content-length": "1234",
+                    "last-modified": "Wed, 02 Dec 2026 10:15:14 GMT",
+                },
+            )
+        return httpx.Response(404)
+
+    docs, report = run(mock_src, [], client(mock_src, handle), full=False, today=date(2026, 12, 22))
+    found_urls = {d.url.removeprefix(BASE): (d.kind, d.year) for d in docs}
+    assert found_urls == {
+        "/files/Haushaltsplan_2026.pdf": ("budget_plan", 2026),
+        "/files/1._Nachtragssatzung_2025.pdf": ("supplementary_budget", 2025),
+        "/files/Anlage_1.pdf": ("supplementary_budget", 2026),
+    }
+    assert len(report.new) == 3
+
+
+@pytest.mark.unit
+def test_every_instance_source_is_covered_by_weekly_watch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every instances/*/sources/*.toml is valid for discovery and watch-sources.sh covers all."""
+    source_files = sorted((REPO_ROOT / "instances").glob("*/sources/*.toml"))
+    assert source_files, "expected at least one source TOML under instances/*/sources/"
+
+    for toml_path in source_files:
+        src = load_source(toml_path)
+        assert (src.pages or src.listings or src.probes) or src.manual_check is not None, (
+            f"{toml_path} is neither watched nor declared as [manual_check]"
+        )
+        assert src.ingest is not None, f"{toml_path} must declare [ingest] file and entry"
+        # For watched [files] sources with a file_pattern, verify recent matching-extension URLs
+        # in [files] actually match the source's own pattern.
+        if src.file_pattern is not None and src.files:
+            matching_ext_urls = [
+                (key, url) for key, url in src.files if url.lower().endswith(src.extensions)
+            ]
+            assert matching_ext_urls, (
+                f"{toml_path}: expected [files] entries ending in {src.extensions}"
+            )
+            for key, url in matching_ext_urls:
+                assert describe(url, key, src) is not None, (
+                    f"{toml_path}: declared [files].{key} ({url}) does not match its own [match] rules"
+                )
+
+    watch_script = REPO_ROOT / "scripts" / "watch-sources.sh"
+    script_text = watch_script.read_text(encoding="utf-8")
+    assert "grep -q '^\\[files\\]'" not in script_text, (
+        "watch-sources.sh must not skip sources with a [files] table"
+    )
+
+    # Running watch-sources.sh against a synthetic instance with an uncovered [files] source fails.
+    uncovered_dir = tmp_path / "uncovered_instances" / "demo" / "sources"
+    uncovered_dir.mkdir(parents=True)
+    (uncovered_dir / "unwatched.toml").write_text(
+        'id = "unwatched_demo"\n'
+        'address = "https://example.org"\n'
+        "[files]\n"
+        '"2024" = "https://example.org/2024.xlsx"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("WATCH_SOURCES_ROOT", str(tmp_path / "uncovered_instances"))
+    monkeypatch.setenv("WATCH_PYTHON", sys.executable)
+    monkeypatch.delenv("WATCH_TODAY", raising=False)
+    res_uncovered = subprocess.run(
+        ["bash", str(watch_script), "check"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_uncovered.returncode != 0, (
+        f"watch-sources.sh must fail on an uncovered source:\n{res_uncovered.stdout}\n{res_uncovered.stderr}"
+    )
+    assert "unwatched.toml" in res_uncovered.stderr
+
+    # Running watch-sources.sh on a synthetic [manual_check] source passes cleanly in off-month
+    # and reports the reminder in its scheduled month.
+    manual_dir = tmp_path / "manual_instances" / "demo" / "sources"
+    manual_dir.mkdir(parents=True)
+    (manual_dir / "manual.toml").write_text(
+        'id = "manual_demo"\n'
+        'address = "https://example.org"\n'
+        "[files]\n"
+        'export = "https://example.org/export"\n'
+        "[manual_check]\n"
+        'reason = "No overview page."\n'
+        "month = 7\n"
+        "[ingest]\n"
+        'file = "instances/demo/sources/manual.toml"\n'
+        'entry = "[files].export"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("WATCH_SOURCES_ROOT", str(tmp_path / "manual_instances"))
+    monkeypatch.setenv("WATCH_TODAY", "2026-12-22")
+    res_off = subprocess.run(
+        ["bash", str(watch_script), "check"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_off.returncode == 0, res_off.stderr
+    assert "manual check due in July" in res_off.stdout
+
+    monkeypatch.setenv("WATCH_TODAY", "2026-07-06")
+    res_due = subprocess.run(
+        ["bash", str(watch_script), "check"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_due.returncode == 0, res_due.stderr
+    assert "Manual check due (July)" in res_due.stdout
+    assert "instances/demo/sources/manual.toml" in res_due.stdout
+    assert "[files].export" in res_due.stdout

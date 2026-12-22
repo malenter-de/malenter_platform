@@ -16,9 +16,29 @@ format = "wegweiser_csv"
 title = "Wegweiser Kommune – Finanzen"
 publisher = "Bertelsmann Stiftung"
 address = "https://www.wegweiser-kommune.de"
+base = "https://www.wegweiser-kommune.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "CC0-1.0"
 # Expected municipality header line in the CSV export (which carries no regional key).
 area_name = "Malente (im Landkreis Ostholstein)"
+
+# The export address embeds the year range (`2006-{year}`); probing recent
+# years notices the next annual export as soon as the API serves it, while the
+# declared `[files]` entries are checked with HEAD for content changes.
+[[probes]]
+pattern = "/data-api/rest/export/finanzen+malente+2006-{year}+tabelle.csv"
+years_back = 2
+years_ahead = 0
+content_types = ["csv", "text/plain", "octet-stream"]
+
+[match]
+default_kind = "wegweiser_export"
+
+[ingest]
+file = "instances/malente/sources/wegweiser_finances.toml"
+entry = "[files].export (or [files].definitions) and wegweiser_finances.state.json"
+catalogue = "WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
 
 # Publisher's own addresses of the CSV export (recorded in core.document.official_url)
 # and the accompanying indicator definitions PDF.

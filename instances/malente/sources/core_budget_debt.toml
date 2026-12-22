@@ -25,10 +25,28 @@ format = "debt_table"
 title = "Schulden der kommunalen Kernhaushalte in Schleswig-Holstein (Gemeindetabelle)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://opendata.schleswig-holstein.de"
+base = "https://www.statistik-nord.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "DL-DE-BY-2.0"
 # 2-digit federal state code (Schleswig-Holstein); required because the table's
 # 8-digit "Schlüssel für Gem./Gv." omits the state prefix.
 state_code = "01"
+
+# Publisher overview page listing municipal finance tables (Gemeindetabellen) for SH.
+pages = [
+  "/zahlen-fakten/steuern-finanzen-oeffentlicher-dienst/finanzen",
+]
+
+[match]
+extensions = [".xlsx"]
+file_pattern = '(?i)(gemeindetabelle.*schulden.*kernhaushalte|schulden.*kernhaushalte.*SH).*\.xlsx$'
+default_kind = "debt_workbook"
+
+[ingest]
+file = "instances/malente/sources/core_budget_debt.toml"
+entry = '[files] ("YYYY" = "<url>") and core_budget_debt.state.json'
+catalogue = "OPENDATA_SH/SCHULDEN_KERNHAUSHALTE"
 
 # Per fiscal year (YYYY), the publisher's own address of the PDF or XLSX table
 # recorded in core.document.official_url.

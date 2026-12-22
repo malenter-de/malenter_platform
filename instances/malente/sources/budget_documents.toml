@@ -47,11 +47,14 @@ years_back = 2
 years_ahead = 0
 
 [match]
-# A document counts when its link text or file name contains one of these.
-# "nachtrag" alone is no keyword: it also names amendments to the tax and
-# fee statutes, which are no budget documents.
+# A document counts when its link text or file name contains one of these and
+# does not contain an excluded non-budget statute word. Including "nachtrag"
+# catches supplementary budgets whose notice title or filename omits "Haushalt"
+# (for example "1. Nachtragssatzung 2025"), while `exclude` filters out
+# amendments to fee, tax and main statutes.
 keywords = [
   "haushalt",
+  "nachtrag",
   "jahresabschluss",
   "gesamtabschluss",
   "eroeffnungsbilanz",
@@ -59,10 +62,29 @@ keywords = [
   "beteiligungsbericht",
   "jahresrechnung",
 ]
+exclude = [
+  "hauptsatzung",
+  "gebuehr",
+  "kurabgabe",
+  "abgabe",
+  "beitrag",
+  "entschaedigung",
+  "friedhof",
+  "hundesteuer",
+  "zweitwohnungssteuer",
+  "vergnuegungssteuer",
+  "abwasser",
+  "strassenreinigung",
+  "bebauungsplan",
+  "geschaeftsordnung",
+]
 
 # The first word that occurs names the kind, so the more specific come first.
 [match.kinds]
 nachtragshaushalt = "supplementary_budget"
+nachtragsplan = "supplementary_budget"
+nachtragssatzung = "supplementary_budget"
+nachtrag = "supplementary_budget"
 jahresabschluss = "annual_accounts"
 gesamtabschluss = "consolidated_accounts"
 eroeffnungsbilanz = "opening_balance"
@@ -71,3 +93,8 @@ haushaltssatzung = "budget_statute"
 haushaltsplan = "budget_plan"
 finanzplan = "financial_plan"
 beteiligungsbericht = "holdings_report"
+
+[ingest]
+file = "instances/malente/sources/budget_documents.state.json"
+entry = "documents[] (via `python -m malenter.discover ... --update`)"
+catalogue = "MALENTE_DE/HAUSHALT"

@@ -21,3 +21,12 @@ licence = "DL-DE-BY-2.0"
 # core.document.official_url.
 [files]
 export = "https://region.statistik-nord.de/detail_timelineexport/13/1102/5/1/348/770/"
+
+[manual_check]
+reason = "Dynamic CSV export from region.statistik-nord.de at one fixed URL without an overview page or year in the address; re-export annually after the Q4 A I 2 population workbook is published (usually June)."
+month = 7
+
+[ingest]
+file = "instances/malente/sources/population_history.toml"
+entry = "[files].export (re-export CSV and archive a new version)"
+catalogue = "OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE"
