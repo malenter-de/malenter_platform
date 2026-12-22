@@ -552,3 +552,41 @@ def test_a_unit_code_its_page_does_not_print_is_ours(tmp_path: Path, code: str) 
 
     assert "one code" in unit_findings(outcome)
     assert not outcome.passed
+
+
+# --- a supplement's overall plan ------------------------------------------
+
+_SUPPLEMENT_ENDS = (64, 80, 96, 112)
+
+
+def supplement_page(*rows: str) -> str:
+    """A supplement's overall plan: the plan so far, more, less and the plan as amended."""
+    columns = " 1     2    3"
+    for number, end in zip(("4", "5", "6", "7"), _SUPPLEMENT_ENDS, strict=True):
+        columns = columns.ljust(end - 6) + number
+    return "\n".join(["     Ergebnisplan 2026 - 1. Nachtrag", columns, *rows])
+
+
+def supplement_row(label: str, previous: str, new: str) -> str:
+    return line(label, previous, "", "", new, ends=_SUPPLEMENT_ENDS)
+
+
+def test_a_row_a_supplement_leaves_blank_is_nothing_in_the_units_either(tmp_path: Path) -> None:
+    def without_whole_row(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [row for row in rows if (row["unit_slug"], row["row_no"]) != ("whole", "11")]
+
+    rewrite(make_release(tmp_path) / "amounts.csv", without_whole_row)
+    checker = check(tmp_path)
+    before = len(checker.outcome.comparisons)
+    page = supplement_page(
+        supplement_row("40     1      Steuern", "1.200", "1.200"),
+        supplement_row("       17   = Aufwendungen", "400", "400"),
+    )
+
+    checker.supplement(2026, find_tables([page])[0])
+
+    assert [
+        (item.row, item.column, item.printed, item.released)
+        for item in checker.outcome.comparisons[before:]
+        if not item.equal
+    ] == [("11", "previous", None, 400), ("11", "new", None, 400)]
