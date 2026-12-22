@@ -461,6 +461,46 @@ describe("selectDeployPlan (pure content selection)", () => {
 		assert.doesNotMatch(lftp, /2026-12-20\.1/, "earlier release label must never appear in delete commands");
 	});
 
+	it("F3 (review_2): removes remote manifest before step 1 when overwriting an existing release or asset file", () => {
+		const remote = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.aaa.css": fakeHash("1"),
+				"daten/2026-12-20.1/budget.csv": fakeHash("2"),
+				"index.html": fakeHash("3"),
+			},
+		};
+		const local = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.aaa.css": fakeHash("1"),
+				// Replaced in place under the same label:
+				"daten/2026-12-20.1/budget.csv": fakeHash("9"),
+				"index.html": fakeHash("3"),
+			},
+		};
+		const plan = selectDeployPlan(local, remote);
+		const lftp = renderLftpScript(plan, {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const lines = lftp
+			.split("\n")
+			.map((l) => l.trim())
+			.filter((l) => l && !l.startsWith("#"));
+		const rmIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
+		const datenIdx = lines.findIndex((l) => l.includes("/daten/' ./daten/"));
+		const putIdx = lines.indexOf(`put '/tmp/manifest.json' -o './${MANIFEST_FILENAME}'`);
+
+		assert.ok(rmIdx >= 0 && datenIdx >= 0);
+		assert.ok(
+			rmIdx < datenIdx,
+			"remote manifest must be removed BEFORE overwriting an existing release file so an abort cannot leave a stale hash",
+		);
+		assert.equal(putIdx, lines.length - 1);
+	});
+
 	it("remote manifest removal tolerates missing file only when missing/forced, and enforces fail-exit when known present", () => {
 		const local = { version: MANIFEST_VERSION, files: { ...baseFiles } };
 		const paths = { distDir: "/dist", stageDir: "/stage", manifestPath: "/tmp/manifest.json" };
