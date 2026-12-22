@@ -1,0 +1,84 @@
+# Official annual municipal real-tax comparison tables (Realsteuervergleich,
+# Statistischer Bericht L II 7) published via Open Data Schleswig-Holstein.
+# The originals are archived in the dataset catalogue as
+# OPENDATA_SH/REALSTEUERVERGLEICH (~/code/infra/datasets).
+#
+# 2004 to 2011 exist only as scanned PDF tables without a text layer; the
+# arithmetically checked transcription of Malente's rows (pages 24-25 of each
+# PDF) lives beside this file in `real_tax_comparison_2004_2011.csv` with every
+# original PDF's SHA-256 and byte size. 2012 to 2024 are machine-readable XLSX
+# workbooks (2015 and 2019 are the statistical office's corrected editions).
+id = "sh_real_tax_comparison"
+format = "realsteuer_table"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself and the statistical report.
+title = "Realsteuervergleich in Schleswig-Holstein (Statistischer Bericht L II 7)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+address = "https://opendata.schleswig-holstein.de"
+licence = "DL-DE-BY-2.0"
+# 2-digit federal state code (Schleswig-Holstein); required because the XLSX
+# tables identify municipalities by 3-digit district + 3-digit municipality key.
+state_code = "01"
+
+# Per fiscal year (YYYY), the publisher's own address of the PDF (2004-2011) or
+# XLSX workbook (2012-2024) recorded in core.document.official_url.
+[files]
+"2004" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j04_S.pdf"
+"2005" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j05_S.pdf"
+"2006" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j06_S.pdf"
+"2007" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j07_S.pdf"
+"2008" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j08_S.pdf"
+"2009" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j09_S.pdf"
+"2010" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j10_S.pdf"
+"2011" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j11_S.pdf"
+"2012" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_12_SH.xlsx"
+"2013" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_13_SH.xlsx"
+"2014" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_14_SH.xlsx"
+"2015" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_15_SH_Korrektur.xlsx"
+"2016" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_16_SH.xlsx"
+"2017" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_17_SH.xlsx"
+"2018" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j18_SH.xlsx"
+"2019" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j19_SH_Korrektur.xlsx"
+"2020" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j20_SH.xlsx"
+"2021" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j21_SH.xlsx"
+"2022" = "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j22_SH.xlsx"
+"2023" = "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j23_SH.xlsx"
+"2024" = "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"
+
+# Document-proven series breaks. text_de is German for public portal readers
+# (writing out both forms per AGENTS.md).
+[[breaks]]
+fiscal_year = 2012
+kind = "source"
+indicators = [
+  "property_tax_a_revenue",
+  "property_tax_a_rate",
+  "property_tax_a_base",
+  "property_tax_b_revenue",
+  "property_tax_b_rate",
+  "property_tax_b_base",
+  "property_tax_b_per_resident",
+  "trade_tax_revenue",
+  "trade_tax_rate",
+  "trade_tax_base",
+  "shared_taxes_share",
+  "trade_tax_levy",
+  "tax_strength_total",
+  "tax_strength_per_resident",
+]
+text_de = "Ab dem Berichtsjahr 2012 stammen die Angaben aus maschinenlesbaren Excel-Tabellen statt aus rechnerisch geprüften Abschriften gescannter PDF-Berichte."
+text_en = "From 2012 onward, figures are read from machine-readable Excel workbooks instead of arithmetically checked transcriptions of scanned PDF reports."
+
+[[breaks]]
+fiscal_year = 2013
+kind = "population_basis"
+indicators = ["property_tax_b_per_resident", "tax_strength_per_resident"]
+text_de = "Ab dem Berichtsjahr 2013 beruhen die Werte je Einwohnerin und Einwohner auf dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987."
+text_en = "From 2013 onward, per-resident values use population counts based on the 2011 census instead of projections from the 1987 census."
+
+[[breaks]]
+fiscal_year = 2024
+kind = "population_basis"
+indicators = ["property_tax_b_per_resident", "tax_strength_per_resident"]
+text_de = "Ab dem Berichtsjahr 2024 beruhen die Werte je Einwohnerin und Einwohner auf dem Zensus 2022 statt auf dem Zensus 2011."
+text_en = "From 2024 onward, per-resident values use population counts based on the 2022 census instead of the 2011 census."

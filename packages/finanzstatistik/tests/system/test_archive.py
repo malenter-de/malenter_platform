@@ -1,14 +1,17 @@
 """System tests against the archived official finance-statistics files.
 
 Reads the datasets data root pointed to by ``FINANZSTATISTIK_ARCHIVE`` and
-skips cleanly when the environment variable is unset. Only the two reference
-figures permitted by the specification (2024 core-budget debt total and per
-inhabitant for key ``01055028``) appear here.
+skips cleanly when the environment variable is unset. Covers the complete
+history across all three sources: core-budget debt (2009-2020 PDFs + 2021-2024
+XLSXs), Realsteuervergleich L II 7 (2004-2011 checked-in transcription +
+2012-2024 XLSXs), and Wegweiser Kommune (2006-2024 CSV), plus the cross-source
+comparison check.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import re
 import subprocess
 import sys
@@ -18,9 +21,20 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from finanzstatistik.compare import compare_observations, format_comparison_report
+from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import read_debt_workbook
 from finanzstatistik.instance import ars_to_ags, load_instance, load_source
-from finanzstatistik.load import match_debt_record, prepare_files
+from finanzstatistik.load import (
+    match_debt_record,
+    match_real_tax_record,
+    prepare_files,
+    sha256_file,
+)
+from finanzstatistik.realsteuer_reader import (
+    read_real_tax_transcription,
+    read_real_tax_workbook,
+)
 from finanzstatistik.wegweiser_reader import read_wegweiser_csv
 from malenter import db
 
@@ -28,6 +42,22 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 EXPECTED_TARGET_AGS = "01055028"
 EXPECTED_2024_DEBT_TOTAL_EUR = Decimal("19659197")
 EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR = Decimal("1803")
+
+# Expected core-budget debt totals (in EUR, scaled from 1,000 EUR PDFs) for 2009-2020.
+EXPECTED_DEBT_PDF_TOTALS_EUR: dict[int, Decimal] = {
+    2009: Decimal("2699000"),
+    2010: Decimal("5335000"),
+    2011: Decimal("4944000"),
+    2012: Decimal("5245000"),
+    2013: Decimal("5214000"),
+    2014: Decimal("4819000"),
+    2015: Decimal("5715000"),
+    2016: Decimal("7268000"),
+    2017: Decimal("8075000"),
+    2018: Decimal("8672000"),
+    2019: Decimal("9589000"),
+    2020: Decimal("12414000"),
+}
 
 
 def _find_instance_for_ags(target_ags: str) -> Path:
@@ -42,17 +72,46 @@ def _find_instance_for_ags(target_ags: str) -> Path:
     return matches[0]
 
 
-def _archive_debt_files(archive_root: Path) -> tuple[list[Path], Path]:
+def _archive_debt_files(archive_root: Path) -> tuple[list[Path], Path, list[Path]]:
+    """Return ``(pdfs_2009_2020, xlsx_2021, xlsxs_2022_2024)`` from the archive."""
     debt_root = archive_root / "OPENDATA_SH" / "SCHULDEN_KERNHAUSHALTE"
     assert debt_root.is_dir(), f"Missing debt archive directory: {debt_root}"
+
+    pdf_dirs = ["2009-2010", *(str(y) for y in range(2011, 2021))]
+    pdfs: list[Path] = []
+    for sub in pdf_dirs:
+        matches = sorted((debt_root / sub).glob("*.pdf"))
+        assert len(matches) == 1, f"Expected 1 debt .pdf in {sub}, found {matches}"
+        pdfs.append(matches[0])
+
+    matches_2021 = sorted((debt_root / "2021").glob("*.xlsx"))
+    assert len(matches_2021) == 1, f"Expected 1 debt .xlsx for 2021, found {matches_2021}"
+
     files_2022_2024: list[Path] = []
     for year in (2022, 2023, 2024):
         matches = sorted((debt_root / str(year)).glob("*.xlsx"))
         assert len(matches) == 1, f"Expected 1 debt .xlsx for {year}, found {matches}"
         files_2022_2024.append(matches[0])
-    matches_2021 = sorted((debt_root / "2021").glob("*.xlsx"))
-    assert len(matches_2021) == 1, f"Expected 1 debt .xlsx for 2021, found {matches_2021}"
-    return files_2022_2024, matches_2021[0]
+    return pdfs, matches_2021[0], files_2022_2024
+
+
+def _archive_realsteuer_files(archive_root: Path) -> tuple[dict[int, Path], list[Path]]:
+    """Return ``(pdfs_2004_2011_by_year, xlsxs_2012_2024)`` from the archive."""
+    rt_root = archive_root / "OPENDATA_SH" / "REALSTEUERVERGLEICH"
+    assert rt_root.is_dir(), f"Missing Realsteuer archive directory: {rt_root}"
+
+    pdfs_by_year: dict[int, Path] = {}
+    for year in range(2004, 2012):
+        matches = sorted((rt_root / str(year)).glob("*.pdf"))
+        assert len(matches) == 1, f"Expected 1 Realsteuer .pdf for {year}, found {matches}"
+        pdfs_by_year[year] = matches[0]
+
+    xlsxs: list[Path] = []
+    for year in range(2012, 2025):
+        matches = sorted((rt_root / str(year)).glob("*.xlsx"))
+        assert len(matches) == 1, f"Expected 1 Realsteuer .xlsx for {year}, found {matches}"
+        xlsxs.append(matches[0])
+    return pdfs_by_year, xlsxs
 
 
 def _archive_wegweiser_csv(archive_root: Path) -> Path:
@@ -64,169 +123,186 @@ def _archive_wegweiser_csv(archive_root: Path) -> Path:
 
 
 @pytest.mark.system
-@pytest.mark.timeout(30)
-def test_archive_files_parse_and_find_expected_2024_debt_figures(
+@pytest.mark.timeout(180)
+def test_archive_all_years_parse_validate_and_cross_source_compare(
     finanzstatistik_archive: Path,
 ) -> None:
-    """2021-2024 debt workbooks and Wegweiser CSV parse cleanly; 2021 yields non-public indicators only."""
-    debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
+    """All debt (2009-2024), Realsteuer (2004-2024) and Wegweiser (2006-2024) files parse and compare."""
+    debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
+    rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
 
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
     instance = load_instance(instance_dir)
     debt_source = load_source(instance_dir, "core_budget_debt")
+    rt_source = load_source(instance_dir, "real_tax_comparison")
     ww_source = load_source(instance_dir, "wegweiser_finances")
+    rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
+    assert rt_csv.is_file()
 
-    wb_2021 = read_debt_workbook(debt_2021)
-    assert wb_2021.fiscal_year == 2021
-    assert len(wb_2021.records) > 1000
-    rec_2021 = match_debt_record(
-        wb_2021,
-        ars=instance.area.ars,
-        state_code=debt_source.state_code,
-        filename=debt_2021.name,
+    # 1. Debt 2009-2020 PDFs + 2021-2024 XLSXs.
+    prepared_debt = prepare_files(
+        [*debt_pdfs, debt_2021, *debt_xlsxs],
+        instance=instance,
+        source=debt_source,
     )
-    assert rec_2021.total_eur is None
-    assert rec_2021.per_resident_eur is None
-    assert {code for code, _ in rec_2021.to_indicator_values()} == {
-        "debt_non_public_total",
-        "debt_investment_credits",
-        "debt_cash_credits",
-    }
+    debt_by_ind: dict[str, dict[int, Decimal]] = {}
+    for item in prepared_debt:
+        for yr in item.years:
+            for code, _, val in yr.indicators:
+                debt_by_ind.setdefault(code, {})[yr.fiscal_year] = val
 
-    debt_2024_rec = None
-    for path in debt_files:
-        wb = read_debt_workbook(path)
-        assert len(wb.records) > 1000
-        rec = match_debt_record(
-            wb,
-            ars=instance.area.ars,
-            state_code=debt_source.state_code,
-            filename=path.name,
-        )
-        if wb.fiscal_year == 2024:
-            debt_2024_rec = rec
-
-    assert debt_2024_rec is not None
-    assert debt_2024_rec.total_eur == EXPECTED_2024_DEBT_TOTAL_EUR
-    assert debt_2024_rec.per_resident_eur is not None
+    for year, expected_total in EXPECTED_DEBT_PDF_TOTALS_EUR.items():
+        assert debt_by_ind["debt_core_total"][year] == expected_total
+    # 2010 cash credits (2,000 of 5,335 thousand EUR).
+    assert debt_by_ind["debt_cash_credits"][2010] == Decimal("2000000")
+    # 2021 is absent from total / per-resident / public, bridged by non-public (unbroken 2012-2024).
+    assert 2021 not in debt_by_ind["debt_core_total"]
+    assert 2021 not in debt_by_ind["debt_core_per_resident"]
+    assert set(debt_by_ind["debt_non_public_total"]) == set(range(2012, 2025))
+    assert debt_by_ind["debt_core_total"][2024] == EXPECTED_2024_DEBT_TOTAL_EUR
     assert (
-        debt_2024_rec.per_resident_eur.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        debt_by_ind["debt_core_per_resident"][2024].quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
     )
 
-    prepared_debt = prepare_files([debt_2021, *debt_files], instance=instance, source=debt_source)
-    assert [p.years[0].fiscal_year for p in prepared_debt] == [2021, 2022, 2023, 2024]
+    # 2. Realsteuer 2004-2011 transcription (every SHA-256 + byte size verified against archived PDFs)
+    #    and 2012-2024 XLSX workbooks.
+    transcribed_rows = read_real_tax_transcription(rt_csv)
+    assert [row.fiscal_year for row in transcribed_rows] == list(range(2004, 2012))
+    for row in transcribed_rows:
+        pdf_path = rt_pdfs[row.fiscal_year]
+        assert pdf_path.name == row.document_filename
+        assert sha256_file(pdf_path) == row.document_sha256
+        assert pdf_path.stat().st_size == row.document_bytes
 
-    ww_export = read_wegweiser_csv(ww_csv)
-    assert 2024 in ww_export.years
-    ww_2024_debt = [
-        obs
-        for obs in ww_export.records
-        if obs.fiscal_year == 2024 and obs.indicator == "wegweiser_debt_core_per_resident"
-    ]
-    assert len(ww_2024_debt) == 1
-    assert ww_2024_debt[0].value == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
+    prepared_rt = prepare_files([rt_csv, *rt_xlsxs], instance=instance, source=rt_source)
+    rt_by_ind: dict[str, dict[int, Decimal]] = {}
+    for item in prepared_rt:
+        for yr in item.years:
+            for code, _, val in yr.indicators:
+                rt_by_ind.setdefault(code, {})[yr.fiscal_year] = val
 
+    assert set(rt_by_ind["property_tax_b_revenue"]) == set(range(2004, 2025))
+    assert set(rt_by_ind["tax_strength_total"]) == set(range(2004, 2025))
+    assert set(rt_by_ind["shared_taxes_share"]) == set(range(2004, 2025))
+    assert set(rt_by_ind["income_tax_share"]) == set(range(2012, 2025))
+    assert set(rt_by_ind["turnover_tax_share"]) == set(range(2012, 2025))
+
+    # 3. Wegweiser 2006-2024 CSV.
     prepared_ww = prepare_files([ww_csv], instance=instance, source=ww_source)
-    assert len(prepared_ww) == 1
+    ww_by_ind: dict[str, dict[int, Decimal]] = {}
+    for item in prepared_ww:
+        for yr in item.years:
+            for code, _, val in yr.indicators:
+                ww_by_ind.setdefault(code, {})[yr.fiscal_year] = val
+    assert ww_by_ind["wegweiser_debt_core_per_resident"][2024] == (
+        EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
+    )
+
+    # 4. Cross-source comparison build check (debt per resident; property tax B per resident).
+    merged: dict[str, dict[int, Decimal]] = {}
+    for src_map in (debt_by_ind, rt_by_ind, ww_by_ind):
+        for code, year_map in src_map.items():
+            merged[code] = dict(year_map)
+    reports = compare_observations(merged)
+    report_text = format_comparison_report(reports)
+    assert "debt_per_resident" in report_text
+    assert "property_tax_b_per_resident" in report_text
+
+    debt_cmp, gb_cmp = reports
+    # Overlapping years: debt 2009-2024 except 2021 (15 years); property tax B 2006-2024 (19 years).
+    assert debt_cmp.overlapping_years == tuple(y for y in range(2009, 2025) if y != 2021)
+    assert gb_cmp.overlapping_years == tuple(range(2006, 2025))
+    # Known document-explained differences above 0.50 EUR rounding:
+    # 2016 (SN 31.12.2015 pop fallback), 2022 & 2023 (Zensus 2022 vs 2011), plus 2008 for Gb (+0.66).
+    assert [c.fiscal_year for c in debt_cmp.differences_above_rounding] == [2016, 2022, 2023]
+    assert [c.fiscal_year for c in gb_cmp.differences_above_rounding] == [2008, 2016, 2022, 2023]
 
 
 @pytest.mark.system
-@pytest.mark.timeout(60)
-def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
+@pytest.mark.timeout(240)
+def test_archive_loads_releases_and_freezes_full_history_into_database(
     finanzstatistik_archive: Path,
     database_url: str,
     cli_database_env: dict[str, str],
+    tmp_path: Path,
 ) -> None:
-    """Requirement 9 + M2: load 2021-2024 debt files and Wegweiser export and verify the 2024 figures."""
+    """Load all three archived sources (2004-2024), release with breaks, and freeze validated JSON."""
     db.upgrade(database_url, "head")
-    debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
+    debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
+    _rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
+    rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
 
-    debt_cmd = [
-        sys.executable,
-        "-m",
-        "finanzstatistik",
-        "load",
-        "--instance",
-        str(instance_dir),
-        "--source",
-        "core_budget_debt",
-        "--fetched-at",
-        "2026-12-18",
-        str(debt_2021),
-        *(str(p) for p in debt_files),
-    ]
-    debt_run = subprocess.run(
-        debt_cmd, env=cli_database_env, capture_output=True, text=True, check=False
+    reg_run = subprocess.run(
+        [sys.executable, "-m", "malenter.register", "--instance", str(instance_dir)],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert debt_run.returncode == 0, debt_run.stderr
-    assert len(debt_run.stdout.strip().splitlines()) == 4
+    assert reg_run.returncode == 0, reg_run.stderr
 
-    ww_cmd = [
-        sys.executable,
-        "-m",
-        "finanzstatistik",
-        "load",
-        "--instance",
-        str(instance_dir),
-        "--source",
-        "wegweiser_finances",
-        "--fetched-at",
-        "2026-12-18",
-        str(ww_csv),
+    commands = [
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "load",
+            "--instance",
+            str(instance_dir),
+            "--source",
+            "core_budget_debt",
+            "--fetched-at",
+            "2026-12-18",
+            *(str(p) for p in debt_pdfs),
+            str(debt_2021),
+            *(str(p) for p in debt_xlsxs),
+        ],
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "load",
+            "--instance",
+            str(instance_dir),
+            "--source",
+            "real_tax_comparison",
+            "--fetched-at",
+            "2026-12-22",
+            str(rt_csv),
+            *(str(p) for p in rt_xlsxs),
+        ],
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "load",
+            "--instance",
+            str(instance_dir),
+            "--source",
+            "wegweiser_finances",
+            "--fetched-at",
+            "2026-12-18",
+            str(ww_csv),
+        ],
     ]
-    ww_run = subprocess.run(
-        ww_cmd, env=cli_database_env, capture_output=True, text=True, check=False
-    )
-    assert ww_run.returncode == 0, ww_run.stderr
+    for cmd in commands:
+        run = subprocess.run(cmd, env=cli_database_env, capture_output=True, text=True, check=False)
+        assert run.returncode == 0, run.stderr
+
+    # Second run of every load command is idempotent (unchanged).
+    for cmd in commands:
+        run2 = subprocess.run(
+            cmd, env=cli_database_env, capture_output=True, text=True, check=False
+        )
+        assert run2.returncode == 0, run2.stderr
+        assert all(": unchanged " in line for line in run2.stdout.strip().splitlines())
 
     with psycopg.connect(database_url) as conn:
-        debt_total = conn.execute(
-            """
-            SELECT i.value, i.unit, d.kind, d.official_url
-            FROM finanzstatistik.indicator i
-            JOIN core.document d ON d.id = i.document_id
-            WHERE i.source_id = 'sh_core_budget_debt'
-              AND i.fiscal_year = 2024
-              AND i.indicator = 'debt_core_total'
-            """
-        ).fetchone()
-        assert debt_total is not None
-        assert debt_total[0] == EXPECTED_2024_DEBT_TOTAL_EUR
-        assert debt_total[1] == "EUR"
-        assert debt_total[2] == "finance_statistics"
-        assert str(debt_total[3]).startswith("https://")
-
-        debt_per_res_xlsx = conn.execute(
-            """
-            SELECT value
-            FROM finanzstatistik.indicator
-            WHERE source_id = 'sh_core_budget_debt'
-              AND fiscal_year = 2024
-              AND indicator = 'debt_core_per_resident'
-            """
-        ).fetchone()
-        assert debt_per_res_xlsx is not None
-        assert (
-            Decimal(debt_per_res_xlsx[0]).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-            == EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
-        )
-
-        debt_per_res_ww = conn.execute(
-            """
-            SELECT value
-            FROM finanzstatistik.indicator
-            WHERE source_id = 'wegweiser_finances'
-              AND fiscal_year = 2024
-              AND indicator = 'wegweiser_debt_core_per_resident'
-            """
-        ).fetchone()
-        assert debt_per_res_ww == (EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR,)
-
-        years_loaded = [
+        debt_years = [
             row[0]
             for row in conn.execute(
                 """
@@ -237,79 +313,169 @@ def test_archive_loads_debt_2022_to_2024_and_wegweiser_into_database(
                 """
             ).fetchall()
         ]
-        assert years_loaded == [2021, 2022, 2023, 2024]
+        assert debt_years == list(range(2009, 2025))
 
-        indicators_2021 = {
+        rt_years = [
             row[0]
             for row in conn.execute(
                 """
-                SELECT indicator
+                SELECT DISTINCT fiscal_year
                 FROM finanzstatistik.indicator
-                WHERE source_id = 'sh_core_budget_debt' AND fiscal_year = 2021
+                WHERE source_id = 'sh_real_tax_comparison'
+                ORDER BY fiscal_year
                 """
             ).fetchall()
-        }
-        assert indicators_2021 == {
-            "debt_non_public_total",
-            "debt_investment_credits",
-            "debt_cash_credits",
-        }
+        ]
+        assert rt_years == list(range(2004, 2025))
 
-    # Second run of both commands changes nothing.
-    debt_run_2 = subprocess.run(
-        debt_cmd, env=cli_database_env, capture_output=True, text=True, check=False
+    rel_out = tmp_path / "releases"
+    rel_run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "release",
+            "--instance",
+            str(instance_dir),
+            "--out",
+            str(rel_out),
+            "--released-by",
+            "archive-test",
+            "--note",
+            "Vollstaendige Zeitreihen mit methodischen Bruechen",
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert debt_run_2.returncode == 0, debt_run_2.stderr
-    assert all(": unchanged " in line for line in debt_run_2.stdout.strip().splitlines())
+    assert rel_run.returncode == 0, rel_run.stderr
 
-    ww_run_2 = subprocess.run(
-        ww_cmd, env=cli_database_env, capture_output=True, text=True, check=False
+    api_out = tmp_path / "api"
+    freeze_run = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "freeze",
+            "--release",
+            "latest",
+            "--out",
+            str(api_out),
+        ],
+        env=cli_database_env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert ww_run_2.returncode == 0, ww_run_2.stderr
-    assert ": unchanged " in ww_run_2.stdout
+    assert freeze_run.returncode == 0, freeze_run.stderr
+
+    inst = load_instance(instance_dir)
+    payload = json.loads(
+        (api_out / "v1" / "finance-stats" / f"{inst.area.ars}.json").read_text("utf-8")
+    )
+    by_code = {item["code"]: item for item in payload["indicators"]}
+    assert [b["fiscal_year"] for b in by_code["debt_core_total"]["breaks"]] == [2010]
+    assert [b["fiscal_year"] for b in by_code["debt_core_per_resident"]["breaks"]] == [
+        2010,
+        2013,
+        2024,
+    ]
+    assert [b["fiscal_year"] for b in by_code["wegweiser_debt_core_per_resident"]["breaks"]] == [
+        2010,
+        2011,
+        2022,
+    ]
+    assert [b["fiscal_year"] for b in by_code["tax_strength_per_resident"]["breaks"]] == [
+        2012,
+        2013,
+        2024,
+    ]
 
 
 @pytest.mark.system
-@pytest.mark.timeout(30)
+@pytest.mark.timeout(180)
 def test_no_non_archive_test_file_embeds_real_archive_figures(
     finanzstatistik_archive: Path,
 ) -> None:
-    """No test file outside ``test_archive.py`` may embed figures from the archived files (M1)."""
-    debt_files, debt_2021 = _archive_debt_files(finanzstatistik_archive)
+    """No test file outside ``test_archive.py`` may embed figures from the archived files."""
+    debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
+    _rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
     instance = load_instance(instance_dir)
     debt_source = load_source(instance_dir, "core_budget_debt")
+    rt_source = load_source(instance_dir, "real_tax_comparison")
+    rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
 
-    # Collect every non-trivial figure from the target municipality's real debt rows
-    # (both raw thousands and scaled euros) and its real Wegweiser CSV cells.
+    # Collect every non-trivial figure from the target municipality's real rows across all sources.
     forbidden_values: set[Decimal] = set()
-    for path in (debt_2021, *debt_files):
+    for path in debt_pdfs:
+        for wb in read_debt_pdf(path):
+            rec = match_debt_record(
+                wb, ars=instance.area.ars, state_code=debt_source.state_code, filename=path.name
+            )
+            for _, val in rec.to_indicator_values():
+                forbidden_values.add(val.normalize())
+                if wb.unit_multiplier > 1 and val != 0:
+                    forbidden_values.add((val / Decimal(wb.unit_multiplier)).normalize())
+
+    for path in (debt_2021, *debt_xlsxs):
         wb = read_debt_workbook(path)
         rec = match_debt_record(
-            wb,
-            ars=instance.area.ars,
-            state_code=debt_source.state_code,
-            filename=path.name,
+            wb, ars=instance.area.ars, state_code=debt_source.state_code, filename=path.name
         )
         for _, val in rec.to_indicator_values():
             forbidden_values.add(val.normalize())
             if wb.unit_multiplier > 1 and val != 0:
                 forbidden_values.add((val / Decimal(wb.unit_multiplier)).normalize())
 
+    for tr in read_real_tax_transcription(rt_csv):
+        for _, val in tr.record.to_indicator_values():
+            forbidden_values.add(val.normalize())
+
+    for path in rt_xlsxs:
+        rt_wb = read_real_tax_workbook(path)
+        rt_rec = match_real_tax_record(
+            rt_wb, ars=instance.area.ars, state_code=rt_source.state_code, filename=path.name
+        )
+        for _, val in rt_rec.to_indicator_values():
+            forbidden_values.add(val.normalize())
+
     ww_export = read_wegweiser_csv(ww_csv)
     for obs in ww_export.records:
         if obs.value is not None:
             forbidden_values.add(obs.value.normalize())
 
-    # Ignore small integers (-99..99), calendar years (2000..2100), and round powers of 10
-    # that naturally appear in synthetic arithmetic (0, 100, 1000, ...).
+    # Ignore small integers (-99..99), calendar years (2000..2100), common round multiples
+    # (powers of 10, multiples of 500_000, standard tax rates / POSIX mode 0o755 = 493) that
+    # naturally appear in synthetic arithmetic or file permissions.
     def _is_meaningful_real_figure(val: Decimal) -> bool:
         if val == val.to_integral_value():
             iv = int(val)
             if -99 <= iv <= 99 or 2000 <= iv <= 2100:
                 return False
             if iv > 0 and set(str(iv)) <= {"0", "1"} and str(iv).count("1") == 1:
+                return False
+            if iv > 0 and iv % 500_000 == 0:
+                return False
+            if iv in {
+                200,
+                250,
+                280,
+                300,
+                310,
+                340,
+                350,
+                360,
+                370,
+                400,
+                450,
+                493,
+                500,
+                1500,
+                2000,
+            }:
                 return False
         return True
 

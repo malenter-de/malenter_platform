@@ -2,6 +2,13 @@
 # (Bertelsmann Stiftung, CC0 1.0).
 # The originals are archived in the dataset catalogue as
 # WEGWEISER_KOMMUNE/FINANZEN_MALENTE (~/code/infra/datasets).
+#
+# Note on Malente's 2019-01-01 accounting switch (Kameralistik -> Doppik):
+# the official Wegweiser Kommune indicator definitions PDF
+# (`finanzen_indikatoren.pdf`, checked across all 17 pages) maps both
+# cameralistic (`Kam-Gr.-Nr.`) and double-entry (`Dop-Kto.`) accounts into one
+# harmonized cash-based formula and states no methodological break. Therefore
+# no 2019 bookkeeping break is declared here.
 id = "wegweiser_finances"
 format = "wegweiser_csv"
 # What the loader records about the source in core.source. German, as the
@@ -18,3 +25,80 @@ area_name = "Malente (im Landkreis Ostholstein)"
 [files]
 export = "https://www.wegweiser-kommune.de/data-api/rest/export/finanzen+malente+2006-2024+tabelle.csv"
 definitions = "https://www.wegweiser-kommune.de/data-api/rest/indicator/export/finanzen.pdf"
+
+# Document-proven series breaks. text_de is German for public portal readers
+# (writing out both forms per AGENTS.md).
+[[breaks]]
+fiscal_year = 2010
+kind = "definition"
+indicators = ["wegweiser_debt_core_per_resident"]
+text_de = "Ab dem Berichtsjahr 2010 umfasst die Verschuldung im Kernhaushalt auch Liquiditätskredite; in Malente entfallen 2010 davon 185 von 492 Euro je Einwohnerin und Einwohner auf Liquiditätskredite."
+text_en = "From 2010 onward, core budget debt includes cash (liquidity) credits; in Malente, 185 of the 492 EUR per resident in 2010 are liquidity credits."
+
+[[breaks]]
+fiscal_year = 2011
+kind = "population_basis"
+indicators = [
+  "current_receipts_per_resident",
+  "current_payments_per_resident",
+  "primary_balance_per_resident",
+  "financial_receipts_per_resident",
+  "financial_payments_per_resident",
+  "financial_balance_per_resident",
+  "state_investment_grants_per_resident",
+  "capital_expenditure_per_resident",
+  "investment_balance_per_resident",
+  "debt_investment_credits_per_resident",
+  "cash_flow_balance_per_resident",
+  "asset_balance_per_resident",
+  "debt_cash_credits_per_resident",
+  "wegweiser_debt_core_per_resident",
+  "grundsteuer_b_per_resident",
+  "gewerbesteuer_net_per_resident",
+  "income_tax_share_per_resident",
+  "tax_revenue_4y_avg_per_resident",
+  "key_grants_per_resident",
+  "general_revenue_per_resident",
+  "municipal_association_levy_per_resident",
+  "available_revenue_per_resident",
+  "personnel_payments_per_resident",
+  "social_cost_reimbursement_per_resident",
+  "social_benefits_per_resident",
+  "youth_welfare_per_resident",
+]
+text_de = "Ab dem Berichtsjahr 2011 beruhen die Werte je Einwohnerin und Einwohner auf den Bevölkerungszahlen nach dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987."
+text_en = "From 2011 onward, per-resident values use population counts based on the 2011 census instead of projections from the 1987 census."
+
+[[breaks]]
+fiscal_year = 2022
+kind = "population_basis"
+indicators = [
+  "current_receipts_per_resident",
+  "current_payments_per_resident",
+  "primary_balance_per_resident",
+  "financial_receipts_per_resident",
+  "financial_payments_per_resident",
+  "financial_balance_per_resident",
+  "state_investment_grants_per_resident",
+  "capital_expenditure_per_resident",
+  "investment_balance_per_resident",
+  "debt_investment_credits_per_resident",
+  "cash_flow_balance_per_resident",
+  "asset_balance_per_resident",
+  "debt_cash_credits_per_resident",
+  "wegweiser_debt_core_per_resident",
+  "grundsteuer_b_per_resident",
+  "gewerbesteuer_net_per_resident",
+  "income_tax_share_per_resident",
+  "tax_revenue_4y_avg_per_resident",
+  "key_grants_per_resident",
+  "general_revenue_per_resident",
+  "municipal_association_levy_per_resident",
+  "available_revenue_per_resident",
+  "personnel_payments_per_resident",
+  "social_cost_reimbursement_per_resident",
+  "social_benefits_per_resident",
+  "youth_welfare_per_resident",
+]
+text_de = "Ab dem Berichtsjahr 2022 beruhen die Werte je Einwohnerin und Einwohner auf den Bevölkerungszahlen nach dem Zensus 2022 statt auf dem Zensus 2011."
+text_en = "From 2022 onward, per-resident values use population counts based on the 2022 census instead of the 2011 census."
