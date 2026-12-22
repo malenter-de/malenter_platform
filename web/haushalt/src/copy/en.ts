@@ -179,8 +179,9 @@ export const en: Copy = {
 			licence: "Data licence: {licence}",
 			sourceCode: "Source code ({host})",
 			project: "Malenter, the project behind the portal ({host})",
-			imprint: "Legal notice and contact ({host})",
-			privacy: "Privacy statement ({host})",
+			imprint: "Legal notice ({host})",
+			privacy: "Privacy ({host})",
+			accessibility: "Accessibility ({host})",
 		},
 	},
 	roles: {

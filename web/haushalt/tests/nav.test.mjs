@@ -542,8 +542,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Projekt und Rechtliches",
 								links: [
 									{ text: "Malenter, das Projekt hinter dem Portal (malenter.de)", href: externalLinks.project.de },
-									{ text: "Impressum und Kontakt (malenter.de)", href: externalLinks.imprint.de },
+									{ text: "Impressum (malenter.de)", href: externalLinks.imprint.de },
 									{ text: "Datenschutz (malenter.de)", href: externalLinks.privacy.de },
+									{ text: "Barrierefreiheit (malenter.de)", href: externalLinks.accessibility.de },
 								],
 							},
 						]
@@ -573,8 +574,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Project and legal",
 								links: [
 									{ text: "Malenter, the project behind the portal (malenter.de)", href: externalLinks.project.en },
-									{ text: "Legal notice and contact (malenter.de)", href: externalLinks.imprint.en },
-									{ text: "Privacy statement (malenter.de)", href: externalLinks.privacy.en },
+									{ text: "Legal notice (malenter.de)", href: externalLinks.imprint.en },
+									{ text: "Privacy (malenter.de)", href: externalLinks.privacy.en },
+									{ text: "Accessibility (malenter.de)", href: externalLinks.accessibility.en },
 								],
 							},
 						];

@@ -213,8 +213,9 @@ export const de = {
 			licence: "Datenlizenz: {licence}",
 			sourceCode: "Quellcode ({host})",
 			project: "Malenter, das Projekt hinter dem Portal ({host})",
-			imprint: "Impressum und Kontakt ({host})",
+			imprint: "Impressum ({host})",
 			privacy: "Datenschutz ({host})",
+			accessibility: "Barrierefreiheit ({host})",
 		},
 	},
 	roles: {

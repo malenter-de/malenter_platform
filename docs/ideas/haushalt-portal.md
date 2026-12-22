@@ -473,7 +473,7 @@ first screen is simple, and nothing is hidden behind it.
     the footer content outline): understanding the budget (start,
     A–Z directory, glossary, method), using the data (data and downloads, source
     documents, data licence, source code), and project and legal
-    (project site, legal notice and contact, privacy statement). On every
+    (project site, legal notice, privacy, accessibility). On every
     page, the last entry of a breadcrumb trail is plain text
     (`aria-current="page"`), never a self-link; on unit pages, the second
     lens trail renders as one compact line (*"auch erreichbar über: …"* /
