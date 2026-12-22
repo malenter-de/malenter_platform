@@ -399,9 +399,9 @@ just budget-proof \
   say what it is.
 - **Prints / exits:** counts per cause and every unexplained figure; `--report`
   writes the table per year and every difference. Exits `0` when everything is
-  explained, `1` on an unexplained difference, a finding that matches nothing or
-  a check that compared nothing, `2` when it cannot run. It takes well under a
-  minute.
+  explained, `1` on an unexplained difference, a finding that matches nothing,
+  a check that compared nothing or a statute figure it could not read, `2` when
+  it cannot run. It takes well under a minute.
 - **Person decides:** read every unexplained figure on its page. An error of the
   pipeline is fixed in the reader and released again; an error of the document
   gets the narrowest entry in `corrections.toml` that the evidence proves, or,
@@ -414,7 +414,7 @@ What the proof cannot settle by itself, in the instance directory:
 | Table | Fields | Meaning |
 |---|---|---|
 | `[[finding]]` | `plan_year`, `check`, `reason`, `cells` (each `row`, `column`, `printed`, `released`), `cause` (`"document"`, the default, or `"rounding"`) | Figures that differ for one reason read in the document. `check`, `row` and `column` as the report prints them; both values are pinned, so a finding that no longer matches fails the proof. |
-| `[[not_compared]]` | `plan_year`, `check`, `reason` | A whole check no text can be read for, such as a scanned page. Its cells are reported as not compared, never as equal. |
+| `[[not_compared]]` | `plan_year`, `check`, `reason` | A check no text can be read for, such as a scanned page, or one statute figure (`check = "statute loans"`). It is reported as not compared, never as equal. |
 
 ### 5. Freeze read-API answers
 
