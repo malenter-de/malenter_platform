@@ -647,3 +647,175 @@ def test_finance_stats_release_and_freeze_recipes_preserve_quoted_arguments(
         "--out",
         "/tmp/out dir/api",
     ]
+
+
+def test_release_inserts_breaks_only_within_released_series_span(
+    musterstadt_dir: Path,
+) -> None:
+    """Only breaks whose fiscal year falls inside ``(first_year, last_year]`` are written."""
+    (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
+        (
+            f'id = "{SAMPLE_DEBT_SOURCE.key}"\n'
+            'format = "debt_table"\n'
+            f'title = "{SAMPLE_DEBT_SOURCE.title}"\n'
+            f'publisher = "{SAMPLE_DEBT_SOURCE.publisher}"\n'
+            f'address = "{SAMPLE_DEBT_SOURCE.address}"\n'
+            f'licence = "{SAMPLE_DEBT_SOURCE.licence}"\n'
+            'state_code = "99"\n\n'
+            "[files]\n"
+            '"2022" = "https://stats.example.invalid/debt_2022.xlsx"\n'
+            '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2013\n"
+            'kind = "population_basis"\n'
+            'indicators = ["debt_core_total"]\n'
+            'text_de = "Alter Bruch vor der Reihe."\n'
+            'text_en = "Earlier break before the loaded span."\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2022\n"
+            'kind = "definition"\n'
+            'indicators = ["debt_core_total"]\n'
+            'text_de = "Bruch im ersten Jahr der Reihe."\n'
+            'text_en = "Break in the first year of the loaded span."\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2024\n"
+            'kind = "definition"\n'
+            'indicators = ["debt_core_total"]\n'
+            'text_de = "Bruch innerhalb der Reihe."\n'
+            'text_en = "Break inside the loaded span."\n'
+        ),
+        encoding="utf-8",
+    )
+    instance = load_instance(musterstadt_dir)
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            2022,
+            "debt_core_total",
+            Decimal("14500000.00"),
+            "EUR",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/debt_2022.xlsx",
+            "c" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+        ),
+        (
+            "999950028028",
+            "Musterstadt",
+            2024,
+            "debt_core_total",
+            Decimal("16400000.00"),
+            "EUR",
+            SAMPLE_DEBT_SOURCE.key,
+            SAMPLE_DEBT_SOURCE.title,
+            SAMPLE_DEBT_SOURCE.publisher,
+            SAMPLE_DEBT_SOURCE.licence,
+            "https://stats.example.invalid/debt_2024.xlsx",
+            "a" * 64,
+            SAMPLE_DEBT_SOURCE.address,
+        ),
+    ]
+
+    class _BreakCur:
+        def __init__(self) -> None:
+            self.inserted_breaks: list[tuple[Any, ...]] = []
+            self._one: Any = None
+            self._all: list[Any] = []
+
+        def __enter__(self) -> _BreakCur:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: Any = None) -> _BreakCur:
+            q = " ".join(query.split())
+            if q.startswith("SELECT licence FROM core.dataset"):
+                self._one = ("DL-DE-BY-2.0",)
+            elif q.startswith("SELECT name FROM core.area"):
+                self._one = ("Musterstadt",)
+            elif "FROM finanzstatistik.indicator" in q:
+                self._all = list(loaded_rows)
+            elif "FROM core.release" in q:
+                self._all = []
+            elif q.startswith("INSERT INTO core.release"):
+                self._one = (1,)
+            return self
+
+        def executemany(self, query: str, params: Any) -> None:
+            q = " ".join(query.split())
+            if "INSERT INTO published.finanzstatistik_break" in q:
+                self.inserted_breaks = [tuple(row) for row in params]
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> list[Any]:
+            return self._all
+
+    class _BreakConn:
+        def __init__(self) -> None:
+            self.cur = _BreakCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+
+        def cursor(self) -> _BreakCur:
+            return self.cur
+
+    conn: Any = _BreakConn()
+    release(conn, instance, released_by="tester")
+    assert conn.cur.inserted_breaks == [
+        (
+            1,
+            "999950028028",
+            "debt_core_total",
+            SAMPLE_DEBT_SOURCE.key,
+            2024,
+            "definition",
+            "Bruch innerhalb der Reihe.",
+            "Break inside the loaded span.",
+        )
+    ]
+
+
+def test_release_2021_to_2024_upgrade_keeps_non_public_cash_label_and_no_2021_break() -> None:
+    """Releasing an older 2021-2024 state against the checked-in instance keeps non-public semantics (M1/M2)."""
+    from finanzstatistik.indicators import require_indicator
+    from finanzstatistik.instance import load_all_sources
+    from finanzstatistik.release import _collect_release_breaks
+
+    malente_dir = Path(__file__).resolve().parents[4] / "instances" / "malente"
+    sources = load_all_sources(malente_dir)
+    debt_cfg = sources["sh_core_budget_debt"]
+    assert all(
+        not (brk.fiscal_year == 2021 and "debt_cash_credits" in brk.indicators)
+        for brk in debt_cfg.breaks
+    )
+    assert require_indicator("debt_cash_credits").label_en == "Cash credits (non-public sector)"
+
+    # Simulate an older DB holding only 2021-2024 debt_cash_credits rows.
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            yr,
+            "debt_cash_credits",
+            Decimal("0.00"),
+            "EUR",
+            "sh_core_budget_debt",
+            debt_cfg.title,
+            debt_cfg.publisher,
+            debt_cfg.licence,
+            debt_cfg.url_for_year(yr),
+            "a" * 64,
+            debt_cfg.address,
+        )
+        for yr in (2021, 2022, 2023, 2024)
+    ]
+    assert _collect_release_breaks(1, loaded_rows, sources) == []

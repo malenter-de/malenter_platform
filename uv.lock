@@ -522,6 +522,7 @@ source = { editable = "packages/finanzstatistik" }
 dependencies = [
     { name = "malenter-platform" },
     { name = "openpyxl" },
+    { name = "pdfminer-six" },
     { name = "psycopg", extra = ["binary"] },
 ]
 
@@ -529,6 +530,7 @@ dependencies = [
 requires-dist = [
     { name = "malenter-platform", editable = "packages/malenter" },
     { name = "openpyxl", specifier = ">=3.1.5" },
+    { name = "pdfminer-six", specifier = ">=20250506" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 

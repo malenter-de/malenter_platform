@@ -3,8 +3,9 @@
 Each frozen operation declared in ``spec/api/finanzstatistik.openapi.yaml`` has
 a corresponding function here (:func:`list_finance_stats_areas` and
 :func:`get_finance_stats`). Database reads touch only ``published.release``,
-``published.source`` and ``published.finanzstatistik_indicator``, so they work
-under ``malenter_api``. Knows no municipality.
+``published.source``, ``published.finanzstatistik_indicator`` and
+``published.finanzstatistik_break``, so they work under ``malenter_api``. Knows
+no municipality.
 """
 
 from __future__ import annotations
@@ -12,11 +13,16 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 
-from finanzstatistik.indicators import INDICATORS, require_indicator
+from finanzstatistik.indicators import (
+    ALLOWED_BREAK_KINDS,
+    INDICATORS,
+    BreakKind,
+    require_indicator,
+)
 from finanzstatistik.release import DATASET_ID, SourceInfo
 from malenter.freeze import (
     ProblemError,
@@ -49,12 +55,35 @@ class IndicatorRow:
 
 
 @dataclass(frozen=True)
+class SeriesBreakRow:
+    """One row of ``published.finanzstatistik_break``."""
+
+    ars: str
+    indicator: str
+    source_key: str
+    fiscal_year: int
+    kind: BreakKind
+    text_de: str
+    text_en: str
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise one break for the read-API ``SeriesBreak`` schema."""
+        return {
+            "fiscal_year": self.fiscal_year,
+            "kind": self.kind,
+            "text_de": self.text_de,
+            "text_en": self.text_en,
+        }
+
+
+@dataclass(frozen=True)
 class PublishedFinanceStatsRelease:
     """In-memory snapshot of one finance-statistics release read from ``published.*``."""
 
     release: ReleaseRow
     sources: tuple[SourceInfo, ...]
     rows: tuple[IndicatorRow, ...]
+    breaks: tuple[SeriesBreakRow, ...] = ()
 
 
 def _decimal_to_json_number(value: Decimal) -> float:
@@ -103,6 +132,46 @@ def _load_indicator_rows(
         )
         for row in raw_rows
     )
+
+
+def _load_break_rows(
+    cur: psycopg.Cursor[Any],
+    release_id: int,
+) -> tuple[SeriesBreakRow, ...]:
+    raw_rows = cur.execute(
+        """
+        SELECT
+            ars,
+            indicator,
+            source_key,
+            fiscal_year,
+            kind,
+            text_de,
+            text_en
+        FROM published.finanzstatistik_break
+        WHERE release_id = %s
+        ORDER BY ars ASC, indicator ASC, source_key ASC, fiscal_year ASC, kind ASC
+        """,
+        (release_id,),
+    ).fetchall()
+    parsed: list[SeriesBreakRow] = []
+    for row in raw_rows:
+        raw_kind = str(row[4])
+        if raw_kind not in ALLOWED_BREAK_KINDS:
+            msg = f"Invalid break kind {raw_kind!r} in published.finanzstatistik_break"
+            raise ValueError(msg)
+        parsed.append(
+            SeriesBreakRow(
+                ars=str(row[0]).strip(),
+                indicator=str(row[1]),
+                source_key=str(row[2]).strip(),
+                fiscal_year=int(row[3]),
+                kind=cast("BreakKind", raw_kind),
+                text_de=str(row[5]),
+                text_en=str(row[6]),
+            )
+        )
+    return tuple(parsed)
 
 
 def _load_published_sources(
@@ -157,8 +226,8 @@ def load_release(
     """Read one released finance-statistics snapshot from ``published.*`` alone.
 
     Uses only ``SELECT`` statements against ``published.release``,
-    ``published.source`` and ``published.finanzstatistik_indicator``, so it
-    works under ``malenter_api``.
+    ``published.source``, ``published.finanzstatistik_indicator`` and
+    ``published.finanzstatistik_break``, so it works under ``malenter_api``.
 
     Args:
         connection: Open ``psycopg`` connection.
@@ -166,7 +235,8 @@ def load_release(
         dataset_id: Dataset identifier in ``published.release`` (default ``"finanzstatistik"``).
 
     Returns:
-        A :class:`PublishedFinanceStatsRelease` holding the release, its sources and its rows.
+        A :class:`PublishedFinanceStatsRelease` holding the release, its sources,
+        its indicator rows and its declared series breaks.
 
     Raises:
         ProblemError: If no matching release exists in ``published.release``.
@@ -177,8 +247,14 @@ def load_release(
         release_obj = load_published_release_row(cur, dataset_id, release)
         rows = _load_indicator_rows(cur, release_obj.release_id)
         sources = _load_published_sources(cur, release_obj, rows)
+        breaks = _load_break_rows(cur, release_obj.release_id)
 
-    return PublishedFinanceStatsRelease(release=release_obj, sources=sources, rows=rows)
+    return PublishedFinanceStatsRelease(
+        release=release_obj,
+        sources=sources,
+        rows=rows,
+        breaks=breaks,
+    )
 
 
 def _resolve_release(
@@ -245,10 +321,11 @@ def get_finance_stats(
     """Answer ``getFinanceStats`` (``GET /v1/finance-stats/{ars}``).
 
     Returns the release, the cited sources, the area and one entry per
-    indicator (with German/English labels, unit, source key, source wording and
-    ascending fiscal-year values, omitting years without a value). Raises
-    :class:`ProblemError` (status ``404``, code ``"unknown_area"``) if ``ars``
-    has no released rows in this release.
+    indicator (with German/English labels, unit, source key, source wording,
+    optional document-proven ``breaks`` and ascending fiscal-year values,
+    omitting years without a value). Raises :class:`ProblemError` (status
+    ``404``, code ``"unknown_area"``) if ``ars`` has no released rows in this
+    release.
     """
     data = _resolve_release(source_data, release)
     by_area = _group_rows_by_area(data)
@@ -275,6 +352,11 @@ def get_finance_stats(
         grouped_series[(row.indicator, row.source_key)].append(row)
         used_source_keys.add(row.source_key)
 
+    grouped_breaks: dict[tuple[str, str], list[SeriesBreakRow]] = defaultdict(list)
+    for brk in data.breaks:
+        if brk.ars == ars:
+            grouped_breaks[(brk.indicator, brk.source_key)].append(brk)
+
     ordered_keys = sorted(
         grouped_series,
         key=lambda pair: (_CATALOGUE_ORDER.get(pair[0], len(INDICATORS)), pair[0], pair[1]),
@@ -291,23 +373,29 @@ def get_finance_stats(
                     f"expected {meta.unit!r}."
                 )
                 raise ValueError(msg)
-        indicators.append(
-            {
-                "code": meta.code,
-                "label_de": meta.label_de,
-                "label_en": meta.label_en,
-                "unit": meta.unit,
-                "source_key": source_key,
-                "source_wording": meta.source_wording,
-                "values": [
-                    {
-                        "fiscal_year": row.fiscal_year,
-                        "value": _decimal_to_json_number(row.value),
-                    }
-                    for row in series_rows
-                ],
-            }
+
+        series_entry: dict[str, Any] = {
+            "code": meta.code,
+            "label_de": meta.label_de,
+            "label_en": meta.label_en,
+            "unit": meta.unit,
+            "source_key": source_key,
+            "source_wording": meta.source_wording,
+            "values": [
+                {
+                    "fiscal_year": row.fiscal_year,
+                    "value": _decimal_to_json_number(row.value),
+                }
+                for row in series_rows
+            ],
+        }
+        series_breaks = sorted(
+            grouped_breaks.get((code, source_key), ()),
+            key=lambda item: (item.fiscal_year, item.kind),
         )
+        if series_breaks:
+            series_entry["breaks"] = [item.to_dict() for item in series_breaks]
+        indicators.append(series_entry)
 
     area_sources = [sources_by_key[key].to_dict() for key in sorted(used_source_keys)]
 

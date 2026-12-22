@@ -95,7 +95,7 @@ population-freeze *args:
 
 # === Official Finance Statistics ===
 
-# Read official finance-statistics files (debt XLSX or Wegweiser CSV) and load them into the database (reads MALENTER_DATABASE_URL)
+# Read official finance-statistics files (debt PDF/XLSX, Realsteuer XLSX/CSV, Wegweiser CSV) and load them into the database (reads MALENTER_DATABASE_URL)
 [group('data')]
 [positional-arguments]
 finance-stats-load *args:
@@ -112,6 +112,12 @@ finance-stats-release *args:
 [positional-arguments]
 finance-stats-freeze *args:
     uv run --locked python -m finanzstatistik freeze "$@"
+
+# Compare overlapping cross-source indicators in a finance-statistics release (reads MALENTER_DATABASE_URL)
+[group('data')]
+[positional-arguments]
+finance-stats-compare *args:
+    uv run --locked python -m finanzstatistik compare "$@"
 
 # === Database ===
 

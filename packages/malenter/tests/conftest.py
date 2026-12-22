@@ -112,6 +112,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "published.finanzstatistik_break": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
         "published.finanzstatistik_indicator": {
             "malenter_loader": _NONE,
             "malenter_release": _READ_WRITE,
