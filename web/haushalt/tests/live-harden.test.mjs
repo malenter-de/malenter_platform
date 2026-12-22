@@ -26,6 +26,7 @@ const execFileAsync = promisify(execFile);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
+const repoRoot = path.resolve(pkgRoot, "..", "..");
 const fixtureApiDir = path.join(here, "fixture", "api");
 const popFixtureApiDir = path.join(here, "fixture", "population", "api");
 const fsFixtureApiDir = path.join(here, "fixture", "finanzstatistik", "api");
@@ -532,6 +533,113 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			await browser.close();
 			await server.close();
 			await rm(downloadDir, { recursive: true, force: true });
+		}
+	});
+
+	it("Req 3 & 4: lftp upload orders daten/ releases -> _astro/ -> pages (by time, with daten/index.html) -> deletions last", async () => {
+		const workflow = await readFile(path.join(repoRoot, ".github", "workflows", "haushalt.yml"), "utf8");
+		// Foreign-folder guard stays intact.
+		assert.match(workflow, /listing="\$\(ftp "cls -1"\)"/);
+		assert.match(workflow, /\[ "\$listing" = "index\.htm" \]/);
+		assert.match(workflow, /grep -qx '_astro\/\\\?' <<<"\$listing"/);
+		assert.match(workflow, /haushalt-mirror\.lftp/, "haushalt.yml must execute scripts/haushalt-mirror.lftp");
+
+		const lftpRaw = await readFile(path.join(repoRoot, "scripts", "haushalt-mirror.lftp"), "utf8");
+		const commands = lftpRaw
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.filter((line) => line.length > 0 && !line.startsWith("#"));
+		assert.equal(commands.length, 4, `expected 4 ordered lftp mirror commands, got ${commands.length}`);
+
+		const [stepDaten, stepAstro, stepPages, stepDelete] = commands;
+
+		const extractExcludes = (cmd) =>
+			[...cmd.matchAll(/--exclude\s+(?:'([^']+)'|"([^"]+)"|(\S+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+
+		// Step 1: release folders under daten/ first, without --delete, excluding daten/index.html.
+		assert.match(stepDaten, /^mirror\b.*\bdist\/daten\/\s+\.\/daten\/$/);
+		assert.match(stepDaten, /--reverse\b/);
+		assert.doesNotMatch(stepDaten, /--delete\b/);
+		const datenExcludes = extractExcludes(stepDaten).map((rx) => new RegExp(rx));
+		assert.ok(datenExcludes.length >= 1, "step 1 must exclude index.html under dist/daten/");
+		assert.equal(
+			datenExcludes.some((re) => re.test("index.html")),
+			true,
+			"step 1 must exclude daten/index.html so it goes up with pages",
+		);
+		for (const releasePath of [
+			"2026-12-21.4/x.csv",
+			"2026-12-21.4/index.html",
+			"bevoelkerung/2026-12-21.1/manifest.json",
+			"finanzstatistik/2026-12-21.1/api/v1/finance-stats.json",
+		]) {
+			assert.equal(
+				datenExcludes.some((re) => re.test(releasePath)),
+				false,
+				`step 1 must include release path ${releasePath}`,
+			);
+		}
+
+		// Step 2: _astro/ without deleting.
+		assert.match(stepAstro, /^mirror\b.*\bdist\/_astro\/\s+\.\/_astro\/$/);
+		assert.match(stepAstro, /--reverse\b/);
+		assert.doesNotMatch(stepAstro, /--delete\b/);
+
+		// Step 3: pages compared by time (no --ignore-time), no --delete, includes daten/index.html, excludes daten/*/ and _astro/.
+		assert.match(stepPages, /^mirror\b.*\bdist\/\s+\.\/$/);
+		assert.match(stepPages, /--reverse\b/);
+		assert.doesNotMatch(stepPages, /--ignore-time\b/, "pages mirror must compare by time so same-size pages update");
+		assert.doesNotMatch(stepPages, /--delete\b/, "pages mirror must not delete before all pages are uploaded");
+		const pageExcludeStrings = extractExcludes(stepPages);
+		const pageDatenExcludeStr = pageExcludeStrings.find((rx) => rx.includes("daten"));
+		const pageAstroExcludeStr = pageExcludeStrings.find((rx) => rx.includes("_astro"));
+		assert.ok(pageDatenExcludeStr, "step 3 must carry a daten/ subfolder exclude pattern");
+		assert.ok(pageAstroExcludeStr, "step 3 must exclude _astro/ (already uploaded in step 2)");
+		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/"), true);
+		assert.equal(new RegExp(pageAstroExcludeStr).test("_astro/Layout.abc.css"), true);
+
+		// Step 4: deletions last, preserving earlier release folders under daten/.
+		assert.match(stepDelete, /^mirror\b.*\bdist\/\s+\.\/$/);
+		assert.match(stepDelete, /--reverse\b/);
+		assert.match(stepDelete, /--delete\b/);
+		const deleteExcludeStrings = extractExcludes(stepDelete);
+		const deleteDatenExcludeStr = deleteExcludeStrings.find((rx) => rx.includes("daten"));
+		assert.ok(deleteDatenExcludeStr, "step 4 must exclude daten/ subfolders so earlier releases are kept");
+		assert.equal(
+			deleteExcludeStrings.some((rx) => rx.includes("_astro")),
+			false,
+			"step 4 must not exclude _astro/ so obsolete hashed assets are cleaned up last",
+		);
+
+		// Test both step 3 and step 4 daten/ exclude regexes against concrete paths.
+		for (const [label, rxStr] of [
+			["pages step", pageDatenExcludeStr],
+			["deletions step", deleteDatenExcludeStr],
+		]) {
+			const re = new RegExp(rxStr);
+			for (const included of [
+				"daten/",
+				"daten/index.html",
+				"index.html",
+				"en/data/index.html",
+				".htaccess",
+				"sitemap.xml",
+				"robots.txt",
+			]) {
+				assert.equal(re.test(included), false, `${label}: ${rxStr} must keep ${included} included`);
+			}
+			for (const excluded of [
+				"daten/2026-12-21.4/",
+				"daten/2026-12-21.4/x.csv",
+				"daten/2026-12-21.4/manifest.json",
+				"daten/2026-12-21.4/api/v1/budget.json",
+				"daten/bevoelkerung/",
+				"daten/bevoelkerung/2026-12-21.1/manifest.json",
+				"daten/finanzstatistik/",
+				"daten/finanzstatistik/2026-12-21.1/api/v1/finance-stats.json",
+			]) {
+				assert.equal(re.test(excluded), true, `${label}: ${rxStr} must exclude ${excluded}`);
+			}
 		}
 	});
 });
