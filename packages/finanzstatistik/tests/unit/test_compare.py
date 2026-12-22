@@ -87,3 +87,54 @@ def test_compare_indicator_rows_refuses_ambiguous_multi_area_without_ars() -> No
     selected = compare_indicator_rows(rows, ars="999950028028")
     assert selected[0].overlapping_years == (2024,)
     assert selected[0].differences_above_rounding == ()
+
+
+def test_cli_compare_subcommand_prints_cross_source_report(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``python -m finanzstatistik compare`` runs the cross-source check on a release (L6)."""
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+
+    from finanzstatistik import __main__ as cli_mod
+    from finanzstatistik.answers import PublishedFinanceStatsRelease
+    from finanzstatistik.release import SourceInfo
+    from malenter import config
+    from malenter.freeze import ReleaseRow
+
+    sample = PublishedFinanceStatsRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="finanzstatistik",
+            label="2026-12-22.1",
+            released_at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+            licence="DL-DE-BY-2.0",
+            ars="999950028028",
+            area_name="Musterstadt",
+            note=None,
+        ),
+        sources=(
+            SourceInfo("debt", "Debt", "Pub", "https://example.invalid", "DL-DE-BY-2.0"),
+            SourceInfo("ww", "WW", "Pub", "https://example.invalid", "CC0-1.0"),
+        ),
+        rows=(
+            _row("999950028028", 2022, "debt_core_per_resident", "1450.00", "debt"),
+            _row("999950028028", 2022, "wegweiser_debt_core_per_resident", "1465", "ww"),
+        ),
+    )
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@localhost/db")
+    monkeypatch.setattr(cli_mod.psycopg, "connect", lambda _url: nullcontext(object()))
+    monkeypatch.setattr(
+        cli_mod,
+        "load_release",
+        lambda _conn, release="latest": sample,
+        raising=False,
+    )
+
+    rc = cli_mod.main(["compare", "--release", "latest"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "debt_per_resident" in out
+    assert "2022: left=1450.00 right=1465 diff=-15.00" in out
+    assert "property_tax_b_per_resident" in out
