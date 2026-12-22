@@ -20,7 +20,7 @@
 //    375 px, download starts via Browser.downloadWillBegin, complete with JS off.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
@@ -1078,9 +1078,10 @@ test("Real-size synthetic release (Round 2 Reqs 1–5): 7 plans, 7 annual accoun
 		assert.equal(res.truncatedUnits, false, `real-size ${locale} must include all 125 units without truncation`);
 		assert.equal(res.unitsShown, 125, `real-size ${locale} unitsShown`);
 		assert.equal(res.unitsTotal, 125, `real-size ${locale} unitsTotal`);
+		// F5: Round 2 point 1 requires >= 10,000 bytes spare under 60,000 B.
 		assert.ok(
-			res.bytes <= MAX_COMPACT_BRIEF_BYTES,
-			`real-size ${locale} (${res.bytes} B) must stay <= ${MAX_COMPACT_BRIEF_BYTES} B`,
+			res.bytes <= MAX_COMPACT_BRIEF_BYTES - 10_000,
+			`real-size ${locale} (${res.bytes} B) must stay <= ${MAX_COMPACT_BRIEF_BYTES - 10_000} B (10,000 B spare)`,
 		);
 
 		// Point 1: single base address at top + relative paths in tables (not repeating full origin per row).
@@ -1152,6 +1153,43 @@ test("Real-size synthetic release (Round 2 Reqs 1–5): 7 plans, 7 annual accoun
 			`${locale}: section 5 must explain that 2025 annual accounts report income by kind only`,
 		);
 
+		// F1: Section 5.2 must scope default-view patterns strictly to years where those pages exist (2021–2024),
+		// explicitly list 2025's /plan/ paths, and state that 2026 original-plan single accounts have no own portal page.
+		assert.ok(
+			sec5Text.includes(
+				locale === "de" ? "/<Jahr>/einnahmen/steuern/ (2021–2024)" : "/en/<year>/income/taxes/ (2021–2024)",
+			),
+			`${locale}: F1 — section 5.2 must scope default-view taxes pattern strictly to years with existing pages (2021–2024)`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "/2025/plan/einnahmen/steuern/" : "/en/2025/plan/income/taxes/"),
+			`${locale}: F1 — section 5.2 must name 2025 plan-view taxes path directly`,
+		);
+		assert.ok(
+			sec5Text.includes(locale === "de" ? "keine eigene Portalseite" : "no own portal page"),
+			`${locale}: F1 — section 5.2 must state that 2026 original-plan single accounts have no own portal page`,
+		);
+
+		// F2: Every topic course line in Section 8 must name its measure (expenses/income/interest) and avoid bare "Ergebnis".
+		const courseLines = sec8Text
+			.split("\n")
+			.filter((l) => l.startsWith(locale === "de" ? "- Verlauf" : "- Over the years"));
+		assert.ok(courseLines.length >= 8, `${locale}: expected >= 8 topic course lines, got ${courseLines.length}`);
+		const measureRe =
+			locale === "de"
+				? /^- Verlauf \((?:Ausgaben|Einnahmen|gezahlte Zinsen)\):/
+				: /^- Over the years \((?:expenses|income|interest paid)\):/;
+		for (const line of courseLines) {
+			assert.match(line, measureRe, `${locale}: F2 — topic course line must name its measure: ${line}`);
+			if (locale === "de") {
+				assert.equal(
+					line.includes("(Ergebnis)"),
+					false,
+					`de: F2 — topic course line must use (Ist) instead of ambiguous (Ergebnis): ${line}`,
+				);
+			}
+		}
+
 		// Point 5: Section 8 gives year-parameterized topic path, never hardcoding /2026/ for multi-year series.
 		const expectedRoadsPattern = locale === "de" ? "/<Jahr>/themen/strassen/" : "/en/<year>/topics/strassen/";
 		assert.ok(
@@ -1216,11 +1254,64 @@ test("Build (Reqs 1–6): compact files match pages (totals, topic, tax, investm
 		assert.ok(deBrief.includes("### Schulen"), "DE brief must include curated topic Schulen");
 		assert.ok(deBrief.includes("Grundschule, Bildung"), "DE brief must include topic synonyms");
 		assert.ok(
-			deBrief.includes("2024 (Ergebnis): 9.200.000 €") && deBrief.includes("2026 (Plan): 10.000.000 €"),
-			"DE brief topic course must match topic page across years",
+			deBrief.includes("Verlauf (Ausgaben):") &&
+				deBrief.includes("2024 (Ist): 9.200.000 €") &&
+				deBrief.includes("2026 (Plan): 10.000.000 €"),
+			"DE brief topic course must name measure and match topic page across years",
 		);
 		assert.ok(enBrief.includes("### Schools"), "EN brief must include curated topic Schools");
 		assert.ok(enBrief.includes("primary school, education"), "EN brief must include topic synonyms");
+
+		// F8: Every Section 7 and Section 9 address (joined via the stated header rule) must exist in distFull!
+		for (const [locale, brief] of [
+			["de", deBrief],
+			["en", enBrief],
+		]) {
+			const yearPh = locale === "de" ? "<Jahr>" : "<year>";
+			const slugPh = locale === "de" ? "<Slug>" : "<slug>";
+			const sec7 = brief.slice(brief.indexOf("\n## 7. "), brief.indexOf("\n## 8. "));
+			const sec7PrefixMatch = sec7.match(
+				locale === "de"
+					? /Seitenpfad für Einträge ohne führendes „\/“: ([^\s]+)<Slug>\//
+					: /Page path for entries without a leading “\/”: ([^\s]+)<slug>\//,
+			);
+			const sec7Prefix = sec7PrefixMatch?.[1] ?? "";
+			const sec7TableLines = sec7.split("\n").filter((l) => l.startsWith("|") && !l.startsWith("|-"));
+			const sec7HeaderCells = sec7TableLines[0].split("|").slice(1, -1);
+			const sec7Years = [...new Set(sec7HeaderCells.flatMap((h) => h.match(/\b20\d{2}\b/g) ?? []))];
+			assert.ok(sec7TableLines.length > 2, `${locale}: F8 — expected section 7 rows`);
+			let sec7Checked = 0;
+			for (const rowLine of sec7TableLines.slice(1)) {
+				const rawPathCell = rowLine.split("|").slice(1, -1).at(-1);
+				const resolvedPattern = rawPathCell.startsWith("/") ? rawPathCell : `${sec7Prefix}${rawPathCell}/`;
+				const expanded = resolvedPattern.includes(yearPh)
+					? sec7Years.map((y) => resolvedPattern.replaceAll(yearPh, y))
+					: resolvedPattern.split(";").map((s) => s.trim());
+				for (const p of expanded) {
+					const relFile = path.join(distFull, p.replace(/^\/+/, ""), "index.html");
+					await access(relFile);
+					sec7Checked += 1;
+				}
+			}
+			assert.ok(sec7Checked >= 8, `${locale}: F8 — expected >= 8 verified section 7 pages, got ${sec7Checked}`);
+
+			const sec9 = brief.slice(brief.indexOf("\n## 9. "), brief.indexOf("\n## 10. "));
+			const sec9PatternMatch = sec9.match(
+				locale === "de" ? /Seitenpfad jeder Einheit: ([^\s]+)/ : /Page path for each unit: ([^\s]+)/,
+			);
+			assert.ok(sec9PatternMatch, `${locale}: F8 — missing section 9 unit path pattern`);
+			const sec9Pattern = sec9PatternMatch[1];
+			const sec9TableLines = sec9.split("\n").filter((l) => l.startsWith("|") && !l.startsWith("|-"));
+			let sec9Checked = 0;
+			for (const rowLine of sec9TableLines.slice(1)) {
+				const slugCell = rowLine.split("|").slice(1, -1).at(-1);
+				const fullPath = sec9Pattern.replace(slugPh, slugCell);
+				const relFile = path.join(distFull, fullPath.replace(/^\/+/, ""), "index.html");
+				await access(relFile);
+				sec9Checked += 1;
+			}
+			assert.ok(sec9Checked >= 10, `${locale}: F8 — expected >= 10 verified section 9 unit pages, got ${sec9Checked}`);
+		}
 
 		// Parity check: one investment (Gremien und Verwaltung 300.000 € / €300,000).
 		const invDe = stripTags(await readFile(path.join(distFull, "2026/investitionen/index.html"), "utf8"));
@@ -1349,6 +1440,32 @@ test("Build (Reqs 1–6): compact files match pages (totals, topic, tax, investm
 			taxEnBrief.includes("Grundsteuer B") && taxEnBrief.includes("€2,400,000"),
 			"EN brief must match Grundsteuer B from /en/2026/income/taxes/",
 		);
+		// F1: Every expanded Section 5 path in distTaxes must resolve to an existing built page in distTaxes!
+		for (const [locale, brief] of [
+			["de", taxDeBrief],
+			["en", taxEnBrief],
+		]) {
+			const yearPh = locale === "de" ? "<Jahr>" : "<year>";
+			const sec5 = brief.slice(brief.indexOf("\n## 5. "), brief.indexOf("\n## 6. "));
+			// Every `/<Jahr>/...` pattern in section 5 must be followed by its explicit year list `(YYYY...)`.
+			const patternMatches = [...sec5.matchAll(/(\/(?:en\/)?<(?:Jahr|year)>\/[^\s,.;)]+)\s*\(([^)]+)\)/g)];
+			assert.ok(patternMatches.length >= 2, `${locale}: F1 — section 5 patterns must carry explicit year lists`);
+			for (const [, pat, yearList] of patternMatches) {
+				const years = [];
+				for (const part of yearList.split(",")) {
+					const m = part.trim().match(/^(\d{4})(?:[–-](\d{4}))?$/);
+					assert.ok(m, `${locale}: F1 — unexpected year token "${part}" beside ${pat}`);
+					const start = Number(m[1]);
+					const end = m[2] ? Number(m[2]) : start;
+					for (let y = start; y <= end; y += 1) years.push(y);
+				}
+				for (const y of years) {
+					const resolved = pat.replaceAll(yearPh, String(y)).split("#")[0];
+					await access(path.join(distTaxes, resolved.replace(/^\/+/, ""), "index.html"));
+				}
+			}
+		}
+
 		// Minimal fixture without population, finance-stats or supplement states each absence honestly.
 		assert.ok(taxDeBrief.includes(de.compactBrief.sec4NoPopulationNote));
 		assert.ok(taxDeBrief.includes(de.compactBrief.sec6NoDebtStatsNote));
@@ -1488,10 +1605,11 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 					};
 				})()`);
 
+				// F6: Copied prompt must end with a trailing space so a resident can type directly behind it.
 				assert.equal(
 					copyRes.clipPrompt,
-					copyRes.shownPrompt,
-					`${vp.w}px ${route}: copied prompt must match shown text`,
+					`${copyRes.shownPrompt} `,
+					`${vp.w}px ${route}: F6 — copied prompt must match shown text with a trailing space`,
 				);
 				assert.ok(copyRes.statusText.length > 0, `${vp.w}px ${route}: status live region must announce confirmation`);
 				assert.equal(
@@ -1517,6 +1635,36 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 				);
 				assert.ok(copyRes.sw <= copyRes.vw, `${vp.w}px ${route}: horizontal overflow ${copyRes.sw} > ${copyRes.vw}`);
 
+				// F4: Keyboard Enter activation on the prompt copy button copies the prompt.
+				if (vp.w === 1280) {
+					await browser.eval(`(async () => {
+						await navigator.clipboard.writeText("stale");
+						document.querySelector("[data-copy-prompt-btn]").focus();
+					})()`);
+					await browser.send("Input.dispatchKeyEvent", {
+						type: "keyDown",
+						key: "Enter",
+						code: "Enter",
+						windowsVirtualKeyCode: 13,
+						nativeVirtualKeyCode: 13,
+					});
+					await browser.send("Input.dispatchKeyEvent", {
+						type: "keyUp",
+						key: "Enter",
+						code: "Enter",
+						windowsVirtualKeyCode: 13,
+						nativeVirtualKeyCode: 13,
+					});
+					const kbClip = await browser.eval(
+						"(async () => { await new Promise((r) => setTimeout(r, 120)); return navigator.clipboard.readText(); })()",
+					);
+					assert.equal(
+						kbClip,
+						`${copyRes.shownPrompt} `,
+						`${route}: F4 — pressing Enter on focused copy button must copy prompt`,
+					);
+				}
+
 				// Verify download starts via CDP on desktop pass.
 				if (vp.w === 1280) {
 					const dlEvent = browser.nextEvent("Browser.downloadWillBegin");
@@ -1536,7 +1684,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 			}
 		}
 
-		// 2. Header check across all 4 required widths: 375, 768, 1024, and 1280 px (with finance stats + year page = 7 nav links!).
+		// 2. Header check across all 4 required widths: 375, 768, 1024, and 1280 px (F4: measure real bar height + open menu & focus Ask AI link at <=1024px!).
 		for (const [vpW, vpH, maxHeaderH] of [
 			[375, 812, 110],
 			[768, 900, 72],
@@ -1546,33 +1694,64 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 			await browser.setViewport(vpW, vpH);
 			for (const route of ["/", "/2026/", "/en/2026/", "/ki-fragen/", "/en/ask-ai/"]) {
 				await browser.goto(`${origin}${route}`);
+				const expectedAskHref = route.startsWith("/en/") ? "/en/ask-ai/" : "/ki-fragen/";
 				const hdr = await browser.eval(`(() => {
 					const header = document.querySelector("header.site-nav");
+					const inner = document.querySelector("header.site-nav .nav-inner");
 					const navLinks = [...document.querySelectorAll("header.site-nav .nav-links a")].filter((a) => {
 						const r = a.getBoundingClientRect();
 						return r.width > 0 && r.height > 0;
 					});
 					const tops = navLinks.map((a) => Math.round(a.getBoundingClientRect().top));
 					const linkRows = tops.length > 0 ? new Set(tops.map((y) => Math.round(y / 8))).size : 0;
-					const headerH = Math.round(header.getBoundingClientRect().height);
+					const hRect = header.getBoundingClientRect();
+					const iRect = inner.getBoundingClientRect();
+					const headerH = Math.round(hRect.height > 0 ? hRect.height : iRect.height);
+
+					let askLinkVisible = false;
+					let askLinkFocusable = false;
+					if (navLinks.length > 0) {
+						const link = navLinks.find((a) => a.getAttribute("href") === ${JSON.stringify(expectedAskHref)});
+						if (link) {
+							const r = link.getBoundingClientRect();
+							askLinkVisible = r.width > 0 && r.height > 0;
+							link.focus();
+							askLinkFocusable = document.activeElement === link;
+						}
+					} else {
+						const menu = document.querySelector("header.site-nav details.nav-menu");
+						if (menu) {
+							menu.open = true;
+							const link = menu.querySelector('a[href="${expectedAskHref}"]');
+							if (link) {
+								const r = link.getBoundingClientRect();
+								askLinkVisible = r.width > 0 && r.height > 0;
+								link.focus();
+								askLinkFocusable = document.activeElement === link;
+							}
+							menu.open = false;
+						}
+					}
 					return {
 						headerH,
 						linkRows,
 						visibleLinks: navLinks.length,
+						askLinkVisible,
+						askLinkFocusable,
 						sw: document.documentElement.scrollWidth,
 						vw: document.documentElement.clientWidth,
 					};
 				})()`);
 				t.diagnostic(
-					`Header ${vpW}px ${route}: h=${hdr.headerH}px linkRows=${hdr.linkRows} visibleLinks=${hdr.visibleLinks} sw=${hdr.sw}/${hdr.vw}`,
+					`Header ${vpW}px ${route}: h=${hdr.headerH}px linkRows=${hdr.linkRows} visibleLinks=${hdr.visibleLinks} askVisible=${hdr.askLinkVisible} askFocus=${hdr.askLinkFocusable} sw=${hdr.sw}/${hdr.vw}`,
 				);
 				assert.ok(hdr.sw <= hdr.vw, `Header ${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
-				if (vpW >= 768) {
-					assert.ok(
-						hdr.headerH <= maxHeaderH,
-						`Header ${vpW}px ${route}: height ${hdr.headerH}px exceeds ${maxHeaderH}px`,
-					);
-				}
+				assert.ok(
+					hdr.headerH > 0 && hdr.headerH <= maxHeaderH,
+					`Header ${vpW}px ${route}: height ${hdr.headerH}px must be in (0, ${maxHeaderH}]`,
+				);
+				assert.equal(hdr.askLinkVisible, true, `Header ${vpW}px ${route}: F4 — Ask AI link must be visible`);
+				assert.equal(hdr.askLinkFocusable, true, `Header ${vpW}px ${route}: F4 — Ask AI link must be focusable`);
 				if (vpW === 1280) {
 					assert.equal(hdr.linkRows, 1, `Header 1280px ${route}: nav links wrapped onto ${hdr.linkRows} rows`);
 				}
@@ -1596,8 +1775,15 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 					const dl = document.querySelector("[data-brief-download]");
 					const honest = document.querySelector("[data-honest-box]");
 					const noscriptHint = document.querySelector(".noscript-hint");
+					const visibleCopyBtns = [...document.querySelectorAll("[data-copy-prompt-btn], [data-copy-question-btn]")].filter(
+						(b) => {
+							const r = b.getBoundingClientRect();
+							return r.width > 0 || r.height > 0;
+						},
+					).length;
 					return {
 						noscriptRendered: Boolean(noscriptHint && noscriptHint.getBoundingClientRect().height > 0),
+						visibleCopyBtns,
 						promptLen: promptBox ? promptBox.value.trim().length : 0,
 						promptVisible: Boolean(promptBox && promptBox.getBoundingClientRect().height > 40),
 						appLinkCount: appLinks.length,
@@ -1612,6 +1798,11 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 			});
 			const noJs = evalRes.result?.value;
 			assert.equal(noJs.noscriptRendered, true, `No-JS ${route}: <noscript> hint must render when JS is disabled`);
+			assert.equal(
+				noJs.visibleCopyBtns,
+				0,
+				`No-JS ${route}: F7 — inert copy buttons must be hidden when JS is disabled`,
+			);
 			assert.ok(noJs.promptLen > 200 && noJs.promptVisible, `No-JS ${route}: prompt must be visible and non-empty`);
 			assert.equal(noJs.appLinkCount, 3, `No-JS ${route}: all 3 AI app links must be visible`);
 			assert.ok(
