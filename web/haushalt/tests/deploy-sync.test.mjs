@@ -140,13 +140,20 @@ describe("selectDeployPlan (pure content selection)", () => {
 			assert.equal(plan.counts.kept, 3);
 			assert.equal(plan.counts.deleted, 0);
 
-			// Verify incremental lftp script does NOT pass --ignore-time (which would skip same-size updates).
+			// F2: incremental lftp upload steps must transfer unconditionally (--transfer-all)
+			// so lftp never skips a hash-selected equal-size file when remote mtime is newer or skewed.
 			const lftp = renderLftpScript(plan, {
 				distDir: nextDist,
 				stageDir: path.join(tmp, "stage"),
 				manifestPath: path.join(tmp, "manifest.json"),
 			});
-			assert.doesNotMatch(lftp, /--ignore-time/);
+			const mirrorLines = lftp
+				.split("\n")
+				.map((l) => l.trim())
+				.filter((l) => l.startsWith("mirror "));
+			assert.equal(mirrorLines.length, 1);
+			assert.match(mirrorLines[0], /--transfer-all\b/);
+			assert.doesNotMatch(mirrorLines[0], /--ignore-time\b/);
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
@@ -265,6 +272,64 @@ describe("selectDeployPlan (pure content selection)", () => {
 		assert.equal(plan.reason, "forced");
 		assert.equal(plan.counts.sent, Object.keys(baseFiles).length);
 		assert.equal(plan.counts.kept, 0);
+
+		// F1: full-mode upload steps (daten/, _astro/, pages) must transfer unconditionally
+		// (--transfer-all, no --ignore-time) so the manifest never vouches for unsent equal-size files.
+		const fullLftp = renderLftpScript(plan, {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const mirrorLines = fullLftp
+			.split("\n")
+			.map((l) => l.trim())
+			.filter((l) => l.startsWith("mirror "));
+		assert.equal(mirrorLines.length, 4);
+		const uploadMirrors = mirrorLines.filter((l) => !l.includes("--delete"));
+		assert.equal(uploadMirrors.length, 3);
+		for (const cmd of uploadMirrors) {
+			assert.match(cmd, /--transfer-all\b/, `full upload step must use --transfer-all: ${cmd}`);
+			assert.doesNotMatch(cmd, /--ignore-time\b/, `full upload step must not use --ignore-time: ${cmd}`);
+		}
+		const deleteMirror = mirrorLines.find((l) => l.includes("--delete"));
+		assert.ok(deleteMirror);
+		assert.doesNotMatch(deleteMirror, /--transfer-all\b/, "deletion pass must not re-upload every file");
+		assert.match(deleteMirror, /--ignore-time\b/);
+		assert.match(deleteMirror, /--ignore-size\b/);
+	});
+
+	it("F2: every incremental upload phase uses --transfer-all (release, _astro, and pages)", () => {
+		const remote = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.aaa.css": fakeHash("1"),
+				"daten/2026-12-20.1/manifest.json": fakeHash("2"),
+				"index.html": fakeHash("3"),
+			},
+		};
+		const local = {
+			version: MANIFEST_VERSION,
+			files: {
+				"_astro/Layout.bbb.css": fakeHash("4"),
+				"daten/2026-12-20.1/manifest.json": fakeHash("5"),
+				"index.html": fakeHash("6"),
+			},
+		};
+		const plan = selectDeployPlan(local, remote);
+		const lftp = renderLftpScript(plan, {
+			distDir: "/dist",
+			stageDir: "/stage",
+			manifestPath: "/tmp/manifest.json",
+		});
+		const mirrorLines = lftp
+			.split("\n")
+			.map((l) => l.trim())
+			.filter((l) => l.startsWith("mirror "));
+		assert.equal(mirrorLines.length, 3);
+		for (const cmd of mirrorLines) {
+			assert.match(cmd, /--transfer-all\b/, `incremental upload step must use --transfer-all: ${cmd}`);
+			assert.doesNotMatch(cmd, /--ignore-time\b/, `incremental upload step must not use --ignore-time: ${cmd}`);
+		}
 	});
 
 	it("names with spaces, umlauts, and quotes: hashed, selected, staged, and lftp-quoted safely", async () => {
