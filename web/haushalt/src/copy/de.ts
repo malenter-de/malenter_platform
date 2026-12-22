@@ -192,6 +192,7 @@ export const de = {
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Haushaltsportal nicht.",
+		previewImageAlt: "{portalName} {municipality}: Einnahmen, Ausgaben und Aufgaben im Überblick.",
 	},
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",

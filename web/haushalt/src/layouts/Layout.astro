@@ -93,6 +93,9 @@ const fullTitle = title
 
 const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
+const siteName = fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
+const previewImageUrl = absolute(locale === "de" ? "/preview-de.png" : "/preview-en.png");
+const previewImageAlt = fill(t.meta.previewImageAlt, { portalName: t.portalName, municipality });
 
 const homeHref = routes.home[locale];
 const otherLocales = locales.filter((code) => code !== locale);
@@ -244,6 +247,24 @@ const footerGroups: FooterGroup[] = [
 		<title>{fullTitle}</title>
 		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={absolute(altUrls[code])} />)}
 		{!noindex && <link rel="alternate" hreflang="x-default" href={absolute(altUrls[defaultLocale])}>}
+		{!noindex && (
+			<>
+				<meta property="og:type" content="website" />
+				<meta property="og:site_name" content={siteName} />
+				<meta property="og:title" content={fullTitle} />
+				<meta property="og:description" content={description} />
+				<meta property="og:url" content={absolute(currentPath)} />
+				<meta property="og:locale" content={localeInfo[locale].ogLocale} />
+				{otherLocales.map((code) => (
+					<meta property="og:locale:alternate" content={localeInfo[code].ogLocale} />
+				))}
+				<meta property="og:image" content={previewImageUrl} />
+				<meta property="og:image:width" content="1200" />
+				<meta property="og:image:height" content="630" />
+				<meta property="og:image:alt" content={previewImageAlt} />
+				<meta name="twitter:card" content="summary_large_image" />
+			</>
+		)}
 		{alternateJsonHref && <link rel="alternate" type="application/json" href={alternateJsonHref} />}
 		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		{extraJsonLd.map((entry) => (

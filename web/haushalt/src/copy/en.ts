@@ -157,6 +157,7 @@ export const en: Copy = {
 			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in this budget portal.",
+		previewImageAlt: "{portalName} {municipality}: income, expenses and municipal tasks at a glance.",
 	},
 	footer: {
 		independence: "Independent project – this is not an official site of {municipality}.",

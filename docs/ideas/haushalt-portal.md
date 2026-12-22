@@ -173,7 +173,11 @@ first screen is simple, and nothing is hidden behind it.
    and `/llms.txt`) with no internal link pointing at the redirect.
    Every redirect stub is a minimal HTML document (under 3 KB, no site
    layout or external stylesheet) that names the target page in its
-   title, body and fallback link.
+   title, body and fallback link. Every indexable page carries Open Graph
+   (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`,
+   `og:locale` with alternates, `og:image` with width, height and alt
+   pointing at absolute `/preview-de.png` or `/preview-en.png`) and
+   `twitter:card=summary_large_image` tags.
 5. **Plan and actual are named in words**, never by colour alone:
    every year page and year-menu entry carries one of four exact status
    words matching `<main data-basis>` — *Plan*, *Ergebnis*,
