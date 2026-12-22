@@ -32,6 +32,7 @@ import {
 } from "../src/lib/income.ts";
 import {
 	assertNoEqualSupplementNoticeStrings,
+	buildAccountLinesSupplementNotice,
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
 	extractNodeInterestPaidSupplement,
@@ -1683,4 +1684,60 @@ test("review_1 L7 (unit): extractNodeFinancialInterest and extractNodeInterestPa
 		/extractNodeInterestPaidSupplement/,
 		"extractNodeFinancialInterest must delegate paid interest to extractNodeInterestPaidSupplement",
 	);
+});
+
+test("a row the unit prints in its overview and again in its account table is one change (unit)", () => {
+	const columns = [{ column: 6, fiscal_year: 2026, kind: "plan", role: "plan" }];
+	const line = (page, label, row, now, before) => ({
+		row,
+		item: null,
+		label,
+		page,
+		amounts: [now],
+		breakdown: null,
+		replaced: [
+			{
+				amount_eur: before,
+				page,
+				document_sha256: ORIG_DOC_SHA,
+				supplement: 1,
+				supplement_document_sha256: SUPP_DOC_SHA,
+				supplement_page: 64,
+			},
+		],
+	});
+	const table = (part, detailed, page) => ({
+		statement: "result",
+		part,
+		detailed,
+		pages: [page],
+		columns,
+		lines: [line(page, "Steuern", 1, 13_624_100, 13_553_300), line(page, "Zuwendungen", 2, 6_573_700, 6_285_200)],
+	});
+	const notice = buildAccountLinesSupplementNotice({
+		details: new Map([["u", { tables: [table(1, false, 582), table(2, true, 584)] }]]),
+		unitSlugs: ["u"],
+		col: { fiscalYear: 2026, role: "plan" },
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		locale: "de",
+	});
+	assert.deepEqual(notice.topChanges.map((change) => change.label).sort(), ["Steuern", "Zuwendungen"]);
+	assert.deepEqual(notice.allChanges, [], "two changes need no fold");
+
+	const entry = (originalPage) => ({
+		fiscalYear: 2026,
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		supplementNumber: 1,
+		inForce: 13_624_100,
+		original: 13_553_300,
+		label: "Steuern",
+		supplementPage: 64,
+		originalPage,
+	});
+	const years = buildMultiYearSupplementNotice([entry(582), entry(584)], "de");
+	assert.equal(years.topChanges.length, 1, "nor twice in the line above a chart over the years");
 });

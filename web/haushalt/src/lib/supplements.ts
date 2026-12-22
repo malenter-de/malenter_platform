@@ -1156,7 +1156,15 @@ export function buildMultiYearSupplementNotice(
 	entries: readonly MultiYearSupplementEntry[],
 	locale: Locale,
 ): SupplementNoticeData | null {
-	const changed = entries.filter((e) => e.inForce !== e.original);
+	// A row printed on two pages of the plan (overview and account table) is one change.
+	const seen = new Set<string>();
+	const changed = entries.filter((e) => {
+		if (e.inForce === e.original) return false;
+		const key = [e.fiscalYear, e.planYear, e.supplementNumber, e.label ?? "", e.inForce, e.original].join(":");
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 	if (changed.length === 0) return null;
 	const latest = [...changed].sort((a, b) => b.fiscalYear - a.fiscalYear || b.supplementNumber - a.supplementNumber)[0];
 	const supp = findSupplementRef(latest.supplements, latest.supplementNumber);
@@ -1410,7 +1418,8 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (!rep) continue;
 				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				if (inForce === rep.amount_eur) continue;
-				const key = `${slug}:${table.part}:${line.row}:${line.item ?? ""}`;
+				// A unit prints a row in its overview and again in its account table: one change, told once.
+				const key = [slug, line.row, line.item ?? "", line.label, rep.amount_eur, inForce ?? ""].join(":");
 				if (seenKey.has(key)) continue;
 				seenKey.add(key);
 				recordRep(rep);
