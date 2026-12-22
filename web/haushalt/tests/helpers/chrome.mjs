@@ -4,7 +4,7 @@
 // no Chromium binary is installed so callers can skip with a clear message.
 
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -116,15 +116,36 @@ export function getChromeVersion(chromeBin) {
 const announcedRunKeys = new Set();
 
 /**
+ * Derive an announcement run ID shared by all sibling workers of one
+ * `node --test` runner, yet distinct across PID reuse or fresh Linux PID
+ * namespaces (containers/sandboxes).
+ */
+export function computeAnnounceRunId(ppid = process.ppid) {
+	const parts = [String(ppid)];
+	try {
+		parts.push(`ns${statSync("/proc/self/ns/pid").ino}`);
+	} catch {}
+	try {
+		const stat = readFileSync(`/proc/${ppid}/stat`, "utf8");
+		const afterComm = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+		if (afterComm[19]) parts.push(`t${afterComm[19]}`);
+	} catch {}
+	try {
+		parts.push(`c${Math.trunc(statSync(`/proc/${ppid}`).ctimeMs)}`);
+	} catch {}
+	return parts.join("-");
+}
+
+/**
  * Emit the resolved browser binary and version once per test run (coordinated
  * across sibling `node --test` worker processes via an O_EXCL marker keyed by
- * the shared parent PID).
+ * the shared parent process identity).
  */
 export function announceChromeOnce(
 	chromeBin,
 	{
 		markerDir = defaultAnnounceDir,
-		runId = String(process.ppid),
+		runId = computeAnnounceRunId(),
 		versionFn = getChromeVersion,
 		writeFn = (line) => process.stderr.write(`${line}\n`),
 	} = {},
