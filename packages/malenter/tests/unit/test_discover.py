@@ -1087,3 +1087,339 @@ def test_manual_check_settles_for_the_year_after_update(tmp_path: Path) -> None:
 
     # Next year's July: due again -> exit 3.
     assert main([str(toml), "--state", str(state), "--today", "2028-07-03"]) == 3
+
+
+@pytest.mark.unit
+def test_linked_but_404_state_doc_and_files_entry_are_vanished(tmp_path: Path) -> None:
+    """M1: a known state document or [files] entry that is still linked but answers 404 is vanished."""
+    old = [
+        Document(f"{BASE}/haushalt_2025.pdf", "a", "/p", "budget_plan", 2025, 100),
+        Document(f"{BASE}/haushalt_2026.pdf", "b", "/p", "budget_plan", 2026, 5),
+    ]
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                text='<a href="/haushalt_2025.pdf">a</a><a href="/haushalt_2026.pdf">b</a>',
+            )
+        if request.url.path == "/haushalt_2026.pdf":
+            return httpx.Response(200, headers={"content-length": "5"})
+        return httpx.Response(404)
+
+    # Case 1: state document still linked on page, answering 404.
+    src_state = Source(
+        id="demo_linked_404_state",
+        base=BASE,
+        user_agent="test",
+        keywords=("haushalt",),
+        pages=("/p",),
+        delay_seconds=0,
+    )
+    now_state, rep_state = run(
+        src_state, old, client(src_state, handle), full=False, today=date(2027, 1, 11)
+    )
+    assert [d.url for d in rep_state.vanished] == [f"{BASE}/haushalt_2025.pdf"]
+    assert [d.url for d in now_state] == [f"{BASE}/haushalt_2026.pdf"]
+
+    # Case 2: [files] entry still linked on page, answering 404; settles after --update.
+    src_files = Source(
+        id="demo_linked_404_files",
+        base=BASE,
+        user_agent="test",
+        file_pattern=r"haushalt",
+        pages=("/p",),
+        files=(
+            ("2025", f"{BASE}/haushalt_2025.pdf"),
+            ("2026", f"{BASE}/haushalt_2026.pdf"),
+        ),
+        delay_seconds=0,
+    )
+    now_files, rep_files = run(
+        src_files, old, client(src_files, handle), full=False, today=date(2027, 1, 11)
+    )
+    assert [d.url for d in rep_files.vanished] == [f"{BASE}/haushalt_2025.pdf"]
+    state_file = tmp_path / "linked404.state.json"
+    write_state(state_file, src_files, now_files, datetime(2027, 1, 11, tzinfo=UTC))
+    _, rep_after_update = run(
+        src_files,
+        read_state(state_file),
+        client(src_files, handle),
+        full=False,
+        today=date(2027, 1, 18),
+    )
+    assert rep_after_update.empty()
+
+
+@pytest.mark.unit
+def test_unencoded_umlaut_link_matches_percent_encoded_files_entry() -> None:
+    """L2: a page link with plain 'Ö' or lowercase '%c3%96' matches the canonical [files] URL."""
+    debt_toml = REPO_ROOT / "instances" / "malente" / "sources" / "core_budget_debt.toml"
+    src = dataclasses.replace(load_source(debt_toml), delay_seconds=0)
+    url_2023 = dict(src.files)["2023"]
+    url_2022 = dict(src.files)["2022"]
+    raw_umlaut = url_2023.replace("%C3%96", "Ö")
+    lower_pct = url_2022.replace("%C3%96", "%c3%96")
+    head_counts: dict[str, int] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                text=f'<a href="{raw_umlaut}">2023</a><a href="{lower_pct}">2022</a>',
+            )
+        key = str(request.url)
+        head_counts[key] = head_counts.get(key, 0) + 1
+        return httpx.Response(200, headers={"content-length": "5", "etag": '"5"'})
+
+    state_docs = [Document(u, k, "files", "debt_table", None, 5, None, '"5"') for k, u in src.files]
+    _, rep = run(src, state_docs, client(src, handle), full=False, today=date(2027, 1, 11))
+    assert rep.new == []
+    assert rep.empty()
+    assert all(count == 1 for count in head_counts.values()), head_counts
+
+
+@pytest.mark.unit
+def test_main_exits_4_on_partial_error_and_watch_sources_issue_handles_3_and_4(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L3: main() exits 4 when findings and errors coexist, and watch-sources.sh opens/updates issues."""
+    # Part 1: discover.main() exits 4 and writes the report containing both findings and errors.
+    toml = tmp_path / "partial.toml"
+    toml.write_text(
+        'id = "demo_partial_cli"\n'
+        f'base = "{BASE}"\n'
+        'user_agent = "test"\n'
+        "delay_seconds = 0\n"
+        'pages = ["/p"]\n'
+        "[[listings]]\n"
+        'url = "/n"\n'
+        'entry_prefix = "/n/"\n'
+        "pages = 1\n"
+        "[match]\n"
+        'keywords = ["haushalt"]\n',
+        encoding="utf-8",
+    )
+    state_file = tmp_path / "partial.state.json"
+    report_file = tmp_path / "partial.md"
+
+    def handle_partial(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            if request.url.path == "/p":
+                return httpx.Response(200, text='<a href="/haushalt_2027.pdf">Plan 2027</a>')
+            if request.url.path == "/n":
+                return httpx.Response(200, text='<a href="/n/haushalt-alt">Haushalt alt</a>')
+            return httpx.Response(404)
+        if request.url.path == "/haushalt_2027.pdf":
+            return httpx.Response(200, headers={"content-length": "5", "etag": '"5"'})
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+
+    def fake_httpx_client(*args: object, **kwargs: object) -> httpx.Client:
+        kwargs["transport"] = httpx.MockTransport(handle_partial)
+        return real_client(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("malenter.discover.httpx.Client", fake_httpx_client)
+    rc = main(
+        [
+            str(toml),
+            "--state",
+            str(state_file),
+            "--report",
+            str(report_file),
+            "--today",
+            "2027-01-11",
+        ]
+    )
+    assert rc == 4
+    report_text = report_file.read_text(encoding="utf-8")
+    assert "### New" in report_text
+    assert "### Errors" in report_text
+
+    # Part 2: watch-sources.sh issue mode with stubbed gh and WATCH_PYTHON exiting 3 and 4.
+    watch_script = REPO_ROOT / "scripts" / "watch-sources.sh"
+    src_dir = tmp_path / "inst" / "demo" / "sources"
+    src_dir.mkdir(parents=True)
+    (src_dir / "alpha.toml").write_text('id = "alpha"\n', encoding="utf-8")
+    (src_dir / "beta.toml").write_text('id = "beta"\n', encoding="utf-8")
+
+    gh_log = tmp_path / "gh_calls.log"
+    gh_bodies = tmp_path / "gh_bodies"
+    gh_bodies.mkdir()
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    # Fake gh supports label create, issue list, issue create, issue view, issue edit, issue comment.
+    existing_issue_flag = tmp_path / "existing_issue.txt"
+    fake_gh = fake_bin / "gh"
+    fake_gh.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        f'printf "%s\\n" "$*" >> "{gh_log}"\n'
+        'if [ "$1" = "label" ]; then exit 0; fi\n'
+        'if [ "$1" = "issue" ] && [ "$2" = "list" ]; then\n'
+        f'  if [ -f "{existing_issue_flag}" ]; then\n'
+        '    case "$*" in\n'
+        '      *"Source changed: demo/alpha"*) echo "42" ;;\n'
+        "    esac\n"
+        "  fi\n"
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "issue" ] && [ "$2" = "view" ]; then\n'
+        '  echo "stale body"\n'
+        "  exit 0\n"
+        "fi\n"
+        'if [ "$1" = "issue" ] && { [ "$2" = "create" ] || [ "$2" = "edit" ]; }; then\n'
+        '  body_file=""\n'
+        '  prev=""\n'
+        '  for arg in "$@"; do\n'
+        '    if [ "$prev" = "--body-file" ]; then body_file="$arg"; fi\n'
+        '    prev="$arg"\n'
+        "  done\n"
+        '  if [ -n "$body_file" ]; then\n'
+        f'    cp "$body_file" "{gh_bodies}/$(wc -l < "{gh_log}").md"\n'
+        "  fi\n"
+        "  exit 0\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+
+    fake_py = tmp_path / "fake_python.sh"
+    fake_py.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'toml="$3"\n'
+        'report=""\n'
+        'prev=""\n'
+        'for arg in "$@"; do\n'
+        '  if [ "$prev" = "--report" ]; then report="$arg"; fi\n'
+        '  prev="$arg"\n'
+        "done\n"
+        'case "$toml" in\n'
+        '  *alpha.toml) printf "## alpha\\n\\n### New\\n- doc-a\\n" > "$report"; exit 3 ;;\n'
+        '  *beta.toml)  printf "## beta\\n\\n### New\\n- doc-b\\n\\n### Check errors\\n- 404\\n" > "$report"; exit 4 ;;\n'
+        "esac\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_py.chmod(0o755)
+
+    monkeypatch.setenv("WATCH_SOURCES_ROOT", str(tmp_path / "inst"))
+    monkeypatch.setenv("WATCH_PYTHON", str(fake_py))
+    monkeypatch.delenv("WATCH_TODAY", raising=False)
+
+    # First run: alpha exits 3 (creates issue), beta exits 4 (creates issue AND script exits 1).
+    res1 = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'PATH="$1:$PATH" exec bash "$2" issue',
+            "_",
+            str(fake_bin),
+            str(watch_script),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res1.returncode == 1, f"exit 4 must make script exit 1:\n{res1.stdout}\n{res1.stderr}"
+    calls1 = gh_log.read_text(encoding="utf-8")
+    assert "issue create --title Source changed: demo/alpha" in calls1
+    assert "issue create --title Source changed: demo/beta" in calls1
+    bodies = "\n".join(p.read_text(encoding="utf-8") for p in sorted(gh_bodies.glob("*.md")))
+    assert "doc-a" in bodies
+    assert "doc-b" in bodies
+    assert "### Check errors" in bodies
+
+    # Second run: alpha already has open issue #42 with stale body -> edit + comment; remove beta -> exit 0.
+    (src_dir / "beta.toml").unlink()
+    existing_issue_flag.write_text("1", encoding="utf-8")
+    gh_log.write_text("", encoding="utf-8")
+    res2 = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'PATH="$1:$PATH" exec bash "$2" issue',
+            "_",
+            str(fake_bin),
+            str(watch_script),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res2.returncode == 0, res2.stderr
+    calls2 = gh_log.read_text(encoding="utf-8")
+    assert "issue edit 42" in calls2
+    assert "issue comment 42" in calls2
+
+
+@pytest.mark.unit
+def test_listing_notice_exclude_applies_to_notice_title_not_attachment_name() -> None:
+    """L5: a clean supplement notice linking an attachment named 'Anlage Beiträge' is not dropped."""
+    budget_toml = REPO_ROOT / "instances" / "malente" / "sources" / "budget_documents.toml"
+    src = dataclasses.replace(
+        load_source(budget_toml),
+        base=BASE,
+        pages=(),
+        listings=(Listing("/bekanntmachungen", "/bekanntmachungen/", pages=1),),
+        probes=(),
+        delay_seconds=0,
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            if request.url.path == "/bekanntmachungen":
+                return httpx.Response(
+                    200,
+                    text=(
+                        '<a href="/bekanntmachungen/1-nachtragssatzung-2027">1. Nachtragssatzung 2027</a>'
+                        '<a href="/bekanntmachungen/nachtrag-hundesteuer-2027">'
+                        "1. Nachtragssatzung zur Hundesteuersatzung 2027</a>"
+                    ),
+                )
+            if request.url.path == "/bekanntmachungen/1-nachtragssatzung-2027":
+                return httpx.Response(
+                    200,
+                    text=(
+                        '<a href="/files/Anlage_Beitragsuebersicht.pdf">Anlage Beitragsübersicht</a>'
+                        '<a href="/files/Anlage_Gebuehren.pdf">Anlage Gebühren</a>'
+                    ),
+                )
+            return httpx.Response(404)
+        if request.url.path in (
+            "/files/Anlage_Beitragsuebersicht.pdf",
+            "/files/Anlage_Gebuehren.pdf",
+        ):
+            return httpx.Response(200, headers={"content-length": "42", "etag": '"42"'})
+        return httpx.Response(404)
+
+    _, rep = run(src, [], client(src, handle), full=False, today=date(2027, 1, 11))
+    assert [(d.url, d.kind, d.year) for d in rep.new] == [
+        (f"{BASE}/files/Anlage_Beitragsuebersicht.pdf", "supplementary_budget", 2027),
+        (f"{BASE}/files/Anlage_Gebuehren.pdf", "supplementary_budget", 2027),
+    ]
+
+
+@pytest.mark.unit
+def test_ingest_entry_with_inner_backticks_uses_longer_code_fence() -> None:
+    """L6: _code_span wraps an ingest entry containing backticks in a longer CommonMark fence."""
+    src = Source(
+        id="demo_fence",
+        base=BASE,
+        user_agent="test",
+        pages=("/p",),
+        ingest=IngestTarget(
+            file="instances/demo/sources/demo.toml",
+            entry="run `discover --update` here",
+        ),
+        delay_seconds=0,
+    )
+    rep = Report(new=[Document(f"{BASE}/a.pdf", "A", "/p", "budget_plan", 2027, 10)])
+    body = markdown(rep, src)
+    assert "- Entry: ``run `discover --update` here``" in body
