@@ -692,6 +692,20 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.finanzstatistik_break", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.finanzstatistik_break (
+                        release_id, ars, indicator, source_key, fiscal_year, kind, text_de, text_en
+                    ) VALUES (
+                        %s, '999990000001', 'debt_core_total', 'src', 2010, %s,
+                        'Hinweis auf Bruch.', 'Note on series break.'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
         }
 
         assert set(probes) == set(declared_code_columns), (

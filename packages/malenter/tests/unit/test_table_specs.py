@@ -1339,3 +1339,40 @@ def test_supplement_overall_migration_adds_table_with_expected_privileges_and_do
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_supplement_overall" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_finanzstatistik_break_migration_adds_table_with_expected_privileges_and_downgrade(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0013 adds published.finanzstatistik_break with release write and API read."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    assert "published.finanzstatistik_break" in specs_by_table
+    cols = {c["name"]: c for c in specs_by_table["published.finanzstatistik_break"]["columns"]}
+    assert cols["kind"]["codes"] == ["definition", "population_basis", "source"]
+    assert cols["ars"]["type"] == "char(12)"
+    assert cols["fiscal_year"]["type"] == "integer"
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, owners = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    assert relations["published.finanzstatistik_break"] == {
+        "malenter_loader": frozenset(),
+        "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+        "malenter_api": frozenset({"SELECT"}),
+    }
+    assert owners["published.finanzstatistik_break"] == "malenter_owner"
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0013:0012", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.finanzstatistik_break" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
