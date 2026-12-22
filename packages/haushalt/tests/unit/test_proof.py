@@ -638,7 +638,7 @@ def test_a_side_a_supplement_leaves_blank_is_compared_with_the_whole(
 
 
 def test_a_unit_figure_that_differs_is_shown_in_the_releases_sign(tmp_path: Path) -> None:
-    checker = check_outflows(tmp_path, -1, 1)
+    check_outflows(tmp_path, -1, 1)  # writes the release
     rewrite(
         tmp_path / "amounts.csv",
         lambda rows: [
