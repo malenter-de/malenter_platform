@@ -653,6 +653,13 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
     mapped_23 = map_reading(r2023)
     assert [t.statement for t in mapped_23.tables] == ["result", "financial"]
     assert mapped_23.status_counts == {"exact": 2, "rounding": 0, "failed": 0, "incomplete": 0}
+    res_23 = mapped_23.tables[0]
+    res_23_items = [
+        (line.row_no, line.item_no)
+        for line in res_23.lines
+        if line.item_no is not None and line.breakdown is True
+    ]
+    assert res_23_items == [(1, "4012000"), (1, "4021000")]
     fin_23 = mapped_23.tables[1]
     sub_items = [line.item_no for line in fin_23.lines if line.item_no in ("35a", "35b", "35c")]
     assert sub_items == ["35a", "35b", "35c"]
@@ -665,6 +672,12 @@ def test_accounts_system_fixture_validates_instance_source_and_readings(tmp_path
     mapped_24 = map_reading(r2024)
     assert [t.statement for t in mapped_24.tables] == ["result", "financial"]
     assert [t.check_status for t in mapped_24.tables] == ["exact", "failed"]
+    res_24_items = [
+        (line.row_no, line.item_no)
+        for line in mapped_24.tables[0].lines
+        if line.item_no is not None and line.breakdown is True
+    ]
+    assert res_24_items == [(1, "4012000"), (1, "4021000")]
 
     mapped_plan = map_reading(r_plan)
     assert mapped_plan.status_counts["exact"] == len(mapped_plan.tables)
