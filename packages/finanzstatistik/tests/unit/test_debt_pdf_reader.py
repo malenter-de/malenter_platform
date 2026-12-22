@@ -197,7 +197,7 @@ def test_read_debt_pdf_locates_columns_by_header_when_davon_and_darunter_swap(
                         "10 000",
                         "7 500",
                         "12,5",
-                        "1 200",
+                        "820",
                         "6 300",
                         "1 200",
                         "750",
@@ -221,7 +221,7 @@ def test_read_debt_pdf_locates_columns_by_header_when_davon_and_darunter_swap(
                         "1.234,5",
                         "6 300",
                         "1 200",
-                        "1 200",
+                        "820",
                         "750",
                     ),
                 ],
@@ -236,14 +236,14 @@ def test_read_debt_pdf_locates_columns_by_header_when_davon_and_darunter_swap(
 
     assert r15.total_eur == Decimal("7500000")
     assert r15.cash_credits_eur is None
-    assert r15.total_cash_credits_eur == Decimal("1200000")
+    assert r15.total_cash_credits_eur == Decimal("820000")
     assert r15.non_public_total_eur == Decimal("6300000")
     assert r15.public_sector_total_eur == Decimal("1200000")
     assert r15.yoy_change_pct == Decimal("12.50")
 
     assert r19.total_eur == Decimal("7500000")
     assert r19.cash_credits_eur is None
-    assert r19.total_cash_credits_eur == Decimal("1200000")
+    assert r19.total_cash_credits_eur == Decimal("820000")
     assert r19.non_public_total_eur == Decimal("6300000")
     assert r19.public_sector_total_eur == Decimal("1200000")
     assert r19.yoy_change_pct == Decimal("1234.50")
