@@ -52,6 +52,7 @@ class IndicatorRow:
     licence: str
     official_url: str
     sha256: str
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,8 @@ def _load_indicator_rows(
             publisher,
             licence,
             official_url,
-            sha256
+            sha256,
+            page
         FROM published.finanzstatistik_indicator
         WHERE release_id = %s
         ORDER BY ars ASC, fiscal_year ASC, indicator ASC, source_key ASC
@@ -129,6 +131,7 @@ def _load_indicator_rows(
             licence=str(row[9]),
             official_url=str(row[10]),
             sha256=str(row[11]).strip(),
+            page=None if len(row) <= 12 or row[12] is None else int(row[12]),
         )
         for row in raw_rows
     )
@@ -374,6 +377,16 @@ def get_finance_stats(
                 )
                 raise ValueError(msg)
 
+        series_values: list[dict[str, Any]] = []
+        for row in series_rows:
+            point: dict[str, Any] = {
+                "fiscal_year": row.fiscal_year,
+                "value": _decimal_to_json_number(row.value),
+            }
+            if row.page is not None:
+                point["page"] = row.page
+            series_values.append(point)
+
         series_entry: dict[str, Any] = {
             "code": meta.code,
             "label_de": meta.label_de,
@@ -381,13 +394,7 @@ def get_finance_stats(
             "unit": meta.unit,
             "source_key": source_key,
             "source_wording": meta.source_wording,
-            "values": [
-                {
-                    "fiscal_year": row.fiscal_year,
-                    "value": _decimal_to_json_number(row.value),
-                }
-                for row in series_rows
-            ],
+            "values": series_values,
         }
         series_breaks = sorted(
             grouped_breaks.get((code, source_key), ()),

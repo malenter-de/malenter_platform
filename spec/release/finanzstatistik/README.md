@@ -48,8 +48,10 @@ finanzstatistik/<release>/           <release> is core.release.label, e.g. 2026-
   `published.finanzstatistik_break` when a released span crosses a
   document-proven methodological, population-basis or source break.
 - **Originals stay with the publisher:** every row carries the
-  publisher's `official_url` and the `sha256` of the file that was read;
-  the original workbooks and CSV exports are not redistributed.
+  publisher's `official_url`, the `sha256` of the file that was read, and
+  (where the figure came from a single PDF page, such as a municipal budget
+  bylaw) its 1-based `page`; the original workbooks, PDFs and CSV exports are
+  not redistributed.
 
 ## Versioning and address stability
 

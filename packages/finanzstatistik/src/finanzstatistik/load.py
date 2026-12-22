@@ -72,6 +72,7 @@ class _PreparedYear:
     # Tuple of (indicator_code, unit, value) with every code validated against INDICATORS.
     indicators: tuple[tuple[str, str, Decimal], ...]
     missing_columns: tuple[str, ...] = ()
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -616,7 +617,7 @@ def _upsert_year(
 ) -> YearLoadResult:
     existing = cur.execute(
         """
-        SELECT id, indicator, document_id
+        SELECT id, indicator, document_id, page
         FROM finanzstatistik.indicator
         WHERE area_id = %s AND source_id = %s AND fiscal_year = %s
         FOR UPDATE
@@ -638,10 +639,19 @@ def _upsert_year(
             cur.execute(
                 """
                 INSERT INTO finanzstatistik.indicator
-                    (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, now())
+                    (area_id, fiscal_year, indicator, value, unit, source_id, document_id, page, loaded_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now())
                 """,
-                (area_id, prepared_year.fiscal_year, code, value, unit, source_id, document_id),
+                (
+                    area_id,
+                    prepared_year.fiscal_year,
+                    code,
+                    value,
+                    unit,
+                    source_id,
+                    document_id,
+                    prepared_year.page,
+                ),
             )
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
@@ -652,7 +662,12 @@ def _upsert_year(
 
     existing_doc_ids = {int(row[2]) for row in existing}
     existing_codes = {str(row[1]) for row in existing}
-    if existing_doc_ids == {document_id} and existing_codes == incoming_codes:
+    existing_pages = {None if row[3] is None else int(row[3]) for row in existing}
+    if (
+        existing_doc_ids == {document_id}
+        and existing_codes == incoming_codes
+        and existing_pages == {prepared_year.page}
+    ):
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=0,
@@ -660,7 +675,7 @@ def _upsert_year(
             missing_columns=prepared_year.missing_columns,
         )
 
-    # A file with another checksum replaces this source's rows for this fiscal year.
+    # A file with another checksum, page, or indicator set replaces this source's rows for this fiscal year.
     cur.execute(
         """
         DELETE FROM finanzstatistik.indicator
@@ -672,10 +687,19 @@ def _upsert_year(
         cur.execute(
             """
             INSERT INTO finanzstatistik.indicator
-                (area_id, fiscal_year, indicator, value, unit, source_id, document_id, loaded_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, now())
+                (area_id, fiscal_year, indicator, value, unit, source_id, document_id, page, loaded_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, now())
             """,
-            (area_id, prepared_year.fiscal_year, code, value, unit, source_id, document_id),
+            (
+                area_id,
+                prepared_year.fiscal_year,
+                code,
+                value,
+                unit,
+                source_id,
+                document_id,
+                prepared_year.page,
+            ),
         )
     return YearLoadResult(
         fiscal_year=prepared_year.fiscal_year,

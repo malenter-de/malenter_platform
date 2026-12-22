@@ -156,6 +156,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "CC0-1.0",
             "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
             "b" * 64,
+            "",
         ],
         [
             "999950028028",
@@ -170,6 +171,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "DL-DE-BY-2.0",
             "https://stats.example.invalid/debt_2024.xlsx",
             "a" * 64,
+            "",
         ],
         [
             "999950028028",
@@ -184,6 +186,7 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
             "CC0-1.0",
             "https://wegweiser.example.invalid/finanzen+musterstadt+2022-2024+tabelle.csv",
             "b" * 64,
+            "",
         ],
     ]
 
@@ -208,10 +211,14 @@ def test_write_release_files_writes_csv_parquet_datapackage_license_and_manifest
         "licence": pl.String,
         "official_url": pl.String,
         "sha256": pl.String,
+        "page": pl.Int32,
     }
     assert df.height == 3
     for pq_row, csv_row in zip(df.iter_rows(), parsed_csv[1:], strict=True):
-        formatted = [format(v, "f") if isinstance(v, Decimal) else str(v) for v in pq_row]
+        formatted = [
+            "" if v is None else (format(v, "f") if isinstance(v, Decimal) else str(v))
+            for v in pq_row
+        ]
         assert formatted == csv_row
 
     # Deterministic bytes across two runs.
@@ -387,6 +394,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
                         row[10],
                         row[11],
                         f"{row[12]} ",
+                        row[13],
                     )
                     for row in self.inserted_rows
                 ]
@@ -478,7 +486,7 @@ def test_release_orchestration_sets_role_fails_on_empty_and_writes_on_happy_path
     assert result.sources == SAMPLE_SOURCES
     assert result.out_dir == tmp_path / "finanzstatistik" / "2026-12-19.2"
     assert (result.out_dir / "indicators.parquet").is_file()
-    assert ok_conn.cur.inserted_rows == [(2, *r) for r in SAMPLE_ROWS]
+    assert ok_conn.cur.inserted_rows == [(2, *r, None) for r in SAMPLE_ROWS]
     assert ok_conn.cur.inserted_sources == [
         (2, s.key, s.title, s.publisher, s.address, s.licence) for s in SAMPLE_SOURCES
     ]

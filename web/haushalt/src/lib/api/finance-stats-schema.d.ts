@@ -144,6 +144,8 @@ export interface components {
 			fiscal_year: number;
 			/** @description Official statistical figure in the indicator's `unit`. */
 			value: number;
+			/** @description 1-based PDF page the figure was read from (present when the source document is a PDF page such as a municipal budget bylaw; omitted for spreadsheets, CSV exports or multi-page tables). */
+			page?: number;
 		};
 	};
 	responses: never;

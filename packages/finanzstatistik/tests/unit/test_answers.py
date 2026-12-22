@@ -585,3 +585,51 @@ def test_get_finance_stats_filters_breaks_per_area_in_multi_area_release() -> No
             "text_en": "Break only for Altdorf.",
         }
     ]
+
+
+def test_get_finance_stats_emits_optional_page_when_present_and_omits_when_null() -> None:
+    """``FiscalYearValue.page`` is emitted when set and omitted when null, matching OpenAPI."""
+    validator = load_contract_validator(OPENAPI_SPEC)
+    base = _sample_release()
+    paged = PublishedFinanceStatsRelease(
+        release=base.release,
+        sources=(SAMPLE_DEBT_SOURCE,),
+        rows=(
+            IndicatorRow(
+                ars="999950028028",
+                area_name="Musterstadt",
+                fiscal_year=2023,
+                indicator="debt_core_total",
+                value=Decimal("15000000.00"),
+                unit="EUR",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                source_title=SAMPLE_DEBT_SOURCE.title,
+                publisher=SAMPLE_DEBT_SOURCE.publisher,
+                licence=SAMPLE_DEBT_SOURCE.licence,
+                official_url="https://stats.example.invalid/debt_2023.pdf",
+                sha256="a" * 64,
+                page=3,
+            ),
+            IndicatorRow(
+                ars="999950028028",
+                area_name="Musterstadt",
+                fiscal_year=2024,
+                indicator="debt_core_total",
+                value=Decimal("16400000.00"),
+                unit="EUR",
+                source_key=SAMPLE_DEBT_SOURCE.key,
+                source_title=SAMPLE_DEBT_SOURCE.title,
+                publisher=SAMPLE_DEBT_SOURCE.publisher,
+                licence=SAMPLE_DEBT_SOURCE.licence,
+                official_url="https://stats.example.invalid/debt_2024.xlsx",
+                sha256="b" * 64,
+                page=None,
+            ),
+        ),
+    )
+    payload = get_finance_stats(paged, "999950028028")
+    validator.validate("getFinanceStats", "/v1/finance-stats/999950028028", payload)
+    assert payload["indicators"][0]["values"] == [
+        {"fiscal_year": 2023, "value": 15000000.0, "page": 3},
+        {"fiscal_year": 2024, "value": 16400000.0},
+    ]

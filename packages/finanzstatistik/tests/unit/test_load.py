@@ -114,6 +114,7 @@ class _StoredIndicatorRow:
     unit: str
     source_id: str
     document_id: int
+    page: int | None
     loaded_at_tick: int
 
 
@@ -222,7 +223,7 @@ class _InMemoryFinanceCursor:
                 where_part = compact.split("WHERE", 1)[1]
                 where_cols = _WHERE_COL_RE.findall(where_part)
                 self._rows = [
-                    (row.row_id, row.indicator, row.document_id)
+                    (row.row_id, row.indicator, row.document_id, row.page)
                     for row in self._db.indicators.values()
                     if self._db._matches_where(row, where_cols, params)
                 ]
@@ -243,7 +244,7 @@ class _InMemoryFinanceCursor:
 
             if upper.startswith("INSERT"):
                 self._db._require_loader_role("INSERT finanzstatistik.indicator")
-                area_id, fiscal_year, indicator, value, unit, source_id, document_id = params
+                area_id, fiscal_year, indicator, value, unit, source_id, document_id, page = params
                 key = (int(area_id), int(fiscal_year), str(indicator), str(source_id))
                 if key in self._db.indicators:
                     msg = f"duplicate key {key}"
@@ -260,6 +261,7 @@ class _InMemoryFinanceCursor:
                     unit=str(unit),
                     source_id=str(source_id),
                     document_id=int(document_id),
+                    page=None if page is None else int(page),
                     loaded_at_tick=self._db._clock,
                 )
                 return self
@@ -629,8 +631,8 @@ def test_upsert_year_writes_year_when_indicator_added_for_same_document() -> Non
             q = " ".join(query.split())
             if q.startswith("SELECT id, indicator, document_id"):
                 self._rows = [
-                    (10, "debt_core_total", 42),
-                    (11, "debt_non_public_total", 42),
+                    (10, "debt_core_total", 42, None),
+                    (11, "debt_non_public_total", 42, None),
                 ]
             elif q.startswith("DELETE FROM finanzstatistik.indicator"):
                 self.deleted = True

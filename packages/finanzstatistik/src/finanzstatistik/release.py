@@ -78,6 +78,7 @@ INDICATOR_COLUMNS: tuple[str, ...] = (
     "licence",
     "official_url",
     "sha256",
+    "page",
 )
 
 
@@ -216,7 +217,17 @@ def _load_indicator_table_spec(spec_tables_dir: Path | None) -> TableSpec:
     return spec
 
 
+def _normalize_optional_page(raw: Any) -> int | None:
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+        msg = f"Indicator page must be a positive integer or None, got {raw!r}"
+        raise ReleaseError(msg)
+    return raw
+
+
 def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
+    raw_page = row[12] if len(row) > 12 else None
     return (
         str(row[0]).strip(),
         str(row[1]),
@@ -230,6 +241,7 @@ def _normalize_export_row(row: Sequence[Any]) -> tuple[Any, ...]:
         str(row[9]),
         str(row[10]),
         str(row[11]).strip(),
+        _normalize_optional_page(raw_page),
     )
 
 
@@ -569,7 +581,8 @@ def release(
                     s.licence,
                     d.official_url,
                     d.sha256,
-                    s.address
+                    s.address,
+                    i.page
                 FROM finanzstatistik.indicator i
                 JOIN core.area a ON a.id = i.area_id
                 JOIN core.document d ON d.id = i.document_id
@@ -635,6 +648,7 @@ def release(
                     str(row[9]).strip(),
                     str(row[10]),
                     str(row[11]).strip(),
+                    _normalize_optional_page(row[13] if len(row) > 13 else None),
                 )
                 for row in loaded_rows
             ]
@@ -653,9 +667,10 @@ def release(
                     publisher,
                     licence,
                     official_url,
-                    sha256
+                    sha256,
+                    page
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 rows_to_insert,
             )
@@ -694,7 +709,8 @@ def release(
                         publisher,
                         licence,
                         official_url,
-                        sha256
+                        sha256,
+                        page
                     FROM published.finanzstatistik_indicator
                     WHERE release_id = %s
                     ORDER BY ars ASC, fiscal_year ASC, indicator ASC, source_key ASC
