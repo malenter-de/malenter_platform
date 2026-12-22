@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { copy } from "../src/copy/index.ts";
 import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
@@ -210,6 +211,82 @@ test("Requirement 2b (unit): no dead amountLineShort/shortLabel per-capita short
 		assert.equal("shortLabel" in pc, false, `${locale}: PerCapitaAmount must not keep dead shortLabel`);
 		assert.ok(pc.roundedLabel.endsWith(unit), `${locale}: roundedLabel "${pc.roundedLabel}" must end with "${unit}"`);
 	}
+});
+
+async function renderAstroComponent(componentPath, props) {
+	const astroDir = path.dirname(realpathSync(path.join(pkgRoot, "node_modules/astro/package.json")));
+	const serverUrl = pathToFileURL(path.join(astroDir, "dist/runtime/server/index.js")).href;
+	const { transform } = await import(
+		pathToFileURL(path.join(path.dirname(astroDir), "@astrojs/compiler-rs/dist/index.mjs")).href
+	);
+	const { experimental_AstroContainer } = await import(
+		pathToFileURL(path.join(astroDir, "dist/container/index.js")).href
+	);
+	const src = await readFile(componentPath, "utf8");
+	const compiled = transform(src, {
+		filename: path.basename(componentPath),
+		internalURL: serverUrl,
+		resultScopedSlot: true,
+	});
+	const code = compiled.code
+		.replace(/,\s*createMetadata as \$\$createMetadata/g, "")
+		.replace(/export const \$\$metadata = \$\$createMetadata\([\s\S]*?\);\n/, "")
+		.replace(/import\s+"[^"]*\?astro&type=style[^"]*";/g, "")
+		.replace(/import\s+type\s+[^;]+;/g, "")
+		.replace(/interface\s+Props\s*\{[\s\S]*?\n\}/, "");
+	const mod = await import(`data:text/javascript;base64,${Buffer.from(code, "utf8").toString("base64")}`);
+	const container = await experimental_AstroContainer.create();
+	return container.renderToString(mod.default, { props });
+}
+
+test("Requirement 2c (unit): SupplementNotice oneLine preserves bracketed lead text and honours explicit oneLineLead", async () => {
+	const componentPath = path.join(pkgRoot, "src/components/SupplementNotice.astro");
+	const baseNotice = {
+		planYear: 2026,
+		supplementNumber: 1,
+		lead: "Stand (Nachtrag 1) 2026:",
+		compactLead: "Stand (Nachtrag 1) 2026:",
+		entryLead: "Stand (Nachtrag 1) 2026:",
+		topChanges: [],
+		allChanges: [],
+		links: [
+			{
+				href: "/2026/nachtrag/",
+				label: "Alle Änderungen im 1. Nachtrag 2026",
+				compactLabel: "Änderungen 2026",
+				external: false,
+				kind: "supplement-page",
+			},
+		],
+	};
+
+	// Without explicit oneLineLead, substantive brackets in compactLead / entryLead must never be stripped.
+	const htmlCompact = await renderAstroComponent(componentPath, { oneLine: true, notice: baseNotice });
+	assert.match(
+		stripTags(htmlCompact),
+		/Stand \(Nachtrag 1\) 2026:/,
+		"oneLine must not strip substantive bracketed text from compactLead",
+	);
+
+	const htmlEntry = await renderAstroComponent(componentPath, {
+		oneLine: true,
+		notice: { ...baseNotice, compactLead: undefined, entryLead: "1st supplement (amended) 2026:" },
+	});
+	assert.match(
+		stripTags(htmlEntry),
+		/1st supplement \(amended\) 2026:/,
+		"oneLine must not strip substantive bracketed text from entryLead",
+	);
+
+	// Explicit oneLineLead overrides compactLead cleanly (used by Home.astro for the date-free lead).
+	const htmlExplicit = await renderAstroComponent(componentPath, {
+		oneLine: true,
+		oneLineLead: "Stand 1. Nachtrag 2026:",
+		notice: { ...baseNotice, compactLead: "Stand 1. Nachtrag 2026 (28.05.2026):" },
+	});
+	const explicitText = stripTags(htmlExplicit);
+	assert.match(explicitText, /Stand 1\. Nachtrag 2026:/, "explicit oneLineLead must be rendered");
+	assert.doesNotMatch(explicitText, /28\.05\.2026/, "explicit oneLineLead must override dated compactLead");
 });
 
 test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + live Chromium CDP)", async (t) => {
