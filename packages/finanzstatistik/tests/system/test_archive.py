@@ -154,8 +154,25 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
 
     for year, expected_total in EXPECTED_DEBT_PDF_TOTALS_EUR.items():
         assert debt_by_ind["debt_core_total"][year] == expected_total
-    # 2010 cash credits (2,000 of 5,335 thousand EUR).
-    assert debt_by_ind["debt_cash_credits"][2010] == Decimal("2000000")
+    # 2010 total cash credits (2,000 of 5,335 thousand EUR); 2021 absent from total cash credits
+    # while debt_cash_credits (non-public) covers 2021-2024.
+    assert debt_by_ind["debt_cash_credits_total"][2010] == Decimal("2000000")
+    assert set(debt_by_ind["debt_cash_credits_total"]) == (set(range(2010, 2025)) - {2021})
+    assert set(debt_by_ind["debt_cash_credits"]) == {2021, 2022, 2023, 2024}
+    # 2022-2024 workbooks: verify a municipality with non-zero public cash credits sums both parts (M1/M2).
+    for xlsx_path in debt_xlsxs:
+        wb = read_debt_workbook(xlsx_path)
+        pub_cash_recs = [
+            r
+            for r in wb.records
+            if getattr(r, "public_cash_credits_eur", None) is not None
+            and r.public_cash_credits_eur > 0
+        ]
+        assert pub_cash_recs, f"{xlsx_path.name}: expected rows with public cash credits > 0"
+        for rec in pub_cash_recs:
+            assert rec.cash_credits_eur is not None
+            assert rec.public_cash_credits_eur is not None
+            assert rec.total_cash_credits_eur == rec.cash_credits_eur + rec.public_cash_credits_eur
     # 2021 is absent from total / per-resident / public, bridged by non-public (unbroken 2012-2024).
     assert 2021 not in debt_by_ind["debt_core_total"]
     assert 2021 not in debt_by_ind["debt_core_per_resident"]

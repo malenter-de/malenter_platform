@@ -434,3 +434,70 @@ def test_read_debt_workbook_refuses_blank_amount_cells(
     )
     with pytest.raises(DebtWorkbookError, match=r"row \d+.*99502849.*Investitions|blank|empty"):
         read_debt_workbook(blank_inv)
+
+
+@pytest.mark.unit
+def test_read_debt_workbook_reads_public_cash_credits_and_sums_total_cash_credits(
+    tmp_path: Path,
+    build_debt_workbook: Any,
+) -> None:
+    """Full workbooks read public-sector cash credits (col 13) and emit total cash credits (M1/M2)."""
+    wb_path = build_debt_workbook(
+        tmp_path / "debt_2023_public_cash.xlsx",
+        year=2023,
+        unit_label="1 000 Euro",
+        per_resident_label="pro Kopf\nin Euro",
+        rows=[
+            # Non-public cash is '–' (0), public cash is 1350 (<= public total 1800).
+            (
+                "99502849",
+                "Musterstadt",
+                10000,
+                7800,
+                5.0,
+                780,
+                6000,
+                4.0,
+                600,
+                6000,
+                "–",
+                1800,
+                1350,
+            ),
+        ],
+    )
+    result = read_debt_workbook(wb_path)
+    rec = result.records[0]
+    assert rec.cash_credits_eur == Decimal("0")
+    assert getattr(rec, "public_cash_credits_eur", None) == Decimal("1350000")
+    assert getattr(rec, "total_cash_credits_eur", None) == Decimal("1350000")
+    ind_map = dict(rec.to_indicator_values())
+    assert ind_map["debt_cash_credits"] == Decimal("0")
+    assert ind_map["debt_cash_credits_total"] == Decimal("1350000")
+
+    bad_pub_cash = build_debt_workbook(
+        tmp_path / "debt_2023_bad_public_cash.xlsx",
+        year=2023,
+        unit_label="1 000 Euro",
+        per_resident_label="pro Kopf\nin Euro",
+        rows=[
+            # Public cash (2500) exceeds public total (1800).
+            (
+                "99502849",
+                "Musterstadt",
+                10000,
+                7800,
+                5.0,
+                780,
+                6000,
+                4.0,
+                600,
+                6000,
+                "–",
+                1800,
+                2500,
+            ),
+        ],
+    )
+    with pytest.raises(DebtWorkbookError, match=r"public.*cash|Kassen"):
+        read_debt_workbook(bad_pub_cash)

@@ -776,3 +776,40 @@ def test_release_inserts_breaks_only_within_released_series_span(
             "Break inside the loaded span.",
         )
     ]
+
+
+def test_release_2021_to_2024_upgrade_keeps_non_public_cash_label_and_no_2021_break() -> None:
+    """Releasing an older 2021-2024 state against the checked-in instance keeps non-public semantics (M1/M2)."""
+    from finanzstatistik.indicators import require_indicator
+    from finanzstatistik.instance import load_all_sources
+    from finanzstatistik.release import _collect_release_breaks
+
+    malente_dir = Path(__file__).resolve().parents[4] / "instances" / "malente"
+    sources = load_all_sources(malente_dir)
+    debt_cfg = sources["sh_core_budget_debt"]
+    assert all(
+        not (brk.fiscal_year == 2021 and "debt_cash_credits" in brk.indicators)
+        for brk in debt_cfg.breaks
+    )
+    assert require_indicator("debt_cash_credits").label_en == "Cash credits (non-public sector)"
+
+    # Simulate an older DB holding only 2021-2024 debt_cash_credits rows.
+    loaded_rows = [
+        (
+            "999950028028",
+            "Musterstadt",
+            yr,
+            "debt_cash_credits",
+            Decimal("0.00"),
+            "EUR",
+            "sh_core_budget_debt",
+            debt_cfg.title,
+            debt_cfg.publisher,
+            debt_cfg.licence,
+            debt_cfg.url_for_year(yr),
+            "a" * 64,
+            debt_cfg.address,
+        )
+        for yr in (2021, 2022, 2023, 2024)
+    ]
+    assert _collect_release_breaks(1, loaded_rows, sources) == []

@@ -108,3 +108,16 @@ def test_debt_table_and_wegweiser_indicator_codes_are_disjoint() -> None:
         lookup_wegweiser_indicator("Verschuldung im Kernhaushalt (Euro je Einwohner:in)").code
         == "wegweiser_debt_core_per_resident"
     )
+
+
+@pytest.mark.unit
+def test_debt_cash_credits_keeps_non_public_meaning_beside_total_cash_credits() -> None:
+    """``debt_cash_credits`` keeps its non-public meaning while ``debt_cash_credits_total`` holds all creditors (M2)."""
+    non_pub = require_indicator("debt_cash_credits")
+    assert non_pub.label_de == "Kassenkredite beim nicht-öffentlichen Bereich"
+    assert non_pub.label_en == "Cash credits (non-public sector)"
+
+    total_cash = require_indicator("debt_cash_credits_total")
+    assert total_cash.unit == "EUR"
+    assert total_cash.label_de == "Kassenkredite im Kernhaushalt insgesamt"
+    assert total_cash.label_en == "Cash credits (total, core budget)"
