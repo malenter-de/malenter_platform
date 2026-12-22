@@ -775,15 +775,13 @@ def _upsert_year(
     )
     existing = cur.execute(
         """
-        SELECT id, indicator, document_id, page
+        SELECT id, indicator, document_id, page, unit, value
         FROM finanzstatistik.indicator
         WHERE area_id = %s AND source_id = %s AND fiscal_year = %s
         FOR UPDATE
         """,
         (area_id, source_id, prepared_year.fiscal_year),
     ).fetchall()
-
-    incoming_codes = {code for code, _, _ in prepared_year.indicators}
 
     if not existing:
         if not prepared_year.indicators:
@@ -818,14 +816,20 @@ def _upsert_year(
             missing_columns=prepared_year.missing_columns,
         )
 
-    existing_doc_ids = {int(row[2]) for row in existing}
-    existing_codes = {str(row[1]) for row in existing}
-    existing_pages = {None if row[3] is None else int(row[3]) for row in existing}
-    if (
-        existing_doc_ids == {document_id}
-        and existing_codes == incoming_codes
-        and existing_pages == {prepared_year.page}
-    ):
+    existing_by_code = {
+        str(row[1]): (
+            str(row[4]),
+            row[5] if isinstance(row[5], Decimal) else Decimal(str(row[5])),
+            int(row[2]),
+            None if row[3] is None else int(row[3]),
+        )
+        for row in existing
+    }
+    incoming_by_code = {
+        code: (unit, value, document_id, prepared_year.page)
+        for code, unit, value in prepared_year.indicators
+    }
+    if existing_by_code == incoming_by_code:
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=0,
@@ -833,7 +837,7 @@ def _upsert_year(
             missing_columns=prepared_year.missing_columns,
         )
 
-    # A file with another checksum, page, or indicator set replaces this source's rows for this fiscal year.
+    # A file with another checksum, page, indicator set, unit, or value replaces this source's rows for this fiscal year.
     cur.execute(
         """
         DELETE FROM finanzstatistik.indicator

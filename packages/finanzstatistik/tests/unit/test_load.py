@@ -233,7 +233,7 @@ class _InMemoryFinanceCursor:
                 where_part = compact.split("WHERE", 1)[1]
                 where_cols = _WHERE_COL_RE.findall(where_part)
                 self._rows = [
-                    (row.row_id, row.indicator, row.document_id, row.page)
+                    (row.row_id, row.indicator, row.document_id, row.page, row.unit, row.value)
                     for row in self._db.indicators.values()
                     if self._db._matches_where(row, where_cols, params)
                 ]
@@ -641,8 +641,8 @@ def test_upsert_year_writes_year_when_indicator_added_for_same_document() -> Non
             q = " ".join(query.split())
             if q.startswith("SELECT id, indicator, document_id"):
                 self._rows = [
-                    (10, "debt_core_total", 42, None),
-                    (11, "debt_non_public_total", 42, None),
+                    (10, "debt_core_total", 42, None, "EUR", Decimal("1000.00")),
+                    (11, "debt_non_public_total", 42, None, "EUR", Decimal("900.00")),
                 ]
             elif q.startswith("DELETE FROM finanzstatistik.indicator"):
                 self.deleted = True
