@@ -708,3 +708,37 @@ test("Req 5 (unit): title trimmer never cuts mid-word and build uniqueness check
 	// Re-rendering the exact same route (e.g. dev reload) does not falsely collide with itself.
 	assert.doesNotThrow(() => check("de", "/2026/a/", "Same Title", "Unique Desc A"));
 });
+
+test("Req 1 (F4): missing or malformed indicators.csv in a finance-statistics release fails loudly", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpStats = await mkdtemp(path.join(astroCache, "test-legal-stats-csv-"));
+	const prevEnv = process.env.FINANZSTATISTIK_API_DIR;
+	try {
+		const releaseCopy = path.join(tmpStats, "finanzstatistik");
+		await cp(path.join(fixtureRoot, "finanzstatistik"), releaseCopy, { recursive: true });
+		const csvPath = path.join(releaseCopy, "indicators.csv");
+		await rm(csvPath);
+
+		process.env.FINANZSTATISTIK_API_DIR = path.join(releaseCopy, "api");
+		const { getFinanceStatsSourceFiles } = await import("../src/lib/api/finance-stats.ts");
+
+		await assert.rejects(
+			() => getFinanceStatsSourceFiles("999990000000"),
+			/indicators\.csv/,
+			"Missing indicators.csv beside manifest.json must fail loudly naming indicators.csv",
+		);
+
+		// Malformed CSV lacking required official_url column must also fail loudly.
+		await writeFile(csvPath, "ars,fiscal_year,source_key\n999990000000,2024,statamt_debt\n", "utf8");
+		await assert.rejects(
+			() => getFinanceStatsSourceFiles("999990000000"),
+			/indicators\.csv[\s\S]*official_url/,
+			"Malformed indicators.csv lacking official_url must fail loudly",
+		);
+	} finally {
+		if (prevEnv === undefined) delete process.env.FINANZSTATISTIK_API_DIR;
+		else process.env.FINANZSTATISTIK_API_DIR = prevEnv;
+		await rm(tmpStats, { recursive: true, force: true });
+	}
+});
