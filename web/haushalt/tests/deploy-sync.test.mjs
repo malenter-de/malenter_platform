@@ -871,6 +871,21 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				SMOKE_OUTCOME: "success",
 			});
 			assert.match(allGreen, /\*\*Upload:\*\* complete — this release is live\n/);
+			// F5: each dataset tag must appear exactly once, not duplicated.
+			assert.match(allGreen, /^- \*\*Population:\*\* `bevoelkerung-data-2026-12-21\.1`$/m);
+			assert.match(allGreen, /^- \*\*Finance stats:\*\* `finanzstatistik-data-2026-12-21\.1`$/m);
+
+			const omittedSummary = await runSummary({
+				JOB_STATUS: "success",
+				UPLOAD_OUTCOME: "success",
+				UPLOAD_STARTED: "true",
+				SMOKE_OUTCOME: "success",
+				POPULATION_TAG: "",
+				FINANCE_STATS_TAG: "",
+				WITHOUT_PARTS: "population,finance_stats",
+			});
+			assert.match(omittedSummary, /^- \*\*Population:\*\* omitted$/m);
+			assert.match(omittedSummary, /^- \*\*Finance stats:\*\* omitted$/m);
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
