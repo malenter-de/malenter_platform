@@ -654,9 +654,9 @@ export function selectDebtPerResidentForYear(
 }
 
 /**
- * Build dataset file link entries for a finance-statistics source from the
- * publisher's `official_url` values in `indicators.csv` (falling back to
- * `src.address` only when no `official_url` rows are present).
+ * Build dataset file link entries for a finance-statistics source strictly from
+ * the publisher's `official_url` values in `indicators.csv`. Never falls back
+ * to linking the publisher front-page address (`src.address`).
  */
 export function buildFinanceStatsSourceFiles(
 	src: FinanceStatsSource,
@@ -665,11 +665,7 @@ export function buildFinanceStatsSourceFiles(
 ): { files: FinanceStatsSourceFileLink[]; summary: string | null } {
 	const fsCopy = copy[locale].financeStats;
 	if (!sourceFiles || sourceFiles.length === 0) {
-		const host = urlHost(src.address);
-		return {
-			files: [{ url: src.address, label: fill(fsCopy.sourceLinkLabel, { title: src.title, host }), host }],
-			summary: null,
-		};
+		return { files: [], summary: null };
 	}
 	if (sourceFiles.length === 1) {
 		const only = sourceFiles[0];
