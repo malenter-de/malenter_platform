@@ -366,18 +366,34 @@ test("Req 3: shared favicon.svg, 180x180 apple-touch-icon.png, decorative BrandM
 		);
 	}
 
-	// 4. Live Chromium geometry at 375, 768 and 1280 px.
+	// 4. Live Chromium geometry at 375, 768, 1280 and 1440 px.
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
+		if (process.env.CI) {
+			assert.fail("No headless Chromium binary found in CI for header geometry check");
+		}
 		t.skip("No headless Chromium binary found for header geometry check");
 		return;
 	}
 	const server = await startDistServer(distDir);
 	const browser = await launchCdpBrowser(chromeBin);
 	try {
-		for (const width of [375, 768, 1280]) {
+		for (const width of [375, 768, 1280, 1440]) {
 			await browser.setViewport(width, 900);
-			for (const route of ["/", "/en/", "/2026/", "/en/2026/"]) {
+			const routesToCheck =
+				width >= 1280
+					? [
+							"/",
+							"/en/",
+							"/2025/",
+							"/en/2025/",
+							"/2026/",
+							"/en/2026/",
+							"/2026/einheit/produktbudget-21107/",
+							"/en/2026/unit/produktbudget-21107/",
+						]
+					: ["/", "/en/", "/2026/", "/en/2026/"];
+			for (const route of routesToCheck) {
 				await browser.goto(`${server.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const header = document.querySelector("header.site-nav");
@@ -437,23 +453,21 @@ test("Req 3: shared favicon.svg, 180x180 apple-touch-icon.png, decorative BrandM
 					);
 				}
 
-				if (width === 1280) {
+				if (width >= 1280) {
 					const navCy = m.navLink.top + m.navLink.height / 2;
 					const yearCy = m.yearBtn.top + m.yearBtn.height / 2;
 					assert.ok(
 						Math.abs(nameCy - navCy) <= 2.5,
-						`${route} @1280px: brand name vertical center (${nameCy.toFixed(1)}) must align with nav links (${navCy.toFixed(1)})`,
+						`${route} @${width}px: brand name vertical center (${nameCy.toFixed(1)}) must align with nav links (${navCy.toFixed(1)})`,
 					);
 					assert.ok(
 						Math.abs(nameCy - yearCy) <= 2.5,
-						`${route} @1280px: brand name vertical center (${nameCy.toFixed(1)}) must align with year control (${yearCy.toFixed(1)})`,
+						`${route} @${width}px: brand name vertical center (${nameCy.toFixed(1)}) must align with year control (${yearCy.toFixed(1)})`,
 					);
-					if (route === "/" || route === "/en/") {
-						assert.ok(
-							Math.abs(m.brand.left - m.contentWrap.left) <= 2,
-							`${route} @1280px: brand left (${m.brand.left.toFixed(1)}) must align with content .wrap left (${m.contentWrap.left.toFixed(1)})`,
-						);
-					}
+					assert.ok(
+						Math.abs(m.brand.left - m.contentWrap.left) <= 2,
+						`${route} @${width}px: brand left (${m.brand.left.toFixed(1)}) must align with content .wrap left (${m.contentWrap.left.toFixed(1)})`,
+					);
 				}
 			}
 		}
