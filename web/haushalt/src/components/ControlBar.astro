@@ -329,6 +329,30 @@ a.control-option:hover {
 		justify-self: start;
 	}
 
+	.control-bar:has(> .control-group[data-control-group="show"]):has(> .control-group:nth-child(4)) {
+		grid-template-columns: minmax(0, 1fr) max-content;
+	}
+
+	.control-bar:has(> .control-group:nth-child(4)) .control-group {
+		padding: 0.02rem 0.04rem 0.03rem;
+		gap: 0.01rem;
+	}
+
+	.control-bar:has(> .control-group:nth-child(4)) .control-group-label {
+		line-height: 1;
+	}
+
+	.control-bar:has(> .control-group:nth-child(4)) .control-options {
+		flex-wrap: nowrap;
+	}
+
+	.control-bar:has(> .control-group:nth-child(4)) .control-option {
+		min-width: 0;
+		min-height: 1.65rem;
+		padding: 0.02rem 0.06rem;
+		line-height: 1.04;
+	}
+
 	.control-group {
 		padding: 0.03rem 0.05rem 0.04rem;
 		gap: 0.02rem;

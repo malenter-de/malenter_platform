@@ -231,9 +231,11 @@ const description = isRoot
 			municipality: budget.area.name,
 		});
 
-const eyebrowText = meta.code
-	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
-	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
+const eyebrowText = isRoot
+	? t.nav.trend
+	: meta.code
+		? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
+		: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
 const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
 
 const heroTermTracker = createSectionTermTracker(locale, `trend-hero-${meta.id}`);

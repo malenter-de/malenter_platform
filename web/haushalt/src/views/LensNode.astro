@@ -405,7 +405,7 @@ if (rootIncomeKinds) {
 				districtLevyLink = {
 					label: fill(t.income.levies.districtLevyKeyFigure, { amount: shortAmt }),
 					exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: shortAmt }),
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
 				};
 			}
@@ -420,7 +420,7 @@ if (rootIncomeKinds) {
 				interestKeyLink = {
 					label: fill(t.income.levies.interestKeyFigure, { amount: shortAmt }),
 					exact: fill(t.income.levies.interestKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: shortAmt }),
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.interestSectionId}`,
 				};
 			}
@@ -1296,16 +1296,16 @@ const primaryApiPath =
 
 <style>
 .hero {
-	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+	padding-block: clamp(0.65rem, 1.4vw, 0.95rem) clamp(0.35rem, 1vw, 0.55rem);
 }
 
 .picture-section {
-	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+	padding-top: clamp(0.35rem, 1vw, 0.55rem);
 }
 
 .hero-stack {
 	display: grid;
-	gap: 0.65rem;
+	gap: 0.52rem;
 }
 
 .key-figure-links {

@@ -596,9 +596,9 @@ export const de = {
 			interestPartialOnlyNote:
 				"Hinweis: Zeigt nur die Zinsaufwendungen der allgemeinen Finanzwirtschaft ({shownExact}); der gesamte Haushalt weist hier keinen abweichenden Gesamtwert aus.",
 			districtLevyKeyFigure: "Kreisumlage {amount}",
-			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} auf der Einnahmenseite ansehen",
+			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} – auf der Einnahmenseite ansehen",
 			interestKeyFigure: "Zinsen {amount}",
-			interestKeyFigureLinkAria: "Zinsen für Kredite ({amount}) auf der Einnahmenseite ansehen",
+			interestKeyFigureLinkAria: "Zinsen {amount} – Kreditzinsen auf der Einnahmenseite ansehen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:

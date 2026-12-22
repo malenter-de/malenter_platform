@@ -545,9 +545,9 @@ export const en: Copy = {
 			interestPartialOnlyNote:
 				"Note: Shows interest expenses in general finance only ({shownExact}); no differing whole-budget total is reported here.",
 			districtLevyKeyFigure: "District levy {amount}",
-			districtLevyKeyFigureLinkAria: "View district levy {amount} on the income page",
+			districtLevyKeyFigureLinkAria: "District levy {amount} – view on the income page",
 			interestKeyFigure: "Interest {amount}",
-			interestKeyFigureLinkAria: "View loan interest ({amount}) on the income page",
+			interestKeyFigureLinkAria: "Interest {amount} – view loan interest on the income page",
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
