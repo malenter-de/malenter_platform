@@ -900,7 +900,20 @@ def read_timeline_csv(path: Path) -> PopulationTimeline:
         msg = f"{path}: population time-series table contained no yearly records"
         raise WorkbookError(msg)
 
-    census_rules = _extract_csv_census_rules(rows[data_end_idx:], path)
+    footer_rows = rows[data_end_idx:]
+    for offset, footer_row in enumerate(footer_rows):
+        if _is_blank_csv_row(footer_row):
+            continue
+        raw_cell = footer_row[header.year_col].strip() if header.year_col < len(footer_row) else ""
+        if len(raw_cell) == 4 and raw_cell.isascii() and raw_cell.isdigit():
+            row_number = data_end_idx + offset + 1
+            msg = (
+                f"{path}: row {row_number}: unexpected yearly data row for {raw_cell} "
+                "after a blank line in the time-series table"
+            )
+            raise WorkbookError(msg)
+
+    census_rules = _extract_csv_census_rules(footer_rows, path)
     figures = tuple(
         TimelineFigure(
             reference_date=ref_date,
