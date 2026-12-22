@@ -1441,3 +1441,20 @@ corrected_kind = "plan"
 reason = "1st supplementary budget 2026 Vorbericht p. 12 labels column 2024 'Ergebnis' but prints Plan 2024 figures (identical to Plan 2025 p. 28 'Plan 2024': trade tax 1,950 TEUR vs annual accounts 2024 2,143 TEUR, second-home tax 540 vs 0 TEUR, district levy 4,581 vs 4,381 TEUR; 12 of 13 single accounts differ from Jahresabschluss 2024 beyond 1,000 EUR rounding)"
 note = "Der Vorbericht des 1. Nachtragshaushalts 2026 (S. 12) überschreibt die Spalte 2024 mit „Ergebnis“, druckt aber die Planwerte 2024 (z. B. Gewerbesteuer 1.950 statt 2.143 T€, Zweitwohnungssteuer 540 statt 0 T€, Kreisumlage 4.581 statt 4.381 T€ laut Jahresabschluss 2024). Die Spalte wird als Plan eingeordnet; für das Ergebnis 2024 gelten die geprüften Werte laut Haushaltsplan 2026 bzw. Jahresabschluss 2024."
 note_en = "The preliminary report of the 1st supplementary budget 2026 (p. 12) labels the 2024 column 'Ergebnis' (result) but prints the 2024 plan figures (e.g. trade tax €1,950k instead of €2,143k, second-home tax €540k instead of €0, district levy €4,581k instead of €4,381k in the 2024 annual accounts). The column is classified as a plan; the verified 2024 result comes from budget plan 2026 / annual accounts 2024."
+
+# Budget plan 2021 (Vorbericht p. 15) prints 275 TEUR for Gewerbesteuerumlage
+# (account 5341000) in column 2019 (repeating Plan 2020's planned 275 TEUR),
+# whereas Jahresabschluss 2019 reports 263,597.00 EUR and Budget plan 2023
+# (Vorbericht p. 24) prints the verified 264 TEUR. All other 11 single-account
+# lines in Plan 2021 p. 15 column 2019 match Jahresabschluss 2019 within 1,000 EUR.
+# drafted by hh-tax-overview, awaiting review
+[[tax_overview_cell]]
+plan_year = 2021
+page = 15
+fiscal_year = 2019
+line_code = "gewerbesteuerumlage"
+printed_eur = 275000
+accounts_eur = 263597
+reason = "Plan 2021 Vorbericht p. 15 prints 275 TEUR for Gewerbesteuerumlage 2019 (the 2020 plan figure); Jahresabschluss 2019 (account 5341000) reports 263,597 EUR and Plan 2023 Vorbericht p. 24 prints 264 TEUR"
+note = "Der Vorbericht des Haushaltsplans 2021 (S. 15) druckt für die Gewerbesteuerumlage 2019 noch den Planwert 275.000 EUR statt des Ergebnisses laut Jahresabschluss 2019 (263.597 EUR; im Haushaltsplan 2023 S. 24 korrekt als 264.000 EUR ausgewiesen)."
+note_en = "Budget plan 2021's preliminary report (p. 15) still prints the planned €275,000 for the 2019 trade tax levy instead of the 2019 annual accounts result (€263,597; reported accurately as €264,000 in budget plan 2023 p. 24)."

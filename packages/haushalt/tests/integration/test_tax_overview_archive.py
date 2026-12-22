@@ -28,7 +28,7 @@ from haushalt.answers import (
     get_tax_overview,
 )
 from haushalt.freeze import load_contract_validator
-from haushalt.instance import TaxOverviewColumn, load_corrections, load_instance
+from haushalt.instance import TaxOverviewCell, TaxOverviewColumn, load_corrections, load_instance
 from haushalt.tax_overview import (
     AccountsSingleAccount,
     LoadedTaxOverviewAmount,
@@ -218,22 +218,43 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
     instance = load_instance(INSTANCE_DIR)
     all_corrs = load_corrections(INSTANCE_DIR, instance=instance)
     col_corrs = tuple(c for c in all_corrs if isinstance(c, TaxOverviewColumn))
+    cell_corrs = tuple(c for c in all_corrs if isinstance(c, TaxOverviewCell))
     assert len(col_corrs) >= 2
+    assert len(cell_corrs) >= 1
 
     ars = instance.area.ars
     rec = reconcile_tax_overviews(
         loaded_tables,
         accounts_by_year=accounts_by_year,
         column_corrections=col_corrs,
+        cell_corrections=cell_corrs,
         ars=ars,
     )
     assert rec.skipped_tables == ()
+    assert rec.unapplied_corrections == ()
+    # Uncompared non-total result lines (e.g. sonstige_finanzzuweisungen, 4112000 in 2019–2020)
+    # and unlabeled older-plan columns are explicitly tracked.
+    assert any(u.line_code == "sonstige_finanzzuweisungen" for u in rec.uncompared_lines)
+    assert any(
+        u.line_code == "schluesselzuweisungen_15_fag" and u.fiscal_year == 2019
+        for u in rec.uncompared_lines
+    )
+    assert len(rec.classified_unlabeled) > 0
     # 1st supplement 2026 col 2024 printed "Ergebnis" diffs are reported (overridden=False since
-    # corrections.toml reclassifies it as plan).
+    # corrections.toml reclassifies it as plan), and Plan 2021 col 2019 gewerbesteuerumlage is
+    # superseded by Plan 2023 (so no diff forces an accounts override).
+    assert not any(d.overridden for d in rec.accounts_diffs)
     assert any(
         d.source_plan_year == 2026
         and d.source_supplement == 1
         and d.line_code == "gewerbesteuer"
+        and not d.overridden
+        for d in rec.accounts_diffs
+    )
+    assert any(
+        d.source_plan_year == 2021
+        and d.fiscal_year == 2019
+        and d.line_code == "gewerbesteuerumlage"
         and not d.overridden
         for d in rec.accounts_diffs
     )
@@ -309,6 +330,20 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
     assert payload["breaks"][0]["kind"] == "accounting_basis"
 
     lines_by_code = {line["code"]: line for line in payload["lines"]}
+
+    # 2019 Gewerbesteuerumlage selects Plan 2023 (264 TEUR, verified within rounding of JA 2019),
+    # NOT annual_accounts displaced by older Plan 2021's misprinted 275 TEUR (F5).
+    gwu_2019 = next(
+        v for v in lines_by_code["gewerbesteuerumlage"]["values"] if v["fiscal_year"] == 2019
+    )
+    assert gwu_2019["kind"] == "result"
+    assert gwu_2019["amount_eur"] == 264_000
+    assert gwu_2019["precision_eur"] == 1000
+    assert gwu_2019["source_kind"] == "budget_plan"
+    assert gwu_2019["source_plan_year"] == 2023
+    assert any(
+        o["source_plan_year"] == 2021 and o["amount_eur"] == 275_000 for o in gwu_2019["others"]
+    )
 
     # 2024 Gewerbesteuer comes from Plan 2026 result (2,143 TEUR), NOT 1st supp's mislabeled 1,950 TEUR.
     gew_2024 = next(v for v in lines_by_code["gewerbesteuer"]["values"] if v["fiscal_year"] == 2024)

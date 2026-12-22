@@ -44,7 +44,7 @@ def _synthetic_plan_reading(
     ku_teur: int,
     cameral_year: int | None = None,
 ) -> Reading:
-    unit = Unit(level="Gesamtbudget", key=None, name="Gesamt")
+    unit = Unit(level="Gesamtbudget", key=None, code=None, name="Gesamt")
     cols = [Column(6, "plan", plan_year, 386.0)]
     rows = {
         1: Row(1, 5, words=["Steuern"], amounts={6: gb_teur * 1000}),
@@ -60,12 +60,13 @@ def _synthetic_plan_reading(
         ),
     }
     table = Table(
-        unit=unit,
         statement="result",
-        part=1,
-        pages=[5],
+        year=plan_year,
+        unit=unit,
+        parents=[],
         columns=cols,
         rows=rows,
+        pages=[5],
     )
     to_cols = []
     gb_vals: dict[int, int] = {}
@@ -130,11 +131,8 @@ def _synthetic_plan_reading(
     )
 
 
-def test_tax_overview_end_to_end_load_release_and_freeze(
-    database_url: str,
-    tmp_path: Path,
-) -> None:
-    """Load, release (CSV + manifest), and freeze tax overview end-to-end against PostgreSQL."""
+def _write_synthetic_instance(tmp_path: Path) -> tuple[Path, Path, str, int]:
+    """Create a minimal synthetic instance, source config, state.json, and dummy PDF."""
     inst_dir = tmp_path / "instance"
     sources_dir = inst_dir / "sources"
     sources_dir.mkdir(parents=True)
@@ -172,18 +170,26 @@ address = "https://example.invalid/haushalt"
                 "source": "haushalt",
                 "documents": [
                     {
-                        "filename": pdf_path.name,
-                        "url": "https://example.invalid/plan_2026.pdf",
-                        "sha256": sha,
+                        "url": f"https://example.invalid/{pdf_path.name}",
                         "title": "Haushaltsplan 2026",
                         "kind": "budget_plan",
-                        "plan_year": 2026,
+                        "year": 2026,
+                        "bytes": len(pdf_bytes),
                     }
                 ],
             }
         ),
         encoding="utf-8",
     )
+    return inst_dir, pdf_path, sha, len(pdf_bytes)
+
+
+def test_tax_overview_end_to_end_load_release_and_freeze(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """Load, release (CSV + manifest), and freeze tax overview end-to-end against PostgreSQL."""
+    inst_dir, pdf_path, sha, file_bytes = _write_synthetic_instance(tmp_path)
 
     instance = load_instance(inst_dir)
     source = load_source(inst_dir, "haushalt")
@@ -204,7 +210,9 @@ address = "https://example.invalid/haushalt"
             _synthetic_plan_reading(2026, gb_teur=2400, ku_teur=4800, cameral_year=2018),
             instance=instance,
             source=source,
-            pdf_path=pdf_path,
+            filename=pdf_path.name,
+            sha256=sha,
+            file_bytes=file_bytes,
             plan_year=2026,
             fetched_at=fetched,
         )

@@ -42,6 +42,7 @@ from haushalt.instance import (
     InstanceConfigError,
     Refile,
     SupplementUnit,
+    TaxOverviewCell,
     TaxOverviewColumn,
     load_corrections,
     load_instance,
@@ -91,6 +92,7 @@ from haushalt.tax_overview import (
     ReleasedTaxOverviewRow,
     TaxOverviewAccountsDiff,
     TaxOverviewCorrectionRecord,
+    TaxOverviewUncomparedLine,
     reconcile_tax_overviews,
 )
 from malenter import config, db
@@ -506,6 +508,9 @@ class ReleaseResult:
     tax_overview_corrections: tuple[TaxOverviewCorrectionRecord, ...] = ()
     tax_overview_accounts_diffs: tuple[TaxOverviewAccountsDiff, ...] = ()
     tax_overview_skipped: tuple[tuple[int, int | None, int, str], ...] = ()
+    tax_overview_unapplied: tuple[str, ...] = ()
+    tax_overview_uncompared: tuple[TaxOverviewUncomparedLine, ...] = ()
+    tax_overview_classified_unlabeled: tuple[tuple[int, int | None, int, int, str], ...] = ()
 
 
 def compute_accounts_checks(
@@ -3220,6 +3225,9 @@ def release(
     tax_overview_columns = tuple(
         item for item in all_corrections if isinstance(item, TaxOverviewColumn)
     )
+    tax_overview_cells = tuple(
+        item for item in all_corrections if isinstance(item, TaxOverviewCell)
+    )
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -3349,7 +3357,8 @@ def release(
             tax_reconciled = reconcile_tax_overviews(
                 loaded_tax_tables,
                 accounts_by_year=accounts_single_items,
-                column_corrections=tax_overview_columns if loaded_tax_tables else (),
+                column_corrections=tax_overview_columns,
+                cell_corrections=tax_overview_cells,
                 ars=instance.area.ars,
             )
             _insert_published_tax_overview(
@@ -3459,6 +3468,9 @@ def release(
         tax_overview_corrections=tax_reconciled.corrections,
         tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
         tax_overview_skipped=tax_reconciled.skipped_tables,
+        tax_overview_unapplied=tax_reconciled.unapplied_corrections,
+        tax_overview_uncompared=tax_reconciled.uncompared_lines,
+        tax_overview_classified_unlabeled=tax_reconciled.classified_unlabeled,
     )
 
 
@@ -3613,6 +3625,9 @@ def format_release_summary(result: ReleaseResult) -> str:
         or result.tax_overview_corrections
         or result.tax_overview_accounts_diffs
         or result.tax_overview_skipped
+        or result.tax_overview_unapplied
+        or result.tax_overview_uncompared
+        or result.tax_overview_classified_unlabeled
     ):
         lines.append(
             f"tax overview (§ 6 Abs. 1 Nr. 1 GemHVO): {result.tax_overview_rows} rows released"
@@ -3625,7 +3640,7 @@ def format_release_summary(result: ReleaseResult) -> str:
             )
         for diff in result.tax_overview_accounts_diffs:
             supp_part = f" supp {diff.source_supplement}" if diff.source_supplement else ""
-            action = "accounts won" if diff.overridden else "reclassified"
+            action = "accounts won" if diff.overridden else "noted"
             lines.append(
                 f"  - accounts diff ({action}) plan {diff.source_plan_year}{supp_part} "
                 f"p.{diff.page} {diff.fiscal_year} {diff.line_code} ({diff.account}): "
@@ -3635,6 +3650,19 @@ def format_release_summary(result: ReleaseResult) -> str:
         for py, sp, pg, reason in result.tax_overview_skipped:
             supp_part = f" supp {sp}" if sp else ""
             lines.append(f"  - skipped tax overview plan {py}{supp_part} p.{pg}: {reason}")
+        for unapplied in result.tax_overview_unapplied:
+            lines.append(f"  - unapplied correction (document not loaded): {unapplied}")
+        for uncmp in result.tax_overview_uncompared:
+            acct_part = f" ({uncmp.account})" if uncmp.account else ""
+            lines.append(
+                f"  - uncompared result line {uncmp.fiscal_year} {uncmp.line_code}{acct_part}: "
+                f"{uncmp.reason}"
+            )
+        for py, sp, pg, fy, kind in result.tax_overview_classified_unlabeled:
+            supp_part = f" supp {sp}" if sp else ""
+            lines.append(
+                f"  - unlabeled column classified plan {py}{supp_part} p.{pg} col {fy} -> {kind}"
+            )
 
     return "\n".join(lines)
 

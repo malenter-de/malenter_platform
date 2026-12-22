@@ -641,9 +641,21 @@ def test_format_release_summary_includes_tax_overview_diffs_and_corrections() ->
     assert "2143499" in summary
 
 
-def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(tmp_path: Path) -> None:
+def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
     """F3: system test synthetic reading builds cleanly and non-empty SQL paths round-trip."""
     import importlib.util
+
+    from haushalt.answers import PublishedRelease, TaxOverviewCorrectionRow, TaxOverviewRow
+    from haushalt.load import _insert_tax_overviews, map_reading
+    from haushalt.release import (
+        _fetch_accounts_single_accounts,
+        _fetch_load_tax_overviews,
+        _insert_published_tax_overview,
+    )
+    from malenter.freeze import ReleaseRow
 
     sys_test_path = Path(__file__).resolve().parents[1] / "system" / "test_tax_overview.py"
     spec = importlib.util.spec_from_file_location("haushalt_sys_tax_overview", sys_test_path)
@@ -667,6 +679,152 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(tmp_path:
     assert src.find_document(pdf_path.name, file_bytes=file_bytes) is not None
     assert inst.area.ars == mod.SYNTHETIC_ARS
     assert len(sha) == 64
+
+    # 3. Round-trip non-empty tax overview rows through the real SQL helpers in load & release.
+    mapped = map_reading(reading)
+    assert len(mapped.tax_overviews) == 1
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self.to_tables: list[tuple[object, ...]] = []
+            self.to_amounts: list[tuple[object, ...]] = []
+            self.pub_rows: list[tuple[object, ...]] = []
+            self.pub_corrs: list[tuple[object, ...]] = []
+            self._rows: list[tuple[object, ...]] = []
+
+        def execute(self, sql: str, params: tuple[object, ...] | None = None) -> _FakeCursor:
+            q = " ".join(sql.split())
+            if q.startswith("INSERT INTO haushalt.tax_overview_table"):
+                assert params is not None
+                tid = len(self.to_tables) + 1
+                self.to_tables.append((tid, *params))
+                self._rows = [(tid,)]
+            elif "FROM haushalt.tax_overview_table" in q:
+                self._rows = list(self.to_tables)
+            elif "FROM haushalt.tax_overview_amount" in q:
+                self._rows = list(self.to_amounts)
+            elif "FROM haushalt.plan_table pt" in q and "l.item_no IS NOT NULL" in q:
+                # Simulate released annual accounts single-account row (load_id=99, item 4012000).
+                self._rows = [(99, "4012000", 230_010_000, 2_300_100, 5)]
+            else:
+                msg = f"Unexpected SQL in fake cursor: {q}"
+                raise AssertionError(msg)
+            return self
+
+        def executemany(self, sql: str, seq: list[tuple[object, ...]]) -> None:
+            q = " ".join(sql.split())
+            if q.startswith("INSERT INTO haushalt.tax_overview_amount"):
+                self.to_amounts.extend(seq)
+            elif q.startswith("INSERT INTO published.haushalt_tax_overview ("):
+                self.pub_rows.extend(seq)
+            elif q.startswith("INSERT INTO published.haushalt_tax_overview_correction"):
+                self.pub_corrs.extend(seq)
+            else:
+                msg = f"Unexpected executemany SQL: {q}"
+                raise AssertionError(msg)
+
+        def fetchone(self) -> tuple[object, ...] | None:
+            return self._rows[0] if self._rows else None
+
+        def fetchall(self) -> list[tuple[object, ...]]:
+            return list(self._rows)
+
+    cur = _FakeCursor()
+    _insert_tax_overviews(cur, 10, mapped.tax_overviews)  # type: ignore[arg-type]
+    assert len(cur.to_tables) == 1
+    assert len(cur.to_amounts) == 10  # 5 lines * 2 columns
+
+    loaded_tables = _fetch_load_tax_overviews(
+        cur,  # type: ignore[arg-type]
+        [(10, "budget_plan", 2026, None, sha, "Haushaltsplan 2026")],
+    )
+    assert len(loaded_tables) == 1
+    assert len(loaded_tables[0].amounts) == 10
+
+    accounts_items = _fetch_accounts_single_accounts(
+        cur,  # type: ignore[arg-type]
+        [(99, 2018, SHA_JA24)],
+    )
+    assert accounts_items[2018]["4012000"].amount_cents == 230_010_000
+
+    rec = reconcile_tax_overviews(
+        loaded_tables,
+        accounts_by_year=accounts_items,
+        column_corrections=(),
+        ars=inst.area.ars,
+    )
+    _insert_published_tax_overview(
+        cur,  # type: ignore[arg-type]
+        release_id=1,
+        ars=inst.area.ars,
+        rows=rec.rows,
+        corrections=rec.corrections,
+    )
+    assert len(cur.pub_rows) == len(rec.rows)
+
+    # Verify frozen JSON built from the inserted published rows validates against OpenAPI.
+    pub_rel = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-22.1",
+            released_at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=inst.area.ars,
+            area_name=inst.area.name,
+            note=None,
+        ),
+        documents=(),
+        units=(),
+        amounts=(),
+        tax_overview=tuple(
+            TaxOverviewRow(
+                ars=str(r[1]),
+                line_code=str(r[2]),
+                section=str(r[3]),
+                is_total=bool(r[4]),
+                label=str(r[5]),
+                fiscal_year=int(r[6]),  # type: ignore[arg-type]
+                kind=str(r[7]),
+                amount_eur=int(r[8]),  # type: ignore[arg-type]
+                precision_eur=int(r[9]),  # type: ignore[arg-type]
+                source_kind=str(r[10]),
+                source_plan_year=int(r[11]),  # type: ignore[arg-type]
+                source_supplement=None if r[12] is None else int(r[12]),  # type: ignore[arg-type]
+                document_sha256=str(r[13]),
+                page=int(r[14]),  # type: ignore[arg-type]
+                selected=bool(r[15]),
+                footnote=None if r[16] is None else str(r[16]),
+            )
+            for r in cur.pub_rows
+        ),
+        tax_overview_corrections=tuple(
+            TaxOverviewCorrectionRow(
+                ars=str(c[1]),
+                position=int(c[2]),  # type: ignore[arg-type]
+                kind=str(c[3]),
+                fiscal_year=int(c[4]),  # type: ignore[arg-type]
+                source_plan_year=int(c[5]),  # type: ignore[arg-type]
+                source_supplement=None if c[6] is None else int(c[6]),  # type: ignore[arg-type]
+                document_sha256=str(c[7]),
+                page=int(c[8]),  # type: ignore[arg-type]
+                printed_head=None if c[9] is None else str(c[9]),
+                resolved_kind=str(c[10]),
+                line_code=None if c[11] is None else str(c[11]),
+                printed_eur=None if c[12] is None else int(c[12]),  # type: ignore[arg-type]
+                accounts_eur=None if c[13] is None else int(c[13]),  # type: ignore[arg-type]
+                note=str(c[14]),
+                note_en=None if c[15] is None else str(c[15]),
+            )
+            for c in cur.pub_corrs
+        ),
+    )
+    written = freeze_release(pub_rel, tmp_path / "api", spec_path=haushalt_openapi_spec)
+    to_json = tmp_path / "api" / f"v1/budget/{inst.area.ars}/tax-overview.json"
+    assert to_json in written
+    payload = json.loads(to_json.read_text(encoding="utf-8"))
+    assert payload["years"] == [2018, 2026]
+    assert payload["breaks"][0]["before_year"] == 2019
 
 
 def test_f4_unloaded_or_held_back_document_does_not_abort_release() -> None:

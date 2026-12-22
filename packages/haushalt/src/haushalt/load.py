@@ -150,6 +150,7 @@ class MappedReading:
     tables: tuple[MappedTable, ...]
     supplement: int | None = None
     tax_overviews: tuple[MappedTaxOverviewTable, ...] = ()
+    tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
 
     @property
     def line_count(self) -> int:
@@ -184,6 +185,7 @@ class LoadResult:
     supplement: int | None = None
     amends_load_id: int | None = None
     tax_overview_tables: int = 0
+    tax_overview_unreadable: tuple[tuple[int, str], ...] = ()
 
 
 def budget_pdf_version() -> str:
@@ -626,6 +628,7 @@ def map_reading(reading: Reading) -> MappedReading:
         tables=tuple(mapped_tables),
         supplement=supplement,
         tax_overviews=mapped_tax_overviews,
+        tax_overview_unreadable=tuple(reading.tax_overview_unreadable),
     )
 
 
@@ -1139,4 +1142,5 @@ def load_reading(
         supplement=mapped.supplement,
         amends_load_id=amends_load_id,
         tax_overview_tables=len(mapped.tax_overviews),
+        tax_overview_unreadable=mapped.tax_overview_unreadable,
     )
