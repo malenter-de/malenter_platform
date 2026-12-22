@@ -160,6 +160,37 @@ def test_read_bylaw_pdf_refuses_scanned_cid_supplementary_incomplete_or_ambiguou
         read_bylaw_pdf(ambiguous)
 
 
+def test_read_bylaw_pdf_refuses_drafts_placeholder_dates_and_alternative_supplement_headings(
+    tmp_path: Path,
+    build_text_pdf: Any,
+) -> None:
+    """M3: drafts (Entwurf / placeholder date xx.xx.xxxx) and any Nachtrag heading are refused."""
+    draft_date_items = _bylaw_page_items(year=2021)
+    draft_date_items[2] = (
+        50.5,
+        515.5,
+        "Aufgrund § 77 der Gemeindeordnung wird nach Beschluss der Gemeindevertretung "
+        "vom xx.xx.xxxx folgende Haushaltssatzung erlassen:",
+    )
+    draft_date_pdf = build_text_pdf(tmp_path / "draft_date.pdf", pages=[draft_date_items])
+    with pytest.raises(BylawTaxRatesError, match=r"no readable budget bylaw|draft"):
+        read_bylaw_pdf(draft_date_pdf)
+
+    entwurf_pdf = build_text_pdf(
+        tmp_path / "entwurf.pdf",
+        pages=[_bylaw_page_items(heading="Entwurf Haushaltssatzung")],
+    )
+    with pytest.raises(BylawTaxRatesError, match=r"no readable budget bylaw|draft"):
+        read_bylaw_pdf(entwurf_pdf)
+
+    alt_supp_pdf = build_text_pdf(
+        tmp_path / "alt_supp.pdf",
+        pages=[_bylaw_page_items(heading="1. Nachtrag zur Haushaltssatzung")],
+    )
+    with pytest.raises(BylawTaxRatesError, match=r"no readable budget bylaw|supplementary"):
+        read_bylaw_pdf(alt_supp_pdf)
+
+
 def test_read_bylaw_transcription_validates_dual_evidence_and_refuses_malformed(
     tmp_path: Path,
 ) -> None:
