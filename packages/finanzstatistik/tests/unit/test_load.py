@@ -202,8 +202,8 @@ class _InMemoryFinanceCursor:
         if "FROM CORE.DOCUMENT" in upper and upper.startswith("SELECT"):
             sha = params[0]
             if sha in self._db.documents:
-                doc_id, src_id, _, _ = self._db.documents[sha]
-                self._rows = [(doc_id, src_id)]
+                doc_id, src_id, _, official_url = self._db.documents[sha]
+                self._rows = [(doc_id, src_id, official_url)]
             return self
 
         if upper.startswith("INSERT INTO CORE.DOCUMENT"):

@@ -694,15 +694,20 @@ def _ensure_document(
         msg = f"sha256 must be 64 lower-case hex characters, got {sha256!r}"
         raise LoadError(msg)
     existing = cur.execute(
-        "SELECT id, source_id FROM core.document WHERE sha256 = %s",
+        "SELECT id, source_id, official_url FROM core.document WHERE sha256 = %s",
         (sha256,),
     ).fetchone()
     if existing is not None:
-        existing_id, existing_source_id = int(existing[0]), str(existing[1])
-        if existing_source_id != source_id:
+        existing_id, existing_source_id, existing_url = (
+            int(existing[0]),
+            str(existing[1]),
+            str(existing[2]),
+        )
+        if existing_url != official_url:
             msg = (
                 f"File {filename!r} (sha256={sha256}) is already registered under source "
-                f"{existing_source_id!r}, cannot load under {source_id!r}"
+                f"{existing_source_id!r} with differing official_url {existing_url!r} "
+                f"(incoming {official_url!r})"
             )
             raise LoadError(msg)
         return existing_id
