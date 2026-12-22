@@ -38,12 +38,14 @@ text_en = "From 2010 onward, core budget debt includes cash (liquidity) credits;
 # Note on the Zensus-2011 switchover year: the CSV footer states
 # "Ab dem Berichtsjahr 2011 und 2022 nach dem Zensus 2011 bzw. 2022", but the
 # actual 2011 and 2012 values in the export still divide by the 1987-based
-# population count (for Malente: 2011 debt 4,944,000 / 456 = 10,842 and
-# property tax B 1,452,415 / 134 = 10,839 vs printed 10,852; 2012 debt
-# 5,245,000 / 485 = 10,814 and property tax B 1,470,791 / 136 = 10,815 vs
-# printed 10,809; 2013 debt 5,214,000 / 502 = 10,386 and property tax B
-# 1,521,769 / 147 = 10,352 vs printed Zensus-2011 count 10,389; investment
-# credits and liquidity credits match the same 2013 switch). Because all
+# population count. For Malente, euros / euros per resident:
+#   2011: debt 4,944,000 / 456 = 10,842, property tax B 1,407,416 / 130 = 10,826
+#         (1987-based count: 10,852)
+#   2012: debt 5,245,000 / 485 = 10,814, property tax B 1,469,955 / 136 = 10,808
+#         (1987-based count: 10,809)
+#   2013: debt 5,214,000 / 502 = 10,386, property tax B 1,522,470 / 147 = 10,357
+#         (2011 census: 10,389)
+# Investment credits and liquidity credits switch in the same year. Because all
 # per-resident indicators share one export and denominator, the break is placed
 # at 2013 across all of them.
 [[breaks]]
@@ -79,8 +81,8 @@ indicators = [
   "social_benefits_per_resident",
   "youth_welfare_per_resident",
 ]
-text_de = "Ab dem Berichtsjahr 2013 beruhen die Werte je Einwohnerin und Einwohner tatsächlich auf den Bevölkerungszahlen nach dem Zensus 2011 statt auf der Fortschreibung der Volkszählung 1987 (die Fußnote des Wegweiser-Exports nennt 2011, doch die Werte für 2011 und 2012 verwenden noch die Fortschreibung von 1987)."
-text_en = "From 2013 onward, per-resident values actually use population counts based on the 2011 census instead of projections from the 1987 census (the Wegweiser export footer names 2011, but the 2011 and 2012 figures still divide by the 1987-based count)."
+text_de = "Ab dem Berichtsjahr 2013 beruhen die Werte je Einwohnerin und Einwohner auf den Bevölkerungszahlen nach dem Zensus 2011, davor auf der fortgeschriebenen Volkszählung von 1987."
+text_en = "From 2013 onward, the figures per resident use the population counted by the 2011 census, before that the updated count of the 1987 census."
 
 [[breaks]]
 fiscal_year = 2022

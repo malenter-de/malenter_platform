@@ -53,6 +53,7 @@ and the publisher's official file addresses:
 | `licence` | no for load; required before release | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
 | `terms` | no | Terms-of-use note. |
 | `area_name` | no (`timeline_csv` only) | Expected municipality name in the CSV header; defaults to `[area] name` from `instance.toml`. |
+| `dataset` | no | `"bevoelkerung"`. Needed beside a `format`: readers of another dataset pass the file over. |
 | `workbook_source` | no (`timeline_csv` only) | Companion workbook source id (e.g. `"population"`) whose declared reference dates must already be loaded in the database before the CSV can be loaded, guaranteeing overlap verification for every workbook year. |
 | `[files]` | yes | For `"workbook"`: `"YYYY-MM-DD" = "<url>"` per reference date. For `"timeline_csv"`: `export = "<url>"` for the CSV export. Recorded in `core.document.official_url`. |
 

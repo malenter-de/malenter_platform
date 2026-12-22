@@ -164,7 +164,7 @@ INDICATORS: Final[tuple[FinanceIndicator, ...]] = (
         label_en="Property tax B revenue per resident (statistical office)",
         source_wording=(
             "Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts "
-            "(30.06., 2016: 31.12.2015) in Euro je Einwohner:in (Statistisches Amt, L II 7)"
+            "in Euro je Einwohner:in (Statistisches Amt, L II 7)"
         ),
     ),
     FinanceIndicator(

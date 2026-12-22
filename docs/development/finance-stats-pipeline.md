@@ -284,7 +284,7 @@ distinct codes).
 | `property_tax_b_revenue` | `EUR` | Property tax B revenue | Grundsteuer B – Istaufkommen | Grundsteuer B – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `property_tax_b_rate` | `percent` | Property tax B assessment rate | Grundsteuer B – Hebesatz | Grundsteuer B – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
 | `property_tax_b_base` | `EUR` | Property tax B base amount | Grundsteuer B – Grundbetrag | Grundsteuer B – Grundbetrag in Euro (Statistisches Amt, L II 7) |
-| `property_tax_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident (statistical office) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (Statistisches Amt) | Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts (30.06., 2016: 31.12.2015) in Euro je Einwohner:in (Statistisches Amt, L II 7) |
+| `property_tax_b_per_resident` | `EUR_per_resident` | Property tax B revenue per resident (statistical office) | Grundsteuer B – Istaufkommen je Einwohnerin und Einwohner (Statistisches Amt) | Grundsteuer B – Istaufkommen / Einwohnerzahl des Berichts in Euro je Einwohner:in (Statistisches Amt, L II 7) |
 | `trade_tax_revenue` | `EUR` | Trade tax revenue | Gewerbesteuer – Istaufkommen | Gewerbesteuer – Istaufkommen in Euro (Statistisches Amt, L II 7) |
 | `trade_tax_rate` | `percent` | Trade tax assessment rate | Gewerbesteuer – Hebesatz | Gewerbesteuer – Hebesatz in % / v.H. (Statistisches Amt, L II 7) |
 | `trade_tax_base` | `EUR` | Trade tax base amount | Gewerbesteuer – Grundbetrag | Gewerbesteuer – Grundbetrag in Euro (Statistisches Amt, L II 7) |
