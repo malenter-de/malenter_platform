@@ -6,8 +6,11 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
 import { formatDate, formatEuroCents, formatInteger, formatSignedEuroCents } from "../src/lib/format.ts";
 import {
+	buildPerCapitaMethodBody,
 	buildPerCapitaMultiYearNote,
 	computePerCapitaAmount,
 	resolvePopulationDenominator,
@@ -399,4 +402,44 @@ test("Req 5: prepending historical 2000-2017 figures leaves every budget year fr
 		"de",
 	);
 	assert.equal(spanNote?.censusBreak?.bases, "Volkszählung 1987 → Zensus 2011 → Zensus 2022");
+});
+
+test("buildPerCapitaMethodBody derives census bases and switchover years from data, with no hard-coded years in copy", () => {
+	for (const [localeName, sec] of [
+		["de", de.pages.method.perCapitaSection],
+		["en", en.pages.method.perCapitaSection],
+	]) {
+		assert.doesNotMatch(
+			sec.body,
+			/\b20(?:11|21|22)\b/,
+			`${localeName}: perCapitaSection.body must not hard-code years`,
+		);
+		assert.doesNotMatch(
+			sec.censusBreakClause,
+			/\b20(?:11|21|22)\b/,
+			`${localeName}: censusBreakClause must not hard-code years`,
+		);
+	}
+
+	const futurePop = makePopulation([
+		{ date: "2029-12-31", residents: 10500, basis: "Zensus 2022" },
+		{ date: "2031-12-31", residents: 10900, basis: "Zensus 2031" },
+	]);
+	const deText = buildPerCapitaMethodBody(futurePop, "de");
+	const enText = buildPerCapitaMethodBody(futurePop, "en");
+	assert.match(deText, /Zensus 2022 → Zensus 2031/);
+	assert.match(deText, /\b2031\b/);
+	assert.doesNotMatch(deText, /\b2011\b/);
+	assert.match(enText, /2022 census → 2031 census/);
+	assert.match(enText, /\b2031\b/);
+	assert.doesNotMatch(enText, /\b2011\b/);
+	assert.doesNotMatch(enText, /\bbasis\b/i);
+
+	// Single census basis omits the census-break clause entirely.
+	const singleBasisPop = makePopulation([
+		{ date: "2024-12-31", residents: 10200, basis: "Zensus 2022" },
+		{ date: "2025-12-31", residents: 10300, basis: "Zensus 2022" },
+	]);
+	assert.doesNotMatch(buildPerCapitaMethodBody(singleBasisPop, "de"), /2022/);
+	assert.doesNotMatch(buildPerCapitaMethodBody(singleBasisPop, "en"), /2022/);
 });
