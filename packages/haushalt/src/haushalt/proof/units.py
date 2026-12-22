@@ -384,6 +384,16 @@ class UnitCheck:
         )
         account_line = len(account_of(row)) == 7
 
+        def replaced(column: int, found: int) -> bool:
+            """Say whether a supplement took this figure of an account line out."""
+            period = table.periods.get(column)
+            # Its budget year goes, and an empty commitment with it.
+            return (
+                account_line
+                and supplemented
+                and (period == self.year or (period == COMMITMENT and not found))
+            )
+
         def extra(line: Figures) -> Figures:
             """Return the printed figures the release has no cell for and should have."""
             if derived and of_supplement:
@@ -392,18 +402,9 @@ class UnitCheck:
                 column: found
                 for column, found in line.items()
                 if column not in expected
+                and not replaced(column, found)
                 # No page prints the row, so a sum of nothing is not missing.
                 and not (derived and not found)
-                # A supplement takes the budget year's figure of an account line
-                # out of the release, and an empty commitment with it.
-                and not (
-                    account_line
-                    and supplemented
-                    and (
-                        table.periods.get(column) == self.year
-                        or (table.periods.get(column) == COMMITMENT and not found)
-                    )
-                )
             }
 
         def agrees(line: Figures, column: int) -> bool:
@@ -426,6 +427,12 @@ class UnitCheck:
                 if (text := self._page(number)) is not None
                 for line in text.lines
             )
+        if ok and not derived:
+            line = next(filter(matches, candidates), {})
+            left_out = sum(c not in expected and replaced(c, v) for c, v in line.items())
+            if left_out:
+                reason = "an account line's budget year, which the supplement replaced"
+                self.outcome.skip(self.year, CHECK, reason, left_out)
         shown: Figures = expected
         unreleased: Figures = {}
         if not ok:
