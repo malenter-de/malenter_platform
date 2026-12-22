@@ -27,7 +27,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
-import { fileNameFromUrl, type LicenceInfo, resolveLicence } from "./licences.ts";
+import { fileNameFromUrl, isNoAttributionLicence, type LicenceInfo, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
 /** Formatted value derived from an indicator's numeric figure and unit. */
@@ -715,7 +715,7 @@ export function prepareFinanceStatsPageModel(
 
 	const sources: FinanceStatsSourceCard[] = stats.sources.map((src) => {
 		const licenceInfo = resolveLicence(src.licence);
-		const isCc0 = src.licence === "CC0-1.0";
+		const isCc0 = isNoAttributionLicence(src.licence);
 		const licenceTemplate = isCc0 ? fsCopy.sourceCc0Note : fsCopy.sourceLicenceLabel;
 		const resolvedFiles = buildFinanceStatsSourceFiles(src, sourceFilesByKey?.get(src.key), locale);
 		const primaryUrl = resolvedFiles.files[0]?.url ?? src.address;
