@@ -1919,6 +1919,48 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 	const d7En = wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2019, role: "actual" }, "en", "expenses");
 	assert.ok(d7En, "D7 result diff must produce an English notice");
 	assert.match(d7En.note, /€42,234/);
+	// L3: income and result measures produce dedicated notices in DE and EN.
+	const d7IncomeDe = wholeBudgetResultDiffNotice(
+		dept2021,
+		doc2021,
+		{ fiscalYear: 2019, role: "actual" },
+		"de",
+		"income",
+	);
+	assert.ok(d7IncomeDe, "L3: income diff must produce a German notice");
+	assert.match(d7IncomeDe.note, /Einnahmen/);
+	assert.match(d7IncomeDe.note, /374/);
+	assert.match(d7IncomeDe.note, /16\.990\.428/);
+	const d7IncomeEn = wholeBudgetResultDiffNotice(
+		dept2021,
+		doc2021,
+		{ fiscalYear: 2019, role: "actual" },
+		"en",
+		"income",
+	);
+	assert.ok(d7IncomeEn, "L3: income diff must produce an English notice");
+	assert.match(d7IncomeEn.note, /income/i);
+	assert.match(d7IncomeEn.note, /€374/);
+	const d7ResultDe = wholeBudgetResultDiffNotice(
+		dept2021,
+		doc2021,
+		{ fiscalYear: 2019, role: "actual" },
+		"de",
+		"result",
+	);
+	assert.ok(d7ResultDe, "L3: result diff must produce a German notice");
+	assert.match(d7ResultDe.note, /Ergebnis/);
+	assert.match(d7ResultDe.note, /41\.675/);
+	const d7ResultEn = wholeBudgetResultDiffNotice(
+		dept2021,
+		doc2021,
+		{ fiscalYear: 2019, role: "actual" },
+		"en",
+		"result",
+	);
+	assert.ok(d7ResultEn, "L3: result diff must produce an English notice");
+	assert.match(d7ResultEn.note, /net result/i);
+	assert.match(d7ResultEn.note, /€41,675/);
 	assert.equal(
 		wholeBudgetResultDiffNotice(dept2021, doc2021, { fiscalYear: 2020, role: "actual" }, "de", "expenses"),
 		null,
@@ -1971,6 +2013,12 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			root.financial = structuredClone(unitsFin2025);
 		}
 		const rootDept2025 = dept2025.nodes.find((n) => n.id === "root");
+		const overallFigs2025 = structuredClone(rootDept2025.figures);
+		for (const fig of overallFigs2025) {
+			if (fig.fiscal_year === 2025 && fig.role === "plan" && fig.income !== null) {
+				fig.income += 15_000;
+			}
+		}
 		for (const node of dept2025.nodes) {
 			if (node.parent === "root") node.parent = "gesamthaushalt";
 		}
@@ -1981,7 +2029,7 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			label: "Gesamthaushalt",
 			code: null,
 			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
-			figures: structuredClone(rootDept2025.figures),
+			figures: overallFigs2025,
 			financial: overallFin2025,
 			kinds: structuredClone(rootDept2025.kinds ?? []),
 			financial_kinds: structuredClone(rootDept2025.financial_kinds ?? []),
@@ -2049,7 +2097,7 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 
 		await buildSiteToOutDir(apiDir, distDir, "whole-diff");
 
-		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans notice.
+		// D6: /2025/plan/ and /2025/plan/investitionen/ (plus EN) show the missing loans notice without a dead /daten/ link (M2).
 		for (const [route, scope, amt1, amt2] of [
 			["/2025/plan/", "lens-investments", "4.001.200", "1.528.900"],
 			["/2025/plan/investitionen/", "investments-summary", "4.001.200", "1.528.900"],
@@ -2065,6 +2113,29 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			);
 			assert.ok(match, `${route}: expected CorrectionNotice with scope=${scope}`);
 			assert.ok(match[1].includes(amt1) && match[1].includes(amt2), `${route}: notice must name ${amt1} and ${amt2}`);
+			assert.doesNotMatch(
+				match[1],
+				/data-correction-data-link/,
+				`${route}: whole-budget-only notice must not link to a nonexistent note on /daten/ (M2)`,
+			);
+		}
+
+		// L3 + M2: /2025/plan/einnahmen/ and /en/2025/plan/income/ show the 15,000 EUR income diff notice without a dead /daten/ link.
+		for (const [route, diffText] of [
+			["/2025/plan/einnahmen/", "15.000"],
+			["/en/2025/plan/income/", "€15,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const match = html.match(
+				/<div\b[^>]*data-correction-notice[^>]*data-correction-scope="hero"[^>]*>([\s\S]*?)<\/div>/i,
+			);
+			assert.ok(match, `${route}: expected hero CorrectionNotice for income diff (L3)`);
+			assert.ok(match[1].includes(diffText), `${route}: income notice must name ${diffText}`);
+			assert.doesNotMatch(
+				match[1],
+				/data-correction-data-link/,
+				`${route}: income whole-budget-only notice must not link to /daten/ (M2)`,
+			);
 		}
 
 		// D6 must NOT appear on default /2025/ or /2025/investitionen/ (those show annual accounts financial).
@@ -2077,13 +2148,18 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			);
 		}
 
-		// D7: /2024/ (default actual view whose breakdown reads plan 2026 actual col 2024) shows 42.234 EUR notice.
+		// D7 + M2: /2024/ (default actual view whose breakdown reads plan 2026 actual col 2024) shows 42.234 EUR notice without a dead /daten/ link.
 		const html2024 = await readFile(routeToDistFile(distDir, "/2024/"), "utf8");
 		const brkMatch = html2024.match(
 			/<div\b[^>]*data-correction-notice[^>]*data-correction-scope="breakdown-overall"[^>]*>([\s\S]*?)<\/div>/i,
 		);
 		assert.ok(brkMatch, "/2024/: expected breakdown-overall CorrectionNotice for D7 result diff");
 		assert.ok(brkMatch[1].includes("42.234"), "/2024/: notice must name the 42.234 EUR difference");
+		assert.doesNotMatch(
+			brkMatch[1],
+			/data-correction-data-link/,
+			"/2024/: breakdown whole-budget-only notice must not link to /daten/ (M2)",
+		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
