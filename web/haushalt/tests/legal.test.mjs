@@ -796,3 +796,15 @@ test("Req 1 (F4): missing or malformed indicators.csv in a finance-statistics re
 		await rm(tmpStats, { recursive: true, force: true });
 	}
 });
+
+test("a unit whose number the plan prints twice names its parent and its entry", async () => {
+	const { formatUnitIdentifier } = await import("../src/lib/page-meta.ts");
+	const unit = (slug, key = "57") => ({ level: "Produktbereich", key, slug });
+	assert.equal(formatUnitIdentifier(unit("produktbereich-57"), "de"), "Produktbereich 57");
+	assert.equal(formatUnitIdentifier(unit("3-produktbereich-57"), "de"), "Produktbereich 57 (unter 3)");
+	assert.equal(formatUnitIdentifier(unit("4-produktbereich-57"), "en"), "Produktbereich 57 (under 4)");
+	assert.equal(
+		formatUnitIdentifier(unit("3-31-produktbereich-311-2", "311"), "de"),
+		"Produktbereich 311 (unter 3-31, 2. Eintrag)",
+	);
+});

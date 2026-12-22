@@ -182,6 +182,8 @@ export const de = {
 		basisActual: "Ergebnis",
 		basisPlanned: "Plan",
 		unassignedTag: "ohne Zuordnung",
+		underParent: "unter {parent}",
+		repeatedEntry: "{entry}. Eintrag",
 		lensView: {
 			task: "nach Aufgaben",
 			department: "nach Ämtern",

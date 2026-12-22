@@ -147,6 +147,8 @@ export const en: Copy = {
 		basisActual: "Result",
 		basisPlanned: "Plan",
 		unassignedTag: "unassigned",
+		underParent: "under {parent}",
+		repeatedEntry: "entry {entry}",
 		lensView: {
 			task: "by task",
 			department: "by department",

@@ -182,8 +182,8 @@ first screen is simple, and nothing is hidden behind it.
    titles put the page's own name first, followed by what distinguishes
    it (plain-language kind and number such as *Budgetgruppe 4301* or
    *Produktbudget 21107*, view *nach Aufgaben* / *nach Ämtern*, basis
-   and year), trimming long names at a word boundary around 65
-   characters for the distinguishing core with the municipality last. A
+   and year), with the municipality last. A name of up to 48
+   characters stays whole; a longer one is cut at a word boundary. A
    build-time check fails the build naming both routes if any two
    indexable pages of one language share a title or a description.
 5. **Plan and actual are named in words**, never by colour alone:

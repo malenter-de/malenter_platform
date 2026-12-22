@@ -475,7 +475,10 @@ const allUnitTermNotes = buildTermNotes(
 const alternates = unitAlternates(fiscalYear, slug, ctx.view);
 const shortBasis = shortBasisWord(unitIsActual, locale);
 const unitId = formatUnitIdentifier(detail.unit, locale);
-const pageTitle = buildDistinctTitle(unitDisplayName, `, ${unitId} – ${shortBasis} ${fiscalYear}`);
+const pageTitle = buildDistinctTitle(
+	unitDisplayName,
+	unitId === unitDisplayName ? ` – ${shortBasis} ${fiscalYear}` : `, ${unitId} – ${shortBasis} ${fiscalYear}`,
+);
 const controlBarGroups: ControlBarGroup[] =
 	basisControl.kind === "switch"
 		? [

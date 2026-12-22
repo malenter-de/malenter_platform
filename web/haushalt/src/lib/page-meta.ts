@@ -5,6 +5,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import type { LensId, Node, NodeKind, UnitRef } from "./api/index.ts";
+import { fill } from "./text.ts";
 
 const TRAILING_STOPWORDS = new Set([
 	"und",
@@ -110,11 +111,27 @@ export function lensTitleViewPhrase(lens: LensId, locale: Locale): string {
 	return copy[locale].meta.lensView[lens];
 }
 
-/** Plain-language kind + number for a budget unit (e.g. "Budgetgruppe 4301", "Produktbudget 11201"). */
+/**
+ * Plain-language kind + number for a budget unit (e.g. "Budgetgruppe 4301").
+ * A plan may print the same number under two parents; the slug then starts
+ * with the parents' numbers ("3-produktbereich-57"), and so does the
+ * identifier here: "Produktbereich 57 (unter 3)". A number printed twice
+ * under one parent ends in a counter ("…-311-2"): "Produktgruppe 311
+ * (unter 3-31, 2. Eintrag)".
+ */
 export function formatUnitIdentifier(unit: Pick<UnitRef, "level" | "key" | "slug">, locale: Locale): string {
 	const level = unit.level?.trim() || copy[locale].nodeKinds.unit;
 	const key = unit.key?.trim() || unit.slug;
-	return `${level} ${key}`;
+	// The whole-budget unit has no number: its key repeats its level.
+	if (key.toLowerCase() === level.toLowerCase()) return level;
+	const keySlug = key.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+	const parent = unit.slug.match(/^(\d+(?:-\d+)*)-[a-z]/)?.[1];
+	const entry = unit.slug.match(new RegExp(`-${keySlug}-(\\d+)$`))?.[1];
+	const notes = [
+		parent && fill(copy[locale].meta.underParent, { parent }),
+		entry && fill(copy[locale].meta.repeatedEntry, { entry }),
+	].filter(Boolean);
+	return notes.length > 0 ? `${level} ${key} (${notes.join(", ")})` : `${level} ${key}`;
 }
 
 /** Plain-language kind + number for a lens or trend node (null for root). */
