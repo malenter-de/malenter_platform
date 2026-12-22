@@ -1395,3 +1395,93 @@ def test_proof_cli_exit_codes_0_1_2(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         proof_main.main(["--release", str(rel), "--archive", str(arch), "--instance", str(inst)])
         == 2
     )
+
+
+def test_supplemented_two_part_unit_without_api_flags_missing_account_cell(tmp_path: Path) -> None:
+    """M1: without frozen api/ unit answers, a missing budget-year account cell must not pass."""
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            rows[0]
+            | {
+                "statement": "financial",
+                "unit_slug": "one",
+                "part": str(part),
+                "row_no": row,
+                "item_no": item,
+                "breakdown": "true" if item else "",
+                "column_no": str(column),
+                "fiscal_year": str(year),
+                "amount_eur": str(value),
+                "page": "1",
+                "supplement": supp,
+                "replaced_amount_eur": "500" if supp else "",
+                "replaced_page": "1" if supp else "",
+            }
+            for part, row, item, column, year, value, supp in (
+                (1, "37", "", 6, 2026, 600, "1"),
+                (2, "13", "7517000", 4, 2024, 100, ""),
+                (2, "13", "7517000", 5, 2025, 200, ""),
+                # Budget-year cell (col 6: 422,900) missing with no api/ list!
+                (2, "36", "7927000", 4, 2024, 10, ""),
+                (2, "36", "7927000", 5, 2025, 20, ""),
+                (2, "36", "7927000", 6, 2026, 30, ""),
+            )
+        ],
+    )
+    page = plan_page(
+        "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
+        line("    7517000 Zinsen", "100", "200", "422.900"),
+        line("    7927000 Tilgung", "10", "20", "30"),
+    )
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker.units(2026, [page], [])
+    assert any(
+        "7517000" in item.row and item.printed == 422_900 and item.released is None
+        for item in checker.outcome.unexplained
+    )
+
+
+def test_supplemented_release_without_api_raises_proof_error_and_exits_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """M1: running proof on a supplemented release with no api/ must fail with ProofError (exit 2)."""
+    from haushalt.instance import load_instance
+    from haushalt.proof import __main__ as proof_main
+    from haushalt.proof.run import ProofError, run_proof
+
+    inst_dir = tmp_path / "inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
+        '[project]\nname = "muster.de"\n',
+        encoding="utf-8",
+    )
+    rel_dir = tmp_path / "rel"
+    rel_dir.mkdir()
+    make_release(rel_dir)
+    rewrite(
+        rel_dir / "documents.csv",
+        lambda rows: [
+            *rows,
+            {
+                "plan_year": "2026",
+                "kind": "supplementary_budget",
+                "title": "1. Nachtrag 2026",
+                "sha256": "s",
+            },
+        ],
+    )
+    arch = tmp_path / "arch"
+    arch.mkdir()
+
+    instance = load_instance(inst_dir)
+    with pytest.raises(ProofError, match="api/"):
+        run_proof(rel_dir, arch, instance, inst_dir)
+
+    rc = proof_main.main(
+        ["--release", str(rel_dir), "--archive", str(arch), "--instance", str(inst_dir)]
+    )
+    assert rc == 2
+    assert "api/" in capsys.readouterr().err
