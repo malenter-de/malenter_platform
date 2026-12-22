@@ -431,27 +431,13 @@ class Checker:
         leaves = self.leaves(year, statement)
         # The first column is the plan so far, the last the plan as amended.
         sides = {printed.columns[0]: ("previous", False), printed.columns[-1]: ("new", True)}
-        current = None
-        if released is not None:
-            current = next(c for c, found in released.periods.items() if found == year)
-        for row, cells in printed.rows.items():
-            for column, (value, page) in cells.items():
-                if column not in sides:
-                    continue
-                name, in_force = sides[column]
-                if released is not None and current is not None and not row.startswith("internal"):
-                    found = released.rows.get(row, {}).get(current)
-                    whole = None
-                    if found is not None:
-                        whole = found.in_force if in_force else found.original
-                    self.outcome.add(year, check, row, name, page, value, whole)
-                if row not in _SUMMABLE[statement] and released is None:
-                    self.outcome.skip(year, check, f"row {row} is not in the release files")
-        if released is not None and current is not None:
-            for row, cells in released.rows.items():
-                found = cells.get(current)
-                if found is not None and row not in printed.rows:
-                    self.outcome.add(year, check, row, "new", found.page, None, found.in_force)
+        if released is None:
+            for row, cells in printed.rows.items():
+                if row not in _SUMMABLE[statement]:
+                    reason = f"row {row} is not in the release files"
+                    self.outcome.skip(year, check, reason, len(sides.keys() & cells.keys()))
+        else:
+            self._supplement_whole(year, check, printed, released, sides)
         for column, (name, in_force) in sides.items():
             for row in sorted(_SUMMABLE[statement]):
                 cell = printed.rows.get(row, {}).get(column)
@@ -478,6 +464,35 @@ class Checker:
                     # The unit check reads the plan's pages, not the supplement's.
                     proven=not in_force and self._proven(year, statement, [row]),
                 )
+
+    def _supplement_whole(
+        self,
+        year: int,
+        check: str,
+        printed: Printed,
+        released: Statement,
+        sides: Mapping[int, tuple[str, bool]],
+    ) -> None:
+        """Compare both sides of every row the print or the released whole holds."""
+        current = next(c for c, found in released.periods.items() if found == year)
+        for row in dict.fromkeys([*printed.rows, *released.rows]):
+            if row.startswith("internal"):
+                continue
+            found = released.rows.get(row, {}).get(current)
+            for column, (name, in_force) in sides.items():
+                cell = printed.rows.get(row, {}).get(column)
+                whole = None
+                if found is not None:
+                    whole = found.in_force if in_force else found.original
+                # A side left blank must be nothing in the release too.
+                if cell is None and not whole:
+                    continue
+                value, page = None, None
+                if cell is not None:
+                    value, page = cell
+                elif found is not None:
+                    page = found.page
+                self.outcome.add(year, check, row, name, page, value, whole)
 
     # --- annual accounts and printed budget units -----------------------------
 
