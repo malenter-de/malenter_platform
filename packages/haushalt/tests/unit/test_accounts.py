@@ -1202,3 +1202,127 @@ def test_get_accounts_reports_items_on_absent_row_and_in_foreign_columns(
         f"Expected mismatch for mixed foreign-column item, got {mismatches_b2}"
     )
     assert next(r for r in acc_b2["result"] if r["row"] == 1)["items"] == []
+
+
+def test_get_accounts_guards_null_row_cell_non_breakdown_items_and_held_back_detailed_table(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """F6 & F3: non-zero item under null row cell fails; breakdown=False is ignored; held-back part=2 yields empty items."""
+    from haushalt.answers import AccountsItemsMismatch, get_accounts
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    # F6(a): Row 1 has a null carryover cell (col 8), but item 4012000 prints 500 there.
+    nonzero_on_null = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [
+                    (4, "result", 2024, 950),
+                    (5, "plan", 2025, 1100),
+                    (6, "result", 2025, 1050),
+                    (8, "carryover", 2026, 500),
+                ],
+            ),
+        ],
+    )
+    mismatches_null: list[AccountsItemsMismatch] = []
+    acc_null = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *nonzero_on_null)),
+        ars,
+        2025,
+        mismatches=mismatches_null,
+    )
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2025", acc_null)
+    assert next(r for r in acc_null["result"] if r["row"] == 1)["items"] == []
+    assert len(mismatches_null) == 1
+    assert (
+        mismatches_null[0].row,
+        mismatches_null[0].column,
+        mismatches_null[0].row_amount,
+        mismatches_null[0].difference,
+    ) == (1, 8, None, 500)
+
+    # F6(b): Extra non-breakdown item (breakdown=False, is_total=False) on a kind row is ignored.
+    non_breakdown_item = AmountRow(
+        ars=ars,
+        plan_year=2025,
+        statement="result",
+        unit_slug="jahresabschluss",
+        part=1,
+        position=99,
+        row_no=11,
+        item_no="5099000",
+        breakdown=False,
+        is_total=False,
+        account_groups=(),
+        label="Zusatzzeile",
+        column_no=6,
+        kind="result",
+        fiscal_year=2025,
+        amount_eur=500,
+        check_status="exact",
+        document_sha256=sha_2025,
+        page=75,
+    )
+    mismatches_nb: list[AccountsItemsMismatch] = []
+    acc_nb = get_accounts(
+        replace(combined, amounts=(*combined.amounts, non_breakdown_item)),
+        ars,
+        2025,
+        mismatches=mismatches_nb,
+    )
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2025", acc_nb)
+    assert mismatches_nb == []
+    assert next(r for r in acc_nb["result"] if r["row"] == 11)["items"] == []
+
+    # F3: Summary result part=1 is released while detailed result part=2 is held back ->
+    # every result row carries items=[], held_back_tables names part=2, and no sum mismatch occurs.
+    updated_docs = tuple(
+        replace(
+            doc,
+            held_back=doc.held_back + 1,
+            held_back_tables=(
+                *doc.held_back_tables,
+                HeldBackRow(
+                    unit_slug="jahresabschluss",
+                    level="Jahresabschluss",
+                    key=None,
+                    unit_name="Jahresabschluss",
+                    statement="result",
+                    part=2,
+                    reason="sum mismatch in detailed result statement",
+                ),
+            ),
+        )
+        if doc.sha256 == sha_2025
+        else doc
+        for doc in combined.documents
+    )
+    mismatches_hb: list[AccountsItemsMismatch] = []
+    acc_hb = get_accounts(
+        replace(combined, documents=updated_docs),
+        ars,
+        2025,
+        mismatches=mismatches_hb,
+    )
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2025", acc_hb)
+    assert mismatches_hb == []
+    assert all(row["items"] == [] for row in acc_hb["result"])
+    assert any(
+        hb["statement"] == "result" and hb["part"] == 2
+        for hb in acc_hb["document"]["held_back_tables"]
+    )
