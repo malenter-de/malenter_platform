@@ -1104,3 +1104,81 @@ def test_corrected_transcription_replaces_stored_value_with_same_document_sha(
     )
     with pytest.raises(LoadError, match=r"999950099999.*999950028028"):
         prepare_files([foreign_csv], instance=inst, source=bylaw_src)
+
+
+@pytest.mark.unit
+def test_same_source_reload_updates_moved_official_url(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_text_pdf: Any,
+) -> None:
+    """L1 (review 2): moving a file's official_url under the same source updates core.document."""
+    old_url = "https://musterstadt.example.invalid/old/satzung_2025.pdf"
+    new_url = "https://musterstadt.example.invalid/new/satzung_2025.pdf"
+    source_toml = musterstadt_dir / "sources" / "budget_bylaw_tax_rates.toml"
+    source_toml.write_text(
+        (
+            'id = "musterstadt_budget_bylaw_tax_rates"\n'
+            'dataset = "finanzstatistik"\n'
+            'format = "bylaw_table"\n'
+            'title = "Haushaltssatzungen der Gemeinde Musterstadt"\n'
+            'publisher = "Gemeinde Musterstadt"\n'
+            'address = "https://musterstadt.example.invalid/finanzen"\n'
+            'licence = "CC-PDM-1.0"\n\n'
+            "[files]\n"
+            f'"2025" = "{old_url}"\n'
+        ),
+        encoding="utf-8",
+    )
+    pdf_path = build_text_pdf(
+        tmp_path / "satzung_2025.pdf",
+        pages=[
+            [
+                (250.5, 560.5, "Haushaltssatzung"),
+                (190.5, 545.5, "der Gemeinde Musterstadt für das Haushaltsjahr 2025"),
+                (260.5, 400.5, "§ 3"),
+                (50.5, 380.5, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
+                (
+                    65.5,
+                    345.5,
+                    "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
+                ),
+                (460.5, 345.5, "515 %"),
+                (65.5, 330.5, "b) für die Grundstücke (Grundsteuer B)"),
+                (460.5, 330.5, "575 %"),
+                (50.5, 315.5, "2. Gewerbesteuer"),
+                (460.5, 315.5, "325 %"),
+            ]
+        ],
+    )
+    inst = load_instance(musterstadt_dir)
+    src_old = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    db = _InMemoryFinanceDb()
+
+    first = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([pdf_path], instance=inst, source=src_old),
+        instance=inst,
+        source=src_old,
+        fetched_at="2026-12-22",
+    )
+    assert first[0].years[0].action == "inserted"
+    doc_sha = next(iter(db.documents))
+    assert db.documents[doc_sha][3] == old_url
+
+    # Publisher moves the unchanged file to new_url; reloading under the same source updates it.
+    source_toml.write_text(
+        source_toml.read_text(encoding="utf-8").replace(old_url, new_url),
+        encoding="utf-8",
+    )
+    src_new = load_source(musterstadt_dir, "budget_bylaw_tax_rates")
+    second = load_prepared(
+        db,  # type: ignore[arg-type]
+        prepare_files([pdf_path], instance=inst, source=src_new),
+        instance=inst,
+        source=src_new,
+        fetched_at="2026-12-23",
+    )
+    assert second[0].document_id == first[0].document_id
+    assert second[0].years[0].action == "unchanged"
+    assert db.documents[doc_sha][3] == new_url
