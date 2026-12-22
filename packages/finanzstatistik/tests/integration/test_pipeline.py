@@ -213,3 +213,173 @@ def test_cli_refuses_wrong_wegweiser_area_and_unknown_indicator_before_connectin
     )
     assert r2.returncode == 1
     assert "Unbekannte Kennzahl" in r2.stderr
+
+
+@pytest.mark.integration
+def test_mixed_debt_pdf_xlsx_realsteuer_and_wegweiser_compare_pipeline(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_text_pdf: Any,
+    build_debt_workbook: Any,
+    build_real_tax_workbook: Any,
+    build_wegweiser_csv: Any,
+) -> None:
+    """Debt PDF + XLSX, Realsteuer transcription + XLSX and Wegweiser prepare and compare cleanly."""
+    from finanzstatistik.compare import compare_observations
+
+    (musterstadt_dir / "sources" / "core_budget_debt.toml").write_text(
+        'id = "musterland_core_budget_debt"\nformat = "debt_table"\n'
+        'title = "Schulden Musterland"\npublisher = "Landesamt"\n'
+        'address = "https://opendata.example.invalid"\nlicence = "DL-DE-BY-2.0"\n'
+        'state_code = "99"\n[files]\n'
+        '"2019" = "https://stats.example.invalid/debt_2019.pdf"\n'
+        '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n',
+        encoding="utf-8",
+    )
+    (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
+        'id = "musterland_real_tax"\nformat = "realsteuer_table"\n'
+        'title = "Realsteuervergleich Musterland"\npublisher = "Landesamt"\n'
+        'address = "https://opendata.example.invalid"\nlicence = "DL-DE-BY-2.0"\n'
+        'state_code = "99"\n[files]\n'
+        '"2010" = "https://stats.example.invalid/rt_2010.pdf"\n'
+        '"2024" = "https://stats.example.invalid/rt_2024.xlsx"\n',
+        encoding="utf-8",
+    )
+
+    debt_pdf = build_text_pdf(
+        tmp_path / "debt_2019.pdf",
+        pages=[
+            [
+                (40.5, 560.5, "Schulden am 31. Dezember 2019"),
+                (40.5, 520.5, "Schlüssel für Gem./Gv."),
+                (140.5, 520.5, "Gebietskörperschaft"),
+                (250.5, 520.5, "Bevölkerung"),
+                (320.5, 520.5, "insgesamt"),
+                (320.5, 505.5, "1 000 Euro"),
+                (390.5, 520.5, "Veränd. gegenüber Vorjahr in %"),
+                (470.5, 530.5, "davon beim"),
+                (470.5, 520.5, "nicht-öffentlichen"),
+                (470.5, 510.5, "Bereich"),
+                (470.5, 500.5, "1 000 Euro"),
+                (560.5, 530.5, "davon beim"),
+                (560.5, 520.5, "öffentlichen"),
+                (560.5, 510.5, "Bereich"),
+                (560.5, 500.5, "1 000 Euro"),
+                (640.5, 520.5, "darunter"),
+                (640.5, 510.5, "Kassenkredite"),
+                (640.5, 500.5, "1 000 Euro"),
+                (720.5, 520.5, "pro Kopf"),
+                (720.5, 510.5, "in Euro"),
+                (40.5, 470.5, "99502849 Musterstadt"),
+                (250.5, 470.5, "10 000"),
+                (320.5, 470.5, "9 000"),
+                (390.5, 470.5, "5,0"),
+                (470.5, 470.5, "8 000"),
+                (560.5, 470.5, "1 000"),
+                (640.5, 470.5, "400"),
+                (720.5, 470.5, "900"),
+            ]
+        ],
+    )
+    debt_xlsx = build_debt_workbook(
+        tmp_path / "debt_2024.xlsx",
+        year=2024,
+        rows=[
+            (
+                "99502849",
+                "Musterstadt",
+                10000,
+                16400000,
+                5.0,
+                1640.0,
+                15400000,
+                5.0,
+                1540.0,
+                14400000,
+                1000000,
+                1000000,
+                "–",
+            )
+        ],
+    )
+    rt_csv = tmp_path / "rt_2010.csv"
+    rt_csv.write_text(
+        "year,ars,name,document_filename,document_sha256,document_bytes,pages,"
+        "ga,ga_rate,ga_base,gb,gb_rate,gb_base,gw,gw_rate,gw_base,"
+        "real_total,shares,levy,capacity_total,capacity_trade,strength,"
+        "per_res_total,per_res_capacity,per_res_strength,residents\n"
+        f"2010,999950028028,Musterstadt,rt_2010.pdf,{'f' * 64},888888,24-25,"
+        "60000,300,20000,1200000,400,300000,1470000,350,420000,"
+        "2730000,2660000,200000,2850000,1600000,5310000,273.00,285.00,531.00,10000\n",
+        encoding="utf-8",
+    )
+    district_key = "".join(("9", "9", "5"))
+    rt_xlsx = build_real_tax_workbook(
+        tmp_path / "rt_2024.xlsx",
+        year=2024,
+        rows=[
+            (district_key, "Kreis Musterkreis", *(None,) * 20),
+            (
+                "028",
+                "Musterstadt",
+                60000,
+                300,
+                20000,
+                2250000,
+                450,
+                500000,
+                1470000,
+                350,
+                420000,
+                3780000,
+                3840000,
+                1600000,
+                2500000,
+                160000,
+                200000,
+                6300000,
+                378.0,
+                384.0,
+                630.0,
+                10000,
+            ),
+        ],
+    )
+    ww_csv = build_wegweiser_csv(
+        tmp_path / "ww.csv",
+        years=(2010, 2019, 2024),
+        indicator_rows=[
+            ("Verschuldung im Kernhaushalt (Euro je Einwohner:in)", ("450", "900", "1.640")),
+            ("Grundsteuer B (Euro je Einwohner:in)", ("120", "180", "225")),
+        ],
+    )
+
+    inst = load_instance(musterstadt_dir)
+    debt_prep = prepare_files(
+        [debt_pdf, debt_xlsx],
+        instance=inst,
+        source=load_source(musterstadt_dir, "core_budget_debt"),
+    )
+    rt_prep = prepare_files(
+        [rt_csv, rt_xlsx],
+        instance=inst,
+        source=load_source(musterstadt_dir, "real_tax_comparison"),
+    )
+    ww_prep = prepare_files(
+        [ww_csv],
+        instance=inst,
+        source=load_source(musterstadt_dir, "wegweiser_finances"),
+    )
+
+    by_indicator: dict[str, dict[int, Decimal]] = {}
+    for batch in (debt_prep, rt_prep, ww_prep):
+        for item in batch:
+            for yr in item.years:
+                for code, _, val in yr.indicators:
+                    by_indicator.setdefault(code, {})[yr.fiscal_year] = val
+
+    reports = compare_observations(by_indicator)
+    assert reports[0].overlapping_years == (2019, 2024)
+    assert reports[0].differences_above_rounding == ()
+    assert reports[1].overlapping_years == (2010, 2024)
+    assert reports[1].differences_above_rounding == ()

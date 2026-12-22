@@ -95,7 +95,13 @@ def _create_instance_with_datasets(root: Path) -> Path:
             'state_code = "99"\n\n'
             "[files]\n"
             '"2021" = "https://stats.example.invalid/debt_2021.xlsx"\n'
-            '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n'
+            '"2024" = "https://stats.example.invalid/debt_2024.xlsx"\n\n'
+            "[[breaks]]\n"
+            "fiscal_year = 2024\n"
+            'kind = "definition"\n'
+            'indicators = ["debt_non_public_total"]\n'
+            'text_de = "Neue Abgrenzung ab 2024."\n'
+            'text_en = "Updated definition from 2024."\n'
         ),
         encoding="utf-8",
     )
@@ -639,6 +645,16 @@ def test_register_load_release_and_freeze_end_to_end_on_fresh_database(
             {"fiscal_year": 2021, "value": 12000000.0},
             {"fiscal_year": 2024, "value": 15400000.0},
         ]
+        assert by_code_1["debt_non_public_total"]["breaks"] == [
+            {
+                "fiscal_year": 2024,
+                "kind": "definition",
+                "text_de": "Neue Abgrenzung ab 2024.",
+                "text_en": "Updated definition from 2024.",
+            }
+        ]
+        # debt_core_total only has 2024 so no breaks appear on it.
+        assert "breaks" not in by_code_1["debt_core_total"]
         # 2023 k.A. omitted for hebesatz_grundsteuer_b.
         assert by_code_1["hebesatz_grundsteuer_b"]["values"] == [
             {"fiscal_year": 2022, "value": 420.0},

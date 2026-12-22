@@ -39,6 +39,7 @@ from finanzstatistik.load import (
     parse_fetched_at,
     prepare_files,
 )
+from finanzstatistik.realsteuer_reader import RealTaxError
 from finanzstatistik.release import (
     FinanceStatsReleaseResult,
     format_release_summary,
@@ -97,7 +98,7 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=Path,
         metavar="file",
-        help="One or more official finance-statistics files (.xlsx or .csv) to read and load.",
+        help="One or more official finance-statistics files (.pdf, .xlsx or .csv) to read and load.",
     )
 
     release_parser = subparsers.add_parser(
@@ -234,6 +235,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config.ConfigError,
         InstanceConfigError,
         DebtWorkbookError,
+        RealTaxError,
         WegweiserError,
         UnknownIndicatorError,
         LoadError,

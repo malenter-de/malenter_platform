@@ -22,10 +22,12 @@ from finanzstatistik.load import (
     YearLoadResult,
     load_prepared,
     match_debt_record,
+    match_real_tax_record,
     match_wegweiser_area,
     parse_fetched_at,
     prepare_files,
 )
+from finanzstatistik.realsteuer_reader import MunicipalityRealTax, RealTaxWorkbook
 from finanzstatistik.wegweiser_reader import WegweiserExport, WegweiserObservation
 
 
@@ -482,3 +484,104 @@ def test_cli_reports_errors_and_formats_summary(
     assert "2024" in summary
     assert "inserted" in summary
     assert "document 42" in summary
+
+
+@pytest.mark.unit
+def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_real_tax_workbook: Any,
+) -> None:
+    rec = MunicipalityRealTax(
+        key="995028",
+        name="Musterstadt",
+        ga_revenue_eur=Decimal("60000"),
+        ga_rate_pct=Decimal("300.00"),
+        ga_base_eur=Decimal("20000"),
+        gb_revenue_eur=Decimal("1200000"),
+        gb_rate_pct=Decimal("400.00"),
+        gb_base_eur=Decimal("300000"),
+        gw_revenue_eur=Decimal("1470000"),
+        gw_rate_pct=Decimal("350.00"),
+        gw_base_eur=Decimal("420000"),
+        real_total_eur=Decimal("2730000"),
+        capacity_total_eur=Decimal("2850000"),
+        capacity_trade_eur=Decimal("1600000"),
+        shared_taxes_share_eur=Decimal("2660000"),
+        income_tax_share_eur=Decimal("2500000"),
+        turnover_tax_share_eur=Decimal("160000"),
+        trade_tax_levy_eur=Decimal("200000"),
+        tax_strength_total_eur=Decimal("5310000"),
+        per_res_total_eur=Decimal("273.00"),
+        per_res_capacity_eur=Decimal("285.00"),
+        tax_strength_per_resident_eur=Decimal("531.00"),
+        residents=10000,
+    )
+    wb = RealTaxWorkbook(fiscal_year=2022, key_kind="district_mun", records=(rec,))
+    matched = match_real_tax_record(wb, ars="999950028028", state_code="99")
+    assert matched.key == "995028"
+    with pytest.raises(LoadError, match=r"state_code"):
+        match_real_tax_record(wb, ars="999950028028", state_code=None)
+
+    # Declare realsteuer_table source in musterstadt_dir and prepare both CSV + XLSX.
+    (musterstadt_dir / "sources" / "real_tax_comparison.toml").write_text(
+        'id = "musterland_real_tax"\nformat = "realsteuer_table"\n'
+        'title = "Realsteuervergleich Musterland"\npublisher = "Landesamt"\n'
+        'address = "https://opendata.example.invalid"\nlicence = "DL-DE-BY-2.0"\n'
+        'state_code = "99"\n[files]\n'
+        '"2008" = "https://stats.example.invalid/rt_2008.pdf"\n'
+        '"2022" = "https://stats.example.invalid/rt_2022.xlsx"\n',
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "rt_2008.csv"
+    csv_path.write_text(
+        "year,ars,name,document_filename,document_sha256,document_bytes,pages,"
+        "ga,ga_rate,ga_base,gb,gb_rate,gb_base,gw,gw_rate,gw_base,"
+        "real_total,shares,levy,capacity_total,capacity_trade,strength,"
+        "per_res_total,per_res_capacity,per_res_strength,residents\n"
+        f"2008,999950028028,Musterstadt,rt_2008.pdf,{'e' * 64},999999,24-25,"
+        "60000,300,20000,1200000,400,300000,1470000,350,420000,"
+        "2730000,2660000,200000,2850000,1600000,5310000,273.00,285.00,531.00,10000\n",
+        encoding="utf-8",
+    )
+    district_key = "".join(("9", "9", "5"))
+    xlsx_path = build_real_tax_workbook(
+        tmp_path / "rt_2022.xlsx",
+        year=2022,
+        rows=[
+            (district_key, "Kreis Musterkreis", *(None,) * 20),
+            (
+                "028",
+                "Musterstadt",
+                60000,
+                300,
+                20000,
+                1200000,
+                400,
+                300000,
+                1470000,
+                350,
+                420000,
+                2730000,
+                2850000,
+                1600000,
+                2500000,
+                160000,
+                200000,
+                5310000,
+                273.0,
+                285.0,
+                531.0,
+                10000,
+            ),
+        ],
+    )
+    inst = load_instance(musterstadt_dir)
+    rt_src = load_source(musterstadt_dir, "real_tax_comparison")
+    prepared = prepare_files([csv_path, xlsx_path], instance=inst, source=rt_src)
+    assert len(prepared) == 2
+    assert prepared[0].filename == "rt_2008.pdf"
+    assert prepared[0].sha256 == "e" * 64
+    assert prepared[0].official_url == "https://stats.example.invalid/rt_2008.pdf"
+    assert prepared[1].filename == "rt_2022.xlsx"
+    assert prepared[1].official_url == "https://stats.example.invalid/rt_2022.xlsx"

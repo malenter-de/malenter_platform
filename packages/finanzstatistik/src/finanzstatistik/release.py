@@ -11,7 +11,8 @@ row per source used, and atomically writes the release folder
 from __future__ import annotations
 
 import shutil
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -21,7 +22,12 @@ from typing import Any
 import psycopg
 
 from finanzstatistik.indicators import UnknownIndicatorError, require_indicator
-from finanzstatistik.instance import InstanceConfig
+from finanzstatistik.instance import (
+    InstanceConfig,
+    InstanceConfigError,
+    SourceConfig,
+    load_all_sources,
+)
 from malenter.export import (
     TableSpec,
     build_datapackage,
@@ -441,6 +447,52 @@ def _validate_and_collect_sources(loaded_rows: Sequence[Sequence[Any]]) -> tuple
     return tuple(sources_by_key[key] for key in sorted(sources_by_key))
 
 
+def _collect_release_breaks(
+    release_id: int,
+    loaded_rows: Sequence[Sequence[Any]],
+    source_configs: Mapping[str, SourceConfig],
+) -> list[tuple[int, str, str, str, int, str, str, str]]:
+    """Collect declared series breaks whose fiscal year falls inside a released series.
+
+    A break at ``fiscal_year`` marks a change between an earlier year and
+    ``fiscal_year``, so it applies to a released ``(ars, indicator, source_key)``
+    series only when ``first_year < fiscal_year <= last_year``.
+    """
+    series_years: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    for row in loaded_rows:
+        ars = str(row[0]).strip()
+        fiscal_year = int(row[2])
+        indicator = str(row[3])
+        source_key = str(row[6]).strip()
+        series_years[(ars, indicator, source_key)].append(fiscal_year)
+
+    break_rows: list[tuple[int, str, str, str, int, str, str, str]] = []
+    for (ars, indicator, source_key), years in sorted(series_years.items()):
+        cfg = source_configs.get(source_key)
+        if cfg is None or not cfg.breaks:
+            continue
+        first_year = min(years)
+        last_year = max(years)
+        for brk in cfg.breaks:
+            if indicator not in brk.indicators:
+                continue
+            if first_year < brk.fiscal_year <= last_year:
+                break_rows.append(
+                    (
+                        release_id,
+                        ars,
+                        indicator,
+                        source_key,
+                        brk.fiscal_year,
+                        brk.kind,
+                        brk.text_de,
+                        brk.text_en,
+                    )
+                )
+    break_rows.sort(key=lambda item: (item[1], item[2], item[3], item[4], item[5]))
+    return break_rows
+
+
 def release(
     connection: psycopg.Connection[Any],
     instance: InstanceConfig,
@@ -480,6 +532,10 @@ def release(
     """
     actor = validate_released_by(released_by)
     require_idle_connection(connection)
+    try:
+        source_configs = load_all_sources(instance.root)
+    except InstanceConfigError as exc:
+        raise ReleaseError(str(exc)) from exc
 
     local_timestamp = datetime.now().astimezone() if released_at is None else released_at
     label_date = local_timestamp.date().isoformat()
@@ -603,6 +659,25 @@ def release(
                 """,
                 rows_to_insert,
             )
+
+            breaks_to_insert = _collect_release_breaks(release_id, loaded_rows, source_configs)
+            if breaks_to_insert:
+                cur.executemany(
+                    """
+                    INSERT INTO published.finanzstatistik_break (
+                        release_id,
+                        ars,
+                        indicator,
+                        source_key,
+                        fiscal_year,
+                        kind,
+                        text_de,
+                        text_en
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    breaks_to_insert,
+                )
 
             if out_dir is not None:
                 published_rows = cur.execute(

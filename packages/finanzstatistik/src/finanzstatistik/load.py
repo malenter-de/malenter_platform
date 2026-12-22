@@ -22,9 +22,16 @@ from typing import Any, Literal
 
 import psycopg
 
+from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import DebtWorkbook, MunicipalityDebt, read_debt_workbook
 from finanzstatistik.indicators import require_indicator
 from finanzstatistik.instance import InstanceConfig, SourceConfig, ars_to_ags
+from finanzstatistik.realsteuer_reader import (
+    MunicipalityRealTax,
+    RealTaxWorkbook,
+    read_real_tax_transcription,
+    read_real_tax_workbook,
+)
 from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
 
 DOCUMENT_KIND = "finance_statistics"
@@ -163,6 +170,62 @@ def match_debt_record(
     return matches[0]
 
 
+def match_real_tax_record(
+    workbook: RealTaxWorkbook,
+    *,
+    ars: str,
+    state_code: str | None = None,
+    filename: str = "<workbook>",
+) -> MunicipalityRealTax:
+    """Find the unique municipality real-tax record matching an instance's 12-digit ARS.
+
+    When ``state_code`` is given, ``ars[:2]`` must match it. When the workbook
+    uses 8-digit ``AGS`` keys, matches ``record.key == ags``. When it uses
+    6-digit state-internal district+municipality keys (``district_mun``),
+    ``state_code`` is required and the loader matches ``record.key == ags[2:]``.
+    """
+    try:
+        ags = ars_to_ags(ars)
+    except ValueError as exc:
+        raise LoadError(str(exc)) from exc
+
+    if state_code is not None and ars[:2] != state_code:
+        msg = (
+            f"{filename} ({workbook.fiscal_year}): instance ARS {ars} "
+            f"(state {ars[:2]!r}) does not match source state_code {state_code!r}"
+        )
+        raise LoadError(msg)
+
+    if workbook.key_kind == "ags":
+        matches = [rec for rec in workbook.records if rec.key == ags]
+        key_desc = f"8-digit AGS {ags}"
+    else:
+        if state_code is None:
+            msg = (
+                f"{filename} ({workbook.fiscal_year}): workbook uses "
+                "state-internal district+municipality keys without a 2-digit state prefix; "
+                "source declaration must set 'state_code'"
+            )
+            raise LoadError(msg)
+        key6 = ags[2:]
+        matches = [rec for rec in workbook.records if rec.key == key6]
+        key_desc = f"8-digit AGS {ags} (district+municipality key {key6})"
+
+    if not matches:
+        msg = (
+            f"{filename} ({workbook.fiscal_year}): ARS {ars} "
+            f"({key_desc}) matched no municipality record"
+        )
+        raise LoadError(msg)
+    if len(matches) > 1:
+        msg = (
+            f"{filename} ({workbook.fiscal_year}): ARS {ars} "
+            f"({key_desc}) matched {len(matches)} records"
+        )
+        raise LoadError(msg)
+    return matches[0]
+
+
 def match_wegweiser_area(
     export: WegweiserExport,
     *,
@@ -180,7 +243,17 @@ def match_wegweiser_area(
         raise LoadError(msg)
 
 
-def _prepare_debt_file(
+def _validated_indicators(
+    pairs: Sequence[tuple[str, Decimal]],
+) -> tuple[tuple[str, str, Decimal], ...]:
+    validated: list[tuple[str, str, Decimal]] = []
+    for code, value in pairs:
+        ind = require_indicator(code)
+        validated.append((ind.code, ind.unit, value))
+    return tuple(validated)
+
+
+def _prepare_debt_xlsx_file(
     path: Path,
     *,
     instance: InstanceConfig,
@@ -196,12 +269,7 @@ def _prepare_debt_file(
         filename=path.name,
     )
     official_url = source.url_for_year(workbook.fiscal_year)
-
-    validated: list[tuple[str, str, Decimal]] = []
-    for code, value in record.to_indicator_values():
-        ind = require_indicator(code)
-        validated.append((ind.code, ind.unit, value))
-
+    validated = _validated_indicators(record.to_indicator_values())
     doc_title = f"{source.title} ({workbook.fiscal_year})"
     return _PreparedFile(
         filename=path.name,
@@ -209,8 +277,114 @@ def _prepare_debt_file(
         file_bytes=file_bytes,
         official_url=official_url,
         document_title=doc_title,
-        years=(_PreparedYear(fiscal_year=workbook.fiscal_year, indicators=tuple(validated)),),
+        years=(_PreparedYear(fiscal_year=workbook.fiscal_year, indicators=validated),),
     )
+
+
+def _prepare_debt_pdf_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> _PreparedFile:
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    workbooks = read_debt_pdf(path)
+
+    prepared_years: list[_PreparedYear] = []
+    official_urls: set[str] = set()
+    for workbook in workbooks:
+        record = match_debt_record(
+            workbook,
+            ars=instance.area.ars,
+            state_code=source.state_code,
+            filename=path.name,
+        )
+        official_urls.add(source.url_for_year(workbook.fiscal_year))
+        validated = _validated_indicators(record.to_indicator_values())
+        prepared_years.append(_PreparedYear(fiscal_year=workbook.fiscal_year, indicators=validated))
+
+    if len(official_urls) != 1:
+        years_str = ", ".join(str(yr.fiscal_year) for yr in prepared_years)
+        msg = (
+            f"{path.name}: combined multi-year PDF ({years_str}) has differing [files] URLs "
+            f"in {source.toml_path}: {sorted(official_urls)}"
+        )
+        raise LoadError(msg)
+
+    official_url = next(iter(official_urls))
+    years_sorted = sorted(yr.fiscal_year for yr in prepared_years)
+    year_span = (
+        f"{years_sorted[0]}-{years_sorted[-1]}" if len(years_sorted) > 1 else str(years_sorted[0])
+    )
+    doc_title = f"{source.title} ({year_span})"
+    return _PreparedFile(
+        filename=path.name,
+        sha256=digest,
+        file_bytes=file_bytes,
+        official_url=official_url,
+        document_title=doc_title,
+        years=tuple(sorted(prepared_years, key=lambda yr: yr.fiscal_year)),
+    )
+
+
+def _prepare_real_tax_xlsx_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> _PreparedFile:
+    file_bytes = path.stat().st_size
+    digest = sha256_file(path)
+    workbook = read_real_tax_workbook(path)
+    record = match_real_tax_record(
+        workbook,
+        ars=instance.area.ars,
+        state_code=source.state_code,
+        filename=path.name,
+    )
+    official_url = source.url_for_year(workbook.fiscal_year)
+    validated = _validated_indicators(record.to_indicator_values())
+    doc_title = f"{source.title} ({workbook.fiscal_year})"
+    return _PreparedFile(
+        filename=path.name,
+        sha256=digest,
+        file_bytes=file_bytes,
+        official_url=official_url,
+        document_title=doc_title,
+        years=(_PreparedYear(fiscal_year=workbook.fiscal_year, indicators=validated),),
+    )
+
+
+def _prepare_real_tax_transcription_file(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> tuple[_PreparedFile, ...]:
+    rows = read_real_tax_transcription(path)
+    prepared: list[_PreparedFile] = []
+    for row in rows:
+        if row.ars != instance.area.ars:
+            msg = (
+                f"{path.name} ({row.fiscal_year}): transcribed row has ARS {row.ars}, "
+                f"expected instance ARS {instance.area.ars}"
+            )
+            raise LoadError(msg)
+        official_url = source.url_for_year(row.fiscal_year)
+        validated = _validated_indicators(row.record.to_indicator_values())
+        doc_title = f"{source.title} ({row.fiscal_year})"
+        prepared.append(
+            _PreparedFile(
+                filename=row.document_filename,
+                sha256=row.document_sha256,
+                file_bytes=row.document_bytes,
+                official_url=official_url,
+                document_title=doc_title,
+                years=(_PreparedYear(fiscal_year=row.fiscal_year, indicators=validated),),
+            )
+        )
+    return tuple(prepared)
 
 
 def _prepare_wegweiser_file(
@@ -252,6 +426,44 @@ def _prepare_wegweiser_file(
     )
 
 
+def _prepare_one_path(
+    path: Path,
+    *,
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> tuple[_PreparedFile, ...]:
+    suffix = path.suffix.lower()
+    if source.format == "debt_xlsx":
+        return (_prepare_debt_xlsx_file(path, instance=instance, source=source),)
+    if source.format == "debt_pdf":
+        return (_prepare_debt_pdf_file(path, instance=instance, source=source),)
+    if source.format == "debt_table":
+        if suffix == ".xlsx":
+            return (_prepare_debt_xlsx_file(path, instance=instance, source=source),)
+        if suffix == ".pdf":
+            return (_prepare_debt_pdf_file(path, instance=instance, source=source),)
+        msg = (
+            f"{path.name}: unsupported file suffix {suffix!r} for format 'debt_table' "
+            "(expected '.pdf' or '.xlsx')"
+        )
+        raise LoadError(msg)
+    if source.format == "realsteuer_xlsx":
+        return (_prepare_real_tax_xlsx_file(path, instance=instance, source=source),)
+    if source.format == "realsteuer_csv":
+        return _prepare_real_tax_transcription_file(path, instance=instance, source=source)
+    if source.format == "realsteuer_table":
+        if suffix == ".xlsx":
+            return (_prepare_real_tax_xlsx_file(path, instance=instance, source=source),)
+        if suffix == ".csv":
+            return _prepare_real_tax_transcription_file(path, instance=instance, source=source)
+        msg = (
+            f"{path.name}: unsupported file suffix {suffix!r} for format 'realsteuer_table' "
+            "(expected '.xlsx' or '.csv')"
+        )
+        raise LoadError(msg)
+    return (_prepare_wegweiser_file(path, source=source),)
+
+
 def prepare_files(
     paths: Sequence[Path],
     *,
@@ -270,20 +482,18 @@ def prepare_files(
         if not path.is_file():
             msg = f"Input file not found: {path}"
             raise LoadError(msg)
-        if source.format == "debt_xlsx":
-            item = _prepare_debt_file(path, instance=instance, source=source)
-        else:
-            item = _prepare_wegweiser_file(path, source=source)
+        items = _prepare_one_path(path, instance=instance, source=source)
 
-        for yr in item.years:
-            if yr.fiscal_year in seen_years:
-                msg = (
-                    f"Fiscal year {yr.fiscal_year} appears in multiple files of one load batch: "
-                    f"{seen_years[yr.fiscal_year]!r} and {item.filename!r}"
-                )
-                raise LoadError(msg)
-            seen_years[yr.fiscal_year] = item.filename
-        prepared_items.append(item)
+        for item in items:
+            for yr in item.years:
+                if yr.fiscal_year in seen_years:
+                    msg = (
+                        f"Fiscal year {yr.fiscal_year} appears in multiple files of one load batch: "
+                        f"{seen_years[yr.fiscal_year]!r} and {item.filename!r}"
+                    )
+                    raise LoadError(msg)
+                seen_years[yr.fiscal_year] = item.filename
+            prepared_items.append(item)
 
     return tuple(prepared_items)
 
