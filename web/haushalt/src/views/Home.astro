@@ -1049,7 +1049,15 @@ const hasHomePerCapita = Boolean(
 			)}
 
 			{featuredSupplementNotice && (
-				<SupplementNotice notice={featuredSupplementNotice} scope="home-areas" oneLine={true} />
+				<SupplementNotice
+					notice={featuredSupplementNotice}
+					scope="home-areas"
+					oneLine={true}
+					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
+						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
+						year: featuredSupplementNotice.planYear,
+					})}
+				/>
 			)}
 
 			<LevelExplorer

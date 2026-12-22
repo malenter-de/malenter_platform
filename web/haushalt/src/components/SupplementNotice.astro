@@ -17,14 +17,16 @@ interface Props {
 	fold?: boolean;
 	/** Single-line notice with a link to the supplement overview page (start page above the ring). */
 	oneLine?: boolean;
+	/** Explicit single-line lead text (avoids altering `notice.compactLead` by regex). */
+	oneLineLead?: string;
 }
 
-const { notice, scope, compact = false, fold = false, oneLine = false } = Astro.props;
+const { notice, scope, compact = false, fold = false, oneLine = false, oneLineLead } = Astro.props;
 const compactBody = compact && notice ? (notice.compactText ?? notice.originallySummary ?? null) : null;
 const entrySuppLink =
 	(fold || oneLine) && notice ? (notice.links.find((l) => l.kind === "supplement-page") ?? null) : null;
-const oneLineLead =
-	oneLine && notice ? (notice.compactLead ?? notice.entryLead ?? notice.lead).replace(/\s*\([^)]*\)/, "") : "";
+const resolvedOneLineLead =
+	oneLine && notice ? (oneLineLead ?? notice.compactLead ?? notice.entryLead ?? notice.lead) : "";
 const entryDocLinks = fold && notice ? notice.links.filter((l) => l.kind !== "supplement-page") : [];
 const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges) : [];
 ---
@@ -40,7 +42,7 @@ const entryChanges = fold && notice ? (notice.allChanges.length > 0 ? notice.all
 	>
 		{oneLine ? (
 			<p class="supplement-lead supplement-one-line" data-supplement-lead>
-				<span>{oneLineLead}</span>
+				<span>{resolvedOneLineLead}</span>
 				{entrySuppLink && (
 					<>
 						{" "}
