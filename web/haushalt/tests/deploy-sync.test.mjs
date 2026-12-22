@@ -918,6 +918,11 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				SMOKE_OUTCOME: "skipped",
 			});
 			assert.match(uploadFailedMidway, /\*\*Upload:\*\* incomplete — failed during upload/);
+			// F5 (review_2): aborted upload must label counts as planned, never state them as sent.
+			assert.match(
+				uploadFailedMidway,
+				/^- \*\*Upload mode:\*\* incremental \(planned: 5 sent, 5984 kept, 0 deleted\)$/m,
+			);
 
 			const uploadGuardFailed = await runSummary({
 				JOB_STATUS: "failure",
@@ -1036,6 +1041,10 @@ describe("deploy-sync CLI and workflow wiring", () => {
 					"if (srcMatch) {",
 					"  copyFileSync(srcMatch[1], process.env.FAKE_SOURCED_COPY);",
 					'  process.stdout.write(process.env.FAKE_SOURCE_OUTPUT ?? "");',
+					'  if (process.env.FAKE_SOURCE_FAIL === "1") {',
+					'    console.error("lftp: simulated transfer failure");',
+					"    process.exit(1);",
+					"  }",
 					"  process.exit(0);",
 					"}",
 					'console.error("unexpected fake lftp command:", cmd);',
@@ -1108,10 +1117,18 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				return { res, ghOutText, callsText, sourcedText };
 			};
 
-			// F6 (2): missing FTP_HOST secret fails before calling lftp.
+			// F6 (2) & F4 (review_2): missing secret, non-bare host, and failed DNS resolution fail before calling lftp.
 			const noHost = await runUpload({ FTP_HOST: "" });
 			assert.notEqual(noHost.res.status, 0, "missing HAUSHALT_FTP_HOST must fail");
 			assert.equal(noHost.callsText, "", "lftp must not be invoked when host secret is missing");
+
+			const urlHost = await runUpload({ FTP_HOST: "ftp://example.test" });
+			assert.notEqual(urlHost.res.status, 0, "non-bare FTP_HOST must fail");
+			assert.equal(urlHost.callsText, "", "lftp must not be invoked for non-bare host");
+
+			const badDns = await runUpload({ FAKE_GETENT_FAIL: "1" });
+			assert.notEqual(badDns.res.status, 0, "unresolvable FTP_HOST must fail via getent");
+			assert.equal(badDns.callsText, "", "lftp must not be invoked when getent fails");
 
 			// F6 (3): foreign-folder guard exits non-zero when folder has no _astro/.
 			const foreign = await runUpload({ FAKE_CLS_LIST: "other-site/\nindex.html\n" });
@@ -1130,15 +1147,32 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			const prevManifestFile = path.join(tmp, "remote-prev.json");
 			await writeFile(prevManifestFile, JSON.stringify(await buildManifest(prevDist)), "utf8");
 
-			// F6 (4): incremental upload uses fetched remote manifest, sources lftp script, writes started=true.
+			// F6 (4) & F4 (review_2): incremental upload passes TLS + cmd:fail-exit settings, sources lftp script, writes started=true.
 			const inc = await runUpload({ FAKE_REMOTE_MANIFEST_FILE: prevManifestFile });
 			assert.equal(inc.res.status, 0, inc.res.stderr);
+			assert.match(inc.callsText, /set ftp:ssl-force true/);
+			assert.match(inc.callsText, /set ftp:ssl-protect-data true/);
+			assert.match(inc.callsText, /set ssl:verify-certificate true/);
+			assert.match(inc.callsText, /set cmd:fail-exit true/);
 			assert.match(inc.ghOutText, /^mode=incremental$/m);
 			assert.match(inc.ghOutText, /^started=true$/m);
 			assert.match(inc.ghOutText, /^counts=1 sent, 4 kept, 0 deleted$/m);
 			assert.ok(inc.sourcedText, "incremental upload must source generated lftp script");
 			assert.match(inc.sourcedText, /--transfer-all/);
-			assert.doesNotMatch(inc.sourcedText, /set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/);
+			assert.doesNotMatch(inc.sourcedText, /set cmd:fail-exit false\nrm(?:\s+-f)? '\.\/\.deploy-manifest\.json'/);
+
+			// F4 (review_2): a failing lftp source transfer must turn Upload dist/ red (pipefail with tee)
+			// while recording started=true so the summary reports incomplete (never complete).
+			const failedTransfer = await runUpload({
+				FAKE_REMOTE_MANIFEST_FILE: prevManifestFile,
+				FAKE_SOURCE_FAIL: "1",
+			});
+			assert.notEqual(
+				failedTransfer.res.status,
+				0,
+				"F4: failed lftp transfer behind tee must exit non-zero (pipefail)",
+			);
+			assert.match(failedTransfer.ghOutText, /^started=true$/m);
 
 			// F6 (5): FORCE_FULL=true forces full mode, removes existing manifest strictly, and counts lftp deletions.
 			const forced = await runUpload({
