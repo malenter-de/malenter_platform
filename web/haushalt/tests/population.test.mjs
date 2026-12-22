@@ -264,3 +264,136 @@ test("every exported function in src/lib/population.ts is used in src/ (L4)", as
 		);
 	}
 });
+
+test("Req 5: prepending historical 2000-2017 figures leaves 2019+ fixture per-resident figures identical and applies prior-year 31 Dec rule before 2019", async () => {
+	const fixturePath = path.join(pkgRoot, "tests/fixture/population/api/v1/population/999990000000.json");
+	const original = JSON.parse(await readFile(fixturePath, "utf8"));
+
+	const historicalFigures = [
+		{
+			reference_date: "2000-12-31",
+			residents: 9700,
+			male: null,
+			female: null,
+			basis: "Volkszählung 1987",
+			official_url: "https://example.invalid/musterland/timeline/999/",
+			sha256: "2000000000000000000000000000000000000000000000000000000000000000",
+			source_id: "musterland_population_timeline",
+		},
+		{
+			reference_date: "2010-12-31",
+			residents: 9810,
+			male: null,
+			female: null,
+			basis: "Volkszählung 1987",
+			official_url: "https://example.invalid/musterland/timeline/999/",
+			sha256: "2000000000000000000000000000000000000000000000000000000000000000",
+			source_id: "musterland_population_timeline",
+		},
+		{
+			reference_date: "2011-12-31",
+			residents: 9500,
+			male: null,
+			female: null,
+			basis: "Zensus 2011",
+			official_url: "https://example.invalid/musterland/timeline/999/",
+			sha256: "2000000000000000000000000000000000000000000000000000000000000000",
+			source_id: "musterland_population_timeline",
+		},
+		{
+			reference_date: "2017-12-31",
+			residents: 9650,
+			male: null,
+			female: null,
+			basis: "Zensus 2011",
+			official_url: "https://example.invalid/musterland/timeline/999/",
+			sha256: "2000000000000000000000000000000000000000000000000000000000000000",
+			source_id: "musterland_population_timeline",
+		},
+		{
+			reference_date: "2018-12-31",
+			residents: 9800,
+			male: 4800,
+			female: 5000,
+			basis: "Zensus 2011",
+			official_url: "https://example.invalid/musterland/bevoelkerung-2018.xlsx",
+			sha256: "1000000000000000000000000000000000000000000000000000000000000000",
+			source_id: "musterland_population",
+		},
+	];
+
+	// Extend the fixture's 2021..2025 series with 2018..2020 (or compare every year already in the fixture: 2022..2027).
+	const extended = {
+		...original,
+		sources: [
+			{ id: "musterland_population", ...original.source },
+			{
+				id: "musterland_population_timeline",
+				title: "Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12.",
+				publisher: original.source.publisher,
+				address: original.source.address,
+				licence: original.source.licence,
+			},
+		],
+		figures: [...historicalFigures, ...original.figures.map((fig) => ({ ...fig, source_id: "musterland_population" }))],
+	};
+
+	// Every fiscal year from 2019 on covered by the existing fixture (2022..2027) resolves identically.
+	for (const [year, status] of [
+		[2022, "actual"],
+		[2023, "actual"],
+		[2024, "actual"],
+		[2025, "plan"],
+		[2026, "plan"],
+		[2027, "planning"],
+	]) {
+		const before = resolvePopulationDenominator(original, year, status);
+		const after = resolvePopulationDenominator(extended, year, status);
+		assert.ok(before && after);
+		assert.equal(after.referenceDate, before.referenceDate, `year ${year}: referenceDate unchanged`);
+		assert.equal(after.residents, before.residents, `year ${year}: residents unchanged`);
+		assert.equal(after.isFallbackDate, before.isFallbackDate, `year ${year}: fallback flag unchanged`);
+		assert.equal(after.isPlanning, before.isPlanning, `year ${year}: planning flag unchanged`);
+		assert.deepEqual(
+			computePerCapitaAmount(20_000_000, after, "de", false),
+			computePerCapitaAmount(20_000_000, before, "de", false),
+			`year ${year}: DE per-capita amount unchanged`,
+		);
+		assert.deepEqual(
+			computePerCapitaAmount(20_000_000, after, "en", false),
+			computePerCapitaAmount(20_000_000, before, "en", false),
+			`year ${year}: EN per-capita amount unchanged`,
+		);
+	}
+
+	// Years before 2019 follow "31 December of the year before", never post-start counts.
+	assert.equal(resolvePopulationDenominator(extended, 2000, "actual"), null);
+	const d2001 = resolvePopulationDenominator(extended, 2001, "actual");
+	assert.equal(d2001?.referenceDate, "2000-12-31");
+	assert.equal(d2001?.figure.basis, "Volkszählung 1987");
+	assert.equal(d2001?.isFallbackDate, false);
+
+	const d2011 = resolvePopulationDenominator(extended, 2011, "actual");
+	assert.equal(d2011?.referenceDate, "2010-12-31");
+	assert.equal(d2011?.figure.basis, "Volkszählung 1987");
+
+	const d2012 = resolvePopulationDenominator(extended, 2012, "actual");
+	assert.equal(d2012?.referenceDate, "2011-12-31");
+	assert.equal(d2012?.figure.basis, "Zensus 2011");
+
+	const d2018 = resolvePopulationDenominator(extended, 2018, "actual");
+	assert.equal(d2018?.referenceDate, "2017-12-31");
+	assert.equal(d2018?.figure.basis, "Zensus 2011");
+
+	const d2019 = resolvePopulationDenominator(extended, 2019, "actual");
+	assert.equal(d2019?.referenceDate, "2018-12-31");
+	assert.equal(d2019?.residents, 9800);
+
+	// Multi-year series across all three census eras surfaces both breaks in chronological order.
+	const spanNote = buildPerCapitaMultiYearNote(
+		extended,
+		[d2001, d2012, resolvePopulationDenominator(extended, 2026, "plan")].filter(Boolean),
+		"de",
+	);
+	assert.equal(spanNote?.censusBreak?.bases, "Volkszählung 1987 → Zensus 2011 → Zensus 2022");
+});
