@@ -1092,3 +1092,108 @@ def test_get_accounts_and_freeze_omit_and_report_items_failing_sum_check(
     assert len(frozen_by_row[1]["items"]) == 1
     assert frozen_by_row[11]["items"] == []
     assert frozen_by_row[19]["items"] == []
+
+
+def test_get_accounts_reports_items_on_absent_row_and_in_foreign_columns(
+    sample_release: PublishedRelease,
+) -> None:
+    """F2: items under an all-dash row or carrying amounts in foreign columns are never silently dropped."""
+    from haushalt.answers import AccountsItemsMismatch, get_accounts
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+
+    # (a) Row 3 has no row amounts (all dashes), yet an item prints 700 EUR in actual 2025.
+    row3_item = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (5, 3, "4211000", "Aufloesung Sonderposten", 75, [(6, "result", 2025, 700)]),
+        ],
+    )
+    mismatches_a: list[AccountsItemsMismatch] = []
+    get_accounts(
+        replace(combined, amounts=(*combined.amounts, *row3_item)),
+        ars,
+        2025,
+        mismatches=mismatches_a,
+    )
+    assert any(m.row == 3 and m.column == 6 and m.difference == 700 for m in mismatches_a), (
+        f"Expected mismatch for absent row 3 item, got {mismatches_a}"
+    )
+
+    # (b1) Row 1 has matching items plus an item printing 5,000 EUR only in a foreign column.
+    base_row1 = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [
+                    (4, "result", 2024, 950),
+                    (5, "plan", 2025, 1100),
+                    (6, "result", 2025, 1050),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+            (3, 1, "4099000", "Fremdspalten-Konto", 74, [(9, "plan", 2099, 5000)]),
+        ],
+    )
+    mismatches_b1: list[AccountsItemsMismatch] = []
+    acc_b1 = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *base_row1)),
+        ars,
+        2025,
+        mismatches=mismatches_b1,
+    )
+    assert any(m.row == 1 and m.column == 9 and m.difference == 5000 for m in mismatches_b1), (
+        f"Expected mismatch for foreign-only item, got {mismatches_b1}"
+    )
+    assert next(r for r in acc_b1["result"] if r["row"] == 1)["items"] == []
+
+    # (b2) Row 1 item has valid target columns AND 5,000 EUR in a foreign column.
+    mixed_foreign = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [
+                    (4, "result", 2024, 950),
+                    (5, "plan", 2025, 1100),
+                    (6, "result", 2025, 1050),
+                    (8, "carryover", 2026, 0),
+                    (9, "plan", 2099, 5000),
+                ],
+            ),
+        ],
+    )
+    mismatches_b2: list[AccountsItemsMismatch] = []
+    acc_b2 = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *mixed_foreign)),
+        ars,
+        2025,
+        mismatches=mismatches_b2,
+    )
+    assert any(m.row == 1 and m.column == 9 and m.difference == 5000 for m in mismatches_b2), (
+        f"Expected mismatch for mixed foreign-column item, got {mismatches_b2}"
+    )
+    assert next(r for r in acc_b2["result"] if r["row"] == 1)["items"] == []
