@@ -1098,7 +1098,7 @@ export function buildFinanceStatsMethodBody(
 	let baseBody: string;
 	if (sourceCount === 1) {
 		const singleSentence = fill(sec.sourcesSentenceOne, { sources: sourceNames });
-		baseBody = sec.body.replace(/[^.]*\{sourceCount\}[^.]*\./, singleSentence);
+		baseBody = sec.body.replace(/[^.\s][^.]*\{sourceCount\}[^.]*\./, singleSentence);
 	} else {
 		baseBody = fill(sec.body, { sourceCount, sources: sourceNames });
 	}
