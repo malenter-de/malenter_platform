@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from finanzstatistik.answers import IndicatorRow
+from finanzstatistik.answers import IndicatorRow, PublishedFinanceStatsRelease, SeriesBreakRow
 from finanzstatistik.compare import (
     CROSS_SOURCE_PAIRS,
     check_break_text_amounts,
+    check_release_break_amounts,
     compare_indicator_rows,
     compare_observations,
     extract_break_amounts,
     format_comparison_report,
 )
 from finanzstatistik.instance import load_all_sources
+from finanzstatistik.release import SourceInfo
+from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.unit
 
@@ -231,3 +235,99 @@ def test_checked_in_instance_break_texts_agree_between_de_and_en() -> None:
                     f"{source.toml_path} ({brk.fiscal_year}): DE amounts {de_amounts} != EN {en_amounts}"
                 )
     assert checked > 0
+
+
+def test_check_break_text_amounts_catches_swapped_pairs_and_unrelated_indicators() -> None:
+    """Swapped DE/EN order, inverted part/total, or amounts from unrelated indicators fail (L4)."""
+    # 1. DE and EN list the same two numbers in opposite order.
+    de_ok = "Ab 2010 entfallen 1.234 Tsd. Euro der insgesamt 4.567 Tsd. Euro auf Kassenkredite."
+    en_swapped = "From 2010, 4,567 of the 1,234 thousand EUR total are cash credits."
+    values = {("demo_debt", 2010): (Decimal("1234000"), Decimal("4567000"))}
+    assert check_break_text_amounts([("demo_debt", 2010, de_ok, en_swapped)], values) != ()
+
+    # 2. Both languages swap part and total (part > total).
+    de_swapped = (
+        "Ab 2010 entfallen 4.567 Tsd. Euro der insgesamt 1.234 Tsd. Euro auf Kassenkredite."
+    )
+    assert check_break_text_amounts([("demo_debt", 2010, de_swapped, en_swapped)], values) != ()
+
+    de_eur_swapped = "Ab 2010 entfallen 333 von 111 Euro je Einwohnerin und Einwohner auf Kredite."
+    en_eur_swapped = "From 2010, 333 of the 111 EUR per resident are liquidity credits."
+    eur_values = {("demo_ww", 2010): (Decimal("111"), Decimal("333"))}
+    assert (
+        check_break_text_amounts(
+            [("demo_ww", 2010, de_eur_swapped, en_eur_swapped)],
+            eur_values,
+        )
+        != ()
+    )
+
+    # 3. Amounts match only unrelated indicators of the same source and year, not the break's own.
+    release_meta = ReleaseRow(
+        release_id=1,
+        dataset_id="finanzstatistik",
+        label="2026-12-22.1",
+        released_at=datetime(2026, 12, 22, 12, 0, tzinfo=UTC),
+        licence="DL-DE-BY-2.0",
+        ars="999950028028",
+        area_name="Musterstadt",
+        note=None,
+    )
+    en_ok = "From 2010, 1,234 of the 4,567 thousand EUR total are cash credits."
+    unrelated_release = PublishedFinanceStatsRelease(
+        release=release_meta,
+        sources=(
+            SourceInfo("demo_debt", "Debt", "Pub", "https://example.invalid", "DL-DE-BY-2.0"),
+        ),
+        rows=(
+            _row("999950028028", 2010, "debt_core_total", "7770000", "demo_debt"),
+            _row("999950028028", 2010, "debt_cash_credits_total", "1234000", "demo_debt"),
+            _row("999950028028", 2010, "debt_non_public_total", "4567000", "demo_debt"),
+        ),
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key="demo_debt",
+                fiscal_year=2010,
+                kind="definition",
+                text_de=de_ok,
+                text_en=en_ok,
+            ),
+        ),
+    )
+    assert check_release_break_amounts(unrelated_release) != ()
+
+    # When the total matches the break's declared indicator and the part matches another
+    # indicator of the same source and year, the check passes.
+    valid_release = PublishedFinanceStatsRelease(
+        release=release_meta,
+        sources=(
+            SourceInfo("demo_debt", "Debt", "Pub", "https://example.invalid", "DL-DE-BY-2.0"),
+        ),
+        rows=(
+            _row("999950028028", 2010, "debt_core_total", "4567000", "demo_debt"),
+            _row("999950028028", 2010, "debt_cash_credits_total", "1234000", "demo_debt"),
+        ),
+        breaks=(
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_total",
+                source_key="demo_debt",
+                fiscal_year=2010,
+                kind="definition",
+                text_de=de_ok,
+                text_en=en_ok,
+            ),
+            SeriesBreakRow(
+                ars="999950028028",
+                indicator="debt_core_per_resident",
+                source_key="demo_debt",
+                fiscal_year=2010,
+                kind="definition",
+                text_de=de_ok,
+                text_en=en_ok,
+            ),
+        ),
+    )
+    assert check_release_break_amounts(valid_release) == ()
