@@ -19,7 +19,6 @@
 // - Layout & a11y: zero horizontal overflow at 375 px (live Chromium when installed), unique links/landmarks.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -35,24 +34,16 @@ import {
 	resolvePageBasisForHref,
 } from "../src/lib/budget.ts";
 import { getColumnFinancial, resolveRootFinancial } from "../src/lib/investments.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, popApiDir) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
-	if (popApiDir === undefined) delete env.BEVOELKERUNG_API_DIR;
-	else env.BEVOELKERUNG_API_DIR = popApiDir;
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, popApiDir ? { BEVOELKERUNG_API_DIR: popApiDir } : {});
 }
 
 function routeToDistFile(distDir, routePath) {

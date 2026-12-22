@@ -32,13 +32,13 @@ import { glossaryTermIds } from "../src/i18n/routes.ts";
 import { prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
 import { buildGlossaryJson } from "../src/lib/machine-data.ts";
 import * as openapi from "../src/lib/openapi.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const { bindOpenApiFrozenServer, isOperationFrozen } = openapi;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const astroCache = path.join(pkgRoot, ".astro");
 const siteOrigin = new URL(astroConfig.site).origin;
 
@@ -49,18 +49,7 @@ const popFixtureRoot = path.join(here, "fixture/population");
 const statsFixtureRoot = path.join(here, "fixture/finanzstatistik");
 
 function runAstroBuild(outDir, extraEnv) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", ...extraEnv };
-	for (const key of ["BEVOELKERUNG_API_DIR", "FINANZSTATISTIK_API_DIR", "HAUSHALT_TOPICS_FILE"]) {
-		if (!(key in extraEnv)) {
-			delete env[key];
-		}
-	}
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(extraEnv.HAUSHALT_API_DIR, outDir, extraEnv);
 }
 
 /**

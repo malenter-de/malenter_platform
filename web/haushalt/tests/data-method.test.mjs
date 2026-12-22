@@ -3,25 +3,19 @@
 // ux1 L1 LICENSE.txt description, and F3 .dataset-link underline).
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import astroConfig from "../astro.config.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const siteOrigin = new URL(astroConfig.site).origin;
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 async function collectFiles(dir, baseDir = dir) {

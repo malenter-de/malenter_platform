@@ -5,16 +5,15 @@
 // and pages over the years.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { computeOuterRingContext, groupLevelChildren, indexLensTree } from "../src/lib/budget.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function stripTags(html) {
 	return html
@@ -24,12 +23,7 @@ function stripTags(html) {
 }
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 test("Requirement 1 (unit): groupLevelChildren excludes unreported nodes from segments and aligns sumNodeFigures by (fiscal_year, role)", () => {

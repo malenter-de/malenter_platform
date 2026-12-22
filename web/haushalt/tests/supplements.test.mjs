@@ -26,7 +26,6 @@
 // 10. Frozen original answers advertised (`x-frozen: when-supplemented`).
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -41,6 +40,7 @@ import {
 	prepareSupplementPageModel,
 } from "../src/lib/supplements.ts";
 import { formatPages } from "../src/lib/view-helpers.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,6 @@ const pkgRoot = path.resolve(here, "..");
 const fixtureApiRoot = path.join(here, "fixture/api");
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
 const popFixtureApiRoot = path.join(here, "fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const astroCache = path.join(pkgRoot, ".astro");
 
 function routeToDistFile(distDir, routePath) {
@@ -70,16 +69,7 @@ function stripTags(html) {
 }
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv };
-	if (!("BEVOELKERUNG_API_DIR" in extraEnv)) delete env.BEVOELKERUNG_API_DIR;
-	if (!("FINANZSTATISTIK_API_DIR" in extraEnv)) delete env.FINANZSTATISTIK_API_DIR;
-	if (!("HAUSHALT_TOPICS_FILE" in extraEnv)) delete env.HAUSHALT_TOPICS_FILE;
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 /**

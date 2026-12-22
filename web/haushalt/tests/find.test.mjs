@@ -42,6 +42,7 @@ import {
 	resolveTopicParts,
 } from "../src/lib/topics.ts";
 import { extractInstanceArs, parseTopicsToml } from "../src/lib/topics-toml.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,25 +50,9 @@ const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 const financeStatsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, extraEnv = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir, ...extraEnv };
-	if (!("BEVOELKERUNG_API_DIR" in extraEnv)) {
-		delete env.BEVOELKERUNG_API_DIR;
-	}
-	if (!("FINANZSTATISTIK_API_DIR" in extraEnv)) {
-		delete env.FINANZSTATISTIK_API_DIR;
-	}
-	if (!("HAUSHALT_TOPICS_FILE" in extraEnv)) {
-		delete env.HAUSHALT_TOPICS_FILE;
-	}
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, extraEnv);
 }
 
 function routeToDistFile(distDir, routePath) {

@@ -4,7 +4,6 @@
 // catalogue separation, HAUSHALT_ARS selection, and source invariants.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,34 +13,20 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { externalLinks, routes } from "../src/i18n/routes.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture/api");
 const multiFixtureRoot = path.join(pkgRoot, "tests/fixture-multi/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const distDir = path.join(pkgRoot, "dist");
 const srcDir = path.join(pkgRoot, "src");
 const siteOrigin = "https://haushalt.malenter.de";
 const NBSP = "\u00A0";
 
 function runAstroBuild(apiDir, { ars, outDir } = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
-	if (apiDir === undefined) {
-		delete env.HAUSHALT_API_DIR;
-	} else {
-		env.HAUSHALT_API_DIR = apiDir;
-	}
-	if (ars === undefined) {
-		delete env.HAUSHALT_ARS;
-	} else {
-		env.HAUSHALT_ARS = ars;
-	}
-	const args = outDir ? ["build", "--outDir", outDir] : ["build"];
-	return spawnSync(astroBin, args, {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
+	const targetOut = outDir ?? path.join(pkgRoot, "dist");
+	const extraEnv = ars === undefined ? {} : { HAUSHALT_ARS: ars };
+	return buildSiteToOutDir(apiDir, targetOut, extraEnv, { allowFailure: true });
 }
 
 function routeToDistFile(routePath, rootDir = distDir) {

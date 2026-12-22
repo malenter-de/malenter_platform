@@ -5,7 +5,6 @@
 // ended children, and the six-row result bridge.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,10 +16,10 @@ import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { classifyChangeDirection, explainNode, roundPercentDisplay } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function compileSvelteToDataUrl(filePath, extraRewrites = {}) {
 	const source = await readFile(filePath, "utf8");
@@ -633,12 +632,7 @@ test("built fixture pages verify Explain content, arithmetic invariants, heading
 	await mkdir(astroCache, { recursive: true });
 	const distDir = await mkdtemp(path.join(astroCache, "test-explain-"));
 	try {
-		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(fixtureApiRoot, distDir);
 
 		const taskTree = JSON.parse(
 			await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
@@ -1067,12 +1061,7 @@ test("built pages omit the Explain section for nodes without kinds in both langu
 			await writeFile(lensPath, JSON.stringify(tree, null, 2), "utf8");
 		}
 
-		const build = spawnSync(astroBin, ["build", "--outDir", tmpOut], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: tmpApi },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `Build without kinds failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(tmpApi, tmpOut);
 
 		for (const route of [
 			"/2026/aufgabe/group-1-2/",

@@ -5,7 +5,6 @@
 // zero external asset requests, accessibility, and cross-language separation.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -50,11 +49,11 @@ import {
 import { formatEuroPlain } from "../src/lib/format.ts";
 import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const siteOrigin = "https://haushalt.malenter.de";
 
 async function loadFixtureJson(relPath) {
@@ -182,12 +181,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 	await mkdir(astroCache, { recursive: true });
 	const distDir = await mkdtemp(path.join(astroCache, "test-views-"));
 	try {
-		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: fixtureApiRoot },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(fixtureApiRoot, distDir);
 		const routeToDistFile = (routePath) => {
 			const trimmed = routePath.replace(/^\/+|\/+$/g, "");
 			if (trimmed === "") return path.join(distDir, "index.html");
@@ -539,11 +533,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const leaves = collectDifferingLeaves(de, en);
 		const deLeafChecks = [...leaves.deOnly].map((value) => ({
 			value,
+			valueLower: value.toLowerCase(),
 			textRe: new RegExp(`<(?!title\\b)[a-z0-9-]+(?![^>]*\\blang="de")[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
 			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
 		}));
 		const enLeafChecks = [...leaves.enOnly].map((value) => ({
 			value,
+			valueLower: value.toLowerCase(),
 			textRe: new RegExp(`<[a-z0-9-]+[^>]*>\\s*${escapeRegExp(value)}\\s*</`, "i"),
 			ariaRe: new RegExp(`\\baria-label="${escapeRegExp(value)}"`),
 		}));
@@ -946,11 +942,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
 			assert.ok(bodyMatch, `${label}: missing <body>`);
 			const bodyHtml = bodyMatch[1];
+			const bodyLower = bodyHtml.toLowerCase();
 			if (entry.locale === "de") {
 				for (const phrase of enOnlyPhrases) {
 					assert.equal(bodyHtml.includes(phrase), false, `${label}: leaked English phrase "${phrase}"`);
 				}
 				for (const chk of enLeafChecks) {
+					if (!bodyLower.includes(chk.valueLower)) continue;
 					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked English leaf "${chk.value}"`);
 					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked English aria-label "${chk.value}"`);
 				}
@@ -960,6 +958,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					assert.equal(stripped.includes(phrase), false, `${label}: leaked German phrase "${phrase}"`);
 				}
 				for (const chk of deLeafChecks) {
+					if (!bodyLower.includes(chk.valueLower)) continue;
 					assert.equal(chk.textRe.test(bodyHtml), false, `${label}: leaked German leaf "${chk.value}"`);
 					assert.equal(chk.ariaRe.test(bodyHtml), false, `${label}: leaked German aria-label "${chk.value}"`);
 				}
@@ -1476,12 +1475,7 @@ test("hh-web-polish Req 13 (views on fixture-taxes): income and investment pages
 	const distDir = await mkdtemp(path.join(astroCache, "test-views-taxes-"));
 
 	try {
-		const build = spawnSync(astroBin, ["build", "--outDir", distDir], {
-			cwd: pkgRoot,
-			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: taxesApiRoot },
-			encoding: "utf8",
-		});
-		assert.equal(build.status, 0, `astro build (fixture-taxes) failed:\n${build.stdout}\n${build.stderr}`);
+		buildSiteToOutDir(taxesApiRoot, distDir);
 
 		const routeToFile = (routePath) => {
 			const trimmed = routePath.replace(/^\/+|\/+$/g, "");

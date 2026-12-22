@@ -11,7 +11,6 @@
 // - CSS overflow safety at 375 px width.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -32,13 +31,13 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../src/lib/corrections.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const NBSP = "\u00A0";
 
 async function measureOverflowAt375(chromeBin, distDir, routes) {
@@ -80,12 +79,7 @@ async function measureOverflowAt375(chromeBin, distDir, routes) {
 }
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 function routeToDistFile(distDir, routePath) {

@@ -6,31 +6,21 @@
 // Req 4: One attribution sentence wherever per-resident figures stand (day, count, publisher, DL-DE-BY-2.0)
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 const NBSP = "\u00A0";
 
 function runAstroBuild(apiDir, outDir, popApiDir) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
-	if (popApiDir === undefined) {
-		delete env.BEVOELKERUNG_API_DIR;
-	} else {
-		env.BEVOELKERUNG_API_DIR = popApiDir;
-	}
-	return spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
+	const extraEnv = popApiDir !== undefined ? { BEVOELKERUNG_API_DIR: popApiDir } : {};
+	return buildSiteToOutDir(apiDir, outDir, extraEnv, { allowFailure: true });
 }
 
 function routeToDistFile(distDir, routePath) {

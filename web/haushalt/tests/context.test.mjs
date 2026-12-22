@@ -11,7 +11,6 @@
 // Req 10: concept doc rule 14 updated
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -22,11 +21,11 @@ import { en } from "../src/copy/en.ts";
 import { resolvePageBasisForHref } from "../src/lib/budget.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { fill } from "../src/lib/text.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 async function collectFiles(dir, baseDir = dir) {
 	const entries = await readdir(dir, { withFileTypes: true });
@@ -385,12 +384,7 @@ async function createSyntheticApi(targetDir, planSpecs) {
 }
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all context, header, basis, wording and CSS rules", async () => {

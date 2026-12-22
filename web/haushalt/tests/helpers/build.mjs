@@ -15,7 +15,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	appendFileSync,
+	copyFileSync,
 	existsSync,
+	constants as fsConstants,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -426,4 +428,34 @@ export function buildSiteCached(
 	} finally {
 		rmSync(lockDir, { recursive: true, force: true });
 	}
+}
+
+function copyTreeReflink(srcDir, dstDir) {
+	mkdirSync(dstDir, { recursive: true });
+	for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
+		const src = path.join(srcDir, ent.name);
+		const dst = path.join(dstDir, ent.name);
+		if (ent.isDirectory()) {
+			copyTreeReflink(src, dst);
+		} else if (ent.isFile()) {
+			copyFileSync(src, dst, fsConstants.COPYFILE_FICLONE);
+		}
+	}
+}
+
+/**
+ * Populate `outDir` from the shared build cache (building once on miss and
+ * copying into `outDir` via reflink copy-on-write so callers can freely mutate
+ * or delete `outDir` without affecting other tests).
+ */
+export function buildSiteToOutDir(apiDir, outDir, extraEnv = {}, options = {}) {
+	if (apiDir === undefined || apiDir === null) {
+		return runAstroBuildRaw(apiDir, outDir, extraEnv);
+	}
+	const res = buildSiteCached(apiDir, extraEnv, options);
+	if (res.status === 0 && outDir && res.distDir) {
+		rmSync(outDir, { recursive: true, force: true });
+		copyTreeReflink(res.distDir, outDir);
+	}
+	return res;
 }

@@ -15,7 +15,6 @@
 // - Req 7: Split-basis years (M9, e.g. /2025/): ring centre shows both amounts with their words, split note below list.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -23,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { extractAccountsFlowData, extractFlowData, isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
 import { buildUnitEyebrow } from "../src/lib/view-helpers.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,18 +30,9 @@ const repoRoot = path.resolve(pkgRoot, "../..");
 const plainApiRoot = path.join(pkgRoot, "tests/fixture/api");
 const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
 const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir, popApiDir) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir };
-	if (popApiDir === undefined) delete env.BEVOELKERUNG_API_DIR;
-	else env.BEVOELKERUNG_API_DIR = popApiDir;
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir, popApiDir ? { BEVOELKERUNG_API_DIR: popApiDir } : {});
 }
 
 function routeToDistFile(distDir, routePath) {

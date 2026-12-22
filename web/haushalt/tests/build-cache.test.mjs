@@ -204,6 +204,30 @@ test("Requirement 4 (concurrency & crash recovery): 4 parallel processes build o
 		);
 		assert.equal(after.cached, true);
 		assert.equal(await readFile(path.join(after.distDir, "index.html"), "utf8"), "shared-build-ok");
+
+		// buildSiteToOutDir gives each caller an isolated writable copy without mutating the cache.
+		const { buildSiteToOutDir } = await loadBuildHelper();
+		const isolatedOut = path.join(tmpRoot, "isolated-out");
+		const isoRes = buildSiteToOutDir(
+			apiDir,
+			isolatedOut,
+			{},
+			{
+				cacheDir,
+				sourcePaths: [srcDir],
+				buildRunner: () => {
+					throw new Error("must not rebuild");
+				},
+			},
+		);
+		assert.equal(isoRes.cached, true);
+		assert.equal(await readFile(path.join(isolatedOut, "index.html"), "utf8"), "shared-build-ok");
+		await writeFile(path.join(isolatedOut, "index.html"), "mutated-by-caller", "utf8");
+		assert.equal(
+			await readFile(path.join(after.distDir, "index.html"), "utf8"),
+			"shared-build-ok",
+			"mutating isolated outDir must never mutate the shared cache entry",
+		);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

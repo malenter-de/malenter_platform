@@ -12,7 +12,6 @@
 // 11. YearsOverviewChart columns on start and trend pages link to the year's page or the level in that year, with visible focus.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -22,20 +21,15 @@ import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLevelExplorer, shortenRingLabel } from "../src/lib/view-helpers.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
-const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 function runAstroBuild(apiDir, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", HAUSHALT_API_DIR: apiDir },
-		encoding: "utf8",
-	});
-	assert.equal(res.status, 0, `astro build failed:\n${res.stdout}\n${res.stderr}`);
+	buildSiteToOutDir(apiDir, outDir);
 }
 
 async function collectFiles(dir, baseDir = dir) {
@@ -989,12 +983,12 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 								}
 							}
 						}
+						failures.push(...${checkCentreExpr(route, "375")});
 						return { checked: true, failures };
 					})()`);
 					if (!res375.checked) continue;
 					auditChecked++;
 					auditFailures.push(...res375.failures);
-					auditFailures.push(...(await browser.eval(checkCentreExpr(route, "375"))));
 					await browser.setViewport(320, 900);
 					auditFailures.push(...(await browser.eval(checkCentreExpr(route, "320"))));
 				}
