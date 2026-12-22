@@ -1970,6 +1970,171 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 	assert.ok(d7FinDe, "D7 financial diff (1,801 EUR) must produce a notice");
 	assert.match(d7FinDe.note, /1\.801/);
 	assert.doesNotMatch(d7FinDe.note, /2\.233\.476/, "3 EUR rounding on investing_out must not be listed");
+
+	// Review 2 F3: real two-level chain (root -> gesamthaushalt [derived sum] -> gesamtbudget-0 [printed]).
+	const twoLevel2021 = indexLensTree({
+		release: { label: "2026-12-22.1", released_at: "2026-12-22T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt", level: "municipality" },
+		plan_year: 2021,
+		lens: "department",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Musterstadt",
+				code: null,
+				unit: null,
+				figures: [
+					{ fiscal_year: 2019, role: "actual", income: 16_990_054, expenses: 17_324_201, result: -386_092 },
+					{ fiscal_year: 2021, role: "plan", income: 22_000_000, expenses: 23_681_500, result: -1_681_500 },
+				],
+				financial: [
+					{
+						fiscal_year: 2019,
+						role: "actual",
+						operating_in: 15_823_724,
+						operating_out: 14_796_851,
+						operating: 1_026_871,
+						investing_in: 898_939,
+						investing_out: 2_233_476,
+						investing: -1_334_535,
+						balance: -307_664,
+						borrowing: 2_000_000,
+						repayment: 1_500_000,
+					},
+					{
+						fiscal_year: 2021,
+						role: "plan",
+						operating_in: 20_000_000,
+						operating_out: 21_000_000,
+						operating: -1_000_000,
+						investing_in: 294_400,
+						investing_out: 9_188_150,
+						investing: -8_893_750,
+						balance: -9_893_750,
+						borrowing: 8_893_750,
+						repayment: 1_500_000,
+					},
+				],
+			},
+			{
+				id: "gesamthaushalt",
+				parent: "root",
+				kind: "unit",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt", code: null },
+				figures: [
+					{ fiscal_year: 2019, role: "actual", income: 16_990_428, expenses: 17_366_435, result: -427_767 },
+					{ fiscal_year: 2021, role: "plan", income: 22_000_000, expenses: 23_681_500, result: -1_681_500 },
+				],
+				// Derived sum of leaves (equal to root) because no overall financial plan is released on gesamthaushalt.
+				financial: [
+					{
+						fiscal_year: 2019,
+						role: "actual",
+						operating_in: 15_823_724,
+						operating_out: 14_796_851,
+						operating: 1_026_871,
+						investing_in: 898_939,
+						investing_out: 2_233_476,
+						investing: -1_334_535,
+						balance: -307_664,
+						borrowing: 2_000_000,
+						repayment: 1_500_000,
+					},
+					{
+						fiscal_year: 2021,
+						role: "plan",
+						operating_in: 20_000_000,
+						operating_out: 21_000_000,
+						operating: -1_000_000,
+						investing_in: 294_400,
+						investing_out: 9_188_150,
+						investing: -8_893_750,
+						balance: -9_893_750,
+						borrowing: 8_893_750,
+						repayment: 1_500_000,
+					},
+				],
+			},
+			{
+				id: "gesamtbudget-0",
+				parent: "gesamthaushalt",
+				kind: "unit",
+				label: "Gesamtbudget",
+				code: null,
+				unit: { slug: "gesamtbudget-0", level: "Gesamtbudget", key: "0", name: "Gesamtbudget", code: null },
+				figures: [
+					{ fiscal_year: 2019, role: "actual", income: 16_990_428, expenses: 17_366_435, result: -427_767 },
+					{ fiscal_year: 2021, role: "plan", income: 22_000_000, expenses: 23_681_500, result: -1_681_500 },
+				],
+				// Printed whole-budget financial plan sits here (borrowing/repayment omitted -> null).
+				financial: [
+					{
+						fiscal_year: 2019,
+						role: "actual",
+						operating_in: 15_824_101,
+						operating_out: 14_796_855,
+						operating: 1_027_246,
+						investing_in: 900_740,
+						investing_out: 2_233_473,
+						investing: -1_332_734,
+						balance: -305_488,
+						borrowing: null,
+						repayment: null,
+					},
+					{
+						fiscal_year: 2021,
+						role: "plan",
+						operating_in: 20_000_000,
+						operating_out: 21_000_000,
+						operating: -1_000_000,
+						investing_in: 294_400,
+						investing_out: 9_188_150,
+						investing: -8_893_750,
+						balance: -9_893_750,
+						borrowing: null,
+						repayment: null,
+					},
+				],
+			},
+			{
+				id: "amt-1",
+				parent: "gesamtbudget-0",
+				kind: "unit",
+				label: "Amt 1",
+				code: "1.1",
+				unit: { slug: "amt-1", level: "Sachbereich", key: "1", name: "Amt 1", code: "1.1" },
+				figures: [],
+				financial: [],
+			},
+			{
+				id: "amt-2",
+				parent: "gesamtbudget-0",
+				kind: "unit",
+				label: "Amt 2",
+				code: "2.1",
+				unit: { slug: "amt-2", level: "Sachbereich", key: "2", name: "Amt 2", code: "2.1" },
+				figures: [],
+				financial: [],
+			},
+		],
+	});
+	const twoLevelFinDe = wholeBudgetFinancialDiffNotice(
+		twoLevel2021,
+		doc2021,
+		{ fiscalYear: 2019, role: "actual" },
+		"de",
+	);
+	assert.ok(twoLevelFinDe, "F3: two-level chain must find the 1,801 EUR financial diff on gesamtbudget-0");
+	assert.match(twoLevelFinDe.note, /1\.801/);
+	assert.equal(
+		wholeBudgetFinancialDiffNotice(twoLevel2021, doc2021, { fiscalYear: 2021, role: "plan" }, "de"),
+		null,
+		"F3: matching 2021 plan on two-level chain must emit no false positive",
+	);
 });
 
 test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan investments views only, D7 above breakdown", async () => {
