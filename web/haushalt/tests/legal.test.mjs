@@ -97,3 +97,47 @@ test("Req 6: euro-debt-card on /statistik/ and /en/statistics/ renders as <secti
 		);
 	}
 });
+
+function parseAnchors(fragment) {
+	return [...fragment.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => ({
+		href: m[1].match(/\bhref="([^"]*)"/i)?.[1] ?? "",
+		text: m[2]
+			.replace(/<[^>]+>/g, "")
+			.replace(/\s+/g, " ")
+			.trim(),
+	}));
+}
+
+test("Req 2: footer group Projekt und Rechtliches links imprint, privacy and accessibility in each language on every page", async () => {
+	const expectedByLocale = {
+		de: [
+			{ text: "Impressum (malenter.de)", href: "https://malenter.de/impressum/" },
+			{ text: "Datenschutz (malenter.de)", href: "https://malenter.de/datenschutz/" },
+			{ text: "Barrierefreiheit (malenter.de)", href: "https://malenter.de/barrierefreiheit/" },
+		],
+		en: [
+			{ text: "Legal notice (malenter.de)", href: "https://malenter.de/en/legal-notice/" },
+			{ text: "Privacy (malenter.de)", href: "https://malenter.de/en/privacy/" },
+			{ text: "Accessibility (malenter.de)", href: "https://malenter.de/en/accessibility/" },
+		],
+	};
+
+	let checkedPages = 0;
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		// Redirect stubs carry no site layout/footer.
+		if (!html.includes('id="footer-nav"')) continue;
+		checkedPages++;
+		const locale = rel.startsWith("en/") ? "en" : "de";
+		const projectListMatch = html.match(/<ul\b[^>]*aria-labelledby="foot-project"[^>]*>([\s\S]*?)<\/ul>/i);
+		assert.ok(projectListMatch, `${rel}: footer must contain ul[aria-labelledby="foot-project"]`);
+		const anchors = parseAnchors(projectListMatch[1]);
+		for (const expected of expectedByLocale[locale]) {
+			assert.ok(
+				anchors.some((a) => a.href === expected.href && a.text === expected.text),
+				`${rel}: foot-project must contain "${expected.text}" -> ${expected.href} (got ${JSON.stringify(anchors)})`,
+			);
+		}
+	}
+	assert.ok(checkedPages > 50, `Expected >50 layout pages checked, got ${checkedPages}`);
+});
