@@ -224,7 +224,8 @@ describe("selectDeployPlan (pure content selection)", () => {
 			assert.equal(plan.noOp, false);
 			assert.equal(plan.counts.sent, Object.keys(baseFiles).length);
 			assert.equal(plan.counts.kept, 0);
-			assert.equal(plan.counts.deleted, 0);
+			assert.equal(plan.counts.deleted, null);
+			assert.doesNotMatch(formatDeploySummary(plan), /\b0 deleted\b/);
 		}
 	});
 
@@ -672,6 +673,80 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			assert.match(ghOutText, /^counts=1 sent, 2 kept, 1 deleted$/m);
 
 			assert.equal(await readFile(path.join(stageDir, "pages", "index.html"), "utf8"), "v2");
+		} finally {
+			await rm(tmp, { recursive: true, force: true });
+		}
+	});
+
+	it("F3: full upload never prints '0 deleted' before mirror --delete and counts actual lftp deletions after", async () => {
+		const tmp = await mkdtemp(path.join(os.tmpdir(), "deploy-sync-f3-"));
+		try {
+			const dist = path.join(tmp, "dist");
+			const manifestPath = path.join(tmp, "manifest.json");
+			const stageDir = path.join(tmp, "stage");
+			const lftpOut = path.join(tmp, "upload.lftp");
+			const ghOut = path.join(tmp, "gh-out.txt");
+			const lftpLog = path.join(tmp, "lftp.log");
+
+			await writeTree(dist, {
+				".htaccess": "ErrorDocument 404 /404.html\n",
+				"_astro/a.css": "a{}",
+				"daten/2026-12-22.1/manifest.json": "{}",
+				"index.html": "v1",
+			});
+
+			const manRes = spawnSync(process.execPath, [deploySyncScript, "manifest", dist, manifestPath], {
+				encoding: "utf8",
+			});
+			assert.equal(manRes.status, 0, manRes.stderr);
+
+			const planRes = spawnSync(
+				process.execPath,
+				[
+					deploySyncScript,
+					"plan",
+					"--dist",
+					dist,
+					"--local-manifest",
+					manifestPath,
+					"--stage-dir",
+					stageDir,
+					"--lftp-out",
+					lftpOut,
+					"--github-output",
+					ghOut,
+				],
+				{ encoding: "utf8" },
+			);
+			assert.equal(planRes.status, 0, planRes.stderr);
+			assert.doesNotMatch(planRes.stdout, /\b0 deleted\b/, "full plan stdout must not claim 0 deleted");
+			const ghBefore = await readFile(ghOut, "utf8");
+			assert.doesNotMatch(ghBefore, /\b0 deleted\b/, "full plan github-output must not claim 0 deleted");
+			assert.match(ghBefore, /^deleted=unknown$/m);
+
+			await writeFile(
+				lftpLog,
+				[
+					"Transferring file `index.html'",
+					"Removing old file `2024/retired/index.html'",
+					"Removing old directory `2024/retired'",
+					"Removing old file `_astro/old.css'",
+					"Removing old file `old/page.html'",
+					"Total: 1 directory, 4 files, 0 symlinks",
+				].join("\n"),
+				"utf8",
+			);
+
+			const finishRes = spawnSync(
+				process.execPath,
+				[deploySyncScript, "finish-full", "--sent", "4", "--lftp-log", lftpLog, "--github-output", ghOut],
+				{ encoding: "utf8" },
+			);
+			assert.equal(finishRes.status, 0, finishRes.stderr);
+			assert.match(finishRes.stdout, /4 sent, 0 kept, 3 deleted/);
+			const ghAfter = await readFile(ghOut, "utf8");
+			assert.match(ghAfter, /^deleted=3$/m);
+			assert.match(ghAfter, /^counts=4 sent, 0 kept, 3 deleted$/m);
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
