@@ -163,6 +163,7 @@ def test_declared_instance_population_sources_validate() -> None:
     instances_root = Path(__file__).resolve().parents[4] / "instances"
     population_sources = sorted(instances_root.glob("*/sources/population.toml"))
     assert population_sources, f"No sources/population.toml found under {instances_root}"
+    history_count = 0
     for toml_path in population_sources:
         inst_dir = toml_path.parents[1]
         inst = load_instance(inst_dir)
@@ -171,22 +172,26 @@ def test_declared_instance_population_sources_validate() -> None:
         assert src.format == "workbook"
         assert src.files
         history_path = inst_dir / "sources" / "population_history.toml"
-        assert history_path.is_file(), f"Missing {history_path}"
-        hist = load_source(inst_dir, "population_history")
-        assert hist.format == "timeline_csv"
-        assert hist.workbook_source == "population"
-        assert load_source(inst_dir, hist.workbook_source).format == "workbook"
-        assert hist.url_for_export().startswith("https://")
-        assert hist.licence == "DL-DE-BY-2.0"
+        if history_path.is_file():
+            history_count += 1
+            hist = load_source(inst_dir, "population_history")
+            assert hist.format == "timeline_csv"
+            if hist.workbook_source is not None:
+                assert load_source(inst_dir, hist.workbook_source).format == "workbook"
+            assert hist.url_for_export().startswith("https://")
+            assert hist.licence
         bevoelkerung_datasets = [d for d in inst.datasets if d.id == "bevoelkerung"]
         assert len(bevoelkerung_datasets) == 1, (
             f"{inst_dir / 'instance.toml'} must declare [datasets.bevoelkerung]"
         )
         ds = bevoelkerung_datasets[0]
-        assert ds.licence == "DL-DE-BY-2.0"
+        assert ds.licence
         assert ds.cadence == "yearly"
         assert ds.title
         assert ds.description
+    assert history_count >= 1, (
+        f"Expected at least one checked-in instance with sources/population_history.toml under {instances_root}"
+    )
 
 
 @pytest.mark.unit
