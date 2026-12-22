@@ -228,7 +228,15 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
         assert src.licence == "DL-DE-BY-2.0"
         assert src.state_code == inst.area.ars[:2]
         assert set(range(2004, 2025)).issubset(src.year_urls)
-        assert src.breaks
+        assert [(brk.fiscal_year, brk.kind) for brk in src.breaks] == [
+            (2013, "population_basis"),
+            (2024, "population_basis"),
+        ]
+        for brk in src.breaks:
+            assert set(brk.indicators) == {
+                "property_tax_b_per_resident",
+                "tax_strength_per_resident",
+            }
         all_sources = load_all_sources(inst_dir)
         assert {src.id, "sh_core_budget_debt", "wegweiser_finances"}.issubset(all_sources)
 

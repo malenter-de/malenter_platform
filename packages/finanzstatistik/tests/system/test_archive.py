@@ -412,10 +412,14 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         2022,
     ]
     assert [b["fiscal_year"] for b in by_code["tax_strength_per_resident"]["breaks"]] == [
-        2012,
         2013,
         2024,
     ]
+    assert [b["fiscal_year"] for b in by_code["property_tax_b_per_resident"]["breaks"]] == [
+        2013,
+        2024,
+    ]
+    assert "breaks" not in by_code["property_tax_b_revenue"]
 
 
 @pytest.mark.system
