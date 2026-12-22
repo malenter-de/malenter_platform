@@ -18,38 +18,40 @@
 #   and every changed cell's provenance is marked derived.
 #
 # The release manifest records every applied entry (and
-# published.haushalt_correction records amends and refiles). Every entry is to
-# be reviewed by a person.
-# The `note` field on [[refile]], [[amend]] and [[supplement_unit]] is German
-# because the portal shows it directly to readers. The 2025 entries below were
-# found and entered by an agent session on 2026-12-17 and are waiting for
-# Kyell's review.
-# Every entry also carries `note_en` in English for English portal pages.
-# note_en drafted by hh-notes-en, awaiting review
+# published.haushalt_correction records amends and refiles).
+# The `note` field on [[refile]], [[amend]] and [[supplement_unit]] and the
+# `reason` of [[hold_back]] are German because the portal shows them directly
+# to readers. Every entry also carries `note_en` for English portal pages.
+# Page numbers are pages of the PDF file, not the number printed on a sheet.
+#
+# The entries were written by AI agents. They were proof-read against the
+# originals by Claude Sonnet 5.6, an AI model, on 2026-12-22 by Kyell's order;
+# no person has checked them.
+# Report: docs/reviews/2026-12-22-proof-corrections.md
 
 # The plan 2025 prints, under the two budget groups for fire protection and
 # disaster control, tables that hold the totals of the whole budget (income
 # 29,664,150 EUR in 2025, the sum of all nine departments): the result plans
 # on PDF pages 179 and 180, the financial plans on pages 210 to 213. The
 # department they belong to does not add up with them and adds up without
-# them (page 176). The groups' real figures are nought: the overviews under
-# section 4 (2) GemHVO print 0 for both, 2023 to 2025, on pages 77 and 80 of
-# the plan 2025 and on pages 82 and 86 of the plan 2026; the fire brigade's
-# money stands in budget group 8101 (pages 374 to 379). Found on 2026-12-17,
-# checked against the PDF by a second agent session the same day.
+# them in the plan columns 2024 to 2028 (page 176). The groups' real figures
+# are nought: the overviews under section 4 (2) GemHVO print 0 for both, 2023
+# to 2025, on pages 77, 78 and 81 of the plan 2025 and on pages 82, 83 and 86
+# of the plan 2026; the fire brigade's money stands in budget group 8101
+# (pages 375 to 379). Found on 2026-12-17.
 [[hold_back]]
 plan_year = 2025
 level = "Budgetgruppe"
 key = "3103"
-reason = "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts (Ergebnispläne S. 179–180, Finanzpläne S. 210–213); die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (S. 374–379)."
-note_en = "Budget plan 2025 erroneously prints the whole municipality's totals under this unit (result plans pp. 179–180, financial plans pp. 210–213); the section 4 (2) GemHVO overviews print €0 (pp. 77, 80), and fire-brigade spending stands in Budgetgruppe 8101 (pp. 374–379)."
+reason = "Unter dieser Budgetgruppe stehen im Plan die Summen des ganzen Haushalts (PDF-Seiten 179 und 210–211), deshalb zeigen wir die Tabellen nicht. Die Übersichten im Plan nennen für die Budgetgruppe 2023 bis 2025 0 € (PDF-Seiten 77 und 81). Die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (PDF-Seiten 375 und 378–379)."
+note_en = "Under this budget group the plan prints the totals of the whole budget (PDF pages 179 and 210–211), so we do not show these tables. The plan's overviews give €0 for the budget group for 2023 to 2025 (PDF pages 77 and 81). Fire brigade spending is in budget group 8101 (PDF pages 375 and 378–379)."
 
 [[hold_back]]
 plan_year = 2025
 level = "Budgetgruppe"
 key = "3104"
-reason = "Der Plan druckt unter dieser Budgetgruppe versehentlich die Summen des ganzen Haushalts (Ergebnispläne S. 179–180, Finanzpläne S. 210–213); die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (S. 374–379)."
-note_en = "Budget plan 2025 erroneously prints the whole municipality's totals under this unit (result plans pp. 179–180, financial plans pp. 210–213); the section 4 (2) GemHVO overviews print €0 (pp. 77, 80), and fire-brigade spending stands in Budgetgruppe 8101 (pp. 374–379)."
+reason = "Unter dieser Budgetgruppe stehen im Plan die Summen des ganzen Haushalts (PDF-Seiten 180 und 212–213), deshalb zeigen wir die Tabellen nicht. Die Übersichten im Plan nennen für die Budgetgruppe 2023 bis 2025 0 € (PDF-Seiten 78 und 81). Die Ausgaben der Feuerwehr stehen in Budgetgruppe 8101 (PDF-Seiten 375 und 378–379)."
+note_en = "Under this budget group the plan prints the totals of the whole budget (PDF pages 180 and 212–213), so we do not show these tables. The plan's overviews give €0 for the budget group for 2023 to 2025 (PDF pages 78 and 81). Fire brigade spending is in budget group 8101 (PDF pages 375 and 378–379)."
 
 # The plan 2022 prints the heading of Sachbereich 1 / 1.1 / 1.1.1
 # Verwaltungssteuerung und -service (already printed on PDF page 102) on the
@@ -60,8 +62,7 @@ note_en = "Budget plan 2025 erroneously prints the whole municipality's totals u
 # on PDF page 80 prints -79,400.00 EUR for 1.2.2 Ordnungsangelegenheiten.
 # Sachbereich 1 Hauptamt (PDF page 99: 73,600 / 2,350,500 / -2,269,800 EUR)
 # sums to 55,800 / 2,253,300 / -2,190,400 EUR without page 105 and matches to
-# the euro with it. Verified against the rendered pages on 2026-12-18; waiting
-# for Kyell's review.
+# the euro with it. Verified against the rendered pages on 2026-12-18.
 [[refile]]
 plan_year = 2022
 page = 105
@@ -70,8 +71,8 @@ level = "Produktgruppe"
 key = "122"
 slug = "1-12-produktgruppe-122"
 reason = "PDF page 105 repeats the heading of 1.1.1 Verwaltungssteuerung und -service; its figures belong to 1.2.2 Ordnungsangelegenheiten (financial plan pp. 106-107)"
-note = "Auf Seite 105 wiederholt der Plan versehentlich die Überschrift 1.1.1 Verwaltungssteuerung und -service; die Zahlen gehören zur Produktgruppe 1.2.2 Ordnungsangelegenheiten (Finanzplan S. 106–107 und Vorbericht S. 80)."
-note_en = "On page 105, the plan erroneously repeats the heading 1.1.1 Verwaltungssteuerung und -service; the figures belong to product group 1.2.2 Ordnungsangelegenheiten (financial plan pp. 106–107 and preliminary report p. 80)."
+note = "Diese Zahlen gehören zur Produktgruppe 1.2.2 Ordnungsangelegenheiten (Standesamt), nicht zu 1.1.1 Verwaltungssteuerung und -service, wie die Überschrift sagt. Das zeigen der Finanzplan dazu (PDF-Seiten 106–107) und die Übersicht im Vorbericht (PDF-Seite 80)."
+note_en = "These figures belong to product group 1.2.2 Ordnungsangelegenheiten (registry office), not to 1.1.1 Verwaltungssteuerung und -service as the heading says. The matching financial plan (PDF pages 106–107) and the overview in the preliminary report (PDF page 80) show this."
 
 # The plan 2022 prints the heading of Sachbereich 3 / 5.3 / 5.3.7
 # Abfallwirtschaft (already printed on PDF page 227) on the result plan of PDF
@@ -83,7 +84,7 @@ note_en = "On page 105, the plan erroneously repeats the heading 1.1.1 Verwaltun
 # (PDF page 155: income 4,120,600 EUR, expenses 10,902,100 EUR) sums to
 # 4,070,800 / 10,853,400 EUR without pages 230 and 236 and matches income and
 # expenses to the euro with both pages refiled. Verified against the rendered
-# pages on 2026-12-18; waiting for Kyell's review.
+# pages on 2026-12-18.
 [[refile]]
 plan_year = 2022
 page = 230
@@ -91,8 +92,8 @@ statement = "result"
 level = "Produktgruppe"
 key = "546"
 reason = "PDF page 230 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.4.6 Parkeinrichtungen (financial plan pp. 231-232)"
-note = "Auf Seite 230 wiederholt der Plan versehentlich die Überschrift 5.3.7 Abfallwirtschaft; die Zahlen gehören zur Produktgruppe 5.4.6 Parkeinrichtungen (Finanzplan S. 231–232 und Vorbericht S. 82)."
-note_en = "On page 230, the plan erroneously repeats the heading 5.3.7 Abfallwirtschaft; the figures belong to product group 5.4.6 Parkeinrichtungen (financial plan pp. 231–232 and preliminary report p. 82)."
+note = "Diese Zahlen gehören zur Produktgruppe 5.4.6 Parkeinrichtungen, nicht zu 5.3.7 Abfallwirtschaft, wie die Überschrift sagt. Das zeigen der Finanzplan dazu (PDF-Seiten 231–232) und die Übersicht im Vorbericht (PDF-Seite 82)."
+note_en = "These figures belong to product group 5.4.6 Parkeinrichtungen (parking), not to 5.3.7 Abfallwirtschaft (waste) as the heading says. The matching financial plan (PDF pages 231–232) and the overview in the preliminary report (PDF page 82) show this."
 
 # The plan 2022 repeats the heading of Sachbereich 3 / 5.3 / 5.3.7
 # Abfallwirtschaft a second time on the result plan of PDF page 236 (2022
@@ -104,8 +105,7 @@ note_en = "On page 230, the plan erroneously repeats the heading 5.3.7 Abfallwir
 # with page 230 above, Sachbereich 3 Buergerservice (PDF page 155: income
 # 4,120,600 EUR, expenses 10,902,100 EUR) sums to 4,070,800 / 10,853,400 EUR
 # without pages 230 and 236 and matches income and expenses to the euro with
-# both pages refiled. Verified against the rendered pages on 2026-12-18;
-# waiting for Kyell's review.
+# both pages refiled. Verified against the rendered pages on 2026-12-18.
 [[refile]]
 plan_year = 2022
 page = 236
@@ -114,8 +114,8 @@ level = "Produktgruppe"
 key = "573"
 slug = "3-57-produktgruppe-573"
 reason = "PDF page 236 repeats the heading of 5.3.7 Abfallwirtschaft; its figures belong to 5.7.3 Allgemeine Einrichtungen und Unternehmen under Sachbereich 3 (financial plan pp. 237-238)"
-note = "Auf Seite 236 wiederholt der Plan ein zweites Mal versehentlich die Überschrift 5.3.7 Abfallwirtschaft; die Zahlen gehören zur Produktgruppe 5.7.3 Allgemeine Einrichtungen und Unternehmen im Sachbereich 3 (Finanzplan S. 237–238 und Vorbericht S. 82)."
-note_en = "On page 236, the plan erroneously repeats the heading 5.3.7 Abfallwirtschaft a second time; the figures belong to product group 5.7.3 Allgemeine Einrichtungen und Unternehmen in Sachbereich 3 (financial plan pp. 237–238 and preliminary report p. 82)."
+note = "Diese Zahlen gehören zur Produktgruppe 5.7.3 Allgemeine Einrichtungen und Unternehmen (Märkte und Bürgerbus), nicht zu 5.3.7 Abfallwirtschaft, wie die Überschrift sagt. Das zeigen der Finanzplan dazu (PDF-Seiten 237–238) und die Übersicht im Vorbericht (PDF-Seite 82)."
+note_en = "These figures belong to product group 5.7.3 Allgemeine Einrichtungen und Unternehmen (markets and community bus), not to 5.3.7 Abfallwirtschaft (waste) as the heading says. The matching financial plan (PDF pages 237–238) and the overview in the preliminary report (PDF page 82) show this."
 
 # The plan 2022 prints row 25 (internal service expenses) of Sachbereich 3
 # Buergerservice (PDF page 155, result plan) 4,000 EUR too low in every plan
@@ -130,7 +130,7 @@ note_en = "On page 236, the plan erroneously repeats the heading 5.3.7 Abfallwir
 # 1,440,700 EUR in 2022-2025) and match the overall result plan on PDF page 91
 # to the euro. Column 4 (vorl. Ergebnis 2020) prints 0 in row 25 and agrees
 # with the leaves, so only columns 5 to 9 are amended. Verified against the
-# rendered page 155 and leaf sums on 2026-12-18; waiting for Kyell's review.
+# rendered page 155 and leaf sums on 2026-12-18.
 [[amend]]
 plan_year = 2022
 statement = "result"
@@ -141,8 +141,8 @@ row = 25
 column = 5
 printed = 215700
 corrected = 219700
-note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2021 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
-note_en = "The 27 partial plans of Sachbereich 3 sum to €219,700 in row 25 for 2021 instead of the printed €215,700; only then do internal charges across the overall budget balance to €0."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2021 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2021 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
 
 [[amend]]
 plan_year = 2022
@@ -154,8 +154,8 @@ row = 26
 column = 5
 printed = -6663950
 corrected = -6667950
-note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2021 beträgt -6.667.950 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
-note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2021 result is -€6,667,950, matching the sum of the 27 partial plans to the euro."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2021 -6.667.950 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen, und so steht er auch im Vorbericht (PDF-Seite 80)."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2021 is -€6,667,950. The department's partial plans add up to this amount, and the preliminary report (PDF page 80) says the same."
 
 [[amend]]
 plan_year = 2022
@@ -167,8 +167,8 @@ row = 25
 column = 6
 printed = 215700
 corrected = 219700
-note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2022 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
-note_en = "The 27 partial plans of Sachbereich 3 sum to €219,700 in row 25 for 2022 instead of the printed €215,700; only then do internal charges across the overall budget balance to €0."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2022 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2022 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
 
 [[amend]]
 plan_year = 2022
@@ -180,8 +180,8 @@ row = 26
 column = 6
 printed = -6997200
 corrected = -7001200
-note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2022 beträgt -7.001.200 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
-note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2022 result is -€7,001,200, matching the sum of the 27 partial plans to the euro."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2022 -7.001.200 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2022 is -€7,001,200. The department's partial plans add up to this amount."
 
 [[amend]]
 plan_year = 2022
@@ -193,8 +193,8 @@ row = 25
 column = 7
 printed = 215700
 corrected = 219700
-note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2023 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
-note_en = "The 27 partial plans of Sachbereich 3 sum to €219,700 in row 25 for 2023 instead of the printed €215,700; only then do internal charges across the overall budget balance to €0."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2023 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2023 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
 
 [[amend]]
 plan_year = 2022
@@ -206,8 +206,8 @@ row = 26
 column = 7
 printed = -6715400
 corrected = -6719400
-note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2023 beträgt -6.719.400 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
-note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2023 result is -€6,719,400, matching the sum of the 27 partial plans to the euro."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2023 -6.719.400 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2023 is -€6,719,400. The department's partial plans add up to this amount."
 
 [[amend]]
 plan_year = 2022
@@ -219,8 +219,8 @@ row = 25
 column = 8
 printed = 215700
 corrected = 219700
-note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2024 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
-note_en = "The 27 partial plans of Sachbereich 3 sum to €219,700 in row 25 for 2024 instead of the printed €215,700; only then do internal charges across the overall budget balance to €0."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2024 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2024 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
 
 [[amend]]
 plan_year = 2022
@@ -232,8 +232,8 @@ row = 26
 column = 8
 printed = -6727300
 corrected = -6731300
-note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2024 beträgt -6.731.300 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
-note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2024 result is -€6,731,300, matching the sum of the 27 partial plans to the euro."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2024 -6.731.300 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2024 is -€6,731,300. The department's partial plans add up to this amount."
 
 [[amend]]
 plan_year = 2022
@@ -245,8 +245,8 @@ row = 25
 column = 9
 printed = 215700
 corrected = 219700
-note = "Die 27 Teilpläne des Sachbereichs 3 summieren sich in Zeile 25 für 2025 auf 219.700 EUR statt gedruckter 215.700 EUR; erst damit gleichen sich die internen Leistungsbeziehungen im Gesamthaushalt auf 0 EUR aus."
-note_en = "The 27 partial plans of Sachbereich 3 sum to €219,700 in row 25 for 2025 instead of the printed €215,700; only then do internal charges across the overall budget balance to €0."
+note = "Die intern verrechneten Aufwendungen des Sachbereichs 3 sind um 4.000 € zu niedrig gedruckt; richtig sind für 2025 219.700 €. So viel ergeben die Teilpläne des Sachbereichs zusammen (ab PDF-Seite 158). Nur mit diesem Betrag ergeben alle Sachbereiche zusammen die Summe im Gesamtergebnisplan (PDF-Seite 91)."
+note_en = "Sachbereich 3's internally charged expenses are printed €4,000 too low; the correct figure for 2025 is €219,700. That is what the department's partial plans add up to (from PDF page 158). Only with this figure do all departments together give the total in the overall result plan (PDF page 91)."
 
 [[amend]]
 plan_year = 2022
@@ -258,8 +258,8 @@ row = 26
 column = 9
 printed = -6340700
 corrected = -6344700
-note = "Folgekorrektur aus Zeile 25 (+4.000 EUR interne Aufwendungen): Das Ergebnis 2025 beträgt -6.344.700 EUR und stimmt damit auf den Euro mit der Summe der 27 Teilpläne überein."
-note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2025 result is -€6,344,700, matching the sum of the 27 partial plans to the euro."
+note = "Weil 4.000 € interne Aufwendungen fehlen, ist auch das Ergebnis des Sachbereichs 3 falsch; richtig sind für 2025 -6.344.700 €. Diesen Betrag ergeben die Teilpläne des Sachbereichs zusammen."
+note_en = "Because €4,000 of internal expenses are missing, Sachbereich 3's result is wrong too; the correct figure for 2025 is -€6,344,700. The department's partial plans add up to this amount."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 546 Parkeinrichtungen,
 # result plan (PDF page 235, footer 140 / 208). Column 6 (Ansatz 2020) prints
@@ -268,8 +268,7 @@ note_en = "Follow-up correction from row 25 (+€4,000 internal expenses): the 2
 # 14,300.00 EUR. Row 26 = row 23 + row 24 - row 25 = 14,300 EUR holds only
 # with row 24 = 0 EUR. Haushaltsplan 2021 (PDF page 162, footer 161 / 621,
 # column 5 = Ansatz 2020) confirms row 23 = 14,600, row 24 = 0, row 25 = 300,
-# row 26 = 14,300 EUR. Verified against both rendered pages on 2026-12-18;
-# waiting for Kyell's review.
+# row 26 = 14,300 EUR. Verified against both rendered pages on 2026-12-18.
 [[amend]]
 plan_year = 2020
 statement = "result"
@@ -280,8 +279,8 @@ row = 24
 column = 6
 printed = -300
 corrected = 0
-note = "In Zeile 24 (interne Erträge) stehen versehentlich -300 EUR wie in Zeile 25; das gedruckte Ergebnis von 14.300 EUR und der Vorjahresansatz im Haushaltsplan 2021 (S. 162) bestätigen 0 EUR."
-note_en = "Row 24 (internal income) erroneously prints -€300, repeating row 25; the printed result of €14,300 and the prior-year estimate in budget plan 2021 (p. 162) confirm €0."
+note = "Bei den internen Erträgen steht -300 €, der Betrag aus der Zeile darunter; richtig sind 0 €. Nur so passt das gedruckte Ergebnis von 14.300 €, und der Haushaltsplan 2021 (PDF-Seite 162) nennt ebenfalls 0 €."
+note_en = "Internal income shows -€300, the amount of the line below it; the correct figure is €0. Only then does the printed result of €14,300 fit, and the 2021 budget plan (PDF page 162) also gives €0."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 611 Steuern, allgemeine
 # Zuweisungen, allgemeine Umlagen, result plan (PDF pages 296-297, footer
@@ -291,8 +290,7 @@ note_en = "Row 24 (internal income) erroneously prints -€300, repeating row 25
 # (normalised to 5,000 EUR) and row 22 (Finanzergebnis = row 20 - row 21)
 # prints -5,000.00 EUR in every column. Haushaltsplan 2021 (PDF page 298,
 # footer 297 / 621, column 5 = Ansatz 2020) confirms row 21 = 5,000 EUR and
-# row 22 = -5,000 EUR. Verified against both rendered pages on 2026-12-18;
-# waiting for Kyell's review.
+# row 22 = -5,000 EUR. Verified against both rendered pages on 2026-12-18.
 [[amend]]
 plan_year = 2020
 statement = "result"
@@ -303,8 +301,8 @@ row = 21
 column = 5
 printed = 0
 corrected = 5000
-note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
-note_en = "Row 21 prints €0 even though the sole account listed beneath it (account 5592000) shows €5,000 and row 22 reports a financial result of -€5,000."
+note = "Bei den Zinsen steht 0 €; richtig sind 5.000 €. Das zeigen das Konto direkt darunter und das Finanzergebnis in der nächsten Zeile (PDF-Seite 297)."
+note_en = "The interest line shows €0; the correct figure is €5,000. The account directly below it and the financial result on the next line show this (PDF page 297)."
 
 [[amend]]
 plan_year = 2020
@@ -316,8 +314,8 @@ row = 21
 column = 6
 printed = 0
 corrected = 5000
-note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält, Zeile 22 -5.000 EUR ausweist und der Haushaltsplan 2021 (S. 298) 5.000 EUR für 2020 bestätigt."
-note_en = "Row 21 prints €0 even though the sole account listed beneath it (account 5592000) shows €5,000, row 22 reports -€5,000, and budget plan 2021 (p. 298) confirms €5,000 for 2020."
+note = "Bei den Zinsen steht 0 €; richtig sind 5.000 €. Das zeigen das Konto direkt darunter und das Finanzergebnis in der nächsten Zeile (PDF-Seite 297), ebenso der Haushaltsplan 2021 (PDF-Seite 298)."
+note_en = "The interest line shows €0; the correct figure is €5,000. The account directly below it and the financial result on the next line show this (PDF page 297), and so does the 2021 budget plan (PDF page 298)."
 
 [[amend]]
 plan_year = 2020
@@ -329,8 +327,8 @@ row = 21
 column = 7
 printed = 0
 corrected = 5000
-note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
-note_en = "Row 21 prints €0 even though the sole account listed beneath it (account 5592000) shows €5,000 and row 22 reports a financial result of -€5,000."
+note = "Bei den Zinsen steht 0 €; richtig sind 5.000 €. Das zeigen das Konto direkt darunter und das Finanzergebnis in der nächsten Zeile (PDF-Seite 297)."
+note_en = "The interest line shows €0; the correct figure is €5,000. The account directly below it and the financial result on the next line show this (PDF page 297)."
 
 [[amend]]
 plan_year = 2020
@@ -342,8 +340,8 @@ row = 21
 column = 8
 printed = 0
 corrected = 5000
-note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
-note_en = "Row 21 prints €0 even though the sole account listed beneath it (account 5592000) shows €5,000 and row 22 reports a financial result of -€5,000."
+note = "Bei den Zinsen steht 0 €; richtig sind 5.000 €. Das zeigen das Konto direkt darunter und das Finanzergebnis in der nächsten Zeile (PDF-Seite 297)."
+note_en = "The interest line shows €0; the correct figure is €5,000. The account directly below it and the financial result on the next line show this (PDF page 297)."
 
 [[amend]]
 plan_year = 2020
@@ -355,8 +353,8 @@ row = 21
 column = 9
 printed = 0
 corrected = 5000
-note = "Zeile 21 druckt 0 EUR, obwohl das einzige darunter ausgewiesene Konto 5592000 5.000 EUR enthält und Zeile 22 das Finanzergebnis mit -5.000 EUR ausweist."
-note_en = "Row 21 prints €0 even though the sole account listed beneath it (account 5592000) shows €5,000 and row 22 reports a financial result of -€5,000."
+note = "Bei den Zinsen steht 0 €; richtig sind 5.000 €. Das zeigen das Konto direkt darunter und das Finanzergebnis in der nächsten Zeile (PDF-Seite 297)."
+note_en = "The interest line shows €0; the correct figure is €5,000. The account directly below it and the financial result on the next line show this (PDF page 297)."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 612 Sonstige allgemeine
 # Finanzwirtschaft, result plan (PDF page 300, footer 205 / 208). Columns 5-9
@@ -367,8 +365,7 @@ note_en = "Row 21 prints €0 even though the sole account listed beneath it (ac
 # PDF page 301 (footer 206 / 208) prints 0.00 EUR in row 1 and the exact same
 # amounts in row 7 (item 6562000), and Haushaltsplan 2021 (PDF page 299, footer
 # 298 / 621, column 5 = Ansatz 2020) confirms row 1 = 0 EUR and row 7 = 1,000
-# EUR for 2020. Verified against all three rendered pages on 2026-12-18;
-# waiting for Kyell's review.
+# EUR for 2020. Verified against all three rendered pages on 2026-12-18.
 [[amend]]
 plan_year = 2020
 statement = "result"
@@ -379,8 +376,8 @@ row = 1
 column = 5
 printed = 2500
 corrected = 0
-note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
-note_en = "The €2,500 in reminder fees (account 4562000) are erroneously printed in row 1 instead of row 7; the partial financial plan (p. 301) reports them under row 7."
+note = "Die Mahngebühren und Säumniszuschläge von 2.500 € stehen in der Zeile für Steuern; dort sind 0 € richtig. Sie gehören zu den sonstigen Erträgen, wie der Finanzplan dazu (PDF-Seite 301) zeigt."
+note_en = "The reminder fees and late-payment charges of €2,500 are printed on the tax line, where €0 is correct. They belong to other income, as the matching financial plan (PDF page 301) shows."
 
 [[amend]]
 plan_year = 2020
@@ -392,8 +389,8 @@ row = 7
 column = 5
 printed = 0
 corrected = 2500
-note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
-note_en = "Row 7 prints €0 even though the corresponding account 4562000 (reminder fees) reports €2,500 and the partial financial plan (p. 301) records the same amount in row 7."
+note = "Bei den sonstigen Erträgen fehlen die Mahngebühren und Säumniszuschläge; richtig sind 2.500 € statt 0 €. Der Plan druckt sie in der Zeile für Steuern, der Finanzplan dazu (PDF-Seite 301) führt sie richtig unter den sonstigen Einzahlungen."
+note_en = "The reminder fees and late-payment charges are missing from other income; the correct figure is €2,500, not €0. The plan prints them on the tax line, while the matching financial plan (PDF page 301) lists them here."
 
 [[amend]]
 plan_year = 2020
@@ -405,8 +402,8 @@ row = 1
 column = 6
 printed = 1000
 corrected = 0
-note = "Die 1.000 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) und der Haushaltsplan 2021 (S. 299) bestätigen 0 EUR in Zeile 1."
-note_en = "The €1,000 in reminder fees (account 4562000) are erroneously printed in row 1 instead of row 7; the partial financial plan (p. 301) and budget plan 2021 (p. 299) confirm €0 in row 1."
+note = "Die Mahngebühren und Säumniszuschläge von 1.000 € stehen in der Zeile für Steuern; dort sind 0 € richtig. Sie gehören zu den sonstigen Erträgen, wie der Finanzplan dazu (PDF-Seite 301) und der Haushaltsplan 2021 (PDF-Seite 299) zeigen."
+note_en = "The reminder fees and late-payment charges of €1,000 are printed on the tax line, where €0 is correct. They belong to other income, as the matching financial plan (PDF page 301) and the 2021 budget plan (PDF page 299) show."
 
 [[amend]]
 plan_year = 2020
@@ -418,8 +415,8 @@ row = 7
 column = 6
 printed = 0
 corrected = 1000
-note = "Zeile 7 druckt 0 EUR, obwohl Konto 4562000 (Mahngebühren) 1.000 EUR enthält; der Teilfinanzplan (S. 301) und der Haushaltsplan 2021 (S. 299) bestätigen 1.000 EUR in Zeile 7."
-note_en = "Row 7 prints €0 even though account 4562000 (reminder fees) shows €1,000; the partial financial plan (p. 301) and budget plan 2021 (p. 299) confirm €1,000 in row 7."
+note = "Bei den sonstigen Erträgen fehlen die Mahngebühren und Säumniszuschläge; richtig sind 1.000 € statt 0 €. Der Plan druckt sie in der Zeile für Steuern, der Finanzplan dazu (PDF-Seite 301) und der Haushaltsplan 2021 (PDF-Seite 299) führen sie richtig unter den sonstigen Posten."
+note_en = "The reminder fees and late-payment charges are missing from other income; the correct figure is €1,000, not €0. The plan prints them on the tax line, while the matching financial plan (PDF page 301) and the 2021 budget plan (PDF page 299) list them here."
 
 [[amend]]
 plan_year = 2020
@@ -431,8 +428,8 @@ row = 1
 column = 7
 printed = 2500
 corrected = 0
-note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
-note_en = "The €2,500 in reminder fees (account 4562000) are erroneously printed in row 1 instead of row 7; the partial financial plan (p. 301) reports them under row 7."
+note = "Die Mahngebühren und Säumniszuschläge von 2.500 € stehen in der Zeile für Steuern; dort sind 0 € richtig. Sie gehören zu den sonstigen Erträgen, wie der Finanzplan dazu (PDF-Seite 301) zeigt."
+note_en = "The reminder fees and late-payment charges of €2,500 are printed on the tax line, where €0 is correct. They belong to other income, as the matching financial plan (PDF page 301) shows."
 
 [[amend]]
 plan_year = 2020
@@ -444,8 +441,8 @@ row = 7
 column = 7
 printed = 0
 corrected = 2500
-note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
-note_en = "Row 7 prints €0 even though the corresponding account 4562000 (reminder fees) reports €2,500 and the partial financial plan (p. 301) records the same amount in row 7."
+note = "Bei den sonstigen Erträgen fehlen die Mahngebühren und Säumniszuschläge; richtig sind 2.500 € statt 0 €. Der Plan druckt sie in der Zeile für Steuern, der Finanzplan dazu (PDF-Seite 301) führt sie richtig unter den sonstigen Einzahlungen."
+note_en = "The reminder fees and late-payment charges are missing from other income; the correct figure is €2,500, not €0. The plan prints them on the tax line, while the matching financial plan (PDF page 301) lists them here."
 
 [[amend]]
 plan_year = 2020
@@ -457,8 +454,8 @@ row = 1
 column = 8
 printed = 2500
 corrected = 0
-note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
-note_en = "The €2,500 in reminder fees (account 4562000) are erroneously printed in row 1 instead of row 7; the partial financial plan (p. 301) reports them under row 7."
+note = "Die Mahngebühren und Säumniszuschläge von 2.500 € stehen in der Zeile für Steuern; dort sind 0 € richtig. Sie gehören zu den sonstigen Erträgen, wie der Finanzplan dazu (PDF-Seite 301) zeigt."
+note_en = "The reminder fees and late-payment charges of €2,500 are printed on the tax line, where €0 is correct. They belong to other income, as the matching financial plan (PDF page 301) shows."
 
 [[amend]]
 plan_year = 2020
@@ -470,8 +467,8 @@ row = 7
 column = 8
 printed = 0
 corrected = 2500
-note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
-note_en = "Row 7 prints €0 even though the corresponding account 4562000 (reminder fees) reports €2,500 and the partial financial plan (p. 301) records the same amount in row 7."
+note = "Bei den sonstigen Erträgen fehlen die Mahngebühren und Säumniszuschläge; richtig sind 2.500 € statt 0 €. Der Plan druckt sie in der Zeile für Steuern, der Finanzplan dazu (PDF-Seite 301) führt sie richtig unter den sonstigen Einzahlungen."
+note_en = "The reminder fees and late-payment charges are missing from other income; the correct figure is €2,500, not €0. The plan prints them on the tax line, while the matching financial plan (PDF page 301) lists them here."
 
 [[amend]]
 plan_year = 2020
@@ -483,8 +480,8 @@ row = 1
 column = 9
 printed = 2500
 corrected = 0
-note = "Die 2.500 EUR Mahngebühren (Konto 4562000) stehen im Druck versehentlich in Zeile 1 statt in Zeile 7; der Teilfinanzplan (S. 301) weist sie unter Zeile 7 aus."
-note_en = "The €2,500 in reminder fees (account 4562000) are erroneously printed in row 1 instead of row 7; the partial financial plan (p. 301) reports them under row 7."
+note = "Die Mahngebühren und Säumniszuschläge von 2.500 € stehen in der Zeile für Steuern; dort sind 0 € richtig. Sie gehören zu den sonstigen Erträgen, wie der Finanzplan dazu (PDF-Seite 301) zeigt."
+note_en = "The reminder fees and late-payment charges of €2,500 are printed on the tax line, where €0 is correct. They belong to other income, as the matching financial plan (PDF page 301) shows."
 
 [[amend]]
 plan_year = 2020
@@ -496,8 +493,8 @@ row = 7
 column = 9
 printed = 0
 corrected = 2500
-note = "Zeile 7 druckt 0 EUR, obwohl das zugehörige Konto 4562000 (Mahngebühren) 2.500 EUR ausweist und der Teilfinanzplan (S. 301) denselben Betrag in Zeile 7 bucht."
-note_en = "Row 7 prints €0 even though the corresponding account 4562000 (reminder fees) reports €2,500 and the partial financial plan (p. 301) records the same amount in row 7."
+note = "Bei den sonstigen Erträgen fehlen die Mahngebühren und Säumniszuschläge; richtig sind 2.500 € statt 0 €. Der Plan druckt sie in der Zeile für Steuern, der Finanzplan dazu (PDF-Seite 301) führt sie richtig unter den sonstigen Einzahlungen."
+note_en = "The reminder fees and late-payment charges are missing from other income; the correct figure is €2,500, not €0. The plan prints them on the tax line, while the matching financial plan (PDF page 301) lists them here."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 612 Sonstige allgemeine
 # Finanzwirtschaft, financial plan (PDF pages 301-303, footer 208 / 208). Page
@@ -505,8 +502,7 @@ note_en = "Row 7 prints €0 even though the corresponding account 4562000 (remi
 # which is the whole municipality's commitment total from the overall financial
 # plan (PDF page 94, row 34). In Produktgruppe 612, row 36 column 7 is blank
 # and row 43 column 7 prints 0.00 EUR, so row 44 (= row 36 + row 43) is 0 EUR.
-# Verified against rendered pages 94 and 303 on 2026-12-18; waiting for Kyell's
-# review.
+# Verified against rendered pages 94 and 303 on 2026-12-18.
 [[amend]]
 plan_year = 2020
 statement = "financial"
@@ -517,8 +513,8 @@ row = 44
 column = 7
 printed = 19785000
 corrected = 0
-note = "In Zeile 44 (Verpflichtungsermächtigung) steht versehentlich die Gesamtsumme aller Verpflichtungsermächtigungen der Gemeinde (19.785.000 EUR, S. 94); in Produktgruppe 612 ergeben die Zeilen 36 und 43 zusammen 0 EUR."
-note_en = "Row 44 (commitment authorisation) erroneously prints the municipality's total commitment authorisations (€19,785,000, p. 94); in Produktgruppe 612, rows 36 and 43 sum to €0."
+note = "Hier steht die Summe aller Verpflichtungsermächtigungen (Zusagen für spätere Jahre) der Gemeinde, 19.785.000 € (PDF-Seite 94). Für diesen Bereich sind 0 € richtig, denn seine eigenen Zeilen darüber enthalten nichts (PDF-Seiten 301–303)."
+note_en = "This shows the total of all the municipality's commitment authorisations (promises for later years), €19,785,000 (PDF page 94). The correct figure for this area is €0, as its own lines above contain nothing (PDF pages 301–303)."
 
 # Plan 2020 (haushaltsplan_2020.pdf): Gesamthaushalt financial plan (PDF pages
 # 93-95). Two verified printing defects:
@@ -532,8 +528,7 @@ note_en = "Row 44 (commitment authorisation) erroneously prints the municipality
 #    blank minus row 34 = 19,785,000.00 EUR), and carry that missing minus sign
 #    forward into rows 36, 44 and 48 (row 43 = 0.00 EUR). All four balances
 #    must be -19,785,000 EUR.
-# Verified against rendered pages 93-95 on 2026-12-18; waiting for Kyell's
-# review.
+# Verified against rendered pages 93-95 on 2026-12-18.
 [[amend]]
 plan_year = 2020
 statement = "financial"
@@ -542,8 +537,8 @@ page = 95
 row = 45
 column = 6
 corrected = -1759218
-note = "Der Finanzmittelbestand zu Jahresbeginn 2020 fehlt im Druck; er entspricht dem gedruckten Endbestand 2019 (-1.759.218 EUR, Zeile 48 Spalte 5) und ergibt mit dem Finanzmittelsaldo 2020 (-3.029.780 EUR) exakt den gedruckten Endbestand 2020 (-4.788.998 EUR)."
-note_en = "The opening cash balance for 2020 is missing in print; it equals the printed 2019 closing balance (-€1,759,218, row 48 column 5) and, together with the 2020 net change in cash (-€3,029,780), matches the printed 2020 closing balance (-€4,788,998) exactly."
+note = "Der Finanzmittelbestand (das Geld zu Jahresbeginn) für 2020 fehlt im Plan; richtig sind -1.759.218 €. Das ist der gedruckte Bestand am Ende von 2019, und damit stimmt auch der gedruckte Endbestand 2020 (PDF-Seite 95)."
+note_en = "The plan leaves out the cash funds at the start of 2020; the correct figure is -€1,759,218. That is the printed balance at the end of 2019, and it also gives the printed closing balance for 2020 (PDF page 95)."
 
 [[amend]]
 plan_year = 2020
@@ -554,8 +549,8 @@ row = 35
 column = 7
 printed = 19785000
 corrected = -19785000
-note = "In Spalte 7 (Verpflichtungsermächtigung) fehlt beim Investitionssaldo das Minuszeichen: 0 EUR Einzahlungen minus 19.785.000 EUR Auszahlungen (Zeile 34) ergeben -19.785.000 EUR."
-note_en = "Column 7 (commitment authorisation) is missing the minus sign on the investing balance: €0 inflows minus €19,785,000 outflows (row 34) equal -€19,785,000."
+note = "Bei den Verpflichtungsermächtigungen (Zusagen für spätere Jahre) fehlt das Minuszeichen; richtig sind -19.785.000 €. Einzahlungen von 0 € abzüglich Auszahlungen von 19.785.000 € ergeben diesen Betrag (PDF-Seite 94)."
+note_en = "The minus sign is missing for the commitment authorisations (promises for later years); the correct figure is -€19,785,000. Receipts of €0 less payments of €19,785,000 give this amount (PDF page 94)."
 
 [[amend]]
 plan_year = 2020
@@ -566,8 +561,8 @@ row = 36
 column = 7
 printed = 19785000
 corrected = -19785000
-note = "Folgekorrektur aus Zeile 35 (Spalte 7): Mit dem negativen Investitionssaldo beträgt der Finanzmittelfehlbetrag -19.785.000 EUR."
-note_en = "Follow-up correction from row 35 (column 7): with the negative investing balance, the cash deficit is -€19,785,000."
+note = "Auch hier fehlt das Minuszeichen; richtig sind -19.785.000 €. Die Zeile übernimmt den berichtigten Betrag aus Zeile 35 (PDF-Seiten 94–95)."
+note_en = "The minus sign is missing here too; the correct figure is -€19,785,000. The line carries over the corrected amount from line 35 (PDF pages 94–95)."
 
 [[amend]]
 plan_year = 2020
@@ -578,8 +573,8 @@ row = 44
 column = 7
 printed = 19785000
 corrected = -19785000
-note = "Folgekorrektur aus Zeile 36 (Spalte 7, Zeile 43 ist 0 EUR): Der Finanzmittelsaldo beträgt -19.785.000 EUR."
-note_en = "Follow-up correction from row 36 (column 7, row 43 is €0): the net change in cash is -€19,785,000."
+note = "Auch hier fehlt das Minuszeichen; richtig sind -19.785.000 €. Die Zeile übernimmt den berichtigten Betrag aus Zeile 36 (PDF-Seiten 94–95)."
+note_en = "The minus sign is missing here too; the correct figure is -€19,785,000. The line carries over the corrected amount from line 36 (PDF pages 94–95)."
 
 [[amend]]
 plan_year = 2020
@@ -590,26 +585,26 @@ row = 48
 column = 7
 printed = 19785000
 corrected = -19785000
-note = "Folgekorrektur aus Zeile 44 (Spalte 7): Der ausgewiesene Endbestand in der Verpflichtungsermächtigungsspalte übernimmt den Saldo von -19.785.000 EUR."
-note_en = "Follow-up correction from row 44 (column 7): the reported closing balance in the commitment authorisation column carries forward the balance of -€19,785,000."
+note = "Auch hier fehlt das Minuszeichen; richtig sind -19.785.000 €. Die Zeile übernimmt den berichtigten Betrag aus Zeile 44 (PDF-Seiten 94–95). Ein tatsächlicher Kassenbestand ist diese Zahl nicht."
+note_en = "The minus sign is missing here too; the correct figure is -€19,785,000. The line carries over the corrected amount from line 44 (PDF pages 94–95). The figure is not an actual cash balance."
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Gesamthaushalt result plan (Ergebnisplan
 # 2024, PDF p. 85, printed p. 83). Columns 6 to 9 (Ansatz 2024 to 2027) print
 # rows 5 (privatrechtliche Leistungsentgelte), 10 (Ertraege), 13 (Aufwendungen
 # fuer Sach- u. Dienstleistungen) and 17 (Aufwendungen) 50,000 EUR too high
-# compared with the sum of all 58 leaf Teilergebnisplaene (and all 9 department
-# Teilergebnisplaene), leaving the net result (row 22) unchanged. The section 4
-# overview (PDF pp. 65-67) attributes the 50,000 EUR to a pre-rebalancing
-# internal-rent snapshot in central building management 4301 (+50,000 EUR income
-# and +50,000 EUR surplus on p. 67, versus 0 EUR result in its Teilergebnisplan
-# p. 272 and Zuordnung p. 77) offset by +20,000 EUR in 1201 (p. 65 vs. p. 95),
-# +10,000 EUR in 3303 (p. 66 vs. p. 185) and +20,000 EUR in 8101 (p. 67 vs.
-# p. 302). Haushaltsplan 2025 (overall Ergebnisplan p. 94, Finanzplan p. 96,
-# section 4 overviews pp. 77-82) and Jahresabschluss 2024 (Lagebericht p. 46,
-# Ergebnisrechnung p. 75, Finanzrechnung p. 89) all confirm the rebalanced
-# figures (2,029,100 EUR in row 5, 27,161,900 EUR in row 10, 30,151,800 EUR in
-# row 17 for 2024). See docs/development/findings/plan-2024-50000.md.
-# drafted by hh-plan2024-diff, awaiting review
+# compared with the sum of all leaf Teilergebnisplaene (and of all 9 department
+# plans), leaving the net result (row 22) unchanged. For 2024 the section 4
+# overview (PDF pp. 65-67) locates the 50,000 EUR: central building management
+# 4301 shows +50,000 EUR income and surplus (p. 67, against 0 EUR result in its
+# Teilergebnisplan p. 272 and Zuordnung p. 77), offset by +20,000 EUR expenses
+# in 1201 (p. 65 vs. p. 95), +10,000 EUR in 3303 (p. 66 vs. p. 185) and +20,000
+# EUR in 8101 (p. 67 vs. p. 302). That these are internal building rents is our
+# reading; the plan does not say so. For 2024 the plan 2025 (p. 94) prints rows
+# 5, 10 and 17 as 2,029,100 / 27,161,900 / 30,151,800 EUR (row 13 is not
+# comparable, amounts moved from row 16), and the Jahresabschluss 2024 prints
+# rows 5 and 10 (p. 75; p. 46 for income), its expense rows including
+# carried-over authorisations. See
+# docs/development/findings/plan-2024-50000.md.
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -619,10 +614,9 @@ row = 5
 column = 6
 printed = 2079100
 corrected = 2029100
-note = "Der gedruckte Gesamtergebnisplan (S. 85; ebenso die Haushaltssatzung 2024 § 1 auf S. 3) enthält in Zeile 5 noch 50.000 EUR interne Gebäudemiete der Budgetgruppe 4301 vor deren Ausgleich auf 0 EUR (S. 67 vs. S. 272); alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 75) bestätigen 2.029.100 EUR."
-note_en = "The printed overall result plan (p. 85; as well as Section 1 of the 2024 budget bylaw on p. 3) still includes €50,000 of internal building rent in row 5 for Budgetgruppe 4301 before it was balanced to €0 (p. 67 vs. p. 272); all 58 partial plans, budget plan 2025 (p. 94), and the 2024 annual accounts (p. 75) confirm €2,029,100."
+note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2024 um 50.000 € zu hoch; richtig sind 2.029.100 €. Das ergeben alle Teilpläne zusammen (ab PDF-Seite 92), und auch der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75) nennen diesen Betrag."
+note_en = "In the overall plan, private-law charges (such as rents) for 2024 are €50,000 too high; the correct figure is €2,029,100. All partial plans add up to it (from PDF page 92), and the 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) give the same amount."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -632,10 +626,9 @@ row = 10
 column = 6
 printed = 27211900
 corrected = 27161900
-note = "Folgekorrektur aus Zeile 5 (-50.000 EUR): Die Haushaltssatzung 2024 (§ 1, S. 3) nennt noch die vorab gedruckten Bruttoerträge (27.286.100 EUR passend zu S. 85), doch alle 58 Teilpläne, der Haushaltsplan 2025 (S. 94) und der Jahresabschluss 2024 (S. 46 und S. 75) bestätigen 27.161.900 EUR ordentliche Erträge für 2024."
-note_en = "Follow-up correction from row 5 (-€50,000): the 2024 budget bylaw (Section 1, p. 3) still quotes the pre-rebalancing gross income (€27,286,100 matching p. 85), but all 58 partial plans, budget plan 2025 (p. 94), and the 2024 annual accounts (pp. 46 and 75) confirm €27,161,900 in ordinary income for 2024."
+note = "Im Gesamtplan sind die Erträge für 2024 um 50.000 € zu hoch; richtig sind 27.161.900 €. Das bestätigen alle Teilpläne (ab PDF-Seite 92), der Haushaltsplan 2025 (PDF-Seite 94) und der Jahresabschluss 2024 (PDF-Seite 75). Die Haushaltssatzung 2024 (PDF-Seite 3) enthält noch die 50.000 €; das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, income for 2024 is €50,000 too high; the correct figure is €27,161,900. All partial plans (from PDF page 92), the 2025 budget plan (PDF page 94) and the 2024 annual accounts (PDF page 75) confirm this. The 2024 budget bylaw (PDF page 3) still includes the €50,000; the annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -645,10 +638,9 @@ row = 13
 column = 6
 printed = 5672300
 corrected = 5622300
-note = "Der gedruckte Gesamtergebnisplan (S. 85; ebenso die Haushaltssatzung 2024 § 1 auf S. 3) enthält in Zeile 13 noch 50.000 EUR Gegenbuchungen zur Gebäudemiete (20.000 EUR bei 1201, 10.000 EUR bei 3303, 20.000 EUR bei 8101; S. 65–67 vs. S. 95, 185, 302); die Summe aller 58 Teilpläne beträgt 5.622.300 EUR."
-note_en = "The printed overall result plan (p. 85; as well as Section 1 of the 2024 budget bylaw on p. 3) still includes €50,000 of offsetting building-rent entries in row 13 (€20,000 in 1201, €10,000 in 3303, €20,000 in 8101; pp. 65–67 vs. pp. 95, 185, 302); all 58 partial plans sum to €5,622,300."
+note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2024 um 50.000 € zu hoch; richtig sind 5.622.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, spending on goods and services for 2024 is €50,000 too high; the correct figure is €5,622,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -658,10 +650,9 @@ row = 17
 column = 6
 printed = 30201800
 corrected = 30151800
-note = "Folgekorrektur aus Zeile 13 (-50.000 EUR): Die Haushaltssatzung 2024 (§ 1, S. 3) nennt noch die vorab gedruckten Bruttoaufwendungen (30.669.000 EUR passend zu S. 85), doch alle 58 Teilpläne und der Haushaltsplan 2025 (S. 94) bestätigen 30.151.800 EUR ordentliche Aufwendungen für 2024; das Jahresergebnis (-3.382.900 EUR) bleibt unverändert."
-note_en = "Follow-up correction from row 13 (-€50,000): the 2024 budget bylaw (Section 1, p. 3) still quotes the pre-rebalancing gross expenses (€30,669,000 matching p. 85), but all 58 partial plans and budget plan 2025 (p. 94) confirm €30,151,800 in ordinary expenses for 2024; the annual result (-€3,382,900) remains unchanged."
+note = "Im Gesamtplan sind die Aufwendungen für 2024 um 50.000 € zu hoch; richtig sind 30.151.800 €. Das bestätigen alle Teilpläne (ab PDF-Seite 92) und der Haushaltsplan 2025 (PDF-Seite 94). Die Haushaltssatzung 2024 (PDF-Seite 3) enthält noch die 50.000 €; das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, expenses for 2024 are €50,000 too high; the correct figure is €30,151,800. All partial plans (from PDF page 92) and the 2025 budget plan (PDF page 94) confirm this. The 2024 budget bylaw (PDF page 3) still includes the €50,000; the annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -671,10 +662,9 @@ row = 5
 column = 7
 printed = 2053800
 corrected = 2003800
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gebäudemiete (Budgetgruppe 4301, S. 272) auch in der Finanzplanung 2025 fort; die Summe aller 58 Teilpläne beträgt 2.003.800 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 building-rent figure (Budgetgruppe 4301, p. 272) in the 2025 financial planning column; all 58 partial plans sum to €2,003,800."
+note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2025 um 50.000 € zu hoch; richtig sind 2.003.800 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, private-law charges (such as rents) for 2025 are €50,000 too high; the correct figure is €2,003,800. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -684,10 +674,9 @@ row = 10
 column = 7
 printed = 26968200
 corrected = 26918200
-note = "Folgekorrektur aus Zeile 5 (-50.000 EUR) für die Finanzplanung 2025 (S. 85): Die Summe aller 58 Teilpläne beträgt 26.918.200 EUR."
-note_en = "Follow-up correction from row 5 (-€50,000) for 2025 financial planning (p. 85): all 58 partial plans sum to €26,918,200."
+note = "Im Gesamtplan sind die Erträge für 2025 um 50.000 € zu hoch; richtig sind 26.918.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, income for 2025 is €50,000 too high; the correct figure is €26,918,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -697,10 +686,9 @@ row = 13
 column = 7
 printed = 5583300
 corrected = 5533300
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gegenbuchungen (1201, 3303, 8101) auch in der Finanzplanung 2025 fort; die Summe aller 58 Teilpläne beträgt 5.533.300 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 offsetting entries (1201, 3303, 8101) in the 2025 financial planning column; all 58 partial plans sum to €5,533,300."
+note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2025 um 50.000 € zu hoch; richtig sind 5.533.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, spending on goods and services for 2025 is €50,000 too high; the correct figure is €5,533,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -710,10 +698,9 @@ row = 17
 column = 7
 printed = 29970300
 corrected = 29920300
-note = "Folgekorrektur aus Zeile 13 (-50.000 EUR) für die Finanzplanung 2025 (S. 85): Die Summe aller 58 Teilpläne beträgt 29.920.300 EUR; das Jahresergebnis (-3.625.600 EUR) bleibt unverändert."
-note_en = "Follow-up correction from row 13 (-€50,000) for 2025 financial planning (p. 85): all 58 partial plans sum to €29,920,300; the annual result (-€3,625,600) remains unchanged."
+note = "Im Gesamtplan sind die Aufwendungen für 2025 um 50.000 € zu hoch; richtig sind 29.920.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, expenses for 2025 are €50,000 too high; the correct figure is €29,920,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -723,10 +710,9 @@ row = 5
 column = 8
 printed = 2184300
 corrected = 2134300
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gebäudemiete (Budgetgruppe 4301, S. 272) auch in der Finanzplanung 2026 fort; die Summe aller 58 Teilpläne beträgt 2.134.300 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 building-rent figure (Budgetgruppe 4301, p. 272) in the 2026 financial planning column; all 58 partial plans sum to €2,134,300."
+note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2026 um 50.000 € zu hoch; richtig sind 2.134.300 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, private-law charges (such as rents) for 2026 are €50,000 too high; the correct figure is €2,134,300. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -736,10 +722,9 @@ row = 10
 column = 8
 printed = 23063000
 corrected = 23013000
-note = "Folgekorrektur aus Zeile 5 (-50.000 EUR) für die Finanzplanung 2026 (S. 85): Die Summe aller 58 Teilpläne beträgt 23.013.000 EUR."
-note_en = "Follow-up correction from row 5 (-€50,000) for 2026 financial planning (p. 85): all 58 partial plans sum to €23,013,000."
+note = "Im Gesamtplan sind die Erträge für 2026 um 50.000 € zu hoch; richtig sind 23.013.000 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, income for 2026 is €50,000 too high; the correct figure is €23,013,000. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -749,10 +734,9 @@ row = 13
 column = 8
 printed = 5804500
 corrected = 5754500
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gegenbuchungen (1201, 3303, 8101) auch in der Finanzplanung 2026 fort; die Summe aller 58 Teilpläne beträgt 5.754.500 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 offsetting entries (1201, 3303, 8101) in the 2026 financial planning column; all 58 partial plans sum to €5,754,500."
+note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2026 um 50.000 € zu hoch; richtig sind 5.754.500 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, spending on goods and services for 2026 is €50,000 too high; the correct figure is €5,754,500. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -762,10 +746,9 @@ row = 17
 column = 8
 printed = 26003800
 corrected = 25953800
-note = "Folgekorrektur aus Zeile 13 (-50.000 EUR) für die Finanzplanung 2026 (S. 85): Die Summe aller 58 Teilpläne beträgt 25.953.800 EUR; das Jahresergebnis (-3.790.100 EUR) bleibt unverändert."
-note_en = "Follow-up correction from row 13 (-€50,000) for 2026 financial planning (p. 85): all 58 partial plans sum to €25,953,800; the annual result (-€3,790,100) remains unchanged."
+note = "Im Gesamtplan sind die Aufwendungen für 2026 um 50.000 € zu hoch; richtig sind 25.953.800 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, expenses for 2026 are €50,000 too high; the correct figure is €25,953,800. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -775,10 +758,9 @@ row = 5
 column = 9
 printed = 2214400
 corrected = 2164400
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gebäudemiete (Budgetgruppe 4301, S. 272) auch in der Finanzplanung 2027 fort; die Summe aller 58 Teilpläne beträgt 2.164.400 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 building-rent figure (Budgetgruppe 4301, p. 272) in the 2027 financial planning column; all 58 partial plans sum to €2,164,400."
+note = "Im Gesamtplan sind die privatrechtlichen Leistungsentgelte (etwa Mieten) für 2027 um 50.000 € zu hoch; richtig sind 2.164.400 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, private-law charges (such as rents) for 2027 are €50,000 too high; the correct figure is €2,164,400. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -788,10 +770,9 @@ row = 10
 column = 9
 printed = 23565200
 corrected = 23515200
-note = "Folgekorrektur aus Zeile 5 (-50.000 EUR) für die Finanzplanung 2027 (S. 85): Die Summe aller 58 Teilpläne beträgt 23.515.200 EUR."
-note_en = "Follow-up correction from row 5 (-€50,000) for 2027 financial planning (p. 85): all 58 partial plans sum to €23,515,200."
+note = "Im Gesamtplan sind die Erträge für 2027 um 50.000 € zu hoch; richtig sind 23.515.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, income for 2027 is €50,000 too high; the correct figure is €23,515,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -801,10 +782,9 @@ row = 13
 column = 9
 printed = 5883200
 corrected = 5833200
-note = "Der gedruckte Gesamtergebnisplan (S. 85) führt den veralteten +50.000-EUR-Stand der Gegenbuchungen (1201, 3303, 8101) auch in der Finanzplanung 2027 fort; die Summe aller 58 Teilpläne beträgt 5.833.200 EUR."
-note_en = "The printed overall result plan (p. 85) also carries forward the outdated +€50,000 offsetting entries (1201, 3303, 8101) in the 2027 financial planning column; all 58 partial plans sum to €5,833,200."
+note = "Im Gesamtplan sind die Aufwendungen für Sach- und Dienstleistungen für 2027 um 50.000 € zu hoch; richtig sind 5.833.200 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, spending on goods and services for 2027 is €50,000 too high; the correct figure is €5,833,200. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "result"
@@ -814,17 +794,18 @@ row = 17
 column = 9
 printed = 26437700
 corrected = 26387700
-note = "Folgekorrektur aus Zeile 13 (-50.000 EUR) für die Finanzplanung 2027 (S. 85): Die Summe aller 58 Teilpläne beträgt 26.387.700 EUR; das Jahresergebnis (-3.804.600 EUR) bleibt unverändert."
-note_en = "Follow-up correction from row 13 (-€50,000) for 2027 financial planning (p. 85): all 58 partial plans sum to €26,387,700; the annual result (-€3,804,600) remains unchanged."
+note = "Im Gesamtplan sind die Aufwendungen für 2027 um 50.000 € zu hoch; richtig sind 26.387.700 €. So viel ergeben alle Teilpläne zusammen (ab PDF-Seite 92). Das Jahresergebnis ändert sich nicht."
+note_en = "In the overall plan, expenses for 2027 are €50,000 too high; the correct figure is €26,387,700. That is what all partial plans add up to (from PDF page 92). The annual result does not change."
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Sachbereich 3 (pp. 151-152) and
-# Budgetgruppe 3303 (pp. 186-187) partial financial plans were not re-exported
-# after the 10,000 EUR internal-rent reduction on 3303, so row 12 (and dependent
+# Budgetgruppe 3303 (pp. 186-187) partial financial plans still carry the
+# 10,000 EUR that 3303's result plan no longer has, so row 12 (and dependent
 # totals in rows 16, 17 and 36) still print +10,000 EUR across 2024-2027
 # (columns 6, 8, 9, 10), contradicting their own Teilergebnisplaene (pp. 150,
-# 185) and Haushaltsplan 2025 (pp. 204-205, 226-227). See
+# 185) and Haushaltsplan 2025 (pp. 204-205, 226-227). With the amends, row 12
+# of the partial financial plan equals row 13 of the partial result plan in all
+# 52 budget units that have both, in every column 2024-2027. See
 # docs/development/findings/plan-2024-50000.md section 2.2.
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -835,10 +816,9 @@ row = 12
 column = 6
 printed = 1762200
 corrected = 1752200
-note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) enthält in Zeile 12 noch 10.000 EUR der vorab gedruckten Gebäudemiete von Budgetgruppe 3303 (S. 186); der Teilergebnisplan (S. 150, Zeile 13) und der Haushaltsplan 2025 (S. 204) bestätigen 1.752.200 EUR."
-note_en = "The partial financial plan of Sachbereich 3 (p. 151) still includes €10,000 of pre-rebalancing building rent from Budgetgruppe 3303 (p. 186) in row 12; the partial result plan (p. 150, row 13) and budget plan 2025 (p. 204) confirm €1,752,200."
+note = "Die Auszahlungen des Sachbereichs 3 für Sach- und Dienstleistungen sind für 2024 um 10.000 € zu hoch; richtig sind 1.752.200 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 150). So steht es auch im Haushaltsplan 2025 (PDF-Seite 204)."
+note_en = "Payments of Sachbereich 3 for goods and services for 2024 are €10,000 too high; the correct figure is €1,752,200. The same unit's result plan (PDF page 150) shows this. The 2025 budget plan (PDF page 204) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -849,10 +829,9 @@ row = 16
 column = 6
 printed = 12043600
 corrected = 12033600
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR, S. 151): Der Haushaltsplan 2025 (S. 204) bestätigt 12.033.600 EUR Auszahlungen aus laufender Verwaltungstätigkeit für 2024."
-note_en = "Follow-up correction from row 12 (-€10,000, p. 151): budget plan 2025 (p. 204) confirms €12,033,600 in operating outflows for 2024."
+note = "Die Summe der laufenden Auszahlungen des Sachbereichs 3 ist für 2024 um 10.000 € zu hoch; richtig sind 12.033.600 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 151). So steht es auch im Haushaltsplan 2025 (PDF-Seite 204)."
+note_en = "The total of current payments of Sachbereich 3 for 2024 is €10,000 too high; the correct figure is €12,033,600. It contains the excess amount for goods and services (PDF page 151). The 2025 budget plan (PDF page 204) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -863,10 +842,9 @@ row = 17
 column = 6
 printed = -6699600
 corrected = -6689600
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR, S. 151): Der Haushaltsplan 2025 (S. 204) bestätigt -6.689.600 EUR Saldo aus laufender Verwaltungstätigkeit für 2024."
-note_en = "Follow-up correction from row 16 (+€10,000, p. 151): budget plan 2025 (p. 204) confirms -€6,689,600 for the operating balance in 2024."
+note = "Weil die Auszahlungen des Sachbereichs 3 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2024 falsch; richtig sind -6.689.600 € (PDF-Seite 151). So steht es auch im Haushaltsplan 2025 (PDF-Seite 204)."
+note_en = "Because the payments of Sachbereich 3 are printed €10,000 too high, the current balance for 2024 is wrong too; the correct figure is -€6,689,600 (PDF page 151). The 2025 budget plan (PDF page 204) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -877,10 +855,9 @@ row = 36
 column = 6
 printed = -7121000
 corrected = -7111000
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR, S. 152): Der Haushaltsplan 2025 (S. 205) bestätigt -7.111.000 EUR Finanzmittelfehlbetrag für 2024."
-note_en = "Follow-up correction from row 17 (+€10,000, p. 152): budget plan 2025 (p. 205) confirms a cash deficit of -€7,111,000 for 2024."
+note = "Auch der Fehlbetrag des Sachbereichs 3 ist für 2024 um 10.000 € zu hoch; richtig sind -7.111.000 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 151 und 152). So steht es auch im Haushaltsplan 2025 (PDF-Seite 205)."
+note_en = "The shortfall of Sachbereich 3 for 2024 is also €10,000 too high; the correct figure is -€7,111,000. It follows from the corrected payments (PDF pages 151 and 152). The 2025 budget plan (PDF page 205) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -891,10 +868,9 @@ row = 12
 column = 8
 printed = 1944500
 corrected = 1934500
-note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2025 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 1.934.500 EUR."
-note_en = "The partial financial plan of Sachbereich 3 (p. 151) also carries forward the outdated +€10,000 figure from 3303 in the 2025 financial planning column; the partial result plan (p. 150, row 13) confirms €1,934,500."
+note = "Die Auszahlungen des Sachbereichs 3 für Sach- und Dienstleistungen sind für 2025 um 10.000 € zu hoch; richtig sind 1.934.500 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 150)."
+note_en = "Payments of Sachbereich 3 for goods and services for 2025 are €10,000 too high; the correct figure is €1,934,500. The same unit's result plan (PDF page 150) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -905,10 +881,9 @@ row = 16
 column = 8
 printed = 12533700
 corrected = 12523700
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2025 (S. 151)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2025 financial planning (p. 151)."
+note = "Die Summe der laufenden Auszahlungen des Sachbereichs 3 ist für 2025 um 10.000 € zu hoch; richtig sind 12.523.700 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 151)."
+note_en = "The total of current payments of Sachbereich 3 for 2025 is €10,000 too high; the correct figure is €12,523,700. It contains the excess amount for goods and services (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -919,10 +894,9 @@ row = 17
 column = 8
 printed = -7001400
 corrected = -6991400
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2025 (S. 151)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2025 financial planning (p. 151)."
+note = "Weil die Auszahlungen des Sachbereichs 3 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2025 falsch; richtig sind -6.991.400 € (PDF-Seite 151)."
+note_en = "Because the payments of Sachbereich 3 are printed €10,000 too high, the current balance for 2025 is wrong too; the correct figure is -€6,991,400 (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -933,10 +907,9 @@ row = 36
 column = 8
 printed = -7038400
 corrected = -7028400
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2025 (S. 152)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2025 financial planning (p. 152)."
+note = "Auch der Fehlbetrag des Sachbereichs 3 ist für 2025 um 10.000 € zu hoch; richtig sind -7.028.400 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 151 und 152)."
+note_en = "The shortfall of Sachbereich 3 for 2025 is also €10,000 too high; the correct figure is -€7,028,400. It follows from the corrected payments (PDF pages 151 and 152)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -947,10 +920,9 @@ row = 12
 column = 9
 printed = 2088400
 corrected = 2078400
-note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2026 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 2.078.400 EUR."
-note_en = "The partial financial plan of Sachbereich 3 (p. 151) also carries forward the outdated +€10,000 figure from 3303 in the 2026 financial planning column; the partial result plan (p. 150, row 13) confirms €2,078,400."
+note = "Die Auszahlungen des Sachbereichs 3 für Sach- und Dienstleistungen sind für 2026 um 10.000 € zu hoch; richtig sind 2.078.400 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 150)."
+note_en = "Payments of Sachbereich 3 for goods and services for 2026 are €10,000 too high; the correct figure is €2,078,400. The same unit's result plan (PDF page 150) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -961,10 +933,9 @@ row = 16
 column = 9
 printed = 8272000
 corrected = 8262000
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2026 (S. 151)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2026 financial planning (p. 151)."
+note = "Die Summe der laufenden Auszahlungen des Sachbereichs 3 ist für 2026 um 10.000 € zu hoch; richtig sind 8.262.000 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 151)."
+note_en = "The total of current payments of Sachbereich 3 for 2026 is €10,000 too high; the correct figure is €8,262,000. It contains the excess amount for goods and services (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -975,10 +946,9 @@ row = 17
 column = 9
 printed = -7290300
 corrected = -7280300
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2026 (S. 151)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2026 financial planning (p. 151)."
+note = "Weil die Auszahlungen des Sachbereichs 3 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2026 falsch; richtig sind -7.280.300 € (PDF-Seite 151)."
+note_en = "Because the payments of Sachbereich 3 are printed €10,000 too high, the current balance for 2026 is wrong too; the correct figure is -€7,280,300 (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -989,10 +959,9 @@ row = 36
 column = 9
 printed = -7332300
 corrected = -7322300
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2026 (S. 152)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2026 financial planning (p. 152)."
+note = "Auch der Fehlbetrag des Sachbereichs 3 ist für 2026 um 10.000 € zu hoch; richtig sind -7.322.300 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 151 und 152)."
+note_en = "The shortfall of Sachbereich 3 for 2026 is also €10,000 too high; the correct figure is -€7,322,300. It follows from the corrected payments (PDF pages 151 and 152)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1003,10 +972,9 @@ row = 12
 column = 10
 printed = 2120500
 corrected = 2110500
-note = "Der Teilfinanzplan von Sachbereich 3 (S. 151) führt den veralteten +10.000-EUR-Stand aus 3303 auch in der Finanzplanung 2027 fort; der Teilergebnisplan (S. 150, Zeile 13) bestätigt 2.110.500 EUR."
-note_en = "The partial financial plan of Sachbereich 3 (p. 151) also carries forward the outdated +€10,000 figure from 3303 in the 2027 financial planning column; the partial result plan (p. 150, row 13) confirms €2,110,500."
+note = "Die Auszahlungen des Sachbereichs 3 für Sach- und Dienstleistungen sind für 2027 um 10.000 € zu hoch; richtig sind 2.110.500 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 150)."
+note_en = "Payments of Sachbereich 3 for goods and services for 2027 are €10,000 too high; the correct figure is €2,110,500. The same unit's result plan (PDF page 150) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1017,10 +985,9 @@ row = 16
 column = 10
 printed = 8524500
 corrected = 8514500
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2027 (S. 151)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2027 financial planning (p. 151)."
+note = "Die Summe der laufenden Auszahlungen des Sachbereichs 3 ist für 2027 um 10.000 € zu hoch; richtig sind 8.514.500 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 151)."
+note_en = "The total of current payments of Sachbereich 3 for 2027 is €10,000 too high; the correct figure is €8,514,500. It contains the excess amount for goods and services (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1031,10 +998,9 @@ row = 17
 column = 10
 printed = -7508300
 corrected = -7498300
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2027 (S. 151)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2027 financial planning (p. 151)."
+note = "Weil die Auszahlungen des Sachbereichs 3 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2027 falsch; richtig sind -7.498.300 € (PDF-Seite 151)."
+note_en = "Because the payments of Sachbereich 3 are printed €10,000 too high, the current balance for 2027 is wrong too; the correct figure is -€7,498,300 (PDF page 151)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1045,10 +1011,9 @@ row = 36
 column = 10
 printed = -7550300
 corrected = -7540300
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2027 (S. 152)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2027 financial planning (p. 152)."
+note = "Auch der Fehlbetrag des Sachbereichs 3 ist für 2027 um 10.000 € zu hoch; richtig sind -7.540.300 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 151 und 152)."
+note_en = "The shortfall of Sachbereich 3 for 2027 is also €10,000 too high; the correct figure is -€7,540,300. It follows from the corrected payments (PDF pages 151 and 152)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1059,10 +1024,9 @@ row = 12
 column = 6
 printed = 444400
 corrected = 434400
-note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) enthält in Zeile 12 noch 10.000 EUR der vorab gedruckten Gebäudemiete; der eigene Teilergebnisplan (S. 185, Zeile 13) und der Haushaltsplan 2025 (S. 226) bestätigen 434.400 EUR."
-note_en = "The partial financial plan of Budgetgruppe 3303 (p. 186) still includes €10,000 of pre-rebalancing building rent in row 12; its own partial result plan (p. 185, row 13) and budget plan 2025 (p. 226) confirm €434,400."
+note = "Die Auszahlungen der Budgetgruppe 3303 für Sach- und Dienstleistungen sind für 2024 um 10.000 € zu hoch; richtig sind 434.400 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 185). So steht es auch im Haushaltsplan 2025 (PDF-Seite 226)."
+note_en = "Payments of budget group 3303 for goods and services for 2024 are €10,000 too high; the correct figure is €434,400. The same unit's result plan (PDF page 185) shows this. The 2025 budget plan (PDF page 226) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1073,10 +1037,9 @@ row = 16
 column = 6
 printed = 922400
 corrected = 912400
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR, S. 186): Der Haushaltsplan 2025 (S. 226) bestätigt 912.400 EUR Auszahlungen aus laufender Verwaltungstätigkeit für 2024."
-note_en = "Follow-up correction from row 12 (-€10,000, p. 186): budget plan 2025 (p. 226) confirms €912,400 in operating outflows for 2024."
+note = "Die Summe der laufenden Auszahlungen der Budgetgruppe 3303 ist für 2024 um 10.000 € zu hoch; richtig sind 912.400 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 186). So steht es auch im Haushaltsplan 2025 (PDF-Seite 226)."
+note_en = "The total of current payments of budget group 3303 for 2024 is €10,000 too high; the correct figure is €912,400. It contains the excess amount for goods and services (PDF page 186). The 2025 budget plan (PDF page 226) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1087,10 +1050,9 @@ row = 17
 column = 6
 printed = -808800
 corrected = -798800
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR, S. 186): Der Haushaltsplan 2025 (S. 226) bestätigt -798.800 EUR Saldo aus laufender Verwaltungstätigkeit für 2024."
-note_en = "Follow-up correction from row 16 (+€10,000, p. 186): budget plan 2025 (p. 226) confirms -€798,800 for the operating balance in 2024."
+note = "Weil die Auszahlungen der Budgetgruppe 3303 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2024 falsch; richtig sind -798.800 € (PDF-Seite 186). So steht es auch im Haushaltsplan 2025 (PDF-Seite 226)."
+note_en = "Because the payments of budget group 3303 are printed €10,000 too high, the current balance for 2024 is wrong too; the correct figure is -€798,800 (PDF page 186). The 2025 budget plan (PDF page 226) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1101,10 +1063,9 @@ row = 36
 column = 6
 printed = -985000
 corrected = -975000
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR, S. 187): Der Haushaltsplan 2025 (S. 227) bestätigt -975.000 EUR Finanzmittelfehlbetrag für 2024."
-note_en = "Follow-up correction from row 17 (+€10,000, p. 187): budget plan 2025 (p. 227) confirms a cash deficit of -€975,000 for 2024."
+note = "Auch der Fehlbetrag der Budgetgruppe 3303 ist für 2024 um 10.000 € zu hoch; richtig sind -975.000 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 186 und 187). So steht es auch im Haushaltsplan 2025 (PDF-Seite 227)."
+note_en = "The shortfall of budget group 3303 for 2024 is also €10,000 too high; the correct figure is -€975,000. It follows from the corrected payments (PDF pages 186 and 187). The 2025 budget plan (PDF page 227) says the same."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1115,10 +1076,9 @@ row = 12
 column = 8
 printed = 419800
 corrected = 409800
-note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2025 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 409.800 EUR."
-note_en = "The partial financial plan of Budgetgruppe 3303 (p. 186) also carries forward the outdated +€10,000 figure in the 2025 financial planning column; its own partial result plan (p. 185, row 13) confirms €409,800."
+note = "Die Auszahlungen der Budgetgruppe 3303 für Sach- und Dienstleistungen sind für 2025 um 10.000 € zu hoch; richtig sind 409.800 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 185)."
+note_en = "Payments of budget group 3303 for goods and services for 2025 are €10,000 too high; the correct figure is €409,800. The same unit's result plan (PDF page 185) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1129,10 +1089,9 @@ row = 16
 column = 8
 printed = 909100
 corrected = 899100
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2025 (S. 186)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2025 financial planning (p. 186)."
+note = "Die Summe der laufenden Auszahlungen der Budgetgruppe 3303 ist für 2025 um 10.000 € zu hoch; richtig sind 899.100 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 186)."
+note_en = "The total of current payments of budget group 3303 for 2025 is €10,000 too high; the correct figure is €899,100. It contains the excess amount for goods and services (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1143,10 +1102,9 @@ row = 17
 column = 8
 printed = -794300
 corrected = -784300
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2025 (S. 186)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2025 financial planning (p. 186)."
+note = "Weil die Auszahlungen der Budgetgruppe 3303 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2025 falsch; richtig sind -784.300 € (PDF-Seite 186)."
+note_en = "Because the payments of budget group 3303 are printed €10,000 too high, the current balance for 2025 is wrong too; the correct figure is -€784,300 (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1157,10 +1115,9 @@ row = 36
 column = 8
 printed = -808800
 corrected = -798800
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2025 (S. 187)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2025 financial planning (p. 187)."
+note = "Auch der Fehlbetrag der Budgetgruppe 3303 ist für 2025 um 10.000 € zu hoch; richtig sind -798.800 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 186 und 187)."
+note_en = "The shortfall of budget group 3303 for 2025 is also €10,000 too high; the correct figure is -€798,800. It follows from the corrected payments (PDF pages 186 and 187)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1171,10 +1128,9 @@ row = 12
 column = 9
 printed = 542700
 corrected = 532700
-note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2026 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 532.700 EUR."
-note_en = "The partial financial plan of Budgetgruppe 3303 (p. 186) also carries forward the outdated +€10,000 figure in the 2026 financial planning column; its own partial result plan (p. 185, row 13) confirms €532,700."
+note = "Die Auszahlungen der Budgetgruppe 3303 für Sach- und Dienstleistungen sind für 2026 um 10.000 € zu hoch; richtig sind 532.700 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 185)."
+note_en = "Payments of budget group 3303 for goods and services for 2026 are €10,000 too high; the correct figure is €532,700. The same unit's result plan (PDF page 185) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1185,10 +1141,9 @@ row = 16
 column = 9
 printed = 1044000
 corrected = 1034000
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2026 (S. 186)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2026 financial planning (p. 186)."
+note = "Die Summe der laufenden Auszahlungen der Budgetgruppe 3303 ist für 2026 um 10.000 € zu hoch; richtig sind 1.034.000 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 186)."
+note_en = "The total of current payments of budget group 3303 for 2026 is €10,000 too high; the correct figure is €1,034,000. It contains the excess amount for goods and services (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1199,10 +1154,9 @@ row = 17
 column = 9
 printed = -927500
 corrected = -917500
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2026 (S. 186)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2026 financial planning (p. 186)."
+note = "Weil die Auszahlungen der Budgetgruppe 3303 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2026 falsch; richtig sind -917.500 € (PDF-Seite 186)."
+note_en = "Because the payments of budget group 3303 are printed €10,000 too high, the current balance for 2026 is wrong too; the correct figure is -€917,500 (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1213,10 +1167,9 @@ row = 36
 column = 9
 printed = -942000
 corrected = -932000
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2026 (S. 187)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2026 financial planning (p. 187)."
+note = "Auch der Fehlbetrag der Budgetgruppe 3303 ist für 2026 um 10.000 € zu hoch; richtig sind -932.000 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 186 und 187)."
+note_en = "The shortfall of budget group 3303 for 2026 is also €10,000 too high; the correct figure is -€932,000. It follows from the corrected payments (PDF pages 186 and 187)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1227,10 +1180,9 @@ row = 12
 column = 10
 printed = 553400
 corrected = 543400
-note = "Der Teilfinanzplan von Budgetgruppe 3303 (S. 186) führt den veralteten +10.000-EUR-Stand auch in der Finanzplanung 2027 fort; der eigene Teilergebnisplan (S. 185, Zeile 13) bestätigt 543.400 EUR."
-note_en = "The partial financial plan of Budgetgruppe 3303 (p. 186) also carries forward the outdated +€10,000 figure in the 2027 financial planning column; its own partial result plan (p. 185, row 13) confirms €543,400."
+note = "Die Auszahlungen der Budgetgruppe 3303 für Sach- und Dienstleistungen sind für 2027 um 10.000 € zu hoch; richtig sind 543.400 €. Das zeigt der Ergebnisplan desselben Bereichs (PDF-Seite 185)."
+note_en = "Payments of budget group 3303 for goods and services for 2027 are €10,000 too high; the correct figure is €543,400. The same unit's result plan (PDF page 185) shows this."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1241,10 +1193,9 @@ row = 16
 column = 10
 printed = 1067000
 corrected = 1057000
-note = "Folgekorrektur aus Zeile 12 (-10.000 EUR) für die Finanzplanung 2027 (S. 186)."
-note_en = "Follow-up correction from row 12 (-€10,000) for 2027 financial planning (p. 186)."
+note = "Die Summe der laufenden Auszahlungen der Budgetgruppe 3303 ist für 2027 um 10.000 € zu hoch; richtig sind 1.057.000 €. Sie enthält den zu hohen Betrag für Sach- und Dienstleistungen (PDF-Seite 186)."
+note_en = "The total of current payments of budget group 3303 for 2027 is €10,000 too high; the correct figure is €1,057,000. It contains the excess amount for goods and services (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1255,10 +1206,9 @@ row = 17
 column = 10
 printed = -948400
 corrected = -938400
-note = "Folgekorrektur aus Zeile 16 (+10.000 EUR) für die Finanzplanung 2027 (S. 186)."
-note_en = "Follow-up correction from row 16 (+€10,000) for 2027 financial planning (p. 186)."
+note = "Weil die Auszahlungen der Budgetgruppe 3303 um 10.000 € zu hoch gedruckt sind, ist auch der laufende Saldo für 2027 falsch; richtig sind -938.400 € (PDF-Seite 186)."
+note_en = "Because the payments of budget group 3303 are printed €10,000 too high, the current balance for 2027 is wrong too; the correct figure is -€938,400 (PDF page 186)."
 
-# drafted by hh-plan2024-diff, awaiting review
 [[amend]]
 plan_year = 2024
 statement = "financial"
@@ -1269,8 +1219,8 @@ row = 36
 column = 10
 printed = -962900
 corrected = -952900
-note = "Folgekorrektur aus Zeile 17 (+10.000 EUR) für die Finanzplanung 2027 (S. 187)."
-note_en = "Follow-up correction from row 17 (+€10,000) for 2027 financial planning (p. 187)."
+note = "Auch der Fehlbetrag der Budgetgruppe 3303 ist für 2027 um 10.000 € zu hoch; richtig sind -952.900 €. Er folgt aus den berichtigten Auszahlungen (PDF-Seiten 186 und 187)."
+note_en = "The shortfall of budget group 3303 for 2027 is also €10,000 too high; the correct figure is -€952,900. It follows from the corrected payments (PDF pages 186 and 187)."
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Sachbereichs- / Sonderbudget 8 Feuerwehr
 # (result plan PDF p. 302, financial plan pp. 303-304) prints no product-framework
@@ -1291,7 +1241,7 @@ note_en = "Follow-up correction from row 17 (+€10,000) for 2027 financial plan
 # combine under group 1.2.6 without overlap while keeping the group's framework
 # label "Brandschutz". Note that the minor 1.2.8.10 Katastrophenschutz share
 # (~0.15%) is bundled inside this single partial plan. Verified against the
-# archived PDFs on 2026-12-18; waiting for Kyell's review.
+# archived PDFs on 2026-12-18.
 [[assign]]
 plan_year = 2024
 slug = "sachbereichs-sonderbudget-8"
@@ -1299,7 +1249,7 @@ level = "Sachbereichs- / Sonderbudget"
 key = "8"
 code = "1.2.6.00"
 reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2024 p. 78 breaks Budget 8 into 1.2.6.00 Brandschutz (99.85%) and 1.2.8.10 Katastrophenschutz (0.15%), p. 305 heads Budgetgruppe 8101 as '1.2.6. Brandschutz', and the 2023 column (59,500 / 859,500 / -825,000 EUR) equals Plan 2023's 8101/126 + 8101/128 to the euro"
-note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 1.2.6): budget plan 2024 prints no code on this partial plan (pp. 302–304), but its own overview (p. 78) breaks Budget 8 into 1.2.6.00 Brandschutz (99.85%) and 1.2.8.10 Katastrophenschutz (0.15%), partial financial plan B (p. 305) heads Budgetgruppe 8101 as '1.2.6. Brandschutz', and the 2023 comparison column (€59,500 income, €859,500 expenses, -€825,000 result) matches budget plan 2023's 8101/126 and 8101/128 (pp. 90, 359, 363) to the euro."
+note_en = "The plan prints no task code for the fire brigade budget, so we assigned 1.2.6.00 (fire protection). The plan's own overview shows that almost all of this budget is fire protection and a very small part civil protection (PDF page 78)."
 
 # Plan 2025 (Haushaltsplan_2025.pdf): Budgetgruppe 8101 Feuerwehr (result plan PDF
 # p. 375, financial plan pp. 378-379, under parent Sachbereichs- / Sonderbudget 8
@@ -1317,7 +1267,7 @@ note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 
 # because Plan 2025 erroneously printed whole-budget totals under them while
 # their real figures are 0; all fire-brigade operating and equipment spending
 # stands here in Budgetgruppe 8101. Verified against the archived PDFs on
-# 2026-12-18; waiting for Kyell's review.
+# 2026-12-18.
 [[assign]]
 plan_year = 2025
 slug = "budgetgruppe-8101"
@@ -1325,7 +1275,7 @@ level = "Budgetgruppe"
 key = "8101"
 code = "1.2.6.00"
 reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2025's 2024 column (63,700 / 910,400 / -859,600 EUR) matches Plan 2024's Budget 8 (99.85% 1.2.6.00 Brandschutz, 0.15% 1.2.8.10 Katastrophenschutz), Plan 2024 p. 305 heads 8101 as '1.2.6. Brandschutz', Plan 2025 pp. 37-38 and 92 code fire-brigade vehicle and equipment investments under 1.2.6.00 (buildings sit separately under 1.1.1.82), and 3103/3104 are held back above with real figures of 0"
-note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 1.2.6): budget plan 2025 prints no code on Budgetgruppe 8101 (pp. 375, 378–379), but its 2024 comparison column (€63,700 income, €910,400 expenses, -€859,600 result) matches budget plan 2024's Budget 8 (p. 302; 99.85% 1.2.6.00 Brandschutz, 0.15% 1.2.8.10 Katastrophenschutz), budget plan 2024 (p. 305) heads 8101 as '1.2.6. Brandschutz', and budget plan 2025 (pp. 37–38, 92) codes fire-brigade vehicle and equipment investments under 1.2.6.00."
+note_en = "The plan prints no task code for the fire brigade budget group 8101, so we assigned 1.2.6.00 (fire protection). Its 2024 figures (PDF page 375) are those of the 2024 fire brigade budget, which is almost entirely fire protection."
 
 # Plan 2026 (Haushaltsplan_2026.pdf): Produktbudget 810101 "Brandschutz und
 # Katastrophenschutz" (result plan PDF p. 567, financial plan pp. 570-571, under
@@ -1344,8 +1294,7 @@ note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 
 # Katastrophenschutz (0.15%) into one partial plan without a separate 1.2.8
 # table, 1.2.6.00 is its primary product code (matching every other Produktbudget
 # in Plan 2026, which carries a 4-part code, and keeping group 1.2.6 labelled
-# "Brandschutz"). Verified against the archived PDFs on 2026-12-18; waiting for
-# Kyell's review.
+# "Brandschutz"). Verified against the archived PDFs on 2026-12-18.
 [[assign]]
 plan_year = 2026
 slug = "produktbudget-810101"
@@ -1353,7 +1302,7 @@ level = "Produktbudget"
 key = "810101"
 code = "1.2.6.00"
 reason = "VV-Produktrahmen 1.2.6.00 Brandschutz (group 1.2.6); Plan 2026 Vorbericht pp. 26 and 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr, pp. 94-95 code fire-brigade vehicle and equipment investments under 1.2.6.00 Brandschutz (buildings sit separately under 1.1.1.82), Plan 2024 p. 78 shows 810101 is 99.85% 1.2.6.00 and 0.15% 1.2.8.10, and the 2025 column (55,600 / 919,400 / -893,200 EUR) matches Plan 2025's Budgetgruppe 8101 to the euro"
-note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 1.2.6): budget plan 2026 prints no code on Produktbudget 810101 (pp. 567, 570–571), but its preliminary report (pp. 26, 28) places 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr, its investment schedules (pp. 94–95) code fire-brigade vehicle and equipment investments under 1.2.6.00, budget plan 2024 (p. 78) shows 810101 is 99.85% 1.2.6.00 and 0.15% 1.2.8.10, and the 2025 comparison column (€55,600 income, €919,400 expenses, -€893,200 result) matches budget plan 2025's Budgetgruppe 8101 (p. 375) to the euro."
+note_en = "The plan prints no task code for the fire brigade budget 810101, so we assigned 1.2.6.00 (fire protection). The budget also covers civil protection (PDF pages 26 and 28), but only a very small part of it."
 
 # 1st supplementary budget 2026 (1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf):
 # Produkt 12600 Brandschutz (result plan PDF p. 45, financial plan pp. 92-93)
@@ -1376,7 +1325,6 @@ note_en = "Assigned product-framework code 1.2.6.00 (Brandschutz, product group 
 #   staff (row 11 result / row 10 financial) and 10,800 EUR in goods/services
 #   (row 13 result / row 12 financial) = 11,500 EUR, with 0 EUR diff on every
 #   other row and reconciling both overall plans (pp. 26-27, 29-31) to 0 EUR.
-# drafted by hh-supp-load, awaiting review
 [[supplement_unit]]
 plan_year = 2026
 supplement = 1
@@ -1386,10 +1334,9 @@ plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "11" = 700, "13" = 10800 }
 reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, p. 567, net operating deficit -881,500 EUR); Plan 2026 p. 69 (and Supplement 1 p. 19) gives Brandschutz alone as 870,000 EUR, proving 1.2.8 Katastrophenschutz is 11,500 EUR; Supplement 1 p. 45 amends Produkt 12600 Brandschutz alone (previous -870,000 EUR, differing solely by 700 EUR row 11 staff and 10,800 EUR row 13 goods/services), reconciling every row and the overall result plan (pp. 26-27) to 0 EUR"
-note = "Im Haushaltsplan 2026 stehen Brandschutz und Katastrophenschutz gemeinsam im Produktbudget 810101 (S. 567). Der 1. Nachtragshaushalt 2026 (S. 45) ändert nur den Brandschutz; die 11.500 EUR für den Katastrophenschutz (700 EUR Personalaufwendungen in Zeile 11 und 10.800 EUR Sach- und Dienstleistungen in Zeile 13) bleiben wie geplant."
-note_en = "Budget plan 2026 (pp. 26, 28, 567) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101 (operating deficit €881,500), whereas plan p. 69 (and supplement p. 19) gives Brandschutz alone as €870,000 (proving €11,500 for 1.2.8.10 Katastrophenschutz); the 1st supplementary budget 2026 (p. 45) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 11 and €10,800 goods/services in row 13), reconciling every row and the overall result plan (pp. 26–27) to €0."
+note = "Der Haushaltsplan 2026 führt Brandschutz und Katastrophenschutz zusammen (PDF-Seite 567), der 1. Nachtrag ändert nur den Brandschutz (PDF-Seite 45 des Nachtrags). Der Anteil des Katastrophenschutzes von 11.500 € bleibt wie geplant. Die neuen Beträge haben wir deshalb aus beiden Dokumenten zusammengerechnet."
+note_en = "The 2026 budget plan shows fire protection and civil protection together (PDF page 567), while the 1st supplementary budget changes fire protection only (PDF page 45 of the supplement). The civil protection share of €11,500 stays as planned. We therefore calculated the new amounts from both documents."
 
-# drafted by hh-supp-load, awaiting review
 [[supplement_unit]]
 plan_year = 2026
 supplement = 1
@@ -1399,5 +1346,5 @@ plan_slug = "produktbudget-810101"
 partial = true
 unamended_rows = { "10" = 700, "12" = 10800 }
 reason = "Plan 2026 Vorbericht pp. 26, 28 place 1.2.6 Brandschutz and 1.2.8 Katastrophenschutz in Budget 8 Feuerwehr (Produktbudget 810101, pp. 570-571); Plan 2026 p. 69 (and Supplement 1 p. 19) proves the 11,500 EUR Katastrophenschutz share; Supplement 1 pp. 92-93 amend Produkt 12600 Brandschutz alone (previous differing solely by 700 EUR row 10 staff and 10,800 EUR row 12 goods/services), reconciling every row and the overall financial plan (pp. 29-31) to 0 EUR"
-note = "Im Haushaltsplan 2026 stehen Brandschutz und Katastrophenschutz gemeinsam im Produktbudget 810101 (S. 570–571). Der 1. Nachtragshaushalt 2026 (S. 92–93) ändert nur den Brandschutz; die 11.500 EUR für den Katastrophenschutz (700 EUR Personalauszahlungen in Zeile 10 und 10.800 EUR Auszahlungen für Sach- und Dienstleistungen in Zeile 12) bleiben wie geplant."
-note_en = "Budget plan 2026 (pp. 26, 28, 570–571) combines 1.2.6.00 Brandschutz and 1.2.8.10 Katastrophenschutz in Produktbudget 810101, whereas plan p. 69 (and supplement p. 19) proves the €11,500 share of 1.2.8.10 Katastrophenschutz; the 1st supplementary budget 2026 (pp. 92–93) amends Produkt 12600 Brandschutz alone (differing solely by €700 staff in row 10 and €10,800 goods/services in row 12), reconciling every row and the overall financial plan (pp. 29–31) to €0."
+note = "Der Haushaltsplan 2026 führt Brandschutz und Katastrophenschutz zusammen (PDF-Seiten 570–571), der 1. Nachtrag ändert nur den Brandschutz (PDF-Seiten 92–93 des Nachtrags). Der Anteil des Katastrophenschutzes von 11.500 € bleibt wie geplant. Die neuen Beträge haben wir deshalb aus beiden Dokumenten zusammengerechnet."
+note_en = "The 2026 budget plan shows fire protection and civil protection together (PDF pages 570–571), while the 1st supplementary budget changes fire protection only (PDF pages 92–93 of the supplement). The civil protection share of €11,500 stays as planned. We therefore calculated the new amounts from both documents."

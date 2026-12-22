@@ -57,7 +57,10 @@ them, and 10 in the plan 2022's Sachbereich 3; each is named in the
 release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
-of 2024 to 2026 (`1.2.6.00`) are released and still await Kyell's review.
+of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
+`corrections.toml` was proof-read against the originals by Claude Sonnet
+5.6 on 2026-12-22 by Kyell's order; no person has checked them
+([report](docs/reviews/2026-12-22-proof-corrections.md)).
 The balance sheets and the overall plans of the yearly plans are still
 open; the overall plans of the 2026 supplement are read and hold.
 
@@ -81,7 +84,7 @@ assumes, and by shortcuts that are now debts:
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
 | The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
-| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand". The corrections alone were proof-read by an AI model (2026-12-22) |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
@@ -90,9 +93,9 @@ assumes, and by shortcuts that are now debts:
 
 *(2026-12-22, in the order that serves a resident most.)*
 
-1. **Kyell's reading** of the drafts in `corrections.toml` and the points
-   under "By hand": it is what separates the prototype from a portal
-   without that word.
+1. **Kyell's reading** of what agents wrote and the points under "By
+   hand": it is what separates the prototype from a portal without that
+   word.
 2. **The 1st supplementary budget 2025** and, once it is decided, the
    plan 2027. Both are the everyday case the reader is built for.
 3. **The overall plans of the yearly plans** as a check of every total
@@ -209,8 +212,8 @@ as a question about what the plans print:
    supplementary budgets beside their base plan without modifying it,
    matches units generically by framework code (`[[assign]]` included)
    and `previous`-column equality (plus reviewed `[[supplement_unit]]`
-   entries in `corrections.toml`, with `partial = true` entries drafted
-   for 2026's combined fire/disaster unit `810101` awaiting review),
+   entries in `corrections.toml`, with `partial = true` entries for
+   2026's combined fire/disaster unit `810101`),
    computes figures in force during release with all-or-nothing
    hold-back checks against every printed row of both overall plans
    (whole-budget 2026 figures match printed overall `new` to 0 EUR on
@@ -237,8 +240,7 @@ these steps, each still to be checked against the documents:
 - to step 4: the fire brigade's product budget 810101 is printed
   without a code of the product framework from 2024 on and so stood
   under "Nicht zugeordnet" — `hh-assign` adds `[[assign]]` in
-  `corrections.toml` and drafts the 2024 to 2026 entries (`1.2.6.00`),
-  awaiting Kyell's review and the next release;
+  `corrections.toml` with the 2024 to 2026 entries (`1.2.6.00`);
 - a new step, **investments:** row 34 of the partial financial plans
   summed per level, the overall financial plan, and the list of
   measures the plans print after the partial plans;
@@ -302,7 +304,8 @@ adds:
 - The check of the source: licence, terms of use, database right
   ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
 - A reading of what agents wrote and a person has not checked: the
-  entries of `instances/malente/corrections.toml`, the glossary and the
+  entries of `instances/malente/corrections.toml` (proof-read by an AI
+  model only), the glossary and the
   method page (`web/haushalt/src/copy/de.ts`), the English texts, the
   accessibility statement.
 - A look at the portal on a real phone, with a screen reader and by
