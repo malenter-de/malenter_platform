@@ -361,7 +361,24 @@ first screen is simple, and nothing is hidden behind it.
    expenses and investments) carry *"inkl. 1. Nachtrag"* (*"incl. 1st
    supplement"*, with the matching ordinal) and show the originally
    adopted figure beside them in smaller type (*"ursprünglich …"* /
-   *"originally …"*). On year, level, income-overview and unit pages,
+   *"originally …"*) **only on figures the supplement actually changed** —
+   never on an unchanged figure, and never disturbing an annual-accounts
+   year view (`/{year}/` shows the accounts result undisturbed when annual
+   accounts are released). Where a supplementary budget leaves the result
+   plan unchanged (for example changing only investments, borrowing, or
+   commitment authorisations), `/{year}/nachtrag/`
+   (`/en/{year}/supplement/`) states this in plain language directly from
+   the data (*"Einnahmen und Ausgaben bleiben gleich; geändert sind
+   Investitionen …"* / *"Income and expenses remain unchanged; investments
+   …"*), omits the result diff table in favour of a prose summary of the
+   unchanged totals, shows the financial-plan diff table and — where
+   changed — a dedicated **commitment authorisations**
+   (*Verpflichtungsermächtigungen*) table kept strictly separate from cash
+   payments, and suppresses notices above unchanged result views,
+   directories and cards. Where multiple years carry applied supplements,
+   multi-year notices name every affected displayed year and link each
+   year's `/{year}/nachtrag/` page without pulling in years whose displayed
+   figure comes from annual accounts or a newer plan. On year, level, income-overview and unit pages,
    the totals strip and the entry picture share **one** compact notice
    directly above the picture (`≤ 120 px` at 1 280 px, `≤ 200 px` at
    375 px, keeping the ring within 720 px / 900 px and unit `#bild`

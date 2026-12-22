@@ -17,8 +17,9 @@ import type { Locale } from "../i18n/locales.ts";
 import { directoryRoute, glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import { hasAccountsResult, isAccountsOnlyActual } from "../lib/budget.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
-import { getColumnFinancial, prepareTrendInvestments } from "../lib/investments.ts";
+import { getColumnFinancial, prepareTrendInvestments, resolveRootFinancial } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
 import { buildMultiYearSupplementNotice, type MultiYearSupplementEntry } from "../lib/supplements.ts";
@@ -55,13 +56,29 @@ const trendInvestments = isRoot ? prepareTrendInvestments(budget, snapshots, loc
 
 const trendSuppEntries: MultiYearSupplementEntry[] = [];
 const trendInvSuppEntries: MultiYearSupplementEntry[] = [];
-for (const snap of snapshots.values()) {
-	if (!snap.supplements?.length || !snap.document || !snap.taskIndex) continue;
-	const targetNode = isRoot ? snap.taskIndex.root : snap.taskIndex.byId.get(meta.id);
-	if (!targetNode) continue;
-	for (const fig of targetNode.figures) {
-		const rep = fig.replaced;
-		if (!rep) continue;
+const seenTrendSuppKeys = new Set<string>();
+for (const fy of budget.years ?? []) {
+	const resultSources = isRoot
+		? [
+				...(!hasAccountsResult(fy) ? [fy.best] : []),
+				...(fy.planned &&
+				(hasAccountsResult(fy) || fy.planned.plan_year !== fy.best.plan_year || fy.planned.role !== fy.best.role)
+					? [fy.planned]
+					: []),
+			]
+		: [!isAccountsOnlyActual(fy) ? fy.best : (fy.planned ?? fy.best)];
+
+	for (const src of resultSources) {
+		const snap = snapshots.get(src.plan_year);
+		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
+		const targetNode = isRoot ? snap.taskIndex.root : snap.taskIndex.byId.get(meta.id);
+		if (!targetNode) continue;
+		const fig = targetNode.figures.find((f) => f.fiscal_year === fy.fiscal_year && f.role === src.role);
+		const rep = fig?.replaced;
+		if (!fig || !rep) continue;
+		const dedupKey = `${fy.fiscal_year}:${src.plan_year}:${src.role}`;
+		if (seenTrendSuppKeys.has(dedupKey)) continue;
+		seenTrendSuppKeys.add(dedupKey);
 		if (trend.showIncomeAndResult) {
 			if (fig.income !== rep.income) {
 				trendSuppEntries.push({
@@ -124,13 +141,23 @@ for (const snap of snapshots.values()) {
 			});
 		}
 	}
+
 	if (isRoot) {
-		const fin = getColumnFinancial(targetNode.financial, { fiscalYear: snap.planYear, role: "plan" });
+		const snap = snapshots.get(fy.best.plan_year);
+		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
+		const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+		const fin =
+			fy.status === "planning"
+				? getColumnFinancial(snap.taskIndex.root.financial, col)
+				: (() => {
+						const resolved = resolveRootFinancial(fy, "default", snap.taskIndex.root, col);
+						return resolved.sourceKind === "plan" && !resolved.isActual ? resolved.figures : null;
+					})();
 		const fRep = fin?.replaced;
 		if (fin && fRep) {
 			if (fin.investing_out !== fRep.investing_out) {
 				trendInvSuppEntries.push({
-					fiscalYear: snap.planYear,
+					fiscalYear: fy.fiscal_year,
 					planYear: snap.planYear,
 					originalDoc: snap.document,
 					supplements: snap.supplements,
@@ -145,7 +172,7 @@ for (const snap of snapshots.values()) {
 			}
 			if (fin.borrowing !== fRep.borrowing) {
 				trendInvSuppEntries.push({
-					fiscalYear: snap.planYear,
+					fiscalYear: fy.fiscal_year,
 					planYear: snap.planYear,
 					originalDoc: snap.document,
 					supplements: snap.supplements,

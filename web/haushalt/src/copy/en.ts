@@ -1792,11 +1792,14 @@ export const en: Copy = {
 			"As amended by the {ordinal} supplementary budget {year} ({date}): The municipality changed its plan during the year.",
 		noticeLeadNoDate:
 			"As amended by the {ordinal} supplementary budget {year}: The municipality changed its plan during the year.",
+		noticeMultiYearLead:
+			"As amended by the supplementary budgets for {years}: The municipality changed these plans during the year.",
 		noticeEntryLead:
 			"As amended by the {ordinal} supplementary budget {year}: The municipality changed this plan during the year.",
 		noticeEntryFoldSummary: "Original figures and sources",
 		noticeCompactLeadWithDate: "{ordinal} supplement {year} ({date}):",
 		noticeCompactLeadNoDate: "{ordinal} supplement {year}:",
+		noticeMultiYearCompactLead: "Supplements {years}:",
 		noticeOriginallyPrefix: "Originally planned:",
 		noticeDerivedNote: "Some figures are calculated (no separate printed page in the supplement).",
 		noticeDerivedSingleNote: "Calculated from the products (no separate printed page in the supplement).",
@@ -1847,10 +1850,24 @@ export const en: Copy = {
 			resultRegionLabel: "Table of overall result plan before and after",
 			resultCaption:
 				"Running income, running expenses and annual result for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+			resultUnchangedSummary: "Income and expenses remain unchanged; {what} are amended.",
+			resultUnchangedNone: "Income, expenses and investments remain unchanged.",
+			resultUnchangedTotalsNote:
+				"Running income ({income}), running expenses ({expenses}) and annual result ({result}) remain unchanged compared with the originally adopted {year} plan.",
+			changedWhatInvestments: "investments",
+			changedWhatLoans: "loans",
+			changedWhatCommitments: "commitment authorisations",
+			changedWhatJoinAnd: " and ",
 			financialHeading: "Overall financial plan: investments and loans before and after",
 			financialRegionLabel: "Table of overall financial plan before and after",
 			financialCaption:
 				"Payments for investments, loans and operations for {year}: originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
+			commitmentHeading: "Commitment authorisations (for future years)",
+			commitmentExplainer:
+				"Commitment authorisations allow the municipality to place orders in {year} that will be paid in later years. They are not cash payments in {year}.",
+			commitmentRegionLabel: "Table of commitment authorisations before and after",
+			commitmentCaption:
+				"Commitment authorisations for {year} (for payments in future years): originally adopted plan compared with the {ordinal} supplementary budget in force (whole euros).",
 			tableSourcePrefix: "Source:",
 			unitsHeading: "Every changed unit",
 			unitsLead:
@@ -1878,6 +1895,7 @@ export const en: Copy = {
 			measureBalance: "Financing balance",
 			measureBorrowing: "New borrowing",
 			measureRepayment: "Loan repayment",
+			measureCommitment: "Commitment authorisations",
 			backToYearLink: "Back to fiscal year {year}",
 			csvTotalsLabel: "Download overall totals before and after as CSV",
 			csvUnitsLabel: "Download changed units as CSV",

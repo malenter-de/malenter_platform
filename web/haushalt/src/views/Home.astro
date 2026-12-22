@@ -139,8 +139,6 @@ const planTotals = newestPlan?.best.totals ?? null;
 const planSummary = newestPlan ? planSummaryByYear.get(newestPlan.best.plan_year) : undefined;
 const planDoc = planSummary?.document;
 const planLatestSupp = getLatestSupplement(planSummary?.supplements);
-const planSuppNum = newestPlan?.best.supplement ?? planTotals?.replaced?.supplement ?? planLatestSupp?.number ?? null;
-const planSuppTag = planSuppNum !== null ? formatSupplementShortTag(planSuppNum, locale) : null;
 const planIncomeOrig =
 	planTotals?.replaced?.income != null && planTotals.replaced.income !== planTotals.income
 		? formatOriginalEuro(planTotals.replaced.income, locale, false)
@@ -153,6 +151,11 @@ const planResultOrig =
 	planTotals?.replaced?.result != null && planTotals.replaced.result !== planTotals.result
 		? formatOriginalEuro(planTotals.replaced.result, locale, true)
 		: null;
+const planResultChanged = Boolean(planIncomeOrig || planExpensesOrig || planResultOrig);
+const planSuppNum = planResultChanged
+	? (planTotals?.replaced?.supplement ?? newestPlan?.best.supplement ?? planLatestSupp?.number ?? null)
+	: null;
+const planSuppTag = planSuppNum !== null ? formatSupplementShortTag(planSuppNum, locale) : null;
 const planHeldBackCount =
 	newestPlan && planDoc
 		? planColumnResultHeldBackCount(planDoc, budget, newestPlan.best.plan_year, {
@@ -357,16 +360,25 @@ if (
 }
 const actualHeldBackDetail = actualHeldBackParts.length > 0 ? actualHeldBackParts.join("; ") : null;
 const actualDiffHeldBack = actualDiff !== null && (actualBestHeldBack || actualPlannedHeldBack);
-const actualPlannedSuppNum =
-	newestActual?.planned?.supplement ?? newestActual?.planned?.totals.replaced?.supplement ?? null;
+const actualPlannedRep = newestActual?.planned?.totals.replaced ?? null;
+const actualPlannedExpensesSuppNum =
+	actualPlannedRep && actualPlannedRep.expenses !== actualPlannedExpenses
+		? (actualPlannedRep.supplement ?? newestActual?.planned?.supplement ?? null)
+		: null;
+const actualPlannedResultSuppNum =
+	actualPlannedRep && actualPlannedRep.result !== actualPlannedResult
+		? (actualPlannedRep.supplement ?? newestActual?.planned?.supplement ?? null)
+		: null;
 const actualCardPlannedPrefix =
-	actualPlannedSuppNum !== null
-		? fill(t.supplements.actualCardPlannedWithSupplement, { ordinal: formatOrdinal(actualPlannedSuppNum, locale) })
+	actualPlannedExpensesSuppNum !== null
+		? fill(t.supplements.actualCardPlannedWithSupplement, {
+				ordinal: formatOrdinal(actualPlannedExpensesSuppNum, locale),
+			})
 		: ov.actualCardPlannedPrefix;
 const actualResultDiffLine = (() => {
 	if (actualResult === null || actualPlannedResult === null) return null;
 	const delta = actualResult - actualPlannedResult;
-	const suppOrd = actualPlannedSuppNum !== null ? formatOrdinal(actualPlannedSuppNum, locale) : null;
+	const suppOrd = actualPlannedResultSuppNum !== null ? formatOrdinal(actualPlannedResultSuppNum, locale) : null;
 	const defTpl = suppOrd ? t.supplements.actualCardResultPlannedDeficitSupp : ov.actualCardResultPlannedDeficit;
 	const surTpl = suppOrd ? t.supplements.actualCardResultPlannedSurplusSupp : ov.actualCardResultPlannedSurplus;
 	const balTpl = suppOrd ? t.supplements.actualCardResultPlannedBalancedSupp : ov.actualCardResultPlannedBalanced;

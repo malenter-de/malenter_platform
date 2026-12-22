@@ -34,6 +34,9 @@ import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from ".
 import {
 	canonicalIncomeKindView,
 	canonicalYearView,
+	getNavigableYears,
+	hasAccountsResult,
+	hasPlanActualColumn,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveYearContext,
@@ -137,8 +140,11 @@ const incomeKindSuppNotice =
 		: null;
 const incomeKindSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
 const incomeKindYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const [planYear, snap] of snapshots.entries()) {
-	if (!snap.supplements?.length || !snap.document) continue;
+for (const fy of getNavigableYears(budget)) {
+	if (hasAccountsResult(fy) || hasPlanActualColumn(fy) || fy.best.role !== "plan") continue;
+	const planYear = fy.best.plan_year;
+	const snap = snapshots.get(planYear);
+	if (!snap?.supplements?.length || !snap.document) continue;
 	const yearDetails = gfDetailsByPlanYear.get(planYear);
 	if (!yearDetails) continue;
 	for (const detail of yearDetails.values()) {
@@ -146,7 +152,7 @@ for (const [planYear, snap] of snapshots.entries()) {
 			if (table.statement !== "result") continue;
 			for (let colIdx = 0; colIdx < table.columns.length; colIdx++) {
 				const col = table.columns[colIdx];
-				if (col.role !== "plan" || col.fiscal_year === null) continue;
+				if (col.role !== "plan" || col.fiscal_year !== fy.fiscal_year) continue;
 				for (const line of table.lines) {
 					if (line.row !== row) continue;
 					const rep = line.replaced?.[colIdx] ?? null;

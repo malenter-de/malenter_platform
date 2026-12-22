@@ -179,11 +179,6 @@ export function buildTotalsStripItems(params: {
 	const resultWord =
 		result === null ? null : result > 0 ? ts.resultSurplus : result < 0 ? ts.resultDeficit : ts.resultBalanced;
 
-	const effectiveSuppNum = !isActual ? (replaced?.supplement ?? supplementNumber ?? null) : null;
-	const suppTag =
-		effectiveSuppNum !== null && effectiveSuppNum >= 1
-			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
-			: null;
 	const origFor = (cur: number | null, old: number | null | undefined, signed: boolean) => {
 		if (!replaced || old === undefined || old === null || old === cur) return null;
 		const exactAmt = signed ? formatSignedChangeExact(old, locale) : formatEuroExact(old, locale);
@@ -193,6 +188,11 @@ export function buildTotalsStripItems(params: {
 	const incOrig = !isActual ? origFor(income, replaced?.income, false) : null;
 	const expOrig = !isActual ? origFor(expenses, replaced?.expenses, false) : null;
 	const resOrig = !isActual ? origFor(result, replaced?.result, true) : null;
+	const effectiveSuppNum = !isActual && replaced ? (replaced.supplement ?? supplementNumber ?? null) : null;
+	const suppTag =
+		effectiveSuppNum !== null && effectiveSuppNum >= 1
+			? fill(t.supplements.shortTag, { ordinal: formatOrdinal(effectiveSuppNum, locale) })
+			: null;
 
 	const incomeLabel = fill(ts.incomeLabel, slots);
 	const expensesLabel = fill(ts.expensesLabel, slots);
@@ -208,7 +208,7 @@ export function buildTotalsStripItems(params: {
 				amountShort: income !== null ? formatEuroShort(income, locale) : null,
 				amountExact: income !== null ? formatEuroExact(income, locale) : null,
 				missingLabel: missing,
-				supplementTag: suppTag,
+				supplementTag: incOrig ? suppTag : null,
 				originalLabel: incOrig?.label ?? null,
 				originalExact: incOrig?.exact ?? null,
 				perCapita: incomePerCapita
@@ -222,7 +222,7 @@ export function buildTotalsStripItems(params: {
 				amountShort: expenses !== null ? formatEuroShort(expenses, locale) : null,
 				amountExact: expenses !== null ? formatEuroExact(expenses, locale) : null,
 				missingLabel: missing,
-				supplementTag: suppTag,
+				supplementTag: expOrig ? suppTag : null,
 				originalLabel: expOrig?.label ?? null,
 				originalExact: expOrig?.exact ?? null,
 				perCapita: expensesPerCapita
@@ -239,7 +239,7 @@ export function buildTotalsStripItems(params: {
 				missingLabel: missing,
 				resultWord,
 				resultWordSegments: termTracker && resultWord ? annotateTextWithTerms(resultWord, termTracker) : undefined,
-				supplementTag: suppTag,
+				supplementTag: resOrig ? suppTag : null,
 				originalLabel: resOrig?.label ?? null,
 				originalExact: resOrig?.exact ?? null,
 				perCapita: resultPerCapita

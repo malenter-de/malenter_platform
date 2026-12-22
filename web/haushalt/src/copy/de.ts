@@ -1865,11 +1865,14 @@ export const de = {
 			"Stand nach dem {ordinal} Nachtragshaushalt {year} ({date}): Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
 		noticeLeadNoDate:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat ihren Plan im Lauf des Jahres geändert.",
+		noticeMultiYearLead:
+			"Stand nach den Nachtragshaushalten {years}: Die Gemeinde hat diese Pläne im Lauf des Jahres geändert.",
 		noticeEntryLead:
 			"Stand nach dem {ordinal} Nachtragshaushalt {year}: Die Gemeinde hat diesen Plan im Lauf des Jahres geändert.",
 		noticeEntryFoldSummary: "Ursprüngliche Zahlen und Quellen",
 		noticeCompactLeadWithDate: "Stand {ordinal} Nachtrag {year} ({date}):",
 		noticeCompactLeadNoDate: "Stand {ordinal} Nachtrag {year}:",
+		noticeMultiYearCompactLead: "Stand Nachträge {years}:",
 		noticeOriginallyPrefix: "Ursprünglich geplant:",
 		noticeDerivedNote: "Einzelne Werte sind berechnet (keine eigene gedruckte Seite im Nachtrag).",
 		noticeDerivedSingleNote: "Berechnet aus den Produkten (keine eigene gedruckte Seite im Nachtrag).",
@@ -1920,10 +1923,24 @@ export const de = {
 			resultRegionLabel: "Tabelle Gesamtergebnisplan vorher und nachher",
 			resultCaption:
 				"Laufende Einnahmen, laufende Ausgaben und Jahresergebnis {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
+			resultUnchangedSummary: "Einnahmen und Ausgaben bleiben gleich; geändert sind {what}.",
+			resultUnchangedNone: "Einnahmen, Ausgaben und Investitionen bleiben unverändert.",
+			resultUnchangedTotalsNote:
+				"Laufende Einnahmen ({income}), laufende Ausgaben ({expenses}) und Jahresergebnis ({result}) bleiben gegenüber dem ursprünglichen Plan {year} unverändert.",
+			changedWhatInvestments: "Investitionen",
+			changedWhatLoans: "Kredite",
+			changedWhatCommitments: "Verpflichtungsermächtigungen",
+			changedWhatJoinAnd: " und ",
 			financialHeading: "Finanzplan gesamt: Investitionen und Kredite vorher und nachher",
 			financialRegionLabel: "Tabelle Gesamtfinanzplan vorher und nachher",
 			financialCaption:
 				"Zahlungen für Investitionen, Kredite und laufende Verwaltung {year}: ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
+			commitmentHeading: "Verpflichtungsermächtigungen (für Folgejahre)",
+			commitmentExplainer:
+				"Verpflichtungsermächtigungen erlauben es der Gemeinde, Aufträge schon {year} zu vergeben, die erst in späteren Jahren bezahlt werden. Sie sind keine Auszahlungen des Jahres {year}.",
+			commitmentRegionLabel: "Tabelle Verpflichtungsermächtigungen vorher und nachher",
+			commitmentCaption:
+				"Verpflichtungsermächtigungen {year} (für Auszahlungen in Folgejahren): ursprünglich beschlossener Plan im Vergleich zum Stand nach dem {ordinal} Nachtragshaushalt (ganze Euro).",
 			tableSourcePrefix: "Quelle:",
 			unitsHeading: "Alle geänderten Einheiten",
 			unitsLead:
@@ -1951,6 +1968,7 @@ export const de = {
 			measureBalance: "Finanzierungssaldo",
 			measureBorrowing: "Neue Kredite",
 			measureRepayment: "Tilgung von Krediten",
+			measureCommitment: "Verpflichtungsermächtigungen",
 			backToYearLink: "Zurück zum Haushaltsjahr {year}",
 			csvTotalsLabel: "Gesamtzahlen vorher/nachher als CSV herunterladen",
 			csvUnitsLabel: "Geänderte Einheiten als CSV herunterladen",

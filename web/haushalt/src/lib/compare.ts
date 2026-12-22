@@ -151,6 +151,8 @@ export type FigureMatchResult =
 			corrections?: readonly Correction[];
 			sourceKind?: "accounts" | "plan";
 			sourceSha256?: string;
+			/** True when the matched figure was changed by an applied supplementary budget. */
+			supplementChanged?: boolean;
 	  }
 	| {
 			comparable: false;
@@ -410,6 +412,7 @@ export function resolveNodeFigure(
 				correctedCount: ownCorr.length,
 				correctedDoc: ownCorr.length > 0 ? pagePlan.document : undefined,
 				corrections: ownCorr,
+				supplementChanged: Boolean(fig.replaced && fig.expenses !== fig.replaced.expenses),
 			};
 		}
 		return { comparable: false, reason: "not_reported" };
@@ -461,6 +464,7 @@ export function resolveNodeFigure(
 			correctedCount: targetCorr.length,
 			correctedDoc: targetCorr.length > 0 ? targetPlan?.document : undefined,
 			corrections: targetCorr,
+			supplementChanged: Boolean(fig.replaced && fig.expenses !== fig.replaced.expenses),
 		};
 	}
 	return { comparable: false, reason: "not_reported" };
@@ -657,7 +661,9 @@ function leadCompareSource(
 	plansByYear?: ReadonlyMap<number, PlanSnapshot>,
 ): { sourceLabel: string | null; sourceHref: string | null } {
 	if (match.basis === "plan") {
-		const latestSupp = getLatestSupplement(plansByYear?.get(match.sourcePlanYear)?.supplements);
+		const latestSupp = match.supplementChanged
+			? getLatestSupplement(plansByYear?.get(match.sourcePlanYear)?.supplements)
+			: null;
 		if (latestSupp) {
 			return {
 				sourceLabel: formatPlanWithSupplementLabel(match.sourcePlanYear, latestSupp.number, locale),
@@ -1370,13 +1376,18 @@ function readTaskNodeFigure(
 	nodeKind: "root" | "area" | "group",
 	fiscalYear: number,
 	role: FiscalYear["best"]["role"],
-): { income: number | null; expenses: number | null; result: number | null } | null {
+): {
+	income: number | null;
+	expenses: number | null;
+	result: number | null;
+	replaced: Node["figures"][number]["replaced"] | null;
+} | null {
 	const taskIndex = plansByYear.get(planYear)?.taskIndex;
 	const node = taskIndex?.byId.get(nodeId);
 	if (!node || node.kind !== nodeKind) return null;
 	const fig = getColumnFigure(node.figures, { fiscalYear, role });
 	if (!fig) return null;
-	return { income: fig.income, expenses: fig.expenses, result: fig.result };
+	return { income: fig.income, expenses: fig.expenses, result: fig.result, replaced: fig.replaced ?? null };
 }
 
 function readTaskNodeExpenses(
@@ -1851,7 +1862,13 @@ export function prepareTrendPage(
 		if (plannedPlanYear !== null && !seenPlans.has(plannedPlanYear)) {
 			seenPlans.add(plannedPlanYear);
 			const corrCount = displayCorrCount(plannedSnap?.document, plannedCorr.length);
-			const latestPlannedSupp = getLatestSupplement(plannedSnap?.supplements);
+			const plannedResultChanged = Boolean(
+				plannedFig?.replaced &&
+					(plannedFig.expenses !== plannedFig.replaced.expenses ||
+						(showIncomeAndResult &&
+							(plannedFig.income !== plannedFig.replaced.income || plannedFig.result !== plannedFig.replaced.result))),
+			);
+			const latestPlannedSupp = plannedResultChanged ? getLatestSupplement(plannedSnap?.supplements) : null;
 			sources.push({
 				planYear: plannedPlanYear,
 				label: latestPlannedSupp
