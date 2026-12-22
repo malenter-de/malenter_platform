@@ -36,7 +36,7 @@ const realPkgRoot = realpathSync(pkgRoot);
 export const repoRoot = path.resolve(pkgRoot, "../..");
 export const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
-const CACHE_SCHEMA_VERSION = "v1";
+const CACHE_SCHEMA_VERSION = "v2";
 const LOCK_STALE_MS = 180_000;
 const LOCK_NO_OWNER_STALE_MS = 5_000;
 const POLL_MS = 100;
@@ -52,15 +52,18 @@ const CONTROLLED_ENV_KEYS = [
 
 const DIR_ENV_KEYS = ["HAUSHALT_API_DIR", "BEVOELKERUNG_API_DIR", "FINANZSTATISTIK_API_DIR"];
 
-const DEFAULT_SOURCE_PATHS = [
-	path.join(pkgRoot, "src"),
-	path.join(pkgRoot, "public"),
-	path.join(pkgRoot, "astro.config.mjs"),
-	path.join(pkgRoot, "package.json"),
-	path.join(pkgRoot, "tsconfig.json"),
-	path.join(pkgRoot, "../pnpm-lock.yaml"),
-	path.join(repoRoot, "instances"),
-];
+function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
+	return [
+		path.join(targetPkgRoot, "src"),
+		path.join(targetPkgRoot, "public"),
+		path.join(targetPkgRoot, "astro.config.mjs"),
+		path.join(targetPkgRoot, "package.json"),
+		path.join(targetPkgRoot, "tsconfig.json"),
+		path.join(targetPkgRoot, "../pnpm-lock.yaml"),
+		path.join(targetRepoRoot, "instances"),
+		path.join(targetRepoRoot, "spec/api"),
+	];
+}
 
 const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 
@@ -124,16 +127,19 @@ function hashFileOrDir(hash, targetPath, label) {
 
 let cachedDefaultSourcesHash = null;
 
-function hashSourcePaths(sourcePaths) {
+function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = repoRoot) {
 	if (!sourcePaths) {
-		if (cachedDefaultSourcesHash === null) {
-			const h = createHash("sha256");
-			for (const p of DEFAULT_SOURCE_PATHS) {
-				hashFileOrDir(h, p, path.relative(repoRoot, p));
-			}
-			cachedDefaultSourcesHash = h.digest("hex");
+		const isDefaultRoot = targetPkgRoot === pkgRoot && targetRepoRoot === repoRoot;
+		if (isDefaultRoot && cachedDefaultSourcesHash !== null) {
+			return cachedDefaultSourcesHash;
 		}
-		return cachedDefaultSourcesHash;
+		const h = createHash("sha256");
+		for (const p of getDefaultSourcePaths(targetPkgRoot, targetRepoRoot)) {
+			hashFileOrDir(h, p, path.relative(targetRepoRoot, p));
+		}
+		const digest = h.digest("hex");
+		if (isDefaultRoot) cachedDefaultSourcesHash = digest;
+		return digest;
 	}
 	const h = createHash("sha256");
 	for (const p of [...sourcePaths].sort()) {
@@ -164,11 +170,15 @@ function normalizeBuildEnv(apiDir, extraEnv = {}) {
  * Compute the content-addressed SHA-256 build key for a given API dir, extra
  * build env, and source tree.
  */
-export function computeBuildCacheKey(apiDir, extraEnv = {}, { sourcePaths } = {}) {
+export function computeBuildCacheKey(
+	apiDir,
+	extraEnv = {},
+	{ sourcePaths, pkgRoot: customPkgRoot = pkgRoot, repoRoot: customRepoRoot = repoRoot } = {},
+) {
 	const env = normalizeBuildEnv(apiDir, extraEnv);
 	const hash = createHash("sha256");
 	hash.update(`SCHEMA:${CACHE_SCHEMA_VERSION}\0`);
-	hash.update(`SRC:${hashSourcePaths(sourcePaths)}\0`);
+	hash.update(`SRC:${hashSourcePaths(sourcePaths, customPkgRoot, customRepoRoot)}\0`);
 
 	for (const key of CONTROLLED_ENV_KEYS) {
 		const val = env[key];
@@ -179,6 +189,11 @@ export function computeBuildCacheKey(apiDir, extraEnv = {}, { sourcePaths } = {}
 			// Sibling manifest.json beside each API directory is read by src/lib/api/*.ts.
 			const siblingManifest = path.join(path.dirname(val), "manifest.json");
 			hashFileOrDir(hash, siblingManifest, `${key}:sibling-manifest`);
+			if (key === "HAUSHALT_API_DIR") {
+				// Sibling topics.toml beside HAUSHALT_API_DIR is read by src/lib/api/topics.ts.
+				const siblingTopics = path.join(path.dirname(val), "topics.toml");
+				hashFileOrDir(hash, siblingTopics, `${key}:sibling-topics`);
+			}
 		} else if (key === "HAUSHALT_TOPICS_FILE") {
 			hashFileOrDir(hash, val, `${key}:file`);
 		} else {
