@@ -667,6 +667,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			okOn404: false,
 			dropSitemapFromRobots: false,
 			transientFailOncePath: null,
+			staleCspHashes: false,
 		};
 		const transientHit = new Set();
 		const requestLog = [];
@@ -725,6 +726,12 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					}
 					if (faults.corsOnRootHtml && pathname === "/") {
 						headers["access-control-allow-origin"] = "*";
+					}
+					if (faults.staleCspHashes && pathname === "/") {
+						headers["content-security-policy"] = cspHeader.replace(
+							/script-src 'self'[^;]+/,
+							"script-src 'self' 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='",
+						);
 					}
 					const acceptEnc = String(req.headers["accept-encoding"] ?? "");
 					if (acceptEnc.includes("gzip")) {
@@ -967,6 +974,24 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					`^\\[FAIL\\] sitemap entry .*${lastPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} expected 200, got 500`,
 				),
 				"failing sitemap sample entry",
+			);
+
+			// 4. Stale CSP hash test (F4): serving a CSP whose script-src hashes come from another build must fail.
+			faults.staleDatenLabel = false;
+			faults.dropHstsOnRoot = false;
+			faults.corsOnRootHtml = false;
+			faults.breakAccessibilityLink = false;
+			faults.breakSitemapPath = null;
+			faults.okOn404 = false;
+			faults.dropSitemapFromRobots = false;
+			faults.staleCspHashes = true;
+
+			const staleCspRes = await runCheckLive([origin, "--label", releaseLabel]);
+			assert.equal(staleCspRes.code, 1, "check-live.sh must exit 1 when CSP hashes do not match live inline scripts");
+			const staleFailLines = staleCspRes.stderr.split(/\r?\n/).filter((line) => line.startsWith("[FAIL] "));
+			assert.ok(
+				staleFailLines.some((line) => /^\[FAIL\] page \/: Content-Security-Policy .*'sha256-/.test(line)),
+				`expected [FAIL] for mismatched inline script hash on /, got:\n${staleFailLines.join("\n")}`,
 			);
 		} finally {
 			await new Promise((resolve) => server.close(resolve));
