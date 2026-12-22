@@ -463,19 +463,42 @@ export function formatDeploySummary(plan) {
 }
 
 /**
- * Count how many remote files `lftp mirror --delete --verbose` deleted.
- * Matches lftp's `Removing old file ...` lines (ignoring `Removing old directory`).
+ * Count how many remote files and directories `lftp mirror --delete --verbose` deleted.
+ * `lftp` removes missing directories recursively with one `Removing old directory` line
+ * without listing inner files, so both kinds are counted separately.
  * @param {string} lftpLog
- * @returns {number}
+ * @returns {{ files: number; directories: number }}
  */
 export function countLftpDeletions(lftpLog) {
-	let count = 0;
+	let files = 0;
+	let directories = 0;
 	for (const line of lftpLog.split(/\r?\n/)) {
-		if (/^Removing old file\b/.test(line.trim())) {
-			count += 1;
+		const trimmed = line.trim();
+		if (/^Removing old file\b/.test(trimmed)) {
+			files += 1;
+		} else if (/^Removing old directory\b/.test(trimmed)) {
+			directories += 1;
 		}
 	}
-	return count;
+	return { files, directories };
+}
+
+/**
+ * Format measured lftp deletion counts honestly without inventing an inner-file total
+ * for recursively removed directories.
+ * @param {{ files: number; directories: number }} counts
+ * @returns {string}
+ */
+export function formatLftpDeletionCount({ files, directories }) {
+	if (directories === 0) {
+		return `${files} deleted`;
+	}
+	const dirText = `${directories} ${directories === 1 ? "folder" : "folders"}`;
+	if (files === 0) {
+		return `${dirText} deleted`;
+	}
+	const fileText = `${files} ${files === 1 ? "file" : "files"}`;
+	return `${fileText} and ${dirText} deleted`;
 }
 
 /**
@@ -768,13 +791,19 @@ async function main(argv) {
 		const sent = Number.parseInt(sentStr, 10);
 		const logText = await readFile(lftpLogPath, "utf8");
 		const deleted = countLftpDeletions(logText);
-		const countsSummary = `${sent} sent, 0 kept, ${deleted} deleted`;
+		const deletedLabel = formatLftpDeletionCount(deleted);
+		const countsSummary = `${sent} sent, 0 kept, ${deletedLabel}`;
 		console.log(`Full upload complete: ${countsSummary}`);
 		if (githubOutput) {
-			await writeFile(githubOutput, `deleted=${deleted}\ncounts=${countsSummary}\n`, {
-				flag: "a",
-				encoding: "utf8",
-			});
+			const deletedOut = deleted.directories === 0 ? String(deleted.files) : deletedLabel.replace(/ deleted$/, "");
+			await writeFile(
+				githubOutput,
+				`deleted=${deletedOut}\ndeleted_files=${deleted.files}\ndeleted_dirs=${deleted.directories}\ncounts=${countsSummary}\n`,
+				{
+					flag: "a",
+					encoding: "utf8",
+				},
+			);
 		}
 		return;
 	}
