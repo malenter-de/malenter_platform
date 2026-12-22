@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import {
 	buildManifest,
+	countLftpDeletions,
 	formatDeploySummary,
 	MANIFEST_FILENAME,
 	MANIFEST_VERSION,
@@ -731,11 +732,41 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			assert.doesNotMatch(ghBefore, /\b0 deleted\b/, "full plan github-output must not claim 0 deleted");
 			assert.match(ghBefore, /^deleted=unknown$/m);
 
+			// F2 (review_2): lftp mirror --delete removes retired page folders recursively
+			// with a single `Removing old directory` line without listing inner files.
+			// Must NEVER report `0 deleted` when directories were removed.
+			const dirsOnlyLog = path.join(tmp, "lftp-dirs.log");
+			const ghDirs = path.join(tmp, "gh-dirs.txt");
+			await writeFile(
+				dirsOnlyLog,
+				[
+					"Transferring file `index.html'",
+					"Removing old directory `2024/retired'",
+					"Removing old directory `2023/old-unit'",
+				].join("\n"),
+				"utf8",
+			);
+			assert.deepEqual(countLftpDeletions(await readFile(dirsOnlyLog, "utf8")), {
+				files: 0,
+				directories: 2,
+			});
+			const dirsRes = spawnSync(
+				process.execPath,
+				[deploySyncScript, "finish-full", "--sent", "4", "--lftp-log", dirsOnlyLog, "--github-output", ghDirs],
+				{ encoding: "utf8" },
+			);
+			assert.equal(dirsRes.status, 0, dirsRes.stderr);
+			assert.doesNotMatch(dirsRes.stdout, /\b0 deleted\b/);
+			assert.match(dirsRes.stdout, /4 sent, 0 kept, 2 folders deleted/);
+			const ghDirsText = await readFile(ghDirs, "utf8");
+			assert.doesNotMatch(ghDirsText, /\b0 deleted\b/);
+			assert.match(ghDirsText, /^counts=4 sent, 0 kept, 2 folders deleted$/m);
+
+			// Mixed files + directories: reports both honestly without inventing a total file count.
 			await writeFile(
 				lftpLog,
 				[
 					"Transferring file `index.html'",
-					"Removing old file `2024/retired/index.html'",
 					"Removing old directory `2024/retired'",
 					"Removing old file `_astro/old.css'",
 					"Removing old file `old/page.html'",
@@ -743,17 +774,19 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				].join("\n"),
 				"utf8",
 			);
-
+			assert.deepEqual(countLftpDeletions(await readFile(lftpLog, "utf8")), {
+				files: 2,
+				directories: 1,
+			});
 			const finishRes = spawnSync(
 				process.execPath,
 				[deploySyncScript, "finish-full", "--sent", "4", "--lftp-log", lftpLog, "--github-output", ghOut],
 				{ encoding: "utf8" },
 			);
 			assert.equal(finishRes.status, 0, finishRes.stderr);
-			assert.match(finishRes.stdout, /4 sent, 0 kept, 3 deleted/);
+			assert.match(finishRes.stdout, /4 sent, 0 kept, 2 files and 1 folder deleted/);
 			const ghAfter = await readFile(ghOut, "utf8");
-			assert.match(ghAfter, /^deleted=3$/m);
-			assert.match(ghAfter, /^counts=4 sent, 0 kept, 3 deleted$/m);
+			assert.match(ghAfter, /^counts=4 sent, 0 kept, 2 files and 1 folder deleted$/m);
 		} finally {
 			await rm(tmp, { recursive: true, force: true });
 		}
