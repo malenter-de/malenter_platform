@@ -242,6 +242,31 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
 
 
 @pytest.mark.unit
+def test_declared_breaks_cover_derived_yoy_rate_series() -> None:
+    """Every break on a base series must also list any YoY rate series derived from it (L1)."""
+    derived_yoy_by_base: dict[str, tuple[str, ...]] = {
+        "debt_core_total": ("debt_core_yoy_pct",),
+        "debt_investment_credits_per_resident": ("debt_investment_credits_yoy_pct",),
+        "debt_cash_credits_per_resident": ("debt_cash_credits_yoy_pct",),
+    }
+    instances_root = Path(__file__).resolve().parents[4] / "instances"
+    instance_dirs = sorted(p.parent for p in instances_root.glob("*/instance.toml"))
+    assert instance_dirs
+
+    for inst_dir in instance_dirs:
+        for src in load_all_sources(inst_dir).values():
+            for brk in src.breaks:
+                listed = set(brk.indicators)
+                for base, yoy_codes in derived_yoy_by_base.items():
+                    if base in listed:
+                        missing = [c for c in yoy_codes if c not in listed]
+                        assert not missing, (
+                            f"{src.id} break ({brk.fiscal_year}, {brk.kind}) lists {base!r} "
+                            f"but omits derived YoY series: {missing}"
+                        )
+
+
+@pytest.mark.unit
 def test_tests_outside_archive_use_only_synthetic_regional_keys() -> None:
     """Non-archive test files must not embed real-state ARS or Gem./Gv. keys (M1)."""
     tests_root = Path(__file__).resolve().parents[1]
