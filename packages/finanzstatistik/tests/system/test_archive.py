@@ -774,7 +774,6 @@ def test_no_non_archive_test_file_embeds_real_archive_figures(
                 450,
                 493,
                 500,
-                600,
                 1500,
                 2000,
             }:
