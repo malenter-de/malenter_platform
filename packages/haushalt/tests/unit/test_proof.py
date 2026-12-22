@@ -1083,6 +1083,27 @@ def test_non_supplement_overall_cell_with_empty_page_fails(tmp_path: Path) -> No
     )
 
 
+def test_non_supplement_printed_overall_cell_with_empty_page_fails(tmp_path: Path) -> None:
+    """Review 2 F5: a printed whole-budget cell with empty page (non-supplement) must fail."""
+    rewrite(
+        make_release(tmp_path) / "amounts.csv",
+        lambda rows: [
+            row | {"page": ""}
+            if (row["unit_slug"], row["row_no"], row["column_no"]) == ("whole", "1", "6")
+            else row
+            for row in rows
+        ],
+    )
+
+    outcome = check(tmp_path).outcome
+
+    assert not outcome.passed
+    assert any(
+        i.check == "result plan" and i.row == "1" and "no page" in i.detail
+        for i in outcome.unexplained
+    )
+
+
 def test_empty_commitment_skip_reason_distinguished_from_budget_year(tmp_path: Path) -> None:
     """Review 3 F4a: skipped budget-year vs empty-commitment cells carry distinct reasons."""
     make_release(tmp_path)
