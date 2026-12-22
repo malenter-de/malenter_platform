@@ -16,7 +16,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Literal
 
@@ -606,6 +606,11 @@ def _ensure_document(
     return int(created[0])
 
 
+def _as_stored(value: Decimal) -> Decimal:
+    """Round as the column ``numeric(18,2)`` does, so that a stored figure equals its source."""
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def _upsert_year(
     cur: psycopg.Cursor[Any],
     *,
@@ -616,7 +621,7 @@ def _upsert_year(
 ) -> YearLoadResult:
     existing = cur.execute(
         """
-        SELECT id, indicator, document_id
+        SELECT id, indicator, document_id, unit, value
         FROM finanzstatistik.indicator
         WHERE area_id = %s AND source_id = %s AND fiscal_year = %s
         FOR UPDATE
@@ -624,7 +629,7 @@ def _upsert_year(
         (area_id, source_id, prepared_year.fiscal_year),
     ).fetchall()
 
-    incoming_codes = {code for code, _, _ in prepared_year.indicators}
+    incoming = {code: (unit, _as_stored(value)) for code, unit, value in prepared_year.indicators}
 
     if not existing:
         if not prepared_year.indicators:
@@ -651,8 +656,10 @@ def _upsert_year(
         )
 
     existing_doc_ids = {int(row[2]) for row in existing}
-    existing_codes = {str(row[1]) for row in existing}
-    if existing_doc_ids == {document_id} and existing_codes == incoming_codes:
+    stored = {str(row[1]): (str(row[3]), _as_stored(row[4])) for row in existing}
+    # The values are compared too: a transcription carries the checksum of its
+    # scanned original, which stays the same when a digit is corrected.
+    if existing_doc_ids == {document_id} and stored == incoming:
         return YearLoadResult(
             fiscal_year=prepared_year.fiscal_year,
             rows_written=0,
@@ -660,7 +667,8 @@ def _upsert_year(
             missing_columns=prepared_year.missing_columns,
         )
 
-    # A file with another checksum replaces this source's rows for this fiscal year.
+    # Another document, or other figures from the same one, replace this source's rows
+    # for this fiscal year.
     cur.execute(
         """
         DELETE FROM finanzstatistik.indicator

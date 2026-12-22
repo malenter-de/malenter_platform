@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from collections.abc import Sequence
 from contextlib import contextmanager
@@ -222,7 +223,7 @@ class _InMemoryFinanceCursor:
                 where_part = compact.split("WHERE", 1)[1]
                 where_cols = _WHERE_COL_RE.findall(where_part)
                 self._rows = [
-                    (row.row_id, row.indicator, row.document_id)
+                    (row.row_id, row.indicator, row.document_id, row.unit, row.value)
                     for row in self._db.indicators.values()
                     if self._db._matches_where(row, where_cols, params)
                 ]
@@ -612,3 +613,48 @@ def test_match_real_tax_record_and_prepare_transcription_and_debt_table(
     )
     with pytest.raises(LoadError, match=r"999950099099|999950028028|ARS"):
         prepare_files([foreign_csv], instance=inst, source=rt_src)
+
+
+@pytest.mark.unit
+def test_corrected_transcription_replaces_the_year_although_its_document_is_the_same(
+    tmp_path: Path,
+) -> None:
+    """A transcription carries its PDF's SHA-256, so only the values show that it was corrected."""
+    instances = Path(__file__).resolve().parents[4] / "instances"
+    transcription = min(instances.glob("*/sources/real_tax_comparison_*.csv"))
+    instance_dir = transcription.parents[1]
+    with transcription.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    misread = [dict(row) for row in rows]
+    right = int(rows[0]["ga_base"])
+    misread[0]["ga_base"] = str(right + 1)
+
+    instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "real_tax_comparison")
+    db = _InMemoryFinanceDb()
+    actions = []
+    for name, content in (("a.csv", misread), ("b.csv", rows), ("c.csv", rows)):
+        path = tmp_path / name
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, list(content[0]))
+            writer.writeheader()
+            writer.writerows(content)
+        results = load_prepared(
+            db,  # type: ignore[arg-type]
+            prepare_files([path], instance=instance, source=source),
+            instance=instance,
+            source=source,
+            fetched_at="2026-12-22",
+        )
+        actions.append({year.fiscal_year: year.action for r in results for year in r.years})
+
+    year = int(min(actions[0]))
+    stored = [
+        row.value
+        for row in db.indicators.values()
+        if row.indicator == "property_tax_a_base" and row.fiscal_year == year
+    ]
+    assert stored == [Decimal(right)]
+    assert actions[1][year] == "updated"
+    assert {action for y, action in actions[1].items() if y != year} == {"unchanged"}
+    assert set(actions[2].values()) == {"unchanged"}
