@@ -6289,8 +6289,16 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
     r37 = next(ln for ln in t_9002_p1.lines if ln.row_no == 37 and ln.item_no is None)
     assert r37.cells[0].amount_eur == 400
     assert r37.cells[0].replaced_amount_eur == 500
-    assert r37.cells[0].page == 21
-    assert r37.cells[0].supplement_derived is None
+    # M1: attributed overall financing rows are derived (not printed on a leaf table).
+    assert r37.cells[0].page is None
+    assert r37.cells[0].supplement_derived == "overall_attribution"
+    r43 = next(ln for ln in t_9002_p1.lines if ln.row_no == 43 and ln.item_no is None)
+    assert r43.cells[0].amount_eur == 280
+    assert r43.cells[0].replaced_amount_eur == 380
+    assert r43.cells[0].page is None
+    assert r43.cells[0].supplement_derived == "overall_attribution"
+    # L3: unchanged repayment items (7927000) stay on part 2 without duplicating explicit rows 40/42.
+    assert not any(ln.row_no in (40, 42) and ln.item_no is None for ln in t_9002_p1.lines)
     # Unchanged repayment item 7927000 remains intact on part 2 while 6927000 (2025) was dropped.
     t_9002_p2 = next(
         t
@@ -6358,3 +6366,340 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
     assert ev_ambig.applied == ()
     assert len(ev_ambig.held_back) == 1
     assert "row 37" in ev_ambig.held_back[0].reason
+
+    # 5. M2 + M1 + L3: with a second supplement in the same year, bg-9002's attributed row 37
+    #    keeps replaced_amount_eur == 500 and replaced_document_sha256 == PLAN_SHA (original plan),
+    #    stays supplement_derived == "overall_attribution" with page=None, never duplicates row 40/42,
+    #    and frozen get_lens reports derived=True/supplement_page=None on bg-9002 while root cites p. 28/29.
+    supp2_sha = "3" * 64
+
+    def _make_supp2() -> LoadedSupplement:
+        ov_res2 = SupplementTable(
+            201,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            "result",
+            1,
+            "exact",
+            None,
+            (18,),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (10, 17, 22),
+                    (),
+                    f"row {rn}",
+                    18,
+                    (
+                        SupplementCell(4, "plan", 2025, val, "previous"),
+                        SupplementCell(7, "plan", 2025, val, "new"),
+                    ),
+                )
+                for i, (rn, val) in enumerate(
+                    [(1, 100), (10, 100), (11, 300), (17, 300), (22, -200)]
+                )
+            ),
+        )
+        ov_fin2_rows = [
+            (29, 400, 300, 28),
+            (34, 400, 300, 28),
+            (35, -400, -300, 28),
+            (36, -400, -300, 29),
+            (37, 400, 300, 29),
+            (40, 120, 120, 29),
+            (43, 280, 180, 29),
+            (44, -120, -120, 29),
+        ]
+        ov_fin2 = SupplementTable(
+            202,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            "financial",
+            1,
+            "exact",
+            None,
+            (28, 29),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (34, 35, 36, 43, 44),
+                    (),
+                    f"row {rn}",
+                    pg,
+                    (
+                        SupplementCell(4, "plan", 2025, prev_v, "previous"),
+                        SupplementCell(7, "plan", 2025, new_v, "new"),
+                    ),
+                )
+                for i, (rn, prev_v, new_v, pg) in enumerate(ov_fin2_rows)
+            ),
+        )
+        s2_8101_fin = SupplementTable(
+            203,
+            "budgetgruppe-8101",
+            "Budgetgruppe",
+            "8101",
+            None,
+            "Fire",
+            "financial",
+            1,
+            "exact",
+            None,
+            (52,),
+            tuple(
+                SupplementLine(
+                    i + 1,
+                    rn,
+                    None,
+                    None,
+                    rn in (34, 35, 36),
+                    (),
+                    f"row {rn}",
+                    52,
+                    (
+                        SupplementCell(4, "plan", 2025, p25, "previous"),
+                        SupplementCell(6, "plan", 2025, n25, "new"),
+                        SupplementCell(7, "commitment", 2025, c25, "previous"),
+                        SupplementCell(9, "commitment", 2025, c25, "new"),
+                    ),
+                )
+                for i, (rn, p25, n25, c25) in enumerate(
+                    [
+                        (29, 400, 300, 950),
+                        (34, 400, 300, 950),
+                        (35, -400, -300, -950),
+                        (36, -400, -300, -950),
+                    ]
+                )
+            ),
+        )
+        return LoadedSupplement(
+            load_id=3,
+            document_id=3,
+            plan_year=2025,
+            supplement=2,
+            title="2. Nachtrag 2025",
+            official_url="https://example.invalid/n2025-2.pdf",
+            sha256=supp2_sha,
+            pages=60,
+            fetched_at=NOW,
+            source_date=date(2025, 10, 1),
+            tables=(ov_res2, ov_fin2, s2_8101_fin),
+        )
+
+    ev2 = apply_supplements(
+        plan_year=2025,
+        plan_sha256=PLAN_SHA,
+        tree=tree,
+        plan_unit_codes=plan_unit_codes,
+        plan_tables=plan_tables,
+        supplements=[_make_supp(), _make_supp2()],
+    )
+    assert ev2.held_back == (), ev2.held_back[0].reason
+    assert len(ev2.applied) == 2
+
+    t2_9002_p1 = next(
+        t
+        for t in ev2.tables_in_force
+        if t.unit_slug == "bg-9002" and t.statement == "financial" and t.part == 1
+    )
+    r37_2 = next(ln for ln in t2_9002_p1.lines if ln.row_no == 37 and ln.item_no is None)
+    assert r37_2.cells[0].amount_eur == 300
+    assert r37_2.cells[0].supplement == 2
+    assert r37_2.cells[0].document_sha256 == supp2_sha
+    assert r37_2.cells[0].page is None
+    assert r37_2.cells[0].supplement_derived == "overall_attribution"
+    assert r37_2.cells[0].replaced_amount_eur == 500
+    assert r37_2.cells[0].replaced_document_sha256 == PLAN_SHA
+    assert not any(ln.row_no in (40, 42) and ln.item_no is None for ln in t2_9002_p1.lines)
+
+    # Verify frozen answers provenance on both root (verbatim overall p. 28) and bg-9002 (derived).
+    from haushalt.answers import (
+        AmountRow,
+        DocumentRow,
+        DroppedItemRow,
+        PublishedRelease,
+        SupplementOverallRow,
+        UnitRow,
+        get_lens,
+        get_unit,
+    )
+
+    pub_amounts = tuple(
+        AmountRow(
+            plan_year=2025,
+            statement=tbl.statement,
+            unit_slug=tbl.unit_slug,
+            part=tbl.part,
+            position=ln.position,
+            row_no=ln.row_no,
+            item_no=ln.item_no,
+            breakdown=ln.breakdown,
+            is_total=ln.is_total,
+            account_groups=ln.account_groups,
+            label=ln.label,
+            column_no=c.column_no,
+            kind=c.kind,
+            fiscal_year=c.fiscal_year,
+            amount_eur=c.amount_eur,
+            check_status=tbl.check_status,
+            document_sha256=c.document_sha256,
+            page=c.page,
+            supplement=c.supplement,
+            replaced_amount_eur=c.replaced_amount_eur,
+            replaced_document_sha256=c.replaced_document_sha256,
+            replaced_page=c.replaced_page,
+            supplement_derived=c.supplement_derived,
+        )
+        for tbl in ev2.tables_in_force
+        for ln in tbl.lines
+        for c in ln.cells
+    )
+    pub_dropped = tuple(
+        DroppedItemRow(
+            plan_year=2025,
+            statement=d.statement,
+            unit_slug=d.unit_slug,
+            part=d.part,
+            position=d.position,
+            row_no=d.row_no,
+            item_no=d.item_no,
+            breakdown=d.breakdown,
+            is_total=d.is_total,
+            account_groups=d.account_groups,
+            label=d.label,
+            column_no=d.column_no,
+            kind=d.kind,
+            fiscal_year=d.fiscal_year,
+            amount_eur=d.amount_eur,
+            check_status=d.check_status,
+            document_sha256=d.document_sha256,
+            page=d.page,
+            supplement=d.supplement,
+            supplement_document_sha256=d.supplement_document_sha256,
+            supplement_page=d.supplement_page,
+        )
+        for d in ev2.dropped_item_cells
+    )
+    pub_overall = tuple(
+        SupplementOverallRow(
+            plan_year=2025,
+            statement=ov.statement,
+            supplement=ov.supplement,
+            row_no=ov.row_no,
+            column_no=ov.column_no,
+            kind=ov.kind,
+            fiscal_year=ov.fiscal_year,
+            amount_eur=ov.amount_eur,
+            document_sha256=ov.document_sha256,
+            page=ov.page,
+        )
+        for ov in ev2.overall_rows
+    )
+    pub_docs = (
+        DocumentRow(
+            sha256=PLAN_SHA,
+            kind="budget_plan",
+            plan_year=2025,
+            title="Haushaltsplan 2025",
+            official_url="https://example.invalid/p2025.pdf",
+            pages=400,
+            tables_read=6,
+            tables_held_back=0,
+        ),
+        DocumentRow(
+            sha256=SUPP1_SHA,
+            kind="supplementary_budget",
+            plan_year=2025,
+            title="1. Nachtrag 2025",
+            official_url="https://example.invalid/n2025.pdf",
+            pages=48,
+            tables_read=4,
+            tables_held_back=0,
+            supplement=1,
+            source_date=date(2025, 7, 1),
+        ),
+        DocumentRow(
+            sha256=supp2_sha,
+            kind="supplementary_budget",
+            plan_year=2025,
+            title="2. Nachtrag 2025",
+            official_url="https://example.invalid/n2025-2.pdf",
+            pages=60,
+            tables_read=3,
+            tables_held_back=0,
+            supplement=2,
+            source_date=date(2025, 10, 1),
+        ),
+    )
+    pub_units = tuple(
+        UnitRow(
+            plan_year=2025,
+            slug=u.slug,
+            level=u.level,
+            key=u.key,
+            code=plan_unit_codes.get(u.slug),
+            name=u.name,
+            parent_slug=u.parent_slug,
+            sort_order=idx + 1,
+        )
+        for idx, u in enumerate(tree.units.values())
+    )
+    pub = PublishedRelease(
+        label="2026-12-22.1",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        area_level="municipality",
+        documents=pub_docs,
+        units=pub_units,
+        amounts=pub_amounts,
+        dropped_items=pub_dropped,
+        supplement_overall=pub_overall,
+    )
+    lens_nodes = {n["id"]: n for n in get_lens(pub, ARS, 2025, "department")["nodes"]}
+    root_fin = next(
+        f
+        for f in lens_nodes["root"]["financial"]
+        if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert root_fin["borrowing"] == 300
+    assert root_fin["repayment"] == 120
+    assert root_fin["replaced"]["borrowing"] == 500
+    assert root_fin["replaced"]["supplement_page"] == 28
+    assert "derived" not in root_fin["replaced"]
+
+    leaf_fin = next(
+        f
+        for f in lens_nodes["bg-9002"]["financial"]
+        if f["fiscal_year"] == 2025 and f["role"] == "plan"
+    )
+    assert leaf_fin["borrowing"] == 300
+    assert leaf_fin["repayment"] == 120
+    assert leaf_fin["replaced"]["borrowing"] == 500
+    assert leaf_fin["replaced"]["document_sha256"] == PLAN_SHA
+    assert leaf_fin["replaced"]["derived"] is True
+    assert leaf_fin["replaced"]["supplement_page"] is None
+
+    unit_9002 = get_unit(pub, ARS, 2025, "bg-9002")
+    p1_tbl = next(
+        t for t in unit_9002["tables"] if t["statement"] == "financial" and t["part"] == 1
+    )
+    r37_line = next(ln for ln in p1_tbl["lines"] if ln["row"] == 37 and ln["item"] is None)
+    assert r37_line["replaced"][0]["derived"] is True
+    assert r37_line["replaced"][0]["supplement_page"] is None
+    assert r37_line["replaced"][0]["amount_eur"] == 500
+    assert r37_line["replaced"][0]["document_sha256"] == PLAN_SHA

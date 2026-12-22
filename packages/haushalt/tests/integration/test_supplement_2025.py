@@ -251,14 +251,54 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
     supp_years = {(s["plan_year"], s["supplement"]) for s in manifest["supplements"]}
     assert supp_years == {(2025, 1), (2026, 1)}
 
-    # Every 2026 row in amounts.csv (including Supplement 1 2026) is byte-for-byte identical.
+    # Every 2026 row in amounts.csv (including Supplement 1 2026) is byte-for-byte identical,
+    # and on 2025 rows ONLY what Supplement 1 2025 amends changes (L1 + M1 + L3).
     with (res_without.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
-        rows_2026_without = [row for row in csv.reader(fh) if row[1] == "2026"]
+        reader_without = list(csv.DictReader(fh))
     with (res_with.out_dir / "amounts.csv").open(encoding="utf-8", newline="") as fh:
-        all_rows_with = list(csv.reader(fh))
-        rows_2026_with = [row for row in all_rows_with if row[1] == "2026"]
+        reader_with = list(csv.DictReader(fh))
+
+    rows_2026_without = [r for r in reader_without if r["plan_year"] == "2026"]
+    rows_2026_with = [r for r in reader_with if r["plan_year"] == "2026"]
     assert rows_2026_with == rows_2026_without
     assert len(rows_2026_with) > 0
+
+    def _row_key(r: dict[str, str]) -> tuple[str, ...]:
+        return (
+            r["unit_slug"],
+            r["statement"],
+            r["part"],
+            r["row"],
+            r["item"],
+            r["kind"],
+            r["fiscal_year"],
+        )
+
+    map_2025_without = {_row_key(r): r for r in reader_without if r["plan_year"] == "2025"}
+    map_2025_with = {_row_key(r): r for r in reader_with if r["plan_year"] == "2025"}
+    removed_2025 = set(map_2025_without) - set(map_2025_with)
+    added_2025 = set(map_2025_with) - set(map_2025_without)
+    changed_2025 = {
+        k
+        for k in set(map_2025_without) & set(map_2025_with)
+        if map_2025_without[k] != map_2025_with[k]
+    }
+    assert removed_2025 == {
+        ("budgetgruppe-9002", "financial", "2", "36", "6927000", "plan", "2025"),
+    }
+    assert added_2025 == {
+        ("budgetgruppe-9002", "financial", "1", "37", "", "plan", "2025"),
+        ("budgetgruppe-9002", "financial", "1", "43", "", "plan", "2025"),
+    }
+    for k in added_2025:
+        assert map_2025_with[k]["supplement_derived"] == "overall_attribution"
+        assert map_2025_with[k]["page"] == ""
+    assert {k[0] for k in changed_2025} == {
+        "budgetgruppe-1201",
+        "budgetgruppe-8101",
+        "sachbereich-1",
+        "sachbereich-8",
+    }
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
     freeze_with = tmp_path / "freeze_with_s25"
@@ -351,6 +391,8 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         )
         assert u_9002_fin25["borrowing"] == 4_692_200
         assert u_9002_fin25["replaced"]["borrowing"] == 4_759_800
+        assert u_9002_fin25["replaced"]["derived"] is True
+        assert u_9002_fin25["replaced"]["supplement_page"] is None
         assert u_9002_fin25["repayment"] == 1_117_710
 
         # Original lens reproduces unsupplemented Plan 2025 verbatim.

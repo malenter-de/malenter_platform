@@ -1339,3 +1339,36 @@ def test_supplement_overall_migration_adds_table_with_expected_privileges_and_do
     assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
     assert "DROP TABLE IF EXISTS published.haushalt_supplement_overall" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_overall_attribution_migration_updates_constraints_and_downgrade(
+    spec_tables_dir: Path,
+) -> None:
+    """Revision 0013 allows supplement_derived='overall_attribution' with null page and downgrades cleanly."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    cols = {c["name"]: c for c in specs_by_table["published.haushalt_amount"]["columns"]}
+    assert cols["supplement_derived"]["codes"] == [
+        "partial_delta",
+        "upper_sum",
+        "overall_attribution",
+    ]
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0012:0013", sql=True)
+    upgrade_sql = upgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in upgrade_sql
+    assert "overall_attribution" in upgrade_sql
+    assert "ck_haushalt_amount_supplement_derived" in upgrade_sql
+    assert "ck_haushalt_amount_page_present" in upgrade_sql
+    assert "RESET ROLE" in upgrade_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0013:0012", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "ck_haushalt_amount_supplement_derived" in downgrade_sql
+    assert "ck_haushalt_amount_page_present" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql
