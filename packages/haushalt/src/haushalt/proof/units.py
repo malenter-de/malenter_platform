@@ -47,7 +47,7 @@ class _Row:
 
     ok: bool
     pages: set[int]
-    # column, page, printed, released in the print's sign, the amend's name
+    # column, page, printed and released in the release's sign, the amend's name
     cells: list[tuple[str, int | None, int | None, int, str]]
 
 
@@ -258,8 +258,8 @@ class UnitCheck:
                 (
                     f"{column}: {table.periods[column]}",
                     value.original_page,
-                    shown,
-                    sign * value.original,
+                    None if shown is None else sign * shown,
+                    value.original,
                     correction,
                 )
             )
