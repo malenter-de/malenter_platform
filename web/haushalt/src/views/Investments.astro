@@ -17,6 +17,7 @@ import {
 	dataDocumentRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
+	incomeRoute,
 	investmentsAlternates,
 	investmentsRoute,
 	routes,
@@ -56,6 +57,7 @@ import {
 	buildSourceSupplementItems,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -182,6 +184,7 @@ const investmentUnits =
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const yearHref = yearRoute(locale, fiscalYear, rootView);
+const incomeHref = incomeRoute(locale, fiscalYear, rootView);
 const currentHref = investmentsRoute(locale, fiscalYear, ctx.view);
 
 const trailSteps: TrailStep[] = [
@@ -191,7 +194,29 @@ const trailSteps: TrailStep[] = [
 ];
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const controlBarGroups: ControlBarGroup[] = [];
+const controlBarGroups: ControlBarGroup[] = [
+	{
+		id: "show",
+		label: t.ui.controlGroupShow,
+		options: [
+			{
+				value: "expenses",
+				label: t.ui.showExpenses,
+				href: yearHref,
+				isCurrent: false,
+				ariaLabel: `${t.ui.showExpenses} (${fiscalYear})`,
+			},
+			{
+				value: "income",
+				label: t.ui.showIncome,
+				href: incomeHref,
+				isCurrent: false,
+				ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
+			},
+			{ value: "investments", label: t.ui.showInvestments, isCurrent: true },
+		],
+	},
+];
 if (basisControl.kind === "switch") {
 	controlBarGroups.push({
 		id: "basis",
@@ -229,6 +254,8 @@ const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ergebnisplan",
 	"finanzplan",
+	"investition",
+	"schulden-kredite",
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
@@ -240,6 +267,8 @@ const termIds: GlossaryTermId[] = [
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+const invSummaryTermTracker = createSectionTermTracker(locale, `inv-page-${fiscalYear}-${ctx.view}`);
+const invExplanationSegments = annotateTextWithTerms(invModel.explanationText, invSummaryTermTracker);
 const allTermNotes = buildTermNotes(termIds, locale);
 const trendInvestmentsHref = `${trendRoute(locale)}#${inv.sectionId}`;
 const kindsRegionLabel = fill(inv.kindsRegionLabel, { year: fiscalYear });
@@ -303,7 +332,11 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 
 			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
 
-			<InvestmentsSummary idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`} model={invModel} />
+			<InvestmentsSummary
+				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
+				model={invModel}
+				explanationSegments={invExplanationSegments}
+			/>
 
 			{investmentUnits && invUnitsSupplementNotice && (
 				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />

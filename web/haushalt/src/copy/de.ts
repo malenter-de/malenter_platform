@@ -74,6 +74,7 @@ export const de = {
 		controlGroupForm: "Form",
 		showExpenses: "Ausgaben",
 		showIncome: "Einnahmen",
+		showInvestments: "Investitionen",
 		basisSwitchLabel: "Datengrundlage",
 		basisSwitchPrefix: "Zahlen:",
 		viewActual: "Ergebnis",
@@ -1887,6 +1888,42 @@ export const de = {
 					short: "Der Prozentsatz, mit dem die Gemeinde Grundsteuer und Gewerbesteuer für ihr Gebiet festlegt.",
 					definition:
 						"Der Prozentsatz, mit dem die Gemeinde selbst bestimmt, wie hoch Grundsteuer und Gewerbesteuer vor Ort ausfallen. Ein höherer Hebesatz bedeutet höhere Steuern für Eigentümerinnen und Eigentümer sowie Betriebe.",
+				},
+				{
+					id: "umlage",
+					term: "Umlage",
+					germanTerm: null,
+					short:
+						"Ein verpflichtender Beitrag, den die Gemeinde an den Kreis, das Amt oder das Land abführt, meist abhängig von ihrer Steuerkraft.",
+					definition:
+						"Ein verpflichtender Beitrag, den eine Gemeinde aus ihren laufenden Einnahmen an den Kreis, ein Amt, einen Zweckverband oder das Land abführt, etwa die Kreisumlage oder die Gewerbesteuerumlage. Die Höhe richtet sich meist nach der Steuerkraft der Gemeinde.",
+				},
+				{
+					id: "schulden-kredite",
+					term: "Schulden und Kredite",
+					germanTerm: null,
+					short:
+						"Geliehenes Geld für Investitionen oder kurzfristige Engpässe, das die Gemeinde später mit Zinsen zurückzahlen (tilgen) muss.",
+					definition:
+						"Geliehenes Geld, das eine Gemeinde vor allem für größere Investitionen aufnimmt und über Jahre hinweg zurückzahlt (Tilgung). Neue Kreditaufnahmen und Tilgungen stehen im Finanzplan, die laufenden Zinsen im Ergebnisplan und der gesamte Schuldenstand in der amtlichen Statistik.",
+				},
+				{
+					id: "investition",
+					term: "Investition",
+					germanTerm: null,
+					short:
+						"Ausgaben für dauerhafte Werte wie Gebäude, Straßen oder Fahrzeuge, die über viele Jahre genutzt werden.",
+					definition:
+						"Ausgaben für langlebige Güter und Bauvorhaben wie Schulen, Straßen, Grundstücke oder Fahrzeuge, die nicht im laufenden Betrieb verbraucht werden. Sie erscheinen als Ein- und Auszahlungen im Finanzplan, während sich ihr Wertverlust im Ergebnisplan als Abschreibung niederschlägt.",
+				},
+				{
+					id: "zuweisung",
+					term: "Zuweisung",
+					germanTerm: null,
+					short:
+						"Geld, das die Gemeinde vom Land, vom Bund oder vom Kreis erhält – allgemein für den Haushalt oder zweckgebunden für eine bestimmte Aufgabe.",
+					definition:
+						"Geld, das eine Gemeinde von einer anderen öffentlichen Stelle wie Land, Bund oder Kreis erhält. Allgemeine Schlüsselzuweisungen gleichen unterschiedliche Steuerkraft aus; zweckgebundene Zuweisungen und Fördermittel unterstützen einzelne Aufgaben oder Investitionen.",
 				},
 			] as GlossaryEntry[],
 		},

@@ -22,6 +22,7 @@ import PerCapitaNote from "../components/PerCapitaNote.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
+import TermText from "../components/TermText.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
@@ -638,6 +639,16 @@ if (perCapitaNote) {
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+const topicHeroTermTracker = createSectionTermTracker(locale, `topic-hero-${fiscalYear}-${topic.id}`);
+const topicDescriptionSegments = topicDescription
+	? annotateTextWithTerms(topicDescription, topicHeroTermTracker)
+	: undefined;
+const heroExplanatorySegments = heroExplanatorySentence
+	? annotateTextWithTerms(heroExplanatorySentence, topicHeroTermTracker)
+	: undefined;
+for (const seenTermId of topicHeroTermTracker.seen) {
+	if (!termIds.includes(seenTermId)) termIds.push(seenTermId);
+}
 const termNotes = buildTermNotes(termIds, locale);
 const headingTpl = isInterestTopic
 	? isActual
@@ -724,7 +735,7 @@ const showBestBasisCol =
 
 			{topicDescription && (
 				<p class="lead" data-topic-description>
-					{topicDescription}
+					{topicDescriptionSegments ? <TermText segments={topicDescriptionSegments} /> : topicDescription}
 				</p>
 			)}
 
@@ -736,7 +747,7 @@ const showBestBasisCol =
 					data-interest-net-sentence={isInterestTopic ? "" : undefined}
 					data-topic-subsidy-summary={showOwnIncomeAndSubsidy ? "" : undefined}
 				>
-					{heroExplanatorySentence}
+					{heroExplanatorySegments ? <TermText segments={heroExplanatorySegments} /> : heroExplanatorySentence}
 				</p>
 			)}
 

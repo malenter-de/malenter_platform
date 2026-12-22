@@ -40,6 +40,7 @@ export const en: Copy = {
 		controlGroupForm: "Form",
 		showExpenses: "Expenses",
 		showIncome: "Income",
+		showInvestments: "Investments",
 		basisSwitchLabel: "Figure basis",
 		basisSwitchPrefix: "Figures:",
 		viewActual: "Result",
@@ -1809,6 +1810,42 @@ export const en: Copy = {
 					short: "The percentage rate set by the municipality that determines local property tax and trade tax.",
 					definition:
 						"The percentage rate by which the municipality sets how high property tax and trade tax are locally. A higher assessment rate means higher taxes for property owners and businesses.",
+				},
+				{
+					id: "umlage",
+					term: "Levy",
+					germanTerm: "Umlage",
+					short:
+						"A mandatory contribution a municipality pays to the district, joint authority or state, usually based on its tax capacity.",
+					definition:
+						"A mandatory contribution a municipality pays out of running revenue to the district, a joint authority, a special-purpose association or the state, such as the district levy or trade tax levy. The amount usually depends on the municipality's tax capacity.",
+				},
+				{
+					id: "schulden-kredite",
+					term: "Debt and loans",
+					germanTerm: "Schulden und Kredite",
+					short:
+						"Borrowed money for investments or short-term cash needs that the municipality must repay with interest over time.",
+					definition:
+						"Borrowed money that a municipality takes on mainly for larger investments and pays back over time (loan repayment). New borrowing and repayments appear in the financial plan, ongoing interest in the result plan, and the total debt stock in official statistics.",
+				},
+				{
+					id: "investition",
+					term: "Investment",
+					germanTerm: "Investition",
+					short:
+						"Spending on lasting assets such as buildings, roads or vehicles that the municipality uses over many years.",
+					definition:
+						"Spending on long-lived assets and construction projects such as schools, roads, land or vehicles rather than day-to-day running costs. Payments for investments stand in the financial plan, while their gradual loss of value appears as depreciation in the result plan.",
+				},
+				{
+					id: "zuweisung",
+					term: "Grant",
+					germanTerm: "Zuweisung",
+					short:
+						"Money a municipality receives from the state, federal government or district — either for general use or earmarked for a specific task.",
+					definition:
+						"Money a municipality receives from another public body such as the state, federal government or district. General key grants help balance differences in tax capacity, while earmarked grants support specific tasks or capital projects.",
 				},
 			] satisfies GlossaryEntry[],
 		},
