@@ -704,12 +704,17 @@ def _ensure_document(
             str(existing[2]),
         )
         if existing_url != official_url:
-            msg = (
-                f"File {filename!r} (sha256={sha256}) is already registered under source "
-                f"{existing_source_id!r} with differing official_url {existing_url!r} "
-                f"(incoming {official_url!r})"
+            if existing_source_id != source_id:
+                msg = (
+                    f"File {filename!r} (sha256={sha256}) is already registered under source "
+                    f"{existing_source_id!r} with differing official_url {existing_url!r} "
+                    f"(incoming {official_url!r})"
+                )
+                raise LoadError(msg)
+            cur.execute(
+                "UPDATE core.document SET official_url = %s WHERE id = %s",
+                (official_url, existing_id),
             )
-            raise LoadError(msg)
         return existing_id
     created = cur.execute(
         """

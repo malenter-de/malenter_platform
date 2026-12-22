@@ -224,13 +224,15 @@ just finance-stats-load \
    fiscal year (2020–2024 for Malente), both `load` and `release` verify exact
    agreement (`0` tolerance) across property tax A, property tax B and trade
    tax rates and abort on any mismatch.
-4. **Shared `core.document` rows for embedded/scanned plans:** when a bylaw PDF
-   or transcription references a full `Haushaltsplan` PDF whose SHA-256 is
-   already registered in `core.document` under another source (such as
-   `haushalt`), the loader reuses that existing `core.document` row untouched
-   provided its `official_url` matches (a differing `official_url` for the same
-   SHA-256 is refused). Each `finanzstatistik.indicator` row still carries its
-   own `source_id` and `page`.
+4. **Shared `core.document` rows and moved addresses:** when a bylaw PDF or
+   transcription references a full `Haushaltsplan` PDF whose SHA-256 is already
+   registered in `core.document` under another source (such as `haushalt`), the
+   loader reuses that existing `core.document` row untouched provided its
+   `official_url` matches (a differing `official_url` on a foreign source's
+   document is refused). When the publisher moves an unchanged file registered
+   under the **same** source, updating `[files]` and reloading updates
+   `core.document.official_url` in place. Each `finanzstatistik.indicator` row
+   still carries its own `source_id` and `page`.
 
 ### 5. Load a Wegweiser Kommune CSV export (`wegweiser_csv`: 2006–2024)
 

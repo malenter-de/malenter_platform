@@ -206,6 +206,15 @@ class _InMemoryFinanceCursor:
                 self._rows = [(doc_id, src_id, official_url)]
             return self
 
+        if upper.startswith("UPDATE CORE.DOCUMENT"):
+            self._db._require_loader_role("UPDATE core.document")
+            new_url, target_id = params
+            for sha, (doc_id, src_id, kind, _old_url) in list(self._db.documents.items()):
+                if doc_id == target_id:
+                    self._db.documents[sha] = (doc_id, src_id, kind, new_url)
+                    break
+            return self
+
         if upper.startswith("INSERT INTO CORE.DOCUMENT"):
             self._db._require_loader_role("INSERT core.document")
             source_id, kind, _title, official_url, _filename, sha, _bytes, _fetched = params
