@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import subprocess
 import sys
 from datetime import UTC, date, datetime
@@ -18,6 +19,7 @@ from malenter.discover import (
     Listing,
     ManualCheck,
     Probe,
+    Report,
     Source,
     SourceConfigError,
     compare,
@@ -770,3 +772,309 @@ def test_every_instance_source_is_covered_by_weekly_watch(
     assert "Manual check due (July)" in res_due.stdout
     assert "instances/demo/sources/manual.toml" in res_due.stdout
     assert "[files].export" in res_due.stdout
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name", ["population", "core_budget_debt", "real_tax_comparison", "wegweiser_finances"]
+)
+def test_unseeded_statistics_source_reports_missing_baseline(name: str) -> None:
+    """H1: a checked-in [files] source without a recorded baseline reports it rather than staying quiet."""
+    toml_path = REPO_ROOT / "instances" / "malente" / "sources" / f"{name}.toml"
+    src = dataclasses.replace(load_source(toml_path), delay_seconds=0)
+    urls = [u for _, u in src.files]
+    pages_map = {
+        str(httpx.URL(src.base + p)): "".join(f'<a href="{u}">f</a>' for u in urls)
+        for p in src.pages
+    }
+    file_headers = {
+        str(httpx.URL(u)): {"content-length": "1000", "etag": '"1000"', "content-type": "text/csv"}
+        for u in urls
+    }
+    file_headers[str(httpx.URL(urls[-1]))] = {
+        "content-length": "2222",
+        "etag": '"2222"',
+        "content-type": "text/csv",
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        u = str(request.url)
+        if request.method == "GET":
+            return httpx.Response(200, text=pages_map[u]) if u in pages_map else httpx.Response(404)
+        if u in file_headers:
+            return httpx.Response(200, headers=file_headers[u])
+        return httpx.Response(404)
+
+    _, report = run(
+        src,
+        read_state(toml_path.with_suffix(".state.json")),
+        client(src, handle),
+        full=False,
+        today=date(2027, 1, 11),
+    )
+    assert not report.empty(), f"{name}: unseeded [files] source must report missing baseline"
+
+
+@pytest.mark.unit
+def test_state_document_no_longer_linked_change_is_reported() -> None:
+    """H2: a known state document no page links any more is reported when replaced at the publisher."""
+    src = Source(
+        id="demo_budget",
+        base=BASE,
+        user_agent="test",
+        keywords=("haushalt",),
+        pages=("/p",),
+        delay_seconds=0,
+    )
+    old = Document(
+        f"{BASE}/nachtrag_haushalt_2025.pdf",
+        "",
+        "",
+        "supplementary_budget",
+        2025,
+        100,
+        None,
+        '"100"',
+    )
+    cur = Document(f"{BASE}/haushalt_2026.pdf", "x", "", "budget_plan", 2026, 5, None, '"5"')
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/p":
+            return httpx.Response(200, text='<a href="/haushalt_2026.pdf">x</a>')
+        if request.url.path == "/nachtrag_haushalt_2025.pdf":
+            return httpx.Response(200, headers={"content-length": "999", "etag": '"999"'})
+        if request.url.path == "/haushalt_2026.pdf":
+            return httpx.Response(200, headers={"content-length": "5", "etag": '"5"'})
+        return httpx.Response(404)
+
+    _, report = run(src, [old, cur], client(src, handle), full=False, today=date(2027, 1, 11))
+    assert [(b.bytes, a.url, a.bytes) for b, a in report.changed] == [
+        (100, f"{BASE}/nachtrag_haushalt_2025.pdf", 999)
+    ]
+
+
+@pytest.mark.unit
+def test_unlinked_declared_files_are_head_checked_for_change_and_404(tmp_path: Path) -> None:
+    """M1: a declared [files] entry that no page links is checked by HEAD for change and 404."""
+    src = Source(
+        id="demo_unlinked",
+        base=BASE,
+        user_agent="test",
+        pages=("/overview",),
+        file_pattern=r"\.xlsx$",
+        extensions=(".xlsx",),
+        files=(
+            ("2020", f"{BASE}/archive/legacy_2020.pdf"),
+            ("2024", f"{BASE}/files/current_2024.xlsx"),
+        ),
+        delay_seconds=0,
+    )
+    headers: dict[str, dict[str, str]] = {
+        "/archive/legacy_2020.pdf": {"content-length": "500", "etag": '"p1"'},
+        "/files/current_2024.xlsx": {"content-length": "900", "etag": '"x1"'},
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/overview":
+            # Only 2024 is linked; 2020 PDF is declared only in [files].
+            return httpx.Response(200, text='<a href="/files/current_2024.xlsx">2024</a>')
+        if request.url.path in headers:
+            return httpx.Response(200, headers=headers[request.url.path])
+        return httpx.Response(404)
+
+    now, _ = run(src, [], client(src, handle), full=False, today=date(2027, 1, 11))
+    state_file = tmp_path / "state.json"
+    write_state(state_file, src, now, datetime(2027, 1, 11, tzinfo=UTC))
+
+    # Change on the unlinked [files] PDF is reported.
+    headers["/archive/legacy_2020.pdf"] = {"content-length": "777", "etag": '"p2"'}
+    _, report_changed = run(
+        src, read_state(state_file), client(src, handle), full=False, today=date(2027, 1, 11)
+    )
+    assert [a.url for _, a in report_changed.changed] == [f"{BASE}/archive/legacy_2020.pdf"]
+
+    # 404 on the unlinked [files] PDF is reported as vanished.
+    del headers["/archive/legacy_2020.pdf"]
+    _, report_gone = run(
+        src, read_state(state_file), client(src, handle), full=False, today=date(2027, 1, 11)
+    )
+    assert [d.url for d in report_gone.vanished] == [f"{BASE}/archive/legacy_2020.pdf"]
+
+
+@pytest.mark.unit
+def test_withdrawn_files_entry_settles_after_update(tmp_path: Path) -> None:
+    """M2: after a person records state with --update, a withdrawn [files] entry stops reopening."""
+    src = Source(
+        id="demo_withdrawn",
+        base=BASE,
+        user_agent="test",
+        pages=("/p",),
+        file_pattern=r"\.pdf$",
+        files=(
+            ("2023", f"{BASE}/a23.pdf"),
+            ("2024", f"{BASE}/a24.pdf"),
+        ),
+        delay_seconds=0,
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/p":
+            return httpx.Response(200, text='<a href="/a24.pdf">x</a>')
+        if request.url.path == "/a24.pdf":
+            return httpx.Response(200, headers={"content-length": "5", "etag": '"5"'})
+        return httpx.Response(404)
+
+    now, r1 = run(src, [], client(src, handle), full=False, today=date(2027, 1, 11))
+    assert [d.url for d in r1.vanished] == [f"{BASE}/a23.pdf"]
+
+    state_file = tmp_path / "withdrawn.state.json"
+    write_state(state_file, src, now, datetime(2027, 1, 11, tzinfo=UTC))
+    _, r2 = run(
+        src, read_state(state_file), client(src, handle), full=False, today=date(2027, 1, 18)
+    )
+    assert r2.empty()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Jahresabschluss 2025 der Abwasserbeseitigung",
+        "Gebührenhaushalt 2027",
+        "Haushaltsplan 2027 mit Beiträgen der Ortsteile",
+    ],
+)
+def test_exclude_does_not_drop_budget_documents_found_before(title: str) -> None:
+    """M3: exclude words only narrow the broad 'nachtrag' match and never veto core keywords."""
+    budget_toml = REPO_ROOT / "instances" / "malente" / "sources" / "budget_documents.toml"
+    src = load_source(budget_toml)
+    assert describe(f"{BASE}/x.pdf", title, src) is not None
+
+    # Every committed document in budget_documents.state.json retains its kind and year.
+    state_docs = read_state(budget_toml.with_suffix(".state.json"))
+    assert state_docs
+    for doc in state_docs:
+        assert describe(doc.url, doc.title, src) == (doc.kind, doc.year)
+
+
+@pytest.mark.unit
+def test_one_dead_notice_does_not_hide_other_finds_and_still_errors() -> None:
+    """M4: a single dead notice or 403 file still reports other finds and records the error."""
+    src = Source(
+        id="demo_partial",
+        base=BASE,
+        user_agent="test",
+        keywords=("haushalt",),
+        pages=("/p",),
+        listings=(Listing("/n", "/n/", pages=1),),
+        delay_seconds=0,
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            if request.url.path == "/p":
+                return httpx.Response(200, text='<a href="/haushalt_2027.pdf">x</a>')
+            if request.url.path == "/n":
+                return httpx.Response(200, text='<a href="/n/haushalt-alt">Haushalt alt</a>')
+            return httpx.Response(404)
+        if request.url.path == "/haushalt_2027.pdf":
+            return httpx.Response(200, headers={"content-length": "5", "etag": '"5"'})
+        if request.url.path == "/haushalt_2024.pdf":
+            return httpx.Response(403)
+        return httpx.Response(404)
+
+    old_403 = Document(
+        f"{BASE}/haushalt_2024.pdf", "old", "/p", "budget_plan", 2024, 10, None, '"10"'
+    )
+    _, report = run(src, [old_403], client(src, handle), full=False, today=date(2027, 1, 11))
+    assert [d.url for d in report.new] == [f"{BASE}/haushalt_2027.pdf"]
+    assert len(report.errors) == 2
+
+
+@pytest.mark.unit
+def test_watch_sources_script_passes_every_real_instance_toml_to_discover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L2: running watch-sources.sh over real instances/ invokes discover on every source TOML."""
+    watch_script = REPO_ROOT / "scripts" / "watch-sources.sh"
+    recorded = tmp_path / "seen.txt"
+    stub = tmp_path / "stub_python.sh"
+    stub.write_text(
+        f'#!/usr/bin/env bash\nprintf "%s\\n" "$3" >> "{recorded}"\nexit 0\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+    monkeypatch.delenv("WATCH_SOURCES_ROOT", raising=False)
+    monkeypatch.setenv("WATCH_PYTHON", str(stub))
+    res = subprocess.run(
+        ["bash", str(watch_script), "check"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    seen = sorted(
+        line.strip() for line in recorded.read_text(encoding="utf-8").splitlines() if line.strip()
+    )
+    expected = sorted(
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in (REPO_ROOT / "instances").glob("*/sources/*.toml")
+    )
+    assert seen == expected
+
+
+@pytest.mark.unit
+def test_budget_issue_markdown_has_no_broken_nested_backticks() -> None:
+    """L6: the rendered issue for budget_documents has no nested backticks on the Entry line."""
+    budget_toml = REPO_ROOT / "instances" / "malente" / "sources" / "budget_documents.toml"
+    src = load_source(budget_toml)
+    rep = Report(
+        new=[
+            Document(
+                f"{BASE}/Haushaltsplan_2027.pdf",
+                "Haushaltsplan 2027",
+                "/finanzen",
+                "budget_plan",
+                2027,
+                1024,
+                "Mon, 11 Jan 2027 10:00:00 GMT",
+                None,
+            )
+        ]
+    )
+    body = markdown(rep, src, source_path=budget_toml.relative_to(REPO_ROOT))
+    entry_lines = [line for line in body.splitlines() if line.startswith("- Entry:")]
+    assert len(entry_lines) == 1
+    assert entry_lines[0].count("`") == 2, f"broken nested backticks in: {entry_lines[0]}"
+
+
+@pytest.mark.unit
+def test_manual_check_settles_for_the_year_after_update(tmp_path: Path) -> None:
+    """L7: recording a completed manual check with --update silences later weeks in that month."""
+    toml = tmp_path / "manual.toml"
+    toml.write_text(
+        'id = "demo_manual"\n'
+        'address = "https://example.org/portal"\n'
+        "[files]\n"
+        'export = "https://example.org/export/1"\n'
+        "[manual_check]\n"
+        'reason = "Dynamic export at one fixed URL."\n'
+        "month = 7\n"
+        "[ingest]\n"
+        'file = "instances/demo/sources/manual.toml"\n'
+        'entry = "[files].export"\n',
+        encoding="utf-8",
+    )
+    state = tmp_path / "manual.state.json"
+
+    # First Monday of July: due (exit 3), and --update records completion.
+    assert main([str(toml), "--state", str(state), "--update", "--today", "2027-07-05"]) == 3
+    assert state.is_file()
+
+    # Second Monday of the same July: already done -> exit 0.
+    assert main([str(toml), "--state", str(state), "--today", "2027-07-12"]) == 0
+
+    # Next year's July: due again -> exit 3.
+    assert main([str(toml), "--state", str(state), "--today", "2028-07-03"]) == 3
