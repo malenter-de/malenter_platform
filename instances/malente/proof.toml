@@ -1,9 +1,890 @@
 # What the proof of the released totals (`python -m haushalt.proof`,
-# docs/development/budget-pipeline.md) cannot settle by itself. It classes a
-# difference as the document's own where every released figure behind a sum is
-# printed so on its page; a [[finding]] is for what that cannot show, and a
-# [[not_compared]] for a whole check no text can be read for. Findings are
-# pinned to both values, and one that matches nothing fails the proof.
+# docs/development/budget-pipeline.md) cannot settle by itself: a [[finding]]
+# says why figures differ where no correction applies, a [[not_compared]] why a
+# whole check has no text to read. Findings are pinned to both values, and one
+# that matches nothing fails the proof. The D numbers are those of
+# docs/reviews/2026-12-22-proof-totals.md.
+# The findings below were drafted by hh-proof-totals, awaiting review.
+
+# D2
+[[finding]]
+plan_year = 2020
+check = "leaf sums result"
+reason = "PDF p. 257: unit 4-51-produktgruppe-511 prints its internal income of 30,800 EUR as a positive internal expense; the overall plan (p. 92) and the overview by product area (p. 81) count it as income."
+cells = [
+    { row = "internal_in", column = "5: 2019", printed = 1285600, released = 1254800 },
+    { row = "internal_in", column = "6: 2020", printed = 1280600, released = 1249800 },
+    { row = "internal_out", column = "5: 2019", printed = 1285600, released = 1254800 },
+    { row = "internal_out", column = "6: 2020", printed = 1280600, released = 1249800 },
+]
+
+# D5
+[[finding]]
+plan_year = 2020
+check = "statute"
+reason = "Statute § 1 states investment receipts and payments only in the lines for investment and financing; loans and repayment are missing."
+cells = [
+    { row = "investing_financing_in", column = "2020", printed = 403400, released = 9703400 },
+    { row = "investing_financing_out", column = "2020", printed = 9550250, released = 10514150 },
+]
+
+# D5
+[[finding]]
+plan_year = 2021
+check = "statute"
+reason = "Statute § 1 states investment receipts and payments only in the lines for investment and financing; loans and repayment are missing."
+cells = [
+    { row = "investing_financing_in", column = "2021", printed = 294400, released = 9188150 },
+    { row = "investing_financing_out", column = "2021", printed = 9188150, released = 10288150 },
+]
+
+# D7
+[[finding]]
+plan_year = 2021
+check = "leaf sums financial"
+reason = "The 2019 column of the leaf units does not add up to the overall plan (pp. 82-85), which the whole-budget table (p. 88) repeats."
+cells = [
+    { row = "7", column = "4: 2019", printed = 687049, released = 686673 },
+    { row = "9", column = "4: 2019", printed = 15824101, released = 15823724 },
+    { row = "17", column = "4: 2019", printed = 1027246, released = 1026871 },
+    { row = "20", column = "4: 2019", printed = 42941, released = 41141 },
+    { row = "26", column = "4: 2019", printed = 900740, released = 898939 },
+    { row = "35", column = "4: 2019", printed = -1332734, released = -1334535 },
+    { row = "36", column = "4: 2019", printed = -305488, released = -307664 },
+]
+
+# D7
+[[finding]]
+plan_year = 2021
+check = "leaf sums result"
+reason = "The 2019 column of the leaf units does not add up to the overall plan (pp. 82-85), which the whole-budget table (p. 88) repeats."
+cells = [
+    { row = "7", column = "4: 2019", printed = 1263972, released = 1263596 },
+    { row = "10", column = "4: 2019", printed = 16990428, released = 16990054 },
+    { row = "14", column = "4: 2019", printed = 884834, released = 884396 },
+    { row = "16", column = "4: 2019", printed = 1745169, released = 1703372 },
+    { row = "17", column = "4: 2019", printed = 17366435, released = 17324201 },
+    { row = "18", column = "4: 2019", printed = -376007, released = -334148 },
+    { row = "19", column = "4: 2019", printed = 76070, released = 75886 },
+    { row = "21", column = "4: 2019", printed = -51760, released = -51944 },
+    { row = "22", column = "4: 2019", printed = -427767, released = -386092 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview financial"
+reason = "The overview (pp. 75-80) differs from the partial plans in the budget year: personnel of areas 3 and 31-35, payments of areas 11, 12, 53 and 21-24, and the investment of area 25-29 that the overview of plan 2022 (p. 86) does print."
+cells = [
+    { row = "11 operating balance", column = "2021", printed = -2793100, released = -2793050 },
+    { row = "11 operating in", column = "2021", printed = 1243150, released = 1243200 },
+    { row = "12 operating balance", column = "2021", printed = -1256350, released = -1254550 },
+    { row = "12 operating in", column = "2021", printed = 142500, released = 144300 },
+    { row = "21-24 operating balance", column = "2021", printed = -2051050, released = -2052850 },
+    { row = "21-24 operating in", column = "2021", printed = 262250, released = 260450 },
+    { row = "25-29 investing balance", column = "2021", printed = 0, released = -49400 },
+    { row = "25-29 investing out", column = "2021", printed = 0, released = 49400 },
+    { row = "53 operating balance", column = "2021", printed = 250400, released = 250900 },
+    { row = "53 operating in", column = "2021", printed = 434500, released = 435000 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview financial"
+reason = "The overview (pp. 75-80) leaves the internal charges out of the 2020 column; its total is 18,236,340 EUR of income against 19,516,940 EUR of the overall plan."
+cells = [
+    { row = "11 operating balance", column = "2020", printed = -4123700, released = -3430700 },
+    { row = "11 operating out", column = "2020", printed = 4192100, released = 3499100 },
+    { row = "12 operating balance", column = "2020", printed = -1133450, released = -1049950 },
+    { row = "12 operating in", column = "2020", printed = 215100, released = 203000 },
+    { row = "12 operating out", column = "2020", printed = 1348550, released = 1252950 },
+    { row = "21-24 investing balance", column = "2020", printed = -24500, released = -42200 },
+    { row = "21-24 investing out", column = "2020", printed = 24500, released = 42200 },
+    { row = "25-29 investing balance", column = "2020", printed = 0, released = -4400 },
+    { row = "25-29 investing out", column = "2020", printed = 0, released = 4400 },
+    { row = "53 operating balance", column = "2020", printed = 283300, released = 232800 },
+    { row = "53 operating in", column = "2020", printed = 558600, released = 559100 },
+    { row = "53 operating out", column = "2020", printed = 275300, released = 326300 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview financial"
+reason = "The overview (pp. 75-80) states a preliminary result of 2019 that differs from the partial plans."
+cells = [
+    { row = "11 operating balance", column = "2019", printed = -2683537, released = -2683532 },
+    { row = "11 operating out", column = "2019", printed = 2711004, released = 2711000 },
+    { row = "12 operating balance", column = "2019", printed = -880948, released = -789837 },
+    { row = "12 operating in", column = "2019", printed = 232870, released = 215806 },
+    { row = "12 operating out", column = "2019", printed = 1113818, released = 1005643 },
+    { row = "31-35 investing balance", column = "2019", printed = -2066, released = -4066 },
+    { row = "31-35 investing out", column = "2019", printed = 2066, released = 4066 },
+    { row = "31-35 operating out", column = "2019", printed = 431479, released = 431477 },
+    { row = "36 investing balance", column = "2019", printed = 11573, released = 280251 },
+    { row = "36 investing out", column = "2019", printed = 288427, released = 19749 },
+    { row = "36 operating out", column = "2019", printed = 1449816, released = 1449814 },
+    { row = "42 investing balance", column = "2019", printed = 0, released = -1575 },
+    { row = "42 investing out", column = "2019", printed = 0, released = 1575 },
+    { row = "42 operating balance", column = "2019", printed = -117553, released = -117551 },
+    { row = "51 investing balance", column = "2019", printed = 0, released = -25000 },
+    { row = "51 investing out", column = "2019", printed = 0, released = 25000 },
+    { row = "53 investing balance", column = "2019", printed = -37189, released = -37188 },
+    { row = "53 operating balance", column = "2019", printed = 579394, released = 487957 },
+    { row = "53 operating in", column = "2019", printed = 780872, released = 781433 },
+    { row = "53 operating out", column = "2019", printed = 201478, released = 293476 },
+    { row = "54 operating balance", column = "2019", printed = -166521, released = -166523 },
+    { row = "6 operating balance", column = "2019", printed = 0, released = 9284470 },
+    { row = "61 operating balance", column = "2019", printed = 9284461, released = 9284470 },
+    { row = "61 operating in", column = "2019", printed = 13749410, released = 13749419 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview result"
+reason = "The overview (pp. 75-80) differs from the partial plans in the budget year: personnel of areas 3 and 31-35, payments of areas 11, 12, 53 and 21-24, and the investment of area 25-29 that the overview of plan 2022 (p. 86) does print."
+cells = [
+    { row = "3 personnel", column = "2021", printed = 494400, released = 496400 },
+    { row = "31-35 personnel", column = "2021", printed = 248700, released = 250700 },
+    { row = "31-35 personnel", column = "2021", printed = 248700, released = 250700 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview result"
+reason = "The overview (pp. 75-80) leaves the internal charges out of the 2020 column; its total is 18,236,340 EUR of income against 19,516,940 EUR of the overall plan."
+cells = [
+    { row = "1 income", column = "2020", printed = 571820, released = 604020 },
+    { row = "1 result", column = "2020", printed = -4694430, released = -4879530 },
+    { row = "2 result", column = "2020", printed = -1471950, released = -1479950 },
+    { row = "3 result", column = "2020", printed = -2743250, released = -2747250 },
+    { row = "5 income", column = "2020", printed = 1553470, released = 2801870 },
+    { row = "5 result", column = "2020", printed = -3107730, released = -2910630 },
+    { row = "6 result", column = "2020", printed = 9641300, released = 9566300 },
+    { row = "6 result", column = "2020", printed = 9641300, released = 9566300 },
+    { row = "11 income", column = "2020", printed = 292920, released = 325120 },
+    { row = "11 income", column = "2020", printed = 292920, released = 325120 },
+    { row = "11 result", column = "2020", printed = -3532280, released = -3716380 },
+    { row = "11 result", column = "2020", printed = -3532280, released = -3716380 },
+    { row = "12 result", column = "2020", printed = -1162150, released = -1163150 },
+    { row = "12 result", column = "2020", printed = -1162150, released = -1163150 },
+    { row = "36 result", column = "2020", printed = -2503800, released = -2507800 },
+    { row = "36 result", column = "2020", printed = -2503800, released = -2507800 },
+    { row = "51 income", column = "2020", printed = 367370, released = 398170 },
+    { row = "51 income", column = "2020", printed = 367370, released = 398170 },
+    { row = "51 result", column = "2020", printed = -1154530, released = -1123730 },
+    { row = "51 result", column = "2020", printed = -1154530, released = -1123730 },
+    { row = "52 result", column = "2020", printed = 14200, released = 11200 },
+    { row = "52 result", column = "2020", printed = 14200, released = 11200 },
+    { row = "53 result", column = "2020", printed = 222700, released = 162700 },
+    { row = "53 result", column = "2020", printed = 222700, released = 162700 },
+    { row = "54 result", column = "2020", printed = -481800, released = -1042100 },
+    { row = "54 result", column = "2020", printed = -481800, released = -1042100 },
+    { row = "55 result", column = "2020", printed = -80500, released = -442500 },
+    { row = "55 result", column = "2020", printed = -80500, released = -442500 },
+    { row = "57 income", column = "2020", printed = 153900, released = 1371500 },
+    { row = "57 income", column = "2020", printed = 153900, released = 1371500 },
+    { row = "57 result", column = "2020", printed = -1627800, released = -476200 },
+    { row = "57 result", column = "2020", printed = -1627800, released = -476200 },
+    { row = "61 result", column = "2020", printed = 9641300, released = 9566300 },
+    { row = "61 result", column = "2020", printed = 9641300, released = 9566300 },
+    { row = "1 expenses", column = "2020", printed = 5266250, released = 5483550 },
+    { row = "2 expenses", column = "2020", printed = 1688650, released = 1696650 },
+    { row = "3 expenses", column = "2020", printed = 4371900, released = 4375900 },
+    { row = "5 expenses", column = "2020", printed = 4661200, released = 5712500 },
+    { row = "6 expenses", column = "2020", printed = 4423800, released = 4498800 },
+    { row = "6 expenses", column = "2020", printed = 4423800, released = 4498800 },
+    { row = "1 personnel", column = "2020", printed = 2370800, released = 2374900 },
+    { row = "11 expenses", column = "2020", printed = 3825200, released = 4041500 },
+    { row = "11 expenses", column = "2020", printed = 3825200, released = 4041500 },
+    { row = "12 expenses", column = "2020", printed = 1441050, released = 1442050 },
+    { row = "12 expenses", column = "2020", printed = 1441050, released = 1442050 },
+    { row = "36 expenses", column = "2020", printed = 3998100, released = 4002100 },
+    { row = "36 expenses", column = "2020", printed = 3998100, released = 4002100 },
+    { row = "52 expenses", column = "2020", printed = 12800, released = 15800 },
+    { row = "52 expenses", column = "2020", printed = 12800, released = 15800 },
+    { row = "53 expenses", column = "2020", printed = 338500, released = 398500 },
+    { row = "53 expenses", column = "2020", printed = 338500, released = 398500 },
+    { row = "54 expenses", column = "2020", printed = 731200, released = 1291500 },
+    { row = "54 expenses", column = "2020", printed = 731200, released = 1291500 },
+    { row = "55 expenses", column = "2020", printed = 275100, released = 637100 },
+    { row = "55 expenses", column = "2020", printed = 275100, released = 637100 },
+    { row = "57 expenses", column = "2020", printed = 1781700, released = 1847700 },
+    { row = "57 expenses", column = "2020", printed = 1781700, released = 1847700 },
+    { row = "61 expenses", column = "2020", printed = 4423800, released = 4498800 },
+    { row = "61 expenses", column = "2020", printed = 4423800, released = 4498800 },
+    { row = "11 personnel", column = "2020", printed = 1606100, released = 1610200 },
+    { row = "11 personnel", column = "2020", printed = 1606100, released = 1610200 },
+    { row = "21-24 expenses", column = "2020", printed = 1652850, released = 1660850 },
+    { row = "21-24 expenses", column = "2020", printed = 1652850, released = 1660850 },
+    { row = "21-24 result", column = "2020", printed = -1436150, released = -1444150 },
+    { row = "21-24 result", column = "2020", printed = -1436150, released = -1444150 },
+]
+
+# D8
+[[finding]]
+plan_year = 2021
+check = "overview result"
+reason = "The overview (pp. 75-80) states a preliminary result of 2019 that differs from the partial plans."
+cells = [
+    { row = "1 result", column = "2019", printed = -3943002, released = -4545618 },
+    { row = "2 result", column = "2019", printed = -1258456, released = -1273685 },
+    { row = "3 result", column = "2019", printed = -1454627, released = -1441476 },
+    { row = "5 income", column = "2019", printed = 2702538, released = 2701977 },
+    { row = "5 result", column = "2019", printed = -73320, released = -2066115 },
+    { row = "6 result", column = "2019", printed = 9412597, released = 9412607 },
+    { row = "6 result", column = "2019", printed = 9412597, released = 9412607 },
+    { row = "11 result", column = "2019", printed = -2975546, released = -3574903 },
+    { row = "11 result", column = "2019", printed = -3575149, released = -3574903 },
+    { row = "12 result", column = "2019", printed = -967456, released = -970715 },
+    { row = "36 result", column = "2019", printed = -1215993, released = -1233964 },
+    { row = "52 income", column = "2019", printed = 97526, released = 97343 },
+    { row = "52 income", column = "2019", printed = 97526, released = 97343 },
+    { row = "52 result", column = "2019", printed = 81660, released = 79239 },
+    { row = "52 result", column = "2019", printed = 79422, released = 79239 },
+    { row = "53 income", column = "2019", printed = 607029, released = 606653 },
+    { row = "53 income", column = "2019", printed = 607029, released = 606653 },
+    { row = "53 result", column = "2019", printed = 341545, released = 229222 },
+    { row = "53 result", column = "2019", printed = 229598, released = 229222 },
+    { row = "54 result", column = "2019", printed = 155203, released = -904870 },
+    { row = "55 result", column = "2019", printed = 292445, released = -396388 },
+    { row = "57 result", column = "2019", printed = -201902, released = -331045 },
+    { row = "57 result", column = "2019", printed = -331427, released = -331045 },
+    { row = "61 result", column = "2019", printed = 9412597, released = 9412607 },
+    { row = "61 result", column = "2019", printed = 9412597, released = 9412607 },
+    { row = "1 expenses", column = "2019", printed = 4799613, released = 5402228 },
+    { row = "2 expenses", column = "2019", printed = 1489579, released = 1504809 },
+    { row = "3 expenses", column = "2019", printed = 1998371, released = 1985222 },
+    { row = "5 expenses", column = "2019", printed = 2775858, released = 4768092 },
+    { row = "6 expenses", column = "2019", printed = 4483520, released = 4483510 },
+    { row = "6 expenses", column = "2019", printed = 4483520, released = 4483510 },
+    { row = "1 personnel", column = "2019", printed = 2679230, released = 2683250 },
+    { row = "11 expenses", column = "2019", printed = 3476061, released = 4075417 },
+    { row = "11 expenses", column = "2019", printed = 4075664, released = 4075417 },
+    { row = "12 expenses", column = "2019", printed = 1323553, released = 1326811 },
+    { row = "3 personnel", column = "2019", printed = 229221, released = 234768 },
+    { row = "36 expenses", column = "2019", printed = 1587551, released = 1605523 },
+    { row = "52 expenses", column = "2019", printed = 15866, released = 18104 },
+    { row = "53 expenses", column = "2019", printed = 265484, released = 377431 },
+    { row = "54 expenses", column = "2019", printed = 120235, released = 1180308 },
+    { row = "55 expenses", column = "2019", printed = -115537, released = 573296 },
+    { row = "57 expenses", column = "2019", printed = 1586467, released = 1715610 },
+    { row = "57 expenses", column = "2019", printed = 1715992, released = 1715610 },
+    { row = "61 expenses", column = "2019", printed = 4483520, released = 4483510 },
+    { row = "61 expenses", column = "2019", printed = 4483520, released = 4483510 },
+    { row = "11 personnel", column = "2019", printed = 1738063, released = 1742083 },
+    { row = "11 personnel", column = "2019", printed = 1738063, released = 1742083 },
+    { row = "21-24 expenses", column = "2019", printed = 1454426, released = 1469655 },
+    { row = "21-24 expenses", column = "2019", printed = 1470083, released = 1469655 },
+    { row = "21-24 result", column = "2019", printed = -1223303, released = -1238531 },
+    { row = "21-24 result", column = "2019", printed = -1238960, released = -1238531 },
+    { row = "31-35 expenses", column = "2019", printed = 410820, released = 379699 },
+    { row = "31-35 expenses", column = "2019", printed = 420820, released = 379699 },
+    { row = "31-35 personnel", column = "2019", printed = 183547, released = 189094 },
+    { row = "31-35 personnel", column = "2019", printed = 183547, released = 189094 },
+    { row = "31-35 result", column = "2019", printed = -238634, released = -207512 },
+    { row = "31-35 result", column = "2019", printed = -248634, released = -207512 },
+]
+
+# D6
+[[finding]]
+plan_year = 2022
+check = "leaf sums financial"
+reason = "Rows 37 to 43 are printed in the overall financial plan only (p. 94); no partial plan prints them (general finance, pp. 294-295)."
+cells = [
+    { row = "37", column = "5: 2021", printed = 8893750, released = 0 },
+    { row = "37", column = "6: 2022", printed = 4001200, released = 0 },
+    { row = "37", column = "7: 2023", printed = 10821400, released = 0 },
+    { row = "37", column = "8: 2024", printed = 10784200, released = 0 },
+    { row = "37", column = "9: 2025", printed = 12531900, released = 0 },
+    { row = "39", column = "4: 2020", printed = 4000000, released = 0 },
+    { row = "40", column = "4: 2020", printed = 674917, released = 0 },
+    { row = "40", column = "5: 2021", printed = 1100000, released = 0 },
+    { row = "40", column = "6: 2022", printed = 1528900, released = 0 },
+    { row = "40", column = "7: 2023", printed = 2013900, released = 0 },
+    { row = "40", column = "8: 2024", printed = 2613900, released = 0 },
+    { row = "40", column = "9: 2025", printed = 3063900, released = 0 },
+    { row = "42", column = "4: 2020", printed = 500000, released = 0 },
+    { row = "43", column = "4: 2020", printed = 2825083, released = 0 },
+    { row = "43", column = "5: 2021", printed = 7793750, released = 0 },
+    { row = "43", column = "6: 2022", printed = 2472300, released = 0 },
+    { row = "43", column = "7: 2023", printed = 8807500, released = 0 },
+    { row = "43", column = "8: 2024", printed = 8170300, released = 0 },
+    { row = "43", column = "9: 2025", printed = 9468000, released = 0 },
+]
+
+# D8
+[[finding]]
+plan_year = 2022
+check = "overview financial"
+reason = "The column 2020 of the overviews (pp. 84-87) gives the final annual accounts 2020, the partial plans the preliminary result."
+cells = [
+    { row = "1 investing balance", column = "2020", printed = -2153201, released = -2167112 },
+    { row = "1 investing out", column = "2020", printed = 2172857, released = 2186768 },
+    { row = "1 operating balance", column = "2020", printed = -3084684, released = -3846462 },
+    { row = "1 operating in", column = "2020", printed = 1286681, released = 288894 },
+    { row = "1 operating out", column = "2020", printed = 4371365, released = 4135355 },
+    { row = "11 investing balance", column = "2020", printed = -1959535, released = -1976153 },
+    { row = "11 investing out", column = "2020", printed = 1959535, released = 1976153 },
+    { row = "11 operating balance", column = "2020", printed = -2015719, released = -2888760 },
+    { row = "11 operating in", column = "2020", printed = 1115675, released = 117887 },
+    { row = "11 operating out", column = "2020", printed = 3131394, released = 3006646 },
+    { row = "12 investing balance", column = "2020", printed = -193666, released = -190959 },
+    { row = "12 investing out", column = "2020", printed = 213322, released = 210615 },
+    { row = "12 operating balance", column = "2020", printed = -1068965, released = -957702 },
+    { row = "12 operating out", column = "2020", printed = 1239971, released = 1128709 },
+    { row = "2 investing balance", column = "2020", printed = 110113, released = 99347 },
+    { row = "2 investing out", column = "2020", printed = 54651, released = 65417 },
+    { row = "2 operating balance", column = "2020", printed = -1695891, released = -1225139 },
+    { row = "2 operating out", column = "2020", printed = 2007050, released = 1536298 },
+    { row = "21-24 investing balance", column = "2020", printed = 110493, released = 99727 },
+    { row = "21-24 investing out", column = "2020", printed = 54271, released = 65037 },
+    { row = "21-24 operating balance", column = "2020", printed = -1665231, released = -1194479 },
+    { row = "21-24 operating out", column = "2020", printed = 1976390, released = 1505638 },
+    { row = "3 operating balance", column = "2020", printed = -1616979, released = -1437911 },
+    { row = "3 operating out", column = "2020", printed = 2316195, released = 2137127 },
+    { row = "31-35 operating balance", column = "2020", printed = -276073, released = -143720 },
+    { row = "31-35 operating out", column = "2020", printed = 388750, released = 256396 },
+    { row = "36 operating balance", column = "2020", printed = -1340905, released = -1294191 },
+    { row = "36 operating out", column = "2020", printed = 1927445, released = 1880731 },
+    { row = "4 operating balance", column = "2020", printed = -610035, released = -501752 },
+    { row = "4 operating out", column = "2020", printed = 764331, released = 656049 },
+    { row = "42 operating balance", column = "2020", printed = -255648, released = -147365 },
+    { row = "42 operating out", column = "2020", printed = 256021, released = 147739 },
+    { row = "5 investing balance", column = "2020", printed = -1190111, released = -1133382 },
+    { row = "5 investing in", column = "2020", printed = 89412, released = 108548 },
+    { row = "5 investing out", column = "2020", printed = 1279523, released = 1241930 },
+    { row = "5 operating balance", column = "2020", printed = -2591652, released = -2620026 },
+    { row = "5 operating in", column = "2020", printed = 924755, released = 905619 },
+    { row = "5 operating out", column = "2020", printed = 3516407, released = 3525645 },
+    { row = "51 investing balance", column = "2020", printed = -469500, released = -472808 },
+    { row = "51 investing out", column = "2020", printed = 484500, released = 487808 },
+    { row = "51 operating balance", column = "2020", printed = -1148248, released = -1144940 },
+    { row = "51 operating out", column = "2020", printed = 1256871, released = 1253563 },
+    { row = "53 investing balance", column = "2020", printed = -277383, released = -225920 },
+    { row = "53 investing in", column = "2020", printed = 0, released = 1486 },
+    { row = "53 investing out", column = "2020", printed = 277383, released = 227406 },
+    { row = "53 operating balance", column = "2020", printed = 376655, released = 324169 },
+    { row = "53 operating in", column = "2020", printed = 568118, released = 566632 },
+    { row = "53 operating out", column = "2020", printed = 191463, released = 242463 },
+    { row = "54 investing balance", column = "2020", printed = -352463, released = -343583 },
+    { row = "54 investing in", column = "2020", printed = 4412, released = 22062 },
+    { row = "54 investing out", column = "2020", printed = 356875, released = 365645 },
+    { row = "54 operating balance", column = "2020", printed = -212510, released = -228356 },
+    { row = "54 operating in", column = "2020", printed = 60623, released = 42973 },
+    { row = "54 operating out", column = "2020", printed = 273134, released = 271329 },
+    { row = "55 investing balance", column = "2020", printed = 0, released = -31 },
+    { row = "55 investing out", column = "2020", printed = 0, released = 31 },
+    { row = "55 operating balance", column = "2020", printed = -45098, released = -45067 },
+    { row = "55 operating out", column = "2020", printed = 190090, released = 190059 },
+    { row = "57 investing balance", column = "2020", printed = -160766, released = -161040 },
+    { row = "57 investing out", column = "2020", printed = 160766, released = 161040 },
+    { row = "57 operating balance", column = "2020", printed = -1582539, released = -1545920 },
+    { row = "57 operating out", column = "2020", printed = 1596558, released = 1559940 },
+]
+
+# D8
+[[finding]]
+plan_year = 2022
+check = "overview result"
+reason = "The column 2020 of the overviews (pp. 84-87) gives the final annual accounts 2020, the partial plans the preliminary result."
+cells = [
+    { row = "1 income", column = "2020", printed = 1843389, released = 279187 },
+    { row = "1 result", column = "2020", printed = -3830533, released = -3890474 },
+    { row = "2 income", column = "2020", printed = 265462, released = 262666 },
+    { row = "2 result", column = "2020", printed = -1797058, released = -1228419 },
+    { row = "3 income", column = "2020", printed = 741232, released = 716347 },
+    { row = "3 result", column = "2020", printed = -1848816, released = -1555802 },
+    { row = "4 income", column = "2020", printed = 380813, released = 380693 },
+    { row = "4 result", column = "2020", printed = -324459, released = -137519 },
+    { row = "5 income", column = "2020", printed = 2455502, released = 830523 },
+    { row = "5 result", column = "2020", printed = -2783890, released = -2650408 },
+    { row = "11 income", column = "2020", printed = 1527673, released = 75358 },
+    { row = "11 result", column = "2020", printed = -2519650, released = -2988774 },
+    { row = "12 income", column = "2020", printed = 315716, released = 203829 },
+    { row = "12 result", column = "2020", printed = -1310883, released = -901700 },
+    { row = "36 income", column = "2020", printed = 611286, released = 602932 },
+    { row = "36 result", column = "2020", printed = -1447158, released = -1362193 },
+    { row = "42 income", column = "2020", printed = 2411, released = 2291 },
+    { row = "42 result", column = "2020", printed = -331601, released = -144661 },
+    { row = "51 income", column = "2020", printed = 154617, released = 118141 },
+    { row = "51 result", column = "2020", printed = -1046911, released = -1049963 },
+    { row = "52 result", column = "2020", printed = 13201, released = 19411 },
+    { row = "53 income", column = "2020", printed = 486580, released = 464799 },
+    { row = "53 result", column = "2020", printed = 50250, released = 231406 },
+    { row = "54 income", column = "2020", printed = 321879, released = 42822 },
+    { row = "54 result", column = "2020", printed = -920540, released = -266309 },
+    { row = "55 income", column = "2020", printed = 165623, released = 161823 },
+    { row = "55 result", column = "2020", printed = -440440, released = -46465 },
+    { row = "57 income", column = "2020", printed = 1298878, released = 15014 },
+    { row = "57 result", column = "2020", printed = -439449, released = -1538488 },
+    { row = "1 expenses", column = "2020", printed = 5673922, released = 4169661 },
+    { row = "2 expenses", column = "2020", printed = 2062520, released = 1491085 },
+    { row = "3 expenses", column = "2020", printed = 2590049, released = 2272149 },
+    { row = "4 expenses", column = "2020", printed = 705271, released = 518212 },
+    { row = "5 expenses", column = "2020", printed = 5239392, released = 3480931 },
+    { row = "1 personnel", column = "2020", printed = 2526247, released = 2213582 },
+    { row = "11 expenses", column = "2020", printed = 4047322, released = 3064132 },
+    { row = "12 expenses", column = "2020", printed = 1626599, released = 1105529 },
+    { row = "36 expenses", column = "2020", printed = 2058444, released = 1965125 },
+    { row = "42 expenses", column = "2020", printed = 334011, released = 146952 },
+    { row = "5 personnel", column = "2020", printed = 2037844, released = 2010871 },
+    { row = "51 expenses", column = "2020", printed = 1201528, released = 1168104 },
+    { row = "52 expenses", column = "2020", printed = 14724, released = 8513 },
+    { row = "53 expenses", column = "2020", printed = 436330, released = 233393 },
+    { row = "54 expenses", column = "2020", printed = 1242419, released = 309131 },
+    { row = "55 expenses", column = "2020", printed = 606063, released = 208288 },
+    { row = "57 expenses", column = "2020", printed = 1738328, released = 1553502 },
+    { row = "11 personnel", column = "2020", printed = 1669508, released = 1486473 },
+    { row = "12 personnel", column = "2020", printed = 856739, released = 727109 },
+    { row = "21-24 expenses", column = "2020", printed = 2031314, released = 1460235 },
+    { row = "21-24 income", column = "2020", printed = 265462, released = 262666 },
+    { row = "21-24 result", column = "2020", printed = -1765852, released = -1197569 },
+    { row = "25-29 expenses", column = "2020", printed = 31206, released = 30850 },
+    { row = "25-29 result", column = "2020", printed = -31206, released = -30850 },
+    { row = "31-35 expenses", column = "2020", printed = 531604, released = 307024 },
+    { row = "31-35 income", column = "2020", printed = 129947, released = 113415 },
+    { row = "31-35 result", column = "2020", printed = -401658, released = -193609 },
+    { row = "51 personnel", column = "2020", printed = 835676, released = 808703 },
+]
+
+# D1
+[[finding]]
+plan_year = 2023
+check = "leaf sums financial"
+reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
+cells = [
+    { row = "4", column = "6: 2023", printed = 465800, released = 473600 },
+    { row = "4", column = "7: 2024", printed = 479700, released = 487700 },
+    { row = "4", column = "8: 2025", printed = 489400, released = 497600 },
+    { row = "4", column = "9: 2026", printed = 499300, released = 507700 },
+    { row = "6", column = "6: 2023", printed = 9500, released = 15500 },
+    { row = "6", column = "7: 2024", printed = 9500, released = 15500 },
+    { row = "6", column = "8: 2025", printed = 9500, released = 15500 },
+    { row = "6", column = "9: 2026", printed = 9500, released = 15500 },
+    { row = "9", column = "6: 2023", printed = 23896400, released = 23910200 },
+    { row = "9", column = "7: 2024", printed = 23447100, released = 23461100 },
+    { row = "9", column = "8: 2025", printed = 19628200, released = 19642400 },
+    { row = "9", column = "9: 2026", printed = 20049800, released = 20064200 },
+    { row = "10", column = "6: 2023", printed = 5668000, released = 5784700 },
+    { row = "10", column = "7: 2024", printed = 5895700, released = 6016000 },
+    { row = "10", column = "8: 2025", printed = 6011000, released = 6133600 },
+    { row = "10", column = "9: 2026", printed = 6129000, released = 6254100 },
+    { row = "12", column = "6: 2023", printed = 3697600, released = 4017000 },
+    { row = "12", column = "7: 2024", printed = 4240500, released = 4568400 },
+    { row = "12", column = "8: 2025", printed = 3974400, released = 4307900 },
+    { row = "12", column = "9: 2026", printed = 4091100, released = 4430400 },
+    { row = "14", column = "6: 2023", printed = 12962600, released = 12967600 },
+    { row = "14", column = "7: 2024", printed = 13210700, released = 13215900 },
+    { row = "14", column = "8: 2025", printed = 8820500, released = 8825800 },
+    { row = "14", column = "9: 2026", printed = 8996600, released = 9002000 },
+    { row = "15", column = "6: 2023", printed = 3354300, released = 3502000 },
+    { row = "15", column = "7: 2024", printed = 2848200, released = 3000400 },
+    { row = "15", column = "8: 2025", printed = 2913900, released = 3069100 },
+    { row = "15", column = "9: 2026", printed = 2979800, released = 3137900 },
+    { row = "16", column = "6: 2023", printed = 26206600, released = 26795400 },
+    { row = "16", column = "7: 2024", printed = 26992000, released = 27597600 },
+    { row = "16", column = "8: 2025", printed = 22733900, released = 23350500 },
+    { row = "16", column = "9: 2026", printed = 23201700, released = 23829600 },
+    { row = "17", column = "6: 2023", printed = -2310200, released = -2885200 },
+    { row = "17", column = "7: 2024", printed = -3544900, released = -4136500 },
+    { row = "17", column = "8: 2025", printed = -3105700, released = -3708100 },
+    { row = "17", column = "9: 2026", printed = -3151900, released = -3765400 },
+    { row = "29", column = "6: 2023", printed = 1046600, released = 1126600 },
+    { row = "29", column = "7: 2024", printed = 671600, released = 788600 },
+    { row = "29", column = "8: 2025", printed = 808500, released = 1277500 },
+    { row = "29", column = "9: 2026", printed = 250500, released = 321500 },
+    { row = "34", column = "6: 2023", printed = 3678200, released = 3758200 },
+    { row = "34", column = "7: 2024", printed = 8680000, released = 8797000 },
+    { row = "34", column = "8: 2025", printed = 2553900, released = 3022900 },
+    { row = "34", column = "9: 2026", printed = 333400, released = 404400 },
+    { row = "35", column = "6: 2023", printed = -3276400, released = -3356400 },
+    { row = "35", column = "7: 2024", printed = -6891800, released = -7008800 },
+    { row = "35", column = "8: 2025", printed = -1053900, released = -1522900 },
+    { row = "35", column = "9: 2026", printed = -333400, released = -404400 },
+    { row = "36", column = "6: 2023", printed = -5586600, released = -6241600 },
+    { row = "36", column = "7: 2024", printed = -10436700, released = -11145300 },
+    { row = "36", column = "8: 2025", printed = -4159600, released = -5231000 },
+    { row = "36", column = "9: 2026", printed = -3485300, released = -4169800 },
+]
+
+# D1
+[[finding]]
+plan_year = 2023
+check = "overview financial"
+reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
+cells = [
+    { row = "1 investing balance", column = "2023", printed = -1236600, released = -1316600 },
+    { row = "1 investing out", column = "2023", printed = 1638400, released = 1718400 },
+    { row = "1 operating balance", column = "2023", printed = -3899900, released = -4474900 },
+    { row = "1 operating in", column = "2023", printed = 1464200, released = 1478000 },
+    { row = "1 operating out", column = "2023", printed = 5364100, released = 5952900 },
+    { row = "12 investing balance", column = "2023", printed = -235500, released = -315500 },
+    { row = "12 investing out", column = "2023", printed = 235500, released = 315500 },
+    { row = "12 operating balance", column = "2023", printed = -1196900, released = -1771900 },
+    { row = "12 operating in", column = "2023", printed = 234400, released = 248200 },
+    { row = "12 operating out", column = "2023", printed = 1431300, released = 2020100 },
+]
+
+# D1
+[[finding]]
+plan_year = 2023
+check = "statute"
+reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
+cells = [
+    { row = "commitments", column = "commitment", printed = 6355000, released = 6755000 },
+    { row = "investing_financing_out", column = "2023", printed = 4792000, released = 4872000 },
+    { row = "operating_in", column = "2023", printed = 23896400, released = 23910200 },
+    { row = "operating_out", column = "2023", printed = 26206600, released = 26795400 },
+]
+
+# D9
+[[finding]]
+plan_year = 2023
+check = "leaf sums financial"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2022."
+cells = [
+    { row = "29", column = "5: 2022", printed = 687000, released = 324600 },
+    { row = "34", column = "5: 2022", printed = 6060100, released = 5697700 },
+    { row = "35", column = "5: 2022", printed = -4001200, released = -3638800 },
+    { row = "36", column = "5: 2022", printed = -6176600, released = -5814200 },
+]
+
+# D9
+[[finding]]
+plan_year = 2023
+check = "leaf sums result"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2021."
+cells = [
+    { row = "6", column = "4: 2021", printed = 163935, released = 163614 },
+    { row = "10", column = "4: 2021", printed = 21096101, released = 21095780 },
+    { row = "18", column = "4: 2021", printed = -1240653, released = -1240972 },
+    { row = "19", column = "4: 2021", printed = 1604, released = 1414 },
+    { row = "21", column = "4: 2021", printed = -118406, released = -118596 },
+    { row = "22", column = "4: 2021", printed = -1359060, released = -1359568 },
+]
+
+# D9
+[[finding]]
+plan_year = 2023
+check = "overview financial"
+reason = "The overview agrees with the overall plan in the column 2022, the partial plans do not add up to it there."
+cells = [
+    { row = "1 investing balance", column = "2022", printed = -1748700, released = -1494600 },
+    { row = "1 investing out", column = "2022", printed = 2838700, released = 2584600 },
+    { row = "11 investing balance", column = "2022", printed = -1476700, released = -1398100 },
+    { row = "11 investing out", column = "2022", printed = 2566700, released = 2488100 },
+    { row = "12 investing balance", column = "2022", printed = -272000, released = -96500 },
+    { row = "12 investing out", column = "2022", printed = 272000, released = 96500 },
+    { row = "2 investing balance", column = "2022", printed = 900, released = 98900 },
+    { row = "2 investing out", column = "2022", printed = 118000, released = 20000 },
+    { row = "21-24 investing balance", column = "2022", printed = 4900, released = 102900 },
+    { row = "21-24 investing out", column = "2022", printed = 114000, released = 16000 },
+    { row = "3 investing balance", column = "2022", printed = -5000, released = 0 },
+    { row = "3 investing out", column = "2022", printed = 5000, released = 0 },
+    { row = "31-35 investing balance", column = "2022", printed = -5000, released = 0 },
+    { row = "31-35 investing out", column = "2022", printed = 5000, released = 0 },
+    { row = "4 investing balance", column = "2022", printed = -7300, released = -7000 },
+    { row = "4 investing out", column = "2022", printed = 7300, released = 7000 },
+    { row = "42 investing balance", column = "2022", printed = -7300, released = -7000 },
+    { row = "42 investing out", column = "2022", printed = 7300, released = 7000 },
+    { row = "5 investing balance", column = "2022", printed = -2241100, released = -2236100 },
+    { row = "5 investing out", column = "2022", printed = 3091100, released = 3086100 },
+    { row = "57 investing balance", column = "2022", printed = -119000, released = -114000 },
+    { row = "57 investing out", column = "2022", printed = 119000, released = 114000 },
+]
+
+# D9
+[[finding]]
+plan_year = 2023
+check = "overview result"
+reason = "The overview agrees with the overall plan in the column 2021, the partial plans do not add up to it there."
+cells = [
+    { row = "5 income", column = "2021", printed = 3637843, released = 3637335 },
+    { row = "5 result", column = "2021", printed = -1883723, released = -1884229 },
+    { row = "52 income", column = "2021", printed = 382551, released = 382361 },
+    { row = "52 result", column = "2021", printed = 368426, released = 368237 },
+    { row = "55 income", column = "2021", printed = 213451, released = 213133 },
+    { row = "55 result", column = "2021", printed = -600308, released = -600625 },
+]
+
+# D3
+[[finding]]
+plan_year = 2024
+check = "leaf sums financial"
+reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+cells = [
+    { row = "5", column = "6: 2024", printed = 2079100, released = 2029100 },
+    { row = "5", column = "7: 2025", printed = 2053800, released = 2003800 },
+    { row = "5", column = "8: 2026", printed = 2184300, released = 2134300 },
+    { row = "5", column = "9: 2027", printed = 2214400, released = 2164400 },
+    { row = "9", column = "6: 2024", printed = 26553700, released = 26503700 },
+    { row = "9", column = "7: 2025", printed = 26369400, released = 26319400 },
+    { row = "9", column = "8: 2026", printed = 22488200, released = 22438200 },
+    { row = "9", column = "9: 2027", printed = 22987400, released = 22937400 },
+    { row = "12", column = "6: 2024", printed = 5672300, released = 5622300 },
+    { row = "12", column = "7: 2025", printed = 5583300, released = 5533300 },
+    { row = "12", column = "8: 2026", printed = 5804500, released = 5754500 },
+    { row = "12", column = "9: 2027", printed = 5883200, released = 5833200 },
+    { row = "16", column = "6: 2024", printed = 28591600, released = 28541600 },
+    { row = "16", column = "7: 2025", printed = 28645700, released = 28595700 },
+    { row = "16", column = "8: 2026", printed = 24742500, released = 24692500 },
+    { row = "16", column = "9: 2027", printed = 25246200, released = 25196200 },
+]
+
+# D3
+[[finding]]
+plan_year = 2024
+check = "overview financial"
+reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+cells = [
+    { row = "1 operating balance", column = "2024", printed = -4153000, released = -4163000 },
+    { row = "1 operating in", column = "2024", printed = 2298800, released = 2248800 },
+    { row = "1 operating out", column = "2024", printed = 6451800, released = 6411800 },
+    { row = "11 operating balance", column = "2024", printed = -2795500, released = -2825500 },
+    { row = "11 operating in", column = "2024", printed = 2065400, released = 2015400 },
+    { row = "11 operating out", column = "2024", printed = 4860900, released = 4840900 },
+    { row = "12 operating balance", column = "2024", printed = -1357500, released = -1337500 },
+    { row = "12 operating out", column = "2024", printed = 1590900, released = 1570900 },
+]
+
+# D3
+[[finding]]
+plan_year = 2024
+check = "overview result"
+reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+cells = [
+    { row = "1 income", column = "2024", printed = 3167800, released = 3117800 },
+    { row = "1 result", column = "2024", printed = -4924600, released = -4934600 },
+    { row = "2 result", column = "2024", printed = -2523400, released = -2513400 },
+    { row = "11 income", column = "2024", printed = 2850800, released = 2800800 },
+    { row = "11 result", column = "2024", printed = -3204800, released = -3234800 },
+    { row = "12 result", column = "2024", printed = -1719800, released = -1699800 },
+    { row = "1 expenses", column = "2024", printed = 8092400, released = 8052400 },
+    { row = "2 expenses", column = "2024", printed = 2818100, released = 2808100 },
+    { row = "11 expenses", column = "2024", printed = 6055600, released = 6035600 },
+    { row = "12 expenses", column = "2024", printed = 2036800, released = 2016800 },
+    { row = "21-24 expenses", column = "2024", printed = 2787100, released = 2777100 },
+    { row = "21-24 result", column = "2024", printed = -2492400, released = -2482400 },
+]
+
+# D3
+[[finding]]
+plan_year = 2024
+check = "statute"
+reason = "The 50,000 EUR of internal rent that corrections.toml takes out of the overall result plan still stand in the overall financial plan (p. 87), the statute (p. 3) and the overviews by product area (pp. 60, 62)."
+cells = [
+    { row = "operating_in", column = "2024", printed = 26553700, released = 26503700 },
+    { row = "operating_out", column = "2024", printed = 28591600, released = 28541600 },
+]
+
+# D3
+[[finding]]
+plan_year = 2024
+check = "statute"
+reason = "The statute gives loans of 3,558,400 EUR, the figure of the investment payments; the financial plan (row 37, p. 88) and the general finance unit have 3,588,400 EUR."
+cells = [
+    { row = "loans", column = "2024", printed = 3558400, released = 3588400 },
+    { row = "investing_financing_in", column = "2024", printed = 3558400, released = 3588400 },
+]
+
+# D9
+[[finding]]
+plan_year = 2024
+check = "leaf sums financial"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2022."
+cells = [
+    { row = "2", column = "4: 2022", printed = 10368210, released = 10092212 },
+    { row = "3", column = "4: 2022", printed = 2834, released = 0 },
+    { row = "5", column = "4: 2022", printed = 1336833, released = 1276488 },
+    { row = "6", column = "4: 2022", printed = 201287, released = 164351 },
+    { row = "9", column = "4: 2022", printed = 24265945, released = 23889829 },
+    { row = "10", column = "4: 2022", printed = 5005354, released = 4959790 },
+    { row = "12", column = "4: 2022", printed = 3377360, released = 3335937 },
+    { row = "13", column = "4: 2022", printed = 161217, released = 1326 },
+    { row = "16", column = "4: 2022", printed = 22021958, released = 21775081 },
+    { row = "17", column = "4: 2022", printed = 2243987, released = 2114745 },
+    { row = "19", column = "4: 2022", printed = 105872, released = 99250 },
+    { row = "26", column = "4: 2022", printed = 853958, released = 847336 },
+    { row = "29", column = "4: 2022", printed = 186646, released = 74858 },
+    { row = "34", column = "4: 2022", printed = 4428513, released = 4316725 },
+    { row = "35", column = "4: 2022", printed = -3574555, released = -3469389 },
+    { row = "36", column = "4: 2022", printed = -1330569, released = -1354644 },
+]
+
+# D9
+[[finding]]
+plan_year = 2024
+check = "leaf sums result"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2022."
+cells = [
+    { row = "5", column = "4: 2022", printed = 1336544, released = 1335879 },
+    { row = "10", column = "4: 2022", printed = 25849050, released = 25848382 },
+    { row = "18", column = "4: 2022", printed = 1138555, released = 1137886 },
+    { row = "22", column = "4: 2022", printed = 986578, released = 985909 },
+]
+
+# D9
+[[finding]]
+plan_year = 2024
+check = "overview financial"
+reason = "The overview agrees with the overall plan in the column 2022, the partial plans do not add up to it there."
+cells = [
+    { row = "1 investing balance", column = "2022", printed = -3873730, released = -3769844 },
+    { row = "1 investing out", column = "2022", printed = 3875607, released = 3771721 },
+    { row = "1 operating balance", column = "2022", printed = -2856011, released = -2920003 },
+    { row = "1 operating in", column = "2022", printed = 1649639, released = 1581163 },
+    { row = "1 operating out", column = "2022", printed = 4505650, released = 4501165 },
+    { row = "11 investing balance", column = "2022", printed = -3765495, released = -3751731 },
+    { row = "11 investing out", column = "2022", printed = 3765645, released = 3751881 },
+    { row = "11 operating balance", column = "2022", printed = -1883545, released = -1947537 },
+    { row = "11 operating in", column = "2022", printed = 1364680, released = 1296205 },
+    { row = "11 operating out", column = "2022", printed = 3248225, released = 3243741 },
+    { row = "12 investing balance", column = "2022", printed = -108236, released = -18113 },
+    { row = "12 investing out", column = "2022", printed = 109962, released = 19840 },
+    { row = "2 investing balance", column = "2022", printed = -4592, released = 0 },
+    { row = "2 investing out", column = "2022", printed = 4592, released = 0 },
+    { row = "21-24 investing balance", column = "2022", printed = -4592, released = 0 },
+    { row = "21-24 investing out", column = "2022", printed = 4592, released = 0 },
+    { row = "3 investing balance", column = "2022", printed = -17823, released = -14910 },
+    { row = "3 investing out", column = "2022", printed = 17823, released = 14910 },
+    { row = "3 operating balance", column = "2022", printed = -2276213, released = -2260955 },
+    { row = "3 operating in", column = "2022", printed = 3501673, released = 3471367 },
+    { row = "3 operating out", column = "2022", printed = 5777886, released = 5732321 },
+    { row = "31-35 investing balance", column = "2022", printed = -17823, released = -14910 },
+    { row = "31-35 investing out", column = "2022", printed = 17823, released = 14910 },
+    { row = "31-35 operating balance", column = "2022", printed = -539274, released = -524016 },
+    { row = "31-35 operating in", column = "2022", printed = 167053, released = 136747 },
+    { row = "31-35 operating out", column = "2022", printed = 706328, released = 660763 },
+    { row = "5 investing balance", column = "2022", printed = 321590, released = 315365 },
+    { row = "5 investing in", column = "2022", printed = 852081, released = 845459 },
+    { row = "5 investing out", column = "2022", printed = 530491, released = 530094 },
+    { row = "5 operating in", column = "2022", printed = 1023475, released = 986536 },
+    { row = "5 operating out", column = "2022", printed = 3482703, released = 3445766 },
+    { row = "53 operating in", column = "2022", printed = 342557, released = 305619 },
+    { row = "53 operating out", column = "2022", printed = 272090, released = 235152 },
+    { row = "54 investing balance", column = "2022", printed = 420615, released = 413993 },
+    { row = "54 investing in", column = "2022", printed = 748558, released = 741936 },
+    { row = "57 investing balance", column = "2022", printed = -396, released = 0 },
+    { row = "57 investing out", column = "2022", printed = 396, released = 0 },
+    { row = "6 operating balance", column = "2022", printed = 12956464, released = 12875959 },
+    { row = "6 operating in", column = "2022", printed = 17785893, released = 17545497 },
+    { row = "6 operating out", column = "2022", printed = 4829429, released = 4669538 },
+    { row = "61 operating balance", column = "2022", printed = 12956464, released = 12875959 },
+    { row = "61 operating in", column = "2022", printed = 17785893, released = 17545497 },
+    { row = "61 operating out", column = "2022", printed = 4829429, released = 4669538 },
+]
+
+# D9
+[[finding]]
+plan_year = 2024
+check = "overview result"
+reason = "The overview agrees with the overall plan in the column 2022, the partial plans do not add up to it there."
+cells = [
+    { row = "1 income", column = "2022", printed = 2344258, released = 2343592 },
+    { row = "1 result", column = "2022", printed = -4257530, released = -4258195 },
+    { row = "11 income", column = "2022", printed = 1760935, released = 1760269 },
+    { row = "11 result", column = "2022", printed = -3285758, released = -3286424 },
+]
+
+# D4
+[[finding]]
+plan_year = 2025
+check = "statute"
+reason = "Statute § 1 prints 0.00 for the result after the use of the reserve; the shortfall is 2,137,350 EUR and the use of the reserve 0.00."
+cells = [
+    { row = "after_reserve", column = "2025", printed = 0, released = -2137350 },
+]
+
+# D9
+[[finding]]
+plan_year = 2025
+check = "leaf sums financial"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2023."
+cells = [
+    { row = "18", column = "4: 2023", printed = 1436882, released = 1288401 },
+    { row = "26", column = "4: 2023", printed = 1509881, released = 1361400 },
+    { row = "27", column = "4: 2023", printed = 161011, released = 69988 },
+    { row = "29", column = "4: 2023", printed = 506093, released = 476700 },
+    { row = "31", column = "4: 2023", printed = 1514827, released = 1499107 },
+    { row = "34", column = "4: 2023", printed = 2181931, released = 2045794 },
+    { row = "35", column = "4: 2023", printed = -672050, released = -684394 },
+    { row = "36", column = "4: 2023", printed = 1238413, released = 1226068 },
+    { row = "40", column = "4: 2023", printed = 1035128, released = 1035127 },
+    { row = "43", column = "4: 2023", printed = -2535128, released = -2535127 },
+]
+
+# D9
+[[finding]]
+plan_year = 2025
+check = "leaf sums result"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2023."
+cells = [
+    { row = "2", column = "4: 2023", printed = 11502605, released = 11501327 },
+    { row = "7", column = "4: 2023", printed = 1280500, released = 1273242 },
+    { row = "10", column = "4: 2023", printed = 26276236, released = 26267702 },
+    { row = "16", column = "4: 2023", printed = 1918131, released = 1910601 },
+    { row = "17", column = "4: 2023", printed = 25701045, released = 25693512 },
+    { row = "18", column = "4: 2023", printed = 575191, released = 574186 },
+    { row = "22", column = "4: 2023", printed = 347895, released = 346889 },
+]
+
+# D9
+[[finding]]
+plan_year = 2025
+check = "overview financial"
+reason = "The overview agrees with the overall plan in the column 2023, the partial plans do not add up to it there."
+cells = [
+    { row = "1 investing balance", column = "2023", printed = -140420, released = -243786 },
+    { row = "1 investing in", column = "2023", printed = 1042036, released = 893556 },
+    { row = "1 investing out", column = "2023", printed = 1182456, released = 1137342 },
+    { row = "11 investing balance", column = "2023", printed = 50754, released = -52612 },
+    { row = "11 investing in", column = "2023", printed = 1042036, released = 893556 },
+    { row = "11 investing out", column = "2023", printed = 991282, released = 946168 },
+    { row = "5 investing balance", column = "2023", printed = -513568, released = -422546 },
+    { row = "5 investing out", column = "2023", printed = 981313, released = 890290 },
+    { row = "54 investing balance", column = "2023", printed = 7964, released = 98987 },
+    { row = "54 investing out", column = "2023", printed = 387059, released = 296036 },
+]
+
+# D9
+[[finding]]
+plan_year = 2025
+check = "overview result"
+reason = "The overview agrees with the overall plan in the column 2023, the partial plans do not add up to it there."
+cells = [
+    { row = "1 income", column = "2023", printed = 2484420, released = 2483144 },
+    { row = "1 result", column = "2023", printed = -3747872, released = -3749148 },
+    { row = "3 income", column = "2023", printed = 4923639, released = 4916381 },
+    { row = "3 result", column = "2023", printed = -2242665, released = -2249923 },
+    { row = "5 result", column = "2023", printed = -2695176, released = -2687675 },
+    { row = "6 result", column = "2023", printed = 11536467, released = 11536497 },
+    { row = "11 income", column = "2023", printed = 1983431, released = 1983155 },
+    { row = "11 result", column = "2023", printed = -2552073, released = -2552348 },
+    { row = "12 income", column = "2023", printed = 500989, released = 499989 },
+    { row = "12 result", column = "2023", printed = -1195800, released = -1196800 },
+    { row = "36 income", column = "2023", printed = 4612070, released = 4604812 },
+    { row = "36 result", column = "2023", printed = -1739193, released = -1746452 },
+    { row = "51 result", column = "2023", printed = -1060008, released = -1052509 },
+    { row = "61 result", column = "2023", printed = 11536467, released = 11536497 },
+    { row = "5 expenses", column = "2023", printed = 6091909, released = 6084407 },
+    { row = "6 expenses", column = "2023", printed = 5205318, released = 5205287 },
+    { row = "51 expenses", column = "2023", printed = 1390024, released = 1382524 },
+    { row = "61 expenses", column = "2023", printed = 5205318, released = 5205287 },
+]
+
+# D9
+[[finding]]
+plan_year = 2026
+check = "leaf sums result"
+reason = "The partial plans of the leaf units do not add up to the overall plan in the column 2024."
+cells = [
+    { row = "13", column = "4: 2024", printed = 5568403, released = 5105096 },
+    { row = "16", column = "4: 2024", printed = 2415537, released = 2878839 },
+]
 
 [[not_compared]]
 plan_year = 2020
