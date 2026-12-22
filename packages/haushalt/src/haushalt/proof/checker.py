@@ -9,13 +9,20 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from itertools import zip_longest
 
 from haushalt.instance import Amend
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
 from haushalt.proof.outcome import PROVEN, Comparison, Outcome
 from haushalt.proof.printed import Period, Printed, printed_table, prints_negative
-from haushalt.proof.prose import OVERVIEW_WIDTH, OVERVIEW_YEARS, Overview, Statute
+from haushalt.proof.prose import (
+    OVERVIEW_WIDTH,
+    OVERVIEW_YEARS,
+    Overview,
+    OverviewRow,
+    Statute,
+)
 from haushalt.proof.release import COMMITMENT, Release, Statement
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
@@ -346,9 +353,7 @@ class Checker:
         width = OVERVIEW_WIDTH[statement]
         areas: dict[str, tuple[int, Counter[int]]] = {}
         # A table split by department names an area once per department.
-        for row in overview.rows:
-            if row.label.startswith(("Sachbereich", "Budget")):
-                continue
+        for row in _area_rows(overview.rows):
             _, cells = areas.setdefault(row.code.replace(".", ""), (row.page, Counter()))
             for position, cents in row.cells.items():
                 cells[position] += cents
@@ -569,6 +574,25 @@ class Checker:
                 self.outcome.skip(year, check, reason)
             else:
                 self.outcome.missing.append((year, check))
+
+
+def _area_rows(rows: Sequence[OverviewRow]) -> list[OverviewRow]:
+    """Leave out the subtotal of a department in a table split by department.
+
+    A department has a number of one digit like a main area. The row after a
+    main area is one of its product areas, written without a dot (``6``, then
+    ``61``); the row after a department lies outside its number (``4``, then
+    ``53``) or is written with a dot (``1``, then ``1.1``).
+    """
+    return [
+        row
+        for row, following in zip_longest(rows, rows[1:])
+        if not (
+            len(row.code) == 1
+            and following is not None
+            and ("." in following.code or not following.code.startswith(row.code))
+        )
+    ]
 
 
 def _personnel_is_extra(rows: Sequence[Mapping[int, int]]) -> bool:

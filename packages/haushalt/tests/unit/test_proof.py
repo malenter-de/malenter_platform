@@ -11,7 +11,7 @@ import pytest
 
 import haushalt.proof
 from haushalt.instance import Amend
-from haushalt.proof.checker import Checker
+from haushalt.proof.checker import Checker, _area_rows
 from haushalt.proof.explanations import (
     Explanations,
     Known,
@@ -20,7 +20,7 @@ from haushalt.proof.explanations import (
 )
 from haushalt.proof.partial import read_unit_page
 from haushalt.proof.printed import printed_table
-from haushalt.proof.prose import find_overviews, find_statutes
+from haushalt.proof.prose import OverviewRow, find_overviews, find_statutes
 from haushalt.proof.release import load_release
 from haushalt.proof.report import markdown, summary
 from haushalt.proof.tables import find_tables
@@ -172,6 +172,15 @@ def test_an_overview_joins_an_area_whose_name_wraps() -> None:
 
     assert [row.code for row in overview.rows] == ["11", "54"]
     assert overview.rows[1].cells[0] == 1000
+
+
+def test_a_departments_subtotal_in_an_overview_is_no_area() -> None:
+    def row(code: str) -> OverviewRow:
+        return OverviewRow(code, "Name", 1, {0: 100})
+
+    rows = [row("1"), row("1.1"), row("4"), row("53"), row("6"), row("61")]
+
+    assert [found.code for found in _area_rows(rows)] == ["1.1", "53", "6", "61"]
 
 
 # --- a release against its print ------------------------------------------

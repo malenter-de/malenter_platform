@@ -156,10 +156,8 @@ def find_overviews(pages: Sequence[str]) -> list[Overview]:
         head = "".join("".join([line for line in page.split("\n") if line.strip()][:8]).split())
         statement = next((key for key, title in _OVERVIEW_TITLES.items() if title in head), None)
         if statement is not None:
-            squashed = "".join(page.split())
-            if "Budgetgruppe" in squashed:
-                current = None
-                continue
+            # A table by budget rather than by product area numbers its rows
+            # with four digits or more, so it yields none.
             rows = _overview_rows(page, number, OVERVIEW_WIDTH[statement])
             if not rows:
                 current = None
