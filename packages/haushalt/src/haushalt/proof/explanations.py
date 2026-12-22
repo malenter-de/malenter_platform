@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 FINDING_CAUSES = ("document", "rounding")
-_FINDING_FIELDS = frozenset({"plan_year", "check", "row", "cause", "reason", "cells"})
-_CELL_FIELDS = frozenset({"column", "printed", "released"})
+_FINDING_FIELDS = frozenset({"plan_year", "check", "cause", "reason", "cells"})
+_CELL_FIELDS = frozenset({"row", "column", "printed", "released"})
 _SKIP_FIELDS = frozenset({"plan_year", "check", "reason"})
 
 
@@ -78,7 +78,7 @@ def load_explanations(path: Path) -> Explanations:
                     Known(
                         int(entry["plan_year"]),
                         str(entry["check"]),
-                        str(entry["row"]),
+                        str(cell["row"]),
                         str(cell["column"]),
                         cell.get("printed"),
                         cell.get("released"),

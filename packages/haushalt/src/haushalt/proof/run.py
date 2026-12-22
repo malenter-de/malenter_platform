@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from haushalt.instance import Amend, HoldBack, InstanceConfig, load_corrections
+from haushalt.instance import Amend, Assign, HoldBack, InstanceConfig, load_corrections
 from haushalt.proof.checker import Checker
 from haushalt.proof.explanations import load_explanations
 from haushalt.proof.outcome import Outcome
@@ -77,6 +77,8 @@ def run_proof(
         [c for c in corrections if isinstance(c, Amend)],
         load_explanations(where / "proof.toml"),
         instance.root_levels,
+        assigns=[c for c in corrections if isinstance(c, Assign)],
+        key_levels=instance.framework.key_levels,
     )
     files = archive_files(archive)
     absent = [doc.title for doc in release.documents if doc.sha256 not in files]

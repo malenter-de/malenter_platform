@@ -349,11 +349,12 @@ def test_a_whole_figure_against_its_print_needs_an_amend(tmp_path: Path) -> None
 def test_a_finding_explains_exactly_its_figures_and_goes_stale(tmp_path: Path) -> None:
     release = make_release(tmp_path)
     finding = Known(2026, "result plan", "1", "6: 2026", 1260, 1200, "document", "gedruckt falsch")
-    known = Explanations((finding,), {})
+    summed = Known(2026, "leaf sums result", "1", "6: 2026", 1260, 1200, "document", "dito")
+    known = Explanations((finding, summed), {})
 
     assert check(release, known, whole_taxes="1.260").outcome.passed
     stale = check(release, known).outcome
-    assert stale.stale == [finding]
+    assert stale.stale == [finding, summed]
     assert not stale.passed
 
 
@@ -453,11 +454,13 @@ def check_outflows(
     _write(folder / "amounts.csv", _AMOUNT_FIELDS, rows)
     sign = "" if printed > 0 else "-"
     unit = plan_page(
-        "     Teilergebnisplan 2026",
+        "     " + UNIT_TITLE,
         line("40     1      Steuern", "1.000", "1.100", "1.200"),
         line("50    11      Personalaufwendungen", f"{sign}300", "", f"{sign}400"),
         line("       17   = Aufwendungen", f"{sign}300", "0", f"{sign}400"),
     )
+    if commitment:  # a commitment column names no year
+        unit = unit.replace(line("", "2024", "2025", "2026"), line("", "2024", "2025"))
     pages = [overall_page(), unit]
     checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
     checker.units(2026, pages, [])

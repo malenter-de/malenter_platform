@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from haushalt.proof.tables import HEADING_LINES, page_lines, prints_row_first
 from haushalt.proof.text import NUMBER, to_cents, tokens
 
+# "2026", but not part of a date, an amount or a note such as "ab 2026:".
+_HEADER_YEAR = re.compile(r"(?<![\d.])20\d\d(?![\d.:])")
+
 
 @dataclass
 class UnitPage:
@@ -20,11 +23,15 @@ class UnitPage:
 
     ``rows`` maps a row or account key to the figures of each line naming it,
     ``lines`` holds the figures of every line, for totals printed without a
-    row number. All in cents, left to right.
+    row number. All in cents, left to right. ``head`` is what stands above the
+    column numbers, ``years`` the years it names over the columns, left to
+    right.
     """
 
     rows: dict[str, list[tuple[int, ...]]]
     lines: set[tuple[int, ...]]
+    head: tuple[str, ...]
+    years: tuple[int, ...]
 
 
 def _unit_header(line: str) -> float | None:
@@ -38,6 +45,17 @@ def _unit_header(line: str) -> float | None:
         return None
     _, start, end = parts[after]
     return (start + end - 1) / 2
+
+
+def _header_years(head: Sequence[str]) -> tuple[int, ...]:
+    """Return the years over a table's columns, from left to right; the title aside."""
+    found = [
+        ((match.start() + match.end()) / 2, int(match.group()))
+        for line in head
+        if not re.search(r"Teil(?:ergebnis|finanz)plan", line)
+        for match in _HEADER_YEAR.finditer(line)
+    ]
+    return tuple(year for _, year in sorted(found))
 
 
 def read_unit_page(page: str) -> UnitPage | None:
@@ -85,7 +103,8 @@ def read_unit_page(page: str) -> UnitPage | None:
         )
         for line in body
     }
-    return UnitPage(rows, loose - {()})
+    head = tuple(lines[:index])
+    return UnitPage(rows, loose - {()}, head, _header_years(head))
 
 
 def partial_plan_pages(pages: Sequence[str]) -> dict[int, tuple[str, str]]:

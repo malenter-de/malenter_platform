@@ -387,12 +387,16 @@ just budget-proof \
   units; §§ 1 and 2 of each budget statute; the overviews by product area of the
   preliminary report; every row of the annual accounts, previous-year column
   included; a supplement's overall plans before and after it; and every
-  released unit figure against the page it cites.
+  released unit table against the pages it cites: figures with their signs, the
+  years over the columns, the unit's framework code, and that no other unit is
+  read from the same page.
 - **Classes each difference:** a known correction (an `[[amend]]` of
   `corrections.toml`, named); rounding (only in a sum of actual results, whose
-  summands are released in whole euros); the document's own, where every
-  released figure behind a sum is printed so on its page or a
-  `[[finding]]` of `proof.toml` says why; anything else is unexplained.
+  summands are released in whole euros); the document's own, only where a
+  `[[finding]]` of `proof.toml` says so; anything else is unexplained. Beside
+  an unexplained sum the report notes when every figure behind it is printed
+  so on its page: the fault is then in the document, and a person still has to
+  say what it is.
 - **Prints / exits:** counts per cause and every unexplained figure; `--report`
   writes the table per year and every difference. Exits `0` when everything is
   explained, `1` on an unexplained difference, a finding that matches nothing or
@@ -400,7 +404,8 @@ just budget-proof \
   minute.
 - **Person decides:** read every unexplained figure on its page. An error of the
   pipeline is fixed in the reader and released again; an error of the document
-  gets the narrowest entry in `corrections.toml` that the evidence proves.
+  gets the narrowest entry in `corrections.toml` that the evidence proves, or,
+  where none applies yet, a `[[finding]]` with the reason.
 
 ### `proof.toml` (optional)
 
@@ -408,7 +413,7 @@ What the proof cannot settle by itself, in the instance directory:
 
 | Table | Fields | Meaning |
 |---|---|---|
-| `[[finding]]` | `plan_year`, `check`, `row`, `reason`, `cells` (each `column`, `printed`, `released`), `cause` (`"document"`, the default, or `"rounding"`) | Figures that differ for a reason read in the document. `check`, `row` and `column` as the report prints them; both values are pinned, so a finding that no longer matches fails the proof. |
+| `[[finding]]` | `plan_year`, `check`, `reason`, `cells` (each `row`, `column`, `printed`, `released`), `cause` (`"document"`, the default, or `"rounding"`) | Figures that differ for one reason read in the document. `check`, `row` and `column` as the report prints them; both values are pinned, so a finding that no longer matches fails the proof. |
 | `[[not_compared]]` | `plan_year`, `check`, `reason` | A whole check no text can be read for, such as a scanned page. Its cells are reported as not compared, never as equal. |
 
 ### 5. Freeze read-API answers

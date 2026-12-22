@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
-from haushalt.instance import Amend
+from haushalt.instance import Amend, Assign
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
 from haushalt.proof.outcome import PROVEN, Comparison, Outcome
@@ -82,9 +82,14 @@ class Checker:
         amends: Sequence[Amend],
         explanations: Explanations,
         root_levels: Collection[str],
+        *,
+        assigns: Sequence[Assign] = (),
+        key_levels: Collection[str] = (),
     ) -> None:
         self.release = release
         self.amends = amends
+        self.assigns = assigns
+        self.key_levels = key_levels
         self.explanations = explanations
         self.root_levels = root_levels
         self.outcome = Outcome()
@@ -154,7 +159,15 @@ class Checker:
 
     def units(self, year: int, pages: Sequence[str], held_back: Iterable[str]) -> None:
         """Check every released unit figure of a plan year against its page."""
-        check = UnitCheck(self.release, self.amends, self.outcome, year, pages)
+        check = UnitCheck(
+            self.release,
+            self.amends,
+            self.outcome,
+            year,
+            pages,
+            assigns=self.assigns,
+            key_levels=self.key_levels,
+        )
         roots = self.release.roots(year, self.root_levels)
         self._unconfirmed |= check.run(roots, held_back)
 
@@ -341,7 +354,7 @@ class Checker:
                 proven=proven,
                 detail=source,
             )
-            if item.cause == "document":
+            if item.detail == PROVEN:
                 item.detail = f"{source}: {PROVEN}"
 
     def overview(self, year: int, overview: Overview) -> None:

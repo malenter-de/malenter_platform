@@ -80,7 +80,9 @@ class Outcome:
             terms: How many figures a sum added up.
             actual: Whether these are actual results, which a sum rounds: each
                 summand is released in whole euros, not in the printed cents.
-            proven: Whether every released figure behind it is printed so.
+            proven: Whether every released figure behind it is printed so. That
+                places the fault in the document and does not explain it: the
+                difference stays unexplained until a finding says why.
             detail: Evidence to report beside an equal or unexplained figure.
         """
         item = Comparison(year, check, row, column, page, printed, released, detail=detail)
@@ -95,10 +97,10 @@ class Outcome:
                 and abs(printed - released) <= terms // 2
             ):
                 item.cause = "rounding"
-            elif proven:
-                item.cause, item.detail = "document", PROVEN
             else:
                 item.cause = "unexplained"
+                if proven:
+                    item.detail = PROVEN
         self.comparisons.append(item)
         return item
 
