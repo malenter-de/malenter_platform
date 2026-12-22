@@ -84,7 +84,7 @@ assumes, and by shortcuts that are now debts:
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,191 of 209,259 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row), still to be fixed |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,192 of 209,260 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row), still to be fixed |
 
 ### What comes next
 
@@ -188,7 +188,7 @@ as a question about what the plans print:
    page but for one row of plan 2022; the sums of the units differ from the
    overall plans, statutes and overviews only where the documents contradict
    themselves, or through that row. No overall financial plan is released for
-   2023 to 2026: there the printed one was compared with the units.
+   2021 and 2023 to 2026: there the printed one was compared with the units.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a

@@ -11,9 +11,17 @@ Nothing in the data was changed.
 
 ## Result
 
-| Figures compared | Equal | Different | of which known correction | rounding | fault of the document | our error |
-|---:|---:|---:|---:|---:|---:|---:|
-| 209,259 | 208,191 | 1,068 | 104 | 355 | 592 | 17 |
+| | Figures compared | Equal | Different | of which known correction | rounding | fault of the document | our error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| by the script | 209,260 | 208,192 | 1,068 | 104 | 355 | 592 | 17 |
+| read by eye | 300 | 296 | 4 | 0 | 0 | 4 | 0 |
+| together | 209,560 | 208,488 | 1,072 | 104 | 355 | 596 | 17 |
+
+The first row is what the script counts, the second the two scanned pages it
+cannot read; the tables per year below add up to the third. Every fault of a
+document stands as a finding in `instances/malente/proof.toml` with its
+reason, so the script fails again as soon as one of these figures, or any
+other, changes.
 
 - **Accounts 2019 to 2025:** every printed figure of both statements, account
   lines and previous-year columns included, equals the release.
@@ -169,12 +177,14 @@ Every unit figure is printed so.
 
 - **Plan 2020, overviews by product area** (pp. 81 and 82) are scanned images,
   which the script reports as not compared. They were read by eye for this
-  report, and the transcription reproduces the pages' own totals: of 120 cells
-  of income and expenses 116 equal the units (the 4 others are D2), of 120
-  cells of payments all 120.
-- **No overall financial plan is released for 2023 to 2026:** the printed one
-  is compared with the sum of the leaf units. Its rows 35a to 35f and 44 to 48
-  exist for the whole budget only and are compared with nothing.
+  report (appendix): 15 product areas, over two years, with 4 columns on page
+  81 and 6 on page 82. Of the 120 figures of income and expenses 116 equal the
+  units (the 4 others are D2), of the 180 figures of payments all 180.
+- **No overall financial plan is released for 2021 and 2023 to 2026:** the
+  printed one is compared with the sum of the leaf units. Its rows 35a to 35f
+  and 44 to 48 exist for the whole budget only and are compared with nothing.
+  (Plan 2021 releases the financial plan of its whole-budget unit, printed on
+  pages of its own, pp. 89 to 90; that one is compared with those pages.)
 - **Memo lines** (net depreciation, the hospital levy and the breakdown of
   financial assets) are not part of the release.
 - **Units held back** by `corrections.toml` (2025, budget groups 3103 and 3104)
@@ -207,7 +217,7 @@ own year first.
 | financial plan | 218 | 213 | 5 | 0 |
 | leaf sums financial | 201 | 199 | 2 | 0 |
 | leaf sums result | 120 | 116 | 4 | 0 |
-| overview financial (read by eye) | 120 | 120 | 0 | 0 |
+| overview financial (read by eye) | 180 | 180 | 0 | 0 |
 | overview result (read by eye) | 120 | 116 | 4 | 0 |
 | result plan | 110 | 110 | 0 | 0 |
 | statute | 9 | 7 | 2 | 0 |
@@ -231,13 +241,6 @@ own year first.
 | unit tables | produktgruppe-612 financial row 44 | 303 | 7: commitment: 19,785,000 → 0 | known correction: amend 2020 Produktgruppe 612, financial p. 303 row 44 |
 | unit tables | produktgruppe-612 result row 1 | 300 | 6: 2020: 1,000 → 0; 5: 2019: 2,500 → 0; 7: 2021: 2,500 → 0; 8: 2022: 2,500 → 0; 9: 2023: 2,500 → 0 | known correction: amend 2020 Produktgruppe 612, result p. 300 row 1 |
 | unit tables | produktgruppe-612 result row 7 | 300 | 6: 2020: 0 → 1,000; 5: 2019: 0 → 2,500; 7: 2021: 0 → 2,500; 8: 2022: 0 → 2,500; 9: 2023: 0 → 2,500 | known correction: amend 2020 Produktgruppe 612, result p. 300 row 7 |
-
-Read by eye on page 81 (area 51, product areas summed over the departments):
-
-| Figure | 2020: printed → released | 2019: printed → released | Cause |
-|---|---|---|---|
-| income | 398,170 → 367,370 | 85,900 → 55,100 | D2 |
-| expenses | 1,521,900 → 1,491,100 | 931,900 → 901,100 | D2 |
 
 ### 2021
 
@@ -1154,7 +1157,7 @@ Not compared:
 | overview financial | 396 | 366 | 30 | 0 |
 | overview result | 264 | 234 | 30 | 0 |
 | result plan | 144 | 144 | 0 | 0 |
-| statute | 10 | 10 | 0 | 0 |
+| statute | 11 | 11 | 0 | 0 |
 | supplement financial | 0 | 0 | 0 | 22 |
 | supplement leaf sums financial | 86 | 86 | 0 | 0 |
 | supplement leaf sums result | 48 | 48 | 0 | 0 |
@@ -1276,3 +1279,86 @@ Not compared:
 - supplement financial: row 46 is not in the release files (2)
 - supplement financial: row 47 is not in the release files (2)
 - supplement financial: row 48 is not in the release files (2)
+
+## Appendix: plan 2020, overviews by product area, read by eye
+
+Printed figures summed over the departments, per product area; bold where the
+release differs (printed → released). Expenses include personnel expenses,
+which the page prints apart. The reading satisfies the pages' own totals and
+the arithmetic of every row.
+
+### Page 81, income and expenses
+
+| Area | Income 2020 | Expenses 2020 | Personnel 2020 | Result 2020 |
+|---|---:|---:|---:|---:|
+| 11 | 325,120 | 4,041,500 | 1,610,200 | -3,716,380 |
+| 12 | 278,900 | 1,442,050 | 764,700 | -1,163,150 |
+| 21-24 | 216,700 | 1,660,850 | 403,900 | -1,444,150 |
+| 25-29 | 0 | 35,800 | 0 | -35,800 |
+| 31-35 | 134,350 | 373,800 | 250,000 | -239,450 |
+| 36 | 1,494,300 | 4,002,100 | 82,800 | -2,507,800 |
+| 41 | 200,000 | 371,300 | 0 | -171,300 |
+| 42 | 600 | 173,780 | 130,000 | -173,180 |
+| 51 | **398,170 → 367,370** | **1,521,900 → 1,491,100** | 946,300 | -1,123,730 |
+| 52 | 27,000 | 15,800 | 0 | 11,200 |
+| 53 | 561,200 | 398,500 | 0 | 162,700 |
+| 54 | 249,400 | 1,291,500 | 14,600 | -1,042,100 |
+| 55 | 194,600 | 637,100 | 0 | -442,500 |
+| 57 | 1,371,500 | 1,847,700 | 1,314,900 | -476,200 |
+| 61 | 14,065,100 | 4,498,800 | 9,100 | 9,566,300 |
+
+| Area | Income 2019 | Expenses 2019 | Personnel 2019 | Result 2019 |
+|---|---:|---:|---:|---:|
+| 11 | 217,200 | 3,758,500 | 1,229,600 | -3,541,300 |
+| 12 | 198,600 | 1,092,300 | 640,900 | -893,700 |
+| 21-24 | 252,700 | 1,594,900 | 381,500 | -1,342,200 |
+| 25-29 | 0 | 33,800 | 0 | -33,800 |
+| 31-35 | 186,800 | 496,600 | 230,500 | -309,800 |
+| 36 | 174,200 | 1,500,500 | 24,400 | -1,326,300 |
+| 41 | 153,900 | 508,400 | 0 | -354,500 |
+| 42 | 1,400 | 128,800 | 87,500 | -127,400 |
+| 51 | **85,900 → 55,100** | **931,900 → 901,100** | 651,300 | -846,000 |
+| 52 | 28,700 | 45,600 | 0 | -16,900 |
+| 53 | 537,600 | 320,500 | 0 | 217,100 |
+| 54 | 273,300 | 1,241,000 | 5,600 | -967,700 |
+| 55 | 199,400 | 629,300 | 1,300 | -429,900 |
+| 57 | 1,408,100 | 1,698,600 | 1,252,900 | -290,500 |
+| 61 | 13,708,600 | 4,626,600 | 86,100 | 9,082,000 |
+
+### Page 82, payments
+
+| Area | Operating in 2020 | out | balance | Investing in | out | balance |
+|---|---:|---:|---:|---:|---:|---:|
+| 11 | 68,900 | 3,499,100 | -3,430,200 | 100 | 5,598,600 | -5,598,500 |
+| 12 | 203,000 | 1,252,950 | -1,049,950 | 87,000 | 520,000 | -433,000 |
+| 21-24 | 216,700 | 1,619,950 | -1,403,250 | 0 | 42,200 | -42,200 |
+| 25-29 | 0 | 35,800 | -35,800 | 0 | 4,400 | -4,400 |
+| 31-35 | 134,350 | 371,200 | -236,850 | 0 | 4,000 | -4,000 |
+| 36 | 1,494,300 | 3,976,300 | -2,482,000 | 0 | 250,000 | -250,000 |
+| 41 | 200,000 | 371,300 | -171,300 | 0 | 0 | 0 |
+| 42 | 600 | 170,780 | -170,180 | 0 | 3,050 | -3,050 |
+| 51 | 330,900 | 1,500,700 | -1,169,800 | 250,000 | 800,000 | -550,000 |
+| 52 | 30,000 | 12,800 | 17,200 | 100 | 0 | 100 |
+| 53 | 559,100 | 326,300 | 232,800 | 0 | 420,000 | -420,000 |
+| 54 | 44,200 | 299,500 | -255,300 | 65,200 | 1,850,800 | -1,785,600 |
+| 55 | 191,800 | 267,300 | -75,500 | 0 | 0 | 0 |
+| 57 | 144,200 | 1,699,400 | -1,555,200 | 1,000 | 57,200 | -56,200 |
+| 61 | 14,065,100 | 4,498,800 | 9,566,300 | 0 | 0 | 0 |
+
+| Area | Operating in 2019 | out | balance | Investing in | out | balance |
+|---|---:|---:|---:|---:|---:|---:|
+| 11 | 71,600 | 3,285,600 | -3,214,000 | 100 | 4,083,400 | -4,083,300 |
+| 12 | 186,000 | 1,157,400 | -971,400 | 209,000 | 255,400 | -46,400 |
+| 21-24 | 248,100 | 1,617,500 | -1,369,400 | 140,100 | 110,900 | 29,200 |
+| 25-29 | 0 | 33,800 | -33,800 | 0 | 0 | 0 |
+| 31-35 | 186,800 | 491,600 | -304,800 | 0 | 2,000 | -2,000 |
+| 36 | 174,200 | 1,490,500 | -1,316,300 | 300,000 | 13,400 | 286,600 |
+| 41 | 153,900 | 508,400 | -354,500 | 0 | 0 | 0 |
+| 42 | 1,400 | 128,800 | -127,400 | 0 | 6,200 | -6,200 |
+| 51 | 55,100 | 931,900 | -876,800 | 314,800 | 756,500 | -441,700 |
+| 52 | 28,700 | 42,600 | -13,900 | 0 | 0 | 0 |
+| 53 | 535,400 | 228,700 | 306,700 | 3,100 | 527,400 | -524,300 |
+| 54 | 61,500 | 281,600 | -220,100 | 301,200 | 1,723,500 | -1,422,300 |
+| 55 | 196,500 | 269,900 | -73,400 | 0 | 5,000 | -5,000 |
+| 57 | 166,800 | 1,632,600 | -1,465,800 | 17,900 | 171,100 | -153,200 |
+| 61 | 13,708,600 | 4,547,600 | 9,161,000 | 0 | 0 | 0 |
