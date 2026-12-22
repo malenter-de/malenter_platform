@@ -1172,6 +1172,15 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 			assert.ok(unitsText.includes(String(100000 + i)), `${locale}: leaf unit ${100000 + i} missing from units files`);
 		}
 
+		// F1 (Req 1 & 2): Every glossary term and its one-sentence definition from today's file must appear in the briefs.
+		const glossaryTerms = (locale === "de" ? de : en).pages.glossary.terms;
+		for (const entry of glossaryTerms) {
+			assert.ok(
+				partsText.includes(entry.term) && partsText.includes(entry.short),
+				`${locale}: glossary definition for "${entry.term}" missing from brief files`,
+			);
+		}
+
 		// Taxes file carries 2025 plan + 2026 original-plan taxes and valid path scopes.
 		const taxesText = byTopic.get("taxes")[0].text;
 		assert.ok(taxesText.includes(locale === "de" ? "2025 (Plan)" : "2025 (plan)"));
