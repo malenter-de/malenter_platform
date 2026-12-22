@@ -427,3 +427,60 @@ def test_a_statute_figure_that_cannot_be_read_fails_the_proof(tmp_path: Path) ->
 
     assert (2026, "statute loans") in checker.outcome.missing
     assert not checker.outcome.passed
+
+
+# --- the signs of partial plans -------------------------------------------
+
+
+def check_outflows(
+    folder: Path, printed: int, released: int, *, commitment: bool = False
+) -> Checker:
+    """Run the proof on one unit whose outflows carry these signs in print and release."""
+    make_release(folder)
+    rows = list(csv.DictReader((folder / "amounts.csv").open(encoding="utf-8")))
+    for row in rows:
+        if row["unit_slug"] == "one" and row["row_no"] in ("11", "17"):
+            row["amount_eur"] = str(released * int(row["amount_eur"]))
+            if commitment and row["column_no"] == "6":
+                row["fiscal_year"] = ""
+    _write(folder / "amounts.csv", _AMOUNT_FIELDS, rows)
+    sign = "" if printed > 0 else "-"
+    unit = plan_page(
+        "     Teilergebnisplan 2026",
+        line("40     1      Steuern", "1.000", "1.100", "1.200"),
+        line("50    11      Personalaufwendungen", f"{sign}300", "", f"{sign}400"),
+        line("       17   = Aufwendungen", f"{sign}300", "0", f"{sign}400"),
+    )
+    pages = [overall_page(), unit]
+    checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
+    tables = find_tables(pages)
+    checker.units(2026, pages, tables, [])
+    return checker
+
+
+@pytest.mark.parametrize(("printed", "released"), [(1, 1), (-1, 1)])
+def test_outflows_are_released_positive_however_a_unit_prints_them(
+    tmp_path: Path, printed: int, released: int
+) -> None:
+    assert check_outflows(tmp_path, printed, released).outcome.differences == []
+
+
+def test_outflows_released_with_the_wrong_sign_are_unexplained(tmp_path: Path) -> None:
+    outcome = check_outflows(tmp_path, 1, -1).outcome
+
+    assert [(item.row, item.printed, item.released) for item in outcome.unexplained] == [
+        ("one result row 11", 300, -300),
+        ("one result row 11", 400, -400),
+        ("one result row 17", 300, -300),
+        ("one result row 17", 400, -400),
+    ]
+
+
+def test_a_commitment_released_negative_is_unexplained(tmp_path: Path) -> None:
+    rows = check_outflows(tmp_path, -1, 1, commitment=True).outcome
+    assert rows.differences == []
+    wrong = tmp_path / "wrong"
+    wrong.mkdir()
+    outcome = check_outflows(wrong, -1, -1, commitment=True).outcome
+
+    assert outcome.unexplained
