@@ -129,6 +129,11 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 			</div>
 
 			<noscript>
+				<style>
+				.ask-ai [data-copy-control] {
+					display: none;
+				}
+				</style>
 				<p class="noscript-hint">{ai.noscriptHint}</p>
 			</noscript>
 		</section>
