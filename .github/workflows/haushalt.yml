@@ -151,20 +151,20 @@ jobs:
           # The frozen answers of the read API go out with them, as files
           # under the paths of their addresses: until a server answers, a
           # reader fetches /daten/<label>/api/v1/... as it stands.
-          cp -r "$RUNNER_TEMP/release/api" "web/haushalt/dist/daten/$LABEL/api"
+          cp -R "$RUNNER_TEMP/release/api" "web/haushalt/dist/daten/$LABEL/api"
           test -f "web/haushalt/dist/daten/$LABEL/api/v1/budget.json"
           if [ -n "${POPULATION_LABEL:-}" ]; then
             target="web/haushalt/dist/daten/bevoelkerung/$POPULATION_LABEL"
             mkdir -p "$target"
             find "$RUNNER_TEMP/population" -maxdepth 1 -type f -exec cp {} "$target/" \;
-            cp -r "$RUNNER_TEMP/population/api" "$target/api"
+            cp -R "$RUNNER_TEMP/population/api" "$target/api"
             test -f "$target/api/v1/population.json"
           fi
           if [ -n "${FINANCE_STATS_LABEL:-}" ]; then
             target="web/haushalt/dist/daten/finanzstatistik/$FINANCE_STATS_LABEL"
             mkdir -p "$target"
             find "$RUNNER_TEMP/finanzstatistik" -maxdepth 1 -type f -exec cp {} "$target/" \;
-            cp -r "$RUNNER_TEMP/finanzstatistik/api" "$target/api"
+            cp -R "$RUNNER_TEMP/finanzstatistik/api" "$target/api"
             test -f "$target/api/v1/finance-stats.json"
           fi
           test -f web/haushalt/dist/index.html
@@ -223,25 +223,17 @@ jobs:
           # then pages (by time, including daten/index.html), then deletions last
           # while keeping earlier release folders under daten/.
           ftp "source ../../scripts/haushalt-mirror.lftp"
-      # The upload is not the end: does the address serve this build, by
-      # https, with this release's label on the page?
+      # The upload is not the end: verify every page, release dataset, header,
+      # sitemap sample, redirect, certificate and footer link against the live address.
       - name: Smoke test
         if: inputs.smoke
         run: |
           set -euo pipefail
-          page="$(curl -fsS --max-time 30 https://haushalt.malenter.de/)"
-          grep -q "$LABEL" <<<"$page"
-          curl -fsS --max-time 30 -o /dev/null "https://haushalt.malenter.de/daten/$LABEL/manifest.json"
-          answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/$LABEL/api/v1/budget.json")"
-          grep -q "$LABEL" <<<"$answer"
+          args=(https://haushalt.malenter.de --label "$LABEL")
           if [ -n "${POPULATION_LABEL:-}" ]; then
-            answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/bevoelkerung/$POPULATION_LABEL/api/v1/population.json")"
-            grep -q "$POPULATION_LABEL" <<<"$answer"
+            args+=(--population "$POPULATION_LABEL")
           fi
           if [ -n "${FINANCE_STATS_LABEL:-}" ]; then
-            answer="$(curl -fsS --max-time 30 "https://haushalt.malenter.de/daten/finanzstatistik/$FINANCE_STATS_LABEL/api/v1/finance-stats.json")"
-            grep -q "$FINANCE_STATS_LABEL" <<<"$answer"
+            args+=(--finance-stats "$FINANCE_STATS_LABEL")
           fi
-          status="$(curl -sS --max-time 30 -o "$RUNNER_TEMP/404.html" -w '%{http_code}' "https://haushalt.malenter.de/diesen-pfad-gibt-es-nicht/")"
-          test "$status" = "404"
-          grep -q 'plan-years' "$RUNNER_TEMP/404.html"
+          bash scripts/check-live.sh "${args[@]}"

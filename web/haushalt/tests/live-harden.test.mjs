@@ -860,10 +860,21 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		const httpRedirectOrigin = `http://127.0.0.1:${redirectServer.address().port}`;
 
 		const runCheckLive = async (args) => {
+			const childEnv = {
+				...process.env,
+				LIVE_CHECK_RETRY_PAUSE: "0",
+				LIVE_CHECK_TIMEOUT: "10",
+				NO_PROXY: "127.0.0.1,localhost",
+				no_proxy: "127.0.0.1,localhost",
+			};
+			delete childEnv.HTTP_PROXY;
+			delete childEnv.http_proxy;
+			delete childEnv.HTTPS_PROXY;
+			delete childEnv.https_proxy;
 			try {
 				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, ...args], {
 					cwd: repoRoot,
-					env: { ...process.env, LIVE_CHECK_RETRY_PAUSE: "0", LIVE_CHECK_TIMEOUT: "10" },
+					env: childEnv,
 				});
 				return { code: 0, stdout, stderr };
 			} catch (err) {
