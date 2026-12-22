@@ -1186,4 +1186,70 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			await rm(certDir, { recursive: true, force: true });
 		}
 	});
+
+	it("Req 5 (Review 2 F3): overall time budget caps worst-case runtime below workflow timeout and still prints summary", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const scriptSrc = await readFile(checkLiveScript, "utf8");
+		const liveDoc = YAML.parse(await readFile(path.join(repoRoot, ".github", "workflows", "live.yml"), "utf8"));
+		const jobTimeoutSec = Object.values(liveDoc.jobs)[0]["timeout-minutes"] * 60;
+		const defaultBudgetMatch = scriptSrc.match(/LIVE_CHECK_MAX_DURATION:-(\d+)/);
+		assert.ok(defaultBudgetMatch, "check-live.sh must define a default LIVE_CHECK_MAX_DURATION overall budget");
+		const defaultBudget = Number.parseInt(defaultBudgetMatch[1], 10);
+		assert.ok(
+			defaultBudget > 0 && defaultBudget < jobTimeoutSec,
+			`default overall time budget (${defaultBudget}s) must stay strictly below live.yml timeout (${jobTimeoutSec}s)`,
+		);
+
+		const sockets = new Set();
+		const stallServer = net.createServer((socket) => {
+			sockets.add(socket);
+			socket.on("close", () => sockets.delete(socket));
+			socket.on("error", () => {});
+		});
+		await new Promise((resolve) => stallServer.listen(0, "127.0.0.1", resolve));
+		const stallPort = stallServer.address().port;
+
+		const childEnv = {
+			...process.env,
+			LIVE_CHECK_TIMEOUT: "5",
+			LIVE_CHECK_RETRY_PAUSE: "0",
+			LIVE_CHECK_MAX_DURATION: "2",
+			NO_PROXY: "127.0.0.1,localhost",
+			no_proxy: "127.0.0.1,localhost",
+		};
+		delete childEnv.HTTP_PROXY;
+		delete childEnv.http_proxy;
+		delete childEnv.HTTPS_PROXY;
+		delete childEnv.https_proxy;
+
+		try {
+			let res;
+			try {
+				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
+					cwd: repoRoot,
+					env: childEnv,
+					timeout: 6000,
+				});
+				res = { code: 0, killed: false, stdout, stderr };
+			} catch (err) {
+				res = {
+					code: err.code ?? 1,
+					killed: Boolean(err.killed),
+					stdout: err.stdout ?? "",
+					stderr: err.stderr ?? "",
+				};
+			}
+			assert.equal(
+				res.killed,
+				false,
+				"check-live.sh must stop at LIVE_CHECK_MAX_DURATION instead of running past budget",
+			);
+			assert.equal(res.code, 1);
+			assert.match(res.stdout, /=== Summary:/, "check-live.sh must still print summary after hitting overall budget");
+			assert.match(res.stderr, /^\[FAIL\] Overall time budget \(2s\) exceeded/m);
+		} finally {
+			for (const s of sockets) s.destroy();
+			await new Promise((resolve) => stallServer.close(resolve));
+		}
+	});
 });
