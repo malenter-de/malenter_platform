@@ -2343,7 +2343,9 @@ def _build_unit_tables(
                         "supplement": r.supplement,
                         "supplement_document_sha256": r.document_sha256,
                         "supplement_page": (
-                            None if r.supplement_derived == "upper_sum" else r.page
+                            None
+                            if r.supplement_derived in ("upper_sum", "overall_attribution")
+                            else r.page
                         ),
                     }
                     if r.supplement_derived is not None:

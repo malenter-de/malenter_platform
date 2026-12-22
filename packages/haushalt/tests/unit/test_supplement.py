@@ -6531,6 +6531,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
         DocumentRow,
         DroppedItemRow,
         PublishedRelease,
+        ReleaseRow,
         SupplementOverallRow,
         UnitRow,
         get_lens,
@@ -6539,6 +6540,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
 
     pub_amounts = tuple(
         AmountRow(
+            ars=ARS,
             plan_year=2025,
             statement=tbl.statement,
             unit_slug=tbl.unit_slug,
@@ -6569,6 +6571,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
     )
     pub_dropped = tuple(
         DroppedItemRow(
+            ars=ARS,
             plan_year=2025,
             statement=d.statement,
             unit_slug=d.unit_slug,
@@ -6595,6 +6598,7 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
     )
     pub_overall = tuple(
         SupplementOverallRow(
+            ars=ARS,
             plan_year=2025,
             statement=ov.statement,
             supplement=ov.supplement,
@@ -6606,40 +6610,43 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
             document_sha256=ov.document_sha256,
             page=ov.page,
         )
-        for ov in ev2.overall_rows
+        for ov in ev2.overall_cells
     )
     pub_docs = (
         DocumentRow(
-            sha256=PLAN_SHA,
-            kind="budget_plan",
             plan_year=2025,
+            kind="budget_plan",
             title="Haushaltsplan 2025",
             official_url="https://example.invalid/p2025.pdf",
+            sha256=PLAN_SHA,
             pages=400,
-            tables_read=6,
-            tables_held_back=0,
+            fetched_at=NOW,
+            tables=6,
+            held_back=0,
         ),
         DocumentRow(
-            sha256=SUPP1_SHA,
-            kind="supplementary_budget",
             plan_year=2025,
+            kind="supplementary_budget",
             title="1. Nachtrag 2025",
             official_url="https://example.invalid/n2025.pdf",
+            sha256=SUPP1_SHA,
             pages=48,
-            tables_read=4,
-            tables_held_back=0,
+            fetched_at=NOW,
+            tables=4,
+            held_back=0,
             supplement=1,
             source_date=date(2025, 7, 1),
         ),
         DocumentRow(
-            sha256=supp2_sha,
-            kind="supplementary_budget",
             plan_year=2025,
+            kind="supplementary_budget",
             title="2. Nachtrag 2025",
             official_url="https://example.invalid/n2025-2.pdf",
+            sha256=supp2_sha,
             pages=60,
-            tables_read=3,
-            tables_held_back=0,
+            fetched_at=NOW,
+            tables=3,
+            held_back=0,
             supplement=2,
             source_date=date(2025, 10, 1),
         ),
@@ -6652,18 +6659,21 @@ def test_codeless_supplement_unit_matches_by_level_and_key_and_checks_previous()
             key=u.key,
             code=plan_unit_codes.get(u.slug),
             name=u.name,
-            parent_slug=u.parent_slug,
-            sort_order=idx + 1,
+            parent_slug=tree.parent[u.slug],
         )
-        for idx, u in enumerate(tree.units.values())
+        for u in tree.units.values()
     )
     pub = PublishedRelease(
-        label="2026-12-22.1",
-        released_at=NOW,
-        licence="CC-BY-4.0",
-        ars=ARS,
-        area_name="Musterstadt",
-        area_level="municipality",
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-22.1",
+            released_at=NOW,
+            licence="CC-BY-4.0",
+            ars=ARS,
+            area_name="Musterstadt",
+            note=None,
+        ),
         documents=pub_docs,
         units=pub_units,
         amounts=pub_amounts,

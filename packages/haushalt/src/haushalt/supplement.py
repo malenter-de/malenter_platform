@@ -489,12 +489,12 @@ def _derived_financing_by_unit(
     result: dict[str, dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]]] = {}
     for slug, unit_tables in by_unit.items():
         ordered = sorted(unit_tables, key=lambda t: t.part)
-        explicit_cols_by_row: set[tuple[int, tuple[str, int | None]]] = set()
+        explicit_cells: dict[tuple[int, tuple[str, int | None]], int] = {}
         for line in ordered[0].lines:
-            if line.item_no is None and line.row_no in FINANCING_ROW_LABELS:
+            if line.item_no is None and line.row_no in _FINANCING_ROWS:
                 for cell in line.cells:
-                    explicit_cols_by_row.add(
-                        (line.row_no, _col_match_key(cell.kind, cell.fiscal_year))
+                    explicit_cells[(line.row_no, _col_match_key(cell.kind, cell.fiscal_year))] = (
+                        cell.amount_eur
                     )
 
         for tbl in ordered:
@@ -515,20 +515,24 @@ def _derived_financing_by_unit(
             if found_any:
                 unit_out: dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]] = {}
                 for ckey, (doc_sha, pg) in meta.items():
-                    if any((rn, ckey) in explicit_cols_by_row for rn in FINANCING_ROW_LABELS):
-                        continue
+                    derived_any_for_col = False
                     for rn in range(37, 43):
+                        if (rn, ckey) in explicit_cells:
+                            continue
                         if (rn, ckey) in sums:
                             unit_out[(rn, ckey)] = (sums[(rn, ckey)], doc_sha, pg)
-                    r43 = (
-                        sums.get((37, ckey), 0)
-                        + sums.get((38, ckey), 0)
-                        + sums.get((39, ckey), 0)
-                        - sums.get((40, ckey), 0)
-                        - sums.get((41, ckey), 0)
-                        - sums.get((42, ckey), 0)
-                    )
-                    unit_out[(43, ckey)] = (r43, doc_sha, pg)
+                            derived_any_for_col = True
+                    if derived_any_for_col and (43, ckey) not in explicit_cells:
+                        eff = {
+                            rn: (
+                                explicit_cells[(rn, ckey)]
+                                if (rn, ckey) in explicit_cells
+                                else sums.get((rn, ckey), 0)
+                            )
+                            for rn in range(37, 43)
+                        }
+                        r43 = eff[37] + eff[38] + eff[39] - eff[40] - eff[41] - eff[42]
+                        unit_out[(43, ckey)] = (r43, doc_sha, pg)
                 if unit_out:
                     result[slug] = unit_out
                 break
@@ -984,12 +988,25 @@ def _apply_overall_financing_to_unique_leaf(
                     )
                     if orig_info is not None:
                         orig_val, orig_sha, orig_page = orig_info
+                    elif (
+                        cell.replaced_amount_eur is not None
+                        and cell.replaced_document_sha256 is not None
+                    ):
+                        orig_val = cell.replaced_amount_eur
+                        orig_sha = cell.replaced_document_sha256
+                        orig_page = cell.replaced_page
                     else:
-                        orig_val, orig_sha, orig_page = (
-                            cell.amount_eur,
-                            cell.document_sha256,
-                            line.page,
+                        derived_orig = original_derived_fin.get(tbl.unit_slug, {}).get(
+                            (line.row_no, ckey)
                         )
+                        if derived_orig is not None:
+                            orig_val, orig_sha, orig_page = derived_orig
+                        else:
+                            orig_val, orig_sha, orig_page = (
+                                0,
+                                plan_sha256,
+                                tbl.lines[0].page if tbl.lines else line.page,
+                            )
                     if ov_new != orig_val:
                         updated_cells.append(
                             PlanCell(
@@ -998,11 +1015,12 @@ def _apply_overall_financing_to_unique_leaf(
                                 fiscal_year=cell.fiscal_year,
                                 amount_eur=ov_new,
                                 document_sha256=supp.sha256,
-                                page=sline.page,
+                                page=None,
                                 supplement=supp.supplement,
                                 replaced_amount_eur=orig_val,
                                 replaced_document_sha256=orig_sha,
                                 replaced_page=orig_page,
+                                supplement_derived="overall_attribution",
                             )
                         )
                     else:
@@ -1033,7 +1051,8 @@ def _apply_overall_financing_to_unique_leaf(
 
             new_lines.append(line)
 
-        # Append explicit financing rows absent from the primary part (replacing derived items).
+        # Append only changed financing rows absent from the primary part; unchanged
+        # financing rows stay in their original extra items below row 36 without duplication.
         if is_primary:
             next_pos = max((ln.position for ln in (*tbl.lines, *new_lines)), default=0)
             unit_orig_derived = original_derived_fin.get(tbl.unit_slug, {})
@@ -1042,19 +1061,21 @@ def _apply_overall_financing_to_unique_leaf(
                     rn
                     for ckey, (_changed_base, ov_rows) in col_updates.items()
                     for rn, (_sline, ov_prev, ov_new) in ov_rows.items()
-                    if rn not in existing_row_nos
-                    and (ov_new != ov_prev or (rn, ckey) in unit_orig_derived)
+                    if rn not in existing_row_nos and ov_new != ov_prev
                 }
             )
             for rn in candidate_rows:
                 added_cells: list[PlanCell] = []
                 ref_sline: SupplementLine | None = None
+                ref_plan_page: int | None = None
                 uses_derived_label = False
                 for ckey, (_changed_base, ov_rows) in col_updates.items():
                     if ckey not in plan_col_by_ckey or rn not in ov_rows:
                         continue
                     p_col_no, p_kind, p_fy = plan_col_by_ckey[ckey]
-                    sline, _ov_prev, ov_new = ov_rows[rn]
+                    sline, ov_prev, ov_new = ov_rows[rn]
+                    if ov_new == ov_prev:
+                        continue
                     ref_sline = sline
                     derived_orig = unit_orig_derived.get((rn, ckey))
                     if derived_orig is not None:
@@ -1066,6 +1087,8 @@ def _apply_overall_financing_to_unique_leaf(
                             plan_sha256,
                             tbl.lines[0].page if tbl.lines else sline.page,
                         )
+                    if ref_plan_page is None:
+                        ref_plan_page = orig_page
                     if ov_new != orig_val:
                         added_cells.append(
                             PlanCell(
@@ -1074,11 +1097,12 @@ def _apply_overall_financing_to_unique_leaf(
                                 fiscal_year=p_fy,
                                 amount_eur=ov_new,
                                 document_sha256=supp.sha256,
-                                page=sline.page,
+                                page=None,
                                 supplement=supp.supplement,
                                 replaced_amount_eur=orig_val,
                                 replaced_document_sha256=orig_sha,
                                 replaced_page=orig_page,
+                                supplement_derived="overall_attribution",
                             )
                         )
                     else:
@@ -1088,10 +1112,8 @@ def _apply_overall_financing_to_unique_leaf(
                                 kind=p_kind,
                                 fiscal_year=p_fy,
                                 amount_eur=ov_new,
-                                document_sha256=(
-                                    orig_sha if derived_orig is not None else supp.sha256
-                                ),
-                                page=orig_page if derived_orig is not None else sline.page,
+                                document_sha256=orig_sha,
+                                page=orig_page,
                             )
                         )
                 if added_cells and ref_sline is not None:
@@ -1111,7 +1133,9 @@ def _apply_overall_financing_to_unique_leaf(
                             is_total=ref_sline.is_total,
                             account_groups=ref_sline.account_groups,
                             label=row_label,
-                            page=ref_sline.page,
+                            page=ref_plan_page
+                            if ref_plan_page is not None
+                            else (tbl.lines[0].page if tbl.lines else ref_sline.page),
                             cells=tuple(added_cells),
                         )
                     )

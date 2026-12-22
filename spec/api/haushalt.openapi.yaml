@@ -1594,10 +1594,10 @@ components:
           minimum: 1
           description: Page in the plan document as first decided where the replaced amount stood; null when unchanged.
         supplement_derived:
-          description: How a supplemented figure in force was derived when not printed verbatim (`partial_delta` or `upper_sum`); null for verbatim figures.
+          description: How a supplemented figure in force was derived when not printed verbatim (`partial_delta`, `upper_sum`, or `overall_attribution`); null for verbatim figures.
           oneOf:
             - type: string
-              enum: [partial_delta, upper_sum]
+              enum: [partial_delta, upper_sum, overall_attribution]
             - {type: "null"}
     Problem:
       type: object
