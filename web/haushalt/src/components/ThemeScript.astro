@@ -70,7 +70,6 @@
 		let printOpenedDetails = [];
 		window.addEventListener("beforeprint", () => {
 			if (supportsPrintDetailsCss()) return;
-			printOpenedDetails = [];
 			for (const details of document.querySelectorAll("main details:not([open])")) {
 				if (details.querySelector("table")) {
 					details.open = true;
