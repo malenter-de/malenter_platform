@@ -402,7 +402,13 @@ items = ["401", "402", "403", "4111000"]
 		col: { fiscalYear: 2023, role: "actual" },
 		locale: "de",
 	});
-	assert.equal(accSteuern2023, null, "non-supplement unreported column must return null, never totalAmount: 0");
+	assert.ok(
+		accSteuern2023,
+		"non-supplement unreported column on detailed table must return unreported sentinel, not null (which falls back to unit total)",
+	);
+	assert.equal(accSteuern2023.mode, "unreported");
+	assert.equal(accSteuern2023.totalAmount, null, "absent 2023 actual items must have totalAmount === null, never 0");
+	assert.equal(accSteuern2023.entries.length, 0);
 
 	// SupplementNotice for dropped account lines emits ONE notice with row-level changes + ONE droppedItemsNote (not 12x).
 	const notice = buildAccountLinesSupplementNotice({
@@ -1009,4 +1015,261 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+test("review_1 F1: unreported or unmatched items on a detailed table never fall back to the whole unit total", async () => {
+	const [steuernTopic, , partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
+	const unmatchedTopic = parseTopicsToml(`
+[[topics]]
+id = "unmatched-item"
+name_de = "Unmatched"
+name_en = "Unmatched"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["9999999"]
+`)[0];
+
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const task2025 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+	);
+	const dept2025 = indexLensTree(
+		JSON.parse(
+			await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/department.json"), "utf8"),
+		),
+	);
+	const detail61100_2025 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
+	);
+	const details2025 = new Map([["produktbudget-61100", detail61100_2025]]);
+	const col2023 = { fiscalYear: 2023, role: "actual" };
+
+	// 1. Unit check: 2023 actual unreported items (steuern & grundsteuer-b) and unmatched item on reported 2025 plan.
+	for (const [topic, col] of [
+		[steuernTopic, col2023],
+		[partialTopic, col2023],
+		[unmatchedTopic, { fiscalYear: 2025, role: "plan" }],
+	]) {
+		const res = resolveTopicParts(topic, task2025, col);
+		const acc = extractTopicAccountParts({
+			topic,
+			resolved: res,
+			taskIndex: task2025,
+			detailsBySlug: details2025,
+			col,
+			locale: "de",
+		});
+		assert.ok(acc, `${topic.id}: must not return null when detailed table exists`);
+		assert.equal(acc.mode, "unreported", `${topic.id}: mode must be "unreported"`);
+		assert.equal(acc.totalAmount, null, `${topic.id}: totalAmount must be null, never 0 or unit total`);
+		assert.equal(acc.entries.length, 0);
+	}
+
+	// 2. Directory check: 2023 topic entries must have amount === null (never 13,000,000 EUR and never 0 EUR).
+	const dir2023 = buildDirectoryModel({
+		taskIndex: task2025,
+		deptIndex: dept2025,
+		col: col2023,
+		fiscalYear: 2023,
+		locale: "de",
+		topics: [steuernTopic, partialTopic],
+		unitDetailsBySlug: details2025,
+	});
+	for (const id of ["steuern", "grundsteuer-b"]) {
+		const entry = dir2023.topics.find((tp) => tp.id === id);
+		assert.ok(entry, `directory must list topic ${id}`);
+		assert.equal(entry.amount, null, `directory 2023 ${id} must have amount === null, not whole unit 13M or 0`);
+		assert.equal(entry.amountShort, null);
+	}
+
+	// 3. Multi-year course check: 2023 actual (unreported items) must NOT take the 13,000,000 EUR unit total for grundsteuer-b.
+	const task2026 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
+	);
+	const detail61100_2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
+	);
+	const snapshots = new Map([
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: budget.plans.find((p) => p.plan_year === 2026)?.document ?? null,
+				taskIndex: task2026,
+				departmentIndex: null,
+			},
+		],
+		[
+			2025,
+			{
+				planYear: 2025,
+				heldBack: 0,
+				document: budget.plans.find((p) => p.plan_year === 2025)?.document ?? null,
+				taskIndex: task2025,
+				departmentIndex: null,
+			},
+		],
+	]);
+	const detailsByPlanYear = new Map([
+		[2026, new Map([["produktbudget-61100", detail61100_2026]])],
+		[2025, details2025],
+	]);
+	const partialYears = prepareTopicYears(partialTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const row2023 = partialYears.rows.find((r) => r.year === 2023);
+	assert.notEqual(
+		row2023?.actualAmount,
+		13_000_000,
+		"grundsteuer-b 2023 actual in topic years must NEVER take the whole unit total 13,000,000 EUR",
+	);
+	assert.notEqual(row2023?.actualAmount, 0, "grundsteuer-b 2023 actual must never be 0");
+
+	// 4. Built-site check on plain unsupplemented fixture-taxes: /2023/themen/{grundsteuer-b,steuern}/ and /2023/verzeichnis/ (DE & EN).
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "hh-topic-dropped-f1-"));
+	try {
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		const distDir = path.join(tmpRoot, "dist");
+		await writeFile(topicsFile, SAMPLE_TOPICS_TOML, "utf8");
+		buildSiteToOutDir(taxesApiRoot, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
+
+		for (const [route, expectedMissing, forbiddenWhole] of [
+			["/2023/themen/grundsteuer-b/", "nicht ausgewiesen", "13.000.000"],
+			["/2023/themen/steuern/", "nicht ausgewiesen", "13.000.000"],
+			["/en/2023/topics/grundsteuer-b/", "not reported", "13,000,000"],
+			["/en/2023/topics/steuern/", "not reported", "13,000,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const strip = html.match(/<dl\b[^>]*data-totals-strip[^>]*>([\s\S]*?)<\/dl>/i)?.[1] ?? "";
+			assert.ok(strip.includes(expectedMissing), `${route}: headline strip must say "${expectedMissing}"`);
+			assert.equal(
+				strip.includes(forbiddenWhole),
+				false,
+				`${route}: strip must NOT print unit total ${forbiddenWhole}`,
+			);
+			assert.equal(strip.includes("0\u00a0€") || strip.includes("€0"), false, `${route}: strip must NOT print 0 EUR`);
+			assert.equal(
+				html.includes("data-level-explorer"),
+				false,
+				`${route}: unreported items topic must NOT render a whole-unit ring`,
+			);
+			assert.equal(
+				html.includes("data-supplement-scope"),
+				false,
+				`${route}: unsupplemented unreported year must NOT show a supplement notice`,
+			);
+		}
+
+		for (const [route, expectedMissing, forbiddenWhole] of [
+			["/2023/verzeichnis/", "nicht ausgewiesen", "13.000.000"],
+			["/en/2023/index/", "not reported", "13,000,000"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			for (const id of ["steuern", "grundsteuer-b"]) {
+				const row =
+					html.match(new RegExp(`<li\\b[^>]*data-directory-topic-row="${id}"[^>]*>([\\s\\S]*?)<\\/li>`, "i"))?.[0] ??
+					"";
+				assert.ok(row.includes(expectedMissing), `${route} ${id}: must show "${expectedMissing}"`);
+				assert.equal(
+					row.includes(forbiddenWhole),
+					false,
+					`${route} ${id}: must NOT show whole unit total ${forbiddenWhole}`,
+				);
+				assert.equal(row.includes("0\u00a0€") || row.includes("€0"), false, `${route} ${id}: must NOT show 0 EUR`);
+			}
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes across table parts for the same row", () => {
+	const detail = {
+		unit: { slug: "produktbudget-61100", level: "Produktbudget", key: "61100", code: "6.1.1", name: "Steuern" },
+		tables: [
+			{
+				statement: "result",
+				part: 1,
+				detailed: false,
+				columns: [{ fiscal_year: 2026, role: "plan" }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						label: "Steuern und ähnliche Abgaben (Teil A)",
+						page: 10,
+						amounts: [100_000],
+						replaced: [
+							{
+								amount_eur: 90_000,
+								document_sha256: "orig",
+								page: 10,
+								supplement: 1,
+								supplement_document_sha256: SUPP_DOC_SHA,
+								supplement_page: 5,
+							},
+						],
+					},
+				],
+			},
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				columns: [{ fiscal_year: 2026, role: "plan" }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						label: "Steuern und ähnliche Abgaben (Teil B)",
+						page: 11,
+						amounts: [200_000],
+						replaced: [
+							{
+								amount_eur: 150_000,
+								document_sha256: "orig",
+								page: 11,
+								supplement: 1,
+								supplement_document_sha256: SUPP_DOC_SHA,
+								supplement_page: 6,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+
+	const notice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", detail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1]),
+		col: { fiscalYear: 2026, role: "plan" },
+		planYear: 2026,
+		originalDoc: {
+			plan_year: 2026,
+			kind: "budget_plan",
+			title: "Haushaltsplan 2026",
+			official_url: "https://example.invalid/plan-2026.pdf",
+			sha256: "orig",
+			pages: 100,
+			fetched_at: "2026-01-01T00:00:00Z",
+			tables: 10,
+			held_back: 0,
+			held_back_tables: [],
+		},
+		supplements: [
+			{
+				number: 1,
+				title: "1. Nachtragshaushalt 2026",
+				official_url: "https://example.invalid/nachtrag-1-2026.pdf",
+				sha256: SUPP_DOC_SHA,
+				pages: 20,
+				source_date: "2026-07-15",
+			},
+		],
+		locale: "de",
+	});
+	assert.ok(notice);
+	assert.equal(notice.topChanges.length, 2, "distinct changes in part 1 and part 2 on the same row must both be kept");
 });
