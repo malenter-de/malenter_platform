@@ -97,6 +97,36 @@ function makeTaxOverviewPayload(release, area, suppSha) {
 				values: [obs(2_504_000)],
 			},
 			{
+				code: "schluesselzuweisungen_land",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs(6_059_000)],
+			},
+			{
+				code: "schluesselzuweisungen_15_fag",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen § 15 FAG",
+				label_en: "Key grants § 15 FAG",
+				budget_row: 2,
+				account: "4112000",
+				values: [obs(283_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige allgemeine Finanzzuweisungen",
+				label_en: "Other general grants",
+				budget_row: 2,
+				account: null,
+				values: [obs(462_000)],
+			},
+			{
 				code: "kreisumlage",
 				section: "levy",
 				total: false,
@@ -190,9 +220,13 @@ test("supplemented 2026 pages show single taxes and levies from preliminary-repo
 			for (const line of table.lines) {
 				if (line.row === 1 && line.item === null) {
 					line.amounts[colIdx] = 13_624_100;
+				} else if (line.row === 2 && line.item === null) {
+					line.amounts[colIdx] = 6_573_700;
+				} else if (line.row === 10 && line.item === null) {
+					line.amounts[colIdx] = 20_197_800;
 				} else if (line.row === 15 && line.item === null) {
 					line.amounts[colIdx] = 5_132_800;
-				} else if ((line.row === 1 || line.row === 15) && line.item !== null) {
+				} else if ((line.row === 1 || line.row === 2 || line.row === 15) && line.item !== null) {
 					const orig = line.amounts[colIdx];
 					line.amounts[colIdx] = null;
 					line.replaced = line.amounts.map((_, i) =>
@@ -347,6 +381,35 @@ items = ["Umlage"]
 		const workedTaxSection = llmsTxt.split("### 3. A single tax, levy or interest line")[1]?.split("\n## ")[0] ?? "";
 		assert.match(workedTaxSection, /tax-overview\.json/);
 		assert.match(workedTaxSection, /getTaxOverview/);
+
+		// R2 H1: when rows 1, 2 and 15 all drop single items (and Row 2 overview is declined by the
+		// rounding guard), topic "steuern" must include Row 2's printed row sum (6,573,700 EUR) so
+		// the 2026 headline and years table show 20,197,700 EUR rather than losing 6.57M EUR.
+		assert.match(topicTaxesDeText, /Zuwendungen und allgemeine Umlagen/);
+		assert.match(topicTaxesDeText, /6\.573\.700 €/);
+		assert.match(topicTaxesDeText, /20\.197\.700 €/);
+		assert.doesNotMatch(topicTaxesDeText, /Zusammen:\s*13\.624\.000 €/);
+
+		// R2 M1: the unit page (DE & EN) must also resolve dropped tax/levy items from taxOverview
+		// instead of denying the figures exist.
+		const unitDeHtml = await readFile(path.join(outDir, "2026/einheit/produktbudget-61100/index.html"), "utf8");
+		const unitDeText = stripTags(unitDeHtml);
+		assert.doesNotMatch(unitDeText, /Grundsteuer B:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(unitDeText, /Gewerbesteuer:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(unitDeText, /Kreisumlage:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.match(unitDeText, /Vorbericht/);
+
+		const unitEnHtml = await readFile(path.join(outDir, "en/2026/unit/produktbudget-61100/index.html"), "utf8");
+		const unitEnText = stripTags(unitEnHtml);
+		assert.doesNotMatch(unitEnText, /Grundsteuer B:\s*no longer broken down separately/);
+		assert.doesNotMatch(unitEnText, /Kreisumlage:\s*no longer broken down separately/);
+		assert.match(unitEnText, /preliminary report/);
+
+		// R2 L3: supplement notice link keeps the unit partial-plan page (page 25 in fixture) and
+		// unit source lines do not misattribute preliminary-report page 12 to unit 6.1.1.
+		assert.match(topicLeviesDeText, /1\. Nachtragshaushalt 2026, Seite 25/);
+		assert.doesNotMatch(topicLeviesDeText, /Steuern, allgemeine Zuweisungen und Umlagen \(PDF-Seite 12\)/);
+		assert.doesNotMatch(taxesDeText, /Steuern, allgemeine Zuweisungen und Umlagen \(PDF-Seite 12\)/);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
@@ -526,7 +589,10 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		taxOverview,
 	});
 	assert.ok(topicParts);
-	assert.equal(topicParts.totalAmount, 13_624_000);
+	// R2 H1 + F2: Row 1 uses taxOverview (13,624,000), Row 2 declines taxOverview (6,804,000) and
+	// falls back to unit 6.1.1's printed Row 2 sum (6,573,700) -> 20,197,700 (not 13,624,000, not 20,428,000).
+	assert.equal(topicParts.totalAmount, 20_197_700);
+	assert.ok(topicParts.entries.some((e) => e.row === 2 && e.amount === 6_573_700));
 });
 
 test("F6: preliminary-report fallback finds supplement 2026 in `others` after a newer plan selects 2026", () => {
