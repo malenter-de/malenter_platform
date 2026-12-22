@@ -673,6 +673,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		};
 		const transientHit = new Set();
 		const requestLog = [];
+		const connections = new Set();
 		let inFlight = 0;
 		let maxInFlight = 0;
 		let origin = "";
@@ -684,6 +685,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
 				const pathname = decodeURIComponent(urlObj.pathname);
 				requestLog.push(pathname);
+				connections.add(req.socket);
 
 				if (faults.transientFailOncePath === pathname && !transientHit.has(pathname)) {
 					transientHit.add(pathname);
@@ -948,6 +950,10 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			assert.ok(
 				requestLog.length >= 45,
 				`expected >= 45 sequential requests (40 sitemap + pages/data/footer), got ${requestLog.length}`,
+			);
+			assert.ok(
+				connections.size <= requestLog.length - 35,
+				`the sitemap sample must share one connection: ${connections.size} connections for ${requestLog.length} requests`,
 			);
 
 			// 2. Healthy run without explicit labels (auto-discovers budget, population, finance-stats labels).

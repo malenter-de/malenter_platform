@@ -14,8 +14,9 @@
 #   LIVE_CHECK_MAX_DURATION  overall time budget in seconds (default: 480, below
 #                            the 10-minute workflow timeout so the summary always prints)
 #
-# Every request runs sequentially (never in parallel) with up to 3 attempts so
-# shared hosting does not drop connections under a burst. All failures are
+# Every request runs sequentially (never in parallel) with up to 3 attempts, and
+# the sitemap sample shares one connection: shared hosting stops answering an
+# address that opens some 60 connections in a row. All failures are
 # collected and reported before exiting 1.
 set -uo pipefail
 
@@ -179,6 +180,25 @@ fetch_url() {
 
 	FETCH_STATUS="$status"
 	return 1
+}
+
+# Ask for many URLs over one kept-alive connection; sets BATCH_STATUS[url].
+# A URL without an entry got no answer and is left to fetch_url.
+declare -A BATCH_STATUS=()
+fetch_batch() {
+	local cfg="$TMP_DIR/batch.cfg"
+	local url status limit
+	limit=$((MAX_DURATION - SECONDS))
+	[ "$limit" -gt 0 ] || return 0
+	[ "$limit" -le 120 ] || limit=120
+	: >"$cfg"
+	for url in "$@"; do
+		printf 'url = "%s"\noutput = "/dev/null"\n' "$url" >>"$cfg"
+	done
+	while read -r status url; do
+		BATCH_STATUS["$url"]="$status"
+	done < <(timeout "$limit" curl -sS --compressed --connect-timeout 10 --max-time "$(effective_timeout)" \
+		-w '%{http_code} %{url}\n' -K "$cfg" 2>/dev/null)
 }
 
 # Fetch the leaf TLS certificate with per-attempt timeout and up to MAX_ATTEMPTS retries.
@@ -758,11 +778,20 @@ if [ "$FETCH_STATUS" = "200" ]; then
 				sample_indices+=("$idx")
 			done
 		fi
+		sample_urls=()
+		for idx in "${sample_indices[@]}"; do
+			[[ "${SITEMAP_URLS[$idx]}" != "${BASE_URL}/"* ]] || sample_urls+=("${SITEMAP_URLS[$idx]}")
+		done
+		[ "${#sample_urls[@]}" -eq 0 ] || fetch_batch "${sample_urls[@]}"
 		sm_ok=0
 		for idx in "${sample_indices[@]}"; do
 			url="${SITEMAP_URLS[$idx]}"
 			if [[ "$url" != "${BASE_URL}/"* ]]; then
 				fail "sitemap entry outside $BASE_URL: $url"
+				continue
+			fi
+			if [ "${BATCH_STATUS[$url]:-}" = "200" ]; then
+				sm_ok=$((sm_ok + 1))
 				continue
 			fi
 			s_hdr="$TMP_DIR/sm.hdr"
