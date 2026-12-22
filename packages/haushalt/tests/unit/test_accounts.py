@@ -1590,3 +1590,38 @@ def test_get_accounts_pins_half_euro_tolerance_non_null_count_and_financial_item
     fin_row1 = next(r for r in acc_fin["financial"] if r["row"] == 1)
     assert [it["item"] for it in fin_row1["items"]] == ["6012000", "6021000"]
     assert fin_row1["items"][0]["amounts"] == [400, 480, 440, None]
+
+    # (d) Nearest failing boundary above count/2: 1 non-null item with diff = +1 EUR
+    #     (|1| * 2 = 2 > 1 -> FAILS, pinning the strict half-euro-per-item bound).
+    one_item_over = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [(4, "result", 2024, 950), (5, "plan", 2025, 1100), (6, "result", 2025, 1051)],
+            ),
+        ],
+    )
+    mismatches_over: list[AccountsItemsMismatch] = []
+    acc_over = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *one_item_over)),
+        ars,
+        2025,
+        mismatches=mismatches_over,
+    )
+    assert next(r for r in acc_over["result"] if r["row"] == 1)["items"] == []
+    assert len(mismatches_over) == 1
+    assert (
+        mismatches_over[0].row,
+        mismatches_over[0].column,
+        mismatches_over[0].item_count,
+        mismatches_over[0].difference,
+    ) == (1, 6, 1, 1)
