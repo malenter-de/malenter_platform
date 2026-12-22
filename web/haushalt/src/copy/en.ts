@@ -2099,10 +2099,12 @@ export const en: Copy = {
 					{
 						text: "How much does {municipality} spend on childcare and schools – and what is the net cost to the municipality after own income?",
 						files: ["topics", "tasks"],
+						areaCodes: ["3", "2"],
 					},
 					{
 						text: "How has childcare spending developed over the years?",
 						files: ["topics", "tasks"],
+						areaCodes: ["3"],
 					},
 				],
 			},
@@ -2141,10 +2143,12 @@ export const en: Copy = {
 					{
 						text: "How much does the fire brigade cost in the latest budget plan?",
 						files: ["topics", "tasks"],
+						areaCodes: ["1"],
 					},
 					{
 						text: "How much does {municipality} spend on sport, culture, clubs or swimming facilities?",
-						files: ["tasks", "topics"],
+						files: ["topics", "tasks"],
+						areaCodes: ["4", "2"],
 					},
 				],
 			},
@@ -2155,6 +2159,7 @@ export const en: Copy = {
 					{
 						text: "How much money goes into roads, street lighting and paths – and how has that changed?",
 						files: ["topics", "tasks"],
+						areaCodes: ["5"],
 					},
 					{
 						text: "Does the latest budget plan end in a surplus or a deficit, and what did a supplementary budget change?",

@@ -46,6 +46,8 @@ export interface AskAiQuestionGroup {
 	questions: readonly {
 		text: string;
 		files: readonly BriefTopicId[];
+		/** Standard municipal product-area codes used to pick the matching chunk if a topic list splits. */
+		areaCodes?: readonly string[];
 	}[];
 }
 
@@ -2184,10 +2186,12 @@ export const de = {
 					{
 						text: "Wie viel gibt {municipality} für Kinderbetreuung und Schulen aus – und wie viel davon bleibt nach eigenen Einnahmen als Netto-Kosten bei der Gemeinde?",
 						files: ["topics", "tasks"],
+						areaCodes: ["3", "2"],
 					},
 					{
 						text: "Wie haben sich die Ausgaben für Kinderbetreuung über die Jahre entwickelt?",
 						files: ["topics", "tasks"],
+						areaCodes: ["3"],
 					},
 				],
 			},
@@ -2226,10 +2230,12 @@ export const de = {
 					{
 						text: "Was kostet die Freiwillige Feuerwehr im aktuellen Haushaltsplan?",
 						files: ["topics", "tasks"],
+						areaCodes: ["1"],
 					},
 					{
 						text: "Wie viel gibt {municipality} für Sport, Kultur, Vereine oder Bäder aus?",
-						files: ["tasks", "topics"],
+						files: ["topics", "tasks"],
+						areaCodes: ["4", "2"],
 					},
 				],
 			},
@@ -2240,6 +2246,7 @@ export const de = {
 					{
 						text: "Wie viel Geld fließt in Straßen, Beleuchtung und Wege – und wie hat sich das verändert?",
 						files: ["topics", "tasks"],
+						areaCodes: ["5"],
 					},
 					{
 						text: "Schließt der aktuelle Haushaltsplan mit einem Überschuss oder Fehlbetrag ab, und was hat ein Nachtragshaushalt daran geändert?",

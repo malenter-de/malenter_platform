@@ -60,7 +60,15 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 		return {
 			id: `ask-ai-q-${group.id}-${idx + 1}`,
 			text,
-			copyText: buildExampleQuestionPrompt(locale, municipality, Astro.site, briefFiles, entry.files, text),
+			copyText: buildExampleQuestionPrompt(
+				locale,
+				municipality,
+				Astro.site,
+				briefFiles,
+				entry.files,
+				text,
+				"areaCodes" in entry ? entry.areaCodes : undefined,
+			),
 		};
 	}),
 }));
