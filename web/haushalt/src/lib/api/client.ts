@@ -190,7 +190,7 @@ export async function getTaxOverview(ars: string): Promise<TaxOverview | null> {
 	try {
 		content = await readFile(filePath, "utf8");
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
 			return null;
 		}
 		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
