@@ -21,6 +21,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -31,6 +32,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const pkgRoot = path.resolve(__dirname, "../..");
+const realPkgRoot = realpathSync(pkgRoot);
 export const repoRoot = path.resolve(pkgRoot, "../..");
 export const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
@@ -194,20 +196,87 @@ export function computeBuildCacheKey(apiDir, extraEnv = {}, { sourcePaths } = {}
 	return hash.digest("hex").slice(0, 32);
 }
 
+function resolvePathWithRealAncestor(targetPath) {
+	const abs = path.resolve(targetPath);
+	const tail = [];
+	let cur = abs;
+	while (!existsSync(cur)) {
+		const parent = path.dirname(cur);
+		if (parent === cur) break;
+		tail.unshift(path.basename(cur));
+		cur = parent;
+	}
+	const realBase = existsSync(cur) ? realpathSync(cur) : cur;
+	return tail.length > 0 ? path.join(realBase, ...tail) : realBase;
+}
+
+function sweepDeadWorkDirs(workRoot) {
+	try {
+		for (const name of readdirSync(workRoot)) {
+			const pid = Number.parseInt(name.split("-")[0], 10);
+			if (!isPidAlive(pid)) {
+				rmSync(path.join(workRoot, name), { recursive: true, force: true });
+			}
+		}
+	} catch {}
+}
+
+/**
+ * Run `astro build` with an `--outDir` guaranteed to lie strictly inside
+ * `realPkgRoot`. Astro's `getOutDirWithinCwd` places `.prerender/` inside
+ * `outDir` only when `outDir` starts with `process.cwd()`; otherwise it falls
+ * back to `<cwd>/.astro/.prerender/`, where concurrent builds corrupt each
+ * other (and cross-device renames fail with EXDEV).
+ */
+function runAstroBuildIsolated(env, targetOutDir) {
+	if (targetOutDir) {
+		const resolvedTarget = resolvePathWithRealAncestor(targetOutDir);
+		if (resolvedTarget.startsWith(realPkgRoot + path.sep)) {
+			const relOut = path.relative(realPkgRoot, resolvedTarget);
+			const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
+				cwd: realPkgRoot,
+				env,
+				encoding: "utf8",
+			});
+			return {
+				status: res.status ?? 1,
+				stdout: res.stdout ?? "",
+				stderr: res.stderr ?? "",
+			};
+		}
+	}
+
+	const workRoot = path.join(realPkgRoot, ".astro/.build-work");
+	mkdirSync(workRoot, { recursive: true });
+	sweepDeadWorkDirs(workRoot);
+	const workDir = path.join(workRoot, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+	mkdirSync(workDir, { recursive: true });
+	try {
+		const relWork = path.relative(realPkgRoot, workDir);
+		const res = spawnSync(astroBin, ["build", "--outDir", relWork], {
+			cwd: realPkgRoot,
+			env,
+			encoding: "utf8",
+		});
+		const result = {
+			status: res.status ?? 1,
+			stdout: res.stdout ?? "",
+			stderr: res.stderr ?? "",
+		};
+		if (result.status === 0 && targetOutDir) {
+			rmSync(targetOutDir, { recursive: true, force: true });
+			copyTreeReflink(workDir, targetOutDir);
+		}
+		return result;
+	} finally {
+		rmSync(workDir, { recursive: true, force: true });
+	}
+}
+
 /** Run an uncached Astro build directly (for expected-failure tests). */
 export function runAstroBuildRaw(apiDir, outDir, extraEnv = {}) {
 	const env = normalizeBuildEnv(apiDir, extraEnv);
-	const args = outDir ? ["build", "--outDir", outDir] : ["build"];
-	const res = spawnSync(astroBin, args, {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	return {
-		status: res.status ?? 1,
-		stdout: res.stdout ?? "",
-		stderr: res.stderr ?? "",
-	};
+	return runAstroBuildIsolated(env, outDir);
 }
 
 function readReadyEntry(entryRoot) {
@@ -286,16 +355,7 @@ function recordBuildEvent(kind, key) {
 }
 
 function defaultBuildRunner(env, outDir) {
-	const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	return {
-		status: res.status ?? 1,
-		stdout: res.stdout ?? "",
-		stderr: res.stderr ?? "",
-	};
+	return runAstroBuildIsolated(env, outDir);
 }
 
 /**
@@ -314,8 +374,9 @@ export function buildSiteCached(
 		allowFailure = false,
 	} = {},
 ) {
+	const resolvedCacheDir = path.resolve(cacheDir);
 	const key = computeBuildCacheKey(apiDir, extraEnv, { sourcePaths });
-	const entryRoot = path.join(cacheDir, key);
+	const entryRoot = path.join(resolvedCacheDir, key);
 
 	// Fast path: already published and valid.
 	const existing = readReadyEntry(entryRoot);
@@ -324,8 +385,8 @@ export function buildSiteCached(
 		return existing;
 	}
 
-	mkdirSync(cacheDir, { recursive: true });
-	const lockDir = path.join(cacheDir, `${key}.lock`);
+	mkdirSync(resolvedCacheDir, { recursive: true });
+	const lockDir = path.join(resolvedCacheDir, `${key}.lock`);
 	const deadline = Date.now() + WAIT_TIMEOUT_MS;
 	let acquired = false;
 
@@ -357,7 +418,7 @@ export function buildSiteCached(
 
 	const env = normalizeBuildEnv(apiDir, extraEnv);
 	const stagingDir = path.join(
-		cacheDir,
+		resolvedCacheDir,
 		`${key}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 	);
 	const stagingDist = path.join(stagingDir, "dist");
@@ -370,7 +431,7 @@ export function buildSiteCached(
 			return hitAfterLock;
 		}
 
-		sweepDeadStagingDirs(cacheDir, key);
+		sweepDeadStagingDirs(resolvedCacheDir, key);
 		mkdirSync(stagingDist, { recursive: true });
 
 		const res = buildRunner(env, stagingDist);
