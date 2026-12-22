@@ -42,7 +42,7 @@ output)*:
 |---|---|---|---|
 | Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 32 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan | not checked: the overall plans are not read yet | not checked | |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021 and 2025: yes; 2023: the fire brigade's financial plan is printed twice; 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes, but for one unit's internal charge; 2022: no unit prints the borrowing, and one row of ours is wrong |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -61,8 +61,8 @@ of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
 `corrections.toml` was proof-read against the originals by Claude Sonnet
 5.6 on 2026-12-22 by Kyell's order; no person has checked them
 ([report](docs/reviews/2026-12-22-proof-corrections.md)).
-The balance sheets and the overall plans of the yearly plans are still
-open; the overall plans of the 2026 supplement are read and hold.
+The balance sheets are still open. Every total of the release was compared
+with the printed documents on 2026-12-22 (data strand, step 2).
 
 ### Milestones
 
@@ -87,23 +87,23 @@ assumes, and by shortcuts that are now debts:
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** Sonnet 5.6 read every entry of `corrections.toml` against the printed pages (2026-12-22, `docs/reviews/2026-12-22-proof-corrections.md`); the texts are open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,192 of 209,260 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row). A second one changes no figure (four zero cells of the supplement lack their supplement number). Both still to be fixed |
 
 ### What comes next
 
 *(2026-12-22, in the order that serves a resident most.)*
 
-1. **A proof-reading of what agents wrote** (`corrections.toml`, the
-   glossary, the method page, the English texts, the accessibility
-   statement) **and of every total against the printed overall plans**
-   (data strand, step 2). Decided (Kyell, 2026-12-22): Sonnet 5.6 does it
-   as work packages, a model of the other family reviews.
-2. **Wrong or missing income, found live on 2026-12-22.** The topic pages
-   "Steuern und Zuweisungen" and "Kreisumlage" of 2026 say 0 EUR, because
-   the supplement prints rows only (`hh-topic-dropped`). The annual
-   accounts' single accounts, about 60 of income in 2025, are released but
-   not in the API's answer (`hh-accounts-items`) and so on no page
-   (`hh-income-web`).
+1. **A proof-reading of what agents wrote.** Decided (Kyell, 2026-12-22):
+   Sonnet 5.6 does it as work packages, a model of the other family reviews.
+   Done: every entry of `corrections.toml`, and every total against the
+   printed documents ([report](docs/reviews/2026-12-22-proof-totals.md)).
+   Next: what the totals showed (`hh-proof-fixes`: E1, E2, D1, D2), then the
+   glossary, the method page, the English texts and the accessibility
+   statement (`hh-proof-texts`).
+2. **Income in detail.** The annual accounts' single accounts, about 60 of
+   income in 2025, are in the API's answer (`hh-accounts-items`) and not yet
+   on a page (`hh-income-web`). The municipality's own overview of taxes,
+   grants and levies 2016 to 2026 follows (`hh-tax-overview`).
 3. **Long official series with their breaks marked** (Kyell, 2026-12-22):
    debt from 2009, taxes and tax rates from 2004 (`hh-stats-history`),
    residents from 2000 (`hh-population-history`), then one page over all of
@@ -200,7 +200,15 @@ as a question about what the plans print:
    tables from distinct ones, attribute every table to its unit, and add
    the check that children add up to their parent.
 2. **Read the overall plans** (Gesamtergebnisplan, Gesamtfinanzplan) and
-   check every plan's departments against them.
+   check every plan's departments against them. **Proven** on 2026-12-22 by
+   `just budget-proof`, a second reader, for release 2026-12-21.4
+   ([report](docs/reviews/2026-12-22-proof-totals.md)): the released overall
+   plans, the accounts of 2019 to 2025 and the supplement equal their print
+   but for named corrections; every released unit figure is printed on its
+   page but for one row of plan 2022; the sums of the units differ from the
+   overall plans, statutes and overviews only where the documents contradict
+   themselves, or through that row. No overall financial plan is released for
+   2021 and 2023 to 2026: there the printed one was compared with the units.
 3. **Link the years:** the product framework's code as the key, and a
    reviewed list in the instance's configuration for what was
    reorganised. With it the read API gains the series of an area or a

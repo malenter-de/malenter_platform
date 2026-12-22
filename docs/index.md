@@ -13,7 +13,10 @@
   [open sources for Malente and its villages](research/sources-2026-12.md),
   [how budget portals present their data](research/budget-portals-2026-12.md),
   [charting libraries](research/chart-libraries-2026-12.md)
-- Reviews: [the proof-reading of the corrections, 2026-12-22](reviews/2026-12-22-proof-corrections.md)
+- Reviews:
+  [the portal as residents and the town hall see it, 2026-12-22](reviews/2026-12-22-ux-citizens.md),
+  [every total against the printed documents, 2026-12-22](reviews/2026-12-22-proof-totals.md),
+  [the proof-reading of the corrections, 2026-12-22](reviews/2026-12-22-proof-corrections.md)
 - [STRUCTURE.md](STRUCTURE.md): where documentation belongs
 - [monorepo.md](monorepo.md): adding a package, a crate or the web package
 - [development/](development/): commits, tests,
