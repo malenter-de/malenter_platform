@@ -126,6 +126,19 @@ const { model }: Props = $props();
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+/**
+ * Accessible name for a linked SVG flow band that always starts with its
+ * visible label and short amount (WCAG 2.5.3 Label in Name) while preserving
+ * the exact euro figure and share for screen readers.
+ */
+function bandAriaLabel(band: FlowBandView, showKeyPrefix = false): string {
+	const shortMatchesExact = band.amountShort === band.amountExact;
+	const base = shortMatchesExact
+		? `${band.label}: ${band.amountExact} (${band.shareLabel})`
+		: `${band.label}: ${band.amountShort} (${band.amountExact}, ${band.shareLabel})`;
+	return showKeyPrefix ? `${band.key}: ${base}` : base;
+}
+
 function wrapLines(text: string, maxChars: number): string[] {
 	if (text.length <= maxChars) return [text];
 	const words = text.split(/\s+/);
@@ -579,7 +592,7 @@ const mobIds = $derived(
 								class={`flow-band flow-band-${item.band.kind}`}
 								href={item.band.href}
 								tabindex="0"
-								aria-label={item.band.title}
+								aria-label={bandAriaLabel(item.band)}
 								data-flow-band
 								data-flow-side="left"
 								data-flow-id={item.band.id}
@@ -613,8 +626,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_LEFT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_LEFT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</a>
@@ -694,7 +711,7 @@ const mobIds = $derived(
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								href={item.band.href}
 								tabindex="0"
-								aria-label={item.band.title}
+								aria-label={bandAriaLabel(item.band)}
 								data-flow-band
 								data-flow-side="right"
 								data-flow-id={item.band.id}
@@ -735,8 +752,12 @@ const mobIds = $derived(
 									lang={item.band.labelLang}
 								>
 									{#each item.nameLines as line, lIdx (lIdx)}
+										{#if lIdx > 0}
+											{" "}
+										{/if}
 										<tspan x={DESK_RIGHT_LABEL_X} dy={lIdx === 0 ? "0" : "17"}>{line}</tspan>
 									{/each}
+									{" "}
 									<tspan class="flow-lbl-amt tnum" x={DESK_RIGHT_LABEL_X} dy="17">{item.band.amountShort}</tspan>
 								</text>
 							</a>
@@ -853,7 +874,7 @@ const mobIds = $derived(
 								class={`flow-band flow-band-${item.band.kind}`}
 								href={item.band.href}
 								tabindex="0"
-								aria-label={item.band.title}
+								aria-label={bandAriaLabel(item.band, !item.labelLines)}
 								data-flow-band
 								data-flow-side="left"
 								data-flow-id={item.band.id}
@@ -879,8 +900,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}
@@ -975,7 +1000,7 @@ const mobIds = $derived(
 								class={`flow-band flow-band-${item.band.kind}${item.band.colorSlot ? ` slot-${item.band.colorSlot}` : ""}`}
 								href={item.band.href}
 								tabindex="0"
-								aria-label={item.band.title}
+								aria-label={bandAriaLabel(item.band, !item.labelLines)}
 								data-flow-band
 								data-flow-side="right"
 								data-flow-id={item.band.id}
@@ -1008,8 +1033,12 @@ const mobIds = $derived(
 										lang={item.band.labelLang}
 									>
 										{#each item.labelLines as line, lIdx (lIdx)}
+											{#if lIdx > 0}
+												{" "}
+											{/if}
 											<tspan x={MOB_LABEL_X} dy={lIdx === 0 ? "0" : "14"}>{line}</tspan>
 										{/each}
+										{" "}
 										<tspan class="mob-lbl-amt tnum" x={MOB_LABEL_X} dy="14">{item.band.amountShort}</tspan>
 									</text>
 								{:else}

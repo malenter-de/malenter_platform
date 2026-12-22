@@ -43,6 +43,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
+import { type AreaEnglishNames, resolveAreaEnglishName } from "./instance-config.ts";
 import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -818,6 +819,8 @@ export interface InvestmentUnitItem {
 	labelLang?: string;
 	areaLabel: string | null;
 	areaLabelLang?: string;
+	areaPrintedLabel?: string;
+	areaPrintedLabelLang?: string;
 	colorSlot: ChartSlot;
 	amount: number;
 	amountShort: string;
@@ -878,9 +881,20 @@ export function prepareInvestmentUnits(params: {
 	isAccountsFallback: boolean;
 	isProvisionalPlan: boolean;
 	locale: Locale;
+	areasEn?: AreaEnglishNames;
 }): PreparedInvestmentUnits {
-	const { index, col, fiscalYear, sourcePlanYear, unitView, pageTotal, isAccountsFallback, isProvisionalPlan, locale } =
-		params;
+	const {
+		index,
+		col,
+		fiscalYear,
+		sourcePlanYear,
+		unitView,
+		pageTotal,
+		isAccountsFallback,
+		isProvisionalPlan,
+		locale,
+		areasEn,
+	} = params;
 	const inv = copy[locale].investments;
 	const dataLang = locale === "de" ? undefined : "de";
 
@@ -890,6 +904,8 @@ export function prepareInvestmentUnits(params: {
 		labelLang?: string;
 		areaLabel: string | null;
 		areaLabelLang?: string;
+		areaPrintedLabel?: string;
+		areaPrintedLabelLang?: string;
 		colorSlot: ChartSlot;
 		amount: number;
 		href?: string;
@@ -902,12 +918,16 @@ export function prepareInvestmentUnits(params: {
 		if (amount === null || amount <= 0) continue;
 		const trail = getTrail(index, node.id);
 		const area = trail.find((step) => step.kind === "area");
+		const printedArea = area ? normalizePrintedLabel(area.label) : null;
+		const englishArea = locale === "en" && area ? resolveAreaEnglishName(area, areasEn) : null;
 		rawItems.push({
 			id: node.id,
 			label: normalizePrintedLabel(node.label),
 			labelLang: dataLang,
-			areaLabel: area ? normalizePrintedLabel(area.label) : null,
-			areaLabelLang: area ? dataLang : undefined,
+			areaLabel: englishArea ?? printedArea,
+			areaLabelLang: englishArea ? undefined : area ? dataLang : undefined,
+			areaPrintedLabel: englishArea && printedArea ? printedArea : undefined,
+			areaPrintedLabelLang: englishArea && printedArea ? "de" : undefined,
 			colorSlot: nodeColour(index, node.id).slot,
 			amount,
 			href: node.unit ? `${unitRoute(locale, fiscalYear, node.unit.slug, unitView)}#${PICTURE_ANCHOR}` : undefined,

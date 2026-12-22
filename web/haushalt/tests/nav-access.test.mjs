@@ -644,6 +644,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 									.toLowerCase();
 							const visibleOnly = stripTags(
 								m[2]
+									.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, " ")
 									.replace(/<span\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi, " ")
 									.replace(/<[^>]*\baria-hidden="true"[^>]*>[\s\S]*?<\/[^>]+>/gi, " "),
 							);

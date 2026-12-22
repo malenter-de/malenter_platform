@@ -29,6 +29,10 @@ interface Props {
 }
 
 const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = Astro.props;
+const resolvedParentAriaLabel =
+	parentAriaLabel && parentStep.printedLabel && !parentAriaLabel.includes(parentStep.printedLabel)
+		? `${parentAriaLabel} (${parentStep.printedLabel})`
+		: parentAriaLabel;
 ---
 
 <div class="page-trails" data-page-trails>
@@ -69,7 +73,7 @@ const { trails, secondaryTrail, parentStep, parentAriaLabel, detailsSummary } = 
 			class="parent-link"
 			href={parentStep.href}
 			lang={parentStep.printedLabel ? undefined : parentStep.labelLang}
-			aria-label={parentAriaLabel}
+			aria-label={resolvedParentAriaLabel}
 			data-parent-link
 		>
 			{parentStep.printedLabel

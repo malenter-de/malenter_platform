@@ -72,14 +72,27 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 		return path.resolve(explicit);
 	}
 
-	// 1. Check sibling `instance.toml` beside HAUSHALT_API_DIR (self-contained test fixtures).
+	// 1. Check sibling `instance.toml` beside HAUSHALT_API_DIR (self-contained test fixtures),
+	// verifying that its `[area].ars` matches the municipality being built.
+	let siblingPath: string | null = null;
 	try {
 		const apiDir = resolveApiDir();
 		const besideApi = path.join(path.dirname(apiDir), "instance.toml");
 		const info = await stat(besideApi);
-		if (info.isFile()) return besideApi;
+		if (info.isFile()) siblingPath = besideApi;
 	} catch {
 		// fall through to instances/ lookup
+	}
+	if (siblingPath) {
+		const raw = await readFile(siblingPath, "utf8");
+		const fileArs = parseInstanceArs(raw);
+		if (fileArs === ars) return siblingPath;
+		emitInstanceWarning(
+			opts,
+			`sibling-mismatch|${ars}|${siblingPath}|${fileArs ?? "missing"}`,
+			`loadAreaEnglishNames(${ars}): refusing sibling "${siblingPath}" whose [area].ars is ${fileArs ? `"${fileArs}"` : "missing"} (expected "${ars}").`,
+		);
+		return null;
 	}
 
 	// 2. Match `instances/<dir>/instance.toml` by `[area].ars`.
@@ -133,20 +146,29 @@ export async function loadAreaEnglishNames(
 ): Promise<Record<string, string>> {
 	const filePath = await resolveInstanceFilePath(ars, opts);
 	if (!filePath) return {};
+	const explicit = Boolean(process.env.HAUSHALT_INSTANCE_FILE?.trim());
 	let info: { mtimeMs: number; size: number };
 	try {
 		info = await stat(filePath);
 	} catch (error) {
-		if (process.env.HAUSHALT_INSTANCE_FILE?.trim()) {
+		if (explicit) {
 			throw new Error(`HAUSHALT_INSTANCE_FILE="${filePath}" could not be read.`, { cause: error });
 		}
 		return {};
 	}
-	const cacheKey = `${filePath}|${info.mtimeMs}|${info.size}`;
+	const cacheKey = `${ars}|${filePath}|${info.mtimeMs}|${info.size}`;
 	if (cachedKey === cacheKey) {
 		return cachedAreasEn;
 	}
 	const raw = await readFile(filePath, "utf8");
+	if (explicit) {
+		const fileArs = parseInstanceArs(raw);
+		if (fileArs !== ars) {
+			throw new Error(
+				`HAUSHALT_INSTANCE_FILE="${filePath}" has [area].ars=${fileArs ? `"${fileArs}"` : "missing"}, expected "${ars}".`,
+			);
+		}
+	}
 	const parsed = parseInstanceAreaNamesEn(raw);
 	cachedKey = cacheKey;
 	cachedAreasEn = parsed;

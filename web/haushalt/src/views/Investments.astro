@@ -26,7 +26,14 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	loadAreaEnglishNames,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalYearView,
 	hasDistinctInvestmentsPlan,
@@ -68,9 +75,10 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree] = await Promise.all([
+const [plan, tree, areasEn] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const index = indexLensTree(tree);
 
@@ -155,6 +163,7 @@ const investmentUnits =
 				isAccountsFallback: false,
 				isProvisionalPlan: heroIsActual,
 				locale,
+				areasEn,
 			})
 		: rootFin.sourceKind === "accounts" && hasPlanActualColumn(ctx.entry)
 			? prepareInvestmentUnits({
@@ -167,6 +176,7 @@ const investmentUnits =
 					isAccountsFallback: true,
 					isProvisionalPlan: true,
 					locale,
+					areasEn,
 				})
 			: null;
 
