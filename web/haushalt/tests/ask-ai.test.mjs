@@ -1591,6 +1591,277 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 	}
 });
 
+test("Build split fixture (F6, Reqs 2 & 7): Astro build with split units emits -1/-2 chunks, keeps stable base index file, and wires overview, llms.txt, head links, .htaccess, and sitemap", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ask-ai-split-build-"));
+	try {
+		const splitApi = path.join(tmpBase, "api");
+		const ars = "999990000088";
+		const area = { ars, name: "Musterstadt" };
+		const release = { label: "2026-12-22.3", released_at: "2026-12-22T10:00:00Z", licence: "CC-BY-4.0" };
+		const unitCount = 130;
+		const areaCount = 6;
+		const totalExp = unitCount * 100_000;
+		const totalInc = Math.round(totalExp * 0.94);
+		const fig2026 = {
+			fiscal_year: 2026,
+			role: "plan",
+			income: totalInc,
+			expenses: totalExp,
+			result: totalInc - totalExp,
+		};
+		const doc = {
+			plan_year: 2026,
+			kind: "budget_plan",
+			title: "Haushaltsplan 2026 der Stadt Musterstadt",
+			official_url: "https://example.invalid/musterstadt/haushalt-2026.pdf",
+			sha256: "b".repeat(64),
+			pages: 260,
+			fetched_at: "2026-01-10T08:00:00Z",
+			tables: unitCount,
+			held_back: 0,
+			held_back_tables: [],
+		};
+		const cols = [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }];
+		const nodes = [
+			{ id: "root", parent: null, kind: "root", label: "Gesamthaushalt", code: null, unit: null, figures: [fig2026] },
+		];
+		for (let a = 1; a <= areaCount; a += 1) {
+			nodes.push(
+				{
+					id: `area-${a}`,
+					parent: "root",
+					kind: "area",
+					label: `Aufgabenbereich ${a}`,
+					code: String(a),
+					unit: null,
+					figures: [fig2026],
+				},
+				{
+					id: `group-${a}-1`,
+					parent: `area-${a}`,
+					kind: "group",
+					label: `Produktgruppe ${a}.1`,
+					code: `${a}.1`,
+					unit: null,
+					figures: [fig2026],
+				},
+			);
+		}
+
+		const unitDir = path.join(splitApi, "v1/budget", ars, "plans/2026/units");
+		const lensDir = path.join(splitApi, "v1/budget", ars, "plans/2026/lenses");
+		await mkdir(unitDir, { recursive: true });
+		await mkdir(lensDir, { recursive: true });
+
+		for (let i = 1; i <= unitCount; i += 1) {
+			const a = ((i - 1) % areaCount) + 1;
+			const slug = `produktbudget-${String(10000 + i)}`;
+			const exp = (unitCount - i + 1) * 1000;
+			const inc = Math.round(exp * 0.25);
+			const unitMeta = {
+				slug,
+				level: "Produktbudget",
+				key: String(10000 + i),
+				code: `${a}.1.${i}`,
+				name: `Kommunale Einrichtung Nummer ${i}`,
+			};
+			nodes.push({
+				id: `unit-${slug}`,
+				parent: `group-${a}-1`,
+				kind: "unit",
+				label: unitMeta.name,
+				code: unitMeta.code,
+				unit: unitMeta,
+				figures: [{ fiscal_year: 2026, role: "plan", income: inc, expenses: exp, result: inc - exp }],
+			});
+			await writeFile(
+				path.join(unitDir, `${slug}.json`),
+				JSON.stringify({
+					release,
+					area,
+					plan_year: 2026,
+					document: doc,
+					unit: unitMeta,
+					trails: {
+						task: [
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: `area-${a}`, kind: "area", label: `Aufgabenbereich ${a}` },
+							{ id: `group-${a}-1`, kind: "group", label: `Produktgruppe ${a}.1` },
+							{ id: `unit-${slug}`, kind: "unit", label: unitMeta.name },
+						],
+					},
+					children: [],
+					tables: [
+						{
+							statement: "result",
+							part: 1,
+							detailed: false,
+							pages: [10 + i],
+							check: "exact",
+							columns: cols,
+							lines: [
+								{
+									row: 10,
+									item: null,
+									breakdown: null,
+									total: true,
+									groups: [],
+									label: "Summe der Erträge",
+									page: 10 + i,
+									amounts: [inc],
+								},
+								{
+									row: 18,
+									item: null,
+									breakdown: null,
+									total: true,
+									groups: [],
+									label: "Summe der Aufwendungen",
+									page: 10 + i,
+									amounts: [exp],
+								},
+								{
+									row: 26,
+									item: null,
+									breakdown: null,
+									total: true,
+									groups: [],
+									label: "Ergebnis",
+									page: 10 + i,
+									amounts: [inc - exp],
+								},
+							],
+						},
+					],
+				}),
+			);
+		}
+
+		await writeFile(
+			path.join(splitApi, "v1/budget.json"),
+			JSON.stringify({ release, budgets: [{ area, plan_years: [2026] }] }),
+		);
+		await writeFile(
+			path.join(splitApi, "v1/budget", `${ars}.json`),
+			JSON.stringify({
+				release,
+				area,
+				plans: [{ plan_year: 2026, document: doc, units: unitCount, totals: [fig2026] }],
+				years: [
+					{
+						fiscal_year: 2026,
+						status: "plan",
+						best: { plan_year: 2026, role: "plan", totals: fig2026 },
+						planned: { plan_year: 2026, role: "plan", totals: fig2026 },
+						accounts: null,
+					},
+				],
+			}),
+		);
+		await writeFile(
+			path.join(splitApi, "v1/budget", ars, "documents.json"),
+			JSON.stringify({ release, area, documents: [doc] }),
+		);
+		await writeFile(
+			path.join(splitApi, "v1/budget", ars, "plans/2026.json"),
+			JSON.stringify({
+				release,
+				area,
+				plan_year: 2026,
+				document: doc,
+				units: unitCount,
+				columns: cols,
+				totals: [fig2026],
+				lenses: ["task"],
+			}),
+		);
+		await writeFile(
+			path.join(lensDir, "task.json"),
+			JSON.stringify({ release, area, plan_year: 2026, lens: "task", nodes }),
+		);
+
+		const distSplit = path.join(tmpBase, "dist-split");
+		buildSiteToOutDir(splitApi, distSplit);
+
+		// 1. Both numbered split chunks AND the stable base index file must exist in dist/ for DE and EN.
+		for (const [locale, overviewPath, basePath, part1Path, part2Path] of [
+			[
+				"de",
+				"/haushalt-kompakt.txt",
+				"/haushalt-einheiten.txt",
+				"/haushalt-einheiten-1.txt",
+				"/haushalt-einheiten-2.txt",
+			],
+			["en", "/en/budget-brief.txt", "/en/budget-units.txt", "/en/budget-units-1.txt", "/en/budget-units-2.txt"],
+		]) {
+			const overviewText = await readFile(path.join(distSplit, overviewPath.slice(1)), "utf8");
+			const part1Text = await readFile(path.join(distSplit, part1Path.slice(1)), "utf8");
+			const part2Text = await readFile(path.join(distSplit, part2Path.slice(1)), "utf8");
+			const baseText = await readFile(path.join(distSplit, basePath.slice(1)), "utf8");
+
+			for (const [label, text] of [
+				[overviewPath, overviewText],
+				[part1Path, part1Text],
+				[part2Path, part2Text],
+				[basePath, baseText],
+			]) {
+				const endMarker = locale === "de" ? de.compactBrief.endMarker : en.compactBrief.endMarker;
+				assert.ok(
+					text.length <= MAX_BRIEF_FILE_CHARS,
+					`${label} exceeds ${MAX_BRIEF_FILE_CHARS} chars: ${text.length}`,
+				);
+				assert.equal(text.trimEnd().split("\n").at(-1), endMarker, `${label} missing end marker`);
+			}
+
+			// Base index file lists the numbered chunk URLs so bookmarked addresses never 404.
+			assert.ok(baseText.includes(`${siteOrigin}${part1Path}`), `${basePath} must link ${part1Path}`);
+			assert.ok(baseText.includes(`${siteOrigin}${part2Path}`), `${basePath} must link ${part2Path}`);
+			// Overview lists the numbered chunks directly.
+			assert.ok(overviewText.includes(`${siteOrigin}${part1Path}`), `${overviewPath} must link ${part1Path}`);
+			assert.ok(overviewText.includes(`${siteOrigin}${part2Path}`), `${overviewPath} must link ${part2Path}`);
+		}
+
+		// 2. llms.txt lists the split -1/-2 files and every listed brief file exists in distSplit.
+		const llms = await readFile(path.join(distSplit, "llms.txt"), "utf8");
+		for (const p of [
+			"/haushalt-einheiten-1.txt",
+			"/haushalt-einheiten-2.txt",
+			"/en/budget-units-1.txt",
+			"/en/budget-units-2.txt",
+		]) {
+			assert.ok(llms.includes(`${siteOrigin}${p}`), `llms.txt must list split file ${p}`);
+		}
+
+		// 3. .htaccess grants CORS to both numbered chunks and the stable base index; sitemap excludes all of them.
+		const htaccess = await readFile(path.join(distSplit, ".htaccess"), "utf8");
+		const corsLine = htaccess.match(/<If\s+"%\{REQUEST_URI\}\s*=~\s*m#\^\/\(\?:([^#]+)\)\$#">/)?.[1] ?? "";
+		const sitemap = await readFile(path.join(distSplit, "sitemap.xml"), "utf8");
+		for (const p of [
+			"/haushalt-einheiten.txt",
+			"/haushalt-einheiten-1.txt",
+			"/haushalt-einheiten-2.txt",
+			"/en/budget-units.txt",
+			"/en/budget-units-1.txt",
+			"/en/budget-units-2.txt",
+		]) {
+			const escaped = p.slice(1).replaceAll(".", "\\.");
+			assert.ok(corsLine.includes(escaped), `.htaccess CORS must cover ${p}`);
+			assert.equal(sitemap.includes(p), false, `sitemap.xml must exclude ${p}`);
+		}
+
+		// 4. Built HTML pages carry <link rel="alternate" type="text/plain"> for the split -1/-2 files.
+		const deHome = await readFile(path.join(distSplit, "index.html"), "utf8");
+		const enHome = await readFile(path.join(distSplit, "en/index.html"), "utf8");
+		assert.ok(deHome.includes(`href="${siteOrigin}/haushalt-einheiten-1.txt"`));
+		assert.ok(deHome.includes(`href="${siteOrigin}/haushalt-einheiten-2.txt"`));
+		assert.ok(enHome.includes(`href="${siteOrigin}/en/budget-units-1.txt"`));
+		assert.ok(enHome.includes(`href="${siteOrigin}/en/budget-units-2.txt"`));
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
 test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 file question prompt), zero layout shift, zero CSP violations, no download/attach fallback, complete without JS, and header widths", async (t) => {
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
