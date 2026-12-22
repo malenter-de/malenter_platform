@@ -1,0 +1,380 @@
+"""Unit tests for ``haushalt.proof`` on synthetic page text and release files."""
+
+from __future__ import annotations
+
+import ast
+import csv
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+
+import pytest
+
+import haushalt.proof
+from haushalt.instance import Amend
+from haushalt.proof.checker import Checker
+from haushalt.proof.explanations import (
+    Explanations,
+    Known,
+    ProofConfigError,
+    load_explanations,
+)
+from haushalt.proof.partial import read_unit_page
+from haushalt.proof.printed import printed_table
+from haushalt.proof.prose import find_overviews, find_statutes
+from haushalt.proof.release import load_release
+from haushalt.proof.report import markdown, summary
+from haushalt.proof.tables import find_tables
+from haushalt.proof.text import decode_line, euros, to_cents
+
+pytestmark = pytest.mark.unit
+
+_ENDS = (64, 80, 96)
+
+
+def line(label: str, *values: str, ends: Sequence[int] = _ENDS) -> str:
+    """Set figures right-aligned under the columns, an empty string as a blank cell."""
+    text = label
+    for value, end in zip(values, ends, strict=False):
+        text = text.ljust(end - len(value)) + value
+    return text
+
+
+def header() -> str:
+    text = " 1     2    3"
+    for number, end in zip(("4", "5", "6"), _ENDS, strict=True):
+        text = text.ljust(end - 6) + number
+    return text
+
+
+def plan_page(title: str, *rows: str) -> str:
+    years = line("", "2024", "2025", "2026")
+    return "\n".join([title, years, "       Ertrags- und Aufwandsarten", header(), *rows])
+
+
+def overall_page(taxes: str = "1.200") -> str:
+    return plan_page(
+        "     Ergebnisplan 2026",
+        line("40     1      Steuern", "1.000", "1.100", taxes),
+        line("50    11      Personalaufwendungen", "300", "", "400"),
+        line("       17   = Aufwendungen", "300", "0", "400"),
+    )
+
+
+def test_figures_are_read_in_cents_and_rounded_half_away_from_zero() -> None:
+    assert to_cents("1.234,50") == 123450
+    assert to_cents("1.180.900,00-") == -118090000
+    assert euros(to_cents("-2,50")) == -3
+    assert euros(to_cents("2,49")) == 2
+
+
+def test_a_line_of_a_font_without_character_map_is_decoded() -> None:
+    encoded = "".join(chr(ord(char) - 29) for char in "1.234")
+    assert decode_line(f"   {encoded}") == "   1.234"
+    assert decode_line("   Ergebnisplan 2026") == "   Ergebnisplan 2026"
+
+
+def test_a_table_keeps_blank_cells_blank_and_dates_its_columns() -> None:
+    table = find_tables([overall_page()])[0]
+
+    assert table.statement == "result"
+    assert table.columns == (4, 5, 6)
+    assert table.years == {4: 2024, 5: 2025, 6: 2026}
+    assert sorted(table.rows["11"]) == [4, 6]
+    assert table.rows["1"][6].cents == 120000
+    assert table.unplaced == []
+
+
+def test_outflows_printed_negative_are_turned_positive() -> None:
+    page = plan_page(
+        "     Ergebnisplan 2026",
+        line("50    11      Personalaufwendungen", "-300", "-350", "-400"),
+        line("       17   = Aufwendungen", "-300", "-350", "-400"),
+        line("       18   = Ergebnis", "-10", "-20", "-30"),
+    )
+
+    printed = printed_table(find_tables([page])[0])
+
+    assert printed.cell("11", 2026) == 400
+    assert printed.cell("17", 2024) == 300
+    assert printed.cell("18", 2025) == -20
+
+
+def test_a_partial_plan_is_no_whole_table() -> None:
+    page = overall_page().replace("Ergebnisplan 2026", "Teilergebnisplan 2026")
+
+    assert find_tables([page]) == []
+    assert len(find_tables([page.replace("Teilergebnisplan 2026", "Teilergebnisplan Amt X")])) == 0
+
+
+def test_figures_on_the_account_codes_belong_to_the_row_below_them() -> None:
+    page = "\n".join(
+        [
+            "     Teilfinanzplan",
+            "       1       2                     3            4           5           6",
+            line("       4    63    Entgelte"),
+            "            641,",
+            line("            642,", "0", "1.198.650", "1.112.700"),
+            "       5     646 privatrechtliche Entgelte",
+            line("       6    648   Erstattungen", "0", "2.300", "2.300"),
+        ]
+    )
+
+    found = read_unit_page(page)
+
+    assert found is not None
+    assert "4" not in found.rows
+    assert found.rows["5"] == [(0, 119865000, 111270000)]
+    assert found.rows["6"] == [(0, 230000, 230000)]
+
+
+def test_a_statute_is_read_through_its_letter_spacing() -> None:
+    page = "\n".join(
+        [
+            "Haushaltssatzung",
+            "für das Haushaltsjahr 2026",
+            "einem Gesamtbetrag der Erträge auf            1.300,00 EUR",
+            "einem Jahresfehlbetrag von                      100,00 EUR",
+            "einem Gesamtbetrag der Aus zahlungen aus laufender Verw altungstätigkeit auf 900 EUR",
+            "der Gesamtbetrag der Verpflichtungsermächtigungen auf   50,00",
+        ]
+    )
+
+    statute = find_statutes([page])[0]
+
+    assert statute.year == 2026
+    assert statute.figures == {
+        "income": 1300,
+        "result": -100,
+        "operating_out": 900,
+        "commitments": 50,
+    }
+
+
+def test_a_supplementary_statute_is_left_out() -> None:
+    page = "1. Nachtragshaushaltssatzung Haushaltsjahr 2026\nGesamtbetrag der Erträge auf 1,00"
+
+    assert find_statutes([page]) == []
+
+
+def test_an_overview_joins_an_area_whose_name_wraps() -> None:
+    values = ["10", "20", "5", "-10"] * 3
+    row = "  ".join(values)
+    page = "\n".join(
+        [
+            "Übersicht über Erträge und Aufwendungen",
+            f"  11   Innere Verwaltung       {row}",
+            "  54   Verkehrsflächen und",
+            f"       anlagen                  {row}",
+        ]
+    )
+
+    overview = find_overviews([page])[0]
+
+    assert [row.code for row in overview.rows] == ["11", "54"]
+    assert overview.rows[1].cells[0] == 1000
+
+
+# --- a release against its print ------------------------------------------
+
+_AMOUNT_FIELDS = [
+    "plan_year",
+    "statement",
+    "unit_slug",
+    "part",
+    "row_no",
+    "item_no",
+    "breakdown",
+    "label",
+    "column_no",
+    "fiscal_year",
+    "amount_eur",
+    "document_sha256",
+    "page",
+    "supplement",
+    "replaced_amount_eur",
+    "replaced_page",
+    "position",
+]
+
+
+def _write(path: Path, fields: Sequence[str], rows: Iterable[Mapping[str, object]]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fields, restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def make_release(folder: Path, leaf_taxes: int = 1200) -> Path:
+    """Write a release of one plan year: an overall plan and one unit below it."""
+    _write(
+        folder / "documents.csv",
+        ["plan_year", "kind", "sha256", "title"],
+        [{"plan_year": 2026, "kind": "budget_plan", "sha256": "a", "title": "Plan"}],
+    )
+    _write(
+        folder / "units.csv",
+        ["plan_year", "slug", "level", "key", "code", "parent_slug"],
+        [
+            {"plan_year": 2026, "slug": "whole", "level": "Gesamthaushalt"},
+            {
+                "plan_year": 2026,
+                "slug": "one",
+                "level": "Produkt",
+                "key": "11100",
+                "code": "1.1.1",
+                "parent_slug": "whole",
+            },
+        ],
+    )
+    figures = {"1": (1000, 1100, 1200), "11": (300, None, 400), "17": (300, 0, 400)}
+    rows = []
+    for unit, page in (("whole", 1), ("one", 2)):
+        for row, values in figures.items():
+            for column, year, value in zip((4, 5, 6), (2024, 2025, 2026), values, strict=True):
+                if value is None:
+                    continue
+                if unit == "one" and row == "1" and year == 2026:
+                    value = leaf_taxes
+                rows.append(
+                    {
+                        "plan_year": 2026,
+                        "statement": "result",
+                        "unit_slug": unit,
+                        "part": 1,
+                        "row_no": row,
+                        "label": "Zeile",
+                        "column_no": column,
+                        "fiscal_year": year,
+                        "amount_eur": value,
+                        "document_sha256": "a",
+                        "page": page,
+                    }
+                )
+    _write(folder / "amounts.csv", _AMOUNT_FIELDS, rows)
+    return folder
+
+
+def check(
+    folder: Path,
+    explanations: Explanations | None = None,
+    amends: Sequence[Amend] = (),
+    unit_taxes: str = "1.200",
+    whole_taxes: str = "1.200",
+) -> Checker:
+    pages = [
+        overall_page(whole_taxes),
+        overall_page(unit_taxes).replace("Ergebnisplan 2026", "Teilergebnisplan 2026"),
+    ]
+    explanations = explanations or Explanations((), {})
+    checker = Checker(load_release(folder), amends, explanations, ("Gesamtbudget",))
+    tables = find_tables(pages)
+    checker.units(2026, pages, tables, [])
+    for table in tables:
+        checker.overall_plan(2026, table)
+    checker.explain()
+    return checker
+
+
+def test_a_release_that_matches_its_print_passes(tmp_path: Path) -> None:
+    outcome = check(make_release(tmp_path)).outcome
+
+    assert outcome.differences == []
+    assert {item.check for item in outcome.comparisons} == {
+        "unit tables",
+        "result plan",
+        "leaf sums result",
+    }
+    assert outcome.passed
+    assert summary(outcome).endswith("proof passed")
+
+
+def test_a_wrong_unit_figure_is_unexplained_and_so_is_the_sum(tmp_path: Path) -> None:
+    outcome = check(make_release(tmp_path, leaf_taxes=1250)).outcome
+
+    assert [(item.check, item.printed, item.released) for item in outcome.unexplained] == [
+        ("unit tables", 1200, 1250),
+        ("leaf sums result", 1200, 1250),
+    ]
+    assert not outcome.passed
+    assert "| leaf sums result | 1 | 6: 2026 | 1 | 1,200 | 1,250 |" in markdown(outcome)
+
+
+def test_a_sum_off_although_every_unit_is_as_printed_is_the_documents(tmp_path: Path) -> None:
+    release = make_release(tmp_path, leaf_taxes=1250)
+
+    outcome = check(release, unit_taxes="1.250").outcome
+
+    assert [(item.check, item.cause) for item in outcome.differences] == [
+        ("leaf sums result", "document")
+    ]
+    assert outcome.passed
+
+
+def test_a_whole_figure_against_its_print_needs_an_amend(tmp_path: Path) -> None:
+    release = make_release(tmp_path)
+    amend = Amend(
+        plan_year=2026,
+        statement="result",
+        level="Gesamthaushalt",
+        page=1,
+        row=1,
+        column=6,
+        printed=1260,
+        corrected=1200,
+        note="Druckfehler",
+    )
+
+    assert not check(release, whole_taxes="1.260").outcome.passed
+    outcome = check(release, amends=[amend], whole_taxes="1.260").outcome
+    assert outcome.passed
+    assert {item.cause for item in outcome.differences} == {"known correction"}
+
+
+def test_a_finding_explains_exactly_its_figures_and_goes_stale(tmp_path: Path) -> None:
+    release = make_release(tmp_path)
+    finding = Known(2026, "result plan", "1", "6: 2026", 1260, 1200, "document", "gedruckt falsch")
+    known = Explanations((finding,), {})
+
+    assert check(release, known, whole_taxes="1.260").outcome.passed
+    stale = check(release, known).outcome
+    assert stale.stale == [finding]
+    assert not stale.passed
+
+
+def test_a_check_that_compared_nothing_fails_unless_the_instance_says_why(
+    tmp_path: Path,
+) -> None:
+    checker = check(make_release(tmp_path), Explanations((), {(2026, "statute"): "gescannt"}))
+
+    checker.require([(2026, "statute"), (2026, "overview result"), (2026, "result plan")])
+
+    assert checker.outcome.missing == [(2026, "overview result")]
+
+
+def test_findings_are_read_and_refused_when_a_field_is_unknown(tmp_path: Path) -> None:
+    path = tmp_path / "proof.toml"
+    path.write_text(
+        '[[finding]]\nplan_year = 2026\ncheck = "statute"\nrow = "loans"\nreason = "fehlt"\n'
+        'cells = [{ column = "2026", printed = 0, released = 5 }]\n',
+        encoding="utf-8",
+    )
+    assert load_explanations(path).known == (
+        Known(2026, "statute", "loans", "2026", 0, 5, "document", "fehlt"),
+    )
+    path.write_text("[[findings]]\n", encoding="utf-8")
+    with pytest.raises(ProofConfigError, match="findings"):
+        load_explanations(path)
+
+
+def test_the_proof_reads_the_documents_without_budget_pdf() -> None:
+    folder = Path(haushalt.proof.__file__).parent
+    imported = {
+        name
+        for source in folder.glob("*.py")
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for name in [getattr(node, "module", None) or "", *(alias.name for alias in node.names)]
+    }
+
+    assert imported
+    assert not {name for name in imported if name.startswith(("budget_pdf", "haushalt.load"))}

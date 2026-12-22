@@ -57,6 +57,12 @@ budget-register *args:
 budget-release *args:
     uv run --locked python -m haushalt.release "$@"
 
+# Compare every total of a release folder with the archived documents; exit 1 on an unexplained difference
+[group('data')]
+[positional-arguments]
+budget-proof *args:
+    uv run --locked python -m haushalt.proof "$@"
+
 # Write frozen read-API answers for a budget release as JSON files (reads MALENTER_DATABASE_URL)
 [group('data')]
 budget-freeze *args:

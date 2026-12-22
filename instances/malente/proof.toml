@@ -1,0 +1,16 @@
+# What the proof of the released totals (`python -m haushalt.proof`,
+# docs/development/budget-pipeline.md) cannot settle by itself. It classes a
+# difference as the document's own where every released figure behind a sum is
+# printed so on its page; a [[finding]] is for what that cannot show, and a
+# [[not_compared]] for a whole check no text can be read for. Findings are
+# pinned to both values, and one that matches nothing fails the proof.
+
+[[not_compared]]
+plan_year = 2020
+check = "overview result"
+reason = "The overview by product area (PDF page 81) is a scanned image without text."
+
+[[not_compared]]
+plan_year = 2020
+check = "overview financial"
+reason = "The overview by product area (PDF page 82) is a scanned image without text."
