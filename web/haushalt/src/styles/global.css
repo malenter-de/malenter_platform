@@ -222,11 +222,38 @@ html {
 }
 
 #bild,
+#quelle,
 h1,
 h2,
 h3,
 h4 {
 	scroll-margin-top: 5.5rem;
+}
+
+.source-jump-row {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.2rem 0.75rem;
+	font-size: 0.82rem;
+	line-height: 1.25;
+}
+
+.source-jump {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	min-height: 1.5rem;
+	padding-block: 0.15rem;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-jump:hover {
+	color: var(--blue-hover);
 }
 
 /* A phone: brand row scrolls away, sticky .header-context (<= 48 px) stays at
@@ -238,6 +265,7 @@ h4 {
 
 	#bild,
 	#rest,
+	#quelle,
 	h1,
 	h2,
 	h3,

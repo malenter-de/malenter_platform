@@ -533,6 +533,30 @@ if (supplementedPlanYears.length > 0) {
 		<h1>{t.pages.data.heading}</h1>
 		<p class="lead">{t.pages.data.lead}</p>
 
+		<nav class="data-jump-nav" aria-label={t.pages.data.jumpNavLabel} data-data-jump-nav>
+			<ul class="data-jump-list">
+				<li><a href="#documents">{t.pages.data.documentsHeading}</a></li>
+				<li><a href="#downloads">{t.pages.data.downloadsHeading}</a></li>
+				<li><a href="#api">{t.pages.data.apiHeading}</a></li>
+				<li><a href="#release-heading">{t.pages.data.releaseHeading}</a></li>
+				{fiscalYears.length > 0 && (
+					<li>
+						<a href="#years-heading">{t.pages.data.yearsHeading}</a>
+					</li>
+				)}
+				{population && (
+					<li>
+						<a href="#population">{t.pages.data.population.heading}</a>
+					</li>
+				)}
+				{financeStats && (
+					<li>
+						<a href="#finanzstatistik">{t.pages.data.financeStats.heading}</a>
+					</li>
+				)}
+			</ul>
+		</nav>
+
 		<section id="downloads" class="data-section" aria-labelledby="downloads-heading" data-downloads-section>
 			<h2 id="downloads-heading" class="display-md">{t.pages.data.downloadsHeading}</h2>
 			<p class="downloads-intro">
@@ -1263,6 +1287,38 @@ if (supplementedPlanYears.length > 0) {
 	margin: 0;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.data-jump-nav {
+	margin-top: 0.85rem;
+}
+
+.data-jump-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 0.5rem;
+}
+
+.data-jump-list a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.15rem 0.72rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.86rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.data-jump-list a:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
 }
 
 .data-section {

@@ -385,6 +385,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			</h1>
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+
+			<p class="source-jump-row">
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</p>
 		</div>
 	</section>
 

@@ -649,6 +649,7 @@ export const de = {
 		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
 		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
@@ -735,6 +736,8 @@ export const de = {
 		searchPlaceholder: "z. B. Feuerwehr, Kita, Schwimmbad",
 		searchHint: "Filtert nach Name, Produktschlüssel und Alltagswörtern.",
 		searchClear: "Suche leeren",
+		askAiBesidePrompt: "Lieber fragen?",
+		searchEmptyAskPrefix: "Nichts gefunden? Probieren Sie",
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",
 		searchStatusOne: "1 Treffer für „{query}“.",
@@ -1151,6 +1154,9 @@ export const de = {
 	},
 	source: {
 		heading: "Quelle",
+		jumpLabel: "Quelle",
+		jumpAriaLabel: "Quelle am Seitenende",
+		dataLinkLabel: "Quellen und Daten",
 		docNoticeLabel: "Quelle: {title} ({planYear})",
 		docNoticeLabelUnique: "Quelle: {title} ({planYear}, {id})",
 		pagesSingle: "PDF-Seite {page}",
@@ -1444,6 +1450,7 @@ export const de = {
 		data: {
 			heading: "Quellen und Daten",
 			lead: "Hier stehen der Veröffentlichungsstand, die eingelesenen Originaldokumente und alle Adressen der Lese-Schnittstelle (API).",
+			jumpNavLabel: "Abschnitte auf dieser Seite",
 			releaseHeading: "Aktuelle Veröffentlichung",
 			releaseLabel: "Release",
 			releaseDate: "Veröffentlicht am",

@@ -1034,7 +1034,10 @@ const hasHomePerCapita = Boolean(
 				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
 				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
 					>{fill(t.prototype.feedback, { host: urlHost(externalLinks.feedback[locale]) })}</a
-				>
+				>{" · "}
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
 			</p>
 		</div>
 	</section>
@@ -1350,9 +1353,18 @@ const hasHomePerCapita = Boolean(
 
 	<section class="section rule-top links-section">
 		<div class="wrap section-stack">
-			<p class="overview-source" data-overview-source>
-				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")} ·{" "}
-				<a href={routes.data[locale]}>{ov.sourceLineDataLink}</a> ·{" "}
+			<p id="quelle" class="overview-source" data-overview-source>
+				<strong>{ov.sourceLinePrefix}</strong> {overviewYears.sourcePlanNames.join(", ")}
+				{featuredDoc && (
+					<>
+						{" · "}
+						<a href={featuredDoc.official_url} rel="noopener noreferrer external">
+							{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
+						</a>
+					</>
+				)}{" · "}
+				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
+				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
 				<a href={overviewYears.csvHref} download={overviewYears.csvFileName}>
 					{ov.sourceLineCsvLink}
 				</a>
@@ -1888,16 +1900,16 @@ const hasHomePerCapita = Boolean(
 .picture-prompts {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.15rem 1.75rem;
+	align-items: center;
+	gap: 0.25rem 1.5rem;
 }
 
 .home-ask-ai {
 	margin: 0;
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.15rem 0.45rem;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
 	font-size: 0.92rem;
 	color: var(--muted);
 }
@@ -1906,13 +1918,18 @@ const hasHomePerCapita = Boolean(
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
+	padding: 0.15rem 0.72rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
 	color: var(--blue);
-	font-weight: 600;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
 }
 
 .home-ask-ai-link:hover {
+	background: var(--surface-2);
 	color: var(--blue-hover);
 }
 
@@ -1977,11 +1994,28 @@ const hasHomePerCapita = Boolean(
 	.home-topics-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.28rem;
+		padding-block: 0.2rem;
+	}
+
+	.areas-section .section-stack {
+		gap: 0.2rem;
+	}
+
+	.areas-section :global(.level-explorer) {
+		gap: 0.3rem;
+	}
+
+	.picture-prompts {
+		gap: 0.1rem 0.85rem;
+	}
+
+	.home-ask-ai {
+		font-size: 0.86rem;
+		gap: 0.15rem 0.4rem;
 	}
 
 	.section-stack {
-		gap: 0.25rem;
+		gap: 0.2rem;
 	}
 
 	.overview-cards {

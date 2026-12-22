@@ -597,6 +597,7 @@ export const en: Copy = {
 		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
 		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		statsLinkIntro: "Debt and tax rates over a longer period:",
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
@@ -682,6 +683,8 @@ export const en: Copy = {
 		searchPlaceholder: "e.g. fire brigade, childcare, swimming",
 		searchHint: "Filters by name, product code and everyday words.",
 		searchClear: "Clear search",
+		askAiBesidePrompt: "Rather ask?",
+		searchEmptyAskPrefix: "Nothing found? Try",
 		searchStatusAll: "Showing all {count} entries.",
 		searchStatusNone: "No matches for “{query}”.",
 		searchStatusOne: "1 match for “{query}”.",
@@ -1095,6 +1098,9 @@ export const en: Copy = {
 	},
 	source: {
 		heading: "Source",
+		jumpLabel: "Source",
+		jumpAriaLabel: "Source at the bottom of the page",
+		dataLinkLabel: "Sources and data",
 		docNoticeLabel: "Source: {title} ({planYear})",
 		docNoticeLabelUnique: "Source: {title} ({planYear}, {id})",
 		pagesSingle: "PDF page {page}",
@@ -1374,6 +1380,7 @@ export const en: Copy = {
 		data: {
 			heading: "Sources and data",
 			lead: "Release metadata, official source documents and every frozen address of the read API.",
+			jumpNavLabel: "Sections on this page",
 			releaseHeading: "Current release",
 			releaseLabel: "Release",
 			releaseDate: "Released on",

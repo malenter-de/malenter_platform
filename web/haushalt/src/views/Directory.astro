@@ -189,43 +189,64 @@ const termNotes = buildTermNotes(termIds, locale);
 				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}
 			</p>
 
+			<p class="source-jump-row">
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</p>
+
 			{directorySuppNotice && <SupplementNotice notice={directorySuppNotice} scope="directory" compact={true} />}
 
-			<search
-				class="dir-search"
-				aria-label={dirCopy.searchLandmarkLabel}
-				data-directory-search
-				data-status-all={dirCopy.searchStatusAll}
-				data-status-none={dirCopy.searchStatusNone}
-				data-status-one={dirCopy.searchStatusOne}
-				data-status-many={dirCopy.searchStatusMany}
-				data-status-with-topics-one={dirCopy.searchStatusWithTopicsOne}
-				data-status-with-topics-many={dirCopy.searchStatusWithTopicsMany}
-				data-count-one={dirCopy.listCountOne}
-				data-count-many={dirCopy.listCountMany}
-				hidden
-			>
-				<label class="dir-search-label" for="dir-search-input">
-					{dirCopy.searchLabel}
-				</label>
-				<div class="dir-search-controls">
-					<input
-						id="dir-search-input"
-						class="dir-search-input"
-						type="search"
-						autocomplete="off"
-						spellcheck="false"
-						placeholder={dirCopy.searchPlaceholder}
-						aria-describedby="dir-search-hint"
-						data-directory-search-input
-					>
-					<button type="button" class="dir-search-clear" data-directory-search-clear hidden>
-						{dirCopy.searchClear}
-					</button>
-				</div>
-				<p id="dir-search-hint" class="dir-search-hint">{dirCopy.searchHint}</p>
-				<p class="dir-search-status" role="status" aria-live="polite" aria-atomic="true" data-directory-status></p>
-			</search>
+			<div class="dir-search-row">
+				<search
+					class="dir-search"
+					aria-label={dirCopy.searchLandmarkLabel}
+					data-directory-search
+					data-status-all={dirCopy.searchStatusAll}
+					data-status-none={dirCopy.searchStatusNone}
+					data-status-one={dirCopy.searchStatusOne}
+					data-status-many={dirCopy.searchStatusMany}
+					data-status-with-topics-one={dirCopy.searchStatusWithTopicsOne}
+					data-status-with-topics-many={dirCopy.searchStatusWithTopicsMany}
+					data-count-one={dirCopy.listCountOne}
+					data-count-many={dirCopy.listCountMany}
+					hidden
+				>
+					<label class="dir-search-label" for="dir-search-input">
+						{dirCopy.searchLabel}
+					</label>
+					<div class="dir-search-controls">
+						<input
+							id="dir-search-input"
+							class="dir-search-input"
+							type="search"
+							autocomplete="off"
+							spellcheck="false"
+							placeholder={dirCopy.searchPlaceholder}
+							aria-describedby="dir-search-hint"
+							data-directory-search-input
+						>
+						<button type="button" class="dir-search-clear" data-directory-search-clear hidden>
+							{dirCopy.searchClear}
+						</button>
+					</div>
+					<p id="dir-search-hint" class="dir-search-hint">{dirCopy.searchHint}</p>
+					<p class="dir-search-status" role="status" aria-live="polite" aria-atomic="true" data-directory-status></p>
+					<p class="dir-search-empty-ask" data-directory-empty-ask hidden>
+						{dirCopy.searchEmptyAskPrefix}{" "}
+						<a class="dir-ask-ai-link" href={routes.askAi[locale]} data-directory-empty-ask-link>
+							{t.nav.askAi}
+						</a>
+					</p>
+				</search>
+
+				<p class="dir-ask-ai" data-directory-ask-ai>
+					<span>{dirCopy.askAiBesidePrompt}</span>{" "}
+					<a class="dir-ask-ai-link" href={routes.askAi[locale]} data-directory-ask-ai-link>
+						{t.nav.askAi}
+					</a>
+				</p>
+			</div>
 
 			{directory.areaLegend.length > 0 && (
 				<ul class="dir-legend" aria-label={dirCopy.areaLegendLabel} data-directory-legend>
@@ -473,10 +494,62 @@ const termNotes = buildTermNotes(termIds, locale);
 	max-width: 68ch;
 }
 
+.dir-search-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 0.75rem 1.5rem;
+}
+
 .dir-search {
 	display: grid;
 	gap: 0.35rem;
+	flex: 1 1 22rem;
 	max-width: 36rem;
+}
+
+.dir-ask-ai,
+.dir-search-empty-ask {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.5rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.dir-ask-ai {
+	padding-top: 1.55rem;
+}
+
+.dir-search-empty-ask[hidden] {
+	display: none;
+}
+
+.dir-ask-ai-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.15rem 0.72rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
+}
+
+.dir-ask-ai-link:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+@media (max-width: 47.99rem) {
+	.dir-ask-ai {
+		padding-top: 0;
+	}
 }
 
 .dir-search[hidden] {

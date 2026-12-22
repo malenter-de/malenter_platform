@@ -15,6 +15,7 @@ const inlineScript = `(() => {
 	const input = box.querySelector("[data-directory-search-input]");
 	const clearBtn = box.querySelector("[data-directory-search-clear]");
 	const statusEl = box.querySelector("[data-directory-status]");
+	const emptyAskEl = box.querySelector("[data-directory-empty-ask]");
 	if (!input || !statusEl) return;
 
 	const alphaNav = document.querySelector("[data-directory-alpha]");
@@ -91,13 +92,16 @@ const inlineScript = `(() => {
 
 		if (!announce) {
 			statusEl.textContent = "";
+			if (emptyAskEl) emptyAskEl.hidden = true;
 			return;
 		}
 		if (!isFiltering) {
 			statusEl.textContent = fillTpl(statusAll, { count: totalEntries });
+			if (emptyAskEl) emptyAskEl.hidden = true;
 			return;
 		}
 		const totalHits = visibleTopics + visibleRows;
+		if (emptyAskEl) emptyAskEl.hidden = totalHits !== 0;
 		if (totalHits === 0) {
 			statusEl.textContent = fillTpl(statusNone, { query: trimmed });
 		} else if (visibleTopics === 1 && totalHits >= 1) {

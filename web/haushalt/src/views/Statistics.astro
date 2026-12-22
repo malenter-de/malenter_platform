@@ -94,8 +94,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 				<h1 class="display-lg">{fs.pageHeading}</h1>
 				<p class="stats-subtitle">{fs.pageSubtitle}</p>
 				<p class="lead" data-stats-lead>{fs.lead}</p>
+				<p class="source-jump-row">
+					<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+						{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+					</a>
+				</p>
 
-				<div class="sources-strip arbo-surface" data-stats-sources>
+				<div id="quelle" class="sources-strip arbo-surface" data-stats-sources>
 					<p class="sources-title">{fs.sourcesHeading}</p>
 					<ul class="sources-list">
 						{model.sources.map((src) => (
@@ -136,7 +141,11 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 							</li>
 						))}
 					</ul>
-					<p class="sources-leaving">{t.source.leavingNotice}</p>
+					<p class="sources-leaving">
+						{t.source.leavingNotice} ·
+						<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
+						<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
+					</p>
 				</div>
 			</div>
 		</section>

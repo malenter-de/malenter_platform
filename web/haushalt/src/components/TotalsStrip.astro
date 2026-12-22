@@ -9,9 +9,23 @@ import TermText from "./TermText.astro";
 interface Props {
 	ariaLabel: string;
 	items: readonly TotalsStripItem[];
+	showSourceJump?: boolean;
+	sourceJumpHref?: string;
+	sourceJumpLabel?: string;
+	sourceJumpAriaLabel?: string;
 }
 
-const { ariaLabel, items } = Astro.props;
+const {
+	ariaLabel,
+	items,
+	showSourceJump = true,
+	sourceJumpHref = "#quelle",
+	sourceJumpLabel,
+	sourceJumpAriaLabel,
+} = Astro.props;
+const isEn = /\b(key figures|totals|budget|topic)\b/i.test(ariaLabel);
+const resolvedJumpLabel = sourceJumpLabel ?? (isEn ? "Source" : "Quelle");
+const resolvedJumpAria = sourceJumpAriaLabel ?? (isEn ? "Source at the bottom of the page" : "Quelle am Seitenende");
 const hasPerCapita = items.some((item) => Boolean(item.perCapita));
 const hasOriginal = items.some((item) => Boolean(item.originalLabel));
 const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0);
@@ -70,6 +84,13 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0);
 		</div>
 	))}
 </dl>
+{showSourceJump && items.length > 0 && (
+	<p class="source-jump-row fig-source-jump">
+		<a class="source-jump" href={sourceJumpHref} aria-label={resolvedJumpAria} data-source-jump>
+			{resolvedJumpLabel} <span aria-hidden="true">↓</span>
+		</a>
+	</p>
+)}
 
 <style>
 .fig-strip {
@@ -90,6 +111,11 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0);
 
 .fig-strip[data-count="1"] {
 	grid-template-columns: minmax(0, 26rem);
+}
+
+.fig-source-jump {
+	margin: -0.35rem 0 0;
+	justify-content: flex-end;
 }
 
 .fig-card {
