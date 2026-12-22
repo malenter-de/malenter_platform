@@ -1288,6 +1288,7 @@ def read_rows(table: Table, page: Page, lines: list[Line], layout: Grid) -> None
                 and not current.amounts
                 and close
                 and not parsed.unmarked_amounts
+                and (parsed.words or not parsed.groups)
             ):
                 pending_groups, pending_words = [], []
                 pending_amounts, pending_twice, pending_unknown = {}, [], []

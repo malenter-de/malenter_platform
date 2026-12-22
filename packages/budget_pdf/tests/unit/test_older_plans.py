@@ -606,6 +606,74 @@ def test_2022_vertically_centered_amounts_above_row_5_and_blank_zero_subtotal(
     )
 
 
+def test_bare_plan_wrapped_group_line_with_amounts_attaches_to_row_below_blank_row(
+    pivot_plan_sheet,
+) -> None:
+    """A wrapped account-group line carrying amounts belongs to the row below, not a blank row above."""
+    plan = pivot_plan_sheet("financial", 2022, section="laufende Verwaltungstätigkeit")
+    for n in range(1, 5):
+        plan.row(n, f"Zeile {n}", [None] * 7)
+    # Tight vertical spacing right below blank row 4: wrapped groups `641,` and `642,`
+    # with vertically centred amounts, followed by row 5 and `646` (as in plan 2022).
+    plan.line([plan.word(112.6, "641,", 0)], gap=9.0)
+    plan.line(
+        [
+            plan.word(112.6, "642,", 0),
+            *plan.amounts([0, 1_198_650, 1_112_700, None, 782_000, 802_300, 785_600], 0),
+        ],
+        gap=9.0,
+    )
+    plan.line(
+        [
+            plan.word(84.2, "5", 0),
+            *plan.words(135.0, "privatrechtliche Leistungsentgelte", 0),
+        ],
+        gap=4.0,
+    )
+    plan.line([plan.word(112.6, "646", 0)], gap=3.0)
+    plan.row(6, "Kostenerstattungen", [0, 2_300, 2_300, None, 2_300, 2_300, 2_300])
+    for n in range(7, 9):
+        plan.row(n, f"Zeile {n}", [None] * 7)
+    plan.row(
+        None,
+        "= Einzahlungen aus lfd. Verwaltungstätigkeit",
+        [0, 1_200_950, 1_115_000, None, 784_300, 804_600, 787_900],
+    )
+    for n in range(10, 16):
+        plan.row(n, f"Zeile {n}", [None] * 7)
+    plan.row(None, "= Auszahlungen aus lfd. Verwaltungstätigkeit", [None] * 7)
+    plan.row(
+        None,
+        "= Saldo aus laufender Verwaltungstätigkeit",
+        [0, 1_200_950, 1_115_000, None, 784_300, 804_600, 787_900],
+    )
+    p2 = pivot_plan_sheet("financial", 2022, section="Investitionstätigkeit")
+    for n in range(18, 26):
+        p2.row(n, f"Zeile {n}", [None] * 7)
+    p2.row(None, "= Summe der investiven Einzahlungen", [None] * 7)
+    for n in range(27, 34):
+        p2.row(n, f"Zeile {n}", [None] * 7)
+    p2.row(None, "= Summe der investiven Auszahlungen", [None] * 7)
+    p2.row(None, "= Saldo aus Investitionstätigkeit", [None] * 7)
+    p2.row(
+        None,
+        "= Finanzmittelüberschuss / -fehlbetrag",
+        [0, 1_200_950, 1_115_000, None, 784_300, 804_600, 787_900],
+    )
+
+    [table] = read_tables([plan.page(246), p2.page(247)]).tables
+    assert table.rows[4].amounts == {}
+    assert table.rows[5].amounts == {
+        4: 0,
+        5: 1_198_650,
+        6: 1_112_700,
+        8: 782_000,
+        9: 802_300,
+        10: 785_600,
+    }
+    assert check(table).status == "exact"
+
+
 def test_2022_overall_financial_split_column_numbers_and_subrows_35a_to_35c(
     sheet, pivot_plan_sheet
 ) -> None:
