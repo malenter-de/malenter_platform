@@ -1250,12 +1250,17 @@ describe("deploy-sync CLI and workflow wiring", () => {
 		}
 	});
 
-	it("F8: public/.htaccess denies HTTP access to .deploy-manifest.json inside <IfModule mod_authz_core.c>", async () => {
+	it("F8 (review_2): public/.htaccess blocks .deploy-manifest.json via mod_rewrite [F,L] without Require (no AuthConfig dependency)", async () => {
 		const htaccess = await readFile(path.join(pkgRoot, "public", ".htaccess"), "utf8");
+		assert.doesNotMatch(
+			htaccess,
+			/\bRequire\b/,
+			"public/.htaccess must not rely on AllowOverride AuthConfig (`Require`)",
+		);
 		assert.match(
 			htaccess,
-			/<IfModule\s+mod_authz_core\.c>[\s\S]*?<Files\s+"\.deploy-manifest\.json">[\s\S]*?Require\s+all\s+denied[\s\S]*?<\/Files>[\s\S]*?<\/IfModule>/,
-			"public/.htaccess must block HTTP access to .deploy-manifest.json",
+			/<IfModule\s+mod_rewrite\.c>[\s\S]*?RewriteEngine\s+On[\s\S]*?RewriteRule\s+\^\\\.deploy-manifest\\\.json\$\s+-\s+\[F,L\][\s\S]*?<\/IfModule>/,
+			"public/.htaccess must block HTTP access to .deploy-manifest.json via mod_rewrite [F,L]",
 		);
 	});
 });
