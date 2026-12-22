@@ -1034,3 +1034,229 @@ def test_f11_classified_unlabeled_columns_reported_in_summary() -> None:
     classified = getattr(rec, "classified_unlabeled", ())
     assert (2020, None, 12, 2018, "result") in classified
     assert (2020, None, 12, 2020, "plan") in classified
+
+
+def test_r2_m4_accounts_override_updates_section_totals_and_balance() -> None:
+    """M4: when annual accounts override a single line, selected totals & balance stay consistent."""
+    supp_2026 = _make_loaded_table(
+        source_kind="supplementary_budget",
+        source_plan_year=2026,
+        source_supplement=1,
+        sha=SHA_SUPP,
+        page=12,
+        columns=[(2024, "result", "Ergebnis", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2024: 1894}),
+            ("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2024: 1950}),
+            (
+                "summe_allgemeine_deckungsmittel",
+                "revenue",
+                True,
+                "Summe der allgemeinen Deckungsmittel",
+                {2024: 3844},
+            ),
+            ("kreisumlage", "levy", False, "Kreisumlage", {2024: 4381}),
+            ("summe_umlagen", "levy", True, "Summe der Umlagen", {2024: 4381}),
+            (
+                "differenz",
+                "balance",
+                True,
+                "Differenz (Verbleib bei der Gemeinde)",
+                {2024: -537},
+            ),
+        ],
+    )
+    accounts_2024 = {
+        2024: {
+            "4012000": AccountsSingleAccount(2024, "4012000", 189_380_000, SHA_JA24, 5),
+            "4013000": AccountsSingleAccount(2024, "4013000", 214_349_931, SHA_JA24, 5),
+            "5372000": AccountsSingleAccount(2024, "5372000", 438_100_000, SHA_JA24, 8),
+        }
+    }
+    rec = reconcile_tax_overviews(
+        [supp_2026], accounts_by_year=accounts_2024, column_corrections=(), ars=ARS
+    )
+    selected_2024 = {r.line_code: r for r in rec.rows if r.fiscal_year == 2024 and r.selected}
+    rev_sum = selected_2024["grundsteuer_b"].amount_eur + selected_2024["gewerbesteuer"].amount_eur
+    assert selected_2024["summe_allgemeine_deckungsmittel"].amount_eur == rev_sum
+    assert (
+        selected_2024["differenz"].amount_eur
+        == selected_2024["summe_allgemeine_deckungsmittel"].amount_eur
+        - selected_2024["summe_umlagen"].amount_eur
+    )
+    # Misprinted total from supplement stays kept with selected=False.
+    kept_totals = [
+        r
+        for r in rec.rows
+        if r.line_code == "summe_allgemeine_deckungsmittel"
+        and r.fiscal_year == 2024
+        and not r.selected
+    ]
+    assert any(r.amount_eur == 3_844_000 for r in kept_totals)
+
+
+def test_r2_l1_stale_cell_correction_and_unlabeled_diff_threshold() -> None:
+    """L1: stale [[tax_overview_cell]] fails strictly; missing accounts marks unapplied; >2 diff threshold works."""
+    from haushalt.instance import TaxOverviewCell
+
+    plan_2026 = _make_loaded_table(
+        source_plan_year=2026,
+        sha=SHA_2026,
+        page=29,
+        columns=[(2024, "result", "Ergebnis", ())],
+        rows=[("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2024: 2143})],
+    )
+    accounts_2024 = {
+        2024: {"4013000": AccountsSingleAccount(2024, "4013000", 214_304_700, SHA_JA24, 5)}
+    }
+
+    # 1. Stale [[tax_overview_cell]] on a cell that ALREADY agrees with annual accounts MUST fail.
+    stale_cell = TaxOverviewCell(
+        plan_year=2026,
+        page=29,
+        fiscal_year=2024,
+        line_code="gewerbesteuer",
+        printed_eur=2_143_000,
+        accounts_eur=9_999_999,
+        reason="Stale test.",
+        note="Veralteter Eintrag.",
+        note_en="Stale entry.",
+    )
+    with pytest.raises(CorrectionsError):
+        reconcile_tax_overviews(
+            [plan_2026],
+            accounts_by_year=accounts_2024,
+            column_corrections=(),
+            cell_corrections=(stale_cell,),
+            ars=ARS,
+        )
+
+    # 2. [[tax_overview_cell]] when annual accounts for that year are NOT loaded -> unapplied_corrections.
+    rec_no_acct = reconcile_tax_overviews(
+        [plan_2026],
+        accounts_by_year={},
+        column_corrections=(),
+        cell_corrections=(stale_cell,),
+        ars=ARS,
+    )
+    assert any("tax_overview_cell" in entry for entry in rec_no_acct.unapplied_corrections)
+
+    # 3. Wrong printed_eur fails strictly.
+    wrong_printed = replace(stale_cell, printed_eur=1_999_000)
+    with pytest.raises(CorrectionsError, match="printed_eur"):
+        reconcile_tax_overviews(
+            [plan_2026],
+            accounts_by_year=accounts_2024,
+            column_corrections=(),
+            cell_corrections=(wrong_printed,),
+            ars=ARS,
+        )
+
+    # 4. Unlabeled column classification threshold: 2 diffs -> result, 3 diffs -> plan.
+    plan_2021_2diffs = _make_loaded_table(
+        source_plan_year=2021,
+        sha=SHA_2020,
+        page=15,
+        columns=[(2019, None, None, ())],
+        rows=[
+            ("grundsteuer_a", "revenue", False, "Grundsteuer A", {2019: 100}),
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 999}),  # diff 1
+            ("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2019: 999}),  # diff 2
+            ("kreisumlage", "levy", False, "Kreisumlage", {2019: 400}),
+        ],
+    )
+    plan_2021_3diffs = _make_loaded_table(
+        source_plan_year=2021,
+        sha=SHA_2020,
+        page=15,
+        columns=[(2019, None, None, ())],
+        rows=[
+            ("grundsteuer_a", "revenue", False, "Grundsteuer A", {2019: 999}),  # diff 1
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 999}),  # diff 2
+            ("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2019: 999}),  # diff 3
+            ("kreisumlage", "levy", False, "Kreisumlage", {2019: 400}),
+        ],
+    )
+    accts_2019 = {
+        2019: {
+            "4011000": AccountsSingleAccount(2019, "4011000", 10_000_000, SHA_JA24, 5),
+            "4012000": AccountsSingleAccount(2019, "4012000", 20_000_000, SHA_JA24, 5),
+            "4013000": AccountsSingleAccount(2019, "4013000", 30_000_000, SHA_JA24, 5),
+            "5372000": AccountsSingleAccount(2019, "5372000", 40_000_000, SHA_JA24, 8),
+        }
+    }
+    rec_2 = reconcile_tax_overviews(
+        [plan_2021_2diffs], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+    )
+    assert (2021, None, 15, 2019, "result") in rec_2.classified_unlabeled
+    rec_3 = reconcile_tax_overviews(
+        [plan_2021_3diffs], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+    )
+    assert (2021, None, 15, 2019, "plan") in rec_3.classified_unlabeled
+
+
+def test_r2_l2_printed_head_required_and_reason_in_manifest_and_summary(tmp_path: Path) -> None:
+    """L2: [[tax_overview_column]] requires printed_head; reason appears in manifest and release summary."""
+    import tomllib
+
+    # 1. Missing printed_head MUST fail parse_corrections.
+    missing_head_toml = """
+[[tax_overview_column]]
+plan_year = 2025
+page = 28
+fiscal_year = 2022
+corrected_kind = "result"
+reason = "Typo on page 28."
+note = "Tippfehler."
+note_en = "Typo."
+"""
+    with pytest.raises(CorrectionsError, match="printed_head"):
+        parse_corrections(
+            tomllib.loads(missing_head_toml),
+            tmp_path / "corrections.toml",
+            portal_languages=("de", "en"),
+        )
+
+    # 2. Applied correction carries `reason` in to_manifest_dict() and format_release_summary().
+    plan_2025 = _make_loaded_table(
+        source_plan_year=2025,
+        sha=SHA_2025,
+        page=28,
+        check_status="incomplete",
+        check_notes="unknown column head 'Ergebinis' for year 2022",
+        columns=[(2022, None, "Ergebinis", ()), (2025, "plan", "Plan", ())],
+        rows=[("grundsteuer_b", "revenue", False, "Grundsteuer B", {2022: 1800, 2025: 2400})],
+    )
+    corr = TaxOverviewColumn(
+        plan_year=2025,
+        supplement=None,
+        page=28,
+        fiscal_year=2022,
+        printed_head="Ergebinis",
+        corrected_kind="result",
+        reason="Verified against JA 2022 single accounts.",
+        note="Tippfehler.",
+        note_en="Typo.",
+    )
+    rec = reconcile_tax_overviews(
+        [plan_2025], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+    )
+    assert len(rec.corrections) == 1
+    manifest_entry = rec.corrections[0].to_manifest_dict()
+    assert manifest_entry.get("reason") == "Verified against JA 2022 single accounts."
+    summary = format_release_summary(
+        ReleaseResult(
+            released=True,
+            release_id=1,
+            label="2026-12-23.1",
+            released_at=datetime(2026, 12, 23, 0, 0, tzinfo=UTC),
+            released_by="tester",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=None,
+            plans=(),
+            tax_overview_rows=len(rec.rows),
+            tax_overview_corrections=rec.corrections,
+        )
+    )
+    assert "Verified against JA 2022 single accounts." in summary
