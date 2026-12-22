@@ -77,6 +77,7 @@ import {
 } from "./format.ts";
 import { countHeldBackBreakdown } from "./held-back.ts";
 import {
+	collectDrilldownIncomeRows,
 	extractDistrictStateLevies,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
@@ -856,10 +857,14 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 			cb.yearPlaceholder,
 		);
 		const hasAnySupp = kindYearCols.some((yc) => yc.supplemented);
+		const kindYearsText = formatYearRanges(kindYearCols.map((yc) => yc.year));
 		sec5.push(
 			`### ${cb.sec5KindsHeading}`,
 			"",
-			fill(hasAnySupp ? cb.sec5KindsPathNoteSupp : cb.sec5KindsPathNote, { pattern: incomePattern }),
+			fill(hasAnySupp ? cb.sec5KindsPathNoteSupp : cb.sec5KindsPathNote, {
+				pattern: incomePattern,
+				years: kindYearsText,
+			}),
 			"",
 			...renderTable([cb.sec5ColKind, ...kindYearCols.map((yc) => yc.header)], sortedKindRows, dash),
 			"",
@@ -886,6 +891,10 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 	const detailYearCols: DetailYearColumn[] = [];
 	const detailRowMeta = new Map<string, DetailRowMeta>();
 	const accountsOnlyDetailYears: number[] = [];
+	const defaultTaxPageYears: number[] = [];
+	const defaultTransferPageYears: number[] = [];
+	const defaultLevyPageYears: number[] = [];
+	const planViewPathLines: string[] = [];
 	const supplementOriginalNotes: string[] = [];
 
 	const addDetailEntry = (
@@ -919,6 +928,11 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 		const detailCol: ColumnRef = { fiscalYear: fy.fiscal_year, role: detailSource.role };
 		const gf = findGeneralFinanceUnits(detailSnap.taskIndex);
 		if (gf.allUnits.length === 0) continue;
+
+		const detailIncomeKinds = extractIncomeKindsFromNode(detailSnap.taskIndex.root, detailCol);
+		const drilldownRows = detailIncomeKinds
+			? new Set(collectDrilldownIncomeRows(detailIncomeKinds, gf, detailsMap, detailCol))
+			: new Set<number>();
 
 		const taxesAcc = extractRowAccounts(gf.allUnits, detailsMap, TAXES_INCOME_ROW, detailCol);
 		const transfersAcc = extractRowAccounts(gf.allUnits, detailsMap, TRANSFERS_INCOME_ROW, detailCol);
@@ -979,6 +993,8 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 							year: fy.fiscal_year,
 							rowSums: sumEntries.join(", "),
 							colHeader,
+							incomePath: incomeRoute(locale, fy.fiscal_year, "default"),
+							supplementPath: supplementRoute(locale, fy.fiscal_year),
 						}),
 					);
 				}
@@ -986,8 +1002,30 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 		}
 
 		if (values.size === 0) continue;
-		if (isAccountsOnlyActual) {
-			accountsOnlyDetailYears.push(fy.fiscal_year);
+
+		// Record strictly the portal pages that actually exist for this year's single-account rows.
+		if (!usedOriginalPlanFallback) {
+			const hasTaxPage = drilldownRows.has(TAXES_INCOME_ROW);
+			const hasTransferPage = drilldownRows.has(TRANSFERS_INCOME_ROW);
+			const hasLevySection = Boolean(levies?.transfers.accounts.some((l) => l.amount !== 0));
+			if (isAccountsOnlyActual) {
+				accountsOnlyDetailYears.push(fy.fiscal_year);
+				const yearPlanPaths: string[] = [];
+				if (hasTaxPage) yearPlanPaths.push(incomeKindRoute(locale, fy.fiscal_year, TAXES_INCOME_ROW, "plan"));
+				if (hasTransferPage) yearPlanPaths.push(incomeKindRoute(locale, fy.fiscal_year, TRANSFERS_INCOME_ROW, "plan"));
+				if (hasLevySection) {
+					yearPlanPaths.push(`${incomeRoute(locale, fy.fiscal_year, "plan")}#${t.income.levies.sectionId}`);
+				}
+				if (yearPlanPaths.length > 0) {
+					planViewPathLines.push(
+						fill(cb.sec5DetailsPlanViewPaths, { year: fy.fiscal_year, paths: yearPlanPaths.join(", ") }),
+					);
+				}
+			} else {
+				if (hasTaxPage) defaultTaxPageYears.push(fy.fiscal_year);
+				if (hasTransferPage) defaultTransferPageYears.push(fy.fiscal_year);
+				if (hasLevySection) defaultLevyPageYears.push(fy.fiscal_year);
+			}
 		}
 		const header = usedOriginalPlanFallback
 			? fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year })
@@ -1023,17 +1061,36 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 			cb.yearPlaceholder,
 		);
 		const leviesPattern = `${incomeRoute(locale, PATTERN_SENTINEL_YEAR, "default").replace(String(PATTERN_SENTINEL_YEAR), cb.yearPlaceholder)}#${t.income.levies.sectionId}`;
-		sec5.push(
-			`### ${cb.sec5DetailsHeading}`,
-			"",
-			fill(cb.sec5DetailsPathNote, { taxesPattern, transfersPattern, leviesPattern }),
-		);
+		const defaultPathSegments: string[] = [];
+		if (defaultTaxPageYears.length > 0) {
+			defaultPathSegments.push(
+				fill(cb.sec5DetailsPathTax, { pattern: taxesPattern, years: formatYearRanges(defaultTaxPageYears) }),
+			);
+		}
+		if (defaultTransferPageYears.length > 0) {
+			defaultPathSegments.push(
+				fill(cb.sec5DetailsPathTransfer, {
+					pattern: transfersPattern,
+					years: formatYearRanges(defaultTransferPageYears),
+				}),
+			);
+		}
+		if (defaultLevyPageYears.length > 0) {
+			defaultPathSegments.push(
+				fill(cb.sec5DetailsPathLevy, { pattern: leviesPattern, years: formatYearRanges(defaultLevyPageYears) }),
+			);
+		}
+		sec5.push(`### ${cb.sec5DetailsHeading}`, "");
+		if (defaultPathSegments.length > 0) {
+			sec5.push(`${cb.sec5DetailsPathPrefix} ${defaultPathSegments.join(", ")}.`);
+		}
+		for (const planLine of planViewPathLines) {
+			sec5.push(planLine);
+		}
 		if (accountsOnlyDetailYears.length > 0) {
-			const exampleYear = accountsOnlyDetailYears[accountsOnlyDetailYears.length - 1];
 			sec5.push(
 				fill(cb.sec5DetailsAccountsOnlyNote, {
 					years: formatYearRanges(accountsOnlyDetailYears),
-					examplePath: incomeKindRoute(locale, exampleYear, TAXES_INCOME_ROW, "plan"),
 				}),
 			);
 		}
@@ -1382,15 +1439,17 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 				const bestAmt = row.isPlanning ? row.planningExact : (row.actualExact ?? row.plannedExact);
 				if (!bestAmt) continue;
 				if (row.isPlanning) hasPlanningInCourse = true;
-				const tag = row.isPlanning
-					? t.ui.yearStatusPlanning
-					: row.actualExact
-						? t.ui.yearStatusActual
-						: t.ui.yearStatusPlanned;
+				const tag = row.isPlanning ? cb.sec8TagPlanning : row.actualExact ? cb.sec8TagActual : cb.sec8TagPlanned;
 				courseParts.push(`${row.year} (${tag}): ${cleanText(bestAmt)}`);
 			}
 			if (courseParts.length > 0) {
-				sec8.push(`- ${cb.sec8CourseLabel}: ${courseParts.join("; ")}`);
+				const courseLabel =
+					topic.measure === "interest"
+						? cb.sec8CourseLabelInterest
+						: topic.measure === "income"
+							? cb.sec8CourseLabelIncome
+							: cb.sec8CourseLabelExpenses;
+				sec8.push(`- ${courseLabel}: ${courseParts.join("; ")}`);
 			}
 			for (const [droppedYear, rowSums] of [...droppedByYear.entries()].sort((a, b) => a[0] - b[0])) {
 				const formattedSums = rowSums
@@ -1588,26 +1647,37 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 			if (model.changedUnits.length > 0) {
 				const shownUnits = model.changedUnits.slice(0, MAX_SUPPLEMENT_CHANGED_UNITS);
 				const remainingUnits = model.changedUnits.length - shownUnits.length;
-				const unitRows = shownUnits.map((u) => [
-					u.name,
-					u.changes
-						.map((c) =>
-							fill(cb.sec11ChangeEntry, {
-								measure: c.measure,
-								original: cleanText(c.originalExact),
-								inForce: cleanText(c.inForceExact),
-								diff: cleanText(c.diffExact),
-							}),
-						)
-						.join("; "),
-					u.href.split("#")[0],
-				]);
-				sec11.push(
-					`#### ${cb.sec11UnitsHeading}`,
-					"",
-					...renderTable([cb.sec11ColUnit, cb.sec11ColChanges, cb.sec11ColPage], unitRows, dash),
-					"",
-				);
+				const rawUnitPaths = shownUnits.map((u) => u.href.split("#")[0]);
+				const sec11PathPrefix = dominantPathPrefix(rawUnitPaths);
+				const unitRows = shownUnits.map((u, idx) => {
+					const rawPath = rawUnitPaths[idx];
+					const compactPath =
+						sec11PathPrefix && rawPath.startsWith(sec11PathPrefix) && rawPath.endsWith("/")
+							? rawPath.slice(sec11PathPrefix.length, -1)
+							: rawPath;
+					return [
+						u.name,
+						u.changes
+							.map((c) =>
+								fill(cb.sec11ChangeEntry, {
+									measure: c.measure,
+									original: cleanText(c.originalExact),
+									inForce: cleanText(c.inForceExact),
+									diff: cleanText(c.diffExact),
+								}),
+							)
+							.join("; "),
+						compactPath,
+					];
+				});
+				sec11.push(`#### ${cb.sec11UnitsHeading}`, "");
+				if (sec11PathPrefix) {
+					sec11.push(
+						fill(cb.sec11UnitsPathPrefixNote, { prefix: sec11PathPrefix, slugPlaceholder: cb.slugPlaceholder }),
+						"",
+					);
+				}
+				sec11.push(...renderTable([cb.sec11ColUnit, cb.sec11ColChanges, cb.sec11ColPage], unitRows, dash), "");
 				if (remainingUnits > 0) {
 					sec11.push(fill(cb.sec11MoreUnitsNote, { count: remainingUnits, path: suppPath }), "");
 				}

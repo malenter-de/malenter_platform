@@ -488,6 +488,16 @@ function createRealSizeBriefInputs() {
 
 		// Create 125 realistic leaf units distributed across the 36 product groups.
 		// Unit 1 is general finance 6.1.1.00 (with total expenses 5,213,800 in 2026 vs row 15 = 5,132,800).
+		const genericUnitPrefixes = [
+			"Bürgerbüro Bezirk",
+			"Kindergarten Nord",
+			"Sportanlage West",
+			"Gemeindestraße Ost",
+			"Feuerwehrhaus Süd",
+			"Grünanlage Mitte",
+			"Dorfgemeinschaftshaus",
+			"Schulgebäude Ortsteil",
+		];
 		for (let i = 1; i <= 125; i += 1) {
 			unitSeq += 1;
 			const isGf = i === 1;
@@ -533,7 +543,7 @@ function createRealSizeBriefInputs() {
 										? "Tourismus GmbH"
 										: isFin
 											? "Sonstige allgemeine Finanzwirtschaft"
-											: `Kommunale Einrichtung und Dienstleistung ${i}`;
+											: `${genericUnitPrefixes[i % genericUnitPrefixes.length]} ${i}`;
 			const unitDelta = i <= 35 ? deltaOffset * (36 - i) : 0;
 			const baseUExp = isGf ? 5_213_800 : (130 - i) * 28_000 + unitDelta;
 			const baseUInc = isGf ? 20_197_800 : Math.round(baseUExp * 0.25);
@@ -694,7 +704,10 @@ function createRealSizeBriefInputs() {
 			document: doc,
 			taskIndex,
 		});
-		detailsByPlanYear.set(py, new Map([["produktbudget-100001", makeGfUnitDetail(py)]]));
+		// Match real releases where the oldest plans (2021, 2022) carry summary rows only (no single accounts for 2019/2020).
+		if (py >= 2023) {
+			detailsByPlanYear.set(py, new Map([["produktbudget-100001", makeGfUnitDetail(py)]]));
+		}
 
 		if (isSupp) {
 			const origTaskTree = makeTaskTreeForPlan(py, 40_000);
@@ -1642,9 +1655,20 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 						document.querySelector("[data-copy-prompt-btn]").focus();
 					})()`);
 					await browser.send("Input.dispatchKeyEvent", {
-						type: "keyDown",
+						type: "rawKeyDown",
 						key: "Enter",
 						code: "Enter",
+						text: "\r",
+						unmodifiedText: "\r",
+						windowsVirtualKeyCode: 13,
+						nativeVirtualKeyCode: 13,
+					});
+					await browser.send("Input.dispatchKeyEvent", {
+						type: "char",
+						key: "Enter",
+						code: "Enter",
+						text: "\r",
+						unmodifiedText: "\r",
 						windowsVirtualKeyCode: 13,
 						nativeVirtualKeyCode: 13,
 					});
@@ -1706,7 +1730,18 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 					const linkRows = tops.length > 0 ? new Set(tops.map((y) => Math.round(y / 8))).size : 0;
 					const hRect = header.getBoundingClientRect();
 					const iRect = inner.getBoundingClientRect();
-					const headerH = Math.round(hRect.height > 0 ? hRect.height : iRect.height);
+					let headerH = Math.round(hRect.height > 0 ? hRect.height : iRect.height);
+					if (headerH === 0) {
+						const rows = [
+							document.querySelector(".brand-cluster"),
+							document.querySelector(".header-context"),
+						].filter((el) => el && el.getBoundingClientRect().height > 0);
+						if (rows.length > 0) {
+							const minTop = Math.min(...rows.map((el) => el.getBoundingClientRect().top));
+							const maxBottom = Math.max(...rows.map((el) => el.getBoundingClientRect().bottom));
+							headerH = Math.round(maxBottom - minTop);
+						}
+					}
 
 					let askLinkVisible = false;
 					let askLinkFocusable = false;
@@ -1719,7 +1754,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 							askLinkFocusable = document.activeElement === link;
 						}
 					} else {
-						const menu = document.querySelector("header.site-nav details.nav-menu");
+						const menu = document.querySelector("header.site-nav details[data-phone-menu]");
 						if (menu) {
 							menu.open = true;
 							const link = menu.querySelector('a[href="${expectedAskHref}"]');

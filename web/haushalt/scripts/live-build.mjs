@@ -405,11 +405,33 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
 	const siteOrigin = parsedSite.origin;
 	const host = parsedSite.host;
 
-	// 1. Collect all final HTML contents for script hashing and sitemap entries.
+	// 1. Stream HTML files one at a time to collect inline script hashes and
+	// sitemap entries in a single pass, avoiding loading thousands of pages
+	// into V8 heap simultaneously on large real-data builds.
 	const allFiles = await walkFiles(outDir);
 	const htmlFiles = allFiles.filter((rel) => rel.endsWith(".html"));
-	const htmlSources = await Promise.all(htmlFiles.map((rel) => readFile(path.join(outDir, rel), "utf8")));
-	const scriptHashes = collectInlineScriptHashes(htmlSources);
+	/** @type {Set<string>} */
+	const scriptHashSet = new Set();
+	/** @type {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} */
+	const sitemapEntries = [];
+	for (const rel of htmlFiles) {
+		const html = await readFile(path.join(outDir, rel), "utf8");
+		for (const hash of collectInlineScriptHashes([html])) {
+			scriptHashSet.add(hash);
+		}
+		const ownUrl =
+			rel === "index.html"
+				? `${siteOrigin}/`
+				: rel.endsWith("/index.html")
+					? `${siteOrigin}/${rel.slice(0, -"index.html".length)}`
+					: `${siteOrigin}/${rel}`;
+		const info = parseHtmlHeadInfo(html, ownUrl);
+		if (info.indexable) {
+			sitemapEntries.push({ loc: ownUrl, alternates: info.alternates });
+		}
+	}
+	const scriptHashes = [...scriptHashSet].sort(codePointOrder);
+	sitemapEntries.sort((a, b) => codePointOrder(a.loc, b.loc));
 	const rootMachineFiles = await discoverRootMachineFiles(outDir);
 
 	// 2. Append generated server rules below public/.htaccess.
@@ -426,7 +448,6 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
 
 	// 3. Write sitemap.xml from indexable, self-canonical pages with release date lastmod.
 	const lastmod = await resolveReleaseDate(outDir);
-	const sitemapEntries = await collectSitemapEntries(outDir, siteOrigin);
 	const sitemapXml = renderSitemapXml(sitemapEntries, lastmod);
 	await writeFile(path.join(outDir, "sitemap.xml"), sitemapXml, "utf8");
 

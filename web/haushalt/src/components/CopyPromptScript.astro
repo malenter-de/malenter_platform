@@ -78,7 +78,14 @@ const inlineScript = `(() => {
 		if (!button || !target) return;
 		const basePrompt = readText(promptEl);
 		const targetText = readText(target);
-		const text = command === "--copy-question" ? (basePrompt && targetText ? basePrompt + "\\n" + targetText : targetText) : targetText;
+		const text =
+			command === "--copy-question"
+				? basePrompt && targetText
+					? basePrompt + "\\n" + targetText
+					: targetText
+				: targetText
+					? targetText + " "
+					: "";
 		if (!text) return;
 		try {
 			if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
