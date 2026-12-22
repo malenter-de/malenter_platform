@@ -2237,6 +2237,9 @@ export const en: Copy = {
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitIndexHeading: "Parts by main area",
+		splitIndexIntro:
+			"This list is divided into {count} files by main area so each file stays within {limit} characters:",
 		unassignedAreaLabel: "Unassigned",
 		sourcesHeading: "Sources, licence and glossary",
 		metaStatus: "Notice",

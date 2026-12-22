@@ -268,7 +268,7 @@ test("Unit (Reqs 1–5): shared head <= 900 chars, end marker, main-area splitti
 	const spreadBase = createSyntheticUnitsBriefInputs(200, 6);
 	for (const locale of ["de", "en"]) {
 		const files = renderCompactBriefs({ ...spreadBase, locale });
-		const unitFiles = files.filter((f) => f.topic === "units");
+		const unitFiles = files.filter((f) => f.topic === "units" && !f.isIndex);
 		assert.ok(
 			unitFiles.length >= 2,
 			`${locale}: 200 units across 6 areas must divide into >= 2 files, got ${unitFiles.length}`,
@@ -286,16 +286,17 @@ test("Unit (Reqs 1–5): shared head <= 900 chars, end marker, main-area splitti
 			const slugSuffix = String(10000 + i);
 			assert.ok(combinedSplit.includes(slugSuffix), `${locale}: unit ${slugSuffix} lost during main-area split`);
 		}
-		// Overview lists every split unit file at the end.
-		const overview = files[0];
+		// Overview lists every direct data brief file at the end (numbered chunks, not base index stubs).
+		const dataFiles = files.filter((f) => !f.isIndex);
+		const overview = dataFiles[0];
 		assert.equal(overview.path, compactBriefRoutes[locale]);
-		for (const other of files.slice(1)) {
+		for (const other of dataFiles.slice(1)) {
 			assert.ok(overview.text.includes(`${siteOrigin}${other.path}`), `${locale}: overview must link ${other.path}`);
 		}
-		// Main prompt fits within 1,500 chars even with split unit files, names every URL, never asks for attachment.
+		// Main prompt fits within 1,500 chars even with split unit files, names every direct data URL, never asks for attachment.
 		const prompt = buildAskAiPrompt(locale, "Gemeinde Malente", siteUrl, files);
 		assertNoAttachmentPrompt(prompt, locale, `main prompt ${locale}`);
-		for (const f of files) {
+		for (const f of dataFiles) {
 			assert.ok(prompt.includes(`${siteOrigin}${f.path}`), `${locale}: main prompt must include ${f.path}`);
 		}
 		assert.match(prompt, locale === "de" ? /ein oder zwei Dateien/ : /one or two files/);
@@ -1168,10 +1169,11 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		for (const topic of EXPECTED_TOPICS) {
 			assert.ok((byTopic.get(topic)?.length ?? 0) >= 1, `${locale}: missing topic file(s) for ${topic}`);
 		}
-		// Overview stays at /haushalt-kompakt.txt or /en/budget-brief.txt and lists all other files at the end.
-		const overview = files[0];
+		// Overview stays at /haushalt-kompakt.txt or /en/budget-brief.txt and lists all direct data files at the end.
+		const dataFiles = files.filter((f) => !f.isIndex);
+		const overview = dataFiles[0];
 		assert.equal(overview.path, compactBriefRoutes[locale]);
-		for (const other of files.slice(1)) {
+		for (const other of dataFiles.slice(1)) {
 			assert.ok(overview.text.includes(`${siteOrigin}${other.path}`), `${locale}: overview must list ${other.path}`);
 		}
 
@@ -1188,8 +1190,9 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		const wholeAddrs = extractAddressTokens(wholeText);
 		const partsAddrs = extractAddressTokens(partsText);
 		for (const addr of wholeAddrs) {
-			// Skip unsplit brief filename when a list split into numbered area files (e.g. haushalt-einheiten.txt -> -1/-2).
-			if (/\/(?:en\/)?(?:haushalt|budget)-[a-z]+\.txt$/.test(addr) && !files.some((f) => addr.endsWith(f.path))) {
+			// Skip unsplit brief filename when a list split into numbered area files (e.g. haushalt-einheiten.txt -> -1/-2);
+			// the stable base index file still exists at that path (`isIndex: true`) and links the numbered chunks.
+			if (/\/(?:en\/)?(?:haushalt|budget)-[a-z]+\.txt$/.test(addr) && !dataFiles.some((f) => addr.endsWith(f.path))) {
 				continue;
 			}
 			assert.ok(partsAddrs.has(addr), `${locale}: address "${addr}" present in unsplit whole was lost in split parts`);
@@ -1228,7 +1231,7 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		for (const f of files) {
 			const afterHead = f.text.slice(f.headChars);
 			const firstH2 = afterHead.split("\n").find((line) => line.startsWith("## ")) ?? "";
-			const expectedPrefix = expectedFirstHeadingByTopic[f.topic];
+			const expectedPrefix = f.isIndex ? `## ${cb.splitIndexHeading}` : expectedFirstHeadingByTopic[f.topic];
 			assert.ok(
 				firstH2.startsWith(expectedPrefix),
 				`${locale} ${f.path}: first section "${firstH2}" must start with "${expectedPrefix}"`,
@@ -1806,7 +1809,7 @@ test("Build split fixture (F6, Reqs 2 & 7): Astro build with split units emits -
 				[part2Path, part2Text],
 				[basePath, baseText],
 			]) {
-				const endMarker = locale === "de" ? de.compactBrief.endMarker : en.compactBrief.endMarker;
+				const endMarker = locale === "de" ? de.compactBrief.endOfFile : en.compactBrief.endOfFile;
 				assert.ok(
 					text.length <= MAX_BRIEF_FILE_CHARS,
 					`${label} exceeds ${MAX_BRIEF_FILE_CHARS} chars: ${text.length}`,

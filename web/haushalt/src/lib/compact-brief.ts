@@ -151,6 +151,8 @@ export interface CompactBriefFile {
 	chars: number;
 	headChars: number;
 	areaCodes?: readonly string[];
+	/** True for a lightweight base index emitted alongside numbered split parts so bookmarked base URLs never 404. */
+	isIndex?: boolean;
 }
 
 interface AreaTag {
@@ -432,6 +434,7 @@ function wrapBriefFile(
 		promptLabel: string;
 		bodyLines: readonly string[];
 		areaCodes?: readonly string[];
+		isIndex?: boolean;
 	},
 	enforce = true,
 ): CompactBriefFile {
@@ -451,6 +454,7 @@ function wrapBriefFile(
 		chars: text.length,
 		headChars: head.length,
 		...(spec.areaCodes ? { areaCodes: spec.areaCodes } : {}),
+		...(spec.isIndex ? { isIndex: true } : {}),
 	};
 }
 
@@ -510,7 +514,19 @@ function buildAreaSplittableFiles<T extends AreaTag>(
 		}
 	}
 	chunks.push(makeChunk(cur, chunks.length + 1, true));
-	return chunks;
+	// Also emit a short base index at `<base>.txt` linking the numbered chunks so bookmarked base URLs never 404.
+	const indexBody = [
+		`## ${ctx.cb.splitIndexHeading}`,
+		"",
+		fill(ctx.cb.splitIndexIntro, {
+			count: chunks.length,
+			limit: formatInteger(ctx.maxChars, ctx.locale),
+		}),
+		"",
+		...chunks.map((c) => `- ${c.promptLabel}: ${ctx.inp.site ? new URL(c.path, ctx.inp.site).href : c.path}`),
+	];
+	const indexFile = wrapBriefFile(ctx, { topic, part: basePart, ...meta, bodyLines: indexBody, isIndex: true }, true);
+	return [...chunks, indexFile];
 }
 
 // ── File 1: Overview (all fiscal years, debt/loans/interest, gaps, sources, links to other files) ──
@@ -695,7 +711,9 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		);
 	}
 	lines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", `## ${cb.otherFilesHeading}`, "");
-	for (const f of otherFiles) lines.push(`- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`);
+	for (const f of otherFiles.filter((file) => !file.isIndex)) {
+		lines.push(`- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`);
+	}
 
 	return wrapBriefFile(ctx, {
 		topic: "overview",

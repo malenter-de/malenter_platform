@@ -2326,6 +2326,9 @@ export const de = {
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitIndexHeading: "Teile nach Aufgabenbereichen",
+		splitIndexIntro:
+			"Diese Liste ist auf {count} Dateien nach Aufgabenbereichen aufgeteilt, damit jede Datei unter {limit} Zeichen bleibt:",
 		unassignedAreaLabel: "Ohne Zuordnung",
 		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",

@@ -111,7 +111,7 @@ const otherLocales = locales.filter((code) => code !== locale);
 
 const selectedMunicipality = await resolveMunicipality();
 const financeStats = await getFinanceStats(selectedMunicipality.area.ars, selectedMunicipality.area.name);
-const briefFiles = await loadAndRenderCompactBriefs(locale, Astro.site);
+const briefFiles = (await loadAndRenderCompactBriefs(locale, Astro.site)).filter((f) => !f.isIndex);
 const statsFirstYear =
 	financeStats && financeStats.indicators.length > 0
 		? Math.min(...financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year)))

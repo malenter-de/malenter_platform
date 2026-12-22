@@ -179,10 +179,9 @@ export const GET: APIRoute = async ({ site }) => {
 		}
 	}
 
-	const [briefsDe, briefsEn] = await Promise.all([
-		loadAndRenderCompactBriefs("de", site),
-		loadAndRenderCompactBriefs("en", site),
-	]);
+	const [briefsDe, briefsEn] = (
+		await Promise.all([loadAndRenderCompactBriefs("de", site), loadAndRenderCompactBriefs("en", site)])
+	).map((list) => list.filter((f) => !f.isIndex));
 	const askAiDeUrl = abs(routes.askAi.de);
 	const askAiEnUrl = abs(routes.askAi.en);
 	const openApiUrl = abs(openApiRoutes.haushalt);
