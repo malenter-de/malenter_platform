@@ -804,6 +804,7 @@ const primaryApiPath =
 	release={plan.release}
 	bleed={true}
 	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-level-head>
 		<div class="wrap hero-stack">

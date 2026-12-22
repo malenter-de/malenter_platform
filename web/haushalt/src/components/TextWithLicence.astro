@@ -1,0 +1,25 @@
+---
+// Renders a copy template containing `{licence}` so the licence name is always
+// linked to its official licence text.
+import type { LicenceLocale } from "../lib/licences.ts";
+import { tokenize } from "../lib/text.ts";
+import LicenceLink from "./LicenceLink.astro";
+
+interface Props {
+	template: string;
+	licence: string;
+	locale: LicenceLocale;
+	linkClass?: string;
+}
+
+const { template, licence, locale, linkClass } = Astro.props;
+const parts = tokenize(template);
+---
+
+{parts.map((part) =>
+	part.kind === "text" ? (
+		part.value
+	) : part.key === "licence" ? (
+		<LicenceLink id={licence} locale={locale} class={linkClass} />
+	) : null,
+)}

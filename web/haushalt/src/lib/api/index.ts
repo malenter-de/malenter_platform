@@ -71,11 +71,13 @@ export type {
 	FinanceStatsAreaList,
 	FinanceStatsRelease,
 	FinanceStatsSource,
+	FinanceStatsSourceFile,
 	FiscalYearValue,
 } from "./finance-stats.ts";
 export {
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
+	getFinanceStatsSourceFiles,
 	listFinanceStatsAreas,
 	readFinanceStatsReleaseManifest,
 	resolveFinanceStatsApiDir,

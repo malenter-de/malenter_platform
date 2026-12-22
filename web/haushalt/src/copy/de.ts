@@ -196,6 +196,8 @@ export const de = {
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
 		germanDataNote: null as string | null,
+		populationAttributionPrefix: "Einwohnerzahlen:",
+		populationAttributionChangeNote: "Beträge je Einwohnerin und Einwohner von uns berechnet.",
 		meta: "Stand: {releaseDate} (Release {releaseLabel})",
 		printMeta: "Adresse: {url} · Release {releaseLabel}",
 		groups: {
@@ -210,7 +212,8 @@ export const de = {
 			method: "Methode: wie die Zahlen gelesen und geprüft werden",
 			data: "Daten und Downloads",
 			documents: "Originaldokumente (Quellen)",
-			licence: "Datenlizenz: {licence}",
+			licence: "Datenlizenz: {licence} ({host})",
+			licenceFile: "Lizenzhinweis der Veröffentlichung (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
 			project: "Malenter, das Projekt hinter dem Portal ({host})",
 			imprint: "Impressum ({host})",
@@ -1003,8 +1006,13 @@ export const de = {
 		lead: "Diese Kennzahlen leiten andere Stellen nach einheitlichen Regeln aus den kommunalen Abschlüssen ab – sie können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde auf den anderen Seiten abweichen.",
 		sourcesHeading: "Quellen und Lizenzen",
 		sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+		sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+		sourceFileLinkLabel: "{years}: {file} ({host})",
+		sourceFileLinkNoYear: "{file} ({host})",
 		sourceLicenceLabel: "Lizenz: {licence}",
 		sourceCc0Note: "Lizenz: {licence} (keine Namensnennung erforderlich; zur Herkunft genannt)",
+		sourceChangeNote:
+			"Bearbeitung: Zahlen für die Gemeinde ausgewählt, nach Kennzahlen geordnet und für Diagramme aufbereitet.",
 		units: {
 			EUR: "Euro",
 			EUR_per_resident: "Euro je Einwohnerin und Einwohner",
@@ -1482,6 +1490,10 @@ export const de = {
 				coverageLabel: "Stichtage im Datensatz",
 				coverageRange: "{firstDate} bis {lastDate} ({count} Stichtage)",
 				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+				sourceFileLinkLabel: "{date}: {file} ({host})",
+				sourceChangeNote:
+					"Bearbeitung: Zahlen für die Gemeinde ausgewählt und je Einwohnerin und Einwohner umgerechnet.",
 				downloadsHeading: "Dateien der Bevölkerungsdaten",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der Bevölkerungsdaten stehen zum Herunterladen bereit (Lizenz: {licence}).",
@@ -1513,6 +1525,9 @@ export const de = {
 				coverageLabel: "Jahre im Datensatz",
 				coverageRange: "{firstYear} bis {lastYear} ({count} Kennzahlen)",
 				sourceLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
+				sourceFilesSummary: "Originaldateien bei der herausgebenden Stelle ({count})",
+				sourceChangeNote:
+					"Bearbeitung: Zahlen für die Gemeinde ausgewählt, nach Kennzahlen geordnet und für Diagramme aufbereitet.",
 				downloadsHeading: "Dateien der amtlichen Finanzstatistik",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der amtlichen Finanzstatistik stehen zum Herunterladen bereit (Gesamtlizenz: {licence}; jede Zeile nennt zusätzlich die Lizenz ihrer eigenen Quelle).",

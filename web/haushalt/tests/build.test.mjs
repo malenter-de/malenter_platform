@@ -300,8 +300,12 @@ test("build from fixture renders all four pages in both languages with full shel
 			const footerHtml = footerMatch[1];
 			assert.ok(footerHtml.includes(externalLinks.imprint[locale]), `${pageLabel}: imprint link`);
 			assert.ok(footerHtml.includes(externalLinks.privacy[locale]), `${pageLabel}: privacy link`);
+			assert.ok(footerHtml.includes(externalLinks.accessibility[locale]), `${pageLabel}: accessibility link`);
 			assert.ok(footerHtml.includes("2026-01-15.1"), `${pageLabel}: release label`);
-			assert.ok(footerHtml.includes("CC-BY-4.0"), `${pageLabel}: data licence`);
+			assert.ok(
+				footerHtml.includes("CC BY 4.0") && footerHtml.includes("https://creativecommons.org/licenses/by/4.0/"),
+				`${pageLabel}: data licence linked to licence text`,
+			);
 			const expectedDate = locale === "de" ? "15. Januar 2026" : "15 January 2026";
 			assert.ok(footerHtml.includes(expectedDate), `${pageLabel}: formatted release date`);
 

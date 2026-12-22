@@ -654,6 +654,7 @@ const showBestBasisCol =
 	release={plan.release}
 	bleed={true}
 	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-topic-head data-topic-id={topic.id}>
 		<div class="wrap hero-stack">

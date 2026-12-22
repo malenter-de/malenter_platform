@@ -162,6 +162,8 @@ export const en: Copy = {
 		independence: "Independent project – this is not an official site of {municipality}.",
 		germanDataNote:
 			"Names of municipalities, budget units, row labels and official documents are shown in German as the official document prints them.",
+		populationAttributionPrefix: "Population figures:",
+		populationAttributionChangeNote: "per-resident amounts calculated by us.",
 		meta: "As of {releaseDate} (release {releaseLabel})",
 		printMeta: "URL: {url} · Release {releaseLabel}",
 		groups: {
@@ -176,7 +178,8 @@ export const en: Copy = {
 			method: "Method: how the figures are read and checked",
 			data: "Data and downloads",
 			documents: "Source documents",
-			licence: "Data licence: {licence}",
+			licence: "Data licence: {licence} ({host})",
+			licenceFile: "Release licence notice (LICENSE.txt)",
 			sourceCode: "Source code ({host})",
 			project: "Malenter, the project behind the portal ({host})",
 			imprint: "Legal notice ({host})",
@@ -949,8 +952,13 @@ export const en: Copy = {
 		lead: "These figures are derived by external statistical bodies from the municipality's accounts using uniform rules, so they can differ from the budget plans and annual accounts shown elsewhere.",
 		sourcesHeading: "Sources and licences",
 		sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+		sourceFilesSummary: "Original files at the publisher ({count})",
+		sourceFileLinkLabel: "{years}: {file} ({host})",
+		sourceFileLinkNoYear: "{file} ({host})",
 		sourceLicenceLabel: "Licence: {licence}",
 		sourceCc0Note: "Licence: {licence} (no attribution required; named here for provenance)",
+		sourceChangeNote:
+			"Changes made: figures selected for the municipality, grouped by indicator and prepared for charts.",
 		units: {
 			EUR: "euros",
 			EUR_per_resident: "euros per resident",
@@ -1414,6 +1422,9 @@ export const en: Copy = {
 				coverageLabel: "Reference dates in dataset",
 				coverageRange: "{firstDate} to {lastDate} ({count} reference dates)",
 				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				sourceFilesSummary: "Original files at the publisher ({count})",
+				sourceFileLinkLabel: "{date}: {file} ({host})",
+				sourceChangeNote: "Changes made: figures selected for the municipality and converted to per-resident amounts.",
 				downloadsHeading: "Population dataset downloads",
 				downloadsIntro: "The complete files of this population release are available to download (licence: {licence}).",
 				fileLinkAriaLabel: "{fileName} (population dataset)",
@@ -1444,6 +1455,9 @@ export const en: Copy = {
 				coverageLabel: "Years in dataset",
 				coverageRange: "{firstYear} to {lastYear} ({count} indicators)",
 				sourceLinkLabel: "Open “{title}” at the publisher ({host})",
+				sourceFilesSummary: "Original files at the publisher ({count})",
+				sourceChangeNote:
+					"Changes made: figures selected for the municipality, grouped by indicator and prepared for charts.",
 				downloadsHeading: "Official finance-statistics downloads",
 				downloadsIntro:
 					"The complete files of this official finance-statistics release are available to download (dataset licence: {licence}; each row also names its own source's licence).",

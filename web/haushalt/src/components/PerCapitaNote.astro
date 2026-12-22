@@ -1,11 +1,13 @@
 ---
 // One-sentence attribution wherever per-resident figures stand: names the
 // reference day, resident count, official publisher (with lang="de" on English
-// pages) and licence, plus an optional one-line census-break notice when a
-// multi-year series crosses a change in PopulationFigure.basis.
+// pages) and linked licence text, plus an optional one-line census-break notice
+// when a multi-year series crosses a change in PopulationFigure.basis.
 // Imports no catalogue or formatter.
+import type { LicenceLocale } from "../lib/licences.ts";
 import type { PerCapitaCensusBreakProps } from "../lib/population.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
+import LicenceLink from "./LicenceLink.astro";
 import TermText from "./TermText.astro";
 
 interface Props {
@@ -14,10 +16,24 @@ interface Props {
 	publisher: string;
 	publisherLang?: string;
 	afterPublisher: string;
+	afterPublisherBeforeLicence: string;
+	licenceId: string;
+	afterLicence: string;
+	locale: LicenceLocale;
 	censusBreak?: PerCapitaCensusBreakProps | null;
 }
 
-const { beforePublisher, beforePublisherSegments, publisher, publisherLang, afterPublisher, censusBreak } = Astro.props;
+const {
+	beforePublisher,
+	beforePublisherSegments,
+	publisher,
+	publisherLang,
+	afterPublisherBeforeLicence,
+	licenceId,
+	afterLicence,
+	locale,
+	censusBreak,
+} = Astro.props;
 ---
 
 <div class="per-capita-notes">
@@ -34,7 +50,9 @@ const { beforePublisher, beforePublisherSegments, publisher, publisherLang, afte
 		{[
 			beforePublisherSegments ? <TermText segments={beforePublisherSegments} /> : beforePublisher,
 			publisherLang ? <span lang={publisherLang}>{publisher}</span> : publisher,
-			afterPublisher,
+			afterPublisherBeforeLicence,
+			<LicenceLink id={licenceId} locale={locale} class="per-capita-licence-link" />,
+			afterLicence,
 		]}
 	</p>
 </div>
@@ -51,5 +69,15 @@ const { beforePublisher, beforePublisherSegments, publisher, publisherLang, afte
 	font-size: 0.88rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.per-capita-note :global(.per-capita-licence-link) {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.per-capita-note :global(.per-capita-licence-link:hover) {
+	color: var(--blue-hover);
 }
 </style>

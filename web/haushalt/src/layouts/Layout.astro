@@ -7,6 +7,7 @@
 import "../styles/theme.css";
 import "../styles/global.css";
 import LanguageLinks from "../components/LanguageLinks.astro";
+import LicenceLink from "../components/LicenceLink.astro";
 import PlanYears from "../components/PlanYears.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
@@ -25,6 +26,7 @@ import {
 } from "../i18n/routes.ts";
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { formatDate } from "../lib/format.ts";
+import { resolveLicence } from "../lib/licences.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 import { fill, tokenize } from "../lib/text.ts";
 
@@ -57,6 +59,8 @@ interface Props {
 	jsonLd?: Record<string, unknown>;
 	/** Optional additional schema.org JSON-LD objects (e.g. separate population dataset release). */
 	extraJsonLd?: Record<string, unknown>[];
+	/** Population source attribution shown as one quiet footer line on pages displaying per-resident amounts. */
+	populationAttribution?: { publisher: string; licence: string } | null;
 }
 
 const {
@@ -74,6 +78,7 @@ const {
 	alternateJsonHref,
 	jsonLd,
 	extraJsonLd = [],
+	populationAttribution = null,
 } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
@@ -151,6 +156,8 @@ interface FooterGroup {
 
 const releaseFiles = await getReleaseFileList();
 const hasLicenceFile = releaseFiles.includes("LICENSE.txt");
+const releaseLicence = resolveLicence(release.licence);
+const populationSectionHref = `${routes.data[locale]}#population`;
 
 const footerGroups: FooterGroup[] = [
 	{
@@ -172,11 +179,19 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{ href: routes.data[locale], label: t.footer.links.data },
 			{ href: dataDocumentsRoute(locale), label: t.footer.links.documents },
+			{
+				href: releaseLicence.url,
+				label: fill(t.footer.links.licence, {
+					licence: releaseLicence.name[locale],
+					host: urlHost(releaseLicence.url),
+				}),
+				external: true,
+			},
 			...(hasLicenceFile
 				? [
 						{
 							href: datasetFileRoute(release.label, "LICENSE.txt"),
-							label: fill(t.footer.links.licence, { licence: release.licence }),
+							label: t.footer.links.licenceFile,
 						},
 					]
 				: []),
@@ -376,6 +391,18 @@ const footerGroups: FooterGroup[] = [
 						</div>
 					))}
 				</nav>
+				{populationAttribution && (
+					<p class="foot-population" data-footer-population-attribution>
+						{t.footer.populationAttributionPrefix}{" "}
+						<a href={populationSectionHref} lang={dataLang}>
+							{populationAttribution.publisher}
+						</a>
+						{", "}
+						<LicenceLink id={populationAttribution.licence} locale={locale} />
+						{", "}
+						{t.footer.populationAttributionChangeNote}
+					</p>
+				)}
 				<p class="foot-meta mono">
 					{fill(t.footer.meta, {
 						releaseDate,
@@ -782,8 +809,26 @@ const footerGroups: FooterGroup[] = [
 	max-width: 64ch;
 }
 
-.foot-data-note {
+.foot-data-note,
+.foot-population {
 	max-width: 72ch;
+}
+
+.foot-population {
+	font-size: 0.82rem;
+	line-height: 1.45;
+}
+
+.foot-population a,
+.foot-population :global(a) {
+	color: var(--blue);
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.foot-population a:hover,
+.foot-population :global(a:hover) {
+	color: var(--blue-hover);
 }
 
 .foot-nav {
