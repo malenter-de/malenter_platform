@@ -233,3 +233,21 @@ def test_read_real_tax_transcription_refuses_broken_row(
     bad = _write_transcription_csv(tmp_path / "bad.csv", [_valid_transcription_row(**overrides)])
     with pytest.raises(RealTaxError, match=pattern):
         read_real_tax_transcription(bad)
+
+
+def test_read_real_tax_workbook_refuses_dot_marker_instead_of_zero(
+    tmp_path: Path,
+    build_real_tax_workbook: Any,
+) -> None:
+    """A '.' cell means 'unknown or secret' in the legend and must not silently become 0 (L3)."""
+    dot_row = list(_synthetic_xlsx_row())
+    # Set gb_rate (index 6) and gb_base (index 7) to '.' while leaving revenue printed.
+    dot_row[6] = "."
+    dot_row[7] = "."
+    xlsx = build_real_tax_workbook(
+        tmp_path / "dot_marker.xlsx",
+        year=2022,
+        rows=[("55", "Kreis Musterkreis", *(None,) * 20), tuple(dot_row)],
+    )
+    with pytest.raises(RealTaxError, match=r"invalid number"):
+        read_real_tax_workbook(xlsx)
