@@ -248,7 +248,28 @@ def test_declared_instance_finance_statistics_sources_validate() -> None:
                 "tax_strength_per_resident",
             }
         all_sources = load_all_sources(inst_dir)
-        assert {src.id, "sh_core_budget_debt", "wegweiser_finances"}.issubset(all_sources)
+        assert {
+            src.id,
+            "sh_core_budget_debt",
+            "wegweiser_finances",
+            "malente_budget_bylaw_tax_rates",
+        }.issubset(all_sources)
+
+    bylaw_sources = sorted(instances_root.glob("*/sources/budget_bylaw_tax_rates.toml"))
+    assert bylaw_sources, f"No sources/budget_bylaw_tax_rates.toml found under {instances_root}"
+    for toml_path in bylaw_sources:
+        inst_dir = toml_path.parents[1]
+        src = load_source(inst_dir, "budget_bylaw_tax_rates")
+        assert src.format == "bylaw_table"
+        assert src.licence == "CC-PDM-1.0"
+        assert set(range(2020, 2027)).issubset(src.year_urls)
+        assert [(brk.fiscal_year, brk.kind) for brk in src.breaks] == [(2025, "definition")]
+        assert set(src.breaks[0].indicators) == {
+            "bylaw_property_tax_a_rate",
+            "bylaw_property_tax_b_rate",
+        }
+        assert "Grundsteuerreform" in src.breaks[0].text_de
+        assert "property tax reform" in src.breaks[0].text_en
 
 
 @pytest.mark.unit

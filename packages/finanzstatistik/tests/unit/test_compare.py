@@ -171,23 +171,23 @@ def test_verify_tax_rate_agreement_checks_exact_overlap_and_refuses_mismatch() -
     """Budget-bylaw and Realsteuervergleich rates must match exactly on every overlapping year."""
     agreeing = {
         "bylaw_property_tax_a_rate": {
-            2020: Decimal("380.00"),
-            2024: Decimal("380.00"),
-            2025: Decimal("540.00"),
+            2020: Decimal("325.00"),
+            2024: Decimal("325.00"),
+            2025: Decimal("515.00"),
         },
-        "property_tax_a_rate": {2020: Decimal("380.00"), 2024: Decimal("380.00")},
+        "property_tax_a_rate": {2020: Decimal("325.00"), 2024: Decimal("325.00")},
         "bylaw_property_tax_b_rate": {
-            2020: Decimal("425.00"),
-            2024: Decimal("425.00"),
-            2025: Decimal("600.00"),
+            2020: Decimal("415.00"),
+            2024: Decimal("415.00"),
+            2025: Decimal("575.00"),
         },
-        "property_tax_b_rate": {2020: Decimal("425.00"), 2024: Decimal("425.00")},
+        "property_tax_b_rate": {2020: Decimal("415.00"), 2024: Decimal("415.00")},
         "bylaw_trade_tax_rate": {
-            2020: Decimal("380.00"),
-            2024: Decimal("380.00"),
-            2025: Decimal("380.00"),
+            2020: Decimal("325.00"),
+            2024: Decimal("325.00"),
+            2025: Decimal("325.00"),
         },
-        "trade_tax_rate": {2020: Decimal("380.00"), 2024: Decimal("380.00")},
+        "trade_tax_rate": {2020: Decimal("325.00"), 2024: Decimal("325.00")},
     }
     reports = verify_tax_rate_agreement(agreeing)
     assert [r.pair.name for r in reports] == [
@@ -200,6 +200,6 @@ def test_verify_tax_rate_agreement_checks_exact_overlap_and_refuses_mismatch() -
         assert rep.differences_above_rounding == ()
 
     disagreeing = dict(agreeing)
-    disagreeing["bylaw_property_tax_b_rate"] = {2020: Decimal("425.00"), 2024: Decimal("425.01")}
+    disagreeing["bylaw_property_tax_b_rate"] = {2020: Decimal("415.00"), 2024: Decimal("415.01")}
     with pytest.raises(ValueError, match=r"property_tax_b_rate 2024"):
         verify_tax_rate_agreement(disagreeing)

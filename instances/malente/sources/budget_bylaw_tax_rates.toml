@@ -1,0 +1,60 @@
+# Enacted municipal budget bylaws (Haushaltssatzungen) of Malente setting the
+# annual real-tax assessment rates (§ 3 Hebesätze für die Realsteuern), 2020 on.
+# The originals are archived in the dataset catalogue as MALENTE_DE/HAUSHALT
+# (~/code/infra/datasets); every file below is the signed, approved, promulgated
+# standalone Haushaltssatzung PDF with a clean Unicode text layer on page 1
+# (distinct in SHA-256 from the full budget plans loaded under dataset haushalt).
+#
+# Note on 2021: Finanzen/Haushaltssatzung_2021.pdf on malente.de is a 28 MB copy
+# of the draft Haushaltsplan_2021.pdf (still carrying "vom xx.xx.xxxx"); the
+# promulgated 2021 bylaw is Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/
+# haushaltssatzung_bekanntmachung.pdf (approved 2021-12-21, page 1 text).
+# Note on 2025: while Haushaltsplan_2025.pdf embeds the bylaw on page 4 with a
+# CID-encoded font, the standalone Finanzen/Haushaltssatzung_2025_01.pdf has a
+# full Unicode text layer on page 1, confirmed by the preliminary report in
+# Haushaltsplan_2025.pdf (PDF pages 47 and 60, citing council resolution
+# 17.10.2024 VO/21/2024/0153) and Haushaltsplan_2026.pdf (PDF pages 50 and 66).
+# Neither the 1st supplementary budget 2025 nor the 1st supplementary budget
+# 2026 amended § 3 (Hebesätze).
+id = "malente_budget_bylaw_tax_rates"
+dataset = "finanzstatistik"
+format = "bylaw_table"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself and its budget bylaws.
+title = "Haushaltssatzungen der Gemeinde Malente (Hebesätze für die Realsteuern)"
+publisher = "Gemeinde Malente"
+address = "https://www.malente.de/buergerservice-politik/rathaus/finanzen"
+licence = "CC-PDM-1.0"
+terms = "Amtliches Werk nach § 5 Abs. 1 UrhG (gemeinfrei); Originaldateien bleiben bei der Gemeinde Malente."
+
+# Per fiscal year (YYYY), the municipality's own address of the enacted
+# Haushaltssatzung PDF (matching instances/malente/sources/budget_documents.state.json),
+# recorded in core.document.official_url.
+[files]
+"2020" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/haushaltssatzung2020.pdf"
+"2021" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf"
+"2022" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2022.pdf"
+"2023" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf"
+"2024" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf"
+"2025" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2025_01.pdf"
+"2026" = "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2026.pdf"
+
+# Document-proven series break for the 2025 property tax reform (Grundsteuerreform).
+# Evidence on disk under ~/datasets/MALENTE_DE/HAUSHALT/2026-12-16/Finanzen/:
+# - Jahresabschluss_2025_ohne_Teilrechnungen.pdf, PDF p. 48 (Lagebericht p. 8):
+#   "Bedingt durch die Grundsteuerreform sind die Grundsteuererträge in 2025 stark angestiegen."
+# - Jahresabschluss_2025_ohne_Teilrechnungen.pdf, PDF p. 74 (Ergebnisrechnung 2025):
+#   Grundsteuer A actual revenue rose +33.9% (75,847.56 -> 101,564.98 EUR) while
+#   its rate rose +42.1% (380% -> 540%); Grundsteuer B actual revenue rose +31.0%
+#   (1,852,881.69 -> 2,427,477.12 EUR) while its rate rose +41.2% (425% -> 600%),
+#   showing that the reform changed tax base and rate together.
+# - Haushaltsplan_2025.pdf, PDF pp. 47 and 60 (Vorbericht): council decision of
+#   17.10.2024 (VO/21/2024/0153) set Grundsteuer A to 540 v.H. and Grundsteuer B
+#   to 600 v.H. from 2025 onward; Gewerbesteuer remained unchanged at 380 v.H.
+# text_de is German for public portal readers (writing out both forms per AGENTS.md).
+[[breaks]]
+fiscal_year = 2025
+kind = "definition"
+indicators = ["bylaw_property_tax_a_rate", "bylaw_property_tax_b_rate"]
+text_de = "Ab 2025 änderten sich durch die Grundsteuerreform Bemessungsgrundlage und Hebesatz gleichzeitig, sodass der Hebesatz allein nicht zeigt, was Bürgerinnen und Bürger tatsächlich zahlen."
+text_en = "From 2025 onward, the property tax reform changed both the tax base and the assessment rate together, so the rate alone does not show what a resident pays."

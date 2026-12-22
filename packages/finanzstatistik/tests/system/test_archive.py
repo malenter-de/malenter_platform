@@ -21,7 +21,12 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from finanzstatistik.compare import compare_observations, format_comparison_report
+from finanzstatistik.bylaw_reader import BylawTaxRatesError, read_bylaw_pdf
+from finanzstatistik.compare import (
+    compare_observations,
+    format_comparison_report,
+    verify_tax_rate_agreement,
+)
 from finanzstatistik.debt_pdf_reader import read_debt_pdf
 from finanzstatistik.debt_reader import read_debt_workbook
 from finanzstatistik.instance import ars_to_ags, load_instance, load_source
@@ -122,6 +127,47 @@ def _archive_wegweiser_csv(archive_root: Path) -> Path:
     return csvs[-1]
 
 
+def _archive_bylaw_files(archive_root: Path) -> tuple[Path, list[Path], dict[int, Path]]:
+    """Return ``(haushalt_root, standalone_bylaw_pdfs_2020_2026, plan_pdfs_by_year)``."""
+    haushalt_root = archive_root / "MALENTE_DE" / "HAUSHALT" / "2026-12-16"
+    assert haushalt_root.is_dir(), f"Missing budget archive directory: {haushalt_root}"
+
+    bylaws = [
+        haushalt_root / "Finanzen" / "haushaltssatzung2020.pdf",
+        haushalt_root
+        / "Aktuelles"
+        / "Amtl._Bekanntmachungen"
+        / "2021"
+        / "27.12.2021"
+        / "haushaltssatzung_bekanntmachung.pdf",
+        haushalt_root / "Finanzen" / "Haushaltssatzung_2022.pdf",
+        haushalt_root
+        / "Finanzen"
+        / "Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf",
+        haushalt_root
+        / "Satzungen"
+        / "Finanzen_Steuern"
+        / "Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf",
+        haushalt_root / "Finanzen" / "Haushaltssatzung_2025_01.pdf",
+        haushalt_root / "Finanzen" / "Haushaltssatzung_2026.pdf",
+    ]
+    for path in bylaws:
+        assert path.is_file(), f"Missing archived budget bylaw PDF: {path}"
+
+    plans = {
+        2020: haushalt_root / "Finanzen" / "haushaltsplan_2020.pdf",
+        2021: haushalt_root / "Finanzen" / "Haushaltsplan_2021.pdf",
+        2022: haushalt_root / "Finanzen" / "Haushaltsplan_2022.pdf",
+        2023: haushalt_root / "Finanzen" / "Haushaltsplan_2023.pdf",
+        2024: haushalt_root / "Finanzen" / "Haushaltsplan_2024.pdf",
+        2025: haushalt_root / "Finanzen" / "Haushaltsplan_2025.pdf",
+        2026: haushalt_root / "Finanzen" / "Haushaltsplan_2026.pdf",
+    }
+    for path in plans.values():
+        assert path.is_file(), f"Missing archived budget plan PDF: {path}"
+    return haushalt_root, bylaws, plans
+
+
 @pytest.mark.system
 @pytest.mark.timeout(180)
 def test_archive_all_years_parse_validate_and_cross_source_compare(
@@ -131,11 +177,13 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
     debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
     rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
+    haushalt_root, bylaw_pdfs, plan_pdfs = _archive_bylaw_files(finanzstatistik_archive)
 
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
     instance = load_instance(instance_dir)
     debt_source = load_source(instance_dir, "core_budget_debt")
     rt_source = load_source(instance_dir, "real_tax_comparison")
+    bylaw_source = load_source(instance_dir, "budget_bylaw_tax_rates")
     ww_source = load_source(instance_dir, "wegweiser_finances")
     rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
     assert rt_csv.is_file()
@@ -230,20 +278,75 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         EXPECTED_2024_DEBT_PER_RESIDENT_WHOLE_EUR
     )
 
-    # 4. Cross-source comparison build check (debt per resident; property tax B per resident).
+    # 3b. Municipal budget bylaws (2020-2026 standalone enacted PDFs, plus plan-embedded check).
+    prepared_bylaws = prepare_files(bylaw_pdfs, instance=instance, source=bylaw_source)
+    bylaw_by_ind: dict[str, dict[int, Decimal]] = {}
+    for item in prepared_bylaws:
+        assert len(item.years) == 1
+        yr = item.years[0]
+        assert yr.page == 1
+        for code, _, val in yr.indicators:
+            bylaw_by_ind.setdefault(code, {})[yr.fiscal_year] = val
+
+    expected_bylaw_rates: dict[int, tuple[Decimal, Decimal, Decimal]] = {
+        2020: (Decimal("380.00"), Decimal("425.00"), Decimal("380.00")),
+        2021: (Decimal("380.00"), Decimal("425.00"), Decimal("380.00")),
+        2022: (Decimal("380.00"), Decimal("425.00"), Decimal("380.00")),
+        2023: (Decimal("380.00"), Decimal("425.00"), Decimal("380.00")),
+        2024: (Decimal("380.00"), Decimal("425.00"), Decimal("380.00")),
+        2025: (Decimal("540.00"), Decimal("600.00"), Decimal("380.00")),
+        2026: (Decimal("540.00"), Decimal("600.00"), Decimal("380.00")),
+    }
+    for yr_num, (exp_a, exp_b, exp_gw) in expected_bylaw_rates.items():
+        assert bylaw_by_ind["bylaw_property_tax_a_rate"][yr_num] == exp_a
+        assert bylaw_by_ind["bylaw_property_tax_b_rate"][yr_num] == exp_b
+        assert bylaw_by_ind["bylaw_trade_tax_rate"][yr_num] == exp_gw
+
+    # Cross-check readable plan-embedded bylaw pages (2021-2024, 2026) and confirm 2020/2025 plans refuse.
+    for yr_num, expected_page in ((2021, 2), (2022, 2), (2023, 3), (2024, 3), (2026, 3)):
+        plan_rates = read_bylaw_pdf(plan_pdfs[yr_num])
+        assert plan_rates.fiscal_year == yr_num
+        assert plan_rates.page == expected_page
+        assert (
+            plan_rates.property_tax_a_rate_pct,
+            plan_rates.property_tax_b_rate_pct,
+            plan_rates.trade_tax_rate_pct,
+        ) == expected_bylaw_rates[yr_num]
+    for unreadable_year in (2020, 2025):
+        with pytest.raises(BylawTaxRatesError):
+            read_bylaw_pdf(plan_pdfs[unreadable_year])
+
+    # Prove 2025 property tax reform break sentence from Jahresabschluss 2025 on disk (PDF p. 48).
+    from pdfminer.high_level import extract_text
+
+    ja_2025 = haushalt_root / "Finanzen" / "Jahresabschluss_2025_ohne_Teilrechnungen.pdf"
+    assert ja_2025.is_file()
+    ja_2025_p48 = extract_text(str(ja_2025), page_numbers=[47]) or ""
+    assert "Grundsteuerreform" in ja_2025_p48
+
+    # 4. Cross-source comparison build check (debt per resident, property tax B per resident,
+    #    and exact 2020-2024 tax-rate agreement between budget bylaws and Realsteuervergleich).
     merged: dict[str, dict[int, Decimal]] = {}
-    for src_map in (debt_by_ind, rt_by_ind, ww_by_ind):
+    for src_map in (debt_by_ind, rt_by_ind, bylaw_by_ind, ww_by_ind):
         for code, year_map in src_map.items():
             merged[code] = dict(year_map)
     reports = compare_observations(merged)
     report_text = format_comparison_report(reports)
     assert "debt_per_resident" in report_text
     assert "property_tax_b_per_resident" in report_text
+    assert "property_tax_a_rate" in report_text
+    assert "property_tax_b_rate" in report_text
+    assert "trade_tax_rate" in report_text
 
-    debt_cmp, gb_cmp = reports
+    debt_cmp, gb_cmp, rate_a_cmp, rate_b_cmp, rate_gw_cmp = reports
     # Overlapping years: debt 2009-2024 except 2021 (15 years); property tax B 2006-2024 (19 years).
     assert debt_cmp.overlapping_years == tuple(y for y in range(2009, 2025) if y != 2021)
     assert gb_cmp.overlapping_years == tuple(range(2006, 2025))
+    # Budget bylaws vs Realsteuervergleich: exact agreement across all 5 overlapping years 2020-2024.
+    for rate_cmp in (rate_a_cmp, rate_b_cmp, rate_gw_cmp):
+        assert rate_cmp.overlapping_years == (2020, 2021, 2022, 2023, 2024)
+        assert rate_cmp.differences_above_rounding == ()
+    verify_tax_rate_agreement(merged)
     # Differences above 0.50 EUR rounding: 2016 (SN 31.12.2015 pop fallback) and 2022/2023
     # (Zensus 2022 vs 2011) are document-explained; property tax B 2008 (107.66 vs 107) is
     # unexplained by the available documents.
@@ -291,6 +394,7 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
     debt_pdfs, debt_2021, debt_xlsxs = _archive_debt_files(finanzstatistik_archive)
     _rt_pdfs, rt_xlsxs = _archive_realsteuer_files(finanzstatistik_archive)
     ww_csv = _archive_wegweiser_csv(finanzstatistik_archive)
+    _haushalt_root, bylaw_pdfs, _plan_pdfs = _archive_bylaw_files(finanzstatistik_archive)
     instance_dir = _find_instance_for_ags(EXPECTED_TARGET_AGS)
     rt_csv = instance_dir / "sources" / "real_tax_comparison_2004_2011.csv"
 
@@ -332,6 +436,19 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
             "2026-12-22",
             str(rt_csv),
             *(str(p) for p in rt_xlsxs),
+        ],
+        [
+            sys.executable,
+            "-m",
+            "finanzstatistik",
+            "load",
+            "--instance",
+            str(instance_dir),
+            "--source",
+            "budget_bylaw_tax_rates",
+            "--fetched-at",
+            "2026-12-16",
+            *(str(p) for p in bylaw_pdfs),
         ],
         [
             sys.executable,
@@ -444,6 +561,17 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         ]
         assert rt_years == list(range(2004, 2025))
 
+        bylaw_rows = conn.execute(
+            """
+            SELECT fiscal_year, page
+            FROM finanzstatistik.indicator
+            WHERE source_id = 'malente_budget_bylaw_tax_rates'
+              AND indicator = 'bylaw_property_tax_b_rate'
+            ORDER BY fiscal_year
+            """
+        ).fetchall()
+        assert bylaw_rows == [(yr, 1) for yr in range(2020, 2027)]
+
     rel_out = tmp_path / "releases"
     rel_run = subprocess.run(
         [
@@ -528,6 +656,15 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         2024,
     ]
     assert "breaks" not in by_code["property_tax_b_revenue"]
+    assert [b["fiscal_year"] for b in by_code["bylaw_property_tax_a_rate"]["breaks"]] == [2025]
+    assert [b["fiscal_year"] for b in by_code["bylaw_property_tax_b_rate"]["breaks"]] == [2025]
+    assert "breaks" not in by_code["bylaw_trade_tax_rate"]
+    assert all(pt["page"] == 1 for pt in by_code["bylaw_property_tax_b_rate"]["values"])
+    assert by_code["bylaw_property_tax_b_rate"]["values"][-1] == {
+        "fiscal_year": 2026,
+        "value": 600.0,
+        "page": 1,
+    }
 
 
 @pytest.mark.system
@@ -584,6 +721,12 @@ def test_no_non_archive_test_file_embeds_real_archive_figures(
         if obs.value is not None:
             forbidden_values.add(obs.value.normalize())
 
+    _haushalt_root, bylaw_pdfs, _plan_pdfs = _archive_bylaw_files(finanzstatistik_archive)
+    for bylaw_pdf in bylaw_pdfs:
+        bylaw_rates = read_bylaw_pdf(bylaw_pdf)
+        for _, val in bylaw_rates.to_indicator_values():
+            forbidden_values.add(val.normalize())
+
     # Ignore small integers (-99..99), calendar years (2000..2100), common round multiples
     # (powers of 10, multiples of 500_000, standard tax rates / POSIX mode 0o755 = 493) that
     # naturally appear in synthetic arithmetic or file permissions.
@@ -610,6 +753,7 @@ def test_no_non_archive_test_file_embeds_real_archive_figures(
                 450,
                 493,
                 500,
+                600,
                 1500,
                 2000,
             }:

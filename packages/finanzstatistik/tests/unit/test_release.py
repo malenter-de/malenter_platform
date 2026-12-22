@@ -909,7 +909,7 @@ def test_render_license_text_marks_cc_pdm_as_no_attribution_and_release_refuses_
             "Musterstadt",
             2024,
             "property_tax_b_rate",
-            Decimal("425.00"),
+            Decimal("415.00"),
             "percent",
             SAMPLE_DEBT_SOURCE.key,
             SAMPLE_DEBT_SOURCE.title,

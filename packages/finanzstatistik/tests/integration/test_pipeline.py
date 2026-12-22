@@ -451,20 +451,20 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
         tmp_path / "satzung_2024.pdf",
         pages=[
             [
-                (250.0, 560.0, "Haushaltssatzung"),
-                (190.0, 545.0, "der Gemeinde Musterstadt für das Haushaltsjahr 2024"),
-                (260.0, 400.0, "§ 3"),
-                (50.0, 380.0, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
+                (250.5, 560.5, "Haushaltssatzung"),
+                (190.5, 545.5, "der Gemeinde Musterstadt für das Haushaltsjahr 2024"),
+                (260.5, 400.5, "§ 3"),
+                (50.5, 380.5, "Die Hebesätze für die Realsteuern werden wie folgt festgesetzt:"),
                 (
-                    65.0,
-                    345.0,
+                    65.5,
+                    345.5,
                     "a) für die land- und forstwirtschaftlichen Betriebe (Grundsteuer A)",
                 ),
-                (460.0, 345.0, "300 %"),
-                (65.0, 330.0, "b) für die Grundstücke (Grundsteuer B)"),
-                (460.0, 330.0, "450 %"),
-                (50.0, 315.0, "2. Gewerbesteuer"),
-                (460.0, 315.0, "350 %"),
+                (460.5, 345.5, "300 %"),
+                (65.5, 330.5, "b) für die Grundstücke (Grundsteuer B)"),
+                (460.5, 330.5, "450 %"),
+                (50.5, 315.5, "2. Gewerbesteuer"),
+                (460.5, 315.5, "350 %"),
             ]
         ],
     )
@@ -474,7 +474,7 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
         "property_tax_a_rate,property_tax_b_rate,trade_tax_rate,"
         "evidence_document,evidence_sha256,evidence_page\n"
         f"2025,999950028028,Musterstadt,plan_2025.pdf,{'d' * 64},120000,4,"
-        f"540,600,380,plan_2025.pdf,{'d' * 64},60\n",
+        f"515,575,325,plan_2025.pdf,{'d' * 64},60\n",
         encoding="utf-8",
     )
 
@@ -497,4 +497,4 @@ def test_bylaw_pdf_and_transcription_overlap_pipeline(
 
     reports = verify_tax_rate_agreement(by_indicator)
     assert [r.overlapping_years for r in reports] == [(2024,), (2024,), (2024,)]
-    assert by_indicator["bylaw_property_tax_b_rate"][2025] == Decimal("600.00")
+    assert by_indicator["bylaw_property_tax_b_rate"][2025] == Decimal("575.00")
