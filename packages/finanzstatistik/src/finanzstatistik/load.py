@@ -67,6 +67,7 @@ class YearLoadResult:
     rows_written: int
     action: LoadAction
     missing_columns: tuple[str, ...] = ()
+    overlap_warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -731,14 +732,20 @@ def _ensure_document(
     return int(created[0])
 
 
-def _check_tax_rate_overlap(
+def _find_tax_rate_overlap_warnings(
     cur: psycopg.Cursor[Any],
     *,
     area_id: int,
     source_id: str,
     prepared_year: _PreparedYear,
-) -> None:
-    """Refuse loading a tax-rate row that disagrees with an already-loaded companion source."""
+) -> tuple[str, ...]:
+    """Return disagreement warnings when a tax-rate row differs from a companion source.
+
+    Reported during ``load`` rather than raising so a joint correction of both
+    sources for an overlapping year does not deadlock; :func:`finanzstatistik.release.release`
+    unconditionally refuses to publish any disagreement.
+    """
+    warnings: list[str] = []
     for code, _unit, incoming_value in prepared_year.indicators:
         companion_code = _PAIRED_EXACT_TAX_RATES.get(code)
         if companion_code is None:
@@ -756,12 +763,12 @@ def _check_tax_rate_overlap(
                 existing_raw if isinstance(existing_raw, Decimal) else Decimal(str(existing_raw))
             )
             if existing_val != incoming_value:
-                msg = (
+                warnings.append(
                     f"Tax-rate disagreement for fiscal year {prepared_year.fiscal_year}: "
                     f"{code} ({source_id}) = {incoming_value} != "
                     f"{companion_code} ({existing_source}) = {existing_val}"
                 )
-                raise LoadError(msg)
+    return tuple(warnings)
 
 
 def _upsert_year(
@@ -772,7 +779,7 @@ def _upsert_year(
     document_id: int,
     prepared_year: _PreparedYear,
 ) -> YearLoadResult:
-    _check_tax_rate_overlap(
+    overlap_warnings = _find_tax_rate_overlap_warnings(
         cur,
         area_id=area_id,
         source_id=source_id,
@@ -795,6 +802,7 @@ def _upsert_year(
                 rows_written=0,
                 action="unchanged",
                 missing_columns=prepared_year.missing_columns,
+                overlap_warnings=overlap_warnings,
             )
         for code, unit, value in prepared_year.indicators:
             cur.execute(
@@ -819,6 +827,7 @@ def _upsert_year(
             rows_written=len(prepared_year.indicators),
             action="inserted",
             missing_columns=prepared_year.missing_columns,
+            overlap_warnings=overlap_warnings,
         )
 
     existing_by_code = {
@@ -840,6 +849,7 @@ def _upsert_year(
             rows_written=0,
             action="unchanged",
             missing_columns=prepared_year.missing_columns,
+            overlap_warnings=overlap_warnings,
         )
 
     # A file with another checksum, page, indicator set, unit, or value replaces this source's rows for this fiscal year.
@@ -873,6 +883,7 @@ def _upsert_year(
         rows_written=len(prepared_year.indicators),
         action="updated",
         missing_columns=prepared_year.missing_columns,
+        overlap_warnings=overlap_warnings,
     )
 
 

@@ -918,14 +918,25 @@ def test_bylaw_prepare_load_and_overlap_agreement_check(
     assert db.indicators[(1, 2024, "bylaw_property_tax_b_rate", bylaw_src.id)].page == 1
     assert db.indicators[(1, 2025, "bylaw_property_tax_b_rate", bylaw_src.id)].page == 4
 
-    # Agreeing Realsteuer workbook for 2024 loads cleanly.
+    # Agreeing Realsteuer workbook for 2024 loads cleanly with no overlap warnings.
     prep_rt_ok = prepare_files([rt_2024_ok], instance=inst, source=rt_src)
-    load_prepared(db, prep_rt_ok, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+    rt_ok_res = load_prepared(db, prep_rt_ok, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+    assert rt_ok_res[0].years[0].overlap_warnings == ()
 
-    # Disagreeing Realsteuer workbook for 2024 (420 vs 400) is refused.
+    # Disagreeing Realsteuer workbook for 2024 (420 vs 400) reports an overlap warning during
+    # staging (so joint corrections never deadlock) while release refuses to publish it.
     prep_rt_bad = prepare_files([rt_2024_mismatch], instance=inst, source=rt_src)
-    with pytest.raises(LoadError, match=r"Tax-rate disagreement.*2024"):
-        load_prepared(db, prep_rt_bad, instance=inst, source=rt_src, fetched_at="2026-12-22")  # type: ignore[arg-type]
+    rt_bad_res = load_prepared(
+        db,  # type: ignore[arg-type]
+        prep_rt_bad,
+        instance=inst,
+        source=rt_src,
+        fetched_at="2026-12-22",
+    )
+    assert len(rt_bad_res[0].years[0].overlap_warnings) == 1
+    assert (
+        "Tax-rate disagreement for fiscal year 2024" in rt_bad_res[0].years[0].overlap_warnings[0]
+    )
 
 
 @pytest.mark.unit

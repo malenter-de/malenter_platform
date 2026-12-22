@@ -221,9 +221,10 @@ just finance-stats-load \
    absent.
 3. **Overlap check against official real-tax statistics:** whenever both the
    municipality's budget bylaws and Realsteuervergleich L II 7 cover the same
-   fiscal year (2020–2024 for Malente), both `load` and `release` verify exact
-   agreement (`0` tolerance) across property tax A, property tax B and trade
-   tax rates and abort on any mismatch.
+   fiscal year (2020–2024 for Malente), `load` reports any tax-rate
+   disagreement as a warning (so correcting both sources for an overlapping
+   year never deadlocks) and `release` refuses to publish until property tax A,
+   property tax B and trade tax rates agree with `0` tolerance.
 4. **Shared `core.document` rows and moved addresses:** when a bylaw PDF or
    transcription references a full `Haushaltsplan` PDF whose SHA-256 is already
    registered in `core.document` under another source (such as `haushalt`), the
