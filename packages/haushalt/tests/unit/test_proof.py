@@ -690,7 +690,10 @@ def test_only_a_supplement_takes_the_budget_year_from_an_account_line(
     assert len(checker.outcome.differences) == differences
 
 
-def test_a_financing_row_made_of_account_lines_may_hold_one_year_only(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("supplement", "missing"), [("1", []), ("", [300, 400])])
+def test_only_a_supplements_financing_row_may_leave_out_years_of_the_account_lines(
+    tmp_path: Path, supplement: str, missing: list[int]
+) -> None:
     make_release(tmp_path)
     rewrite(
         tmp_path / "amounts.csv",
@@ -707,6 +710,15 @@ def test_a_financing_row_made_of_account_lines_may_hold_one_year_only(tmp_path: 
             )
         ],
     )
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: [
+            row | {"supplement": supplement, "replaced_amount_eur": "500", "replaced_page": "1"}
+            if row["row_no"] == "37"
+            else row
+            for row in rows
+        ],
+    )
     page = plan_page(
         "Teilfinanzplan 2026\n     Produkt   11100 1.1.1.00 Name",
         line("    6927000 Kredite", "300", "400", "500"),
@@ -715,7 +727,7 @@ def test_a_financing_row_made_of_account_lines_may_hold_one_year_only(tmp_path: 
 
     checker.units(2026, [page], [])
 
-    assert checker.outcome.differences == []
+    assert [item.printed for item in checker.outcome.differences] == missing
 
 
 # --- the other paths ------------------------------------------------------
