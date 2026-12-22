@@ -18,7 +18,7 @@ gate = "sh -c 'just setup && just check --full && just test'"
 # public originals, none of them in this repository), which a package on the
 # reader measures itself against; likewise the population files of the
 # statistical office (the dataset OPENDATA_SH/BEVOELKERUNG_GEMEINDEN).
-read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store", "~/datasets/MALENTE_DE", "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN", "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE", "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE", "~/.cache/ms-playwright"]
+read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store", "~/datasets/MALENTE_DE", "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN", "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE", "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH", "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE", "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE", "~/.cache/ms-playwright"]
 
 # neon: a second opinion on what a Claude session wrote or reviewed here, by
 # the other family. Review only:
