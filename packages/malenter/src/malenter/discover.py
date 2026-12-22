@@ -322,7 +322,7 @@ def load_source(path: Path) -> Source:
         if not isinstance(files_raw, Mapping):
             msg = f"{path}: [files] must be a table"
             raise SourceConfigError(msg)
-        files = tuple((str(k), str(v)) for k, v in files_raw.items())
+        files = tuple((str(k), normalise_url(str(v))) for k, v in files_raw.items())
 
     pages = _optional_str_tuple(raw, "pages", path, "pages")
     listings = _parse_listings(raw, path)
@@ -433,6 +433,14 @@ def load_source(path: Path) -> Source:
     )
 
 
+_PCT_HEX_RE = re.compile(r"%[0-9a-fA-F]{2}")
+
+
+def normalise_url(url: str) -> str:
+    """Canonicalise percent-encoding (UTF-8, uppercase hex) for URL identity comparison."""
+    return _PCT_HEX_RE.sub(lambda m: m.group(0).upper(), str(httpx.URL(url)))
+
+
 def normalise(text: str) -> str:
     """Fold text for matching: lower case, umlauts spelled out, separators as spaces."""
     text = text.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
@@ -452,8 +460,9 @@ def _extract_year(name: str, title: str, source: Source) -> int | None:
     return max(years) if years else None
 
 
-def _matches_keywords(text: str, source: Source) -> bool:
+def _matches_keywords(text: str, source: Source, *, exclude_text: str | None = None) -> bool:
     """Check keyword relevance; ``exclude`` vetoes only ``broad_keywords`` when set."""
+    excl_target = text if exclude_text is None else exclude_text
     if source.broad_keywords:
         core_hit = bool(source.keywords) and any(kw in text for kw in source.keywords)
         if core_hit:
@@ -461,15 +470,21 @@ def _matches_keywords(text: str, source: Source) -> bool:
         broad_hit = any(kw in text for kw in source.broad_keywords)
         if not broad_hit:
             return False
-        return not (source.exclude and any(word in text for word in source.exclude))
-    if source.exclude and any(word in text for word in source.exclude):
+        return not (source.exclude and any(word in excl_target for word in source.exclude))
+    if source.exclude and any(word in excl_target for word in source.exclude):
         return False
     if source.keywords:
         return any(kw in text for kw in source.keywords)
     return True
 
 
-def describe(url: str, title: str, source: Source) -> tuple[str, int | None] | None:
+def describe(
+    url: str,
+    title: str,
+    source: Source,
+    *,
+    exclude_text: str | None = None,
+) -> tuple[str, int | None] | None:
     """Return a candidate's kind and year, or None if it is not relevant.
 
     Args:
@@ -477,6 +492,9 @@ def describe(url: str, title: str, source: Source) -> tuple[str, int | None] | N
         title: Its link text, or the title of the entry that links it.
         source: The source whose keywords, broad keywords, exclude words, file
             pattern and kinds apply.
+        exclude_text: Optional text to check ``source.exclude`` against instead
+            of the combined filename and title (used so a listing notice's
+            attachment name cannot veto a matched notice).
 
     Returns:
         The kind (the first of the source's kinds whose word occurs, or
@@ -490,7 +508,8 @@ def describe(url: str, title: str, source: Source) -> tuple[str, int | None] | N
         target = path if "/" in source.file_pattern else name
         if re.search(source.file_pattern, target) is None:
             return None
-    if not _matches_keywords(text, source):
+    norm_excl = None if exclude_text is None else normalise(exclude_text)
+    if not _matches_keywords(text, source, exclude_text=norm_excl):
         return None
     kind = next((value for word, value in source.kinds if word in text), source.default_kind)
     return kind, _extract_year(name, title, source)
@@ -511,7 +530,9 @@ def file_links(
     for anchor in soup.find_all("a", href=True):
         href = str(anchor["href"])
         if urlsplit(href).path.lower().endswith(extensions):
-            links.append((urljoin(page_url, href), " ".join(anchor.get_text().split())))
+            links.append(
+                (normalise_url(urljoin(page_url, href)), " ".join(anchor.get_text().split()))
+            )
     return links
 
 
@@ -614,13 +635,14 @@ def candidates(
     found: dict[str, Document] = {}
     collected_errors = errors if errors is not None else []
 
-    def add(url: str, title: str, found_on: str) -> bool:
-        described = describe(url, title, source)
+    def add(url: str, title: str, found_on: str, *, exclude_text: str | None = None) -> bool:
+        canon = normalise_url(url)
+        described = describe(canon, title, source, exclude_text=exclude_text)
         if described is None:
             return False
-        if url not in found:
+        if canon not in found:
             kind, year = described
-            found[url] = Document(url, title, found_on, kind, year)
+            found[canon] = Document(canon, title, found_on, kind, year)
         return True
 
     for path in source.pages:
@@ -662,11 +684,13 @@ def candidates(
                     collected_errors.append(str(exc))
                     continue
                 for url, text in file_links(entry_html, entry_url, source.extensions):
-                    add(url, f"{title} — {text}" if text else title, entry_url)
+                    add(url, f"{title} — {text}" if text else title, entry_url, exclude_text=title)
 
     for probe in source.probes:
         for year in range(today.year - probe.years_back, today.year + probe.years_ahead + 1):
-            url = urljoin(source.base, probe.pattern.format(year=year, yy=f"{year % 100:02d}"))
+            url = normalise_url(
+                urljoin(source.base, probe.pattern.format(year=year, yy=f"{year % 100:02d}"))
+            )
             if url in found:
                 continue
             try:
@@ -732,15 +756,16 @@ def compare(
     Returns:
         New, changed, vanished and unseeded documents.
     """
-    old = {d.url: d for d in before}
-    declared = set(declared_urls)
+    old = {normalise_url(d.url): d for d in before}
+    declared = {normalise_url(u) for u in declared_urls}
     report = Report(vanished=gone)
     for document in now:
         if document.withdrawn:
             continue
-        previous = old.get(document.url)
+        key = normalise_url(document.url)
+        previous = old.get(key)
         if previous is None:
-            if document.url in declared:
+            if key in declared:
                 report.unseeded.append(document)
             else:
                 report.new.append(document)
@@ -783,24 +808,32 @@ def run(
         return state, Report()
 
     errors: list[str] = []
-    old_by_url = {d.url: d for d in state}
+    old_by_url = {normalise_url(d.url): d for d in state}
     now: list[Document] = []
     seen: set[str] = set()
+    not_found: set[str] = set()
     gone: list[Document] = []
 
     for document in candidates(source, client, full, today, errors=errors):
-        seen.add(document.url)
+        key = normalise_url(document.url)
+        if key in seen or key in not_found:
+            continue
         try:
             answered = with_metadata(document, client)
         except DiscoveryError as exc:
+            seen.add(key)
             errors.append(str(exc))
-            if document.url in old_by_url:
-                now.append(dataclasses.replace(old_by_url[document.url]))
+            if key in old_by_url:
+                now.append(dataclasses.replace(old_by_url[key]))
             continue
         if answered is not None:
+            seen.add(key)
             now.append(answered)
+        else:
+            not_found.add(key)
 
-    for file_key, url in source.files:
+    for file_key, raw_url in source.files:
+        url = normalise_url(raw_url)
         if url in seen:
             continue
         seen.add(url)
@@ -808,13 +841,16 @@ def run(
         kind = described[0] if described else source.default_kind
         year = described[1] if described else _extract_year(file_key, "", source)
         declared_doc = Document(url, file_key, "files", kind, year)
-        try:
-            answered = with_metadata(declared_doc, client)
-        except DiscoveryError as exc:
-            errors.append(str(exc))
-            if url in old_by_url:
-                now.append(dataclasses.replace(old_by_url[url]))
-            continue
+        if url in not_found:
+            answered = None
+        else:
+            try:
+                answered = with_metadata(declared_doc, client)
+            except DiscoveryError as exc:
+                errors.append(str(exc))
+                if url in old_by_url:
+                    now.append(dataclasses.replace(old_by_url[url]))
+                continue
         if answered is not None:
             now.append(answered)
         else:
@@ -824,24 +860,28 @@ def run(
                 gone.append(declared_doc)
 
     for document in state:
-        if document.url in seen:
+        key = normalise_url(document.url)
+        if key in seen:
             continue
-        seen.add(document.url)
+        seen.add(key)
         if document.withdrawn:
             continue
-        try:
-            answered = with_metadata(document, client)
-        except DiscoveryError as exc:
-            errors.append(str(exc))
-            now.append(dataclasses.replace(document))
-            continue
+        if key in not_found:
+            answered = None
+        else:
+            try:
+                answered = with_metadata(document, client)
+            except DiscoveryError as exc:
+                errors.append(str(exc))
+                now.append(dataclasses.replace(document))
+                continue
         if answered is not None:
             now.append(answered)
         else:
             gone.append(document)
 
     now.sort(key=lambda d: d.url)
-    declared_urls = {url for _, url in source.files}
+    declared_urls = {normalise_url(url) for _, url in source.files}
     report = compare(state, now, gone, declared_urls=declared_urls)
     report.errors.extend(errors)
     return now, report
@@ -919,7 +959,7 @@ def markdown(
     """
     file_keys_by_url: dict[str, list[str]] = {}
     for key, url in source.files:
-        file_keys_by_url.setdefault(url, []).append(key)
+        file_keys_by_url.setdefault(normalise_url(url), []).append(key)
 
     def line(d: Document) -> str:
         if not d.bytes:
@@ -930,8 +970,9 @@ def markdown(
             size = f"{d.bytes / 1_048_576:.1f} MB"
         year = d.year or "year unknown"
         key_note = ""
-        if d.url in file_keys_by_url:
-            keys = ", ".join(f"`[files].{k}`" for k in file_keys_by_url[d.url])
+        canon_url = normalise_url(d.url)
+        if canon_url in file_keys_by_url:
+            keys = ", ".join(f"`[files].{k}`" for k in file_keys_by_url[canon_url])
             key_note = f" — entry {keys}"
         label = d.title or d.url.rsplit("/", 1)[-1]
         return f"- **{d.kind}**, {year}: [{label}]({d.url}) ({size}, {d.last_modified}){key_note}"
