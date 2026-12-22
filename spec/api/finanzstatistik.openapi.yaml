@@ -249,8 +249,7 @@ components:
           description: >-
             Kind of break: `definition` (statistical scope or concept changed),
             `population_basis` (per-resident denominator switched to a newer
-            census) or `source` (underlying publication or table format
-            changed).
+            census) or `source` (publishing body or statistical source changed).
         text_de:
           type: string
           description: One plain German sentence explaining the break.

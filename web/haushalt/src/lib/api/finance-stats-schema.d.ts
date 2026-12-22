@@ -130,7 +130,7 @@ export interface components {
 			/** @description First fiscal year reported on the new basis. */
 			fiscal_year: number;
 			/**
-			 * @description Kind of break: `definition` (statistical scope or concept changed), `population_basis` (per-resident denominator switched to a newer census) or `source` (underlying publication or table format changed).
+			 * @description Kind of break: `definition` (statistical scope or concept changed), `population_basis` (per-resident denominator switched to a newer census) or `source` (publishing body or statistical source changed).
 			 * @enum {string}
 			 */
 			kind: "definition" | "population_basis" | "source";
