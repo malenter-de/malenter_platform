@@ -61,16 +61,16 @@ def _synthetic_accounts_reading(
             a_half = income_cents // 2
             items = [
                 Item(
-                    1,
                     "4012000",
+                    1,
                     76,
                     words=["Grundsteuer", "B"],
                     amounts={4: p_half, 5: pl_half, 6: a_half, 8: 0},
                     comparison=pl_half - a_half,
                 ),
                 Item(
-                    1,
                     "4021000",
+                    1,
                     76,
                     words=["Gemeindeanteil", "Einkommenssteuer"],
                     amounts={
