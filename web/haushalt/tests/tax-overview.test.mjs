@@ -20,6 +20,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getTaxOverview } from "../src/lib/api/index.ts";
+import { extractRowAccounts } from "../src/lib/income.ts";
+import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -316,7 +318,351 @@ items = ["Umlage"]
 		const llmsTxt = await readFile(path.join(outDir, "llms.txt"), "utf8");
 		assert.match(llmsTxt, /tax-overview\.json/);
 		assert.match(llmsTxt, /getTaxOverview/);
+
+		// F1: supplement notices on pages displaying preliminary-report taxes/levies must NOT
+		// claim those same items are "nicht mehr einzeln ausgewiesen" / "no longer broken down separately".
+		assert.doesNotMatch(taxesDeText, /Grundsteuer B:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(taxesDeText, /Gewerbesteuer:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(
+			taxesDeText,
+			/Gemeindeanteil an der Einkommensteuer:\s*im Nachtrag nicht mehr einzeln ausgewiesen/,
+		);
+		assert.doesNotMatch(taxesEnText, /Grundsteuer B:\s*no longer broken down separately/);
+		assert.doesNotMatch(incomeDeText, /Kreisumlage:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(incomeEnText, /Kreisumlage:\s*no longer broken down separately/);
+		assert.doesNotMatch(topicTaxesDeText, /Grundsteuer B:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(topicLeviesDeText, /Kreisumlage:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(topicLeviesDeText, /Grundsteuer B:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(topicLeviesEnText, /Kreisumlage:\s*no longer broken down separately/);
+
+		// F9: multi-year item tables carrying rounded 2026 preliminary-report figures must qualify
+		// the caption instead of claiming unqualified "genaue Beträge" / "exact amounts".
+		assert.match(taxesDeText, /Ausnahme:.*2026.*Vorbericht.*1\.000 € gerundet/);
+		assert.match(taxesEnText, /Exception:.*2026.*preliminary report.*rounded to €1,000/);
+		assert.match(topicLeviesDeText, /Ausnahme:.*2026.*Vorbericht.*1\.000 € gerundet/);
+		assert.match(topicLeviesEnText, /Exception:.*2026.*preliminary report.*rounded to €1,000/);
+
+		// F10: worked example 3 ("A single tax, levy or interest line") in llms.txt must point to
+		// tax-overview.json (`getTaxOverview`) for supplemented years whose unit 6.1.1 items are null.
+		const workedTaxSection = llmsTxt.split("### 3. A single tax, levy or interest line")[1]?.split("\n## ")[0] ?? "";
+		assert.match(workedTaxSection, /tax-overview\.json/);
+		assert.match(workedTaxSection, /getTaxOverview/);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+test("F2: preliminary-report fallback rejects rows whose overview sum exceeds the unit printed row beyond rounding", () => {
+	const suppSha = "e".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const unitNode = {
+		id: "unit-produktbudget-61100",
+		kind: "unit",
+		label: "Steuern, allgemeine Zuweisungen und Umlagen",
+		code: "6.1.1.00",
+		unit: {
+			slug: "produktbudget-61100",
+			level: "Produktbudget",
+			key: "61100",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen und Umlagen",
+		},
+		parent_id: "group-6-1",
+		children: [],
+		figures: [],
+	};
+	const unitDetail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [13_624_100],
+					},
+					{
+						row: 1,
+						item: "4012000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Grundsteuer B",
+						page: 64,
+						amounts: [null],
+					},
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 64,
+						amounts: [6_573_700],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Schlüsselzuweisungen vom Land",
+						page: 64,
+						amounts: [null],
+					},
+				],
+			},
+		],
+	};
+	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
+	const obs = (amountEur) => ({
+		fiscal_year: 2026,
+		amount_eur: amountEur,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	// Row 1 agrees within rounding (13,624,000 vs 13,624,100); Row 2 overshoots unit 6.1.1 by 230,300 EUR
+	// (6,804,000 vs 6,573,700 because sonstige_finanzzuweisungen covers the whole municipality).
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "grundsteuer_b",
+				section: "revenue",
+				total: false,
+				label_de: "Grundsteuer B",
+				label_en: "Property tax B",
+				budget_row: 1,
+				account: "4012000",
+				values: [obs(13_624_000)],
+			},
+			{
+				code: "schluesselzuweisungen_land",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs(6_059_000)],
+			},
+			{
+				code: "schluesselzuweisungen_15_fag",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen § 15 FAG",
+				label_en: "Key grants § 15 FAG",
+				budget_row: 2,
+				account: "4112000",
+				values: [obs(283_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige allgemeine Finanzzuweisungen",
+				label_en: "Other general grants",
+				budget_row: 2,
+				account: null,
+				values: [obs(462_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
+	assert.equal(row1.accounts.length, 1);
+	assert.equal(row1.accountsSum, 13_624_000);
+
+	// Row 2 MUST NOT use taxOverview (6,804,000 vs 6,573,700 exceeds 3 * 1,000 EUR rounding).
+	const row2 = extractRowAccounts([unitNode], detailsBySlug, 2, col, taxOverview);
+	assert.equal(row2.accounts.length, 0);
+	assert.equal(row2.taxOverviewSource, undefined);
+
+	// Topic "steuern" must include Row 1 (13,624,000) and NOT overstate by adding Row 2 (6,804,000 -> 20,428,000).
+	const topic = {
+		id: "steuern",
+		nameDe: "Steuern und Zuweisungen",
+		nameEn: "Taxes and grants",
+		measure: "income",
+		codes: ["6.1.1"],
+		unitNames: [],
+		items: ["4012000", "411"],
+		itemsGroupRest: true,
+	};
+	const taskIndex = {
+		root: unitNode,
+		byId: new Map([[unitNode.id, unitNode]]),
+		childrenOf: new Map([[unitNode.id, []]]),
+		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
+	};
+	const topicParts = extractTopicAccountParts({
+		topic,
+		resolved: { parts: [{ node: unitNode, amount: 20_197_800, matchedBy: "code" }], totalAmount: 20_197_800 },
+		taskIndex,
+		detailsBySlug,
+		col,
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(topicParts);
+	assert.equal(topicParts.totalAmount, 13_624_000);
+});
+
+test("F6: preliminary-report fallback finds supplement 2026 in `others` after a newer plan selects 2026", () => {
+	const suppSha = "e".repeat(64);
+	const plan2027Sha = "d".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const unitNode = {
+		id: "unit-produktbudget-61100",
+		kind: "unit",
+		label: "Steuern, allgemeine Zuweisungen und Umlagen",
+		code: "6.1.1.00",
+		unit: {
+			slug: "produktbudget-61100",
+			level: "Produktbudget",
+			key: "61100",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen und Umlagen",
+		},
+		parent_id: "group-6-1",
+		children: [],
+		figures: [],
+	};
+	const unitDetail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [2_470_200],
+					},
+					{
+						row: 1,
+						item: "4012000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Grundsteuer B",
+						page: 64,
+						amounts: [null],
+					},
+				],
+			},
+		],
+	};
+	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
+	// Top-level selected 2026 value is now from budget_plan 2027, while 1st supp 2026 lives in `others`.
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "grundsteuer_b",
+				section: "revenue",
+				total: false,
+				label_de: "Grundsteuer B",
+				label_en: "Property tax B",
+				budget_row: 1,
+				account: "4012000",
+				values: [
+					{
+						fiscal_year: 2026,
+						amount_eur: 2_470_000,
+						kind: "plan",
+						precision_eur: 1000,
+						source_kind: "budget_plan",
+						source_plan_year: 2027,
+						supplement: null,
+						document_sha256: plan2027Sha,
+						page: 25,
+						footnote: null,
+						others: [
+							{
+								amount_eur: 2_470_000,
+								kind: "plan",
+								precision_eur: 1000,
+								source_kind: "supplementary_budget",
+								source_plan_year: 2026,
+								supplement: 1,
+								document_sha256: suppSha,
+								page: 12,
+								footnote: null,
+							},
+						],
+					},
+				],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
+	assert.equal(row1.accounts.length, 1);
+	assert.equal(row1.accounts[0].amount, 2_470_000);
+	assert.equal(row1.taxOverviewSource?.supplement, 1);
+	assert.equal(row1.taxOverviewSource?.page, 12);
+
+	const topic = {
+		id: "steuern",
+		nameDe: "Steuern",
+		nameEn: "Taxes",
+		measure: "income",
+		codes: ["6.1.1"],
+		unitNames: [],
+		items: ["4012000"],
+		itemsGroupRest: false,
+	};
+	const taskIndex = {
+		root: unitNode,
+		byId: new Map([[unitNode.id, unitNode]]),
+		childrenOf: new Map([[unitNode.id, []]]),
+		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
+	};
+	const topicParts = extractTopicAccountParts({
+		topic,
+		resolved: { parts: [{ node: unitNode, amount: 2_470_200, matchedBy: "code" }], totalAmount: 2_470_200 },
+		taskIndex,
+		detailsBySlug,
+		col,
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(topicParts);
+	assert.equal(topicParts.entries.length, 1);
+	assert.equal(topicParts.entries[0].amount, 2_470_000);
+	assert.equal(topicParts.taxOverviewSource?.supplement, 1);
 });
