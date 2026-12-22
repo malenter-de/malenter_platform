@@ -435,14 +435,15 @@ const footerGroups: FooterGroup[] = [
 				</nav>
 				{populationAttribution && (
 					<p class="foot-population" data-footer-population-attribution>
-						{t.footer.populationAttributionPrefix}{" "}
-						<a href={populationSectionHref} lang={dataLang}>
-							{populationAttribution.publisher}
-						</a>
-						{", "}
-						<LicenceLink id={populationAttribution.licence} locale={locale} />
-						{", "}
-						{t.footer.populationAttributionChangeNote}
+						{[
+							`${t.footer.populationAttributionPrefix} `,
+							<a href={populationSectionHref} lang={dataLang}>
+								{populationAttribution.publisher}
+							</a>,
+							", ",
+							<LicenceLink id={populationAttribution.licence} locale={locale} />,
+							`, ${t.footer.populationAttributionChangeNote}`,
+						]}
 					</p>
 				)}
 				<p class="foot-meta mono">
