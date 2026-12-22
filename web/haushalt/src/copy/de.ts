@@ -798,9 +798,12 @@ export const de = {
 		partialDroppedNoFigure: "Im Nachtrag nicht mehr einzeln ausgewiesen",
 		missingYearSupplementDropped:
 			"Im {ordinal} Nachtragshaushalt {planYear} nicht mehr einzeln ausgewiesen (nur Teil einer Gesamtsumme).",
+		missingYearItemsUnreported: "Die einzelnen Posten sind für {year} im Plan nicht ausgewiesen.",
+		itemsUnreportedNote: "Für {year} weist der Plan die einzelnen Posten dieses Themas nicht aus.",
 		dirRowsOne: "1 Summe im Plan",
 		dirRowsMany: "{count} Summen im Plan",
 		dirPartialDropped: "im Nachtrag nicht einzeln",
+		dirUnreported: "Einzelposten nicht ausgewiesen",
 		explainerInterest:
 			"Gezeigt werden die gesamten gezahlten Kreditzinsen (Zinsaufwendungen) aller Bereiche im Haushalt. Zinserträge stehen daneben; die Differenz ergibt den Nettobetrag der Startseite.",
 		interestPaidLabel: "Gezahlte Zinsen (brutto) · {year}, {basis}",

@@ -747,9 +747,12 @@ export const en: Copy = {
 		partialDroppedNoFigure: "No longer listed separately in the supplement",
 		missingYearSupplementDropped:
 			"No longer listed separately in the {ordinal} supplementary budget {planYear} (part of a larger total only).",
+		missingYearItemsUnreported: "Individual items are not reported in the plan for {year}.",
+		itemsUnreportedNote: "The plan does not report the individual items of this topic for {year}.",
 		dirRowsOne: "1 row total in plan",
 		dirRowsMany: "{count} row totals in plan",
 		dirPartialDropped: "not listed singly in supplement",
+		dirUnreported: "individual items not reported",
 		explainerInterest:
 			"Shows total gross loan interest paid across all units in the budget. Interest income stands beside it; the difference gives the net figure shown on the start page.",
 		interestPaidLabel: "Interest paid (gross) · {year}, {basis}",

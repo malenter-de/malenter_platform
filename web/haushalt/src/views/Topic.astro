@@ -236,6 +236,8 @@ const heroTermTracker = createSectionTermTracker(locale, `topic-hero-${fiscalYea
 const pictureTermTracker = createSectionTermTracker(locale, `topic-pic-${fiscalYear}-${topic.id}`);
 
 const isPartialDropped = accountParts?.mode === "partial-dropped";
+const isUnreportedItems = accountParts?.mode === "unreported";
+const isNoItemFigure = isPartialDropped || isUnreportedItems;
 const isRowFallback = accountParts?.mode === "rows-fallback";
 const droppedOriginalTable = accountParts
 	? prepareTopicDroppedOriginalTable({
@@ -467,26 +469,28 @@ const topicPartsSuppNotice =
 					supplementNumber: accountParts?.droppedSupplementNumber ?? latestPlanSupp?.number ?? null,
 					locale,
 				})
-			: isItemsTopic
-				? buildAccountLinesSupplementNotice({
-						details: currentUnitDetails,
-						unitSlugs: [...currentUnitDetails.keys()],
-						rowFilter: topicRowFilter,
-						col: ctx.column,
-						planYear: sourcePlanYear,
-						originalDoc: plan.document,
-						supplements: plan.supplements,
-						locale,
-					})
-				: buildChildrenSupplementNotice({
-						children: resolved.parts.map((part) => part.node),
-						col: ctx.column,
-						planYear: sourcePlanYear,
-						originalDoc: plan.document,
-						supplements: plan.supplements,
-						locale,
-						index: taskIndex,
-					})
+			: isUnreportedItems
+				? null
+				: isItemsTopic
+					? buildAccountLinesSupplementNotice({
+							details: currentUnitDetails,
+							unitSlugs: [...currentUnitDetails.keys()],
+							rowFilter: topicRowFilter,
+							col: ctx.column,
+							planYear: sourcePlanYear,
+							originalDoc: plan.document,
+							supplements: plan.supplements,
+							locale,
+						})
+					: buildChildrenSupplementNotice({
+							children: resolved.parts.map((part) => part.node),
+							col: ctx.column,
+							planYear: sourcePlanYear,
+							originalDoc: plan.document,
+							supplements: plan.supplements,
+							locale,
+							index: taskIndex,
+						})
 		: null;
 const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
 const topicYearsSuppEntries: MultiYearSupplementEntry[] = [];
@@ -510,6 +514,7 @@ for (const fy of getNavigableYears(budget)) {
 			if (ap) {
 				if (
 					ap.mode !== "partial-dropped" &&
+					ap.mode !== "unreported" &&
 					ap.totalAmount !== null &&
 					ap.originalTotalAmount !== null &&
 					ap.totalAmount !== ap.originalTotalAmount
@@ -561,7 +566,7 @@ for (const fy of getNavigableYears(budget)) {
 }
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
-const explorer = isPartialDropped
+const explorer = isNoItemFigure
 	? null
 	: accountParts
 		? prepareTopicAccountExplorer({
@@ -728,7 +733,7 @@ const headingTpl = isInterestTopic
 			: tp.headingPlanned;
 const partsHeadingText = isInterestTopic
 	? fill(tp.interestUnitsHeading, { year: fiscalYear })
-	: accountParts && !isRowFallback && !isPartialDropped
+	: accountParts && !isRowFallback && !isNoItemFigure
 		? fill(tp.itemsPartsHeading, { topicName })
 		: fill(tp.partsHeading, { topicName });
 const yearsChartCaptionTpl = isInterestTopic
@@ -840,6 +845,12 @@ const showBestBasisCol =
 					notice={topicPartsSuppNotice}
 					scope={isPartialDropped ? "topic-partial-dropped" : "topic-parts"}
 				/>
+			)}
+
+			{isUnreportedItems && (
+				<p class="topic-unreported-note" data-topic-unreported>
+					{fill(tp.itemsUnreportedNote, { year: fiscalYear })}
+				</p>
 			)}
 
 			{explorer && (
@@ -1165,7 +1176,8 @@ const showBestBasisCol =
 	max-width: 68ch;
 }
 
-.topic-hero-note {
+.topic-hero-note,
+.topic-unreported-note {
 	margin: 0;
 	font-size: 0.94rem;
 	line-height: 1.5;

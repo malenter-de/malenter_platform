@@ -256,13 +256,15 @@ export function prepareDirectory(params: {
 		const partsLabel = accountParts
 			? accountParts.mode === "partial-dropped"
 				? t.topics.dirPartialDropped
-				: accountParts.mode === "rows-fallback"
-					? count === 1
-						? t.topics.dirRowsOne
-						: fill(t.topics.dirRowsMany, { count })
-					: count === 1
-						? t.topics.dirItemsOne
-						: fill(t.topics.dirItemsMany, { count })
+				: accountParts.mode === "unreported"
+					? t.topics.dirUnreported
+					: accountParts.mode === "rows-fallback"
+						? count === 1
+							? t.topics.dirRowsOne
+							: fill(t.topics.dirRowsMany, { count })
+						: count === 1
+							? t.topics.dirItemsOne
+							: fill(t.topics.dirItemsMany, { count })
 			: count === 1
 				? dirCopy.topicsPartsOne
 				: fill(dirCopy.topicsPartsMany, { count });

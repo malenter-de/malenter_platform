@@ -1049,7 +1049,7 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (!rep) continue;
 				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				if (inForce === rep.amount_eur) continue;
-				const key = `${slug}:${line.row}:${line.item ?? ""}`;
+				const key = `${slug}:${table.part}:${line.row}:${line.item ?? ""}`;
 				if (seenKey.has(key)) continue;
 				seenKey.add(key);
 				recordRep(rep);

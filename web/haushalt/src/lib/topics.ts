@@ -635,7 +635,7 @@ export interface TopicAccountItemEntry {
 	originalPage?: number | null;
 }
 
-export type TopicAccountResolutionMode = "items" | "rows-fallback" | "partial-dropped";
+export type TopicAccountResolutionMode = "items" | "rows-fallback" | "partial-dropped" | "unreported";
 
 export interface ResolvedTopicAccounts {
 	mode: TopicAccountResolutionMode;
@@ -1017,7 +1017,17 @@ export function extractTopicAccountParts(params: {
 
 	const totalAmount = sumAmounts(entries.map((e) => e.amount));
 	if (totalAmount === null) {
-		return null;
+		return {
+			mode: "unreported",
+			entries: [],
+			totalAmount: null,
+			originalTotalAmount: null,
+			droppedOriginalItems,
+			droppedSupplementNumber,
+			coveredRows,
+			sources,
+			unreportedCount,
+		};
 	}
 
 	const hasRowFallback = rowFallbackByKey.size > 0;
@@ -1974,9 +1984,11 @@ export function prepareTopicYears(
 				amounts: Map<string, number | null>;
 		  }
 		| { status: "partial-dropped"; supplementNumber: number | null; planYear: number }
+		| { status: "unreported"; planYear: number }
 		| { status: "no-detail" };
 
 	const partialDroppedYears = new Map<number, { planYear: number; supplementNumber: number | null }>();
+	const unreportedItemsYears = new Map<number, number>();
 
 	const resolveItemsTotalForCol = (planYear: number, col: ColumnRef): ItemsColResolution => {
 		if (!isItems) return { status: "no-detail" };
@@ -1996,6 +2008,9 @@ export function prepareTopicYears(
 		if (!extracted) return { status: "no-detail" };
 		if (extracted.mode === "partial-dropped") {
 			return { status: "partial-dropped", supplementNumber: extracted.droppedSupplementNumber, planYear };
+		}
+		if (extracted.mode === "unreported") {
+			return { status: "unreported", planYear };
 		}
 		if (extracted.entries.length === 0 || extracted.totalAmount === null) return { status: "no-detail" };
 		const partMap = new Map<string, string>();
@@ -2108,6 +2123,8 @@ export function prepareTopicYears(
 						bestPartCount = itemOverride.partMap.size;
 						partResolution = itemOverride.partResolution;
 						hasTopicPage = true;
+					} else if (direct.status === "unreported") {
+						unreportedItemsYears.set(fy.fiscal_year, direct.planYear);
 					} else {
 						const bestSnap = snapshots.get(fy.best.plan_year);
 						if (bestSnap?.taskIndex) {
@@ -2151,6 +2168,8 @@ export function prepareTopicYears(
 							partResolution = itemOverride.partResolution;
 						}
 						if (!hasPlanActualColumn(fy)) hasTopicPage = true;
+					} else if (direct.status === "unreported") {
+						unreportedItemsYears.set(fy.fiscal_year, direct.planYear);
 					} else {
 						const planSnap = snapshots.get(fy.planned.plan_year);
 						if (planSnap?.taskIndex) {
@@ -2188,7 +2207,12 @@ export function prepareTopicYears(
 			// Fallback for a navigable year whose own plan did not break out this topic's units
 			// (e.g. "Baden und Schwimmen" in 2025 restated in plan 2026's previous_plan column):
 			// fill from the nearest newer plan's `previous_plan` column when it carries a positive total.
-			if (actualAmount === null && plannedAmount === null && !partialDroppedYears.has(fy.fiscal_year)) {
+			if (
+				actualAmount === null &&
+				plannedAmount === null &&
+				!partialDroppedYears.has(fy.fiscal_year) &&
+				!unreportedItemsYears.has(fy.fiscal_year)
+			) {
 				for (const newerPlanYear of planYearsAsc) {
 					if (newerPlanYear <= fy.fiscal_year) continue;
 					const snap = snapshots.get(newerPlanYear);
@@ -2416,6 +2440,9 @@ export function prepareTopicYears(
 				ordinal: formatOrdinal(partialDropped.supplementNumber ?? 1, locale),
 				planYear: partialDropped.planYear,
 			});
+		}
+		if (unreportedItemsYears.has(year)) {
+			return fill(tp.missingYearItemsUnreported, { year });
 		}
 		const fy = fyByYear.get(year);
 		if (!fy) return fill(tp.missingYearNoPlan, { year });

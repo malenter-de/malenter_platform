@@ -16,7 +16,7 @@
 // 6. docs/ideas/haushalt-portal.md documents the rule.
 
 import assert from "node:assert/strict";
-import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,7 @@ import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	extractTopicAccountParts,
+	prepareTopicItemsCourse,
 	prepareTopicYears,
 	resolveTopicParts,
 } from "../src/lib/topics.ts";
@@ -56,6 +57,21 @@ const SUPP_DOC_SHA = "0000000000000000000000000000000000000000000000000000000000
 function routeToDistFile(distDir, routePath) {
 	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
 	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+async function collectHtmlRoutes(distDir, rel = "") {
+	const dir = rel ? path.join(distDir, rel) : distDir;
+	const entries = await readdir(dir, { withFileTypes: true });
+	const routes = [];
+	for (const ent of entries) {
+		const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+		if (ent.isDirectory()) {
+			routes.push(...(await collectHtmlRoutes(distDir, nextRel)));
+		} else if (ent.isFile() && ent.name.endsWith(".html")) {
+			routes.push(`/${nextRel}`);
+		}
+	}
+	return routes.sort();
 }
 
 async function fileExists(filePath) {
@@ -801,10 +817,10 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 				0,
 				`${route}: must not repeat per-account dropped-item sentences (got ${droppedLineOccurrences})`,
 			);
-			assert.match(
-				html,
-				/data-supplement-dropped-note/,
-				`${route}: must state once that items are no longer printed singly`,
+			assert.equal(
+				(html.match(/data-supplement-dropped-note/g) ?? []).length,
+				1,
+				`${route}: must render data-supplement-dropped-note exactly once`,
 			);
 
 			// Original single accounts table below ring & list.
@@ -837,6 +853,11 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 			assert.ok(strip.includes(expectedExact), `${route}: headline must carry ${expectedExact}`);
 			assert.ok(strip.includes(expectedPc), `${route}: per-resident figure must be ${expectedPc}`);
 			assert.ok(html.includes("Transferaufwendungen"), `${route}: ring/list must show row 15 label`);
+			assert.equal(
+				(html.match(/data-supplement-dropped-note/g) ?? []).length,
+				1,
+				`${route}: must render data-supplement-dropped-note exactly once`,
+			);
 			assert.match(html, /data-dropped-original-table/, `${route}: must render original levy accounts table`);
 			assert.ok(html.includes("Kreisumlage") && html.includes("Gewerbesteuerumlage"));
 			assert.ok(html.includes(`href="${leviesHref}"`), `${route}: must link to ${leviesHref}`);
@@ -902,10 +923,10 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 			const html = await readFile(filePath, "utf8");
 			assert.ok(html.includes(expectedExact), `${route}: must show in-force row total ${expectedExact}`);
 			assert.match(html, /data-supplement-scope="income-kind"/, `${route}: must render ONE supplement notice`);
-			assert.match(
-				html,
-				/data-supplement-dropped-note/,
-				`${route}: notice must state once that items are no longer printed singly`,
+			assert.equal(
+				(html.match(/data-supplement-dropped-note/g) ?? []).length,
+				1,
+				`${route}: must render data-supplement-dropped-note exactly once`,
 			);
 			assert.match(html, /data-dropped-original-table/, `${route}: must render original single accounts table`);
 			assert.ok(html.includes(expectedHeading), `${route}: table heading must match "${expectedHeading}"`);
@@ -999,19 +1020,48 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 					const metrics = await browser.eval(`(() => ({
 						sw: document.documentElement.scrollWidth,
 						iw: window.innerWidth,
-						hasOrigTable: Boolean(document.querySelector('[data-dropped-original-table]'))
+						hasOrigTable: Boolean(document.querySelector('[data-dropped-original-table]')),
+						droppedNoteCount: document.querySelectorAll('[data-supplement-dropped-note]').length
 					}))()`);
 					assert.ok(
 						metrics.sw <= metrics.iw,
 						`${vp.width}px ${route}: horizontal overflow (${metrics.sw} > ${metrics.iw})`,
 					);
 					assert.equal(metrics.hasOrigTable, true, `${vp.width}px ${route}: original items table must be rendered`);
+					if (!route.includes("grundsteuer-b")) {
+						assert.equal(
+							metrics.droppedNoteCount,
+							1,
+							`${vp.width}px ${route}: DOM must contain exactly one [data-supplement-dropped-note]`,
+						);
+					}
 				}
 			}
 		} finally {
 			await browser.close();
 			await srv.close();
 		}
+
+		// --- Req 4 & review_1 F4: full address-set diff against unsupplemented fixture-taxes ---
+		const baseDistDir = path.join(tmpRoot, "dist-base");
+		buildSiteToOutDir(taxesApiRoot, baseDistDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsFile,
+		});
+		const baseRoutes = new Set(await collectHtmlRoutes(baseDistDir));
+		const suppRoutes = new Set(await collectHtmlRoutes(distDir));
+		const disappeared = [...baseRoutes].filter((r) => !suppRoutes.has(r));
+		const added = [...suppRoutes].filter((r) => !baseRoutes.has(r));
+		assert.deepEqual(
+			disappeared,
+			[],
+			`supplemented build must not lose any address from unsupplemented build (lost: ${disappeared.join(", ")})`,
+		);
+		assert.deepEqual(
+			added,
+			["/2026/nachtrag/index.html", "/en/2026/supplement/index.html"],
+			`supplemented build may add only the supplement pages (got: ${added.join(", ")})`,
+		);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
@@ -1067,7 +1117,7 @@ items = ["9999999"]
 	}
 
 	// 2. Directory check: 2023 topic entries must have amount === null (never 13,000,000 EUR and never 0 EUR).
-	const dir2023 = buildDirectoryModel({
+	const dir2023 = prepareDirectory({
 		taskIndex: task2025,
 		deptIndex: dept2025,
 		col: col2023,
@@ -1126,7 +1176,8 @@ items = ["9999999"]
 	assert.notEqual(row2023?.actualAmount, 0, "grundsteuer-b 2023 actual must never be 0");
 
 	// 4. Built-site check on plain unsupplemented fixture-taxes: /2023/themen/{grundsteuer-b,steuern}/ and /2023/verzeichnis/ (DE & EN).
-	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "hh-topic-dropped-f1-"));
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "topic-dropped-f1-"));
 	try {
 		const topicsFile = path.join(tmpRoot, "topics.toml");
 		const distDir = path.join(tmpRoot, "dist");
@@ -1272,4 +1323,136 @@ test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes 
 	});
 	assert.ok(notice);
 	assert.equal(notice.topChanges.length, 2, "distinct changes in part 1 and part 2 on the same row must both be kept");
+});
+
+test("review_1 F4 (unit): prepareTopicItemsCourse omits a rows-fallback year without injecting 0 EUR or row totals", async () => {
+	const [steuernTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
+	const { taskIndex: task2026, detail61100: detail2026 } = await buildDroppedItemsFixture();
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const task2025 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+	);
+	const detail2025 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
+	);
+	const snapshots = new Map([
+		[
+			2026,
+			{
+				planYear: 2026,
+				heldBack: 0,
+				document: detail2026.document,
+				taskIndex: task2026,
+				departmentIndex: null,
+			},
+		],
+		[
+			2025,
+			{
+				planYear: 2025,
+				heldBack: 0,
+				document: detail2025.document,
+				taskIndex: task2025,
+				departmentIndex: null,
+			},
+		],
+	]);
+	const detailsByPlanYear = new Map([
+		[2026, new Map([["produktbudget-61100", detail2026]])],
+		[2025, new Map([["produktbudget-61100", detail2025]])],
+	]);
+
+	const course = prepareTopicItemsCourse({
+		topic: steuernTopic,
+		fiscalYear: 2026,
+		budget,
+		snapshots,
+		detailsByPlanYear,
+		baseColorSlot: "8",
+		locale: "de",
+	});
+	assert.equal(course.show, true, "course should still show 2024 and 2025 single-account years");
+	const courseYears = course.years.map((y) => y.year);
+	assert.ok(courseYears.includes(2024) && courseYears.includes(2025), `expected 2024 & 2025 in ${courseYears}`);
+	assert.equal(
+		courseYears.includes(2026),
+		false,
+		"rows-fallback year 2026 must not appear with fabricated 0 EUR or row-level pseudo-items in per-account course",
+	);
+	assert.equal(
+		course.items.some((s) => /Steuern und ähnliche Abgaben|Zuwendungen und allgemeine Umlagen/.test(s.label)),
+		false,
+		"per-account course must not mix row headers into account series",
+	);
+});
+
+test("review_1 F2 (real build): buildSiteToOutDir fails with headline guard when a topic would print 0 EUR while unit total is non-zero", async () => {
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "topic-dropped-f2-guard-"));
+	try {
+		const synthApi = path.join(tmpRoot, "api");
+		const distDir = path.join(tmpRoot, "dist");
+		await cp(taxesApiRoot, synthApi, { recursive: true });
+
+		// Inject two matching items on unit 61100 in 2026 whose exact sum is 0 (+500,000 and -500,000)
+		// while the unit's own income total stays non-zero (17,000,000 EUR).
+		const unitPath = path.join(synthApi, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		const table = unitJson.tables.find((t) => t.statement === "result" && t.detailed);
+		assert.ok(table);
+		const col2026 = table.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+		const makeAmounts = (val) => table.columns.map((_, i) => (i === col2026 ? val : null));
+		table.lines.push(
+			{
+				row: 1,
+				item: "4099001",
+				breakdown: true,
+				total: false,
+				groups: ["40"],
+				label: "Testausgleich Plus",
+				page: 95,
+				amounts: makeAmounts(500_000),
+			},
+			{
+				row: 1,
+				item: "4099002",
+				breakdown: true,
+				total: false,
+				groups: ["40"],
+				label: "Testausgleich Minus",
+				page: 95,
+				amounts: makeAmounts(-500_000),
+			},
+		);
+		await writeFile(unitPath, JSON.stringify(unitJson), "utf8");
+
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(
+			topicsFile,
+			`
+[[topics]]
+id = "zero-sum-topic"
+name_de = "Nullsummen-Test"
+name_en = "Zero-sum test"
+description_de = "Testfall für die Build-Prüfung."
+description_en = "Test case for the build-time guard."
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["4099001", "4099002"]
+`,
+			"utf8",
+		);
+
+		const res = buildSiteToOutDir(synthApi, distDir, { HAUSHALT_TOPICS_FILE: topicsFile }, { allowFailure: true });
+		assert.notEqual(res.status, 0, "astro build must fail when a topic prints 0 EUR while the unit total is non-zero");
+		const combined = `${res.stdout}\n${res.stderr}`;
+		assert.match(
+			combined,
+			/Topic "zero-sum-topic" \(2026, (?:de|en)\) would print 0 EUR as its headline while the unit's own total is 17000000 EUR\./,
+			`expected build-time guard error message in build output, got:\n${combined.slice(-1500)}`,
+		);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
 });
