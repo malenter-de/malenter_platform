@@ -42,3 +42,18 @@ for = "a portal package under web/haushalt/ of the usability series: layout, vie
 harness = "claude"
 model = "sonnet"
 effort = "high"
+
+# proof: proof-reading of what agents wrote and of the totals (Kyell,
+# 2026-12-22: Sonnet 5.6 does it). The texts and most corrections came from
+# Gemini builders, so a Claude model reads them and Gemini reviews the reading.
+[profile.proof]
+for = "proof-reading: texts, corrections and totals against the printed documents"
+
+[profile.proof.builder]
+harness = "claude"
+model = "claude-sonnet-5-6"
+effort = "high"
+
+[[profile.proof.reviewer]]
+harness = "agy"
+model = "gemini-4-neon-high"

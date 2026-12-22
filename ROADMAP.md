@@ -81,7 +81,7 @@ assumes, and by shortcuts that are now debts:
 | The directing session wrote the deploy workflow, the release's plan-year rule, the year switch and the change table itself | Code no second model read | **Settled:** `rv-session` ran; its findings are in the audit of 2026-12-17 |
 | The deploy mirrors by FTP | A slow upload (1,670 files in six to nine minutes), and a changed figure of equal length could stay stale | **Partly settled:** commit `8149cce` compares pages by time instead of size so changed figures of equal length no longer stay stale; upload by content hash is still `hh-deploy-harden`, and rsync over SSH is a later decision |
 | The dataset was registered and the first release recut by hand | Steps no command repeats; a release asset replaced once | **Settled:** `hh-harden-pipeline` (`fa1b958`) added `just budget-register` |
-| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: Kyell, see "By hand" |
+| Corrections, glossary, method page and the English texts were written by agents | No person has checked them | Open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
 | The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | Open: Data strand, step 2 |
@@ -90,13 +90,15 @@ assumes, and by shortcuts that are now debts:
 
 *(2026-12-22, in the order that serves a resident most.)*
 
-1. **Kyell's reading** of the drafts in `corrections.toml` and the points
-   under "By hand": it is what separates the prototype from a portal
-   without that word.
-2. **The 1st supplementary budget 2025** and, once it is decided, the
-   plan 2027. Both are the everyday case the reader is built for.
-3. **The overall plans of the yearly plans** as a check of every total
-   against the printed whole (data strand, step 2).
+1. **A proof-reading of what agents wrote** (`corrections.toml`, the
+   glossary, the method page, the English texts, the accessibility
+   statement) **and of every total against the printed overall plans**
+   (data strand, step 2). Decided (Kyell, 2026-12-22): Sonnet 5.6 does it
+   as work packages, a model of the other family reviews.
+2. **The 1st supplementary budget 2025.**
+3. **The plan 2027**, once the municipality publishes it. On 2026-12-22
+   its finance page ended with 2026; the weekly source check
+   (`.github/workflows/sources.yml`) reports a new document.
 4. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
 5. **A faster upload.** A deploy takes about 40 minutes, because every
@@ -104,7 +106,10 @@ assumes, and by shortcuts that are now debts:
    (upload by content hash, branch `wp/hh-deploy-harden`) passed its
    review in 2026-12 and has since fallen behind `main`; it is built anew
    on today's workflow, not merged.
-6. **The next part of the platform**, after the budget stands: council
+6. **The check of the sources** (licence, terms of use, database right;
+   [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
+   (Kyell, 2026-12-22).
+7. **The next part of the platform**, after the budget stands: council
    meetings or elections. A running API and the MCP server come with
    the first part that needs a server.
 
@@ -291,20 +296,6 @@ adds:
 
 ### By hand (Kyell)
 
-- **How long the host keeps the access logs.** The KAS panel stood at
-  full logging with 365 days when it was last read (2026-09-13); the
-  privacy statement promises no longer than the operation needs. Set it
-  to seven days, or to shortened addresses, then name the period in the
-  statement (`malenter.de`, `src/pages/datenschutz.astro` and its
-  English version).
-- **A second way of contact** beside the e-mail address in the legal
-  notice (a telephone number, or a decision against one).
-- The check of the source: licence, terms of use, database right
-  ([ARCHITECTURE.md](ARCHITECTURE.md), "Release").
-- A reading of what agents wrote and a person has not checked: the
-  entries of `instances/malente/corrections.toml`, the glossary and the
-  method page (`web/haushalt/src/copy/de.ts`), the English texts, the
-  accessibility statement.
 - A look at the portal on a real phone, with a screen reader and by
   keyboard alone. The automatic checks find nothing; the accessibility
   statement says that this test is missing.
