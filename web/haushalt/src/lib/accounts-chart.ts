@@ -1,11 +1,13 @@
 // Single state chart-of-accounts table (Schleswig-Holstein GemHVO-Doppik SH /
-// VV-Kontenrahmen SH) deciding:
+// VV-Kontenrahmen SH, Anlage 2) deciding:
 // 1. Non-cash accounts (release of provisions, special items, write-ups,
 //    depreciation, capitalised own work, allocations to provisions) and
 //    internal charges (rent booked within the administration, internal
-//    cost allocations), each with an explicit source citation (Req 4).
+//    cost allocations), each with an explicit statutory and chart-of-accounts
+//    citation (Req 4, review_1 L5).
 // 2. Expansions for known abbreviated or 50-character-truncated printed labels
-//    from the same table; unknown accounts stay as printed (Req 5).
+//    (including "EÖB Korrektur") from the same table; unknown accounts stay as
+//    printed (Req 5, review_1 L7).
 // 3. Empty printed labels (e.g. unnamed 2020 accounts) rendered in plain words
 //    ("Konto 4162001 (im Plan ohne Namen)"), never as blank rows.
 //
@@ -32,7 +34,7 @@ export interface AccountLabelExpansion {
 export interface AccountChartEntry {
 	/** Account number or leading digits in the Schleswig-Holstein chart of accounts. */
 	prefix: string;
-	/** Authoritative reference in the state chart of accounts for this entry. */
+	/** Authoritative statutory & chart-of-accounts citation (document, annex, group/account, §). */
 	source: string;
 	/** Cash-effect classification when the account brings in/pays out no external cash. */
 	cashEffect?: AccountCashEffect;
@@ -42,17 +44,23 @@ export interface AccountChartEntry {
 	labelExpansions?: readonly AccountLabelExpansion[];
 }
 
-const SRC_BASE = "VV-Kontenrahmen SH (GemHVO-Doppik SH, Statistikamt Nord Kontenrahmen S-H)";
+const EOB_CORRECTION_EXPANSION: AccountLabelExpansion = {
+	match: /\bEÖB\s+Korrektur\b/,
+	replacement: "Eröffnungsbilanz-Korrektur",
+};
 
 /**
  * Single authoritative table of Schleswig-Holstein chart-of-accounts entries.
- * Every entry carries its own source citation and names no municipality.
+ * Every entry cites its concrete document, annex, Kontengruppe/Kontenart, and
+ * (for cash-effect entries) the governing section of GemHVO-Doppik SH; never
+ * names a municipality.
  */
 export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: grants and allocations (41xx) ---
 	{
 		prefix: "4146",
-		source: `${SRC_BASE}, Kontenart 4146 (Zuweisungen und Zuschüsse für laufende Zwecke von sonstigen öffentlichen Sonderrechnungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4146 (Zuweisungen und Zuschüsse für laufende Zwecke von sonstigen öffentlichen Sonderrechnungen); § 38 Abs. 1 Nr. 2 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Zuweisungen u\.?\s*Zuschüsse für lfd\.?\s*Zwecke von sonst\.?$/i,
@@ -62,7 +70,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4148",
-		source: `${SRC_BASE}, Kontenart 4148 (Zuweisungen und Zuschüsse für laufende Zwecke von übrigen Bereichen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4148 (Zuweisungen und Zuschüsse für laufende Zwecke von übrigen Bereichen); § 38 Abs. 1 Nr. 2 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Zuweisungen u\.?\s*Zuschüsse für lfd\.?\s*Zwecke von übrig\.?$/i,
@@ -72,15 +81,18 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "416",
-		source: `${SRC_BASE}, Kontengruppe 416 (Erträge aus der Auflösung von Sonderposten aus Zuwendungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 416 (Erträge aus der Auflösung von Sonderposten aus Zuwendungen); § 40 Abs. 5 GemHVO-Doppik SH (nicht zahlungswirksame Ertragsauflösung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "releaseSpecialGrants",
+		labelExpansions: [EOB_CORRECTION_EXPANSION],
 	},
 
 	// --- Income: public-law fees & contributions (43xx) ---
 	{
 		prefix: "43113",
-		source: `${SRC_BASE}, Kontenart 4311 (Verwaltungsgebühren; Unterkonto Bürgerbüro / Personalausweise)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4311 (Verwaltungsgebühren, Unterkonto Bürgerbüro/Personalausweise); § 38 Abs. 1 Nr. 4 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /\bP\.-Ausweise\b/,
@@ -90,7 +102,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "437",
-		source: `${SRC_BASE}, Kontengruppe 437 (Erträge aus der Auflösung von Sonderposten aus Beiträgen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 437 (Erträge aus der Auflösung von Sonderposten aus Beiträgen); § 40 Abs. 5 GemHVO-Doppik SH (nicht zahlungswirksame Ertragsauflösung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "releaseSpecialContributions",
 	},
@@ -98,13 +111,15 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: private-law charges & internal rent (44xx) ---
 	{
 		prefix: "4411009",
-		source: `${SRC_BASE}, Kontenart 4411 (Mieten und Pachten; Unterkonto 4411009 verwaltungsinterne Vermietung)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4411 (Mieten und Pachten; Unterkonto 4411009 verwaltungsinterne Vermietung); § 15 GemHVO-Doppik SH (interne Verrechnung ohne Außenwirkung)",
 		cashEffect: "internal",
 		cashEffectNoteKey: "internalRentIncome",
 	},
 	{
 		prefix: "4482",
-		source: `${SRC_BASE}, Kontenart 4482 (Erträge aus Kostenerstattungen und Kostenumlagen von Gemeinden und Gemeindeverbänden)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4482 (Erträge aus Kostenerstattungen und Kostenumlagen von Gemeinden und Gemeindeverbänden); § 38 Abs. 1 Nr. 6 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Erträge aus Kostenerstattungen u\.?\s*Kostenumlagen vo$/i,
@@ -114,7 +129,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4484",
-		source: `${SRC_BASE}, Kontenart 4484 (Erträge aus Kostenerstattungen und Kostenumlagen von gesetzlichen Sozialversicherungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4484 (Erträge aus Kostenerstattungen und Kostenumlagen von gesetzlichen Sozialversicherungen); § 38 Abs. 1 Nr. 6 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Erträge aus Kostenerstattungen u\.?\s*Kostenumlagen vo$/i,
@@ -124,7 +140,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4485",
-		source: `${SRC_BASE}, Kontenart 4485 (Erträge aus Kostenerstattungen von verbundenen Unternehmen, Beteiligungen und Sondervermögen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4485 (Erträge aus Kostenerstattungen von verbundenen Unternehmen, Beteiligungen und Sondervermögen); § 38 Abs. 1 Nr. 6 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Erstattung Verb\.?\s*Unternehmen\b/i,
@@ -136,7 +153,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: other ordinary income (45xx) ---
 	{
 		prefix: "4541",
-		source: `${SRC_BASE}, Kontenart 4541 (Erträge aus der Veräußerung von Grundstücken und Gebäuden)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4541 (Erträge aus der Veräußerung von Grundstücken und Gebäuden); § 38 Abs. 1 Nr. 7 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Ertr(?:äge|\.) aus der Veräußer\.?\s*von Gru\.?stücken u\.?\s*Gebäu\.?$/i,
@@ -146,7 +164,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4542",
-		source: `${SRC_BASE}, Kontenart 4542 (Erträge aus der Veräußerung von beweglichen Sachen über der Wertgrenze)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4542 (Erträge aus der Veräußerung von beweglichen Sachen über der Wertgrenze); § 38 Abs. 1 Nr. 7 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Ertr\.\s*aus der Veräußer\.\s*von bew\.\s*Sachen\b/i,
@@ -156,7 +175,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4543",
-		source: `${SRC_BASE}, Kontenart 4543 (Erträge aus der Veräußerung von beweglichen Sachen unter der Wertgrenze)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4543 (Erträge aus der Veräußerung von beweglichen Sachen unter der Wertgrenze); § 38 Abs. 1 Nr. 7 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Ertr\.\s*aus der Veräußer\.\s*von bew\.\s*Sachen\b/i,
@@ -166,7 +186,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4551",
-		source: `${SRC_BASE}, Kontenart 4551 (Erträge aus der Veräußerung von Finanzanlagen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4551 (Erträge aus der Veräußerung von Finanzanlagen); § 38 Abs. 1 Nr. 7 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Erträge aus dem Abgang von Finanzanlage$/i,
@@ -180,7 +201,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4565",
-		source: `${SRC_BASE}, Kontenart 4565 (Verzinsung von Steuernachforderungen und Steuererstattungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4565 (Verzinsung von Steuernachforderungen und Steuererstattungen); § 38 Abs. 1 Nr. 7 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Verzinsung von Steuernachforderungen u\.?\s*Steuererst\.?$/i,
@@ -190,19 +212,24 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "457",
-		source: `${SRC_BASE}, Kontengruppe 457 (Erträge aus der Auflösung von sonstigen Sonderposten)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 457 (Erträge aus der Auflösung von sonstigen Sonderposten); § 40 Abs. 5 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "releaseSpecialOther",
+		labelExpansions: [EOB_CORRECTION_EXPANSION],
 	},
 	{
 		prefix: "4581",
-		source: `${SRC_BASE}, Kontenart 4581 (Erträge aus Zuschreibungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4581 (Erträge aus Zuschreibungen); § 43 Abs. 7 GemHVO-Doppik SH (nicht zahlungswirksame Wertaufholung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "writeUpAssets",
+		labelExpansions: [EOB_CORRECTION_EXPANSION],
 	},
 	{
 		prefix: "4582",
-		source: `${SRC_BASE}, Kontenart 4582 (Erträge aus der Auflösung oder Herabsetzung von Rückstellungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4582 (Erträge aus der Auflösung oder Herabsetzung von Rückstellungen); § 24 GemHVO-Doppik SH (nicht zahlungswirksame Auflösung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "releaseProvisions",
 		labelExpansions: [
@@ -220,7 +247,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4583",
-		source: `${SRC_BASE}, Kontenart 4583 (Erträge aus der Auflösung von Wertberichtigungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontenart 4583 (Erträge aus der Auflösung von Wertberichtigungen); § 43 GemHVO-Doppik SH (nicht zahlungswirksame Auflösung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "releaseAllowances",
 	},
@@ -228,19 +256,22 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: capitalised own work, inventory, internal allocations (47xx, 48xx) ---
 	{
 		prefix: "471",
-		source: `${SRC_BASE}, Kontengruppe 471 (Aktivierte Eigenleistungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 471 (Aktivierte Eigenleistungen); § 41 Abs. 3 GemHVO-Doppik SH (nicht zahlungswirksame Aktivierung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "capitalisedOwnWork",
 	},
 	{
 		prefix: "472",
-		source: `${SRC_BASE}, Kontengruppe 472 (Bestandsveränderungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 472 (Bestandsveränderungen); § 38 Abs. 1 Nr. 9 GemHVO-Doppik SH (nicht zahlungswirksame Bestandsänderung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "inventoryChange",
 	},
 	{
 		prefix: "48",
-		source: `${SRC_BASE}, Kontengruppe 48 (Erträge aus internen Leistungsbeziehungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 4), Kontengruppe 48 (Erträge aus internen Leistungsbeziehungen); § 15 GemHVO-Doppik SH",
 		cashEffect: "internal",
 		cashEffectNoteKey: "internalGeneral",
 	},
@@ -248,13 +279,15 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Expenses: non-cash provisions (505x-507x) ---
 	{
 		prefix: "505",
-		source: `${SRC_BASE}, Kontengruppe 505 (Zuführungen zu Pensionsrückstellungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 505 (Zuführungen zu Pensionsrückstellungen); § 24 Abs. 1 Nr. 1 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "allocPensionProvisions",
 	},
 	{
 		prefix: "506",
-		source: `${SRC_BASE}, Kontengruppe 506 (Zuführungen zu Beihilferückstellungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 506 (Zuführungen zu Beihilferückstellungen); § 24 Abs. 1 Nr. 2 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "allocMedicalProvisions",
 		labelExpansions: [
@@ -266,7 +299,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "507",
-		source: `${SRC_BASE}, Kontengruppe 507 (Zuführungen zu Rückstellungen für Altersteilzeit)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 507 (Zuführungen zu Rückstellungen für Altersteilzeit); § 24 Abs. 1 Nr. 3 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "allocRetirementProvisions",
 		labelExpansions: [
@@ -280,13 +314,15 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Expenses: goods & services, internal rent (52xx) ---
 	{
 		prefix: "5231009",
-		source: `${SRC_BASE}, Kontenart 5231 (Mieten und Pachten; Unterkonto 5231009 verwaltungsinterne Anmietung)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5231 (Mieten und Pachten; Unterkonto 5231009 verwaltungsinterne Anmietung); § 15 GemHVO-Doppik SH (interne Verrechnung ohne Außenwirkung)",
 		cashEffect: "internal",
 		cashEffectNoteKey: "internalRentExpense",
 	},
 	{
 		prefix: "5261",
-		source: `${SRC_BASE}, Kontenart 5261 (Besondere Aufwendungen für Beschäftigte, Dienst- und Schutzkleidung)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5261 (Besondere Aufwendungen für Beschäftigte, Dienst- und Schutzkleidung); § 38 Abs. 1 Nr. 13 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /\bDienst-u\.\s*Schutzkleidung\b/,
@@ -296,7 +332,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "5262",
-		source: `${SRC_BASE}, Kontenart 5262 (Aus- und Fortbildung)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5262 (Aus- und Fortbildung); § 38 Abs. 1 Nr. 13 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /\bInhouse-Sem\.$/,
@@ -306,7 +343,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "5291",
-		source: `${SRC_BASE}, Kontenart 5291 (Aufwendungen für sonstige Dienstleistungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5291 (Aufwendungen für sonstige Dienstleistungen); § 38 Abs. 1 Nr. 13 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /\bSchul-\s*u\.\s*Lehrausflüge\b/,
@@ -318,7 +356,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Expenses: other ordinary expenses (54xx) ---
 	{
 		prefix: "5429",
-		source: `${SRC_BASE}, Kontenart 5429 (Sonstige Aufwendungen für die Inanspruchnahme von Rechten und Diensten)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5429 (Sonstige Aufwendungen für die Inanspruchnahme von Rechten und Diensten); § 38 Abs. 1 Nr. 16 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /\bSonst\.\s*Mitgliedsbeiträge\b/,
@@ -336,7 +375,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "5452",
-		source: `${SRC_BASE}, Kontenart 5452 (Erstattungen von Aufwendungen an Gemeinden und Gemeindeverbände)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5452 (Erstattungen von Aufwendungen an Gemeinden und Gemeindeverbände); § 38 Abs. 1 Nr. 16 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Erstattungen Aufwendungen an Kreis\/Gem\.(?:\s+|$)/,
@@ -346,7 +386,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "547",
-		source: `${SRC_BASE}, Kontengruppe 547 (Wertveränderungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 547 (Wertveränderungen); § 43 GemHVO-Doppik SH (nicht zahlungswirksame Buchwertanpassung)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "assetValueAdjustment",
 		labelExpansions: [
@@ -354,11 +395,13 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 				match: /\bUmlaufverm\.$/,
 				replacement: "Umlaufvermögen",
 			},
+			EOB_CORRECTION_EXPANSION,
 		],
 	},
 	{
 		prefix: "5494",
-		source: `${SRC_BASE}, Kontenart 5494 (Aufwendungen aus der Zuführung zu sonstigen Rückstellungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5494 (Aufwendungen aus der Zuführung zu sonstigen Rückstellungen); § 24 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "allocProvisions",
 		labelExpansions: [
@@ -370,7 +413,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "5498",
-		source: `${SRC_BASE}, Kontenart 5498 (Aufwendungen aus der Zuführung zu Sonderposten)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5498 (Aufwendungen aus der Zuführung zu Sonderposten); § 40 Abs. 5 GemHVO-Doppik SH",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "allocSpecialItems",
 		labelExpansions: [
@@ -378,13 +422,15 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 				match: /^Aufw\.\s*aus der Zuführung\b/,
 				replacement: "Aufwendungen aus der Zuführung",
 			},
+			EOB_CORRECTION_EXPANSION,
 		],
 	},
 
 	// --- Expenses: interest (55xx) ---
 	{
 		prefix: "5516",
-		source: `${SRC_BASE}, Kontenart 5516 (Zinsaufwendungen an sonstige öffentliche Sonderrechnungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontenart 5516 (Zinsaufwendungen an sonstige öffentliche Sonderrechnungen); § 38 Abs. 1 Nr. 20 GemHVO-Doppik SH",
 		labelExpansions: [
 			{
 				match: /^Zinsaufwendungen an sonstigen öffentlichen Sonderr\.?$/i,
@@ -396,7 +442,8 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Expenses: depreciation & amortisation (57xx) ---
 	{
 		prefix: "57",
-		source: `${SRC_BASE}, Kontengruppe 57 (Bilanzielle Abschreibungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 57 (Bilanzielle Abschreibungen); § 43 Abs. 1–6 GemHVO-Doppik SH (nicht zahlungswirksamer Werteverzehr)",
 		cashEffect: "non_cash",
 		cashEffectNoteKey: "depreciation",
 		labelExpansions: [
@@ -404,13 +451,15 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 				match: /^Abschreibungen auf geleist\.\s*Zuwendungen \(ARAP\)$/i,
 				replacement: "Abschreibungen auf geleistete Zuwendungen (aktiver Rechnungsabgrenzungsposten)",
 			},
+			EOB_CORRECTION_EXPANSION,
 		],
 	},
 
 	// --- Expenses: internal cost allocations (58xx) ---
 	{
 		prefix: "58",
-		source: `${SRC_BASE}, Kontengruppe 58 (Aufwendungen aus internen Leistungsbeziehungen)`,
+		source:
+			"VV-Kontenrahmen SH, Anlage 2 (Kontenklasse 5), Kontengruppe 58 (Aufwendungen aus internen Leistungsbeziehungen); § 15 GemHVO-Doppik SH",
 		cashEffect: "internal",
 		cashEffectNoteKey: "internalGeneral",
 	},
