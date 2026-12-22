@@ -778,17 +778,15 @@ def test_only_a_supplements_financing_row_may_leave_out_years_of_the_account_lin
 # --- the other paths ------------------------------------------------------
 
 
-def test_accounts_are_compared_row_by_row_without_their_comparison_column(
-    tmp_path: Path,
-) -> None:
-    make_release(tmp_path)
+def check_accounts(folder: Path, released: Mapping[int, tuple[int, int]]) -> Checker:
+    """Run the accounts check on one row released as ``column -> (year, value)``."""
+    make_release(folder)
     rewrite(
-        tmp_path / "documents.csv",
+        folder / "documents.csv",
         lambda rows: [*rows, rows[0] | {"kind": "annual_accounts", "sha256": "b"}],
     )
-    released = {4: (2025, 900), 5: (2026, 1000), 6: (2026, 1100), 8: (2027, 7)}
     rewrite(
-        tmp_path / "amounts.csv",
+        folder / "amounts.csv",
         lambda rows: (
             rows
             + [
@@ -810,15 +808,68 @@ def test_accounts_are_compared_row_by_row_without_their_comparison_column(
     for number, end in zip(("4", "5", "6", "7", "8"), ends, strict=True):
         columns = columns.ljust(end - 6) + number
     row = line("40     1      Steuern", "950,00", "1.000,00", "1.100,00", "100,00", "7", ends=ends)
+    # The title's year stands over the columns and is none of theirs.
     page = "\n".join(["     Ergebnisrechnung 2026", columns, row])
-    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+    checker = Checker(load_release(folder), (), Explanations((), {}), ("Gesamtbudget",))
 
     checker.accounts(2026, find_tables([page]))
+    return checker
+
+
+_ACCOUNTS = {4: (2025, 950), 5: (2026, 1000), 6: (2026, 1100), 8: (2027, 7)}
+
+
+def differences(checker: Checker) -> list[tuple[str, int | None, int | None]]:
+    return [(i.column, i.printed, i.released) for i in checker.outcome.unexplained]
+
+
+def test_accounts_are_compared_row_by_row_without_their_comparison_column(
+    tmp_path: Path,
+) -> None:
+    checker = check_accounts(tmp_path, _ACCOUNTS | {4: (2025, 900)})
 
     assert len(checker.outcome.comparisons) == 4
-    assert [(i.column, i.printed, i.released) for i in checker.outcome.unexplained] == [
-        ("4: 2025", 950, 900)
-    ]
+    assert differences(checker) == [("4: 2025", 950, 900)]
+
+
+def test_an_accounts_column_dated_to_another_year_is_ours(tmp_path: Path) -> None:
+    checker = check_accounts(tmp_path, _ACCOUNTS | {4: (2026, 950), 5: (2025, 1000)})
+
+    assert differences(checker) == [("4: 2026", 950, None), ("5: 2025", 1000, None)]
+
+
+def test_a_released_comparison_column_is_ours(tmp_path: Path) -> None:
+    checker = check_accounts(tmp_path, _ACCOUNTS | {7: (2026, 100)})
+
+    assert differences(checker) == [("7: 2026", None, 100)]
+
+
+def test_a_budget_units_column_dated_to_another_year_is_ours(tmp_path: Path) -> None:
+    make_release(tmp_path)
+    rewrite(
+        tmp_path / "units.csv",
+        lambda rows: [*rows, rows[0] | {"slug": "budget", "level": "Gesamtbudget"}],
+    )
+    rewrite(
+        tmp_path / "amounts.csv",
+        lambda rows: (
+            rows
+            + [
+                rows[0]
+                | {"unit_slug": "budget", "row_no": "1", "column_no": str(column)}
+                | {"fiscal_year": str(year), "amount_eur": str(value)}
+                for column, year, value in ((4, 2024, 1000), (5, 2026, 1100), (6, 2025, 1200))
+            ]
+        ),
+    )
+    page = overall_page().replace("Ergebnisplan 2026", "Teilergebnisplan Gesamtbudget")
+    checker = Checker(load_release(tmp_path), (), Explanations((), {}), ("Gesamtbudget",))
+
+    checker.budget_unit(2026, find_tables([page], ("Gesamtbudget",))[0])
+
+    assert [
+        (i.column, i.printed, i.released) for i in checker.outcome.unexplained if i.row == "1"
+    ] == [("5: 2026", 1100, None), ("6: 2025", 1200, None)]
 
 
 def test_an_overview_is_compared_with_the_units_of_each_area(tmp_path: Path) -> None:
