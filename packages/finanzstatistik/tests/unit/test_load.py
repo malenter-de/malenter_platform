@@ -485,6 +485,24 @@ def test_cli_reports_errors_and_formats_summary(
     assert "inserted" in summary
     assert "document 42" in summary
 
+    summary_blank = cli_mod.format_summary(
+        FileLoadResult(
+            area_id=7,
+            source_id="musterland_core_budget_debt",
+            document_id=43,
+            filename="debt_2010.pdf",
+            years=(
+                YearLoadResult(
+                    fiscal_year=2010,
+                    rows_written=2,
+                    action="inserted",
+                    missing_columns=("cash_credits",),
+                ),
+            ),
+        )
+    )
+    assert "cash_credits" in summary_blank
+
 
 @pytest.mark.unit
 def test_match_real_tax_record_and_prepare_transcription_and_debt_table(

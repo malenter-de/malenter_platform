@@ -309,3 +309,49 @@ def test_read_debt_pdf_refuses_unknown_header_and_internal_sum_mismatch(
 def test_read_debt_pdf_refuses_missing_file(tmp_path: Path) -> None:
     with pytest.raises(DebtPdfError, match=r"not found"):
         read_debt_pdf(tmp_path / "missing.pdf")
+
+
+def test_read_debt_pdf_refuses_missing_creditor_split_part_and_records_blank_cash_column(
+    tmp_path: Path,
+    build_text_pdf: Any,
+) -> None:
+    """Missing one half of the printed creditor split raises DebtPdfError; blank cash cell is recorded (L4)."""
+    # Build a split page where public_total (x=560.5) is completely omitted on the data row.
+    split_items = [
+        item
+        for item in _single_year_split_page(
+            year=2018,
+            swapped_order=True,
+            rows=[
+                (
+                    "99502849",
+                    "Musterstadt",
+                    "10 000",
+                    "9 850",
+                    "5,0",
+                    "6 300",
+                    "1 200",
+                    "500",
+                    "985",
+                ),
+            ],
+        )
+        if not (item[0] == 560.5 and item[1] == 470.5)
+    ]
+    missing_public_pdf = build_text_pdf(tmp_path / "missing_public.pdf", pages=[split_items])
+    with pytest.raises(DebtPdfError, match=r"public|creditor split|missing"):
+        read_debt_pdf(missing_public_pdf)
+
+    # Build a 2009/2010 page where the 2010 cash-credits cell (x=335.5) is blank (as in Itzehoe 2010).
+    blank_cash_items = [
+        item
+        for item in _two_year_2009_2010_page(
+            [("99502849", "Musterstadt", "4 300", "1 300", "430", "2 300", "230", "")]
+        )
+        if not (item[0] == 335.5 and item[1] == 470.5)
+    ]
+    blank_cash_pdf = build_text_pdf(tmp_path / "blank_cash.pdf", pages=[blank_cash_items])
+    workbooks = read_debt_pdf(blank_cash_pdf)
+    wb_10 = workbooks[1]
+    assert wb_10.records[0].total_cash_credits_eur is None
+    assert getattr(wb_10.records[0], "missing_columns", ()) == ("cash_credits",)
