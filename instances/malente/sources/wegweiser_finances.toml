@@ -24,8 +24,10 @@ licence = "CC0-1.0"
 area_name = "Malente (im Landkreis Ostholstein)"
 
 # The export address embeds the year range (`2006-{year}`); probing recent
-# years notices the next annual export as soon as the API serves it, while the
+# years checks whether the next annual export URL answers with CSV, while the
 # declared `[files]` entries are checked with HEAD for content changes.
+# Note: live API behaviour for unpublished years and HEAD cache headers still
+# requires one networked `just sources` check before seeding the state file.
 [[probes]]
 pattern = "/data-api/rest/export/finanzen+malente+2006-{year}+tabelle.csv"
 years_back = 2
