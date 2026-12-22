@@ -1543,10 +1543,6 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 	const browser = await launchCdpBrowser(chromeBin);
 
 	try {
-		await browser.send("Browser.grantPermissions", {
-			origin,
-			permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
-		});
 		await browser.send("Browser.setDownloadBehavior", {
 			behavior: "allow",
 			downloadPath: downloadDir,
@@ -1558,6 +1554,12 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 				document.addEventListener("securitypolicyviolation", (e) => {
 					window.__cspViolations.push({ directive: e.violatedDirective, blockedURI: e.blockedURI });
 				});
+				// Stands in for the clipboard and keeps what the page puts there: full Chromium
+				// denies the real one in headless mode on GitHub's machines.
+				window.__copied = null;
+				Clipboard.prototype.writeText = async function (text) {
+					window.__copied = text;
+				};
 			`,
 		});
 
@@ -1584,7 +1586,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 
 					promptBtn.click();
 					await new Promise((r) => setTimeout(r, 120));
-					const clipPrompt = await navigator.clipboard.readText();
+					const clipPrompt = window.__copied;
 					const statusText = promptStatus.textContent.trim();
 					const afterPromptTop = Math.round(promptBox.getBoundingClientRect().top);
 					const afterStep2Top = Math.round(step2.getBoundingClientRect().top);
@@ -1596,7 +1598,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 					const beforeQBtnNextTop = Math.round(document.querySelector("[data-honest-box]").getBoundingClientRect().top);
 					qBtn.click();
 					await new Promise((r) => setTimeout(r, 120));
-					const clipQuestion = await navigator.clipboard.readText();
+					const clipQuestion = window.__copied;
 					const qStatusText = qStatus.textContent.trim();
 					const afterQBtnNextTop = Math.round(document.querySelector("[data-honest-box]").getBoundingClientRect().top);
 
@@ -1651,7 +1653,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 				// F4: Keyboard Enter activation on the prompt copy button copies the prompt.
 				if (vp.w === 1280) {
 					await browser.eval(`(async () => {
-						await navigator.clipboard.writeText("stale");
+						window.__copied = "stale";
 						document.querySelector("[data-copy-prompt-btn]").focus();
 					})()`);
 					await browser.send("Input.dispatchKeyEvent", {
@@ -1680,7 +1682,7 @@ test("Chromium CDP (Reqs 2, 4, 5, 6): clipboard copy (prompt & question), zero l
 						nativeVirtualKeyCode: 13,
 					});
 					const kbClip = await browser.eval(
-						"(async () => { await new Promise((r) => setTimeout(r, 120)); return navigator.clipboard.readText(); })()",
+						"(async () => { await new Promise((r) => setTimeout(r, 120)); return window.__copied; })()",
 					);
 					assert.equal(
 						kbClip,
