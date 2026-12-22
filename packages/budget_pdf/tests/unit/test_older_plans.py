@@ -612,7 +612,7 @@ def test_bare_plan_wrapped_group_line_with_amounts_attaches_to_row_below_blank_r
     """A wrapped account-group line carrying amounts belongs to the row below, not a blank row above."""
     plan = pivot_plan_sheet("financial", 2022, section="laufende Verwaltungstätigkeit")
     for n in range(1, 5):
-        plan.row(n, f"Zeile {n}", [None] * 7)
+        plan.row(n, f"Zeile {n}", [None] * 7, group="63" if n == 4 else None)
     # Tight vertical spacing right below blank row 4: wrapped groups `641,` and `642,`
     # with vertically centred amounts, followed by row 5 and `646` (as in plan 2022).
     plan.line([plan.word(112.6, "641,", 0)], gap=9.0)
@@ -663,6 +663,8 @@ def test_bare_plan_wrapped_group_line_with_amounts_attaches_to_row_below_blank_r
 
     [table] = read_tables([plan.page(246), p2.page(247)]).tables
     assert table.rows[4].amounts == {}
+    assert table.rows[4].groups == ["63"]
+    assert table.rows[5].groups == ["641", "642", "646"]
     assert table.rows[5].amounts == {
         4: 0,
         5: 1_198_650,
