@@ -328,13 +328,13 @@ export function buildPerCapitaMultiYearNote(
 function formatBasisForLocale(basis: string, locale: Locale): string {
 	if (locale === "de") return basis;
 	const match = /^(?:Zensus|Volkszählung)\s+(\d{4})$/i.exec(basis.trim());
-	if (match) return `${match[1]} census`;
+	if (match) return fill(copy[locale].financeStats.censusBreakYearFallback, { year: match[1] });
 	return basis;
 }
 
 function joinNaturalList(items: readonly string[], locale: Locale): string {
 	if (items.length <= 1) return items[0] ?? "";
-	const conj = locale === "de" ? " und " : " and ";
+	const conj = copy[locale].ui.listConjunction;
 	if (items.length === 2) return `${items[0]}${conj}${items[1]}`;
 	return `${items.slice(0, -1).join(", ")}${conj}${items[items.length - 1]}`;
 }

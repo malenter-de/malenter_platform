@@ -41,6 +41,7 @@ export interface GlossaryEntry {
 export const de = {
 	portalName: "Offener Haushalt",
 	ui: {
+		listConjunction: " und ",
 		skip: "Zum Inhalt springen",
 		skipFooter: "Zur Übersicht aller Seiten am Seitenende springen",
 		mainNav: "Hauptmenü",

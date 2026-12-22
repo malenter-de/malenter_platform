@@ -7,6 +7,7 @@ import { explainEn, explainMethodEn } from "./explain-en.ts";
 export const en: Copy = {
 	portalName: "Open budget",
 	ui: {
+		listConjunction: " and ",
 		skip: "Skip to content",
 		skipFooter: "Skip to the list of all pages at the end of the page",
 		mainNav: "Main",
