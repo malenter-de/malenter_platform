@@ -26,7 +26,7 @@ from typing import Any
 
 import psycopg
 
-from bevoelkerung.instance import InstanceConfig, SourceConfig, ars_to_ags
+from bevoelkerung.instance import InstanceConfig, SourceConfig, ars_to_ags, load_source
 from bevoelkerung.reader import (
     MunicipalityPopulation,
     PopulationTimeline,
@@ -171,6 +171,26 @@ def verify_timeline_area(
         raise LoadError(msg)
 
 
+def _assert_figures_agree(
+    reference_date: date,
+    *,
+    left_label: str,
+    left_residents: int,
+    left_basis: str | None,
+    right_label: str,
+    right_residents: int,
+    right_basis: str | None,
+) -> None:
+    """Fail with :class:`LoadError` when two sources disagree on residents or census basis."""
+    if left_residents != right_residents or left_basis != right_basis:
+        msg = (
+            f"Cross-source population mismatch on {reference_date.isoformat()}: "
+            f"{left_label} has {left_residents} residents ({left_basis!r}), "
+            f"{right_label} has {right_residents} residents ({right_basis!r})"
+        )
+        raise LoadError(msg)
+
+
 def verify_overlap(
     workbooks: Sequence[PopulationWorkbook],
     timeline: PopulationTimeline,
@@ -206,13 +226,15 @@ def verify_overlap(
         if tl_fig is None:
             continue
         wb_rec = match_area_record(wb, ars=ars)
-        if wb_rec.total != tl_fig.residents or wb.basis != tl_fig.basis:
-            msg = (
-                f"Overlap mismatch on {wb.reference_date.isoformat()}: "
-                f"workbook has {wb_rec.total} residents ({wb.basis!r}), "
-                f"timeline CSV has {tl_fig.residents} residents ({tl_fig.basis!r})"
-            )
-            raise LoadError(msg)
+        _assert_figures_agree(
+            wb.reference_date,
+            left_label="workbook",
+            left_residents=wb_rec.total,
+            left_basis=wb.basis,
+            right_label="timeline CSV",
+            right_residents=tl_fig.residents,
+            right_basis=tl_fig.basis,
+        )
         verified.append(wb.reference_date)
 
     return tuple(sorted(verified))
@@ -430,6 +452,75 @@ def _has_sex_breakdown(male: int | None, female: int | None) -> bool:
     return male is not None and female is not None
 
 
+def _resolve_required_workbook_dates(
+    instance: InstanceConfig,
+    source: SourceConfig,
+) -> tuple[str | None, frozenset[date]]:
+    if source.format != "timeline_csv" or source.workbook_source is None:
+        return None, frozenset()
+    wb_source = load_source(instance.root, source.workbook_source)
+    if wb_source.format != "workbook":
+        msg = (
+            f"{source.toml_path}: workbook_source {source.workbook_source!r} "
+            f"must have format 'workbook', got {wb_source.format!r}"
+        )
+        raise LoadError(msg)
+    return wb_source.id, frozenset(wb_source.files)
+
+
+def _query_other_loaded_sources(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    source_id: str,
+) -> tuple[str, ...]:
+    rows = cur.execute(
+        """
+        SELECT DISTINCT d.source_id
+        FROM bevoelkerung.population p
+        JOIN core.document d ON d.id = p.document_id
+        WHERE p.area_id = %s AND d.source_id <> %s
+        ORDER BY d.source_id ASC
+        """,
+        (area_id, source_id),
+    ).fetchall()
+    return tuple(str(row[0]).strip() for row in rows)
+
+
+def _verify_stored_rows_against_timeline(
+    cur: psycopg.Cursor[Any],
+    *,
+    area_id: int,
+    timeline: PopulationTimeline,
+    skip_dates: frozenset[date],
+) -> None:
+    by_date = {fig.reference_date: fig for fig in timeline.figures}
+    stored_rows = cur.execute(
+        """
+        SELECT p.reference_date, p.residents, p.basis
+        FROM bevoelkerung.population p
+        WHERE p.area_id = %s
+        ORDER BY p.reference_date ASC
+        """,
+        (area_id,),
+    ).fetchall()
+    for ref_date, residents, basis in stored_rows:
+        if ref_date in skip_dates:
+            continue
+        tl_fig = by_date.get(ref_date)
+        if tl_fig is None:
+            continue
+        _assert_figures_agree(
+            ref_date,
+            left_label="stored database row",
+            left_residents=int(residents),
+            left_basis=None if basis is None else str(basis),
+            right_label="verification timeline CSV",
+            right_residents=tl_fig.residents,
+            right_basis=tl_fig.basis,
+        )
+
+
 def _upsert_population(
     cur: psycopg.Cursor[Any],
     *,
@@ -439,6 +530,10 @@ def _upsert_population(
     prepared: _PreparedLoad,
     fetched_at: datetime,
     doc_cache: dict[str, int],
+    required_workbook_source_id: str | None = None,
+    required_workbook_dates: frozenset[date] = frozenset(),
+    other_loaded_sources: tuple[str, ...] = (),
+    verified_timeline_dates: frozenset[date] = frozenset(),
 ) -> PopulationLoadResult:
     def _resolve_doc_id() -> int:
         cached = doc_cache.get(prepared.sha256)
@@ -470,6 +565,16 @@ def _upsert_population(
     ).fetchone()
 
     if existing is None:
+        if (
+            required_workbook_source_id is not None
+            and prepared.reference_date in required_workbook_dates
+        ):
+            msg = (
+                f"Reference date {prepared.reference_date.isoformat()} is declared by workbook "
+                f"source {required_workbook_source_id!r} but is not loaded in the database; "
+                "load the workbook first so both sources can be verified"
+            )
+            raise LoadError(msg)
         document_id = _resolve_doc_id()
         inserted = cur.execute(
             """
@@ -512,6 +617,18 @@ def _upsert_population(
     existing_doc_id = int(existing[5])
     existing_source_id = str(existing[6]).strip()
 
+    if (
+        required_workbook_source_id is not None
+        and prepared.reference_date in required_workbook_dates
+        and existing_source_id != required_workbook_source_id
+    ):
+        msg = (
+            f"Reference date {prepared.reference_date.isoformat()} is declared by workbook "
+            f"source {required_workbook_source_id!r} but the database row belongs to "
+            f"{existing_source_id!r}; load the workbook first so both sources can be verified"
+        )
+        raise LoadError(msg)
+
     if existing_source_id == source_id:
         document_id = _resolve_doc_id()
         if existing_doc_id == document_id:
@@ -527,6 +644,20 @@ def _upsert_population(
                 basis=prepared.basis,
                 action="unchanged",
             )
+        if (
+            other_loaded_sources
+            and (existing_residents != prepared.residents or existing_basis != prepared.basis)
+            and prepared.reference_date not in verified_timeline_dates
+        ):
+            others = ", ".join(repr(sid) for sid in other_loaded_sources)
+            msg = (
+                f"Cannot change {prepared.reference_date.isoformat()} from "
+                f"{existing_residents} residents ({existing_basis!r}) to "
+                f"{prepared.residents} residents ({prepared.basis!r}) for source {source_id!r} "
+                f"while other population source(s) ({others}) are loaded for this area; "
+                "pass an updated timeline CSV via --verify-timeline to prove both sources agree"
+            )
+            raise LoadError(msg)
         cur.execute(
             """
             UPDATE bevoelkerung.population
@@ -561,14 +692,15 @@ def _upsert_population(
         )
 
     # Cross-source overlap: both sources must agree identically on residents and basis.
-    if existing_residents != prepared.residents or existing_basis != prepared.basis:
-        msg = (
-            f"Cross-source population mismatch on {prepared.reference_date.isoformat()}: "
-            f"existing source {existing_source_id!r} has {existing_residents} residents "
-            f"({existing_basis!r}), incoming source {source_id!r} ({prepared.filename}) has "
-            f"{prepared.residents} residents ({prepared.basis!r})"
-        )
-        raise LoadError(msg)
+    _assert_figures_agree(
+        prepared.reference_date,
+        left_label=f"existing source {existing_source_id!r}",
+        left_residents=existing_residents,
+        left_basis=existing_basis,
+        right_label=f"incoming source {source_id!r} ({prepared.filename})",
+        right_residents=prepared.residents,
+        right_basis=prepared.basis,
+    )
 
     # A workbook row (with male/female breakdown) takes precedence over a timeline CSV row.
     if _has_sex_breakdown(prepared.male, prepared.female) and not _has_sex_breakdown(
@@ -633,6 +765,7 @@ def load_population(
     sha256: str,
     file_bytes: int,
     fetched_at: datetime | date | str,
+    verify_timeline: PopulationTimeline | None = None,
 ) -> PopulationLoadResult:
     """Write one parsed population workbook into PostgreSQL as ``malenter_loader``.
 
@@ -645,6 +778,9 @@ def load_population(
         sha256: Lower-case 64-character hex SHA-256 of the file.
         file_bytes: File size in bytes.
         fetched_at: ISO date/timestamp, :class:`date`, or :class:`datetime`.
+        verify_timeline: Optional updated :class:`PopulationTimeline` required
+            when a corrected workbook changes ``residents`` or ``basis`` while
+            another population source is already loaded for the area.
 
     Returns:
         A :class:`PopulationLoadResult` describing what was inserted, updated,
@@ -659,21 +795,15 @@ def load_population(
         sha256=sha256,
         file_bytes=file_bytes,
     )
-
-    doc_cache: dict[str, int] = {}
-    with connection.transaction(), connection.cursor() as cur:
-        cur.execute("SET LOCAL ROLE malenter_loader")
-        area_id = _ensure_area(cur, instance)
-        source_id = _ensure_source(cur, source)
-        return _upsert_population(
-            cur,
-            area_id=area_id,
-            source_id=source_id,
-            source_title=source.title,
-            prepared=prepared,
-            fetched_at=fetched_dt,
-            doc_cache=doc_cache,
-        )
+    results = load_prepared(
+        connection,
+        (prepared,),
+        instance=instance,
+        source=source,
+        fetched_at=fetched_dt,
+        verify_timeline=verify_timeline,
+    )
+    return results[0]
 
 
 def load_timeline(
@@ -691,7 +821,10 @@ def load_timeline(
 
     Overlapping dates already loaded from a workbook source are verified for
     identical ``residents`` and ``basis`` and left untouched; non-overlapping
-    dates are inserted with ``male = NULL`` and ``female = NULL``.
+    dates are inserted with ``male = NULL`` and ``female = NULL``. When
+    ``source.workbook_source`` is declared, every reference date listed in that
+    workbook source must already be loaded in the database so agreement is
+    proven before any historical row is committed.
     """
     fetched_dt = parse_fetched_at(fetched_at)
     prepared_items = _prepare_timeline_load(
@@ -767,6 +900,7 @@ def load_prepared(
     instance: InstanceConfig,
     source: SourceConfig,
     fetched_at: datetime | date | str,
+    verify_timeline: PopulationTimeline | None = None,
 ) -> tuple[PopulationLoadResult, ...]:
     """Write already-validated population rows in one transaction as ``malenter_loader``."""
     if not prepared_items:
@@ -774,12 +908,43 @@ def load_prepared(
         raise LoadError(msg)
     fetched_dt = parse_fetched_at(fetched_at)
 
+    required_wb_source_id, required_wb_dates = _resolve_required_workbook_dates(instance, source)
+
+    verified_timeline_dates: frozenset[date] = frozenset()
+    if verify_timeline is not None:
+        if source.format != "workbook":
+            msg = "verify_timeline is only supported when loading a 'workbook' source"
+            raise LoadError(msg)
+        workbooks = [item.workbook for item in prepared_items if item.workbook is not None]
+        verified_timeline_dates = frozenset(
+            verify_overlap(
+                workbooks,
+                verify_timeline,
+                ars=instance.area.ars,
+                expected_area_name=instance.area.name,
+            )
+        )
+
     results: list[PopulationLoadResult] = []
     doc_cache: dict[str, int] = {}
+    batch_dates = frozenset(item.reference_date for item in prepared_items)
+
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
         area_id = _ensure_area(cur, instance)
         source_id = _ensure_source(cur, source)
+        other_sources = (
+            _query_other_loaded_sources(cur, area_id=area_id, source_id=source_id)
+            if source.format == "workbook"
+            else ()
+        )
+        if verify_timeline is not None:
+            _verify_stored_rows_against_timeline(
+                cur,
+                area_id=area_id,
+                timeline=verify_timeline,
+                skip_dates=batch_dates,
+            )
         for prepared in prepared_items:
             results.append(
                 _upsert_population(
@@ -790,6 +955,10 @@ def load_prepared(
                     prepared=prepared,
                     fetched_at=fetched_dt,
                     doc_cache=doc_cache,
+                    required_workbook_source_id=required_wb_source_id,
+                    required_workbook_dates=required_wb_dates,
+                    other_loaded_sources=other_sources,
+                    verified_timeline_dates=verified_timeline_dates,
                 )
             )
     return tuple(results)
@@ -802,6 +971,7 @@ def load_files(
     instance: InstanceConfig,
     source: SourceConfig,
     fetched_at: datetime | date | str,
+    verify_timeline: PopulationTimeline | None = None,
 ) -> tuple[PopulationLoadResult, ...]:
     """Read, validate and load one or more population files in one transaction.
 
@@ -816,6 +986,9 @@ def load_files(
         instance: Validated instance configuration.
         source: Validated population source declaration.
         fetched_at: ISO date/timestamp, :class:`date`, or :class:`datetime`.
+        verify_timeline: Optional updated :class:`PopulationTimeline` required
+            when a corrected workbook changes ``residents`` or ``basis`` while
+            another population source is already loaded for the area.
 
     Returns:
         Tuple of :class:`PopulationLoadResult` in prepared order.
@@ -832,4 +1005,5 @@ def load_files(
         instance=instance,
         source=source,
         fetched_at=fetched_dt,
+        verify_timeline=verify_timeline,
     )

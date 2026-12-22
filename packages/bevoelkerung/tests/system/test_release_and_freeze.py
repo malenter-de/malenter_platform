@@ -793,6 +793,7 @@ def test_multi_source_release_and_freeze_round_trip(
         (
             'id = "musterland_population_timeline"\n'
             'format = "timeline_csv"\n'
+            'workbook_source = "population"\n'
             'title = "Bevölkerungsstand nach Altersgruppen in Musterstadt am 31.12."\n'
             'publisher = "Statistisches Landesamt Musterland"\n'
             'address = "https://opendata.example.invalid"\n'

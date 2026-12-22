@@ -5,6 +5,9 @@
 # OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE (~/code/infra/datasets).
 id = "sh_population_timeline"
 format = "timeline_csv"
+# Companion workbook source whose declared years (2018-2025) must already be
+# loaded and verified before this time series can be loaded.
+workbook_source = "population"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself and the statistical time series.
 title = "Bevölkerungsstand nach Altersgruppen in Malente am 31.12."

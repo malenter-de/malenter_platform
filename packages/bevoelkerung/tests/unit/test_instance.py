@@ -174,6 +174,8 @@ def test_declared_instance_population_sources_validate() -> None:
         assert history_path.is_file(), f"Missing {history_path}"
         hist = load_source(inst_dir, "population_history")
         assert hist.format == "timeline_csv"
+        assert hist.workbook_source == "population"
+        assert load_source(inst_dir, hist.workbook_source).format == "workbook"
         assert hist.url_for_export().startswith("https://")
         assert hist.licence == "DL-DE-BY-2.0"
         bevoelkerung_datasets = [d for d in inst.datasets if d.id == "bevoelkerung"]

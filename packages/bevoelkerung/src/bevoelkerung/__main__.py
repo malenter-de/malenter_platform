@@ -37,7 +37,7 @@ from bevoelkerung.load import (
     parse_fetched_at,
     prepare_files,
 )
-from bevoelkerung.reader import WorkbookError
+from bevoelkerung.reader import WorkbookError, read_timeline_csv
 from bevoelkerung.release import (
     PopulationReleaseResult,
     format_release_summary,
@@ -82,6 +82,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--fetched-at",
         required=True,
         help="ISO 8601 date or timestamp when the files were fetched.",
+    )
+    load_parser.add_argument(
+        "--verify-timeline",
+        type=Path,
+        default=None,
+        help=(
+            "Updated regional-database timeline CSV proving agreement when a corrected "
+            "workbook changes residents or basis while a second source is loaded."
+        ),
     )
     load_parser.add_argument(
         "files",
@@ -156,8 +165,11 @@ def _run_load(args: argparse.Namespace) -> tuple[PopulationLoadResult, ...]:
     url = config.database_url()
     conninfo = db.psycopg_url(url)
 
-    # Read and validate every workbook before opening a database connection.
+    # Read and validate every file before opening a database connection.
     prepared = prepare_files(file_paths, instance=instance, source=source)
+    verify_timeline = (
+        read_timeline_csv(args.verify_timeline) if args.verify_timeline is not None else None
+    )
 
     with psycopg.connect(conninfo) as conn:
         return load_prepared(
@@ -166,6 +178,7 @@ def _run_load(args: argparse.Namespace) -> tuple[PopulationLoadResult, ...]:
             instance=instance,
             source=source,
             fetched_at=fetched_at,
+            verify_timeline=verify_timeline,
         )
 
 

@@ -53,6 +53,7 @@ and the publisher's official file addresses:
 | `licence` | no for load; required before release | Publisher licence identifier (for example `DL-DE-BY-2.0`). |
 | `terms` | no | Terms-of-use note. |
 | `area_name` | no (`timeline_csv` only) | Expected municipality name in the CSV header; defaults to `[area] name` from `instance.toml`. |
+| `workbook_source` | no (`timeline_csv` only) | Companion workbook source id (e.g. `"population"`) whose declared reference dates must already be loaded in the database before the CSV can be loaded, guaranteeing overlap verification for every workbook year. |
 | `[files]` | yes | For `"workbook"`: `"YYYY-MM-DD" = "<url>"` per reference date. For `"timeline_csv"`: `export = "<url>"` for the CSV export. Recorded in `core.document.official_url`. |
 
 ## Step by step
@@ -106,10 +107,22 @@ This runs `uv run --locked python -m bevoelkerung load ...`:
    - **Same source, different checksum for an already-loaded date:** records the
      new file in `core.document` and replaces the `bevoelkerung.population` row,
      updating its figures, `basis`, `document_id` and `loaded_at` (`updated`).
-   - **Different source already loaded (e.g. a timeline CSV loaded earlier):**
-     verifies that both sources agree identically on `residents` and `basis`
-     (rolling back on any disagreement), then upgrades the row to the workbook
-     with its `male`/`female` breakdown and workbook `document_id` (`updated`).
+     When another population source (such as the historical time-series CSV) is
+     already loaded for the same area and the corrected workbook changes
+     `residents` or `basis`, the loader refuses the update unless an updated
+     timeline CSV proving agreement is passed via `--verify-timeline <csv>`:
+     ```sh
+     just population-load \
+       --instance instances/<name> \
+       --source population \
+       --fetched-at <ISO date or timestamp> \
+       --verify-timeline /path/to/2000-2025/770 \
+       /path/to/corrected_2023.xlsx
+     ```
+   - **Different source already loaded:** verifies that both sources agree
+     identically on `residents` and `basis` (rolling back on any disagreement),
+     then upgrades the row to the workbook with its `male`/`female` breakdown
+     and workbook `document_id` (`updated`).
 
 Exits `0` after printing one summary line per file, or `1` with
 `error: <reason>` on stderr (leaving the database unchanged).
@@ -140,6 +153,11 @@ source:
    must match `area_name` in `sources/population_history.toml` (or `[area] name`
    in `instance.toml`), and `[files].export` supplies `core.document.official_url`.
 3. **Verifies overlap with workbooks and writes in one transaction.**
+   - **Workbooks must be loaded first when `workbook_source` is declared:**
+     every reference date listed under `[files]` in the companion workbook
+     source (2018–2025) must already exist in `bevoelkerung.population` from
+     that workbook source; loading the CSV on a fresh database or with any
+     declared workbook missing fails with `LoadError` before committing any row.
    - **Years not yet in `bevoelkerung.population` (e.g. 2000–2017):** inserts
      one row per reference date with `male = NULL`, `female = NULL`, `basis`
      set from the footnote, and the CSV's `document_id` (`inserted`).

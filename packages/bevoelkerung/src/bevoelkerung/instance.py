@@ -68,6 +68,7 @@ class SourceConfig:
     format: SourceFormat = "workbook"
     export_url: str | None = None
     area_name: str | None = field(default=None)
+    workbook_source: str | None = field(default=None)
 
     def url_for(self, reference_date: date) -> str:
         """Return the publisher's official file URL for ``reference_date``.
@@ -289,6 +290,13 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
     terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
     area_name = _optional_non_empty_str(raw, "area_name", toml_path, "area_name")
+    workbook_source = _optional_non_empty_str(raw, "workbook_source", toml_path, "workbook_source")
+    if workbook_source is not None and source_format != "timeline_csv":
+        raise _field_error(
+            toml_path,
+            "workbook_source",
+            "is only valid for format 'timeline_csv'",
+        )
 
     files_raw = raw.get("files")
     if not isinstance(files_raw, Mapping) or not files_raw:
@@ -338,4 +346,5 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         format=source_format,
         export_url=export_url,
         area_name=area_name,
+        workbook_source=workbook_source,
     )

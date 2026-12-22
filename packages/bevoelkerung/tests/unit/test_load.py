@@ -607,3 +607,103 @@ def test_m1_timeline_csv_requires_declared_workbooks_to_be_loaded(
             file_bytes=3000,
             fetched_at="2026-12-22",
         )
+
+
+@pytest.mark.unit
+def test_m1_corrected_workbook_succeeds_with_matching_verify_timeline_and_fails_on_stale_timeline(
+    musterstadt_dir: Path,
+) -> None:
+    """Passing ``verify_timeline`` lets a corrected workbook update only when the timeline agrees."""
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+
+    existing_state = {
+        date(2010, 12, 31): (
+            77,
+            980,
+            None,
+            None,
+            "Volkszählung 1987",
+            42,
+            "musterland_population_timeline",
+        ),
+        date(2025, 12, 31): (
+            88,
+            1050,
+            500,
+            550,
+            "Zensus 2022",
+            11,
+            "musterland_population",
+        ),
+    }
+    wb_corrected = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 505, 555, 1060),),
+    )
+
+    # Stale timeline still has 1050 -> fails via verify_overlap before writing.
+    stale_tl = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
+        ),
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31.*1060.*1050"):
+        load_population(
+            _FakePopulationDb(existing_pop=existing_state),  # type: ignore[arg-type]
+            wb_corrected,
+            instance=instance,
+            source=wb_source,
+            filename="pop_2025_korr.xlsx",
+            sha256="e" * 64,
+            file_bytes=1250,
+            fetched_at="2026-12-23",
+            verify_timeline=stale_tl,
+        )
+
+    # Updated timeline matches 1060 -> succeeds cleanly.
+    updated_tl = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2010, 12, 31), 980, "Volkszählung 1987"),
+            TimelineFigure(date(2025, 12, 31), 1060, "Zensus 2022"),
+        ),
+    )
+    ok_db = _FakePopulationDb(existing_pop=existing_state)
+    res = load_population(
+        ok_db,  # type: ignore[arg-type]
+        wb_corrected,
+        instance=instance,
+        source=wb_source,
+        filename="pop_2025_korr.xlsx",
+        sha256="e" * 64,
+        file_bytes=1250,
+        fetched_at="2026-12-23",
+        verify_timeline=updated_tl,
+    )
+    assert res.action == "updated"
+    assert res.residents == 1060
+    assert any(stmt.startswith("UPDATE bevoelkerung.population") for stmt, _ in ok_db.statements)
+
+    # Workbook re-exported with identical total and basis (e.g. sex breakdown fixed) succeeds without timeline.
+    wb_same_total = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 501, 549, 1050),),
+    )
+    same_db = _FakePopulationDb(existing_pop=existing_state)
+    res_same = load_population(
+        same_db,  # type: ignore[arg-type]
+        wb_same_total,
+        instance=instance,
+        source=wb_source,
+        filename="pop_2025_sex_fix.xlsx",
+        sha256="f" * 64,
+        file_bytes=1250,
+        fetched_at="2026-12-23",
+    )
+    assert res_same.action == "updated"
+    assert res_same.male == 501
