@@ -268,14 +268,17 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
             r["unit_slug"],
             r["statement"],
             r["part"],
-            r["row"],
-            r["item"],
+            r["position"],
+            r["row_no"],
+            r["item_no"],
             r["kind"],
             r["fiscal_year"],
         )
 
     map_2025_without = {_row_key(r): r for r in reader_without if r["plan_year"] == "2025"}
     map_2025_with = {_row_key(r): r for r in reader_with if r["plan_year"] == "2025"}
+    assert len(map_2025_without) == sum(1 for r in reader_without if r["plan_year"] == "2025")
+    assert len(map_2025_with) == sum(1 for r in reader_with if r["plan_year"] == "2025")
     removed_2025 = set(map_2025_without) - set(map_2025_with)
     added_2025 = set(map_2025_with) - set(map_2025_without)
     changed_2025 = {
@@ -283,10 +286,12 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         for k in set(map_2025_without) & set(map_2025_with)
         if map_2025_without[k] != map_2025_with[k]
     }
-    assert removed_2025 == {
+    assert len(removed_2025) == 1
+    assert {(k[0], k[1], k[2], k[4], k[5], k[6], k[7]) for k in removed_2025} == {
         ("budgetgruppe-9002", "financial", "2", "36", "6927000", "plan", "2025"),
     }
-    assert added_2025 == {
+    assert len(added_2025) == 2
+    assert {(k[0], k[1], k[2], k[4], k[5], k[6], k[7]) for k in added_2025} == {
         ("budgetgruppe-9002", "financial", "1", "37", "", "plan", "2025"),
         ("budgetgruppe-9002", "financial", "1", "43", "", "plan", "2025"),
     }
@@ -296,8 +301,8 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
     assert {k[0] for k in changed_2025} == {
         "budgetgruppe-1201",
         "budgetgruppe-8101",
-        "sachbereich-1",
-        "sachbereich-8",
+        "sachbereichs-sonderbudget-1",
+        "sachbereichs-sonderbudget-8",
     }
 
     # Freeze and validate every answer against spec/api/haushalt.openapi.yaml.
