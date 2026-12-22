@@ -202,7 +202,7 @@ describe("selectDeployPlan (pure content selection)", () => {
 			.map((l) => l.trim())
 			.filter((l) => l && !l.startsWith("#"));
 		const astroUploadIdx = lines.findIndex((l) => l.includes("/astro/' ./_astro/"));
-		const rmManifestIdx = lines.indexOf(`rm -f './${MANIFEST_FILENAME}'`);
+		const rmManifestIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
 		const rmOldAssetIdx = lines.indexOf("rm -f './_astro/Layout.old.css'");
 		const rmdirDeepIdx = lines.indexOf("rmdir -f './2025/retired/sub'");
 		const rmdirTopIdx = lines.indexOf("rmdir -f './2025'");
@@ -450,7 +450,7 @@ describe("selectDeployPlan (pure content selection)", () => {
 			.map((l) => l.trim())
 			.filter((l) => l && !l.startsWith("#"));
 		const datenIdx = lines.findIndex((l) => l.includes("/daten/' ./daten/"));
-		const rmManifestIdx = lines.indexOf(`rm -f './${MANIFEST_FILENAME}'`);
+		const rmManifestIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
 		const pagesIdx = lines.findIndex((l) => l.includes("/pages/' ./"));
 		const putManifestIdx = lines.indexOf(`put '/tmp/manifest.json' -o './${MANIFEST_FILENAME}'`);
 
@@ -476,16 +476,16 @@ describe("selectDeployPlan (pure content selection)", () => {
 
 		const forcedPresentLftp = renderLftpScript(selectDeployPlan(local, local, { forceFull: true }), paths);
 		assert.doesNotMatch(forcedPresentLftp, /set cmd:fail-exit false/);
-		assert.match(forcedPresentLftp, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
+		assert.match(forcedPresentLftp, /\nrm '\.\/\.deploy-manifest\.json'\n/);
 
 		const brokenLftp = renderLftpScript(selectDeployPlan(local, "{broken"), paths);
 		assert.doesNotMatch(brokenLftp, /set cmd:fail-exit false/);
-		assert.match(brokenLftp, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
+		assert.match(brokenLftp, /\nrm '\.\/\.deploy-manifest\.json'\n/);
 
 		const changed = { version: MANIFEST_VERSION, files: { ...baseFiles, "index.html": fakeHash("f") } };
 		const incLftp = renderLftpScript(selectDeployPlan(changed, local), paths);
-		assert.doesNotMatch(incLftp, /set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/);
-		assert.match(incLftp, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
+		assert.doesNotMatch(incLftp, /set cmd:fail-exit false\nrm(?:\s+-f)? '\.\/\.deploy-manifest\.json'/);
+		assert.match(incLftp, /\nrm '\.\/\.deploy-manifest\.json'\n/);
 	});
 
 	it("handles Object.prototype property names safely as filenames", () => {
@@ -940,7 +940,10 @@ describe("deploy-sync CLI and workflow wiring", () => {
 					'const cmd = idx >= 0 ? (process.argv[idx + 1] ?? "") : "";',
 					'appendFileSync(process.env.FAKE_LFTP_LOG, cmd + "\\n", "utf8");',
 					'if (cmd.includes("cls -1a;")) {',
-					'  process.stdout.write(process.env.FAKE_CLSA_LIST ?? "");',
+					'  const raw = process.env.FAKE_CLSA_LIST ?? "";',
+					'  const hideDots = process.env.FAKE_HIDE_DOTFILES === "1" && !cmd.includes("ftp:list-options -a");',
+					'  const out = hideDots ? raw.split("\\n").filter((l) => !l.startsWith(".")).join("\\n") : raw;',
+					"  process.stdout.write(out);",
 					"  process.exit(0);",
 					"}",
 					'if (cmd.includes("cls -1;")) {',
@@ -1083,8 +1086,10 @@ describe("deploy-sync CLI and workflow wiring", () => {
 				"forced full with existing remote manifest must remove it strictly",
 			);
 
-			// F4: when cls -1a shows .deploy-manifest.json and get fails, fallback to full must remove it STRICTLY.
+			// F4 & F7: when .deploy-manifest.json exists and get fails, fallback to full uses ftp:list-options -a
+			// and removes it STRICTLY with plain `rm` (no `-f`, no `set cmd:fail-exit false`).
 			const failedGet = await runUpload({
+				FAKE_HIDE_DOTFILES: "1",
 				FAKE_GET_FAIL: "1",
 				FAKE_SOURCE_OUTPUT: "Removing old file `stale.html'\n",
 			});
@@ -1094,12 +1099,30 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			assert.ok(failedGet.sourcedText);
 			assert.doesNotMatch(
 				failedGet.sourcedText,
-				/set cmd:fail-exit false\nrm -f '\.\/\.deploy-manifest\.json'/,
+				/set cmd:fail-exit false\nrm(?:\s+-f)? '\.\/\.deploy-manifest\.json'/,
 				"F4: existing remote manifest whose fetch failed must be removed strictly under cmd:fail-exit true",
 			);
-			assert.match(failedGet.sourcedText, /\nrm -f '\.\/\.deploy-manifest\.json'\n/);
+			assert.match(
+				failedGet.sourcedText,
+				/\nrm '\.\/\.deploy-manifest\.json'\n/,
+				"F7: strict manifest removal must use plain `rm` without `-f`",
+			);
 
-			// When cls -1a shows NO .deploy-manifest.json, full mode uses tolerant removal and skips get.
+			// F1: on a server that hides dotfiles in plain listings (even ignoring LIST -a),
+			// direct `get` still fetches .deploy-manifest.json so incremental uploads work.
+			const hiddenDots = await runUpload({
+				FAKE_HIDE_DOTFILES: "1",
+				FAKE_CLSA_LIST: "_astro/\nindex.html\n",
+				FAKE_REMOTE_MANIFEST_FILE: prevManifestFile,
+			});
+			assert.equal(hiddenDots.res.status, 0, hiddenDots.res.stderr);
+			assert.match(hiddenDots.ghOutText, /^mode=incremental$/m, "F1: dotfile-hiding server must still run incremental");
+			assert.match(hiddenDots.ghOutText, /^counts=1 sent, 4 kept, 0 deleted$/m);
+			assert.ok(hiddenDots.sourcedText);
+			assert.match(hiddenDots.sourcedText, /\nrm '\.\/\.deploy-manifest\.json'\n/);
+
+			// When get fails and cls -1a (with ftp:list-options -a) shows NO .deploy-manifest.json,
+			// full mode uses tolerant removal.
 			const absent = await runUpload({
 				FAKE_CLSA_LIST: "_astro/\nindex.html\n",
 				FAKE_GET_FAIL: "1",
@@ -1107,7 +1130,6 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			assert.equal(absent.res.status, 0, absent.res.stderr);
 			assert.match(absent.ghOutText, /^mode=full$/m);
 			assert.match(absent.ghOutText, /^reason=missing$/m);
-			assert.doesNotMatch(absent.callsText, /get \.\/\.deploy-manifest\.json/);
 			assert.ok(absent.sourcedText);
 			assert.match(
 				absent.sourcedText,
