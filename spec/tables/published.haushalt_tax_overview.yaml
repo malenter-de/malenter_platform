@@ -1,0 +1,68 @@
+table: published.haushalt_tax_overview
+description: >-
+  Released preliminary-report overview of taxes, key general grants and levies
+  (section 6 (1) no. 1 GemHVO). Holds the canonical selected figure per line
+  and fiscal year (`selected = true`: newest verified result, else newest plan,
+  with released annual accounts winning where a printed result differs beyond
+  rounding) alongside all other kept observations (`selected = false`).
+primary_key: [release_id, ars, line_code, fiscal_year, document_sha256, page, kind]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: "The municipality's regional key."
+  - name: line_code
+    type: text
+    description: "Canonical identifier of the line (for example `grundsteuer_b`, `gewerbesteuer`, `kreisumlage`)."
+  - name: section
+    type: text
+    description: "Block of the overview: `revenue`, `levy`, or `balance`."
+    codes: [revenue, levy, balance]
+  - name: is_total
+    type: boolean
+    description: Whether the line is a printed subtotal or balance row.
+  - name: label
+    type: text
+    description: "The line's German label."
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the figure refers to.
+  - name: kind
+    type: text
+    description: "Whether the figure is an actual result or a planned figure."
+    codes: [result, plan]
+  - name: amount_eur
+    type: bigint
+    description: "The figure in whole euros (a multiple of 1,000 when `precision_eur` is 1000)."
+    unit: EUR
+  - name: precision_eur
+    type: integer
+    description: "Rounding precision of `amount_eur` in euros (1000 for TEUR tables; 1 when overridden from exact annual accounts)."
+    unit: EUR
+  - name: source_kind
+    type: text
+    description: "Kind of source document (`budget_plan`, `supplementary_budget`, or `annual_accounts`)."
+    codes: [budget_plan, supplementary_budget, annual_accounts]
+  - name: source_plan_year
+    type: integer
+    description: "Budget year of the source plan/supplement, or closing year of annual accounts."
+  - name: source_supplement
+    type: smallint
+    nullable: true
+    description: "Supplement number when `source_kind` is `supplementary_budget`; null otherwise."
+  - name: document_sha256
+    type: char(64)
+    description: "SHA-256 of the source document, as in `published.haushalt_document`."
+  - name: page
+    type: integer
+    description: "The page of the source document where the figure stands, counted from 1."
+  - name: selected
+    type: boolean
+    description: "True for the single canonical chosen figure per `(line_code, fiscal_year)`; false for kept historical or superseded observations."
+  - name: footnote
+    type: text
+    nullable: true
+    description: "Resolved verbatim footnote text attached to this column (for example cameral-budget note); null when none."
