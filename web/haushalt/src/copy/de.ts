@@ -1920,6 +1920,7 @@ export const de = {
 		noticeCompactDocPageLink: "{label}, S. {page} ({host})",
 		noticeCompactMore: "(+{count} weitere)",
 		noticeCompactItemShort: "{label} {inForce} statt {original}",
+		noticeCompactItemExact: "{label} {inForce} statt {original} ({diff})",
 		noticeDirectoryLead:
 			"Alle Beträge dieses Verzeichnisses entsprechen dem Stand nach dem {ordinal} Nachtragshaushalt {year}.",
 		noticeTrendYearLine: "{year} ({ordinal} Nachtrag): {inForce} statt ursprünglich {original} ({diff})",

@@ -21,6 +21,113 @@ export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
 const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|[^/]+\.(?:json|ya?ml))$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+const NOTICE_COMPARE_RE = /\b(?:statt(?:\s+ursprünglich)?|instead of(?:\s+originally)?)\b/gi;
+const NOTICE_TRAILING_AMT_RE = /([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)\s*$/;
+const NOTICE_LEADING_AMT_RE = /^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|B|M|k))?(?:\s*€)?)/;
+
+/**
+ * Strip HTML tags and decode entities inside a notice block for equal-string inspection.
+ * @param {string} raw
+ * @returns {string}
+ */
+function normalizeNoticeHtmlText(raw) {
+	return raw
+		.replace(/<[^>]+>/g, " ")
+		.replaceAll("&nbsp;", " ")
+		.replaceAll("\u00a0", " ")
+		.replaceAll("&#8722;", "\u2212")
+		.replaceAll("&minus;", "\u2212")
+		.replaceAll("&amp;", "&")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&#39;", "'")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/**
+ * Extract the balanced `<div ...>...</div>` starting at `startIndex`.
+ * @param {string} html
+ * @param {number} startIndex
+ * @returns {string | null}
+ */
+function extractBalancedDivHtml(html, startIndex) {
+	const tagRe = /<\/?div\b[^>]*>/gi;
+	tagRe.lastIndex = startIndex;
+	let depth = 0;
+	let match = tagRe.exec(html);
+	while (match) {
+		if (match[0].startsWith("</")) {
+			depth -= 1;
+			if (depth === 0) return html.slice(startIndex, match.index + match[0].length);
+		} else {
+			depth += 1;
+		}
+		match = tagRe.exec(html);
+	}
+	return null;
+}
+
+/**
+ * Find any equal before/after strings around "statt" / "instead of" inside plain text.
+ * @param {string} text
+ * @returns {Array<{ left: string; right: string; snippet: string }>}
+ */
+export function findEqualSupplementNoticePairsInText(text) {
+	const clean = text.replaceAll("\u00a0", " ").replace(/\s+/g, " ").trim();
+	/** @type {Array<{ left: string; right: string; snippet: string }>} */
+	const violations = [];
+	NOTICE_COMPARE_RE.lastIndex = 0;
+	for (const match of clean.matchAll(NOTICE_COMPARE_RE)) {
+		const idx = match.index ?? 0;
+		const before = clean.slice(0, idx).trimEnd();
+		const after = clean.slice(idx + match[0].length).trimStart();
+		const leftAmt = before.match(NOTICE_TRAILING_AMT_RE)?.[1];
+		const rightAmt = after.match(NOTICE_LEADING_AMT_RE)?.[1];
+		if (leftAmt && rightAmt) {
+			const normLeft = leftAmt.replace(/\s+/g, " ").trim();
+			const normRight = rightAmt.replace(/\s+/g, " ").trim();
+			if (normLeft === normRight) {
+				violations.push({ left: normLeft, right: normRight, snippet: `${normLeft} ${match[0]} ${normRight}` });
+			}
+			continue;
+		}
+		const leftClause =
+			before
+				.split(/[:;,.]/)
+				.pop()
+				?.trim() ?? "";
+		const rightClause = after.split(/[;(,.]/)[0]?.trim() ?? "";
+		if (leftClause && rightClause && leftClause === rightClause) {
+			violations.push({ left: leftClause, right: rightClause, snippet: `${leftClause} ${match[0]} ${rightClause}` });
+		}
+	}
+	return violations;
+}
+
+/**
+ * Build-time check across all built HTML files: fails immediately if any
+ * `[data-supplement-notice]` prints two equal strings around "statt" / "instead of".
+ * @param {ReadonlyArray<{ rel: string; html: string }>} pages
+ */
+export function assertNoEqualSupplementNoticesInHtml(pages) {
+	/** @type {string[]} */
+	const errors = [];
+	for (const { rel, html } of pages) {
+		if (!html.includes("data-supplement-notice")) continue;
+		const openRe = /<div\b[^>]*\bdata-supplement-notice\b[^>]*>/gi;
+		for (const m of html.matchAll(openRe)) {
+			const block = extractBalancedDivHtml(html, m.index ?? 0);
+			if (!block) continue;
+			const plain = normalizeNoticeHtmlText(block);
+			for (const v of findEqualSupplementNoticePairsInText(plain)) {
+				errors.push(`${rel}: "${v.snippet}" in "${plain}"`);
+			}
+		}
+	}
+	if (errors.length > 0) {
+		throw new Error(`live-build: supplement notice(s) printed equal before/after strings:\n- ${errors.join("\n- ")}`);
+	}
+}
 
 /** @param {string} a @param {string} b */
 function codePointOrder(a, b) {
@@ -398,10 +505,11 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
 	const siteOrigin = parsedSite.origin;
 	const host = parsedSite.host;
 
-	// 1. Collect all final HTML contents for script hashing and sitemap entries.
+	// 1. Collect all final HTML contents for script hashing, notice guards, and sitemap entries.
 	const allFiles = await walkFiles(outDir);
 	const htmlFiles = allFiles.filter((rel) => rel.endsWith(".html"));
 	const htmlSources = await Promise.all(htmlFiles.map((rel) => readFile(path.join(outDir, rel), "utf8")));
+	assertNoEqualSupplementNoticesInHtml(htmlFiles.map((rel, idx) => ({ rel, html: htmlSources[idx] })));
 	const scriptHashes = collectInlineScriptHashes(htmlSources);
 	const rootMachineFiles = await discoverRootMachineFiles(outDir);
 

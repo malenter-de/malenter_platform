@@ -377,7 +377,17 @@ first screen is simple, and nothing is hidden behind it.
    (**never** a mark at a cell or number), naming the original
    figure(s) (folding more than three changed rows behind a no-JS
    `<details>` *"Alle Änderungen zeigen"* / *"Show all changes"*) and
-   linking to `/{year}/nachtrag/` and both official PDFs. For derived
+   linking to `/{year}/nachtrag/` and both official PDFs. Every supplement
+   notice takes its before and after strictly from the same measure as the
+   figures of the page or chart it stands on — both above the course and
+   above the ring and per unit (for example interest paid on an interest
+   topic, expenses on an expenses topic, income on an income topic, matched
+   accounts or covered rows on an account-items topic); units whose
+   displayed measure did not change are not listed. Wherever before and
+   after round to the same short form, both stand in whole euros with the
+   signed difference (one rule in one place, used by every notice), and a
+   build-time check fails the build if any supplement notice prints two
+   equal strings. For derived
    figures (`derived: true`, computed sums on intermediate levels, reviewed
    partial supplement pairings, or whole-budget totals whose changed figures
    cannot all be matched to the supplement's printed overall plan), the notice

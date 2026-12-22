@@ -1847,6 +1847,7 @@ export const en: Copy = {
 		noticeCompactDocPageLink: "{label}, p. {page} ({host})",
 		noticeCompactMore: "(+{count} more)",
 		noticeCompactItemShort: "{label} {inForce} instead of {original}",
+		noticeCompactItemExact: "{label} {inForce} instead of {original} ({diff})",
 		noticeDirectoryLead:
 			"All figures in this directory reflect the plan in force after the {ordinal} supplementary budget {year}.",
 		noticeTrendYearLine: "{year} ({ordinal} supplement): {inForce} instead of originally {original} ({diff})",

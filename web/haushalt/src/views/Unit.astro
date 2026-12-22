@@ -258,6 +258,7 @@ const unitPictureSupplementNotice =
 				originalDoc: detail.document,
 				supplements: unitSupplements,
 				locale,
+				feedsFilter: new Set([18]),
 			})
 		: null;
 const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;

@@ -83,19 +83,17 @@ import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildTopicContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
-	buildAccountLinesSupplementNotice,
-	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
-	buildPartialDroppedTopicNotice,
 	buildSourceSupplementItems,
 	formatPagesOrDerived,
 	getLatestSupplement,
-	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
+	buildTopicPartsSupplementNotice,
+	buildTopicYearsSupplementEntries,
 	collectTopicLeafUnits,
 	extractTopicAccountParts,
 	isTopicItemsMode,
@@ -456,114 +454,30 @@ const perCapitaBeforeSegments = perCapitaNote
 	? annotateTextWithTerms(perCapitaNote.beforePublisher, pictureTermTracker)
 	: undefined;
 
-const topicRowFilter =
-	accountParts && accountParts.coveredRows.length > 0 ? new Set(accountParts.coveredRows) : undefined;
 const topicPartsSuppNotice =
 	!isActual && plan.supplements?.length
-		? isPartialDropped
-			? buildPartialDroppedTopicNotice({
-					topicName,
-					planYear: sourcePlanYear,
-					originalDoc: plan.document,
-					supplements: plan.supplements,
-					supplementNumber: accountParts?.droppedSupplementNumber ?? latestPlanSupp?.number ?? null,
-					locale,
-				})
-			: isUnreportedItems
-				? null
-				: isItemsTopic
-					? buildAccountLinesSupplementNotice({
-							details: currentUnitDetails,
-							unitSlugs: [...currentUnitDetails.keys()],
-							rowFilter: topicRowFilter,
-							col: ctx.column,
-							planYear: sourcePlanYear,
-							originalDoc: plan.document,
-							supplements: plan.supplements,
-							locale,
-						})
-					: buildChildrenSupplementNotice({
-							children: resolved.parts.map((part) => part.node),
-							col: ctx.column,
-							planYear: sourcePlanYear,
-							originalDoc: plan.document,
-							supplements: plan.supplements,
-							locale,
-							index: taskIndex,
-						})
+		? buildTopicPartsSupplementNotice({
+				topic,
+				topicName,
+				taskIndex,
+				accountParts,
+				currentUnitDetails,
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
+				latestSupplementNumber: latestPlanSupp?.number ?? null,
+				locale,
+			})
 		: null;
 const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
-const topicYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const fy of getNavigableYears(budget)) {
-	if (fy.best.role === "actual") continue;
-	const snap = snapshots.get(fy.best.plan_year);
-	if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
-	const col = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-	const res = resolveTopicParts(topic, snap.taskIndex, col);
-	if (isItemsTopic) {
-		const yearDetails = detailsByPlanYear.get(fy.best.plan_year);
-		if (yearDetails && res.parts.length > 0) {
-			const ap = extractTopicAccountParts({
-				topic,
-				resolved: res,
-				taskIndex: snap.taskIndex,
-				detailsBySlug: yearDetails,
-				col,
-				locale,
-			});
-			if (ap) {
-				if (
-					ap.mode !== "partial-dropped" &&
-					ap.mode !== "unreported" &&
-					ap.totalAmount !== null &&
-					ap.originalTotalAmount !== null &&
-					ap.totalAmount !== ap.originalTotalAmount
-				) {
-					topicYearsSuppEntries.push({
-						fiscalYear: fy.fiscal_year,
-						planYear: fy.best.plan_year,
-						originalDoc: snap.document,
-						supplements: snap.supplements,
-						supplementNumber: ap.droppedSupplementNumber ?? snap.supplements[0].number,
-						inForce: ap.totalAmount,
-						original: ap.originalTotalAmount,
-					});
-				}
-				continue;
-			}
-		}
-	}
-	let changed = false;
-	let inForceSum = 0;
-	let origSum = 0;
-	let suppNum = 0;
-	let anyDerived = false;
-	for (const part of res.parts) {
-		const fig = part.node.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
-		if (!fig) continue;
-		const curVal = isIncomeTopic ? fig.income : fig.expenses;
-		const repVal = fig.replaced ? (isIncomeTopic ? fig.replaced.income : fig.replaced.expenses) : curVal;
-		if (curVal !== null) inForceSum += curVal;
-		if (repVal !== null) origSum += repVal;
-		if (fig.replaced && curVal !== repVal) {
-			changed = true;
-			if (fig.replaced.supplement > suppNum) suppNum = fig.replaced.supplement;
-			if (fig.replaced.derived) anyDerived = true;
-		}
-	}
-	if (changed && inForceSum !== origSum) {
-		topicYearsSuppEntries.push({
-			fiscalYear: fy.fiscal_year,
-			planYear: fy.best.plan_year,
-			originalDoc: snap.document,
-			supplements: snap.supplements,
-			supplementNumber: suppNum || snap.supplements[0].number,
-			inForce: inForceSum,
-			original: origSum,
-			derived: anyDerived,
-		});
-	}
-}
+const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
+	topic,
+	budget,
+	snapshots,
+	detailsByPlanYear,
+	locale,
+});
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
 const explorer = isNoItemFigure

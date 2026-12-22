@@ -20,7 +20,7 @@ import {
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
 import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
-import type { AnnualAccounts, Budget, Node, Table, UnitDetail } from "./api/index.ts";
+import type { AnnualAccounts, Budget, Document, Node, SupplementRef, Table, UnitDetail } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
@@ -56,7 +56,17 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
-import type { DroppedOriginalItemRowView, DroppedOriginalItemsTableModel } from "./supplements.ts";
+import {
+	buildAccountLinesSupplementNotice,
+	buildChildrenSupplementNotice,
+	buildInterestTopicSupplementNotice,
+	buildPartialDroppedTopicNotice,
+	type DroppedOriginalItemRowView,
+	type DroppedOriginalItemsTableModel,
+	extractNodeInterestPaidSupplement,
+	type MultiYearSupplementEntry,
+	type SupplementNoticeData,
+} from "./supplements.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -574,6 +584,289 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 	};
 }
 
+/**
+ * Collect ancestor-deduplicated nodes matched by a non-interest topic's `codes`
+ * and `unitNames` (skipping moved 0 € forwarding shells, but keeping units
+ * whose amount was changed to 0 by a supplement so notices can report them).
+ */
+export function collectTopicMatchedNodes(topic: TopicConfig, taskIndex: LensIndex, col: ColumnRef): Node[] {
+	const matchedIds = new Set<string>();
+	for (const node of taskIndex.byId.values()) {
+		if (node.kind === "root") continue;
+		const nodeExpenses = getColumnExpensesOrNull(node, col);
+		if (isMovedZeroUnit(node, nodeExpenses)) continue;
+
+		const nodeCode = node.code ?? node.unit?.code ?? null;
+		const byCode = topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat));
+		const byName = !byCode && topic.unitNames.some((pat) => unitNameMatchesPattern(node, pat));
+		if (byCode || byName) {
+			matchedIds.add(node.id);
+		}
+	}
+
+	if (matchedIds.size === 0) return [];
+
+	// Ancestor-dominance: drop any matched node whose ancestor is also matched.
+	const keptNodes: Node[] = [];
+	for (const id of matchedIds) {
+		const node = taskIndex.byId.get(id);
+		if (!node) continue;
+		let ancestorId = node.parent;
+		let shadowed = false;
+		while (ancestorId !== null) {
+			if (matchedIds.has(ancestorId)) {
+				shadowed = true;
+				break;
+			}
+			ancestorId = taskIndex.byId.get(ancestorId)?.parent ?? null;
+		}
+		if (!shadowed) {
+			keptNodes.push(node);
+		}
+	}
+	return keptNodes;
+}
+
+/**
+ * Build the supplement notice directly above a topic page's ring/parts section.
+ * Takes before and after strictly from the topic's displayed measure (interest
+ * paid, matched accounts / covered rows, or whole-unit expenses/income); units
+ * whose displayed measure did not change are never listed.
+ */
+export function buildTopicPartsSupplementNotice(params: {
+	topic: TopicConfig;
+	topicName: string;
+	taskIndex: LensIndex;
+	accountParts: ResolvedTopicAccounts | null;
+	currentUnitDetails: ReadonlyMap<string, UnitDetail>;
+	col: ColumnRef;
+	planYear: number;
+	originalDoc: Document;
+	supplements: readonly SupplementRef[] | undefined | null;
+	latestSupplementNumber: number | null;
+	locale: Locale;
+}): SupplementNoticeData | null {
+	const {
+		topic,
+		topicName,
+		taskIndex,
+		accountParts,
+		currentUnitDetails,
+		col,
+		planYear,
+		originalDoc,
+		supplements,
+		latestSupplementNumber,
+		locale,
+	} = params;
+	if (!supplements || supplements.length === 0) return null;
+
+	const measure = topic.measure ?? "expenses";
+	if (measure === "interest") {
+		return buildInterestTopicSupplementNotice({
+			taskIndex,
+			col,
+			planYear,
+			originalDoc,
+			supplements,
+			locale,
+		});
+	}
+
+	if (isTopicItemsMode(topic)) {
+		if (accountParts?.mode === "partial-dropped") {
+			return buildPartialDroppedTopicNotice({
+				topicName,
+				planYear,
+				originalDoc,
+				supplements,
+				supplementNumber: accountParts.droppedSupplementNumber ?? latestSupplementNumber,
+				locale,
+			});
+		}
+		if (accountParts?.mode === "unreported") return null;
+		const patterns = topic.items ?? [];
+		const rowFilter =
+			accountParts && accountParts.coveredRows.length > 0 ? new Set(accountParts.coveredRows) : undefined;
+		const itemFilter = topic.itemsGroupRest
+			? () => true
+			: (line: { row: number; item: string | null; label: string }) =>
+					patterns.some((pat) => itemMatchesPattern(line, pat));
+		return buildAccountLinesSupplementNotice({
+			details: currentUnitDetails,
+			unitSlugs: [...currentUnitDetails.keys()],
+			rowFilter,
+			itemFilter,
+			col,
+			planYear,
+			originalDoc,
+			supplements,
+			locale,
+		});
+	}
+
+	return buildChildrenSupplementNotice({
+		children: collectTopicMatchedNodes(topic, taskIndex, col),
+		col,
+		planYear,
+		originalDoc,
+		supplements,
+		locale,
+		index: taskIndex,
+		measure: measure === "income" ? "income" : "expenses",
+	});
+}
+
+/**
+ * Collect multi-year supplement notice entries for a topic's course chart.
+ * Reads before/after strictly from the same measure plotted in the course
+ * (interest paid for `interest`, matched accounts/covered rows for `items`,
+ * or whole-unit expenses/income otherwise).
+ */
+export function buildTopicYearsSupplementEntries(params: {
+	topic: TopicConfig;
+	budget: Budget;
+	snapshots: ReadonlyMap<number, PlanSnapshot>;
+	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
+	locale: Locale;
+}): MultiYearSupplementEntry[] {
+	const { topic, budget, snapshots, detailsByPlanYear, locale } = params;
+	const measure = topic.measure ?? "expenses";
+	const isInterest = measure === "interest";
+	const isIncome = measure === "income";
+	const isItems = isTopicItemsMode(topic);
+	const entries: MultiYearSupplementEntry[] = [];
+
+	for (const fy of getNavigableYears(budget)) {
+		if (fy.best.role === "actual") continue;
+		const snap = snapshots.get(fy.best.plan_year);
+		if (!snap?.supplements?.length || !snap.document || !snap.taskIndex) continue;
+		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
+
+		if (isInterest) {
+			const rootInfo = extractNodeInterestPaidSupplement(snap.taskIndex.root, col);
+			if (rootInfo) {
+				if (rootInfo.changed && rootInfo.inForce !== rootInfo.original) {
+					entries.push({
+						fiscalYear: fy.fiscal_year,
+						planYear: fy.best.plan_year,
+						originalDoc: snap.document,
+						supplements: snap.supplements,
+						supplementNumber: rootInfo.supplementNumber ?? snap.supplements[0].number,
+						inForce: rootInfo.inForce,
+						original: rootInfo.original,
+						derived: rootInfo.derived,
+						supplementPage: rootInfo.supplementPage,
+						originalPage: rootInfo.originalPage,
+					});
+				}
+				continue;
+			}
+
+			// Fallback when root has no row-21 kind: aggregate leaf units' interest paid.
+			let inForceSum = 0;
+			let origSum = 0;
+			let anyChanged = false;
+			let suppNum = 0;
+			let anyDerived = false;
+			for (const node of snap.taskIndex.byId.values()) {
+				if (node.kind !== "unit") continue;
+				if ((snap.taskIndex.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
+				const info = extractNodeInterestPaidSupplement(node, col);
+				if (!info) continue;
+				if (info.inForce !== null) inForceSum += info.inForce;
+				if (info.original !== null) origSum += info.original;
+				if (info.changed) {
+					anyChanged = true;
+					if (info.supplementNumber !== null && info.supplementNumber > suppNum) suppNum = info.supplementNumber;
+					if (info.derived) anyDerived = true;
+				}
+			}
+			if (anyChanged && inForceSum !== origSum) {
+				entries.push({
+					fiscalYear: fy.fiscal_year,
+					planYear: fy.best.plan_year,
+					originalDoc: snap.document,
+					supplements: snap.supplements,
+					supplementNumber: suppNum || snap.supplements[0].number,
+					inForce: inForceSum,
+					original: origSum,
+					derived: anyDerived,
+				});
+			}
+			continue;
+		}
+
+		if (isItems) {
+			const res = resolveTopicParts(topic, snap.taskIndex, col);
+			const yearDetails = detailsByPlanYear.get(fy.best.plan_year);
+			if (yearDetails && res.parts.length > 0) {
+				const ap = extractTopicAccountParts({
+					topic,
+					resolved: res,
+					taskIndex: snap.taskIndex,
+					detailsBySlug: yearDetails,
+					col,
+					locale,
+				});
+				if (ap) {
+					if (
+						ap.mode !== "partial-dropped" &&
+						ap.mode !== "unreported" &&
+						ap.totalAmount !== null &&
+						ap.originalTotalAmount !== null &&
+						ap.totalAmount !== ap.originalTotalAmount
+					) {
+						entries.push({
+							fiscalYear: fy.fiscal_year,
+							planYear: fy.best.plan_year,
+							originalDoc: snap.document,
+							supplements: snap.supplements,
+							supplementNumber: ap.droppedSupplementNumber ?? snap.supplements[0].number,
+							inForce: ap.totalAmount,
+							original: ap.originalTotalAmount,
+						});
+					}
+					continue;
+				}
+			}
+		}
+
+		let changed = false;
+		let inForceSum = 0;
+		let origSum = 0;
+		let suppNum = 0;
+		let anyDerived = false;
+		for (const node of collectTopicMatchedNodes(topic, snap.taskIndex, col)) {
+			const fig = node.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
+			if (!fig) continue;
+			const curVal = isIncome ? fig.income : fig.expenses;
+			const repVal = fig.replaced ? (isIncome ? fig.replaced.income : fig.replaced.expenses) : curVal;
+			if (curVal !== null) inForceSum += curVal;
+			if (repVal !== null) origSum += repVal;
+			if (fig.replaced && curVal !== repVal) {
+				changed = true;
+				if (fig.replaced.supplement > suppNum) suppNum = fig.replaced.supplement;
+				if (fig.replaced.derived) anyDerived = true;
+			}
+		}
+		if (changed && inForceSum !== origSum) {
+			entries.push({
+				fiscalYear: fy.fiscal_year,
+				planYear: fy.best.plan_year,
+				originalDoc: snap.document,
+				supplements: snap.supplements,
+				supplementNumber: suppNum || snap.supplements[0].number,
+				inForce: inForceSum,
+				original: origSum,
+				derived: anyDerived,
+			});
+		}
+	}
+
+	return entries;
+}
+
 /** Collect all leaf unit nodes covered by a resolved topic (walking down from matched groups/areas). */
 export function collectTopicLeafUnits(resolved: ResolvedTopic, taskIndex: LensIndex): Node[] {
 	const units: Node[] = [];
@@ -910,7 +1203,18 @@ export function extractTopicAccountParts(params: {
 					unreportedCount += 1;
 					continue;
 				}
-				if (amt === 0) continue;
+				if (amt === 0) {
+					const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
+					if (rep && rep.amount_eur !== null && rep.amount_eur !== 0) {
+						const matchedZero = patterns.some((pat) => itemMatchesPattern(line, pat));
+						if (matchedZero || topic.itemsGroupRest) {
+							coveredRowsSet.add(rowNo);
+							itemsHadReplaced = true;
+							itemsOriginalSum += rep.amount_eur;
+						}
+					}
+					continue;
+				}
 				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
 				const origAmt = rep?.amount_eur ?? amt;
 				const matched = patterns.some((pat) => itemMatchesPattern(line, pat));

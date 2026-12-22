@@ -23,8 +23,13 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { assertNoEqualSupplementNoticesInHtml } from "../scripts/live-build.mjs";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { buildChildrenSupplementNotice, buildMultiYearSupplementNotice } from "../src/lib/supplements.ts";
+import {
+	assertNoEqualSupplementNoticeStrings,
+	buildChildrenSupplementNotice,
+	buildMultiYearSupplementNotice,
+} from "../src/lib/supplements.ts";
 import { prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -816,6 +821,57 @@ test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and buildChil
 		assert.match(childrenNotice.compactText, /1[.,]120[.,]000/, `${locale}: must print exact original`);
 		assert.match(childrenNotice.compactText, /−€?19[.,]600/, `${locale}: must print signed difference`);
 	}
+
+	// Build-time guard: fails when any supplement notice prints two equal strings (DE & EN).
+	assert.throws(
+		() =>
+			assertNoEqualSupplementNoticeStrings(
+				{
+					planYear: 2026,
+					supplementNumber: 1,
+					lead: "Stand nach dem 1. Nachtragshaushalt 2026.",
+					compactText: "2026 6,9 Mio. € statt 6,9 Mio. €.",
+					topChanges: [],
+					allChanges: [],
+					links: [],
+				},
+				"topic-years",
+			),
+		/6,9 Mio\. € statt 6,9 Mio\. €/,
+	);
+	assert.throws(
+		() =>
+			assertNoEqualSupplementNoticesInHtml([
+				{
+					rel: "2026/themen/zinsen/index.html",
+					html: "<div data-supplement-notice><p>Stand 1. Nachtrag 2026: 2026 5,8&nbsp;Mio.&nbsp;€ statt 5,8&nbsp;Mio.&nbsp;€.</p></div>",
+				},
+			]),
+		/5,8 Mio\. € statt 5,8 Mio\. €/,
+	);
+	assert.throws(
+		() =>
+			assertNoEqualSupplementNoticesInHtml([
+				{
+					rel: "en/2026/topics/bildung/index.html",
+					html: "<div data-supplement-notice><p>1st supplement 2026: 2026 €6.9M instead of €6.9M.</p></div>",
+				},
+			]),
+		/€6\.9M instead of €6\.9M/,
+	);
+	// Distinct values pass cleanly.
+	assert.doesNotThrow(() =>
+		assertNoEqualSupplementNoticesInHtml([
+			{
+				rel: "2026/themen/zinsen/index.html",
+				html: "<div data-supplement-notice><p>Stand 1. Nachtrag 2026: 2026 589&nbsp;Tsd.&nbsp;€ statt 908&nbsp;Tsd.&nbsp;€.</p></div>",
+			},
+			{
+				rel: "2026/themen/bildung/index.html",
+				html: "<div data-supplement-notice><p>Stand 1. Nachtrag 2026: 2026 6.895.500&nbsp;€ statt 6.927.500&nbsp;€ (−32.000&nbsp;€).</p></div>",
+			},
+		]),
+	);
 });
 
 test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as original, never as a point in force", async () => {
