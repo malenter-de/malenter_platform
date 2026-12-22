@@ -37,11 +37,13 @@ import {
 } from "../lib/api/index.ts";
 import {
 	canonicalYearView,
+	hasAccountsResult,
 	hasDistinctInvestmentsPlan,
 	hasPlanActualColumn,
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import { extractIncomeKindsFromAccounts, extractIncomeKindsFromNode } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
@@ -184,7 +186,17 @@ const investmentUnits =
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const yearHref = yearRoute(locale, fiscalYear, rootView);
-const incomeHref = incomeRoute(locale, fiscalYear, rootView);
+const hasIncomePage =
+	rootView === "default" && hasAccountsResult(ctx.entry) && ctx.entry.accounts
+		? extractIncomeKindsFromAccounts(
+				accounts ?? (await getAccounts(selected.area.ars, fiscalYear)),
+				ctx.entry.accounts.totals.income,
+			) !== null
+		: extractIncomeKindsFromNode(index.root, {
+				fiscalYear,
+				role: rootView === "plan" && ctx.entry.planned ? ctx.entry.planned.role : ctx.entry.best.role,
+			}) !== null;
+const incomeHref = hasIncomePage ? incomeRoute(locale, fiscalYear, rootView) : null;
 const currentHref = investmentsRoute(locale, fiscalYear, ctx.view);
 
 const trailSteps: TrailStep[] = [
@@ -206,13 +218,17 @@ const controlBarGroups: ControlBarGroup[] = [
 				isCurrent: false,
 				ariaLabel: `${t.ui.showExpenses} (${fiscalYear})`,
 			},
-			{
-				value: "income",
-				label: t.ui.showIncome,
-				href: incomeHref,
-				isCurrent: false,
-				ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
-			},
+			...(incomeHref
+				? [
+						{
+							value: "income",
+							label: t.ui.showIncome,
+							href: incomeHref,
+							isCurrent: false,
+							ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
+						},
+					]
+				: []),
 			{ value: "investments", label: t.ui.showInvestments, isCurrent: true },
 		],
 	},
