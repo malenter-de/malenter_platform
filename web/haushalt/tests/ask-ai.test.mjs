@@ -1179,7 +1179,7 @@ test("Real-size synthetic release (Round 2 Reqs 1–5): 7 plans, 7 annual accoun
 			`${locale}: F1 — section 5.2 must name 2025 plan-view taxes path directly`,
 		);
 		assert.ok(
-			sec5Text.includes(locale === "de" ? "keine eigene Portalseite" : "no own portal page"),
+			sec5Text.includes(locale === "de" ? "Seiten: /2026/einnahmen/steuern/" : "pages: /en/2026/income/taxes/"),
 			`${locale}: F1 — section 5.2 must state that 2026 original-plan single accounts have no own portal page`,
 		);
 

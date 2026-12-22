@@ -2284,7 +2284,7 @@ export const de = {
 		sec5DetailsAccountsOnlyNote:
 			"Hinweis zu Jahresabschlüssen ({years}): Der Jahresabschluss weist Einnahmen nur nach Arten aus (Tabelle oben); einzelne Steuern, Zuweisungen und Umlagen für {years} stammen aus dem jeweiligen Haushaltsplan.",
 		sec5DetailsSupplementOriginalNote:
-			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (keine eigene Portalseite – nur eingefrorene API / diese Datei; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
+			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (Seiten: {taxPath}, {transferPath}; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
 		sec5RowSumEntry: "{label} (Zeile {row}): {amount}",
 		sec5ColAccount: "Posten",
 		sec5ColCategory: "Gruppe",

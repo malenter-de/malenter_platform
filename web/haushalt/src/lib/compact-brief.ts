@@ -939,15 +939,17 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 		const yearTaxes = getRootKindAmount(detailSnap.taskIndex.root, TAXES_INCOME_ROW, detailCol);
 		const levies = extractDistrictStateLevies(gf.taxTransferUnits, gf.financeUnits, detailsMap, detailCol, yearTaxes);
 
+		// A row that stands in for accounts a supplement dropped has no account number and is no single account.
+		const singleAccounts = <T extends { item: string }>(lines: readonly T[]) => lines.filter((l) => l.item !== "");
 		const values = new Map<string, number>();
-		for (const line of taxesAcc.accounts) {
+		for (const line of singleAccounts(taxesAcc.accounts)) {
 			addDetailEntry(values, "tax", line.item, line.label, line.amount);
 		}
-		for (const line of transfersAcc.accounts) {
+		for (const line of singleAccounts(transfersAcc.accounts)) {
 			addDetailEntry(values, "transfer", line.item, line.label, line.amount);
 		}
 		if (levies) {
-			for (const line of levies.transfers.accounts) {
+			for (const line of singleAccounts(levies.transfers.accounts)) {
 				addDetailEntry(values, "levy", line.item, line.label, line.amount);
 			}
 		}
@@ -993,6 +995,8 @@ export function renderCompactBrief(inputs: CompactBriefInputs): CompactBriefResu
 							year: fy.fiscal_year,
 							rowSums: sumEntries.join(", "),
 							colHeader,
+							taxPath: incomeKindRoute(locale, fy.fiscal_year, TAXES_INCOME_ROW, "default"),
+							transferPath: incomeKindRoute(locale, fy.fiscal_year, TRANSFERS_INCOME_ROW, "default"),
 							incomePath: incomeRoute(locale, fy.fiscal_year, "default"),
 							supplementPath: supplementRoute(locale, fy.fiscal_year),
 						}),

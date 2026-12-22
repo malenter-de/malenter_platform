@@ -2209,7 +2209,7 @@ export const en: Copy = {
 		sec5DetailsAccountsOnlyNote:
 			"Note on annual accounts ({years}): Annual accounts report income by kind only (table above); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
-			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (no own portal page – frozen API / this file only; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
+			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
 		sec5ColAccount: "Item",
 		sec5ColCategory: "Category",
