@@ -5,11 +5,12 @@
 // - Binary path and version are reported once per test run.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as chromeHelper from "./helpers/chrome.mjs";
 
 const selfPath = fileURLToPath(import.meta.url);
@@ -188,6 +189,53 @@ test("Requirement 3 (version announcement): binary path and version are logged o
 		assert.equal(lines.length, 1, `expected exactly one announcement line, got ${lines.length}`);
 		assert.match(lines[0], /\/opt\/chrome\/chrome-headless-shell/, "announcement must name the binary");
 		assert.match(lines[0], /159\.0\.8154\.6/, "announcement must include the browser version");
+
+		// L1: a leftover bare-PPID flag from an earlier run (e.g. reused PID in a sandbox/container)
+		// must not suppress the new run's announcement, while two sibling worker processes sharing
+		// the same parent still announce strictly once.
+		const freshDir = path.join(tmpDir, "l1-ppid-reuse");
+		await mkdir(freshDir, { recursive: true });
+		await writeFile(path.join(freshDir, `chrome-${process.ppid}.flag`), "", "utf8");
+
+		const runChild = () =>
+			new Promise((resolve, reject) => {
+				const script = `
+					import { announceChromeOnce } from ${JSON.stringify(pathToFileURL(helperPath).href)};
+					const lines = [];
+					announceChromeOnce("/opt/chrome/chrome-headless-shell", {
+						markerDir: ${JSON.stringify(freshDir)},
+						versionFn: () => "Chromium 159.0",
+						writeFn: (l) => lines.push(l),
+					});
+					process.stdout.write(JSON.stringify(lines));
+				`;
+				const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+					stdio: ["ignore", "pipe", "pipe"],
+				});
+				let out = "";
+				let err = "";
+				child.stdout.on("data", (d) => {
+					out += d.toString("utf8");
+				});
+				child.stderr.on("data", (d) => {
+					err += d.toString("utf8");
+				});
+				child.once("exit", (code) => {
+					if (code !== 0) reject(new Error(`child exited ${code}: ${err}`));
+					else resolve(JSON.parse(out));
+				});
+			});
+
+		// Pre-seed the child's expected bare-PPID flag (this test process is the children's parent).
+		await writeFile(path.join(freshDir, `chrome-${process.pid}.flag`), "", "utf8");
+
+		const [c1, c2] = await Promise.all([runChild(), runChild()]);
+		const combined = [...c1, ...c2];
+		assert.equal(
+			combined.length,
+			1,
+			`two sibling processes sharing a parent must emit 1 announcement even when bare chrome-<ppid>.flag exists, got ${combined.length}`,
+		);
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
