@@ -333,7 +333,8 @@ def _iter_portal_domain_files(root: Path) -> list[Path]:
         for candidate in sorted(base.rglob("*")):
             if not candidate.is_file():
                 continue
-            if any(part in _PORTAL_DOMAIN_SKIP_DIR_NAMES for part in candidate.parts):
+            rel_parts = candidate.relative_to(root).parts
+            if any(part in _PORTAL_DOMAIN_SKIP_DIR_NAMES for part in rel_parts):
                 continue
             files.append(candidate)
     for rel_file in _PORTAL_DOMAIN_SCAN_FILES:
