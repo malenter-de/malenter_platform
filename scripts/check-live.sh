@@ -10,7 +10,8 @@
 #
 # Environment overrides (mainly for fast local HTTP tests):
 #   LIVE_CHECK_TIMEOUT       per-request timeout in seconds (default: 30)
-#   LIVE_CHECK_RETRY_PAUSE   pause between retry attempts in seconds (default: 2)
+#   LIVE_CHECK_RETRY_PAUSE   pause between retry attempts in seconds (default: 2;
+#                            10 and 20 times that when the host gives no answer)
 #   LIVE_CHECK_MAX_DURATION  overall time budget in seconds (default: 480, below
 #                            the 10-minute workflow timeout so the summary always prints)
 #
@@ -134,6 +135,15 @@ effective_timeout() {
 	awk -v t="$TIMEOUT" -v r="$rem" 'BEGIN { print (t + 0 < r + 0) ? t : r }'
 }
 
+# An error page is asked for again soon. A host that does not answer at all has
+# stopped talking to this address for a minute or so: wait that out (20 s, then
+# 40 s at the default pause) instead of reporting a page that is there.
+retry_pause() {
+	local status="$1" attempt="$2" factor=1
+	[ "$status" = "000" ] && factor=$((10 * attempt))
+	awk -v p="$RETRY_PAUSE" -v f="$factor" 'BEGIN { print p * f }'
+}
+
 # Fetch a URL sequentially with timeout and up to MAX_ATTEMPTS retries.
 # Sets global FETCH_STATUS to the HTTP code (or 000 on transport error).
 FETCH_STATUS="000"
@@ -173,7 +183,7 @@ fetch_url() {
 				FETCH_STATUS="000"
 				return 1
 			fi
-			sleep "$RETRY_PAUSE"
+			sleep "$(retry_pause "$status" "$attempt")"
 		fi
 		attempt=$((attempt + 1))
 	done

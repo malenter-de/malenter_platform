@@ -1347,4 +1347,37 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			await new Promise((resolve) => stallServer.close(resolve));
 		}
 	});
+
+	it("check-live.sh waits out a host that gives no answer for a moment", async () => {
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const probe = net.createServer();
+		await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
+		const { port } = probe.address();
+		await new Promise((resolve) => probe.close(resolve));
+
+		const server = http.createServer((req, res) => {
+			res.writeHead(req.url === "/" ? 200 : 404, { "content-type": "text/html" });
+			res.end("<html></html>");
+		});
+		// Longer than two plain pauses (0.4 s), shorter than the waits for a silent host (2 s and 4 s).
+		const opening = setTimeout(() => server.listen(port, "127.0.0.1"), 1200);
+		try {
+			const { stdout } = await execFileAsync("bash", [checkLiveScript, `http://127.0.0.1:${port}`], {
+				cwd: repoRoot,
+				env: {
+					...process.env,
+					LIVE_CHECK_RETRY_PAUSE: "0.2",
+					LIVE_CHECK_TIMEOUT: "2",
+					LIVE_CHECK_MAX_DURATION: "8",
+					NO_PROXY: "127.0.0.1",
+					no_proxy: "127.0.0.1",
+				},
+			}).catch((err) => err);
+			assert.match(stdout, /^\[OK\] {3}GET \/ -> 200$/m);
+		} finally {
+			clearTimeout(opening);
+			server.closeAllConnections();
+			await new Promise((resolve) => server.close(resolve));
+		}
+	});
 });
