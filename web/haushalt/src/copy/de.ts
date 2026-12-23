@@ -1401,7 +1401,7 @@ export const de = {
 			"{year} brachten {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}) am meisten ein.",
 		q2SentencePlanHint: " Für {planYear} stehen die geplanten Werte als offene Punkte im Diagramm.",
 		q2SharedYearDiffShort:
-			"Im gemeinsamen Jahr {year} weichen amtliche Statistik und Jahresabschluss leicht ab, weil Kassen- und Ergebnisrechnung unterschiedlich abgrenzen.",
+			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der amtlichen Statistik ab: {details} (Kassen- gegen Ergebnisrechnung).",
 		q2IncomeLinkIntro: "Einzelkonten und Verlauf seit {budgetFirstYear} stehen auf den Einnahmeseiten:",
 		q2IncomeLinkTaxes: "Steuern im Haushalt {year}",
 		q2IncomeLinkOverview: "Alle Einnahmen {year}",
@@ -1433,7 +1433,7 @@ export const de = {
 			"{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
 		q4SentenceLatestOnly: "{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis.",
 		q4SharedYearDiff:
-			"Im gemeinsamen Jahr {year} rundet die Haushaltsplan-Übersicht auf 1.000 €, der Jahresabschluss nennt den genauen Betrag.",
+			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der auf 1.000 € gerundeten Übersicht ab: {details}.",
 		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",
 		q4IncomeLinkLabel: "Einnahmen und Umlagen {year}",
 		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",

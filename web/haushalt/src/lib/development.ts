@@ -301,6 +301,11 @@ export function findMidSeriesGaps(presentYears: readonly number[]): number[] {
 	return gaps;
 }
 
+function formatSignedEuroDiff(diff: number, locale: Locale): string {
+	if (diff > 0) return `+${formatEuroExact(diff, locale)}`;
+	return formatEuroExact(diff, locale);
+}
+
 function seriesLabel(series: FinanceIndicatorSeries, locale: Locale): string {
 	return locale === "de" ? series.label_de : series.label_en;
 }
@@ -1156,7 +1161,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			taxBreaksByYear.set(bn.year, arr);
 		}
 
-		// Shared-year difference between state statistics and annual accounts (one short sentence inside table fold).
+		// Shared-year difference between state statistics and annual accounts (one short sentence inside table fold,
+		// naming the computed difference per series — never hand-written prose).
 		let sharedYearDiffNote: string | null = null;
 		const overlapCandidates = new Set<number>();
 		for (const item of resolvedTaxSpecs) {
@@ -1166,7 +1172,17 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		}
 		if (overlapCandidates.size > 0) {
 			const sharedYear = Math.max(...overlapCandidates);
-			sharedYearDiffNote = fill(dev.q2SharedYearDiffShort, { year: sharedYear });
+			const parts: string[] = [];
+			for (const item of resolvedTaxSpecs) {
+				const statVal = item.statMap.get(sharedYear);
+				const accVal = item.accMap.get(sharedYear);
+				if (statVal !== undefined && accVal !== undefined) {
+					parts.push(`${dev.fallbackLabels[item.spec.fallbackKey]} ${formatSignedEuroDiff(accVal - statVal, locale)}`);
+				}
+			}
+			if (parts.length > 0) {
+				sharedYearDiffNote = fill(dev.q2SharedYearDiffShort, { year: sharedYear, details: parts.join(", ") });
+			}
 		}
 
 		// Computed sentence (Director 7: newest actual year first, <= 2 sentences, <= 3 amounts, short everyday names).
@@ -1888,7 +1904,21 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			.filter((yr) => kgAccMap.has(yr) && dlOv.res.has(yr) && dlAccMap.has(yr))
 			.sort((a, b) => b - a);
 		if (q4SharedYears.length > 0) {
-			sharedYearDiffNote = fill(dev.q4SharedYearDiff, { year: q4SharedYears[0] });
+			const sharedYear = q4SharedYears[0];
+			const kgOvVal = kgOv.res.get(sharedYear);
+			const kgAccVal = kgAccMap.get(sharedYear);
+			const dlOvVal = dlOv.res.get(sharedYear);
+			const dlAccVal = dlAccMap.get(sharedYear);
+			const parts: string[] = [];
+			if (kgOvVal !== undefined && kgAccVal !== undefined) {
+				parts.push(`${dev.fallbackLabels.keyGrants} ${formatSignedEuroDiff(kgAccVal - kgOvVal, locale)}`);
+			}
+			if (dlOvVal !== undefined && dlAccVal !== undefined) {
+				parts.push(`${dev.fallbackLabels.districtLevy} ${formatSignedEuroDiff(dlAccVal - dlOvVal, locale)}`);
+			}
+			if (parts.length > 0) {
+				sharedYearDiffNote = fill(dev.q4SharedYearDiff, { year: sharedYear, details: parts.join(", ") });
+			}
 		}
 
 		// Computed sentence strictly inside the unbroken post-break span (Director 7: <= 2 sentences, <= 3 amounts, newest year first).

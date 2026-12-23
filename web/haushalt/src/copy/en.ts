@@ -1333,7 +1333,7 @@ export const en: Copy = {
 			"In {year}, {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}) brought in the most.",
 		q2SentencePlanHint: " For {planYear}, planned values appear as open markers in the chart.",
 		q2SharedYearDiffShort:
-			"In the shared year {year}, official statistics and annual accounts differ slightly because cash-basis and accrual accounting record receipts differently.",
+			"In the shared year {year}, the annual accounts differ from official statistics: {details} (cash-basis vs accrual accounting).",
 		q2IncomeLinkIntro: "Single accounts and the course since {budgetFirstYear} live on the income pages:",
 		q2IncomeLinkTaxes: "Taxes in the {year} budget",
 		q2IncomeLinkOverview: "All income {year}",
@@ -1366,7 +1366,7 @@ export const en: Copy = {
 		q4SentenceLatestOnly:
 			"In {toYear}, {municipality} received {grantsTo} from the state and paid {levyTo} to the district.",
 		q4SharedYearDiff:
-			"In the shared year {year}, the budget-plan overview rounds to €1,000, whereas the annual accounts report the exact amount.",
+			"In the shared year {year}, the annual accounts differ from the €1,000-rounded overview: {details}.",
 		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",
 		q4IncomeLinkLabel: "Income and levies {year}",
 		whyNotHeading: "Why don't individual tasks go back further?",
