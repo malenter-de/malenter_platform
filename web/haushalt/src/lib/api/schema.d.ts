@@ -1242,8 +1242,10 @@ export interface components {
 			updated_plan_row_eur?: number | null;
 			/** @description For annual-accounts kinds carrying an updated-plan column, the sum of updated-plan amounts across `accounts` in whole euros. */
 			updated_plan_accounts_sum_eur?: number | null;
-			/** @description Sum of positive `amount_eur` values across `netted_accounts` in whole euros, or null when no netted account is positive. Used as the ring/list denominator when unpaired negative accounts remain so positive shares align with the ring and never exceed 100 %. */
+			/** @description Sum of positive `amount_eur` values across `netted_accounts` in whole euros, or null when no netted account is positive. Used as the ring/list denominator on annual-accounts views when unpaired negative accounts remain so positive shares align with the ring and never exceed 100 %. */
 			positive_netted_sum_eur?: number | null;
+			/** @description Sum of all positive parts shown for this kind in whole euros (positive `accounts` including row-fallback entries, positive `other_units`, and positive `unallocated_amount_eur` on plan views; equal to `positive_netted_sum_eur` on annual-accounts views), or null when no part is positive. Used as the ring segment threshold denominator so every positive part is measured against the whole kind rather than general-finance accounts alone. */
+			positive_parts_sum_eur?: number | null;
 		};
 		/** @description One transfer-levy or interest-paid account (or synthetic other-units interest residual) under "paid on to district and state". */
 		LevyAccount: {
