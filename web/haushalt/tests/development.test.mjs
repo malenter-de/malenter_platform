@@ -713,30 +713,54 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 						);
 						assert.ok(overflow.sw <= overflow.vw, `${width}px ${route}: overflow ${overflow.sw} > ${overflow.vw}`);
 
-						// Check year-axis alignment across all 4 charts on /entwicklung/ at 1280px
+						// Check year-axis alignment AND non-collision across all 4 charts on /entwicklung/ at 1280px (F1)
 						if (width === 1280 && route === "/entwicklung/") {
 							const align = await browser.eval(`(() => {
 								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')];
 								return svgs.map((svg) => {
 									const rect = svg.getBoundingClientRect();
-									const y2005 = svg.querySelector('[data-axis-year="2005"]')?.getBoundingClientRect().x ?? null;
-									const y2015 = svg.querySelector('[data-axis-year="2015"]')?.getBoundingClientRect().x ?? null;
-									const y2025 = svg.querySelector('[data-axis-year="2025"]')?.getBoundingClientRect().x ?? null;
-									return { width: Math.round(rect.width), y2005, y2015, y2025 };
+									const ticks = [...svg.querySelectorAll('.year-tick')].map((el) => {
+										const r = el.getBoundingClientRect();
+										return {
+											year: el.getAttribute('data-axis-year') ?? el.textContent?.trim() ?? '',
+											left: r.left,
+											right: r.right,
+											x: r.left + r.width / 2,
+										};
+									});
+									return { width: Math.round(rect.width), ticks };
 								});
 							})()`);
 							assert.equal(align.length, 4, "expected 4 aligned charts on /entwicklung/");
-							for (let i = 1; i < align.length; i++) {
-								assert.ok(
-									Math.abs(align[i].width - align[0].width) <= 2,
-									`chart ${i} width ${align[i].width} differs from chart 0 width ${align[0].width}`,
-								);
-								for (const key of ["y2005", "y2015", "y2025"]) {
-									assert.ok(align[0][key] !== null && align[i][key] !== null, `missing ${key} tick on chart ${i}`);
+							assert.ok(align[0].ticks.length >= 4, "expected >= 4 year ticks on shared axis");
+							assert.equal(align[0].ticks[0].year, "2004", "first year tick must be 2004");
+							assert.equal(align[0].ticks[align[0].ticks.length - 1].year, "2026", "last year tick must be 2026");
+							for (let i = 0; i < align.length; i++) {
+								for (let j = 1; j < align[i].ticks.length; j++) {
+									const prev = align[i].ticks[j - 1];
+									const curr = align[i].ticks[j];
+									const gap = curr.left - prev.right;
 									assert.ok(
-										Math.abs(align[i][key] - align[0][key]) <= 2,
-										`chart ${i} ${key} x=${align[i][key]} not aligned with chart 0 x=${align[0][key]}`,
+										gap >= 6,
+										`chart ${i}: year ticks ${prev.year} and ${curr.year} collide (gap=${gap.toFixed(1)}px < 6px)`,
 									);
+								}
+								if (i > 0) {
+									assert.ok(
+										Math.abs(align[i].width - align[0].width) <= 2,
+										`chart ${i} width ${align[i].width} differs from chart 0 width ${align[0].width}`,
+									);
+									assert.deepEqual(
+										align[i].ticks.map((t) => t.year),
+										align[0].ticks.map((t) => t.year),
+										`chart ${i} tick years must match chart 0`,
+									);
+									for (let j = 0; j < align[0].ticks.length; j++) {
+										assert.ok(
+											Math.abs(align[i].ticks[j].x - align[0].ticks[j].x) <= 2,
+											`chart ${i} tick ${align[0].ticks[j].year} x=${align[i].ticks[j].x} not aligned with chart 0 x=${align[0].ticks[j].x}`,
+										);
+									}
 								}
 							}
 						}
