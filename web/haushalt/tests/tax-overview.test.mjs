@@ -21,6 +21,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getTaxOverview } from "../src/lib/api/index.ts";
 import { extractRowAccounts } from "../src/lib/income.ts";
+import { buildAccountLinesSupplementNotice, buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { resolveTaxOverviewKnownAccountsForRow } from "../src/lib/tax-overview.ts";
 import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -1457,5 +1458,256 @@ test("R1 F4: AI brief /haushalt-steuern.txt preserves the exact 2026 row totals 
 		assert.match(briefEn, /€6,573,700/);
 		assert.match(briefEn, /€5,132,800/);
 		assert.match(briefEn, /€231,700/);
+	});
+});
+
+test("R2 M1: grants page with partial overview uses partial original-plan heading and omits misleading whole-row original total", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const transfersDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/zuwendungen/index.html"), "utf8"));
+		const transfersEn = stripTags(await readFile(path.join(outDir, "en/2026/income/transfers/index.html"), "utf8"));
+
+		assert.doesNotMatch(transfersDe, /nennt nur noch die Summen/);
+		assert.doesNotMatch(transfersEn, /reports totals only/);
+		assert.doesNotMatch(transfersDe, /Summe \(ursprünglicher Plan\)/);
+		assert.doesNotMatch(transfersEn, /Total \(original plan\)/);
+		assert.match(transfersDe, /Zuweisungen vom Land/);
+		assert.match(transfersDe, /300\.000 €/);
+		assert.match(transfersEn, /€300,000/);
+	});
+});
+
+test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 EUR) is not reported as a budget change", async () => {
+	const origSha = "a".repeat(64);
+	const suppSha = "b".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const origDoc = {
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: suppSha,
+		pages: 236,
+		source_date: "2026-12-01",
+	};
+	const unitDetail = {
+		unit: {
+			slug: "produktbudget-61100",
+			level: "Produktbudget",
+			key: "61100",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen und Umlagen",
+		},
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [3_273_100],
+						replaced: [
+							{
+								amount_eur: 2_623_100,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4013000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gewerbesteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 2_000_000,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4051000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Leistungen nach dem Familienleistungsausgleich",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 623_100,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	const obs = (amt) => ({
+		fiscal_year: 2026,
+		amount_eur: amt,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "gewerbesteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				budget_row: 1,
+				account: "4013000",
+				values: [obs(2_650_000)],
+			},
+			{
+				code: "familienleistungsausgleich",
+				section: "revenue",
+				total: false,
+				label_de: "Zuweisungen nach § 32 FAG (Familienleistungsausgleich)",
+				label_en: "Family-benefit equalisation grant (§ 32 FAG)",
+				budget_row: 1,
+				account: "4051000",
+				values: [obs(623_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	// 1. Unit table supplement notice must omit 4051000 (623,000 vs 623,100 = 100 EUR <= 1,000 EUR) and keep 4013000.
+	const unitNotice = buildUnitTableSupplementNotice({
+		table: unitDetail.tables[0],
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		detail: unitDetail,
+		taxOverview,
+	});
+	assert.ok(unitNotice);
+	assert.ok(unitNotice.allChanges.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
+	assert.ok(!unitNotice.allChanges.some((c) => /Familienleistungsausgleich|623\.100/.test(c.formattedLine)));
+
+	// 2. Account-lines supplement notice must also omit 4051000 and keep 4013000.
+	const acctNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1]),
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(acctNotice);
+	assert.ok(acctNotice.allChanges.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
+	assert.ok(!acctNotice.allChanges.some((c) => /Familienleistungsausgleich|623\.100/.test(c.formattedLine)));
+
+	// 3. Built /2026/einnahmen/steuern/ (including IncomeKind.astro multi-year notice) must not list a 100 EUR rounding diff.
+	const tmpRoot = await mkdtemp(path.join(tmpdir(), "hh-tax-overview-r2-m2-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	try {
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+		const arsDir = path.join(apiDir, "v1/budget/999990000000");
+		const plan2026Path = path.join(arsDir, "plans/2026.json");
+		const unit611Path = path.join(arsDir, "plans/2026/units/produktbudget-61100.json");
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const unit611 = JSON.parse(await readFile(unit611Path, "utf8"));
+		plan2026.supplements = [suppRef];
+		unit611.supplements = [suppRef];
+		for (const table of unit611.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = table.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+			if (colIdx === -1) continue;
+			const setRep = (line, origAmt, newAmt) => {
+				line.amounts[colIdx] = newAmt;
+				line.replaced = line.amounts.map((_, i) =>
+					i === colIdx
+						? {
+								amount_eur: origAmt,
+								document_sha256: plan2026.document.sha256,
+								page: line.page,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 25,
+							}
+						: null,
+				);
+			};
+			for (const line of table.lines) {
+				if (line.row === 1 && line.item === null) setRep(line, line.amounts[colIdx], 13_624_100);
+				else if (line.row === 1 && line.item === "4012000") setRep(line, 2_470_100, null);
+				else if (line.row === 1 && line.item !== null) setRep(line, line.amounts[colIdx], null);
+			}
+		}
+		await writeFile(plan2026Path, JSON.stringify(plan2026, null, "\t"), "utf8");
+		await writeFile(unit611Path, JSON.stringify(unit611, null, "\t"), "utf8");
+		await writeFile(
+			path.join(arsDir, "tax-overview.json"),
+			JSON.stringify(makeTaxOverviewPayload(plan2026.release, plan2026.area, suppSha), null, "\t"),
+			"utf8",
+		);
+		buildSiteToOutDir(apiDir, outDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
+		const taxesDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/steuern/index.html"), "utf8"));
+		assert.doesNotMatch(taxesDe, /2\.470\.100 €/);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("R2 L1: AI brief /haushalt-steuern.txt preserves non-overview grants in 2026 original-plan column and prints row 15 label", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const briefDe = await readFile(path.join(outDir, "haushalt-steuern.txt"), "utf8");
+		const briefEn = await readFile(path.join(outDir, "en/budget-taxes.txt"), "utf8");
+
+		assert.match(briefDe, /Zuweisungen vom Land\|[^|\n]*\|[^|\n]*\|300\.000 €/);
+		assert.match(briefEn, /Zuweisungen vom Land\|[^|\n]*\|[^|\n]*\|€300,000/);
+		assert.match(briefDe, /Transferaufwendungen \(Zeile 15\): 5\.132\.800 €/);
+		assert.doesNotMatch(briefDe, /Umlage \(Zeile 15\)/);
+		assert.match(briefEn, /Transferaufwendungen \(row 15\): €5,132,800/);
 	});
 });
