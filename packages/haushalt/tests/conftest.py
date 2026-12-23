@@ -63,7 +63,7 @@ plan_pdf = _budget_pdf_conftest.plan_pdf
 archive = _budget_pdf_conftest.archive
 
 
-def restrict_instance_plan_years(
+def _restrict_instance_plan_years(
     instance: InstanceConfig, plan_years: Collection[int]
 ) -> InstanceConfig:
     """Return a copy of ``instance`` restricted to unit relations active in ``plan_years``.
@@ -86,6 +86,12 @@ def restrict_instance_plan_years(
             ),
         ),
     )
+
+
+@pytest.fixture
+def restrict_instance_plan_years() -> Callable[[InstanceConfig, Collection[int]], InstanceConfig]:
+    """Return a helper restricting an ``InstanceConfig`` to unit relations active in given years."""
+    return _restrict_instance_plan_years
 
 
 @pytest.fixture

@@ -1754,6 +1754,7 @@ def test_archived_2026_supplementary_budget_in_postgres(
     archive: Path,
     haushalt_openapi_spec: Path,
     instance_with_corrections: Path,
+    restrict_instance_plan_years: Any,
     tmp_path: Path,
 ) -> None:
     """L6: real archived 2026 plan + 1st supplementary budget through real PostgreSQL roles."""
@@ -1820,8 +1821,6 @@ def test_archived_2026_supplementary_budget_in_postgres(
 
     # Release the real 1st supplementary budget 2026 directly under malenter_release (no test double),
     # and freeze under malenter_api.
-    from conftest import restrict_instance_plan_years
-
     with psycopg.connect(database_url) as conn:
         res_exact = release(
             conn,
@@ -2287,6 +2286,7 @@ def test_archived_2025_supplementary_budget_in_postgres(
     archive: Path,
     haushalt_openapi_spec: Path,
     instance_with_corrections: Path,
+    restrict_instance_plan_years: Any,
     tmp_path: Path,
 ) -> None:
     """M3: real archived 2025 plan + 1st supplementary budget through real PostgreSQL roles."""
@@ -2350,8 +2350,6 @@ def test_archived_2025_supplementary_budget_in_postgres(
             file_bytes=bytes_supp,
             fetched_at="2026-12-16T12:00:00Z",
         )
-
-    from conftest import restrict_instance_plan_years
 
     with psycopg.connect(database_url) as conn:
         res = release(

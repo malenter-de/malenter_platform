@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,6 @@ from typing import Any
 import jsonschema
 import pytest
 
-from conftest import restrict_instance_plan_years
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -39,6 +38,7 @@ from haushalt.instance import (
     Amend,
     Assign,
     HoldBack,
+    InstanceConfig,
     Refile,
     load_corrections,
     load_instance,
@@ -82,6 +82,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     tmp_path: Path,
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
+    restrict_instance_plan_years: Callable[[InstanceConfig, Collection[int]], InstanceConfig],
 ) -> None:
     """Every released plan 2020-2026 has no unassigned leaves and a complete 1.2.6 series 2019-2026."""
     instance = load_instance(instance_with_corrections)

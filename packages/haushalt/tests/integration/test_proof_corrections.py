@@ -18,17 +18,17 @@ Skipped cleanly when ``BUDGET_PDF_ARCHIVE`` is unset.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from conftest import restrict_instance_plan_years
 from haushalt.instance import (
     Amend,
     HoldBack,
+    InstanceConfig,
     Refile,
     load_corrections,
     load_instance,
@@ -92,6 +92,7 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
     archive: Path,
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
+    restrict_instance_plan_years: Callable[[InstanceConfig, Collection[int]], InstanceConfig],
 ) -> None:
     """D1: 2023-2026 leaf sums equal p. 100 while 2021 fire-brigade payments stay released."""
     instance = load_instance(instance_with_corrections)
@@ -230,6 +231,7 @@ def test_d2_2020_internal_charges_match_printed_overall_result_plan(
     archive: Path,
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
+    restrict_instance_plan_years: Callable[[InstanceConfig, Collection[int]], InstanceConfig],
 ) -> None:
     """D2: after amending 4-51-produktgruppe-511 p. 257, 2020 leaf internal charges match p. 92."""
     instance = load_instance(instance_with_corrections)
