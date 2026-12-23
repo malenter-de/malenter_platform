@@ -401,7 +401,8 @@ def check_portal_domain() -> None:
 _FORM_ROW_MAX = 48
 _SUBROW_CODE_RE = re.compile(r"^([1-9]\d?)[a-f]$")
 _SQL_ROW_NO_LITERAL_RE = re.compile(
-    r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*\(?\s*\d",
+    r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*"
+    r"(?:\(\s*\d|\bANY\s*\(\s*(?:ARRAY\s*\[\s*\d|'?\{\s*\d)|\d)",
     re.IGNORECASE,
 )
 _ROW_IDENT_RE = re.compile(r"^(?:row|rows|row_no|rn|prn|rno|number|subrow|.*_row|.*_row_no|.*_rn)$")
@@ -456,34 +457,60 @@ def _contains_subrow_literal(node: ast.AST) -> bool:
     return False
 
 
-def _contains_form_row_literal(node: ast.AST, *, min_value: int = 1) -> bool:
+def _contains_form_row_literal(
+    node: ast.AST,
+    *,
+    min_value: int = 1,
+    bindings: Mapping[str, list[ast.expr]] | None = None,
+    _seen: frozenset[str] = frozenset(),
+) -> bool:
+    if isinstance(node, ast.Name) and bindings is not None and node.id not in _seen:
+        next_seen = _seen | {node.id}
+        return any(
+            _contains_form_row_literal(rhs, min_value=min_value, bindings=bindings, _seen=next_seen)
+            for rhs in bindings.get(node.id, ())
+        )
     if isinstance(node, ast.Constant):
         return _is_form_row_int(node.value, min_value=min_value) or _is_form_row_str(
             node.value, min_value=1
         )
     if isinstance(node, ast.IfExp):
         return _contains_form_row_literal(
-            node.body, min_value=min_value
-        ) or _contains_form_row_literal(node.orelse, min_value=min_value)
+            node.body, min_value=min_value, bindings=bindings, _seen=_seen
+        ) or _contains_form_row_literal(
+            node.orelse, min_value=min_value, bindings=bindings, _seen=_seen
+        )
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-        return any(_contains_form_row_literal(elt, min_value=1) for elt in node.elts)
+        return any(
+            _contains_form_row_literal(elt, min_value=1, bindings=bindings, _seen=_seen)
+            for elt in node.elts
+        )
     if isinstance(node, ast.Dict):
         return any(
-            (key is not None and _contains_form_row_literal(key, min_value=1))
-            or _contains_form_row_literal(val, min_value=1)
+            (
+                key is not None
+                and _contains_form_row_literal(key, min_value=1, bindings=bindings, _seen=_seen)
+            )
+            or _contains_form_row_literal(val, min_value=1, bindings=bindings, _seen=_seen)
             for key, val in zip(node.keys, node.values, strict=True)
         )
     if isinstance(node, ast.Starred):
-        return _contains_form_row_literal(node.value, min_value=1)
+        return _contains_form_row_literal(node.value, min_value=1, bindings=bindings, _seen=_seen)
     if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-        return _contains_form_row_literal(node.elt, min_value=1) or any(
-            _contains_form_row_literal(gen.iter, min_value=1) for gen in node.generators
+        return _contains_form_row_literal(
+            node.elt, min_value=1, bindings=bindings, _seen=_seen
+        ) or any(
+            _contains_form_row_literal(gen.iter, min_value=1, bindings=bindings, _seen=_seen)
+            for gen in node.generators
         )
     if isinstance(node, ast.DictComp):
         return (
-            _contains_form_row_literal(node.key, min_value=1)
-            or _contains_form_row_literal(node.value, min_value=1)
-            or any(_contains_form_row_literal(gen.iter, min_value=1) for gen in node.generators)
+            _contains_form_row_literal(node.key, min_value=1, bindings=bindings, _seen=_seen)
+            or _contains_form_row_literal(node.value, min_value=1, bindings=bindings, _seen=_seen)
+            or any(
+                _contains_form_row_literal(gen.iter, min_value=1, bindings=bindings, _seen=_seen)
+                for gen in node.generators
+            )
         )
     if isinstance(node, ast.Call):
         fn_name = node.func.id if isinstance(node.func, ast.Name) else None
@@ -496,7 +523,32 @@ def _contains_form_row_literal(node: ast.AST, *, min_value: int = 1) -> bool:
                 for arg in node.args
             )
         if fn_name in _ROW_CONTAINER_CALLS:
-            return any(_contains_form_row_literal(arg, min_value=1) for arg in node.args)
+            return any(
+                _contains_form_row_literal(arg, min_value=1, bindings=bindings, _seen=_seen)
+                for arg in node.args
+            )
+    return False
+
+
+def _pattern_contains_form_row_literal(
+    pattern: ast.pattern,
+    *,
+    bindings: Mapping[str, list[ast.expr]],
+) -> bool:
+    if isinstance(pattern, ast.MatchValue):
+        return _contains_form_row_literal(pattern.value, min_value=1, bindings=bindings)
+    if isinstance(pattern, ast.MatchOr):
+        return any(
+            _pattern_contains_form_row_literal(p, bindings=bindings) for p in pattern.patterns
+        )
+    if isinstance(pattern, ast.MatchAs):
+        return pattern.pattern is not None and _pattern_contains_form_row_literal(
+            pattern.pattern, bindings=bindings
+        )
+    if isinstance(pattern, ast.MatchSequence):
+        return any(
+            _pattern_contains_form_row_literal(p, bindings=bindings) for p in pattern.patterns
+        )
     return False
 
 
@@ -507,6 +559,24 @@ def _is_row_expr(node: ast.AST) -> bool:
         if _ROW_IDENT_RE.fullmatch(node.attr) is not None:
             return True
         return node.attr == "code" and _is_row_expr(node.value)
+    if isinstance(node, ast.Subscript):
+        return (
+            isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+            and _ROW_IDENT_RE.fullmatch(node.slice.value) is not None
+        )
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name) and node.func.id in {"int", "str"} and node.args:
+            return _is_row_expr(node.args[0])
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get"
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+            and _ROW_IDENT_RE.fullmatch(node.args[0].value) is not None
+        ):
+            return True
     return False
 
 
@@ -554,6 +624,19 @@ def find_form_row_violations(
         for py_file in sorted(haushalt_src.rglob("*.py")):
             rel_path = py_file.relative_to(root).as_posix()
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            assigned_values: dict[str, list[ast.expr]] = {}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign):
+                    for tgt in node.targets:
+                        if isinstance(tgt, ast.Name):
+                            assigned_values.setdefault(tgt.id, []).append(node.value)
+                elif (
+                    isinstance(node, ast.AnnAssign)
+                    and isinstance(node.target, ast.Name)
+                    and node.value is not None
+                ):
+                    assigned_values.setdefault(node.target.id, []).append(node.value)
+
             file_hits: list[tuple[int, str]] = []
 
             for node in ast.walk(tree):
@@ -570,10 +653,14 @@ def find_form_row_violations(
                             )
                         elif (
                             _is_row_expr(left)
-                            and _contains_form_row_literal(comp, min_value=min_val)
+                            and _contains_form_row_literal(
+                                comp, min_value=min_val, bindings=assigned_values
+                            )
                         ) or (
                             _is_row_expr(comp)
-                            and _contains_form_row_literal(left, min_value=min_val)
+                            and _contains_form_row_literal(
+                                left, min_value=min_val, bindings=assigned_values
+                            )
                         ):
                             file_hits.append(
                                 (node.lineno, f"row-number comparison ({ast.unparse(node)})")
@@ -588,6 +675,17 @@ def find_form_row_violations(
                                 (node.lineno, f"row-number tuple membership ({ast.unparse(node)})")
                             )
                         left = comp
+                elif isinstance(node, ast.Match) and _is_row_expr(node.subject):
+                    for case in node.cases:
+                        if _pattern_contains_form_row_literal(
+                            case.pattern, bindings=assigned_values
+                        ):
+                            file_hits.append(
+                                (
+                                    case.pattern.lineno,
+                                    f"row-number match case ({ast.unparse(case.pattern)})",
+                                )
+                            )
                 elif isinstance(node, (ast.Assign, ast.AnnAssign)):
                     targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                     val = node.value
@@ -597,7 +695,9 @@ def find_form_row_violations(
                             if (
                                 name
                                 and _ROW_CONST_NAME_RE.search(name)
-                                and _contains_form_row_literal(val, min_value=1)
+                                and _contains_form_row_literal(
+                                    val, min_value=1, bindings=assigned_values
+                                )
                             ):
                                 file_hits.append(
                                     (node.lineno, f"row-number constant/list {name!r}")
@@ -615,7 +715,7 @@ def find_form_row_violations(
                         )
                 elif isinstance(node, ast.For):
                     if _is_row_expr(node.target) and _contains_form_row_literal(
-                        node.iter, min_value=1
+                        node.iter, min_value=1, bindings=assigned_values
                     ):
                         file_hits.append(
                             (
@@ -625,7 +725,7 @@ def find_form_row_violations(
                         )
                 elif isinstance(node, ast.comprehension):
                     if _is_row_expr(node.target) and _contains_form_row_literal(
-                        node.iter, min_value=1
+                        node.iter, min_value=1, bindings=assigned_values
                     ):
                         file_hits.append(
                             (
@@ -633,36 +733,57 @@ def find_form_row_violations(
                                 f"row-number comprehension ({ast.unparse(node.target)} in {ast.unparse(node.iter)})",
                             )
                         )
-                elif (
-                    isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "get"
-                    and node.args
-                ):
-                    key_arg = node.args[0]
-                    recv = node.func.value
-                    rname = _node_ident_name(recv)
-                    if isinstance(recv, ast.Dict) and any(
-                        key is not None and _contains_form_row_literal(key, min_value=1)
-                        for key in recv.keys
+                elif isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        if (
+                            kw.arg is not None
+                            and _ROW_IDENT_RE.fullmatch(kw.arg) is not None
+                            and _contains_form_row_literal(
+                                kw.value, min_value=1, bindings=assigned_values
+                            )
+                        ):
+                            file_hits.append(
+                                (
+                                    node.lineno,
+                                    f"row-number keyword argument ({kw.arg}={ast.unparse(kw.value)})",
+                                )
+                            )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "get"
+                        and node.args
                     ):
-                        file_hits.append(
-                            (node.lineno, f"row-number dict-literal lookup ({ast.unparse(node)})")
-                        )
-                    elif (
-                        isinstance(key_arg, ast.Tuple)
-                        and key_arg.elts
-                        and _is_bare_row_key_expr(key_arg.elts[0])
-                    ):
-                        file_hits.append(
-                            (node.lineno, f"row-number tuple lookup ({ast.unparse(node)})")
-                        )
-                    elif (
-                        rname
-                        and _ROW_MAP_NAME_RE.search(rname)
-                        and _contains_form_row_literal(key_arg, min_value=1)
-                    ):
-                        file_hits.append((node.lineno, f"row-number lookup ({ast.unparse(node)})"))
+                        key_arg = node.args[0]
+                        recv = node.func.value
+                        rname = _node_ident_name(recv)
+                        if isinstance(recv, ast.Dict) and any(
+                            key is not None and _contains_form_row_literal(key, min_value=1)
+                            for key in recv.keys
+                        ):
+                            file_hits.append(
+                                (
+                                    node.lineno,
+                                    f"row-number dict-literal lookup ({ast.unparse(node)})",
+                                )
+                            )
+                        elif (
+                            isinstance(key_arg, ast.Tuple)
+                            and key_arg.elts
+                            and _is_bare_row_key_expr(key_arg.elts[0])
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"row-number tuple lookup ({ast.unparse(node)})")
+                            )
+                        elif (
+                            rname
+                            and _ROW_MAP_NAME_RE.search(rname)
+                            and _contains_form_row_literal(
+                                key_arg, min_value=1, bindings=assigned_values
+                            )
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"row-number lookup ({ast.unparse(node)})")
+                            )
                 elif isinstance(node, ast.Subscript):
                     recv = node.value
                     rname = _node_ident_name(recv)
