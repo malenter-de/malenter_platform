@@ -319,8 +319,12 @@ export const en: Copy = {
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
 		sumDetailRounded: "({exactAmount}, rounded to €1,000; shares are rounded).",
-		sumDetailRoundedWithPrinted:
-			"({exactAmount}, rounded to €1,000; the partial plan prints exact {printedExact}, shares are rounded).",
+		sumDetailPrintedWithRoundedParts:
+			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}, shares are rounded).",
+		sumDetailPrintedWithRoundedPartsAndRemainder:
+			"(exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated, shares are rounded).",
+		sumDetailPrintedWithRoundedPartsEqual:
+			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, shares are rounded).",
 		sumDetailUndistributed:
 			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
 		sumDetailMismatch:
@@ -491,6 +495,11 @@ export const en: Copy = {
 		rowFallbackWithUnitSubLabel: "Total in supplement · from: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Total in supplement · from: {unitName}",
 		partialRemainderLabel: "Remaining items in this row (not itemised in supplement)",
+		partialRemainderSubLabel: "calculated remainder (row total minus rounded preliminary-report items)",
+		partialRemainderWithUnitSubLabel:
+			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName} ({code})",
+		partialRemainderWithUnitNameOnlySubLabel:
+			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName}",
 		droppedOriginalRegionLabel: "Original individual items for {kindName} ({year})",
 		droppedOriginalCsvLabel: "Download original individual items as CSV",
 		provenanceSingle: "From: {unit} ({pages}).",
@@ -804,6 +813,8 @@ export const en: Copy = {
 			"Individual taxes and levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		otherItemsSubLabelOne: "1 other item",
 		otherItemsSubLabelMany: "{count} other items",
+		otherItemsSubLabelOneWithRemainder: "calculated remainder (not itemised in supplement)",
+		otherItemsSubLabelManyWithRemainder: "{count} other items (incl. calculated remainder)",
 		partCodePrefix: "Code {code}",
 		dirItemsOne: "1 item in plan",
 		dirItemsMany: "{count} items in plan",
@@ -836,6 +847,8 @@ export const en: Copy = {
 		itemsPointMissing: "{year} not reported",
 		itemsDroppedYearNote:
 			"{year}: The {ordinal} supplementary budget no longer lists individual items separately; only the original plan's amounts are shown (never as a point of the line in force).",
+		itemsPartialDroppedYearNote:
+			"{year}: The {ordinal} supplementary budget's preliminary report lists only selected items (rounded to €1,000); the remaining items in this row are itemised in the original plan only (never as a point of the line in force).",
 		itemsSummaryEntry: "{year} ({basis}): {amount}",
 		yearsHeading: "Over the years",
 		yearsChartCaption: "Expenses for “{topicName}” by fiscal year (not adjusted for inflation)",
@@ -2387,6 +2400,9 @@ export const en: Copy = {
 			"Note on annual accounts ({years}): Annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
+		sec5TaxOverviewRowSumsNote:
+			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000. In-force row totals per supplement (exact): {rowSums}.",
+		sec5PartialRemainderRowLabel: "Remaining items in this row (calculated remainder)",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
 		sec5ColAccount: "Item",
 		sec5ColCategory: "Category",

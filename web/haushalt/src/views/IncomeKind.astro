@@ -284,10 +284,15 @@ const unitGapNote =
 			})
 		: null;
 
+const effectiveDisplaySum =
+	extracted.taxOverviewSource && extracted.printedUnitsRowSum !== null
+		? extracted.printedUnitsRowSum
+		: extracted.accountsSum;
+
 // 2. Whole-budget row difference when other units also book this income kind.
 let otherUnitsNote: string | null = null;
-if (wholeRowAmount !== null && extracted.accountsSum !== null && wholeRowAmount !== extracted.accountsSum) {
-	const diff = wholeRowAmount - extracted.accountsSum;
+if (wholeRowAmount !== null && effectiveDisplaySum !== null && wholeRowAmount !== effectiveDisplaySum) {
+	const diff = wholeRowAmount - effectiveDisplaySum;
 	otherUnitsNote = fill(diff > 0 ? inc.otherUnitsMoreNote : inc.otherUnitsDiffNote, {
 		row,
 		wholeExact: formatEuroExact(wholeRowAmount, locale),
@@ -365,7 +370,7 @@ const description = fill(inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,
 	municipality: plan.area.name,
-	amount: extracted.accountsSum !== null ? formatEuroShort(extracted.accountsSum, locale) : t.lensView.notReported,
+	amount: effectiveDisplaySum !== null ? formatEuroShort(effectiveDisplaySum, locale) : t.lensView.notReported,
 });
 
 const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {

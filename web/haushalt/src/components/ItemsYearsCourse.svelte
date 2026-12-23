@@ -114,7 +114,7 @@ const SPARK_H = 30;
 							{#if model.showAccountCol}
 								<th scope="col" class="col-acc">{model.colAccount}</th>
 							{/if}
-							{#each model.years as yr (yr.year)}
+							{#each model.years as yr (`${yr.year}-${yr.basis}`)}
 								<th
 									scope="col"
 									class={`col-num${yr.isCurrentYear ? " is-current-year" : ""}${yr.basis === "original" ? " is-original" : ""}`}
@@ -144,9 +144,9 @@ const SPARK_H = 30;
 								{#if model.showAccountCol}
 									<td class="acc-cell mono">{item.itemCode ?? "—"}</td>
 								{/if}
-								{#each item.cells as cell (cell.year)}
+								{#each item.cells as cell (`${cell.year}-${cell.basis}`)}
 									<td
-										class={`num-cell${cell.year === model.years.find((y) => y.isCurrentYear)?.year ? " is-current-year" : ""}${cell.basis === "original" ? " is-original" : ""}`}
+										class={`num-cell${cell.basis !== "original" && cell.year === model.years.find((y) => y.isCurrentYear)?.year ? " is-current-year" : ""}${cell.basis === "original" ? " is-original" : ""}`}
 										data-original-before-supplement={cell.basis === "original" ? "true" : undefined}
 										title={cell.amountExact ?? undefined}
 									>

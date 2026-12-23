@@ -380,8 +380,12 @@ export const de = {
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
 		sumDetailRounded: "({exactAmount}, auf 1.000 € gerundet; Anteile sind gerundet).",
-		sumDetailRoundedWithPrinted:
-			"({exactAmount}, auf 1.000 € gerundet; der Teilplan weist genau {printedExact} aus, Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedParts:
+			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}, Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedPartsAndRemainder:
+			"(genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt, Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedPartsEqual:
+			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Anteile sind gerundet).",
 		sumDetailUndistributed:
 			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
 		sumDetailMismatch:
@@ -555,6 +559,11 @@ export const de = {
 		rowFallbackWithUnitSubLabel: "Summe laut Nachtrag · aus: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Summe laut Nachtrag · aus: {unitName}",
 		partialRemainderLabel: "Übrige Posten dieser Zeile (im Nachtrag nicht einzeln)",
+		partialRemainderSubLabel: "rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten)",
+		partialRemainderWithUnitSubLabel:
+			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName} ({code})",
+		partialRemainderWithUnitNameOnlySubLabel:
+			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName}",
 		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {kindName} ({year})",
 		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
 		provenanceSingle: "Aus: {unit} ({pages}).",
@@ -870,6 +879,8 @@ export const de = {
 			"Einzelne Steuern und Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 		otherItemsSubLabelOne: "1 weiterer Posten",
 		otherItemsSubLabelMany: "{count} weitere Posten",
+		otherItemsSubLabelOneWithRemainder: "rechnerischer Rest (im Nachtrag nicht einzeln)",
+		otherItemsSubLabelManyWithRemainder: "{count} weitere Posten (inkl. rechnerischem Rest)",
 		partCodePrefix: "Schlüssel {code}",
 		dirItemsOne: "1 Posten im Plan",
 		dirItemsMany: "{count} Posten im Plan",
@@ -902,6 +913,8 @@ export const de = {
 		itemsPointMissing: "{year} nicht ausgewiesen",
 		itemsDroppedYearNote:
 			"{year}: Der {ordinal} Nachtragshaushalt weist die einzelnen Posten nicht mehr einzeln aus; genannt sind nur die ursprünglichen Planbeträge (nicht als Punkt des gültigen Verlaufs).",
+		itemsPartialDroppedYearNote:
+			"{year}: Der {ordinal} Nachtragshaushalt nennt im Vorbericht nur einzelne Posten (auf 1.000 € gerundet); die übrigen Posten dieser Zeile stehen nur im ursprünglichen Plan (nicht als Punkt des gültigen Verlaufs).",
 		itemsSummaryEntry: "{year} ({basis}): {amount}",
 		yearsHeading: "Über die Jahre",
 		yearsChartCaption: "Ausgaben für „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
@@ -2479,6 +2492,9 @@ export const de = {
 			"Hinweis zu Jahresabschlüssen ({years}): Der Jahresabschluss weist Einnahmen nur nach Arten aus (Tabelle unten); einzelne Steuern, Zuweisungen und Umlagen für {years} stammen aus dem jeweiligen Haushaltsplan.",
 		sec5DetailsSupplementOriginalNote:
 			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (Seiten: {taxPath}, {transferPath}; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
+		sec5TaxOverviewRowSumsNote:
+			"Einzelne Posten für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet. Gültige Zeilensummen laut Nachtrag (exakt): {rowSums}.",
+		sec5PartialRemainderRowLabel: "Übrige Posten dieser Zeile (rechnerischer Rest)",
 		sec5RowSumEntry: "{label} (Zeile {row}): {amount}",
 		sec5ColAccount: "Posten",
 		sec5ColCategory: "Gruppe",

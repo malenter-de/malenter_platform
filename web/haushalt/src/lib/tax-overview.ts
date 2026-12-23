@@ -147,6 +147,30 @@ export function sumPrintedUnitRowTotal(
 }
 
 /**
+ * Return the highest supplement number that modified `(row, col)` across all
+ * result-table lines (row header and item lines) of `details`, or `null` when
+ * no `replaced` metadata is present on that row.
+ */
+function maxRowReplacedSupplement(details: readonly UnitDetail[], row: number, col: ColumnRef): number | null {
+	let maxSupp: number | null = null;
+	for (const detail of details) {
+		for (const table of detail.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = findTableColumnIndex(table, col);
+			if (colIdx === -1) continue;
+			for (const line of table.lines) {
+				if (line.row !== row) continue;
+				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
+				if (rep && rep.supplement !== null && (maxSupp === null || rep.supplement > maxSupp)) {
+					maxSupp = rep.supplement;
+				}
+			}
+		}
+	}
+	return maxSupp;
+}
+
+/**
  * Single canonical acceptance check for preliminary-report tax overview fallback
  * on one form row `(row, col)`:
  * 1. Requires `col.role === "plan"` and at least one non-total `supplementary_budget`
@@ -175,6 +199,12 @@ export function resolveAcceptedTaxOverviewRow(
 		matching.push({ line, obs });
 	}
 	if (matching.length === 0) return null;
+
+	// Never use an overview from an earlier supplement once a newer supplement changed this row (R1 F1).
+	const maxSupp = maxRowReplacedSupplement(details, row, col);
+	if (maxSupp !== null && matching.some((m) => m.obs.supplement !== null && m.obs.supplement < maxSupp)) {
+		return null;
+	}
 
 	const { sum: printedUnitsRowSum, rowLabel, pages: unitRowPages } = sumPrintedUnitRowTotal(details, row, col);
 	const accountsSum = matching.reduce((sum, m) => sum + m.obs.amount_eur, 0);
@@ -249,17 +279,29 @@ export function resolveTaxOverviewPartialRow(
 	if (unitItemCodes.size === 0) return null;
 
 	const targetPlanYear = options?.planYear ?? col.fiscalYear;
+	const maxSupp = maxRowReplacedSupplement(details, row, col);
+
+	// R1 F1: accept a partial row ONLY when the overview itself carries an unmapped
+	// catch-all line (account === null, e.g. sonstige_finanzzuweisungen on row 2) for
+	// this row and supplement, AND the overview comes from the newest supplement that
+	// changed the row — never turning a stale or misread tax/levy row into a remainder.
+	let hasUnmappedOverviewLine = false;
 	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
 	for (const line of taxOverview.lines) {
-		if (line.total || line.budget_row !== row || !line.account) continue;
+		if (line.total || line.budget_row !== row) continue;
 		if (options?.section && line.section !== options.section) continue;
-		if (!unitItemCodes.has(line.account.trim())) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
 		const obs = findSupplementTaxOverviewObservation(val, targetPlanYear);
 		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+		if (maxSupp !== null && obs.supplement < maxSupp) continue;
+		if (!line.account) {
+			hasUnmappedOverviewLine = true;
+			continue;
+		}
+		if (!unitItemCodes.has(line.account.trim())) continue;
 		matching.push({ line, obs });
 	}
-	if (matching.length === 0) return null;
+	if (!hasUnmappedOverviewLine || matching.length === 0) return null;
 
 	const { sum: printedUnitsRowSum, rowLabel, pages: unitRowPages } = sumPrintedUnitRowTotal(details, row, col);
 	if (printedUnitsRowSum === null) return null;

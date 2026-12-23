@@ -619,8 +619,11 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		locale: "de",
 		taxOverview,
 	});
+	// Topic "steuern" keeps the exact printed row total 20,197,800 (13,624,100 + 6,573,700)
+	// while its listed rounded items + remainder sum to 20,197,700 (never overshooting to 20,428,000).
 	assert.ok(topicParts);
-	assert.equal(topicParts.totalAmount, 20_197_700);
+	assert.equal(topicParts.totalAmount, 20_197_800);
+	assert.equal(topicParts.listedEntriesSum, 20_197_700);
 	assert.ok(topicParts.entries.some((e) => e.itemCode === "4111000" && e.amount === 6_059_000));
 	assert.ok(topicParts.entries.some((e) => e.isOtherGroup && e.amount === 514_700));
 });
@@ -875,9 +878,9 @@ items = ["Umlage"]
 		assert.match(transfersDe, /laut Vorbericht des 1\. Nachtrags 2026 \(Seite 12\), auf 1\.000 € gerundet/);
 		assert.match(transfersEn, /€6,059,000/);
 
-		// Topic "steuern" also shows Schlüsselzuweisungen (6,059,000 EUR) and preserves the 20,197,700 EUR total.
+		// Topic "steuern" also shows Schlüsselzuweisungen (6,059,000 EUR) and preserves the exact 20,197,800 EUR total.
 		assert.match(topicTaxesDe, /6\.059\.000 €/);
-		assert.match(topicTaxesDe, /20\.197\.700 €/);
+		assert.match(topicTaxesDe, /20\.197\.800 €/);
 
 		// AI brief file /haushalt-steuern.txt shows the 2026 preliminary-report single taxes, grants and levies.
 		const briefTaxesDe = await readFile(path.join(outDir, "haushalt-steuern.txt"), "utf8");
@@ -1315,6 +1318,26 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 						replaced: [
 							{
 								amount_eur: 6_059_000,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4121000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Zuweisungen vom Land",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 514_700,
 								document_sha256: origSha,
 								page: 95,
 								supplement: 2,

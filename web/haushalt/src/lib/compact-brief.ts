@@ -806,19 +806,51 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		);
 		const tovMeta = tAcc.taxOverviewSource ?? trAcc.taxOverviewSource ?? levies?.transfers.taxOverviewSource;
 		if (tovMeta) {
+			const rowSums = (
+				[
+					[TAXES_INCOME_ROW, tAcc.rowLabel, tAcc.printedUnitsRowSum],
+					[TRANSFERS_INCOME_ROW, trAcc.rowLabel, trAcc.printedUnitsRowSum],
+					[
+						TRANSFER_EXPENSES_ROW,
+						levies?.transfers.accounts[0] ? cb.sec5CatLevy : null,
+						levies?.transfers.printedUnitsRowSum,
+					],
+				] as const
+			)
+				.filter(([, , sum]) => sum !== null && sum !== undefined)
+				.map(([rn, lbl, sum]) =>
+					fill(cb.sec5RowSumEntry, {
+						label: lbl ?? String(rn),
+						row: rn,
+						amount: fmtEuro(sum as number, locale, dash),
+					}),
+				);
 			suppNotes.push(
-				fill(t.income.taxOverviewSourceNote, {
-					year: fy.fiscal_year,
-					ordinal: formatOrdinal(tovMeta.supplement, locale),
-					sourcePlanYear: tovMeta.sourcePlanYear,
-					page: tovMeta.page,
-				}),
+				rowSums.length
+					? fill(cb.sec5TaxOverviewRowSumsNote, {
+							year: fy.fiscal_year,
+							ordinal: formatOrdinal(tovMeta.supplement, locale),
+							sourcePlanYear: tovMeta.sourcePlanYear,
+							page: tovMeta.page,
+							rowSums: rowSums.join(", "),
+						})
+					: fill(t.income.taxOverviewSourceNote, {
+							year: fy.fiscal_year,
+							ordinal: formatOrdinal(tovMeta.supplement, locale),
+							sourcePlanYear: tovMeta.sourcePlanYear,
+							page: tovMeta.page,
+						}),
 			);
 		}
 
 		const vals = new Map<string, number>();
 		for (const l of tAcc.accounts) if (l.item) addDet(vals, "tax", l.item, l.label, l.amount);
 		for (const l of trAcc.accounts) if (l.item) addDet(vals, "transfer", l.item, l.label, l.amount);
+		if (trAcc.taxOverviewSource && trAcc.rowFallbackEntries.length) {
+			for (const l of trAcc.rowFallbackEntries) {
+				if (l.amount > 0) addDet(vals, "transfer", "__remainder__", cb.sec5PartialRemainderRowLabel, l.amount);
+			}
+		}
 		for (const l of levies?.transfers.accounts ?? []) if (l.item) addDet(vals, "levy", l.item, l.label, l.amount);
 
 		let origFallback = false;

@@ -970,6 +970,12 @@ export interface ResolvedTopicAccounts {
 	unreportedCount: number;
 	/** Set when dropped single accounts come from a supplementary budget's preliminary-report tax overview. */
 	taxOverviewSource?: TaxOverviewFallbackMeta;
+	/** Exact sum of `entries` when `totalAmount` uses exact printed partial-plan row totals beside rounded overview parts. */
+	listedEntriesSum?: number | null;
+	/** True when `totalAmount` comes from exact printed partial-plan row totals rather than summing 1,000-EUR rounded items. */
+	totalIsExactPrinted?: boolean;
+	/** True when an unitemised partial-overview remainder is folded into the "Other" bucket. */
+	hasCalculatedRemainder?: boolean;
 }
 
 function isRowForTopicMeasure(row: number, measure: TopicConfig["measure"], node?: Node): boolean {
@@ -1102,6 +1108,9 @@ export function extractTopicAccountParts(params: {
 	let itemsOriginalSum = 0;
 	let itemsHadReplaced = false;
 	const acceptedTaxOverviewRows = new Set<number>();
+	const exactPrintedRowDiffs = new Map<number, number>();
+	let allOverviewRowsHaveExactPrintedTotal = true;
+	let hasCalculatedRemainder = false;
 	let taxOverviewSource: TaxOverviewFallbackMeta | undefined;
 	const leafDetails: UnitDetail[] = [];
 	for (const unitNode of leafUnits) {
@@ -1224,6 +1233,16 @@ export function extractTopicAccountParts(params: {
 						}
 						// L3: cite the unit's own partial-plan page on the unit source entry, never page 12.
 						const unitPage = accepted.unitRowPages[0] ?? 0;
+						const allRowLinesIncluded =
+							Boolean(topic.itemsGroupRest) ||
+							accepted.lines.every(({ line }) =>
+								patterns.some((pat) => itemMatchesPattern({ item: line.account || null, label: line.label_de }, pat)),
+							);
+						if (allRowLinesIncluded) {
+							exactPrintedRowDiffs.set(rowNo, accepted.printedUnitsRowSum - accepted.accountsSum);
+						} else {
+							allOverviewRowsHaveExactPrintedTotal = false;
+						}
 						for (const { line, obs } of accepted.lines) {
 							recordAccountLine({
 								itemCode: line.account ?? "",
@@ -1273,6 +1292,11 @@ export function extractTopicAccountParts(params: {
 								taxOverviewSource = partial.meta;
 							}
 							const unitPage = partial.unitRowPages[0] ?? 0;
+							if (topic.itemsGroupRest) {
+								exactPrintedRowDiffs.set(rowNo, 0);
+							} else {
+								allOverviewRowsHaveExactPrintedTotal = false;
+							}
 							for (const { line, obs } of partial.lines) {
 								recordAccountLine({
 									itemCode: line.account ?? "",
@@ -1286,6 +1310,7 @@ export function extractTopicAccountParts(params: {
 								});
 							}
 							if (partial.remainderAmount > 0 && topic.itemsGroupRest) {
+								hasCalculatedRemainder = true;
 								coveredRowsSet.add(rowNo);
 								touchSource(detail, unitNode, unitPage > 0 ? unitPage : null);
 								unmatchedLines.push({
@@ -1541,7 +1566,13 @@ export function extractTopicAccountParts(params: {
 		}
 	}
 
-	const totalAmount = sumAmounts(entries.map((e) => e.amount));
+	const listedEntriesSum = sumAmounts(entries.map((e) => e.amount));
+	const totalIsExactPrinted =
+		taxOverviewSource !== undefined && exactPrintedRowDiffs.size > 0 && allOverviewRowsHaveExactPrintedTotal;
+	const printedRowRoundingDelta = totalIsExactPrinted
+		? [...exactPrintedRowDiffs.values()].reduce((acc, d) => acc + d, 0)
+		: 0;
+	const totalAmount = listedEntriesSum !== null ? listedEntriesSum + printedRowRoundingDelta : null;
 	const cutToZeroItems = [...cutToZeroByKey.values()];
 	if (totalAmount === null) {
 		if (cutToZeroItems.length > 0 && itemsHadReplaced) {
@@ -1594,7 +1625,14 @@ export function extractTopicAccountParts(params: {
 		coveredRows,
 		sources,
 		unreportedCount,
-		...(taxOverviewSource ? { taxOverviewSource } : {}),
+		...(taxOverviewSource
+			? {
+					taxOverviewSource,
+					listedEntriesSum,
+					totalIsExactPrinted,
+					...(hasCalculatedRemainder ? { hasCalculatedRemainder: true } : {}),
+				}
+			: {}),
 	};
 }
 
@@ -2053,9 +2091,13 @@ export function prepareTopicAccountExplorer(params: {
 		}
 
 		const subLabel = entry.isOtherGroup
-			? entry.groupedCount === 1
-				? t.topics.otherItemsSubLabelOne
-				: fill(t.topics.otherItemsSubLabelMany, { count: entry.groupedCount })
+			? accounts.hasCalculatedRemainder
+				? entry.groupedCount === 1
+					? t.topics.otherItemsSubLabelOneWithRemainder
+					: fill(t.topics.otherItemsSubLabelManyWithRemainder, { count: entry.groupedCount })
+				: entry.groupedCount === 1
+					? t.topics.otherItemsSubLabelOne
+					: fill(t.topics.otherItemsSubLabelMany, { count: entry.groupedCount })
 			: entry.isRowFallback
 				? t.topics.rowFallbackSubLabel
 				: entry.itemCode
@@ -2153,7 +2195,18 @@ export function prepareTopicAccountExplorer(params: {
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
 		sumSummaryDetail: accounts.taxOverviewSource
-			? fill(exp.sumDetailRounded, { exactAmount: exactTotal })
+			? accounts.totalIsExactPrinted && accounts.totalAmount !== null
+				? accounts.listedEntriesSum !== null &&
+					accounts.listedEntriesSum !== undefined &&
+					accounts.listedEntriesSum !== accounts.totalAmount
+					? fill(exp.sumDetailPrintedWithRoundedParts, {
+							exactAmount: exactTotal,
+							partsExact: formatEuroExact(accounts.listedEntriesSum, locale),
+						})
+					: accounts.hasCalculatedRemainder
+						? fill(exp.sumDetailPrintedWithRoundedPartsAndRemainder, { exactAmount: exactTotal })
+						: fill(exp.sumDetailPrintedWithRoundedPartsEqual, { exactAmount: exactTotal })
+				: fill(exp.sumDetailRounded, { exactAmount: exactTotal })
 			: fill(exp.sumDetail, { exactAmount: exactTotal }),
 		rows,
 		segments,
