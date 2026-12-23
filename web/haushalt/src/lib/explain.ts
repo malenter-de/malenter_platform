@@ -229,18 +229,6 @@ function kindAmountAt(kind: KindFigures, index: number): number | null {
 	return kind.amounts[index] ?? null;
 }
 
-function sumKindsRaw(kinds: readonly KindFigures[], block: RowBlock, index: number): number {
-	let total = 0;
-	for (const kind of kinds) {
-		if (requireRowBlock(kind, `kind row ${kind.row}`) !== block) continue;
-		const amt = kindAmountAt(kind, index);
-		if (amt !== null) {
-			total += amt;
-		}
-	}
-	return total;
-}
-
 function sumKindsSigned(kinds: readonly KindFigures[], block: RowBlock, index: number): number {
 	let total = 0;
 	for (const kind of kinds) {
@@ -330,6 +318,7 @@ export function computeComposition(
 	}[] = [];
 	let omittedZeroCount = 0;
 	let omittedUnprintedCount = 0;
+	let expenseReductions = 0;
 
 	for (const kind of kinds) {
 		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_expenses") continue;
@@ -342,6 +331,13 @@ export function computeComposition(
 			omittedZeroCount += 1;
 			continue;
 		}
+		// In the 27-row partial form, row 18 (global expense reduction) belongs to
+		// `ordinary_expenses` with sign === 1 because it lowers expenses; subtract
+		// it from the expense total instead of listing it as a spending category.
+		if (kind.sign === 1) {
+			expenseReductions += raw;
+			continue;
+		}
 		nonZero.push({
 			row: kind.row,
 			printedLabel: kind.label,
@@ -351,19 +347,21 @@ export function computeComposition(
 		});
 	}
 
-	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
+	const grossExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
+	const totalExpenses = grossExpenses - expenseReductions;
 	const nodeExpenses = nodeExpensesOverride ?? totalExpenses;
 	const roundingDiff = nodeExpenses - totalExpenses;
-	const printedExpenseRows = nonZero.length + omittedZeroCount;
+	const printedExpenseRows = nonZero.length + omittedZeroCount + (expenseReductions !== 0 ? 1 : 0);
 	const isRoundingDiff =
 		omittedUnprintedCount === 0 && roundingDiff !== 0 && Math.abs(roundingDiff) <= Math.max(1, printedExpenseRows);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
-	const roundedShares = totalExpenses > 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
+	const shareBase = grossExpenses > 0 ? grossExpenses : totalExpenses;
+	const roundedShares = shareBase > 0 ? roundCompositionShares(nonZero, shareBase) : [];
 	const items: CompositionItem[] = nonZero.map((item, idx) => ({
 		...item,
-		share: totalExpenses > 0 ? item.amount / totalExpenses : null,
-		shareRounded: totalExpenses > 0 ? (roundedShares[idx] ?? null) : null,
+		share: shareBase > 0 ? item.amount / shareBase : null,
+		shareRounded: shareBase > 0 ? (roundedShares[idx] ?? null) : null,
 	}));
 
 	return {
@@ -399,10 +397,10 @@ export function computeBridge(
 	const finCounts = countKinds("financial");
 	const intCounts = countKinds("internal");
 
-	const kindsIncome = sumKindsRaw(kinds, "ordinary_income", planIndex);
-	const kindsExpenses = sumKindsRaw(kinds, "ordinary_expenses", planIndex);
 	const kindsIncomeSigned = sumKindsSigned(kinds, "ordinary_income", planIndex);
 	const kindsExpensesSigned = sumKindsSigned(kinds, "ordinary_expenses", planIndex);
+	const kindsIncome = kindsIncomeSigned;
+	const kindsExpenses = -kindsExpensesSigned;
 
 	// Align ordinary income/expenses to the printed figure only when all feeding rows
 	// are printed and the gap lies within cent-to-euro rounding bounds (<= N rows).
@@ -622,8 +620,9 @@ export function computeChange(
 	const allMovers: KindChangeItem[] = [];
 	for (const kind of kinds) {
 		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_expenses") continue;
-		const previousAmount = kindAmountAt(kind, prevIndex) ?? 0;
-		const planAmount = kindAmountAt(kind, targetIndex) ?? 0;
+		const expenseSign = -kind.sign;
+		const previousAmount = expenseSign * (kindAmountAt(kind, prevIndex) ?? 0);
+		const planAmount = expenseSign * (kindAmountAt(kind, targetIndex) ?? 0);
 		const kindDelta = planAmount - previousAmount;
 		if (kindDelta === 0) continue;
 		allMovers.push({

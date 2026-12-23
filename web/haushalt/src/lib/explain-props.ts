@@ -716,7 +716,7 @@ export function prepareAccountsExplainProps(
 				prevIncome += amt;
 				hasPrevIncome = true;
 			} else if (block === "ordinary_expenses") {
-				prevExpenses += amt;
+				prevExpenses += -kind.sign * amt;
 				hasPrevExpenses = true;
 			} else if (block === "financial") {
 				prevFin += kind.sign * amt;

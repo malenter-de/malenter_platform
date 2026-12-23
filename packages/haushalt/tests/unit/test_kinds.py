@@ -1149,7 +1149,7 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
         _row("u27", 1, "Steuern und ähnliche Abgaben", 1000),
         _row("u27", 10, "Summe ordentliche Erträge", 1000, is_total=True),
         _row("u27", 11, "Personalaufwendungen", 400),
-        _row("u27", 18, "Globale Minderaufwendungen", -50),
+        _row("u27", 18, "Globale Minderaufwendungen", 50),
         _row("u27", 19, "Summe ordentliche Aufwendungen", 350, is_total=True),
         _row("u27", 20, "Ergebnis der laufenden Verwaltungstätigkeit", 650, is_total=True),
         _row("u27", 21, "Finanzerträge", 30),
@@ -1240,7 +1240,7 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
     assert 20 not in u27_by_row
     assert u27_by_row[18]["block"] == "ordinary_expenses"
     assert u27_by_row[18]["slug_en"] == "global-expense-reduction"
-    assert u27_by_row[18]["amounts"] == [-50]
+    assert u27_by_row[18]["amounts"] == [50]
     assert u27_by_row[21]["block"] == "financial"
     assert u27_by_row[21]["slug_en"] == "interest-received"
     assert u27_by_row[21]["amounts"] == [30]
@@ -1258,7 +1258,7 @@ def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> No
     root_by_slug = {(k["block"], k["slug_en"]): k for k in root_kinds}
     assert root_by_slug[("ordinary_income", "taxes")]["amounts"] == [1500]
     assert root_by_slug[("ordinary_expenses", "staff")]["amounts"] == [600]
-    assert root_by_slug[("ordinary_expenses", "global-expense-reduction")]["amounts"] == [-50]
+    assert root_by_slug[("ordinary_expenses", "global-expense-reduction")]["amounts"] == [50]
     assert root_by_slug[("financial", "interest-received")]["amounts"] == [100]
     assert root_by_slug[("financial", "interest-paid")]["amounts"] == [35]
     assert root_by_slug[("internal", "internal-charges-received")]["amounts"] == [100]

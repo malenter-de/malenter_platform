@@ -1675,7 +1675,7 @@ def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
         _row(1, "Steuern und ähnliche Abgaben", 1000),
         _row(10, "Summe ordentliche Erträge", 1000, is_total=True),
         _row(11, "Personalaufwendungen", 400),
-        _row(18, "Globale Minderaufwendungen", -50),
+        _row(18, "Globale Minderaufwendungen", 50),
         _row(19, "Summe ordentliche Aufwendungen", 350, is_total=True),
         _row(20, "Ergebnis der laufenden Verwaltungstätigkeit", 650, is_total=True),
         _row(21, "Finanzerträge", 30),
@@ -1704,8 +1704,8 @@ def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
         column_no=1,
         fiscal_year=2026,
         column_kind="plan",
-        printed_eur=-40,
-        corrected_eur=-50,
+        printed_eur=40,
+        corrected_eur=50,
         note="Korrektur globale Minderaufwendungen.",
     )
     corr_row20 = CorrectionRow(
