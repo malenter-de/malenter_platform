@@ -351,13 +351,43 @@ def test_release_table_helpers_validate_export_and_release(tmp_path: Path) -> No
         conn,
         inst,
         rel_spec,
-        released_by="tester",
+        released_by="  tester  ",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
     )
     assert res["label"] == "2026-12-20.1"
+    assert res["released_by"] == "tester"
     assert res["rows"] == 1
     assert res["context"] == "ctx"
+    assert conn.cur.inserted == [(1, *sample_row)]
+
+    # If the DB transaction fails on commit after staging files, staging dir is cleaned up.
+    class _FailingCommitConn:
+        def __init__(self) -> None:
+            self.cur = _RelCur()
+
+        @contextmanager
+        def transaction(self) -> Any:
+            yield None
+            msg = "commit failed"
+            raise RuntimeError(msg)
+
+        def cursor(self) -> _RelCur:
+            return self.cur
+
+    fail_out = tmp_path / "fail_out"
+    fail_conn: Any = _FailingCommitConn()
+    with pytest.raises(RuntimeError, match="commit failed"):
+        release_table(
+            fail_conn,
+            inst,
+            rel_spec,
+            released_by="tester",
+            out_dir=fail_out,
+            released_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+        )
+    dataset_dir = fail_out / "bevoelkerung"
+    assert not dataset_dir.exists() or list(dataset_dir.iterdir()) == []
     assert "2026-12-20.1" in format_table_release_summary(
         label="2026-12-20.1",
         release_id=1,
@@ -534,6 +564,102 @@ def test_dataset_cli_parses_subcommands_and_handles_errors(
     )
     assert rc == 1
     assert "MALENTER_DATABASE_URL" in capsys.readouterr().err
+
+    # Release subcommand forwards --note and trimmed --released-by to release_fn.
+    import psycopg
+
+    inst_dir = tmp_path / "cli_inst"
+    inst_dir.mkdir()
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    captured_release: dict[str, Any] = {}
+
+    def _capture_release(_conn: Any, _inst: Any, **kw: Any) -> str:
+        captured_release.update(kw)
+        return "released-ok"
+
+    release_cli_spec = DatasetCliSpec(
+        prog="python -m demo",
+        description="Demo CLI.",
+        dataset_id="demo",
+        default_spec_path=spec_path,
+        load_help="Load.",
+        load_files_help="Files.",
+        missing_file_label="Demo file",
+        release_help="Release.",
+        freeze_help="Freeze.",
+        freeze_release_example="2026-12-20.1",
+        load_source=lambda _d, _s: None,
+        prepare_files=lambda _f, **_kw: (),
+        load_prepared=lambda _c, _p, **_kw: (),
+        format_load_summary=str,
+        release_fn=_capture_release,
+        format_release_summary=str,
+        freeze_release_fn=lambda _c, _o, **_kw: [],
+    )
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql+psycopg://u:p@localhost/db")
+
+    @contextmanager
+    def _dummy_connect(_url: str) -> Any:
+        yield object()
+
+    monkeypatch.setattr(psycopg, "connect", _dummy_connect)
+    rc_rel = run_dataset_cli(
+        release_cli_spec,
+        [
+            "release",
+            "--instance",
+            str(inst_dir),
+            "--out",
+            str(tmp_path / "rel_out"),
+            "--released-by",
+            "  Alice  ",
+            "--note",
+            "Updated figures",
+        ],
+    )
+    assert rc_rel == 0
+    assert captured_release["released_by"] == "Alice"
+    assert captured_release["note"] == "Updated figures"
+
+
+def test_ensure_document_updates_source_date_on_existing_document() -> None:
+    executed: list[tuple[str, Any]] = []
+
+    class _UpdateCur:
+        def execute(self, query: str, params: Any = None) -> _UpdateCur:
+            q = " ".join(query.split())
+            executed.append((q, params))
+            return self
+
+        def fetchone(self) -> Any:
+            if executed[-1][0].startswith("SELECT id, title, source_date FROM core.document"):
+                return (42, "Haushaltsplan 2026", date(2026, 1, 1))
+            return None
+
+    cur: Any = _UpdateCur()
+    doc_id = ensure_document(
+        cur,
+        source_id="src1",
+        kind="budget_plan",
+        title="Haushaltsplan 2026",
+        official_url="https://example.invalid/plan.pdf",
+        filename="plan.pdf",
+        sha256="a" * 64,
+        file_bytes=100,
+        pages=10,
+        fetched_at=datetime(2026, 12, 20, tzinfo=UTC),
+        source_date=date(2026, 2, 15),
+        update_title=True,
+    )
+    assert doc_id == 42
+    assert any(
+        q == "UPDATE core.document SET source_date = %s WHERE id = %s"
+        and p == (date(2026, 2, 15), 42)
+        for q, p in executed
+    )
 
 
 def test_iso_date_pattern_is_defined_once_in_malenter() -> None:

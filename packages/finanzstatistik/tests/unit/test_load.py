@@ -1403,3 +1403,30 @@ def test_joint_correction_of_both_tax_rate_sources_reports_warning_then_clears(
     assert db.indicators[(1, 2024, "bylaw_property_tax_b_rate", bylaw_src.id)].value == Decimal(
         "420.00"
     )
+
+
+@pytest.mark.unit
+def test_load_prepared_rejects_invalid_sha256(musterstadt_dir: Path) -> None:
+    from finanzstatistik.load import _PreparedFile, _PreparedYear
+
+    inst = load_instance(musterstadt_dir)
+    src = load_source(musterstadt_dir, "core_budget_debt")
+    db = _InMemoryFinanceDb()
+    bad_item = _PreparedFile(
+        filename="debt_2024.xlsx",
+        sha256="not-a-valid-sha256",
+        file_bytes=10,
+        official_url="https://stats.example.invalid/debt_2024.xlsx",
+        document_title="Debt 2024",
+        years=(
+            _PreparedYear(fiscal_year=2024, indicators=(("debt_core_total", "EUR", Decimal("1")),)),
+        ),
+    )
+    with pytest.raises(LoadError, match="64 lower-case hex"):
+        load_prepared(
+            db,  # type: ignore[arg-type]
+            (bad_item,),
+            instance=inst,
+            source=src,
+            fetched_at="2026-12-22",
+        )
