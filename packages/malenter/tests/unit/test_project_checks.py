@@ -908,6 +908,22 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "income-client-aggregation",
             "const part = partitionRingSlices(parts.map((p) => p.amount), 6);\n",
         ),
+        # Review 3 L5: reversed addition, indexed for-loop, and d3.sum over accounts.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "sum = acc.amount_eur + sum;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "for (let i = 0; i < a.length; i++) t += a[i].amount_eur;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const total = d3.sum(kind.accounts, (a) => a.amount_eur);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(

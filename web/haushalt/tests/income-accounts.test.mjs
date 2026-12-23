@@ -28,6 +28,7 @@ import {
 } from "../src/lib/accounts-items.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
+	prepareAccountsIncomeKindView,
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
 	prepareIncomeOverviewExplorer,
@@ -2359,4 +2360,185 @@ test("Review 2 M2: accounts-year income-kind page renders cash_effect_dominance 
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
+});
+
+test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplorer divide by positive sums so positive shares stay <= 100 % and ring agrees with list", () => {
+	const kindWithNegative = {
+		row: 7,
+		label: "Sonstige ordentliche Erträge",
+		sign: 1,
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Sonstiges",
+		plain_en: "Other",
+		slug_de: "sonstiges",
+		slug_en: "other-income",
+		amount_eur: 400,
+		has_drilldown: true,
+		breakdown_source: "accounts",
+		accounts: [
+			{
+				unit_slug: null,
+				unit_code: null,
+				unit_name: null,
+				row: 7,
+				item: "4511000",
+				label: "Konzessionsabgaben",
+				display_label: "Konzessionsabgaben",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 800,
+				page: 13,
+				is_row_fallback: false,
+			},
+			{
+				unit_slug: null,
+				unit_code: null,
+				unit_name: null,
+				row: 7,
+				item: "4561000",
+				label: "Bußgelder",
+				display_label: "Bußgelder",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 500,
+				page: 13,
+				is_row_fallback: false,
+			},
+			{
+				unit_slug: null,
+				unit_code: null,
+				unit_name: null,
+				row: 7,
+				item: "4591000",
+				label: "Korrektur Vorjahr",
+				display_label: "Korrektur Vorjahr",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: -900,
+				page: 13,
+				is_row_fallback: false,
+			},
+		],
+		other_units: [],
+		other_units_sum_eur: 0,
+		unallocated_amount_eur: null,
+		dropped_original_accounts: [],
+		all_dropped_original_accounts: [],
+		dropped_supplement_number: null,
+		check: { status: "exact", accounts_sum_eur: 400, printed_row_eur: 400, gap_eur: 0, unreported_count: 0 },
+		sources: [],
+		tax_overview_source: null,
+		netted_accounts: [
+			{
+				item: "4511000",
+				label: "Konzessionsabgaben",
+				display_label: "Konzessionsabgaben",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 800,
+				merged_items: ["4511000"],
+			},
+			{
+				item: "4561000",
+				label: "Bußgelder",
+				display_label: "Bußgelder",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 500,
+				merged_items: ["4561000"],
+			},
+			{
+				item: "4591000",
+				label: "Korrektur Vorjahr",
+				display_label: "Korrektur Vorjahr",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: -900,
+				merged_items: ["4591000"],
+			},
+		],
+		course_accounts: [],
+		dropped_course_accounts: [],
+		cash_effect_dominance: null,
+		dropped_original_total_eur: null,
+		positive_netted_sum_eur: 1_300,
+	};
+	const negOverviewKind = {
+		...kindWithNegative,
+		row: 8,
+		label: "Aktivierte Eigenleistungen",
+		plain_de: "Eigenleistungen",
+		plain_en: "Own work",
+		slug_de: "eigenleistungen",
+		slug_en: "own-work",
+		amount_eur: -400,
+		has_drilldown: false,
+		accounts: [],
+		netted_accounts: [],
+		positive_netted_sum_eur: null,
+	};
+	const taxOverviewKind = {
+		...kindWithNegative,
+		row: 1,
+		label: "Steuern und ähnliche Abgaben",
+		plain_de: "Steuern",
+		plain_en: "Taxes",
+		slug_de: "steuern",
+		slug_en: "taxes",
+		amount_eur: 900,
+		accounts: [],
+		netted_accounts: [],
+		positive_netted_sum_eur: null,
+	};
+	const incomeView = {
+		source_basis: "accounts",
+		source_plan_year: null,
+		column_role: "actual",
+		is_accounts_only: true,
+		printed_total_eur: 900,
+		total_reported_eur: 900,
+		positive_kinds_sum_eur: 1_300,
+		kinds: [taxOverviewKind, kindWithNegative, negOverviewKind],
+		drilldown_slugs_en: ["other-income"],
+		general_finance_unit_slugs: [],
+		levies: null,
+	};
+
+	const prepared = prepareAccountsIncomeKindView({
+		incomeView,
+		kind: kindWithNegative,
+		fiscalYear: 2023,
+		locale: "de",
+	});
+	const posRowSum = prepared.explorer.rows.filter((r) => r.share > 0).reduce((s, r) => s + r.share, 0);
+	assert.ok(posRowSum <= 1.0001, `positive list shares must sum to <= 100 %, got ${(posRowSum * 100).toFixed(2)} %`);
+	assert.equal(prepared.explorer.segments[0].shareLabel, prepared.explorer.rows[0].shareLabel);
+	assert.equal(prepared.explorer.segments[1].shareLabel, prepared.explorer.rows[1].shareLabel);
+	assert.equal(prepared.explorer.segments[0].shareLabel, "61,5\u00a0%");
+	assert.equal(prepared.explorer.segments[1].shareLabel, "38,5\u00a0%");
+
+	const ov = prepareIncomeOverviewExplorer({
+		incomeView,
+		locale: "de",
+		fiscalYear: 2023,
+		isActual: true,
+		subpageView: "default",
+	});
+	const ovPosSum = ov.segments.reduce((s, seg) => s + seg.share, 0);
+	assert.ok(ovPosSum <= 1.0001, `overview ring shares must sum to <= 100 %, got ${(ovPosSum * 100).toFixed(2)} %`);
+	assert.equal(ov.segments[0].shareLabel, "69,2\u00a0%");
+	assert.equal(ov.segments[1].shareLabel, "30,8\u00a0%");
 });

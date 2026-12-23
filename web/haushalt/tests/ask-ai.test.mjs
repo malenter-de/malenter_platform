@@ -2754,3 +2754,130 @@ test("Review 2 M1, L2 & L5: haushalt-steuern.txt keeps one general-finance scope
 		`L5: 2024 grant row must stay consistent with general-finance plan actual (3.550.000 €), got:\n${taxesFile.text}`,
 	);
 });
+
+test("Review 3 D1: haushalt-steuern.txt populates 2026 (Ursprungsplan) from income.original_plan under tax-overview supplement and leaves no column empty in every row", async () => {
+	const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const accountsByYear = new Map();
+	for (const fy of [2024, 2025]) {
+		accountsByYear.set(
+			fy,
+			JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/accounts/${fy}.json`), "utf8")),
+		);
+	}
+	const snapshots = new Map();
+	for (const py of [2025, 2026]) {
+		const plan = JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"));
+		const task = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}/lenses/task.json`), "utf8"),
+		);
+		snapshots.set(py, {
+			planYear: py,
+			columns: plan.totals.map((t, i) => ({ column: i + 1, kind: t.role, role: t.role, fiscal_year: t.fiscal_year })),
+			heldBack: plan.document.held_back,
+			document: plan.document,
+			taskIndex: indexLensTree(task),
+		});
+	}
+	const incomeByYear = new Map();
+	for (const fy of budget.years) {
+		const inc = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/income/${fy.fiscal_year}.json`), "utf8"),
+		);
+		if (fy.fiscal_year === 2026) {
+			// Original plan before supplement carries exact taxes, grants (including 0 EUR), and levies.
+			const originalView = structuredClone(inc.default);
+			// In-force 2026 default view comes from preliminary-report tax overview:
+			// taxes & levies are full-row (dropped_original_accounts = []), transfers is partial-row.
+			const tovMeta = {
+				supplement: 1,
+				source_plan_year: 2026,
+				page: 12,
+				precision_eur: 1_000,
+				document_sha256: "b".repeat(64),
+			};
+			const defTax = inc.default.kinds.find((k) => k.slug_en === "taxes");
+			defTax.breakdown_source = "tax_overview";
+			defTax.tax_overview_source = tovMeta;
+			defTax.dropped_original_accounts = [];
+			defTax.all_dropped_original_accounts = [];
+			const defTr = inc.default.kinds.find((k) => k.slug_en === "transfers");
+			defTr.breakdown_source = "tax_overview";
+			defTr.tax_overview_source = tovMeta;
+			defTr.dropped_original_accounts = [
+				{
+					unit_slug: "produktbudget-61100",
+					unit_code: "6.1.1",
+					unit_name: "Steuern",
+					row: 2,
+					item: "4141000",
+					label: "Zuweisungen vom Land",
+					display_label: "Zuweisungen vom Land",
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					original_amount_eur: 300_000,
+					page: 12,
+				},
+			];
+			defTr.all_dropped_original_accounts = [...defTr.dropped_original_accounts];
+			inc.default.levies.transfers.tax_overview_source = tovMeta;
+			inc.default.levies.transfers.dropped_original_accounts = [];
+			inc.original_plan = originalView;
+		}
+		incomeByYear.set(fy.fiscal_year, inc);
+	}
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: "https://haushalt.example.invalid/",
+		budget,
+		documents,
+		snapshots,
+		accountsByYear,
+		incomeByYear,
+		detailsByPlanYear: new Map(),
+		supplementBundles: [],
+		population: null,
+		financeStats: null,
+		topics: [],
+	});
+	const taxesFile = files.find((f) => f.topic === "taxes");
+	assert.ok(taxesFile, "taxes brief file must be emitted");
+	assert.ok(
+		taxesFile.text.includes(
+			"|Steuer|Gemeindeanteil an der Einkommensteuer|5.200.000 €|5.000.000 €|5.600.000 €|5.600.000 €|",
+		),
+		`D1: 2026 (Ursprungsplan) tax cell must come from original_plan (5.600.000 €), not "–", got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Umlage|Kreisumlage|1.980.000 €|1.730.000 €|2.100.000 €|2.100.000 €|"),
+		`D1: 2026 (Ursprungsplan) levy cell must come from original_plan (2.100.000 €), not "–", got:\n${taxesFile.text}`,
+	);
+
+	// Second D1 guard: no column of the details table is empty ("–") in every row.
+	const tableLines = taxesFile.text.split("\n").filter((l) => l.startsWith("|"));
+	const headerIdx = tableLines.findIndex((l) => l.startsWith("|Gruppe|Posten|"));
+	assert.ok(headerIdx >= 0, "details table header must exist");
+	const headerCells = tableLines[headerIdx].split("|").slice(1, -1);
+	const dataRows = [];
+	for (let i = headerIdx + 2; i < tableLines.length; i += 1) {
+		if (
+			!tableLines[i].startsWith("|Steuer|") &&
+			!tableLines[i].startsWith("|Zuweisung|") &&
+			!tableLines[i].startsWith("|Umlage|")
+		) {
+			break;
+		}
+		dataRows.push(tableLines[i].split("|").slice(1, -1));
+	}
+	assert.ok(dataRows.length > 0);
+	for (let col = 2; col < headerCells.length; col += 1) {
+		const nonEmpty = dataRows.some((r) => r[col] && r[col].trim() !== "–");
+		assert.ok(nonEmpty, `D1: column "${headerCells[col]}" must not be "–" in every row`);
+	}
+});
