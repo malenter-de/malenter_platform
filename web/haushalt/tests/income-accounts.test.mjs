@@ -2069,3 +2069,52 @@ en = "https://malenter.de/en/#budget"
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Review 2 M2: accounts-year income-kind page renders cash_effect_dominance and check from getIncome instead of recomputing from accounts items", async () => {
+	const accountsApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m2-income-api-"));
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(accountsApiRoot, apiCopy, { recursive: true });
+		const inc2024Path = path.join(apiCopy, "v1/budget/999990000000/income/2024.json");
+		const inc2024 = JSON.parse(await readFile(inc2024Path, "utf8"));
+		const taxesKind = inc2024.default.kinds.find((k) => k.slug_en === "taxes");
+		assert.ok(taxesKind, "fixture-accounts income/2024.json must contain taxes kind");
+		// Inject API dominance verdict & check gap that differ from what accounts/2024.json items compute locally.
+		taxesKind.cash_effect_dominance = {
+			kind: "internal",
+			internal_amount_eur: 9_000_000,
+			non_cash_amount_eur: 0,
+			total_affected_amount_eur: 9_000_000,
+			is_all_non_cash: false,
+			reason_codes: [],
+		};
+		taxesKind.check = {
+			status: "rounding",
+			accounts_sum_eur: 11_501_199,
+			printed_row_eur: 11_501_200,
+			gap_eur: 1,
+			unreported_count: 0,
+		};
+		await writeFile(inc2024Path, JSON.stringify(inc2024, null, 2), "utf8");
+
+		buildSiteToOutDir(apiCopy, distDir);
+		const html = await readFile(path.join(distDir, "2024/einnahmen/steuern/index.html"), "utf8");
+		assert.match(
+			html,
+			/9,0[\s\u00a0]*Mio\.[\s\u00a0]*€[\s\S]*interne Verrechnung/i,
+			"accounts-year income-kind page must display cash_effect_dominance from getIncome",
+		);
+		assert.match(
+			html,
+			/Rundung|11\.501\.199/,
+			"accounts-year income-kind page must reflect the check difference from getIncome",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

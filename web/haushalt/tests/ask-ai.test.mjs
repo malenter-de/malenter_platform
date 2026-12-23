@@ -2541,3 +2541,137 @@ test("Docs & live-check routes (F7, Req 7): every brief route referenced in docs
 	assert.ok(checkLive.includes(de.compactBrief.endOfFile), "scripts/check-live.sh must verify DE end-of-file marker");
 	assert.ok(checkLive.includes(en.compactBrief.endOfFile), "scripts/check-live.sh must verify EN end-of-file marker");
 });
+
+test("Review 2 L4: synthetic real-size incomeByYear payloads match the OpenAPI Income schema strictly", async () => {
+	const { default: Ajv2020 } = await import("ajv/dist/2020.js");
+	const { default: addFormats } = await import("ajv-formats");
+	const { default: YAML } = await import("yaml");
+
+	const specText = await readFile(path.join(repoRoot, "spec/api/haushalt.openapi.yaml"), "utf8");
+	const spec = YAML.parse(specText);
+	const ajv = new Ajv2020({ allErrors: true, strict: true });
+	addFormats(ajv);
+	ajv.addKeyword("components");
+	ajv.addSchema({
+		$id: "https://malenter.de/spec/haushalt.openapi.json",
+		components: { schemas: spec.components.schemas },
+	});
+	const validateIncome = ajv.getSchema("https://malenter.de/spec/haushalt.openapi.json#/components/schemas/Income");
+	assert.ok(validateIncome);
+
+	const realSizeBase = createRealSizeBriefInputs();
+	assert.ok(realSizeBase.incomeByYear.size > 0);
+	for (const [year, payload] of realSizeBase.incomeByYear.entries()) {
+		const valid = validateIncome(payload);
+		assert.equal(
+			valid,
+			true,
+			`synthetic incomeByYear[${year}] must validate against OpenAPI Income schema: ${JSON.stringify(validateIncome.errors, null, 2)}`,
+		);
+	}
+});
+
+test("Review 2 M1, L2 & L5: haushalt-steuern.txt keeps one general-finance scope across accounts and plan years and pins 2024 tax/grant rows", async () => {
+	const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const accountsByYear = new Map();
+	for (const fy of [2024, 2025]) {
+		accountsByYear.set(
+			fy,
+			JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/accounts/${fy}.json`), "utf8")),
+		);
+	}
+	const snapshots = new Map();
+	for (const py of [2025, 2026]) {
+		const plan = JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"));
+		const task = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}/lenses/task.json`), "utf8"),
+		);
+		snapshots.set(py, {
+			planYear: py,
+			columns: plan.totals.map((t, i) => ({ column: i + 1, kind: t.role, role: t.role, fiscal_year: t.fiscal_year })),
+			heldBack: plan.document.held_back,
+			document: plan.document,
+			taskIndex: indexLensTree(task),
+		});
+	}
+	const incomeByYear = new Map();
+	for (const fy of budget.years) {
+		const inc = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/income/${fy.fiscal_year}.json`), "utf8"),
+		);
+		// Inject a whole-municipality non-general-finance grant (Zuweisung Kreis KiTa) into 2024 default accounts
+		// AND a 0-EUR kind row to test both M1 (no scope mixing) and L2 (0-amount kind renders "–", not "0 €").
+		if (fy.fiscal_year === 2024) {
+			const defTr = inc.default.kinds.find((k) => k.slug_en === "transfers");
+			if (defTr) {
+				defTr.breakdown_source = "accounts";
+				defTr.accounts = [
+					{
+						unit_slug: "jahresabschluss",
+						unit_code: null,
+						unit_name: "Jahresabschluss",
+						row: 2,
+						item: "4142000",
+						label: "Zuweisung Kreis KiTa",
+						display_label: "Zuweisung Kreis KiTa",
+						label_truncated: false,
+						cash_effect: null,
+						cash_effect_code: null,
+						chart_source: null,
+						amount_eur: 4_324_106,
+						page: 11,
+						is_row_fallback: false,
+					},
+				];
+			}
+			const zeroKind = inc.default.kinds.find((k) => k.slug_en === "public-fees");
+			if (zeroKind) {
+				zeroKind.amount_eur = 0;
+			}
+		}
+		incomeByYear.set(fy.fiscal_year, inc);
+	}
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: "https://haushalt.example.invalid/",
+		budget,
+		documents,
+		snapshots,
+		accountsByYear,
+		incomeByYear,
+		detailsByPlanYear: new Map(),
+		supplementBundles: [],
+		population: null,
+		financeStats: null,
+		topics: [],
+	});
+	const taxesFile = files.find((f) => f.topic === "taxes");
+	assert.ok(taxesFile, "taxes brief file must be emitted");
+	assert.equal(
+		taxesFile.text.includes("Zuweisung Kreis KiTa"),
+		false,
+		"M1: general-finance table must not mix whole-municipality annual-accounts grants (KiTa) into plan-only columns",
+	);
+	assert.equal(
+		taxesFile.text.includes("|Öffentlich-rechtliche Leistungsentgelte|0 €|"),
+		false,
+		'L2: zero-amount ordinary income kind must render "–", not "0 €"',
+	);
+	assert.ok(
+		taxesFile.text.includes("|Öffentlich-rechtliche Leistungsentgelte|–|"),
+		`L2: zero-amount ordinary income kind must render "–", got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Steuer|Gemeindeanteil an der Einkommensteuer|5.200.000 €|5.000.000 €|5.600.000 €|"),
+		`L5: 2024 tax row must stay consistent with general-finance plan actual (5.200.000 €), got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Zuweisung|Schlüsselzuweisungen|3.550.000 €|3.600.000 €|3.800.000 €|"),
+		`L5: 2024 grant row must stay consistent with general-finance plan actual (3.550.000 €), got:\n${taxesFile.text}`,
+	);
+});

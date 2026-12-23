@@ -877,6 +877,37 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "income-client-aggregation",
             "const s = accounts.reduce((sum, acc) => sum + acc.amount_eur, 0);\n",
         ),
+        # Review 2 M2: no second copy of netting/dominance anywhere in web/, and catch multiline/loop/helper sums in income.ts.
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function netAccountCorrectionPairs(items: unknown[]) { return items; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function summarizeCashEffectDominance() { return null; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-items.ts",
+            "account-chart-table",
+            "const RE = /(?:EÖB[\\s-]+Korrektur|Korrektur|Berichtigung|Storno)$/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const s = accounts\n  .map((a) => a.amount_eur)\n  .reduce((x, y) => x + y, 0);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "let total = 0;\nfor (const v of values) total += v;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const part = partitionRingSlices(parts.map((p) => p.amount), 6);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(

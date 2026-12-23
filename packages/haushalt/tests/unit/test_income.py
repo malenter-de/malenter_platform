@@ -1642,3 +1642,423 @@ def test_release_snapshot_for_income_checks_matches_full_release_and_insert_cons
         assert row[4] in {"income_kind", "transfers", "interest"}
         assert row[6] in {"exact", "rounding", "mismatch", "unverified"}
     assert any(r[4] == "transfers" and r[5] == "grants-and-levies" for r in cur.inserted)
+
+
+def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 2 M1: ``plan_actual`` keeps general-finance actuals separate from whole-municipality accounts."""
+    base = _build_general_finance_release()
+    # Add a 2024 actual column to plan 2026 (general-finance grant only: 4111000 = 3,550,000)
+    # and released 2024 annual accounts carrying a whole-municipality KiTa grant (4142000 = 4,324,106)
+    # outside general finance.
+    plan_2024_actual = (
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="gesamtbudget",
+            position=1,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=7_874_106,
+        ),
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="gesamtbudget",
+            position=2,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=7_874_106,
+            is_total=True,
+        ),
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="gesamtbudget",
+            position=3,
+            row_no=18,
+            label="Summe der Aufwendungen",
+            amount_eur=7_000_000,
+            is_total=True,
+        ),
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="gesamtbudget",
+            position=4,
+            row_no=26,
+            label="Jahresergebnis",
+            amount_eur=874_106,
+            is_total=True,
+        ),
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="steuern-61100",
+            position=50,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=3_550_000,
+            page=12,
+        ),
+        _amt(
+            plan_year=2026,
+            fiscal_year=2024,
+            kind="actual",
+            column_no=4,
+            unit_slug="steuern-61100",
+            position=51,
+            row_no=2,
+            item_no="4111000",
+            breakdown=True,
+            label="Schluesselzuweisung vom Land",
+            amount_eur=3_550_000,
+            page=12,
+        ),
+    )
+    acc_doc = _doc(2024, kind="annual_accounts", sha=ACC_SHA, title="Jahresabschluss 2024")
+    acc_unit = UnitRow(
+        2024, "jahresabschluss", "Jahresabschluss", None, None, "Jahresabschluss", None, True
+    )
+    acc_amounts = (
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=1,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=7_874_106,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=2,
+            row_no=2,
+            item_no="4111000",
+            breakdown=True,
+            label="Schluesselzuweisung vom Land",
+            amount_eur=3_550_000,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=3,
+            row_no=2,
+            item_no="4142000",
+            breakdown=True,
+            label="Zuweisung Kreis KiTa",
+            amount_eur=4_324_106,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=4,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=7_874_106,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=5,
+            row_no=18,
+            label="Summe der Aufwendungen",
+            amount_eur=7_000_000,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2024,
+            fiscal_year=2024,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=6,
+            row_no=25,
+            label="Jahresergebnis",
+            amount_eur=874_106,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+    )
+    rel = replace(
+        base,
+        documents=(*base.documents, acc_doc),
+        units=(*base.units, acc_unit),
+        amounts=(*base.amounts, *plan_2024_actual, *acc_amounts),
+    )
+    rel = replace(rel, income_checks=compute_income_checks(rel))
+    payload = get_income(rel, ARS, 2024)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getIncome", f"/v1/budget/{ARS}/income/2024", payload
+    )
+
+    assert payload["default"]["source_basis"] == "accounts"
+    def_transfers = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "transfers")
+    assert {a["item"] for a in def_transfers["accounts"]} == {"4111000", "4142000"}
+
+    assert payload["plan_actual"] is not None
+    assert payload["plan_actual"]["source_basis"] == "plan"
+    assert payload["plan_actual"]["column_role"] == "actual"
+    pa_transfers = next(k for k in payload["plan_actual"]["kinds"] if k["slug_en"] == "transfers")
+    assert {a["item"] for a in pa_transfers["accounts"]} == {"4111000"}
+
+
+def test_accounts_kind_carries_backend_netted_items_dominance_and_sums(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 2 M2: ``get_accounts`` computes netted items, dominance, and item sums on both income and expenses."""
+    from haushalt.answers import get_accounts
+
+    acc_doc = _doc(2022, kind="annual_accounts", sha=ACC_SHA, title="Jahresabschluss 2022")
+    acc_unit = UnitRow(
+        2022, "jahresabschluss", "Jahresabschluss", None, None, "Jahresabschluss", None, True
+    )
+    acc_amounts = (
+        # Income row 7 (other-income): 1,000,000 total; EÖB pair nets to 0; net 600,000 non-cash (60 %).
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=1,
+            row_no=7,
+            label="Sonstige Ertraege",
+            amount_eur=1_000_000,
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=2,
+            row_no=7,
+            item_no="4511000",
+            breakdown=True,
+            label="Konzessionsabgaben",
+            amount_eur=400_000,
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=3,
+            row_no=7,
+            item_no="4581000",
+            breakdown=True,
+            label="Ertraege aus Zuschreibungen",
+            amount_eur=1_500_000,
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=4,
+            row_no=7,
+            item_no="4581001",
+            breakdown=True,
+            label="Ertraege aus Zuschreibungen EÖB Korrektur",
+            amount_eur=-1_500_000,
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=5,
+            row_no=7,
+            item_no="4582110",
+            breakdown=True,
+            label="Ertraege aus der Aufloesung Pensionsrueckstellung",
+            amount_eur=600_000,
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        # Expense row 14 (depreciation): 800,000 all non-cash (5711000).
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=6,
+            row_no=14,
+            label="Bilanzielle Abschreibungen",
+            amount_eur=800_000,
+            document_sha256=ACC_SHA,
+            page=14,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=7,
+            row_no=14,
+            item_no="5711000",
+            breakdown=True,
+            label="Abschreibungen auf Sachanlagen",
+            amount_eur=800_000,
+            document_sha256=ACC_SHA,
+            page=14,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=8,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=1_000_000,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=14,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=9,
+            row_no=17,
+            label="Summe der Aufwendungen",
+            amount_eur=800_000,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=14,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            kind="result",
+            unit_slug="jahresabschluss",
+            position=10,
+            row_no=24,
+            label="Jahresergebnis",
+            amount_eur=200_000,
+            is_total=True,
+            document_sha256=ACC_SHA,
+            page=14,
+        ),
+    )
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(acc_doc,),
+        units=(acc_unit,),
+        amounts=acc_amounts,
+    )
+    payload = get_accounts(rel, ARS, 2022)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getAccounts", f"/v1/budget/{ARS}/accounts/2022", payload
+    )
+
+    row7 = next(k for k in payload["result"] if k["row"] == 7)
+    assert row7["items_actual_sum_eur"] == 1_000_000
+    assert row7["items_updated_plan_sum_eur"] is None
+    netted_by_item = {a["item"]: a for a in row7["netted_items"]}
+    assert "4581001" not in netted_by_item
+    assert netted_by_item["4581000"]["amount_eur"] == 0
+    assert row7["cash_effect_dominance"] == {
+        "kind": "non_cash",
+        "internal_amount_eur": 0,
+        "non_cash_amount_eur": 600_000,
+        "total_affected_amount_eur": 600_000,
+        "is_all_non_cash": False,
+        "reason_codes": ["release_provisions"],
+    }
+
+    row14 = next(k for k in payload["result"] if k["row"] == 14)
+    assert row14["items_actual_sum_eur"] == 800_000
+    assert row14["cash_effect_dominance"] == {
+        "kind": "non_cash",
+        "internal_amount_eur": 0,
+        "non_cash_amount_eur": 800_000,
+        "total_affected_amount_eur": 800_000,
+        "is_all_non_cash": True,
+        "reason_codes": ["depreciation"],
+    }
+
+
+def test_format_release_summary_reports_income_check_mismatches() -> None:
+    """Review 2 L3: ``format_release_summary`` reports ``income_checks`` mismatches with year, section, slug, gap."""
+    from haushalt.release import ReleaseResult, format_release_summary
+
+    res = ReleaseResult(
+        released=True,
+        label="2026-12-23.1",
+        out_dir=None,
+        plans=(),
+        income_checks=(
+            IncomeCheckRow(
+                ars=ARS,
+                fiscal_year=2024,
+                view_basis="default",
+                section="interest",
+                slug_en="interest-paid",
+                status="mismatch",
+                accounts_sum_eur=265_901,
+                printed_row_eur=265_900,
+                gap_eur=-1,
+                unreported_count=0,
+            ),
+            IncomeCheckRow(
+                ars=ARS,
+                fiscal_year=2024,
+                view_basis="default",
+                section="income_kind",
+                slug_en="taxes",
+                status="exact",
+                accounts_sum_eur=100_000,
+                printed_row_eur=100_000,
+                gap_eur=0,
+                unreported_count=0,
+            ),
+        ),
+    )
+    summary = format_release_summary(res)
+    assert "income row-sum checks" in summary.lower()
+    assert "2024" in summary
+    assert "interest" in summary
+    assert "interest-paid" in summary
+    assert "-1" in summary
