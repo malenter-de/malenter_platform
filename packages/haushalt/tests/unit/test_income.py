@@ -1638,7 +1638,7 @@ def test_release_snapshot_for_income_checks_matches_full_release_and_insert_cons
     _insert_income_checks(cur, release_id=1, checks=snapshot_checks)  # type: ignore[arg-type]
     assert len(cur.inserted) == len(expected_checks)
     for row in cur.inserted:
-        assert row[3] in {"default", "planned"}
+        assert row[3] in {"default", "planned", "plan_actual", "original_plan"}
         assert row[4] in {"income_kind", "transfers", "interest"}
         assert row[6] in {"exact", "rounding", "mismatch", "unverified"}
     assert any(r[4] == "transfers" and r[5] == "grants-and-levies" for r in cur.inserted)

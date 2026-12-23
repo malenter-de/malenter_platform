@@ -458,10 +458,14 @@ uv run --locked python -m haushalt.release \
     are preserved so `haushalt.freeze` derives `breaks` automatically in
     `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`);
   - for income row-sum checks (migration `0019`): for every fiscal year and
-    view (`default`, `planned`), `haushalt.release` sums the individual
-    accounts of every ordinary-income kind and of the transfer-levies and
-    interest-paid blocks, compares each sum against the printed row, persists
-    the check outcomes in `published.haushalt_income_check` (read back by
+    view (`default`, `planned`, `plan_actual`, `original_plan`),
+    `haushalt.release` sums the individual accounts of every ordinary-income
+    kind and of the transfer-levies and interest-paid blocks, compares each sum
+    against the printed row (treating half-euro-per-account cent rounding on any
+    `actual` column — annual accounts or plan actual — as `rounding`, keeping
+    `plan` columns `mismatch`, and recording row-only levy fallbacks without
+    single accounts as `unverified` with `accounts_sum_eur` null), persists the
+    check outcomes in `published.haushalt_income_check` (read back by
     `getIncome`), and reports the counts and any `mismatch` rows (year, view,
     section, slug, accounts sum, printed row, and gap) in the release summary.
   Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
@@ -555,21 +559,25 @@ uv run --locked python -m haushalt.freeze \
   single account — including a separate `plan_actual` view whenever an
   annual-accounts year also has a plan's actual column (so callers needing a
   uniform general-finance scope across plan and accounts years never mix
-  whole-municipality accounts into general-finance tables), backend-computed
-  correction-pair netting (`netted_accounts`), per-year course aggregation
-  (`course_accounts`, `dropped_course_accounts`), non-cash/internal dominance
-  verdicts (`cash_effect_dominance`), dropped-original totals
-  (`dropped_original_total_eur`), annual-accounts updated-plan totals
-  (`updated_plan_row_eur`, `updated_plan_accounts_sum_eur`), `"Paid on to
-  district and state"` (`levies`, identifying the district levy strictly by
-  statutory account number `5372*` from `budget_pdf.account_chart`),
-  release-time row-sum check results from `published.haushalt_income_check`,
-  and state chart-of-accounts annotations (`display_label`, `label_truncated`,
-  `cash_effect`, `cash_effect_code`, `chart_source` from
-  `budget_pdf.account_chart`, also attached to `Line` and `AccountsItem`).
-  `haushalt.freeze` refuses to freeze a release that has no stored rows in
-  `published.haushalt_income_check`: run `haushalt release` again before
-  `haushalt freeze`.
+  whole-municipality accounts into general-finance tables), an `original_plan`
+  view whenever an applied supplementary budget amends that year's plan (kinds,
+  exact original single accounts, and levies before the supplement),
+  backend-computed positive-slice denominators (`positive_kinds_sum_eur`,
+  `positive_netted_sum_eur`), correction-pair netting (`netted_accounts`),
+  per-year course aggregation (`course_accounts`, `dropped_course_accounts`),
+  non-cash/internal dominance verdicts (`cash_effect_dominance`),
+  dropped-original totals (`dropped_original_total_eur`), annual-accounts
+  updated-plan totals (`updated_plan_row_eur`,
+  `updated_plan_accounts_sum_eur`), `"Paid on to district and state"`
+  (`levies`, identifying the district levy strictly by statutory account number
+  `5372*` from `budget_pdf.account_chart`), release-time row-sum check results
+  from `published.haushalt_income_check` (covering `default`, `planned`,
+  `plan_actual`, and `original_plan`), and state chart-of-accounts annotations
+  (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
+  `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
+  `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
+  stored rows in `published.haushalt_income_check`: run `haushalt release`
+  again before `haushalt freeze`.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields or `income/{fiscal_year}.json` were added aborts the portal

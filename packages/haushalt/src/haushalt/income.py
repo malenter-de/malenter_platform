@@ -272,11 +272,13 @@ def _enrich_income_kind_aggregates(entry: dict[str, Any]) -> dict[str, Any]:
         else sum(int(a["original_amount_eur"]) for a in dropped)
     )
 
+    positive_netted = [int(a["amount_eur"]) for a in netted if int(a["amount_eur"]) > 0]
     entry["netted_accounts"] = netted
     entry["course_accounts"] = course_accounts
     entry["dropped_course_accounts"] = dropped_course_accounts
     entry["cash_effect_dominance"] = dominance
     entry["dropped_original_total_eur"] = dropped_total
+    entry["positive_netted_sum_eur"] = sum(positive_netted) if positive_netted else None
     return entry
 
 
@@ -651,7 +653,7 @@ def _compute_row_check(
     unreported_count: int,
     non_fallback_count: int,
     tax_overview_source: Mapping[str, Any] | None,
-    is_annual_accounts: bool = False,
+    is_actual_column: bool = False,
 ) -> dict[str, Any]:
     if accounts_sum_eur is None or printed_row_eur is None:
         return {
@@ -667,7 +669,7 @@ def _compute_row_check(
     elif (
         tax_overview_source is not None
         and abs(gap) <= non_fallback_count * int(tax_overview_source["precision_eur"])
-    ) or (is_annual_accounts and abs(gap) * 2 <= max(1, non_fallback_count)):
+    ) or (is_actual_column and abs(gap) * 2 <= max(1, non_fallback_count)):
         status = "rounding"
     else:
         status = "mismatch"
@@ -1225,6 +1227,7 @@ def _extract_unit_block_accounts(
         unreported_count=unreported_count,
         non_fallback_count=len(accounts),
         tax_overview_source=None,
+        is_actual_column=(role == "actual"),
     )
     return _ExtractedUnitBlock(
         row=representative_row,
@@ -1452,7 +1455,7 @@ def _build_district_state_levies(
             transfer_sources = row_only_t_sources
             t_sum = sum(int(a["amount_eur"]) for a in transfer_accounts)
             transfer_check_computed = _compute_row_check(
-                accounts_sum_eur=t_sum,
+                accounts_sum_eur=None,
                 printed_row_eur=t_sum,
                 unreported_count=0,
                 non_fallback_count=0,
@@ -1570,20 +1573,32 @@ def _build_district_state_levies(
             interest_accounts = row_only_entries
             interest_sources = row_only_sources
             interest_check = {
-                "status": "exact",
-                "accounts_sum_eur": row_only_sum,
+                "status": "unverified",
+                "accounts_sum_eur": None,
                 "printed_row_eur": row_only_sum,
-                "gap_eur": 0,
+                "gap_eur": None,
                 "unreported_count": 0,
             }
             from_row_line_only = True
+
+    if (
+        not transfer_accounts
+        and not interest_accounts
+        and not transfers_block["dropped_original_accounts"]
+    ):
+        return None
 
     interest_check = _apply_stored_check(
         interest_check,
         stored_checks,
         (fiscal_year, view_basis, "interest", KIND_SLUG_INTEREST_PAID),
+        require_stored=require_stored_checks,
     )
-    interest_total: int | None = interest_check["accounts_sum_eur"]
+    interest_total: int | None = (
+        interest_check["printed_row_eur"]
+        if from_row_line_only
+        else interest_check["accounts_sum_eur"]
+    )
     whole_budget_included: bool | None = None
     whole_interest = _extract_whole_budget_interest(
         nodes, root, gf_units.finance_units, fiscal_year, role
@@ -1647,13 +1662,6 @@ def _build_district_state_levies(
         ),
     }
 
-    if (
-        not transfer_accounts
-        and not interest_accounts
-        and not transfers_block["dropped_original_accounts"]
-    ):
-        return None
-
     transfer_check = _apply_stored_check(
         transfer_check_computed,
         stored_checks,
@@ -1663,16 +1671,13 @@ def _build_district_state_levies(
     transfers_block["check"] = transfer_check
     transfers_block["total_eur"] = (
         transfer_check["printed_row_eur"]
-        if raw_transfers.tax_overview_source is not None
-        and transfer_check["printed_row_eur"] is not None
+        if (
+            (raw_transfers.tax_overview_source is not None or transfers_from_row_line_only)
+            and transfer_check["printed_row_eur"] is not None
+        )
         else transfer_check["accounts_sum_eur"]
     )
-    interest_block["check"] = _apply_stored_check(
-        interest_check,
-        stored_checks,
-        (fiscal_year, view_basis, "interest", KIND_SLUG_INTEREST_PAID),
-        require_stored=require_stored_checks,
-    )
+    interest_block["check"] = interest_check
 
     district_levy = next((acc for acc in transfer_accounts if acc["is_district_levy"]), None)
     return {
@@ -1724,6 +1729,7 @@ def _build_plan_income_view(
             "is_accounts_only": False,
             "printed_total_eur": None,
             "total_reported_eur": None,
+            "positive_kinds_sum_eur": None,
             "kinds": [],
             "drilldown_slugs_en": [],
             "general_finance_unit_slugs": [],
@@ -1849,6 +1855,11 @@ def _build_plan_income_view(
         require_stored_checks=require_stored_checks,
     )
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
+    pos_kinds = [
+        int(k["amount_eur"])
+        for k in sorted_kinds
+        if k["amount_eur"] is not None and int(k["amount_eur"]) > 0
+    ]
     return {
         "source_basis": "plan",
         "source_plan_year": plan_year,
@@ -1856,6 +1867,7 @@ def _build_plan_income_view(
         "is_accounts_only": False,
         "printed_total_eur": None if printed_total is None else int(printed_total),
         "total_reported_eur": sum(reported_amounts) if reported_amounts else None,
+        "positive_kinds_sum_eur": sum(pos_kinds) if pos_kinds else None,
         "kinds": sorted_kinds,
         "drilldown_slugs_en": drilldown_slugs,
         "general_finance_unit_slugs": gf_slugs,
@@ -2001,7 +2013,7 @@ def _build_accounts_income_view(
                     unreported_count=unreported,
                     non_fallback_count=len(acc_accounts),
                     tax_overview_source=None,
-                    is_annual_accounts=True,
+                    is_actual_column=True,
                 ),
                 stored_checks,
                 (fiscal_year, "default", "income_kind", slug_en),
@@ -2168,6 +2180,11 @@ def _build_accounts_income_view(
         )
 
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
+    pos_kinds = [
+        int(k["amount_eur"])
+        for k in sorted_kinds
+        if k["amount_eur"] is not None and int(k["amount_eur"]) > 0
+    ]
     return {
         "source_basis": "accounts",
         "source_plan_year": plan_actual_year,
@@ -2175,6 +2192,7 @@ def _build_accounts_income_view(
         "is_accounts_only": is_accounts_only,
         "printed_total_eur": None if printed_total is None else int(printed_total),
         "total_reported_eur": sum(reported_amounts) if reported_amounts else None,
+        "positive_kinds_sum_eur": sum(pos_kinds) if pos_kinds else None,
         "kinds": sorted_kinds,
         "drilldown_slugs_en": drilldown_slugs,
         "general_finance_unit_slugs": gf_slugs,
@@ -2206,6 +2224,9 @@ def build_income_answer_from_loaders(
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     require_stored_checks: bool = False,
+    original_plan_spec: tuple[int, str] | None = None,
+    load_original_task_lens: Callable[[int], Mapping[str, Any] | None] | None = None,
+    load_original_unit: Callable[[int, str], Mapping[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Assemble an ``Income`` payload from generic JSON loaders (DB snapshot or frozen dir)."""
     acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
@@ -2245,12 +2266,12 @@ def build_income_answer_from_loaders(
                 fiscal_year=fiscal_year,
                 plan_year=plan_actual_year,
                 role="actual",
-                view_basis="default",
+                view_basis="plan_actual",
                 tax_overview=tax_overview,
-                stored_checks={},
+                stored_checks=stored_checks,
                 load_task_lens=load_task_lens,
                 load_unit=load_unit,
-                require_stored_checks=False,
+                require_stored_checks=require_stored_checks,
             )
     else:
         assert fy_entry is not None
@@ -2290,6 +2311,25 @@ def build_income_answer_from_loaders(
                 require_stored_checks=require_stored_checks,
             )
 
+    original_plan_view: dict[str, Any] | None = None
+    if (
+        original_plan_spec is not None
+        and load_original_task_lens is not None
+        and load_original_unit is not None
+    ):
+        orig_py, orig_role = original_plan_spec
+        original_plan_view = _build_plan_income_view(
+            fiscal_year=fiscal_year,
+            plan_year=orig_py,
+            role=orig_role,
+            view_basis="original_plan",
+            tax_overview=None,
+            stored_checks=stored_checks,
+            load_task_lens=load_original_task_lens,
+            load_unit=load_original_unit,
+            require_stored_checks=require_stored_checks,
+        )
+
     return {
         "release": dict(release),
         "area": dict(area),
@@ -2297,6 +2337,7 @@ def build_income_answer_from_loaders(
         "default": default_view,
         "planned": planned_view,
         "plan_actual": plan_actual_view,
+        "original_plan": original_plan_view,
     }
 
 
@@ -2312,6 +2353,7 @@ def build_income_answer(
     """Build the ``Income`` payload for ``GET /v1/budget/{ars}/income/{fiscal_year}``."""
     from haushalt.answers import (
         _area_dict,
+        _original_release_view,
         _release_dict,
         get_accounts,
         get_budget,
@@ -2351,18 +2393,55 @@ def build_income_answer(
     def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
         return get_unit(data, ars, py, slug, product_areas=product_areas)
 
+    fy_entry = fy_by_year.get(fiscal_year)
+    supp_plan_years = {doc.plan_year for doc in data.documents if doc.supplement is not None}
+    original_plan_spec: tuple[int, str] | None = None
+    orig_release_cache: dict[int, PublishedRelease] = {}
+    if fy_entry is not None and supp_plan_years:
+        acc_summary = fy_entry.get("accounts")
+        has_acc = fiscal_year in acc_years and (
+            isinstance(acc_summary, Mapping)
+            and isinstance(acc_summary.get("totals"), Mapping)
+            and any(
+                acc_summary["totals"].get(k) is not None for k in ("income", "expenses", "result")
+            )
+        )
+        candidate = fy_entry.get("planned") if has_acc else fy_entry.get("best")
+        if isinstance(candidate, Mapping):
+            cand_py = int(candidate["plan_year"])
+            if cand_py in supp_plan_years:
+                original_plan_spec = (cand_py, str(candidate["role"]))
+
+    def _orig_data(py: int) -> PublishedRelease:
+        if py not in orig_release_cache:
+            orig_release_cache[py] = _original_release_view(data, py, restore_dropped_items=True)
+        return orig_release_cache[py]
+
+    def _load_original_task_lens(py: int) -> Mapping[str, Any] | None:
+        orig_data = _orig_data(py)
+        plan = get_plan(orig_data, ars, py)
+        if "task" not in plan.get("lenses", ()):
+            return None
+        return get_lens(orig_data, ars, py, "task", product_areas=product_areas)
+
+    def _load_original_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        return get_unit(_orig_data(py), ars, py, slug, product_areas=product_areas)
+
     accounts_payload = get_accounts(data, ars, fiscal_year) if fiscal_year in acc_years else None
     return build_income_answer_from_loaders(
         release=_release_dict(data.release),
         area=_area_dict(data.release),
         fiscal_year=fiscal_year,
-        fy_entry=fy_by_year.get(fiscal_year),
+        fy_entry=fy_entry,
         accounts_payload=accounts_payload,
         tax_overview=tax_overview,
         stored_checks=stored_checks,
         load_task_lens=_load_task_lens,
         load_unit=_load_unit,
         require_stored_checks=require_stored_checks and use_stored_checks,
+        original_plan_spec=original_plan_spec,
+        load_original_task_lens=_load_original_task_lens if original_plan_spec else None,
+        load_original_unit=_load_original_unit if original_plan_spec else None,
     )
 
 
@@ -2427,6 +2506,10 @@ def compute_income_checks(
         _collect_view(fy, "default", answer["default"])
         if answer["planned"] is not None:
             _collect_view(fy, "planned", answer["planned"])
+        if answer.get("plan_actual") is not None:
+            _collect_view(fy, "plan_actual", answer["plan_actual"])
+        if answer.get("original_plan") is not None:
+            _collect_view(fy, "original_plan", answer["original_plan"])
 
     rows.sort(key=lambda r: (r.fiscal_year, r.view_basis, r.section, r.slug_en))
     return tuple(rows)

@@ -14,7 +14,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from budget_pdf.plans import Column, Reading, Row, Table, Unit
+from budget_pdf.plans import Column, Item, Reading, Row, Table, Unit
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.instance import load_instance, load_source
 from haushalt.load import load_reading
@@ -64,10 +64,12 @@ def _synthetic_income_reading(plan_year: int) -> Reading:
     )
     tax_rows = _result_rows(100_000, 30_000)
     tax_rows[1].items = [
-        Row(1, 10, item="4012000", words=["Grundsteuer", "B"], amounts={6: 100_000}),
+        Item(number="4012000", row=1, page=10, words=["Grundsteuer", "B"], amounts={6: 100_000}),
     ]
     tax_rows[15].items = [
-        Row(15, 10, item="5372000", words=["Allgemeine", "Umlage"], amounts={6: 30_000}),
+        Item(
+            number="5372000", row=15, page=10, words=["Allgemeine", "Umlage"], amounts={6: 30_000}
+        ),
     ]
     tax_table = Table(
         statement="result",

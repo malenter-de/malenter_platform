@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -35,6 +36,7 @@ from haushalt.answers import (
     accounts_column_role,
 )
 from haushalt.freeze import freeze_release, load_contract_validator
+from haushalt.income import compute_income_checks
 from haushalt.load import map_reading, read_pdf
 from malenter.freeze import ReleaseRow
 
@@ -139,6 +141,7 @@ def _published_release_for_accounts(
         units=tuple(units),
         amounts=tuple(all_amounts),
     )
+    release = replace(release, income_checks=compute_income_checks(release))
     return release, amounts_by_year
 
 
@@ -214,9 +217,23 @@ def test_archived_accounts_2025_rows_1_2_4_5_7_match_released_figures(
                 }
             )
 
-        assert row_entry["items"] == expected_items, (
+        actual_core_items = [
+            {k: it[k] for k in ("item", "label", "page", "amounts")} for it in row_entry["items"]
+        ]
+        assert actual_core_items == expected_items, (
             f"2025 result row {target_row} items differ from released figures"
         )
+        for it in row_entry["items"]:
+            for chart_key in (
+                "display_label",
+                "label_truncated",
+                "cash_effect",
+                "cash_effect_code",
+                "chart_source",
+            ):
+                assert chart_key in it, (
+                    f"2025 result row {target_row} item {it['item']} missing {chart_key}"
+                )
 
         # Verify per-column sum rule within rounding (half a euro per item).
         for col_idx, row_amount in enumerate(row_entry["amounts"]):

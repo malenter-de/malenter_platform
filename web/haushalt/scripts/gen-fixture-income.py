@@ -150,7 +150,9 @@ def enrich_api_dir(api_dir: Path, *, validate: bool = False) -> None:
                     acc_by_year[int(acc_file.stem)] = _read_json(acc_file)
 
         lens_cache: dict[int, dict[str, Any] | None] = {}
+        orig_lens_cache: dict[int, dict[str, Any] | None] = {}
         unit_cache: dict[tuple[int, str], dict[str, Any] | None] = {}
+        orig_unit_cache: dict[tuple[int, str], dict[str, Any] | None] = {}
 
         def _load_task_lens(
             py: int,
@@ -160,6 +162,17 @@ def enrich_api_dir(api_dir: Path, *, validate: bool = False) -> None:
         ) -> dict[str, Any] | None:
             if py not in _cache:
                 p = _ars_dir / "plans" / str(py) / "lenses/task.json"
+                _cache[py] = _read_json(p) if p.is_file() else None
+            return _cache[py]
+
+        def _load_original_task_lens(
+            py: int,
+            *,
+            _ars_dir: Path = ars_dir,
+            _cache: dict[int, dict[str, Any] | None] = orig_lens_cache,
+        ) -> dict[str, Any] | None:
+            if py not in _cache:
+                p = _ars_dir / "plans" / str(py) / "original/lenses/task.json"
                 _cache[py] = _read_json(p) if p.is_file() else None
             return _cache[py]
 
@@ -176,18 +189,78 @@ def enrich_api_dir(api_dir: Path, *, validate: bool = False) -> None:
                 _cache[key] = _read_json(p) if p.is_file() else None
             return _cache[key]
 
+        def _revert_unit_to_original(detail: dict[str, Any]) -> dict[str, Any]:
+            out = json.loads(json.dumps(detail))
+            out.pop("supplements", None)
+            for table in out.get("tables") or ():
+                for line in table.get("lines") or ():
+                    replaced = line.get("replaced")
+                    if not isinstance(replaced, list):
+                        continue
+                    amounts = list(line.get("amounts") or ())
+                    for idx, rep in enumerate(replaced):
+                        if (
+                            isinstance(rep, dict)
+                            and rep.get("amount_eur") is not None
+                            and idx < len(amounts)
+                        ):
+                            amounts[idx] = int(rep["amount_eur"])
+                    line["amounts"] = amounts
+                    line.pop("replaced", None)
+            return out
+
+        def _load_original_unit(
+            py: int,
+            slug: str,
+            *,
+            _cache: dict[tuple[int, str], dict[str, Any] | None] = orig_unit_cache,
+        ) -> dict[str, Any] | None:
+            key = (py, slug)
+            if key not in _cache:
+                base = _load_unit(py, slug)
+                _cache[key] = _revert_unit_to_original(base) if base is not None else None
+            return _cache[key]
+
+        supp_plan_years = {
+            int(p["plan_year"])
+            for p in budget.get("plans") or ()
+            if p.get("supplements")
+            or (ars_dir / "plans" / str(p["plan_year"]) / "original/lenses/task.json").is_file()
+        }
+
         all_years = sorted(set(fy_by_year) | set(acc_by_year))
         for fy in all_years:
+            fy_entry = fy_by_year.get(fy)
+            acc_payload = acc_by_year.get(fy)
+            original_plan_spec: tuple[int, str] | None = None
+            if fy_entry is not None and supp_plan_years:
+                acc_summary = fy_entry.get("accounts")
+                has_acc = acc_payload is not None and (
+                    isinstance(acc_summary, dict)
+                    and isinstance(acc_summary.get("totals"), dict)
+                    and any(
+                        acc_summary["totals"].get(k) is not None
+                        for k in ("income", "expenses", "result")
+                    )
+                )
+                candidate = fy_entry.get("planned") if has_acc else fy_entry.get("best")
+                if isinstance(candidate, dict):
+                    cand_py = int(candidate["plan_year"])
+                    if cand_py in supp_plan_years:
+                        original_plan_spec = (cand_py, str(candidate["role"]))
             answer = build_income_answer_from_loaders(
                 release=release,
                 area=area,
                 fiscal_year=fy,
-                fy_entry=fy_by_year.get(fy),
-                accounts_payload=acc_by_year.get(fy),
+                fy_entry=fy_entry,
+                accounts_payload=acc_payload,
                 tax_overview=tax_overview,
                 stored_checks={},
                 load_task_lens=_load_task_lens,
                 load_unit=_load_unit,
+                original_plan_spec=original_plan_spec,
+                load_original_task_lens=_load_original_task_lens if original_plan_spec else None,
+                load_original_unit=_load_original_unit if original_plan_spec else None,
             )
             if validator is not None:
                 validator.validate("getIncome", f"/v1/budget/{ars}/income/{fy}", answer)

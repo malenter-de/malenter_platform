@@ -3533,7 +3533,12 @@ def get_plan(
     return out
 
 
-def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedRelease:
+def _original_release_view(
+    data: PublishedRelease,
+    plan_year: int,
+    *,
+    restore_dropped_items: bool = False,
+) -> PublishedRelease:
     """Return an in-memory ``PublishedRelease`` view of ``plan_year`` as first decided."""
     supp_shas = {
         doc.sha256
@@ -3588,6 +3593,34 @@ def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedR
             continue
         else:
             reverted_amounts.append(row)
+
+    if restore_dropped_items:
+        for dropped in data.dropped_items:
+            if dropped.plan_year != plan_year:
+                continue
+            reverted_amounts.append(
+                AmountRow(
+                    ars=dropped.ars,
+                    plan_year=dropped.plan_year,
+                    statement=dropped.statement,
+                    unit_slug=dropped.unit_slug,
+                    part=dropped.part,
+                    position=dropped.position,
+                    row_no=dropped.row_no,
+                    item_no=dropped.item_no,
+                    breakdown=dropped.breakdown,
+                    is_total=dropped.is_total,
+                    account_groups=dropped.account_groups,
+                    label=dropped.label,
+                    column_no=dropped.column_no,
+                    kind=dropped.kind,
+                    fiscal_year=dropped.fiscal_year,
+                    amount_eur=dropped.amount_eur,
+                    check_status=dropped.check_status,
+                    document_sha256=dropped.document_sha256,
+                    page=dropped.page,
+                )
+            )
 
     return PublishedRelease(
         release=data.release,

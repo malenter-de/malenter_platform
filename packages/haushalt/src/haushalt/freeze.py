@@ -133,7 +133,7 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                 if isinstance(doc, Mapping):
                     _validate_document_correction_blocks(doc, address=address)
         elif op_id == "getIncome":
-            for view_name in ("default", "planned"):
+            for view_name in ("default", "planned", "plan_actual", "original_plan"):
                 view_obj = payload.get(view_name)
                 if not isinstance(view_obj, Mapping):
                     continue
