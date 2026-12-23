@@ -29,14 +29,38 @@
 	},
 	"trails": {
 		"task": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "area-5", "kind": "area", "label": "Gestaltung der Umwelt" },
-			{ "id": "group-5-1", "kind": "group", "label": "Räumliche Planung" },
-			{ "id": "unit-produktbudget-51101", "kind": "unit", "label": "Natur und Wege" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-5",
+				"kind": "area",
+				"label": "Gestaltung der Umwelt"
+			},
+			{
+				"id": "group-5-1",
+				"kind": "group",
+				"label": "Räumliche Planung"
+			},
+			{
+				"id": "unit-produktbudget-51101",
+				"kind": "unit",
+				"label": "Natur und Wege"
+			}
 		],
 		"department": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unit-produktbudget-51101", "kind": "unit", "label": "Natur und Wege" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-51101",
+				"kind": "unit",
+				"label": "Natur und Wege"
+			}
 		]
 	},
 	"children": [],
@@ -47,7 +71,14 @@
 			"detailed": false,
 			"pages": [28],
 			"check": "exact",
-			"columns": [{ "column": 1, "kind": "plan", "role": "plan", "fiscal_year": 2026 }],
+			"columns": [
+				{
+					"column": 1,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				}
+			],
 			"lines": [
 				{
 					"row": 10,
@@ -57,7 +88,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 28,
-					"amounts": [2000000]
+					"amounts": [2000000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 18,
@@ -67,7 +103,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 28,
-					"amounts": [3000000]
+					"amounts": [3000000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -77,7 +118,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 28,
-					"amounts": [-1000000]
+					"amounts": [-1000000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

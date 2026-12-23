@@ -39,6 +39,7 @@ export type {
 	ReplacedResultFigures,
 	ResultFigures,
 	Role,
+	RowBlock,
 	SelectedMunicipality,
 	SeriesBreak,
 	Statement,

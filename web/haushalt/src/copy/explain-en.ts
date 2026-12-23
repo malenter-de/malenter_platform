@@ -10,6 +10,13 @@ export const explainMethodEn = {
 };
 
 export const explainEn: ExplainCopy = {
+	/** Short explanations beside the plain names the API delivers, by the kind's English address part. */
+	kindHints: {
+		transfers: "funds from state, federal and district level",
+		"rents-and-sales": "also admission fees",
+		depreciation: "wear on buildings and equipment",
+		"grants-and-levies": "also social benefits",
+	} as Record<string, string>,
 	heading: "What is behind this figure?",
 	footnoteText:
 		"These statements are computed from the rows of the operating plan (result plan). They describe the figures without judging them.",
@@ -17,27 +24,6 @@ export const explainEn: ExplainCopy = {
 		"These statements are computed from the rows of the annual accounts' result statement. They describe the figures without judging them.",
 	footnoteLink: "Read the method",
 	percentBelowMin: "under 0.1%",
-	kinds: {
-		"1": "Taxes",
-		"2": "Grants and allocations (funds from state, federal and district level)",
-		"3": "Other transfers",
-		"4": "Fees and contributions",
-		"5": "Charges (for example rent and admission fees)",
-		"6": "Cost reimbursements",
-		"7": "Other income",
-		"8": "Self-constructed assets",
-		"9": "Changes in inventory",
-		"11": "Staff",
-		"12": "Pensions",
-		"13": "Goods and services",
-		"14": "Depreciation (wear on buildings and equipment)",
-		"15": "Payments to others (grants, levies, social benefits)",
-		"16": "Other expenses",
-		"20": "Interest received",
-		"21": "Interest paid",
-		"24": "Internal charges between units (received)",
-		"25": "Internal charges between units (charged)",
-	},
 	composition: {
 		zeroOmittedOne: "1 other kind is reported at €0 and is left out.",
 		zeroOmittedMany: "{count} other kinds are reported at €0 and are left out.",

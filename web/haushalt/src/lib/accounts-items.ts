@@ -12,8 +12,7 @@ import {
 	incomeKindAnchorId,
 	incomeKindRoute,
 	incomeRoute,
-	plainExpenseKindLabel,
-	plainIncomeKindLabel,
+	type KindRouteRef,
 	tableCsvDataHref,
 	yearRoute,
 } from "../i18n/routes.ts";
@@ -25,8 +24,7 @@ import {
 	netAccountCorrectionPairs,
 	summarizeCashEffectDominance,
 } from "./accounts-chart.ts";
-import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
-import type { AccountsKindFigures, AnnualAccounts } from "./api/index.ts";
+import type { AccountsKindFigures, AnnualAccounts, RowBlock } from "./api/index.ts";
 import { countIndividualByAmounts, escapeCsvCell, PICTURE_ANCHOR, sumAmounts } from "./budget.ts";
 import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep, shadeForRank } from "./colours.ts";
 import { sortIncomeKinds } from "./flow.ts";
@@ -43,6 +41,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { type RowMetaLike, requireRowBlock, rowPlainName } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { assignEllipsisFreeRingLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
@@ -74,6 +73,7 @@ export interface AccountsNettedBreakdownItem extends AccountsBreakdownItem {
 export interface ExtractedAccountsKindBreakdown {
 	side: AccountsKindSide;
 	row: number;
+	kindRef: KindRouteRef;
 	printedRowLabel: string;
 	plainLabel: string;
 	plainLabelLang?: string;
@@ -148,21 +148,25 @@ function findColumnIndices(accounts: AnnualAccounts): { actualIdx: number; updat
 }
 
 function getKindRowsForSide(accounts: AnnualAccounts, side: AccountsKindSide): AccountsKindFigures[] {
-	const targetFeeds = side === "income" ? ACCOUNTS_FEEDS_INCOME : ACCOUNTS_FEEDS_EXPENSES;
+	const targetBlock: RowBlock = side === "income" ? "ordinary_income" : "ordinary_expenses";
 	const targetSign = side === "income" ? 1 : -1;
-	return accounts.result.filter((r) => r.feeds === targetFeeds && r.sign === targetSign).sort((a, b) => a.row - b.row);
+	return accounts.result
+		.filter(
+			(r) =>
+				requireRowBlock(r, `accounts ${accounts.fiscal_year} row ${r.row}`) === targetBlock && r.sign === targetSign,
+		)
+		.sort((a, b) => a.row - b.row);
 }
 
 /** Resolve plain display label and optional official printed label for an accounts kind row. */
 export function resolveAccountsKindLabels(
-	row: number,
-	printedLabel: string,
+	kind: RowMetaLike & { row: number; label: string },
 	side: AccountsKindSide,
 	locale: Locale,
 ): { plainLabel: string; plainLabelLang?: string; officialLabel?: string } {
 	const dataLang = locale === "de" ? undefined : "de";
-	const plain = side === "income" ? plainIncomeKindLabel(row, locale) : plainExpenseKindLabel(row, locale);
-	const trimmedPrinted = normalizePrintedLabel(printedLabel).trim();
+	const plain = rowPlainName(kind, locale);
+	const trimmedPrinted = normalizePrintedLabel(kind.label).trim();
 	if (plain) {
 		const officialLabel =
 			trimmedPrinted && trimmedPrinted.toLowerCase() !== plain.toLowerCase() ? trimmedPrinted : undefined;
@@ -173,8 +177,8 @@ export function resolveAccountsKindLabels(
 	}
 	const fallback =
 		side === "income"
-			? fill(copy[locale].income.kindFallbackLabel, { row })
-			: fill(copy[locale].expenseKind.kindFallbackLabel, { row });
+			? fill(copy[locale].income.kindFallbackLabel, { row: kind.row })
+			: fill(copy[locale].expenseKind.kindFallbackLabel, { row: kind.row });
 	return { plainLabel: fallback, plainLabelLang: undefined, officialLabel: undefined };
 }
 
@@ -245,7 +249,7 @@ export function extractAccountsKindBreakdown(
 	const kindRow = getKindRowsForSide(accounts, side).find((r) => r.row === row);
 	if (!kindRow?.items || kindRow.items.length === 0) return null;
 
-	const { plainLabel, plainLabelLang, officialLabel } = resolveAccountsKindLabels(row, kindRow.label, side, locale);
+	const { plainLabel, plainLabelLang, officialLabel } = resolveAccountsKindLabels(kindRow, side, locale);
 	const rowActual = actualIdx < kindRow.amounts.length ? (kindRow.amounts[actualIdx] ?? null) : null;
 	const rowUpdatedPlan =
 		updatedPlanIdx !== -1 && updatedPlanIdx < kindRow.amounts.length ? (kindRow.amounts[updatedPlanIdx] ?? null) : null;
@@ -328,6 +332,7 @@ export function extractAccountsKindBreakdown(
 	return {
 		side,
 		row,
+		kindRef: kindRow,
 		printedRowLabel: kindRow.label,
 		plainLabel,
 		plainLabelLang,
@@ -466,7 +471,7 @@ export function prepareAccountsItemsTableModel(
 		roundingNote,
 		truncatedLabelNote: breakdown.items.some((it) => it.isTruncatedInPlan) ? ai.truncatedInPlanNote : null,
 		csvHref: tableCsvDataHref(csvText),
-		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, breakdown.side, breakdown.row, breakdown.plainLabel),
+		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, breakdown.side, breakdown.kindRef),
 		csvLabel: ai.csvLabel,
 		csvMeta: ai.csvMeta,
 	};
@@ -642,11 +647,16 @@ export function prepareAccountsKindExplorer(params: {
 	const siblingRaw = getKindRowsForSide(accounts, breakdown.side)
 		.map((k) => {
 			const amt = actualIdx !== -1 && actualIdx < k.amounts.length ? (k.amounts[actualIdx] ?? null) : null;
-			const labels = resolveAccountsKindLabels(k.row, k.label, breakdown.side, locale);
+			const labels = resolveAccountsKindLabels(k, breakdown.side, locale);
 			return {
 				row: k.row,
 				label: labels.plainLabel,
 				labelLang: labels.plainLabelLang,
+				block: k.block,
+				plain_de: k.plain_de,
+				plain_en: k.plain_en,
+				slug_de: k.slug_de,
+				slug_en: k.slug_en,
 				amount: amt ?? 0,
 			};
 		})
@@ -671,27 +681,17 @@ export function prepareAccountsKindExplorer(params: {
 			const startAngle = angleCursor;
 			const endAngle = angleCursor + frac * Math.PI * 2;
 			angleCursor = endAngle;
-			const sibLang = isIncome
-				? plainIncomeKindLabel(sib.row, locale)
-					? undefined
-					: locale === "de"
-						? undefined
-						: "de"
-				: plainExpenseKindLabel(sib.row, locale)
-					? undefined
-					: locale === "de"
-						? undefined
-						: "de";
+			const sibLang = rowPlainName(sib, locale) ? undefined : locale === "de" ? undefined : "de";
 			const title = `${sib.label}: ${formatAmtExact(sib.amount)} (${formatPct(frac)})`;
 			const isCurrent = sib.row === breakdown.row;
 			const sliceHref = isCurrent
 				? undefined
 				: drilldownRows.has(sib.row)
 					? isIncome
-						? `${incomeKindRoute(locale, fiscalYear, sib.row, "default", sib.label)}#${PICTURE_ANCHOR}`
-						: `${expenseKindRoute(locale, fiscalYear, sib.row, sib.label)}#${PICTURE_ANCHOR}`
+						? `${incomeKindRoute(locale, fiscalYear, sib, "default")}#${PICTURE_ANCHOR}`
+						: `${expenseKindRoute(locale, fiscalYear, sib)}#${PICTURE_ANCHOR}`
 					: isIncome
-						? `${incomeRoute(locale, fiscalYear, "default")}#${incomeKindAnchorId(sib.row, locale, sib.label)}`
+						? `${incomeRoute(locale, fiscalYear, "default")}#${incomeKindAnchorId(sib, locale)}`
 						: undefined;
 			slices.push({ startAngle, endAngle, title, titleLang: sibLang, href: sliceHref });
 			if (isCurrent) {
@@ -760,6 +760,7 @@ export function prepareAccountsKindExplorer(params: {
 /** Build the multi-year per-account course for an annual-accounts expense kind across all released accounts years. */
 export function prepareExpenseKindItemsCourse(params: {
 	row: number;
+	kindRef?: KindRouteRef;
 	kindLabel: string;
 	fiscalYear: number;
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
@@ -767,7 +768,13 @@ export function prepareExpenseKindItemsCourse(params: {
 	/** Suppress the course-level cut-off label note when already rendered in the breakdown above. */
 	suppressTruncatedLabelNote?: boolean;
 }): PreparedItemsCourse {
-	const { row, kindLabel, fiscalYear, accountsByYear, locale, suppressTruncatedLabelNote = false } = params;
+	const { row, kindRef, kindLabel, fiscalYear, accountsByYear, locale, suppressTruncatedLabelNote = false } = params;
+	const resolvedKindRef: KindRouteRef = kindRef ??
+		accountsByYear.get(fiscalYear)?.result.find((r) => r.row === row) ??
+		[...accountsByYear.values()].flatMap((a) => a.result).find((r) => r.row === row) ?? {
+			row,
+			label: kindLabel,
+		};
 	const t = copy[locale];
 	const ek = t.expenseKind;
 
@@ -865,7 +872,7 @@ export function prepareExpenseKindItemsCourse(params: {
 		tableSummary: ek.itemsCourseTableSummary,
 		tableCaption: fill(ek.itemsCourseTableCaption, { kindName: kindLabel }),
 		tableRegionLabel: fill(ek.itemsCourseTableRegionLabel, { kindName: kindLabel }),
-		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, "expenses", row, kindLabel).replace(
+		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, "expenses", resolvedKindRef).replace(
 			/\.csv$/,
 			"-verlauf.csv",
 		),

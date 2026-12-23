@@ -154,9 +154,8 @@ Open low findings of the package reviews, none visible to a resident:
 - `finanzstatistik`: the debt reader reads a table in "Tsd. Euro" as
   euros (the file of 2026-12-18 is in euros); values leave the answers
   as floats; an old release breaks once an indicator is renamed;
-- `web/haushalt`: trend links are paired with units by index; income
-  catch-all recognised by label text; hard-coded row numbers in
-  `investments.ts`; the slot policy partly outside `colours.ts`.
+- `web/haushalt`: trend links are paired with units by index;
+  the slot policy partly outside `colours.ts`.
 
 ### The platform strand: work packages
 

@@ -129,7 +129,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 28,
-					"amounts": [100000, 100000, 0, 100000]
+					"amounts": [100000, 100000, 0, 100000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 18,
@@ -139,7 +144,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 28,
-					"amounts": [500000, 500000, 0, 550000]
+					"amounts": [500000, 500000, 0, 550000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -149,7 +159,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 28,
-					"amounts": [-400000, -400000, 0, -450000]
+					"amounts": [-400000, -400000, 0, -450000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

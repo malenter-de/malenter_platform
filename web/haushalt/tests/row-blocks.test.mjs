@@ -1,0 +1,534 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
+import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
+import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
+import { computeComposition, explainNode } from "../src/lib/explain.ts";
+import { prepareAccountsExplainProps } from "../src/lib/explain-props.ts";
+import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
+import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichAccountsPayload, enrichCorrection, enrichLine, PARTIAL_RESULT_27_META } from "./helpers/row-meta.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(__dirname, "..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
+const accountsFixtureApiRoot = path.join(pkgRoot, "tests/fixture-accounts/api");
+const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const fsFixtureApiRoot = path.join(pkgRoot, "tests/fixture/finanzstatistik/api");
+
+async function makeTempDir(prefix) {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	return mkdtemp(path.join(astroCache, prefix));
+}
+
+test("hh-arch-blocks: old frozen release without row block fails client reads and Astro portal build loudly", async () => {
+	const tmpBase = await makeTempDir("test-missing-block-");
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+	const prevDir = process.env.HAUSHALT_API_DIR;
+
+	try {
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+
+		// 1. Strip `block` from one lens kind in 2026 task.json.
+		const taskPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/lenses/task.json");
+		const taskJson = JSON.parse(await readFile(taskPath, "utf8"));
+		delete taskJson.nodes[0].kinds[0].block;
+		await writeFile(taskPath, JSON.stringify(taskJson, null, 2), "utf8");
+
+		process.env.HAUSHALT_API_DIR = apiCopy;
+		await assert.rejects(
+			() => getLens("999990000000", 2026, "task"),
+			/Missing or invalid row block[\s\S]*haushalt release[\s\S]*haushalt freeze/i,
+			"getLens must fail with a clear release-and-freeze-again message when block is missing",
+		);
+
+		// 2. Real Astro build against the old release must fail loudly with the same instruction.
+		const res = spawnSync(astroBin, ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiCopy,
+				HAUSHALT_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+				BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+				FINANZSTATISTIK_API_DIR: fsFixtureApiRoot,
+			},
+		});
+		assert.notEqual(res.status, 0, "Astro build must fail on an old frozen release lacking row block metadata");
+		const output = `${res.stdout}\n${res.stderr}`;
+		assert.match(
+			output,
+			/haushalt release.*haushalt freeze/i,
+			`Astro build error must tell the operator to release and freeze again, got:\n${output}`,
+		);
+
+		// 3. Unit table line lacking `block` also fails getUnit loudly.
+		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
+		delete unitJson.tables[0].lines[0].block;
+		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+		await assert.rejects(
+			() => getUnit("999990000000", 2026, "produktbudget-11101"),
+			/Missing or invalid row block[\s\S]*haushalt release[\s\S]*haushalt freeze/i,
+		);
+
+		// 4. Amend correction lacking `block` fails listDocuments loudly.
+		const docsPath = path.join(apiCopy, "v1/budget/999990000000/documents.json");
+		const docsJson = JSON.parse(await readFile(docsPath, "utf8"));
+		docsJson.documents[0].corrections = [
+			{
+				kind: "amend",
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					name: "Verwaltung",
+					code: "1.1.1.01",
+					is_whole_budget: false,
+				},
+				statement: "result",
+				part: 1,
+				page: 10,
+				row: 11,
+				item: null,
+				label: "Personalaufwendungen",
+				column: 1,
+				column_kind: "plan",
+				fiscal_year: 2026,
+				printed_eur: 1000,
+				corrected_eur: 2000,
+				printed_unit: null,
+				note: "Korrektur",
+				note_en: "Correction",
+			},
+		];
+		await writeFile(docsPath, JSON.stringify(docsJson, null, 2), "utf8");
+		await assert.rejects(
+			() => listDocuments("999990000000"),
+			/Missing or invalid row block[\s\S]*haushalt release[\s\S]*haushalt freeze/i,
+		);
+
+		// 5. Annual accounts kind lacking `block` fails getAccounts loudly.
+		const accCopy = path.join(tmpBase, "acc-api");
+		await cp(accountsFixtureApiRoot, accCopy, { recursive: true });
+		const accPath = path.join(accCopy, "v1/budget/999990000000/accounts/2025.json");
+		const accJson = JSON.parse(await readFile(accPath, "utf8"));
+		delete accJson.result[0].block;
+		await writeFile(accPath, JSON.stringify(accJson, null, 2), "utf8");
+		process.env.HAUSHALT_API_DIR = accCopy;
+		await assert.rejects(
+			() => getAccounts("999990000000", 2025),
+			/Missing or invalid row block[\s\S]*haushalt release[\s\S]*haushalt freeze/i,
+		);
+	} finally {
+		if (prevDir === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevDir;
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-arch-blocks: prepareAccountsExplainProps reads financial rows 19/20 directly from block without renumbering", () => {
+	const accounts = enrichAccountsPayload({
+		release: { label: "2026-01-15.1", released_at: "2026-01-15T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterdorf" },
+		fiscal_year: 2025,
+		document: {
+			kind: "annual_accounts",
+			plan_year: 2025,
+			sha256: "a".repeat(64),
+			official_url: "https://example.invalid/ja2025.pdf",
+			fetched_at: "2026-01-10T00:00:00Z",
+			title: "Jahresabschluss 2025",
+			publisher: "Musterdorf",
+			held_back: 0,
+		},
+		columns: [
+			{ column: 1, kind: "result", role: "actual", fiscal_year: 2024 },
+			{ column: 2, kind: "result", role: "actual", fiscal_year: 2025 },
+		],
+		result: [
+			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [1_000_000, 1_100_000], items: [] },
+			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 17, amounts: [900_000, 950_000], items: [] },
+			{ row: 19, label: "Finanzerträge", sign: 1, feeds: 21, amounts: [20_000, 30_000], items: [] },
+			{ row: 20, label: "Zinsen und ähnliche Aufwendungen", sign: -1, feeds: 21, amounts: [80_000, 70_000], items: [] },
+		],
+		financial: [],
+	});
+	const summary = {
+		sha256: "a".repeat(64),
+		totals: { fiscal_year: 2025, role: "actual", income: 1_100_000, expenses: 950_000, result: 110_000 },
+		updated_plan: null,
+		financial: null,
+	};
+
+	const propsDe = prepareAccountsExplainProps(accounts, summary, "de");
+	assert.ok(propsDe, "prepareAccountsExplainProps must succeed");
+	const finRow = propsDe.bridge.rows.find((r) => r.kind === "financial_result");
+	assert.ok(finRow, "financial_result bridge row must be present");
+	assert.equal(finRow.amount.exact, "−40.000\u00a0€");
+	assert.equal(finRow.subRows?.length, 2);
+	assert.equal(finRow.subRows?.[0]?.amount.exact, "+30.000\u00a0€");
+	assert.equal(finRow.subRows?.[1]?.amount.exact, "−70.000\u00a0€");
+});
+
+test("hh-arch-blocks: isOtherIncomeKind relies strictly on block and slug_en, ignoring printed label wording", () => {
+	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-income" }), true);
+	// Arbitrary printed label still matches when API says block=ordinary_income & slug_en=other-income:
+	const sorted = sortIncomeKinds([
+		{ row: 1, label: "Steuern", block: "ordinary_income", slug_en: "taxes", amount: 5_000_000 },
+		{ row: 6, label: "Kostenerstattungen", block: "ordinary_income", slug_en: "reimbursements", amount: 100_000 },
+		{ row: 99, label: "Unbekannte Überschrift", block: "ordinary_income", slug_en: "other-income", amount: 500_000 },
+	]);
+	assert.deepEqual(
+		sorted.map((i) => i.row),
+		[1, 6, 99],
+	);
+	// Printed wording alone without block+slug_en does NOT trigger regex matching:
+	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-transfers" }), false);
+	assert.equal(isOtherIncomeKind({ block: "ordinary_expenses", slug_en: "other-income" }), false);
+});
+
+test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
+	const origSha = "a".repeat(64);
+	const suppSha = "b".repeat(64);
+	const originalDoc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 100,
+		fetched_at: "2026-01-15T10:00:00Z",
+		tables: 10,
+		held_back: 0,
+		held_back_tables: [],
+	};
+	const supplements = [
+		{
+			number: 1,
+			title: "1. Nachtragshaushalt 2026",
+			official_url: "https://example.invalid/nachtrag-1-2026.pdf",
+			sha256: suppSha,
+			pages: 20,
+			source_date: "2026-07-15",
+		},
+	];
+	const columns = [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }];
+	const makeLine = (statement, row, label, inForce, original) =>
+		enrichLine(
+			{
+				row,
+				item: null,
+				breakdown: null,
+				total: true,
+				groups: [],
+				label,
+				page: 12,
+				amounts: [inForce],
+				replaced: [
+					{
+						amount_eur: original,
+						document_sha256: origSha,
+						page: 12,
+						supplement: 1,
+						supplement_document_sha256: suppSha,
+						supplement_page: 5,
+					},
+				],
+			},
+			statement,
+		);
+
+	const resultTable = {
+		statement: "result",
+		part: 1,
+		detailed: false,
+		pages: [12],
+		check: "exact",
+		columns,
+		lines: [
+			makeLine("result", 10, "Summe ordentliche Erträge", 1_500_000, 1_200_000),
+			makeLine("result", 18, "Summe ordentliche Aufwendungen", 981_400, 1_105_900),
+			makeLine("result", 19, "Ergebnis der laufenden Verwaltungstätigkeit", 518_600, 94_100),
+			makeLine("result", 26, "Jahresergebnis", 480_000, 80_000),
+		],
+	};
+	const resNotice = buildUnitTableSupplementNotice({
+		table: resultTable,
+		planYear: 2026,
+		originalDoc,
+		supplements,
+		locale: "de",
+	});
+	assert.ok(resNotice);
+	const resByLabel = new Map([...resNotice.topChanges, ...resNotice.allChanges].map((c) => [c.label, c]));
+	// Balance rows (19 ordinary_result, 26 result) carry explicit + sign:
+	assert.equal(resByLabel.get("Ergebnis der laufenden Verwaltungstätigkeit")?.inForceText, "+518.600\u00a0€");
+	assert.equal(resByLabel.get("Ergebnis der laufenden Verwaltungstätigkeit")?.originalText, "+94.100\u00a0€");
+	assert.equal(resByLabel.get("Jahresergebnis")?.inForceText, "+480.000\u00a0€");
+	assert.equal(resByLabel.get("Jahresergebnis")?.originalText, "+80.000\u00a0€");
+	// Sum rows (10 ordinary_income, 18 ordinary_expenses) stay unsigned:
+	assert.equal(resByLabel.get("Summe ordentliche Erträge")?.inForceText, "1.500.000\u00a0€");
+	assert.equal(resByLabel.get("Summe ordentliche Aufwendungen")?.inForceText, "981.400\u00a0€");
+
+	const financialTable = {
+		statement: "financial",
+		part: 1,
+		detailed: false,
+		pages: [13],
+		check: "exact",
+		columns,
+		lines: [
+			makeLine("financial", 17, "Saldo aus laufender Verwaltungstätigkeit", 320_000, 110_000),
+			makeLine("financial", 26, "Summe der investiven Einzahlungen", 410_000, 290_000),
+			makeLine("financial", 34, "Summe der investiven Auszahlungen", 165_900, 233_500),
+		],
+	};
+	const finNotice = buildUnitTableSupplementNotice({
+		table: financialTable,
+		planYear: 2026,
+		originalDoc,
+		supplements,
+		locale: "de",
+	});
+	assert.ok(finNotice);
+	const finByLabel = new Map([...finNotice.topChanges, ...finNotice.allChanges].map((c) => [c.label, c]));
+	// Operating cash balance (17 operating) carries explicit + sign:
+	assert.equal(finByLabel.get("Saldo aus laufender Verwaltungstätigkeit")?.inForceText, "+320.000\u00a0€");
+	assert.equal(finByLabel.get("Saldo aus laufender Verwaltungstätigkeit")?.originalText, "+110.000\u00a0€");
+	// Investing inflow/outflow sums (26 investing_in, 34 investing_out) stay unsigned:
+	assert.equal(finByLabel.get("Summe der investiven Einzahlungen")?.inForceText, "410.000\u00a0€");
+	assert.equal(finByLabel.get("Summe der investiven Auszahlungen")?.inForceText, "165.900\u00a0€");
+	assert.equal(finByLabel.get("Summe der investiven Auszahlungen")?.originalText, "233.500\u00a0€");
+});
+
+test("Review 1 L2: formatCompactCorrectionNotice prioritizes API total=true rows across result and financial statements", () => {
+	const doc = {
+		plan_year: 2026,
+		kind: "budget_plan",
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "c".repeat(64),
+		pages: 100,
+		fetched_at: "2026-01-15T10:00:00Z",
+		tables: 10,
+		held_back: 0,
+		held_back_tables: [],
+	};
+	const makeAmend = (statement, row, label, printed, corrected) =>
+		enrichCorrection({
+			kind: "amend",
+			unit: {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				name: "Verwaltung",
+				code: "1.1.1.01",
+				is_whole_budget: false,
+			},
+			statement,
+			part: 1,
+			page: 10,
+			printed_unit: null,
+			row,
+			item: null,
+			label,
+			column: 1,
+			column_kind: "plan",
+			fiscal_year: 2026,
+			printed_eur: printed,
+			corrected_eur: corrected,
+			note: `Korrektur ${label}.`,
+		});
+
+	// Place three non-total rows (including financial row 10 staff, previously misclassified as a total)
+	// before three genuine total rows (financial rows 9 & 36, result row 26).
+	const corrections = [
+		makeAmend("financial", 10, "Personalauszahlungen", 100_000, 900_000),
+		makeAmend("result", 11, "Personalaufwendungen", 200_000, 800_000),
+		makeAmend("result", 1, "Steuern und ähnliche Abgaben", 300_000, 700_000),
+		makeAmend("financial", 9, "Summe laufende Einzahlungen", 500_000, 510_000),
+		makeAmend("financial", 36, "Finanzmittelsaldo", 50_000, 55_000),
+		makeAmend("result", 26, "Jahresergebnis", 10_000, 12_000),
+	];
+
+	const notice = formatCompactCorrectionNotice(doc, corrections, "de", { maxChanges: 4 });
+	assert.ok(notice);
+	assert.deepEqual(
+		notice.changes.map((c) => c.label),
+		["Summe laufende Einzahlungen", "Finanzmittelsaldo", "Jahresergebnis", "Personalauszahlungen"],
+	);
+	assert.ok(notice.moreText, "remaining 2 non-total corrections must be folded into moreText");
+});
+
+test("Review 1 L2 (built site): Unit.astro detects internal table lines strictly from block='internal', not printed label text", async () => {
+	const tmpBase = await makeTempDir("test-unit-internal-block-");
+	const apiCopy = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		const taskPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/lenses/task.json");
+		const deptPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/lenses/department.json");
+
+		// Blank figures and kinds on two leaf units so rawInternalCharges === null and explainProps === null,
+		// making Unit.astro's hasInternalTableLine the sole trigger for the internal-charges glossary note.
+		const targetSlugs = new Set(["produktbudget-11202", "produktbudget-11203"]);
+		for (const lensPath of [taskPath, deptPath]) {
+			const lensJson = JSON.parse(await readFile(lensPath, "utf8"));
+			for (const node of lensJson.nodes) {
+				if (node.unit && targetSlugs.has(node.unit.slug)) {
+					node.figures = node.figures.map((f) => ({ ...f, income: null, expenses: null, result: null }));
+					node.kinds = [];
+				}
+			}
+			await writeFile(lensPath, JSON.stringify(lensJson, null, "\t"), "utf8");
+		}
+
+		// Unit A (11202): block="internal" with a neutral printed label that omits "interne Leistungsbeziehungen".
+		const unitAPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-11202.json");
+		const unitA = JSON.parse(await readFile(unitAPath, "utf8"));
+		unitA.tables[0].lines = [
+			enrichLine(
+				{
+					row: 24,
+					item: null,
+					breakdown: null,
+					total: false,
+					groups: ["48"],
+					label: "Verrechnung Bauhof",
+					page: 21,
+					amounts: [1000, 1000, 1000, 1000],
+				},
+				"result",
+			),
+		];
+		await writeFile(unitAPath, JSON.stringify(unitA, null, "\t"), "utf8");
+
+		// Unit B (11203): printed label says "Erträge aus internen Leistungsbeziehungen", but block="ordinary_income".
+		const unitBPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-11203.json");
+		const unitB = JSON.parse(await readFile(unitBPath, "utf8"));
+		unitB.tables[0].lines = [
+			{
+				...enrichLine(
+					{
+						row: 7,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["45"],
+						label: "Erträge aus internen Leistungsbeziehungen",
+						page: 22,
+						amounts: [1000, 1000, 1000, 1000],
+					},
+					"result",
+				),
+			},
+		];
+		await writeFile(unitBPath, JSON.stringify(unitB, null, "\t"), "utf8");
+
+		buildSiteToOutDir(apiCopy, distDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: fsFixtureApiRoot,
+		});
+
+		const htmlA = await readFile(path.join(distDir, "2026/einheit/produktbudget-11202/index.html"), "utf8");
+		const htmlB = await readFile(path.join(distDir, "2026/einheit/produktbudget-11203/index.html"), "utf8");
+		assert.ok(
+			htmlA.includes('href="/glossar/#interne-leistungsbeziehungen"'),
+			"Unit with block='internal' line must link #interne-leistungsbeziehungen even when printed label omits those words",
+		);
+		assert.equal(
+			htmlB.includes('href="/glossar/#interne-leistungsbeziehungen"'),
+			false,
+			"Unit without any block='internal' line must NOT link #interne-leistungsbeziehungen just from printed label wording",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 2 L1: computeComposition and computeResultBridge subtract a positive global expense cut (sign=+1) instead of showing it as spending", () => {
+	// 27-row partial unit: staff 400,000 (sign=-1) minus global expense cut 50,000 (sign=+1) = 350,000 printed expenses.
+	const kinds = [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			...PARTIAL_RESULT_27_META[1],
+			amounts: [500_000],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[11],
+			amounts: [400_000],
+		},
+		{
+			row: 18,
+			label: "Globale Minderaufwendungen",
+			sign: 1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[18],
+			amounts: [50_000],
+		},
+	];
+	const comp = computeComposition(kinds, 0, 2026, 350_000);
+	assert.equal(
+		comp.items.some((item) => item.row === 18),
+		false,
+		"global expense cut (sign=+1) must not appear as a spending item in composition",
+	);
+	assert.equal(comp.totalExpenses, 350_000, "net composition total must equal printed expenses (400k - 50k = 350k)");
+	assert.equal(comp.roundingDiff, 0);
+
+	const explained = explainNode({
+		id: "unit-27",
+		parent: "root",
+		kind: "unit",
+		label: "Unit 27",
+		code: "1.1.1",
+		unit: null,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 500_000, expenses: 350_000, result: 150_000 }],
+		kinds,
+	});
+	assert.ok(explained);
+	const expRow = explained.bridge.rows.find((r) => r.kind === "ordinary_expenses");
+	assert.equal(expRow?.amount, -350_000);
+	assert.equal(explained.bridge.roundingDiff, 0);
+});
+
+test("Review 2 L5: incomeKindSlug and expenseKindSlug throw when API slug is missing instead of inventing a fallback", () => {
+	assert.throws(
+		() => incomeKindSlug({ row: 1, label: "Steuern und ähnliche Abgaben" }, "de"),
+		/slug_de.*haushalt release.*haushalt freeze/i,
+		"incomeKindSlug must fail loudly when slug_de is missing",
+	);
+	assert.throws(
+		() => incomeKindSlug({ row: 1, label: "Steuern", slug_de: "steuern" }, "en"),
+		/slug_en.*haushalt release.*haushalt freeze/i,
+		"incomeKindSlug must fail loudly when slug_en is missing",
+	);
+	assert.throws(
+		() => expenseKindSlug({ row: 11, label: "Personalaufwendungen" }, "de"),
+		/slug_de.*haushalt release.*haushalt freeze/i,
+		"expenseKindSlug must fail loudly when slug_de is missing",
+	);
+	assert.throws(
+		() => expenseKindSlug({ row: 11, label: "Personalaufwendungen", slug_de: "personal" }, "en"),
+		/slug_en.*haushalt release.*haushalt freeze/i,
+		"expenseKindSlug must fail loudly when slug_en is missing",
+	);
+});

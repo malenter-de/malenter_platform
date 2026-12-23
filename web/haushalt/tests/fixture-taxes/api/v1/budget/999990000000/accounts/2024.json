@@ -73,7 +73,13 @@
 					"page": 10,
 					"amounts": [1800000, 1900000, 2500000, 0]
 				}
-			]
+			],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Steuern",
+			"plain_en": "Taxes",
+			"slug_de": "steuern",
+			"slug_en": "taxes"
 		},
 		{
 			"row": 2,
@@ -81,7 +87,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [4200000, 4400000, 5590000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Zuweisungen und Zuschüsse",
+			"plain_en": "Grants and allocations",
+			"slug_de": "zuwendungen",
+			"slug_en": "transfers"
 		},
 		{
 			"row": 4,
@@ -89,7 +101,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [1000000, 1000000, 1080000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Gebühren und Beiträge",
+			"plain_en": "Fees and contributions",
+			"slug_de": "gebuehren-und-beitraege",
+			"slug_en": "fees-and-contributions"
 		},
 		{
 			"row": 5,
@@ -97,7 +115,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [460000, 400000, 430000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Mieten und Verkäufe",
+			"plain_en": "Rents and sales",
+			"slug_de": "mieten-und-verkaeufe",
+			"slug_en": "rents-and-sales"
 		},
 		{
 			"row": 6,
@@ -105,7 +129,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [300000, 300000, 300000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Erstattungen",
+			"plain_en": "Reimbursements",
+			"slug_de": "erstattungen",
+			"slug_en": "reimbursements"
 		},
 		{
 			"row": 7,
@@ -113,7 +143,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [100000, 100000, 100000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Sonstiges",
+			"plain_en": "Other income",
+			"slug_de": "sonstiges",
+			"slug_en": "other-income"
 		},
 		{
 			"row": 8,
@@ -121,7 +157,13 @@
 			"sign": 1,
 			"feeds": 10,
 			"amounts": [0, 0, 0, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_income",
+			"total": false,
+			"plain_de": "Selbst erstellte Anlagen",
+			"plain_en": "Self-constructed assets",
+			"slug_de": "selbst-erstellte-anlagen",
+			"slug_en": "self-constructed-assets"
 		},
 		{
 			"row": 11,
@@ -129,7 +171,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [7200000, 7500000, 9120045, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Personal",
+			"plain_en": "Staff",
+			"slug_de": "personal",
+			"slug_en": "staff"
 		},
 		{
 			"row": 12,
@@ -137,7 +185,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [80000, 85000, 90000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Versorgung",
+			"plain_en": "Pensions",
+			"slug_de": "versorgung",
+			"slug_en": "pensions"
 		},
 		{
 			"row": 13,
@@ -145,7 +199,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [4100000, 4250000, 5040000, 12000],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Sach- und Dienstleistungen",
+			"plain_en": "Goods and services",
+			"slug_de": "sach-und-dienstleistungen",
+			"slug_en": "goods-and-services"
 		},
 		{
 			"row": 14,
@@ -153,7 +213,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [900000, 950000, 1120000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Abschreibungen",
+			"plain_en": "Depreciation",
+			"slug_de": "abschreibungen",
+			"slug_en": "depreciation"
 		},
 		{
 			"row": 15,
@@ -161,7 +227,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [2120000, 2215000, 2700000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Zuschüsse und Umlagen",
+			"plain_en": "Grants and levies",
+			"slug_de": "zuschuesse-und-umlagen",
+			"slug_en": "grants-and-levies"
 		},
 		{
 			"row": 16,
@@ -169,7 +241,13 @@
 			"sign": -1,
 			"feeds": 17,
 			"amounts": [300000, 300000, 330000, null],
-			"items": []
+			"items": [],
+			"block": "ordinary_expenses",
+			"total": false,
+			"plain_de": "Sonstiges",
+			"plain_en": "Other expenses",
+			"slug_de": "sonstiges",
+			"slug_en": "other-expenses"
 		},
 		{
 			"row": 19,
@@ -177,7 +255,13 @@
 			"sign": 1,
 			"feeds": 21,
 			"amounts": [30000, 35000, 42000, null],
-			"items": []
+			"items": [],
+			"block": "financial",
+			"total": false,
+			"plain_de": "Zinserträge",
+			"plain_en": "Interest received",
+			"slug_de": "zinsertraege",
+			"slug_en": "interest-received"
 		},
 		{
 			"row": 20,
@@ -185,7 +269,13 @@
 			"sign": -1,
 			"feeds": 21,
 			"amounts": [30000, 35000, 40800, null],
-			"items": []
+			"items": [],
+			"block": "financial",
+			"total": false,
+			"plain_de": "Zinsen",
+			"plain_en": "Interest paid",
+			"slug_de": "zinsen",
+			"slug_en": "interest-paid"
 		}
 	],
 	"financial": [
@@ -195,7 +285,13 @@
 			"sign": 1,
 			"feeds": 9,
 			"amounts": [9100000, 9500000, 11500000, null],
-			"items": []
+			"items": [],
+			"block": "operating_in",
+			"total": false,
+			"plain_de": "Steuern",
+			"plain_en": "Taxes",
+			"slug_de": "steuern",
+			"slug_en": "taxes"
 		},
 		{
 			"row": 10,
@@ -203,7 +299,13 @@
 			"sign": -1,
 			"feeds": 16,
 			"amounts": [7200000, 7500000, 9100000, null],
-			"items": []
+			"items": [],
+			"block": "operating_out",
+			"total": false,
+			"plain_de": "Personal",
+			"plain_en": "Staff",
+			"slug_de": "personal",
+			"slug_en": "staff"
 		}
 	],
 	"checks": {

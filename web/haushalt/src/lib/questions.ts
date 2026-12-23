@@ -26,7 +26,6 @@ import {
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
-import { ACCOUNTS_FEEDS_EXPENSES } from "./accounts-kinds.ts";
 import type {
 	AnnualAccounts,
 	Budget,
@@ -69,8 +68,7 @@ import {
 	extractWholeBudgetInterest,
 	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
-	TAXES_INCOME_ROW,
+	getRootKindAmountBySlug,
 } from "./income.ts";
 import {
 	type AreaEnglishNames,
@@ -81,6 +79,7 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
+import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -95,7 +94,6 @@ import {
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
 /** Result-statement model-form row for whole-budget staff expenses (Personalaufwendungen). */
-const STAFF_EXPENSES_ROW = 11;
 
 /** Inline run for rendering German API unit/group labels with `lang="de"` on English pages. */
 export interface LocalizedTextRun {
@@ -363,15 +361,13 @@ function extractWholeBudgetStaffCosts(
 			(c) => c.fiscal_year === featuredAccounts.fiscal_year && c.role === "actual",
 		);
 		if (colIdx !== -1) {
-			const row = featuredAccounts.result.find(
-				(r) => r.feeds === ACCOUNTS_FEEDS_EXPENSES && r.row === STAFF_EXPENSES_ROW,
-			);
+			const row = findKindBySlugEn(featuredAccounts.result, KIND_SLUG_STAFF, "ordinary_expenses");
 			const amt = row && colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
 			if (amt !== null && amt > 0) return amt;
 		}
 	}
 	if (featuredTaskIndex) {
-		const amt = getRootKindAmount(featuredTaskIndex.root, STAFF_EXPENSES_ROW, featuredCol);
+		const amt = getRootKindAmountBySlug(featuredTaskIndex.root, KIND_SLUG_STAFF, featuredCol, "ordinary_expenses");
 		if (amt !== null && amt > 0) return amt;
 	}
 	return null;
@@ -678,7 +674,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				? extractFlowData(featuredTaskIndex, featuredCol)
 				: null;
 	const flowTaxesItem = flowResult?.ok
-		? (flowResult.data.leftItems.find((item) => item.row === TAXES_INCOME_ROW) ?? null)
+		? findKindBySlugEn(flowResult.data.leftItems, KIND_SLUG_TAXES, "ordinary_income")
 		: null;
 	if (flowResult?.ok && flowTaxesItem && flowTaxesItem.amount > 0 && flowResult.data.sideTotal > 0) {
 		const share = formatShare(flowTaxesItem.amount / flowResult.data.sideTotal, locale);
@@ -712,7 +708,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				: featuredTaskIndex
 					? extractIncomeKindsFromNode(featuredTaskIndex.root, featuredCol)
 					: null;
-		const taxesKind = incomeKinds?.items.find((item) => item.row === TAXES_INCOME_ROW) ?? null;
+		const taxesKind = findKindBySlugEn(incomeKinds?.items, KIND_SLUG_TAXES, "ordinary_income");
 		const totalIncome = incomeKinds ? (incomeKinds.printedTotal ?? incomeKinds.totalReported) : null;
 		if (taxesKind && taxesKind.amount !== null && taxesKind.amount > 0 && totalIncome !== null && totalIncome > 0) {
 			const share = formatShare(taxesKind.amount / totalIncome, locale);
@@ -1161,7 +1157,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	// --- Q9: Money flowing to district, state and banks (levies & interest) ---
 	if (featuredTaskIndex) {
 		const gfUnits = findGeneralFinanceUnits(featuredTaskIndex);
-		const yearTaxes = getRootKindAmount(featuredTaskIndex.root, TAXES_INCOME_ROW, featuredCol);
+		const yearTaxes = getRootKindAmountBySlug(featuredTaskIndex.root, KIND_SLUG_TAXES, featuredCol, "ordinary_income");
 		const wholeInterest = extractWholeBudgetInterest(featuredTaskIndex, gfUnits.financeUnits, featuredCol);
 		const levies =
 			gfUnits.allUnits.length > 0

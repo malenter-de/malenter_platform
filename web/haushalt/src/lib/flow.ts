@@ -1,6 +1,6 @@
 // Pure domain arithmetic and view-model preparation for the year-root money
 // flow picture ("Where does the money come from, and where does it go?"):
-// - Left: root ordinary income kinds (feeds === 10, sign === 1) sorted by
+// - Left: root ordinary income kinds (block === "ordinary_income", sign === 1) sorted by
 //   amount descending with "sonstige Erträge" last, omitting zero rows from
 //   the picture (naming them in the table), plus a shortfall band ("Nicht
 //   gedeckt vor Zinsen" / "Not covered before interest") when expenses > income.
@@ -14,14 +14,8 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import {
-	ACCOUNTS_FEEDS_EXPENSES,
-	ACCOUNTS_FEEDS_INCOME,
-	type PreparedAccountsKinds,
-	prepareAccountsKindsModel,
-	preparePlanKindsModel,
-} from "./accounts-kinds.ts";
-import type { AccountsSummary, AnnualAccounts, Document, Node } from "./api/index.ts";
+import { type PreparedAccountsKinds, prepareAccountsKindsModel, preparePlanKindsModel } from "./accounts-kinds.ts";
+import type { AccountsSummary, AnnualAccounts, Document, Node, RowBlock } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
@@ -32,9 +26,9 @@ import {
 	type YearContext,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
+import { KIND_SLUG_OTHER_INCOME, requireRowBlock } from "./row-blocks.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
 
@@ -44,11 +38,21 @@ export interface FlowIncomeKindItem {
 	row: number;
 	label: string;
 	amount: number;
+	block?: RowBlock | null;
+	plain_de?: string | null;
+	plain_en?: string | null;
+	slug_de?: string | null;
+	slug_en?: string | null;
 }
 
 export interface FlowUnreportedKindItem {
 	row: number;
 	label: string;
+	block?: RowBlock | null;
+	plain_de?: string | null;
+	plain_en?: string | null;
+	slug_de?: string | null;
+	slug_en?: string | null;
 }
 
 export interface FlowAreaItem {
@@ -82,16 +86,13 @@ export interface FlowExtractedData {
 
 export type FlowExtractionResult = { ok: true; data: FlowExtractedData } | { ok: false; reason: FlowUnavailableReason };
 
-/** Whether an income kind row is a catch-all other-income line ("sonstige/übrige (ordentliche) Erträge", "Sonstiges", "other (ordinary) income"). */
-export function isOtherIncomeKind(item: { row?: number; label: string }): boolean {
-	if (item.row === 7) return true;
-	return /^(?:sonstiges|(?:sonstige|übrige|uebrige)(?:\s+ordentliche)?\s+ertr[äa]ge|other(?:\s+ordinary)?\s+income)\b/i.test(
-		item.label.trim(),
-	);
+/** Whether an income kind row is the catch-all other-ordinary-income kind declared by the API. */
+export function isOtherIncomeKind(item: { block?: RowBlock | null; slug_en?: string | null }): boolean {
+	return item.block === "ordinary_income" && item.slug_en === KIND_SLUG_OTHER_INCOME;
 }
 
-/** Sort positive income kinds by amount descending, always placing "sonstige Erträge" last. */
-export function sortIncomeKinds(items: readonly FlowIncomeKindItem[]): FlowIncomeKindItem[] {
+/** Sort positive income kinds by amount descending, always placing the catch-all other-income kind last. */
+export function sortIncomeKinds<T extends FlowIncomeKindItem>(items: readonly T[]): T[] {
 	return [...items].sort((a, b) => {
 		const aOther = isOtherIncomeKind(a) ? 1 : 0;
 		const bOther = isOtherIncomeKind(b) ? 1 : 0;
@@ -127,7 +128,7 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 	}
 
 	const incomeKinds = kinds
-		.filter((k) => k.feeds === FEEDS_ORDINARY_INCOME && k.sign === 1)
+		.filter((k) => requireRowBlock(k, `root kind row ${k.row}`) === "ordinary_income" && k.sign === 1)
 		.sort((a, b) => a.row - b.row);
 	if (incomeKinds.length === 0) {
 		return { ok: false, reason: "no_kinds" };
@@ -139,20 +140,29 @@ export function extractFlowData(index: LensIndex, col: ColumnRef): FlowExtractio
 	let incomeKindsSum = 0;
 
 	for (const kind of incomeKinds) {
+		const meta = {
+			row: kind.row,
+			label: kind.label,
+			block: kind.block,
+			plain_de: kind.plain_de,
+			plain_en: kind.plain_en,
+			slug_de: kind.slug_de,
+			slug_en: kind.slug_en,
+		};
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) {
-			unreportedIncomeItems.push({ row: kind.row, label: kind.label });
+			unreportedIncomeItems.push(meta);
 			continue;
 		}
 		if (amt < 0) {
 			return { ok: false, reason: "mismatch" };
 		}
 		if (amt === 0) {
-			zeroIncomeItems.push({ row: kind.row, label: kind.label, amount: 0 });
+			zeroIncomeItems.push({ ...meta, amount: 0 });
 			continue;
 		}
 		incomeKindsSum += amt;
-		leftItems.push({ row: kind.row, label: kind.label, amount: amt });
+		leftItems.push({ ...meta, amount: amt });
 	}
 
 	if (unreportedIncomeItems.length === incomeKinds.length) {
@@ -730,8 +740,9 @@ export type AccountsFlowExtractionResult =
 	| { ok: false; reason: FlowUnavailableReason };
 
 /**
- * Extract and reconcile ordinary income-by-kind (feeds 10, sign 1) and ordinary
- * expenses-by-kind (feeds 17, sign -1) from an annual accounts document.
+ * Extract and reconcile ordinary income-by-kind (block "ordinary_income", sign 1)
+ * and ordinary expenses-by-kind (block "ordinary_expenses", sign -1) from an
+ * annual accounts document.
  * Rounded whole-euro cells may drift from exact-cent printed totals by at most
  * floor((nonNullCount + 1) / 2); larger discrepancies withhold the diagram.
  */
@@ -756,10 +767,15 @@ export function extractAccountsFlowData(
 	}
 
 	const incomeKinds = accounts.result
-		.filter((k) => k.feeds === ACCOUNTS_FEEDS_INCOME && k.sign === 1)
+		.filter(
+			(k) => requireRowBlock(k, `accounts ${accounts.fiscal_year} row ${k.row}`) === "ordinary_income" && k.sign === 1,
+		)
 		.sort((a, b) => a.row - b.row);
 	const expenseKinds = accounts.result
-		.filter((k) => k.feeds === ACCOUNTS_FEEDS_EXPENSES && k.sign === -1)
+		.filter(
+			(k) =>
+				requireRowBlock(k, `accounts ${accounts.fiscal_year} row ${k.row}`) === "ordinary_expenses" && k.sign === -1,
+		)
 		.sort((a, b) => a.row - b.row);
 	if (incomeKinds.length === 0 || expenseKinds.length === 0) {
 		return { ok: false, reason: "no_kinds" };
@@ -771,19 +787,28 @@ export function extractAccountsFlowData(
 	let incomeSum = 0;
 	let incomeNonNullCount = 0;
 	for (const kind of incomeKinds) {
+		const meta = {
+			row: kind.row,
+			label: kind.label,
+			block: kind.block,
+			plain_de: kind.plain_de,
+			plain_en: kind.plain_en,
+			slug_de: kind.slug_de,
+			slug_en: kind.slug_en,
+		};
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) {
-			unreportedIncomeItems.push({ row: kind.row, label: kind.label });
+			unreportedIncomeItems.push(meta);
 			continue;
 		}
 		incomeNonNullCount += 1;
 		if (amt < 0) return { ok: false, reason: "mismatch" };
 		if (amt === 0) {
-			zeroIncomeItems.push({ row: kind.row, label: kind.label, amount: 0 });
+			zeroIncomeItems.push({ ...meta, amount: 0 });
 			continue;
 		}
 		incomeSum += amt;
-		leftItems.push({ row: kind.row, label: kind.label, amount: amt });
+		leftItems.push({ ...meta, amount: amt });
 	}
 	if (unreportedIncomeItems.length === incomeKinds.length) {
 		return { ok: false, reason: "no_kinds" };
@@ -795,19 +820,28 @@ export function extractAccountsFlowData(
 	let expensesSum = 0;
 	let expenseNonNullCount = 0;
 	for (const kind of expenseKinds) {
+		const meta = {
+			row: kind.row,
+			label: kind.label,
+			block: kind.block,
+			plain_de: kind.plain_de,
+			plain_en: kind.plain_en,
+			slug_de: kind.slug_de,
+			slug_en: kind.slug_en,
+		};
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) {
-			unreportedExpenseItems.push({ row: kind.row, label: kind.label });
+			unreportedExpenseItems.push(meta);
 			continue;
 		}
 		expenseNonNullCount += 1;
 		if (amt < 0) return { ok: false, reason: "mismatch" };
 		if (amt === 0) {
-			zeroExpenseItems.push({ row: kind.row, label: kind.label, amount: 0 });
+			zeroExpenseItems.push({ ...meta, amount: 0 });
 			continue;
 		}
 		expensesSum += amt;
-		rightExpenseItems.push({ row: kind.row, label: kind.label, amount: amt });
+		rightExpenseItems.push({ ...meta, amount: amt });
 	}
 	if (unreportedExpenseItems.length === expenseKinds.length) {
 		return { ok: false, reason: "no_kinds" };

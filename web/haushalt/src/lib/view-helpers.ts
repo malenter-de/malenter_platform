@@ -124,7 +124,7 @@ import {
 	getDocumentCorrections,
 	nodeResultTotalCorrections,
 } from "./corrections.ts";
-import { explainNode, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "./explain.ts";
+import { explainNode } from "./explain.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -146,6 +146,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import { everydayKindName, requireRowBlock } from "./row-blocks.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -183,9 +184,10 @@ export function buildResultBridgeLine(params: {
 		for (const kind of kinds) {
 			const val = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 			if (val === null) continue;
-			if (kind.feeds === FEEDS_INTERNAL) {
+			const block = requireRowBlock(kind, `kind row ${kind.row}`);
+			if (block === "internal") {
 				internalSum += kind.sign * val;
-			} else if (kind.feeds === FEEDS_FINANCIAL) {
+			} else if (block === "financial") {
 				financialSum += kind.sign * val;
 			}
 		}
@@ -1242,7 +1244,7 @@ export function prepareUnitKindExplorer(
 
 	let positiveIdx = 0;
 	const rawRows = items.map((item) => {
-		const known = t.explain.kinds[String(item.row)];
+		const known = everydayKindName(item, locale);
 		const everydayName = known ?? item.printedLabel;
 		const everydayLang = known ? undefined : dataLang;
 		const printedBeside = known && known !== item.printedLabel ? item.printedLabel : undefined;

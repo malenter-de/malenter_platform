@@ -119,7 +119,12 @@
 					"groups": ["40"],
 					"label": "Steuern und ähnliche Abgaben",
 					"page": 95,
-					"amounts": [11500000, 11900000, 12300000, 12600000]
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -129,7 +134,12 @@
 					"groups": ["40"],
 					"label": "Grundsteuer A",
 					"page": 95,
-					"amounts": [340000, 345000, 350000, 355000]
+					"amounts": [340000, 345000, 350000, 355000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -139,7 +149,12 @@
 					"groups": ["40"],
 					"label": "Grundsteuer B",
 					"page": 95,
-					"amounts": [2200000, 2300000, 2400000, 2460000]
+					"amounts": [2200000, 2300000, 2400000, 2460000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -149,7 +164,12 @@
 					"groups": ["40"],
 					"label": "Gewerbesteuer",
 					"page": 95,
-					"amounts": [2000000, 2050000, 2100000, 2150000]
+					"amounts": [2000000, 2050000, 2100000, 2150000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -159,7 +179,12 @@
 					"groups": ["40"],
 					"label": "Gemeindeanteil an der Einkommensteuer",
 					"page": 95,
-					"amounts": [5200000, 5400000, 5600000, 5750000]
+					"amounts": [5200000, 5400000, 5600000, 5750000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -169,7 +194,12 @@
 					"groups": ["40"],
 					"label": "Gemeindeanteil an der Umsatzsteuer",
 					"page": 95,
-					"amounts": [850000, 875000, 900000, 925000]
+					"amounts": [850000, 875000, 900000, 925000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -179,7 +209,12 @@
 					"groups": ["40"],
 					"label": "Vergnügungssteuer",
 					"page": 95,
-					"amounts": [130000, 130000, 130000, 130000]
+					"amounts": [130000, 130000, 130000, 130000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -189,7 +224,12 @@
 					"groups": ["40"],
 					"label": "Hundesteuer",
 					"page": 95,
-					"amounts": [170000, 175000, 180000, 180000]
+					"amounts": [170000, 175000, 180000, 180000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -199,7 +239,12 @@
 					"groups": ["40"],
 					"label": "Zweitwohnungssteuer",
 					"page": 95,
-					"amounts": [520000, 535000, 550000, 560000]
+					"amounts": [520000, 535000, 550000, 560000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 1,
@@ -209,7 +254,12 @@
 					"groups": ["40"],
 					"label": "Sonstige Gemeindesteuern",
 					"page": 95,
-					"amounts": [90000, 90000, 90000, 90000]
+					"amounts": [90000, 90000, 90000, 90000],
+					"block": "ordinary_income",
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 2,
@@ -219,7 +269,12 @@
 					"groups": ["41"],
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"page": 95,
-					"amounts": [4400000, 4500000, 4700000, 4800000]
+					"amounts": [4400000, 4500000, 4700000, 4800000],
+					"block": "ordinary_income",
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 2,
@@ -229,7 +284,12 @@
 					"groups": ["41"],
 					"label": "Schlüsselzuweisungen",
 					"page": 95,
-					"amounts": [3550000, 3630000, 3800000, 3880000]
+					"amounts": [3550000, 3630000, 3800000, 3880000],
+					"block": "ordinary_income",
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 2,
@@ -239,7 +299,12 @@
 					"groups": ["41"],
 					"label": "Bedarfszuweisungen",
 					"page": 95,
-					"amounts": [560000, 580000, 600000, 610000]
+					"amounts": [560000, 580000, 600000, 610000],
+					"block": "ordinary_income",
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 2,
@@ -249,7 +314,12 @@
 					"groups": ["41"],
 					"label": "Zuweisungen vom Land",
 					"page": 96,
-					"amounts": [290000, 290000, 300000, 310000]
+					"amounts": [290000, 290000, 300000, 310000],
+					"block": "ordinary_income",
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 10,
@@ -259,7 +329,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 96,
-					"amounts": [15900000, 16400000, 17000000, 17400000]
+					"amounts": [15900000, 16400000, 17000000, 17400000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 15,
@@ -269,7 +344,12 @@
 					"groups": ["53"],
 					"label": "Transferaufwendungen",
 					"page": 96,
-					"amounts": [2550000, 2630000, 2710000, 2800000]
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 15,
@@ -279,7 +359,12 @@
 					"groups": ["53"],
 					"label": "Gewerbesteuerumlage",
 					"page": 96,
-					"amounts": [380000, 395000, 410000, 420000]
+					"amounts": [380000, 395000, 410000, 420000],
+					"block": "ordinary_expenses",
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 15,
@@ -289,7 +374,12 @@
 					"groups": ["53"],
 					"label": "Kreisumlage",
 					"page": 96,
-					"amounts": [1980000, 2040000, 2100000, 2170000]
+					"amounts": [1980000, 2040000, 2100000, 2170000],
+					"block": "ordinary_expenses",
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 15,
@@ -299,7 +389,12 @@
 					"groups": ["53"],
 					"label": "Finanzausgleichsumlage",
 					"page": 96,
-					"amounts": [190000, 195000, 200000, 210000]
+					"amounts": [190000, 195000, 200000, 210000],
+					"block": "ordinary_expenses",
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 18,
@@ -309,7 +404,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 96,
-					"amounts": [2550000, 2630000, 2710000, 2800000]
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -319,7 +419,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 96,
-					"amounts": [13350000, 13770000, 14290000, 14600000]
+					"amounts": [13350000, 13770000, 14290000, 14600000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

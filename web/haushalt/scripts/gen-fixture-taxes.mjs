@@ -11,6 +11,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { enrichLensTree as enrichTree, enrichUnitDetail as enrichUnit } from "../tests/helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(pkgRoot, "tests/fixture-accounts");
@@ -213,7 +214,7 @@ task2026.nodes.push(
 		kinds: kinds61200_2026,
 	},
 );
-await writeFile(task2026Path, `${JSON.stringify(task2026, null, "\t")}\n`, "utf8");
+await writeFile(task2026Path, `${JSON.stringify(enrichTree(task2026), null, "\t")}\n`, "utf8");
 
 // Update 2026 department lens similarly.
 const dept2026Path = path.join(dstApiDir, `v1/budget/${ARS}/plans/2026/lenses/department.json`);
@@ -241,7 +242,7 @@ dept2026.nodes.push(
 		kinds: kinds61200_2026,
 	},
 );
-await writeFile(dept2026Path, `${JSON.stringify(dept2026, null, "\t")}\n`, "utf8");
+await writeFile(dept2026Path, `${JSON.stringify(enrichTree(dept2026), null, "\t")}\n`, "utf8");
 
 // Remove obsolete 90001 unit file in 2026 and write 61100 + 61200 with detailed account lines.
 const units2026Dir = path.join(dstApiDir, `v1/budget/${ARS}/plans/2026/units`);
@@ -646,12 +647,12 @@ const unit61200_2026 = {
 
 await writeFile(
 	path.join(units2026Dir, "produktbudget-61100.json"),
-	`${JSON.stringify(unit61100_2026, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61100_2026), null, "\t")}\n`,
 	"utf8",
 );
 await writeFile(
 	path.join(units2026Dir, "produktbudget-61200.json"),
-	`${JSON.stringify(unit61200_2026, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61200_2026), null, "\t")}\n`,
 	"utf8",
 );
 
@@ -873,8 +874,8 @@ dept2025.nodes.push(
 	},
 );
 
-await writeFile(task2025Path, `${JSON.stringify(task2025, null, "\t")}\n`, "utf8");
-await writeFile(dept2025Path, `${JSON.stringify(dept2025, null, "\t")}\n`, "utf8");
+await writeFile(task2025Path, `${JSON.stringify(enrichTree(task2025), null, "\t")}\n`, "utf8");
+await writeFile(dept2025Path, `${JSON.stringify(enrichTree(dept2025), null, "\t")}\n`, "utf8");
 
 const units2025Dir = path.join(dstApiDir, `v1/budget/${ARS}/plans/2025/units`);
 await mkdir(units2025Dir, { recursive: true });
@@ -1170,11 +1171,11 @@ const unit61200_2025 = {
 
 await writeFile(
 	path.join(units2025Dir, "produktbudget-61100.json"),
-	`${JSON.stringify(unit61100_2025, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61100_2025), null, "\t")}\n`,
 	"utf8",
 );
 await writeFile(
 	path.join(units2025Dir, "produktbudget-61200.json"),
-	`${JSON.stringify(unit61200_2025, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61200_2025), null, "\t")}\n`,
 	"utf8",
 );

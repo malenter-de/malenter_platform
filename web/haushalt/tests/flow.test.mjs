@@ -29,6 +29,7 @@ import { extractFlowData, prepareFlowModel } from "../src/lib/flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichKind } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -225,13 +226,15 @@ test("extractFlowData (derived from fixture, L3 & L6): handles shortfall, balanc
 	sfRoot.figures[planColIdx].income -= droppedAmount;
 	const expectedShortfall = sfRoot.figures[planColIdx].expenses - sfRoot.figures[planColIdx].income;
 	assert.ok(expectedShortfall > 0, "Dropping fixture row 2 must produce a shortfall");
-	sfRoot.kinds.push({
-		row: 8,
-		label: "Aktivierte Eigenleistungen",
-		sign: 1,
-		feeds: 10,
-		amounts: [null, null, null, null],
-	});
+	sfRoot.kinds.push(
+		enrichKind({
+			row: 8,
+			label: "Aktivierte Eigenleistungen",
+			sign: 1,
+			feeds: 10,
+			amounts: [null, null, null, null],
+		}),
+	);
 	sfRoot.kinds.reverse();
 
 	const sf = extractFlowData(indexLensTree(shortfallTree), col);
@@ -720,7 +723,15 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	const nullKindTree = structuredClone(tree2026);
 	nullKindTree.nodes
 		.find((n) => n.kind === "root")
-		.kinds.push({ row: 8, label: "Aktivierte Eigenleistungen", sign: 1, feeds: 10, amounts: [null, null, null, null] });
+		.kinds.push(
+			enrichKind({
+				row: 8,
+				label: "Aktivierte Eigenleistungen",
+				sign: 1,
+				feeds: 10,
+				amounts: [null, null, null, null],
+			}),
+		);
 	const modelWithNullDe = prepareFlowModel(indexLensTree(nullKindTree), ctx, 2026, 1, "de");
 	const { body: nullBody } = render(BudgetFlow, { props: { model: modelWithNullDe } });
 	assert.match(
@@ -758,13 +769,15 @@ test("Review 3 M1: phone layout labels every >= 5% band beside its bar on a real
 		[8, "aktivierte Eigenleistungen", 0],
 		[9, "Bestandsveränderungen", 0],
 	];
-	const incRows = incSpec.map(([row, label, share]) => ({
-		row,
-		label,
-		sign: 1,
-		feeds: 10,
-		amounts: [null, null, Math.round(totalExp * share), null],
-	}));
+	const incRows = incSpec.map(([row, label, share]) =>
+		enrichKind({
+			row,
+			label,
+			sign: 1,
+			feeds: 10,
+			amounts: [null, null, Math.round(totalExp * share), null],
+		}),
+	);
 	const incSum = incRows.reduce((s, r) => s + r.amounts[ci], 0);
 	assert.ok(totalExp > incSum && (totalExp - incSum) / totalExp >= 0.05, "Derived shortfall must be >= 5%");
 

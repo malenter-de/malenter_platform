@@ -44,6 +44,7 @@ import {
 	formatSignedChangeExact,
 } from "./format.ts";
 import { type AreaEnglishNames, resolveAreaEnglishName } from "./instance-config.ts";
+import { requireRowBlock } from "./row-blocks.ts";
 import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -426,10 +427,6 @@ export interface FinancialKindDetailGroup {
 	rows: FinancialKindDetailRow[];
 }
 
-const FEEDS_INVESTING_IN = 26;
-const FEEDS_INVESTING_OUT = 34;
-const FEEDS_LOANS = 43;
-
 function buildFinancialKindGroups(
 	kinds: readonly KindFigures[] | undefined,
 	colIdx: number,
@@ -455,11 +452,12 @@ function buildFinancialKindGroups(
 			amount,
 			amountExact: exact,
 		};
-		if (kind.feeds === FEEDS_INVESTING_IN) {
+		const block = requireRowBlock(kind, `financial kind row ${kind.row}`);
+		if (block === "investing_in") {
 			inRows.push(item);
-		} else if (kind.feeds === FEEDS_INVESTING_OUT) {
+		} else if (block === "investing_out") {
 			outRows.push(item);
-		} else if (kind.feeds === FEEDS_LOANS) {
+		} else if (block === "financing") {
 			loanRows.push(item);
 		}
 	}
@@ -857,7 +855,7 @@ function readUnitInvestingOut(node: Node, col: ColumnRef): number | null {
 	let sum = 0;
 	let found = false;
 	for (const kind of node.financial_kinds) {
-		if (kind.feeds !== FEEDS_INVESTING_OUT) continue;
+		if (requireRowBlock(kind, `financial kind row ${kind.row}`) !== "investing_out") continue;
 		const val = kind.amounts[idx] ?? null;
 		if (val === null) continue;
 		sum += val;

@@ -11,6 +11,7 @@ import {
 	developmentCsvFileName,
 	incomeKindRoute,
 	incomeRoute,
+	type KindRouteRef,
 	statisticsRoute,
 	tableCsvDataHref,
 	trendRoute,
@@ -46,6 +47,7 @@ import {
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
 import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import { findKindBySlugEn, KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
@@ -456,12 +458,22 @@ interface PrepareDevelopmentInput {
 	accountingSwitch: AccountingSwitchConfig | null;
 	locale: Locale;
 	sourceFilesByKey?: ReadonlyMap<string, readonly FinanceStatsSourceFile[]>;
+	newestTaxesKind?: KindRouteRef | null;
 }
 
 /** Prepare the complete build-time view model for `/entwicklung/` and `/en/development/`. */
 export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): DevelopmentPageModel {
-	const { financeStats, population, budget, taxOverview, accountsByYear, accountingSwitch, locale, sourceFilesByKey } =
-		input;
+	const {
+		financeStats,
+		population,
+		budget,
+		taxOverview,
+		accountsByYear,
+		accountingSwitch,
+		locale,
+		sourceFilesByKey,
+		newestTaxesKind,
+	} = input;
 	const t = copy[locale];
 	const dev = t.development;
 	const fsCopy = t.financeStats;
@@ -528,9 +540,23 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		newestNavYear !== null
 			? incomeRoute(locale, newestNavYear.fiscal_year, canonicalYearView(newestNavYear, "default", "subpage"))
 			: null;
+	const resolvedTaxesKind: KindRouteRef | null =
+		newestTaxesKind ??
+		(newestNavYear !== null
+			? findKindBySlugEn(accountsByYear.get(newestNavYear.fiscal_year)?.result, KIND_SLUG_TAXES, "ordinary_income")
+			: null) ??
+		[...accountsByYear.values()]
+			.map((acc) => findKindBySlugEn(acc.result, KIND_SLUG_TAXES, "ordinary_income"))
+			.find((k) => k !== null) ??
+		null;
 	const incomeTaxesHref =
-		newestNavYear !== null
-			? incomeKindRoute(locale, newestNavYear.fiscal_year, 1, canonicalIncomeKindView(newestNavYear, "default"))
+		newestNavYear !== null && resolvedTaxesKind !== null
+			? incomeKindRoute(
+					locale,
+					newestNavYear.fiscal_year,
+					resolvedTaxesKind,
+					canonicalIncomeKindView(newestNavYear, "default"),
+				)
 			: null;
 	const incomeLeviesHref = incomeOverviewHref ? `${incomeOverviewHref}#umlagen` : null;
 

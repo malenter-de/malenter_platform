@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -485,6 +486,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 	await createRealisticScaleApi(realApi, realPop);
 	runAstroBuild(accountsApiRoot, distAccounts, popFixtureApiRoot);
 	runAstroBuild(plainApiRoot, distPlain, popFixtureApiRoot);
+	await enrichApiDir(realApi);
 	runAstroBuild(realApi, distReal, realPop);
 
 	const srvAccounts = await startDistServer(distAccounts);

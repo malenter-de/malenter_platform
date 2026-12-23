@@ -64,7 +64,13 @@
 					"label": "Steuern und ähnliche Abgaben",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [11500000, 11900000, 12300000, 12600000]
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 2,
@@ -84,7 +90,13 @@
 							"supplement_page": 5
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 4,
@@ -104,28 +116,52 @@
 							"supplement_page": 5
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 5,
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [430000, 430000, 430000, 430000]
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [300000, 310000, 370000, 370000]
+					"amounts": [300000, 310000, 370000, 370000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 7,
 					"label": "Sonstige ordentliche Erträge",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
 				},
 				{
 					"row": 11,
@@ -145,14 +181,26 @@
 							"supplement_page": 5
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [90000, 100000, 120000, 130000]
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
@@ -172,56 +220,104 @@
 							"supplement_page": 5
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [1120000, 1190000, 1230000, 1270000]
+					"amounts": [1120000, 1190000, 1230000, 1270000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [2700000, 2790000, 3005000, 3130000]
+					"amounts": [2700000, 2790000, 3005000, 3130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [330000, 340000, 320000, 380000]
+					"amounts": [330000, 340000, 320000, 380000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 20,
 					"label": "Finanzerträge",
 					"sign": 1,
 					"feeds": 22,
-					"amounts": [110000, 120000, 120000, 120000]
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
 				},
 				{
 					"row": 21,
 					"label": "Zinsen und sonstige Finanzaufwendungen",
 					"sign": -1,
 					"feeds": 22,
-					"amounts": [190000, 200000, 200000, 200000]
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [140000, 140000, 140000, 140000]
+					"amounts": [140000, 140000, 140000, 140000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [60000, 60000, 60000, 60000]
+					"amounts": [60000, 60000, 60000, 60000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			],
 			"financial": [
@@ -349,7 +445,13 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [200000, 200000, 250000, 250000]
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 4,
@@ -370,14 +472,26 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 150000, 150000]
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
@@ -398,14 +512,26 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [0, 0, 0, 0]
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
@@ -426,21 +552,39 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [250000, 270000, 290000, 310000]
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [50000, 50000, 50000, 50000]
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				}
 			],
 			"financial": [
@@ -583,7 +727,13 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
@@ -604,7 +754,13 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
@@ -625,7 +781,13 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			],
 			"financial": [
@@ -772,7 +934,13 @@
 							"supplement_page": 14
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
@@ -792,7 +960,13 @@
 							"supplement_page": 14
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
@@ -812,7 +986,13 @@
 							"supplement_page": 14
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			],
 			"financial": [
@@ -935,21 +1115,39 @@
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [400000, 400000, 400000, 400000]
+					"amounts": [400000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [1000000, 1100000, 1100000, 1150000]
+					"amounts": [1000000, 1100000, 1100000, 1150000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [400000, 400000, 400000, 450000]
+					"amounts": [400000, 400000, 400000, 450000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			]
 		},
@@ -1002,21 +1200,39 @@
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [300000, 300000, 400000, 300000]
+					"amounts": [300000, 300000, 400000, 300000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [650000, 750000, 1100000, 750000]
+					"amounts": [650000, 750000, 1100000, 750000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [250000, 250000, 400000, 300000]
+					"amounts": [250000, 250000, 400000, 300000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			]
 		},
@@ -1069,21 +1285,39 @@
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 0, 100000]
+					"amounts": [100000, 100000, 0, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [350000, 350000, 0, 400000]
+					"amounts": [350000, 350000, 0, 400000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 150000, 0, 150000]
+					"amounts": [150000, 150000, 0, 150000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			]
 		},
@@ -1130,49 +1364,91 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [200000, 200000, 250000, 250000]
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 150000, 150000]
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [1300000, 1400000, 1450000, 1500000]
+					"amounts": [1300000, 1400000, 1450000, 1500000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [0, 0, 0, 0]
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [600000, 680000, 710000, 740000]
+					"amounts": [600000, 680000, 710000, 740000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [250000, 270000, 290000, 310000]
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [50000, 50000, 50000, 50000]
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				}
 			]
 		},
@@ -1225,49 +1501,91 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [200000, 200000, 250000, 250000]
+					"amounts": [200000, 200000, 250000, 250000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 150000, 150000]
+					"amounts": [100000, 100000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [1300000, 1400000, 1450000, 1500000]
+					"amounts": [1300000, 1400000, 1450000, 1500000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [0, 0, 0, 0]
+					"amounts": [0, 0, 0, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [600000, 680000, 710000, 740000]
+					"amounts": [600000, 680000, 710000, 740000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [250000, 270000, 290000, 310000]
+					"amounts": [250000, 270000, 290000, 310000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [50000, 50000, 50000, 50000]
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				}
 			]
 		},
@@ -1339,28 +1657,52 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 4,
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [180000, 190000, 200000, 200000]
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 5,
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [430000, 430000, 430000, 430000]
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [200000, 210000, 220000, 220000]
+					"amounts": [200000, 210000, 220000, 220000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
@@ -1381,14 +1723,26 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [90000, 100000, 120000, 130000]
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
@@ -1409,42 +1763,78 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [870000, 920000, 940000, 960000]
+					"amounts": [870000, 920000, 940000, 960000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 160000, 295000, 330000]
+					"amounts": [150000, 160000, 295000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [180000, 180000, 150000, 210000]
+					"amounts": [180000, 180000, 150000, 210000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			]
 		},
@@ -1516,28 +1906,52 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 4,
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [180000, 190000, 200000, 200000]
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 5,
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [430000, 430000, 430000, 430000]
+					"amounts": [430000, 430000, 430000, 430000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [200000, 210000, 220000, 220000]
+					"amounts": [200000, 210000, 220000, 220000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
@@ -1558,14 +1972,26 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [90000, 100000, 120000, 130000]
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
@@ -1586,42 +2012,78 @@
 							"derived": true
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [870000, 920000, 940000, 960000]
+					"amounts": [870000, 920000, 940000, 960000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 160000, 295000, 330000]
+					"amounts": [150000, 160000, 295000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [180000, 180000, 150000, 210000]
+					"amounts": [180000, 180000, 150000, 210000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			]
 		},
@@ -1697,14 +2159,26 @@
 							"supplement_page": 19
 						},
 						null
-					]
+					],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 110000, 120000, 120000]
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
@@ -1724,14 +2198,26 @@
 							"supplement_page": 19
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [90000, 100000, 120000, 130000]
+					"amounts": [90000, 100000, 120000, 130000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
@@ -1751,28 +2237,52 @@
 							"supplement_page": 19
 						},
 						null
-					]
+					],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [250000, 270000, 270000, 280000]
+					"amounts": [250000, 270000, 270000, 280000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			]
 		},
@@ -1825,42 +2335,78 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [350000, 380000, 400000, 400000]
+					"amounts": [350000, 380000, 400000, 400000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [1400000, 1450000, 1520000, 1580000]
+					"amounts": [1400000, 1450000, 1520000, 1580000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [600000, 630000, 650000, 680000]
+					"amounts": [600000, 630000, 650000, 680000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [220000, 240000, 250000, 260000]
+					"amounts": [220000, 240000, 250000, 260000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [80000, 80000, 80000, 80000]
+					"amounts": [80000, 80000, 80000, 80000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				}
 			]
 		},
@@ -1913,42 +2459,78 @@
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [300000, 300000, 300000, 300000]
+					"amounts": [300000, 300000, 300000, 300000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [300000, 310000, 320000, 330000]
+					"amounts": [300000, 310000, 320000, 330000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [750000, 780000, 860000, 850000]
+					"amounts": [750000, 780000, 860000, 850000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [350000, 360000, 370000, 370000]
+					"amounts": [350000, 360000, 370000, 370000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [0, 0, -50000, 0]
+					"amounts": [0, 0, -50000, 0],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [40000, 40000, 40000, 40000]
+					"amounts": [40000, 40000, 40000, 40000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				}
 			]
 		},
@@ -2001,21 +2583,39 @@
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [180000, 190000, 200000, 200000]
+					"amounts": [180000, 190000, 200000, 200000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [600000, 630000, 670000, 700000]
+					"amounts": [600000, 630000, 670000, 700000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [300000, 320000, 330000, 350000]
+					"amounts": [300000, 320000, 330000, 350000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			]
 		},
@@ -2068,21 +2668,39 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [130000, 140000, 150000, 150000]
+					"amounts": [130000, 140000, 150000, 150000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [500000, 520000, 535000, 550000]
+					"amounts": [500000, 520000, 535000, 550000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 160000, 165000, 170000]
+					"amounts": [150000, 160000, 165000, 170000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				}
 			]
 		},
@@ -2135,21 +2753,39 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [90000, 95000, 100000, 100000]
+					"amounts": [90000, 95000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [380000, 405000, 420000, 435000]
+					"amounts": [380000, 405000, 420000, 435000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [70000, 75000, 80000, 85000]
+					"amounts": [70000, 75000, 80000, 85000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				}
 			]
 		},
@@ -2202,28 +2838,52 @@
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [80000, 80000, 80000, 80000]
+					"amounts": [80000, 80000, 80000, 80000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [220000, 230000, 240000, 245000]
+					"amounts": [220000, 230000, 240000, 245000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [110000, 120000, 130000, 135000]
+					"amounts": [110000, 120000, 130000, 135000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [30000, 30000, 30000, 30000]
+					"amounts": [30000, 30000, 30000, 30000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				}
 			]
 		},
@@ -2276,28 +2936,52 @@
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [50000, 50000, 50000, 50000]
+					"amounts": [50000, 50000, 50000, 50000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [120000, 125000, 135000, 140000]
+					"amounts": [120000, 125000, 135000, 140000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [80000, 85000, 95000, 100000]
+					"amounts": [80000, 85000, 95000, 100000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [20000, 20000, 20000, 20000]
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				}
 			]
 		},
@@ -2350,21 +3034,39 @@
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [null, null, 20000, 20000]
+					"amounts": [null, null, 20000, 20000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [null, null, 130000, 160000]
+					"amounts": [null, null, 130000, 160000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [null, null, 20000, 30000]
+					"amounts": [null, null, 20000, 30000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				}
 			]
 		},
@@ -2411,70 +3113,130 @@
 					"label": "Steuern und ähnliche Abgaben",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [11500000, 11900000, 12300000, 12600000]
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 2,
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [4400000, 4500000, 4700000, 4800000]
+					"amounts": [4400000, 4500000, 4700000, 4800000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 7,
 					"label": "Sonstige ordentliche Erträge",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 160000, 170000, 180000]
+					"amounts": [150000, 160000, 170000, 180000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [2550000, 2630000, 2710000, 2800000]
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [100000, 110000, 120000, 120000]
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 20,
 					"label": "Finanzerträge",
 					"sign": 1,
 					"feeds": 22,
-					"amounts": [110000, 120000, 120000, 120000]
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
 				},
 				{
 					"row": 21,
 					"label": "Zinsen und sonstige Finanzaufwendungen",
 					"sign": -1,
 					"feeds": 22,
-					"amounts": [190000, 200000, 200000, 200000]
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [20000, 20000, 20000, 20000]
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			]
 		},
@@ -2527,70 +3289,130 @@
 					"label": "Steuern und ähnliche Abgaben",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [11500000, 11900000, 12300000, 12600000]
+					"amounts": [11500000, 11900000, 12300000, 12600000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 2,
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [4400000, 4500000, 4700000, 4800000]
+					"amounts": [4400000, 4500000, 4700000, 4800000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 7,
 					"label": "Sonstige ordentliche Erträge",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [150000, 160000, 170000, 180000]
+					"amounts": [150000, 160000, 170000, 180000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [2550000, 2630000, 2710000, 2800000]
+					"amounts": [2550000, 2630000, 2710000, 2800000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [100000, 110000, 120000, 120000]
+					"amounts": [100000, 110000, 120000, 120000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 20,
 					"label": "Finanzerträge",
 					"sign": 1,
 					"feeds": 22,
-					"amounts": [110000, 120000, 120000, 120000]
+					"amounts": [110000, 120000, 120000, 120000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
 				},
 				{
 					"row": 21,
 					"label": "Zinsen und sonstige Finanzaufwendungen",
 					"sign": -1,
 					"feeds": 22,
-					"amounts": [190000, 200000, 200000, 200000]
+					"amounts": [190000, 200000, 200000, 200000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				},
 				{
 					"row": 24,
 					"label": "Erträge aus internen Leistungsbeziehungen",
 					"sign": 1,
 					"feeds": 26,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (erhalten)",
+					"plain_en": "Internal charges between units (received)",
+					"slug_de": "interne-verrechnungen-erhalten",
+					"slug_en": "internal-charges-received"
 				},
 				{
 					"row": 25,
 					"label": "Aufwendungen aus internen Leistungsbeziehungen",
 					"sign": -1,
 					"feeds": 26,
-					"amounts": [20000, 20000, 20000, 20000]
+					"amounts": [20000, 20000, 20000, 20000],
+					"block": "internal",
+					"total": false,
+					"plain_de": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+					"plain_en": "Internal charges between units (charged)",
+					"slug_de": "interne-verrechnungen-gezahlt",
+					"slug_en": "internal-charges-charged"
 				}
 			]
 		}

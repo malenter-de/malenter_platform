@@ -278,6 +278,28 @@ export interface components {
 		 * @enum {string}
 		 */
 		NodeKind: "root" | "area" | "group" | "unit" | "unassigned";
+		/**
+		 * @description Named block of the statement a model-form row belongs to, derived from the state's statutory model forms. Plans and annual accounts use the same block names for the same economic concept: `ordinary_income`, `ordinary_expenses`, `ordinary_result`, `financial`, `result_before_internal`, `internal`, `result`, and `closing` in the result statement; `operating_in`, `operating_out`, `operating`, `investing_in`, `investing_out`, `investing`, `balance`, `financing`, and `cash` in the financial statement.
+		 * @enum {string}
+		 */
+		RowBlock:
+			| "ordinary_income"
+			| "ordinary_expenses"
+			| "ordinary_result"
+			| "financial"
+			| "result_before_internal"
+			| "internal"
+			| "result"
+			| "closing"
+			| "operating_in"
+			| "operating_out"
+			| "operating"
+			| "investing_in"
+			| "investing_out"
+			| "investing"
+			| "balance"
+			| "financing"
+			| "cash";
 		Release: {
 			/**
 			 * @description The release's name, the date and a counter.
@@ -452,6 +474,10 @@ export interface components {
 			} | null;
 			/** @description For an `amend`, the model form's row number; null for a `refile`. */
 			row: number | null;
+			/** @description For an `amend`, the named statement block of `row`, derived from the state's statutory model forms; null for a `refile`. Always present in answers frozen from this schema revision on. */
+			block?: components["schemas"]["RowBlock"] | null;
+			/** @description For an `amend`, whether `row` is a statutory total or balance line of the model form; null for a `refile`. Always present in answers frozen from this schema revision on. */
+			total?: boolean | null;
 			/** @description For an `amend` on an item below a row, its printed number (`4562000`); null for a row itself or a `refile`. */
 			item: string | null;
 			/** @description For an `amend`, the line's printed label; null for a `refile`. */
@@ -585,8 +611,23 @@ export interface components {
 			 * @enum {integer}
 			 */
 			sign: 1 | -1;
-			/** @description The total row the form adds this row into first (10, 17 or 21 in the result statement; 9, 16, 26, 34 or 43 in the financial statement). */
+			/**
+			 * @deprecated
+			 * @description Deprecated: use `block` instead. The total row the form adds this row into first (10, 17 or 21 in the result statement; 9, 16, 26, 34 or 43 in the financial statement).
+			 */
 			feeds: number;
+			/** @description Named block of the statement this row belongs to, matching `KindFigures.block` for the same economic kind in budget plans (`ordinary_income`, `ordinary_expenses`, `financial`, `operating_in`, `operating_out`, `investing_in`, `investing_out`, `financing`). Always present in answers frozen from this schema revision on. */
+			block?: components["schemas"]["RowBlock"];
+			/** @description Whether this row is a statutory total or balance line of the model form (false for component kind rows). Always present in answers frozen from this schema revision on. */
+			total?: boolean;
+			/** @description Plain-language German display name for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			plain_de?: string;
+			/** @description Plain-language English display name for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			plain_en?: string;
+			/** @description Stable German URL path segment for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			slug_de?: string;
+			/** @description Stable English URL path segment for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			slug_en?: string;
 			/** @description Whole euros, aligned to `AnnualAccounts.columns`; null where a column is absent or prints a dash. */
 			amounts: (number | null)[];
 			/** @description The single accounts printed below this row, in printed order. Always present in answers frozen from this schema revision on (older frozen answers lack it; clients reading earlier releases should treat a missing field as empty). Empty where the document prints no single accounts for this row, where the detailed table carrying them was held back (named in `document.held_back_tables`), or where the items do not add up to the row within rounding (half a euro per item). Accounts with a dash in every column are left out. */
@@ -729,12 +770,27 @@ export interface components {
 			/** @description The row's label as the plan prints it, `Personalaufwendungen`. */
 			label: string;
 			/**
-			 * @description How the row enters the result (row 26 of the form): 1 for a row that raises it (income of every kind), -1 for a row that lowers it (expenses of every kind).
+			 * @description How the row enters the statement result: 1 for a row that raises it (income, inflows, or a global expense reduction), -1 for a row that lowers it (expenses or outflows).
 			 * @enum {integer}
 			 */
 			sign: 1 | -1;
-			/** @description The total row the form adds this row into first: 10 for ordinary income, 18 for ordinary expenses, 22 for the financial result (interest received and paid), 26 for internal charges between units. With `sign` it tells the four blocks of the result apart. */
+			/**
+			 * @deprecated
+			 * @description Deprecated: use `block` instead. The total row the form adds this row into first: in the 26-row partial result form 10 (ordinary income), 18 (ordinary expenses), 22 (financial result) and 26 (internal charges); in the 27-row partial result form 10, 19, 23 and 27; in the overall result form 10, 17 and 21; and in financial plans 9, 16, 26, 34 and 43.
+			 */
 			feeds: number;
+			/** @description Named block of the statement this row belongs to, derived from the state's model forms (`ordinary_income`, `ordinary_expenses`, `financial`, `internal`, `operating_in`, `operating_out`, `investing_in`, `investing_out`, `financing`). Plans and annual accounts use the same block for the same economic kind. Always present in answers frozen from this schema revision on. */
+			block?: components["schemas"]["RowBlock"];
+			/** @description Whether this row is a statutory total or balance line of the model form (false for component kind rows). Always present in answers frozen from this schema revision on. */
+			total?: boolean;
+			/** @description Plain-language German display name for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			plain_de?: string;
+			/** @description Plain-language English display name for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			plain_en?: string;
+			/** @description Stable German URL path segment for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			slug_de?: string;
+			/** @description Stable English URL path segment for this kind, identical across plans and annual accounts and derived from the state's model forms. Always present in answers frozen from this schema revision on. */
+			slug_en?: string;
 			/** @description Whole euros, one per entry of the node's `figures`, in the same order; null where no unit below prints the row in that column. */
 			amounts: (number | null)[];
 			/** @description Present when an applied supplementary budget changed at least one column of this row: aligned to `amounts`, each entry holds the replaced original amount and document/page or null where unchanged. */
@@ -779,6 +835,16 @@ export interface components {
 			breakdown: boolean | null;
 			/** @description Whether the row is a total of the model form. */
 			total: boolean;
+			/** @description Named block of the statement `row` belongs to, derived from the state's statutory model forms. Always present in answers frozen from this schema revision on. */
+			block?: components["schemas"]["RowBlock"];
+			/** @description Plain-language German display name of `row`, derived from the state's statutory model forms. Always present in answers frozen from this schema revision on. */
+			plain_de?: string;
+			/** @description Plain-language English display name of `row`, derived from the state's statutory model forms. Always present in answers frozen from this schema revision on. */
+			plain_en?: string;
+			/** @description Stable German URL path segment of `row`, derived from the state's statutory model forms. Always present in answers frozen from this schema revision on. */
+			slug_de?: string;
+			/** @description Stable English URL path segment of `row`, derived from the state's statutory model forms. Always present in answers frozen from this schema revision on. */
+			slug_en?: string;
 			/** @description The account groups printed beside the line. */
 			groups: string[];
 			/** @description The label as printed. */

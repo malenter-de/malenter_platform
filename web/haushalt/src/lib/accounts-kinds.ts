@@ -14,13 +14,9 @@ import {
 } from "../i18n/routes.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, Node } from "./api/index.ts";
 import { type ColumnRef, getColumnFigureIndex, PICTURE_ANCHOR } from "./budget.ts";
-import { FEEDS_FINANCIAL, FEEDS_INTERNAL, FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
+import { requireRowBlock } from "./row-blocks.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-
-export const ACCOUNTS_FEEDS_INCOME = 10;
-export const ACCOUNTS_FEEDS_EXPENSES = 17;
-export const ACCOUNTS_FEEDS_FINANCIAL = 21;
 
 export interface AccountsKindRowView {
 	row: number;
@@ -123,9 +119,15 @@ export function prepareAccountsKindsModel(
 	const dataLang = locale === "de" ? undefined : "de";
 	const notReported = t.lensView.notReported;
 
-	const incomeRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_INCOME);
-	const expenseRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_EXPENSES);
-	const financialRaw = accounts.result.filter((r) => r.feeds === ACCOUNTS_FEEDS_FINANCIAL);
+	const incomeRaw = accounts.result.filter(
+		(r) => requireRowBlock(r, `accounts ${year} row ${r.row}`) === "ordinary_income",
+	);
+	const expenseRaw = accounts.result.filter(
+		(r) => requireRowBlock(r, `accounts ${year} row ${r.row}`) === "ordinary_expenses",
+	);
+	const financialRaw = accounts.result.filter(
+		(r) => requireRowBlock(r, `accounts ${year} row ${r.row}`) === "financial",
+	);
 
 	// Link income and expense rows that carry single-account items to their drill-down pages (Reqs 1 & 6).
 	const incomeRowHrefs = new Map<number, string>();
@@ -137,10 +139,7 @@ export function prepareAccountsKindsModel(
 			return v !== null && v !== 0;
 		});
 		if (items.length > 0 && ((amt !== null && amt !== 0) || hasNonZeroItem)) {
-			incomeRowHrefs.set(
-				kind.row,
-				`${incomeKindRoute(locale, year, kind.row, "default", kind.label)}#${PICTURE_ANCHOR}`,
-			);
+			incomeRowHrefs.set(kind.row, `${incomeKindRoute(locale, year, kind, "default")}#${PICTURE_ANCHOR}`);
 		}
 	}
 	const expenseRowHrefs = new Map<number, string>();
@@ -152,7 +151,7 @@ export function prepareAccountsKindsModel(
 			return v !== null && v !== 0;
 		});
 		if (items.length > 0 && ((amt !== null && amt !== 0) || hasNonZeroItem)) {
-			expenseRowHrefs.set(kind.row, `${expenseKindRoute(locale, year, kind.row, kind.label)}#${PICTURE_ANCHOR}`);
+			expenseRowHrefs.set(kind.row, `${expenseKindRoute(locale, year, kind)}#${PICTURE_ANCHOR}`);
 		}
 	}
 
@@ -327,10 +326,10 @@ export function preparePlanKindsModel(
 	const dataLang = locale === "de" ? undefined : "de";
 	const notReported = t.lensView.notReported;
 
-	const incomeRaw = kinds.filter((r) => r.feeds === FEEDS_ORDINARY_INCOME);
-	const expenseRaw = kinds.filter((r) => r.feeds === FEEDS_ORDINARY_EXPENSES);
-	const financialRaw = kinds.filter((r) => r.feeds === FEEDS_FINANCIAL);
-	const internalRaw = kinds.filter((r) => r.feeds === FEEDS_INTERNAL);
+	const incomeRaw = kinds.filter((r) => requireRowBlock(r, `plan ${fiscalYear} row ${r.row}`) === "ordinary_income");
+	const expenseRaw = kinds.filter((r) => requireRowBlock(r, `plan ${fiscalYear} row ${r.row}`) === "ordinary_expenses");
+	const financialRaw = kinds.filter((r) => requireRowBlock(r, `plan ${fiscalYear} row ${r.row}`) === "financial");
+	const internalRaw = kinds.filter((r) => requireRowBlock(r, `plan ${fiscalYear} row ${r.row}`) === "internal");
 
 	const computeSignedBalance = (rawRows: readonly KindFigures[]): number | null => {
 		let sum = 0;
@@ -382,7 +381,8 @@ export function preparePlanKindsModel(
 
 	// Internal charges amounts stand exclusively in Explain's bridge table (hh-web-order Req 2).
 	// When the plan carries non-zero internal charges, the bottom line of this statement sums
-	// the rows shown (operating + financial) so the table reconciles without repeating feeds-26.
+	// the rows shown (operating + financial) so the table reconciles without repeating the
+	// internal-charges block.
 	const hasNonZeroInternal = internalRaw.some((row) => {
 		const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
 		return val !== null && val !== 0;

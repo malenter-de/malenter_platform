@@ -90,16 +90,17 @@ const explorer = prepareAccountsKindExplorer({
 const tableModel = prepareAccountsItemsTableModel(breakdown, fiscalYear, locale);
 const itemsCourse = prepareExpenseKindItemsCourse({
 	row,
+	kindRef: breakdown.kindRef,
 	kindLabel,
 	fiscalYear,
 	accountsByYear,
 	locale,
 	suppressTruncatedLabelNote: Boolean(tableModel.truncatedLabelNote),
 });
-const planHeader = await buildExpenseKindContext(selected.area.ars, budget, ctx, row, kindLabel, locale);
+const planHeader = await buildExpenseKindContext(selected.area.ars, budget, ctx, breakdown.kindRef, locale);
 
 const yearHref = yearRoute(locale, fiscalYear, "default");
-const currentHref = expenseKindRoute(locale, fiscalYear, row, kindLabel);
+const currentHref = expenseKindRoute(locale, fiscalYear, breakdown.kindRef);
 
 const trailSteps: TrailStep[] = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -121,7 +122,7 @@ const controlBarGroups: ControlBarGroup[] = [
 	},
 ];
 
-const alternates = expenseKindAlternates(fiscalYear, row, kindLabel);
+const alternates = expenseKindAlternates(fiscalYear, breakdown.kindRef);
 const pageTitle = buildDistinctTitle(kindLabel, fill(ek.metaTitleQualifier, { year: fiscalYear }));
 const description = fill(ek.metaDescription, {
 	kindName: kindLabel,

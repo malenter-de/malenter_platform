@@ -530,6 +530,18 @@ uv run --locked python -m haushalt.freeze \
   naming the row, column and difference to `stderr`.
   Exits `0` on success, `1` with `error: <reason>` on stderr if validation or
   database access fails (leaving `--out` untouched on validation failure).
+  Every kind in plans and annual accounts (`Node.kinds`, `Node.financial_kinds`,
+  `AnnualAccounts.result`, `AnnualAccounts.financial`), every unit table line
+  (`UnitDetail.tables[].lines`), and every `amend` correction in
+  `Document.corrections` carries its named statutory `block` (such as
+  `ordinary_income`, `ordinary_expenses`, `financial`, `internal`,
+  `investing_in`, `investing_out`, `financing`) and `total` flag derived from
+  `budget_pdf.state_forms`, and every kind and table line carries its plain
+  names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
+  Any row lacking a valid `block` aborts `haushalt.freeze` before writing
+  `--out`, and aborts the portal build. An older data release frozen before
+  this metadata was added lacks `block`: run `haushalt release` and
+  `haushalt freeze` again before building the portal.
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.

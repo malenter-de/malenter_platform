@@ -264,7 +264,7 @@ export function resolveAcceptedTaxOverviewRow(
 }
 
 /**
- * Partial-row fallback for rows (such as Row 2 grants) where the overview's
+ * Partial-row fallback for kinds (such as grants and general allocations) where the overview's
  * whole-row sum exceeds the unit's printed row total because an unmapped catch-all
  * line (`account === null`) covers more than one unit, while specific account-mapped
  * lines (`line.account !== null`, e.g. 4111000 / 4112000) match dropped item lines
@@ -300,7 +300,7 @@ export function resolveTaxOverviewPartialRow(
 	const maxSupp = maxRowReplacedSupplement(details, row, col);
 
 	// R1 F1: accept a partial row ONLY when the overview itself carries an unmapped
-	// catch-all line (account === null, e.g. sonstige_finanzzuweisungen on row 2) for
+	// catch-all line (account === null, e.g. sonstige_finanzzuweisungen in grants) for
 	// this row and supplement, AND the overview comes from the newest supplement that
 	// changed the row — never turning a stale or misread tax/levy row into a remainder.
 	let hasUnmappedOverviewLine = false;
@@ -386,7 +386,7 @@ export function resolveAcceptedTaxOverviewRowAccounts(
 /**
  * Return every account-mapped preliminary-report figure known for `(row, col)`:
  * uses the full accepted row when available (e.g. taxes, levies), else the
- * verified partial-row accounts present in `details` (e.g. Row 2 key grants
+ * verified partial-row accounts present in `details` (e.g. key grants
  * 4111000 / 4112000) so no notice falsely claims those accounts were omitted (M3).
  */
 export function resolveTaxOverviewKnownAccountsForRow(

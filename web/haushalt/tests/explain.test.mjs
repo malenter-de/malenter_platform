@@ -17,6 +17,7 @@ import { indexLensTree } from "../src/lib/budget.ts";
 import { classifyChangeDirection, explainNode, roundPercentDisplay } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichNode } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -45,7 +46,7 @@ async function loadExplainComponent() {
 }
 
 function makeNode(overrides = {}) {
-	return {
+	return enrichNode({
 		id: "unit-test",
 		parent: "group-1",
 		kind: "unit",
@@ -74,7 +75,7 @@ function makeNode(overrides = {}) {
 			},
 		],
 		...overrides,
-	};
+	});
 }
 
 test("explainNode returns null when kinds are missing, empty, or plan figures are absent", () => {

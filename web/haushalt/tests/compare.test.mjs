@@ -25,6 +25,7 @@ import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareLeadCompare, preparePartsCompare, resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -1405,6 +1406,7 @@ test("Requirements 2, 6, 8: 12-year synthetic fixture caps trend-part sparklines
 		await writeFile(path.join(budgetDir, `${ars}.json`), JSON.stringify({ release, area, plans, years }), "utf8");
 		await writeFile(path.join(arsDir, "documents.json"), JSON.stringify({ release, area, documents }), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, outDir);
 
 		// Req 8 & L6: trend page /verlauf/aufgabe/ has 12 rows in table, clean CSV diffPct is plain numeric, and part sparkline has AT MOST 10 points (2017..2026)!

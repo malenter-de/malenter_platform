@@ -19,6 +19,7 @@ import {
 	developmentRoute,
 	financeStatsFrozenApiUrl,
 	type GlossaryTermId,
+	type KindRouteRef,
 	routes,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
@@ -28,6 +29,8 @@ import {
 	getBudget,
 	getFinanceStats,
 	getFinanceStatsSourceFiles,
+	getLens,
+	getPlan,
 	getPopulation,
 	getTaxOverview,
 	loadAccountingSwitch,
@@ -35,6 +38,7 @@ import {
 } from "../lib/api/index.ts";
 import { getNavigableYears, hasAccountsResult } from "../lib/budget.ts";
 import { prepareDevelopmentPageModel } from "../lib/development.ts";
+import { findKindBySlugEn, KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -65,11 +69,26 @@ if (!financeStats) {
 	);
 }
 
-const accountsYears = getNavigableYears(budget).filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
+const navigableYears = getNavigableYears(budget);
+const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
 const loadedAccounts = await Promise.all(
 	accountsYears.map(async (fy) => [fy.fiscal_year, await getAccounts(selected.area.ars, fy.fiscal_year)] as const),
 );
 const accountsByYear = new Map<number, AnnualAccounts>(loadedAccounts);
+
+const newestNavYear = navigableYears[0] ?? null;
+let newestTaxesKind: KindRouteRef | null =
+	newestNavYear !== null
+		? findKindBySlugEn(accountsByYear.get(newestNavYear.fiscal_year)?.result, KIND_SLUG_TAXES, "ordinary_income")
+		: null;
+if (!newestTaxesKind && newestNavYear !== null) {
+	const newestPlan = await getPlan(selected.area.ars, newestNavYear.best.plan_year);
+	if (newestPlan.lenses.includes("task")) {
+		const newestTaskTree = await getLens(selected.area.ars, newestNavYear.best.plan_year, "task");
+		const newestRoot = newestTaskTree.nodes.find((n) => n.kind === "root");
+		newestTaxesKind = findKindBySlugEn(newestRoot?.kinds, KIND_SLUG_TAXES, "ordinary_income");
+	}
+}
 
 const model = prepareDevelopmentPageModel({
 	financeStats,
@@ -80,6 +99,7 @@ const model = prepareDevelopmentPageModel({
 	accountingSwitch,
 	locale,
 	sourceFilesByKey: sourceFiles,
+	newestTaxesKind,
 });
 
 const alternates = developmentAlternates();

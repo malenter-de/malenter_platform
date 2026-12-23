@@ -13,6 +13,14 @@ export const explainMethodDe = {
 };
 
 export const explainDe = {
+	/** Short explanations beside the plain names the API delivers, by the kind's English address part. */
+	kindHints: {
+		transfers: "Geld von Land, Bund und Kreis",
+		"rents-and-sales": "auch Eintritte",
+		pensions: "Pensionen",
+		depreciation: "Wertverlust von Gebäuden und Anlagen",
+		"grants-and-levies": "auch Sozialleistungen",
+	} as Record<string, string>,
 	heading: "Was steckt dahinter?",
 	footnoteText:
 		"Diese Aussagen werden aus den Zeilen des Plans für den laufenden Betrieb (Ergebnisplan) berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
@@ -20,27 +28,6 @@ export const explainDe = {
 		"Diese Aussagen werden aus den Zeilen der Ergebnisrechnung des Jahresabschlusses berechnet. Sie beschreiben die Zahlen, ohne sie zu bewerten.",
 	footnoteLink: "Zur Methode",
 	percentBelowMin: "unter 0,1 %",
-	kinds: {
-		"1": "Steuern",
-		"2": "Zuweisungen und Umlagen (Geld von Land, Bund und Kreis)",
-		"3": "sonstige Übertragungen",
-		"4": "Gebühren und Beiträge",
-		"5": "Entgelte (zum Beispiel Mieten und Eintritte)",
-		"6": "Kostenerstattungen",
-		"7": "sonstige Erträge",
-		"8": "selbst erstellte Anlagen",
-		"9": "Bestandsveränderungen",
-		"11": "Personal",
-		"12": "Versorgung (Pensionen)",
-		"13": "Sach- und Dienstleistungen",
-		"14": "Abschreibungen (Wertverlust von Gebäuden und Anlagen)",
-		"15": "Zahlungen an andere (Zuschüsse, Umlagen, Sozialleistungen)",
-		"16": "Sonstiges",
-		"20": "Zinserträge",
-		"21": "Zinsen",
-		"24": "Verrechnungen innerhalb der Verwaltung (erhalten)",
-		"25": "Verrechnungen innerhalb der Verwaltung (gezahlt)",
-	} as Record<string, string>,
 	composition: {
 		zeroOmittedOne: "1 weitere Art ist mit 0 € ausgewiesen und hier nicht aufgeführt.",
 		zeroOmittedMany: "{count} weitere Arten sind mit 0 € ausgewiesen und hier nicht aufgeführt.",

@@ -332,7 +332,7 @@ def test_form_rows_stage_allows_positivity_checks_tuple_indexing_and_state_forms
         encoding="utf-8",
     )
 
-    assert mod.find_form_row_violations(tmp_path, allowed_files={}) == []
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={}) == []
 
 
 def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
@@ -443,6 +443,278 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
     violations = mod.find_form_row_violations(tmp_path, allowed_files={})
     assert any(f"{name}.py" in v for v in violations), (
         f"expected Form Rows violation for {name}, got {violations}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "expected_rule", "snippet"),
+    [
+        (
+            "feeds_const",
+            "web/haushalt/src/lib/explain-props.ts",
+            "feeds-const",
+            "const FEEDS_ORDINARY_INCOME = 10;\n",
+        ),
+        (
+            "accounts_feeds_const",
+            "web/haushalt/src/lib/accounts-kinds.ts",
+            "feeds-const",
+            "const ACCOUNTS_FEEDS_FINANCIAL = 21;\n",
+        ),
+        (
+            "feeds_property_access",
+            "web/haushalt/src/lib/income.ts",
+            "feeds-property",
+            "export const isInc = (k: { feeds: number }) => k.feeds === 10;\n",
+        ),
+        (
+            "feeds_filter_prop",
+            "web/haushalt/src/views/IncomeOverview.astro",
+            "feeds-property",
+            "const opts = { feedsFilter: new Set([10]) };\n",
+        ),
+        (
+            "form_row_const",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "export const TAXES_INCOME_ROW = 1;\n",
+        ),
+        (
+            "row_equality_compare",
+            "web/haushalt/src/lib/compact-brief.ts",
+            "row-number-comparison",
+            "export const isTax = (k: { row: number }) => k.row === 1;\n",
+        ),
+        (
+            "row_yoda_compare",
+            "web/haushalt/src/lib/corrections.ts",
+            "row-number-comparison",
+            "export const isTransfer = (row: number) => 15 === row;\n",
+        ),
+        (
+            "row_range_compare",
+            "web/haushalt/src/lib/topics.ts",
+            "row-number-comparison",
+            "export const isIncRow = (row: number) => row >= 1 && row <= 9;\n",
+        ),
+        (
+            "row_signed_total_threshold",
+            "web/haushalt/src/views/Unit.astro",
+            "row-number-comparison",
+            "export const signed = (line: { row: number }) => line.row >= 22;\n",
+        ),
+        (
+            "row_switch_cases",
+            "web/haushalt/src/lib/explain-props.ts",
+            "row-number-switch",
+            "export function f(row: number) { switch (row) { case 19: return 20; default: return row; } }\n",
+        ),
+        (
+            "row_filter_set_literal",
+            "web/haushalt/src/views/IncomeOverview.astro",
+            "row-literal-set-or-array",
+            "const notice = { rowFilter: new Set([15, 21]) };\n",
+        ),
+        (
+            "row_array_includes",
+            "web/haushalt/src/lib/corrections.ts",
+            "row-literal-set-or-array",
+            "export const isInternal = (row: number) => [24, 25].includes(row);\n",
+        ),
+        (
+            "removed_kind_slug_symbol",
+            "web/haushalt/src/i18n/routes.ts",
+            "row-keyed-kind-symbol",
+            "export const FIXED_INCOME_KIND_SLUGS = {};\n",
+        ),
+        (
+            "explain_copy_kinds_map",
+            "web/haushalt/src/copy/explain-de.ts",
+            "explain-row-kinds-map",
+            'export const explainDe = { kinds: { "1": "Steuern" } };\n',
+        ),
+        (
+            "row_keyed_record_map",
+            "web/haushalt/src/i18n/routes.ts",
+            "row-keyed-kind-map",
+            'const LABELS: Record<number, string> = { 1: "Steuern", 2: "Zuwendungen" };\n',
+        ),
+        (
+            "other_income_label_regex",
+            "web/haushalt/src/lib/flow.ts",
+            "other-income-label-regex",
+            "export const isOther = (label: string) => /(?:sonstige|übrige).*ertr[äa]ge/i.test(label);\n",
+        ),
+        (
+            "internal_charges_label_regex",
+            "web/haushalt/src/views/Unit.astro",
+            "internal-charges-label-regex",
+            "const hasInternal = (line: { label: string }) => /interne[n]?\\s+leistungsbeziehungen/i.test(line.label);\n",
+        ),
+        # Review 1 L3: close variants of forbidden row/feeds/map patterns.
+        (
+            "named_set_has_row",
+            "web/haushalt/src/lib/income.ts",
+            "row-literal-set-or-array",
+            "const INCOME = new Set([1, 2, 3]);\nexport const f = (k: { row: number }) => INCOME.has(k.row);\n",
+        ),
+        (
+            "named_array_includes_row",
+            "web/haushalt/src/lib/income.ts",
+            "row-literal-set-or-array",
+            "const INCOME = [1, 2, 3];\nexport const f = (k: { row: number }) => INCOME.includes(k.row);\n",
+        ),
+        (
+            "camel_case_row_compare",
+            "web/haushalt/src/lib/plan-header.ts",
+            "row-number-comparison",
+            "export const isInt = (kindRow: number) => kindRow === 21;\n",
+        ),
+        (
+            "camel_case_row_const",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "const taxesRow = 1;\nexport const x = taxesRow;\n",
+        ),
+        (
+            "named_row_map_subscript",
+            "web/haushalt/src/i18n/routes.ts",
+            "row-keyed-kind-map",
+            'const NAMES = { 1: "Steuern" };\nexport const f = (k: { row: number }) => NAMES[k.row];\n',
+        ),
+        (
+            "feeds_bracket_access",
+            "web/haushalt/src/lib/income.ts",
+            "feeds-property",
+            'export const f = (k: Record<string, unknown>) => k["feeds"];\n',
+        ),
+        (
+            "kind_helper_literal_row_arg",
+            "web/haushalt/src/views/Development.astro",
+            "row-literal-call-arg",
+            "export const taxes = getRootKindAmount(root, 1, col);\n",
+        ),
+        # Review 2 L4: renamed scalar constant, array rowFilter, and other statutory row-label regexes.
+        (
+            "renamed_row_const_compare",
+            "web/haushalt/src/lib/income.ts",
+            "row-number-comparison",
+            "const INTEREST = 21;\nexport const f = (k: { row: number }) => k.row === INTEREST;\n",
+        ),
+        (
+            "row_filter_array_literal",
+            "web/haushalt/src/lib/income.ts",
+            "row-literal-set-or-array",
+            "export const opts = { rowFilter: [15, 21] };\n",
+        ),
+        (
+            "interest_label_regex",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            "export const isInt = (line: { label: string }) => /^zinsen/i.test(line.label);\n",
+        ),
+    ],
+)
+def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    expected_rule: str,
+    snippet: str,
+) -> None:
+    """Form Rows stage covers web/*/src/** and refuses every removed row/feeds/label pattern."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={})
+    assert any(rel_path in v and expected_rule in v for v in violations), (
+        f"expected {expected_rule} violation for {name} in {rel_path}, got {violations}"
+    )
+
+
+def test_form_rows_stage_allows_clean_web_block_and_slug_reads(tmp_path: Path) -> None:
+    """Clean block/slug/plain-name reads, positivity checks, and copy prose stay allowed."""
+    mod = _load_project_checks()
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    copy_dir = tmp_path / "web/haushalt/src/copy"
+    lib_dir.mkdir(parents=True)
+    copy_dir.mkdir(parents=True)
+
+    (lib_dir / "clean.ts").write_text(
+        "// Comments mentioning FEEDS_ORDINARY_INCOME or row === 15 are ignored.\n"
+        'export const isInc = (k: { block: string; row: number }) => k.block === "ordinary_income" && k.row > 0;\n'
+        "export const sameRow = (a: { row: number }, b: { row: number }) => a.row === b.row;\n"
+        'export const fin = sumKindsBySign(kinds, "financial", 1, idx);\n',
+        encoding="utf-8",
+    )
+    (lib_dir / "terms.ts").write_text(
+        'export const TERMS = [{ termId: "interne-leistungsbeziehungen", phrase: "interne Leistungsbeziehungen" }];\n',
+        encoding="utf-8",
+    )
+    (copy_dir / "de.ts").write_text(
+        'export const de = { note: "sonstige Erträge und interne Leistungsbeziehungen" };\n',
+        encoding="utf-8",
+    )
+
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={}) == []
+    assert "web/*/src/**" in mod.STAGE_INPUTS["Form Rows"]
+
+
+def test_form_rows_stage_explicit_web_allowlist_and_stale_detection(tmp_path: Path) -> None:
+    """Review 1 L4: web Form Rows exemptions live in ALLOWED_WEB_FORM_ROW_EXCEPTIONS, never hidden in code."""
+    mod = _load_project_checks()
+    pinned_web = {
+        ("web/haushalt/src/lib/corrections.ts", "internal-charges-label-regex"),
+    }
+    assert set(mod.ALLOWED_WEB_FORM_ROW_EXCEPTIONS) <= pinned_web
+
+    # Without the explicit allowlist entry, the glossary regex in corrections.ts is flagged.
+    corr = tmp_path / "web/haushalt/src/lib/corrections.ts"
+    corr.parent.mkdir(parents=True)
+    corr.write_text(
+        'const PATS = [["interne-leistungsbeziehungen", /\\binterne[n]?\\s+Leistungsbeziehungen\\b/i]];\n',
+        encoding="utf-8",
+    )
+    violations_without = mod.find_form_row_violations(
+        tmp_path, allowed_files={}, allowed_web_exceptions={}
+    )
+    assert any(
+        "corrections.ts" in v and "internal-charges-label-regex" in v for v in violations_without
+    ), f"expected un-exempted corrections.ts regex to fail, got {violations_without}"
+
+    # With the explicit allowlist entry it passes, while a stale entry turns the gate red.
+    assert (
+        mod.find_form_row_violations(
+            tmp_path,
+            allowed_files={},
+            allowed_web_exceptions={
+                ("web/haushalt/src/lib/corrections.ts", "internal-charges-label-regex"): "glossary"
+            },
+        )
+        == []
+    )
+    stale = mod.find_form_row_violations(
+        tmp_path,
+        allowed_files={},
+        allowed_web_exceptions={
+            ("web/haushalt/src/lib/gone.ts", "internal-charges-label-regex"): "stale"
+        },
+    )
+    assert any("stale ALLOWED_WEB_FORM_ROW_EXCEPTIONS" in v and "gone.ts" in v for v in stale)
+
+
+def test_form_rows_stage_goes_red_when_row_meta_json_drifts(tmp_path: Path) -> None:
+    """Review 1 M1: Form Rows gate fails if web/haushalt/tests/helpers/row-meta.json drifts from state_forms."""
+    meta_path = tmp_path / "web/haushalt/tests/helpers/row-meta.json"
+    meta_path.parent.mkdir(parents=True)
+    meta_path.write_text('{"partial_result": {"1": {"slug_de": "wrong"}}}\n', encoding="utf-8")
+
+    mod = _load_project_checks()
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={})
+    assert any("row-meta.json" in v for v in violations), (
+        f"expected row-meta.json drift violation, got {violations}"
     )
 
 

@@ -109,34 +109,60 @@ test("Requirement 5 & 6 (unit): plain unit eyebrow helper and flow income kind s
 	const fallbackDe = buildUnitEyebrow("Produktbudget", [], "de");
 	assert.equal(fallbackDe.kind, "Produktbudget");
 
-	// Flow income kind sorting: descending by amount, "sonstige (ordentliche) Erträge" ALWAYS last.
-	assert.equal(isOtherIncomeKind({ label: "Sonstige ordentliche Erträge" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Sonstige Erträge" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Übrige ordentliche Erträge" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Übrige Erträge" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Other ordinary income" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Other income" }), true);
-	assert.equal(isOtherIncomeKind({ label: "Sonstige Transfererträge" }), false);
+	// Flow income kind sorting: descending by amount, catch-all other-income kind (API block + slug_en) ALWAYS last.
+	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-income" }), true);
+	assert.equal(isOtherIncomeKind({ block: "ordinary_income", slug_en: "other-transfers" }), false);
+	assert.equal(isOtherIncomeKind({ block: "ordinary_expenses", slug_en: "other-income" }), false);
 
-	// Review 1 F6: alternate catch-all wording ("Übrige ordentliche Erträge") also sorts last even when larger.
+	// Review 1 F6: alternate catch-all wording ("Übrige ordentliche Erträge") also sorts last when marked other-income.
 	const altOtherSorted = sortIncomeKinds([
-		{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 5_000_000 },
-		{ row: 6, label: "Kostenerstattungen", amount: 100_000 },
-		{ row: 7, label: "Übrige ordentliche Erträge", amount: 500_000 },
+		{ row: 1, label: "Steuern und ähnliche Abgaben", block: "ordinary_income", slug_en: "taxes", amount: 5_000_000 },
+		{ row: 6, label: "Kostenerstattungen", block: "ordinary_income", slug_en: "reimbursements", amount: 100_000 },
+		{ row: 7, label: "Übrige ordentliche Erträge", block: "ordinary_income", slug_en: "other-income", amount: 500_000 },
 	]);
 	assert.deepEqual(
 		altOtherSorted.map((i) => i.row),
 		[1, 6, 7],
-		"F6: 'Übrige ordentliche Erträge' must sort last even when larger than another row",
+		"F6: other-income kind must sort last even when larger than another row",
 	);
 
 	const unsorted = [
-		{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 10_800_000 },
-		{ row: 2, label: "Zuwendungen und allgemeine Umlagen", amount: 11_800_000 },
-		{ row: 4, label: "Öffentlich-rechtliche Leistungsentgelte", amount: 2_100_000 },
-		{ row: 5, label: "Privatrechtliche Leistungsentgelte", amount: 2_900_000 },
-		{ row: 6, label: "Kostenerstattungen und Kostenumlagen", amount: 55_000 },
-		{ row: 7, label: "Sonstige ordentliche Erträge", amount: 894_000 },
+		{ row: 1, label: "Steuern und ähnliche Abgaben", block: "ordinary_income", slug_en: "taxes", amount: 10_800_000 },
+		{
+			row: 2,
+			label: "Zuwendungen und allgemeine Umlagen",
+			block: "ordinary_income",
+			slug_en: "transfers",
+			amount: 11_800_000,
+		},
+		{
+			row: 4,
+			label: "Öffentlich-rechtliche Leistungsentgelte",
+			block: "ordinary_income",
+			slug_en: "fees-and-contributions",
+			amount: 2_100_000,
+		},
+		{
+			row: 5,
+			label: "Privatrechtliche Leistungsentgelte",
+			block: "ordinary_income",
+			slug_en: "rents-and-sales",
+			amount: 2_900_000,
+		},
+		{
+			row: 6,
+			label: "Kostenerstattungen und Kostenumlagen",
+			block: "ordinary_income",
+			slug_en: "reimbursements",
+			amount: 55_000,
+		},
+		{
+			row: 7,
+			label: "Sonstige ordentliche Erträge",
+			block: "ordinary_income",
+			slug_en: "other-income",
+			amount: 894_000,
+		},
 	];
 	const sorted = sortIncomeKinds(unsorted);
 	assert.deepEqual(
@@ -533,6 +559,7 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 		const de2024 = await readFile(routeToDistFile(distAccounts, "/2024/"), "utf8");
 		const de2025 = await readFile(routeToDistFile(distAccounts, "/2025/"), "utf8");
 		const en2025 = await readFile(routeToDistFile(distAccounts, "/en/2025/"), "utf8");
+		const isRenderedOtherBand = (b) => b.id === "inc-7";
 		for (const [route, pageHtml, locale] of [
 			["/2024/", de2024, "de"],
 			["/2025/", de2025, "de"],
@@ -541,16 +568,16 @@ test("Requirements 1–7 (built site): totals strip, order, unit bridge & eyebro
 		]) {
 			const bands = parseRenderedIncomeBands(pageHtml, locale);
 			assert.ok(bands.length >= 4, `${route}: expected >= 4 rendered income bands in desktop flow SVG`);
-			const nonOther = bands.filter((b) => !isOtherIncomeKind(b));
+			const nonOther = bands.filter((b) => !isRenderedOtherBand(b));
 			for (let i = 1; i < nonOther.length; i++) {
 				assert.ok(
 					nonOther[i].amount <= nonOther[i - 1].amount,
 					`${route}: Req 6 band "${nonOther[i].label}" (${nonOther[i].amount}) must not exceed "${nonOther[i - 1].label}" (${nonOther[i - 1].amount})`,
 				);
 			}
-			if (bands.some((b) => isOtherIncomeKind(b))) {
+			if (bands.some(isRenderedOtherBand)) {
 				assert.equal(
-					isOtherIncomeKind(bands[bands.length - 1]),
+					isRenderedOtherBand(bands[bands.length - 1]),
 					true,
 					`${route}: Req 6 catch-all other-income band must stand last (last was "${bands[bands.length - 1].label}")`,
 				);

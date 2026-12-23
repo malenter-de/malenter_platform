@@ -171,11 +171,10 @@ first screen is simple, and nothing is hidden behind it.
 4. **Every view has an address — one address per content.** Year, lens
    and unit are in the path, so a view can be linked, shared and cited.
    Income-kind drill-down addresses use readable slugs rather than form
-   row numbers: rows 1 and 2 keep their live addresses (`steuern` /
-   `taxes`, `zuwendungen` / `transfers`), while rows 3 and up derive
-   their slug from the displayed kind title (`sonstige-ertraege` /
-   `other-income`, `gebuehren-und-beitraege` / `fees-and-contributions`,
-   etc., never `zeile-{row}` or `row-{row}` in canonical pages or
+   row numbers: every kind's address part comes from the API
+   (`slug_de` / `slug_en`: `steuern` / `taxes`, `gebuehren-und-beitraege` /
+   `fees-and-contributions`, etc.), and a kind without one ends the
+   build (never `zeile-{row}` or `row-{row}` in canonical pages or
    internal links); retired `zeile-{row}` / `row-{row}` addresses stay
    as redirect stubs to their readable target.
    An address without `/plan/` shows the best figure known (actual result

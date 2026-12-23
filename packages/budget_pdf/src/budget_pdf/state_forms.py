@@ -1254,6 +1254,923 @@ def is_tax_overview_percent_line(label: str) -> bool:
     return any(norm.startswith(prefix) for prefix in TAX_OVERVIEW_PERCENT_LINE_PREFIXES)
 
 
+# ---------------------------------------------------------------------------
+# Statutory row semantics: named blocks, totals, plain names and URL slugs
+# ---------------------------------------------------------------------------
+
+RowBlock = Literal[
+    "ordinary_income",
+    "ordinary_expenses",
+    "ordinary_result",
+    "financial",
+    "result_before_internal",
+    "internal",
+    "result",
+    "closing",
+    "operating_in",
+    "operating_out",
+    "operating",
+    "investing_in",
+    "investing_out",
+    "investing",
+    "balance",
+    "financing",
+    "cash",
+]
+
+VALID_ROW_BLOCKS: frozenset[str] = frozenset(
+    {
+        "ordinary_income",
+        "ordinary_expenses",
+        "ordinary_result",
+        "financial",
+        "result_before_internal",
+        "internal",
+        "result",
+        "closing",
+        "operating_in",
+        "operating_out",
+        "operating",
+        "investing_in",
+        "investing_out",
+        "investing",
+        "balance",
+        "financing",
+        "cash",
+    }
+)
+
+
+@dataclass(frozen=True)
+class FormRowSpec:
+    """Statutory semantics of one model-form row across plans and annual accounts.
+
+    Shared between Muster 1, Muster 3 (26- and 27-row variants), Muster 2 / 4,
+    and annual accounts (§§ 45 and 46 GemHVO-Doppik SH) so plans and annual
+    accounts name the same economic kind alike.
+
+    Attributes:
+        block: Named statement block the row belongs to.
+        is_total: Whether the row is a statutory total or balance line.
+        plain_de: Plain-language German display name for visitors.
+        plain_en: Plain-language English display name for visitors.
+        slug_de: Stable German URL address segment (ASCII kebab-case).
+        slug_en: Stable English URL address segment (ASCII kebab-case).
+    """
+
+    block: RowBlock
+    is_total: bool
+    plain_de: str
+    plain_en: str
+    slug_de: str
+    slug_en: str
+
+
+# Result statement row concepts (shared across partial 26-row, partial 27-row,
+# overall Muster 1 and § 45 annual accounts). German visitor display names and
+# German URL slugs stay German because the API serves both German and English
+# portal pages (AGENTS.md).
+RESULT_ROW_TAXES = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Steuern",
+    plain_en="Taxes",
+    slug_de="steuern",
+    slug_en="taxes",
+)
+RESULT_ROW_GRANTS_ALLOCATIONS = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Zuweisungen und Zuschüsse",
+    plain_en="Grants and allocations",
+    slug_de="zuwendungen",
+    slug_en="transfers",
+)
+RESULT_ROW_OTHER_TRANSFERS = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Sonstige Übertragungen",
+    plain_en="Other transfers",
+    slug_de="sonstige-uebertragungen",
+    slug_en="other-transfers",
+)
+RESULT_ROW_FEES_CONTRIBUTIONS = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Gebühren und Beiträge",
+    plain_en="Fees and contributions",
+    slug_de="gebuehren-und-beitraege",
+    slug_en="fees-and-contributions",
+)
+RESULT_ROW_RENTS_SALES = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Mieten und Verkäufe",
+    plain_en="Rents and sales",
+    slug_de="mieten-und-verkaeufe",
+    slug_en="rents-and-sales",
+)
+RESULT_ROW_REIMBURSEMENTS = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Erstattungen",
+    plain_en="Reimbursements",
+    slug_de="erstattungen",
+    slug_en="reimbursements",
+)
+RESULT_ROW_OTHER_INCOME = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Sonstiges",
+    plain_en="Other income",
+    slug_de="sonstiges",
+    slug_en="other-income",
+)
+RESULT_ROW_SELF_CONSTRUCTED = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Selbst erstellte Anlagen",
+    plain_en="Self-constructed assets",
+    slug_de="selbst-erstellte-anlagen",
+    slug_en="self-constructed-assets",
+)
+RESULT_ROW_INVENTORY_CHANGES = FormRowSpec(
+    block="ordinary_income",
+    is_total=False,
+    plain_de="Bestandsveränderungen",
+    plain_en="Inventory changes",
+    slug_de="bestandsveraenderungen",
+    slug_en="inventory-changes",
+)
+RESULT_ROW_ORDINARY_INCOME_TOTAL = FormRowSpec(
+    block="ordinary_income",
+    is_total=True,
+    plain_de="Laufende Einnahmen",
+    plain_en="Operating income",
+    slug_de="laufende-einnahmen",
+    slug_en="operating-income",
+)
+RESULT_ROW_STAFF = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Personal",
+    plain_en="Staff",
+    slug_de="personal",
+    slug_en="staff",
+)
+RESULT_ROW_PENSIONS = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Versorgung",
+    plain_en="Pensions",
+    slug_de="versorgung",
+    slug_en="pensions",
+)
+RESULT_ROW_GOODS_SERVICES = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Sach- und Dienstleistungen",
+    plain_en="Goods and services",
+    slug_de="sach-und-dienstleistungen",
+    slug_en="goods-and-services",
+)
+RESULT_ROW_DEPRECIATION = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Abschreibungen",
+    plain_en="Depreciation",
+    slug_de="abschreibungen",
+    slug_en="depreciation",
+)
+RESULT_ROW_TRANSFER_EXPENSES = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Zuschüsse und Umlagen",
+    plain_en="Grants and levies",
+    slug_de="zuschuesse-und-umlagen",
+    slug_en="grants-and-levies",
+)
+RESULT_ROW_OTHER_EXPENSES = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Sonstiges",
+    plain_en="Other expenses",
+    slug_de="sonstiges",
+    slug_en="other-expenses",
+)
+RESULT_ROW_DISCRETIONARY_MEMO = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Davon Verfügungsmittel",
+    plain_en="Of which discretionary funds",
+    slug_de="verfuegungsmittel",
+    slug_en="discretionary-funds",
+)
+RESULT_ROW_GLOBAL_EXPENSE_REDUCTION = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=False,
+    plain_de="Globale Minderaufwendungen",
+    plain_en="Global expense reduction",
+    slug_de="globale-minderaufwendungen",
+    slug_en="global-expense-reduction",
+)
+RESULT_ROW_ORDINARY_EXPENSES_TOTAL = FormRowSpec(
+    block="ordinary_expenses",
+    is_total=True,
+    plain_de="Laufende Ausgaben",
+    plain_en="Operating expenses",
+    slug_de="laufende-ausgaben",
+    slug_en="operating-expenses",
+)
+RESULT_ROW_ORDINARY_BALANCE = FormRowSpec(
+    block="ordinary_result",
+    is_total=True,
+    plain_de="Ordentliches Ergebnis",
+    plain_en="Operating balance",
+    slug_de="ordentliches-ergebnis",
+    slug_en="operating-balance",
+)
+RESULT_ROW_FINANCIAL_INCOME = FormRowSpec(
+    block="financial",
+    is_total=False,
+    plain_de="Zinserträge",
+    plain_en="Interest received",
+    slug_de="zinsertraege",
+    slug_en="interest-received",
+)
+RESULT_ROW_FINANCIAL_EXPENSES = FormRowSpec(
+    block="financial",
+    is_total=False,
+    plain_de="Zinsen",
+    plain_en="Interest paid",
+    slug_de="zinsen",
+    slug_en="interest-paid",
+)
+RESULT_ROW_FINANCIAL_BALANCE = FormRowSpec(
+    block="financial",
+    is_total=True,
+    plain_de="Finanzergebnis",
+    plain_en="Financial result",
+    slug_de="finanzergebnis",
+    slug_en="financial-result",
+)
+RESULT_ROW_BEFORE_INTERNAL = FormRowSpec(
+    block="result_before_internal",
+    is_total=True,
+    plain_de="Ergebnis vor internen Verrechnungen",
+    plain_en="Result before internal charges",
+    slug_de="ergebnis-vor-internen-verrechnungen",
+    slug_en="result-before-internal-charges",
+)
+RESULT_ROW_INTERNAL_INCOME = FormRowSpec(
+    block="internal",
+    is_total=False,
+    plain_de="Verrechnungen innerhalb der Verwaltung (erhalten)",
+    plain_en="Internal charges between units (received)",
+    slug_de="interne-verrechnungen-erhalten",
+    slug_en="internal-charges-received",
+)
+RESULT_ROW_INTERNAL_EXPENSES = FormRowSpec(
+    block="internal",
+    is_total=False,
+    plain_de="Verrechnungen innerhalb der Verwaltung (gezahlt)",
+    plain_en="Internal charges between units (charged)",
+    slug_de="interne-verrechnungen-gezahlt",
+    slug_en="internal-charges-charged",
+)
+RESULT_ROW_FINAL_TOTAL = FormRowSpec(
+    block="result",
+    is_total=True,
+    plain_de="Ergebnis",
+    plain_en="Result",
+    slug_de="ergebnis",
+    slug_en="result",
+)
+RESULT_ROW_CLOSING_GLOBAL_CUT = FormRowSpec(
+    block="closing",
+    is_total=False,
+    plain_de="Globale Minderaufwendungen",
+    plain_en="Global expense reduction",
+    slug_de="globale-minderaufwendungen",
+    slug_en="global-expense-reduction",
+)
+RESULT_ROW_CLOSING_RESERVE_DRAWDOWN = FormRowSpec(
+    block="closing",
+    is_total=False,
+    plain_de="Inanspruchnahme der Ausgleichsrücklage",
+    plain_en="Drawdown from equalisation reserve",
+    slug_de="ausgleichsruecklage",
+    slug_en="equalisation-reserve",
+)
+RESULT_ROW_CLOSING_AFTER_RESERVE = FormRowSpec(
+    block="closing",
+    is_total=True,
+    plain_de="Jahresergebnis nach Ausgleichsrücklage",
+    plain_en="Annual result after reserve",
+    slug_de="ergebnis-nach-ausgleichsruecklage",
+    slug_en="result-after-reserve",
+)
+
+_RESULT_COMMON_ROWS_1_TO_16: Mapping[int, FormRowSpec] = {
+    1: RESULT_ROW_TAXES,
+    2: RESULT_ROW_GRANTS_ALLOCATIONS,
+    3: RESULT_ROW_OTHER_TRANSFERS,
+    4: RESULT_ROW_FEES_CONTRIBUTIONS,
+    5: RESULT_ROW_RENTS_SALES,
+    6: RESULT_ROW_REIMBURSEMENTS,
+    7: RESULT_ROW_OTHER_INCOME,
+    8: RESULT_ROW_SELF_CONSTRUCTED,
+    9: RESULT_ROW_INVENTORY_CHANGES,
+    10: RESULT_ROW_ORDINARY_INCOME_TOTAL,
+    11: RESULT_ROW_STAFF,
+    12: RESULT_ROW_PENSIONS,
+    13: RESULT_ROW_GOODS_SERVICES,
+    14: RESULT_ROW_DEPRECIATION,
+    15: RESULT_ROW_TRANSFER_EXPENSES,
+    16: RESULT_ROW_OTHER_EXPENSES,
+}
+
+PARTIAL_RESULT_ROW_SPECS: Mapping[int, FormRowSpec] = {
+    **_RESULT_COMMON_ROWS_1_TO_16,
+    17: RESULT_ROW_DISCRETIONARY_MEMO,
+    18: RESULT_ROW_ORDINARY_EXPENSES_TOTAL,
+    19: RESULT_ROW_ORDINARY_BALANCE,
+    20: RESULT_ROW_FINANCIAL_INCOME,
+    21: RESULT_ROW_FINANCIAL_EXPENSES,
+    22: RESULT_ROW_FINANCIAL_BALANCE,
+    23: RESULT_ROW_BEFORE_INTERNAL,
+    24: RESULT_ROW_INTERNAL_INCOME,
+    25: RESULT_ROW_INTERNAL_EXPENSES,
+    26: RESULT_ROW_FINAL_TOTAL,
+}
+
+PARTIAL_RESULT_27_ROW_SPECS: Mapping[int, FormRowSpec] = {
+    **_RESULT_COMMON_ROWS_1_TO_16,
+    17: RESULT_ROW_DISCRETIONARY_MEMO,
+    18: RESULT_ROW_GLOBAL_EXPENSE_REDUCTION,
+    19: RESULT_ROW_ORDINARY_EXPENSES_TOTAL,
+    20: RESULT_ROW_ORDINARY_BALANCE,
+    21: RESULT_ROW_FINANCIAL_INCOME,
+    22: RESULT_ROW_FINANCIAL_EXPENSES,
+    23: RESULT_ROW_FINANCIAL_BALANCE,
+    24: RESULT_ROW_BEFORE_INTERNAL,
+    25: RESULT_ROW_INTERNAL_INCOME,
+    26: RESULT_ROW_INTERNAL_EXPENSES,
+    27: RESULT_ROW_FINAL_TOTAL,
+}
+
+OVERALL_RESULT_ROW_SPECS: Mapping[int, FormRowSpec] = {
+    **_RESULT_COMMON_ROWS_1_TO_16,
+    17: RESULT_ROW_ORDINARY_EXPENSES_TOTAL,
+    18: RESULT_ROW_ORDINARY_BALANCE,
+    19: RESULT_ROW_FINANCIAL_INCOME,
+    20: RESULT_ROW_FINANCIAL_EXPENSES,
+    21: RESULT_ROW_FINANCIAL_BALANCE,
+    22: RESULT_ROW_FINAL_TOTAL,
+}
+
+CLOSING_ROLE_ROW_SPECS: Mapping[str, FormRowSpec] = {
+    "global_expense_reduction": RESULT_ROW_CLOSING_GLOBAL_CUT,
+    "reserve_drawdown": RESULT_ROW_CLOSING_RESERVE_DRAWDOWN,
+    "result_after_reserve": RESULT_ROW_CLOSING_AFTER_RESERVE,
+}
+
+FINANCIAL_ROW_SPECS: Mapping[int, FormRowSpec] = {
+    1: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Steuern",
+        plain_en="Taxes",
+        slug_de="steuern",
+        slug_en="taxes",
+    ),
+    2: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Zuweisungen und Zuschüsse",
+        plain_en="Grants and allocations",
+        slug_de="zuwendungen",
+        slug_en="transfers",
+    ),
+    3: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Sonstige Transfereinzahlungen",
+        plain_en="Other transfer inflows",
+        slug_de="sonstige-transfereinzahlungen",
+        slug_en="other-transfer-inflows",
+    ),
+    4: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Gebühren und Beiträge",
+        plain_en="Fees and contributions",
+        slug_de="gebuehren-und-beitraege",
+        slug_en="fees-and-contributions",
+    ),
+    5: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Mieten und Verkäufe",
+        plain_en="Rents and sales",
+        slug_de="mieten-und-verkaeufe",
+        slug_en="rents-and-sales",
+    ),
+    6: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Erstattungen",
+        plain_en="Reimbursements",
+        slug_de="erstattungen",
+        slug_en="reimbursements",
+    ),
+    7: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Sonstige Einzahlungen",
+        plain_en="Other operating inflows",
+        slug_de="sonstige-einzahlungen",
+        slug_en="other-operating-inflows",
+    ),
+    8: FormRowSpec(
+        block="operating_in",
+        is_total=False,
+        plain_de="Zinserträge (Einzahlungen)",
+        plain_en="Interest received (cash)",
+        slug_de="zinseinzahlungen",
+        slug_en="interest-inflows",
+    ),
+    9: FormRowSpec(
+        block="operating_in",
+        is_total=True,
+        plain_de="Einzahlungen laufender Betrieb",
+        plain_en="Operating inflows",
+        slug_de="einzahlungen-laufender-betrieb",
+        slug_en="operating-inflows",
+    ),
+    10: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Personal",
+        plain_en="Staff",
+        slug_de="personal",
+        slug_en="staff",
+    ),
+    11: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Versorgung",
+        plain_en="Pensions",
+        slug_de="versorgung",
+        slug_en="pensions",
+    ),
+    12: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Sach- und Dienstleistungen",
+        plain_en="Goods and services",
+        slug_de="sach-und-dienstleistungen",
+        slug_en="goods-and-services",
+    ),
+    13: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Zinsen (Auszahlungen)",
+        plain_en="Interest paid (cash)",
+        slug_de="zinsauszahlungen",
+        slug_en="interest-outflows",
+    ),
+    14: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Zuschüsse und Umlagen",
+        plain_en="Grants and levies",
+        slug_de="zuschuesse-und-umlagen",
+        slug_en="grants-and-levies",
+    ),
+    15: FormRowSpec(
+        block="operating_out",
+        is_total=False,
+        plain_de="Sonstige Auszahlungen",
+        plain_en="Other operating outflows",
+        slug_de="sonstige-auszahlungen",
+        slug_en="other-operating-outflows",
+    ),
+    16: FormRowSpec(
+        block="operating_out",
+        is_total=True,
+        plain_de="Auszahlungen laufender Betrieb",
+        plain_en="Operating outflows",
+        slug_de="auszahlungen-laufender-betrieb",
+        slug_en="operating-outflows",
+    ),
+    17: FormRowSpec(
+        block="operating",
+        is_total=True,
+        plain_de="Saldo laufender Betrieb",
+        plain_en="Operating cash balance",
+        slug_de="saldo-laufender-betrieb",
+        slug_en="operating-balance",
+    ),
+    18: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Investitionszuschüsse (erhalten)",
+        plain_en="Investment grants received",
+        slug_de="investitionszuschuesse-erhalten",
+        slug_en="investment-grants-received",
+    ),
+    19: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Verkauf von Grundstücken und Gebäuden",
+        plain_en="Sale of land and buildings",
+        slug_de="verkauf-grundstuecke-gebaeude",
+        slug_en="sale-of-land-and-buildings",
+    ),
+    20: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Verkauf von beweglichem Vermögen",
+        plain_en="Sale of movable assets",
+        slug_de="verkauf-bewegliches-vermoegen",
+        slug_en="sale-of-movable-assets",
+    ),
+    21: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Verkauf von Finanzanlagen",
+        plain_en="Sale of financial assets",
+        slug_de="verkauf-finanzanlagen",
+        slug_en="sale-of-financial-assets",
+    ),
+    22: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Abwicklung von Baumaßnahmen",
+        plain_en="Settlement of construction projects",
+        slug_de="abwicklung-baumassnahmen",
+        slug_en="construction-settlement",
+    ),
+    23: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Rückflüsse aus Ausleihungen",
+        plain_en="Loan repayments received",
+        slug_de="rueckfluesse-ausleihungen",
+        slug_en="loan-repayments-received",
+    ),
+    24: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Beiträge für Investitionen",
+        plain_en="Investment contributions",
+        slug_de="investitionsbeitraege",
+        slug_en="investment-contributions",
+    ),
+    25: FormRowSpec(
+        block="investing_in",
+        is_total=False,
+        plain_de="Sonstige Investitionseinzahlungen",
+        plain_en="Other investment inflows",
+        slug_de="sonstige-investitionseinzahlungen",
+        slug_en="other-investment-inflows",
+    ),
+    26: FormRowSpec(
+        block="investing_in",
+        is_total=True,
+        plain_de="Einzahlungen für Investitionen",
+        plain_en="Investment inflows",
+        slug_de="einzahlungen-investitionen",
+        slug_en="investment-inflows",
+    ),
+    27: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Investitionszuschüsse (gezahlt)",
+        plain_en="Investment grants paid",
+        slug_de="investitionszuschuesse-gezahlt",
+        slug_en="investment-grants-paid",
+    ),
+    28: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Kauf von Grundstücken und Gebäuden",
+        plain_en="Purchase of land and buildings",
+        slug_de="kauf-grundstuecke-gebaeude",
+        slug_en="purchase-of-land-and-buildings",
+    ),
+    29: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Kauf von beweglichem Vermögen",
+        plain_en="Purchase of movable assets",
+        slug_de="kauf-bewegliches-vermoegen",
+        slug_en="purchase-of-movable-assets",
+    ),
+    30: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Kauf von Finanzanlagen",
+        plain_en="Purchase of financial assets",
+        slug_de="kauf-finanzanlagen",
+        slug_en="purchase-of-financial-assets",
+    ),
+    31: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Baumaßnahmen",
+        plain_en="Construction works",
+        slug_de="baumassnahmen",
+        slug_en="construction-works",
+    ),
+    32: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Gewährung von Ausleihungen",
+        plain_en="Loans granted for investments",
+        slug_de="gewaehrung-ausleihungen",
+        slug_en="investment-loans-granted",
+    ),
+    33: FormRowSpec(
+        block="investing_out",
+        is_total=False,
+        plain_de="Sonstige Investitionsauszahlungen",
+        plain_en="Other investment outflows",
+        slug_de="sonstige-investitionsauszahlungen",
+        slug_en="other-investment-outflows",
+    ),
+    34: FormRowSpec(
+        block="investing_out",
+        is_total=True,
+        plain_de="Auszahlungen für Investitionen",
+        plain_en="Investment outflows",
+        slug_de="auszahlungen-investitionen",
+        slug_en="investment-outflows",
+    ),
+    35: FormRowSpec(
+        block="investing",
+        is_total=True,
+        plain_de="Saldo Investitionen",
+        plain_en="Investing cash balance",
+        slug_de="saldo-investitionen",
+        slug_en="investing-balance",
+    ),
+    36: FormRowSpec(
+        block="balance",
+        is_total=True,
+        plain_de="Finanzmittelüberschuss/-fehlbetrag",
+        plain_en="Cash surplus or shortfall",
+        slug_de="finanzmittelsaldo-vor-finanzierung",
+        slug_en="cash-surplus-or-shortfall",
+    ),
+    37: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Kreditaufnahmen für Investitionen",
+        plain_en="Borrowing for investments",
+        slug_de="kreditaufnahmen",
+        slug_en="borrowing",
+    ),
+    38: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Rückflüsse aus Geldanlagen",
+        plain_en="Returns from cash loans",
+        slug_de="rueckfluesse-geldanlagen",
+        slug_en="cash-loan-returns",
+    ),
+    39: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Aufnahme von Kassenkrediten",
+        plain_en="Short-term cash credits taken",
+        slug_de="kassenkredite-aufnahme",
+        slug_en="cash-credits-taken",
+    ),
+    40: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Tilgung von Investitionskrediten",
+        plain_en="Repayment of investment loans",
+        slug_de="tilgung",
+        slug_en="repayment",
+    ),
+    41: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Anlage liquider Mittel (Darlehen)",
+        plain_en="Cash loans granted",
+        slug_de="geldanlagen-darlehen",
+        slug_en="cash-loans-granted",
+    ),
+    42: FormRowSpec(
+        block="financing",
+        is_total=False,
+        plain_de="Tilgung von Kassenkrediten",
+        plain_en="Repayment of cash credits",
+        slug_de="kassenkredite-tilgung",
+        slug_en="cash-credits-repaid",
+    ),
+    43: FormRowSpec(
+        block="financing",
+        is_total=True,
+        plain_de="Saldo Finanzierung",
+        plain_en="Financing balance",
+        slug_de="saldo-finanzierung",
+        slug_en="financing-balance",
+    ),
+    44: FormRowSpec(
+        block="cash",
+        is_total=True,
+        plain_de="Veränderung der Zahlungsmittel",
+        plain_en="Change in cash",
+        slug_de="veraenderung-zahlungsmittel",
+        slug_en="change-in-cash",
+    ),
+    45: FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Anfangsbestand Zahlungsmittel",
+        plain_en="Opening cash balance",
+        slug_de="anfangsbestand-zahlungsmittel",
+        slug_en="opening-cash",
+    ),
+    46: FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Sonstige haushaltsunwirksame Auszahlungen",
+        plain_en="Other non-budgetary outflows",
+        slug_de="sonstige-haushaltsunwirksame-auszahlungen",
+        slug_en="other-non-budgetary-outflows",
+    ),
+    47: FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Sonstige haushaltsunwirksame Einzahlungen",
+        plain_en="Other non-budgetary inflows",
+        slug_de="sonstige-haushaltsunwirksame-einzahlungen",
+        slug_en="other-non-budgetary-inflows",
+    ),
+    48: FormRowSpec(
+        block="cash",
+        is_total=True,
+        plain_de="Endbestand Zahlungsmittel",
+        plain_en="Closing cash balance",
+        slug_de="endbestand-zahlungsmittel",
+        slug_en="closing-cash",
+    ),
+}
+
+# Alternative Muster 2 cash-block rows printed in older SH plans (e.g. 2022)
+# where rows 46 and 47 carry opening/closing cash-credit balances instead of
+# other non-budgetary outflows/inflows.
+FINANCIAL_CASH_CREDIT_CLOSING_SPECS: Mapping[str, FormRowSpec] = {
+    "opening_cash_credits": FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Anfangsbestand Kassenkredite",
+        plain_en="Opening cash-credit balance",
+        slug_de="anfangsbestand-kassenkredite",
+        slug_en="opening-cash-credits",
+    ),
+    "closing_cash_credits": FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Endbestand Kassenkredite",
+        plain_en="Closing cash-credit balance",
+        slug_de="endbestand-kassenkredite",
+        slug_en="closing-cash-credits",
+    ),
+}
+
+# German statutory wording fragments identifying Muster 2 cash-credit closing
+# rows (kept in German because they match printed German budget plans).
+_CASH_CREDIT_FRAGMENT = "kassenkredit"
+_CASH_OPENING_FRAGMENT = "anfangsbestand"
+_CASH_CLOSING_FRAGMENT = "endbestand"
+
+
+def classify_financial_closing_label(row_no: int, label: str) -> str | None:
+    """Classify an overall financial cash closing row when the printed label names cash credits."""
+    if not is_overall_financial_cash_row(row_no) or not label:
+        return None
+    norm = " ".join(label.lower().split())
+    if _CASH_CREDIT_FRAGMENT not in norm:
+        return None
+    if _CASH_OPENING_FRAGMENT in norm:
+        return "opening_cash_credits"
+    if _CASH_CLOSING_FRAGMENT in norm:
+        return "closing_cash_credits"
+    return None
+
+
+def row_spec(
+    statement: str,
+    row_no: int,
+    *,
+    overall: bool = False,
+    extended: bool = False,
+    label: str = "",
+    account_groups: Sequence[str] = (),
+) -> FormRowSpec | None:
+    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)``, or ``None``.
+
+    Args:
+        statement: ``"result"`` or ``"financial"``.
+        row_no: Model-form row number.
+        overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
+            False for Muster 3/4 partial plans.
+        extended: True for the 27-row partial result form (with row 18 global
+            expense reduction) or the 25-row overall result closing layout.
+        label: Printed German row label, used to classify overall closing rows
+            (> row 22) across 24- and 25-row layouts.
+        account_groups: Printed account groups beside the row, used alongside
+            ``label`` for overall closing rows.
+
+    Returns:
+        The matching :class:`FormRowSpec`, or ``None`` if no statutory row
+        exists for the arguments.
+    """
+    if statement == "financial":
+        closing_role = classify_financial_closing_label(row_no, label)
+        if closing_role is not None:
+            return FINANCIAL_CASH_CREDIT_CLOSING_SPECS[closing_role]
+        return FINANCIAL_ROW_SPECS.get(row_no)
+    if statement == "result":
+        if overall:
+            direct = OVERALL_RESULT_ROW_SPECS.get(row_no)
+            if direct is not None:
+                return direct
+            role = overall_result_closing_role(
+                row_no,
+                label,
+                account_groups,
+                has_extended_closing=extended,
+            )
+            return CLOSING_ROLE_ROW_SPECS.get(role) if role is not None else None
+        table = PARTIAL_RESULT_27_ROW_SPECS if extended else PARTIAL_RESULT_ROW_SPECS
+        return table.get(row_no)
+    return None
+
+
+def require_row_spec(
+    statement: str,
+    row_no: int,
+    *,
+    overall: bool = False,
+    extended: bool = False,
+    label: str = "",
+    account_groups: Sequence[str] = (),
+) -> FormRowSpec:
+    """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)`` or raise."""
+    spec = row_spec(
+        statement,
+        row_no,
+        overall=overall,
+        extended=extended,
+        label=label,
+        account_groups=account_groups,
+    )
+    if spec is None:
+        form_kind = "overall" if overall else ("partial_27" if extended else "partial")
+        msg = f"No statutory block defined for {statement} ({form_kind}) row {row_no}" + (
+            f" ({label!r})" if label else ""
+        )
+        raise ValueError(msg)
+    return spec
+
+
+def row_specs_payload() -> dict[str, dict[str, dict[str, object]]]:
+    """Return a deterministic JSON-serialisable snapshot of statutory row metadata.
+
+    Shared with ``web/haushalt/tests/helpers/row-meta.json`` (regenerated by
+    ``web/haushalt/scripts/gen-row-meta.py`` and checked by the ``Form Rows``
+    gate stage) so web test helpers and fixture generators read the same
+    blocks, plain names and slugs as the backend without copying tables.
+    """
+
+    def _encode(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
+        return {
+            str(row_no): {
+                "block": spec.block,
+                "total": spec.is_total,
+                "plain_de": spec.plain_de,
+                "plain_en": spec.plain_en,
+                "slug_de": spec.slug_de,
+                "slug_en": spec.slug_en,
+            }
+            for row_no, spec in sorted(specs.items())
+        }
+
+    return {
+        "partial_result": _encode(PARTIAL_RESULT_ROW_SPECS),
+        "partial_result_27": _encode(PARTIAL_RESULT_27_ROW_SPECS),
+        "overall_result": _encode(OVERALL_RESULT_ROW_SPECS),
+        "financial": _encode(FINANCIAL_ROW_SPECS),
+    }
+
+
 # Registry of every statutory form entry declared in this module, keyed by name.
 STATE_FORMS: Mapping[
     str,

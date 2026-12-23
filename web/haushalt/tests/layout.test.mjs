@@ -30,6 +30,7 @@ import { normalizeAccountLabel, normalizePrintedLabel } from "../src/lib/text.ts
 import { resolveUnitShareSentenceKind } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -614,6 +615,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 			BEVOELKERUNG_API_DIR: fixturePopApi,
 			FINANZSTATISTIK_API_DIR: fixtureStatsApi,
 		});
+		await enrichApiDir(realisticApi);
 		runAstroBuild(realisticApi, distRealistic, {
 			BEVOELKERUNG_API_DIR: fixturePopApi,
 			FINANZSTATISTIK_API_DIR: fixtureStatsApi,

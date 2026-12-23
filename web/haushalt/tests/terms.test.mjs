@@ -50,6 +50,7 @@ import { annotateTextWithTerms, claimTermPopover, createSectionTermTracker } fro
 import { sortDocumentsForDisplay } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -319,6 +320,7 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 			{ row: 91, item: null, is_total: false, groups: ["46"], label: "Leere Ertragszeile B", page: 12, amounts: zeros },
 		);
 		await writeFile(unitJsonPath, JSON.stringify(unitJson, null, 2), "utf8");
+		await enrichApiDir(synthApi);
 		runAstroBuild(synthApi, distSynth);
 
 		// Collect glossary term IDs actually rendered on /glossar/ and /en/glossary/.

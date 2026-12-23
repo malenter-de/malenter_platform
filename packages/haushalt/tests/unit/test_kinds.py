@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from budget_pdf.forms import RULES, Rule
+from budget_pdf.state_forms import require_row_spec
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -259,15 +260,53 @@ def _assert_kinds_identity(
                 )
 
 
+def _expected_spec(row: int, sign: int, feeds: int) -> KindSpec:
+    meta = require_row_spec("result", row)
+    return KindSpec(
+        row=row,
+        sign=sign,  # type: ignore[arg-type]
+        feeds=feeds,
+        block=meta.block,
+        total=meta.is_total,
+        plain_de=meta.plain_de,
+        plain_en=meta.plain_en,
+        slug_de=meta.slug_de,
+        slug_en=meta.slug_en,
+    )
+
+
+def _kind_dict(
+    row: int,
+    label: str,
+    sign: int,
+    feeds: int,
+    amounts: list[int | None],
+) -> dict[str, Any]:
+    meta = require_row_spec("result", row)
+    return {
+        "row": row,
+        "label": label,
+        "sign": sign,
+        "feeds": feeds,
+        "block": meta.block,
+        "total": meta.is_total,
+        "plain_de": meta.plain_de,
+        "plain_en": meta.plain_en,
+        "slug_de": meta.slug_de,
+        "slug_en": meta.slug_en,
+        "amounts": amounts,
+    }
+
+
 def test_form_kinds_pins_result_form_values() -> None:
     specs = form_kinds()
     expected = (
-        *(KindSpec(row=r, sign=1, feeds=10) for r in range(1, 10)),
-        *(KindSpec(row=r, sign=-1, feeds=18) for r in range(11, 17)),
-        KindSpec(row=20, sign=1, feeds=22),
-        KindSpec(row=21, sign=-1, feeds=22),
-        KindSpec(row=24, sign=1, feeds=26),
-        KindSpec(row=25, sign=-1, feeds=26),
+        *(_expected_spec(r, 1, 10) for r in range(1, 10)),
+        *(_expected_spec(r, -1, 18) for r in range(11, 17)),
+        _expected_spec(20, 1, 22),
+        _expected_spec(21, -1, 22),
+        _expected_spec(24, 1, 26),
+        _expected_spec(25, -1, 26),
     )
     assert specs == expected
 
@@ -283,10 +322,10 @@ def test_form_kinds_changes_with_form_rules_including_double_subtraction() -> No
         Rule(20, (5,), (10,)),
     )
     assert form_kinds(custom_rules) == (
-        KindSpec(row=1, sign=-1, feeds=10),
-        KindSpec(row=2, sign=1, feeds=10),
-        KindSpec(row=4, sign=-1, feeds=10),
-        KindSpec(row=5, sign=1, feeds=20),
+        _expected_spec(1, -1, 10),
+        _expected_spec(2, 1, 10),
+        _expected_spec(4, -1, 10),
+        _expected_spec(5, 1, 20),
     )
 
     # Passing the changed form to unit_kinds changes the derived kinds, signs and feeds.
@@ -300,11 +339,16 @@ def test_form_kinds_changes_with_form_rules_including_double_subtraction() -> No
         _make_amount(position=7, row_no=20, is_total=True, label="Summe 20", amount_eur=20),
     ]
     assert unit_kinds(sample_rows, rules=custom_rules) == [
-        {"row": 1, "label": "Zeile 1", "sign": -1, "feeds": 10, "amounts": [10]},
-        {"row": 2, "label": "Zeile 2", "sign": 1, "feeds": 10, "amounts": [20]},
-        {"row": 4, "label": "Zeile 4", "sign": -1, "feeds": 10, "amounts": [40]},
-        {"row": 5, "label": "Zeile 5", "sign": 1, "feeds": 20, "amounts": [50]},
+        _kind_dict(1, "Zeile 1", -1, 10, [10]),
+        _kind_dict(2, "Zeile 2", 1, 10, [20]),
+        _kind_dict(4, "Zeile 4", -1, 10, [40]),
+        _kind_dict(5, "Zeile 5", 1, 20, [50]),
     ]
+
+
+def test_form_kinds_rejects_unknown_row_without_block() -> None:
+    with pytest.raises(ValueError, match="No statutory block"):
+        form_kinds((Rule(99, (98,)),))
 
 
 def test_form_kinds_rejects_invalid_rules_and_handles_empty() -> None:
@@ -495,48 +539,12 @@ def test_unit_kinds_uses_first_result_table_excludes_totals_items_row17_and_comm
 
     result = unit_kinds(rows)
     assert result == [
-        {
-            "row": 1,
-            "label": "Steuern und aehnliche Abgaben",
-            "sign": 1,
-            "feeds": 10,
-            "amounts": [100, 200],
-        },
-        {
-            "row": 11,
-            "label": "Personalaufwendungen",
-            "sign": -1,
-            "feeds": 18,
-            "amounts": [80, 120],
-        },
-        {
-            "row": 20,
-            "label": "Finanzertraege",
-            "sign": 1,
-            "feeds": 22,
-            "amounts": [3, 30],
-        },
-        {
-            "row": 21,
-            "label": "Zinsen und aehnliche Aufwendungen",
-            "sign": -1,
-            "feeds": 22,
-            "amounts": [7, 12],
-        },
-        {
-            "row": 24,
-            "label": "Ertraege aus internen Leistungsbeziehungen",
-            "sign": 1,
-            "feeds": 26,
-            "amounts": [None, 40],
-        },
-        {
-            "row": 25,
-            "label": "Aufwendungen aus internen Leistungsbeziehungen",
-            "sign": -1,
-            "feeds": 26,
-            "amounts": [None, 15],
-        },
+        _kind_dict(1, "Steuern und aehnliche Abgaben", 1, 10, [100, 200]),
+        _kind_dict(11, "Personalaufwendungen", -1, 18, [80, 120]),
+        _kind_dict(20, "Finanzertraege", 1, 22, [3, 30]),
+        _kind_dict(21, "Zinsen und aehnliche Aufwendungen", -1, 22, [7, 12]),
+        _kind_dict(24, "Ertraege aus internen Leistungsbeziehungen", 1, 26, [None, 40]),
+        _kind_dict(25, "Aufwendungen aus internen Leistungsbeziehungen", -1, 26, [None, 15]),
     ]
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -586,7 +594,7 @@ def test_unit_kinds_blank_cell_zero_and_missing_result_table() -> None:
         ),
     ]
     assert unit_kinds(rows) == [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [None, 0, 50]},
+        _kind_dict(1, "Steuern", 1, 10, [None, 0, 50]),
     ]
 
     # Unit without a result table (empty or financial-only) has no kinds.
@@ -607,50 +615,49 @@ def test_unit_kinds_blank_cell_zero_and_missing_result_table() -> None:
 
 def test_sum_kinds_aggregates_leaves_with_blanks_zeros_and_differing_columns() -> None:
     leaf_a = [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [100, None, 120]},
-        {"row": 11, "label": "Personal", "sign": -1, "feeds": 18, "amounts": [0, None, 200]},
+        _kind_dict(1, "Steuern", 1, 10, [100, None, 120]),
+        _kind_dict(11, "Personal", -1, 18, [0, None, 200]),
     ]
     leaf_b = [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [50, None, None]},
-        {"row": 13, "label": "Sachaufwand", "sign": -1, "feeds": 18, "amounts": [None, None, 75]},
+        _kind_dict(1, "Steuern", 1, 10, [50, None, None]),
+        _kind_dict(13, "Sachaufwand", -1, 18, [None, None, 75]),
     ]
     assert sum_kinds([leaf_a, leaf_b]) == [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [150, None, 120]},
-        {"row": 11, "label": "Personal", "sign": -1, "feeds": 18, "amounts": [0, None, 200]},
-        {"row": 13, "label": "Sachaufwand", "sign": -1, "feeds": 18, "amounts": [None, None, 75]},
+        _kind_dict(1, "Steuern", 1, 10, [150, None, 120]),
+        _kind_dict(11, "Personal", -1, 18, [0, None, 200]),
+        _kind_dict(13, "Sachaufwand", -1, 18, [None, None, 75]),
     ]
 
     # Leaves with different column sets align by (fiscal_year, role).
     cols_a = [(2024, "actual"), (2025, "previous_plan"), (2026, "plan")]
     cols_b = [(2025, "previous_plan"), (2026, "plan"), (2027, "planning")]
     target = [(2024, "actual"), (2025, "previous_plan"), (2026, "plan"), (2027, "planning")]
-    leaf_c = [{"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [10, 20, 30]}]
-    leaf_d = [{"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [5, 15, 25]}]
+    leaf_c = [_kind_dict(1, "Steuern", 1, 10, [10, 20, 30])]
+    leaf_d = [_kind_dict(1, "Steuern", 1, 10, [5, 15, 25])]
     assert sum_kinds([leaf_c, leaf_d], leaf_columns=[cols_a, cols_b], target_columns=target) == [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [10, 25, 45, 25]},
+        _kind_dict(1, "Steuern", 1, 10, [10, 25, 45, 25]),
     ]
 
 
 def test_sum_kinds_picks_most_frequent_label_and_breaks_ties_deterministically() -> None:
-    leaf_1 = [
-        {"row": 11, "label": "Personalaufwendungen", "sign": -1, "feeds": 18, "amounts": [10]}
-    ]
-    leaf_2 = [{"row": 11, "label": "Personalaufwand", "sign": -1, "feeds": 18, "amounts": [20]}]
-    leaf_3 = [
-        {"row": 11, "label": "Personalaufwendungen", "sign": -1, "feeds": 18, "amounts": [30]}
-    ]
+    leaf_1 = [_kind_dict(11, "Personalaufwendungen", -1, 18, [10])]
+    leaf_2 = [_kind_dict(11, "Personalaufwand", -1, 18, [20])]
+    leaf_3 = [_kind_dict(11, "Personalaufwendungen", -1, 18, [30])]
 
     for order in ([leaf_1, leaf_2, leaf_3], [leaf_2, leaf_3, leaf_1], [leaf_3, leaf_1, leaf_2]):
         result = sum_kinds(order)
-        assert result == [
-            {"row": 11, "label": "Personalaufwendungen", "sign": -1, "feeds": 18, "amounts": [60]}
-        ]
+        assert result == [_kind_dict(11, "Personalaufwendungen", -1, 18, [60])]
 
     # 1-vs-1 tie breaks deterministically regardless of leaf ordering.
     ab = sum_kinds([leaf_1, leaf_2])
     ba = sum_kinds([leaf_2, leaf_1])
     assert ab == ba
     assert ab[0]["label"] == "Personalaufwand"
+
+
+def test_sum_kinds_rejects_missing_block() -> None:
+    with pytest.raises(ValueError, match="missing a valid statutory block"):
+        sum_kinds([[{"row": 1, "label": "Steuern", "sign": 1, "feeds": 10, "amounts": [10]}]])
 
 
 def test_get_lens_attaches_kinds_satisfies_identity_and_validates_sample_release(
@@ -681,20 +688,8 @@ def test_get_lens_attaches_kinds_satisfies_identity_and_validates_sample_release
 
     # Container unit without its own result table sums its descendant leaves.
     assert dept_by_id["budgetgruppe-100"]["kinds"] == [
-        {
-            "row": 1,
-            "label": "Steuern und aehnliche Abgaben",
-            "sign": 1,
-            "feeds": 10,
-            "amounts": [350, 375, 400, 425],
-        },
-        {
-            "row": 11,
-            "label": "Personalaufwendungen",
-            "sign": -1,
-            "feeds": 18,
-            "amounts": [700, 750, 950, 980],
-        },
+        _kind_dict(1, "Steuern und aehnliche Abgaben", 1, 10, [350, 375, 400, 425]),
+        _kind_dict(11, "Personalaufwendungen", -1, 18, [700, 750, 950, 980]),
     ]
 
     # Root in both lenses agrees (no double-counting of budgetgruppe-500).
@@ -1117,3 +1112,154 @@ def test_get_lens_uses_first_result_table_and_container_own_table(
     assert dept_by_id["root"]["kinds"] == task_by_id["root"]["kinds"]
     assert dept_by_id["root"]["kinds"][0]["amounts"][2] == baseline_2026_inc + 10
     assert dept_by_id["root"]["kinds"][1]["amounts"][2] == baseline_2026_exp + 4
+
+
+def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> None:
+    """Review 1 M2: attach_kinds detects the 27-row partial form per unit and sums mixed 26/27 leaves by meaning."""
+    ars = "010550028028"
+    plan_year = 2026
+
+    def _row(
+        unit_slug: str, row_no: int, label: str, amount: int, *, is_total: bool = False
+    ) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=plan_year,
+            statement="result",
+            unit_slug=unit_slug,
+            part=1,
+            position=row_no,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=plan_year,
+            amount_eur=amount,
+            document_sha256="a" * 64,
+            page=10,
+            check_status="exact",
+        )
+
+    # 27-row partial unit (e.g. supplementary budget layout with row 18 global expense reduction).
+    rows_27 = (
+        _row("u27", 1, "Steuern und ähnliche Abgaben", 1000),
+        _row("u27", 10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row("u27", 11, "Personalaufwendungen", 400),
+        _row("u27", 18, "Globale Minderaufwendungen", 50),
+        _row("u27", 19, "Summe ordentliche Aufwendungen", 350, is_total=True),
+        _row("u27", 20, "Ergebnis der laufenden Verwaltungstätigkeit", 650, is_total=True),
+        _row("u27", 21, "Finanzerträge", 30),
+        _row("u27", 22, "Zinsen und sonstige Finanzaufwendungen", 10),
+        _row("u27", 23, "Finanzergebnis", 20, is_total=True),
+        _row(
+            "u27", 24, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 670, is_total=True
+        ),
+        _row("u27", 25, "Erträge aus internen Leistungsbeziehungen", 40),
+        _row("u27", 26, "Aufwendungen aus internen Leistungsbeziehungen", 15),
+        _row("u27", 27, "Jahresergebnis", 695, is_total=True),
+    )
+    # 26-row partial sibling unit.
+    rows_26 = (
+        _row("u26", 1, "Steuern und ähnliche Abgaben", 500),
+        _row("u26", 10, "Summe ordentliche Erträge", 500, is_total=True),
+        _row("u26", 11, "Personalaufwendungen", 200),
+        _row("u26", 18, "Summe ordentliche Aufwendungen", 200, is_total=True),
+        _row("u26", 19, "Ergebnis der laufenden Verwaltungstätigkeit", 300, is_total=True),
+        _row("u26", 20, "Finanzerträge", 70),
+        _row("u26", 21, "Zinsen und sonstige Finanzaufwendungen", 25),
+        _row("u26", 22, "Finanzergebnis", 45, is_total=True),
+        _row(
+            "u26", 23, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 345, is_total=True
+        ),
+        _row("u26", 24, "Erträge aus internen Leistungsbeziehungen", 60),
+        _row("u26", 25, "Aufwendungen aus internen Leistungsbeziehungen", 35),
+        _row("u26", 26, "Jahresergebnis", 370, is_total=True),
+    )
+
+    fig_27 = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 1000, "expenses": 350, "result": 695}
+    ]
+    fig_26 = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 500, "expenses": 200, "result": 370}
+    ]
+    fig_root = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 1500, "expenses": 550, "result": 1065}
+    ]
+
+    nodes = [
+        {
+            "id": "root",
+            "parent": None,
+            "kind": "root",
+            "label": "Gesamthaushalt",
+            "code": None,
+            "unit": None,
+            "figures": fig_root,
+        },
+        {
+            "id": "unit-u27",
+            "parent": "root",
+            "kind": "unit",
+            "label": "Unit 27",
+            "code": "1.1.1",
+            "unit": {
+                "slug": "u27",
+                "level": "Produktbudget",
+                "key": "27",
+                "code": "1.1.1",
+                "name": "Unit 27",
+            },
+            "figures": fig_27,
+        },
+        {
+            "id": "unit-u26",
+            "parent": "root",
+            "kind": "unit",
+            "label": "Unit 26",
+            "code": "1.1.2",
+            "unit": {
+                "slug": "u26",
+                "level": "Produktbudget",
+                "key": "26",
+                "code": "1.1.2",
+                "name": "Unit 26",
+            },
+            "figures": fig_26,
+        },
+    ]
+
+    attached = attach_kinds(nodes, (*rows_27, *rows_26), ars=ars, plan_year=plan_year)
+    by_id = {n["id"]: n for n in attached}
+
+    # 27-row unit: row 20 (ordinary balance) must NOT appear as financial/Zinserträge.
+    u27_by_row = {k["row"]: k for k in by_id["unit-u27"]["kinds"]}
+    assert 20 not in u27_by_row
+    assert u27_by_row[18]["block"] == "ordinary_expenses"
+    assert u27_by_row[18]["slug_en"] == "global-expense-reduction"
+    assert u27_by_row[18]["amounts"] == [50]
+    assert u27_by_row[21]["block"] == "financial"
+    assert u27_by_row[21]["slug_en"] == "interest-received"
+    assert u27_by_row[21]["amounts"] == [30]
+    assert u27_by_row[22]["block"] == "financial"
+    assert u27_by_row[22]["slug_en"] == "interest-paid"
+    assert u27_by_row[22]["amounts"] == [10]
+    assert u27_by_row[25]["block"] == "internal"
+    assert u27_by_row[25]["slug_en"] == "internal-charges-received"
+    assert u27_by_row[26]["block"] == "internal"
+    assert u27_by_row[26]["slug_en"] == "internal-charges-charged"
+
+    # Root aggregates 26-row and 27-row leaves by meaning without colliding on row numbers.
+    root_kinds = by_id["root"]["kinds"]
+    assert len({k["row"] for k in root_kinds}) == len(root_kinds)
+    root_by_slug = {(k["block"], k["slug_en"]): k for k in root_kinds}
+    assert root_by_slug[("ordinary_income", "taxes")]["amounts"] == [1500]
+    assert root_by_slug[("ordinary_expenses", "staff")]["amounts"] == [600]
+    assert root_by_slug[("ordinary_expenses", "global-expense-reduction")]["amounts"] == [50]
+    assert root_by_slug[("financial", "interest-received")]["amounts"] == [100]
+    assert root_by_slug[("financial", "interest-paid")]["amounts"] == [35]
+    assert root_by_slug[("internal", "internal-charges-received")]["amounts"] == [100]
+    assert root_by_slug[("internal", "internal-charges-charged")]["amounts"] == [50]

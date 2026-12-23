@@ -8,8 +8,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	plainExpenseKindLabel,
-	plainIncomeKindLabel,
 	supplementRoute,
 	supplementTotalsCsvFileName,
 	supplementUnitsCsvFileName,
@@ -29,6 +27,7 @@ import type {
 	ReplacedFinancialFigures,
 	ReplacedResultFigures,
 	ResultFigures,
+	RowBlock,
 	SupplementRef,
 	Table,
 	TaxOverview,
@@ -44,7 +43,6 @@ import {
 	PICTURE_ANCHOR,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import { FEEDS_FINANCIAL } from "./explain.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -54,6 +52,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
+import { isSignedTotalBlock, requireRowBlock, rowPlainName } from "./row-blocks.ts";
 import { isWithinTaxOverviewPrecision, resolveTaxOverviewKnownAccountsForRow } from "./tax-overview.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -782,7 +781,7 @@ export interface NodeInterestPaidSupplement {
 }
 
 /**
- * Extract gross interest paid (`feeds === 22`, `sign === -1`) in force and before
+ * Extract gross interest paid (`block === "financial"`, `sign === -1`) in force and before
  * any applied supplement for one node (root or unit) in `col`.
  */
 export function extractNodeInterestPaidSupplement(
@@ -805,7 +804,7 @@ export function extractNodeInterestPaidSupplement(
 	const origPages: (number | null)[] = [];
 
 	for (const kind of node.kinds) {
-		if (kind.feeds !== FEEDS_FINANCIAL || kind.sign !== -1) continue;
+		if (requireRowBlock(kind, `node kind row ${kind.row}`) !== "financial" || kind.sign !== -1) continue;
 		const inForce = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		const rep = kind.replaced && colIdx < kind.replaced.length ? (kind.replaced[colIdx] ?? null) : null;
 		const original = rep ? rep.amount_eur : inForce;
@@ -845,7 +844,7 @@ export function extractNodeInterestPaidSupplement(
 
 /**
  * Build a SupplementNotice directly above the paying-units ring of an interest
- * topic (`measure === "interest"`): reads gross interest paid (`feeds === 22`,
+ * topic (`measure === "interest"`): reads gross interest paid (`block === "financial"`,
  * `sign === -1`) per leaf unit and lists ONLY units whose interest paid changed.
  * Falls back to `taskIndex.root` interest paid only when no individual unit
  * carries `replaced` while root interest changed.
@@ -900,11 +899,13 @@ export function buildInterestTopicSupplementNotice(params: {
 	if (changes.length === 0) {
 		const rootInfo = extractNodeInterestPaidSupplement(taskIndex.root, col);
 		if (rootInfo?.changed) {
-			const rootRow21 = taskIndex.root.kinds?.find((k) => k.feeds === FEEDS_FINANCIAL && k.sign === -1);
+			const rootInterestKind = taskIndex.root.kinds?.find(
+				(k) => requireRowBlock(k, `root kind row ${k.row}`) === "financial" && k.sign === -1,
+			);
 			const dataLang = locale === "de" ? undefined : "de";
 			record(
-				rootRow21 ? normalizePrintedLabel(rootRow21.label) : copy[locale].topics.interestPaidLabel,
-				rootRow21 ? dataLang : undefined,
+				rootInterestKind ? normalizePrintedLabel(rootInterestKind.label) : copy[locale].topics.interestPaidLabel,
+				rootInterestKind ? dataLang : undefined,
 				rootInfo,
 			);
 		}
@@ -953,9 +954,9 @@ export function buildKindsSupplementNotice(params: {
 	originalDoc: Document;
 	supplements: readonly SupplementRef[] | undefined | null;
 	locale: Locale;
-	feedsFilter?: ReadonlySet<number>;
+	blocksFilter?: ReadonlySet<RowBlock>;
 }): SupplementNoticeData | null {
-	const { kinds, colIdx, planYear, originalDoc, supplements, locale, feedsFilter } = params;
+	const { kinds, colIdx, planYear, originalDoc, supplements, locale, blocksFilter } = params;
 	if (!kinds || kinds.length === 0 || colIdx < 0) return null;
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
@@ -966,7 +967,7 @@ export function buildKindsSupplementNotice(params: {
 	let topRep: ReplacedAmount | null = null;
 
 	for (const kind of kinds) {
-		if (feedsFilter && !feedsFilter.has(kind.feeds)) continue;
+		if (blocksFilter && !blocksFilter.has(requireRowBlock(kind, `kind row ${kind.row}`))) continue;
 		const rep = kind.replaced && colIdx < kind.replaced.length ? (kind.replaced[colIdx] ?? null) : null;
 		if (!rep) continue;
 		const inForce = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
@@ -1111,7 +1112,7 @@ export function buildUnitTableSupplementNotice(params: {
 					labelLang: formattedLine.labelLang,
 					inForce,
 					original: rep.amount_eur,
-					signed: line.total && line.row >= 22,
+					signed: line.total && isSignedTotalBlock(requireRowBlock(line, `unit table line row ${line.row}`)),
 					isDerived,
 					isTaxOverviewRounded,
 					locale,
@@ -1526,16 +1527,11 @@ export function buildAccountLinesSupplementNotice(params: {
 					continue;
 				}
 				droppedUnitRows.add(unitRowKey);
-				const printed = detail.tables
+				const headerLine = detail.tables
 					.filter((table) => table.statement === "result")
 					.flatMap((table) => table.lines)
-					.find((line) => line.row === rowNo && line.item === null)?.label;
-				droppedRows.set(
-					unitRowKey,
-					plainIncomeKindLabel(rowNo, locale) ??
-						plainExpenseKindLabel(rowNo, locale) ??
-						normalizePrintedLabel(printed ?? ""),
-				);
+					.find((line) => line.row === rowNo && line.item === null);
+				droppedRows.set(unitRowKey, rowPlainName(headerLine, locale) ?? normalizePrintedLabel(headerLine?.label ?? ""));
 				for (const rep of info.droppedReps) {
 					recordRep(rep);
 				}

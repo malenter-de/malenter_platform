@@ -2,7 +2,7 @@
 // "/{year}/plan/einnahmen/{kind}/": income-kind account drill-down page in German (planned view),
 // or a redirect to the canonical address when the standard address already shows the same plan
 // or when addressed via a retired `zeile-{row}` slug.
-import { incomeKindRoute, type YearViewMode } from "../../../../i18n/routes.ts";
+import { incomeKindRoute, type KindRouteRef, type YearViewMode } from "../../../../i18n/routes.ts";
 import { renderRedirectResponse } from "../../../../lib/redirect.ts";
 import { getIncomeKindPaths } from "../../../../lib/static-paths.ts";
 import IncomeKind from "../../../../views/IncomeKind.astro";
@@ -12,6 +12,7 @@ export const getStaticPaths = () => getIncomeKindPaths("de", "plan");
 interface Props {
 	fiscalYear: number;
 	row: number;
+	kindRef: KindRouteRef;
 	kindLabel: string;
 	kindLabelLang?: string;
 	isDistinct: boolean;
@@ -19,12 +20,12 @@ interface Props {
 	canonicalView: YearViewMode;
 }
 
-const { fiscalYear, row, kindLabel, kindLabelLang, isDistinct, isLegacySlug, canonicalView } = Astro.props;
+const { fiscalYear, row, kindRef, kindLabel, kindLabelLang, isDistinct, isLegacySlug, canonicalView } = Astro.props;
 if (isLegacySlug || !isDistinct) {
 	return renderRedirectResponse({
 		locale: "de",
 		fiscalYear,
-		target: incomeKindRoute("de", fiscalYear, row, canonicalView, kindLabel),
+		target: incomeKindRoute("de", fiscalYear, kindRef, canonicalView),
 		linkLabel: `${kindLabel} (${fiscalYear})`,
 		linkLabelLang: kindLabelLang,
 	});

@@ -36,6 +36,7 @@ import {
 } from "../src/lib/corrections.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir, enrichCorrection } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -871,6 +872,7 @@ test("Requirement 2 (built synthetic): unit page that lost its own result table 
 		unitData.tables = unitData.tables.filter((tbl) => tbl.statement !== "result");
 		await writeFile(unitPath, JSON.stringify(unitData, null, 2), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		for (const [locale, route, targetHref] of [
@@ -977,6 +979,7 @@ test("Requirement 2 / L3 (built synthetic): accounts root scopes unit-level acco
 		];
 		await writeFile(accountsPath, JSON.stringify(accountsData, null, 2), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		for (const route of ["/2024/", "/en/2024/"]) {
@@ -1014,22 +1017,22 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		corrected_eur: 200,
 		note: "Test",
 	};
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "income", "budget_plan"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "expenses", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 4 }, "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "income"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "result"), true);
 
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "income", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "expenses", "budget_plan"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 11 }, "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "income"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "expenses"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "result"), true);
 
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "income", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "expenses", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 24 }, "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "income"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "result"), true);
 
-	// Annual accounts: row 17 is expenses, row 18 is ordinary result (result only).
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 17 }, "expenses", "annual_accounts"), true);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 18 }, "expenses", "annual_accounts"), false);
-	assert.equal(correctionAffectsTotal({ ...baseAmend, row: 18 }, "result", "annual_accounts"), true);
+	// Annual accounts: row 17 is ordinary_expenses (total), row 18 is ordinary_result (result only).
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 17 }, true), "expenses"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "result"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "income"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "expenses"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "result"), true);
@@ -1038,7 +1041,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		...sampleDoc2020,
 		kind: "annual_accounts",
 		plan_year: 2025,
-		corrections: [{ ...baseAmend, fiscal_year: 2025, column_kind: "result", row: 11 }],
+		corrections: [enrichCorrection({ ...baseAmend, fiscal_year: 2025, column_kind: "result", row: 11 }, true)],
 	};
 	assert.equal(accountsResultCorrections(accDoc, 2025, "expenses").length, 1);
 	assert.equal(accountsResultCorrections(accDoc, 2025, "income").length, 0);
@@ -1167,6 +1170,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		accounts2025Data.document.corrections = [expensesAccountsAmend];
 		await writeFile(accounts2025Path, JSON.stringify(accounts2025Data, null, 2), "utf8");
 
+		await enrichApiDir(apiScoped);
 		runAstroBuild(apiScoped, distScoped);
 
 		for (const [homeRoute, plan2025Route, trendRoute] of [
@@ -1267,7 +1271,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 	}
 });
 
-test("review_1 L3: correctionAffectsTotal consults Node.kinds feeds metadata and shares feed constants with explain/accounts-kinds", async () => {
+test("review_1 L3: correctionAffectsTotal reads API block metadata instead of row numbers or feeds constants", async () => {
 	const baseCorr = {
 		kind: "amend",
 		unit: { slug: "produktbudget-11101", code: "11101", name: "Test", is_whole_budget: false },
@@ -1283,39 +1287,34 @@ test("review_1 L3: correctionAffectsTotal consults Node.kinds feeds metadata and
 		printed_eur: 100,
 		corrected_eur: 200,
 		note: "Test",
+		total: false,
 	};
-	// Form variant where row 12 feeds ordinary income (10) and row 9 feeds ordinary expenses (18):
-	const variantKinds = [
-		{ row: 12, label: "Sondererträge", feeds: 10, sign: 1, amounts: [100] },
-		{ row: 9, label: "Sonderaufwand", feeds: 18, sign: -1, amounts: [50] },
-	];
+	// Form variant where row 12 has block ordinary_income and row 9 has block ordinary_expenses:
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12 }, "income", "budget_plan", variantKinds),
+		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "income"),
 		true,
-		"L3: row 12 with feeds=10 must affect income",
+		"L3: row 12 with block=ordinary_income must affect income",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12 }, "expenses", "budget_plan", variantKinds),
+		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "expenses"),
 		false,
-		"L3: row 12 with feeds=10 must NOT affect expenses",
+		"L3: row 12 with block=ordinary_income must NOT affect expenses",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9 }, "expenses", "budget_plan", variantKinds),
+		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "expenses"),
 		true,
-		"L3: row 9 with feeds=18 must affect expenses",
+		"L3: row 9 with block=ordinary_expenses must affect expenses",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9 }, "income", "budget_plan", variantKinds),
+		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "income"),
 		false,
-		"L3: row 9 with feeds=18 must NOT affect income",
+		"L3: row 9 with block=ordinary_expenses must NOT affect income",
 	);
 
-	// Also verify corrections.ts imports the shared feed constants instead of duplicating row-bound magic numbers.
+	// Verify corrections.ts reads API blocks through requireRowBlock and holds no FEEDS_* constants.
 	const src = await readFile(path.join(pkgRoot, "src/lib/corrections.ts"), "utf8");
-	assert.match(src, /FEEDS_ORDINARY_INCOME/, "L3: corrections.ts must import FEEDS_ORDINARY_INCOME");
-	assert.match(src, /FEEDS_ORDINARY_EXPENSES/, "L3: corrections.ts must import FEEDS_ORDINARY_EXPENSES");
-	assert.match(src, /ACCOUNTS_FEEDS_INCOME/, "L3: corrections.ts must import ACCOUNTS_FEEDS_INCOME");
-	assert.match(src, /ACCOUNTS_FEEDS_EXPENSES/, "L3: corrections.ts must import ACCOUNTS_FEEDS_EXPENSES");
+	assert.match(src, /requireRowBlock/, "L3: corrections.ts must read block via requireRowBlock");
+	assert.doesNotMatch(src, /FEEDS_ORDINARY_|ACCOUNTS_FEEDS_/, "L3: corrections.ts must not reference FEEDS_*");
 });
 
 test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall back to German note with lang=de when absent", async () => {
@@ -1679,6 +1678,7 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 		await writeFile(budgetPath, JSON.stringify(budget, null, 2), "utf8");
 		await writeFile(docsPath, JSON.stringify(docs, null, 2), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		const docAnchor = `#doc-${"24".repeat(32)}`;

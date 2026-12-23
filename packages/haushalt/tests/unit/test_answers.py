@@ -1625,3 +1625,273 @@ def test_is_whole_budget_node_uses_whole_budget_flag_for_root_level_unit() -> No
     }
     assert _is_whole_budget_node(root_level_unit_node) is True
     assert _is_whole_budget_node(ordinary_unit_node) is False
+
+
+def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 M2: 27-row partial units get 27-row meaning in lens, unit tables, and corrections."""
+    from haushalt.answers import CorrectionRow
+
+    ars = sample_release.release.ars
+    plan_doc = next(
+        d for d in sample_release.documents if d.plan_year == 2026 and d.kind == "budget_plan"
+    )
+    slug = "produktbudget-27001"
+    unit = UnitRow(
+        plan_year=2026,
+        slug=slug,
+        level="Produktbudget",
+        key="27001",
+        code="1.1.1.27",
+        name="Unit with 27 rows",
+        parent_slug=None,
+    )
+
+    def _row(row_no: int, label: str, amount: int, *, is_total: bool = False) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=row_no,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=amount,
+            document_sha256=plan_doc.sha256,
+            page=42,
+            check_status="exact",
+        )
+
+    rows_27 = (
+        _row(1, "Steuern und ähnliche Abgaben", 1000),
+        _row(10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row(11, "Personalaufwendungen", 400),
+        _row(18, "Globale Minderaufwendungen", 50),
+        _row(19, "Summe ordentliche Aufwendungen", 350, is_total=True),
+        _row(20, "Ergebnis der laufenden Verwaltungstätigkeit", 650, is_total=True),
+        _row(21, "Finanzerträge", 30),
+        _row(22, "Zinsen und sonstige Finanzaufwendungen", 10),
+        _row(23, "Finanzergebnis", 20, is_total=True),
+        _row(24, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 670, is_total=True),
+        _row(25, "Erträge aus internen Leistungsbeziehungen", 40),
+        _row(26, "Aufwendungen aus internen Leistungsbeziehungen", 15),
+        _row(27, "Jahresergebnis", 695, is_total=True),
+    )
+    corr_row18 = CorrectionRow(
+        kind="amend",
+        unit_slug=slug,
+        unit_level="Produktbudget",
+        unit_key="27001",
+        unit_name="Unit with 27 rows",
+        statement="result",
+        part=1,
+        page=42,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=18,
+        item_no=None,
+        label="Globale Minderaufwendungen",
+        column_no=1,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=40,
+        corrected_eur=50,
+        note="Korrektur globale Minderaufwendungen.",
+    )
+    corr_row20 = CorrectionRow(
+        kind="amend",
+        unit_slug=slug,
+        unit_level="Produktbudget",
+        unit_key="27001",
+        unit_name="Unit with 27 rows",
+        statement="result",
+        part=1,
+        page=42,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=20,
+        item_no=None,
+        label="Ergebnis der laufenden Verwaltungstätigkeit",
+        column_no=1,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=640,
+        corrected_eur=650,
+        note="Korrektur ordentliches Ergebnis.",
+    )
+    updated_docs = tuple(
+        replace(d, corrections=(*d.corrections, corr_row18, corr_row20))
+        if d.sha256 == plan_doc.sha256
+        else d
+        for d in sample_release.documents
+    )
+    rel = replace(
+        sample_release,
+        documents=updated_docs,
+        units=(*sample_release.units, unit),
+        amounts=(*sample_release.amounts, *rows_27),
+    )
+
+    unit_ans = get_unit(rel, ars, 2026, slug)
+    lens_ans = get_lens(rel, ars, 2026, "task")
+    plan_ans = get_plan(rel, ars, 2026)
+    budget_ans = get_budget(rel, ars)
+    docs_ans = list_documents(rel, ars)
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", lens_ans)
+
+    unit_lines = {ln["row"]: ln for ln in unit_ans["tables"][0]["lines"]}
+    lens_node = next(n for n in lens_ans["nodes"] if n["unit"] and n["unit"]["slug"] == slug)
+    lens_kinds = {k["row"]: k for k in lens_node["kinds"]}
+
+    # Unit table and lens must agree on every non-total row in the 27-row form.
+    assert unit_lines[20]["block"] == "ordinary_result"
+    assert 20 not in lens_kinds
+    assert {k["feeds"] for k in lens_node["kinds"]} == {10, 19, 23, 27}
+    for rno in (18, 21, 22, 25, 26):
+        assert lens_kinds[rno]["block"] == unit_lines[rno]["block"]
+        assert lens_kinds[rno]["slug_en"] == unit_lines[rno]["slug_en"]
+
+    # Corrections on rows 18 and 20 must carry the 27-row table's block and total across every endpoint.
+    for endpoint_name, corrections in (
+        ("get_unit", unit_ans["document"]["corrections"]),
+        ("get_plan", plan_ans["document"]["corrections"]),
+        (
+            "get_budget",
+            next(
+                p["document"]["corrections"] for p in budget_ans["plans"] if p["plan_year"] == 2026
+            ),
+        ),
+        (
+            "list_documents",
+            next(d["corrections"] for d in docs_ans["documents"] if d["sha256"] == plan_doc.sha256),
+        ),
+    ):
+        c18 = next(c for c in corrections if c["unit"]["slug"] == slug and c["row"] == 18)
+        c20 = next(c for c in corrections if c["unit"]["slug"] == slug and c["row"] == 20)
+        assert c18["block"] == "ordinary_expenses", endpoint_name
+        assert c18["total"] is False, endpoint_name
+        assert c20["block"] == "ordinary_result", endpoint_name
+        assert c20["total"] is True, endpoint_name
+
+
+@pytest.mark.parametrize("row_no", [18, 22, 24, 25, 26])
+def test_root_level_unit_correction_uses_partial_form_matching_table_line(
+    sample_release: PublishedRelease,
+    row_no: int,
+) -> None:
+    """Review 2 M1: an instance root_level (e.g. Gesamtbudget) prints a 26-row partial table;
+    amend corrections on it must match the table line's form rather than Muster 1 overall."""
+    from haushalt.answers import CorrectionRow
+
+    ars = sample_release.release.ars
+    plan_doc = next(
+        d for d in sample_release.documents if d.plan_year == 2026 and d.kind == "budget_plan"
+    )
+    slug = "gesamtbudget-0"
+    unit = UnitRow(
+        plan_year=2026,
+        slug=slug,
+        level="Gesamtbudget",
+        key="0",
+        code=None,
+        name="Gesamtbudget",
+        parent_slug=None,
+        is_whole_budget=True,
+    )
+
+    def _row(rno: int, label: str, amount: int, *, is_total: bool = False) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=rno,
+            row_no=rno,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=amount,
+            document_sha256=plan_doc.sha256,
+            page=5,
+            check_status="exact",
+        )
+
+    rows_26 = (
+        _row(1, "Steuern und ähnliche Abgaben", 1000),
+        _row(10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row(11, "Personalaufwendungen", 400),
+        _row(18, "Summe ordentliche Aufwendungen", 400, is_total=True),
+        _row(19, "Ergebnis der laufenden Verwaltungstätigkeit", 600, is_total=True),
+        _row(20, "Finanzerträge", 30),
+        _row(21, "Zinsen und sonstige Finanzaufwendungen", 10),
+        _row(22, "Finanzergebnis", 20, is_total=True),
+        _row(23, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 620, is_total=True),
+        _row(24, "Erträge aus internen Leistungsbeziehungen", 40),
+        _row(25, "Aufwendungen aus internen Leistungsbeziehungen", 15),
+        _row(26, "Jahresergebnis", 645, is_total=True),
+    )
+    row_labels = {r.row_no: r.label for r in rows_26}
+    corr = CorrectionRow(
+        kind="amend",
+        unit_slug=slug,
+        unit_level="Gesamtbudget",
+        unit_key="0",
+        unit_name="Gesamtbudget",
+        statement="result",
+        part=1,
+        page=5,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=row_no,
+        item_no=None,
+        label=row_labels[row_no],
+        column_no=1,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=100,
+        corrected_eur=110,
+        note=f"Korrektur Zeile {row_no}.",
+        unit_is_whole_budget=True,
+    )
+    updated_docs = tuple(
+        replace(d, corrections=(*d.corrections, corr)) if d.sha256 == plan_doc.sha256 else d
+        for d in sample_release.documents
+    )
+    rel = replace(
+        sample_release,
+        documents=updated_docs,
+        units=(*sample_release.units, unit),
+        amounts=(*sample_release.amounts, *rows_26),
+    )
+
+    unit_ans = get_unit(rel, ars, 2026, slug)
+    table_line = next(ln for ln in unit_ans["tables"][0]["lines"] if ln["row"] == row_no)
+    api_corr = next(
+        c
+        for c in unit_ans["document"]["corrections"]
+        if c["unit"]["slug"] == slug and c["row"] == row_no
+    )
+    assert api_corr["unit"]["is_whole_budget"] is True
+    assert api_corr["block"] == table_line["block"]
+    assert api_corr["total"] == table_line["total"]

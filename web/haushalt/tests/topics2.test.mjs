@@ -38,6 +38,7 @@ import {
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -558,6 +559,7 @@ unit_names = []
 		const topicsFile = path.join(synthRoot, "topics.toml");
 		await writeFile(topicsFile, topicsToml.trim(), "utf8");
 
+		await enrichApiDir(synthApi);
 		runAstroBuild(synthApi, distDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsFile,
@@ -947,7 +949,7 @@ test("F1 (unit): real Malente topics.toml matches Einkommenssteuer (double s) an
 	};
 
 	const col = { fiscalYear: 2026, role: "plan" };
-	const detailsBySlug = new Map([["produktbudget-900101", unit900101Detail]]);
+	const detailsBySlug = new Map([["produktbudget-900101", enrichUnitDetail(unit900101Detail)]]);
 	const resolvedSteuern = resolveTopicParts(steuernTopic, realTaskIndex, col);
 	const extracted = extractTopicAccountParts({
 		topic: steuernTopic,
@@ -1391,17 +1393,18 @@ items_group_rest = true
 			},
 		],
 	};
-	const detailSummaryOnly = (planYear, fy, role) => ({
-		unit: { slug: `unit-611-${planYear}`, level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
-		tables: [
-			{
-				statement: "result",
-				detailed: false,
-				columns: [{ fiscal_year: fy, role }],
-				lines: [{ row: 1, item: null, label: "Steuern und ähnliche Abgaben", page: 100, amounts: [6_118_800] }],
-			},
-		],
-	});
+	const detailSummaryOnly = (planYear, fy, role) =>
+		enrichUnitDetail({
+			unit: { slug: `unit-611-${planYear}`, level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
+			tables: [
+				{
+					statement: "result",
+					detailed: false,
+					columns: [{ fiscal_year: fy, role }],
+					lines: [{ row: 1, item: null, label: "Steuern und ähnliche Abgaben", page: 100, amounts: [6_118_800] }],
+				},
+			],
+		});
 	const detail2023 = {
 		unit: { slug: "unit-611-2023", level: "Produktgruppe", key: "611", code: "6.1.1", name: "Steuern" },
 		tables: [
@@ -1427,10 +1430,10 @@ items_group_rest = true
 	};
 
 	const detailsByPlanYear = new Map([
-		[2020, new Map([["unit-611-2020", detail2020]])],
+		[2020, new Map([["unit-611-2020", enrichUnitDetail(detail2020)]])],
 		[2021, new Map([["unit-611-2021", detailSummaryOnly(2021, 2019, "actual")]])],
 		[2022, new Map([["unit-611-2022", detailSummaryOnly(2022, 2020, "actual")]])],
-		[2023, new Map([["unit-611-2023", detail2023]])],
+		[2023, new Map([["unit-611-2023", enrichUnitDetail(detail2023)]])],
 	]);
 
 	const topicCourse = prepareTopicItemsCourse({
@@ -1585,7 +1588,7 @@ items = ["Umlage"]
 			new Map([
 				[
 					"unit-611-2021",
-					{
+					enrichUnitDetail({
 						unit: { slug: "unit-611-2021", level: "Produkt", key: "61100", code: "6.1.1", name: "Steuern" },
 						tables: [
 							{
@@ -1598,7 +1601,7 @@ items = ["Umlage"]
 								],
 							},
 						],
-					},
+					}),
 				],
 			]),
 		],
@@ -1953,7 +1956,7 @@ test("review_2 F2 (unit): real Malente steuern items do not pull 4565000 Nachzah
 		topic: steuernTopic,
 		resolved,
 		taskIndex: tree2020,
-		detailsBySlug: new Map([["produktgruppe-611", detail2020]]),
+		detailsBySlug: new Map([["produktgruppe-611", enrichUnitDetail(detail2020)]]),
 		col,
 		locale: "de",
 	});

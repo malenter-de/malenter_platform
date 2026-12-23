@@ -31,6 +31,7 @@ import {
 import { resolveTaxOverviewKnownAccountsForRow } from "../src/lib/tax-overview.ts";
 import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
@@ -458,7 +459,7 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		children: [],
 		figures: [],
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -532,7 +533,7 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 				],
 			},
 		],
-	};
+	});
 	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
 	const obs = (amountEur) => ({
 		fiscal_year: 2026,
@@ -667,7 +668,7 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 		children: [],
 		figures: [],
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -701,7 +702,7 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 				],
 			},
 		],
-	};
+	});
 	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
 	// Top-level selected 2026 value is now from budget_plan 2027, while 1st supp 2026 lives in `others`.
 	const taxOverview = {
@@ -952,7 +953,7 @@ test("R3 M4: later supplement result for 2026 never overrides or hides supplemen
 		children: [],
 		figures: [],
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -986,7 +987,7 @@ test("R3 M4: later supplement result for 2026 never overrides or hides supplemen
 				],
 			},
 		],
-	};
+	});
 	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
 
 	for (const supp2027ResultEur of [2_900_000, 2_651_000]) {
@@ -1192,7 +1193,7 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 		figures: [],
 	};
 	// 2nd supplement raises trade tax by 850,000 (row 1 total 5,970,000) and prints no overview.
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -1266,7 +1267,7 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 				],
 			},
 		],
-	};
+	});
 	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
 	const obs1 = (amt) => ({
 		fiscal_year: 2026,
@@ -1318,7 +1319,7 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 	assert.equal(resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]).size, 0);
 
 	// Even if a 2nd supplement changed Row 2 (which DOES have an unmapped line), a 1st-supplement overview is refused.
-	const row2Detail = {
+	const row2Detail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -1392,7 +1393,7 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 				],
 			},
 		],
-	};
+	});
 	const row2Overview = {
 		years: [2026],
 		lines: [
@@ -1556,7 +1557,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		pages: 236,
 		source_date: "2026-12-01",
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: {
 			slug: "produktbudget-61100",
 			level: "Produktbudget",
@@ -1636,7 +1637,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 				],
 			},
 		],
-	};
+	});
 	const obs = (amt) => ({
 		fiscal_year: 2026,
 		amount_eur: amt,
@@ -1806,7 +1807,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 		pages: 200,
 		source_date: "2026-12-01",
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
 		tables: [
 			{
@@ -1880,7 +1881,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 				],
 			},
 		],
-	};
+	});
 	const obs = (amountEur) => ({
 		fiscal_year: 2026,
 		amount_eur: amountEur,
@@ -1978,7 +1979,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		pages: 200,
 		source_date: "2026-12-01",
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
 		tables: [
 			{
@@ -2072,7 +2073,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 				],
 			},
 		],
-	};
+	});
 	const obs = (amountEur) => ({
 		fiscal_year: 2026,
 		amount_eur: amountEur,
@@ -2196,7 +2197,7 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 		supplement_document_sha256: suppSha,
 		supplement_page: 64,
 	});
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
 		tables: [
 			{
@@ -2298,7 +2299,7 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 				],
 			},
 		],
-	};
+	});
 	const obs = (amountEur) => ({
 		fiscal_year: 2026,
 		amount_eur: amountEur,
@@ -2460,7 +2461,7 @@ test("review_1 L1: preliminary-report accounts use the unit's printed account na
 		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
 		figures: [{ fiscal_year: 2026, role: "plan", income: 20_197_800, expenses: 0, result: 20_197_800 }],
 	};
-	const unitDetail = {
+	const unitDetail = enrichUnitDetail({
 		unit: unitNode.unit,
 		tables: [
 			{
@@ -2539,7 +2540,7 @@ test("review_1 L1: preliminary-report accounts use the unit's printed account na
 				],
 			},
 		],
-	};
+	});
 	const obs = (amountEur) => ({
 		fiscal_year: 2026,
 		amount_eur: amountEur,

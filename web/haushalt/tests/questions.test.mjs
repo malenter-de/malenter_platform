@@ -32,7 +32,6 @@ import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import { getColumnExpensesOrNull, indexLensTree, selectOverviewHighlights } from "../src/lib/budget.ts";
 import { buildDataGaps, DATA_GAP_IDS } from "../src/lib/data-gaps.ts";
 import { validateUnitSynonymsAgainstTrees } from "../src/lib/directory.ts";
-import { FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../src/lib/explain.ts";
 import {
 	buildBarYTicks,
 	buildCombinedTaxRates,
@@ -53,8 +52,7 @@ import {
 	extractWholeBudgetInterest,
 	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
-	TAXES_INCOME_ROW,
+	getRootKindAmountBySlug,
 } from "../src/lib/income.ts";
 import {
 	parseInstanceOutsideCoreBudgetNotes,
@@ -298,8 +296,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Pure rounding <= 4 EUR with both internal and financial explicitly zero -> null
 	const zeroNonOrdinary = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+		{ row: 24, block: "internal", sign: -1, amounts: [0] },
+		{ row: 21, block: "financial", sign: -1, amounts: [0] },
 	];
 	assert.equal(
 		buildResultBridgeLine({
@@ -315,8 +313,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Internal only (financial explicitly 0) -> mentions internal, NOT interest
 	const internalOnly = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [14000] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+		{ row: 24, block: "internal", sign: -1, amounts: [14000] },
+		{ row: 21, block: "financial", sign: -1, amounts: [0] },
 	];
 	const bIntDe = buildResultBridgeLine({
 		income: 100000,
@@ -333,8 +331,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Interest only (internal explicitly 0) -> mentions interest, NOT internal
 	const interestOnly = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [25000] },
+		{ row: 24, block: "internal", sign: -1, amounts: [0] },
+		{ row: 21, block: "financial", sign: -1, amounts: [25000] },
 	];
 	const bFinEn = buildResultBridgeLine({
 		income: 100000,
@@ -350,8 +348,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Both non-zero -> mentions both
 	const bothKinds = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [10000] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [5000] },
+		{ row: 24, block: "internal", sign: -1, amounts: [10000] },
+		{ row: 21, block: "financial", sign: -1, amounts: [5000] },
 	];
 	const bBothDe = buildResultBridgeLine({
 		income: 100000,
@@ -382,7 +380,7 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 			income: 100000,
 			expenses: 90000,
 			result: 9999,
-			kinds: [{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] }],
+			kinds: [{ row: 24, block: "internal", sign: -1, amounts: [0] }],
 			colIdx: 0,
 			locale: "de",
 		}),
@@ -1277,8 +1275,8 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 	);
 	const taskIndex = indexLensTree(task2026);
 	const col = { fiscalYear: 2026, role: "plan" };
-	const staffAmount = getRootKindAmount(taskIndex.root, 11, col);
-	assert.ok(staffAmount !== null && staffAmount > 0, "fixture root must have row 11 staff costs");
+	const staffAmount = getRootKindAmountBySlug(taskIndex.root, "staff", col);
+	assert.ok(staffAmount !== null && staffAmount > 0, "fixture root must carry staff costs");
 
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
@@ -1617,7 +1615,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		const q3 = byId.get("steuer-euro");
 		const flow = extractFlowData(taskIndex, col);
 		assert.ok(flow.ok);
-		const taxItem = flow.data.leftItems.find((i) => i.row === TAXES_INCOME_ROW);
+		const taxItem = flow.data.leftItems.find((i) => i.slug_en === "taxes");
 		assert.ok(q3?.figure.includes(formatEuroShort(taxItem.amount, locale)));
 		assert.ok(q3?.figure.includes(formatShare(taxItem.amount / flow.data.sideTotal, locale)));
 
@@ -1677,7 +1675,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		const expGroup = planKinds.groups.find((g) => g.id === "expenses");
 		const staffRow = expGroup.rows.find((r) => r.row === 11);
 		assert.ok(staffRow?.amountExact);
-		const staffNum = getRootKindAmount(taskIndex.root, 11, col);
+		const staffNum = getRootKindAmountBySlug(taskIndex.root, "staff", col);
 		assert.ok(q10?.figure.includes(formatEuroShort(staffNum, locale)));
 		assert.ok(
 			q10?.figure.includes(formatEuroShort(getColumnExpensesOrNull(taskIndex.byId.get("group-1-1"), col), locale)),
@@ -1747,7 +1745,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		);
 		gfDetails.set(u.unit.slug, det);
 	}
-	const yearTaxes = getRootKindAmount(taxesTask.root, TAXES_INCOME_ROW, col);
+	const yearTaxes = getRootKindAmountBySlug(taxesTask.root, "taxes", col);
 	const wholeInt = extractWholeBudgetInterest(taxesTask, gfUnits.financeUnits, col);
 	const levies = extractDistrictStateLevies(
 		gfUnits.taxTransferUnits,

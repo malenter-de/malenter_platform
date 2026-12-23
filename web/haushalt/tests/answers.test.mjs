@@ -26,6 +26,7 @@ import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -199,7 +200,7 @@ test("Req 7 (unit): computeBridge and computeComposition surface roundingDiff an
 		{ row: 11, label: "Personal", sign: -1, feeds: 18, amounts: [29_000_000] },
 		{ row: 20, label: "Zinserträge", sign: 1, feeds: 22, amounts: [100_000] },
 		{ row: 21, label: "Zinsaufwendungen", sign: -1, feeds: 22, amounts: [500_000] },
-	];
+	].map((k) => enrichKind(k));
 	const planFig = { fiscal_year: 2025, role: "actual", income: 31_825_448, expenses: 29_000_000, result: 2_425_449 };
 	const bridge = computeBridge(kinds, 0, planFig);
 	assert.equal(bridge.ordinaryIncome, 31_825_448, "bridge ordinary income matches printed TotalsStrip figure");
@@ -211,7 +212,7 @@ test("Req 7 (unit): computeBridge and computeComposition surface roundingDiff an
 	assert.equal(comp.roundingDiff, 2);
 });
 
-const reviewSmallDriftNode = {
+const reviewSmallDriftNode = enrichNode({
 	id: "area-1",
 	parent: "root",
 	kind: "area",
@@ -224,7 +225,7 @@ const reviewSmallDriftNode = {
 		{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [5_000_000] },
 		{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [2_000_000] },
 	],
-};
+});
 
 test("Review 1 F1 (unit): German composition rounding note fills all placeholders cleanly", () => {
 	const smallDe = prepareExplainProps(reviewSmallDriftNode, null, "de", 2026, "task", "exp", {
@@ -243,7 +244,7 @@ test("Review 1 F1 (unit): German composition rounding note fills all placeholder
 
 test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and never fire on missing kinds or structural gaps", () => {
 	// Unprinted (null) expense kind with 300,000 EUR gap MUST NOT be called a rounding difference.
-	const missingKindNode = {
+	const missingKindNode = enrichNode({
 		...reviewSmallDriftNode,
 		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: -900_000 }],
 		kinds: [
@@ -251,7 +252,7 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [700_000] },
 			{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [null] },
 		],
-	};
+	});
 	const missingProps = prepareExplainProps(missingKindNode, null, "de", 2026, "task", "exp", {
 		fiscalYear: 2026,
 		role: "plan",
@@ -263,7 +264,7 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 	);
 
 	// Large gap (300,000 EUR) across printed kinds without nulls MUST NOT be called a rounding difference.
-	const largeGapNode = {
+	const largeGapNode = enrichNode({
 		...reviewSmallDriftNode,
 		figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 1_000_000, result: -900_000 }],
 		kinds: [
@@ -271,7 +272,7 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [500_000] },
 			{ row: 13, label: "Sachleistungen", sign: -1, feeds: 18, amounts: [200_000] },
 		],
-	};
+	});
 	const largeGapProps = prepareExplainProps(largeGapNode, null, "de", 2026, "task", "exp", {
 		fiscalYear: 2026,
 		role: "plan",
@@ -283,14 +284,14 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 	);
 
 	// Large gap in bridge (e.g. unprinted internal charges of 50,000 EUR) MUST NOT emit a rounding note.
-	const bridgeGapNode = {
+	const bridgeGapNode = enrichNode({
 		...reviewSmallDriftNode,
 		figures: [{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: 900_000, result: 50_000 }],
 		kinds: [
 			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [1_000_000] },
 			{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [900_000] },
 		],
-	};
+	});
 	const bridgeGapProps = prepareExplainProps(bridgeGapNode, null, "de", 2026, "task", "exp", {
 		fiscalYear: 2026,
 		role: "plan",
@@ -303,7 +304,7 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 
 	// 50,000 EUR gap in annual accounts-kinds must NOT emit a Rundungsdifferenz note.
 	const accGapModel = prepareAccountsKindsModel(
-		{
+		enrichAccountsPayload({
 			release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 			area: { ars: "999990000000", name: "Musterstadt" },
 			fiscal_year: 2025,
@@ -325,7 +326,7 @@ test("Review 1 F2 (unit): Rundungsdifferenz notes respect rounding bounds and ne
 			],
 			financial: [],
 			checks: { previous_year: null, plan_comparisons: [] },
-		},
+		}),
 		{
 			sha256: "a".repeat(64),
 			totals: { fiscal_year: 2025, role: "actual", income: 1_000_000, expenses: 900_000, result: 100_000 },
@@ -345,7 +346,7 @@ test("Review 1 F7.1 (unit): computeBridge only aligns ordinary totals within rou
 		[
 			{ row: 1, label: "Steuern", sign: 1, feeds: 10, amounts: [950_000] },
 			{ row: 11, label: "Personal", sign: -1, feeds: 18, amounts: [900_000] },
-		],
+		].map((k) => enrichKind(k)),
 		0,
 		{ fiscal_year: 2026, role: "plan", income: 1_000_000, expenses: 900_000, result: 100_000 },
 	);
@@ -830,6 +831,7 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 			writeFile(acc2025Path, JSON.stringify(acc2025, null, "\t")),
 		]);
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		// ---- Verify Req 1: /verlauf/aufgabe/ (DE & EN) & / plan card ----
@@ -1293,7 +1295,7 @@ test("Review 1 F5 & F7.3 (built): committed fixture card arithmetic adds up via 
 
 test("Review 2 L2 (unit): residual interest row names a single other unit only when that unit owns the residual amount", () => {
 	const col = { fiscalYear: 2026, role: "plan" };
-	const financeUnit = {
+	const financeUnit = enrichNode({
 		id: "unit-fin",
 		parent: "root",
 		kind: "unit",
@@ -1302,11 +1304,11 @@ test("Review 2 L2 (unit): residual interest row names a single other unit only w
 		unit: { slug: "produktbudget-61200", level: "Produktbudget", key: "61200", name: "Allgemeine Finanzwirtschaft" },
 		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: -200_000 }],
 		kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [200_000] }],
-	};
+	});
 	const details = new Map([
 		[
 			"produktbudget-61200",
-			{
+			enrichUnitDetail({
 				release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 				area: { ars: "999990000000", name: "Musterstadt" },
 				plan_year: 2026,
@@ -1343,7 +1345,7 @@ test("Review 2 L2 (unit): residual interest row names a single other unit only w
 						],
 					},
 				],
-			},
+			}),
 		],
 	]);
 

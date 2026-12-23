@@ -29,14 +29,38 @@
 	},
 	"trails": {
 		"task": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "area-2", "kind": "area", "label": "Schule und Kultur" },
-			{ "id": "group-2-1", "kind": "group", "label": "Schulträgeraufgaben" },
-			{ "id": "unit-produktbudget-21101", "kind": "unit", "label": "Grundschulen" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-2",
+				"kind": "area",
+				"label": "Schule und Kultur"
+			},
+			{
+				"id": "group-2-1",
+				"kind": "group",
+				"label": "Schulträgeraufgaben"
+			},
+			{
+				"id": "unit-produktbudget-21101",
+				"kind": "unit",
+				"label": "Grundschulen"
+			}
 		],
 		"department": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unit-produktbudget-21101", "kind": "unit", "label": "Grundschulen" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-21101",
+				"kind": "unit",
+				"label": "Grundschulen"
+			}
 		]
 	},
 	"children": [],
@@ -48,9 +72,24 @@
 			"pages": [64],
 			"check": "exact",
 			"columns": [
-				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
-				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
-				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				}
 			],
 			"lines": [
 				{
@@ -61,7 +100,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 64,
-					"amounts": [1800000, 1900000, 2000000]
+					"amounts": [1800000, 1900000, 2000000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 18,
@@ -71,7 +115,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 64,
-					"amounts": [9200000, 9600000, 10000000]
+					"amounts": [9200000, 9600000, 10000000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -81,7 +130,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 64,
-					"amounts": [-7400000, -7700000, -8000000]
+					"amounts": [-7400000, -7700000, -8000000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

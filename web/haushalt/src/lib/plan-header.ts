@@ -11,6 +11,7 @@ import {
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
+	type KindRouteRef,
 	lensRoute,
 	supplementRoute,
 	topicRoute,
@@ -18,11 +19,7 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import {
-	collectAccountsDrilldownRows,
-	extractAccountsKindBreakdown,
-	resolveAccountsKindLabels,
-} from "./accounts-items.ts";
+import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "./accounts-items.ts";
 import {
 	type Budget,
 	fingerprintPlanFiles,
@@ -837,12 +834,12 @@ async function resolveEntryIncomeKindTarget(
 	view: YearViewMode,
 	row: number,
 	locale: Locale,
-): Promise<{ label: string; fromAccounts: boolean } | null> {
+): Promise<{ kindRef: KindRouteRef; label: string; fromAccounts: boolean } | null> {
 	if (view === "default" && hasAccountsResult(entry) && entry.accounts) {
 		const accounts = await getAccounts(ars, entry.fiscal_year);
 		if (collectAccountsDrilldownRows(accounts, "income").includes(row)) {
 			const bd = extractAccountsKindBreakdown(accounts, row, "income", locale);
-			if (bd) return { label: bd.plainLabel, fromAccounts: true };
+			if (bd) return { kindRef: bd.kindRef, label: bd.plainLabel, fromAccounts: true };
 		}
 		if (isAccountsOnlyActual(entry)) return null;
 	}
@@ -862,7 +859,11 @@ async function resolveEntryIncomeKindTarget(
 		]);
 		const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
 		if (extracted.accounts.length > 0 || extracted.rowFallbackEntries.length > 0) {
-			return { label: resolveIncomeKindLabel(kindEntry, extracted, row, locale).label, fromAccounts: false };
+			return {
+				kindRef: kindEntry,
+				label: resolveIncomeKindLabel(kindEntry, extracted, row, locale).label,
+				fromAccounts: false,
+			};
 		}
 	}
 	return null;
@@ -873,20 +874,21 @@ export async function buildIncomeContext(
 	ars: string,
 	budget: Budget,
 	ctx: YearContext,
-	kindRow: number | null,
+	kindRef: KindRouteRef | null,
 	locale: Locale,
-	kindLabel?: string,
 	fromAccounts = false,
 ): Promise<YearPageContext> {
 	const t = copy[locale];
 	const navigable = getNavigableYears(budget);
+	const kindRow = kindRef?.row ?? null;
 	const isIncomeRoot = kindRow === null;
 	const stayInPlanView = ctx.view === "plan" && ctx.hasBothViews;
 	const currentBasis = resolveIncomePageBasis(ctx.entry, ctx.view, isIncomeRoot, fromAccounts);
 	const defaultBasis = resolveIncomePageBasis(ctx.entry, "default", isIncomeRoot, fromAccounts);
-	const currentHref = isIncomeRoot
-		? incomeRoute(locale, ctx.fiscalYear, ctx.view)
-		: incomeKindRoute(locale, ctx.fiscalYear, kindRow, ctx.view, kindLabel);
+	const currentHref =
+		isIncomeRoot || !kindRef
+			? incomeRoute(locale, ctx.fiscalYear, ctx.view)
+			: incomeKindRoute(locale, ctx.fiscalYear, kindRef, ctx.view);
 	const cache = getPlanCache(ars);
 
 	const items: YearMenuItem[] = await Promise.all(
@@ -907,7 +909,7 @@ export async function buildIncomeContext(
 			if (!isIncomeRoot) {
 				const targetKind = await resolveEntryIncomeKindTarget(ars, cache, entry, targetKindView, kindRow, locale);
 				if (targetKind !== null) {
-					href = incomeKindRoute(locale, entry.fiscal_year, kindRow, targetKindView, targetKind.label);
+					href = incomeKindRoute(locale, entry.fiscal_year, targetKind.kindRef, targetKindView);
 					targetFromAccounts = targetKind.fromAccounts;
 				} else if (await entryHasIncomePage(ars, cache, entry, targetRootView)) {
 					href = incomeRoute(locale, entry.fiscal_year, targetRootView);
@@ -966,7 +968,7 @@ export async function buildIncomeContext(
 			if (otherKind !== null) {
 				otherFromAccounts = otherKind.fromAccounts;
 				otherTarget = {
-					href: incomeKindRoute(locale, ctx.fiscalYear, kindRow, otherKindView, otherKind.label),
+					href: incomeKindRoute(locale, ctx.fiscalYear, otherKind.kindRef, otherKindView),
 					isFallback: false,
 					fallbackTargetLabel: null,
 				};
@@ -1040,12 +1042,12 @@ export async function buildExpenseKindContext(
 	ars: string,
 	budget: Budget,
 	ctx: YearContext,
-	kindRow: number,
-	kindLabel: string,
+	kindRef: KindRouteRef,
 	locale: Locale,
 ): Promise<PlanHeaderData> {
 	const navigable = getNavigableYears(budget);
-	const currentHref = expenseKindRoute(locale, ctx.fiscalYear, kindRow, kindLabel);
+	const kindRow = kindRef.row;
+	const currentHref = expenseKindRoute(locale, ctx.fiscalYear, kindRef);
 
 	const items: YearMenuItem[] = await Promise.all(
 		navigable.map(async (entry) => {
@@ -1055,13 +1057,14 @@ export async function buildExpenseKindContext(
 			const targetRootView = canonicalYearView(entry, "default", "root");
 			let href = yearRoute(locale, entry.fiscal_year, targetRootView);
 			let isFallback = true;
-			if (hasAccountsResult(entry) && entry.accounts) {
+			if (kindRow !== undefined && hasAccountsResult(entry) && entry.accounts) {
 				const accounts = await getAccounts(ars, entry.fiscal_year);
 				if (collectAccountsDrilldownRows(accounts, "expenses").includes(kindRow)) {
 					const rowObj = accounts.result.find((r) => r.row === kindRow);
-					const labels = resolveAccountsKindLabels(kindRow, rowObj?.label ?? "", "expenses", locale);
-					href = expenseKindRoute(locale, entry.fiscal_year, kindRow, labels.plainLabel);
-					isFallback = false;
+					if (rowObj) {
+						href = expenseKindRoute(locale, entry.fiscal_year, rowObj);
+						isFallback = false;
+					}
 				}
 			}
 			const targetBasis = resolvePageBasisForHref(entry, href, locale, !isFallback);

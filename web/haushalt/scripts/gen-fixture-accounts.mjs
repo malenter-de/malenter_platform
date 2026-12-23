@@ -11,6 +11,7 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { enrichAccountsPayload } from "../tests/helpers/row-meta.mjs";
 import { computeFiscalYears } from "./gen-fixture-years.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -601,8 +602,16 @@ await writeFile(
 // Write getAccounts answers.
 const accountsDir = path.join(dstApiDir, `v1/budget/${ARS}/accounts`);
 await mkdir(accountsDir, { recursive: true });
-await writeFile(path.join(accountsDir, "2024.json"), `${JSON.stringify(ACCOUNTS_2024, null, "\t")}\n`, "utf8");
-await writeFile(path.join(accountsDir, "2025.json"), `${JSON.stringify(ACCOUNTS_2025, null, "\t")}\n`, "utf8");
+await writeFile(
+	path.join(accountsDir, "2024.json"),
+	`${JSON.stringify(enrichAccountsPayload(ACCOUNTS_2024), null, "\t")}\n`,
+	"utf8",
+);
+await writeFile(
+	path.join(accountsDir, "2025.json"),
+	`${JSON.stringify(enrichAccountsPayload(ACCOUNTS_2025), null, "\t")}\n`,
+	"utf8",
+);
 
 // Write manifest.json beside api/.
 await writeFile(

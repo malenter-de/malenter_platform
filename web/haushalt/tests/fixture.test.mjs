@@ -445,11 +445,14 @@ test("gen-fixture-accounts.mjs generates schema-valid accounts JSON carrying ite
 	try {
 		await mkdir(path.join(tmpRoot, "scripts"), { recursive: true });
 		await mkdir(path.join(tmpRoot, "tests/fixture"), { recursive: true });
+		await mkdir(path.join(tmpRoot, "tests/helpers"), { recursive: true });
 		await cp(
 			path.join(pkgRoot, "scripts/gen-fixture-accounts.mjs"),
 			path.join(tmpRoot, "scripts/gen-fixture-accounts.mjs"),
 		);
 		await cp(path.join(pkgRoot, "scripts/gen-fixture-years.mjs"), path.join(tmpRoot, "scripts/gen-fixture-years.mjs"));
+		await cp(path.join(pkgRoot, "tests/helpers/row-meta.mjs"), path.join(tmpRoot, "tests/helpers/row-meta.mjs"));
+		await cp(path.join(pkgRoot, "tests/helpers/row-meta.json"), path.join(tmpRoot, "tests/helpers/row-meta.json"));
 		await cp(fixtureRoot, path.join(tmpRoot, "tests/fixture/api"), { recursive: true });
 
 		execFileSync("node", [path.join(tmpRoot, "scripts/gen-fixture-accounts.mjs")], { cwd: tmpRoot });

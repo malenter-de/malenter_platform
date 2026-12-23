@@ -29,14 +29,38 @@
 	},
 	"trails": {
 		"task": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "area-1", "kind": "area", "label": "Innere Verwaltung" },
-			{ "id": "group-1-1", "kind": "group", "label": "Steuerung und Service" },
-			{ "id": "unit-produktbudget-11101", "kind": "unit", "label": "Gremien und Verwaltung" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "area-1",
+				"kind": "area",
+				"label": "Innere Verwaltung"
+			},
+			{
+				"id": "group-1-1",
+				"kind": "group",
+				"label": "Steuerung und Service"
+			},
+			{
+				"id": "unit-produktbudget-11101",
+				"kind": "unit",
+				"label": "Gremien und Verwaltung"
+			}
 		],
 		"department": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unit-produktbudget-11101", "kind": "unit", "label": "Gremien und Verwaltung" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-11101",
+				"kind": "unit",
+				"label": "Gremien und Verwaltung"
+			}
 		]
 	},
 	"children": [],
@@ -48,9 +72,24 @@
 			"pages": [12],
 			"check": "exact",
 			"columns": [
-				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
-				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
-				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				}
 			],
 			"lines": [
 				{
@@ -61,7 +100,12 @@
 					"groups": ["43"],
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"page": 12,
-					"amounts": [500000, 500000, 600000]
+					"amounts": [500000, 500000, 600000],
+					"block": "ordinary_income",
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 10,
@@ -71,7 +115,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 12,
-					"amounts": [500000, 500000, 600000]
+					"amounts": [500000, 500000, 600000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 11,
@@ -81,7 +130,12 @@
 					"groups": ["50"],
 					"label": "Personalaufwendungen",
 					"page": 12,
-					"amounts": [2000000, 2100000, 2200000]
+					"amounts": [2000000, 2100000, 2200000],
+					"block": "ordinary_expenses",
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
@@ -91,7 +145,12 @@
 					"groups": ["52"],
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"page": 12,
-					"amounts": [800000, 800000, 800000]
+					"amounts": [800000, 800000, 800000],
+					"block": "ordinary_expenses",
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 18,
@@ -101,7 +160,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 12,
-					"amounts": [2800000, 2900000, 3000000]
+					"amounts": [2800000, 2900000, 3000000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -111,7 +175,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 12,
-					"amounts": [-2300000, -2400000, -2400000]
+					"amounts": [-2300000, -2400000, -2400000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		},
@@ -122,9 +191,24 @@
 			"pages": [13],
 			"check": "exact",
 			"columns": [
-				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
-				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
-				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				}
 			],
 			"lines": [
 				{
@@ -135,7 +219,12 @@
 					"groups": ["68"],
 					"label": "Einzahlungen aus Investitionszuwendungen",
 					"page": 13,
-					"amounts": [100000, 100000, 150000]
+					"amounts": [100000, 100000, 150000],
+					"block": "investing_in",
+					"plain_de": "Investitionszuschüsse (erhalten)",
+					"plain_en": "Investment grants received",
+					"slug_de": "investitionszuschuesse-erhalten",
+					"slug_en": "investment-grants-received"
 				},
 				{
 					"row": 26,
@@ -145,7 +234,12 @@
 					"groups": ["78"],
 					"label": "Auszahlungen für den Erwerb von beweglichem Anlagevermögen",
 					"page": 13,
-					"amounts": [250000, 200000, 300000]
+					"amounts": [250000, 200000, 300000],
+					"block": "investing_out",
+					"plain_de": "Kauf von beweglichem Vermögen",
+					"plain_en": "Purchase of movable assets",
+					"slug_de": "kauf-bewegliches-vermoegen",
+					"slug_en": "purchase-of-movable-assets"
 				},
 				{
 					"row": 33,
@@ -155,7 +249,12 @@
 					"groups": [],
 					"label": "Saldo aus Investitionstätigkeit",
 					"page": 13,
-					"amounts": [-150000, -100000, -150000]
+					"amounts": [-150000, -100000, -150000],
+					"block": "investing",
+					"plain_de": "Saldo Investitionen",
+					"plain_en": "Investing cash balance",
+					"slug_de": "saldo-investitionen",
+					"slug_en": "investing-balance"
 				}
 			]
 		}

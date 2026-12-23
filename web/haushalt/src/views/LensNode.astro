@@ -113,18 +113,18 @@ import {
 	extractWholeBudgetInterest,
 	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
+	getRootKindAmountBySlug,
 	loadGeneralFinanceUnitDetails,
-	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
-import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBasisWord } from "../lib/page-meta.ts";
-import { buildLensContext } from "../lib/plan-header.ts";
 import {
 	prepareInvestmentsSummaryModel,
 	prepareLowerLevelInvestmentsLine,
 	resolveRootFinancial,
 } from "../lib/investments.ts";
+import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBasisWord } from "../lib/page-meta.ts";
+import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildChildrenSupplementNotice,
 	buildFinancialTotalsSupplementNotice,
@@ -417,7 +417,7 @@ if (rootIncomeKinds) {
 			drilldownRows.add(rowNo);
 		}
 		if (gfUnits.allUnits.length > 0) {
-			const yearTaxes = getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column);
+			const yearTaxes = getRootKindAmountBySlug(index.root, KIND_SLUG_TAXES, ctx.column, "ordinary_income");
 			const wholeBudgetInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 			const levies = extractDistrictStateLevies(
 				gfUnits.taxTransferUnits,
@@ -471,7 +471,9 @@ if (isRoot && lens === "task" && useAccountsAtHero && accounts) {
 		expenseBandHrefs = new Map<number, string>();
 		for (const rowNo of accountsExpenseRows) {
 			const rowObj = accounts.result.find((r) => r.row === rowNo);
-			expenseBandHrefs.set(rowNo, `${expenseKindRoute(locale, fiscalYear, rowNo, rowObj?.label)}#${PICTURE_ANCHOR}`);
+			if (rowObj) {
+				expenseBandHrefs.set(rowNo, `${expenseKindRoute(locale, fiscalYear, rowObj)}#${PICTURE_ANCHOR}`);
+			}
 		}
 	}
 }

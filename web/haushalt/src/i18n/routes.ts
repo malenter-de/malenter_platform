@@ -3,9 +3,8 @@
 // navigation, language switch and hreflang tags read this module; files in
 // src/pages/ must sit where it says.
 
-import { explainDe } from "../copy/explain-de.ts";
-import { explainEn } from "../copy/explain-en.ts";
 import { type LensId, loadPortalConfigSync, type Statement } from "../lib/api/index.ts";
+import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, type RowMetaLike, rowSlug } from "../lib/row-blocks.ts";
 import type { Locale } from "./locales.ts";
 
 export const routes = {
@@ -253,72 +252,35 @@ export function unitAlternates(
 	};
 }
 
-/** Preserved live URL slugs for the two pre-existing top income kinds (rows 1 and 2). */
-const FIXED_INCOME_KIND_SLUGS: Record<number, Record<Locale, string>> = {
-	1: { de: "steuern", en: "taxes" },
-	2: { de: "zuwendungen", en: "transfers" },
-};
+/** Metadata identifying one statement kind for localized URL and CSV filename generation. */
+export type KindRouteRef = RowMetaLike;
 
-/** Plain-language display titles for ordinary income kinds (rows 1–9), used first in ring, list and headings (Req 3). */
-const PLAIN_INCOME_KIND_LABELS: Record<number, Record<Locale, string>> = {
-	1: { de: "Steuern", en: "Taxes" },
-	2: { de: "Zuweisungen und Zuschüsse", en: "Grants and allocations" },
-	3: { de: "Sonstige Übertragungen", en: "Other transfers" },
-	4: { de: "Gebühren und Beiträge", en: "Fees and contributions" },
-	5: { de: "Mieten und Verkäufe", en: "Rents and sales" },
-	6: { de: "Erstattungen", en: "Reimbursements" },
-	7: { de: "Sonstiges", en: "Other income" },
-	8: { de: "Selbst erstellte Anlagen", en: "Self-constructed assets" },
-	9: { de: "Bestandsveränderungen", en: "Inventory changes" },
-};
-
-/** Plain-language display titles for ordinary expense kinds (rows 11–16) from annual accounts (Req 6). */
-const PLAIN_EXPENSE_KIND_LABELS: Record<number, Record<Locale, string>> = {
-	11: { de: "Personal", en: "Staff" },
-	12: { de: "Versorgung", en: "Pensions" },
-	13: { de: "Sach- und Dienstleistungen", en: "Goods and services" },
-	14: { de: "Abschreibungen", en: "Depreciation" },
-	15: { de: "Zuschüsse und Umlagen", en: "Grants and levies" },
-	16: { de: "Sonstiges", en: "Other expenses" },
-};
-
-/** Plain-language display title for an ordinary income kind row (1–9). */
-export function plainIncomeKindLabel(row: number, locale: Locale): string | null {
-	const mapped = PLAIN_INCOME_KIND_LABELS[row]?.[locale];
-	if (mapped) return mapped;
-	if (row < 1 || row > 9) return null;
-	const raw = (locale === "de" ? explainDe.kinds : explainEn.kinds)[String(row)];
-	if (!raw) return null;
-	const stripped = raw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-	if (!stripped) return null;
-	return stripped.charAt(0).toUpperCase() + stripped.slice(1);
-}
-
-/** Plain-language display title for an ordinary expense kind row (11–16). */
-export function plainExpenseKindLabel(row: number, locale: Locale): string | null {
-	return PLAIN_EXPENSE_KIND_LABELS[row]?.[locale] ?? null;
+function requireKindSlug(kind: KindRouteRef, locale: Locale, fnName: string): string {
+	const apiSlug = rowSlug(kind, locale);
+	if (apiSlug) return apiSlug;
+	const field = locale === "de" ? "slug_de" : "slug_en";
+	const rowInfo = kind.row !== undefined ? ` row ${kind.row}` : "";
+	throw new Error(
+		`${fnName}: missing required API field "${field}" for kind${rowInfo}. ` +
+			"Re-release and re-freeze the budget dataset (`haushalt release` then `haushalt freeze`) before building the portal.",
+	);
 }
 
 /** Localized readable URL slug for an annual-accounts expense-kind drill-down page. */
-export function expenseKindSlug(row: number, locale: Locale, label?: string): string {
-	const sourceLabel = plainExpenseKindLabel(row, locale) ?? label;
-	if (sourceLabel) {
-		const slug = slugifyIncomeKindLabel(sourceLabel);
-		if (slug) return slug;
-	}
-	return locale === "de" ? `ausgabenart-${row}` : `expense-kind-${row}`;
+export function expenseKindSlug(kind: KindRouteRef, locale: Locale): string {
+	return requireKindSlug(kind, locale, "expenseKindSlug");
 }
 
 /** Address of an annual-accounts expense-kind drill-down page: /{year}/ausgaben/{slug}/ or /en/{year}/expenses/{slug}/. */
-export function expenseKindRoute(locale: Locale, fiscalYear: number, row: number, label?: string): string {
-	return `${yearPrefix(locale, fiscalYear, "default")}/${expensesPathSegment[locale]}/${expenseKindSlug(row, locale, label)}/`;
+export function expenseKindRoute(locale: Locale, fiscalYear: number, kind: KindRouteRef): string {
+	return `${yearPrefix(locale, fiscalYear, "default")}/${expensesPathSegment[locale]}/${expenseKindSlug(kind, locale)}/`;
 }
 
 /** Alternate addresses in all locales for an annual-accounts expense-kind drill-down page. */
-export function expenseKindAlternates(fiscalYear: number, row: number, label?: string): Record<Locale, string> {
+export function expenseKindAlternates(fiscalYear: number, kind: KindRouteRef): Record<Locale, string> {
 	return {
-		de: expenseKindRoute("de", fiscalYear, row, label),
-		en: expenseKindRoute("en", fiscalYear, row, label),
+		de: expenseKindRoute("de", fiscalYear, kind),
+		en: expenseKindRoute("en", fiscalYear, kind),
 	};
 }
 
@@ -327,16 +289,15 @@ export function accountsKindItemsCsvFileName(
 	locale: Locale,
 	fiscalYear: number,
 	side: "income" | "expenses",
-	row: number,
-	label?: string,
+	kind: KindRouteRef,
 ): string {
 	if (side === "income") {
-		const slug = incomeKindSlug(row, locale, label);
+		const slug = incomeKindSlug(kind, locale);
 		return locale === "de"
 			? `jahresabschluss-${fiscalYear}-einnahmen-${slug}.csv`
 			: `annual-accounts-${fiscalYear}-income-${slug}.csv`;
 	}
-	const slug = expenseKindSlug(row, locale, label);
+	const slug = expenseKindSlug(kind, locale);
 	return locale === "de"
 		? `jahresabschluss-${fiscalYear}-ausgaben-${slug}.csv`
 		: `annual-accounts-${fiscalYear}-expenses-${slug}.csv`;
@@ -358,57 +319,47 @@ export function slugifyIncomeKindLabel(label: string): string {
 		.replace(/^-+|-+$/g, "");
 }
 
-/** Legacy row-number slug (`zeile-7` / `row-7`) emitted only as a noindex redirect stub for rows >= 3. */
-export function legacyIncomeKindSlug(row: number, locale: Locale): string | null {
-	if (row === 1 || row === 2) return null;
-	return locale === "de" ? `zeile-${row}` : `row-${row}`;
+/** Legacy row-number slug (`zeile-{row}` / `row-{row}`) emitted only as a noindex redirect stub for kinds without pre-existing fixed slugs. */
+export function legacyIncomeKindSlug(kind: KindRouteRef, locale: Locale): string | null {
+	if (kind.row === undefined) return null;
+	if (kind.slug_en === KIND_SLUG_TAXES || kind.slug_en === KIND_SLUG_TRANSFERS) return null;
+	return locale === "de" ? `zeile-${kind.row}` : `row-${kind.row}`;
 }
 
 /** Previously published income-kind slugs replaced by plain everyday names; emitted as < 3 KB noindex redirects. */
-const RETIRED_INCOME_KIND_SLUGS: Partial<Record<number, Partial<Record<Locale, readonly string[]>>>> = {
-	5: { de: ["entgelte"], en: ["charges"] },
-	6: { de: ["kostenerstattungen"], en: ["cost-reimbursements"] },
-	7: { de: ["sonstige-ertraege"] },
-	9: { en: ["changes-in-inventory"] },
+const RETIRED_INCOME_KIND_SLUGS: Record<Locale, Record<string, readonly string[]>> = {
+	de: {
+		"mieten-und-verkaeufe": ["entgelte"],
+		erstattungen: ["kostenerstattungen"],
+		sonstiges: ["sonstige-ertraege"],
+	},
+	en: {
+		"rents-and-sales": ["charges"],
+		reimbursements: ["cost-reimbursements"],
+		"inventory-changes": ["changes-in-inventory"],
+	},
 };
 
-/** All retired/legacy slugs for an income-kind row that must emit noindex redirect stubs to the canonical slug. */
-export function legacyIncomeKindSlugs(row: number, locale: Locale): string[] {
+/** All retired/legacy slugs for an income kind that must emit noindex redirect stubs to the canonical slug. */
+export function legacyIncomeKindSlugs(kind: KindRouteRef, locale: Locale): string[] {
 	const slugs: string[] = [];
-	const rowSlug = legacyIncomeKindSlug(row, locale);
-	if (rowSlug) slugs.push(rowSlug);
-	for (const retired of RETIRED_INCOME_KIND_SLUGS[row]?.[locale] ?? []) {
+	const rowSlugLegacy = legacyIncomeKindSlug(kind, locale);
+	if (rowSlugLegacy) slugs.push(rowSlugLegacy);
+	const canonical = incomeKindSlug(kind, locale);
+	for (const retired of RETIRED_INCOME_KIND_SLUGS[locale][canonical] ?? []) {
 		if (!slugs.includes(retired)) slugs.push(retired);
 	}
 	return slugs;
 }
 
-/** Localized readable URL slug for an income-kind drill-down page, derived from the
- * kind's display label (with rows 1 and 2 keeping their pre-existing live slugs). */
-export function incomeKindSlug(row: number, locale: Locale, label?: string): string {
-	const fixed = FIXED_INCOME_KIND_SLUGS[row];
-	if (fixed) return fixed[locale];
-	const sourceLabel = plainIncomeKindLabel(row, locale) ?? label;
-	if (sourceLabel) {
-		const slug = slugifyIncomeKindLabel(sourceLabel);
-		if (slug) {
-			const reserved = new Set<string>([
-				...Object.values(FIXED_INCOME_KIND_SLUGS).map((entry) => entry[locale]),
-				...[3, 4, 5, 6, 7, 8, 9]
-					.filter((r) => r !== row)
-					.map((r) => plainIncomeKindLabel(r, locale))
-					.filter((l): l is string => l !== null)
-					.map((l) => slugifyIncomeKindLabel(l)),
-			]);
-			return reserved.has(slug) ? `${slug}-${row}` : slug;
-		}
-	}
-	return locale === "de" ? `einnahmenart-${row}` : `income-kind-${row}`;
+/** Localized readable URL slug for an income-kind drill-down page, taken from the API's address part. */
+export function incomeKindSlug(kind: KindRouteRef, locale: Locale): string {
+	return requireKindSlug(kind, locale, "incomeKindSlug");
 }
 
 /** Anchor id for an income-kind row on the income overview page (used by flow bands without a subpage). */
-export function incomeKindAnchorId(row: number, locale: Locale, label?: string): string {
-	return `${incomePathSegment[locale]}-${incomeKindSlug(row, locale, label)}`;
+export function incomeKindAnchorId(kind: KindRouteRef, locale: Locale): string {
+	return `${incomePathSegment[locale]}-${incomeKindSlug(kind, locale)}`;
 }
 
 /** Address of a fiscal year's income overview page: /{year}/einnahmen/ (de) or /en/{year}/income/ (en). */
@@ -428,23 +379,21 @@ export function incomeAlternates(fiscalYear: number, view: YearViewMode = "defau
 export function incomeKindRoute(
 	locale: Locale,
 	fiscalYear: number,
-	row: number,
+	kind: KindRouteRef,
 	view: YearViewMode = "default",
-	label?: string,
 ): string {
-	return `${incomeRoute(locale, fiscalYear, view)}${incomeKindSlug(row, locale, label)}/`;
+	return `${incomeRoute(locale, fiscalYear, view)}${incomeKindSlug(kind, locale)}/`;
 }
 
 /** Alternate addresses in all locales for an income-kind account drill-down page. */
 export function incomeKindAlternates(
 	fiscalYear: number,
-	row: number,
+	kind: KindRouteRef,
 	view: YearViewMode = "default",
-	label?: string,
 ): Record<Locale, string> {
 	return {
-		de: incomeKindRoute("de", fiscalYear, row, view, label),
-		en: incomeKindRoute("en", fiscalYear, row, view, label),
+		de: incomeKindRoute("de", fiscalYear, kind, view),
+		en: incomeKindRoute("en", fiscalYear, kind, view),
 	};
 }
 
@@ -628,19 +577,14 @@ export function topicOriginalItemsCsvFileName(locale: Locale, fiscalYear: number
 }
 
 /** The file name an income-kind drill-down multi-year table is saved under as CSV. */
-export function incomeKindYearsCsvFileName(locale: Locale, row: number, label?: string): string {
-	const slug = incomeKindSlug(row, locale, label);
+export function incomeKindYearsCsvFileName(locale: Locale, kind: KindRouteRef): string {
+	const slug = incomeKindSlug(kind, locale);
 	return locale === "de" ? `einnahmen-${slug}-verlauf.csv` : `income-${slug}-trend.csv`;
 }
 
 /** The file name an income-kind drill-down original single accounts table (before a supplement) is saved under as CSV. */
-export function incomeKindOriginalItemsCsvFileName(
-	locale: Locale,
-	fiscalYear: number,
-	row: number,
-	label?: string,
-): string {
-	const slug = incomeKindSlug(row, locale, label);
+export function incomeKindOriginalItemsCsvFileName(locale: Locale, fiscalYear: number, kind: KindRouteRef): string {
+	const slug = incomeKindSlug(kind, locale);
 	return locale === "de"
 		? `einnahmen-${slug}-${fiscalYear}-urspruenglicher-plan.csv`
 		: `income-${slug}-${fiscalYear}-original-plan.csv`;

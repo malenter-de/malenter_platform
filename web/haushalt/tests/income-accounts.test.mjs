@@ -38,6 +38,13 @@ import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
 import { prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import {
+	enrichAccountsPayload,
+	enrichApiDir,
+	enrichUnitDetail,
+	OVERALL_RESULT_META,
+	PARTIAL_RESULT_META,
+} from "./helpers/row-meta.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -306,38 +313,39 @@ source_en = "2020 budget plan, preliminary report"
 });
 
 test("cent-rounding never claims exact addition, states rounding once, and names the differing column(s)", () => {
-	const makeAccounts = (rowActual, rowPlan, items) => ({
-		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
-		area: { ars: "999990000000", name: "Musterstadt" },
-		fiscal_year: 2025,
-		document: {
-			plan_year: 2025,
-			kind: "annual_accounts",
-			title: "JA 2025",
-			official_url: "https://example.invalid/ja2025.pdf",
-			sha256: "a".repeat(64),
-			pages: 20,
-			tables: 2,
-			held_back: 0,
-			fetched_at: "2026-01-01T00:00:00Z",
-		},
-		columns: [
-			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: 2025 },
-			{ column: 3, kind: "result", role: "actual", fiscal_year: 2025 },
-		],
-		result: [
-			{
-				row: 4,
-				label: "Öffentlich-rechtliche Leistungsentgelte",
-				sign: 1,
-				feeds: 10,
-				amounts: [rowPlan, rowActual],
-				items,
+	const makeAccounts = (rowActual, rowPlan, items) =>
+		enrichAccountsPayload({
+			release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+			area: { ars: "999990000000", name: "Musterstadt" },
+			fiscal_year: 2025,
+			document: {
+				plan_year: 2025,
+				kind: "annual_accounts",
+				title: "JA 2025",
+				official_url: "https://example.invalid/ja2025.pdf",
+				sha256: "a".repeat(64),
+				pages: 20,
+				tables: 2,
+				held_back: 0,
+				fetched_at: "2026-01-01T00:00:00Z",
 			},
-		],
-		financial: [],
-		checks: { previous_year: null, plan_comparisons: [] },
-	});
+			columns: [
+				{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: 2025 },
+				{ column: 3, kind: "result", role: "actual", fiscal_year: 2025 },
+			],
+			result: [
+				{
+					row: 4,
+					label: "Öffentlich-rechtliche Leistungsentgelte",
+					sign: 1,
+					feeds: 10,
+					amounts: [rowPlan, rowActual],
+					items,
+				},
+			],
+			financial: [],
+			checks: { previous_year: null, plan_comparisons: [] },
+		});
 
 	// Case 1: actual differs by +2 EUR, updated plan is exact -> never claim exact addition, name Ergebnis 2025 / Result 2025.
 	const accActualDiff = makeAccounts(1_000, 900, [
@@ -454,7 +462,9 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: fiscalYear },
 			{ column: 3, kind: "result", role: "actual", fiscal_year: fiscalYear },
 		],
-		result: [{ row, label: rowLabel, sign: 1, feeds: 10, amounts: [rowActual, rowActual], items }],
+		result: [{ row, label: rowLabel, sign: 1, feeds: 10, amounts: [rowActual, rowActual], items }].map(
+			(k) => enrichAccountsPayload({ result: [k] }).result[0],
+		),
 		financial: [],
 		checks: { previous_year: null, plan_comparisons: [] },
 	});
@@ -612,7 +622,7 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 });
 
 test("L4: a 1 EUR rounding difference is stated once per page (in the table note, not repeated in the picture summary)", () => {
-	const acc = {
+	const acc = enrichAccountsPayload({
 		area: { ars: "999990000000", name: "Musterstadt" },
 		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
 		fiscal_year: 2025,
@@ -641,7 +651,7 @@ test("L4: a 1 EUR rounding difference is stated once per page (in the table note
 			},
 		],
 		financial: [],
-	};
+	});
 	for (const locale of ["de", "en"]) {
 		const bd = extractAccountsKindBreakdown(acc, 1, "income", locale);
 		assert.ok(bd);
@@ -668,33 +678,34 @@ test("L4: a 1 EUR rounding difference is stated once per page (in the table note
 });
 
 test("L3: multi-year account course keeps the newest non-empty label when a later year prints an empty name", () => {
-	const makeAcc = (year, side, rowNum, items) => ({
-		area: { ars: "999990000000", name: "Musterstadt" },
-		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
-		fiscal_year: year,
-		document: {
-			kind: "annual_accounts",
-			title: `Jahresabschluss ${year}`,
-			sha256: `sha-${year}`,
-			pages: 20,
-			official_url: `https://example.invalid/${year}.pdf`,
-		},
-		columns: [
-			{ fiscal_year: year, role: "updated_plan" },
-			{ fiscal_year: year, role: "actual" },
-		],
-		result: [
-			{
-				row: rowNum,
-				label: side === "income" ? "Zuwendungen und allgemeine Umlagen" : "Abschreibungen",
-				feeds: side === "income" ? 10 : 17,
-				sign: side === "income" ? 1 : -1,
-				amounts: [1_000_000, 1_000_000],
-				items,
+	const makeAcc = (year, side, rowNum, items) =>
+		enrichAccountsPayload({
+			area: { ars: "999990000000", name: "Musterstadt" },
+			release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
+			fiscal_year: year,
+			document: {
+				kind: "annual_accounts",
+				title: `Jahresabschluss ${year}`,
+				sha256: `sha-${year}`,
+				pages: 20,
+				official_url: `https://example.invalid/${year}.pdf`,
 			},
-		],
-		financial: [],
-	});
+			columns: [
+				{ fiscal_year: year, role: "updated_plan" },
+				{ fiscal_year: year, role: "actual" },
+			],
+			result: [
+				{
+					row: rowNum,
+					label: side === "income" ? "Zuwendungen und allgemeine Umlagen" : "Abschreibungen",
+					feeds: side === "income" ? 10 : 17,
+					sign: side === "income" ? 1 : -1,
+					amounts: [1_000_000, 1_000_000],
+					items,
+				},
+			],
+			financial: [],
+		});
 
 	const incomeAccountsByYear = new Map([
 		[
@@ -806,7 +817,7 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 				},
 			],
 		});
-		const detail = {
+		const detail = enrichUnitDetail({
 			unit: { slug: "general-finance", code: "6.1.1", name: "Steuern" },
 			tables: [
 				{
@@ -818,7 +829,7 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 					],
 				},
 			],
-		};
+		});
 		return {
 			snapshot: { planYear, taskIndex, document: null, supplements: [] },
 			details: new Map([["general-finance", detail]]),
@@ -891,16 +902,18 @@ test("M1: multi-year income and expense courses emit truncatedLabelNote when any
 			held_back_tables: [],
 		},
 		columns: [{ column: 1, kind: "result", role: "actual", fiscal_year: year }],
-		result: [
-			{
-				row,
-				label: side === "income" ? "Kostenerstattungen und Kostenumlagen" : "Zinsen und ähnliche Aufwendungen",
-				sign: side === "income" ? 1 : -1,
-				feeds: side === "income" ? 10 : 17,
-				amounts: [100_000],
-				items,
-			},
-		],
+		result: enrichAccountsPayload({
+			result: [
+				{
+					row,
+					label: side === "income" ? "Kostenerstattungen und Kostenumlagen" : "Zinsen und ähnliche Aufwendungen",
+					sign: side === "income" ? 1 : -1,
+					feeds: side === "income" ? 10 : 17,
+					amounts: [100_000],
+					items,
+				},
+			],
+		}).result,
 	});
 	const incBudget = {
 		area: { ars: "999990000000", name: "Musterstadt" },
@@ -1006,8 +1019,8 @@ test("L-2: null or non-positive share denominator shows an en-dash ('–'), neve
 	const emptyOverview = prepareIncomeOverviewExplorer({
 		incomeKinds: {
 			items: [
-				{ row: 1, label: "Steuern und ähnliche Abgaben", amount: null },
-				{ row: 7, label: "Sonstige ordentliche Erträge", amount: -10_000 },
+				{ row: 1, label: "Steuern und ähnliche Abgaben", amount: null, ...PARTIAL_RESULT_META[1] },
+				{ row: 7, label: "Sonstige ordentliche Erträge", amount: -10_000, ...PARTIAL_RESULT_META[7] },
 			],
 			positiveItems: [],
 			printedTotal: null,
@@ -1103,16 +1116,18 @@ test("L-2: null or non-positive share denominator shows an en-dash ('–'), neve
 			held_back_tables: [],
 		},
 		columns: [{ column: 1, kind: "result", role: "actual", fiscal_year: 2025 }],
-		result: [
-			{
-				row: 7,
-				label: "Sonstige ordentliche Erträge",
-				sign: 1,
-				feeds: 10,
-				amounts: [-2_000],
-				items: [{ item: "4565000", label: "Verzinsung", page: 12, amounts: [-2_000] }],
-			},
-		],
+		result: enrichAccountsPayload({
+			result: [
+				{
+					row: 7,
+					label: "Sonstige ordentliche Erträge",
+					sign: 1,
+					feeds: 10,
+					amounts: [-2_000],
+					items: [{ item: "4565000", label: "Verzinsung", page: 12, amounts: [-2_000] }],
+				},
+			],
+		}).result,
 	};
 	const negBd = extractAccountsKindBreakdown(negAcc, 7, "income", "en");
 	assert.ok(negBd);
@@ -1365,6 +1380,7 @@ en = "https://malenter.de/en/#budget"
 		});
 		await writeFile(unit111Path, JSON.stringify(unit111, null, "\t"), "utf8");
 
+		await enrichApiDir(apiDir);
 		buildSiteToOutDir(apiDir, distDir, popApiRoot);
 
 		// Unit pages format cut-off 50-char labels with "…" and show the truncated-label note (one label, one form),
@@ -1413,8 +1429,9 @@ en = "https://malenter.de/en/#budget"
 		assert.ok(ov25De.includes("Gemeindeanteil Einkommenssteuer"), "row 1 overview preview lists top tax account");
 		assert.ok(ov25De.includes("Schlüsselzuweisungen vom Land"), "row 2 overview preview lists top grant account");
 		for (const row of [1, 2, 4, 5, 6, 7]) {
-			const hrefDe = `${incomeKindRoute("de", 2025, row)}#bild`;
-			const hrefEn = `${incomeKindRoute("en", 2025, row)}#bild`;
+			const kindRef = { row, ...OVERALL_RESULT_META[row] };
+			const hrefDe = `${incomeKindRoute("de", 2025, kindRef)}#bild`;
+			const hrefEn = `${incomeKindRoute("en", 2025, kindRef)}#bild`;
 			assert.ok(ov25De.includes(`href="${hrefDe}"`), `/2025/einnahmen/ must link to ${hrefDe}`);
 			assert.ok(ov25En.includes(`href="${hrefEn}"`), `/en/2025/income/ must link to ${hrefEn}`);
 		}
@@ -1715,15 +1732,22 @@ en = "https://malenter.de/en/#budget"
 		const year2025De = await readFile(routeToFile(distDir, "/2025/"), "utf8");
 		const year2025En = await readFile(routeToFile(distDir, "/en/2025/"), "utf8");
 		for (const row of [11, 13, 14]) {
-			const expDe = `${expenseKindRoute("de", 2025, row)}#bild`;
-			const expEn = `${expenseKindRoute("en", 2025, row)}#bild`;
+			const kindRef = { row, ...OVERALL_RESULT_META[row] };
+			const expDe = `${expenseKindRoute("de", 2025, kindRef)}#bild`;
+			const expEn = `${expenseKindRoute("en", 2025, kindRef)}#bild`;
 			assert.ok(year2025De.includes(`href="${expDe}"`), `/2025/ must link to ${expDe}`);
 			assert.ok(year2025En.includes(`href="${expEn}"`), `/en/2025/ must link to ${expEn}`);
 		}
-		const exp13De = await readFile(routeToFile(distDir, expenseKindRoute("de", 2025, 13)), "utf8");
+		const exp13De = await readFile(
+			routeToFile(distDir, expenseKindRoute("de", 2025, { row: 13, ...OVERALL_RESULT_META[13] })),
+			"utf8",
+		);
 		assert.ok(exp13De.includes("5231009") && exp13De.includes("Miete der Verwaltung an sich selbst"));
 		assert.match(exp13De, /data-accounts-items-table/);
-		const exp14De = await readFile(routeToFile(distDir, expenseKindRoute("de", 2025, 14)), "utf8");
+		const exp14De = await readFile(
+			routeToFile(distDir, expenseKindRoute("de", 2025, { row: 14, ...OVERALL_RESULT_META[14] })),
+			"utf8",
+		);
 		assert.ok(
 			exp14De.includes("Konto 5711001 (im Plan ohne Namen)"),
 			"empty expense account 5711001 must show fallback",

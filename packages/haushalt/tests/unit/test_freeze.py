@@ -648,8 +648,14 @@ def test_freeze_carries_optional_note_en_on_corrections_and_held_back_tables(
 
     first, second, third = docs_json["documents"][0]["corrections"]
     assert first["note_en"] == refile_with_en.note_en
+    assert first["block"] is None
+    assert first["total"] is None
     assert second["note_en"] == amend_with_en.note_en
+    assert second["block"] == "internal"
+    assert second["total"] is False
     assert "note_en" not in third
+    assert third["block"] == "cash"
+    assert third["total"] is False
 
     hb_first, hb_second = docs_json["documents"][0]["held_back_tables"]
     assert hb_first["note_en"] == held_with_en.note_en
@@ -697,10 +703,23 @@ _UNSUPPLEMENTED_BASELINE_SHA256: dict[str, str] = {
 
 def _strip_unit_relation_keys(value: object) -> object:
     if isinstance(value, dict):
+        is_kind = "feeds" in value and "row" in value
+        is_corr = "printed_eur" in value and "corrected_eur" in value
         return {
             k: _strip_unit_relation_keys(v)
             for k, v in value.items()
-            if k not in ("is_whole_budget", "moved_to", "building_for")
+            if k
+            not in (
+                "is_whole_budget",
+                "moved_to",
+                "building_for",
+                "block",
+                "plain_de",
+                "plain_en",
+                "slug_de",
+                "slug_en",
+            )
+            and not ((is_kind or is_corr) and k == "total")
         }
     if isinstance(value, list):
         return [_strip_unit_relation_keys(v) for v in value]
@@ -731,3 +750,204 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
     assert {k: v for k, v in actual.items() if k != tax_overview_rel} == (
         _UNSUPPLEMENTED_BASELINE_SHA256
     )
+
+
+def test_freeze_rejects_row_without_block_and_leaves_out_dir_untouched(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """Requirement 5: a row without a statutory block aborts freeze before writing anything."""
+    bad_amount = replace(sample_release.amounts[0], position=999, row_no=99)
+    bad_release = replace(sample_release, amounts=(*sample_release.amounts, bad_amount))
+    out_dir = tmp_path / "api"
+
+    with pytest.raises(ValueError, match="No statutory block"):
+        freeze_release(bad_release, out_dir, spec_path=haushalt_openapi_spec)
+    assert not out_dir.exists()
+
+    # Also verify _verify_answer_blocks rejects a kind or amend correction missing block.
+    from haushalt.freeze import _verify_answer_blocks
+
+    with pytest.raises(ValueError, match="missing a valid statutory block"):
+        _verify_answer_blocks(
+            [
+                (
+                    "getLens",
+                    "/v1/budget/999990000000/plans/2026/lenses/task",
+                    {"nodes": [{"id": "root", "kinds": [{"row": 1, "label": "Steuern"}]}]},
+                )
+            ]
+        )
+    with pytest.raises(ValueError, match="missing a valid statutory block"):
+        _verify_answer_blocks(
+            [
+                (
+                    "getPlan",
+                    "/v1/budget/999990000000/plans/2026",
+                    {"document": {"corrections": [{"kind": "amend", "row": 1}]}},
+                )
+            ]
+        )
+
+
+def test_plan_and_accounts_name_shared_kinds_identically(
+    sample_release: PublishedRelease,
+) -> None:
+    """Requirements 1 & 2: plan and annual accounts emit identical block/plain/slug metadata."""
+    from datetime import UTC, datetime
+
+    from haushalt.answers import (
+        ACCOUNTS_UNIT_SLUG,
+        AmountRow,
+        DocumentRow,
+        UnitRow,
+        get_accounts,
+        get_lens,
+    )
+
+    ars = sample_release.release.ars
+    sha_acc = "f" * 64
+    acc_doc = DocumentRow(
+        plan_year=2024,
+        kind="annual_accounts",
+        title="Jahresabschluss 2024",
+        official_url="https://example.invalid/ja-2024.pdf",
+        sha256=sha_acc,
+        pages=10,
+        fetched_at=datetime(2025, 6, 1, tzinfo=UTC),
+        tables=1,
+        held_back=0,
+    )
+    acc_unit = UnitRow(
+        plan_year=2024,
+        slug=ACCOUNTS_UNIT_SLUG,
+        parent_slug=None,
+        level="Jahresabschluss",
+        key=None,
+        code=None,
+        name="Jahresabschluss 2024",
+        is_whole_budget=True,
+    )
+    acc_rows = (
+        AmountRow(
+            ars=ars,
+            plan_year=2024,
+            statement="result",
+            unit_slug=ACCOUNTS_UNIT_SLUG,
+            part=1,
+            position=1,
+            row_no=1,
+            item_no=None,
+            breakdown=None,
+            is_total=False,
+            account_groups=("40",),
+            label="Steuern und ähnliche Abgaben",
+            column_no=3,
+            kind="result",
+            fiscal_year=2024,
+            amount_eur=1000,
+            check_status="exact",
+            document_sha256=sha_acc,
+            page=2,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2024,
+            statement="result",
+            unit_slug=ACCOUNTS_UNIT_SLUG,
+            part=1,
+            position=2,
+            row_no=11,
+            item_no=None,
+            breakdown=None,
+            is_total=False,
+            account_groups=("50",),
+            label="Personalaufwendungen",
+            column_no=3,
+            kind="result",
+            fiscal_year=2024,
+            amount_eur=800,
+            check_status="exact",
+            document_sha256=sha_acc,
+            page=2,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2024,
+            statement="result",
+            unit_slug=ACCOUNTS_UNIT_SLUG,
+            part=1,
+            position=3,
+            row_no=19,
+            item_no=None,
+            breakdown=None,
+            is_total=False,
+            account_groups=("46",),
+            label="Finanzerträge",
+            column_no=3,
+            kind="result",
+            fiscal_year=2024,
+            amount_eur=50,
+            check_status="exact",
+            document_sha256=sha_acc,
+            page=2,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2024,
+            statement="result",
+            unit_slug=ACCOUNTS_UNIT_SLUG,
+            part=1,
+            position=4,
+            row_no=20,
+            item_no=None,
+            breakdown=None,
+            is_total=False,
+            account_groups=("55",),
+            label="Zinsen und sonstige Finanzaufwendungen",
+            column_no=3,
+            kind="result",
+            fiscal_year=2024,
+            amount_eur=-30,
+            check_status="exact",
+            document_sha256=sha_acc,
+            page=2,
+        ),
+    )
+    # Also add financial rows 20 and 21 to a leaf in plan 2026 to compare plan vs accounts directly.
+    plan_fin_rows = (
+        replace(
+            sample_release.amounts[0],
+            position=90,
+            row_no=20,
+            is_total=False,
+            label="Finanzerträge",
+            amount_eur=50,
+        ),
+        replace(
+            sample_release.amounts[0],
+            position=91,
+            row_no=21,
+            is_total=False,
+            label="Zinsen und sonstige Finanzaufwendungen",
+            amount_eur=30,
+        ),
+    )
+    combined = replace(
+        sample_release,
+        documents=(*sample_release.documents, acc_doc),
+        units=(*sample_release.units, acc_unit),
+        amounts=(*sample_release.amounts, *plan_fin_rows, *acc_rows),
+    )
+
+    tree = get_lens(combined, ars, 2026, "task")
+    accounts = get_accounts(combined, ars, 2024)
+
+    plan_by_row = {k["row"]: k for k in tree["nodes"][0]["kinds"]}
+    acc_by_row = {k["row"]: k for k in accounts["result"]}
+    shared_keys = ("block", "total", "plain_de", "plain_en", "slug_de", "slug_en")
+    for plan_row, acc_row in ((1, 1), (11, 11), (20, 19), (21, 20)):
+        assert {k: plan_by_row[plan_row][k] for k in shared_keys} == {
+            k: acc_by_row[acc_row][k] for k in shared_keys
+        }
