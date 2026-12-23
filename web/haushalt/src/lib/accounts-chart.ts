@@ -1,18 +1,18 @@
 // Single state chart-of-accounts table (Schleswig-Holstein chart of accounts,
-// `02_Kontenrahmen_2023_S-H.pdf` cited in `docs/research/sources-2026-12.md`)
-// deciding:
+// `02_Kontenrahmen_2023_S-H.pdf`, named in `docs/research/sources-2026-12.md`;
+// the PDF itself is not in this repository, so group titles in `source` are not
+// yet checked against that document) deciding:
 // 1. Non-cash accounts (release of provisions, special items, write-ups,
 //    depreciation, capitalised own work, allocations to provisions) and
 //    internal charges (rent booked within the administration, internal
-//    cost allocations), each with an explicit source reference to the state
-//    chart of accounts (no unverified statutory § citations, no municipality
-//    names).
+//    cost allocations), each carrying a `source` string that names the chart
+//    file and explicitly notes that the group title is unchecked against it
+//    (no statutory § citations, no municipality names).
 // 2. Expansions for unambiguous printed abbreviations (such as "EÖB Korrektur",
 //    "P.-Ausweise", "Umlaufverm.", "Aufl. o. Herabs. ..."). Truncated
-//    50-character strings whose missing endings cannot be verified from a
-//    checked-in copy of `02_Kontenrahmen_2023_S-H.pdf` (such as 4146, 4148,
-//    4482, 4484, 4541, 4565, 5516) stay as printed until that document is
-//    added under `docs/research/`.
+//    50-character strings whose missing endings require the chart PDF
+//    (such as 4146, 4148, 4482, 4484, 4541, 4565, 5516) stay as printed until
+//    that PDF is added under `docs/research/`.
 // 3. Empty printed labels (e.g. unnamed 2020 accounts) rendered in plain words
 //    ("Konto 4162001 (im Plan ohne Namen)"), never as blank rows.
 //
@@ -39,7 +39,7 @@ export interface AccountLabelExpansion {
 export interface AccountChartEntry {
 	/** Account number or leading digits in the Schleswig-Holstein chart of accounts. */
 	prefix: string;
-	/** Reference to the state chart of accounts (`02_Kontenrahmen_2023_S-H.pdf` in `docs/research/sources-2026-12.md`) and its Kontengruppe/Kontenart. */
+	/** Chart-of-accounts reference naming `02_Kontenrahmen_2023_S-H.pdf` and noting that the group title is not yet checked against that PDF. */
 	source: string;
 	/** Cash-effect classification when the account brings in/pays out no external cash. */
 	cashEffect?: AccountCashEffect;
@@ -49,7 +49,7 @@ export interface AccountChartEntry {
 	labelExpansions?: readonly AccountLabelExpansion[];
 }
 
-const CHART_DOC = "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf, docs/research/sources-2026-12.md)";
+const CHART_DOC = "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf — Gruppentitel nicht am Dokument geprüft)";
 
 const EOB_CORRECTION_EXPANSION: AccountLabelExpansion = {
 	match: /\bEÖB\s+Korrektur\b/,
@@ -57,10 +57,10 @@ const EOB_CORRECTION_EXPANSION: AccountLabelExpansion = {
 };
 
 /**
- * Single authoritative table of Schleswig-Holstein chart-of-accounts entries.
- * Every entry cites the state chart document tracked in
- * `docs/research/sources-2026-12.md` and its Kontengruppe/Kontenart, without
- * unverified statutory section numbers or municipality names.
+ * Single table of Schleswig-Holstein chart-of-accounts entries.
+ * Every entry names `02_Kontenrahmen_2023_S-H.pdf` and states that its group
+ * title is not yet checked against that PDF, without statutory section numbers
+ * or municipality names.
  */
 export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: grants and allocations (41xx) ---

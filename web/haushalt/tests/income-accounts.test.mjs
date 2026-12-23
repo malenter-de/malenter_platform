@@ -50,33 +50,43 @@ function extractRingCentreExact(html) {
 	return m ? parseExactEuro(m[1]) : null;
 }
 
-test("state chart-of-accounts table cites repository-tracked chart document without unverified section numbers and expands only unambiguous abbreviations", async () => {
-	// The referenced state chart document must actually be cited in docs/research/sources-2026-12.md.
+test("state chart-of-accounts table marks group titles as unchecked against the PDF, drops statutory section numbers, and expands only unambiguous abbreviations", async () => {
+	// docs/research/sources-2026-12.md names the PDF file, though the PDF itself is not in the repository.
 	const researchSources = await readFile(path.resolve(pkgRoot, "../../docs/research/sources-2026-12.md"), "utf8");
 	assert.ok(
 		researchSources.includes("02_Kontenrahmen_2023_S-H.pdf"),
 		"docs/research/sources-2026-12.md must name 02_Kontenrahmen_2023_S-H.pdf",
 	);
 
-	// Every chart entry has a numeric prefix, cites the repository-tracked state chart document
-	// and its own account group/type, avoids unverified § citations, and never names a municipality.
+	// Every chart entry has a numeric prefix, names the PDF while explicitly stating that group titles
+	// have not been checked against it, carries no statutory § numbers, and never names a municipality.
 	assert.ok(ACCOUNT_CHART_ENTRIES.length >= 20, "chart table must cover non-cash, internal and abbreviated accounts");
 	for (const entry of ACCOUNT_CHART_ENTRIES) {
 		assert.match(entry.prefix, /^\d{2,7}$/, `prefix "${entry.prefix}" must be numeric`);
 		assert.ok(
 			entry.source.includes("02_Kontenrahmen_2023_S-H.pdf"),
-			`entry ${entry.prefix} source must cite the repository-tracked chart file (02_Kontenrahmen_2023_S-H.pdf)`,
+			`entry ${entry.prefix} source must name 02_Kontenrahmen_2023_S-H.pdf`,
+		);
+		assert.match(
+			entry.source,
+			/nicht am Dokument geprüft/,
+			`entry ${entry.prefix} source must state that its group title is not checked against the PDF`,
+		);
+		assert.doesNotMatch(
+			entry.source,
+			/\b(?:verified|tracked)\b/i,
+			`entry ${entry.prefix} source must not claim to be verified or tracked`,
 		);
 		const prefixHead = entry.prefix.slice(0, Math.min(4, entry.prefix.length));
 		assert.match(
 			entry.source,
 			new RegExp(`(?:Kontengruppe|Kontenart)\\s+${prefixHead}`),
-			`entry ${entry.prefix} source must cite its matching Kontengruppe/Kontenart ${prefixHead}`,
+			`entry ${entry.prefix} source must name its matching Kontengruppe/Kontenart ${prefixHead}`,
 		);
 		assert.doesNotMatch(
 			entry.source,
 			/§\s*\d+/,
-			`entry ${entry.prefix} source must not cite unverified § numbers absent from repository documents`,
+			`entry ${entry.prefix} source must not cite § numbers absent from repository documents`,
 		);
 		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
 	}
