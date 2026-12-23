@@ -1843,3 +1843,51 @@ test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concis
 		);
 	}
 });
+
+test("Review 2 F1: district overview table and CSV headers state EUR rounded to 1,000, never T€ with whole-euro values", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
+
+	for (const locale of ["de", "en"]) {
+		const model = prepareDevelopmentPageModel({
+			financeStats: richStats,
+			population: pop,
+			budget,
+			taxOverview,
+			accountsByYear: new Map(),
+			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+			locale,
+		});
+		assert.ok(model.districtState, `${locale}: missing districtState section`);
+		const decoded = decodeDataCsv(model.districtState.csvHref);
+		const lines = decoded.trim().split(/\r?\n/);
+		const headers = lines[0].split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, ""));
+		const row2025 = lines
+			.find((l) => l.startsWith("2025,"))
+			?.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+			.map((c) => c.replace(/^"|"$/g, ""));
+		assert.ok(row2025, `${locale}: missing 2025 row in district CSV`);
+
+		const overviewIndices = headers.map((h, i) => ({ h, i })).filter(({ h }) => /Übersicht|overview/i.test(h));
+		assert.ok(
+			overviewIndices.length >= 2,
+			`${locale}: expected overview columns in district CSV: ${headers.join(" | ")}`,
+		);
+		for (const { h, i } of overviewIndices) {
+			const val = Number(row2025[i]);
+			if (!Number.isNaN(val) && val >= 100000) {
+				assert.ok(
+					!/T€|€1,000\)/.test(h),
+					`${locale}: F1 overview CSV header "${h}" implies thousands while value is whole euros (${val})`,
+				);
+			}
+			assert.ok(
+				/\bEUR\b/.test(h) && /1[.,]000/.test(h),
+				`${locale}: F1 overview CSV header "${h}" must state EUR rounded to 1,000`,
+			);
+			assert.ok(!/\(EUR\)\s*\(EUR\)|\bEUR\b.*\bEUR\b/.test(h), `${locale}: F1 duplicate EUR unit in header "${h}"`);
+		}
+	}
+});
