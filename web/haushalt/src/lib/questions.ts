@@ -20,6 +20,7 @@ import {
 	statisticsRoute,
 	supplementRoute,
 	topicRoute,
+	unitRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
@@ -40,7 +41,6 @@ import {
 	canonicalYearView,
 	getColumnExpensesOrNull,
 	getColumnFigure,
-	getPlanningYears,
 	hasAccountsResult,
 	hasPlanActualColumn,
 	isAccountsOnlyActual,
@@ -70,11 +70,11 @@ import {
 	getRootKindAmount,
 	TAXES_INCOME_ROW,
 } from "./income.ts";
-import type { AreaEnglishNames } from "./instance-config.ts";
+import type { AreaEnglishNames, UnitSynonymConfig } from "./instance-config.ts";
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
-import { fill } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	codeMatchesPattern,
 	extractNodeFinancialInterest,
@@ -84,12 +84,20 @@ import {
 } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
+/** Inline run for rendering German API unit/group labels with `lang="de"` on English pages. */
+export interface LocalizedTextRun {
+	text: string;
+	lang?: "de";
+}
+
 /** One prepared question-and-answer entry for `/fragen/` or `/en/questions/`. */
 export interface QuestionAnswerItem {
 	id: QuestionId;
 	question: string;
 	/** Primary headline figure (with year and status) or honest-no status line. */
 	figure: string;
+	/** Optional structured runs when `figure` embeds German API names on English pages. */
+	figureRuns?: readonly LocalizedTextRun[];
 	/** Exact euro tooltip text when `figure` uses compact short amounts. */
 	figureTitle?: string;
 	/** One or two plain sentences (no filler, under 20 words each). */
@@ -130,6 +138,7 @@ export interface PrepareQuestionsInput {
 	generalFinanceDetails: ReadonlyMap<string, UnitDetail>;
 	financeStats: FinanceStats | null;
 	topics: readonly TopicConfig[];
+	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
 	areasEn?: AreaEnglishNames | null;
 	/** Optional newest supplemented plan summary + its plan & lens if different from `featuredYear`. */
@@ -149,6 +158,78 @@ const FIRE_PREFIXES = ["1.2.6"] as const;
 const ROADS_PREFIXES = ["5.4.1"] as const;
 const SPORT_PREFIXES = ["4.2.1"] as const;
 const CULTURE_PREFIXES = ["2.6", "2.7", "2.8"] as const;
+
+/** Split a template filled with values into plain and `lang="de"` text runs. */
+function buildLocalizedRuns(
+	template: string,
+	values: Record<string, string | number>,
+	langByKey: Readonly<Record<string, "de" | undefined>>,
+): LocalizedTextRun[] {
+	const runs: LocalizedTextRun[] = [];
+	const pushRun = (text: string, lang?: "de") => {
+		if (!text) return;
+		const prev = runs[runs.length - 1];
+		if (prev && prev.lang === lang) {
+			prev.text += text;
+		} else {
+			runs.push(lang ? { text, lang } : { text });
+		}
+	};
+	let lastIdx = 0;
+	for (const match of template.matchAll(/\{(\w+)\}/g)) {
+		const idx = match.index ?? 0;
+		if (idx > lastIdx) {
+			pushRun(template.slice(lastIdx, idx));
+		}
+		const key = match[1];
+		const val = key in values ? String(values[key]) : "";
+		pushRun(val, langByKey[key]);
+		lastIdx = idx + match[0].length;
+	}
+	if (lastIdx < template.length) {
+		pushRun(template.slice(lastIdx));
+	}
+	return runs;
+}
+
+/**
+ * Resolve the local council / municipal bodies unit through the instance's
+ * validated `[[unit_synonyms]]` (matching "Gemeindevertretung" or "council")
+ * without hard-coding any municipal unit code.
+ */
+function findCouncilNodeFromSynonyms(
+	index: LensIndex,
+	unitSynonyms: readonly UnitSynonymConfig[] | undefined,
+	col: ColumnRef,
+): Node | null {
+	if (!unitSynonyms || unitSynonyms.length === 0) return null;
+	const councilRules = unitSynonyms.filter(
+		(syn) =>
+			syn.termsDe.some((t) => t.toLowerCase() === "gemeindevertretung") ||
+			syn.termsEn.some((t) => t.toLowerCase() === "council"),
+	);
+	if (councilRules.length === 0) return null;
+
+	let best: Node | null = null;
+	let bestExp = -1;
+	for (const node of index.byId.values()) {
+		if (node.kind !== "unit") continue;
+		const code = (node.code ?? node.unit?.code ?? "").trim();
+		const labelLower = (node.label ?? "").toLowerCase();
+		const matched = councilRules.some(
+			(rule) =>
+				(code.length > 0 && rule.codes.some((pat) => codeMatchesPattern(code, pat))) ||
+				rule.unitNames.some((pat) => labelLower.includes(pat.toLowerCase())),
+		);
+		if (!matched) continue;
+		const exp = getColumnExpensesOrNull(node, col);
+		if (exp !== null && exp > 0 && exp > bestExp) {
+			best = node;
+			bestExp = exp;
+		}
+	}
+	return best;
+}
 
 function resolveStatusText(
 	fy: FiscalYear,
@@ -240,6 +321,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		generalFinanceDetails,
 		financeStats,
 		topics,
+		unitSynonyms,
 		taxOverview,
 		areasEn,
 		supplementedYear,
@@ -329,13 +411,10 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					})
 				: newestDebt.exactWithUnit;
 			body =
-				borrowing !== null && repayment !== null
-					? fill(q.q2.bodyWithLoans, {
-							planYear: featured.fiscal_year,
-							municipality,
-							borrowing: formatEuroShort(borrowing, locale),
-							repayment: formatEuroShort(repayment, locale),
-						})
+				borrowing !== null
+					? borrowing > 0
+						? fill(q.q2.bodyDebtWithNewLoans, { planYear: featured.fiscal_year })
+						: fill(q.q2.bodyDebtNoNewLoans, { planYear: featured.fiscal_year })
 					: q.q2.bodyDebtOnly;
 		} else {
 			figure = fill(q.q2.figureLoansOnly, {
@@ -521,11 +600,6 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		const topRows = explorer.rows.filter((r) => r.share > 0).slice(0, 3);
 		const rootExp = getColumnExpensesOrNull(featuredTaskIndex.root, featuredCol);
 		if (topRows.length > 0 && rootExp !== null && rootExp > 0) {
-			const topSum = topRows.reduce((acc, r) => {
-				const child = featuredTaskIndex.byId.get(r.id);
-				const val = child ? (getColumnExpensesOrNull(child, featuredCol) ?? 0) : 0;
-				return acc + val;
-			}, 0);
 			const topList = topRows.map((r) => `${r.label} (${r.amountShort})`).join(", ");
 			const topListExact = topRows.map((r) => `${r.label} (${r.amountExact})`).join(", ");
 			items.push({
@@ -542,7 +616,6 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					topList: topListExact,
 				}),
 				body: fill(q.q5.body, {
-					share: formatShare(topSum / rootExp, locale),
 					total: formatEuroShort(rootExp, locale),
 				}),
 				link: {
@@ -673,14 +746,6 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				})
 			: null;
 		const projectCount = invUnits ? invUnits.major.length + invUnits.minor.length : 0;
-		const planningYears = getPlanningYears(budget);
-		const nextPlanning = planningYears[0] ?? null;
-		const nextPlanningFin = nextPlanning
-			? (featuredTaskIndex?.root.financial?.find(
-					(f) => f.fiscal_year === nextPlanning.fiscal_year && f.role === nextPlanning.best.role,
-				) ?? null)
-			: null;
-		const nextPlanningInv = nextPlanningFin?.investing_out ?? null;
 
 		items.push({
 			id: "investitionen",
@@ -711,13 +776,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 							status: featuredHeroStatus,
 							amount: formatEuroExact(investingOut, locale),
 						}),
-			body:
-				nextPlanning && nextPlanningInv !== null && nextPlanningInv > 0
-					? fill(q.q7.bodyWithNextPlanning, {
-							nextYear: nextPlanning.fiscal_year,
-							nextAmount: formatEuroShort(nextPlanningInv, locale),
-						})
-					: q.q7.bodySimple,
+			body: q.q7.bodySimple,
 			link: {
 				href: investmentsRoute(locale, featured.fiscal_year, "default"),
 				label: fill(q.q7.linkLabel, { year: featured.fiscal_year }),
@@ -876,68 +935,174 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q10: Administration, staff and local council ---
-	// Uses area 1's own printed expenses and whole-budget share (rendered verbatim on `/{year}/aufgabe/area-1/#bild`),
-	// avoiding ad-hoc root-kind sums and hard-coded municipal unit codes.
+	// Prefers the council unit resolved through `[[unit_synonyms]]` ("Gemeindevertretung"/"council")
+	// together with its parent administration group (avoiding area-1 double-counting of fire protection 1.2.6),
+	// falling back to area 1 with child labels derived directly from the tree when no council synonym is set.
 	if (featuredTaskIndex) {
-		const rootExp = getColumnExpensesOrNull(featuredTaskIndex.root, featuredCol);
-		const adminArea =
-			(featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? []).find(
-				(n) => n.kind === "area" && n.code?.trim() === ADMIN_AREA_CODE,
-			) ?? null;
-		const adminExp = adminArea ? getColumnExpensesOrNull(adminArea, featuredCol) : null;
-		const adminDisp = adminArea ? displayNodeLabel(adminArea, locale, featuredTaskIndex, areasEn) : null;
+		const councilNode = findCouncilNodeFromSynonyms(featuredTaskIndex, unitSynonyms, featuredCol);
+		const councilExp = councilNode ? getColumnExpensesOrNull(councilNode, featuredCol) : null;
+		const parentNode = councilNode?.parent ? (featuredTaskIndex.byId.get(councilNode.parent) ?? null) : null;
+		const parentExp = parentNode ? getColumnExpensesOrNull(parentNode, featuredCol) : null;
 
-		if (adminArea && adminExp !== null && adminExp > 0) {
-			const adminLabel = adminDisp?.baseLabel ?? adminDisp?.label ?? "";
-			const hasShare = rootExp !== null && rootExp > 0;
-			const figure = hasShare
-				? fill(q.q10.figureArea, {
-						year: featured.fiscal_year,
-						status: featuredPartsStatus,
-						adminLabel,
-						admin: formatEuroShort(adminExp, locale),
-						share: formatShare(adminExp / rootExp, locale),
-					})
-				: fill(q.q10.figureAreaNoShare, {
-						year: featured.fiscal_year,
-						status: featuredPartsStatus,
-						adminLabel,
-						admin: formatEuroShort(adminExp, locale),
-					});
-			const figureTitle = hasShare
-				? fill(q.q10.figureArea, {
-						year: featured.fiscal_year,
-						status: featuredPartsStatus,
-						adminLabel,
-						admin: formatEuroExact(adminExp, locale),
-						share: formatShare(adminExp / rootExp, locale),
-					})
-				: fill(q.q10.figureAreaNoShare, {
-						year: featured.fiscal_year,
-						status: featuredPartsStatus,
-						adminLabel,
-						admin: formatEuroExact(adminExp, locale),
-					});
+		if (
+			councilNode &&
+			councilExp !== null &&
+			councilExp > 0 &&
+			parentNode &&
+			parentNode.kind === "group" &&
+			parentExp !== null &&
+			parentExp > 0
+		) {
+			const groupLabel = normalizePrintedLabel(parentNode.label);
+			const councilLabel = normalizePrintedLabel(councilNode.label);
+			const deLang = locale === "en" ? ("de" as const) : undefined;
+			const figVars = {
+				year: featured.fiscal_year,
+				status: featuredPartsStatus,
+				groupLabel,
+				groupAmount: formatEuroShort(parentExp, locale),
+				councilLabel,
+				councilAmount: formatEuroShort(councilExp, locale),
+			};
+			const exactVars = {
+				...figVars,
+				groupAmount: formatEuroExact(parentExp, locale),
+				councilAmount: formatEuroExact(councilExp, locale),
+			};
 			items.push({
 				id: "verwaltung-personal",
 				question: q.q10.question,
-				figure,
-				figureTitle,
-				body: fill(q.q10.bodyArea, { staffGap: staffGap.sentence }),
+				figure: fill(q.q10.figureGroupWithCouncil, figVars),
+				figureRuns: deLang
+					? buildLocalizedRuns(q.q10.figureGroupWithCouncil, figVars, {
+							groupLabel: deLang,
+							councilLabel: deLang,
+						})
+					: undefined,
+				figureTitle: fill(q.q10.figureGroupWithCouncil, exactVars),
+				body: fill(q.q10.bodyGroupWithCouncil, { staffGap: staffGap.sentence }),
 				link: {
-					href: `${lensRoute(locale, featured.fiscal_year, "task", adminArea.id, "default")}#${PICTURE_ANCHOR}`,
-					label: fill(q.q10.linkArea, {
-						areaName: adminLabel,
+					href: `${lensRoute(locale, featured.fiscal_year, "task", parentNode.id, "default")}#${PICTURE_ANCHOR}`,
+					label: fill(q.q10.linkGroup, {
+						groupLabel,
 						year: featured.fiscal_year,
 					}),
 				},
 			});
+		} else if (councilNode && councilExp !== null && councilExp > 0 && councilNode.unit?.slug) {
+			const councilLabel = normalizePrintedLabel(councilNode.label);
+			const deLang = locale === "en" ? ("de" as const) : undefined;
+			const figVars = {
+				year: featured.fiscal_year,
+				status: featuredPartsStatus,
+				councilLabel,
+				councilAmount: formatEuroShort(councilExp, locale),
+			};
+			items.push({
+				id: "verwaltung-personal",
+				question: q.q10.question,
+				figure: fill(q.q10.figureCouncilUnit, figVars),
+				figureRuns: deLang ? buildLocalizedRuns(q.q10.figureCouncilUnit, figVars, { councilLabel: deLang }) : undefined,
+				figureTitle: fill(q.q10.figureCouncilUnit, {
+					...figVars,
+					councilAmount: formatEuroExact(councilExp, locale),
+				}),
+				body: fill(q.q10.bodyCouncilUnit, { staffGap: staffGap.sentence }),
+				link: {
+					href: `${unitRoute(locale, featured.fiscal_year, councilNode.unit.slug, "default")}#${PICTURE_ANCHOR}`,
+					label: fill(q.q10.linkGroup, {
+						groupLabel: councilLabel,
+						year: featured.fiscal_year,
+					}),
+				},
+			});
+		} else {
+			const rootExp = getColumnExpensesOrNull(featuredTaskIndex.root, featuredCol);
+			const adminArea =
+				(featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? []).find(
+					(n) => n.kind === "area" && n.code?.trim() === ADMIN_AREA_CODE,
+				) ?? null;
+			const adminExp = adminArea ? getColumnExpensesOrNull(adminArea, featuredCol) : null;
+			const adminDisp = adminArea ? displayNodeLabel(adminArea, locale, featuredTaskIndex, areasEn) : null;
+
+			if (adminArea && adminExp !== null && adminExp > 0) {
+				const adminLabel = adminDisp?.baseLabel ?? adminDisp?.label ?? "";
+				const hasShare = rootExp !== null && rootExp > 0;
+				const areaExplorer = prepareLevelExplorer(
+					featuredTaskIndex,
+					adminArea,
+					locale,
+					featured.fiscal_year,
+					"task",
+					featuredCol,
+					"default",
+					featuredPartsActual,
+					undefined,
+					"default",
+					null,
+					areasEn,
+				);
+				const topChildren = areaExplorer.rows
+					.filter((r) => r.share > 0)
+					.slice(0, 2)
+					.map((r) => r.label);
+				const figure = hasShare
+					? fill(q.q10.figureArea, {
+							year: featured.fiscal_year,
+							status: featuredPartsStatus,
+							adminLabel,
+							admin: formatEuroShort(adminExp, locale),
+							share: formatShare(adminExp / rootExp, locale),
+						})
+					: fill(q.q10.figureAreaNoShare, {
+							year: featured.fiscal_year,
+							status: featuredPartsStatus,
+							adminLabel,
+							admin: formatEuroShort(adminExp, locale),
+						});
+				const figureTitle = hasShare
+					? fill(q.q10.figureArea, {
+							year: featured.fiscal_year,
+							status: featuredPartsStatus,
+							adminLabel,
+							admin: formatEuroExact(adminExp, locale),
+							share: formatShare(adminExp / rootExp, locale),
+						})
+					: fill(q.q10.figureAreaNoShare, {
+							year: featured.fiscal_year,
+							status: featuredPartsStatus,
+							adminLabel,
+							admin: formatEuroExact(adminExp, locale),
+						});
+				items.push({
+					id: "verwaltung-personal",
+					question: q.q10.question,
+					figure,
+					figureTitle,
+					body:
+						topChildren.length > 0
+							? fill(q.q10.bodyAreaWithChildren, {
+									children: topChildren.join(", "),
+									staffGap: staffGap.sentence,
+								})
+							: fill(q.q10.bodyAreaFallback, { staffGap: staffGap.sentence }),
+					link: {
+						href: `${lensRoute(locale, featured.fiscal_year, "task", adminArea.id, "default")}#${PICTURE_ANCHOR}`,
+						label: fill(q.q10.linkArea, {
+							areaName: adminLabel,
+							year: featured.fiscal_year,
+						}),
+					},
+				});
+			}
 		}
 	}
 
 	// --- Q11: Fire brigade, roads, sport and culture ---
-	// Pulls each figure strictly from rows rendered by `prepareDirectory` on `/{year}/verzeichnis/`
-	// (either a curated topic row or a single directory entry — never an ad-hoc sum absent from the target page).
+	// Pulls figures strictly from rows rendered by `prepareDirectory` on `/{year}/verzeichnis/`.
+	// When curated topics exist (e.g. fire brigade, roads), reports only complete topic totals
+	// rather than presenting a single library/sport unit as the whole category; falls back to
+	// single directory entries only when no curated topic matches, marking German labels with lang="de" on EN.
 	if (featuredTaskIndex) {
 		const directory = prepareDirectory({
 			taskIndex: featuredTaskIndex,
@@ -950,54 +1115,79 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			taxOverview,
 		});
 		const allDirEntries = directory.groups.flatMap((g) => g.entries);
-		const usedIds = new Set<string>();
+		const categoryPrefixes = [FIRE_PREFIXES, ROADS_PREFIXES, SPORT_PREFIXES, CULTURE_PREFIXES] as const;
 
-		const resolveDirectoryRow = (
-			prefixes: readonly string[],
-		): { label: string; short: string; exact: string } | null => {
-			// Prefer a matching curated expense topic rendered in the directory's topics block.
+		interface PickedDirPart {
+			label: string;
+			labelLang?: "de";
+			short: string;
+			exact: string;
+		}
+
+		const usedTopicIds = new Set<string>();
+		const topicParts: PickedDirPart[] = [];
+		for (const prefixes of categoryPrefixes) {
 			const matchedTopicCfg = findTopicMatchingCodes(topics, prefixes);
-			if (matchedTopicCfg) {
-				const dirTopic = directory.topics.find(
-					(dt) => dt.id === matchedTopicCfg.id && dt.amount !== null && dt.amount > 0 && dt.amountShort,
-				);
-				if (dirTopic?.amountShort && !usedIds.has(`topic:${dirTopic.id}`)) {
-					usedIds.add(`topic:${dirTopic.id}`);
-					return {
-						label: dirTopic.name,
-						short: dirTopic.amountShort,
-						exact: dirTopic.amountExact ?? dirTopic.amountShort,
-					};
-				}
+			if (!matchedTopicCfg) continue;
+			const dirTopic = directory.topics.find(
+				(dt) => dt.id === matchedTopicCfg.id && dt.amount !== null && dt.amount > 0 && dt.amountShort,
+			);
+			if (dirTopic?.amountShort && !usedTopicIds.has(dirTopic.id)) {
+				usedTopicIds.add(dirTopic.id);
+				topicParts.push({
+					label: dirTopic.name,
+					short: dirTopic.amountShort,
+					exact: dirTopic.amountExact ?? dirTopic.amountShort,
+				});
 			}
-			// Otherwise pick the largest single matching directory entry (never sum across rows).
-			let best: (typeof allDirEntries)[number] | null = null;
-			for (const entry of allDirEntries) {
-				if (usedIds.has(entry.id) || entry.moved) continue;
-				if (!entry.code || entry.amount === null || entry.amount <= 0 || !entry.amountShort) continue;
-				if (!prefixes.some((p) => codeMatchesPattern(entry.code as string, p))) continue;
-				if (!best || entry.amount > (best.amount ?? -1)) {
-					best = entry;
-				}
-			}
-			if (best?.amountShort) {
-				usedIds.add(best.id);
-				return {
-					label: best.label,
-					short: best.amountShort,
-					exact: best.amountExact ?? best.amountShort,
-				};
-			}
-			return null;
-		};
+		}
 
-		const picked = [FIRE_PREFIXES, ROADS_PREFIXES, SPORT_PREFIXES, CULTURE_PREFIXES]
-			.map((prefixes) => resolveDirectoryRow(prefixes))
-			.filter((item): item is NonNullable<typeof item> => item !== null);
+		let picked: PickedDirPart[] = topicParts;
+		const usedCuratedTopics = topicParts.length > 0;
+		if (!usedCuratedTopics) {
+			const usedEntryIds = new Set<string>();
+			const fallbackParts: PickedDirPart[] = [];
+			for (const prefixes of categoryPrefixes) {
+				let best: (typeof allDirEntries)[number] | null = null;
+				for (const entry of allDirEntries) {
+					if (usedEntryIds.has(entry.id) || entry.moved) continue;
+					if (!entry.code || entry.amount === null || entry.amount <= 0 || !entry.amountShort) continue;
+					if (!prefixes.some((p) => codeMatchesPattern(entry.code as string, p))) continue;
+					if (!best || entry.amount > (best.amount ?? -1)) {
+						best = entry;
+					}
+				}
+				if (best?.amountShort) {
+					usedEntryIds.add(best.id);
+					fallbackParts.push({
+						label: best.label,
+						labelLang: locale === "en" && best.labelLang === "de" ? "de" : undefined,
+						short: best.amountShort,
+						exact: best.amountExact ?? best.amountShort,
+					});
+				}
+			}
+			picked = fallbackParts;
+		}
 
 		if (picked.length > 0) {
 			const shortParts = picked.map((p) => fill(q.q11.partItem, { label: p.label, amount: p.short }));
 			const exactParts = picked.map((p) => fill(q.q11.partItem, { label: p.label, amount: p.exact }));
+			const hasTaggedLabel = picked.some((p) => p.labelLang === "de");
+			let figureRuns: LocalizedTextRun[] | undefined;
+			if (hasTaggedLabel) {
+				const prefixText = fill(q.q11.figure, {
+					year: featured.fiscal_year,
+					status: featuredPartsStatus,
+					parts: "",
+				});
+				const runs: LocalizedTextRun[] = [{ text: prefixText }];
+				picked.forEach((p, idx) => {
+					if (idx > 0) runs.push({ text: ", " });
+					runs.push(...buildLocalizedRuns(q.q11.partItem, { label: p.label, amount: p.short }, { label: p.labelLang }));
+				});
+				figureRuns = runs;
+			}
 			items.push({
 				id: "feuerwehr-strassen-sport-kultur",
 				question: fill(q.q11.question, { municipality }),
@@ -1006,12 +1196,13 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					status: featuredPartsStatus,
 					parts: shortParts.join(", "),
 				}),
+				figureRuns,
 				figureTitle: fill(q.q11.figure, {
 					year: featured.fiscal_year,
 					status: featuredPartsStatus,
 					parts: exactParts.join(", "),
 				}),
-				body: q.q11.body,
+				body: usedCuratedTopics ? q.q11.bodyWithTopics : q.q11.bodyAllEntries,
 				link: {
 					href: directoryRoute(locale, featured.fiscal_year),
 					label: q.q11.linkLabel,

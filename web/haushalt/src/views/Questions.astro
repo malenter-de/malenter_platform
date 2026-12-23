@@ -21,6 +21,7 @@ import {
 	listDocuments,
 	loadAreaEnglishNames,
 	loadTopics,
+	loadUnitSynonyms,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
@@ -39,11 +40,12 @@ const qCopy = t.questions;
 
 const selected = await resolveMunicipality();
 const ars = selected.area.ars;
-const [budget, docList, financeStats, topics, taxOverview, areasEn] = await Promise.all([
+const [budget, docList, financeStats, topics, unitSynonyms, taxOverview, areasEn] = await Promise.all([
 	getBudget(ars),
 	listDocuments(ars),
 	getFinanceStats(ars, selected.area.name),
 	loadTopics(ars),
+	loadUnitSynonyms(ars),
 	getTaxOverview(ars),
 	loadAreaEnglishNames(ars),
 ]);
@@ -104,6 +106,7 @@ const model = prepareQuestionsPageModel({
 	generalFinanceDetails,
 	financeStats,
 	topics,
+	unitSynonyms,
 	taxOverview,
 	areasEn,
 	supplementedYear,
@@ -164,7 +167,9 @@ const termNotes = buildTermNotes(termIds, locale);
 				<li id={item.id} class="question-card arbo-surface" data-question-card={item.id}>
 					<h2 class="question-title">{item.question}</h2>
 					<p class="question-figure tnum" title={item.figureTitle} data-question-figure>
-						{item.figure}
+						{item.figureRuns
+							? item.figureRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
+							: item.figure}
 					</p>
 					<p class="question-body" data-question-body>
 						{item.body}

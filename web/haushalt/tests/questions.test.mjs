@@ -55,9 +55,12 @@ const NON_NUMERIC_QUESTION_IDS = new Set(["ruecklagen-gemeindewerke", "gemeindev
 
 function extractFigureTokens(text) {
 	// Match all euro amounts (DE "500 Tsd. €", "−978.900 €", EN "+€500 thousand", "€1,289")
-	// and percentage amounts ("23,6 %", "600 %", "23.6%").
-	const re =
-		/(?:[+−-]?€[\d.,]+(?:\s+(?:thousand|million|billion))?|[+−-]?\d[\d.,]*(?:\s+(?:Mio\.|Mrd\.|Tsd\.))?\s*€|\d[\d.,]*\s*%)/g;
+	// and percentage amounts ("23,6 %", "600 %", "23.6%"), never swallowing a trailing sentence period.
+	const num = "(?:\\d[\\d.,]*\\d|\\d)";
+	const re = new RegExp(
+		`(?:[+−-]?€${num}(?:\\s+(?:thousand|million|billion))?|[+−-]?${num}(?:\\s+(?:Mio\\.|Mrd\\.|Tsd\\.))?\\s*€|${num}\\s*%)`,
+		"g",
+	);
 	return [...text.matchAll(re)].map((m) => m[0].replace(/\s+/g, " ").trim());
 }
 

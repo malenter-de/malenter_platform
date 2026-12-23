@@ -2937,8 +2937,9 @@ export const en: Copy = {
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
 			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} new loans",
-			bodyWithLoans:
-				"For {planYear}, {municipality} plans {borrowing} in new loans and {repayment} in repayments. The long series shows the trend.",
+			bodyDebtWithNewLoans:
+				"New loans are planned for {planYear}; exact amounts stand in the financial plan. The long series shows the trend.",
+			bodyDebtNoNewLoans: "No new loans are planned for {planYear}. The long series shows the trend.",
 			bodyDebtOnly: "This shows core-budget debt according to official statistics. The long series shows the trend.",
 			bodyLoansOnly:
 				"New loans and repayments stand in the financial plan. Official debt figures are not included here yet.",
@@ -2964,7 +2965,7 @@ export const en: Copy = {
 		q5: {
 			question: "What does {municipality} spend the most money on?",
 			figure: "{year} ({status}): {topList}",
-			body: "These areas make up {share} of running expenses ({total}). The year overview lists every area.",
+			body: "Running expenses total {total} overall. The year overview lists every area.",
 			linkLabel: "All tasks {year}",
 		},
 		q6: {
@@ -2981,8 +2982,6 @@ export const en: Copy = {
 			question: "Which building projects and investments are planned?",
 			figureWithCount: "{year} ({status}): {amount} for {count} projects",
 			figureNoCount: "{year} ({status}): {amount}",
-			bodyWithNextPlanning:
-				"Investments stand in the financial plan, separate from running costs. Non-binding planning lists {nextAmount} for {nextYear}.",
 			bodySimple:
 				"Investments stand in the financial plan, separate from running costs. The overview lists every project.",
 			linkLabel: "Investments and loans {year}",
@@ -3009,9 +3008,15 @@ export const en: Copy = {
 		},
 		q10: {
 			question: "What do administration, staff and the local council cost?",
+			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}",
+			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
 			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} of expenses)",
 			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
-			bodyArea: "This area covers central administration, council bodies and public order. {staffGap}",
+			bodyGroupWithCouncil: "Every office in this group stands on the detail page. {staffGap}",
+			bodyCouncilUnit: "The detail page lists income and expenses for this unit. {staffGap}",
+			bodyAreaWithChildren: "Its largest parts are {children}. {staffGap}",
+			bodyAreaFallback: "{staffGap}",
+			linkGroup: "{groupLabel} {year}",
 			linkArea: "{areaName} {year}",
 			linkYear: "{year} budget",
 		},
@@ -3019,7 +3024,9 @@ export const en: Copy = {
 			question: "How much does {municipality} spend on fire brigade, roads, sport and culture?",
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			body: "All tasks, sports facilities and cultural services appear in the directory. You can look up every single task there.",
+			bodyWithTopics: "Further tasks such as sport and culture appear as separate entries in Tasks A–Z.",
+			bodyAllEntries:
+				"All tasks, sports facilities and cultural services appear in the directory. You can look up every single task there.",
 			linkLabel: "Tasks A–Z",
 		},
 		q12: {

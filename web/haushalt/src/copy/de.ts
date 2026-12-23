@@ -3035,10 +3035,11 @@ export const de = {
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
 			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} neue Kredite",
-			bodyWithLoans:
-				"Für {planYear} plant {municipality} {borrowing} neue Kredite und {repayment} Tilgung. Die lange Reihe zeigt die Entwicklung im Detail.",
+			bodyDebtWithNewLoans:
+				"Für {planYear} sind neue Kredite geplant; die Beträge stehen im Finanzplan. Die lange Reihe zeigt den Verlauf.",
+			bodyDebtNoNewLoans: "Für {planYear} sind keine neuen Kredite geplant. Die lange Reihe zeigt den Verlauf.",
 			bodyDebtOnly:
-				"Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik. Die lange Reihe zeigt die Entwicklung.",
+				"Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik. Die lange Reihe zeigt den Verlauf.",
 			bodyLoansOnly:
 				"Neue Kredite und Tilgungen stehen im Finanzplan. Ein amtlicher Schuldenstand ist hier noch nicht enthalten.",
 			linkDevelopment: "Schulden unter Langfristige Entwicklung",
@@ -3063,7 +3064,7 @@ export const de = {
 		q5: {
 			question: "Wofür gibt {municipality} das meiste Geld aus?",
 			figure: "{year} ({status}): {topList}",
-			body: "Diese Bereiche machen {share} der laufenden Ausgaben von {total} aus. Die Jahresübersicht zeigt alle Bereiche im Überblick.",
+			body: "Die laufenden Ausgaben liegen insgesamt bei {total}. Die Jahresübersicht zeigt alle Bereiche im Überblick.",
 			linkLabel: "Alle Aufgaben {year}",
 		},
 		q6: {
@@ -3080,8 +3081,6 @@ export const de = {
 			question: "Welche Bauprojekte und Investitionen sind geplant?",
 			figureWithCount: "{year} ({status}): {amount} für {count} Vorhaben",
 			figureNoCount: "{year} ({status}): {amount}",
-			bodyWithNextPlanning:
-				"Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb. Für {nextYear} nennt die unverbindliche Finanzplanung {nextAmount}.",
 			bodySimple:
 				"Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb. Die Übersicht zeigt alle einzelnen Vorhaben.",
 			linkLabel: "Investitionen und Kredite {year}",
@@ -3101,16 +3100,22 @@ export const de = {
 			levyLabelDistrict: "Kreisumlage",
 			levyLabelAll: "Umlagen an Kreis und Land",
 			bodyIncome:
-				"Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite. Alle Beträge stehen auf der Einnahmenseite.",
+				"Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite. Alle Beträge stehen auf der Seite Einnahmen.",
 			bodyDevelopment: "Die Gemeinde zahlt Umlagen an Kreis und Land. Alle Zahlungen stehen im Verlauf nach Jahren.",
 			linkDevelopment: "Kreis und Land unter Langfristige Entwicklung",
 			linkIncome: "Abgaben und Zinsen {year}",
 		},
 		q10: {
 			question: "Was kosten Verwaltung, Personal und Gemeindevertretung?",
+			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}",
+			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
 			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} der Ausgaben)",
 			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
-			bodyArea: "Dieser Bereich umfasst zentrale Verwaltung, Gremien und öffentliche Ordnung. {staffGap}",
+			bodyGroupWithCouncil: "Alle einzelnen Ämter dieser Gruppe stehen auf der Detailseite. {staffGap}",
+			bodyCouncilUnit: "Die Detailseite zeigt Einnahmen und Ausgaben dieser Einheit. {staffGap}",
+			bodyAreaWithChildren: "Größte Teile darin sind {children}. {staffGap}",
+			bodyAreaFallback: "{staffGap}",
+			linkGroup: "{groupLabel} {year}",
 			linkArea: "{areaName} {year}",
 			linkYear: "Haushalt {year}",
 		},
@@ -3118,7 +3123,9 @@ export const de = {
 			question: "Was gibt {municipality} für Feuerwehr, Straßen, Sport und Kultur aus?",
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			body: "Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Dort finden Sie die einzelnen Haushaltsposten.",
+			bodyWithTopics: "Weitere Aufgaben wie Sport und Kultur stehen als einzelne Einträge im Verzeichnis Aufgaben A–Z.",
+			bodyAllEntries:
+				"Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Dort finden Sie die einzelnen Haushaltsposten.",
 			linkLabel: "Aufgaben A–Z",
 		},
 		q12: {
