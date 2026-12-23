@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
 import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
@@ -507,4 +508,27 @@ test("Review 2 L1: computeComposition and computeResultBridge subtract a positiv
 	const expRow = explained.bridge.rows.find((r) => r.kind === "ordinary_expenses");
 	assert.equal(expRow?.amount, -350_000);
 	assert.equal(explained.bridge.roundingDiff, 0);
+});
+
+test("Review 2 L5: incomeKindSlug and expenseKindSlug throw when API slug is missing instead of inventing a fallback", () => {
+	assert.throws(
+		() => incomeKindSlug({ row: 1, label: "Steuern und ähnliche Abgaben" }, "de"),
+		/slug_de.*haushalt release.*haushalt freeze/i,
+		"incomeKindSlug must fail loudly when slug_de is missing",
+	);
+	assert.throws(
+		() => incomeKindSlug({ row: 1, label: "Steuern", slug_de: "steuern" }, "en"),
+		/slug_en.*haushalt release.*haushalt freeze/i,
+		"incomeKindSlug must fail loudly when slug_en is missing",
+	);
+	assert.throws(
+		() => expenseKindSlug({ row: 11, label: "Personalaufwendungen" }, "de"),
+		/slug_de.*haushalt release.*haushalt freeze/i,
+		"expenseKindSlug must fail loudly when slug_de is missing",
+	);
+	assert.throws(
+		() => expenseKindSlug({ row: 11, label: "Personalaufwendungen", slug_de: "personal" }, "en"),
+		/slug_en.*haushalt release.*haushalt freeze/i,
+		"expenseKindSlug must fail loudly when slug_en is missing",
+	);
 });
