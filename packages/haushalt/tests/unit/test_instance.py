@@ -1267,14 +1267,21 @@ def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path)
         'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
     )
+    framework_de_en = (
+        '\n[framework.level_names.de]\nProduktbudget = "Produkt"\n'
+        '[framework.level_names.en]\nProduktbudget = "Product"\n'
+        '[framework.department_heading.de]\nactual = "Welcher {year}?"\nplanned = "Welcher {year}?"\n'
+        '[framework.department_heading.en]\nactual = "Which {year}?"\nplanned = "Which {year}?"\n'
+    )
     _write_instance(tmp_path, area)
     assert load_instance(tmp_path).portal == PortalConfig(languages=())
 
-    _write_instance(tmp_path, area + '\n[portal]\nlanguages = ["de", "en"]\n')
+    _write_instance(tmp_path, area + framework_de_en + '\n[portal]\nlanguages = ["de", "en"]\n')
     assert load_instance(tmp_path).portal == PortalConfig(languages=("de", "en"))
 
     full_portal = (
         area
+        + framework_de_en
         + "\n[portal]\n"
         + 'languages = ["de", "en"]\n'
         + 'site = "https://budget.example.invalid"\n'
@@ -1494,11 +1501,21 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     expected_field: str,
     expected_entry_fragment: str,
 ) -> None:
+    framework_de = (
+        '[framework.level_names.de]\nProduktbudget = "Produkt"\n'
+        '[framework.department_heading.de]\nactual = "Welcher {year}?"\nplanned = "Welcher {year}?"\n'
+    )
+    framework_de_en = (
+        framework_de
+        + '[framework.level_names.en]\nProduktbudget = "Product"\n'
+        + '[framework.department_heading.en]\nactual = "Which {year}?"\nplanned = "Which {year}?"\n'
+    )
     _write_instance(
         tmp_path,
         'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
+        + framework_de_en
+        + f'\n[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
     corr_path = tmp_path / "corrections.toml"
     corr_path.write_text(toml_text, encoding="utf-8")
@@ -1515,7 +1532,8 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
         tmp_path,
         'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-        '[portal]\nlanguages = ["de"]\n',
+        + framework_de
+        + '\n[portal]\nlanguages = ["de"]\n',
     )
     entries = load_corrections(tmp_path)
     assert len(entries) == 1
@@ -1527,7 +1545,8 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
         tmp_path,
         'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
-        f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
+        + framework_de_en
+        + f'\n[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
     validate_corrections(entries, de_instance)
     with pytest.raises(CorrectionsError, match=expected_entry_fragment):
@@ -1740,7 +1759,7 @@ year = 2026
 key = "440104"
 
 [[units.buildings]]
-plan_year = 2026
+from_plan_year = 2026
 building_slug = "produktbudget-430102"
 task_slug = "produktbudget-440101"
 """,
@@ -1792,13 +1811,17 @@ def test_load_instance_rejects_malformed_level_names_and_unit_relations(tmp_path
             "units.moved[1]",
         ),
         (
-            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-1"\n',
+            '[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-1"\n',
             "units.buildings[0]",
         ),
         (
-            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-2"\n'
-            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-3"\n',
+            '[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-2"\n'
+            '[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-3"\n',
             "units.buildings[1]",
+        ),
+        (
+            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-2"\n',
+            "units.buildings[0].plan_year",
         ),
     )
     for extra, expected_field in cases:
@@ -1811,21 +1834,17 @@ def test_load_instance_rejects_malformed_level_names_and_unit_relations(tmp_path
 def test_real_instances_parse_level_names_headings_and_unit_relations(
     instance_with_corrections: Path,
 ) -> None:
-    """The checked-in instance.toml declares level names, department headings and unit relations."""
+    """The checked-in instance.toml declares level names, department headings, moved_note and buildings."""
     cfg = load_instance(instance_with_corrections)
     level_names = dict(cfg.framework.level_names)
     dept_headings = dict(cfg.framework.department_heading)
     assert {"de", "en"} <= set(level_names)
     assert {"de", "en"} <= set(dept_headings)
-    assert len(cfg.units.moved) >= 1
-    assert len({(m.plan_year, m.slug) for m in cfg.units.moved}) == len(cfg.units.moved)
+    assert cfg.framework.moved_note is not None
+    assert cfg.units.moved == ()
     assert len(cfg.units.buildings) >= 1
     assert all(b.building_slug != b.task_slug for b in cfg.units.buildings)
-    # for_plan_years filters per-year unit relations cleanly for partial-year evaluation.
-    scoped_2025 = cfg.for_plan_years({2025})
-    assert all(m.plan_year == 2025 for m in scoped_2025.units.moved)
-    assert all(b.plan_year == 2025 for b in scoped_2025.units.buildings)
-    assert scoped_2025.framework == cfg.framework
+    assert all(b.from_plan_year >= 1900 for b in cfg.units.buildings)
 
 
 def test_load_instance_parses_moved_note_template_and_rejects_invalid(tmp_path: Path) -> None:

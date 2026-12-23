@@ -25,6 +25,7 @@ from typing import Any
 import jsonschema
 import pytest
 
+from conftest import restrict_instance_plan_years
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -154,7 +155,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     [unamended_2024] = _evaluate_plans(
         mapped_load_cursor({plan_2024.load_id: loads[plan_2024.load_id]}),  # type: ignore[arg-type]
         [plan_2024],
-        instance.for_plan_years({2024}),
+        restrict_instance_plan_years(instance, {2024}),
         hold_backs=(),
     )
     assert unamended_2024.summary.released is False

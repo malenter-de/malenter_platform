@@ -1714,11 +1714,14 @@ def _apply_overall_provenance(
 
 
 def _is_whole_budget_node(node: Mapping[str, Any]) -> bool:
-    """Return whether a lens node represents the whole budget (root or overall-plan unit)."""
+    """Return whether a lens node represents the whole budget (single rule via ``is_whole_budget``)."""
+    if "is_whole_budget" in node:
+        return bool(node["is_whole_budget"])
+    unit = node.get("unit")
     return str(node["id"]) == ROOT_NODE_ID or (
-        node["kind"] == "unit"
-        and node["unit"] is not None
-        and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+        node.get("kind") == "unit"
+        and isinstance(unit, Mapping)
+        and (bool(unit.get("is_whole_budget")) or unit.get("level") in _DEFAULT_WHOLE_BUDGET_LEVELS)
     )
 
 
@@ -1849,9 +1852,7 @@ def _attach_financial(
                 _FINANCIAL_FIELD_NAMES,
             )
             is_whole_budget_fin = node_id == ROOT_NODE_ID or (
-                node["kind"] == "unit"
-                and node["unit"] is not None
-                and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+                _is_whole_budget_node(node)
                 and frozenset(tree.descendant_leaves[node_id]) == ctx.financial_leaves
             )
             if is_whole_budget_fin:

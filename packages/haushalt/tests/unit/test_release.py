@@ -5910,7 +5910,7 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
             ),
             buildings=(
                 BuildingUnit(
-                    plan_year=2026,
+                    from_plan_year=2026,
                     building_slug="produktbudget-430102",
                     task_slug="produktbudget-440101",
                 ),
@@ -6030,7 +6030,7 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
         units=UnitsConfig(
             buildings=(
                 BuildingUnit(
-                    plan_year=2026,
+                    from_plan_year=2026,
                     building_slug="produktbudget-430102",
                     task_slug="produktbudget-ghost",
                 ),

@@ -29,6 +29,7 @@ from haushalt.instance import (
     MovedUnit,
     Refile,
     framework_area_codes,
+    parse_moved_note,
 )
 
 _DUPLICATE_TABLE_PROBLEM = re.compile(
@@ -45,8 +46,32 @@ _VERDICT_MISSING = re.compile(
 _MISSING_ROW_COL_PROBLEM = re.compile(r"^row (\d+): no amount in column \[([\d,\s]+)\]$")
 _MISSING_SUBROW_COL_PROBLEM = re.compile(r"^row (\d+[a-f]): no amount in column \[([\d,\s]+)\]$")
 _AMEND_COLUMN_KINDS = frozenset({"result", "plan", "commitment"})
-_PRINTED_MOVED_NOTE_RE = re.compile(r"\bab\s+(\d{4})\s*:\s*([A-Za-z0-9.-]+)", re.IGNORECASE)
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class UnitMoveMatch:
+    """Resolved forwarding target for one loaded budget-plan unit."""
+
+    year: int
+    key: str
+    explicit: bool
+
+
+@dataclass(frozen=True)
+class MovedUnitMatches:
+    """Result of resolving explicit ``[[units.moved]]`` and printed ``moved_note`` entries."""
+
+    by_index: Mapping[int, UnitMoveMatch]
+    warnings: tuple[tuple[int, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class BuildingUnitMatches:
+    """Result of resolving ``[[units.buildings]]`` entries across loaded budget plans."""
+
+    by_index: Mapping[int, BuildingUnit]
+    warnings: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -727,23 +752,27 @@ def match_assigns(
 def match_unit_moves(
     units: Sequence[UnitRef],
     moves: Sequence[MovedUnit],
-) -> dict[int, MovedUnit]:
-    """Match ``[[units.moved]]`` entries from ``instance.toml`` against loaded budget-plan units.
+    *,
+    moved_note: str | None = None,
+) -> MovedUnitMatches:
+    """Resolve moved-unit targets from explicit ``[[units.moved]]`` and printed ``moved_note``.
 
-    Validates both that ``slug`` matches a budget-plan unit of ``plan_year`` and,
-    whenever ``year`` is among the loaded budget plan years, that destination
-    ``key`` matches a budget-plan unit of ``year``. Also logs a warning when a
-    loaded budget-plan unit carries a printed ``ab YYYY: <key>`` note with no
-    matching ``[[units.moved]]`` entry.
+    Explicit ``[[units.moved]]`` entries win over printed notes and abort the
+    release if ``slug`` matches no unit of ``plan_year`` or if destination
+    ``key`` matches no unit of a loaded ``year`` plan. Printed notes derived
+    from ``moved_note`` (for every plan year) warn without aborting when the
+    named destination ``key`` does not match any unit of a loaded ``year`` plan.
 
     Raises:
-        InstanceConfigError: If any entry matches no budget-plan unit of its
-            ``plan_year``, matches multiple units, duplicates another entry, or
-            names a destination ``key`` missing from a loaded ``year`` plan.
+        InstanceConfigError: If an explicit ``[[units.moved]]`` entry matches no
+            budget-plan unit of its ``plan_year``, matches multiple units,
+            duplicates another entry, or names a destination ``key`` missing
+            from a loaded ``year`` plan.
     """
     loaded_plan_years = {unit.plan_year for unit in units if unit.kind != "annual_accounts"}
+    warnings: list[tuple[int, str]] = []
 
-    matched: dict[int, MovedUnit] = {}
+    matched: dict[int, UnitMoveMatch] = {}
     for entry in moves:
         unit_indices = [
             index
@@ -783,43 +812,72 @@ def match_unit_moves(
         if unit_index in matched:
             msg = f"Duplicate units.moved entry in instance.toml: {entry.describe()}"
             raise InstanceConfigError(msg)
-        matched[unit_index] = entry
+        matched[unit_index] = UnitMoveMatch(year=entry.year, key=entry.key, explicit=True)
 
-    for index, unit in enumerate(units):
-        if unit.kind == "annual_accounts" or index in matched:
-            continue
-        note_match = _PRINTED_MOVED_NOTE_RE.search(unit.name)
-        if note_match is not None:
-            logger.warning(
-                "Budget plan %d unit %r carries printed move note %r (%r) with no "
-                "[[units.moved]] entry in instance.toml",
-                unit.plan_year,
-                unit.slug,
-                note_match.group(0),
-                unit.name,
-            )
+    if moved_note is not None:
+        for index, unit in enumerate(units):
+            if unit.kind == "annual_accounts" or index in matched:
+                continue
+            parsed = parse_moved_note(unit.name, moved_note)
+            if parsed is None:
+                continue
+            target_year, target_key = parsed
+            matched[index] = UnitMoveMatch(year=target_year, key=target_key, explicit=False)
+            if target_year in loaded_plan_years:
+                has_target = any(
+                    other.kind != "annual_accounts"
+                    and other.plan_year == target_year
+                    and other.key == target_key
+                    and (target_year != unit.plan_year or other.slug != unit.slug)
+                    for other in units
+                )
+                if not has_target:
+                    msg = (
+                        f"Printed move note on unit {unit.name!r} ({unit.slug}, plan "
+                        f"{unit.plan_year}) points to key {target_key!r} in plan {target_year}, "
+                        "which matches no unit of that plan"
+                    )
+                    logger.warning("%s", msg)
+                    warnings.append((unit.plan_year, msg))
 
-    return matched
+    return MovedUnitMatches(by_index=matched, warnings=tuple(warnings))
+
+
+def _active_building_entry(
+    ordered_entries: Sequence[BuildingUnit], plan_year: int
+) -> BuildingUnit | None:
+    """Return the active building relation for ``plan_year`` from entries sorted by ``from_plan_year``."""
+    active: BuildingUnit | None = None
+    for entry in ordered_entries:
+        if entry.from_plan_year <= plan_year:
+            active = entry
+        else:
+            break
+    if active is None:
+        return None
+    if active.to_plan_year is not None and plan_year > active.to_plan_year:
+        return None
+    return active
 
 
 def match_unit_buildings(
     units: Sequence[UnitRef],
     buildings: Sequence[BuildingUnit],
-) -> dict[int, BuildingUnit]:
-    """Match ``[[units.buildings]]`` entries from ``instance.toml`` against loaded budget-plan units.
+) -> BuildingUnitMatches:
+    """Match ``[[units.buildings]]`` entries across loaded budget plans.
 
-    Both ``building_slug`` and ``task_slug`` must match a budget-plan unit of
-    ``plan_year`` and differ from each other.
+    Each entry holds from ``from_plan_year`` onward until ``to_plan_year``
+    (inclusive) or until another entry for the same ``building_slug`` starts at
+    a later ``from_plan_year``.
 
-    Raises:
-        InstanceConfigError: If either slug matches no budget-plan unit of its
-            ``plan_year``, both slugs are identical, or two entries target the
-            same building unit.
+    In ``from_plan_year`` itself (or if an entry matches no loaded plan year at
+    all), an unmatched ``building_slug`` or ``task_slug`` aborts the release
+    with :class:`InstanceConfigError`. In any later active plan year, a missing
+    slug emits a warning naming the entry and plan year without aborting.
     """
     if not buildings:
-        return {}
+        return BuildingUnitMatches(by_index={})
 
-    matched: dict[int, BuildingUnit] = {}
     for entry in buildings:
         if entry.building_slug == entry.task_slug:
             msg = (
@@ -827,46 +885,88 @@ def match_unit_buildings(
                 f"(building_slug and task_slug must differ): {entry.describe()}"
             )
             raise InstanceConfigError(msg)
-        building_indices = [
-            index
-            for index, unit in enumerate(units)
-            if unit.kind != "annual_accounts"
-            and unit.plan_year == entry.plan_year
-            and unit.slug == entry.building_slug
-        ]
-        if not building_indices:
-            msg = (
-                "Unknown units.buildings entry in instance.toml "
-                f"(building_slug matches no unit of plan {entry.plan_year}): {entry.describe()}"
-            )
-            raise InstanceConfigError(msg)
-        if len(building_indices) > 1:
-            msg = (
-                "Ambiguous units.buildings entry in instance.toml "
-                f"(building_slug matches multiple units of plan {entry.plan_year}): "
-                f"{entry.describe()}"
-            )
-            raise InstanceConfigError(msg)
-        task_indices = [
-            index
-            for index, unit in enumerate(units)
-            if unit.kind != "annual_accounts"
-            and unit.plan_year == entry.plan_year
-            and unit.slug == entry.task_slug
-        ]
-        if not task_indices:
-            msg = (
-                "Unknown units.buildings entry in instance.toml "
-                f"(task_slug matches no unit of plan {entry.plan_year}): {entry.describe()}"
-            )
-            raise InstanceConfigError(msg)
-        building_index = building_indices[0]
-        if building_index in matched:
-            msg = f"Duplicate units.buildings entry in instance.toml: {entry.describe()}"
-            raise InstanceConfigError(msg)
-        matched[building_index] = entry
 
-    return matched
+    by_bldg_slug: dict[str, list[BuildingUnit]] = {}
+    for entry in buildings:
+        by_bldg_slug.setdefault(entry.building_slug, []).append(entry)
+    for entries in by_bldg_slug.values():
+        entries.sort(key=lambda item: item.from_plan_year)
+
+    loaded_plan_years = sorted({unit.plan_year for unit in units if unit.kind != "annual_accounts"})
+    unit_indices_by_year_slug: dict[tuple[int, str], list[int]] = {}
+    for index, unit in enumerate(units):
+        if unit.kind == "annual_accounts":
+            continue
+        unit_indices_by_year_slug.setdefault((unit.plan_year, unit.slug), []).append(index)
+
+    matched: dict[int, BuildingUnit] = {}
+    warnings: list[tuple[int, str]] = []
+
+    for bldg_slug, ordered in by_bldg_slug.items():
+        active_by_entry: dict[BuildingUnit, list[int]] = {entry: [] for entry in ordered}
+        for plan_year in loaded_plan_years:
+            active = _active_building_entry(ordered, plan_year)
+            if active is not None:
+                active_by_entry[active].append(plan_year)
+
+        for entry in ordered:
+            active_years = active_by_entry[entry]
+            if not active_years:
+                msg = (
+                    "Unknown units.buildings entry in instance.toml "
+                    f"(matches no loaded plan year): {entry.describe()}"
+                )
+                raise InstanceConfigError(msg)
+
+            for plan_year in active_years:
+                is_start_year = plan_year == entry.from_plan_year
+                bldg_indices = unit_indices_by_year_slug.get((plan_year, bldg_slug), [])
+                task_indices = unit_indices_by_year_slug.get((plan_year, entry.task_slug), [])
+
+                if not bldg_indices:
+                    if is_start_year:
+                        msg = (
+                            "Unknown units.buildings entry in instance.toml "
+                            f"(building_slug matches no unit of plan {plan_year}): "
+                            f"{entry.describe()}"
+                        )
+                        raise InstanceConfigError(msg)
+                    msg = (
+                        f"Inherited units.buildings entry ({entry.describe()}) skipped in "
+                        f"plan {plan_year}: building_slug {bldg_slug!r} not found"
+                    )
+                    logger.warning("%s", msg)
+                    warnings.append((plan_year, msg))
+                    continue
+                if len(bldg_indices) > 1:
+                    msg = (
+                        "Ambiguous units.buildings entry in instance.toml "
+                        f"(building_slug matches multiple units of plan {plan_year}): "
+                        f"{entry.describe()}"
+                    )
+                    raise InstanceConfigError(msg)
+                if not task_indices:
+                    if is_start_year:
+                        msg = (
+                            "Unknown units.buildings entry in instance.toml "
+                            f"(task_slug matches no unit of plan {plan_year}): {entry.describe()}"
+                        )
+                        raise InstanceConfigError(msg)
+                    msg = (
+                        f"Inherited units.buildings entry ({entry.describe()}) skipped in "
+                        f"plan {plan_year}: task_slug {entry.task_slug!r} not found"
+                    )
+                    logger.warning("%s", msg)
+                    warnings.append((plan_year, msg))
+                    continue
+
+                building_index = bldg_indices[0]
+                if building_index in matched:
+                    msg = f"Duplicate units.buildings entry in instance.toml: {entry.describe()}"
+                    raise InstanceConfigError(msg)
+                matched[building_index] = entry
+
+    return BuildingUnitMatches(by_index=matched, warnings=tuple(warnings))
 
 
 def resolve_refiled_check_status(

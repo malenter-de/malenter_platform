@@ -13,11 +13,12 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from functools import cache
 from importlib import resources
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -61,7 +62,9 @@ ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _DEPARTMENT_HEADING_FIELDS = frozenset({"actual", "planned"})
 _UNITS_FIELDS = frozenset({"moved", "buildings"})
 _UNIT_MOVE_FIELDS = frozenset({"plan_year", "slug", "year", "key"})
-_UNIT_BUILDING_FIELDS = frozenset({"plan_year", "building_slug", "task_slug"})
+_UNIT_BUILDING_FIELDS = frozenset({"from_plan_year", "to_plan_year", "building_slug", "task_slug"})
+_MOVED_NOTE_PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
+_MOVED_NOTE_ALLOWED_PLACEHOLDERS = frozenset({"year", "key"})
 _PORTAL_LOCALIZED_URL_FIELDS = frozenset(
     {"project", "imprint", "privacy", "accessibility", "feedback"}
 )
@@ -183,11 +186,13 @@ __all__ = [
     "TaxOverviewCell",
     "TaxOverviewColumn",
     "UnitsConfig",
+    "compile_moved_note_template",
     "framework_area_codes",
     "load_corrections",
     "load_instance",
     "load_source",
     "parse_corrections",
+    "parse_moved_note",
     "validate_corrections",
 ]
 
@@ -208,6 +213,102 @@ class FrameworkConfig:
     areas_en: tuple[tuple[str, str], ...] = ()
     level_names: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     department_heading: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    moved_note: str | None = None
+
+
+@cache
+def compile_moved_note_template(template: str) -> re.Pattern[str]:
+    """Compile a strict ``[framework] moved_note`` template into a matcher.
+
+    The template is plain text carrying ``{year}`` and ``{key}`` exactly once
+    each, never a free regular expression. Every literal segment is escaped
+    literally (with whitespace runs matching ``\\s+``), and a leading word
+    character enforces a word boundary so partial words never match.
+
+    Raises:
+        ValueError: If ``template`` is empty, has unbalanced braces, uses
+            unknown or repeated placeholders, lacks literal context, or puts
+            ``{year}`` and ``{key}`` directly adjacent without a separator.
+    """
+    cleaned = template.strip()
+    if not cleaned:
+        msg = "must be a non-empty template string containing {year} and {key}"
+        raise ValueError(msg)
+
+    parts: list[tuple[str, str]] = []
+    pos = 0
+    seen_placeholders: list[str] = []
+    for match in _MOVED_NOTE_PLACEHOLDER_RE.finditer(cleaned):
+        literal = cleaned[pos : match.start()]
+        if "{" in literal or "}" in literal:
+            msg = "contains unbalanced braces"
+            raise ValueError(msg)
+        if literal:
+            parts.append(("lit", literal))
+        name = match.group(1)
+        if name not in _MOVED_NOTE_ALLOWED_PLACEHOLDERS:
+            msg = (
+                f"contains unknown placeholder '{{{name}}}' (only {{year}} and {{key}} are allowed)"
+            )
+            raise ValueError(msg)
+        seen_placeholders.append(name)
+        parts.append(("ph", name))
+        pos = match.end()
+
+    tail = cleaned[pos:]
+    if "{" in tail or "}" in tail:
+        msg = "contains unbalanced braces"
+        raise ValueError(msg)
+    if tail:
+        parts.append(("lit", tail))
+
+    if seen_placeholders.count("year") != 1 or seen_placeholders.count("key") != 1:
+        msg = "must contain {year} and {key} exactly once each"
+        raise ValueError(msg)
+
+    for prev_part, next_part in pairwise(parts):
+        if prev_part[0] == "ph" and next_part[0] == "ph":
+            msg = "must place a literal separator between {year} and {key}"
+            raise ValueError(msg)
+
+    has_literal_word = any(
+        kind == "lit" and any(not ch.isspace() for ch in text) for kind, text in parts
+    )
+    if not has_literal_word:
+        msg = "must contain literal text beside {year} and {key}"
+        raise ValueError(msg)
+
+    regex_chunks: list[str] = []
+    for idx, (kind, text) in enumerate(parts):
+        if kind == "lit":
+            escaped = re.sub(r"(?:\\\s)+", r"\\s+", re.escape(text))
+            if idx == 0 and text[0].isalnum():
+                escaped = r"\b" + escaped
+            regex_chunks.append(escaped)
+        elif text == "year":
+            regex_chunks.append(r"(?P<year>\d{4})")
+        else:
+            regex_chunks.append(r"(?P<key>[A-Za-z0-9][A-Za-z0-9.-]*)")
+    if parts[-1][0] == "ph":
+        regex_chunks.append(r"(?=$|[\s,;)\]])")
+
+    return re.compile("".join(regex_chunks), re.IGNORECASE)
+
+
+def parse_moved_note(name: str, template: str) -> tuple[int, str] | None:
+    """Parse a printed forwarding reference from ``name`` using ``template``.
+
+    Returns ``(year, key)`` when ``name`` matches ``template`` and the parsed
+    year is in ``1900..2999``, otherwise ``None``.
+    """
+    match = compile_moved_note_template(template).search(name)
+    if match is None:
+        return None
+    year = int(match.group("year"))
+    if year < 1900 or year > 2999:
+        return None
+    key = match.group("key").strip()
+    return (year, key) if key else None
 
 
 @dataclass(frozen=True)
@@ -226,17 +327,24 @@ class MovedUnit:
 
 @dataclass(frozen=True)
 class BuildingUnit:
-    """One ``[[units.buildings]]`` relation entry from ``instance.toml``."""
+    """One ``[[units.buildings]]`` relation entry from ``instance.toml``.
 
-    plan_year: int
+    Holds from ``from_plan_year`` onward until ``to_plan_year`` (inclusive) or
+    until another entry for the same ``building_slug`` starts at a later
+    ``from_plan_year``.
+    """
+
+    from_plan_year: int
     building_slug: str
     task_slug: str
+    to_plan_year: int | None = None
 
     def describe(self) -> str:
         """Return a concise human-readable identifier for error output."""
+        end = f", to_plan_year={self.to_plan_year}" if self.to_plan_year is not None else ""
         return (
-            f"plan_year={self.plan_year}, building_slug={self.building_slug!r}, "
-            f"task_slug={self.task_slug!r}"
+            f"from_plan_year={self.from_plan_year}{end}, "
+            f"building_slug={self.building_slug!r}, task_slug={self.task_slug!r}"
         )
 
 
@@ -246,14 +354,6 @@ class UnitsConfig:
 
     moved: tuple[MovedUnit, ...] = ()
     buildings: tuple[BuildingUnit, ...] = ()
-
-    def for_plan_years(self, plan_years: Collection[int]) -> UnitsConfig:
-        """Return a copy restricted to unit-relation entries for ``plan_years``."""
-        year_set = set(plan_years)
-        return UnitsConfig(
-            moved=tuple(entry for entry in self.moved if entry.plan_year in year_set),
-            buildings=tuple(entry for entry in self.buildings if entry.plan_year in year_set),
-        )
 
 
 @dataclass(frozen=True)
@@ -283,10 +383,6 @@ class InstanceConfig:
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
     units: UnitsConfig = UnitsConfig()
-
-    def for_plan_years(self, plan_years: Collection[int]) -> InstanceConfig:
-        """Return a copy whose per-year unit relations are restricted to ``plan_years``."""
-        return replace(self, units=self.units.for_plan_years(plan_years))
 
 
 @dataclass(frozen=True)
@@ -716,6 +812,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     areas_en: tuple[tuple[str, str], ...] = ()
     level_names: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     department_heading: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    moved_note: str | None = None
     framework_root_levels: tuple[str, ...] | None = None
     if "framework" in raw:
         framework_raw = raw["framework"]
@@ -726,6 +823,15 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         )
         if parsed_key_levels is not None:
             key_levels = parsed_key_levels
+        if "moved_note" in framework_raw:
+            raw_moved_note = framework_raw["moved_note"]
+            if not isinstance(raw_moved_note, str):
+                raise _field_error(path, "framework.moved_note", "must be a string template")
+            try:
+                compile_moved_note_template(raw_moved_note)
+            except ValueError as exc:
+                raise _field_error(path, "framework.moved_note", str(exc)) from exc
+            moved_note = raw_moved_note.strip()
         framework_root_levels = _optional_str_list(
             framework_raw, "root_levels", path, "framework.root_levels"
         )
@@ -928,6 +1034,24 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                 pairs.append((lang_key, cleaned))
             portal_localized[key] = tuple(sorted(pairs))
 
+    if portal_languages:
+        level_name_langs = {lang for lang, _entries in level_names}
+        dept_heading_langs = {lang for lang, _entries in department_heading}
+        for lang in portal_languages:
+            base_lang = lang.split("-", 1)[0]
+            if lang not in level_name_langs and base_lang not in level_name_langs:
+                raise _field_error(
+                    path,
+                    f"framework.level_names.{base_lang}",
+                    f"is required because portal.languages lists {lang!r}",
+                )
+            if lang not in dept_heading_langs and base_lang not in dept_heading_langs:
+                raise _field_error(
+                    path,
+                    f"framework.department_heading.{base_lang}",
+                    f"is required because portal.languages lists {lang!r}",
+                )
+
     moved_units: list[MovedUnit] = []
     building_units: list[BuildingUnit] = []
     if "units" in raw:
@@ -995,9 +1119,29 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                     raise _field_error(
                         path, f"{prefix}.{unknown_b[0]}", f"is unknown (allowed: {allowed_b})"
                     )
-                plan_year = item.get("plan_year")
-                if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
-                    raise _field_error(path, f"{prefix}.plan_year", "must be a positive integer")
+                from_plan_year = item.get("from_plan_year")
+                if (
+                    isinstance(from_plan_year, bool)
+                    or not isinstance(from_plan_year, int)
+                    or from_plan_year < 1900
+                ):
+                    raise _field_error(
+                        path, f"{prefix}.from_plan_year", "must be an integer year >= 1900"
+                    )
+                to_plan_year_raw = item.get("to_plan_year")
+                to_plan_year: int | None = None
+                if to_plan_year_raw is not None:
+                    if (
+                        isinstance(to_plan_year_raw, bool)
+                        or not isinstance(to_plan_year_raw, int)
+                        or to_plan_year_raw < from_plan_year
+                    ):
+                        raise _field_error(
+                            path,
+                            f"{prefix}.to_plan_year",
+                            f"must be an integer year >= from_plan_year ({from_plan_year})",
+                        )
+                    to_plan_year = to_plan_year_raw
                 building_slug = _require_non_empty_str(
                     item, "building_slug", path, f"{prefix}.building_slug"
                 )
@@ -1020,22 +1164,41 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                         prefix,
                         f"building_slug and task_slug must differ (both are {building_slug!r})",
                     )
-                pair = (plan_year, building_slug)
+                pair = (from_plan_year, building_slug)
                 if pair in seen_buildings:
                     raise _field_error(
                         path,
                         prefix,
-                        f"duplicates building entry for plan_year={plan_year}, "
+                        f"duplicates building entry for from_plan_year={from_plan_year}, "
                         f"building_slug={building_slug!r}",
                     )
                 seen_buildings.add(pair)
                 building_units.append(
                     BuildingUnit(
-                        plan_year=plan_year,
+                        from_plan_year=from_plan_year,
+                        to_plan_year=to_plan_year,
                         building_slug=building_slug,
                         task_slug=task_slug,
                     )
                 )
+
+            by_bldg: dict[str, list[BuildingUnit]] = {}
+            for entry in building_units:
+                by_bldg.setdefault(entry.building_slug, []).append(entry)
+            for bldg_slug, entries in by_bldg.items():
+                ordered = sorted(entries, key=lambda item: item.from_plan_year)
+                for prev_entry, next_entry in pairwise(ordered):
+                    if (
+                        prev_entry.to_plan_year is not None
+                        and prev_entry.to_plan_year >= next_entry.from_plan_year
+                    ):
+                        raise _field_error(
+                            path,
+                            "units.buildings",
+                            f"overlapping ranges for {bldg_slug!r}: "
+                            f"{prev_entry.from_plan_year}..{prev_entry.to_plan_year} "
+                            f"overlaps from_plan_year={next_entry.from_plan_year}",
+                        )
 
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
 
@@ -1047,6 +1210,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             areas_en=areas_en,
             level_names=level_names,
             department_heading=department_heading,
+            moved_note=moved_note,
         ),
         root_levels=root_levels,
         project_name=project_name,

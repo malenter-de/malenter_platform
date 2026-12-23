@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import shutil
 import sys
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -504,6 +505,7 @@ class PlanReleaseSummary:
     assigned_codes: tuple[AssignedCode, ...] = ()
     applied_supplements: tuple[AppliedSupplement, ...] = ()
     held_back_supplements: tuple[HeldBackSupplement, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1658,8 +1660,17 @@ def _evaluate_plans(
         assigns,
         key_levels=instance.framework.key_levels,
     )
-    matched_moves = match_unit_moves(all_unit_refs, instance.units.moved)
-    matched_buildings = match_unit_buildings(all_unit_refs, instance.units.buildings)
+    matched_moves_res = match_unit_moves(
+        all_unit_refs,
+        instance.units.moved,
+        moved_note=instance.framework.moved_note,
+    )
+    matched_buildings_res = match_unit_buildings(all_unit_refs, instance.units.buildings)
+    matched_moves = matched_moves_res.by_index
+    matched_buildings = matched_buildings_res.by_index
+    plan_warnings_by_year: dict[int, list[str]] = {}
+    for warn_year, warn_msg in (*matched_moves_res.warnings, *matched_buildings_res.warnings):
+        plan_warnings_by_year.setdefault(warn_year, []).append(warn_msg)
 
     # Apply refiles to tables before amends, hold-back matching and structure checks.
     effective_tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -2109,35 +2120,61 @@ def _evaluate_plans(
         assigned_records.sort(key=lambda item: item.unit_slug)
 
         moved_by_slug: dict[str, tuple[int, str]] = {}
+        explicit_move_slugs: set[str] = set()
         building_for_by_slug: dict[str, str] = {}
+        plan_warnings = plan_warnings_by_year.setdefault(plan.plan_year, [])
         for unit in units:
             ref_idx = unit_ref_index_by_load_slug[(plan.load_id, unit.slug)]
-            move_entry = matched_moves.get(ref_idx)
-            if move_entry is not None:
+            move_match = matched_moves.get(ref_idx)
+            if move_match is not None:
                 if unit.slug not in published_slugs:
-                    msg = (
-                        "Unknown units.moved entry in instance.toml "
-                        f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
-                        f"{move_entry.describe()}"
-                    )
-                    raise InstanceConfigError(msg)
-                moved_by_slug[unit.slug] = (move_entry.year, move_entry.key)
+                    if move_match.explicit:
+                        msg = (
+                            "Unknown units.moved entry in instance.toml "
+                            f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
+                            f"plan_year={plan.plan_year}, slug={unit.slug!r}, "
+                            f"moved_to={move_match.year}:{move_match.key!r}"
+                        )
+                        raise InstanceConfigError(msg)
+                else:
+                    moved_by_slug[unit.slug] = (move_match.year, move_match.key)
+                    if move_match.explicit:
+                        explicit_move_slugs.add(unit.slug)
             building_entry = matched_buildings.get(ref_idx)
             if building_entry is not None:
+                is_start_year = plan.plan_year == building_entry.from_plan_year
                 if unit.slug not in published_slugs:
-                    msg = (
-                        "Unknown units.buildings entry in instance.toml "
-                        f"(building_slug {unit.slug!r} has no released tables in plan "
-                        f"{plan.plan_year}): {building_entry.describe()}"
+                    if is_start_year:
+                        msg = (
+                            "Unknown units.buildings entry in instance.toml "
+                            f"(building_slug {unit.slug!r} has no released tables in plan "
+                            f"{plan.plan_year}): {building_entry.describe()}"
+                        )
+                        raise InstanceConfigError(msg)
+                    warn_msg = (
+                        f"Inherited units.buildings entry ({building_entry.describe()}) skipped "
+                        f"in plan {plan.plan_year}: building_slug {unit.slug!r} has no released "
+                        "tables"
                     )
-                    raise InstanceConfigError(msg)
+                    logging.getLogger(__name__).warning("%s", warn_msg)
+                    plan_warnings.append(warn_msg)
+                    continue
                 if building_entry.task_slug not in published_slugs:
-                    msg = (
-                        "Unknown units.buildings entry in instance.toml "
-                        f"(task_slug {building_entry.task_slug!r} has no released tables in plan "
-                        f"{plan.plan_year}): {building_entry.describe()}"
+                    if is_start_year:
+                        msg = (
+                            "Unknown units.buildings entry in instance.toml "
+                            f"(task_slug {building_entry.task_slug!r} has no released tables in "
+                            f"plan {plan.plan_year}): {building_entry.describe()}"
+                        )
+                        raise InstanceConfigError(msg)
+                    warn_msg = (
+                        f"Inherited units.buildings entry ({building_entry.describe()}) skipped "
+                        f"in plan {plan.plan_year}: task_slug {building_entry.task_slug!r} has "
+                        "no released tables"
                     )
-                    raise InstanceConfigError(msg)
+                    logging.getLogger(__name__).warning("%s", warn_msg)
+                    plan_warnings.append(warn_msg)
+                    continue
                 building_for_by_slug[unit.slug] = building_entry.task_slug
 
         has_loaded_overall_result = any(
@@ -2287,6 +2324,7 @@ def _evaluate_plans(
             assigned_codes=tuple(assigned_records),
             applied_supplements=applied_supps,
             held_back_supplements=held_back_supps,
+            warnings=tuple(plan_warnings),
         )
         evaluated.append(
             _EvaluatedPlan(
@@ -2331,7 +2369,47 @@ def _evaluate_plans(
             )
             raise InstanceConfigError(msg)
 
-    return evaluated
+    # Printed move notes whose target unit exists in raw load but has no released tables
+    # warn without aborting (skip duplicates already emitted by match_unit_moves).
+    explicit_pairs = {(m.plan_year, m.slug) for m in instance.units.moved}
+    final_evaluated: list[_EvaluatedPlan] = []
+    for ev in evaluated:
+        if ev.loaded.kind == "annual_accounts":
+            final_evaluated.append(ev)
+            continue
+        extra_warnings: list[str] = []
+        existing = set(ev.summary.warnings)
+        for slug, (target_year, target_key) in sorted(ev.moved_by_slug.items()):
+            if (ev.loaded.plan_year, slug) in explicit_pairs:
+                continue
+            target_pairs = published_keys_by_year.get(target_year)
+            if target_pairs is None:
+                continue
+            if not any(
+                key == target_key and (target_year != ev.loaded.plan_year or s != slug)
+                for s, key in target_pairs
+            ):
+                unit = ev.tree.units.get(slug)
+                unit_name = unit.name if unit is not None else slug
+                msg = (
+                    f"Printed move note on unit {unit_name!r} ({slug}, plan "
+                    f"{ev.loaded.plan_year}) points to key {target_key!r} in plan {target_year}, "
+                    "which matches no released unit of that plan"
+                )
+                if not any(slug in w and target_key in w for w in existing):
+                    logging.getLogger(__name__).warning("%s", msg)
+                    extra_warnings.append(msg)
+        if extra_warnings:
+            final_evaluated.append(
+                replace(
+                    ev,
+                    summary=replace(ev.summary, warnings=(*ev.summary.warnings, *extra_warnings)),
+                )
+            )
+        else:
+            final_evaluated.append(ev)
+
+    return final_evaluated
 
 
 def resolve_unit_code(
@@ -3690,6 +3768,11 @@ def format_release_summary(result: ReleaseResult) -> str:
                     f"    - {held.level}{key_part} ({held.statement} part {held.part}): "
                     f"{held.reason}"
                 )
+
+        if plan.warnings:
+            lines.append("  warnings:")
+            for warning in plan.warnings:
+                lines.append(f"    - {warning}")
 
         if plan.kind != "annual_accounts":
             if blocking:

@@ -1235,7 +1235,13 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
     )
     instance_dir = _create_test_instance(tmp_path / "instance", corrections_toml=corrections_toml)
     with (instance_dir / "instance.toml").open("a", encoding="utf-8") as fh:
-        fh.write('\n[portal]\nlanguages = ["de", "en"]\n')
+        fh.write(
+            '\n[framework.level_names.de]\nBudgetgruppe = "Bereich"\n'
+            '[framework.level_names.en]\nBudgetgruppe = "Department"\n'
+            '[framework.department_heading.de]\nactual = "Welcher {year}?"\nplanned = "Welcher {year}?"\n'
+            '[framework.department_heading.en]\nactual = "Which {year}?"\nplanned = "Which {year}?"\n'
+            '\n[portal]\nlanguages = ["de", "en"]\n'
+        )
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
 
@@ -1814,10 +1820,12 @@ def test_archived_2026_supplementary_budget_in_postgres(
 
     # Release the real 1st supplementary budget 2026 directly under malenter_release (no test double),
     # and freeze under malenter_api.
+    from conftest import restrict_instance_plan_years
+
     with psycopg.connect(database_url) as conn:
         res_exact = release(
             conn,
-            instance.for_plan_years({2026}),
+            restrict_instance_plan_years(instance, {2026}),
             out_dir=tmp_path / "rel_exact",
             released_by="system-test",
             released_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
@@ -2343,10 +2351,12 @@ def test_archived_2025_supplementary_budget_in_postgres(
             fetched_at="2026-12-16T12:00:00Z",
         )
 
+    from conftest import restrict_instance_plan_years
+
     with psycopg.connect(database_url) as conn:
         res = release(
             conn,
-            instance.for_plan_years({2025}),
+            restrict_instance_plan_years(instance, {2025}),
             out_dir=tmp_path / "rel_2025",
             released_by="system-test",
             released_at=datetime(2026, 12, 22, 12, 5, tzinfo=UTC),
@@ -2484,7 +2494,7 @@ def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
     (instance_dir / "instance.toml").write_text(
         base_toml
         + f'\n[[units.moved]]\nplan_year = 2026\nslug = "{first_slug}"\nyear = 2026\nkey = "{second_key}"\n'
-        + f'\n[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "{first_slug}"\ntask_slug = "{second_slug}"\n',
+        + f'\n[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "{first_slug}"\ntask_slug = "{second_slug}"\n',
         encoding="utf-8",
     )
     good_instance = load_instance(instance_dir)
