@@ -788,6 +788,19 @@ def compare(
     return report
 
 
+def _has_load_metadata(document: Document) -> bool:
+    """Return whether ``document`` carries instance load or skip metadata."""
+    return any(
+        value is not None
+        for value in (
+            document.archive_path,
+            document.fetched_at,
+            document.order,
+            document.skip_reason,
+        )
+    )
+
+
 def _carry_load_metadata(document: Document, previous: Document | None) -> Document:
     """Preserve instance load metadata from ``previous`` when refreshing a known URL."""
     if previous is None:
@@ -888,6 +901,8 @@ def run(
             continue
         seen.add(key)
         if document.withdrawn:
+            if _has_load_metadata(document):
+                now.append(dataclasses.replace(document))
             continue
         if key in not_found:
             answered = None
@@ -902,6 +917,8 @@ def run(
             now.append(answered)
         else:
             gone.append(document)
+            if _has_load_metadata(document):
+                now.append(dataclasses.replace(document, withdrawn=True))
 
     now.sort(key=lambda d: d.url)
     declared_urls = {normalise_url(url) for _, url in source.files}

@@ -61,31 +61,31 @@ archive = "budget"
 order = 60
 
 [[load.documents]]
-path = "Finanzen/haushaltssatzung2020.pdf"
+path = "2026-12-16/Finanzen/haushaltssatzung2020.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf"
+path = "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Finanzen/Haushaltssatzung_2022.pdf"
+path = "2026-12-16/Finanzen/Haushaltssatzung_2022.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf"
+path = "2026-12-16/Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf"
+path = "2026-12-16/Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Finanzen/Haushaltssatzung_2025_01.pdf"
+path = "2026-12-16/Finanzen/Haushaltssatzung_2025_01.pdf"
 fetched_at = "2026-12-16"
 
 [[load.documents]]
-path = "Finanzen/Haushaltssatzung_2026.pdf"
+path = "2026-12-16/Finanzen/Haushaltssatzung_2026.pdf"
 fetched_at = "2026-12-16"
 
 # Document-backed series break for the 2025 property tax rate increase and reform.
