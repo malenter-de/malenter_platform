@@ -188,7 +188,7 @@ export function collectAccountsDrilldownRows(accounts: AnnualAccounts, side: Acc
 	return rows;
 }
 
-/** Format the top-N largest positive accounts into one concise at-a-glance preview line (Req 2). */
+/** Format the top-N largest positive accounts into one concise at-a-glance preview line. */
 export function formatTopAccountsPreview(
 	entries: readonly { label: string; amount: number }[],
 	locale: Locale,
@@ -196,21 +196,18 @@ export function formatTopAccountsPreview(
 ): string | null {
 	const positive = entries.filter((e) => e.amount > 0 && e.label.trim().length > 0).sort((a, b) => b.amount - a.amount);
 	if (positive.length === 0) return null;
-	// Group identical display labels (e.g. multiple sub-accounts named "Mieten und Pachten") so the preview never repeats one label.
-	const merged: { label: string; amount: number }[] = [];
-	const byLabel = new Map<string, number>();
+	// Keep the largest individual account per distinct display label without summing separate
+	// accounts, so every preview figure matches an actual row in the kind page's table.
+	const seen = new Set<string>();
+	const top: { label: string; amount: number }[] = [];
 	for (const entry of positive) {
-		const key = entry.label.trim().toLowerCase();
-		const idx = byLabel.get(key);
-		if (idx !== undefined) {
-			merged[idx].amount += entry.amount;
-		} else {
-			byLabel.set(key, merged.length);
-			merged.push({ label: entry.label.trim(), amount: entry.amount });
-		}
+		const trimmed = entry.label.trim();
+		const key = trimmed.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		top.push({ label: trimmed, amount: entry.amount });
+		if (top.length >= maxItems) break;
 	}
-	merged.sort((a, b) => b.amount - a.amount);
-	const top = merged.slice(0, maxItems);
 	return top
 		.map((item) => `${item.label} ${formatEuroShort(item.amount, locale).replaceAll("-", TYPO_MINUS)}`)
 		.join(", ");
