@@ -33,7 +33,9 @@ import {
 	formatTopAccountsPreview,
 	prepareAccountsItemsTableModel,
 	prepareAccountsKindExplorer,
+	prepareExpenseKindItemsCourse,
 } from "../src/lib/accounts-items.ts";
+import { prepareIncomeKindItemsCourse } from "../src/lib/income.ts";
 import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -585,6 +587,118 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	);
 	assert.equal(unlabelledPair[0].amount, 572_382);
 	assert.equal(unlabelledPair[1].amount, -4_556);
+});
+
+test("L3: multi-year account course keeps the newest non-empty label when a later year prints an empty name", () => {
+	const makeAcc = (year, side, rowNum, items) => ({
+		area: { ars: "999990000000", name: "Musterstadt" },
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
+		fiscal_year: year,
+		document: {
+			kind: "annual_accounts",
+			title: `Jahresabschluss ${year}`,
+			sha256: `sha-${year}`,
+			pages: 20,
+			official_url: `https://example.invalid/${year}.pdf`,
+		},
+		columns: [
+			{ fiscal_year: year, role: "updated_plan" },
+			{ fiscal_year: year, role: "actual" },
+		],
+		result: [
+			{
+				row: rowNum,
+				label: side === "income" ? "Zuwendungen und allgemeine Umlagen" : "Abschreibungen",
+				feeds: side === "income" ? 10 : 17,
+				sign: side === "income" ? 1 : -1,
+				amounts: [1_000_000, 1_000_000],
+				items,
+			},
+		],
+		financial: [],
+	});
+
+	const incomeAccountsByYear = new Map([
+		[
+			2021,
+			makeAcc(2021, "income", 2, [
+				{
+					item: "4162001",
+					label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
+					page: 11,
+					amounts: [0, -250_000],
+				},
+			]),
+		],
+		[
+			2022,
+			makeAcc(2022, "income", 2, [
+				{
+					item: "4162001",
+					label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur (neu)",
+					page: 11,
+					amounts: [0, -180_000],
+				},
+			]),
+		],
+		[2023, makeAcc(2023, "income", 2, [{ item: "4162001", label: "", page: 11, amounts: [0, -120_000] }])],
+	]);
+
+	const fakeBudget = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
+		plans: [],
+		years: [2021, 2022, 2023].map((yr) => ({
+			fiscal_year: yr,
+			status: "actual",
+			best: { plan_year: yr, role: "actual", totals: { income: 1_000_000, expenses: 900_000, result: 100_000 } },
+			accounts: { document_sha256: `sha-${yr}`, totals: { income: 1_000_000, expenses: 900_000, result: 100_000 } },
+		})),
+	};
+
+	const incomeCourse = prepareIncomeKindItemsCourse({
+		row: 2,
+		kindLabel: "Zuweisungen und Zuschüsse",
+		fiscalYear: 2021,
+		budget: fakeBudget,
+		snapshots: new Map(),
+		detailsByPlanYear: new Map(),
+		accountsByYear: incomeAccountsByYear,
+		locale: "de",
+	});
+	const incSeries = incomeCourse.items.find((s) => s.itemCode === "4162001");
+	assert.ok(incSeries, "4162001 must appear in the income multi-year course");
+	assert.equal(
+		incSeries.label,
+		"Erträge aus der Auflösung von Zuweisungen Eröffnungsbilanz-Korrektur (neu)",
+		"income course must keep the newest non-empty label (2022), not the empty 2023 fallback",
+	);
+	assert.doesNotMatch(incSeries.label, /im Plan ohne Namen/i);
+
+	const expenseAccountsByYear = new Map([
+		[
+			2021,
+			makeAcc(2021, "expenses", 14, [
+				{ item: "5711001", label: "Abschreibungen auf Sachanlagen", page: 14, amounts: [0, 400_000] },
+			]),
+		],
+		[2022, makeAcc(2022, "expenses", 14, [{ item: "5711001", label: "", page: 14, amounts: [0, 420_000] }])],
+	]);
+	const expenseCourse = prepareExpenseKindItemsCourse({
+		row: 14,
+		kindLabel: "Abschreibungen",
+		fiscalYear: 2021,
+		accountsByYear: expenseAccountsByYear,
+		locale: "de",
+	});
+	const expSeries = expenseCourse.items.find((s) => s.itemCode === "5711001");
+	assert.ok(expSeries, "5711001 must appear in the expense multi-year course");
+	assert.equal(
+		expSeries.label,
+		"Abschreibungen auf Sachanlagen",
+		"expense course must keep the newest non-empty label (2021), not the empty 2022 fallback",
+	);
+	assert.doesNotMatch(expSeries.label, /im Plan ohne Namen/i);
 });
 
 test("compact ring-centre kind labels are strict contractions of the full title, never different words", () => {
