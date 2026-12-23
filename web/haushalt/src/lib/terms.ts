@@ -133,6 +133,10 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "zuweisung", phrase: "Zuweisung" },
 		{ termId: "doppik", phrase: "Doppik" },
 		{ termId: "kameralistik", phrase: "Kameralistik" },
+		{ termId: "bruch-zeitreihe", phrase: "Bruch in der Zeitreihe" },
+		{ termId: "bruch-zeitreihe", phrase: "Brüche in der Zeitreihe" },
+		{ termId: "bruch-zeitreihe", phrase: "Zeitreihenbruch" },
+		{ termId: "bruch-zeitreihe", phrase: "Zeitreihenbrüche" },
 	],
 	en: [
 		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges between units" },
@@ -200,6 +204,10 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "zuweisung", phrase: "grant" },
 		{ termId: "doppik", phrase: "Doppik" },
 		{ termId: "kameralistik", phrase: "Kameralistik" },
+		{ termId: "bruch-zeitreihe", phrase: "break in a time series" },
+		{ termId: "bruch-zeitreihe", phrase: "breaks in the time series" },
+		{ termId: "bruch-zeitreihe", phrase: "time-series break" },
+		{ termId: "bruch-zeitreihe", phrase: "series break" },
 	],
 };
 

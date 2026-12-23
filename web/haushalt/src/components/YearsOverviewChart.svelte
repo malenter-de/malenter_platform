@@ -44,6 +44,11 @@ export interface OverviewChartYTick {
 	label: string;
 }
 
+export interface OverviewChartBreakNote {
+	year: number;
+	text: string;
+}
+
 interface Props {
 	idPrefix: string;
 	captionTitle: string;
@@ -68,6 +73,8 @@ interface Props {
 	/** Optional census-break vertical dividers positioned between `year - 1` and `year`. */
 	censusBreaks?: readonly OverviewChartCensusBreak[];
 	legendCensusBreak?: string;
+	/** Optional verbatim break sentences rendered directly below the chart. */
+	breakNotes?: readonly OverviewChartBreakNote[];
 	/** Optional pre-formatted y-axis reference ticks (left axis + light gridlines). */
 	yTicks?: readonly OverviewChartYTick[];
 	/** Shorter layout for compact multi-chart grids. */
@@ -102,6 +109,7 @@ const {
 	emptyBarsNote,
 	censusBreaks = [],
 	legendCensusBreak,
+	breakNotes = [],
 	yTicks = [],
 	compact = false,
 	colorSlot = "neutral",
@@ -308,14 +316,16 @@ const layout = $derived.by(() => {
 	});
 
 	const breakLines = censusBreaks
-		.map((brk) => {
+		.map((brk, idx) => {
 			const currX = xScale(brk.year);
 			const prevX = xScale(brk.year - 1);
 			if (currX === undefined || prevX === undefined) return null;
 			const x = Math.round(((prevX + bandW + currX) / 2) * 10) / 10;
-			return { year: brk.year, label: brk.label, x };
+			const prev = idx > 0 ? censusBreaks[idx - 1] : null;
+			const labelY = prev && brk.year - prev.year <= 3 ? (idx % 2 === 1 ? 24 : 13) : 13;
+			return { year: brk.year, label: brk.label, x, labelY };
 		})
-		.filter((entry): entry is { year: number; label: string; x: number } => entry !== null);
+		.filter((entry): entry is { year: number; label: string; x: number; labelY: number } => entry !== null);
 
 	const compositionBreakLines = slots
 		.filter((s) => s.present && s.compositionChanged)
@@ -528,7 +538,7 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="census-break-marker" data-census-break-line={brk.year}>
 					<line x1={brk.x} x2={brk.x} y1={PAD_TOP - 8} y2={layout.height - PAD_BOTTOM + 4} class="census-break-line" />
-					<text class="census-break-label" x={brk.x} y={14} text-anchor="middle">{brk.label}</text>
+					<text class="census-break-label" x={brk.x} y={brk.labelY} text-anchor="middle">{brk.label}</text>
 				</g>
 			{/each}
 
@@ -583,6 +593,15 @@ const descId = $derived(`${idPrefix}-desc`);
 		<p class="chart-footnote" data-empty-bars-note>
 			{emptyBarsNote}
 		</p>
+	{/if}
+	{#if breakNotes.length > 0}
+		<ul class="chart-break-notes" data-chart-break-notes>
+			{#each breakNotes as note (`${note.year}-${note.text}`)}
+				<li data-break-note-year={note.year}>
+					<strong class="tnum">{note.year}:</strong>{" "}{note.text}
+				</li>
+			{/each}
+		</ul>
 	{/if}
 </figure>
 
@@ -692,6 +711,22 @@ const descId = $derived(`${idPrefix}-desc`);
 	line-height: 1.45;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.chart-break-notes {
+	margin: 0.65rem 0 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.chart-break-notes strong {
+	color: var(--ink);
+	font-weight: 620;
 }
 
 .chart-scroll {

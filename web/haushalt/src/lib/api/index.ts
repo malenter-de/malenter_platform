@@ -76,6 +76,7 @@ export {
 export type {
 	FinanceIndicatorSeries,
 	FinanceIndicatorUnit,
+	FinanceSeriesBreak,
 	FinanceStats,
 	FinanceStatsArea,
 	FinanceStatsAreaList,

@@ -15,6 +15,7 @@ import {
 	briefTopicPart,
 	briefTopicRoute,
 	dataDocumentsRoute,
+	developmentRoute,
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
@@ -633,8 +634,25 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		`### ${cb.sec6DebtHeading}`,
 		"",
 	);
-	if (fsModel?.debtChart?.tableRows.length && financeStats) {
-		const debtRows = fsModel.debtChart.tableRows
+	const debtCodes = new Set([
+		"debt_core_total",
+		"debt_non_public_total",
+		"wegweiser_debt_core_per_resident",
+		"debt_core_per_resident",
+	]);
+	const buildDebtBlock = (opts: {
+		maxRows: number | null;
+		compactBreaks?: boolean;
+		shortSources?: boolean;
+	}): string[] => {
+		if (!fsModel?.debtChart?.tableRows.length || !financeStats) {
+			return [cb.sec6NoDebtStatsNote, ""];
+		}
+		const debtSourceKeys = new Set(
+			financeStats.indicators.filter((ind) => debtCodes.has(ind.code)).map((ind) => ind.source_key),
+		);
+		const debtSources = financeStats.sources.filter((s) => debtSourceKeys.has(s.key));
+		const allDebtRows = fsModel.debtChart.tableRows
 			.filter((r) => r.wegweiserPerResident || r.statOfficePerResident || r.totalEur || r.nonPublicEur)
 			.map((r) => [
 				`${r.fiscalYear}`,
@@ -643,10 +661,35 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 				r.wegweiserPerResident ? clean(r.wegweiserPerResident.display) : dash,
 				r.statOfficePerResident ? clean(r.statOfficePerResident.display) : dash,
 			]);
-		lines.push(
+		const shownRows =
+			opts.maxRows !== null && allDebtRows.length > opts.maxRows ? allDebtRows.slice(-opts.maxRows) : allDebtRows;
+		const seenDebtBreakKey = new Set<string>();
+		const uniqueDebtBreaks = fsModel.debtChart.tableBreakNotes.filter((bn) => {
+			const k = `${bn.year}:${bn.kind}`;
+			if (seenDebtBreakKey.has(k)) return false;
+			seenDebtBreakKey.add(k);
+			return true;
+		});
+		const minShownYear = shownRows.length > 0 ? Number.parseInt(shownRows[0][0], 10) : 0;
+		const debtBreakSummary = opts.compactBreaks
+			? (() => {
+					const earlierYears = uniqueDebtBreaks.filter((bn) => bn.year < minShownYear).map((bn) => bn.year);
+					const recent = uniqueDebtBreaks.filter((bn) => bn.year >= minShownYear).map((bn) => `${bn.year}: ${bn.text}`);
+					const parts = [
+						...(earlierYears.length > 0 ? [`${earlierYears.join(", ")} (${developmentRoute(locale)})`] : []),
+						...recent,
+					];
+					return parts.join(" | ");
+				})()
+			: uniqueDebtBreaks.map((bn) => `${bn.year}: ${bn.text}`).join(" | ");
+		const srcList = (debtSources.length > 0 ? debtSources : financeStats.sources)
+			.map((s) => (opts.shortSources ? s.publisher : `${s.publisher} (${s.title})`))
+			.join("; ");
+		return [
 			cb.sec6DebtIntro,
 			"",
-			`${cb.sec6DebtColSource}: ${financeStats.sources.map((s) => `${s.publisher} (${s.title})`).join("; ")}`,
+			`${cb.sec6DebtColSource}: ${srcList}`,
+			...(debtBreakSummary ? ["", fill(cb.sec6DebtBreaksNote, { breaks: debtBreakSummary })] : []),
 			"",
 			...renderTable(
 				[
@@ -656,16 +699,21 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 					cb.sec6DebtColPerResPrimary,
 					cb.sec6DebtColPerResStat,
 				],
-				debtRows,
+				shownRows,
 				dash,
 			),
 			"",
-			fill(cb.sec6DebtPage, { path: statisticsRoute(locale) }),
+			fill(cb.sec6DebtPage, {
+				path: statisticsRoute(locale),
+				firstYear: fsModel.firstYear,
+				devPath: developmentRoute(locale),
+			}),
 			"",
-		);
-	} else {
-		lines.push(cb.sec6NoDebtStatsNote, "");
-	}
+		];
+	};
+
+	const debtInsertIdx = lines.length;
+	lines.push(...buildDebtBlock({ maxRows: null }));
 
 	lines.push(`## ${cb.sec12Heading}`, "");
 	const heldBackDocs = documents.filter((d) => d.held_back > 0);
@@ -706,9 +754,16 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		);
 	}
 	if (financeStats) {
-		const src = financeStats.sources
-			.map((s) => `${s.publisher} (${resolveLicence(s.licence).name[locale]})`)
-			.join("; ");
+		const seenFsSrc = new Set<string>();
+		const srcParts: string[] = [];
+		for (const s of financeStats.sources) {
+			const entry = `${s.publisher} (${resolveLicence(s.licence).name[locale]})`;
+			if (!seenFsSrc.has(entry)) {
+				seenFsSrc.add(entry);
+				srcParts.push(entry);
+			}
+		}
+		const src = srcParts.join("; ");
 		lines.push(
 			`- ${cb.metaFinanceStatsAttribution}: ${fill(cb.metaFinanceStatsAttributionLine, { sources: src || financeStats.release.licence, releaseLabel: financeStats.release.label })}`,
 		);
@@ -716,6 +771,53 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 	lines.push(`- ${cb.metaGlossary}: ${routes.glossary[locale]}`, "", `## ${cb.otherFilesHeading}`, "");
 	for (const f of otherFiles.filter((file) => !file.isIndex)) {
 		lines.push(`- ${f.promptLabel}: ${site ? new URL(f.path, site).href : f.path}`);
+	}
+
+	const fullOverview = wrapBriefFile(
+		ctx,
+		{
+			topic: "overview",
+			part: briefTopicPart.overview[locale],
+			...cb.files.overview,
+			bodyLines: lines,
+		},
+		false,
+	);
+	if (fullOverview.chars <= ctx.maxChars || !fsModel?.debtChart?.tableRows.length || !financeStats) {
+		return wrapBriefFile(ctx, {
+			topic: "overview",
+			part: briefTopicPart.overview[locale],
+			...cb.files.overview,
+			bodyLines: lines,
+		});
+	}
+
+	const sec12Idx = lines.indexOf(`## ${cb.sec12Heading}`);
+	if (sec12Idx > debtInsertIdx) {
+		const attempts: { maxRows: number; compactBreaks?: boolean; shortSources?: boolean }[] = [
+			{ maxRows: 8 },
+			{ maxRows: 6 },
+			{ maxRows: 6, shortSources: true },
+			{ maxRows: 6, shortSources: true, compactBreaks: true },
+			{ maxRows: 4, shortSources: true, compactBreaks: true },
+			{ maxRows: 3, shortSources: true, compactBreaks: true },
+		];
+		for (const opts of attempts) {
+			const trimmedLines = [...lines.slice(0, debtInsertIdx), ...buildDebtBlock(opts), ...lines.slice(sec12Idx)];
+			const candidate = wrapBriefFile(
+				ctx,
+				{
+					topic: "overview",
+					part: briefTopicPart.overview[locale],
+					...cb.files.overview,
+					bodyLines: trimmedLines,
+				},
+				false,
+			);
+			if (candidate.chars <= ctx.maxChars) {
+				return candidate;
+			}
+		}
 	}
 
 	return wrapBriefFile(ctx, {
@@ -749,10 +851,33 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 			})
 			.filter((r): r is string[] => r !== null);
 		if (rateRows.length) {
+			const rateBreakParts: string[] = [];
+			const seenRateBreaks = new Set<string>();
+			for (const bn of fsModel.taxRatesChart.breakNotes) {
+				const entry = `${bn.year}: ${bn.text}`;
+				if (!seenRateBreaks.has(entry)) {
+					seenRateBreaks.add(entry);
+					rateBreakParts.push(entry);
+				}
+			}
+			for (const brk of taxOverview?.breaks ?? []) {
+				const txt = (locale === "de" ? brk.text_de : brk.text_en).trim();
+				const entry = `${brk.fiscal_year}: ${txt}`;
+				if (!seenRateBreaks.has(entry)) {
+					seenRateBreaks.add(entry);
+					rateBreakParts.push(entry);
+				}
+			}
 			lines.push(
 				`## ${cb.sec5RatesHeading}`,
 				"",
-				fill(cb.sec5RatesPathNote, { path: statisticsRoute(locale) }),
+				fill(cb.sec5RatesPathNote, {
+					path: statisticsRoute(locale),
+					devPath: developmentRoute(locale),
+				}),
+				...(rateBreakParts.length > 0
+					? ["", fill(cb.sec5RatesBreaksNote, { breaks: rateBreakParts.join(" | ") })]
+					: []),
 				"",
 				...renderTable([cb.sec5ColKind, cb.sec5ColRate], rateRows, dash),
 				"",

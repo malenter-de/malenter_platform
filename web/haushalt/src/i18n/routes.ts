@@ -119,6 +119,11 @@ export const statisticsPathSegment = {
 	en: "statistics",
 } as const satisfies Record<Locale, string>;
 
+export const developmentPathSegment = {
+	de: "entwicklung",
+	en: "development",
+} as const satisfies Record<Locale, string>;
+
 export const glossaryTermIds = [
 	"haushaltsplan",
 	"nachtragshaushalt",
@@ -146,6 +151,7 @@ export const glossaryTermIds = [
 	"zuweisung",
 	"doppik",
 	"kameralistik",
+	"bruch-zeitreihe",
 ] as const;
 
 export type GlossaryTermId = (typeof glossaryTermIds)[number];
@@ -507,6 +513,33 @@ export function statisticsAlternates(): Record<Locale, string> {
 		de: statisticsRoute("de"),
 		en: statisticsRoute("en"),
 	};
+}
+
+/** Address of the long-term development page: /entwicklung/ (de) or /en/development/ (en). */
+export function developmentRoute(locale: Locale): string {
+	return `${localePrefix(locale)}/${developmentPathSegment[locale]}/`;
+}
+
+/** Alternate addresses in all locales for the long-term development page. */
+export function developmentAlternates(): Record<Locale, string> {
+	return {
+		de: developmentRoute("de"),
+		en: developmentRoute("en"),
+	};
+}
+
+/** The file name a long-term development table is saved under when downloaded as CSV. */
+export function developmentCsvFileName(
+	locale: Locale,
+	section: "debt" | "taxes" | "tax-rates" | "district-state",
+): string {
+	const names: Record<typeof section, Record<Locale, string>> = {
+		debt: { de: "entwicklung-schulden.csv", en: "development-debt.csv" },
+		taxes: { de: "entwicklung-steuern.csv", en: "development-taxes.csv" },
+		"tax-rates": { de: "entwicklung-hebesaetze.csv", en: "development-tax-rates.csv" },
+		"district-state": { de: "entwicklung-kreis-und-land.csv", en: "development-district-and-state.csv" },
+	};
+	return names[section][locale];
 }
 
 /** The file name a unit's table is saved under when a reader downloads it as CSV. */

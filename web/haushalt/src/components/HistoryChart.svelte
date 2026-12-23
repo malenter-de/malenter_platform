@@ -1,0 +1,553 @@
+<script lang="ts">
+// Unified build-time SVG line chart for `/entwicklung/` and `/en/development/`.
+// Supports one or two stacked zero-baseline panels on a shared year axis whose
+// geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
+// `StepSeriesChart.svelte` so every year stands directly below itself across
+// all four questions. Interrupts lines at every documented break and gap,
+// labels gaps with a word (never 0), renders distinct shapes/dashes per series
+// and source (never joining two sources or connecting planned values to
+// results), and prints verbatim break sentences directly below the chart.
+// Uses only portal colour tokens (--hh-color via slot-* and shade-*).
+// Imports no catalogue or formatter.
+
+import { scaleLinear } from "d3-scale";
+import { line } from "d3-shape";
+import type { HistoryChartModel, HistoryPoint } from "../lib/development.ts";
+
+interface Props {
+	idPrefix: string;
+	model: HistoryChartModel;
+	fixedWidth: number;
+	fixedPadLeft: number;
+	fixedPadRight: number;
+	breakLegendLabel: string;
+	planLegendLabel: string;
+	accountsLegendLabel: string;
+	missingGapWord: string;
+}
+
+const {
+	idPrefix,
+	model,
+	fixedWidth,
+	fixedPadLeft,
+	fixedPadRight,
+	breakLegendLabel,
+	planLegendLabel,
+	accountsLegendLabel,
+	missingGapWord,
+}: Props = $props();
+
+const PANEL_HEIGHT_SINGLE = 236;
+const PANEL_HEIGHT_STACKED = 196;
+const PANEL_GAP = 26;
+const PAD_BOTTOM = 36;
+
+/** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
+function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
+	const segments: HistoryPoint[][] = [];
+	let current: HistoryPoint[] = [];
+	for (const pt of points) {
+		if (pt.value === null) {
+			if (current.length > 0) {
+				segments.push(current);
+				current = [];
+			}
+			continue;
+		}
+		if (breakYears.has(pt.year) && current.length > 0) {
+			segments.push(current);
+			current = [pt];
+		} else {
+			current.push(pt);
+		}
+	}
+	if (current.length > 0) segments.push(current);
+	return segments;
+}
+
+const layout = $derived.by(() => {
+	const years = model.years;
+	const minYear = years[0] ?? 2004;
+	const maxYear = years[years.length - 1] ?? minYear + 1;
+	const xScale = scaleLinear()
+		.domain([minYear, maxYear === minYear ? minYear + 1 : maxYear])
+		.range([fixedPadLeft, fixedWidth - fixedPadRight]);
+
+	const sparseTicks = years.length > 12;
+	const xTicks = years
+		.map((year, idx) => ({
+			year,
+			x: Math.round(xScale(year) * 10) / 10,
+			show: !sparseTicks || idx === 0 || idx === years.length - 1 || year % 5 === 0,
+		}))
+		.filter((t) => t.show);
+
+	const multiPanel = model.panels.length > 1;
+	const basePanelHeight = multiPanel ? PANEL_HEIGHT_STACKED : PANEL_HEIGHT_SINGLE;
+
+	let cursorY = 0;
+	const panels = model.panels.map((panel, pIdx) => {
+		const isLast = pIdx === model.panels.length - 1;
+		const titleOffset = panel.title ? 20 : 0;
+		const breakOffset = panel.breaks.length > 0 ? 28 : 14;
+		const padTop = cursorY + titleOffset + breakOffset;
+		const panelBottom = cursorY + basePanelHeight - (isLast ? PAD_BOTTOM : 14);
+
+		const maxTick = panel.yTicks.length > 0 ? Math.max(...panel.yTicks.map((t) => t.value)) : 100;
+		const yScale = scaleLinear()
+			.domain([0, maxTick <= 0 ? 100 : maxTick])
+			.range([panelBottom, padTop]);
+
+		const lineGen = line<HistoryPoint>()
+			.defined((d) => d.value !== null)
+			.x((d) => Math.round(xScale(d.year) * 10) / 10)
+			.y((d) => Math.round(yScale(d.value ?? 0) * 10) / 10);
+
+		const gridTicks = panel.yTicks.map((yt) => ({
+			value: yt.value,
+			label: yt.label,
+			y: Math.round(yScale(yt.value) * 10) / 10,
+		}));
+
+		const breakLines = panel.breaks.map((b, bIdx) => {
+			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
+			const prevX =
+				bIdx > 0
+					? Math.round(((xScale(panel.breaks[bIdx - 1].year - 1) + xScale(panel.breaks[bIdx - 1].year)) / 2) * 10) / 10
+					: -999;
+			const stagger = x - prevX < 92 ? (bIdx % 2 === 1 ? 11 : 0) : 0;
+			return {
+				year: b.year,
+				label: b.label,
+				x,
+				labelY: padTop - 16 + stagger,
+			};
+		});
+
+		const gapMarks = panel.gapYears.map((yr) => ({
+			year: yr,
+			x: Math.round(xScale(yr) * 10) / 10,
+		}));
+
+		const renderedSeries = panel.series.map((s) => {
+			const breakSet = new Set(s.breakYears);
+			const segmentPaths = s.connectLine
+				? splitLineSegments(s.points, breakSet)
+						.map((seg) => (seg.length >= 2 ? (lineGen(seg) ?? "") : ""))
+						.filter((d) => d.length > 0)
+				: [];
+			const plottedPoints = s.points
+				.filter((p): p is HistoryPoint & { value: number } => p.value !== null)
+				.map((p) => ({
+					...p,
+					x: Math.round(xScale(p.year) * 10) / 10,
+					y: Math.round(yScale(p.value) * 10) / 10,
+				}));
+			return {
+				...s,
+				segmentPaths,
+				plottedPoints,
+			};
+		});
+
+		const titleY = cursorY + 14;
+		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
+		return {
+			id: panel.id,
+			title: panel.title,
+			titleY,
+			padTop,
+			panelBottom,
+			gridTicks,
+			breakLines,
+			gapMarks,
+			renderedSeries,
+		};
+	});
+
+	const totalHeight = Math.max(PANEL_HEIGHT_SINGLE, cursorY);
+
+	// Deduplicated legend items for the figure caption.
+	const legendSeries: {
+		id: string;
+		label: string;
+		colorSlot: HistoryChartModel["panels"][number]["series"][number]["colorSlot"];
+		colorShade: number;
+		lineStyle: string;
+		markerShape: string;
+		seriesKind: string;
+	}[] = [];
+	const seenLegend = new Set<string>();
+	for (const panel of model.panels) {
+		for (const s of panel.series) {
+			if (s.seriesKind === "plan") continue;
+			if (seenLegend.has(s.label)) continue;
+			seenLegend.add(s.label);
+			legendSeries.push({
+				id: s.id,
+				label: s.label,
+				colorSlot: s.colorSlot,
+				colorShade: s.colorShade,
+				lineStyle: s.lineStyle,
+				markerShape: s.markerShape,
+				seriesKind: s.seriesKind,
+			});
+		}
+	}
+
+	const hasAnyBreakLines = panels.some((p) => p.breakLines.length > 0);
+	return { width: fixedWidth, height: totalHeight, xTicks, panels, legendSeries, hasAnyBreakLines };
+});
+
+const capId = $derived(`${idPrefix}-cap`);
+const titleId = $derived(`${idPrefix}-title`);
+const descId = $derived(`${idPrefix}-desc`);
+</script>
+
+<figure class="history-chart arbo-surface" data-history-chart={idPrefix}>
+	<figcaption id={capId}>
+		<strong class="cap-title">{model.captionTitle}</strong>
+		<span class="chart-legend" data-history-chart-legend>
+			{#each layout.legendSeries as s (s.id)}
+				<span class={`leg-item slot-${s.colorSlot} shade-${s.colorShade}`} data-history-legend={s.id}>
+					<span class={`leg-line is-${s.lineStyle} is-${s.seriesKind}`} aria-hidden="true"></span>
+					{s.label}
+				</span>
+			{/each}
+			{#if model.hasAccountsSeries}
+				<span class="leg-item" data-history-accounts-legend>
+					<span class="leg-accounts-dot" aria-hidden="true"></span>
+					{accountsLegendLabel}
+				</span>
+			{/if}
+			{#if model.hasPlanMarkers}
+				<span class="leg-item" data-history-plan-legend>
+					<span class="leg-plan-dot" aria-hidden="true"></span>
+					{planLegendLabel}
+				</span>
+			{/if}
+			{#if layout.hasAnyBreakLines}
+				<span class="leg-item" data-history-break-legend>
+					<span class="leg-break-rule" aria-hidden="true"></span>
+					{breakLegendLabel}
+				</span>
+			{/if}
+		</span>
+	</figcaption>
+
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for narrow viewports (WCAG 2.1.1) -->
+	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
+		<svg
+			viewBox={`0 0 ${layout.width} ${layout.height}`}
+			role="img"
+			aria-labelledby={`${titleId} ${descId}`}
+			data-aligned-year-svg
+		>
+			<title id={titleId}>{model.captionTitle}</title>
+			<desc id={descId}>{model.altSentence}</desc>
+
+			{#each layout.panels as panel (panel.id)}
+				<g class="history-panel" data-history-panel={panel.id}>
+					{#if panel.title}
+						<text class="panel-title" x={fixedPadLeft} y={panel.titleY}>{panel.title}</text>
+					{/if}
+
+					{#each panel.gridTicks as gt (gt.value)}
+						<line x1={fixedPadLeft} x2={layout.width - fixedPadRight} y1={gt.y} y2={gt.y} class="chart-grid" />
+						<text class="y-tick tnum" x={fixedPadLeft - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
+					{/each}
+
+					<line
+						x1={fixedPadLeft}
+						x2={layout.width - fixedPadRight}
+						y1={panel.panelBottom}
+						y2={panel.panelBottom}
+						class="chart-axis"
+					/>
+
+					{#each panel.breakLines as brk (brk.year)}
+						<g class="history-break-marker" data-series-break-line={brk.year}>
+							<line x1={brk.x} x2={brk.x} y1={panel.padTop - 4} y2={panel.panelBottom + 4} class="history-break-line" />
+							<text class="history-break-label" x={brk.x} y={brk.labelY} text-anchor="middle">{brk.label}</text>
+						</g>
+					{/each}
+
+					{#each panel.gapMarks as gap (gap.year)}
+						<g class="history-gap-marker" data-series-gap-year={gap.year}>
+							<line x1={gap.x} x2={gap.x} y1={panel.panelBottom - 16} y2={panel.panelBottom} class="history-gap-tick" />
+							<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 20} text-anchor="middle">
+								{missingGapWord}
+							</text>
+						</g>
+					{/each}
+
+					{#each panel.renderedSeries as s (s.id)}
+						<g
+							class={`history-series slot-${s.colorSlot} shade-${s.colorShade}`}
+							data-history-series={s.id}
+							data-series-kind={s.seriesKind}
+							data-slot={s.colorSlot}
+						>
+							{#each s.segmentPaths as pathD, segIdx (`${s.id}-seg-${segIdx}`)}
+								<path class={`history-path is-${s.lineStyle} is-${s.seriesKind}`} d={pathD} fill="none" />
+							{/each}
+
+							{#each s.plottedPoints as pt (pt.year)}
+								<g data-history-point={pt.year} data-point-kind={s.seriesKind}>
+									<title>{pt.markAlt}</title>
+									{#if s.markerShape === "square"}
+										<rect
+											class={`history-marker is-${s.seriesKind}`}
+											x={pt.x - 3.2}
+											y={pt.y - 3.2}
+											width="6.4"
+											height="6.4"
+										/>
+									{:else if s.markerShape === "diamond"}
+										<polygon
+											class={`history-marker is-${s.seriesKind}`}
+											points={`${pt.x},${pt.y - 4.4} ${pt.x + 4.4},${pt.y} ${pt.x},${pt.y + 4.4} ${pt.x - 4.4},${pt.y}`}
+										/>
+									{:else if s.markerShape === "triangle"}
+										<polygon
+											class={`history-marker is-${s.seriesKind}`}
+											points={`${pt.x},${pt.y - 4.4} ${pt.x + 4.2},${pt.y + 3.4} ${pt.x - 4.2},${pt.y + 3.4}`}
+										/>
+									{:else}
+										<circle class={`history-marker is-${s.seriesKind}`} cx={pt.x} cy={pt.y} r="3.4" />
+									{/if}
+									{#if pt.isPlan}
+										<circle class="history-plan-halo" cx={pt.x} cy={pt.y} r="6.2" fill="none" />
+									{/if}
+								</g>
+							{/each}
+						</g>
+					{/each}
+				</g>
+			{/each}
+
+			{#each layout.xTicks as xt (xt.year)}
+				<text class="year-tick tnum" x={xt.x} y={layout.height - 12} text-anchor="middle" data-axis-year={xt.year}>
+					{xt.year}
+				</text>
+			{/each}
+		</svg>
+	</section>
+
+	{#if model.breakNotes.length > 0}
+		<ul class="history-break-notes" data-chart-break-notes>
+			{#each model.breakNotes as note (`${note.year}-${note.text}`)}
+				<li data-break-note-year={note.year}>
+					<strong class="tnum">{note.year}:</strong> {note.text}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</figure>
+
+<style>
+.history-chart {
+	margin: 0;
+	padding: 1.15rem 1.25rem;
+	max-width: 58rem;
+}
+
+.history-chart figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.45rem 1.25rem;
+	margin-bottom: 0.65rem;
+	font-size: 0.92rem;
+	color: var(--ink);
+}
+
+.cap-title {
+	font-weight: 600;
+}
+
+.chart-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1rem;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+.leg-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.38rem;
+}
+
+.leg-line {
+	display: inline-block;
+	width: 1.2rem;
+	height: 0;
+	border-top: 2.5px solid var(--hh-color);
+}
+
+.leg-line.is-dashed {
+	border-top-style: dashed;
+}
+
+.leg-line.is-dotted {
+	border-top-style: dotted;
+}
+
+.leg-accounts-dot {
+	display: inline-block;
+	width: 0.58rem;
+	height: 0.58rem;
+	border-radius: 50%;
+	background: var(--surface);
+	border: 2px solid var(--ink);
+}
+
+.leg-plan-dot {
+	display: inline-block;
+	width: 0.72rem;
+	height: 0.72rem;
+	border-radius: 50%;
+	background: var(--surface);
+	border: 1.5px dashed var(--ink);
+}
+
+.leg-break-rule {
+	display: inline-block;
+	width: 0;
+	height: 0.9rem;
+	border-left: 1.5px dashed var(--muted);
+}
+
+.chart-scroll {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.history-chart :global(svg) {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.history-chart :global(.panel-title) {
+	fill: var(--ink);
+	font-size: 12px;
+	font-weight: 620;
+	font-family: var(--body);
+}
+
+.history-chart :global(.chart-grid) {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+}
+
+.history-chart :global(.chart-axis) {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.5;
+}
+
+.history-chart :global(.history-break-line) {
+	stroke: var(--muted);
+	stroke-width: 1.25;
+	stroke-dasharray: 4 3;
+}
+
+.history-chart :global(.history-break-label) {
+	fill: var(--muted);
+	font-size: 10.5px;
+	font-weight: 560;
+	font-family: var(--body);
+}
+
+.history-chart :global(.history-gap-tick) {
+	stroke: var(--muted);
+	stroke-width: 1.25;
+	stroke-dasharray: 2 2;
+}
+
+.history-chart :global(.history-gap-label) {
+	fill: var(--muted);
+	font-size: 10.5px;
+	font-weight: 600;
+	font-family: var(--body);
+}
+
+.history-chart :global(.history-path) {
+	stroke: var(--hh-color);
+	stroke-width: 2.25;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.history-chart :global(.history-path.is-dashed) {
+	stroke-dasharray: 6 3.5;
+}
+
+.history-chart :global(.history-path.is-dotted) {
+	stroke-dasharray: 2 3.5;
+}
+
+.history-chart :global(.history-marker) {
+	fill: var(--hh-color);
+	stroke: var(--hh-color);
+	stroke-width: 1.5;
+}
+
+.history-chart :global(.history-marker.is-accounts),
+.history-chart :global(.history-marker.is-stat-alt) {
+	fill: var(--surface);
+	stroke: var(--hh-color);
+	stroke-width: 2;
+}
+
+.history-chart :global(.history-marker.is-plan) {
+	fill: var(--surface);
+	stroke: var(--hh-color);
+	stroke-width: 2;
+}
+
+.history-chart :global(.history-plan-halo) {
+	stroke: var(--ink);
+	stroke-width: 1.25;
+	stroke-dasharray: 2.5 2;
+}
+
+.history-chart :global(.y-tick),
+.history-chart :global(.year-tick) {
+	fill: var(--muted);
+	font-size: 11.5px;
+	font-family: var(--body);
+}
+
+.history-chart :global(.year-tick) {
+	font-size: 12px;
+	font-weight: 540;
+}
+
+.history-break-notes {
+	margin: 0.65rem 0 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.history-break-notes strong {
+	color: var(--ink);
+	font-weight: 620;
+}
+
+@media (max-width: 47.99rem) {
+	.history-chart {
+		padding: 0.85rem;
+	}
+}
+</style>

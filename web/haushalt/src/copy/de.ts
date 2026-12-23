@@ -135,6 +135,7 @@ export const de = {
 		trend: "Über die Jahre",
 		questions: "Häufige Fragen",
 		glossary: "Glossar",
+		development: "Langfristige Entwicklung",
 		statistics: "Amtliche Statistik",
 		data: "Quellen und Daten",
 		askAi: "KI fragen",
@@ -221,6 +222,8 @@ export const de = {
 		glossaryDescription: "Begriffe aus dem Haushaltsplan in je einem Satz erklärt.",
 		statisticsDescription:
 			"Amtliche Finanzkennzahlen für {municipality} ab {firstYear}: Verschuldung im Kernhaushalt, Einnahmen, Ausgaben und Hebesätze laut amtlicher Statistik.",
+		developmentDescription:
+			"{municipality} seit {firstYear}: Schulden, Steuern, Steuersätze sowie Kreis und Land als lange Zeitreihen mit markierten Brüchen.",
 		askAiDescription:
 			"Den Haushalt von {municipality} mit ChatGPT, Gemini oder Claude fragen: Text kopieren, in die eigene KI-App einfügen und Fragen in eigenen Worten stellen.",
 		compactBriefTitle: "Haushalt {municipality}: {title} (Textdatei)",
@@ -243,6 +246,7 @@ export const de = {
 		links: {
 			directory: "Aufgaben A–Z",
 			questions: "Häufige Fragen",
+			development: "Langfristige Entwicklung",
 			statistics: "Amtliche Statistik",
 			askAi: "KI fragen",
 			glossary: "Glossar",
@@ -1297,6 +1301,18 @@ export const de = {
 		censusBreakYearFallback: "Zählung {year}",
 		censusBreakChartNote:
 			"Gestrichelte Linien markieren Jahre mit neuer Zählungsgrundlage laut Einwohnerstatistik ({breaks}); ein Sprung dort kann allein von der neuen Einwohnerzahl stammen.",
+		breakShortMark: "neue Zählweise",
+		breakSourceMark: "neue Quelle",
+		breakLegendLabel: "Bruch in der Zeitreihe (neue Zählweise)",
+		sourceChangeLegendLabel: "Quellenwechsel ({source})",
+		breaksHeading: "Brüche in dieser Zeitreihe",
+		breaksColHeader: "Bruch / Hinweis",
+		taxRatesSourceColHeader: "Quelle",
+		taxRatesBylawLegend: "Haushaltssatzung (ab {year})",
+		taxRatesSourceNote:
+			"Bis {statLastYear} laut {statSource}, ab {bylawFirstYear} laut {bylawSource}; in gemeinsamen Jahren stimmen beide Quellen überein.",
+		developmentLinkIntro: "Die vier langen Zeitreihen auf einer gemeinsamen Zeitachse mit markierten Brüchen:",
+		developmentLinkLabel: "Langfristige Entwicklung",
 		slotPointAlt: "{year}: {display} (genau {exact})",
 		slotMissingAlt: "{year}: kein Wert veröffentlicht",
 		missingCellAlt: "kein Wert veröffentlicht",
@@ -1308,6 +1324,148 @@ export const de = {
 		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
 		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
 		yearRootLineLink: "Amtliche Statistik",
+	},
+	development: {
+		canonicalName: "Langfristige Entwicklung",
+		breadcrumb: "Langfristige Entwicklung",
+		eyebrow: "Langfristige Entwicklung · {firstYear}–{lastYear}",
+		pageHeading: "{municipality} seit {firstYear}",
+		lead: "Vier lange Zeitreihen auf einer gemeinsamen Jahresachse: Schulden, Steuern, Steuersätze sowie Geld zwischen Gemeinde, Kreis und Land.",
+		inflationNotice: "Alle Euro-Beträge sind nicht preisbereinigt (nominale Werte des jeweiligen Jahres).",
+		breaksIntro:
+			"An jedem Bruch in der Zeitreihe wird die Linie unterbrochen; die Erklärung aus den Daten steht jeweils unter dem Diagramm. Werte vor und nach einem Bruch werden nicht miteinander verglichen.",
+		jumpNavLabel: "Sprungmarken auf dieser Seite",
+		jumpDebt: "Schulden",
+		jumpTaxes: "Steuern",
+		jumpTaxRates: "Steuersätze",
+		jumpDistrictState: "Kreis und Land",
+		jumpWhyNotFurther: "Warum nicht weiter zurück?",
+		missingGapWord: "fehlt",
+		notCollectedWord: "–",
+		notCollectedAlt: "nicht erhoben",
+		missingYearAlt: "{year}: fehlt (kein Wert veröffentlicht)",
+		breakShortLabel: "neue Zählweise",
+		sourceSwitchShortLabel: "neue Quelle",
+		breakLegend: "Bruch (neue Zählweise)",
+		sourceSwitchLegend: "Quellenwechsel",
+		planLegend: "Ansatz (Haushaltsplan, nicht Ist)",
+		accountsLegend: "Jahresabschluss (genau)",
+		overviewResultLegend: "Haushaltsplan-Übersicht (Ergebnis, auf 1.000 € gerundet)",
+		overviewPlanLegend: "Haushaltsplan-Übersicht (Ansatz, auf 1.000 € gerundet)",
+		statSourceLegend: "Amtliche Statistik",
+		tableSummary: "Als Tabelle anzeigen: {title}",
+		csvDownloadLabel: "{title} als CSV herunterladen",
+		colYear: "Jahr",
+		colSource: "Quelle",
+		colKind: "Art",
+		colBreak: "Bruch / Hinweis",
+		kindResult: "Ergebnis",
+		kindPlan: "Ansatz (Plan)",
+		kindStat: "Statistik",
+		kindBylaw: "Haushaltssatzung",
+		kindAccounts: "Jahresabschluss",
+		q1Heading: "Wie haben sich die Schulden entwickelt?",
+		q1ChartTitle: "Verschuldung im Kernhaushalt ({firstYear}–{lastYear})",
+		q1PanelTotal: "Gesamt in Euro (Statistisches Amt)",
+		q1PanelPerResident: "Je Einwohnerin und Einwohner in Euro",
+		q1TableTitle: "Schulden im Kernhaushalt nach Jahren",
+		q1TableRegion: "Tabelle der Verschuldung im Kernhaushalt nach Jahren",
+		q1TableCaption:
+			"Verschuldung im Kernhaushalt je Jahr in Euro und je Einwohnerin und Einwohner (nicht preisbereinigt; fehlende Jahre sind als „fehlt“ markiert, nie als 0).",
+		q1SentenceBreakTail:
+			"Seit dem letzten Bruch {breakYear} stieg die Verschuldung im Kernhaushalt von {fromAmount} ({fromYear}) auf {toAmount} ({toYear}, nicht preisbereinigt).",
+		q1SentenceBreakTailFall:
+			"Seit dem letzten Bruch {breakYear} sank die Verschuldung im Kernhaushalt von {fromAmount} ({fromYear}) auf {toAmount} ({toYear}, nicht preisbereinigt).",
+		q1SentenceBreakTailFlat:
+			"Seit dem letzten Bruch {breakYear} blieb die Verschuldung im Kernhaushalt unverändert bei {toAmount} ({fromYear} bis {toYear}, nicht preisbereinigt).",
+		q1SentenceNoBreakRise:
+			"Von {fromYear} bis {toYear} stieg die Verschuldung im Kernhaushalt von {fromAmount} auf {toAmount} (nicht preisbereinigt).",
+		q1SentenceNoBreakFall:
+			"Von {fromYear} bis {toYear} sank die Verschuldung im Kernhaushalt von {fromAmount} auf {toAmount} (nicht preisbereinigt).",
+		q1SentenceNoBreakFlat:
+			"Von {fromYear} bis {toYear} blieb die Verschuldung im Kernhaushalt bei {toAmount} (nicht preisbereinigt).",
+		q1SentenceLatestOnly:
+			"Im jüngsten Jahr {toYear} lag die Verschuldung im Kernhaushalt bei {toAmount} (nicht preisbereinigt).",
+		q1SentenceMissingAddendum: " Für {years} fehlt der Gesamtwert (kein Wert veröffentlicht).",
+		q1SentencePerResidentAddendum: " Je Einwohnerin und Einwohner weist der Wegweiser Kommune für {year} {amount} aus.",
+		q1SharedYearDiff:
+			"Unterschied im gemeinsamen Jahr {year}: {seriesA} nennt {valA}, {seriesB} nennt {valB} (Abweichung {diff} wegen unterschiedlicher Einwohnerbasis und Rundung).",
+		q1NonPublicNote:
+			"Für {years} weist das Statistische Amt nur Schulden beim nicht-öffentlichen Bereich aus ({details}), nicht die gesamte Verschuldung im Kernhaushalt.",
+		q2Heading: "Wie viel bringen die Steuern ein?",
+		q2ChartTitle: "Wichtigste Steuereinnahmen in Euro ({firstYear}–{lastYear})",
+		q2TableTitle: "Steuereinnahmen nach Jahren und Quellen",
+		q2TableRegion: "Tabelle der Steuereinnahmen nach Jahren und Quellen",
+		q2TableCaption:
+			"Steuereinnahmen in Euro laut amtlicher Statistik, Jahresabschlüssen (genau) und Vorberichts-Übersicht der Haushaltspläne (auf 1.000 € gerundet; nicht preisbereinigt).",
+		q2SharedTaxesLabel: "Einkommen- und Umsatzsteueranteil zusammen (bis {year})",
+		q2SentenceCombined:
+			"In der amtlichen Statistik brachte {topLabel} {statYear} mit {topAmount} am meisten ein, gefolgt von {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}); alle Beträge nicht preisbereinigt.",
+		q2SentenceAccountsTail: " Die Jahresabschlüsse führen die Reihen bis {accYear} fort: {accSummary}.",
+		q2SentencePlanTail: " Für {planYear} plant der Haushaltsplan (Ansatz, gerundet auf 1.000 €): {planSummary}.",
+		q2SharedYearDiffIntro:
+			"Abweichung zwischen amtlicher Statistik und Jahresabschluss im gemeinsamen Jahr {year} (unterschiedliche Abgrenzung von Kassen- und Ergebnisrechnung): {items}.",
+		q2SharedYearDiffItem: "{label}: {statVal} (Statistik) gegenüber {accVal} (Jahresabschluss, Differenz {diff})",
+		q2IncomeLinkIntro: "Einzelkonten und Verlauf seit {budgetFirstYear} stehen auf den Einnahmeseiten:",
+		q2IncomeLinkTaxes: "Steuern im Haushalt {year}",
+		q2IncomeLinkOverview: "Alle Einnahmen {year}",
+		q3Heading: "Wie haben sich die Steuersätze geändert?",
+		q3ChartTitle: "Kommunale Steuersätze (Hebesätze, {firstYear}–{lastYear})",
+		q3TableTitle: "Steuersätze (Hebesätze) nach Jahren und Quelle",
+		q3TableRegion: "Tabelle der Steuersätze (Hebesätze) nach Jahren",
+		q3TableCaption:
+			"Kommunale Hebesätze in Prozent je Jahr mit Quellenangabe je Jahr (Statistisches Amt bis {statLastYear}, danach Haushaltssatzung).",
+		q3SentenceFallback: "Die Hebesätze lagen {lastYear} bei {summary}.",
+		q3SourceTransitionNote:
+			"Quellenwechsel ab {transitionYear}: Bis {statLastYear} stammen die Hebesätze aus der amtlichen Statistik ({statSource}), ab {transitionYear} aus den Haushaltssatzungen ({bylawSource}); in den gemeinsamen Jahren {overlapYears} stimmen beide Quellen überein.",
+		q4Heading: "Was geht an Kreis und Land – und was kommt zurück?",
+		q4ChartTitle: "Schlüsselzuweisungen und Kreisumlage ({firstYear}–{lastYear})",
+		q4PanelEur: "Gesamt in Euro (Übersicht der Haushaltspläne & Jahresabschlüsse)",
+		q4PanelPerResident: "Je Einwohnerin und Einwohner in Euro (Wegweiser Kommune)",
+		q4TableTitle: "Schlüsselzuweisungen und Umlagen nach Jahren",
+		q4TableRegion: "Tabelle der Schlüsselzuweisungen und Umlagen nach Jahren",
+		q4TableCaption:
+			"Schlüsselzuweisungen vom Land und Umlagen an den Kreis je Einwohnerin und Einwohner (Wegweiser Kommune) sowie in Euro laut Übersicht der Haushaltspläne (auf 1.000 € gerundet) und Jahresabschlüssen (genau); nicht preisbereinigt.",
+		q4ColKeyGrantsPerRes: "Schlüsselzuweisungen je Einw. (Wegweiser)",
+		q4ColLevyPerRes: "Kreis-/Amtsumlage je Einw. (Wegweiser)",
+		q4ColKeyGrantsOverview: "Schlüsselzuweisungen (Übersicht, T€)",
+		q4ColDistrictLevyOverview: "Kreisumlage (Übersicht, T€)",
+		q4ColTradeLevyOverview: "Gewerbesteuerumlage (Übersicht, T€)",
+		q4ColKeyGrantsAccounts: "Schlüsselzuweisungen (Jahresabschluss)",
+		q4ColDistrictLevyAccounts: "Kreisumlage (Jahresabschluss)",
+		q4SentencePostBreak:
+			"Seit der Umstellung auf die Doppik ({breakYear}) bewegten sich die Schlüsselzuweisungen vom Land in den Ergebnissen von {grantsFrom} ({fromYear}) auf {grantsTo} ({toYear}) und die Kreisumlage von {levyFrom} auf {levyTo} (nicht preisbereinigt).",
+		q4SentenceLatestOnly:
+			"Im jüngsten Ergebnisjahr {toYear} flossen {grantsTo} an Schlüsselzuweisungen vom Land und {levyTo} an Kreisumlage an den Kreis (nicht preisbereinigt).",
+		q4SentencePlanAddendum:
+			" Für {planYear} stehen als Ansatz (Plan) {grantsPlan} Schlüsselzuweisungen und {levyPlan} Kreisumlage.",
+		q4SentencePerResAddendum:
+			" Je Einwohnerin und Einwohner weist der Wegweiser Kommune für {year} {grantsPerRes} Schlüsselzuweisungen und {levyPerRes} Kreis-/Amtsumlage aus.",
+		q4SharedYearDiff:
+			"Unterschied im gemeinsamen Jahr {year}: Die Übersicht im Haushaltsplan rundet auf 1.000 € ({overviewSummary}), der Jahresabschluss nennt den genauen Betrag ({accountsSummary}).",
+		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",
+		q4IncomeLinkLabel: "Einnahmen und Umlagen {year}",
+		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",
+		whyNotBody:
+			"Einzelne Aufgaben wie Feuerwehr, Kitas oder Schulen liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt, und ältere Haushaltspläne wurden nie online veröffentlicht.",
+		whyNotBodyFallback:
+			"Einzelne Aufgaben wie Feuerwehr, Kitas oder Schulen liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
+		whyNotTrendLink: "Über die Jahre (Aufgaben ab {year})",
+		whyNotStatsLink: "Amtliche Statistik (alle Kennzahlen)",
+		crossLinkFromTrend:
+			"Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear} mit markierten Brüchen:",
+		crossLinkFromHome: "Schulden, Steuern, Steuersätze sowie Kreis und Land zurück bis {firstYear}:",
+		crossLinkFromIncome: "Langer Verlauf der Steuern, Steuersätze und Umlagen seit {firstYear}:",
+		crossLinkFromTopic: "Langer Verlauf der Steuern und Steuersätze seit {firstYear}:",
+		fallbackLabels: {
+			propertyTaxB: "Grundsteuer B",
+			tradeTax: "Gewerbesteuer",
+			incomeTax: "Einkommensteueranteil",
+			turnoverTax: "Umsatzsteueranteil",
+			keyGrants: "Schlüsselzuweisungen",
+			districtLevy: "Kreisumlage",
+			tradeLevy: "Gewerbesteuerumlage",
+		},
 	},
 	source: {
 		heading: "Quelle",
@@ -1771,6 +1929,11 @@ export const de = {
 				sourceChangeNote:
 					"Bearbeitung: Zahlen für die Gemeinde ausgewählt, nach Kennzahlen geordnet und für Diagramme aufbereitet.",
 				downloadsHeading: "Dateien der amtlichen Finanzstatistik",
+				breaksHeading: "Dokumentierte Brüche in den Zeitreihen",
+				breaksIntro:
+					"Die folgenden Brüche stehen direkt in den veröffentlichten Datensätzen. Werte vor und ab einem Bruchjahr dürfen nicht als durchgängige Reihe verglichen werden:",
+				breaksSeriesLabel: "{series} ({year}): {text}",
+				developmentPageLink: "Langfristige Entwicklung (Zeitreihen ab {firstYear})",
 				downloadsIntro:
 					"Die vollständigen Dateien dieser Veröffentlichung der amtlichen Finanzstatistik stehen zum Herunterladen bereit (Gesamtlizenz: {licence}; jede Zeile nennt zusätzlich die Lizenz ihrer eigenen Quelle).",
 				fileLinkAriaLabel: "{fileName} (Amtliche Finanzstatistik)",
@@ -2136,6 +2299,15 @@ export const de = {
 					definition:
 						"Buchführung, die festhält, welches Geld in einem Jahr tatsächlich ein- und ausgeht. Sie weist keinen Wertverlust von Vermögen, keine Pensionsrückstellungen und keine Bilanz aus. Zahlen aus der Kameralistik lassen sich deshalb nicht unmittelbar mit späteren Jahren in der Doppik vergleichen.",
 				},
+				{
+					id: "bruch-zeitreihe",
+					term: "Bruch in der Zeitreihe",
+					germanTerm: null,
+					short:
+						"Ein Zeitpunkt, ab dem sich Zählweise, Einwohnerbasis, Buchführung oder Rechtslage ändert, sodass Werte davor und danach nicht direkt vergleichbar sind.",
+					definition:
+						"Ein Zeitpunkt, ab dem sich Zählweise, Einwohnerbasis, Buchführung oder Rechtslage ändert, sodass Werte davor und danach nicht direkt vergleichbar sind. Beispiele sind ein erweiterter Schuldenbegriff, ein neuer Zensus als Einwohnerbasis, die Umstellung von Kameralistik auf Doppik oder die Grundsteuerreform; Werte auf beiden Seiten eines Bruchs dürfen nicht direkt verglichen oder als prozentuale Veränderung zusammengefasst werden.",
+				},
 			] as GlossaryEntry[],
 		},
 		notFound: {
@@ -2384,6 +2556,11 @@ export const de = {
 		financeStatsYearRange: "{first} bis {last} ({count} Kennzahlen)",
 		financeStatsPageDeLabel: "Portalseite (Deutsch)",
 		financeStatsPageEnLabel: "Portalseite (Englisch)",
+		developmentPageDeLabel: "Langfristige Entwicklung (Deutsch)",
+		developmentPageEnLabel: "Langfristige Entwicklung (Englisch)",
+		financeStatsBreaksHeading: "Dokumentierte Brüche in den Zeitreihen",
+		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
+		taxOverviewBreaksHeading: "Brüche in der Steuer- und Umlagenübersicht (Vorbericht)",
 		financeStatsApiPrefixLabel: "Eingefrorener API-Präfix (Finanzstatistik)",
 		financeStatsOpenApiLabel: "OpenAPI-Spezifikation (Finanzstatistik; `servers` nennt den eingefrorenen Präfix)",
 		financeStatsFilesHeading: "Dateien der amtlichen Finanzstatistik",
@@ -2646,7 +2823,8 @@ export const de = {
 		sec5NoDetailsNote:
 			"Einzelne Steuer-, Zuweisungs- oder Umlagekonten sind in den freigegebenen Plänen dieser Veröffentlichung nicht aufgeschlüsselt.",
 		sec5RatesHeading: "Amtliche Hebesätze (Steuersätze)",
-		sec5RatesPathNote: "Seitenpfad: {path}",
+		sec5RatesPathNote: "Seitenpfad: {path} (langer Verlauf: {devPath})",
+		sec5RatesBreaksNote: "Brüche in den Hebesätzen und Steuern: {breaks}",
 		sec5ColRate: "Hebesatz",
 		sec5NoDataNote: "Aufgeschlüsselte Einnahmenarten liegen in dieser Veröffentlichung nicht vor.",
 		sec6Heading: "Schulden, neue Kredite, Tilgung und Zinsen",
@@ -2662,13 +2840,14 @@ export const de = {
 		sec6DebtHeading: "Schuldenstand laut amtlicher Finanzstatistik (Kernhaushalt)",
 		sec6DebtIntro:
 			"Getrennter Datensatz aus externen amtlichen Quellen („–“ = kein Wert veröffentlicht); die beiden Pro-Kopf-Reihen weichen leicht ab, weil die Herausgeber unterschiedliche Einwohnerbasen und Rundungen verwenden.",
+		sec6DebtBreaksNote: "Brüche (Werte davor und danach nicht vergleichen): {breaks}",
 		sec6DebtColYear: "Jahr",
 		sec6DebtColTotal: "Schulden gesamt",
 		sec6DebtColNonPublic: "Nur nicht-öff. Bereich",
 		sec6DebtColPerResPrimary: "Je Einw. (Wegweiser)",
 		sec6DebtColPerResStat: "Je Einw. (Stat. Amt)",
 		sec6DebtColSource: "Quelle",
-		sec6DebtPage: "Seitenpfad: {path}",
+		sec6DebtPage: "Seitenpfad: {path} (langer Verlauf ab {firstYear}: {devPath})",
 		sec6NoDebtStatsNote: "Amtliche Schuldenstatistiken (Kernhaushalt) sind in dieser Veröffentlichung nicht enthalten.",
 		sec7Heading: "Aufgabenbereiche und Produktgruppen",
 		sec7Intro:

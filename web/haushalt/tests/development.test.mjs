@@ -1,0 +1,853 @@
+// Tests for `/entwicklung/` & `/en/development/` ("<Municipality> since <firstYear>"),
+// `/statistik/` documented breaks and combined state-statistics + bylaw tax rates,
+// shared year-axis alignment across all four charts, break guards, explicit gaps,
+// cross-links, glossary, `/daten/`, `llms.txt`, compact briefs, dark mode, print,
+// 320 px layout, and axe-core accessibility.
+
+import assert from "node:assert/strict";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { de } from "../src/copy/de.ts";
+import { en } from "../src/copy/en.ts";
+import { developmentAlternates, developmentRoute, glossaryTermIds } from "../src/i18n/routes.ts";
+import {
+	computeUnbrokenTail,
+	findMidSeriesGaps,
+	prepareDevelopmentPageModel,
+	SHARED_CHART_WIDTH,
+	SHARED_PAD_LEFT,
+	SHARED_PAD_RIGHT,
+} from "../src/lib/development.ts";
+import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
+import { loadAxeCoreSource } from "./helpers/axe.mjs";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(pkgRoot, "../..");
+const fixtureApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+const popFixtureApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+const statsFixturePath = path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats/999990000000.json");
+const popFixturePath = path.join(pkgRoot, "tests/fixture/population/api/v1/population/999990000000.json");
+
+function routeToDistFile(distDir, routePath) {
+	const trimmed = routePath.replace(/^\/+|\/+$/g, "");
+	return trimmed === "" ? path.join(distDir, "index.html") : path.join(distDir, trimmed, "index.html");
+}
+
+function decodeDataCsv(href) {
+	const prefix = "data:text/csv;charset=utf-8,";
+	assert.ok(href.startsWith(prefix), `expected CSV data URI, got ${href.slice(0, 40)}`);
+	const text = decodeURIComponent(href.slice(prefix.length));
+	assert.ok(text.startsWith("\uFEFF"), "CSV must start with UTF-8 BOM");
+	return text.slice(1);
+}
+
+/** Build a rich multi-source finance-stats fixture carrying breaks, gaps, taxes from 2004, and bylaw rates to 2026. */
+async function buildRichStatsFixture(baseArs = "999990000000", baseName = "Musterhausen") {
+	const base = JSON.parse(await readFile(statsFixturePath, "utf8"));
+	const copy = structuredClone(base);
+	copy.area = { ars: baseArs, name: baseName };
+	copy.sources.push(
+		{
+			key: "sh_real_tax_comparison",
+			title: "Realsteuervergleich der Gemeinden in Schleswig-Holstein",
+			publisher: "Statistikamt Nord",
+			address: "https://example.org/realsteuern",
+			licence: "DL-DE-BY-2.0",
+		},
+		{
+			key: "municipality_budget_bylaws",
+			title: "Haushaltssatzungen der Gemeinde",
+			publisher: baseName,
+			address: "https://example.org/satzungen",
+			licence: "CC-BY-4.0",
+		},
+	);
+
+	// Replace debt_core_total to span 2009..2024 with a 2021 gap and 2010/2016/2019 breaks.
+	const debtBreaks = [
+		{
+			fiscal_year: 2010,
+			kind: "definition",
+			text_de: "Ab 2010 umfasst der erweiterte Schuldenbegriff auch Kassenkredite.",
+			text_en: "From 2010 onward, the expanded debt definition includes cash credits.",
+		},
+		{
+			fiscal_year: 2016,
+			kind: "definition",
+			text_de: "Ab 2016 zählen auch Verbindlichkeiten aus Einheitskassen mit.",
+			text_en: "From 2016 onward, shared cash-office liabilities are included.",
+		},
+		{
+			fiscal_year: 2019,
+			kind: "definition",
+			text_de: "Ab 2019 zählen Verbindlichkeiten des Kassenführers nicht mehr als Kassenkredite.",
+			text_en: "From 2019 onward, cash-office operator liabilities are no longer counted as cash credits.",
+		},
+	];
+	const debtTotal = copy.indicators.find((i) => i.code === "debt_core_total");
+	if (debtTotal) {
+		debtTotal.breaks = debtBreaks;
+		debtTotal.values = [
+			{ fiscal_year: 2009, value: 4000000 },
+			{ fiscal_year: 2010, value: 5300000 },
+			{ fiscal_year: 2015, value: 8100000 },
+			{ fiscal_year: 2016, value: 9400000 },
+			{ fiscal_year: 2018, value: 11200000 },
+			{ fiscal_year: 2019, value: 10500000 },
+			{ fiscal_year: 2020, value: 11800000 },
+			// 2021 deliberately missing (gap -> "fehlt" / "missing", never 0)
+			{ fiscal_year: 2022, value: 12100000 },
+			{ fiscal_year: 2023, value: 13400000 },
+			{ fiscal_year: 2024, value: 14200000 },
+		];
+	}
+	const debtPerRes = copy.indicators.find((i) => i.code === "debt_core_per_resident");
+	if (debtPerRes) {
+		debtPerRes.breaks = [
+			...debtBreaks,
+			{
+				fiscal_year: 2024,
+				kind: "population_basis",
+				text_de: "Ab 2024 beruhen Pro-Kopf-Werte auf dem Zensus 2022.",
+				text_en: "From 2024 onward, per-resident values use the 2022 census.",
+			},
+		];
+		debtPerRes.values = [
+			{ fiscal_year: 2009, value: 420 },
+			{ fiscal_year: 2010, value: 550 },
+			{ fiscal_year: 2019, value: 1090 },
+			{ fiscal_year: 2020, value: 1210 },
+			// 2021 gap
+			{ fiscal_year: 2022, value: 1250 },
+			{ fiscal_year: 2023, value: 1380 },
+			{ fiscal_year: 2024, value: 1465 },
+		];
+	}
+	const wegDebt = copy.indicators.find((i) => i.code === "wegweiser_debt_core_per_resident");
+	if (wegDebt) {
+		wegDebt.breaks = [
+			debtBreaks[0],
+			{
+				fiscal_year: 2013,
+				kind: "population_basis",
+				text_de: "Ab 2013 beruhen Pro-Kopf-Werte auf dem Zensus 2011.",
+				text_en: "From 2013 onward, per-resident values use the 2011 census.",
+			},
+			{
+				fiscal_year: 2022,
+				kind: "population_basis",
+				text_de: "Ab 2022 beruhen Pro-Kopf-Werte auf dem Zensus 2022.",
+				text_en: "From 2022 onward, per-resident values use the 2022 census.",
+			},
+		];
+	}
+
+	const kgPerRes = copy.indicators.find((i) => i.code === "key_grants_per_resident");
+	const levyPerRes = copy.indicators.find((i) => i.code === "municipal_association_levy_per_resident");
+	const wegCensusBreaks = [
+		{
+			fiscal_year: 2013,
+			kind: "population_basis",
+			text_de: "Ab 2013 beruhen Pro-Kopf-Werte auf dem Zensus 2011.",
+			text_en: "From 2013 onward, per-resident values use the 2011 census.",
+		},
+		{
+			fiscal_year: 2022,
+			kind: "population_basis",
+			text_de: "Ab 2022 beruhen Pro-Kopf-Werte auf dem Zensus 2022.",
+			text_en: "From 2022 onward, per-resident values use the 2022 census.",
+		},
+	];
+	if (kgPerRes) kgPerRes.breaks = wegCensusBreaks;
+	if (levyPerRes) levyPerRes.breaks = wegCensusBreaks;
+
+	const years2004to2024 = Array.from({ length: 21 }, (_, idx) => 2004 + idx);
+	const years2012to2024 = Array.from({ length: 13 }, (_, idx) => 2012 + idx);
+	const years2020to2026 = [2020, 2021, 2022, 2023, 2024, 2025, 2026];
+
+	const rate2025Break = [
+		{
+			fiscal_year: 2025,
+			kind: "definition",
+			text_de:
+				"2025 stiegen die Hebesätze der Grundsteuer A von 380 auf 540 Prozent und der Grundsteuer B von 425 auf 600 Prozent. Im selben Jahr wirkte die Grundsteuerreform.",
+			text_en:
+				"In 2025, the property tax A rate rose from 380 to 540 percent and the property tax B rate from 425 to 600 percent. The property tax reform took effect in the same year.",
+		},
+	];
+
+	copy.indicators.push(
+		{
+			code: "property_tax_b_revenue",
+			label_de: "Grundsteuer B (Istaufkommen)",
+			label_en: "Property tax B revenue",
+			unit: "EUR",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y, i) => ({ fiscal_year: y, value: 900000 + i * 50000 })),
+		},
+		{
+			code: "trade_tax_revenue",
+			label_de: "Gewerbesteuer (Istaufkommen)",
+			label_en: "Trade tax revenue",
+			unit: "EUR",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y, i) => ({ fiscal_year: y, value: 1100000 + i * 60000 })),
+		},
+		{
+			code: "shared_taxes_share",
+			label_de: "Gemeindeanteil Einkommen- und Umsatzsteuer",
+			label_en: "Municipal share of income and turnover tax",
+			unit: "EUR",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y, i) => ({ fiscal_year: y, value: 2200000 + i * 140000 })),
+		},
+		{
+			code: "income_tax_share",
+			label_de: "Gemeindeanteil an der Einkommensteuer",
+			label_en: "Municipal share of income tax",
+			unit: "EUR",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2012to2024.map((y, i) => ({ fiscal_year: y, value: 3000000 + i * 130000 })),
+		},
+		{
+			code: "turnover_tax_share",
+			label_de: "Gemeindeanteil an der Umsatzsteuer",
+			label_en: "Municipal share of turnover tax",
+			unit: "EUR",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2012to2024.map((y, i) => ({ fiscal_year: y, value: 320000 + i * 15000 })),
+		},
+		{
+			code: "property_tax_a_rate",
+			label_de: "Hebesatz Grundsteuer A",
+			label_en: "Property tax A rate",
+			unit: "percent",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y) => ({ fiscal_year: y, value: y >= 2020 ? 380 : 320 })),
+		},
+		{
+			code: "property_tax_b_rate",
+			label_de: "Hebesatz Grundsteuer B",
+			label_en: "Property tax B rate",
+			unit: "percent",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y) => ({ fiscal_year: y, value: y >= 2020 ? 425 : 360 })),
+		},
+		{
+			code: "trade_tax_rate",
+			label_de: "Hebesatz Gewerbesteuer",
+			label_en: "Trade tax rate",
+			unit: "percent",
+			source_key: "sh_real_tax_comparison",
+			source_wording: "Realsteuervergleich",
+			values: years2004to2024.map((y) => ({ fiscal_year: y, value: y >= 2020 ? 380 : 350 })),
+		},
+		{
+			code: "bylaw_property_tax_a_rate",
+			label_de: "Hebesatz Grundsteuer A (Haushaltssatzung)",
+			label_en: "Property tax A rate (budget bylaw)",
+			unit: "percent",
+			source_key: "municipality_budget_bylaws",
+			source_wording: "Haushaltssatzung",
+			breaks: rate2025Break,
+			values: years2020to2026.map((y) => ({ fiscal_year: y, value: y >= 2025 ? 540 : 380 })),
+		},
+		{
+			code: "bylaw_property_tax_b_rate",
+			label_de: "Hebesatz Grundsteuer B (Haushaltssatzung)",
+			label_en: "Property tax B rate (budget bylaw)",
+			unit: "percent",
+			source_key: "municipality_budget_bylaws",
+			source_wording: "Haushaltssatzung",
+			breaks: rate2025Break,
+			values: years2020to2026.map((y) => ({ fiscal_year: y, value: y >= 2025 ? 600 : 425 })),
+		},
+		{
+			code: "bylaw_trade_tax_rate",
+			label_de: "Hebesatz Gewerbesteuer (Haushaltssatzung)",
+			label_en: "Trade tax rate (budget bylaw)",
+			unit: "percent",
+			source_key: "municipality_budget_bylaws",
+			source_wording: "Haushaltssatzung",
+			values: years2020to2026.map((y) => ({ fiscal_year: y, value: 380 })),
+		},
+	);
+	return copy;
+}
+
+function buildSampleTaxOverview(ars = "999990000000", name = "Musterhausen") {
+	const mkObs = (fy, eur, kind = "result") => ({
+		fiscal_year: fy,
+		amount_eur: eur,
+		kind,
+		precision_eur: 1000,
+		source_kind: "budget_plan",
+		source_plan_year: 2026,
+		supplement: null,
+		document_sha256: "a".repeat(64),
+		page: 12,
+		footnote: fy < 2019 ? "Zahlen gem. kameralistischem Haushalt" : null,
+		others: [],
+	});
+	return {
+		release: { label: "2026-01-15.1", released_at: "2026-01-15", licence: "CC-BY-4.0" },
+		area: { ars, name },
+		years: [2016, 2018, 2019, 2024, 2025, 2026],
+		breaks: [
+			{
+				fiscal_year: 2019,
+				kind: "accounting_basis",
+				text_de: "Umstellung von Kameralistik auf Doppik (Zahlen vor 2019 aus dem kameralen Haushalt).",
+				text_en: "Switch from cameral to double-entry accounting (figures before 2019 from cameral budgets).",
+				footnote: "Zahlen gem. kameralistischem Haushalt",
+				document_sha256: "a".repeat(64),
+				page: 12,
+			},
+		],
+		corrections: [],
+		lines: [
+			{
+				code: "grundsteuer_b",
+				account: "4012000",
+				budget_row: 1,
+				label_de: "Grundsteuer B",
+				label_en: "Property tax B",
+				section: "revenue",
+				total: false,
+				values: [
+					mkObs(2016, 1500000),
+					mkObs(2018, 1600000),
+					mkObs(2019, 1650000),
+					mkObs(2024, 1920000),
+					mkObs(2025, 2500000),
+					mkObs(2026, 2600000, "plan"),
+				],
+			},
+			{
+				code: "gewerbesteuer",
+				account: "4013000",
+				budget_row: 1,
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				section: "revenue",
+				total: false,
+				values: [
+					mkObs(2016, 1750000),
+					mkObs(2019, 2000000),
+					mkObs(2024, 2280000),
+					mkObs(2025, 2400000),
+					mkObs(2026, 2450000, "plan"),
+				],
+			},
+			{
+				code: "einkommensteuer_anteil",
+				account: "4021000",
+				budget_row: 1,
+				label_de: "Einkommensteueranteil",
+				label_en: "Income tax share",
+				section: "revenue",
+				total: false,
+				values: [
+					mkObs(2016, 3500000),
+					mkObs(2019, 3900000),
+					mkObs(2024, 4600000),
+					mkObs(2025, 4800000),
+					mkObs(2026, 5000000, "plan"),
+				],
+			},
+			{
+				code: "umsatzsteuer_anteil",
+				account: "4022000",
+				budget_row: 1,
+				label_de: "Umsatzsteueranteil",
+				label_en: "Turnover tax share",
+				section: "revenue",
+				total: false,
+				values: [
+					mkObs(2016, 380000),
+					mkObs(2019, 420000),
+					mkObs(2024, 510000),
+					mkObs(2025, 530000),
+					mkObs(2026, 550000, "plan"),
+				],
+			},
+			{
+				code: "schluesselzuweisungen",
+				account: "4111000",
+				budget_row: 2,
+				label_de: "Schlüsselzuweisungen",
+				label_en: "Key grants",
+				section: "revenue",
+				total: false,
+				values: [
+					mkObs(2016, 3100000),
+					mkObs(2018, 3400000),
+					mkObs(2019, 3600000),
+					mkObs(2024, 4500000),
+					mkObs(2025, 4700000),
+					mkObs(2026, 4900000, "plan"),
+				],
+			},
+			{
+				code: "kreisumlage",
+				account: "5372000",
+				budget_row: 15,
+				label_de: "Kreisumlage",
+				label_en: "District levy",
+				section: "levy",
+				total: false,
+				values: [
+					mkObs(2016, 3200000),
+					mkObs(2018, 3500000),
+					mkObs(2019, 3700000),
+					mkObs(2024, 4400000),
+					mkObs(2025, 4600000),
+					mkObs(2026, 4800000, "plan"),
+				],
+			},
+			{
+				code: "gewerbesteuerumlage",
+				account: "5341000",
+				budget_row: 15,
+				label_de: "Gewerbesteuerumlage",
+				label_en: "Trade tax levy",
+				section: "levy",
+				total: false,
+				values: [
+					mkObs(2016, 250000),
+					mkObs(2019, 264000),
+					mkObs(2024, 210000),
+					mkObs(2025, 220000),
+					mkObs(2026, 230000, "plan"),
+				],
+			},
+		],
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Unit tests
+// ---------------------------------------------------------------------------
+
+test("computeUnbrokenTail never compares across a break year and findMidSeriesGaps detects interior gaps", () => {
+	const pts = [
+		{ year: 2009, value: 4000000 },
+		{ year: 2010, value: 5300000 },
+		{ year: 2016, value: 9400000 },
+		{ year: 2019, value: 10500000 },
+		{ year: 2020, value: 11800000 },
+		{ year: 2022, value: 12100000 },
+		{ year: 2024, value: 14200000 },
+	];
+	const tail = computeUnbrokenTail(pts, [2010, 2016, 2019]);
+	assert.equal(tail.breakYear, 2019);
+	assert.equal(tail.from?.year, 2019);
+	assert.equal(tail.to?.year, 2024);
+	assert.equal(tail.hasSpan, true);
+
+	const noBreakTail = computeUnbrokenTail(pts, []);
+	assert.equal(noBreakTail.breakYear, null);
+	assert.equal(noBreakTail.from?.year, 2009);
+	assert.equal(noBreakTail.to?.year, 2024);
+
+	assert.deepEqual(findMidSeriesGaps([2019, 2020, 2022, 2023]), [2021]);
+	assert.deepEqual(findMidSeriesGaps([2020, 2021, 2022]), []);
+});
+
+test("buildCombinedTaxRates merges statistics + bylaws, leads with 2025 break, and refuses overlap disagreement", async () => {
+	const richStats = await buildRichStatsFixture();
+	const combined = buildCombinedTaxRates(richStats, "de");
+	assert.ok(combined);
+	assert.equal(combined.firstYear, 2004);
+	assert.equal(combined.lastYear, 2026);
+	assert.equal(combined.series.length, 3);
+	assert.equal(combined.sourceTransition?.year, 2025);
+	assert.deepEqual(combined.sourceTransition?.overlapYears, [2020, 2021, 2022, 2023, 2024]);
+	assert.ok(combined.leadBreakSentence?.includes("425 auf 600 Prozent"));
+	assert.equal(combined.tableRows.find((r) => r.year === 2024)?.sourceKind, "statistics");
+	assert.equal(combined.tableRows.find((r) => r.year === 2025)?.sourceKind, "bylaw");
+
+	// Mutate overlapping year 2024 to disagree -> must throw loudly.
+	const broken = structuredClone(richStats);
+	const bylawB = broken.indicators.find((i) => i.code === "bylaw_property_tax_b_rate");
+	bylawB.values.find((v) => v.fiscal_year === 2024).value = 430;
+	assert.throws(() => buildCombinedTaxRates(broken, "de"), /Tax rate mismatch.*property_tax_b_rate.*2024/);
+});
+
+test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, breaks, separate sources, and CSVs", async () => {
+	const richStats = await buildRichStatsFixture();
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview();
+	const accounts2024 = {
+		release: budget.release,
+		area: budget.area,
+		fiscal_year: 2024,
+		document: budget.plans[0].document,
+		columns: [{ fiscal_year: 2024, role: "actual", label: "Ergebnis 2024" }],
+		result: [
+			{
+				row: 1,
+				label: "Steuern",
+				feeds: 10,
+				sign: 1,
+				amounts: [9350000],
+				items: [
+					{ item: "4012000", label: "Grundsteuer B", amounts: [1921500], page: 10 },
+					{ item: "4013000", label: "Gewerbesteuer", amounts: [2284300], page: 10 },
+					{ item: "4021000", label: "Einkommensteueranteil", amounts: [4610200], page: 10 },
+					{ item: "4022000", label: "Umsatzsteueranteil", amounts: [512100], page: 10 },
+				],
+			},
+			{
+				row: 2,
+				label: "Zuweisungen",
+				feeds: 10,
+				sign: 1,
+				amounts: [4501200],
+				items: [{ item: "4111000", label: "Schlüsselzuweisungen", amounts: [4501200], page: 11 }],
+			},
+			{
+				row: 15,
+				label: "Transferaufwendungen",
+				feeds: 18,
+				sign: 1,
+				amounts: [4401800],
+				items: [{ item: "5372000", label: "Kreisumlage", amounts: [4401800], page: 12 }],
+			},
+		],
+		financial: [],
+		checks: { plan_comparisons: [], previous_year: null },
+	};
+	const accountsByYear = new Map([[2024, accounts2024]]);
+
+	const model = prepareDevelopmentPageModel({
+		financeStats: richStats,
+		population: pop,
+		budget,
+		taxOverview,
+		accountsByYear,
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "de",
+	});
+
+	assert.equal(model.firstYear, 2004);
+	assert.equal(model.lastYear, 2026);
+	assert.equal(model.chartWidth, SHARED_CHART_WIDTH);
+	assert.equal(model.chartPadLeft, SHARED_PAD_LEFT);
+	assert.equal(model.chartPadRight, SHARED_PAD_RIGHT);
+
+	// Q1: Debt
+	assert.ok(model.debt);
+	assert.deepEqual(model.debt.chart.years, model.yearsAsc);
+	assert.equal(model.debt.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
+	assert.ok(model.debt.sentence.includes("2019"), "debt sentence must start after last break (2019)");
+	assert.ok(!model.debt.sentence.includes("%"), "debt sentence must not compute percentage across break");
+	assert.ok(model.debt.sharedYearDiffNote?.includes("2024"));
+	assert.ok(model.debt.nonPublicNote?.includes("2021"));
+	const debtCsv = decodeDataCsv(model.debt.csvHref);
+	assert.ok(debtCsv.includes("2021,,"), "2021 total debt cell must be empty in CSV, never 0");
+
+	// Q2: Taxes
+	assert.ok(model.taxes);
+	assert.deepEqual(model.taxes.chart.years, model.yearsAsc);
+	assert.ok(model.taxes.chart.hasAccountsSeries);
+	assert.ok(model.taxes.chart.hasPlanMarkers);
+	const planSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "plan");
+	assert.ok(planSeries.length > 0 && planSeries.every((s) => s.connectLine === false));
+	assert.ok(model.taxes.sharedYearDiffNote?.includes("2024"));
+
+	// Q3: Tax rates
+	assert.ok(model.taxRates);
+	assert.deepEqual(model.taxRates.chart.years, model.yearsAsc);
+	assert.ok(model.taxRates.leadBreakSentence?.includes("425 auf 600 Prozent"));
+	const ratesCsv = decodeDataCsv(model.taxRates.csvHref);
+	assert.ok(ratesCsv.includes("2025,600,540,380"));
+
+	// Q4: District & state
+	assert.ok(model.districtState);
+	assert.deepEqual(model.districtState.chart.years, model.yearsAsc);
+	assert.ok(model.districtState.chart.hasPlanMarkers);
+	assert.ok(model.districtState.chart.hasAccountsSeries);
+	assert.ok(model.districtState.sentence.includes("2019"));
+	assert.ok(model.districtState.sharedYearDiffNote?.includes("2024"));
+
+	// Why not further
+	assert.ok(model.whyNotFurther.body.includes("2019"));
+	assert.ok(model.whyNotFurther.body.includes("1. Januar 2019"));
+
+	// Routes and glossary
+	assert.deepEqual(developmentAlternates(), { de: "/entwicklung/", en: "/en/development/" });
+	assert.equal(developmentRoute("de"), "/entwicklung/");
+	assert.equal(developmentRoute("en"), "/en/development/");
+	assert.ok(glossaryTermIds.includes("bruch-zeitreihe"));
+	assert.ok(de.pages.glossary.terms.some((t) => t.id === "bruch-zeitreihe"));
+	assert.ok(en.pages.glossary.terms.some((t) => t.id === "bruch-zeitreihe"));
+});
+
+// ---------------------------------------------------------------------------
+// Full build + Chromium + axe-core + alignment + 320px + dark + print tests
+// ---------------------------------------------------------------------------
+
+test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statistik/, cross-links, machine outputs, alignment, 320px, dark, print & axe-core", async () => {
+	const tmpBase = await mkdtemp(path.join(repoRoot, "_workspace", "dev-test-"));
+	await mkdir(tmpBase, { recursive: true });
+	const budgetApiDir = path.join(tmpBase, "haushalt-api");
+	const statsApiDir = path.join(tmpBase, "finanzstatistik-api");
+	const distFull = path.join(tmpBase, "dist-full");
+	const distNoStats = path.join(tmpBase, "dist-no-stats");
+
+	try {
+		await cp(fixtureApiRoot, budgetApiDir, { recursive: true });
+		await writeFile(
+			path.join(budgetApiDir, "v1/budget/999990000000/tax-overview.json"),
+			JSON.stringify(buildSampleTaxOverview(), null, 2),
+		);
+
+		await mkdir(path.join(statsApiDir, "v1/finance-stats"), { recursive: true });
+		const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+		await writeFile(path.join(statsApiDir, "v1/finance-stats/999990000000.json"), JSON.stringify(richStats, null, 2));
+		await cp(
+			path.join(pkgRoot, "tests/fixture/finanzstatistik/api/v1/finance-stats.json"),
+			path.join(statsApiDir, "v1/finance-stats.json"),
+		);
+
+		// 1. Build WITH finance-stats
+		const buildFull = buildSiteToOutDir(
+			budgetApiDir,
+			distFull,
+			{ BEVOELKERUNG_API_DIR: popFixtureApiRoot, FINANZSTATISTIK_API_DIR: statsApiDir },
+			{ allowFailure: true },
+		);
+		assert.equal(buildFull.status, 0, `full build failed:\n${buildFull.stderr}\n${buildFull.stdout}`);
+
+		// Verify /entwicklung/ and /en/development/ exist and contain required elements
+		const devDeHtml = await readFile(routeToDistFile(distFull, "/entwicklung/"), "utf8");
+		const devEnHtml = await readFile(routeToDistFile(distFull, "/en/development/"), "utf8");
+		assert.ok(devDeHtml.includes("Musterstadt seit 2004"));
+		assert.ok(devEnHtml.includes("Musterstadt since 2004"));
+		assert.ok(devDeHtml.includes("nicht preisbereinigt"));
+		assert.ok(devEnHtml.includes("not adjusted for inflation"));
+		assert.ok(devDeHtml.includes("425 auf 600 Prozent"));
+		assert.ok(devEnHtml.includes("425 to 600 percent"));
+		assert.ok(devDeHtml.includes("data-gap-cell"));
+		assert.ok(devDeHtml.includes("fehlt"));
+		assert.ok(devEnHtml.includes("missing"));
+		assert.ok(devDeHtml.includes("data-dev-why-not-further"));
+
+		// Verify /statistik/ shows verbatim breaks and 2025 tax-rate lead break
+		const statsDeHtml = await readFile(routeToDistFile(distFull, "/statistik/"), "utf8");
+		assert.ok(statsDeHtml.includes("data-tax-rates-lead-break"));
+		assert.ok(statsDeHtml.includes("425 auf 600 Prozent"));
+		assert.ok(statsDeHtml.includes("data-chart-break-notes"));
+		assert.ok(statsDeHtml.includes('href="/entwicklung/"'));
+
+		// Verify cross-links on start page, /verlauf/aufgabe/, /daten/, /einnahmen/, /einnahmen/steuern/
+		const homeDeHtml = await readFile(routeToDistFile(distFull, "/"), "utf8");
+		const trendDeHtml = await readFile(routeToDistFile(distFull, "/verlauf/aufgabe/"), "utf8");
+		const dataDeHtml = await readFile(routeToDistFile(distFull, "/daten/"), "utf8");
+		const incomeDeHtml = await readFile(routeToDistFile(distFull, "/2026/einnahmen/"), "utf8");
+		const incomeTaxesDeHtml = await readFile(routeToDistFile(distFull, "/2026/einnahmen/steuern/"), "utf8");
+		assert.ok(homeDeHtml.includes("data-overview-development-link"));
+		assert.ok(trendDeHtml.includes("data-trend-development-link"));
+		assert.ok(dataDeHtml.includes("data-data-series-breaks"));
+		assert.ok(dataDeHtml.includes("data-data-development-link"));
+		assert.ok(incomeDeHtml.includes("data-income-development-link"));
+		assert.ok(incomeTaxesDeHtml.includes("data-income-kind-development-link"));
+
+		// Header must keep strictly 3 entries (no /entwicklung/ in main nav!)
+		const mainNavHtml = homeDeHtml.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+		assert.ok(!mainNavHtml.includes("/entwicklung/"), "header nav must not add a 4th /entwicklung/ entry");
+
+		// Machine-readable outputs: llms.txt, compact briefs, glossary
+		const llmsTxt = await readFile(path.join(distFull, "llms.txt"), "utf8");
+		assert.ok(llmsTxt.includes("/entwicklung/"));
+		assert.ok(llmsTxt.includes("/en/development/"));
+		assert.ok(llmsTxt.includes("425 to 600 percent"));
+		assert.ok(llmsTxt.includes("cameral to double-entry accounting"));
+
+		const briefDeOverview = await readFile(path.join(distFull, "haushalt-kompakt.txt"), "utf8");
+		const briefDeTaxes = await readFile(path.join(distFull, "haushalt-steuern.txt"), "utf8");
+		assert.ok(briefDeOverview.length <= 9000);
+		assert.ok(briefDeTaxes.length <= 9000);
+		assert.ok(briefDeOverview.includes("/entwicklung/"));
+		assert.ok(briefDeTaxes.includes("/entwicklung/"));
+		assert.ok(briefDeTaxes.includes("425 auf 600 Prozent"));
+
+		// 2. Build WITHOUT FINANZSTATISTIK_API_DIR -> /entwicklung/ must NOT be emitted
+		const buildNoStats = buildSiteToOutDir(
+			budgetApiDir,
+			distNoStats,
+			{ BEVOELKERUNG_API_DIR: popFixtureApiRoot, FINANZSTATISTIK_API_DIR: "" },
+			{ allowFailure: true },
+		);
+		assert.equal(buildNoStats.status, 0, `no-stats build failed:\n${buildNoStats.stderr}`);
+		await assert.rejects(() => access(routeToDistFile(distNoStats, "/entwicklung/")));
+		await assert.rejects(() => access(routeToDistFile(distNoStats, "/en/development/")));
+
+		// 3. Chromium CDP verification: alignment across all 4 charts, 320px/375px/1280px, dark mode, print, axe-core
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const server = await startDistServer(distFull);
+			const browser = await launchCdpBrowser(chromeBin);
+			const axeBundle = await loadAxeCoreSource();
+			const axeSource = axeBundle?.source ?? null;
+			try {
+				for (const width of [1280, 375, 320]) {
+					await browser.setViewport(width, 900);
+					for (const route of ["/entwicklung/", "/en/development/", "/statistik/"]) {
+						await browser.goto(`${server.origin}${route}`);
+						const overflow = await browser.eval(
+							"({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth })",
+						);
+						assert.ok(overflow.sw <= overflow.vw, `${width}px ${route}: overflow ${overflow.sw} > ${overflow.vw}`);
+
+						// Check year-axis alignment across all 4 charts on /entwicklung/ at 1280px
+						if (width === 1280 && route === "/entwicklung/") {
+							const align = await browser.eval(`(() => {
+								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')];
+								return svgs.map((svg) => {
+									const rect = svg.getBoundingClientRect();
+									const y2005 = svg.querySelector('[data-axis-year="2005"]')?.getBoundingClientRect().x ?? null;
+									const y2015 = svg.querySelector('[data-axis-year="2015"]')?.getBoundingClientRect().x ?? null;
+									const y2025 = svg.querySelector('[data-axis-year="2025"]')?.getBoundingClientRect().x ?? null;
+									return { width: Math.round(rect.width), y2005, y2015, y2025 };
+								});
+							})()`);
+							assert.equal(align.length, 4, "expected 4 aligned charts on /entwicklung/");
+							for (let i = 1; i < align.length; i++) {
+								assert.ok(
+									Math.abs(align[i].width - align[0].width) <= 2,
+									`chart ${i} width ${align[i].width} differs from chart 0 width ${align[0].width}`,
+								);
+								for (const key of ["y2005", "y2015", "y2025"]) {
+									assert.ok(align[0][key] !== null && align[i][key] !== null, `missing ${key} tick on chart ${i}`);
+									assert.ok(
+										Math.abs(align[i][key] - align[0][key]) <= 2,
+										`chart ${i} ${key} x=${align[i][key]} not aligned with chart 0 x=${align[0][key]}`,
+									);
+								}
+							}
+						}
+
+						// Run axe-core in light and dark themes at 320px and 1280px
+						if (axeSource && (width === 320 || width === 1280)) {
+							for (const theme of ["light", "arbo-dark"]) {
+								await browser.eval(
+									theme === "arbo-dark"
+										? 'document.documentElement.dataset.theme = "arbo-dark"'
+										: "delete document.documentElement.dataset.theme",
+								);
+								await browser.eval(axeSource);
+								const violations = await browser.eval(
+									`(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"] })).violations.map((v) => ({ id: v.id, nodes: v.nodes.length })))()`,
+								);
+								assert.deepEqual(violations, [], `${width}px ${theme} ${route}: axe violations`);
+							}
+							await browser.eval("delete document.documentElement.dataset.theme");
+						}
+					}
+				}
+
+				// Print media verification on /entwicklung/
+				await browser.setViewport(1280, 900);
+				await browser.goto(`${server.origin}/entwicklung/`);
+				await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+				const printCheck = await browser.eval(`(() => {
+					const jump = document.querySelector("[data-dev-jump-nav]");
+					const wrap = document.querySelector(".dev-table-wrap");
+					return {
+						jumpDisplay: jump ? getComputedStyle(jump).display : null,
+						wrapOverflow: wrap ? getComputedStyle(wrap).overflowX : null,
+					};
+				})()`);
+				assert.equal(printCheck.jumpDisplay, "none", "jump nav must hide in print");
+				assert.equal(printCheck.wrapOverflow, "visible", "table wrapper must not clip in print");
+			} finally {
+				await browser.close();
+				await server.close();
+			}
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+// ---------------------------------------------------------------------------
+// Optional local real-data verification when `.workpack/hh-history-web/input` exists
+// ---------------------------------------------------------------------------
+
+test("Real Malente datasets (when present in .workpack input): model builds all 4 questions cleanly", async (t) => {
+	const realStatsPath = path.join(
+		repoRoot,
+		".workpack/hh-history-web/input/finanzstatistik/api/v1/finance-stats/010550028028.json",
+	);
+	const realBudgetPath = path.join(repoRoot, ".workpack/hh-history-web/input/haushalt-api/v1/budget/010550028028.json");
+	const realTaxOvPath = path.join(
+		repoRoot,
+		".workpack/hh-history-web/input/haushalt-api/v1/budget/010550028028/tax-overview.json",
+	);
+	const realPopPath = path.join(
+		repoRoot,
+		".workpack/hh-history-web/input/bevoelkerung/api/v1/population/010550028028.json",
+	);
+	try {
+		await access(realStatsPath);
+		await access(realBudgetPath);
+		await access(realTaxOvPath);
+		await access(realPopPath);
+	} catch {
+		t.skip("real workpack input not present in this checkout");
+		return;
+	}
+
+	const [stats, budget, taxOverview, population] = await Promise.all([
+		readFile(realStatsPath, "utf8").then(JSON.parse),
+		readFile(realBudgetPath, "utf8").then(JSON.parse),
+		readFile(realTaxOvPath, "utf8").then(JSON.parse),
+		readFile(realPopPath, "utf8").then(JSON.parse),
+	]);
+	const accountsByYear = new Map();
+	for (const fy of budget.years ?? []) {
+		if (!fy.accounts) continue;
+		const accPath = path.join(
+			repoRoot,
+			`.workpack/hh-history-web/input/haushalt-api/v1/budget/010550028028/accounts/${fy.fiscal_year}.json`,
+		);
+		accountsByYear.set(fy.fiscal_year, JSON.parse(await readFile(accPath, "utf8")));
+	}
+
+	const statsModel = prepareFinanceStatsPageModel(stats, population, "de");
+	assert.equal(statsModel.taxRatesChart?.firstYear, 2004);
+	assert.equal(statsModel.taxRatesChart?.lastYear, 2026);
+	assert.ok(statsModel.taxRatesChart?.leadBreakSentence?.includes("425 auf 600 Prozent"));
+
+	const devModel = prepareDevelopmentPageModel({
+		financeStats: stats,
+		population,
+		budget,
+		taxOverview,
+		accountsByYear,
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "de",
+	});
+	assert.equal(devModel.municipality, "Malente");
+	assert.equal(devModel.firstYear, 2004);
+	assert.equal(devModel.lastYear, 2026);
+	assert.equal(devModel.debt?.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
+	assert.ok(devModel.debt?.breakNotes !== undefined || (devModel.debt?.chart.breakNotes.length ?? 0) >= 4);
+	assert.ok(devModel.taxes?.sharedYearDiffNote?.includes("2024"));
+	assert.ok(devModel.taxRates?.leadBreakSentence?.includes("425 auf 600 Prozent"));
+	assert.ok(devModel.districtState?.sharedYearDiffNote?.includes("2025"));
+});

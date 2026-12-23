@@ -7,6 +7,7 @@ import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
+	developmentRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
 	financeStatsFrozenApiPrefixRoute,
@@ -356,6 +357,40 @@ export const GET: APIRoute = async ({ site }) => {
 		const fsOpenApiUrl = abs(openApiRoutes.finanzstatistik);
 		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats"));
 		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats", ars));
+		const fsBreakLines: string[] = [];
+		const seenFsBreaks = new Set<string>();
+		for (const ind of financeStats.indicators) {
+			for (const brk of ind.breaks ?? []) {
+				const text = brk.text_en.trim();
+				const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
+				if (seenFsBreaks.has(key)) continue;
+				seenFsBreaks.add(key);
+				fsBreakLines.push(
+					`- ${fill(t.financeStatsBreakLine, {
+						year: brk.fiscal_year,
+						kind: brk.kind,
+						series: ind.label_en,
+						text,
+					})}`,
+				);
+			}
+		}
+		if (taxOverview?.breaks?.length) {
+			for (const brk of taxOverview.breaks) {
+				const text = brk.text_en.trim();
+				const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
+				if (seenFsBreaks.has(key)) continue;
+				seenFsBreaks.add(key);
+				fsBreakLines.push(
+					`- ${fill(t.financeStatsBreakLine, {
+						year: brk.fiscal_year,
+						kind: brk.kind,
+						series: copy.en.development.overviewResultLegend,
+						text,
+					})}`,
+				);
+			}
+		}
 		financeStatsSection.push(
 			`## ${t.financeStatsHeading}`,
 			"",
@@ -371,10 +406,13 @@ export const GET: APIRoute = async ({ site }) => {
 				: []),
 			`- ${t.financeStatsPageDeLabel}: ${abs(statisticsRoute("de"))}`,
 			`- ${t.financeStatsPageEnLabel}: ${abs(statisticsRoute("en"))}`,
+			`- ${t.developmentPageDeLabel}: ${abs(developmentRoute("de"))}`,
+			`- ${t.developmentPageEnLabel}: ${abs(developmentRoute("en"))}`,
 			`- ${t.financeStatsApiPrefixLabel}: \`${fsApiPrefix}\``,
 			`- ${t.financeStatsOpenApiLabel}: ${fsOpenApiUrl}`,
 			`- ${t.financeStatsApiAreasLabel}: ${fsApiAreasUrl}`,
 			`- ${t.financeStatsApiAreaLabel}: ${fsApiAreaUrl}`,
+			...(fsBreakLines.length > 0 ? ["", `### ${t.financeStatsBreaksHeading}`, "", ...fsBreakLines] : []),
 			...(fsSourceLines.length > 0 ? ["", `### ${t.financeStatsSourcesHeading}`, "", ...fsSourceLines] : []),
 			...(fsFileLines.length > 0 ? ["", `### ${t.financeStatsFilesHeading}`, "", ...fsFileLines] : []),
 			"",

@@ -1406,6 +1406,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				zuweisung: /\bSchlüsselzuweisungen\b|\bSteuern und Zuweisungen\b/,
 				doppik: /\bDoppik\b/i,
 				kameralistik: /\bKameralistik\b/i,
+				"bruch-zeitreihe": /\bBruch in der Zeitreihe\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1435,6 +1436,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				zuweisung: /\btaxes or grants\b|\bkey grants\b/i,
 				doppik: /\bDoppik\b/i,
 				kameralistik: /\bKameralistik\b/i,
+				"bruch-zeitreihe": /\bbreak in a time series\b/i,
 			},
 		};
 

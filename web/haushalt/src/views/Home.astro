@@ -23,6 +23,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
+	developmentRoute,
 	directoryRoute,
 	externalLinks,
 	glossaryAnchor,
@@ -122,6 +123,10 @@ const [budget, population, financeStats, configuredTopics, areasEn, accountingSw
 	loadAccountingSwitch(selected.area.ars),
 ]);
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
+const financeStatsYears = financeStats
+	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
+	: [];
+const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
@@ -1326,6 +1331,15 @@ const hasHomePerCapita = Boolean(
 							{ov.trendLink}
 						</a>
 					</p>
+
+					{financeStats && financeStatsFirstYear !== null && (
+						<p class="years-trend-row" data-overview-development-link>
+							<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
+							<a class="years-trend-link" href={developmentRoute(locale)}>
+								{t.nav.development}
+							</a>
+						</p>
+					)}
 				</div>
 				<OverviewUnitScript />
 			</>
@@ -1383,6 +1397,15 @@ const hasHomePerCapita = Boolean(
 						{ov.trendLink}
 					</a>
 				</p>
+
+				{financeStats && financeStatsFirstYear !== null && (
+					<p class="years-trend-row" data-overview-development-link>
+						<span>{fill(t.development.crossLinkFromHome, { firstYear: financeStatsFirstYear })}</span>{" "}
+						<a class="years-trend-link" href={developmentRoute(locale)}>
+							{t.nav.development}
+						</a>
+					</p>
+				)}
 			</div>
 		)}
 	</section>

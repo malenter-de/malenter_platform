@@ -1,0 +1,17 @@
+---
+// German long-term development page at `/entwicklung/`.
+// Emits nothing when official finance statistics are not configured.
+import { getFinanceStats, resolveMunicipality } from "../../lib/api/index.ts";
+import Development from "../../views/Development.astro";
+
+export async function getStaticPaths() {
+	const selected = await resolveMunicipality();
+	const stats = await getFinanceStats(selected.area.ars, selected.area.name);
+	if (!stats) {
+		return [];
+	}
+	return [{ params: { slug: undefined } }];
+}
+---
+
+<Development locale="de" />

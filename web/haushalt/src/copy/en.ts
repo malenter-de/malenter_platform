@@ -87,6 +87,7 @@ export const en: Copy = {
 		trend: "Over the years",
 		questions: "Common questions",
 		glossary: "Glossary",
+		development: "Long-term development",
 		statistics: "Official statistics",
 		data: "Sources and data",
 		askAi: "Ask AI",
@@ -172,6 +173,8 @@ export const en: Copy = {
 		glossaryDescription: "Municipal budget terms explained in plain sentences.",
 		statisticsDescription:
 			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
+		developmentDescription:
+			"{municipality} since {firstYear}: debt, taxes, tax rates, and district and state flows as long series with marked breaks.",
 		askAiDescription:
 			"Ask questions about the {municipality} budget with ChatGPT, Gemini or Claude: copy one text, paste it into your own AI app, and ask in your own words.",
 		compactBriefTitle: "Budget {municipality}: {title} (plain text)",
@@ -195,6 +198,7 @@ export const en: Copy = {
 		links: {
 			directory: "Tasks A–Z",
 			questions: "Common questions",
+			development: "Long-term development",
 			statistics: "Official statistics",
 			askAi: "Ask AI",
 			glossary: "Glossary",
@@ -1228,6 +1232,18 @@ export const en: Copy = {
 		censusBreakYearFallback: "{year} census",
 		censusBreakChartNote:
 			"Dashed lines mark years where official resident statistics state a new census basis ({breaks}); a jump there can come from the new resident count alone.",
+		breakShortMark: "new basis",
+		breakSourceMark: "new source",
+		breakLegendLabel: "Break in the time series (new basis)",
+		sourceChangeLegendLabel: "Source switch ({source})",
+		breaksHeading: "Breaks in this time series",
+		breaksColHeader: "Break / note",
+		taxRatesSourceColHeader: "Source",
+		taxRatesBylawLegend: "Budget bylaw (from {year})",
+		taxRatesSourceNote:
+			"Up to {statLastYear} from {statSource}, from {bylawFirstYear} from {bylawSource}; both sources agree in every overlapping year.",
+		developmentLinkIntro: "The four long time series on one shared year axis with marked breaks:",
+		developmentLinkLabel: "Long-term development",
 		slotPointAlt: "{year}: {display} (exact {exact})",
 		slotMissingAlt: "{year}: no value published",
 		missingCellAlt: "no value published",
@@ -1239,6 +1255,147 @@ export const en: Copy = {
 		yearRootLinePrefix: "Debt according to official statistics ({year}):",
 		yearRootLineValue: "{amount} per resident",
 		yearRootLineLink: "Official statistics",
+	},
+	development: {
+		canonicalName: "Long-term development",
+		breadcrumb: "Long-term development",
+		eyebrow: "Long-term development · {firstYear}–{lastYear}",
+		pageHeading: "{municipality} since {firstYear}",
+		lead: "Four long time series on one shared year axis: debt, taxes, tax rates, and money flowing between municipality, district and state.",
+		inflationNotice: "All euro amounts are not adjusted for inflation (nominal figures for each year).",
+		breaksIntro:
+			"At every break in a time series, the line is interrupted and the explanation from the data stands below the chart. Figures on two sides of a break are never compared.",
+		jumpNavLabel: "Jump links on this page",
+		jumpDebt: "Debt",
+		jumpTaxes: "Taxes",
+		jumpTaxRates: "Tax rates",
+		jumpDistrictState: "District and state",
+		jumpWhyNotFurther: "Why not further back?",
+		missingGapWord: "missing",
+		notCollectedWord: "–",
+		notCollectedAlt: "not collected",
+		missingYearAlt: "{year}: missing (no value published)",
+		breakShortLabel: "new basis",
+		sourceSwitchShortLabel: "new source",
+		breakLegend: "Break (new basis)",
+		sourceSwitchLegend: "Source switch",
+		planLegend: "Plan (budget plan, not actual)",
+		accountsLegend: "Annual accounts (exact)",
+		overviewResultLegend: "Budget plan overview (result, rounded to €1,000)",
+		overviewPlanLegend: "Budget plan overview (plan, rounded to €1,000)",
+		statSourceLegend: "Official statistics",
+		tableSummary: "Show as table: {title}",
+		csvDownloadLabel: "Download {title} as CSV",
+		colYear: "Year",
+		colSource: "Source",
+		colKind: "Kind",
+		colBreak: "Break / note",
+		kindResult: "Result",
+		kindPlan: "Plan",
+		kindStat: "Statistics",
+		kindBylaw: "Budget bylaw",
+		kindAccounts: "Annual accounts",
+		q1Heading: "How have the debts developed?",
+		q1ChartTitle: "Core budget debt ({firstYear}–{lastYear})",
+		q1PanelTotal: "Total in euros (statistical office)",
+		q1PanelPerResident: "Per resident in euros",
+		q1TableTitle: "Core budget debt by year",
+		q1TableRegion: "Table of core budget debt by year",
+		q1TableCaption:
+			"Core budget debt by year in euros and per resident (not adjusted for inflation; missing years are marked as “missing”, never 0).",
+		q1SentenceBreakTail:
+			"Since the last break in {breakYear}, core budget debt rose from {fromAmount} ({fromYear}) to {toAmount} ({toYear}, not adjusted for inflation).",
+		q1SentenceBreakTailFall:
+			"Since the last break in {breakYear}, core budget debt fell from {fromAmount} ({fromYear}) to {toAmount} ({toYear}, not adjusted for inflation).",
+		q1SentenceBreakTailFlat:
+			"Since the last break in {breakYear}, core budget debt stayed unchanged at {toAmount} ({fromYear} to {toYear}, not adjusted for inflation).",
+		q1SentenceNoBreakRise:
+			"From {fromYear} to {toYear}, core budget debt rose from {fromAmount} to {toAmount} (not adjusted for inflation).",
+		q1SentenceNoBreakFall:
+			"From {fromYear} to {toYear}, core budget debt fell from {fromAmount} to {toAmount} (not adjusted for inflation).",
+		q1SentenceNoBreakFlat:
+			"From {fromYear} to {toYear}, core budget debt stayed at {toAmount} (not adjusted for inflation).",
+		q1SentenceLatestOnly:
+			"In the latest year {toYear}, core budget debt stood at {toAmount} (not adjusted for inflation).",
+		q1SentenceMissingAddendum: " For {years}, the total figure is missing (no value published).",
+		q1SentencePerResidentAddendum: " Per resident, Wegweiser Kommune reports {amount} for {year}.",
+		q1SharedYearDiff:
+			"Difference in the shared year {year}: {seriesA} reports {valA}, {seriesB} reports {valB} (difference {diff} due to different population bases and rounding).",
+		q1NonPublicNote:
+			"For {years}, the statistical office reports debt to the non-public sector only ({details}), not total core budget debt.",
+		q2Heading: "How much do the taxes bring in?",
+		q2ChartTitle: "Main tax revenues in euros ({firstYear}–{lastYear})",
+		q2TableTitle: "Tax revenues by year and source",
+		q2TableRegion: "Table of tax revenues by year and source",
+		q2TableCaption:
+			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan preliminary-report overviews (rounded to €1,000; not adjusted for inflation).",
+		q2SharedTaxesLabel: "Income and turnover tax shares combined (up to {year})",
+		q2SentenceCombined:
+			"In official statistics for {statYear}, {topLabel} brought in the most at {topAmount}, followed by {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}); all amounts not adjusted for inflation.",
+		q2SentenceAccountsTail: " Annual accounts carry the series on to {accYear}: {accSummary}.",
+		q2SentencePlanTail: " For {planYear}, the budget plan estimates (rounded to €1,000): {planSummary}.",
+		q2SharedYearDiffIntro:
+			"Difference between official statistics and annual accounts in the shared year {year} (cash-basis statistics vs accrual accounts): {items}.",
+		q2SharedYearDiffItem: "{label}: {statVal} (statistics) vs {accVal} (annual accounts, difference {diff})",
+		q2IncomeLinkIntro: "Single accounts and the course since {budgetFirstYear} live on the income pages:",
+		q2IncomeLinkTaxes: "Taxes in the {year} budget",
+		q2IncomeLinkOverview: "All income {year}",
+		q3Heading: "How have the tax rates changed?",
+		q3ChartTitle: "Local tax assessment rates ({firstYear}–{lastYear})",
+		q3TableTitle: "Local tax assessment rates by year and source",
+		q3TableRegion: "Table of local tax assessment rates by year",
+		q3TableCaption:
+			"Local tax assessment rates in percent by year with the source named for each year (statistical office up to {statLastYear}, budget bylaws thereafter).",
+		q3SentenceFallback: "In {lastYear}, the local tax assessment rates stood at {summary}.",
+		q3SourceTransitionNote:
+			"Source switch from {transitionYear}: up to {statLastYear} rates come from official statistics ({statSource}), from {transitionYear} from the municipal budget bylaws ({bylawSource}); both sources agree in every overlapping year ({overlapYears}).",
+		q4Heading: "What goes to and comes from district and state?",
+		q4ChartTitle: "Key grants and district levy ({firstYear}–{lastYear})",
+		q4PanelEur: "Total in euros (budget-plan overview & annual accounts)",
+		q4PanelPerResident: "Per resident in euros (Wegweiser Kommune)",
+		q4TableTitle: "Key grants and levies by year",
+		q4TableRegion: "Table of key grants and levies by year",
+		q4TableCaption:
+			"Key grants from the state and levies to the district per resident (Wegweiser Kommune) and in euros from the budget-plan overview (rounded to €1,000) and annual accounts (exact); not adjusted for inflation.",
+		q4ColKeyGrantsPerRes: "Key grants per res. (Wegweiser)",
+		q4ColLevyPerRes: "District/assoc. levy per res. (Wegweiser)",
+		q4ColKeyGrantsOverview: "Key grants (overview, €1,000)",
+		q4ColDistrictLevyOverview: "District levy (overview, €1,000)",
+		q4ColTradeLevyOverview: "Trade tax levy (overview, €1,000)",
+		q4ColKeyGrantsAccounts: "Key grants (annual accounts)",
+		q4ColDistrictLevyAccounts: "District levy (annual accounts)",
+		q4SentencePostBreak:
+			"Since the switch to double-entry accounting ({breakYear}), state key grants in actual results rose from {grantsFrom} ({fromYear}) to {grantsTo} ({toYear}), while the district levy rose from {levyFrom} to {levyTo} (not adjusted for inflation).",
+		q4SentenceLatestOnly:
+			"In the latest actual year {toYear}, the municipality received {grantsTo} in key grants from the state and paid {levyTo} in district levy (not adjusted for inflation).",
+		q4SentencePlanAddendum:
+			" For {planYear}, the budget plan estimates {grantsPlan} in key grants and {levyPlan} for the district levy.",
+		q4SentencePerResAddendum:
+			" Per resident, Wegweiser Kommune reports {grantsPerRes} in key grants and {levyPerRes} in district/association levy for {year}.",
+		q4SharedYearDiff:
+			"Difference in the shared year {year}: the budget-plan overview rounds to €1,000 ({overviewSummary}), whereas the annual accounts report the exact amount ({accountsSummary}).",
+		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",
+		q4IncomeLinkLabel: "Income and levies {year}",
+		whyNotHeading: "Why don't individual tasks go back further?",
+		whyNotBody:
+			"Individual tasks such as fire brigade, day care or schools exist from {year} only: the municipality switched its bookkeeping from cameral to double-entry accounting on {date}, and older budget plans were never published online.",
+		whyNotBodyFallback:
+			"Individual tasks such as fire brigade, day care or schools exist from {year} only, because older budget plans were never published online under double-entry accounting.",
+		whyNotTrendLink: "Over the years (tasks since {year})",
+		whyNotStatsLink: "Official statistics (all indicators)",
+		crossLinkFromTrend: "Debt, taxes, tax rates, and district and state flows back to {firstYear} with marked breaks:",
+		crossLinkFromHome: "Debt, taxes, tax rates, and district and state flows back to {firstYear}:",
+		crossLinkFromIncome: "Long-term course of taxes, tax rates and levies since {firstYear}:",
+		crossLinkFromTopic: "Long-term course of taxes and tax rates since {firstYear}:",
+		fallbackLabels: {
+			propertyTaxB: "Property tax B",
+			tradeTax: "Trade tax",
+			incomeTax: "Income tax share",
+			turnoverTax: "Turnover tax share",
+			keyGrants: "Key grants",
+			districtLevy: "District levy",
+			tradeLevy: "Trade tax levy",
+		},
 	},
 	source: {
 		heading: "Source",
@@ -1684,6 +1841,11 @@ export const en: Copy = {
 				sourceChangeNote:
 					"Changes made: figures selected for the municipality, grouped by indicator and prepared for charts.",
 				downloadsHeading: "Official finance-statistics downloads",
+				breaksHeading: "Documented breaks in the time series",
+				breaksIntro:
+					"The following breaks come straight from the released datasets. Values before and from a break year must not be compared as one continuous series:",
+				breaksSeriesLabel: "{series} ({year}): {text}",
+				developmentPageLink: "Long-term development (time series since {firstYear})",
 				downloadsIntro:
 					"The complete files of this official finance-statistics release are available to download (dataset licence: {licence}; each row also names its own source's licence).",
 				fileLinkAriaLabel: "{fileName} (official finance statistics)",
@@ -2045,6 +2207,15 @@ export const en: Copy = {
 					definition:
 						"Cash-based municipal accounting that records money coming in and going out during a year. It does not record the wear of assets, pension obligations or a balance sheet. Figures under Kameralistik are therefore not directly comparable with later years under Doppik.",
 				},
+				{
+					id: "bruch-zeitreihe",
+					term: "Break in a time series",
+					germanTerm: "Bruch in der Zeitreihe",
+					short:
+						"A point where statistical definitions, population basis, bookkeeping or tax law change, so figures before and after cannot be compared directly.",
+					definition:
+						"A point where statistical definitions, population basis, bookkeeping or tax law change, so figures before and after cannot be compared directly. Examples include an expanded debt definition, a new census population basis, switching from cameral to double-entry accounting, or property tax reform; figures on two sides of a break must not be compared directly or turned into one percentage change.",
+				},
 			] satisfies GlossaryEntry[],
 		},
 		notFound: {
@@ -2294,6 +2465,11 @@ export const en: Copy = {
 		financeStatsYearRange: "{first} to {last} ({count} indicators)",
 		financeStatsPageDeLabel: "Portal page (German)",
 		financeStatsPageEnLabel: "Portal page (English)",
+		developmentPageDeLabel: "Long-term development (German)",
+		developmentPageEnLabel: "Long-term development (English)",
+		financeStatsBreaksHeading: "Documented breaks in the time series",
+		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
+		taxOverviewBreaksHeading: "Breaks in the preliminary-report tax and levy overview",
 		financeStatsApiPrefixLabel: "Frozen API prefix (finance statistics)",
 		financeStatsOpenApiLabel: "OpenAPI specification (finance statistics; `servers` names the frozen prefix)",
 		financeStatsFilesHeading: "Official finance-statistics dataset files",
@@ -2554,7 +2730,8 @@ export const en: Copy = {
 		sec5NoDetailsNote:
 			"Individual tax, grant or levy account lines are not broken down in the released plans of this release.",
 		sec5RatesHeading: "Official local tax assessment rates (Hebesätze)",
-		sec5RatesPathNote: "Page path: {path}",
+		sec5RatesPathNote: "Page path: {path} (long-term course: {devPath})",
+		sec5RatesBreaksNote: "Breaks in tax rates and taxes: {breaks}",
 		sec5ColRate: "Rate",
 		sec5NoDataNote: "Ordinary income kinds are not reported in this release.",
 		sec6Heading: "Debt, new loans, repayment and interest",
@@ -2570,13 +2747,14 @@ export const en: Copy = {
 		sec6DebtHeading: "Debt level from official finance statistics (core budget)",
 		sec6DebtIntro:
 			"Separate dataset from external official sources (“–” = no value published); the two per-resident series differ slightly because the publishers use different population bases and rounding.",
+		sec6DebtBreaksNote: "Breaks (never compare values across a break): {breaks}",
 		sec6DebtColYear: "Year",
 		sec6DebtColTotal: "Total debt",
 		sec6DebtColNonPublic: "Non-public only",
 		sec6DebtColPerResPrimary: "Per res. (Wegweiser)",
 		sec6DebtColPerResStat: "Per res. (Stat. office)",
 		sec6DebtColSource: "Source",
-		sec6DebtPage: "Page path: {path}",
+		sec6DebtPage: "Page path: {path} (long-term course since {firstYear}: {devPath})",
 		sec6NoDebtStatsNote: "Official debt statistics (core budget) are not included in this release.",
 		sec7Heading: "Main areas and product groups",
 		sec7Intro:

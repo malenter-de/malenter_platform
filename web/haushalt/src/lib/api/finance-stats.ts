@@ -13,6 +13,7 @@ export type FinanceStatsAreaList =
 export type FinanceStats = operations["getFinanceStats"]["responses"]["200"]["content"]["application/json"];
 export type FinanceIndicatorSeries = components["schemas"]["FinanceIndicatorSeries"];
 export type FinanceIndicatorUnit = FinanceIndicatorSeries["unit"];
+export type FinanceSeriesBreak = components["schemas"]["SeriesBreak"];
 export type FiscalYearValue = components["schemas"]["FiscalYearValue"];
 export type FinanceStatsRelease = components["schemas"]["Release"];
 export type FinanceStatsSource = components["schemas"]["Source"];
