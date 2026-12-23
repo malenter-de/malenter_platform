@@ -1222,6 +1222,66 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								0,
 								`${route}: Director 4 single-line debt panels must leave series out of legend (got ${debtLeg?.seriesCount})`,
 							);
+
+							// Director 5 & 6: numbered break marks (1, 2, 3), no "neue Zählweise" text inside SVGs,
+							// 1:1 marks == notes, legend says "Bruch: ab hier anders gezählt", and 2025 rate decision stands once
+							const breaksCheck = await browser.eval(`(() => {
+								return [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
+									const id = sec.getAttribute('data-dev-section');
+									const svgText = [...sec.querySelectorAll('svg text')].map((el) => el.textContent?.trim() ?? '').join(' ');
+									const badges = [...sec.querySelectorAll('[data-break-badge]')].map((el) => el.textContent?.trim() ?? '');
+									const notes = [...sec.querySelectorAll('[data-break-note-num]')].map((el) => ({
+										num: el.getAttribute('data-break-note-num'),
+										year: el.getAttribute('data-break-note-year'),
+									}));
+									const breakLegText = sec.querySelector('[data-history-break-legend], [data-step-break-legend]')?.textContent?.trim() ?? '';
+									const secText = sec.textContent ?? '';
+									return { id, svgText, badges, notes, breakLegText, secText };
+								});
+							})()`);
+							const isEn = route.startsWith("/en/");
+							for (const bc of breaksCheck) {
+								assert.ok(
+									!/neue Zählweise|new basis/i.test(bc.svgText),
+									`${route} ${bc.id}: Director 5 forbids "neue Zählweise"/"new basis" inside SVG drawing`,
+								);
+								assert.equal(
+									bc.badges.length,
+									bc.notes.length,
+									`${route} ${bc.id}: Director 5 requires number of marks (${bc.badges.length}) == number of notes (${bc.notes.length})`,
+								);
+								const noteYears = bc.notes.map((n) => n.year).filter(Boolean);
+								assert.equal(
+									new Set(noteYears).size,
+									noteYears.length,
+									`${route} ${bc.id}: Director 5 requires at most one note per year (got ${noteYears.join(",")})`,
+								);
+							}
+							const debtBc = breaksCheck.find((b) => b.id === "debt");
+							assert.ok(debtBc && debtBc.badges.length >= 4, `${route}: debt chart must have numbered break badges`);
+							assert.ok(
+								debtBc.badges.every((t) => /^\d+$/.test(t)),
+								`${route}: Director 5 debt break marks must be numbers (1, 2, 3), got ${JSON.stringify(debtBc.badges)}`,
+							);
+							assert.equal(
+								debtBc.breakLegText,
+								isEn ? "Break: counted differently from here" : "Bruch: ab hier anders gezählt",
+								`${route}: Director 5 break legend text mismatch`,
+							);
+							const ratesBc = breaksCheck.find((b) => b.id === "tax-rates");
+							assert.ok(ratesBc, `${route}: missing tax-rates section`);
+							assert.match(
+								ratesBc.breakLegText,
+								isEn ? /decision/i : /beschluss/i,
+								`${route}: Director 6 tax-rates legend must identify 2025 as a decision, got "${ratesBc.breakLegText}"`,
+							);
+							const ratePhrase = isEn ? "425 to 600 percent" : "425 auf 600 Prozent";
+							const occurrences = ratesBc.secText.split(ratePhrase).length - 1;
+							assert.equal(
+								occurrences,
+								1,
+								`${route}: Director 6 requires 2025 rate-rise sentence ONCE on the page, found ${occurrences} times`,
+							);
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
