@@ -80,3 +80,54 @@ just setup                                     # pnpm install --frozen-lockfile
   `scripts/ci-setup.sh`.
 - `pnpm-lock.yaml` and `pnpm-workspace.yaml` live in `web/` beside its
   `package.json`.
+
+## Adding a dataset
+
+A new dataset package under `packages/<name>/` (beside `bevoelkerung` and
+`finanzstatistik`) plugs into the shared mechanics in
+[`packages/malenter`](../packages/malenter/src/malenter/) and
+[`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts).
+The gate stage `Shared Mechanics` in
+[`scripts/project_checks.py`](../scripts/project_checks.py) refuses copies of
+those mechanics across dataset packages, out of `malenter`, or across web API
+clients outside `frozen.ts`.
+
+### What a new dataset gets
+
+| Layer | Provided by | What you reuse |
+|---|---|---|
+| Instance & source config | [`malenter.instance`](../packages/malenter/src/malenter/instance.py) | `AreaConfig`, `InstanceConfig`, `InstanceConfigError`, `load_instance`, `ars_to_ags`, `open_source_toml`, `parse_source_header`, `validate_url`, `read_toml`, field validators |
+| Core database upserts & file helpers | [`malenter.load`](../packages/malenter/src/malenter/load.py) | `LoadError`, `sha256_file`, `parse_fetched_at`, `validate_file_meta`, `ensure_area`, `ensure_source`, `ensure_document` |
+| Dataset registration | [`malenter.register`](../packages/malenter/src/malenter/register.py) | `python -m malenter.register --instance <dir>` reads `[datasets.<name>]` from `instance.toml` into `core.dataset` |
+| Transactional release & file export | [`malenter.release`](../packages/malenter/src/malenter/release.py) and [`malenter.export`](../packages/malenter/src/malenter/export.py) | `TableExportSpec`, `TableReleaseSpec` (`.release()`), `write_table_release_files`, `validate_source_row`, `format_table_release_summary` — handles `SET LOCAL ROLE malenter_release`, label numbering, `core.release` / `published.release` / `published.source`, CSV + Parquet + `datapackage.json` + `LICENSE.txt` + `manifest.json`, and atomic staging |
+| Published answers & OpenAPI freeze | [`malenter.freeze`](../packages/malenter/src/malenter/freeze.py) | `ProblemError`, `ReleaseRow`, `load_published_release_row`, `load_validated_published_sources`, `resolve_published_release`, `group_rows_by_area`, `AreaFreezeSpec` (`.load_contract_validator()`, `.resolve_spec_path()`, `.build_frozen_answers()`, `.freeze_release()`) |
+| Command line | [`malenter.cli`](../packages/malenter/src/malenter/cli.py) | `DatasetCliSpec` (`.main()`) wires `load`, `release`, `freeze`, optional `extra_commands`, `MALENTER_DATABASE_URL`, error handling and exit codes |
+| Web frozen-API client | [`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts) | `createOptionalAreaClient`, `assertArs`, `readFrozenJsonAt`, `readOptionalReleaseManifest`, `orderReleaseFileList` |
+
+### What a new dataset has to bring
+
+1. **Schema & contracts** — one Alembic migration under
+   `packages/malenter/src/malenter/migrations/versions/` (domain schema,
+   `published.<name>_*` table, grants for `malenter_loader` / `malenter_release`
+   / `malenter_api`), table declarations in `spec/tables/`, OpenAPI contract in
+   `spec/api/<name>.openapi.yaml`, and a release README in `spec/release/<name>/`.
+2. **Domain code in `packages/<name>/src/<name>/`** — only what is unique to the
+   dataset:
+   - `reader.py`: parse and verify the source's raw files.
+   - `instance.py`: source-specific `SourceConfig` and `load_source()` (reusing
+     `malenter.instance` for `instance.toml` and source header validation).
+   - `load.py`: area matching, file preparation and domain-table upsert (reusing
+     `malenter.load` for hashes, dates and `core.*`).
+   - `release.py`: `TableExportSpec` + `TableReleaseSpec` (SQL, row conversion,
+     domain validation, `LICENSE.txt` attribution text) and `release = _RELEASE_SPEC.release`.
+   - `answers.py`: read rows from `published.<name>_*` and shape the OpenAPI
+     payloads (reusing `malenter.freeze` for release/source loading and area grouping).
+   - `freeze.py` & `__main__.py`: declarative `AreaFreezeSpec` and `DatasetCliSpec`.
+3. **Configuration, recipes & tests** — `[datasets.<name>]` in
+   `instances/<instance>/instance.toml`, source file under
+   `instances/<instance>/sources/`, `local.just` load/release/freeze recipes,
+   an entry in `CONTRACTS` of
+   [`web/haushalt/scripts/gen-api.mjs`](../web/haushalt/scripts/gen-api.mjs)
+   to generate the TypeScript schema types plus a thin client module wired with
+   `createOptionalAreaClient`, and unit / integration / system tests.
+

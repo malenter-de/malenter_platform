@@ -23,6 +23,25 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from malenter.instance import (
+    AREA_LEVELS,
+    ARS_PATTERN,
+    AreaConfig,
+    InstanceConfigError,
+    open_source_toml,
+    parse_area,
+    parse_project_name,
+    parse_source_header,
+)
+from malenter.instance import (
+    field_error as _field_error,
+)
+from malenter.instance import (
+    read_toml as _read_toml,
+)
+from malenter.instance import (
+    require_non_empty_str as _require_non_empty_str,
+)
 from malenter.register import (
     DATASET_CADENCES,
     SPDX_LICENCE_PATTERN,
@@ -30,8 +49,6 @@ from malenter.register import (
     parse_datasets,
 )
 
-AREA_LEVELS = frozenset({"municipality"})
-ARS_PATTERN = re.compile(r"^\d{12}$")
 FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
@@ -111,25 +128,12 @@ __all__ = [
 ]
 
 
-class InstanceConfigError(ValueError):
-    """Raised when an instance, source or state file is missing or invalid."""
-
-
 class CorrectionsError(InstanceConfigError):
     """Raised when ``corrections.toml`` is malformed or names an unknown entry."""
 
 
 class DocumentNotInStateError(ValueError):
     """Raised when a document file cannot be uniquely matched in a source state."""
-
-
-@dataclass(frozen=True)
-class AreaConfig:
-    """Validated ``[area]`` section of an instance's ``instance.toml``."""
-
-    ars: str
-    name: str
-    level: str
 
 
 @dataclass(frozen=True)
@@ -397,30 +401,6 @@ def framework_area_codes() -> frozenset[str]:
     )
 
 
-def _field_error(path: Path, field: str, reason: str) -> InstanceConfigError:
-    return InstanceConfigError(f"{path}: field {field!r} {reason}")
-
-
-def _require_non_empty_str(mapping: Mapping[str, Any], key: str, path: Path, field: str) -> str:
-    if key not in mapping:
-        raise _field_error(path, field, "is missing")
-    value = mapping[key]
-    if not isinstance(value, str) or not value.strip():
-        raise _field_error(path, field, "must be a non-empty string")
-    return value.strip()
-
-
-def _optional_non_empty_str(
-    mapping: Mapping[str, Any], key: str, path: Path, field: str
-) -> str | None:
-    if key not in mapping:
-        return None
-    value = mapping[key]
-    if not isinstance(value, str) or not value.strip():
-        raise _field_error(path, field, "must be a non-empty string")
-    return value.strip()
-
-
 def _require_str(mapping: Mapping[str, Any], key: str, path: Path, field: str) -> str:
     if key not in mapping:
         raise _field_error(path, field, "is missing")
@@ -494,21 +474,6 @@ def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -
     return dt_iso.date()
 
 
-def _read_toml(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        msg = f"Configuration file not found: {path}"
-        raise InstanceConfigError(msg)
-    try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        msg = f"{path}: failed to parse TOML: {exc}"
-        raise InstanceConfigError(msg) from exc
-    if not isinstance(data, dict):
-        msg = f"{path}: expected a TOML table at top level"
-        raise InstanceConfigError(msg)
-    return data
-
-
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         msg = f"State file not found: {path}"
@@ -560,20 +525,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     """
     path = instance_dir / "instance.toml"
     raw = _read_toml(path)
-
-    area_raw = raw.get("area")
-    if not isinstance(area_raw, Mapping):
-        raise _field_error(path, "area", "is missing or not a table")
-
-    ars = _require_non_empty_str(area_raw, "ars", path, "area.ars")
-    if not ARS_PATTERN.fullmatch(ars):
-        raise _field_error(path, "area.ars", f"must be 12 digits, got {ars!r}")
-
-    name = _require_non_empty_str(area_raw, "name", path, "area.name")
-    level = _require_non_empty_str(area_raw, "level", path, "area.level")
-    if level not in AREA_LEVELS:
-        allowed = ", ".join(sorted(AREA_LEVELS))
-        raise _field_error(path, "area.level", f"must be one of ({allowed}), got {level!r}")
+    area = parse_area(raw, path)
 
     key_levels: tuple[str, ...] = ()
     framework_root_levels: tuple[str, ...] | None = None
@@ -610,12 +562,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     if not root_levels:
         raise _field_error(path, "root_levels", "must be a non-empty list of strings")
 
-    project_name: str | None = None
-    if "project" in raw:
-        project_raw = raw["project"]
-        if not isinstance(project_raw, Mapping):
-            raise _field_error(path, "project", "must be a table")
-        project_name = _optional_non_empty_str(project_raw, "name", path, "project.name")
+    project_name = parse_project_name(raw, path)
 
     portal_languages: tuple[str, ...] = ()
     if "portal" in raw:
@@ -655,7 +602,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
 
     return InstanceConfig(
         root=instance_dir,
-        area=AreaConfig(ars=ars, name=name, level=level),
+        area=area,
         framework=FrameworkConfig(key_levels=key_levels),
         root_levels=root_levels,
         project_name=project_name,
@@ -1477,22 +1424,6 @@ def load_corrections(
     return parse_corrections(data, path, portal_languages=portal_languages)
 
 
-def _resolve_source_toml(instance_dir: Path, source_id: str) -> Path:
-    sources_dir = instance_dir / "sources"
-    direct = sources_dir / f"{source_id}.toml"
-    if direct.is_file():
-        return direct
-    if sources_dir.is_dir():
-        for candidate in sorted(sources_dir.glob("*.toml")):
-            try:
-                parsed = tomllib.loads(candidate.read_text(encoding="utf-8"))
-            except OSError, tomllib.TOMLDecodeError:
-                continue
-            if isinstance(parsed, dict) and parsed.get("id") == source_id:
-                return candidate
-    return direct
-
-
 def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     """Read and validate a source declaration and its state file.
 
@@ -1510,24 +1441,14 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
     Raises:
         InstanceConfigError: If either file is missing or has missing/invalid fields.
     """
-    if not source_id or not source_id.strip():
-        msg = f"{instance_dir / 'sources'}: field 'source' must be a non-empty string"
-        raise InstanceConfigError(msg)
-
-    toml_path = _resolve_source_toml(instance_dir, source_id.strip())
-    raw = _read_toml(toml_path)
-
-    declared_id = _require_non_empty_str(raw, "id", toml_path, "id")
-    address = _optional_non_empty_str(raw, "address", toml_path, "address")
-    base = _optional_non_empty_str(raw, "base", toml_path, "base")
-    resolved_address = address or base
-    if resolved_address is None:
-        raise _field_error(toml_path, "base", "is missing (provide 'address' or 'base')")
-
-    title = _require_non_empty_str(raw, "title", toml_path, "title")
-    publisher = _require_non_empty_str(raw, "publisher", toml_path, "publisher")
-    licence = _optional_non_empty_str(raw, "licence", toml_path, "licence")
-    terms = _optional_non_empty_str(raw, "terms", toml_path, "terms")
+    toml_path, raw = open_source_toml(instance_dir, source_id)
+    header = parse_source_header(raw, toml_path, address_missing_field="base")
+    declared_id = header.id
+    resolved_address = header.address
+    title = header.title
+    publisher = header.publisher
+    licence = header.licence
+    terms = header.terms
 
     state_path = toml_path.with_name(f"{toml_path.stem}.state.json")
     state_raw = _read_json(state_path)

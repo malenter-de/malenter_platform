@@ -28,9 +28,11 @@ from malenter.freeze import (
     ProblemError,
     ReleaseRow,
     area_dict,
+    group_rows_by_area,
     load_published_release_row,
-    load_published_release_sources,
+    load_validated_published_sources,
     release_dict,
+    resolve_published_release,
 )
 
 _CATALOGUE_ORDER: dict[str, int] = {ind.code: idx for idx, ind in enumerate(INDICATORS)}
@@ -177,49 +179,6 @@ def _load_break_rows(
     return tuple(parsed)
 
 
-def _load_published_sources(
-    cur: psycopg.Cursor[Any],
-    release_obj: ReleaseRow,
-    rows: tuple[IndicatorRow, ...],
-) -> tuple[SourceInfo, ...]:
-    raw_sources = load_published_release_sources(cur, release_obj.release_id)
-    if not raw_sources:
-        msg = (
-            f"Release {release_obj.label!r} (id {release_obj.release_id}) has "
-            "no rows in published.source; expected at least 1."
-        )
-        raise ValueError(msg)
-
-    sources: list[SourceInfo] = []
-    for src in raw_sources:
-        if not src.licence:
-            msg = (
-                f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
-                "has no licence."
-            )
-            raise ValueError(msg)
-        sources.append(
-            SourceInfo(
-                key=src.source_id,
-                title=src.title,
-                publisher=src.publisher,
-                address=src.address,
-                licence=src.licence,
-            )
-        )
-
-    known_keys = {src.key for src in sources}
-    missing_keys = sorted({row.source_key for row in rows if row.source_key not in known_keys})
-    if missing_keys:
-        msg = (
-            f"Release {release_obj.label!r} references source(s) {missing_keys} missing from "
-            "published.source."
-        )
-        raise ValueError(msg)
-
-    return tuple(sources)
-
-
 def load_release(
     connection: psycopg.Connection[Any],
     release: str = "latest",
@@ -249,7 +208,21 @@ def load_release(
     with connection.cursor() as cur:
         release_obj = load_published_release_row(cur, dataset_id, release)
         rows = _load_indicator_rows(cur, release_obj.release_id)
-        sources = _load_published_sources(cur, release_obj, rows)
+        raw_sources = load_validated_published_sources(
+            cur,
+            release_obj,
+            (row.source_key for row in rows),
+        )
+        sources = tuple(
+            SourceInfo(
+                key=src.source_id,
+                title=src.title,
+                publisher=src.publisher,
+                address=src.address,
+                licence=src.licence or "",
+            )
+            for src in raw_sources
+        )
         breaks = _load_break_rows(cur, release_obj.release_id)
 
     return PublishedFinanceStatsRelease(
@@ -260,38 +233,20 @@ def load_release(
     )
 
 
-def _resolve_release(
-    source_data: PublishedFinanceStatsRelease | psycopg.Connection[Any],
-    release: str,
-) -> PublishedFinanceStatsRelease:
-    if isinstance(source_data, PublishedFinanceStatsRelease):
-        return source_data
-    return load_release(source_data, release=release)
-
-
-def _group_rows_by_area(
-    data: PublishedFinanceStatsRelease,
-) -> dict[str, list[IndicatorRow]]:
-    grouped: dict[str, list[IndicatorRow]] = defaultdict(list)
-    for row in data.rows:
-        grouped[row.ars].append(row)
-    for area_rows in grouped.values():
-        area_rows.sort(key=lambda item: (item.fiscal_year, item.indicator, item.source_key))
-    return dict(grouped)
-
-
 def list_finance_stats_areas(
     source_data: PublishedFinanceStatsRelease | psycopg.Connection[Any],
     *,
     release: str = "latest",
 ) -> dict[str, Any]:
-    """Answer ``listFinanceStatsAreas`` (``GET /v1/finance-stats``).
-
-    Returns areas ordered by regional key ascending, each with its latest
-    official name and the fiscal years covered.
-    """
-    data = _resolve_release(source_data, release)
-    by_area = _group_rows_by_area(data)
+    """Answer ``listFinanceStatsAreas`` (``GET /v1/finance-stats``)."""
+    data = resolve_published_release(
+        source_data, PublishedFinanceStatsRelease, load_release, release
+    )
+    by_area = group_rows_by_area(
+        data.rows,
+        get_ars=lambda item: item.ars,
+        sort_key=lambda item: (item.fiscal_year, item.indicator, item.source_key),
+    )
     ordered_sources = sorted(data.sources, key=lambda src: src.key)
 
     areas: list[dict[str, Any]] = []
@@ -321,17 +276,15 @@ def get_finance_stats(
     *,
     release: str = "latest",
 ) -> dict[str, Any]:
-    """Answer ``getFinanceStats`` (``GET /v1/finance-stats/{ars}``).
-
-    Returns the release, the cited sources, the area and one entry per
-    indicator (with German/English labels, unit, source key, source wording,
-    optional document-proven ``breaks`` and ascending fiscal-year values,
-    omitting years without a value). Raises :class:`ProblemError` (status
-    ``404``, code ``"unknown_area"``) if ``ars`` has no released rows in this
-    release.
-    """
-    data = _resolve_release(source_data, release)
-    by_area = _group_rows_by_area(data)
+    """Answer ``getFinanceStats`` (``GET /v1/finance-stats/{ars}``)."""
+    data = resolve_published_release(
+        source_data, PublishedFinanceStatsRelease, load_release, release
+    )
+    by_area = group_rows_by_area(
+        data.rows,
+        get_ars=lambda item: item.ars,
+        sort_key=lambda item: (item.fiscal_year, item.indicator, item.source_key),
+    )
     area_rows = by_area.get(ars)
     if not area_rows:
         raise ProblemError(

@@ -13,11 +13,10 @@ Knows no municipality.
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -40,10 +39,37 @@ from finanzstatistik.realsteuer_reader import (
     read_real_tax_workbook,
 )
 from finanzstatistik.wegweiser_reader import WegweiserExport, read_wegweiser_csv
+from malenter.load import (
+    ISO_DATE_PATTERN,
+    SHA256_PATTERN,
+    LoadError,
+    ensure_area,
+    ensure_document,
+    ensure_source,
+    parse_fetched_at,
+    sha256_file,
+)
+
+__all__ = [
+    "DOCUMENT_KIND",
+    "ISO_DATE_PATTERN",
+    "SHA256_PATTERN",
+    "FileLoadResult",
+    "LoadAction",
+    "LoadError",
+    "YearLoadResult",
+    "load_files",
+    "load_prepared",
+    "match_bylaw_area",
+    "match_debt_record",
+    "match_real_tax_record",
+    "match_wegweiser_area",
+    "parse_fetched_at",
+    "prepare_files",
+    "sha256_file",
+]
 
 DOCUMENT_KIND = "finance_statistics"
-SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 _PAIRED_EXACT_TAX_RATES: dict[str, str] = {
     "bylaw_property_tax_a_rate": "property_tax_a_rate",
@@ -55,10 +81,6 @@ _PAIRED_EXACT_TAX_RATES: dict[str, str] = {
 }
 
 LoadAction = Literal["inserted", "updated", "unchanged"]
-
-
-class LoadError(ValueError):
-    """Raised when a finance-statistics file or its metadata cannot be loaded validly."""
 
 
 @dataclass(frozen=True)
@@ -100,36 +122,6 @@ class _PreparedFile:
     official_url: str
     document_title: str
     years: tuple[_PreparedYear, ...]
-
-
-def sha256_file(path: Path) -> str:
-    """Return a file's SHA-256 digest as lower-case hex."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def parse_fetched_at(value: datetime | date | str) -> datetime:
-    """Parse an ISO date or timestamp into a timezone-aware ``datetime`` (UTC default)."""
-    if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    if isinstance(value, date):
-        return datetime(value.year, value.month, value.day, tzinfo=UTC)
-    if not isinstance(value, str) or not value.strip():
-        msg = f"Invalid fetched_at value: {value!r}"
-        raise LoadError(msg)
-    text = value.strip()
-    try:
-        if ISO_DATE_PATTERN.fullmatch(text):
-            parsed_date = date.fromisoformat(text)
-            return datetime(parsed_date.year, parsed_date.month, parsed_date.day, tzinfo=UTC)
-        parsed_dt = datetime.fromisoformat(text)
-    except ValueError as exc:
-        msg = f"Invalid ISO date or time for fetched_at: {value!r}"
-        raise LoadError(msg) from exc
-    return parsed_dt if parsed_dt.tzinfo is not None else parsed_dt.replace(tzinfo=UTC)
 
 
 def match_debt_record(
@@ -624,116 +616,6 @@ def prepare_files(
     return tuple(prepared_items)
 
 
-def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
-    area = instance.area
-    existing = cur.execute(
-        """
-        SELECT id
-        FROM core.area
-        WHERE ars = %s
-        ORDER BY valid_to IS NULL DESC, id ASC
-        LIMIT 1
-        """,
-        (area.ars,),
-    ).fetchone()
-    if existing is not None:
-        return int(existing[0])
-    created = cur.execute(
-        """
-        INSERT INTO core.area (level, ars, name)
-        VALUES (%s, %s, %s)
-        RETURNING id
-        """,
-        (area.level, area.ars, area.name),
-    ).fetchone()
-    if created is None:
-        msg = "INSERT INTO core.area did not return an id"
-        raise RuntimeError(msg)
-    return int(created[0])
-
-
-def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig) -> str:
-    cur.execute(
-        """
-        INSERT INTO core.source (id, title, publisher, address, licence, terms)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        ON CONFLICT (id) DO UPDATE
-        SET title = EXCLUDED.title,
-            publisher = EXCLUDED.publisher,
-            address = EXCLUDED.address,
-            licence = EXCLUDED.licence,
-            terms = EXCLUDED.terms
-        WHERE (
-            core.source.title,
-            core.source.publisher,
-            core.source.address,
-            core.source.licence,
-            core.source.terms
-        ) IS DISTINCT FROM (
-            EXCLUDED.title,
-            EXCLUDED.publisher,
-            EXCLUDED.address,
-            EXCLUDED.licence,
-            EXCLUDED.terms
-        )
-        """,
-        (source.id, source.title, source.publisher, source.address, source.licence, source.terms),
-    )
-    return source.id
-
-
-def _ensure_document(
-    cur: psycopg.Cursor[Any],
-    *,
-    source_id: str,
-    title: str,
-    official_url: str,
-    filename: str,
-    sha256: str,
-    file_bytes: int,
-    fetched_at: datetime,
-) -> int:
-    if not SHA256_PATTERN.fullmatch(sha256):
-        msg = f"sha256 must be 64 lower-case hex characters, got {sha256!r}"
-        raise LoadError(msg)
-    existing = cur.execute(
-        "SELECT id, source_id, official_url FROM core.document WHERE sha256 = %s",
-        (sha256,),
-    ).fetchone()
-    if existing is not None:
-        existing_id, existing_source_id, existing_url = (
-            int(existing[0]),
-            str(existing[1]),
-            str(existing[2]),
-        )
-        if existing_url != official_url:
-            if existing_source_id != source_id:
-                msg = (
-                    f"File {filename!r} (sha256={sha256}) is already registered under source "
-                    f"{existing_source_id!r} with differing official_url {existing_url!r} "
-                    f"(incoming {official_url!r})"
-                )
-                raise LoadError(msg)
-            cur.execute(
-                "UPDATE core.document SET official_url = %s WHERE id = %s",
-                (official_url, existing_id),
-            )
-        return existing_id
-    created = cur.execute(
-        """
-        INSERT INTO core.document
-            (source_id, kind, title, official_url, filename, sha256, bytes, pages, fetched_at)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, NULL, %s)
-        RETURNING id
-        """,
-        (source_id, DOCUMENT_KIND, title, official_url, filename, sha256, file_bytes, fetched_at),
-    ).fetchone()
-    if created is None:
-        msg = "INSERT INTO core.document did not return an id"
-        raise RuntimeError(msg)
-    return int(created[0])
-
-
 def _as_stored(value: Decimal) -> Decimal:
     """Round as the column ``numeric(18,2)`` does, so that a stored figure equals its source."""
     return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -911,19 +793,22 @@ def load_prepared(
     results: list[FileLoadResult] = []
     with connection.transaction(), connection.cursor() as cur:
         cur.execute("SET LOCAL ROLE malenter_loader")
-        area_id = _ensure_area(cur, instance)
-        source_id = _ensure_source(cur, source)
+        area_id = ensure_area(cur, instance.area)
+        source_id = ensure_source(cur, source)
 
         for prepared in prepared_items:
-            document_id = _ensure_document(
+            document_id = ensure_document(
                 cur,
                 source_id=source_id,
+                kind=DOCUMENT_KIND,
                 title=prepared.document_title,
                 official_url=prepared.official_url,
                 filename=prepared.filename,
                 sha256=prepared.sha256,
                 file_bytes=prepared.file_bytes,
                 fetched_at=fetched_dt,
+                update_official_url=True,
+                validate_sha256=True,
             )
             year_results = tuple(
                 _upsert_year(

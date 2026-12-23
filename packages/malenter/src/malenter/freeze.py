@@ -8,18 +8,19 @@ validation and deterministic JSON writing live in one place.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlsplit
+from typing import Any, cast
 
 import jsonschema
 import psycopg
 import yaml
 from jsonschema.protocols import Validator
 
+from malenter.instance import is_valid_uri
 from malenter.release import SourceRow
 
 JSON_SCHEMA_2020_12 = "https://json-schema.org/draft/2020-12/schema"
@@ -216,14 +217,6 @@ class ContractValidationError(ValueError):
         self.address = address
         self.fault = fault
         super().__init__(f"{address}: {fault}")
-
-
-def is_valid_uri(value: str) -> bool:
-    """Return whether ``value`` satisfies the contract's ``format: uri`` rule."""
-    if not value or any(ch.isspace() for ch in value):
-        return False
-    parts = urlsplit(value)
-    return bool(parts.scheme) and bool(parts.netloc or parts.path)
 
 
 def _build_format_checker() -> jsonschema.FormatChecker:
@@ -506,3 +499,161 @@ def write_frozen_answers(
                     directory.rmdir()
 
     return written
+
+
+def load_validated_published_sources(
+    cur: psycopg.Cursor[Any],
+    release_obj: ReleaseRow,
+    referenced_source_ids: Iterable[str],
+) -> tuple[SourceRow, ...]:
+    """Read and validate ``published.source`` rows for ``release_obj``.
+
+    Ensures at least one source row exists, every row carries a non-empty
+    licence, and every identifier in ``referenced_source_ids`` is present.
+    """
+    raw_sources = load_published_release_sources(cur, release_obj.release_id)
+    if not raw_sources:
+        msg = (
+            f"Release {release_obj.label!r} (id {release_obj.release_id}) has "
+            "no rows in published.source; expected at least 1."
+        )
+        raise ValueError(msg)
+
+    for src in raw_sources:
+        if not src.licence:
+            msg = (
+                f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
+                "has no licence."
+            )
+            raise ValueError(msg)
+
+    known_ids = {src.source_id for src in raw_sources}
+    missing_ids = sorted({sid for sid in referenced_source_ids if sid not in known_ids})
+    if missing_ids:
+        msg = (
+            f"Release {release_obj.label!r} references source(s) {missing_ids} missing from "
+            "published.source."
+        )
+        raise ValueError(msg)
+
+    return raw_sources
+
+
+def resolve_published_release[TRelease](
+    source_data: TRelease | psycopg.Connection[Any],
+    release_type: type[TRelease],
+    loader: Callable[[psycopg.Connection[Any], str], TRelease],
+    release: str,
+) -> TRelease:
+    """Return ``source_data`` directly if already loaded, or load ``release`` from the DB."""
+    if isinstance(source_data, release_type):
+        return source_data
+    return loader(cast("psycopg.Connection[Any]", source_data), release)
+
+
+def group_rows_by_area[TRow](
+    rows: Sequence[TRow],
+    *,
+    get_ars: Callable[[TRow], str],
+    sort_key: Callable[[TRow], Any],
+) -> dict[str, list[TRow]]:
+    """Group ``rows`` by regional key and sort each area's rows by ``sort_key``."""
+    grouped: dict[str, list[TRow]] = defaultdict(list)
+    for row in rows:
+        grouped[get_ars(row)].append(row)
+    for area_rows in grouped.values():
+        area_rows.sort(key=sort_key)
+    return dict(grouped)
+
+
+@dataclass(frozen=True)
+class AreaFreezeSpec[TRelease]:
+    """Declarative freeze description for a dataset with list-areas and per-area endpoints."""
+
+    default_spec_path: Path
+    prune_subdir: Path
+    list_operation_id: str
+    list_address: str
+    area_operation_id: str
+    area_address_template: str
+    release_type: type[TRelease]
+    load_release: Callable[[psycopg.Connection[Any], str], TRelease]
+    list_areas: Callable[[TRelease], dict[str, Any]]
+    get_area: Callable[[TRelease, str], dict[str, Any]]
+
+    def load_contract_validator(self, spec_path: Path | None = None) -> ContractValidator:
+        """Load the OpenAPI contract validator, defaulting to ``self.default_spec_path``."""
+        return load_contract_validator(self.default_spec_path if spec_path is None else spec_path)
+
+    def resolve_spec_path(self, spec_arg: Path | None = None) -> Path:
+        """Resolve an explicit or default OpenAPI contract path for this dataset."""
+        return resolve_default_spec(spec_arg, self.default_spec_path)
+
+    def build_frozen_answers(self, data: TRelease) -> list[tuple[str, str, dict[str, Any]]]:
+        """Build every frozen operation answer for ``data``."""
+        return build_area_frozen_answers(data, self)
+
+    def freeze_release(
+        self,
+        source_data: TRelease | psycopg.Connection[Any],
+        out_dir: Path,
+        *,
+        release: str = "latest",
+        spec_path: Path | None = None,
+    ) -> list[Path]:
+        """Validate every frozen read-API answer against the OpenAPI contract and write JSON files.
+
+        Database reads touch only ``published.*`` (compatible with
+        ``malenter_api``). Fails without writing if any answer violates the
+        contract, and prunes stale JSON files under ``prune_subdir``.
+        """
+        return freeze_dataset_release(
+            source_data,
+            out_dir,
+            self,
+            release=release,
+            spec_path=spec_path,
+        )
+
+
+def build_area_frozen_answers[TRelease](
+    data: TRelease,
+    spec: AreaFreezeSpec[TRelease],
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Build the list-areas and per-area frozen read-API answers described by ``spec``."""
+    answers: list[tuple[str, str, dict[str, Any]]] = []
+    area_list = spec.list_areas(data)
+    answers.append((spec.list_operation_id, spec.list_address, area_list))
+
+    for entry in area_list["areas"]:
+        ars = str(entry["ars"])
+        answers.append(
+            (
+                spec.area_operation_id,
+                spec.area_address_template.format(ars=ars),
+                spec.get_area(data, ars),
+            )
+        )
+
+    return answers
+
+
+def freeze_dataset_release[TRelease](
+    source_data: TRelease | psycopg.Connection[Any],
+    out_dir: Path,
+    spec: AreaFreezeSpec[TRelease],
+    *,
+    release: str = "latest",
+    spec_path: Path | None = None,
+) -> list[Path]:
+    """Validate and write every frozen read-API answer described by ``spec`` to ``out_dir``."""
+    effective_spec = spec.default_spec_path if spec_path is None else spec_path
+    validator = load_contract_validator(effective_spec)
+    data = resolve_published_release(source_data, spec.release_type, spec.load_release, release)
+    answers = build_area_frozen_answers(data, spec)
+    return write_frozen_answers(
+        answers,
+        out_dir,
+        validator=validator,
+        prune_subdir=spec.prune_subdir,
+    )

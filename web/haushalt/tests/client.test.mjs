@@ -382,3 +382,23 @@ test("finance-statistics client reads FINANZSTATISTIK_API_DIR, returns null when
 		await assert.rejects(() => getFinanceStats("../etc"), /Invalid ARS/);
 	});
 });
+
+test("shared frozen API helpers format empty area lists and reject invalid JSON", async () => {
+	const { formatAreaLabel, formatAvailableAreas, readFrozenJsonAt } = await import("../src/lib/api/frozen.ts");
+	assert.equal(formatAreaLabel("999990000000"), "999990000000");
+	assert.equal(formatAreaLabel("999990000000", "Musterstadt"), "999990000000 (Musterstadt)");
+	assert.equal(formatAvailableAreas([]), "(none)");
+	assert.equal(formatAvailableAreas([{ ars: "999990000000", name: "Musterstadt" }]), "999990000000 (Musterstadt)");
+
+	const tmpDir = await mkdtemp(path.join(pkgRoot, ".astro/test-frozen-"));
+	try {
+		await mkdir(path.join(tmpDir, "v1"), { recursive: true });
+		await writeFile(path.join(tmpDir, "v1/broken.json"), "{not-json", "utf8");
+		await assert.rejects(
+			() => readFrozenJsonAt(tmpDir, "/v1/broken", { envVar: "DEMO_API_DIR", label: "demo" }),
+			/Invalid JSON in frozen demo API answer/,
+		);
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});

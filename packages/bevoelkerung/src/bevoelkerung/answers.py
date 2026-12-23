@@ -9,7 +9,6 @@ under ``malenter_api``. Knows no municipality.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -21,9 +20,11 @@ from malenter.freeze import (
     ProblemError,
     ReleaseRow,
     area_dict,
+    group_rows_by_area,
     load_published_release_row,
-    load_published_release_sources,
+    load_validated_published_sources,
     release_dict,
+    resolve_published_release,
 )
 
 
@@ -93,60 +94,34 @@ def _load_population_rows(
     )
 
 
-def _load_published_sources(
+def _select_population_sources(
     cur: psycopg.Cursor[Any],
     release_obj: ReleaseRow,
     rows: tuple[PopulationRow, ...],
 ) -> tuple[SourceInfo, tuple[SourceInfo, ...]]:
-    raw_sources = load_published_release_sources(cur, release_obj.release_id)
-    if not raw_sources:
-        msg = (
-            f"Release {release_obj.label!r} (id {release_obj.release_id}) has "
-            "no rows in published.source; expected at least 1."
-        )
-        raise ValueError(msg)
-
-    sources: list[SourceInfo] = []
-    for src in raw_sources:
-        if not src.licence:
-            msg = (
-                f"Release {release_obj.label!r} source {src.source_id!r} in published.source "
-                "has no licence."
-            )
-            raise ValueError(msg)
-        sources.append(
-            SourceInfo(
-                id=src.source_id,
-                title=src.title,
-                publisher=src.publisher,
-                address=src.address,
-                licence=src.licence,
-            )
-        )
-
-    sources_by_id = {src.id: src for src in sources if src.id is not None}
-    missing_ids = sorted(
-        {
-            row.source_id
-            for row in rows
-            if row.source_id is not None and row.source_id not in sources_by_id
-        }
+    raw_sources = load_validated_published_sources(
+        cur,
+        release_obj,
+        (row.source_id for row in rows if row.source_id is not None),
     )
-    if missing_ids:
-        msg = (
-            f"Release {release_obj.label!r} references source(s) {missing_ids} missing from "
-            "published.source."
+    sources = tuple(
+        SourceInfo(
+            id=src.source_id,
+            title=src.title,
+            publisher=src.publisher,
+            address=src.address,
+            licence=src.licence or "",
         )
-        raise ValueError(msg)
-
-    ordered = tuple(sources)
-    primary = ordered[0]
+        for src in raw_sources
+    )
+    sources_by_id = {src.id: src for src in sources if src.id is not None}
+    primary = sources[0]
     dated_with_source = [row for row in rows if row.source_id is not None]
     if dated_with_source:
         latest_row = max(dated_with_source, key=lambda item: (item.reference_date, item.ars))
         if latest_row.source_id is not None:
             primary = sources_by_id[latest_row.source_id]
-    return primary, ordered
+    return primary, sources
 
 
 def load_release(
@@ -177,7 +152,7 @@ def load_release(
     with connection.cursor() as cur:
         release_obj = load_published_release_row(cur, dataset_id, release)
         rows = _load_population_rows(cur, release_obj.release_id)
-        primary_source, sources = _load_published_sources(cur, release_obj, rows)
+        primary_source, sources = _select_population_sources(cur, release_obj, rows)
 
     return PublishedPopulationRelease(
         release=release_obj,
@@ -185,26 +160,6 @@ def load_release(
         rows=rows,
         sources=sources,
     )
-
-
-def _resolve_release(
-    source_data: PublishedPopulationRelease | psycopg.Connection[Any],
-    release: str,
-) -> PublishedPopulationRelease:
-    if isinstance(source_data, PublishedPopulationRelease):
-        return source_data
-    return load_release(source_data, release=release)
-
-
-def _group_rows_by_area(
-    data: PublishedPopulationRelease,
-) -> dict[str, list[PopulationRow]]:
-    grouped: dict[str, list[PopulationRow]] = defaultdict(list)
-    for row in data.rows:
-        grouped[row.ars].append(row)
-    for area_rows in grouped.values():
-        area_rows.sort(key=lambda item: item.reference_date)
-    return dict(grouped)
 
 
 def _ordered_release_sources(data: PublishedPopulationRelease) -> tuple[SourceInfo, ...]:
@@ -220,13 +175,11 @@ def list_population_areas(
     *,
     release: str = "latest",
 ) -> dict[str, Any]:
-    """Answer ``listPopulationAreas`` (``GET /v1/population``).
-
-    Returns areas ordered by regional key ascending, each with its latest
-    official name and earliest/latest reference date.
-    """
-    data = _resolve_release(source_data, release)
-    by_area = _group_rows_by_area(data)
+    """Answer ``listPopulationAreas`` (``GET /v1/population``)."""
+    data = resolve_published_release(source_data, PublishedPopulationRelease, load_release, release)
+    by_area = group_rows_by_area(
+        data.rows, get_ars=lambda item: item.ars, sort_key=lambda item: item.reference_date
+    )
     ordered_sources = _ordered_release_sources(data)
 
     areas: list[dict[str, Any]] = []
@@ -257,14 +210,11 @@ def get_population(
     *,
     release: str = "latest",
 ) -> dict[str, Any]:
-    """Answer ``getPopulation`` (``GET /v1/population/{ars}``).
-
-    Returns one entry per reference date, oldest first. Raises
-    :class:`ProblemError` (status ``404``, code ``"unknown_area"``) if ``ars``
-    has no released rows in this release.
-    """
-    data = _resolve_release(source_data, release)
-    by_area = _group_rows_by_area(data)
+    """Answer ``getPopulation`` (``GET /v1/population/{ars}``)."""
+    data = resolve_published_release(source_data, PublishedPopulationRelease, load_release, release)
+    by_area = group_rows_by_area(
+        data.rows, get_ars=lambda item: item.ars, sort_key=lambda item: item.reference_date
+    )
     area_rows = by_area.get(ars)
     if not area_rows:
         raise ProblemError(
