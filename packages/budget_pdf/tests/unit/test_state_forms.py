@@ -22,15 +22,24 @@ from budget_pdf.state_forms import (
     FINANCING_ACCOUNT_SIGNS,
     FINANCING_ROW_LABELS,
     FRAMEWORK_CODE_PATTERN,
+    FRAMEWORK_HEADING_CODE_PATTERN,
+    INTERNAL_MEMO_ACCOUNT_GROUPS,
+    MAX_FORM_ROW,
+    OUTFLOW_ACCOUNT_CLASS,
     OVERALL_FINANCIAL_FORM,
     OVERALL_RESULT_FORM,
     PARTIAL_FINANCIAL_FORM,
     PARTIAL_RESULT_27_FORM,
     PARTIAL_RESULT_FORM,
     PRODUCT_FRAMEWORK,
+    PROOF_OVERALL_OUTFLOW_ROWS,
+    PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
     PROOF_OVERVIEW_COLUMNS,
+    PROOF_PARTIAL_OUTFLOW_ROWS,
+    PROOF_PARTIAL_TOTAL_ROWS,
     PROOF_STATUTE_TERMS,
     PROOF_SUMMABLE_ROWS,
+    PROOF_WHOLE_ONLY_TERMS,
     STATE_FORMS,
     TAX_OVERVIEW_CATALOGUE,
     TAX_OVERVIEW_FORM,
@@ -49,11 +58,13 @@ from budget_pdf.state_forms import (
     is_overall_result_closing_row,
     is_product_group_code,
     is_tax_overview_percent_line,
+    is_total_subrow,
     map_partial_result_row,
     match_line_label,
     normalize_framework_code,
     overall_result_closing_role,
     overall_to_partial_result_row,
+    parse_framework_code,
     partial_result_form,
     partial_to_overall_result_kind_row,
     partial_to_overall_result_row_key,
@@ -105,6 +116,18 @@ def test_summary_and_negated_row_helpers() -> None:
     assert accounts_negated_rows("result") == frozenset({20})
     assert accounts_negated_rows("financial") == frozenset({40, 41, 42})
     assert accounts_negated_rows("other") == frozenset()
+    assert is_total_subrow("financial", "35c")
+    assert not is_total_subrow("financial", "35e")
+    assert not is_total_subrow("result", "35c")
+    assert OVERALL_FINANCIAL_FORM.total_subrows == frozenset({"35c"})
+    assert ACCOUNTS_FINANCIAL_FORM.total_subrows == frozenset({"35c"})
+    assert PARTIAL_FINANCIAL_FORM.total_subrows == frozenset()
+    assert OVERALL_FINANCIAL_FORM.whole_only_balance_subrows == ("35c", "35e")
+    assert ACCOUNTS_FINANCIAL_FORM.whole_only_balance_subrows == ("35c", "35e")
+    assert PARTIAL_FINANCIAL_FORM.whole_only_balance_subrows == ()
+    assert MAX_FORM_ROW == 48
+    assert OUTFLOW_ACCOUNT_CLASS == {"result": "5", "financial": "7"}
+    assert INTERNAL_MEMO_ACCOUNT_GROUPS == {"48": "internal_in", "58": "internal_out"}
 
 
 def test_row_mappings_between_forms() -> None:
@@ -197,10 +220,74 @@ def test_overall_result_closing_classification() -> None:
     assert proof_result_closing_key(23, "Ergebnis vor Berücksichtigung") == "23"
     assert proof_result_closing_key(18, "Globale Minderaufwendungen") == "18"
 
+    # Pin the unified Muster 1 closing-label rule across both release and proof,
+    # including edge wordings where earlier separate rules diverged.
+    unified_closing_cases: list[tuple[int, str, str | None, str]] = [
+        (
+            24,
+            "Jahresergebnis unter Berücksichtigung globaler Minderaufwendungen",
+            "result_after_reserve",
+            "after_reserve",
+        ),
+        (
+            24,
+            "Jahresergebnis nach Inanspruchnahme der Ausgleichsrücklage",
+            "result_after_reserve",
+            "after_reserve",
+        ),
+        (
+            24,
+            "Entnahme aus der Ausgleichsrücklage",
+            "reserve_drawdown",
+            "reserve_use",
+        ),
+        (
+            23,
+            "Inanspruchnahme der Ausgleichsruecklage",
+            "reserve_drawdown",
+            "reserve_use",
+        ),
+        (
+            23,
+            "Glob. Minderaufw. nach § 26 Abs. 1 Satz 3 GemHVO",
+            "global_expense_reduction",
+            "global_cut",
+        ),
+        (
+            24,
+            "Erträge aus internen Leistungsbeziehungen",
+            None,
+            "24",
+        ),
+        (
+            25,
+            "Aufwendungen aus internen Leistungsbeziehungen",
+            None,
+            "25",
+        ),
+        (
+            26,
+            "Ergebnis",
+            None,
+            "26",
+        ),
+    ]
+    for row_no, label, expected_role, expected_proof_key in unified_closing_cases:
+        assert classify_result_closing_label(label) == expected_role
+        assert proof_result_closing_key(row_no, label) == expected_proof_key
+        if expected_role is not None:
+            assert overall_result_closing_role(row_no, label) == expected_role
+
 
 def test_product_framework_helpers() -> None:
     assert FRAMEWORK_CODE_PATTERN.fullmatch("1.1.1.20")
     assert not FRAMEWORK_CODE_PATTERN.fullmatch("0.1.1")
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("Produkt 1.1.1.20 Verwaltung") == ["1.1.1.20"]
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("Teilhaushalt 2.3.1.") == ["2.3.1"]
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("01.2.3") == []
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("12.3.4") == []
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("9,1.2.3") == []
+    assert FRAMEWORK_HEADING_CODE_PATTERN.findall("1.2.3,45 EUR") == []
     assert format_framework_code("111") == "1.1.1"
     assert format_framework_code("61100") == "6.1.1.00"
     assert format_framework_code("11") is None
@@ -208,12 +295,97 @@ def test_product_framework_helpers() -> None:
     assert normalize_framework_code("1.1.1.20") == "11120"
     assert normalize_framework_code("  ") is None
     assert normalize_framework_code(None) is None
+    assert parse_framework_code("1.1.1.20") == ("1", "1.1.1")
+    assert parse_framework_code("1.1.1") == ("1", "1.1.1")
+    assert parse_framework_code("1.2") == ("1", None)
+    assert parse_framework_code("3") == ("3", None)
+    assert parse_framework_code("  ") is None
+    assert parse_framework_code(None) is None
+    assert parse_framework_code("1.a.!") is None
     assert is_product_group_code("1.1.1")
     assert not is_product_group_code("1.1.1.00")
     assert framework_code_in_area("2.3.1.00", "21-24")
     assert framework_code_in_area("1.1.1", "11")
     assert not framework_code_in_area("3.1.1", "21-24")
     assert PRODUCT_FRAMEWORK.group_part_count == 3
+
+
+def test_outflow_rows_and_proof_constants_are_pinned() -> None:
+    expected_financial_outflow = (
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        40,
+        41,
+        42,
+    )
+    assert PARTIAL_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 18, 21, 25)
+    assert PARTIAL_RESULT_27_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 26)
+    assert OVERALL_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 20)
+    assert ACCOUNTS_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 20)
+    assert PARTIAL_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
+    assert OVERALL_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
+    assert ACCOUNTS_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
+
+    assert dict(PROOF_SUMMABLE_ROWS) == {
+        "result": frozenset({*(str(r) for r in range(1, 23)), "internal_in", "internal_out"}),
+        "financial": frozenset(str(r) for r in range(1, 44)),
+    }
+    assert PROOF_WHOLE_ONLY_TERMS == {("financial", "36"): ("35c", "35e")}
+    assert PROOF_STATUTE_TERMS == {
+        "income": ("result", ("10", "19")),
+        "expenses": ("result", ("17", "20")),
+        "result": ("result", ("22",)),
+        "reserve_use": ("result", ("reserve_use",)),
+        "after_reserve": ("result", ("after_reserve",)),
+        "operating_in": ("financial", ("9",)),
+        "operating_out": ("financial", ("16",)),
+        "investing_financing_in": ("financial", ("26", "37", "38", "39")),
+        "investing_financing_out": ("financial", ("34", "40", "41", "42")),
+        "loans": ("financial", ("37",)),
+        "commitments": ("financial", ("34",)),
+    }
+    assert PROOF_OVERVIEW_COLUMNS == {
+        "result": (
+            ("income", ("10", "19", "internal_in")),
+            ("expenses", ("17", "20", "internal_out")),
+            ("personnel", ("11",)),
+            ("result", ()),
+        ),
+        "financial": (
+            ("operating in", ("9",)),
+            ("operating out", ("16",)),
+            ("operating balance", ("17",)),
+            ("investing in", ("26",)),
+            ("investing out", ("34",)),
+            ("investing balance", ("35",)),
+        ),
+    }
+    assert dict(PROOF_OVERALL_OUTFLOW_ROWS) == {
+        "result": frozenset({"11", "12", "13", "14", "15", "16", "17", "20", "internal_out"}),
+        "financial": frozenset(str(r) for r in expected_financial_outflow),
+    }
+    assert PROOF_OVERALL_OUTFLOW_TOTAL_ROW == {"result": "17", "financial": "16"}
+    assert dict(PROOF_PARTIAL_TOTAL_ROWS) == {
+        "result": frozenset({"10", "18", "19", "22", "23", "26"}),
+        "financial": frozenset({"9", "16", "17", "26", "34", "35", "36", "43", "44", "48"}),
+    }
+    assert dict(PROOF_PARTIAL_OUTFLOW_ROWS) == {
+        "result": frozenset({"11", "12", "13", "14", "15", "16", "17", "18", "21", "25"}),
+        "financial": frozenset(str(r) for r in expected_financial_outflow),
+    }
 
 
 def test_tax_overview_catalogue_and_proof_constants() -> None:
@@ -230,8 +402,3 @@ def test_tax_overview_catalogue_and_proof_constants() -> None:
     )
     assert is_tax_overview_percent_line("Veränderungen Vorjahr in %")
     assert not is_tax_overview_percent_line("Gewerbesteuer")
-
-    assert "22" in PROOF_SUMMABLE_ROWS["result"]
-    assert "43" in PROOF_SUMMABLE_ROWS["financial"]
-    assert PROOF_STATUTE_TERMS["loans"] == ("financial", ("37",))
-    assert PROOF_OVERVIEW_COLUMNS["result"][2] == ("personnel", ("11",))
