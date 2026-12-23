@@ -25,6 +25,7 @@ import {
 	ACCOUNT_CHART_ENTRIES,
 	formatChartAccountLabel,
 	lookupAccountChart,
+	netAccountCorrectionPairs,
 	summarizeCashEffectDominance,
 } from "../src/lib/accounts-chart.ts";
 import {
@@ -537,6 +538,20 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	assert.equal(parseExactEuro(netted4162.amountExact), 168_862, "explorer list must show netted amount 168,862 EUR");
 	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
 	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
+
+	// 4. Two same-label accounts WITHOUT an explicit correction marker (e.g. 4361100 +572,382 and 4361101 -4,556)
+	// must NOT be netted into an unprinted amount (567,826).
+	const unlabelledPair = netAccountCorrectionPairs([
+		{ item: "4361100", label: "Zweckgebundene Abgaben", amount: 572_382 },
+		{ item: "4361101", label: "Zweckgebundene Abgaben", amount: -4_556 },
+	]);
+	assert.equal(
+		unlabelledPair.length,
+		2,
+		"accounts without a correction marker must stay separate instead of inventing an unprinted netted sum",
+	);
+	assert.equal(unlabelledPair[0].amount, 572_382);
+	assert.equal(unlabelledPair[1].amount, -4_556);
 });
 
 test("compact ring-centre kind labels are strict contractions of the full title, never different words", () => {
