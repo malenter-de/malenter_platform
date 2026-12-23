@@ -6039,3 +6039,154 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
     )
     with pytest.raises(InstanceConfigError, match="produktbudget-ghost"):
         _evaluate_plans(_FakeEvalCursor(), [loaded], bad_building_instance, hold_backs=())  # type: ignore[arg-type]
+
+
+def test_multi_plan_release_carries_printed_moves_and_building_relations_forward(
+    tmp_path: Path,
+) -> None:
+    """Director Reqs 1-4: 2026+2027 carry moves & buildings without 2027 entries; 2028 drop warns without abort."""
+    from haushalt.instance import load_instance
+    from haushalt.release import _evaluate_plans, _LoadedPlan
+
+    (tmp_path / "instance.toml").write_text(
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        '[framework]\nkey_levels = ["Produktgruppe", "Produkt"]\n'
+        'moved_note = "ab {year}: {key}"\n\n'
+        "[[units.buildings]]\nfrom_plan_year = 2026\n"
+        'building_slug = "produktbudget-430102"\ntask_slug = "produktbudget-440101"\n',
+        encoding="utf-8",
+    )
+    instance = load_instance(tmp_path)
+
+    def _plan_fixture(
+        load_id: int, plan_year: int, *, include_building: bool, bad_move_target: bool
+    ) -> tuple[
+        _LoadedPlan, list[tuple[Any, ...]], list[tuple[Any, ...]], dict[int, list[tuple[Any, ...]]]
+    ]:
+        loaded = _LoadedPlan(
+            load_id=load_id,
+            document_id=load_id,
+            area_id=1,
+            plan_year=plan_year,
+            kind="budget_plan",
+            title=f"Haushaltsplan {plan_year}",
+            official_url=f"https://example.invalid/{plan_year}.pdf",
+            sha256=f"{load_id:064d}",
+            pages=20,
+            fetched_at=datetime(plan_year, 1, 1, tzinfo=UTC),
+        )
+        base_uid = load_id * 100
+        moved_name = (
+            f"Alt ab {plan_year}: 999999" if bad_move_target else f"Alt ab {plan_year}: 440101"
+        )
+        units_rows: list[tuple[Any, ...]] = [
+            (base_uid + 1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None),
+            (
+                base_uid + 2,
+                "produktbudget-120201",
+                "Produktbudget",
+                "120201",
+                "4.2.4",
+                moved_name,
+                base_uid + 1,
+            ),
+            (
+                base_uid + 4,
+                "produktbudget-440101",
+                "Produktbudget",
+                "440101",
+                "5.7.3",
+                "Baubetriebshof",
+                base_uid + 1,
+            ),
+        ]
+        if include_building:
+            units_rows.append(
+                (
+                    base_uid + 3,
+                    "produktbudget-430102",
+                    "Produktbudget",
+                    "430102",
+                    "1.1.1",
+                    "Baubetriebshof",
+                    base_uid + 1,
+                )
+            )
+        tables_rows: list[tuple[Any, ...]] = []
+        figures_by_table: dict[int, list[tuple[Any, ...]]] = {}
+        for idx, urow in enumerate(units_rows, start=1):
+            tid = load_id * 1000 + idx
+            tables_rows.append((tid, urow[0], "result", 1, "exact", None, [idx]))
+            if urow[1] == "gesamtbudget":
+                inc, exp = (200 if include_building else 100), (200 if include_building else 100)
+            elif urow[1] == "produktbudget-120201":
+                inc, exp = 0, 0
+            else:
+                inc, exp = 100, 100
+            figures_by_table[tid] = [
+                (10, 3, "plan", plan_year, inc),
+                (18, 3, "plan", plan_year, exp),
+                (26, 3, "plan", plan_year, 0),
+            ]
+        return loaded, units_rows, tables_rows, figures_by_table
+
+    fixtures = [
+        _plan_fixture(1, 2026, include_building=True, bad_move_target=False),
+        _plan_fixture(2, 2027, include_building=True, bad_move_target=True),
+        _plan_fixture(3, 2028, include_building=False, bad_move_target=False),
+    ]
+    units_by_load = {f[0].load_id: f[1] for f in fixtures}
+    tables_by_load = {f[0].load_id: f[2] for f in fixtures}
+    figures_by_table: dict[int, list[tuple[Any, ...]]] = {}
+    for f in fixtures:
+        figures_by_table.update(f[3])
+
+    class _MultiPlanCursor:
+        def __init__(self) -> None:
+            self._rows: list[Any] = []
+
+        def execute(self, query: str, params: Any = None) -> _MultiPlanCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                self._rows = list(units_by_load[params[0]])
+            elif "FROM haushalt.plan_table" in q:
+                self._rows = list(tables_by_load[params[0]])
+            elif ("FROM haushalt.amount" in q and "a.plan_table_id" in q) or (
+                "FROM haushalt.line" in q and "row_no IN" in q
+            ):
+                self._rows = list(figures_by_table.get(params[0], []))
+            else:
+                self._rows = []
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return self._rows
+
+        def fetchone(self) -> Any:
+            return self._rows[0] if self._rows else None
+
+    evaluated = _evaluate_plans(
+        _MultiPlanCursor(),  # type: ignore[arg-type]
+        [f[0] for f in fixtures],
+        instance,
+        hold_backs=(),
+    )
+    by_year = {ev.loaded.plan_year: ev for ev in evaluated}
+    assert all(ev.summary.released for ev in evaluated)
+
+    # 2026 and 2027 both carry printed moves and inherited buildings without any 2027 entries in instance.toml.
+    assert by_year[2026].moved_by_slug == {"produktbudget-120201": (2026, "440101")}
+    assert by_year[2026].building_for_by_slug == {"produktbudget-430102": "produktbudget-440101"}
+    assert getattr(by_year[2026].summary, "warnings", ()) == ()
+
+    assert by_year[2027].moved_by_slug == {"produktbudget-120201": (2027, "999999")}
+    assert by_year[2027].building_for_by_slug == {"produktbudget-430102": "produktbudget-440101"}
+    warnings_2027 = getattr(by_year[2027].summary, "warnings", ())
+    assert any("999999" in w and "Alt ab 2027: 999999" in w for w in warnings_2027)
+
+    # 2028 drops produktbudget-430102: warning naming the entry and plan 2028, no abort.
+    assert by_year[2028].moved_by_slug == {"produktbudget-120201": (2028, "440101")}
+    assert by_year[2028].building_for_by_slug == {}
+    warnings_2028 = getattr(by_year[2028].summary, "warnings", ())
+    assert any("produktbudget-430102" in w and "2028" in w for w in warnings_2028)

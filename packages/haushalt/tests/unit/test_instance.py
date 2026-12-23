@@ -1826,3 +1826,99 @@ def test_real_instances_parse_level_names_headings_and_unit_relations(
     assert all(m.plan_year == 2025 for m in scoped_2025.units.moved)
     assert all(b.plan_year == 2025 for b in scoped_2025.units.buildings)
     assert scoped_2025.framework == cfg.framework
+
+
+def test_load_instance_parses_moved_note_template_and_rejects_invalid(tmp_path: Path) -> None:
+    """Director Req 1: [framework] moved_note is parsed strictly as a template with {year} and {key}."""
+    base = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    )
+    (tmp_path / "instance.toml").write_text(
+        base + '[framework]\nmoved_note = "ab {year}: {key}"\n',
+        encoding="utf-8",
+    )
+    cfg = load_instance(tmp_path)
+    assert getattr(cfg.framework, "moved_note", None) == "ab {year}: {key}"
+
+    for bad_template in (
+        "",
+        "ab {year}",
+        "ab {key}",
+        "ab {year}: {key} {extra}",
+        "ab {year}: {year} {key}",
+        "{year}{key}",
+        "ab {year: {key}",
+    ):
+        (tmp_path / "instance.toml").write_text(
+            base + f'[framework]\nmoved_note = "{bad_template}"\n',
+            encoding="utf-8",
+        )
+        with pytest.raises(InstanceConfigError, match=r"framework\.moved_note"):
+            load_instance(tmp_path)
+
+
+def test_load_instance_parses_building_from_plan_year_and_to_plan_year(tmp_path: Path) -> None:
+    """Director Req 3: [[units.buildings]] uses from_plan_year and optional to_plan_year."""
+    base = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    )
+    (tmp_path / "instance.toml").write_text(
+        base
+        + '[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "produktbudget-430102"\n'
+        + 'task_slug = "produktbudget-440101"\n\n'
+        + "[[units.buildings]]\nfrom_plan_year = 2026\nto_plan_year = 2027\n"
+        + 'building_slug = "produktbudget-430120"\ntask_slug = "produktbudget-440104"\n',
+        encoding="utf-8",
+    )
+    cfg = load_instance(tmp_path)
+    assert len(cfg.units.buildings) == 2
+    assert getattr(cfg.units.buildings[0], "from_plan_year", None) == 2026
+    assert getattr(cfg.units.buildings[0], "to_plan_year", "missing") is None
+    assert getattr(cfg.units.buildings[1], "to_plan_year", None) == 2027
+
+    # to_plan_year < from_plan_year must be rejected.
+    (tmp_path / "instance.toml").write_text(
+        base
+        + "[[units.buildings]]\nfrom_plan_year = 2026\nto_plan_year = 2025\n"
+        + 'building_slug = "produktbudget-430102"\ntask_slug = "produktbudget-440101"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match="to_plan_year"):
+        load_instance(tmp_path)
+
+    # Overlapping explicit to_plan_year with a later from_plan_year for the same building is rejected.
+    (tmp_path / "instance.toml").write_text(
+        base
+        + "[[units.buildings]]\nfrom_plan_year = 2026\nto_plan_year = 2028\n"
+        + 'building_slug = "produktbudget-430102"\ntask_slug = "produktbudget-440101"\n'
+        + "[[units.buildings]]\nfrom_plan_year = 2028\n"
+        + 'building_slug = "produktbudget-430102"\ntask_slug = "produktbudget-440104"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"units\.buildings"):
+        load_instance(tmp_path)
+
+
+def test_load_instance_requires_level_names_and_department_heading_for_portal_languages(
+    tmp_path: Path,
+) -> None:
+    """Review 2 L3: every language listed in [portal] languages needs level_names and department_heading."""
+    base = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        '[framework.level_names.de]\nProduktbudget = "Produkt"\n\n'
+        "[framework.department_heading.de]\n"
+        'actual = "Welcher Sachbereich verantwortete {year} wie viel?"\n'
+        'planned = "Welcher Sachbereich verantwortet {year} wie viel?"\n\n'
+        '[portal]\nlanguages = ["de", "en"]\n'
+    )
+    (tmp_path / "instance.toml").write_text(base, encoding="utf-8")
+    with pytest.raises(InstanceConfigError, match=r"framework\.level_names\.en"):
+        load_instance(tmp_path)
+
+    with_en_names = base + '\n[framework.level_names.en]\nProduktbudget = "Product"\n'
+    (tmp_path / "instance.toml").write_text(with_en_names, encoding="utf-8")
+    with pytest.raises(InstanceConfigError, match=r"framework\.department_heading\.en"):
+        load_instance(tmp_path)

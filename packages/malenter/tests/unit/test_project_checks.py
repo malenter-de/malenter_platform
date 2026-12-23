@@ -606,6 +606,51 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/copy/de.ts",
             'export const de = { unitView: { kinds: { Produktbudget: "Produkt", Budgetgruppe: "Bereich" } } };\n',
         ),
+        (
+            "moved_regex_d_plus",
+            "web/haushalt/src/lib/topics.ts",
+            r"const RE = /ab (\d+): (\S+)/;" + "\n",
+        ),
+        (
+            "moved_new_regexp",
+            "web/haushalt/src/lib/topics.ts",
+            r'const RE = new RegExp("\\bab\\s+(\\d{4})\\s*:");' + "\n",
+        ),
+        (
+            "central_property_starts_with_dot",
+            "web/haushalt/src/lib/topics.ts",
+            'export const isProp = (code: string) => code.startsWith("1.1.1.");\n',
+        ),
+        (
+            "central_property_array_includes",
+            "web/haushalt/src/lib/topics.ts",
+            'export const isProp = (group: string) => ["1.1.1"].includes(group);\n',
+        ),
+        (
+            "whole_budget_template_string",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const isWhole = (u: { level: string }) => u.level === `Gesamthaushalt`;\n",
+        ),
+        (
+            "whole_budget_regex",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const isWhole = (u: { level: string }) => /^Gesamthaushalt$/.test(u.level);\n",
+        ),
+        (
+            "framework_code_slice_template",
+            "web/haushalt/src/lib/corrections.ts",
+            "export const fmt = (key: string) => `${key[0]}.${key[1]}.${key[2]}`;\n",
+        ),
+        (
+            "copy_level_map_quoted_keys",
+            "web/haushalt/src/copy/de.ts",
+            'export const de = { unitView: { kinds: { "Produktbudget": "Produkt" } } };\n',
+        ),
+        (
+            "copy_dept_heading_renamed_key",
+            "web/haushalt/src/copy/de.ts",
+            'export const de = { lenses: { department: { title: "Welcher Sachbereich verantwortet {year} wie viel?" } } };\n',
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

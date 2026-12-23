@@ -1593,3 +1593,35 @@ def test_load_release_scoped_fails_loudly_on_truncated_unit_or_correction_rows(
             include_units=True,
             include_amounts=False,
         )
+
+
+def test_is_whole_budget_node_uses_whole_budget_flag_for_root_level_unit() -> None:
+    """Review 2 L4: _is_whole_budget_node follows is_whole_budget, including root_levels units."""
+    from haushalt.answers import _is_whole_budget_node
+
+    root_level_unit_node = {
+        "id": "gesamtbudget-0",
+        "kind": "unit",
+        "is_whole_budget": True,
+        "unit": {
+            "slug": "gesamtbudget-0",
+            "level": "Gesamtbudget",
+            "key": "0",
+            "name": "Gesamtbudget",
+            "is_whole_budget": True,
+        },
+    }
+    ordinary_unit_node = {
+        "id": "produktbudget-11101",
+        "kind": "unit",
+        "is_whole_budget": False,
+        "unit": {
+            "slug": "produktbudget-11101",
+            "level": "Produktbudget",
+            "key": "11101",
+            "name": "Gremien",
+            "is_whole_budget": False,
+        },
+    }
+    assert _is_whole_budget_node(root_level_unit_node) is True
+    assert _is_whole_budget_node(ordinary_unit_node) is False
