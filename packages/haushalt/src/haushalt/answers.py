@@ -344,6 +344,7 @@ class PublishedRelease:
     supplement_overall: tuple[SupplementOverallRow, ...] = ()
     tax_overview: tuple[TaxOverviewRow, ...] = ()
     tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
+    extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -908,6 +909,25 @@ def _load_release_scoped(
                 for r in toc_rows
             )
 
+        extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
+        if not include_amounts and any(
+            corr.kind == "amend" and corr.statement == "result" and corr.row_no is not None
+            for doc in documents
+            for corr in doc.corrections
+        ):
+            ext_rows = cur.execute(
+                """
+                SELECT DISTINCT plan_year, unit_slug, part
+                FROM published.haushalt_amount
+                WHERE release_id = %s
+                  AND statement = 'result'
+                  AND item_no IS NULL
+                  AND row_no = %s
+                """,
+                (release_obj.release_id, PARTIAL_RESULT_27_FORM.last_row),
+            ).fetchall()
+            extended_result_tables = frozenset((int(r[0]), str(r[1]), int(r[2])) for r in ext_rows)
+
     return PublishedRelease(
         release=release_obj,
         documents=documents,
@@ -918,6 +938,7 @@ def _load_release_scoped(
         supplement_overall=supplement_overall,
         tax_overview=tax_overview,
         tax_overview_corrections=tax_overview_corrections,
+        extended_result_tables=extended_result_tables,
     )
 
 
@@ -1040,16 +1061,35 @@ def _area_dict(rel: ReleaseRow) -> dict[str, Any]:
     return area_dict(rel.ars, rel.area_name)
 
 
-def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
+def _extended_result_tables(data: PublishedRelease) -> frozenset[tuple[int, str, int]]:
+    """Return ``(plan_year, unit_slug, part)`` for every 27-row partial result table in ``data``."""
+    rows_by_table: dict[tuple[int, str, int], set[int]] = defaultdict(set)
+    for row in data.amounts:
+        if row.statement == "result" and row.item_no is None:
+            rows_by_table[(row.plan_year, row.unit_slug, row.part)].add(row.row_no)
+    detected = {
+        key for key, row_nos in rows_by_table.items() if is_extended_partial_result(row_nos)
+    }
+    return frozenset(detected | data.extended_result_tables)
+
+
+def _correction_dict(
+    corr: CorrectionRow,
+    *,
+    plan_year: int | None = None,
+    extended_tables: Collection[tuple[int, str, int]] = (),
+) -> dict[str, Any]:
     corr_block: str | None = None
     corr_total: bool | None = None
     if corr.kind == "amend" and corr.row_no is not None:
-        is_overall = corr.unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
-        is_extended = (
-            corr.statement == "result"
-            and not is_overall
-            and corr.row_no == PARTIAL_RESULT_27_FORM.last_row
-        )
+        is_overall = corr.unit_is_whole_budget or corr.unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
+        if corr.statement == "result" and not is_overall:
+            if plan_year is not None and (plan_year, corr.unit_slug, corr.part) in extended_tables:
+                is_extended = True
+            else:
+                is_extended = corr.row_no == PARTIAL_RESULT_27_FORM.last_row
+        else:
+            is_extended = False
         spec = require_row_spec(
             corr.statement,
             corr.row_no,
@@ -1127,7 +1167,11 @@ def _format_date(value: date | str | None) -> str | None:
     return cleaned[:10] if cleaned else None
 
 
-def _document_dict(doc: DocumentRow) -> dict[str, Any]:
+def _document_dict(
+    doc: DocumentRow,
+    *,
+    extended_tables: Collection[tuple[int, str, int]] = (),
+) -> dict[str, Any]:
     out: dict[str, Any] = {
         "plan_year": doc.plan_year,
         "kind": doc.kind,
@@ -1139,7 +1183,10 @@ def _document_dict(doc: DocumentRow) -> dict[str, Any]:
         "tables": doc.tables,
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
-        "corrections": [_correction_dict(corr) for corr in doc.corrections],
+        "corrections": [
+            _correction_dict(corr, plan_year=doc.plan_year, extended_tables=extended_tables)
+            for corr in doc.corrections
+        ],
     }
     if doc.supplement is not None:
         out["supplement"] = doc.supplement
@@ -3117,11 +3164,12 @@ def get_accounts(
         for row in plan_cmp_rows
     ]
 
+    ext_tables = _extended_result_tables(data)
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "fiscal_year": fiscal_year,
-        "document": _document_dict(doc),
+        "document": _document_dict(doc, extended_tables=ext_tables),
         "columns": [col.to_dict() for col in unified_columns],
         "result": result_kinds,
         "financial": financial_kinds,
@@ -3163,12 +3211,13 @@ def get_budget(
     data = _resolve_release(source, release)
     _require_area(data, ars)
 
+    ext_tables = _extended_result_tables(data)
     plans: list[dict[str, Any]] = []
     for plan_year in _available_plan_years(data):
         ctx = _get_plan_context(data, plan_year)
         plan_entry: dict[str, Any] = {
             "plan_year": plan_year,
-            "document": _document_dict(ctx.document),
+            "document": _document_dict(ctx.document, extended_tables=ext_tables),
             "units": len(ctx.units_by_slug),
             "totals": _figures_to_dicts(ctx.totals),
         }
@@ -3193,6 +3242,7 @@ def list_documents(
     data = _resolve_release(source, release, include_units=False, include_amounts=False)
     _require_area(data, ars)
 
+    ext_tables = _extended_result_tables(data)
     ordered_docs = sorted(
         data.documents,
         key=lambda doc: (-doc.plan_year, -_sort_timestamp(doc.fetched_at), doc.sha256),
@@ -3200,7 +3250,7 @@ def list_documents(
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
-        "documents": [_document_dict(doc) for doc in ordered_docs],
+        "documents": [_document_dict(doc, extended_tables=ext_tables) for doc in ordered_docs],
     }
 
 
@@ -3216,12 +3266,13 @@ def get_plan(
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
+    ext_tables = _extended_result_tables(data)
     ctx = _get_plan_context(data, plan_year)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(ctx.document),
+        "document": _document_dict(ctx.document, extended_tables=ext_tables),
         "units": len(ctx.units_by_slug),
         "columns": [col.to_dict() for col in ctx.plan_columns],
         "totals": _figures_to_dicts(ctx.totals),
@@ -3499,13 +3550,14 @@ def get_unit(
     unit_dropped_items = tuple(
         d for d in data.dropped_items if d.plan_year == plan_year and d.unit_slug == unit.slug
     )
+    ext_tables = _extended_result_tables(data)
     doc = ctx.document
 
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(doc),
+        "document": _document_dict(doc, extended_tables=ext_tables),
         "unit": _unit_ref_dict(unit),
         "trails": {
             "task": task_trail,

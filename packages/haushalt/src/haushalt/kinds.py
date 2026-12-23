@@ -660,16 +660,20 @@ def _sum_kinds_by_key(
     if not target_columns:
         return []
 
-    meta_by_row: dict[int, tuple[int, int, str, bool, str, str, str, str]] = {}
-    label_counts: dict[int, Counter[str]] = defaultdict(Counter)
-    values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
+    # Key kinds by semantic meaning (block, slug_en) so mixed 26-row and 27-row
+    # partial-plan leaves sum the same economic kind instead of colliding on
+    # shifted form row numbers (Review 1 M2).
+    meta_by_key: dict[tuple[str, str], tuple[int, bool, str, str, str]] = {}
+    row_feeds_by_key: dict[tuple[str, str], set[tuple[int, int]]] = defaultdict(set)
+    label_counts: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
+    values_by_key_col: dict[tuple[str, str], dict[ColumnKey, list[int]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    orig_values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
+    orig_values_by_key_col: dict[tuple[str, str], dict[ColumnKey, list[int]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    replaced_meta_by_row_col: dict[int, dict[ColumnKey, list[Mapping[str, Any]]]] = defaultdict(
-        lambda: defaultdict(list)
+    replaced_meta_by_key_col: dict[tuple[str, str], dict[ColumnKey, list[Mapping[str, Any]]]] = (
+        defaultdict(lambda: defaultdict(list))
     )
 
     for entries, cols in zip(leaf_kinds, leaf_columns, strict=True):
@@ -695,15 +699,17 @@ def _sum_kinds_by_key(
                 )
                 raise ValueError(msg)
 
-            existing = meta_by_row.get(row_no)
-            meta_tuple = (sign, feeds, raw_block, total, plain_de, plain_en, slug_de, slug_en)
+            sem_key = (raw_block, slug_en)
+            existing = meta_by_key.get(sem_key)
+            meta_tuple = (sign, total, plain_de, plain_en, slug_de)
             if existing is None:
-                meta_by_row[row_no] = meta_tuple
+                meta_by_key[sem_key] = meta_tuple
             elif existing != meta_tuple:
-                msg = f"Conflicting metadata for row {row_no}: {existing} vs {meta_tuple}"
+                msg = f"Conflicting metadata for {sem_key}: {existing} vs {meta_tuple}"
                 raise ValueError(msg)
 
-            label_counts[row_no][label] += 1
+            row_feeds_by_key[sem_key].add((row_no, feeds))
+            label_counts[sem_key][label] += 1
             for idx, (col_key, amount) in enumerate(zip(cols, amounts, strict=True)):
                 rep = (
                     replaced_list[idx]
@@ -711,25 +717,56 @@ def _sum_kinds_by_key(
                     else None
                 )
                 if amount is not None:
-                    values_by_row_col[row_no][col_key].append(int(amount))
+                    values_by_key_col[sem_key][col_key].append(int(amount))
                 if rep is not None:
-                    replaced_meta_by_row_col[row_no][col_key].append(rep)
+                    replaced_meta_by_key_col[sem_key][col_key].append(rep)
                     orig_val = rep.get("amount_eur")
                     if orig_val is not None:
-                        orig_values_by_row_col[row_no][col_key].append(int(orig_val))
+                        orig_values_by_key_col[sem_key][col_key].append(int(orig_val))
                 elif amount is not None:
-                    orig_values_by_row_col[row_no][col_key].append(int(amount))
+                    orig_values_by_key_col[sem_key][col_key].append(int(amount))
+
+    # Choose (row_no, feeds) for each semantic key. Homogeneous leaves (all 26-row
+    # or all 27-row) keep their exact form row numbers; mixed 26/27 leaves
+    # normalise shared result kinds onto the canonical 26-row partial form so row
+    # numbers never collide.
+    has_mixed_rows = any(len(pairs) > 1 for pairs in row_feeds_by_key.values())
+    if not has_mixed_rows:
+        seen_rows: set[int] = set()
+        for pairs in row_feeds_by_key.values():
+            rno = next(iter(pairs))[0]
+            if rno in seen_rows:
+                has_mixed_rows = True
+                break
+            seen_rows.add(rno)
+
+    canonical_partial: dict[tuple[str, str], tuple[int, int]] = (
+        {(s.block, s.slug_en): (s.row, s.feeds) for s in form_kinds(None, statement="result")}
+        if has_mixed_rows
+        else {}
+    )
+
+    resolved_row_feeds: dict[tuple[str, str], tuple[int, int]] = {}
+    for sem_key, pairs in row_feeds_by_key.items():
+        if not has_mixed_rows:
+            resolved_row_feeds[sem_key] = next(iter(pairs))
+        elif sem_key in canonical_partial:
+            resolved_row_feeds[sem_key] = canonical_partial[sem_key]
+        else:
+            resolved_row_feeds[sem_key] = min(pairs)
 
     aggregated: list[dict[str, Any]] = []
-    for row_no in sorted(meta_by_row):
-        sign, feeds, block, total, plain_de, plain_en, slug_de, slug_en = meta_by_row[row_no]
+    for sem_key in sorted(meta_by_key, key=lambda k: (resolved_row_feeds[k][0], k)):
+        block, slug_en = sem_key
+        sign, total, plain_de, plain_en, slug_de = meta_by_key[sem_key]
+        row_no, feeds = resolved_row_feeds[sem_key]
         label = min(
-            label_counts[row_no].items(),
+            label_counts[sem_key].items(),
             key=lambda item: (-item[1], item[0]),
         )[0]
-        row_cols = values_by_row_col[row_no]
-        orig_cols = orig_values_by_row_col[row_no]
-        rep_cols = replaced_meta_by_row_col[row_no]
+        row_cols = values_by_key_col[sem_key]
+        orig_cols = orig_values_by_key_col[sem_key]
+        rep_cols = replaced_meta_by_key_col[sem_key]
         amounts_out = [
             sum(row_cols[col_key]) if row_cols.get(col_key) else None for col_key in target_columns
         ]
@@ -833,6 +870,11 @@ def attach_kinds(
     """
     valid_statement = _require_statement(statement)
     specs = form_kinds(rules, statement=valid_statement)
+    extended_specs = (
+        form_kinds(None, statement="result", extended=True)
+        if valid_statement == "result" and rules is None
+        else specs
+    )
     overall_specs = (
         form_kinds(OVERALL_RESULT_BASE, statement="result", overall=True)
         if valid_statement == "result" and rules is None and overall_levels
@@ -872,9 +914,20 @@ def attach_kinds(
             cached = unit_kinds_by_slug.get(slug)
             if cached is not None:
                 return cached
+        unit_first_rows = first_rows_by_unit[slug]
+        if overall:
+            chosen_specs = overall_specs
+        elif (
+            valid_statement == "result"
+            and rules is None
+            and is_extended_partial_result({r.row_no for r in unit_first_rows if r.item_no is None})
+        ):
+            chosen_specs = extended_specs
+        else:
+            chosen_specs = specs
         computed = _unit_kinds_from_specs(
-            first_rows_by_unit[slug],
-            overall_specs if overall else specs,
+            unit_first_rows,
+            chosen_specs,
             include_commitment=include_commitment,
             supplemental=(
                 supplemental_financing_rows(rows_by_unit[slug])
