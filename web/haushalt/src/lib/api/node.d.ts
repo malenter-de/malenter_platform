@@ -1,6 +1,23 @@
 // Minimal ambient types for the Node built-ins used solely by src/lib/api/client.ts
 // (@types/node is not in devDependencies).
 
+declare module "node:fs" {
+	export interface Dirent {
+		readonly name: string;
+		isDirectory(): boolean;
+		isFile(): boolean;
+	}
+	export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
+	export function readFileSync(path: string, encoding: "utf8"): string;
+	export function writeFileSync(path: string, data: string, encoding: "utf8"): void;
+	export function statSync(path: string): {
+		mtimeMs: number;
+		size: number;
+		isDirectory(): boolean;
+		isFile(): boolean;
+	};
+}
+
 declare module "node:fs/promises" {
 	export interface Dirent {
 		readonly name: string;

@@ -2,6 +2,7 @@
 // Centralises ARS validation, environment-directory resolution, JSON reading,
 // release manifest parsing and optional per-area dataset client construction.
 
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -215,4 +216,20 @@ export function createOptionalAreaClient<TList extends AreaListResponse, TArea>(
 		readReleaseManifest,
 		getReleaseFileList,
 	};
+}
+
+/**
+ * Synchronously read `<apiDir>/v1/budget.json` and return its sole municipality's
+ * 12-digit ARS when the release holds exactly one municipality; otherwise null.
+ */
+export function readOptionalSingleBudgetArsSync(apiDir: string): string | null {
+	try {
+		const raw = readFileSync(path.join(apiDir, "v1/budget.json"), "utf8");
+		const parsed = JSON.parse(raw) as { budgets?: Array<{ area?: { ars?: unknown } }> };
+		if (!Array.isArray(parsed.budgets) || parsed.budgets.length !== 1) return null;
+		const ars = parsed.budgets[0]?.area?.ars;
+		return typeof ars === "string" && ARS_PATTERN.test(ars.trim()) ? ars.trim() : null;
+	} catch {
+		return null;
+	}
 }

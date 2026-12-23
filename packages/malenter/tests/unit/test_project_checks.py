@@ -170,7 +170,6 @@ def test_shared_mechanics_allowlists_cannot_grow_past_pinned_keys() -> None:
         ("web/haushalt/src/lib/api/client.ts", "readFile"),
         ("web/haushalt/src/lib/api/finance-stats.ts", "readFile"),
         ("web/haushalt/src/lib/api/instance.ts", "readFile"),
-        ("web/haushalt/src/lib/api/topics.ts", "readFile"),
     }
     assert set(mod.ALLOWED_PY_DUPLICATES) <= pinned_py
     assert set(mod.ALLOWED_WEB_API_EXCEPTIONS) <= pinned_web

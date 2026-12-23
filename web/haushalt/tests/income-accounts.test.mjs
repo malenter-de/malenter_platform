@@ -1132,6 +1132,32 @@ name = "Musterstadt"
 doppik_since = "2019-01-01"
 source_de = "Haushaltsplan 2020, Vorbericht"
 source_en = "2020 budget plan, preliminary report"
+
+[portal]
+languages = ["de", "en"]
+site = "https://haushalt.malenter.de"
+project_name = "Malenter"
+source_code = "https://github.com/malenter-de/malenter_platform"
+
+[portal.project]
+de = "https://malenter.de/"
+en = "https://malenter.de/en/"
+
+[portal.imprint]
+de = "https://malenter.de/impressum/"
+en = "https://malenter.de/en/legal-notice/"
+
+[portal.privacy]
+de = "https://malenter.de/datenschutz/"
+en = "https://malenter.de/en/privacy/"
+
+[portal.accessibility]
+de = "https://malenter.de/barrierefreiheit/"
+en = "https://malenter.de/en/accessibility/"
+
+[portal.feedback]
+de = "https://malenter.de/#haushalt"
+en = "https://malenter.de/en/#budget"
 `,
 			"utf8",
 		);

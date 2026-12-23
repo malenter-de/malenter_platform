@@ -251,7 +251,7 @@ export const de = {
 			licence: "Datenlizenz: {licence} ({host})",
 			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
-			project: "Malenter, das Projekt hinter dem Portal ({host})",
+			project: "{project}, das Projekt hinter dem Portal ({host})",
 			imprint: "Impressum ({host})",
 			privacy: "Datenschutz ({host})",
 			accessibility: "Barrierefreiheit ({host})",

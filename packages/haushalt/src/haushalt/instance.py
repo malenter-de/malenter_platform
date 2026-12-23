@@ -57,7 +57,18 @@ from malenter.register import (
 FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
-_PORTAL_FIELDS = frozenset({"languages"})
+_PORTAL_LOCALIZED_URL_FIELDS = frozenset(
+    {"project", "imprint", "privacy", "accessibility", "feedback"}
+)
+_PORTAL_FIELDS = frozenset(
+    {
+        "languages",
+        "site",
+        "project_name",
+        "source_code",
+        *_PORTAL_LOCALIZED_URL_FIELDS,
+    }
+)
 _HOLD_BACK_FIELDS = frozenset(
     {"plan_year", "level", "key", "slug", "statement", "reason", "note_en"}
 )
@@ -154,6 +165,14 @@ class PortalConfig:
     """Validated optional ``[portal]`` section of ``instance.toml``."""
 
     languages: tuple[str, ...] = ()
+    site: str | None = None
+    project_name: str | None = None
+    source_code: str | None = None
+    project: tuple[tuple[str, str], ...] = ()
+    imprint: tuple[tuple[str, str], ...] = ()
+    privacy: tuple[tuple[str, str], ...] = ()
+    accessibility: tuple[tuple[str, str], ...] = ()
+    feedback: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -487,6 +506,12 @@ def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -
     return dt_iso.date()
 
 
+def _validate_portal_url(value: str, path: Path, field: str) -> None:
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise _field_error(path, field, f"must be an http(s) URL, got {value!r}")
+
+
 def _optional_str_list(
     mapping: Mapping[str, Any], key: str, path: Path, field: str
 ) -> tuple[str, ...] | None:
@@ -585,6 +610,12 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     project_name = parse_project_name(raw, path)
 
     portal_languages: tuple[str, ...] = ()
+    portal_site: str | None = None
+    portal_project_name: str | None = None
+    portal_source_code: str | None = None
+    portal_localized: dict[str, tuple[tuple[str, str], ...]] = dict.fromkeys(
+        _PORTAL_LOCALIZED_URL_FIELDS, ()
+    )
     if "portal" in raw:
         portal_raw = raw["portal"]
         if not isinstance(portal_raw, Mapping):
@@ -618,6 +649,40 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                 seen_languages.add(lang)
             portal_languages = parsed_languages
 
+        portal_site = _optional_non_empty_str(portal_raw, "site", path, "portal.site")
+        if portal_site is not None:
+            _validate_portal_url(portal_site, path, "portal.site")
+        portal_project_name = _optional_non_empty_str(
+            portal_raw, "project_name", path, "portal.project_name"
+        )
+        portal_source_code = _optional_non_empty_str(
+            portal_raw, "source_code", path, "portal.source_code"
+        )
+        if portal_source_code is not None:
+            _validate_portal_url(portal_source_code, path, "portal.source_code")
+        for key in sorted(_PORTAL_LOCALIZED_URL_FIELDS):
+            if key not in portal_raw:
+                continue
+            table_raw = portal_raw[key]
+            if not isinstance(table_raw, Mapping) or not table_raw:
+                raise _field_error(path, f"portal.{key}", "must be a non-empty table")
+            pairs: list[tuple[str, str]] = []
+            for lang_key, url_raw in table_raw.items():
+                if not isinstance(lang_key, str) or not PORTAL_LANGUAGE_PATTERN.fullmatch(lang_key):
+                    raise _field_error(
+                        path,
+                        f"portal.{key}.{lang_key}",
+                        "key must be a lowercase language code (e.g. 'de', 'en')",
+                    )
+                if not isinstance(url_raw, str) or not url_raw.strip():
+                    raise _field_error(
+                        path, f"portal.{key}.{lang_key}", "must be a non-empty URL string"
+                    )
+                cleaned = url_raw.strip()
+                _validate_portal_url(cleaned, path, f"portal.{key}.{lang_key}")
+                pairs.append((lang_key, cleaned))
+            portal_localized[key] = tuple(sorted(pairs))
+
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
 
     return InstanceConfig(
@@ -627,7 +692,17 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         root_levels=root_levels,
         project_name=project_name,
         datasets=datasets,
-        portal=PortalConfig(languages=portal_languages),
+        portal=PortalConfig(
+            languages=portal_languages,
+            site=portal_site,
+            project_name=portal_project_name,
+            source_code=portal_source_code,
+            project=portal_localized["project"],
+            imprint=portal_localized["imprint"],
+            privacy=portal_localized["privacy"],
+            accessibility=portal_localized["accessibility"],
+            feedback=portal_localized["feedback"],
+        ),
     )
 
 

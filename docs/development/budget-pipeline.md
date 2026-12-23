@@ -26,6 +26,7 @@ municipality:
 | `[framework]` `key_levels` | no | Levels whose numeric key (3+ digits) is used as the product-framework code when a plan prints no separate code (e.g. `["Produktgruppe", "Produkt"]`). |
 | `[framework.areas_en]` | no | Map of single-digit top-level product-area codes (`"1"`–`"6"`) to plain-English area names shown alongside the German printed name in brackets on English portal pages. |
 | `[portal]` `languages` | no | Portal languages published for this instance (e.g. `["de", "en"]`). When English (`"en"` or `"en-*"`) is listed, every entry in `corrections.toml` must provide `note_en`. |
+| `[portal]` `site`, `project_name`, `source_code`, `[portal.{project,imprint,privacy,accessibility,feedback}]` (`de`, `en`) | for portal build | The portal's own origin (`site`), the project's display name (`project_name`), the source repository (`source_code`) and the localized project, legal and feedback URLs. Read by `web/haushalt` (Astro config, routes, footer, `check-llms-urls.mjs`) and by `scripts/check-live.sh --instance`; a missing entry ends the portal build with its name. |
 
 ### `sources/<id>.toml` and `<stem>.state.json`
 
