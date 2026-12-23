@@ -467,12 +467,12 @@ def test_check_release_compares_changed_rates_with_the_years_before_and_after() 
     en = "In 2025, A rose from 325 to 515 percent and B from 415 to 575 percent."
     assert check_release_break_amounts(release(de, en)) == ()
     # The same wrong rate in both languages, a wrong rate before, a change left out.
-    for old, new in (("575", "600"), ("415", "425")):
+    for old, new in (("575", "590"), ("415", "435")):
         assert check_release_break_amounts(release(de.replace(old, new), en.replace(old, new)))
     assert check_release_break_amounts(
         release("2025 stieg A von 325 auf 515 Prozent.", "In 2025, A rose from 325 to 515 percent.")
     )
     # One language only.
-    assert check_release_break_amounts(release(de, en.replace("575", "600")))
+    assert check_release_break_amounts(release(de, en.replace("575", "590")))
     # A percentage in any other sentence is not checked, and so is refused.
     assert find_unrecognised_break_numbers("Ab 2025 gelten 575 Prozent.", "de") == ("575",)

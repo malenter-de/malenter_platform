@@ -61,6 +61,7 @@ def _create_instance_with_datasets(root: Path) -> Path:
     sources.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
+            'root_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999950028028"\n'
             'name = "Musterstadt"\n'
@@ -130,6 +131,7 @@ def _create_second_area_instance(root: Path) -> Path:
     sources.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
+            'root_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999950001001"\n'
             'name = "Altdorf"\n'
