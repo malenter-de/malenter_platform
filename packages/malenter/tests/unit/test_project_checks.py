@@ -389,6 +389,39 @@ def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> No
             "subrow_attr_compare",
             'def f(subrow: object) -> bool:\n    return subrow.code == "35c"\n',
         ),
+        (
+            "int_cast_row_compare",
+            "def f(row: str) -> bool:\n    return int(row) == 36\n",
+        ),
+        (
+            "int_cast_subscript_row_no_compare",
+            'def f(line: dict[str, str]) -> bool:\n    return int(line["row_no"]) == 36\n',
+        ),
+        (
+            "neutral_const_tuple_membership",
+            "SUMS = (10, 18, 26)\n\ndef f(ln: object) -> bool:\n    return ln.row_no in SUMS\n",
+        ),
+        (
+            "neutral_const_scalar_compare",
+            "INCOME = 10\n\ndef f(ln: object) -> bool:\n    return ln.row_no == INCOME\n",
+        ),
+        (
+            "keyword_row_no_literal",
+            "def f(g: object) -> object:\n    return g(row_no=36)\n",
+        ),
+        (
+            "match_row_no_case",
+            "def f(row_no: int) -> bool:\n"
+            "    match row_no:\n"
+            "        case 36:\n"
+            "            return True\n"
+            "        case _:\n"
+            "            return False\n",
+        ),
+        (
+            "sql_any_array_literal",
+            'SQL = "SELECT amount FROM t WHERE row_no = ANY(ARRAY[10, 17])"\n',
+        ),
     ],
 )
 def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
