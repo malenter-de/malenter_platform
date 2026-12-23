@@ -178,57 +178,33 @@ export function buildResultBridgeLine(params: {
 	const ts = copy[locale].totalsStrip;
 	let internalSum = 0;
 	let financialSum = 0;
-	let hasInternalRow = false;
-	let hasFinancialRow = false;
-	let completeInternal = true;
-	let completeFinancial = true;
 
 	if (kinds && kinds.length > 0 && colIdx >= 0) {
 		for (const kind of kinds) {
 			const val = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			if (val === null) continue;
 			if (kind.feeds === FEEDS_INTERNAL) {
-				hasInternalRow = true;
-				if (val === null) completeInternal = false;
-				else internalSum += kind.sign * val;
+				internalSum += kind.sign * val;
 			} else if (kind.feeds === FEEDS_FINANCIAL) {
-				hasFinancialRow = true;
-				if (val === null) completeFinancial = false;
-				else financialSum += kind.sign * val;
+				financialSum += kind.sign * val;
 			}
 		}
-	} else {
-		completeInternal = false;
-		completeFinancial = false;
 	}
 
-	// Pure rounding difference with all non-ordinary rows printed as zero: no bridging line.
-	if (
-		hasInternalRow &&
-		hasFinancialRow &&
-		completeInternal &&
-		completeFinancial &&
-		internalSum === 0 &&
-		financialSum === 0 &&
-		Math.abs(diff) <= 4
-	) {
+	// Rounding dust (<= 4 €) with no printed non-zero internal or financial rows: no bridging line.
+	if (internalSum === 0 && financialSum === 0 && Math.abs(diff) <= 4) {
 		return null;
 	}
 
 	let tpl: string;
-	if (internalSum !== 0 && financialSum === 0 && (!hasFinancialRow || completeFinancial)) {
-		tpl = ts.bridgeInternal;
-	} else if (financialSum !== 0 && internalSum === 0 && (!hasInternalRow || completeInternal)) {
-		tpl = ts.bridgeInterest;
-	} else if (internalSum !== 0 && financialSum !== 0) {
+	if (internalSum !== 0 && financialSum !== 0) {
 		tpl = ts.bridgeBoth;
 	} else if (internalSum !== 0) {
 		tpl = ts.bridgeInternal;
 	} else if (financialSum !== 0) {
 		tpl = ts.bridgeInterest;
-	} else if (hasInternalRow && hasFinancialRow && completeInternal && completeFinancial) {
-		tpl = ts.bridgeOther;
 	} else {
-		tpl = ts.bridgeBoth;
+		tpl = ts.bridgeOther;
 	}
 
 	return {

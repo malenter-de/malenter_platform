@@ -49,7 +49,9 @@ first screen is simple, and nothing is hidden behind it.
    Grid subgrid on desktop), plus on area, group and unit pages one quiet
    bridging line below the result whenever `income − expenses` differs
    from the printed result (*"dazu interne Verrechnungen (und Zinsen): …"*,
-   naming only parts printed as non-zero); it replaces the lead sentence and the
+   naming only parts printed as non-zero, falling back to *"weitere Posten"*
+   when neither is printed, and suppressing `±4 €` rounding dust without printed
+   non-ordinary parts); it replaces the lead sentence and the
    separate "Kennzahlen" section. Every card, strip and unit chart uses
    plain *Einnahmen* and *Ausgaben* with the technical word at most once
    in brackets. On pages without a correction notice above the strip,
