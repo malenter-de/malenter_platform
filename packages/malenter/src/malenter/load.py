@@ -15,10 +15,9 @@ from typing import Any, Protocol
 
 import psycopg
 
-from malenter.instance import AreaConfig
+from malenter.instance import ISO_DATE_PATTERN, AreaConfig
 
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class LoadError(ValueError):
