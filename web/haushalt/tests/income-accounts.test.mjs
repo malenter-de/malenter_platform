@@ -115,7 +115,8 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 	}
 	assert.equal(lookupAccountChart("4021000", "de").cashEffect, null, "regular tax account must not be flagged");
 
-	// 50-character printed cuts whose missing endings cannot be verified from a checked-in chart PDF stay as printed.
+	// L2: 50-character printed cuts end with "…" without guessing missing wording,
+	// while complete labels on the same account numbers stay without "…".
 	for (const [code, printed] of [
 		["4482000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
 		["4484000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
@@ -126,9 +127,17 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		["5516000", "Zinsaufwendungen an sonstigen öffentlichen Sonderr"],
 	]) {
 		const res = formatChartAccountLabel(code, printed, "de");
-		assert.equal(res.wasExpanded, false, `50-char cut ${code} must stay as printed until chart PDF is checked in`);
-		assert.equal(res.label, printed, `50-char cut ${code} must not guess missing wording`);
+		assert.equal(res.wasExpanded, false, `50-char cut ${code} must not complete wording by guess`);
+		assert.equal(res.isTruncatedInPlan, true, `50-char cut ${code} must be flagged isTruncatedInPlan`);
+		assert.equal(res.label, `${printed}…`, `50-char cut ${code} must end with "…"`);
 	}
+	const full4482 = formatChartAccountLabel(
+		"4482000",
+		"Erträge aus Kostenerstattungen u. Kostenumlagen von Gemeinden",
+		"de",
+	);
+	assert.equal(full4482.isTruncatedInPlan, false, "untruncated label on 4482000 must not be flagged truncated");
+	assert.equal(full4482.label.endsWith("…"), false, "untruncated label must not gain an ellipsis");
 
 	// Unambiguous abbreviations expand cleanly; unknown labels stay verbatim.
 	const exp4485 = formatChartAccountLabel("4485000", "Erstattung Verb. Unternehmen (KV)", "de");
@@ -983,15 +992,36 @@ source_en = "2020 budget plan, preliminary report"
 			/keine eigenen Zahlen/i,
 			"/2025/einnahmen/mieten-und-verkaeufe/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
 		);
+		assert.doesNotMatch(
+			row5De,
+			/data-truncated-label-note/,
+			"/2025/einnahmen/mieten-und-verkaeufe/ has no cut-off label and must not show the cut-off note",
+		);
 		const row6De = await readFile(routeToFile(distDir, "/2025/einnahmen/erstattungen/"), "utf8");
+		const row6En = await readFile(routeToFile(distDir, "/en/2025/income/reimbursements/"), "utf8");
 		assert.doesNotMatch(
 			row6De,
 			/keine eigenen Zahlen/i,
 			"/2025/einnahmen/erstattungen/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
 		);
 		assert.ok(
-			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo"),
-			"unverified 50-character cut 4482000 label must stay as printed",
+			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
+			"L2: 50-character cut 4482000 label must end with '…' without guessing",
+		);
+		assert.match(
+			row6De,
+			/data-truncated-label-mark/,
+			"L2: cut-off row on kind page must mark that the plan cuts the label there",
+		);
+		assert.match(
+			row6De,
+			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
+			"L2: DE kind page must explain that labels ending in '…' are cut off in the plan",
+		);
+		assert.match(
+			row6En,
+			/data-truncated-label-note[^>]*>[^<]*cut off/i,
+			"L2: EN kind page must explain that labels ending in '…' are cut off in the plan",
 		);
 		assert.ok(!row6De.includes("von Gemeinden und Gemeindeverbänden"), "4482000 must not guess an unverified payer");
 		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
