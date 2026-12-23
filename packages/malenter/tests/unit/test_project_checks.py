@@ -594,6 +594,25 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
             "row-literal-call-arg",
             "export const taxes = getRootKindAmount(root, 1, col);\n",
         ),
+        # Review 2 L4: renamed scalar constant, array rowFilter, and other statutory row-label regexes.
+        (
+            "renamed_row_const_compare",
+            "web/haushalt/src/lib/income.ts",
+            "row-number-comparison",
+            "const INTEREST = 21;\nexport const f = (k: { row: number }) => k.row === INTEREST;\n",
+        ),
+        (
+            "row_filter_array_literal",
+            "web/haushalt/src/lib/income.ts",
+            "row-literal-set-or-array",
+            "export const opts = { rowFilter: [15, 21] };\n",
+        ),
+        (
+            "interest_label_regex",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            "export const isInt = (line: { label: string }) => /^zinsen/i.test(line.label);\n",
+        ),
     ],
 )
 def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
