@@ -2480,7 +2480,7 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 		unitNames: [],
 	};
 	const resolved = resolveTopicParts(topic, taskIndex, { fiscalYear: 2026, role: "plan" });
-	const explorer = prepareTopicExplorer(resolved, taskIndex, 2026, "de", false, deptIndex);
+	const explorer = prepareTopicExplorer(resolved, taskIndex, 2026, "de", false);
 	const row11101 = explorer.rows.find((r) => r.id === "unit-11101");
 	assert.ok(
 		row11101 && !row11101.label.includes("Gebäude"),
@@ -2902,4 +2902,289 @@ test("review_1_r4 L4: generic directory placeholder names no framework code, and
 		/\b\d+\.\d+\.\d+\b/,
 		"Generic EN directory placeholder should not hardcode a framework code",
 	);
+});
+
+test("review_1 M2: building badge follows unit.building_for on both 2021-shaped and 2026-shaped department trees", () => {
+	// 1. 2021-shaped tree: general product groups under department "Gebäudemanagement, Liegenschaften"
+	//    WITHOUT unit.building_for must NOT receive a false-positive "Gebäude" badge.
+	const task2021 = indexLensTree({
+		lens: "task",
+		plan_year: 2021,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2019, "actual", 500_000),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2019, "actual", 300_000),
+			},
+			{
+				id: "u-111-a",
+				parent: "area-1",
+				kind: "unit",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: {
+					slug: "11-produktgruppe-111",
+					level: "Produktgruppe",
+					key: "111",
+					code: "1.1.1",
+					name: "Verwaltungssteuerung und -service",
+				},
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+			{
+				id: "u-111-b",
+				parent: "area-1",
+				kind: "unit",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: {
+					slug: "43-produktgruppe-111",
+					level: "Produktgruppe",
+					key: "111",
+					code: "1.1.1",
+					name: "Verwaltungssteuerung und -service",
+				},
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+		],
+	});
+	const dept2021 = indexLensTree({
+		lens: "department",
+		plan_year: 2021,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2019, "actual", 500_000),
+			},
+			{
+				id: "dept-11",
+				parent: "root",
+				kind: "department",
+				label: "Hauptamt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+			{
+				id: "d-111-a",
+				parent: "dept-11",
+				kind: "unit",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: {
+					slug: "11-produktgruppe-111",
+					level: "Produktgruppe",
+					key: "111",
+					code: "1.1.1",
+					name: "Verwaltungssteuerung und -service",
+				},
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+			{
+				id: "dept-43",
+				parent: "root",
+				kind: "department",
+				label: "Gebäudemanagement, Liegenschaften",
+				code: null,
+				unit: null,
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+			{
+				id: "d-111-b",
+				parent: "dept-43",
+				kind: "unit",
+				label: "Verwaltungssteuerung und -service",
+				code: "1.1.1",
+				unit: {
+					slug: "43-produktgruppe-111",
+					level: "Produktgruppe",
+					key: "111",
+					code: "1.1.1",
+					name: "Verwaltungssteuerung und -service",
+				},
+				figures: makeFigures(2019, "actual", 150_000),
+			},
+		],
+	});
+	const dir2021 = prepareDirectory({
+		taskIndex: task2021,
+		deptIndex: dept2021,
+		col: { fiscalYear: 2019, role: "actual" },
+		fiscalYear: 2019,
+		locale: "de",
+	});
+	const pg43 = dir2021.groups.flatMap((g) => g.entries).find((e) => e.href.includes("43-produktgruppe-111"));
+	assert.ok(pg43, "expected 43-produktgruppe-111 in 2019 directory");
+	assert.equal(
+		pg43.disambiguator?.badge,
+		undefined,
+		"General product group under Gebäudemanagement without building_for must not get Gebäude badge",
+	);
+
+	// 2. 2026-shaped building pair whose real department trail ("Fachdienst Bauverwaltung") carries
+	//    no building keyword STILL receives the "Gebäude" / "Building" badge because unit.building_for is set.
+	const task2026 = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "area-1",
+				parent: "root",
+				kind: "area",
+				label: "Zentrale Verwaltung",
+				code: "1",
+				unit: null,
+				figures: makeFigures(2026, "plan", 60_000),
+			},
+			{
+				id: "u-430102",
+				parent: "area-1",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "1.1.1.72",
+				unit: {
+					slug: "produktbudget-430102",
+					level: "Produktbudget",
+					key: "430102",
+					code: "1.1.1.72",
+					name: "Baubetriebshof",
+					building_for: "produktbudget-440101",
+				},
+				figures: makeFigures(2026, "plan", 60_000),
+			},
+			{
+				id: "area-5",
+				parent: "root",
+				kind: "area",
+				label: "Gestaltung der Umwelt",
+				code: "5",
+				unit: null,
+				figures: makeFigures(2026, "plan", 140_000),
+			},
+			{
+				id: "u-440101",
+				parent: "area-5",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "5.7.3.50",
+				unit: {
+					slug: "produktbudget-440101",
+					level: "Produktbudget",
+					key: "440101",
+					code: "5.7.3.50",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 140_000),
+			},
+		],
+	});
+	const dept2026 = indexLensTree({
+		lens: "department",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 200_000),
+			},
+			{
+				id: "dept-4301",
+				parent: "root",
+				kind: "department",
+				label: "Fachdienst Bauverwaltung",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 60_000),
+			},
+			{
+				id: "d-430102",
+				parent: "dept-4301",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "1.1.1.72",
+				unit: {
+					slug: "produktbudget-430102",
+					level: "Produktbudget",
+					key: "430102",
+					code: "1.1.1.72",
+					name: "Baubetriebshof",
+					building_for: "produktbudget-440101",
+				},
+				figures: makeFigures(2026, "plan", 60_000),
+			},
+			{
+				id: "dept-4401",
+				parent: "root",
+				kind: "department",
+				label: "Bauhof",
+				code: null,
+				unit: null,
+				figures: makeFigures(2026, "plan", 140_000),
+			},
+			{
+				id: "d-440101",
+				parent: "dept-4401",
+				kind: "unit",
+				label: "Baubetriebshof",
+				code: "5.7.3.50",
+				unit: {
+					slug: "produktbudget-440101",
+					level: "Produktbudget",
+					key: "440101",
+					code: "5.7.3.50",
+					name: "Baubetriebshof",
+				},
+				figures: makeFigures(2026, "plan", 140_000),
+			},
+		],
+	});
+	const dir2026De = prepareDirectory({
+		taskIndex: task2026,
+		deptIndex: dept2026,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "de",
+	});
+	const dir2026En = prepareDirectory({
+		taskIndex: task2026,
+		deptIndex: dept2026,
+		col: { fiscalYear: 2026, role: "plan" },
+		fiscalYear: 2026,
+		locale: "en",
+	});
+	const bldgDe = dir2026De.groups.flatMap((g) => g.entries).find((e) => e.unitKey === "430102");
+	const bldgEn = dir2026En.groups.flatMap((g) => g.entries).find((e) => e.unitKey === "430102");
+	assert.equal(bldgDe?.disambiguator?.badge, "Gebäude");
+	assert.equal(bldgEn?.disambiguator?.badge, "Building");
 });

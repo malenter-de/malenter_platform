@@ -142,7 +142,13 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	// 1. Amend with a year and negative printed amount.
 	const amendYear = {
 		kind: "amend",
-		unit: { slug: "produktgruppe-546", level: "Produktgruppe", key: "546", name: "Parkeinrichtungen" },
+		unit: {
+			slug: "produktgruppe-546",
+			level: "Produktgruppe",
+			key: "546",
+			name: "Parkeinrichtungen",
+			is_whole_budget: false,
+		},
 		statement: "result",
 		part: 1,
 		page: 235,
@@ -238,7 +244,13 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	// 5. Refile (API delivers the formatted dotted code on printed_unit.code; portal never guesses it from level words).
 	const refile = {
 		kind: "refile",
-		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
+		unit: {
+			slug: "1-12-produktgruppe-122",
+			level: "Produktgruppe",
+			key: "122",
+			name: "Ordnungsangelegenheiten",
+			is_whole_budget: false,
+		},
 		statement: "result",
 		part: 1,
 		page: 105,
@@ -373,7 +385,7 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 				kind: "unit",
 				label: "Sachbereich 3",
 				code: null,
-				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3" },
+				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3", is_whole_budget: false },
 				figures: [],
 			},
 			{
@@ -382,7 +394,7 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 				kind: "unit",
 				label: "Produkt 311",
 				code: "3.1.1",
-				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311" },
+				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311", is_whole_budget: false },
 				figures: [],
 			},
 		],
@@ -393,7 +405,7 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 		corrections: [
 			{
 				kind: "amend",
-				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3" },
+				unit: { slug: "sachbereich-3", level: "Sachbereich", key: "3", name: "Sachbereich 3", is_whole_budget: false },
 				statement: "result",
 				part: 1,
 				page: 120,
@@ -410,7 +422,7 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 			},
 			{
 				kind: "amend",
-				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311" },
+				unit: { slug: "produkt-311", level: "Produkt", key: "311", name: "Produkt 311", is_whole_budget: false },
 				statement: "result",
 				part: 1,
 				page: 125,
@@ -941,7 +953,13 @@ test("Requirement 2 / L3 (built synthetic): accounts root scopes unit-level acco
 		accountsData.document.corrections = [
 			{
 				kind: "amend",
-				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" },
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					name: "Gremien und Verwaltung",
+					is_whole_budget: false,
+				},
 				statement: "result",
 				part: 1,
 				page: 8,
@@ -981,7 +999,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 	// 1. Unit check: correctionAffectsTotal narrows marks to the figure(s) a row actually changes.
 	const baseAmend = {
 		kind: "amend",
-		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Test" },
+		unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Test", is_whole_budget: false },
 		statement: "result",
 		part: 1,
 		page: 10,
@@ -1092,7 +1110,13 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		const accounts2025Path = path.join(apiScoped, "v1/budget/999990000000/accounts/2025.json");
 		const resultOnlyAmend = {
 			kind: "amend",
-			unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien und Verwaltung" },
+			unit: {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				name: "Gremien und Verwaltung",
+				is_whole_budget: false,
+			},
 			statement: "result",
 			part: 1,
 			page: 38,
@@ -1246,7 +1270,7 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 test("review_1 L3: correctionAffectsTotal consults Node.kinds feeds metadata and shares feed constants with explain/accounts-kinds", async () => {
 	const baseCorr = {
 		kind: "amend",
-		unit: { slug: "produktbudget-11101", code: "11101", name: "Test" },
+		unit: { slug: "produktbudget-11101", code: "11101", name: "Test", is_whole_budget: false },
 		statement: "result",
 		part: 1,
 		page: 10,
@@ -1298,7 +1322,13 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 	// 1. Unit checks for formatCorrectionLine with note_en present, null, blank, and absent.
 	const amendWithEn = {
 		kind: "amend",
-		unit: { slug: "produktgruppe-546", level: "Produktgruppe", key: "546", name: "Parkeinrichtungen" },
+		unit: {
+			slug: "produktgruppe-546",
+			level: "Produktgruppe",
+			key: "546",
+			name: "Parkeinrichtungen",
+			is_whole_budget: false,
+		},
 		statement: "result",
 		part: 1,
 		page: 235,
@@ -1325,7 +1355,13 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 
 	const refileWithEn = {
 		kind: "refile",
-		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
+		unit: {
+			slug: "1-12-produktgruppe-122",
+			level: "Produktgruppe",
+			key: "122",
+			name: "Ordnungsangelegenheiten",
+			is_whole_budget: false,
+		},
 		statement: "result",
 		part: 1,
 		page: 105,
@@ -1514,14 +1550,26 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 	assert.equal(
 		isOverallBudgetCorrection({
 			...overallAmendIncome,
-			unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien" },
+			unit: {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				name: "Gremien",
+				is_whole_budget: false,
+			},
 		}),
 		false,
 	);
 	assert.equal(
 		isOverallBudgetCorrection({
 			...overallAmendIncome,
-			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+			unit: {
+				slug: "gesamthaushalt",
+				level: "Gesamthaushalt",
+				key: null,
+				name: "Gesamthaushalt",
+				is_whole_budget: false,
+			},
 		}),
 		false,
 		"isOverallBudgetCorrection must read unit.is_whole_budget, never the string 'Gesamthaushalt'",

@@ -2,9 +2,9 @@
 // (/{year}/verzeichnis/ and /en/{year}/index/): collects every node and unit
 // of a fiscal year across both lenses (deduplicating units by slug), assigns
 // each row its area colour swatch strictly through `nodeColour`, disambiguates
-// equal-name entries visibly (area / "Gebäude"), marks 0 € forwarding units
-// ("… ab YYYY: <key>") as "umgezogen" linking to the new unit, gathers any
-// curated topics for the year (listed first in search), attaches normalized
+// equal-name entries visibly (area / "Gebäude" via `UnitRef.building_for`),
+// marks 0 € forwarding units (`UnitRef.moved_to`) as "umgezogen" linking to
+// the new unit, gathers any curated topics for the year (listed first in search), attaches normalized
 // search text (name, code, key, synonyms), sorts alphabetically in German
 // locale order, and groups under A–Z jump marks.
 
@@ -98,7 +98,7 @@ export interface DirectoryEntry {
 	noteLang?: string;
 	/** Visible disambiguation when two entries share the exact same label (area, "Gebäude", etc.). */
 	disambiguator?: DirectoryDisambiguator;
-	/** Present when a 0 € unit only points elsewhere ("… ab 2026: 440104"). */
+	/** Present when a 0 € unit carries `UnitRef.moved_to` pointing to its new key. */
 	moved?: DirectoryMovedInfo;
 	/** Disambiguated accessible name when another entry shares the exact same label or moved. */
 	ariaLabel?: string;

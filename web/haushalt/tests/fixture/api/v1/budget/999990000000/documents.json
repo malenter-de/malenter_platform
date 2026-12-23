@@ -39,7 +39,8 @@
 						"slug": "produktbudget-11201",
 						"level": "Produktbudget",
 						"key": "11201",
-						"name": "Bürgerbüro und Wahlen"
+						"name": "Bürgerbüro und Wahlen",
+						"is_whole_budget": false
 					},
 					"statement": "result",
 					"part": 1,
@@ -65,7 +66,8 @@
 						"slug": "produktbudget-11101",
 						"level": "Produktbudget",
 						"key": "11101",
-						"name": "Gremien und Verwaltung"
+						"name": "Gremien und Verwaltung",
+						"is_whole_budget": false
 					},
 					"statement": "result",
 					"part": 1,
@@ -87,7 +89,8 @@
 						"slug": "produktbudget-11101",
 						"level": "Produktbudget",
 						"key": "11101",
-						"name": "Gremien und Verwaltung"
+						"name": "Gremien und Verwaltung",
+						"is_whole_budget": false
 					},
 					"statement": "financial",
 					"part": 1,
@@ -109,7 +112,8 @@
 						"slug": "produktbudget-11201",
 						"level": "Produktbudget",
 						"key": "11201",
-						"name": "Bürgerbüro und Wahlen"
+						"name": "Bürgerbüro und Wahlen",
+						"is_whole_budget": false
 					},
 					"statement": "result",
 					"part": 2,

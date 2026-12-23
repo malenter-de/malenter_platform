@@ -1827,7 +1827,6 @@ export function prepareTopicExplorer(
 	fiscalYear: number,
 	locale: Locale,
 	isActual: boolean,
-	_deptIndex: LensIndex | null = null,
 ): TopicExplorerModel {
 	const t = copy[locale];
 	const exp = t.explorer;
@@ -2672,11 +2671,7 @@ export function prepareTopicYears(
 	const planYearsAsc = [...snapshots.keys()].sort((a, b) => a - b);
 	const planYearsDesc = [...planYearsAsc].reverse();
 
-	const formatPartLabel = (
-		part: ResolvedTopicPart,
-		siblings: readonly ResolvedTopicPart[],
-		_taskIndex: LensIndex | null,
-	): string => {
+	const formatPartLabel = (part: ResolvedTopicPart, siblings: readonly ResolvedTopicPart[]): string => {
 		const base = normalizePrintedLabel(part.node.label);
 		if (siblings.length <= 1) return base;
 		const isBuilding = part.node.kind === "unit" && Boolean(part.node.unit?.building_for);
@@ -2686,10 +2681,7 @@ export function prepareTopicYears(
 		return base;
 	};
 
-	const collectPartMap = (
-		res: ResolvedTopic,
-		taskIndex: LensIndex | null,
-	): { map: Map<string, string>; amounts: Map<string, number | null> } => {
+	const collectPartMap = (res: ResolvedTopic): { map: Map<string, string>; amounts: Map<string, number | null> } => {
 		const map = new Map<string, string>();
 		const amounts = new Map<string, number | null>();
 		// Only count parts with actual non-zero figures in this year (review_1 F2):
@@ -2708,7 +2700,7 @@ export function prepareTopicYears(
 		for (const p of activeParts) {
 			const key = canonicalTopicPartKey(p);
 			const siblings = byLabel.get(normalizePrintedLabel(p.node.label)) ?? [p];
-			map.set(key, formatPartLabel(p, siblings, taskIndex));
+			map.set(key, formatPartLabel(p, siblings));
 			amounts.set(key, topicPartMeasure(p, measure));
 		}
 		return { map, amounts };
@@ -2882,7 +2874,7 @@ export function prepareTopicYears(
 								actualAmount = tot;
 								actualIncome = res.totalIncome;
 								actualSubsidy = res.totalSubsidy;
-								const collected = collectPartMap(res, bestSnap.taskIndex);
+								const collected = collectPartMap(res);
 								bestPartMap = collected.map;
 								actualPartAmounts = collected.amounts;
 								bestPartCount = collected.map.size;
@@ -2927,7 +2919,7 @@ export function prepareTopicYears(
 								plannedAmount = tot;
 								plannedIncome = res.totalIncome;
 								plannedSubsidy = res.totalSubsidy;
-								const collected = collectPartMap(res, planSnap.taskIndex);
+								const collected = collectPartMap(res);
 								plannedPartAmounts = collected.amounts;
 								if (bestPartCount === 0) {
 									bestPartMap = collected.map;
@@ -2972,7 +2964,7 @@ export function prepareTopicYears(
 						plannedAmount = tot;
 						plannedIncome = res.totalIncome;
 						plannedSubsidy = res.totalSubsidy;
-						const collected = collectPartMap(res, snap.taskIndex);
+						const collected = collectPartMap(res);
 						bestPartMap = collected.map;
 						plannedPartAmounts = collected.amounts;
 						bestPartCount = collected.map.size;
@@ -3049,7 +3041,7 @@ export function prepareTopicYears(
 		const res = resolveTopicParts(topic, snap.taskIndex, col);
 		const planningTotal = resolvedTopicTotal(res);
 		if (planningTotal === null || (!isInterest && res.parts.length === 0)) continue;
-		const collected = collectPartMap(res, snap.taskIndex);
+		const collected = collectPartMap(res);
 		dataByYear.set(fy.fiscal_year, {
 			year: fy.fiscal_year,
 			isPlanning: true,

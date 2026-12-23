@@ -113,9 +113,16 @@ export function getDocumentCorrections(doc: Document | undefined | null): readon
 
 /**
  * Whether a correction sits on the whole-budget table, as flagged by the API.
+ * Throws loudly when a frozen answer carries corrections without the boolean
+ * `unit.is_whole_budget` field so an outdated data release never drops notices silently.
  */
 export function isOverallBudgetCorrection(correction: Correction): boolean {
-	return correction.unit.is_whole_budget === true;
+	if (typeof correction.unit.is_whole_budget !== "boolean") {
+		throw new Error(
+			`Frozen budget answer correction for unit "${correction.unit.slug}" is missing required boolean field "unit.is_whole_budget". Rebuild the data release before building the portal.`,
+		);
+	}
+	return correction.unit.is_whole_budget;
 }
 
 /** Return overall-budget (`Gesamthaushalt`) `result` corrections in `doc` that touch `col`. */
