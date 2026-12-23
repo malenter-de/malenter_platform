@@ -1326,6 +1326,9 @@ export const en: Copy = {
 		q2TableCaption:
 			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan preliminary-report overviews (rounded to €1,000; not adjusted for inflation).",
 		q2SharedTaxesLabel: "Income and turnover tax shares combined (up to {year})",
+		q2PreSplitGapWord: "combined",
+		q2PreSplitGapNote:
+			"{fromYear}–{toYear}: official statistics report income and turnover tax shares combined only (see table); separate figures start in {splitYear}.",
 		q2SentenceCombined:
 			"In {year}, {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}) brought in the most.",
 		q2SentencePlanHint: " For {planYear}, planned values appear as open markers in the chart.",

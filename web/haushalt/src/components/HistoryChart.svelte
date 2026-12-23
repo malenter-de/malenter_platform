@@ -169,6 +169,16 @@ const layout = $derived.by(() => {
 			x: Math.round(xScale(yr) * 10) / 10,
 		}));
 
+		const gapRangeMark = panel.gapRange
+			? {
+					id: `${panel.gapRange.fromYear}-${panel.gapRange.toYear}`,
+					label: panel.gapRange.label,
+					x1: Math.round(xScale(panel.gapRange.fromYear) * 10) / 10,
+					x2: Math.round(xScale(panel.gapRange.toYear) * 10) / 10,
+					midX: Math.round(((xScale(panel.gapRange.fromYear) + xScale(panel.gapRange.toYear)) / 2) * 10) / 10,
+				}
+			: null;
+
 		const renderedSeries = panel.series.map((s) => {
 			const breakSet = new Set(s.breakYears);
 			const segmentPaths = s.connectLine
@@ -236,6 +246,7 @@ const layout = $derived.by(() => {
 			gridTicks,
 			breakLines,
 			gapMarks,
+			gapRangeMark,
 			renderedSeries,
 		};
 	});
@@ -406,6 +417,40 @@ const descId = $derived(`${idPrefix}-desc`);
 						</g>
 					{/each}
 
+					{#if panel.gapRangeMark}
+						<g class="history-gap-marker" data-series-gap-range={panel.gapRangeMark.id}>
+							<line
+								x1={panel.gapRangeMark.x1}
+								x2={panel.gapRangeMark.x2}
+								y1={panel.panelBottom - 8}
+								y2={panel.panelBottom - 8}
+								class="history-gap-tick"
+							/>
+							<line
+								x1={panel.gapRangeMark.x1}
+								x2={panel.gapRangeMark.x1}
+								y1={panel.panelBottom - 13}
+								y2={panel.panelBottom - 3}
+								class="history-gap-tick"
+							/>
+							<line
+								x1={panel.gapRangeMark.x2}
+								x2={panel.gapRangeMark.x2}
+								y1={panel.panelBottom - 13}
+								y2={panel.panelBottom - 3}
+								class="history-gap-tick"
+							/>
+							<text
+								class="history-gap-label"
+								x={panel.gapRangeMark.midX}
+								y={panel.panelBottom - 14}
+								text-anchor="middle"
+							>
+								{panel.gapRangeMark.label}
+							</text>
+						</g>
+					{/if}
+
 					{#each panel.renderedSeries as s (s.id)}
 						<g
 							class={`history-series slot-${s.colorSlot} shade-${s.colorShade}`}
@@ -464,6 +509,10 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 		</svg>
 	</section>
+
+	{#if model.gapNote}
+		<p class="history-gap-note" data-chart-gap-note>{model.gapNote}</p>
+	{/if}
 
 	{#if layout.numberedBreakNotes.length > 0}
 		<ol class="history-break-notes" data-chart-break-notes>
@@ -665,6 +714,14 @@ const descId = $derived(`${idPrefix}-desc`);
 .history-chart :global(.year-tick) {
 	font-size: 12px;
 	font-weight: 540;
+}
+
+.history-gap-note {
+	margin: 0.55rem 0 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
 }
 
 .history-break-notes {

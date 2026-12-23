@@ -86,6 +86,12 @@ export interface HistoryBreakMarker {
 	kind: string;
 }
 
+export interface HistoryGapRange {
+	fromYear: number;
+	toYear: number;
+	label: string;
+}
+
 export interface HistoryChartPanel {
 	id: string;
 	title?: string;
@@ -94,6 +100,7 @@ export interface HistoryChartPanel {
 	series: readonly HistorySeries[];
 	breaks: readonly HistoryBreakMarker[];
 	gapYears: readonly number[];
+	gapRange?: HistoryGapRange | null;
 }
 
 export interface HistoryChartModel {
@@ -103,6 +110,7 @@ export interface HistoryChartModel {
 	years: readonly number[];
 	panels: readonly HistoryChartPanel[];
 	breakNotes: readonly BreakNoteEntry[];
+	gapNote?: string | null;
 	hasPlanMarkers: boolean;
 	hasAccountsSeries: boolean;
 	hasGapLabels: boolean;
@@ -978,9 +986,22 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				}
 			}
 		}
+		const sharedPreSplitFirstYear = sharedPreSplitMap.size > 0 ? Math.min(...sharedPreSplitMap.keys()) : null;
 		const sharedPreSplitLastYear = sharedPreSplitMap.size > 0 ? Math.max(...sharedPreSplitMap.keys()) : null;
 		const sharedCombinedLabel =
 			sharedPreSplitLastYear !== null ? fill(dev.q2SharedTaxesLabel, { year: sharedPreSplitLastYear }) : null;
+		const preSplitGapRange: HistoryGapRange | null =
+			sharedPreSplitFirstYear !== null && sharedPreSplitLastYear !== null && firstSplitYear !== null
+				? { fromYear: sharedPreSplitFirstYear, toYear: sharedPreSplitLastYear, label: dev.q2PreSplitGapWord }
+				: null;
+		const preSplitGapNote =
+			preSplitGapRange !== null && firstSplitYear !== null
+				? fill(dev.q2PreSplitGapNote, {
+						fromYear: preSplitGapRange.fromYear,
+						toYear: preSplitGapRange.toYear,
+						splitYear: firstSplitYear,
+					})
+				: null;
 
 		let hasAccountsSeries = false;
 		let hasPlanMarkers = false;
@@ -1349,12 +1370,14 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 						series: taxSeriesList,
 						breaks: dedupBreakMarkers(taxChartBreakLists.flat(), firstYear, lastYear),
 						gapYears: [],
+						gapRange: preSplitGapRange,
 					},
 				],
 				breakNotes: taxChartBreakNotes,
+				gapNote: preSplitGapNote,
 				hasPlanMarkers,
 				hasAccountsSeries,
-				hasGapLabels: false,
+				hasGapLabels: preSplitGapRange !== null,
 			},
 			sharedYearDiffNote,
 			taxColumnLabels: resolvedTaxSpecs.map((r) => r.label),

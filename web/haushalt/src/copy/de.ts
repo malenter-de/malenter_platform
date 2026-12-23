@@ -1394,6 +1394,9 @@ export const de = {
 		q2TableCaption:
 			"Steuereinnahmen in Euro laut amtlicher Statistik, Jahresabschlüssen (genau) und Vorberichts-Übersicht der Haushaltspläne (auf 1.000 € gerundet; nicht preisbereinigt).",
 		q2SharedTaxesLabel: "Einkommen- und Umsatzsteueranteil zusammen (bis {year})",
+		q2PreSplitGapWord: "zusammen",
+		q2PreSplitGapNote:
+			"{fromYear}–{toYear}: Einkommen- und Umsatzsteueranteil weist die Statistik nur zusammen aus (siehe Tabelle); getrennt ab {splitYear}.",
 		q2SentenceCombined:
 			"{year} brachten {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}) am meisten ein.",
 		q2SentencePlanHint: " Für {planYear} stehen die geplanten Werte als offene Punkte im Diagramm.",
