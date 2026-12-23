@@ -144,6 +144,7 @@ if (hasAccountsItems && accounts) {
 			topLine: bd.topPreviewLine ?? undefined,
 			topLineLang: bd.topPreviewLang,
 			dominanceNote: bd.dominance?.line,
+			hasTruncatedLabel: bd.hasTruncatedTopPreview,
 		});
 	}
 }
@@ -248,6 +249,9 @@ const explorer = prepareIncomeOverviewExplorer({
 	subpageView: incomeKindView,
 	rowPreviews,
 });
+const overviewTruncatedLabelNote = [...rowPreviews.values()].some((p) => p.hasTruncatedLabel)
+	? t.accountsItems.truncatedInPlanNote
+	: null;
 
 const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, null, locale);
 
@@ -525,6 +529,12 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				href={directoryRoute(locale, fiscalYear)}
 			/>
 
+			{overviewTruncatedLabelNote && (
+				<p class="income-note" data-truncated-label-note>
+					{overviewTruncatedLabelNote}
+				</p>
+			)}
+
 			{showAccountsOnlyPlanLink && (
 				<p class="income-accounts-only-note" data-income-accounts-only-note>
 					{fill(inc.accountsOnlyNote, { year: fiscalYear })}{" "}
@@ -617,6 +627,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 	color: var(--area-text);
 }
 
+.income-note,
 .income-accounts-only-note {
 	margin: 0;
 	font-size: 0.94rem;

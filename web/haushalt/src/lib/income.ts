@@ -33,7 +33,7 @@ import {
 	type YearViewMode,
 } from "../i18n/routes.ts";
 import { formatChartAccountLabel, lookupAccountChart } from "./accounts-chart.ts";
-import { extractAccountsKindBreakdown, formatTopAccountsPreview } from "./accounts-items.ts";
+import { extractAccountsKindBreakdown, formatTopAccountsPreview, selectTopAccountsPreview } from "./accounts-items.ts";
 import { ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import { type AnnualAccounts, type Budget, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
 import {
@@ -617,6 +617,8 @@ export interface IncomeOverviewRowPreview {
 	topLine?: string;
 	topLineLang?: string;
 	dominanceNote?: string;
+	/** True when any previewed account label was cut off in the source plan ("…"). */
+	hasTruncatedLabel?: boolean;
 }
 
 /**
@@ -637,30 +639,39 @@ export function buildPlanIncomeOverviewPreviews(params: {
 	const dataLang = locale === "de" ? undefined : "de";
 
 	for (const kind of incomeKinds.positiveItems) {
-		const entries: { label: string; amount: number }[] = [];
+		const entries: { label: string; amount: number; isTruncatedInPlan: boolean }[] = [];
 		if (generalFinanceUnits.allUnits.length > 0) {
 			const extracted = extractRowAccounts(generalFinanceUnits.allUnits, detailsBySlug, kind.row, col);
 			for (const acc of extracted.accounts) {
 				if (acc.amount > 0) {
 					const formatted = formatChartAccountLabel(acc.item, acc.label, locale);
-					entries.push({ label: formatted.label, amount: acc.amount });
+					entries.push({
+						label: formatted.label,
+						amount: acc.amount,
+						isTruncatedInPlan: formatted.isTruncatedInPlan,
+					});
 				}
 			}
 			for (const fb of extracted.rowFallbackEntries) {
 				if (fb.amount > 0) {
-					entries.push({ label: normalizePrintedLabel(fb.unitName), amount: fb.amount });
+					entries.push({ label: normalizePrintedLabel(fb.unitName), amount: fb.amount, isTruncatedInPlan: false });
 				}
 			}
 		}
 		const otherUnits = extractOtherContributingUnits(index, generalFinanceUnits.allUnits, kind.row, col);
 		for (const u of otherUnits) {
 			if (u.amount > 0) {
-				entries.push({ label: normalizePrintedLabel(u.unitName), amount: u.amount });
+				entries.push({ label: normalizePrintedLabel(u.unitName), amount: u.amount, isTruncatedInPlan: false });
 			}
 		}
-		const topLine = formatTopAccountsPreview(entries, locale, 3);
+		const selected = selectTopAccountsPreview(entries, 3);
+		const topLine = formatTopAccountsPreview(selected, locale, 3);
 		if (topLine) {
-			map.set(kind.row, { topLine, topLineLang: dataLang });
+			map.set(kind.row, {
+				topLine,
+				topLineLang: dataLang,
+				hasTruncatedLabel: selected.some((e) => e.isTruncatedInPlan),
+			});
 		}
 	}
 	return map;

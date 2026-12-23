@@ -92,6 +92,8 @@ export interface ExtractedAccountsKindBreakdown {
 	dominance: CashEffectDominanceSummary | null;
 	topPreviewLine: string | null;
 	topPreviewLang?: string;
+	/** True when any account listed in `topPreviewLine` is cut off at the 50-char plan field limit ("…"). */
+	hasTruncatedTopPreview: boolean;
 	pages: number[];
 }
 
@@ -198,28 +200,35 @@ export function collectAccountsDrilldownRows(accounts: AnnualAccounts, side: Acc
 	return rows;
 }
 
+/** Select the top-N largest positive accounts with distinct display labels (without summing separate accounts). */
+export function selectTopAccountsPreview<T extends { label: string; amount: number }>(
+	entries: readonly T[],
+	maxItems = 3,
+): T[] {
+	const positive = entries.filter((e) => e.amount > 0 && e.label.trim().length > 0).sort((a, b) => b.amount - a.amount);
+	if (positive.length === 0) return [];
+	const seen = new Set<string>();
+	const top: T[] = [];
+	for (const entry of positive) {
+		const key = entry.label.trim().toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		top.push(entry);
+		if (top.length >= maxItems) break;
+	}
+	return top;
+}
+
 /** Format the top-N largest positive accounts into one concise at-a-glance preview line. */
 export function formatTopAccountsPreview(
 	entries: readonly { label: string; amount: number }[],
 	locale: Locale,
 	maxItems = 3,
 ): string | null {
-	const positive = entries.filter((e) => e.amount > 0 && e.label.trim().length > 0).sort((a, b) => b.amount - a.amount);
-	if (positive.length === 0) return null;
-	// Keep the largest individual account per distinct display label without summing separate
-	// accounts, so every preview figure matches an actual row in the kind page's table.
-	const seen = new Set<string>();
-	const top: { label: string; amount: number }[] = [];
-	for (const entry of positive) {
-		const trimmed = entry.label.trim();
-		const key = trimmed.toLowerCase();
-		if (seen.has(key)) continue;
-		seen.add(key);
-		top.push({ label: trimmed, amount: entry.amount });
-		if (top.length >= maxItems) break;
-	}
+	const top = selectTopAccountsPreview(entries, maxItems);
+	if (top.length === 0) return null;
 	return top
-		.map((item) => `${item.label} ${formatEuroShort(item.amount, locale).replaceAll("-", TYPO_MINUS)}`)
+		.map((item) => `${item.label.trim()} ${formatEuroShort(item.amount, locale).replaceAll("-", TYPO_MINUS)}`)
 		.join(", ");
 }
 
@@ -307,13 +316,12 @@ export function extractAccountsKindBreakdown(
 		side,
 		locale,
 	});
-	const topPreviewLine = formatTopAccountsPreview(
-		nettedItems
-			.filter((it) => it.actual !== null && it.actual > 0)
-			.map((it) => ({ label: it.label, amount: it.actual as number })),
-		locale,
-		3,
-	);
+	const previewCandidates = nettedItems
+		.filter((it) => it.actual !== null && it.actual > 0)
+		.map((it) => ({ label: it.label, amount: it.actual as number, isTruncatedInPlan: it.isTruncatedInPlan }));
+	const selectedPreview = selectTopAccountsPreview(previewCandidates, 3);
+	const topPreviewLine = formatTopAccountsPreview(selectedPreview, locale, 3);
+	const hasTruncatedTopPreview = selectedPreview.some((it) => it.isTruncatedInPlan);
 	const pages = [...new Set(items.map((it) => it.page).filter((p) => p > 0))].sort((a, b) => a - b);
 
 	return {
@@ -336,6 +344,7 @@ export function extractAccountsKindBreakdown(
 		dominance,
 		topPreviewLine,
 		topPreviewLang: locale === "de" ? undefined : "de",
+		hasTruncatedTopPreview,
 		pages,
 	};
 }
