@@ -2022,6 +2022,48 @@ FINANCIAL_ROW_SPECS: Mapping[int, FormRowSpec] = {
     ),
 }
 
+# Alternative Muster 2 cash-block rows printed in older SH plans (e.g. 2022)
+# where rows 46 and 47 carry opening/closing cash-credit balances instead of
+# other non-budgetary outflows/inflows.
+FINANCIAL_CASH_CREDIT_CLOSING_SPECS: Mapping[str, FormRowSpec] = {
+    "opening_cash_credits": FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Anfangsbestand Kassenkredite",
+        plain_en="Opening cash-credit balance",
+        slug_de="anfangsbestand-kassenkredite",
+        slug_en="opening-cash-credits",
+    ),
+    "closing_cash_credits": FormRowSpec(
+        block="cash",
+        is_total=False,
+        plain_de="Endbestand Kassenkredite",
+        plain_en="Closing cash-credit balance",
+        slug_de="endbestand-kassenkredite",
+        slug_en="closing-cash-credits",
+    ),
+}
+
+# German statutory wording fragments identifying Muster 2 cash-credit closing
+# rows (kept in German because they match printed German budget plans).
+_CASH_CREDIT_FRAGMENT = "kassenkredit"
+_CASH_OPENING_FRAGMENT = "anfangsbestand"
+_CASH_CLOSING_FRAGMENT = "endbestand"
+
+
+def classify_financial_closing_label(row_no: int, label: str) -> str | None:
+    """Classify an overall financial cash closing row when the printed label names cash credits."""
+    if not is_overall_financial_cash_row(row_no) or not label:
+        return None
+    norm = " ".join(label.lower().split())
+    if _CASH_CREDIT_FRAGMENT not in norm:
+        return None
+    if _CASH_OPENING_FRAGMENT in norm:
+        return "opening_cash_credits"
+    if _CASH_CLOSING_FRAGMENT in norm:
+        return "closing_cash_credits"
+    return None
+
 
 def row_spec(
     statement: str,
@@ -2051,6 +2093,9 @@ def row_spec(
         exists for the arguments.
     """
     if statement == "financial":
+        closing_role = classify_financial_closing_label(row_no, label)
+        if closing_role is not None:
+            return FINANCIAL_CASH_CREDIT_CLOSING_SPECS[closing_role]
         return FINANCIAL_ROW_SPECS.get(row_no)
     if statement == "result":
         if overall:
