@@ -1578,11 +1578,35 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
             for r, s in sorted(specs.items())  # type: ignore[union-attr]
         }
 
+    from budget_pdf.state_forms import CLOSING_ROLE_ROW_SPECS, FINANCIAL_SUBROW_SPECS
+
     expected_json = {
         "partial_result": _dump(PARTIAL_RESULT_ROW_SPECS),
         "partial_result_27": _dump(PARTIAL_RESULT_27_ROW_SPECS),
         "overall_result": _dump(OVERALL_RESULT_ROW_SPECS),
+        "overall_result_closing": {
+            key: {
+                "block": spec.block,
+                "total": spec.is_total,
+                "plain_de": spec.plain_de,
+                "plain_en": spec.plain_en,
+                "slug_de": spec.slug_de,
+                "slug_en": spec.slug_en,
+            }
+            for key, spec in sorted(CLOSING_ROLE_ROW_SPECS.items())
+        },
         "financial": _dump(FINANCIAL_ROW_SPECS),
+        "financial_subrows": {
+            key: {
+                "block": spec.block,
+                "total": spec.is_total,
+                "plain_de": spec.plain_de,
+                "plain_en": spec.plain_en,
+                "slug_de": spec.slug_de,
+                "slug_en": spec.slug_en,
+            }
+            for key, spec in sorted(FINANCIAL_SUBROW_SPECS.items())
+        },
     }
     assert json.loads(meta_json_path.read_text(encoding="utf-8")) == expected_json
 
@@ -1666,3 +1690,33 @@ def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
                             assert line["plain_en"] == spec.plain_en
                             assert line["slug_de"] == spec.slug_de
                             assert line["slug_en"] == spec.slug_en
+
+
+def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
+    """L4: sub-rows 35a..35c map to third_party_funds with distinct names and slugs."""
+    from budget_pdf.state_forms import (
+        FINANCIAL_SUBROW_SPECS,
+        GENERAL_FINANCE_MANAGEMENT_PREFIX,
+        GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
+        is_code_under_prefix,
+        require_row_spec,
+    )
+
+    assert GENERAL_FINANCE_TAX_TRANSFER_PREFIX == "6.1.1"
+    assert GENERAL_FINANCE_MANAGEMENT_PREFIX == "6.1.2"
+    assert is_code_under_prefix("6.1.1", "6.1.1") is True
+    assert is_code_under_prefix("6.1.1.00", "6.1.1") is True
+    assert is_code_under_prefix("6.1.10", "6.1.1") is False
+    assert is_code_under_prefix(None, "6.1.1") is False
+
+    spec_35 = require_row_spec("financial", 35, overall=True)
+    assert spec_35.block == "investing"
+    assert spec_35.plain_de == "Saldo Investitionen"
+
+    for code, expected_total in (("35a", False), ("35b", False), ("35c", True)):
+        sub = require_row_spec("financial", 35, overall=True, item=code)
+        assert sub == FINANCIAL_SUBROW_SPECS[code]
+        assert sub.block == "third_party_funds"
+        assert sub.is_total is expected_total
+        assert sub.plain_de != spec_35.plain_de
+        assert sub.slug_en != spec_35.slug_en

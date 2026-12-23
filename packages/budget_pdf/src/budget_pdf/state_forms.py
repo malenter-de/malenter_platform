@@ -858,6 +858,19 @@ FRAMEWORK_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.code_pattern
 FRAMEWORK_HEADING_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.heading_code_pattern
 _FRAMEWORK_PART_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]+$")
 
+# Statutory general-finance product groups under VV-Produktrahmen SH:
+# 6.1.1 = taxes, general grants and levies; 6.1.2 = general financial management.
+GENERAL_FINANCE_TAX_TRANSFER_PREFIX = "6.1.1"
+GENERAL_FINANCE_MANAGEMENT_PREFIX = "6.1.2"
+
+
+def is_code_under_prefix(code: str | None, prefix: str) -> bool:
+    """Return whether ``code`` equals ``prefix`` or sits under it on a dot boundary."""
+    if not code:
+        return False
+    trimmed = code.strip()
+    return trimmed == prefix or trimmed.startswith(f"{prefix}.")
+
 
 def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
     """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
@@ -1273,6 +1286,7 @@ RowBlock = Literal[
     "investing_in",
     "investing_out",
     "investing",
+    "third_party_funds",
     "balance",
     "financing",
     "cash",
@@ -1294,6 +1308,7 @@ VALID_ROW_BLOCKS: frozenset[str] = frozenset(
         "investing_in",
         "investing_out",
         "investing",
+        "third_party_funds",
         "balance",
         "financing",
         "cash",
@@ -2065,6 +2080,62 @@ def classify_financial_closing_label(row_no: int, label: str) -> str | None:
     return None
 
 
+# Third-party funds sub-rows printed below row 35 on overall financial plans
+# (Muster 2) and annual accounts (§ 46 Finanzrechnung): 35a receipts, 35b
+# payments, 35c balance ("fremde Finanzmittel" / "durchlaufende Gelder"), and
+# the optional second pair 35d/35f/35e.
+FINANCIAL_SUBROW_SPECS: Mapping[str, FormRowSpec] = {
+    "35a": FormRowSpec(
+        block="third_party_funds",
+        is_total=False,
+        plain_de="Einzahlungen aus fremden Finanzmitteln",
+        plain_en="Third-party fund inflows",
+        slug_de="fremde-finanzmittel-einzahlungen",
+        slug_en="third-party-fund-inflows",
+    ),
+    "35b": FormRowSpec(
+        block="third_party_funds",
+        is_total=False,
+        plain_de="Auszahlungen aus fremden Finanzmitteln",
+        plain_en="Third-party fund outflows",
+        slug_de="fremde-finanzmittel-auszahlungen",
+        slug_en="third-party-fund-outflows",
+    ),
+    "35c": FormRowSpec(
+        block="third_party_funds",
+        is_total=True,
+        plain_de="Saldo fremde Finanzmittel",
+        plain_en="Third-party funds balance",
+        slug_de="saldo-fremde-finanzmittel",
+        slug_en="third-party-funds-balance",
+    ),
+    "35d": FormRowSpec(
+        block="third_party_funds",
+        is_total=False,
+        plain_de="Sonstige durchlaufende Einzahlungen",
+        plain_en="Other pass-through inflows",
+        slug_de="sonstige-durchlaufende-einzahlungen",
+        slug_en="other-pass-through-inflows",
+    ),
+    "35f": FormRowSpec(
+        block="third_party_funds",
+        is_total=False,
+        plain_de="Sonstige durchlaufende Auszahlungen",
+        plain_en="Other pass-through outflows",
+        slug_de="sonstige-durchlaufende-auszahlungen",
+        slug_en="other-pass-through-outflows",
+    ),
+    "35e": FormRowSpec(
+        block="third_party_funds",
+        is_total=True,
+        plain_de="Saldo sonstige durchlaufende Gelder",
+        plain_en="Other pass-through funds balance",
+        slug_de="saldo-sonstige-durchlaufende-gelder",
+        slug_en="other-pass-through-balance",
+    ),
+}
+
+
 def row_spec(
     statement: str,
     row_no: int,
@@ -2073,6 +2144,7 @@ def row_spec(
     extended: bool = False,
     label: str = "",
     account_groups: Sequence[str] = (),
+    item: str | None = None,
 ) -> FormRowSpec | None:
     """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)``, or ``None``.
 
@@ -2087,12 +2159,18 @@ def row_spec(
             (> row 22) across 24- and 25-row layouts.
         account_groups: Printed account groups beside the row, used alongside
             ``label`` for overall closing rows.
+        item: Optional sub-row or item identifier (for example ``"35a"``..``"35c"``
+            under financial row 35).
 
     Returns:
         The matching :class:`FormRowSpec`, or ``None`` if no statutory row
         exists for the arguments.
     """
     if statement == "financial":
+        if item is not None and row_no == OVERALL_FINANCIAL_FORM.investing:
+            sub_spec = FINANCIAL_SUBROW_SPECS.get(item.strip().lower())
+            if sub_spec is not None:
+                return sub_spec
         closing_role = classify_financial_closing_label(row_no, label)
         if closing_role is not None:
             return FINANCIAL_CASH_CREDIT_CLOSING_SPECS[closing_role]
@@ -2122,6 +2200,7 @@ def require_row_spec(
     extended: bool = False,
     label: str = "",
     account_groups: Sequence[str] = (),
+    item: str | None = None,
 ) -> FormRowSpec:
     """Return the statutory :class:`FormRowSpec` for ``(statement, row_no)`` or raise."""
     spec = row_spec(
@@ -2131,6 +2210,7 @@ def require_row_spec(
         extended=extended,
         label=label,
         account_groups=account_groups,
+        item=item,
     )
     if spec is None:
         form_kind = "overall" if overall else ("partial_27" if extended else "partial")
@@ -2150,7 +2230,7 @@ def row_specs_payload() -> dict[str, dict[str, dict[str, object]]]:
     blocks, plain names and slugs as the backend without copying tables.
     """
 
-    def _encode(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
+    def _encode_int(specs: Mapping[int, FormRowSpec]) -> dict[str, dict[str, object]]:
         return {
             str(row_no): {
                 "block": spec.block,
@@ -2163,11 +2243,26 @@ def row_specs_payload() -> dict[str, dict[str, dict[str, object]]]:
             for row_no, spec in sorted(specs.items())
         }
 
+    def _encode_str(specs: Mapping[str, FormRowSpec]) -> dict[str, dict[str, object]]:
+        return {
+            key: {
+                "block": spec.block,
+                "total": spec.is_total,
+                "plain_de": spec.plain_de,
+                "plain_en": spec.plain_en,
+                "slug_de": spec.slug_de,
+                "slug_en": spec.slug_en,
+            }
+            for key, spec in sorted(specs.items())
+        }
+
     return {
-        "partial_result": _encode(PARTIAL_RESULT_ROW_SPECS),
-        "partial_result_27": _encode(PARTIAL_RESULT_27_ROW_SPECS),
-        "overall_result": _encode(OVERALL_RESULT_ROW_SPECS),
-        "financial": _encode(FINANCIAL_ROW_SPECS),
+        "partial_result": _encode_int(PARTIAL_RESULT_ROW_SPECS),
+        "partial_result_27": _encode_int(PARTIAL_RESULT_27_ROW_SPECS),
+        "overall_result": _encode_int(OVERALL_RESULT_ROW_SPECS),
+        "overall_result_closing": _encode_str(CLOSING_ROLE_ROW_SPECS),
+        "financial": _encode_int(FINANCIAL_ROW_SPECS),
+        "financial_subrows": _encode_str(FINANCIAL_SUBROW_SPECS),
     }
 
 

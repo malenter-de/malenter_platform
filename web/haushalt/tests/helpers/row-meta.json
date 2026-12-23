@@ -605,6 +605,32 @@
 			"slug_en": "result"
 		}
 	},
+	"overall_result_closing": {
+		"global_expense_reduction": {
+			"block": "closing",
+			"total": false,
+			"plain_de": "Globale Minderaufwendungen",
+			"plain_en": "Global expense reduction",
+			"slug_de": "globale-minderaufwendungen",
+			"slug_en": "global-expense-reduction"
+		},
+		"reserve_drawdown": {
+			"block": "closing",
+			"total": false,
+			"plain_de": "Inanspruchnahme der Ausgleichsrücklage",
+			"plain_en": "Drawdown from equalisation reserve",
+			"slug_de": "ausgleichsruecklage",
+			"slug_en": "equalisation-reserve"
+		},
+		"result_after_reserve": {
+			"block": "closing",
+			"total": true,
+			"plain_de": "Jahresergebnis nach Ausgleichsrücklage",
+			"plain_en": "Annual result after reserve",
+			"slug_de": "ergebnis-nach-ausgleichsruecklage",
+			"slug_en": "result-after-reserve"
+		}
+	},
 	"financial": {
 		"1": {
 			"block": "operating_in",
@@ -989,6 +1015,56 @@
 			"plain_en": "Closing cash balance",
 			"slug_de": "endbestand-zahlungsmittel",
 			"slug_en": "closing-cash"
+		}
+	},
+	"financial_subrows": {
+		"35a": {
+			"block": "third_party_funds",
+			"total": false,
+			"plain_de": "Einzahlungen aus fremden Finanzmitteln",
+			"plain_en": "Third-party fund inflows",
+			"slug_de": "fremde-finanzmittel-einzahlungen",
+			"slug_en": "third-party-fund-inflows"
+		},
+		"35b": {
+			"block": "third_party_funds",
+			"total": false,
+			"plain_de": "Auszahlungen aus fremden Finanzmitteln",
+			"plain_en": "Third-party fund outflows",
+			"slug_de": "fremde-finanzmittel-auszahlungen",
+			"slug_en": "third-party-fund-outflows"
+		},
+		"35c": {
+			"block": "third_party_funds",
+			"total": true,
+			"plain_de": "Saldo fremde Finanzmittel",
+			"plain_en": "Third-party funds balance",
+			"slug_de": "saldo-fremde-finanzmittel",
+			"slug_en": "third-party-funds-balance"
+		},
+		"35d": {
+			"block": "third_party_funds",
+			"total": false,
+			"plain_de": "Sonstige durchlaufende Einzahlungen",
+			"plain_en": "Other pass-through inflows",
+			"slug_de": "sonstige-durchlaufende-einzahlungen",
+			"slug_en": "other-pass-through-inflows"
+		},
+		"35e": {
+			"block": "third_party_funds",
+			"total": true,
+			"plain_de": "Saldo sonstige durchlaufende Gelder",
+			"plain_en": "Other pass-through funds balance",
+			"slug_de": "saldo-sonstige-durchlaufende-gelder",
+			"slug_en": "other-pass-through-balance"
+		},
+		"35f": {
+			"block": "third_party_funds",
+			"total": false,
+			"plain_de": "Sonstige durchlaufende Auszahlungen",
+			"plain_en": "Other pass-through outflows",
+			"slug_de": "sonstige-durchlaufende-auszahlungen",
+			"slug_en": "other-pass-through-outflows"
 		}
 	}
 }
