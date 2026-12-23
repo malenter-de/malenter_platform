@@ -143,6 +143,12 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		assert.equal(res.wasExpanded, false, `50-char cut ${code} must not complete wording by guess`);
 		assert.equal(res.isTruncatedInPlan, true, `50-char cut ${code} must be flagged isTruncatedInPlan`);
 		assert.equal(res.label, `${printed}…`, `50-char cut ${code} must end with "…"`);
+
+		// L5: the same 50-char cut must also be marked with "…" when no account number is attached.
+		const itemless = formatChartAccountLabel("", printed, "de");
+		assert.equal(itemless.wasExpanded, false, `itemless 50-char cut (${code}) must not guess wording`);
+		assert.equal(itemless.isTruncatedInPlan, true, `itemless 50-char cut (${code}) must be flagged isTruncatedInPlan`);
+		assert.equal(itemless.label, `${printed}…`, `itemless 50-char cut (${code}) must end with "…"`);
 	}
 	const full4482 = formatChartAccountLabel(
 		"4482000",
@@ -1311,10 +1317,33 @@ en = "https://malenter.de/en/#budget"
 		});
 		await writeFile(unit612Path, JSON.stringify(unit612, null, "\t"), "utf8");
 
+		// L5: also inject an itemless (item: null) 50-char cut-off label on a separate unit table.
+		const unit111Path = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+		const unit111 = JSON.parse(await readFile(unit111Path, "utf8"));
+		const unit111Res = unit111.tables.find((tbl) => tbl.statement === "result");
+		assert.ok(unit111Res, "produktbudget-11101 must have a result table");
+		unit111Res.lines.push({
+			row: 21,
+			item: null,
+			groups: [],
+			label: "Zinsaufwendungen an sonstigen öffentlichen Sonderr",
+			total: false,
+			breakdown: false,
+			page: 14,
+			amounts: unit111Res.columns.map(() => 0),
+		});
+		await writeFile(unit111Path, JSON.stringify(unit111, null, "\t"), "utf8");
+
 		buildSiteToOutDir(apiDir, distDir, popApiRoot);
 
-		// Unit pages format cut-off 50-char labels with "…" and show the truncated-label note (one label, one form).
-		for (const unitRoutePath of ["/2026/einheit/produktbudget-61200/", "/en/2026/unit/produktbudget-61200/"]) {
+		// Unit pages format cut-off 50-char labels with "…" and show the truncated-label note (one label, one form),
+		// whether the row carries an account number or item: null.
+		for (const unitRoutePath of [
+			"/2026/einheit/produktbudget-61200/",
+			"/en/2026/unit/produktbudget-61200/",
+			"/2026/einheit/produktbudget-11101/",
+			"/en/2026/unit/produktbudget-11101/",
+		]) {
 			const unitHtml = await readFile(routeToFile(distDir, unitRoutePath), "utf8");
 			assert.ok(
 				unitHtml.includes("Zinsaufwendungen an sonstigen öffentlichen Sonderr…"),
