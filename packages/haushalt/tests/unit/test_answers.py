@@ -1781,3 +1781,112 @@ def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
         assert c18["total"] is False, endpoint_name
         assert c20["block"] == "ordinary_result", endpoint_name
         assert c20["total"] is True, endpoint_name
+
+
+@pytest.mark.parametrize("row_no", [18, 22, 24, 25, 26])
+def test_root_level_unit_correction_uses_partial_form_matching_table_line(
+    sample_release: PublishedRelease,
+    row_no: int,
+) -> None:
+    """Review 2 M1: an instance root_level (e.g. Gesamtbudget) prints a 26-row partial table;
+    amend corrections on it must match the table line's form rather than Muster 1 overall."""
+    from haushalt.answers import CorrectionRow
+
+    ars = sample_release.release.ars
+    plan_doc = next(
+        d for d in sample_release.documents if d.plan_year == 2026 and d.kind == "budget_plan"
+    )
+    slug = "gesamtbudget-0"
+    unit = UnitRow(
+        plan_year=2026,
+        slug=slug,
+        level="Gesamtbudget",
+        key="0",
+        code=None,
+        name="Gesamtbudget",
+        parent_slug=None,
+        is_whole_budget=True,
+    )
+
+    def _row(rno: int, label: str, amount: int, *, is_total: bool = False) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=rno,
+            row_no=rno,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=amount,
+            document_sha256=plan_doc.sha256,
+            page=5,
+            check_status="exact",
+        )
+
+    rows_26 = (
+        _row(1, "Steuern und ähnliche Abgaben", 1000),
+        _row(10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row(11, "Personalaufwendungen", 400),
+        _row(18, "Summe ordentliche Aufwendungen", 400, is_total=True),
+        _row(19, "Ergebnis der laufenden Verwaltungstätigkeit", 600, is_total=True),
+        _row(20, "Finanzerträge", 30),
+        _row(21, "Zinsen und sonstige Finanzaufwendungen", 10),
+        _row(22, "Finanzergebnis", 20, is_total=True),
+        _row(23, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 620, is_total=True),
+        _row(24, "Erträge aus internen Leistungsbeziehungen", 40),
+        _row(25, "Aufwendungen aus internen Leistungsbeziehungen", 15),
+        _row(26, "Jahresergebnis", 645, is_total=True),
+    )
+    row_labels = {r.row_no: r.label for r in rows_26}
+    corr = CorrectionRow(
+        kind="amend",
+        unit_slug=slug,
+        unit_level="Gesamtbudget",
+        unit_key="0",
+        unit_name="Gesamtbudget",
+        statement="result",
+        part=1,
+        page=5,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=row_no,
+        item_no=None,
+        label=row_labels[row_no],
+        column_no=1,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=100,
+        corrected_eur=110,
+        note=f"Korrektur Zeile {row_no}.",
+        unit_is_whole_budget=True,
+    )
+    updated_docs = tuple(
+        replace(d, corrections=(*d.corrections, corr)) if d.sha256 == plan_doc.sha256 else d
+        for d in sample_release.documents
+    )
+    rel = replace(
+        sample_release,
+        documents=updated_docs,
+        units=(*sample_release.units, unit),
+        amounts=(*sample_release.amounts, *rows_26),
+    )
+
+    unit_ans = get_unit(rel, ars, 2026, slug)
+    table_line = next(ln for ln in unit_ans["tables"][0]["lines"] if ln["row"] == row_no)
+    api_corr = next(
+        c
+        for c in unit_ans["document"]["corrections"]
+        if c["unit"]["slug"] == slug and c["row"] == row_no
+    )
+    assert api_corr["unit"]["is_whole_budget"] is True
+    assert api_corr["block"] == table_line["block"]
+    assert api_corr["total"] == table_line["total"]
