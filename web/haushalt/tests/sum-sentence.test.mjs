@@ -51,13 +51,65 @@ test("sumSentence covers rounded preliminary-report parts without claiming exact
 	assert.match(printedEqualEn, /rounded to €1,000/);
 });
 
-test("sumSentence is the single place formatting rounded and row-sum detail templates", async () => {
-	const libDir = path.join(here, "../src/lib");
-	const entries = await readdir(libDir, { withFileTypes: true });
-	const forbidden = /\b(sumDetailRounded|sumDetailPrintedWithRoundedParts\w*|sumDetailRounding|sumDetailRowsDiffer)\b/;
+test("sumSentence covers parent-node, accounts-table and unreported totals", () => {
+	assert.equal(sumSentence([], null, "de"), "");
+	assert.equal(sumSentence([], null, "en"), "");
+
+	assert.match(
+		sumSentence([1_000_000], 1_000_000, "de", { parentNodeTotal: 1_250_000 }),
+		/Summe der Teilbereiche 1\.000\.000 €.*250\.000 €.*1\.250\.000 €/,
+	);
+	assert.match(
+		sumSentence([1_300_000], 1_300_000, "en", { parentNodeTotal: 1_250_000 }),
+		/sum of sub-areas €1,300,000.*€50,000.*€1,250,000/,
+	);
+	assert.match(
+		sumSentence([1_000_000], 1_000_000, "de", { parentNodeTotal: 1_000_000 }),
+		/genau 1\.000\.000 €; die Zeilen ergeben zusammen diesen Betrag/,
+	);
+
+	assert.equal(
+		sumSentence([999_999], 1_000_000, "de", {
+			accountsTable: { roundingDiffActual: 1, hasAnyTableRoundingDiff: true },
+		}),
+		"(genau 1.000.000 €).",
+	);
+	assert.equal(
+		sumSentence([1_000_000], 1_000_000, "de", {
+			accountsTable: { roundingDiffActual: 0, hasAnyTableRoundingDiff: true },
+		}),
+		"(genau 1.000.000 €; die Zeilen ergeben zusammen diesen Betrag).",
+	);
+	assert.equal(
+		sumSentence([1_000_000], 1_000_000, "en", {
+			accountsTable: { roundingDiffActual: 0, hasAnyTableRoundingDiff: false },
+		}),
+		"(exact €1,000,000; the rows add up to this total, shares are rounded).",
+	);
+});
+
+async function collectSourceFiles(dir) {
+	const out = [];
+	const entries = await readdir(dir, { withFileTypes: true });
 	for (const entry of entries) {
-		if (!entry.isFile() || !entry.name.endsWith(".ts") || entry.name === "sum-sentence.ts") continue;
-		const src = await readFile(path.join(libDir, entry.name), "utf8");
-		assert.doesNotMatch(src, forbidden, `src/lib/${entry.name} must route sum sentences through sumSentence()`);
+		const full = path.join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...(await collectSourceFiles(full)));
+		} else if (entry.isFile() && /\.(ts|js|mjs|astro|svelte)$/.test(entry.name)) {
+			out.push(full);
+		}
+	}
+	return out;
+}
+
+test("sumSentence is the single place across all of src/ formatting any sum-detail template", async () => {
+	const srcDir = path.join(here, "../src");
+	const files = await collectSourceFiles(srcDir);
+	const forbidden = /\b(sumDetail\w*|explorerSumExact\w*)\b/;
+	for (const file of files) {
+		const rel = path.relative(srcDir, file).replaceAll("\\", "/");
+		if (rel === "lib/sum-sentence.ts" || rel.startsWith("copy/")) continue;
+		const src = await readFile(file, "utf8");
+		assert.doesNotMatch(src, forbidden, `src/${rel} must route sum sentences through sumSentence()`);
 	}
 });
