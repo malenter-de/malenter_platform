@@ -1,0 +1,107 @@
+"""Unit tests for the project's own gate stages in ``scripts/project_checks.py``."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _load_project_checks() -> ModuleType:
+    scripts_dir = REPO_ROOT / "scripts"
+    import sys
+
+    added = str(scripts_dir) not in sys.path
+    if added:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "_test_project_checks", scripts_dir / "project_checks.py"
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        if added:
+            sys.path.remove(str(scripts_dir))
+
+
+def test_shared_mechanics_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_shared_mechanics_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Shared Mechanics" in stage_names
+    assert "Shared Mechanics" in mod.STAGE_INPUTS
+
+
+def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    pkg_a = tmp_path / "packages/alpha/src/alpha"
+    pkg_b = tmp_path / "packages/beta/src/beta"
+    pkg_a.mkdir(parents=True)
+    pkg_b.mkdir(parents=True)
+
+    duplicate_fn = (
+        "def compute_helper(values: list[int]) -> int:\n"
+        "    total = 0\n"
+        "    for item in values:\n"
+        "        total += item * 2\n"
+        "    return total\n"
+    )
+    (pkg_a / "work.py").write_text(duplicate_fn, encoding="utf-8")
+    (pkg_b / "work.py").write_text(
+        duplicate_fn + "\ndef sha256_file(path: str) -> str:\n    return path\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={},
+        allowed_web_exceptions={},
+    )
+    assert any("compute_helper" in v and "AST similarity" in v for v in violations)
+    assert any("sha256_file" in v and "packages/malenter" in v for v in violations)
+
+
+def test_shared_mechanics_stage_goes_red_on_web_api_duplication(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    api_dir = tmp_path / "web/portal/src/lib/api"
+    api_dir.mkdir(parents=True)
+    (api_dir / "frozen.ts").write_text("export const ARS_PATTERN = /^[0-9]{12}$/;\n", "utf-8")
+    (api_dir / "dataset.ts").write_text(
+        (
+            "const ARS_PATTERN = /^[0-9]{12}$/;\n"
+            "function assertArs(ars: string): void { if (!ARS_PATTERN.test(ars)) throw new Error(); }\n"
+            "function formatAreaLabel(ars: string): string { return ars; }\n"
+        ),
+        encoding="utf-8",
+    )
+
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={},
+        allowed_web_exceptions={},
+    )
+    assert any("dataset.ts" in v and "ARS_PATTERN" in v for v in violations)
+    assert any("dataset.ts" in v and "assertArs" in v for v in violations)
+    assert any("dataset.ts" in v and "formatAreaLabel" in v for v in violations)
+
+
+def test_shared_mechanics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={("packages/alpha/src/alpha/x.py", "gone"): "old reason"},
+        allowed_web_exceptions={("web/portal/src/lib/api/x.ts", "readFile"): "old reason"},
+    )
+    assert any("stale ALLOWED_PY_DUPLICATES" in v and "gone" in v for v in violations)
+    assert any("stale ALLOWED_WEB_API_EXCEPTIONS" in v and "readFile" in v for v in violations)
