@@ -1524,3 +1524,75 @@ def test_withdrawn_archived_document_keeps_load_metadata_and_settles(tmp_path: P
     )
     assert report_second.empty()
     assert gone_doc.url in {d.url for d in after_second}
+
+
+@pytest.mark.unit
+def test_r2_m1_superseded_entry_for_same_url_survives_discover_update(tmp_path: Path) -> None:
+    """M1: a superseded version sharing a URL with the active entry survives discover --update."""
+    state_file = tmp_path / "budget.state.json"
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    active = dataclasses.replace(
+        docs[0],
+        archive_path="2027-01-10/Plans/plan_2025.pdf",
+        fetched_at="2027-01-10",
+        order=1,
+    )
+    superseded = dataclasses.replace(
+        docs[0],
+        bytes=1,
+        last_modified="Mon, 01 Dec 2026 08:00:00 GMT",
+        withdrawn=True,
+        archive_path="2026-12-16/Plans/plan_2025.pdf",
+        skip_reason="Superseded by 2027-01-10 version at the same address.",
+    )
+    write_state(
+        state_file,
+        SOURCE,
+        [active, superseded, *docs[1:]],
+        datetime(2027, 1, 10, tzinfo=UTC),
+    )
+
+    after, report = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2027, 1, 11)
+    )
+    assert report.empty()
+    same_url = [d for d in after if d.url == docs[0].url]
+    assert sorted(d.archive_path or "" for d in same_url) == [
+        "2026-12-16/Plans/plan_2025.pdf",
+        "2027-01-10/Plans/plan_2025.pdf",
+    ]
+    loaded = [d for d in same_url if d.skip_reason is None]
+    assert len(loaded) == 1
+    assert loaded[0].archive_path == "2027-01-10/Plans/plan_2025.pdf"
+    assert loaded[0].fetched_at == "2027-01-10"
+    assert loaded[0].order == 1
+
+
+@pytest.mark.unit
+def test_r2_m1_changed_document_does_not_carry_old_archive_path_onto_new_metadata() -> None:
+    """M1: when a document changes on the server, --update must not attach the old archive_path."""
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    previous = dataclasses.replace(
+        docs[0],
+        bytes=1,
+        last_modified="Mon, 01 Dec 2026 08:00:00 GMT",
+        archive_path="2026-12-16/Plans/plan_2025.pdf",
+        fetched_at="2026-12-16",
+        order=1,
+    )
+
+    after, report = run(
+        SOURCE, [previous, *docs[1:]], client(), full=False, today=date(2027, 1, 10)
+    )
+    assert len(report.changed) == 1
+    same_url = [d for d in after if d.url == previous.url]
+    live = [d for d in same_url if d.skip_reason is None]
+    assert len(live) == 1
+    assert live[0].bytes == docs[0].bytes
+    assert live[0].archive_path is None
+    assert live[0].fetched_at is None
+    assert live[0].order is None
+    archived_old = [d for d in same_url if d.archive_path == "2026-12-16/Plans/plan_2025.pdf"]
+    assert len(archived_old) == 1
+    assert archived_old[0].bytes == 1
+    assert archived_old[0].skip_reason is not None

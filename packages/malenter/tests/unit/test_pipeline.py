@@ -1212,3 +1212,307 @@ def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(tmp_pa
             stream=io.StringIO(),
         )
     assert recorded[-1].name == "release:haushalt"
+
+
+def test_r2_m1_pipeline_rejects_archived_file_size_mismatch_against_state_bytes(
+    tmp_path: Path,
+) -> None:
+    """M1: archive validation refuses a loaded state file whose disk size differs from state bytes."""
+    setup = _build_synthetic_instance(tmp_path)
+    state_path = setup.instance_dir / "sources" / "budget_documents.state.json"
+    raw = json.loads(state_path.read_text(encoding="utf-8"))
+    for entry in raw["documents"]:
+        if entry.get("archive_path", "").endswith("plan_2025.pdf"):
+            entry["bytes"] = 999
+    state_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+
+    with pytest.raises(pipeline.ArchiveError, match=r"plan_2025\.pdf.*999"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            plan_only=True,
+            stream=io.StringIO(),
+        )
+
+
+def test_r2_m1_replaced_document_with_superseded_entry_loads_new_version_and_resolves_in_haushalt(
+    tmp_path: Path,
+) -> None:
+    """M1: replaced document kept via active + superseded entries runs cleanly and resolves in haushalt."""
+    setup = _build_synthetic_instance(tmp_path)
+    new_pdf = setup.budget_dir.parent / "2027-01-10" / "Plans" / "plan_2025.pdf"
+    new_pdf.parent.mkdir(parents=True, exist_ok=True)
+    new_pdf.write_bytes(b"v2-plan!\n")
+
+    state_path = setup.instance_dir / "sources" / "budget_documents.state.json"
+    raw = json.loads(state_path.read_text(encoding="utf-8"))
+    old_entry = next(
+        entry
+        for entry in raw["documents"]
+        if entry.get("archive_path", "").endswith("plan_2025.pdf")
+    )
+    superseded_entry = {
+        **old_entry,
+        "withdrawn": True,
+        "skip_reason": "Superseded by 2027-01-10 version at the same address.",
+    }
+    superseded_entry.pop("fetched_at", None)
+    superseded_entry.pop("order", None)
+    old_entry["archive_path"] = "2027-01-10/Plans/plan_2025.pdf"
+    old_entry["fetched_at"] = "2027-01-10"
+    old_entry["bytes"] = len(b"v2-plan!\n")
+    raw["documents"].append(superseded_entry)
+    state_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+
+    recorded, runner = _make_standin_runner(setup.out_dir)
+    pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        runner=runner,
+        stream=io.StringIO(),
+    )
+    plan_2025_steps = [s for s in recorded if s.name == "load:budget_documents:plan_2025.pdf"]
+    assert len(plan_2025_steps) == 1
+    assert str(new_pdf) in plan_2025_steps[0].command
+
+    # haushalt.instance.SourceConfig.find_document must also resolve unambiguously without file_bytes
+    # (and even if two versions happen to have identical byte counts).
+    haushalt_instance = importlib.import_module("haushalt.instance")
+    source_cfg = haushalt_instance.load_source(setup.instance_dir, "budget_documents")
+    resolved = source_cfg.find_document("plan_2025.pdf")
+    assert resolved.bytes == len(b"v2-plan!\n")
+
+
+def test_r2_l1_compare_accepts_multiple_bare_release_folders_and_single_folder(
+    tmp_path: Path,
+) -> None:
+    """L1: repeatable bare --compare release folders accumulate instead of overwriting."""
+    setup = _build_synthetic_instance(tmp_path)
+    base_root = tmp_path / "baselines"
+    hh_rel = base_root / "haushalt" / "2026-12-22.1"
+    pop_rel = base_root / "bevoelkerung" / "2026-12-22.1"
+    fs_rel = base_root / "finanzstatistik" / "2026-12-22.1"
+    for folder in (hh_rel, pop_rel, fs_rel):
+        folder.mkdir(parents=True)
+    (hh_rel / "amounts.csv").write_bytes(b"ars,plan_year,amount_eur\n990550028028,2024,100\n")
+    (hh_rel / "units.csv").write_bytes(b"plan_year,slug\n2024,gesamtbudget\n")
+    (pop_rel / "population.csv").write_bytes(
+        b"ars,reference_date,residents\n990550028028,2024-12-31,1000\n"
+    )
+    (fs_rel / "indicators.csv").write_bytes(
+        b"ars,fiscal_year,indicator,value\n990550028028,2024,debt_core_total,500.00\n"
+    )
+
+    _, runner = _make_standin_runner(setup.out_dir)
+    result_all = pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        compare_items=[str(hh_rel), str(pop_rel), str(fs_rel)],
+        runner=runner,
+        stream=io.StringIO(),
+    )
+    assert result_all.comparisons_passed
+    assert len(result_all.comparisons) == 4
+
+    # A single bare single-dataset release folder compares that dataset cleanly.
+    _, runner_single = _make_standin_runner(tmp_path / "out_single")
+    result_single = pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=tmp_path / "out_single",
+        released_by="Test Operator",
+        compare_items=[str(hh_rel)],
+        runner=runner_single,
+        stream=io.StringIO(),
+    )
+    assert result_single.comparisons_passed
+    assert {c.dataset for c in result_single.comparisons} == {"haushalt"}
+
+
+def test_r2_l2_compare_refuses_explicit_dataset_folder_missing_csv_before_loading(
+    tmp_path: Path,
+) -> None:
+    """L2: explicit dataset=folder missing its required CSV fails before running any step."""
+    setup = _build_synthetic_instance(tmp_path)
+    dataset_dir = tmp_path / "baselines" / "haushalt"
+    version_dir = dataset_dir / "2026-12-22.1"
+    version_dir.mkdir(parents=True)
+    (version_dir / "amounts.csv").write_bytes(b"ars,plan_year,amount_eur\n990550028028,2024,100\n")
+
+    recorded, runner = _make_standin_runner(setup.out_dir)
+    with pytest.raises(pipeline.CompareError, match=r"amounts\.csv"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            compare_items=[f"haushalt={dataset_dir}"],
+            runner=runner,
+            stream=io.StringIO(),
+        )
+    assert recorded == []
+
+    with pytest.raises(pipeline.CompareError, match=r"amounts\.csv"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            plan_only=True,
+            compare_items=[f"haushalt={dataset_dir}"],
+            stream=io.StringIO(),
+        )
+
+
+def test_r2_l3_unknown_archive_override_key_refused(tmp_path: Path) -> None:
+    """L3: misspelt --archive KEY=PATH fails immediately instead of being silently ignored."""
+    setup = _build_synthetic_instance(tmp_path)
+
+    with pytest.raises(pipeline.PipelineConfigError, match="bugdet"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            archive_overrides={"bugdet": tmp_path / "other"},
+            plan_only=True,
+            stream=io.StringIO(),
+        )
+
+
+def test_r2_l4_budget_release_check_fails_on_held_back_supplement_and_unknown_summary(
+    tmp_path: Path,
+) -> None:
+    """L4: held-back supplements and unrecognised release summaries stop the pipeline."""
+    setup = _build_synthetic_instance(tmp_path)
+    release_mod = importlib.import_module("haushalt.release")
+    supplement_mod = importlib.import_module("haushalt.supplement")
+
+    held_back_result = release_mod.ReleaseResult(
+        released=True,
+        release_id=1,
+        label="2026-12-23.2",
+        released_at=None,
+        released_by="Test Operator",
+        licence="CC-BY-4.0",
+        note=None,
+        out_dir=setup.out_dir / "haushalt" / "2026-12-23.2",
+        plans=(
+            release_mod.PlanReleaseSummary(
+                plan_year=2025,
+                load_id=1,
+                document_sha256="a" * 64,
+                released=True,
+                units=1,
+                tables_released=1,
+                held_back_tables=(),
+                structure_mismatches=(),
+                totals={},
+                plan_year_totals=None,
+                held_back_supplements=(
+                    supplement_mod.HeldBackSupplement(
+                        plan_year=2025,
+                        supplement=1,
+                        document_sha256="b" * 64,
+                        title="1. Nachtrag 2025",
+                        reason="base plan loaded after supplement",
+                    ),
+                ),
+            ),
+        ),
+    )
+    held_back_stdout = release_mod.format_release_summary(held_back_result) + "\n"
+
+    _, base_runner = _make_standin_runner(setup.out_dir)
+
+    def held_back_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
+        res = base_runner(step)
+        if step.name == "release:haushalt":
+            return pipeline.CommandResult(returncode=0, stdout=held_back_stdout)
+        return res
+
+    with pytest.raises(pipeline.PipelineFailure, match="supplement"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            runner=held_back_runner,
+            stream=io.StringIO(),
+        )
+
+    # Unrecognised / variant partial release summary must fail closed, never silently pass.
+    _, base_runner2 = _make_standin_runner(tmp_path / "out_variant")
+
+    def variant_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
+        res = base_runner2(step)
+        if step.name == "release:haushalt":
+            return pipeline.CommandResult(
+                returncode=0,
+                stdout=(
+                    f"release 2026-12-23.2 (id 1): 1 of 2 plans released -> "
+                    f"{tmp_path / 'out_variant' / 'haushalt' / '2026-12-23.2'}\n"
+                ),
+            )
+        return res
+
+    with pytest.raises(pipeline.PipelineFailure):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=tmp_path / "out_variant",
+            released_by="Test Operator",
+            runner=variant_runner,
+            stream=io.StringIO(),
+        )
+
+
+def test_r2_l5_pipeline_flushes_progress_and_warning_streams(tmp_path: Path) -> None:
+    """L5: non-TTY streams receive explicit flushes after progress lines and stderr warnings."""
+    setup = _build_synthetic_instance(tmp_path)
+    recorded, base_runner = _make_standin_runner(setup.out_dir)
+
+    class _TrackingStream(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.flush_count = 0
+
+        def flush(self) -> None:
+            self.flush_count += 1
+            super().flush()
+
+    def warn_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
+        res = base_runner(step)
+        if step.name == "freeze:haushalt":
+            return pipeline.CommandResult(
+                returncode=0, stdout=res.stdout, stderr="warning: check me\n"
+            )
+        return res
+
+    out_stream = _TrackingStream()
+    err_stream = _TrackingStream()
+    pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        runner=warn_runner,
+        stream=out_stream,
+        err_stream=err_stream,
+    )
+    assert out_stream.flush_count >= len(recorded)
+    assert err_stream.flush_count >= 1
+
+
+def test_r2_l6_proof_module_exposes_cli_parser_for_pipeline_commands(tmp_path: Path) -> None:
+    """L6: haushalt.proof exposes _build_parser() so every pipeline step is parsed by its real CLI."""
+    setup = _build_synthetic_instance(tmp_path)
+    archives = pipeline.load_instance_archives(setup.instance_dir)
+    sources = pipeline.load_pipeline_sources(setup.instance_dir, archives)
+    steps = pipeline.build_steps(
+        setup.instance_dir,
+        sources,
+        archives,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+    )
+    proof_step = next(step for step in steps if step.name == "proof:haushalt").with_label(
+        "2026-12-23.2"
+    )
+    proof_mod = importlib.import_module("haushalt.proof.__main__")
+    assert hasattr(proof_mod, "_build_parser")
+    parsed = proof_mod._build_parser().parse_args(list(proof_step.command[3:]))
+    assert parsed.release == setup.out_dir / "haushalt" / "2026-12-23.2"
