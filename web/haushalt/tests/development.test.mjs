@@ -22,6 +22,7 @@ import {
 	SHARED_PAD_RIGHT,
 } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
+import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -669,6 +670,34 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 	try {
 		await cp(fixtureApiRoot, budgetApiDir, { recursive: true });
 		await writeFile(
+			path.join(tmpBase, "topics.toml"),
+			[
+				"[[topics]]",
+				'id = "steuern"',
+				'name_de = "Steuern"',
+				'name_en = "Taxes"',
+				'measure = "income"',
+				"link_development = true",
+				'codes = ["1.1.1"]',
+				"",
+				"[[topics]]",
+				'id = "kreisumlage"',
+				'name_de = "Kreisumlage"',
+				'name_en = "District levy"',
+				'measure = "expenses"',
+				"link_development = true",
+				'codes = ["1.2.1"]',
+				"",
+				"[[topics]]",
+				'id = "levelling-grants"',
+				'name_de = "Ausgleichsleistungen"',
+				'name_en = "Levelling grants"',
+				'measure = "expenses"',
+				'codes = ["2.1.1"]',
+				"",
+			].join("\n"),
+		);
+		await writeFile(
 			path.join(budgetApiDir, "v1/budget/999990000000/tax-overview.json"),
 			JSON.stringify(buildSampleTaxOverview(), null, 2),
 		);
@@ -723,6 +752,37 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		assert.ok(dataDeHtml.includes("data-data-development-link"));
 		assert.ok(incomeDeHtml.includes("data-income-development-link"));
 		assert.ok(incomeTaxesDeHtml.includes("data-income-kind-development-link"));
+
+		// L2: only topics opted in via `link_development = true` in topics.toml carry the development link;
+		// an expense topic whose id contains "lev" ("levelling-grants") must NOT be matched by regex.
+		const topicTaxesHtml = await readFile(routeToDistFile(distFull, "/2026/themen/steuern/"), "utf8");
+		const topicLevyHtml = await readFile(routeToDistFile(distFull, "/2026/themen/kreisumlage/"), "utf8");
+		const topicLevellingHtml = await readFile(routeToDistFile(distFull, "/2026/themen/levelling-grants/"), "utf8");
+		assert.ok(topicTaxesHtml.includes("data-topic-development-link"), "L2: steuern topic must link to /entwicklung/");
+		assert.ok(
+			topicLevyHtml.includes("data-topic-development-link"),
+			"L2: kreisumlage topic must link to /entwicklung/",
+		);
+		assert.ok(
+			!topicLevellingHtml.includes("data-topic-development-link"),
+			"L2: levelling-grants expense topic must NOT carry data-topic-development-link",
+		);
+		const malenteTopics = parseTopicsToml(await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8"));
+		assert.equal(
+			malenteTopics.find((tp) => tp.id === "steuern")?.linkDevelopment,
+			true,
+			"L2: Malente steuern topic must declare link_development = true",
+		);
+		assert.equal(
+			malenteTopics.find((tp) => tp.id === "kreisumlage")?.linkDevelopment,
+			true,
+			"L2: Malente kreisumlage topic must declare link_development = true",
+		);
+		assert.notEqual(
+			malenteTopics.find((tp) => tp.id === "feuerwehr")?.linkDevelopment,
+			true,
+			"L2: Malente feuerwehr topic must not declare link_development = true",
+		);
 
 		// Header must keep strictly 3 entries (no /entwicklung/ in main nav!)
 		const mainNavHtml = homeDeHtml.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
