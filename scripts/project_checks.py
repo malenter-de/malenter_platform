@@ -857,51 +857,86 @@ _WEB_UNIT_SCAN_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte"})
 _WEB_UNIT_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
 
 # Removed client-side unit-classification and level-formatting heuristics that
-# must never return under web/*/src/**. Each pair is (rule name, regex).
-_UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+# must never return under web/*/src/**. Each tuple is
+# (rule name, regex, skip_in_copy, skip_in_glossary_terms).
+_UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...] = (
     (
         "moved-unit-symbol",
         re.compile(r"\b(?:MOVED_UNIT_PATTERN|parseMovedUnitReference)\b"),
+        False,
+        False,
     ),
     (
         "moved-unit-label-regex",
-        re.compile(r"\\bab\\s\+\s*\(?\\d\{4\}", re.IGNORECASE),
+        re.compile(
+            r"(?:\\b|/)ab(?:\s|\\s[+*]?)+\(?(?:\\d\{4\}|\[0-9\]\{4\}|20\\d\{2\}|20\[0-9\]\{2\})",
+            re.IGNORECASE,
+        ),
+        False,
+        False,
     ),
     (
         "building-twin-symbol",
         re.compile(
             r"\b(?:BUILDING_LABEL_RE|isCentralPropertyCode|isBuildingUnitTwin|BuildingTwinCandidate)\b"
         ),
+        False,
+        False,
     ),
     (
         "building-label-regex",
-        re.compile(r"geb\[äa\]ude|liegenschaft", re.IGNORECASE),
+        re.compile(
+            r"(?:geb\[äa\]ude|gebäud|gebaeud|liegenschaft|immobili|hochbau|grundst\[üu\]ck|grundstück)",
+            re.IGNORECASE,
+        ),
+        True,
+        False,
     ),
     (
         "central-property-code-heuristic",
         re.compile(
-            r"""\^1\\\.1\\\.1|startsWith\(\s*["']1\.1\.1["']\s*\)|===?\s*["']1\.1\.1["']""",
+            r"""\^1\\\.1\\\.1|startsWith\(\s*["']1\.1\.1["']\s*\)|(?:===?|!==?)\s*["']1\.1\.1["']|["']1\.1\.1["']\s*(?:===?|!==?)""",
         ),
+        True,
+        False,
     ),
     (
         "whole-budget-string-check",
         re.compile(
-            r"""(?:===|!==|==|!=|\bcase\s+|\.includes\(\s*)\s*["'](?:Gesamthaushalt|gesamthaushalt|Gesamtbudget|gesamtbudget)["']""",
+            r"""["'](?:Gesamthaushalt|gesamthaushalt|Gesamtbudget|gesamtbudget)["']""",
         ),
+        True,
+        False,
     ),
     (
         "framework-code-reconstructor",
         re.compile(r"\bformatFrameworkKeyAsCode\b"),
+        False,
+        False,
+    ),
+    (
+        "level-word-literal-or-map",
+        re.compile(
+            r"""(?:["'][^"']*(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)[^"']*["']|\b(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)\s*:)""",
+        ),
+        True,
+        True,
     ),
     (
         "level-word-code-dispatch",
         re.compile(
-            r"""(?:===|!==|==|!=|\bcase\s+)\s*["'](?:Produktbereich|Produktgruppe|Produkt|Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)["']""",
+            r"""(?:(?:===?|!==?|\bcase\s+)\s*["'](?:Produktbereich|Produktgruppe|Produkt)["']|["'](?:Produktbereich|Produktgruppe|Produkt)["']\s*(?:===?|!==?)|\b(?:Produktbereich|Produktgruppe|Produkt)\s*:)""",
         ),
+        True,
+        True,
     ),
     (
         "copy-level-plain-names",
-        re.compile(r"\blevelPlainNames\b"),
+        re.compile(
+            r"(?:\blevelPlainNames\b|\b(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)\s*:)"
+        ),
+        False,
+        False,
     ),
 )
 
@@ -985,13 +1020,13 @@ def find_unit_heuristics_violations(
         rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
+        is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
-            for rule_name, pattern in _UNIT_HEURISTIC_CODE_PATTERNS:
-                if is_copy_file and rule_name in {
-                    "whole-budget-string-check",
-                    "level-word-code-dispatch",
-                }:
+            for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:
+                if is_copy_file and skip_in_copy:
+                    continue
+                if is_glossary_terms_file and skip_in_terms:
                     continue
                 if pattern.search(line) is None:
                     continue
