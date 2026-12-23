@@ -318,6 +318,64 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 	});
 	assert.ok(bBothDe);
 	assert.match(bBothDe.shortText, /interne Verrechnungen und Zinsen/i);
+
+	// F1: +-1..4 EUR rounding dust when kinds are omitted or incomplete -> null (never claims internal charges & interest)
+	assert.equal(
+		buildResultBridgeLine({
+			income: 100000,
+			expenses: 90000,
+			result: 10001,
+			kinds: undefined,
+			colIdx: 0,
+			locale: "de",
+		}),
+		null,
+		"F1: +1 EUR gap with omitted kinds must return null",
+	);
+	assert.equal(
+		buildResultBridgeLine({
+			income: 100000,
+			expenses: 90000,
+			result: 9999,
+			kinds: [{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] }],
+			colIdx: 0,
+			locale: "de",
+		}),
+		null,
+		"F1: -1 EUR gap with only zero internal row must return null",
+	);
+
+	// F1: larger gap with kinds omitted or both non-ordinary rows explicitly zero must never name unprinted parts
+	const bUnprintedKinds = buildResultBridgeLine({
+		income: 100000,
+		expenses: 90000,
+		result: 10300,
+		kinds: undefined,
+		colIdx: 0,
+		locale: "de",
+	});
+	if (bUnprintedKinds !== null) {
+		assert.doesNotMatch(
+			bUnprintedKinds.shortText,
+			/interne Verrechnungen|Zinsen/i,
+			`F1: omitted kinds must not name internal charges or interest: "${bUnprintedKinds.shortText}"`,
+		);
+	}
+	const bZeroKindsLarge = buildResultBridgeLine({
+		income: 100000,
+		expenses: 90000,
+		result: 10300,
+		kinds: zeroNonOrdinary,
+		colIdx: 0,
+		locale: "en",
+	});
+	if (bZeroKindsLarge !== null) {
+		assert.doesNotMatch(
+			bZeroKindsLarge.shortText,
+			/internal|interest/i,
+			`F1: zero non-ordinary rows must not name internal charges or interest: "${bZeroKindsLarge.shortText}"`,
+		);
+	}
 });
 
 test("Req 7 (M3): isSeriesAllZero, buildBarYTicks, and deduplicateAxisTicks prevent zero-charts and duplicate labels", () => {
