@@ -102,6 +102,9 @@ export type {
 	OutsideCoreBudgetNoteConfig,
 	PortalConfig,
 	PortalLocalizedLinks,
+	QuestionsConfig,
+	QuestionTarget,
+	QuestionTargetKey,
 	UnitSynonymConfig,
 } from "./instance.ts";
 export {
@@ -110,7 +113,9 @@ export {
 	loadLevelConfig,
 	loadOutsideCoreBudgetNotes,
 	loadPortalConfigSync,
+	loadQuestionsConfig,
 	loadUnitSynonyms,
+	QUESTION_TARGET_KEYS,
 } from "./instance.ts";
 export type {
 	Population,

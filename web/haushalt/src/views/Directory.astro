@@ -36,6 +36,7 @@ import {
 	listDocuments,
 	loadAreaEnglishNames,
 	loadLevelConfig,
+	loadQuestionsConfig,
 	loadTopics,
 	loadUnitSynonyms,
 	resolveMunicipality,
@@ -46,7 +47,11 @@ import { prepareDirectory, validateUnitSynonymsAgainstTrees } from "../lib/direc
 import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
 import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
-import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../lib/questions.ts";
+import {
+	buildDirectoryQuestionShortcuts,
+	prepareQuestionsPageModel,
+	validateQuestionsConfig,
+} from "../lib/questions.ts";
 import {
 	buildDirectorySupplementNotice,
 	buildSourceSupplementItems,
@@ -66,16 +71,18 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics, areasEn, levelConfig, taxOverview, unitSynonyms, financeStats, docList] = await Promise.all([
-	getBudget(selected.area.ars),
-	loadTopics(selected.area.ars),
-	loadAreaEnglishNames(selected.area.ars),
-	loadLevelConfig(selected.area.ars),
-	getTaxOverview(selected.area.ars),
-	loadUnitSynonyms(selected.area.ars),
-	getFinanceStats(selected.area.ars, selected.area.name),
-	listDocuments(selected.area.ars),
-]);
+const [budget, topics, questionsConfig, areasEn, levelConfig, taxOverview, unitSynonyms, financeStats, docList] =
+	await Promise.all([
+		getBudget(selected.area.ars),
+		loadTopics(selected.area.ars),
+		loadQuestionsConfig(selected.area.ars),
+		loadAreaEnglishNames(selected.area.ars),
+		loadLevelConfig(selected.area.ars),
+		getTaxOverview(selected.area.ars),
+		loadUnitSynonyms(selected.area.ars),
+		getFinanceStats(selected.area.ars, selected.area.name),
+		listDocuments(selected.area.ars),
+	]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
 const plan = await getPlan(selected.area.ars, sourcePlanYear);
@@ -88,7 +95,7 @@ const [taskTree, deptTree] = await Promise.all([
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 
-if (unitSynonyms.length > 0) {
+if (unitSynonyms.length > 0 || Object.keys(questionsConfig).length > 0) {
 	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
 	if (taskIndex) treesByYear.set(sourcePlanYear, taskIndex);
 	for (const p of budget.plans) {
@@ -98,7 +105,12 @@ if (unitSynonyms.length > 0) {
 			treesByYear.set(p.plan_year, indexLensTree(await getLens(selected.area.ars, p.plan_year, "task")));
 		}
 	}
-	validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
+	if (unitSynonyms.length > 0) {
+		validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
+	}
+	if (Object.keys(questionsConfig).length > 0) {
+		validateQuestionsConfig(questionsConfig, topics, treesByYear);
+	}
 }
 
 const { featuredYear } = selectOverviewHighlights(budget);
@@ -128,6 +140,7 @@ const questionsModel = prepareQuestionsPageModel({
 	generalFinanceDetails: featuredGfDetails,
 	financeStats,
 	topics,
+	questionsConfig,
 	unitSynonyms,
 	taxOverview,
 	areasEn,
@@ -464,7 +477,11 @@ const termNotes = buildTermNotes(termIds, locale);
 									<a class="dir-question-link" href={item.href} data-directory-question-link>
 										{item.question}
 									</a>
-									<p class="dir-topic-desc">{item.figure}</p>
+									<p class="dir-topic-desc">
+										{item.figureRuns
+											? item.figureRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
+											: item.figure}
+									</p>
 								</div>
 								<span class="dir-kind">{dirCopy.questionsKind}</span>
 								<span class="dir-amount" aria-hidden="true"></span>

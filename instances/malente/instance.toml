@@ -212,6 +212,20 @@ codes = ["5.3.3.00"]
 note_de = "Die Wasserversorgung liegt als Beteiligung bei der Gemeindewerke Malente AöR (Haushaltsplan 2025, PDF-Seite 17)."
 note_en = "Water supply is run by Gemeindewerke Malente AöR as a municipal holding (2025 budget plan, PDF page 17)."
 
+# Which curated topic (topics.toml id) or product-framework codes answer each
+# resident question on /fragen/ (/en/questions/). Validated against topics.toml
+# and all released plan trees at build time; sport and culture stay code-only
+# without topic pages of their own.
+[questions]
+childcare = { topic = "kinderbetreuung" }
+schools = { topic = "schulen" }
+administration = { codes = ["1.1.1"] }
+council = { codes = ["1.1.1.00"] }
+fire = { topic = "feuerwehr" }
+roads = { topic = "strassen" }
+sport = { codes = ["4.2.1", "4.2.4"] }
+culture = { codes = ["2.6", "2.7", "2.8"] }
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

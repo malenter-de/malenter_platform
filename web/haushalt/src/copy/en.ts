@@ -2923,13 +2923,30 @@ export const en: Copy = {
 			question: "How high is {municipality}'s debt – and is new debt being added?",
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
-			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} new loans",
-			bodyDebtWithNewLoans:
-				"New loans are planned for {planYear}; exact amounts stand in the financial plan. The long series shows the trend.",
-			bodyDebtNoNewLoans: "No new loans are planned for {planYear}. The long series shows the trend.",
-			bodyDebtOnly: "This shows core-budget debt according to official statistics. The long series shows the trend.",
-			bodyLoansOnly:
-				"New loans and repayments stand in the financial plan. Official debt figures are not included here yet.",
+			figureLoansBoth: "{planYear} ({planStatus}): {borrowing} new loans, {repayment} repayments",
+			figureLoansBorrowingOnly: "{planYear} ({planStatus}): {borrowing} new loans",
+			figureLoansRepaymentOnly: "{planYear} ({planStatus}): {repayment} repayments",
+			bodyDebtMoreBorrowing:
+				"For {planYear}, {borrowing} in new loans and {repayment} in repayments are planned. New debt is being added.",
+			bodyDebtMoreRepayment:
+				"For {planYear}, {borrowing} in new loans and {repayment} in repayments are planned. More is repaid than borrowed.",
+			bodyDebtEqualLoans:
+				"For {planYear}, {borrowing} in new loans and {repayment} in repayments are planned. New loans and repayments balance out.",
+			bodyDebtBorrowingOnly: "For {planYear}, {borrowing} in new loans are planned. Repayments are not reported.",
+			bodyDebtRepaymentOnly: "For {planYear}, {repayment} in repayments are planned. New borrowing is not reported.",
+			bodyDebtActualMoreBorrowing:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. New debt was added.",
+			bodyDebtActualMoreRepayment:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. More was repaid than borrowed.",
+			bodyDebtActualEqualLoans:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. New loans and repayments balanced out.",
+			bodyDebtActualBorrowingOnly: "In {planYear}, new loans were {borrowing}. Repayments are not reported.",
+			bodyDebtActualRepaymentOnly: "In {planYear}, repayments were {repayment}. New borrowing is not reported.",
+			bodyDebtOnly: "This shows core-budget debt according to official statistics.",
+			bodyLoansMoreBorrowing: "New debt is being added. Official debt figures are not included in this portal.",
+			bodyLoansMoreRepayment: "More is repaid than borrowed. Official debt figures are not included in this portal.",
+			bodyLoansEqual: "New loans and repayments balance out. Official debt figures are not included in this portal.",
+			bodyLoansFallback: "Official debt figures are not included in this portal.",
 			linkDevelopment: "Debt under Long-term development",
 			linkInvestments: "Investments and loans {year}",
 		},
@@ -2952,16 +2969,24 @@ export const en: Copy = {
 		q5: {
 			question: "What does {municipality} spend the most money on?",
 			figure: "{year} ({status}): {topList}",
-			body: "Running expenses total {total} overall. The year overview lists every area.",
+			body: "Running expenses total {total} overall.",
 			linkLabel: "All tasks {year}",
 		},
 		q6: {
-			question: "How much do childcare and schools cost – and how much does {municipality} subsidise?",
-			figureTopic: "{year} ({status}): {name} {exp} (subsidy {sub})",
-			figureTask: "{year} ({status}): {name} {exp}",
-			bodyWithOther:
-				"Own income covers {inc} of costs; {municipality} pays the rest. You can also look up {otherName} in the portal.",
-			bodySingle: "Own income covers {inc} of costs. {municipality} pays the rest.",
+			questionBoth: "How much do childcare and schools cost – and how much does {municipality} subsidise?",
+			questionChildcareOnly: "How much does childcare cost – and how much does {municipality} subsidise?",
+			questionSchoolsOnly: "How much do schools cost – and how much does {municipality} subsidise?",
+			figure: "{year} ({status}): {parts}",
+			partWithSubsidy: "{name} {exp} (subsidy {sub})",
+			partNoSubsidy: "{name} {exp}",
+			fallbackNames: {
+				childcare: "Childcare",
+				schools: "Schools",
+			},
+			bodyWithSubsidy:
+				"The subsidy is expenses minus own income (excluding internal charges). {municipality} pays this share from general funds.",
+			bodyFullyCovered: "Own income fully covers running expenses. No general funds are needed.",
+			bodyIncomeUnreported: "These amounts show running expenses in the result plan. Own income is not reported here.",
 			linkTopic: "Topic {name} {year}",
 			linkTask: "{name} {year}",
 		},
@@ -2969,15 +2994,23 @@ export const en: Copy = {
 			question: "Which building projects and investments are planned?",
 			figureWithCount: "{year} ({status}): {amount} for {count} projects",
 			figureNoCount: "{year} ({status}): {amount}",
-			bodySimple:
-				"Investments stand in the financial plan, separate from running costs. The overview lists every project.",
+			bodySimple: "Investments stand in the financial plan, separate from running costs.",
 			linkLabel: "Investments and loans {year}",
 		},
 		q8: {
-			question: "Why is property tax rising – where are the current tax rates?",
+			questionRise: "Why is property tax rising – where are the current tax rates?",
+			questionCut: "How is property tax changing – where are the current tax rates?",
+			questionUnchanged: "How high is property tax – where are the current tax rates?",
 			figureTwo: "{year} ({source}): {labelA} {rateA}, {labelB} {rateB}",
 			figureOne: "{year} ({source}): {labelA} {rateA}",
-			body: "The long-term series show how local tax rates developed. This portal does not state reasons for rate changes.",
+			bodyRise:
+				"The assessment rate last rose in {changeYear} from {fromRate} to {toRate}. This portal does not state reasons for changes.",
+			bodyCut:
+				"The assessment rate last fell in {changeYear} from {fromRate} to {toRate}. This portal does not state reasons for changes.",
+			bodyBreakSince: "Since {sinceYear}, the assessment rate has been {rate}. Earlier values are not comparable.",
+			bodyUnchanged:
+				"The assessment rate has remained unchanged since {sinceYear}. This portal does not state reasons.",
+			bodyFallback: "This portal does not state reasons for tax rate changes.",
 			linkLabel: "Tax rates under Long-term development",
 		},
 		q9: {
@@ -2987,33 +3020,48 @@ export const en: Copy = {
 			figureInterestOnly: "{year} ({status}): loan interest {interest}",
 			levyLabelDistrict: "district levy",
 			levyLabelAll: "levies to district and state",
-			bodyIncome:
-				"The municipality pays levies to district and state plus loan interest. All amounts stand on the income page.",
-			bodyDevelopment: "The municipality pays levies to district and state. All payments appear over time.",
+			bodyIncome: "The municipality pays levies to district and state plus loan interest.",
+			bodyDevelopment: "The municipality pays levies to district and state.",
 			linkDevelopment: "District and state under Long-term development",
 			linkIncome: "Levies and interest {year}",
 		},
 		q10: {
 			question: "What do administration, staff and the local council cost?",
+			figureAdminCouncilStaff:
+				"{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}; total staff {staffAmount}",
+			figureAdminCouncilSeparateStaff:
+				"{year} ({status}): {groupLabel} {groupAmount}, {councilLabel} {councilAmount}; total staff {staffAmount}",
+			figureAdminStaff: "{year} ({status}): {groupLabel} {groupAmount}; total staff {staffAmount}",
+			figureCouncilStaff: "{year} ({status}): {councilLabel} {councilAmount}; total staff {staffAmount}",
+			figureStaffOnly: "{year} ({status}): staff across the whole budget {staffAmount}",
 			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}",
+			figureAdminCouncilSeparate: "{year} ({status}): {groupLabel} {groupAmount}, {councilLabel} {councilAmount}",
 			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
-			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} of expenses)",
-			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
-			bodyGroupWithCouncil: "Every office in this group stands on the detail page. {staffGap}",
-			bodyCouncilUnit: "The detail page lists income and expenses for this unit. {staffGap}",
-			bodyAreaWithChildren: "Its largest parts are {children}. {staffGap}",
-			bodyAreaFallback: "{staffGap}",
+			figureAdminOnly: "{year} ({status}): {groupLabel} {groupAmount}",
+			bodyWithStaff: "Staff costs cover all task areas, not only central administration. {staffGap}",
+			bodyStaffOnly: "Staff costs cover all task areas of the municipality. {staffGap}",
+			bodyNoStaff: "{staffGap}",
 			linkGroup: "{groupLabel} {year}",
-			linkArea: "{areaName} {year}",
 			linkYear: "{year} budget",
 		},
 		q11: {
-			question: "How much does {municipality} spend on fire brigade, roads, sport and culture?",
+			question: "How much does {municipality} spend on {list}?",
+			listConjunction: " and ",
+			questionNames: {
+				fire: "fire brigade",
+				roads: "roads",
+				sport: "sport",
+				culture: "culture",
+			},
+			headlineNames: {
+				fire: "Fire brigade",
+				roads: "Roads",
+				sport: "Sport",
+				culture: "Culture",
+			},
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			bodyWithTopics: "Further tasks such as sport and culture appear as separate entries in Tasks A–Z.",
-			bodyAllEntries:
-				"All tasks, sports facilities and cultural services appear in the directory. You can look up every single task there.",
+			body: "These amounts are running expenses in the result plan. Individual facilities and buildings can be found by search.",
 			linkLabel: "Tasks A–Z",
 		},
 		q12: {
@@ -3029,7 +3077,7 @@ export const en: Copy = {
 		},
 		q14: {
 			question: "Can I report a mistake or have a say on the budget?",
-			body: "You can report mistakes in this portal directly to the project. Formal budget objections must go to {municipality}.",
+			body: "You can report mistakes in this portal directly to the project. Formal budget objections must go to the municipality.",
 		},
 		searchShortcuts: {
 			debt: ["debt", "debts", "loans", "borrowing", "repayment", "credit"],

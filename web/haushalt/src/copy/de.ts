@@ -3028,14 +3028,35 @@ export const de = {
 			question: "Wie hoch sind die Schulden von {municipality} – und kommen neue dazu?",
 			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
 			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
-			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} neue Kredite",
-			bodyDebtWithNewLoans:
-				"Für {planYear} sind neue Kredite geplant; die Beträge stehen im Finanzplan. Die lange Reihe zeigt den Verlauf.",
-			bodyDebtNoNewLoans: "Für {planYear} sind keine neuen Kredite geplant. Die lange Reihe zeigt den Verlauf.",
-			bodyDebtOnly:
-				"Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik. Die lange Reihe zeigt den Verlauf.",
-			bodyLoansOnly:
-				"Neue Kredite und Tilgungen stehen im Finanzplan. Ein amtlicher Schuldenstand ist hier noch nicht enthalten.",
+			figureLoansBoth: "{planYear} ({planStatus}): {borrowing} neue Kredite, {repayment} Tilgung",
+			figureLoansBorrowingOnly: "{planYear} ({planStatus}): {borrowing} neue Kredite",
+			figureLoansRepaymentOnly: "{planYear} ({planStatus}): {repayment} Tilgung",
+			bodyDebtMoreBorrowing:
+				"Für {planYear} sind {borrowing} neue Kredite und {repayment} Tilgung geplant. Es kommen also neue Schulden dazu.",
+			bodyDebtMoreRepayment:
+				"Für {planYear} sind {borrowing} neue Kredite und {repayment} Tilgung geplant. Es wird mehr getilgt als neu aufgenommen.",
+			bodyDebtEqualLoans:
+				"Für {planYear} sind {borrowing} neue Kredite und {repayment} Tilgung geplant. Neue Kredite und Tilgung gleichen sich aus.",
+			bodyDebtBorrowingOnly: "Für {planYear} sind {borrowing} neue Kredite geplant. Die Tilgung ist nicht ausgewiesen.",
+			bodyDebtRepaymentOnly: "Für {planYear} sind {repayment} Tilgung geplant. Neue Kredite sind nicht ausgewiesen.",
+			bodyDebtActualMoreBorrowing:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Es kamen also neue Schulden dazu.",
+			bodyDebtActualMoreRepayment:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Es wurde mehr getilgt als neu aufgenommen.",
+			bodyDebtActualEqualLoans:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Neue Kredite und Tilgung glichen sich aus.",
+			bodyDebtActualBorrowingOnly:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite. Die Tilgung ist nicht ausgewiesen.",
+			bodyDebtActualRepaymentOnly:
+				"Im Jahr {planYear} gab es {repayment} Tilgung. Neue Kredite sind nicht ausgewiesen.",
+			bodyDebtOnly: "Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik.",
+			bodyLoansMoreBorrowing:
+				"Es kommen also neue Schulden dazu. Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
+			bodyLoansMoreRepayment:
+				"Es wird mehr getilgt als neu aufgenommen. Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
+			bodyLoansEqual:
+				"Neue Kredite und Tilgung gleichen sich aus. Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
+			bodyLoansFallback: "Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
 			linkDevelopment: "Schulden unter Langfristige Entwicklung",
 			linkInvestments: "Investitionen und Kredite {year}",
 		},
@@ -3058,16 +3079,26 @@ export const de = {
 		q5: {
 			question: "Wofür gibt {municipality} das meiste Geld aus?",
 			figure: "{year} ({status}): {topList}",
-			body: "Die laufenden Ausgaben liegen insgesamt bei {total}. Die Jahresübersicht zeigt alle Bereiche im Überblick.",
+			body: "Die laufenden Ausgaben liegen insgesamt bei {total}.",
 			linkLabel: "Alle Aufgaben {year}",
 		},
 		q6: {
-			question: "Was kosten Kitas und Schulen – und wie viel schießt {municipality} zu?",
-			figureTopic: "{year} ({status}): {name} {exp} (Zuschuss {sub})",
-			figureTask: "{year} ({status}): {name} {exp}",
-			bodyWithOther:
-				"Eigene Einnahmen decken {inc} der Kosten; den Rest trägt {municipality}. Auch für {otherName} gibt es eigene Zahlen im Portal.",
-			bodySingle: "Eigene Einnahmen decken {inc} der Kosten. Den Rest trägt {municipality}.",
+			questionBoth: "Was kosten Kitas und Schulen – und wie viel schießt {municipality} zu?",
+			questionChildcareOnly: "Was kosten Kitas – und wie viel schießt {municipality} zu?",
+			questionSchoolsOnly: "Was kosten Schulen – und wie viel schießt {municipality} zu?",
+			figure: "{year} ({status}): {parts}",
+			partWithSubsidy: "{name} {exp} (Zuschuss {sub})",
+			partNoSubsidy: "{name} {exp}",
+			fallbackNames: {
+				childcare: "Kitas",
+				schools: "Schulen",
+			},
+			bodyWithSubsidy:
+				"Der Zuschuss ist der Betrag nach Abzug eigener Einnahmen (ohne interne Verrechnungen). Diesen Anteil trägt {municipality} aus allgemeinen Mitteln.",
+			bodyFullyCovered:
+				"Eigene Einnahmen decken die laufenden Ausgaben vollständig. Allgemeine Mittel werden dafür nicht benötigt.",
+			bodyIncomeUnreported:
+				"Die Beträge zeigen die laufenden Ausgaben im Ergebnisplan. Eigene Einnahmen sind hier nicht ausgewiesen.",
 			linkTopic: "Thema {name} {year}",
 			linkTask: "{name} {year}",
 		},
@@ -3075,15 +3106,22 @@ export const de = {
 			question: "Welche Bauprojekte und Investitionen sind geplant?",
 			figureWithCount: "{year} ({status}): {amount} für {count} Vorhaben",
 			figureNoCount: "{year} ({status}): {amount}",
-			bodySimple:
-				"Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb. Die Übersicht zeigt alle einzelnen Vorhaben.",
+			bodySimple: "Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb.",
 			linkLabel: "Investitionen und Kredite {year}",
 		},
 		q8: {
-			question: "Warum steigt die Grundsteuer – wo stehen die aktuellen Hebesätze?",
+			questionRise: "Warum steigt die Grundsteuer – wo stehen die aktuellen Hebesätze?",
+			questionCut: "Wie entwickelt sich die Grundsteuer – wo stehen die aktuellen Hebesätze?",
+			questionUnchanged: "Wie hoch ist die Grundsteuer – wo stehen die aktuellen Hebesätze?",
 			figureTwo: "{year} ({source}): {labelA} {rateA}, {labelB} {rateB}",
 			figureOne: "{year} ({source}): {labelA} {rateA}",
-			body: "Die Entwicklung der Hebesätze steht in den langen Zeitreihen. Gründe für Änderungen der Sätze nennt das Portal nicht.",
+			bodyRise:
+				"Zuletzt stieg der Hebesatz {changeYear} von {fromRate} auf {toRate}. Gründe für Änderungen nennt das Portal nicht.",
+			bodyCut:
+				"Zuletzt sank der Hebesatz {changeYear} von {fromRate} auf {toRate}. Gründe für Änderungen nennt das Portal nicht.",
+			bodyBreakSince: "Seit {sinceYear} liegt der Hebesatz bei {rate}. Werte davor sind damit nicht vergleichbar.",
+			bodyUnchanged: "Der Hebesatz blieb seit {sinceYear} unverändert. Gründe für die Höhe nennt das Portal nicht.",
+			bodyFallback: "Gründe für Änderungen der Hebesätze nennt das Portal nicht.",
 			linkLabel: "Steuersätze unter Langfristige Entwicklung",
 		},
 		q9: {
@@ -3093,33 +3131,48 @@ export const de = {
 			figureInterestOnly: "{year} ({status}): Kreditzinsen {interest}",
 			levyLabelDistrict: "Kreisumlage",
 			levyLabelAll: "Umlagen an Kreis und Land",
-			bodyIncome:
-				"Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite. Alle Beträge stehen auf der Seite Einnahmen.",
-			bodyDevelopment: "Die Gemeinde zahlt Umlagen an Kreis und Land. Alle Zahlungen stehen im Verlauf nach Jahren.",
+			bodyIncome: "Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite.",
+			bodyDevelopment: "Die Gemeinde zahlt Umlagen an Kreis und Land.",
 			linkDevelopment: "Kreis und Land unter Langfristige Entwicklung",
 			linkIncome: "Abgaben und Zinsen {year}",
 		},
 		q10: {
 			question: "Was kosten Verwaltung, Personal und Gemeindevertretung?",
+			figureAdminCouncilStaff:
+				"{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}; Personal gesamt {staffAmount}",
+			figureAdminCouncilSeparateStaff:
+				"{year} ({status}): {groupLabel} {groupAmount}, {councilLabel} {councilAmount}; Personal gesamt {staffAmount}",
+			figureAdminStaff: "{year} ({status}): {groupLabel} {groupAmount}; Personal gesamt {staffAmount}",
+			figureCouncilStaff: "{year} ({status}): {councilLabel} {councilAmount}; Personal gesamt {staffAmount}",
+			figureStaffOnly: "{year} ({status}): Personal im ganzen Haushalt {staffAmount}",
 			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}",
+			figureAdminCouncilSeparate: "{year} ({status}): {groupLabel} {groupAmount}, {councilLabel} {councilAmount}",
 			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
-			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} der Ausgaben)",
-			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
-			bodyGroupWithCouncil: "Alle einzelnen Ämter dieser Gruppe stehen auf der Detailseite. {staffGap}",
-			bodyCouncilUnit: "Die Detailseite zeigt Einnahmen und Ausgaben dieser Einheit. {staffGap}",
-			bodyAreaWithChildren: "Größte Teile darin sind {children}. {staffGap}",
-			bodyAreaFallback: "{staffGap}",
+			figureAdminOnly: "{year} ({status}): {groupLabel} {groupAmount}",
+			bodyWithStaff: "Die Personalaufwendungen umfassen alle Aufgabenbereiche, nicht nur das Rathaus. {staffGap}",
+			bodyStaffOnly: "Die Personalaufwendungen umfassen alle Aufgabenbereiche der Gemeinde. {staffGap}",
+			bodyNoStaff: "{staffGap}",
 			linkGroup: "{groupLabel} {year}",
-			linkArea: "{areaName} {year}",
 			linkYear: "Haushalt {year}",
 		},
 		q11: {
-			question: "Was gibt {municipality} für Feuerwehr, Straßen, Sport und Kultur aus?",
+			question: "Was gibt {municipality} für {list} aus?",
+			listConjunction: " und ",
+			questionNames: {
+				fire: "Feuerwehr",
+				roads: "Straßen",
+				sport: "Sport",
+				culture: "Kultur",
+			},
+			headlineNames: {
+				fire: "Feuerwehr",
+				roads: "Straßen",
+				sport: "Sport",
+				culture: "Kultur",
+			},
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			bodyWithTopics: "Weitere Aufgaben wie Sport und Kultur stehen als einzelne Einträge im Verzeichnis Aufgaben A–Z.",
-			bodyAllEntries:
-				"Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Dort finden Sie die einzelnen Haushaltsposten.",
+			body: "Die Beträge sind laufende Ausgaben im Ergebnisplan. Einzelne Einrichtungen und Gebäude finden sich über die Suche.",
 			linkLabel: "Aufgaben A–Z",
 		},
 		q12: {
@@ -3135,7 +3188,7 @@ export const de = {
 		},
 		q14: {
 			question: "Kann ich Fehler melden oder zum Haushalt mitreden?",
-			body: "Fehler im Portal können Sie direkt beim Projekt melden. Formelle Einwendungen zum Haushalt nimmt nur {municipality} entgegen.",
+			body: "Fehler im Portal können Sie direkt beim Projekt melden. Formelle Einwendungen zum Haushalt nimmt nur die Gemeinde entgegen.",
 		},
 		searchShortcuts: {
 			debt: ["Schulden", "Verschuldung", "Kredite", "Kredit", "Tilgung", "Schuldenstand"],

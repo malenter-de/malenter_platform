@@ -3,7 +3,7 @@
 // `/fragen/` (de) and `/en/questions/` (en). No client-side script, no FAQPage
 // schema markup, no search/filter/chart, no fold-in-fold, no source block per
 // answer: short intro (<= 5 sentences), Ask AI link at top and bottom, and the
-// ordered questions with live build-time figures, 1–2 plain sentences and 1 link.
+// ordered questions with live build-time figures, 1–2 plain sentences and a link to every page its figures stand on.
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
@@ -20,13 +20,14 @@ import {
 	getTaxOverview,
 	listDocuments,
 	loadAreaEnglishNames,
+	loadQuestionsConfig,
 	loadTopics,
 	loadUnitSynonyms,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
 import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
-import { prepareQuestionsPageModel } from "../lib/questions.ts";
+import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -40,11 +41,12 @@ const qCopy = t.questions;
 
 const selected = await resolveMunicipality();
 const ars = selected.area.ars;
-const [budget, docList, financeStats, topics, unitSynonyms, taxOverview, areasEn] = await Promise.all([
+const [budget, docList, financeStats, topics, questionsConfig, unitSynonyms, taxOverview, areasEn] = await Promise.all([
 	getBudget(ars),
 	listDocuments(ars),
 	getFinanceStats(ars, selected.area.name),
 	loadTopics(ars),
+	loadQuestionsConfig(ars),
 	loadUnitSynonyms(ars),
 	getTaxOverview(ars),
 	loadAreaEnglishNames(ars),
@@ -62,6 +64,19 @@ const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 ]);
 const featuredTaskIndex = featuredTaskTree ? indexLensTree(featuredTaskTree) : null;
 const featuredDeptIndex = featuredDeptTree ? indexLensTree(featuredDeptTree) : null;
+
+if (Object.keys(questionsConfig).length > 0) {
+	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
+	if (featuredTaskIndex) treesByYear.set(featuredPlanYear, featuredTaskIndex);
+	for (const p of budget.plans) {
+		if (treesByYear.has(p.plan_year)) continue;
+		const pDetail = await getPlan(ars, p.plan_year);
+		if (pDetail.lenses.includes("task")) {
+			treesByYear.set(p.plan_year, indexLensTree(await getLens(ars, p.plan_year, "task")));
+		}
+	}
+	validateQuestionsConfig(questionsConfig, topics, treesByYear);
+}
 
 const gfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
 const generalFinanceDetails =
@@ -106,6 +121,7 @@ const model = prepareQuestionsPageModel({
 	generalFinanceDetails,
 	financeStats,
 	topics,
+	questionsConfig,
 	unitSynonyms,
 	taxOverview,
 	areasEn,
@@ -175,14 +191,18 @@ const termNotes = buildTermNotes(termIds, locale);
 						{item.body}
 					</p>
 					<p class="question-link-row">
-						<a
-							class="question-link"
-							href={item.link.href}
-							rel={item.link.external ? "noopener noreferrer external" : undefined}
-							data-question-link
-						>
-							{item.link.label}
-						</a>
+						{item.links.map((link) => (
+							<a
+								class="question-link"
+								href={link.href}
+								rel={link.external ? "noopener noreferrer external" : undefined}
+								data-question-link
+							>
+								{link.labelRuns
+									? link.labelRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
+									: link.label}
+							</a>
+						))}
 					</p>
 				</li>
 			))}
@@ -305,6 +325,9 @@ const termNotes = buildTermNotes(termIds, locale);
 
 .question-link-row {
 	margin: 0.1rem 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.25rem;
 }
 
 .question-link {

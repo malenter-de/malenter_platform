@@ -185,6 +185,81 @@ export interface OutsideCoreBudgetNoteConfig {
 	readonly noteEn: string;
 }
 
+export const QUESTION_TARGET_KEYS = [
+	"childcare",
+	"schools",
+	"administration",
+	"council",
+	"fire",
+	"roads",
+	"sport",
+	"culture",
+] as const;
+
+export type QuestionTargetKey = (typeof QUESTION_TARGET_KEYS)[number];
+
+export type QuestionTarget = { readonly topic: string } | { readonly codes: readonly string[] };
+
+export type QuestionsConfig = Partial<Readonly<Record<QuestionTargetKey, QuestionTarget>>>;
+
+const QUESTION_TARGET_KEY_SET: ReadonlySet<string> = new Set(QUESTION_TARGET_KEYS);
+
+/**
+ * Parse and strictly validate the optional `[questions]` table in `instance.toml`.
+ * Each entry binds one resident-question slot to either a curated topic id
+ * (`{ topic = "..." }`) or one or more product-framework code patterns
+ * (`{ codes = ["..."] }`). Unknown keys or malformed entries throw naming the
+ * offending slot.
+ */
+export function parseInstanceQuestions(raw: string, sourceLabel = "instance.toml"): QuestionsConfig {
+	const doc = parseToml(raw);
+	const rawQuestions = doc.questions;
+	if (rawQuestions === undefined) return {};
+	if (typeof rawQuestions !== "object" || rawQuestions === null || Array.isArray(rawQuestions)) {
+		throw new Error(`${sourceLabel}: expected "[questions]" to be a TOML table.`);
+	}
+	const out: Partial<Record<QuestionTargetKey, QuestionTarget>> = {};
+	for (const [key, value] of Object.entries(rawQuestions as Record<string, unknown>)) {
+		if (!QUESTION_TARGET_KEY_SET.has(key)) {
+			throw new Error(
+				`${sourceLabel}: unknown key "${key}" in [questions] (allowed: ${QUESTION_TARGET_KEYS.join(", ")}).`,
+			);
+		}
+		const ctx = `${sourceLabel}: [questions].${key}`;
+		if (typeof value !== "object" || value === null || Array.isArray(value)) {
+			throw new Error(`${ctx}: must be a table with either "topic" or "codes".`);
+		}
+		const rec = value as Record<string, unknown>;
+		for (const field of Object.keys(rec)) {
+			if (field !== "topic" && field !== "codes") {
+				throw new Error(`${ctx}: unknown field "${field}" (expected "topic" or "codes").`);
+			}
+		}
+		const hasTopic = rec.topic !== undefined;
+		const hasCodes = rec.codes !== undefined;
+		if (hasTopic === hasCodes) {
+			throw new Error(`${ctx}: must specify exactly one of "topic" or "codes".`);
+		}
+		const typedKey = key as QuestionTargetKey;
+		if (hasTopic) {
+			if (typeof rec.topic !== "string" || !rec.topic.trim()) {
+				throw new Error(`${ctx}: "topic" must be a non-empty string.`);
+			}
+			out[typedKey] = { topic: rec.topic.trim() };
+		} else {
+			if (!Array.isArray(rec.codes) || rec.codes.some((item) => typeof item !== "string")) {
+				throw new Error(`${ctx}: "codes" must be an array of non-empty strings.`);
+			}
+			const codes = (rec.codes as string[]).map((s) => s.trim()).filter(Boolean);
+			if (codes.length === 0) {
+				throw new Error(`${ctx}: "codes" must contain at least one non-empty code.`);
+			}
+			out[typedKey] = { codes };
+		}
+	}
+	return out;
+}
+
 function parseOptionalStringArray(table: Record<string, unknown>, key: string, context: string): string[] {
 	const value = table[key];
 	if (value === undefined) return [];
