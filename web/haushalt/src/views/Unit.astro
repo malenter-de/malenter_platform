@@ -47,6 +47,7 @@ import {
 	getTaxOverview,
 	getUnit,
 	loadAreaEnglishNames,
+	loadLevelConfig,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -116,7 +117,11 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, areasEn] = await Promise.all([getBudget(selected.area.ars), loadAreaEnglishNames(selected.area.ars)]);
+const [budget, areasEn, levelConfig] = await Promise.all([
+	getBudget(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
+	loadLevelConfig(selected.area.ars),
+]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 // A unit's figures always come from a budget plan, never from annual accounts (Req 1).
@@ -312,7 +317,14 @@ const lowerInvSummarySegments = lowerInvestmentsLine
 	: undefined;
 const childrenIntroSegments =
 	detail.children.length > 0 ? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker) : undefined;
-const unitEyebrow = buildUnitEyebrow(detail.unit.level, detail.trails.task, locale, taskIndex, areasEn);
+const unitEyebrow = buildUnitEyebrow(
+	detail.unit.level,
+	detail.trails.task,
+	locale,
+	taskIndex,
+	areasEn,
+	levelConfig.levelNames[locale],
+);
 const unitSourceMetaParts: string[] = [];
 if (detail.unit.key) unitSourceMetaParts.push(fill(t.unitView.eyebrowKey, { key: detail.unit.key }));
 if (detail.unit.code) unitSourceMetaParts.push(fill(t.unitView.eyebrowCode, { code: detail.unit.code }));

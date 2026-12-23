@@ -338,14 +338,9 @@ export const de = {
 			switchLabel: "Nach Zuständigkeit",
 			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
 			rootRingHeading: "Die Zuständigkeiten {year}",
-			rootHeading: {
-				actual: "Welcher Sachbereich verantwortete {year} wie viel?",
-				planned: "Welcher Sachbereich verantwortet {year} wie viel?",
-			} satisfies Record<FigureMode, string>,
 		},
-	} satisfies Record<
-		LensId,
-		{
+	} satisfies {
+		task: {
 			name: string;
 			rootTrail: string;
 			rootParentLabel: string;
@@ -353,8 +348,16 @@ export const de = {
 			explainer: string;
 			rootRingHeading: string;
 			rootHeading: Record<FigureMode, string>;
-		}
-	>,
+		};
+		department: {
+			name: string;
+			rootTrail: string;
+			rootParentLabel: string;
+			switchLabel: string;
+			explainer: string;
+			rootRingHeading: string;
+		};
+	},
 	explorer: {
 		pictureSwitchLegend: "Form",
 		pictureRing: "Kreis",
@@ -1546,15 +1549,6 @@ export const de = {
 		eyebrowInArea: "{kind} im Bereich {area}",
 		assignedCodeNote:
 			"Zuordnung: Der Haushaltsplan {planYear} druckt hier keinen Produktrahmen-Schlüssel; anhand der Planangaben unter {code} eingeordnet.",
-		levelPlainNames: {
-			Produktbudget: "Produkt",
-			Produkt: "Produkt",
-			Produktgruppe: "Produktgruppe",
-			Produktbereich: "Produktbereich",
-			Budgetgruppe: "Bereich",
-			Teilhaushalt: "Teilhaushalt",
-			Sachbereich: "Sachbereich",
-		} as Record<string, string>,
 		trailTaskPrefix: "Nach Aufgabe:",
 		trailDepartmentPrefix: "Nach Zuständigkeit:",
 		trailAlsoPrefix: "auch erreichbar über:",

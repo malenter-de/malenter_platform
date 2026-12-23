@@ -234,14 +234,19 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	assert.ok(renderLinePlain(enItem).includes("in row 4, item 4311000 “Verwaltungsgebühren Meldewesen”"));
 	assert.equal(enItem.quotedLang, "de");
 
-	// 5. Refile (using the release's real key shape: key "111" for printed code "1.1.1", per Review 2 L1).
+	// 5. Refile (API delivers the formatted dotted code on printed_unit.code; portal never guesses it from level words).
 	const refile = {
 		kind: "refile",
 		unit: { slug: "1-12-produktgruppe-122", level: "Produktgruppe", key: "122", name: "Ordnungsangelegenheiten" },
 		statement: "result",
 		part: 1,
 		page: 105,
-		printed_unit: { level: "Produktgruppe", key: "111", name: "Verwaltungssteuerung und -service" },
+		printed_unit: {
+			level: "Produktgruppe",
+			key: "111",
+			code: "1.1.1",
+			name: "Verwaltungssteuerung und -service",
+		},
 		row: null,
 		item: null,
 		label: null,
@@ -267,10 +272,10 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	assert.equal(enRefile.quotedLang, "de");
 	assert.equal(enRefile.noteLang, "de");
 
-	// Additional real-release framework key shapes: Produktbereich ("11" -> "1.1", "11-12" -> "1.1-1.2") and Produkt ("11120" -> "1.1.1.20").
+	// Additional real-release printed_unit.code shapes from the API; when code is absent, falls back to raw key.
 	assert.equal(
 		formatCorrectionLine(
-			{ ...refile, printed_unit: { level: "Produktbereich", key: "11", name: "Innere Verwaltung" } },
+			{ ...refile, printed_unit: { level: "Produktbereich", key: "11", code: "1.1", name: "Innere Verwaltung" } },
 			sampleDoc2022,
 			"de",
 		).quotedText,
@@ -278,7 +283,10 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	);
 	assert.equal(
 		formatCorrectionLine(
-			{ ...refile, printed_unit: { level: "Produktbereich", key: "11-12", name: "Innere Verwaltung" } },
+			{
+				...refile,
+				printed_unit: { level: "Produktbereich", key: "11-12", code: "1.1-1.2", name: "Innere Verwaltung" },
+			},
 			sampleDoc2022,
 			"de",
 		).quotedText,
@@ -286,11 +294,19 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	);
 	assert.equal(
 		formatCorrectionLine(
-			{ ...refile, printed_unit: { level: "Produkt", key: "11120", name: "Zentrale Dienste" } },
+			{ ...refile, printed_unit: { level: "Produkt", key: "11120", code: "1.1.1.20", name: "Zentrale Dienste" } },
 			sampleDoc2022,
 			"de",
 		).quotedText,
 		"1.1.1.20 Zentrale Dienste",
+	);
+	assert.equal(
+		formatCorrectionLine(
+			{ ...refile, printed_unit: { level: "Produktgruppe", key: "111", name: "Verwaltungssteuerung und -service" } },
+			sampleDoc2022,
+			"de",
+		).quotedText,
+		"111 Verwaltungssteuerung und -service",
 	);
 });
 
@@ -1092,7 +1108,13 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		};
 		const expensesAccountsAmend = {
 			kind: "amend",
-			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+			unit: {
+				slug: "gesamthaushalt",
+				level: "Gesamthaushalt",
+				key: null,
+				name: "Gesamthaushalt",
+				is_whole_budget: true,
+			},
 			statement: "result",
 			part: 1,
 			page: 6,
@@ -1306,7 +1328,12 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 		statement: "result",
 		part: 1,
 		page: 105,
-		printed_unit: { level: "Produktgruppe", key: "111", name: "Verwaltungssteuerung und -service" },
+		printed_unit: {
+			level: "Produktgruppe",
+			key: "111",
+			code: "1.1.1",
+			name: "Verwaltungssteuerung und -service",
+		},
 		row: null,
 		item: null,
 		label: null,
@@ -1433,10 +1460,16 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 });
 
 test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directly above figures on /2024/plan/, /2024/plan/amt/, /2024/, /, /verlauf/aufgabe/ with printed/shown values and /daten/ link, zero '*' marks", async () => {
-	// 1. Unit checks: overall-budget (`Gesamthaushalt`) corrections map to root in both task and department lenses.
+	// 1. Unit checks: overall-budget corrections carry `unit.is_whole_budget: true` and map to root in both lenses.
 	const overallAmendIncome = {
 		kind: "amend",
-		unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		unit: {
+			slug: "gesamthaushalt",
+			level: "Gesamthaushalt",
+			key: null,
+			name: "Gesamthaushalt",
+			is_whole_budget: true,
+		},
 		statement: "result",
 		part: 1,
 		page: 85,
@@ -1454,7 +1487,13 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 	};
 	const overallAmendExpenses = {
 		kind: "amend",
-		unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		unit: {
+			slug: "gesamthaushalt",
+			level: "Gesamthaushalt",
+			key: null,
+			name: "Gesamthaushalt",
+			is_whole_budget: true,
+		},
 		statement: "result",
 		part: 1,
 		page: 85,
@@ -1477,6 +1516,14 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 			unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Gremien" },
 		}),
 		false,
+	);
+	assert.equal(
+		isOverallBudgetCorrection({
+			...overallAmendIncome,
+			unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		}),
+		false,
+		"isOverallBudgetCorrection must read unit.is_whole_budget, never the string 'Gesamthaushalt'",
 	);
 
 	const task2026 = indexLensTree(

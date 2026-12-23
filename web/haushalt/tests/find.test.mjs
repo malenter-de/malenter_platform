@@ -35,7 +35,7 @@ import * as topicsMod from "../src/lib/topics.ts";
 import {
 	buildTopicSearchText,
 	codeMatchesPattern,
-	parseMovedUnitReference,
+	isMovedZeroUnit,
 	prepareHomeTopics,
 	prepareTopicExplorer,
 	prepareTopicYears,
@@ -260,6 +260,7 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 					key: "430120",
 					code: "1.1.1.93",
 					name: "Strandbad am Dieksee",
+					building_for: "produktbudget-440104",
 				},
 				figures: makeFigures(2026, "plan", 40_000, 0),
 			},
@@ -325,6 +326,7 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 					key: "120201",
 					code: "4.2.4.90",
 					name: "Strandbad am Dieksee ab 2026: 440104",
+					moved_to: { year: 2026, key: "440104" },
 				},
 				figures: makeFigures(2026, "plan", 0, 0),
 			},
@@ -550,11 +552,51 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 // ---------------------------------------------------------------------------
 
 test("Req 3 (unit): equal names (Baubetriebshof, Strandbad am Dieksee) show area/Gebäude and moved 0 € units link to new unit", () => {
-	assert.deepEqual(parseMovedUnitReference("Strandbad am Dieksee ab 2026: 440104"), {
-		year: 2026,
-		targetKey: "440104",
-	});
-	assert.equal(parseMovedUnitReference("Strandbad am Dieksee"), null);
+	// isMovedZeroUnit reads unit.moved_to from the API — never parses "ab YYYY: key" from labels.
+	assert.equal(
+		isMovedZeroUnit(
+			{
+				id: "unit-120201",
+				parent: "area-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee",
+				code: "4.2.4.90",
+				unit: {
+					slug: "produktbudget-120201",
+					level: "Produktbudget",
+					key: "120201",
+					code: "4.2.4.90",
+					name: "Strandbad am Dieksee",
+					moved_to: { year: 2026, key: "440104" },
+				},
+				figures: [],
+			},
+			0,
+		),
+		true,
+	);
+	assert.equal(
+		isMovedZeroUnit(
+			{
+				id: "unit-120201",
+				parent: "area-4",
+				kind: "unit",
+				label: "Strandbad am Dieksee ab 2026: 440104",
+				code: "4.2.4.90",
+				unit: {
+					slug: "produktbudget-120201",
+					level: "Produktbudget",
+					key: "120201",
+					code: "4.2.4.90",
+					name: "Strandbad am Dieksee ab 2026: 440104",
+				},
+				figures: [],
+			},
+			0,
+		),
+		false,
+		"Label wording without unit.moved_to must never mark a unit moved",
+	);
 
 	const taskIndex = indexLensTree({
 		lens: "task",
@@ -590,6 +632,7 @@ test("Req 3 (unit): equal names (Baubetriebshof, Strandbad am Dieksee) show area
 					key: "430102",
 					code: "1.1.1.72",
 					name: "Baubetriebshof",
+					building_for: "produktbudget-440101",
 				},
 				figures: makeFigures(2026, "plan", 66_000),
 			},
@@ -605,6 +648,7 @@ test("Req 3 (unit): equal names (Baubetriebshof, Strandbad am Dieksee) show area
 					key: "430120",
 					code: "1.1.1.93",
 					name: "Strandbad am Dieksee",
+					building_for: "produktbudget-440104",
 				},
 				figures: makeFigures(2026, "plan", 40_000),
 			},
@@ -644,10 +688,11 @@ test("Req 3 (unit): equal names (Baubetriebshof, Strandbad am Dieksee) show area
 					key: "120201",
 					code: "4.2.4.90",
 					name: "Strandbad am Dieksee ab 2026: 440104",
+					moved_to: { year: 2026, key: "440104" },
 				},
 				figures: makeFigures(2026, "plan", 0),
 			},
-			// Non-zero unit carrying "ab 2026:" must NOT be falsely flagged as moved.
+			// Non-zero unit carrying moved_to must NOT be falsely flagged as moved.
 			{
 				id: "unit-120999",
 				parent: "area-4",
@@ -660,6 +705,7 @@ test("Req 3 (unit): equal names (Baubetriebshof, Strandbad am Dieksee) show area
 					key: "120999",
 					code: "4.2.4.99",
 					name: "Restbestand ab 2026: 440104",
+					moved_to: { year: 2026, key: "440104" },
 				},
 				figures: makeFigures(2026, "plan", 5_000),
 			},
@@ -792,6 +838,7 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				code: "1.1.1.72",
 				key: "430102",
 				slug: "produktbudget-430102",
+				building_for: "produktbudget-440101",
 				expenses: 66_000,
 				income: 0,
 			},
@@ -812,6 +859,7 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				code: "1.1.1.93",
 				key: "430120",
 				slug: "produktbudget-430120",
+				building_for: "produktbudget-440104",
 				expenses: 40_000,
 				income: 0,
 			},
@@ -832,6 +880,7 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				code: "2.9.2.90",
 				key: "120201",
 				slug: "produktbudget-120201",
+				moved_to: { year: 2026, key: "440104" },
 				expenses: 0,
 				income: 0,
 			},
@@ -868,13 +917,22 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 		];
 
 		for (const u of extraUnits2026) {
+			const unitRef = {
+				slug: u.slug,
+				level: "Produktbudget",
+				key: u.key,
+				code: u.code,
+				name: u.label,
+				...(u.moved_to ? { moved_to: u.moved_to } : {}),
+				...(u.building_for ? { building_for: u.building_for } : {}),
+			};
 			task2026.nodes.push({
 				id: u.id,
 				parent: u.parent,
 				kind: "unit",
 				label: u.label,
 				code: u.code,
-				unit: { slug: u.slug, level: "Produktbudget", key: u.key, code: u.code, name: u.label },
+				unit: unitRef,
 				figures: [
 					...makeFigures(2024, "actual", Math.round(u.expenses * 0.9), u.income),
 					...makeFigures(2025, "previous_plan", Math.round(u.expenses * 0.95), u.income),
@@ -883,7 +941,7 @@ test("Reqs 1–4 (built fixture with topics, duplicates & moved unit + live Chro
 				],
 			});
 			const unitJson = structuredClone(templateUnit);
-			unitJson.unit = { slug: u.slug, level: "Produktbudget", key: u.key, code: u.code, name: u.label };
+			unitJson.unit = unitRef;
 			await writeFile(path.join(muniDir, `plans/2026/units/${u.slug}.json`), JSON.stringify(unitJson, null, 2));
 		}
 		// Set an explicit ILV/interest gap on group-2-1 (result != income - expenses) to test M1.
@@ -1626,6 +1684,7 @@ test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synt
 					key: "430120",
 					code: "1.1.1",
 					name: "Strandbad am Dieksee",
+					building_for: "produktbudget-440104",
 				},
 				figures: makeFigures(2026, "plan", 40_000),
 			},
@@ -1903,6 +1962,7 @@ test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synt
 					key: "120201",
 					code: "4.2.4",
 					name: "Strandbad am Dieksee ab 2026: 440104",
+					moved_to: { year: 2026, key: "440104" },
 				},
 				figures: makeFigures(2026, "plan", 0),
 			},
@@ -2220,6 +2280,7 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 					key: "430102",
 					code: "1.1.1.72",
 					name: "Baubetriebshof",
+					building_for: "produktbudget-440101",
 				},
 				figures: makeFigures(2026, "plan", 100_000),
 			},
@@ -2332,6 +2393,7 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 					key: "430102",
 					code: "1.1.1.72",
 					name: "Baubetriebshof",
+					building_for: "produktbudget-440101",
 				},
 				figures: makeFigures(2026, "plan", 100_000),
 			},

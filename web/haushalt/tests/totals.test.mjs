@@ -21,6 +21,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { extractAccountsFlowData, extractFlowData, isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { parseLevelConfig } from "../src/lib/instance-config.ts";
 import { buildUnitEyebrow } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -79,28 +80,34 @@ function domText(html) {
 }
 
 test("Requirement 5 & 6 (unit): plain unit eyebrow helper and flow income kind sorting with 'sonstige Erträge' last", async () => {
-	// Unit eyebrow (DE & EN).
+	const fixtureInst = await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+	const { levelNames } = parseLevelConfig(fixtureInst, "tests/fixture/instance.toml");
+	// Unit eyebrow (DE & EN) resolves plain level names from instance.toml.
 	const trailWithArea = [
 		{ id: "root", kind: "root", label: "Gesamthaushalt", code: null },
 		{ id: "area-2", kind: "area", label: "Schule und Kultur", code: "2" },
 		{ id: "group-2-1", kind: "group", label: "Schulträgeraufgaben", code: "2.1" },
 		{ id: "unit-21101", kind: "unit", label: "Grundschule", code: "2.1.1.01" },
 	];
-	const deEyebrow = buildUnitEyebrow("Produktbudget", trailWithArea, "de");
+	const deEyebrow = buildUnitEyebrow("Produktbudget", trailWithArea, "de", undefined, undefined, levelNames.de);
 	assert.equal(
 		`${deEyebrow.kind}${deEyebrow.inAreaBefore ?? ""}${deEyebrow.area ?? ""}${deEyebrow.inAreaAfter ?? ""}`,
 		"Produkt im Bereich Schule und Kultur",
 	);
-	const enEyebrow = buildUnitEyebrow("Produktbudget", trailWithArea, "en");
+	const enEyebrow = buildUnitEyebrow("Produktbudget", trailWithArea, "en", undefined, undefined, levelNames.en);
 	assert.equal(
 		`${enEyebrow.kind}${enEyebrow.inAreaBefore ?? ""}${enEyebrow.area ?? ""}${enEyebrow.inAreaAfter ?? ""}`,
 		"Product in Schule und Kultur",
 	);
 	assert.equal(enEyebrow.areaLang, "de");
 
-	const plainDe = buildUnitEyebrow("Produktbudget", [], "de");
+	const plainDe = buildUnitEyebrow("Produktbudget", [], "de", undefined, undefined, levelNames.de);
 	assert.equal(plainDe.kind, "Produkt");
 	assert.equal(plainDe.area, undefined);
+
+	// Without a level-name map, falls back to the printed level itself (never hardcoded in copy).
+	const fallbackDe = buildUnitEyebrow("Produktbudget", [], "de");
+	assert.equal(fallbackDe.kind, "Produktbudget");
 
 	// Flow income kind sorting: descending by amount, "sonstige (ordentliche) Erträge" ALWAYS last.
 	assert.equal(isOtherIncomeKind({ label: "Sonstige ordentliche Erträge" }), true);

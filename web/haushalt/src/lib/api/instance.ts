@@ -15,11 +15,14 @@ import { fileURLToPath } from "node:url";
 import {
 	type AccountingSwitchConfig,
 	type AreaEnglishNames,
+	type LevelConfig,
+	type LevelPlainNames,
 	type PortalConfig,
 	type PortalLocalizedLinks,
 	parseInstanceAccounting,
 	parseInstanceAreaNamesEn,
 	parseInstanceArs,
+	parseLevelConfig,
 	parsePortalConfig,
 } from "../instance-config.ts";
 import {
@@ -29,7 +32,14 @@ import {
 	resolveOptionalApiDir,
 } from "./frozen.ts";
 
-export type { AccountingSwitchConfig, AreaEnglishNames, PortalConfig, PortalLocalizedLinks };
+export type {
+	AccountingSwitchConfig,
+	AreaEnglishNames,
+	LevelConfig,
+	LevelPlainNames,
+	PortalConfig,
+	PortalLocalizedLinks,
+};
 
 export interface LoadInstanceOptions {
 	cwd?: string;
@@ -433,5 +443,40 @@ export function loadPortalConfigSync(opts: LoadPortalOptions = {}): PortalConfig
 	const parsed = parsePortalConfig(raw, resolved.filePath);
 	cachedPortalKey = cacheKey;
 	cachedPortalValue = parsed;
+	return parsed;
+}
+
+let cachedLevelKey: string | null = null;
+let cachedLevelValue: LevelConfig | null = null;
+
+/**
+ * Load and validate `[framework.level_names]` and `[framework.department_heading]`
+ * from the active municipality's `instance.toml` through the single instance-file
+ * resolver. Throws when no matching `instance.toml` exists or required level
+ * names / headings are missing.
+ */
+export async function loadLevelConfig(ars: string, opts: LoadInstanceOptions = {}): Promise<LevelConfig> {
+	const resolved = resolveInstanceLocationSync(ars, opts);
+	if (!resolved) {
+		throw new Error(
+			`Could not locate an instance.toml matching [area].ars = "${ars}" for [framework.level_names] and [framework.department_heading] — set HAUSHALT_INSTANCE_FILE or add an instance.toml beside HAUSHALT_API_DIR.`,
+		);
+	}
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = statSync(resolved.filePath);
+	} catch (error) {
+		throw new Error(`Could not read instance.toml at "${resolved.filePath}" for level configuration.`, {
+			cause: error,
+		});
+	}
+	const cacheKey = `${ars}|${resolved.filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedLevelKey === cacheKey && cachedLevelValue !== null) {
+		return cachedLevelValue;
+	}
+	const raw = readFileSync(resolved.filePath, "utf8");
+	const parsed = parseLevelConfig(raw, resolved.filePath);
+	cachedLevelKey = cacheKey;
+	cachedLevelValue = parsed;
 	return parsed;
 }

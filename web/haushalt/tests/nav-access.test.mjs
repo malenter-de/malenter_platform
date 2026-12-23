@@ -7,10 +7,11 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { copy } from "../src/copy/index.ts";
-import { loadAreaEnglishNames, loadPortalConfigSync } from "../src/lib/api/instance.ts";
+import { loadAreaEnglishNames, loadLevelConfig, loadPortalConfigSync } from "../src/lib/api/instance.ts";
 import {
 	parseInstanceAreaNamesEn,
 	parseInstanceArs,
+	parseLevelConfig,
 	parsePortalConfig,
 	resolveAreaEnglishName,
 } from "../src/lib/instance-config.ts";
@@ -132,6 +133,7 @@ async function createRealisticStartFixture(baseDir) {
 			key: "332001",
 			name: "Alte Stelle ab 2026: 11101",
 			code: "1.1.1",
+			moved_to: { year: 2026, key: "11101" },
 		},
 		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 }],
 	});
@@ -146,6 +148,7 @@ async function createRealisticStartFixture(baseDir) {
 		key: "332001",
 		name: "Alte Stelle ab 2026: 11101",
 		code: "1.1.1",
+		moved_to: { year: 2026, key: "11101" },
 	};
 	await writeFile(
 		path.join(baseDir, "v1/budget/999990000000/plans/2026/units/produktbudget-332001.json"),
@@ -424,6 +427,55 @@ test("hh-arch-portal Req 1: parsePortalConfig validates every required [portal] 
 		}
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
+
+test("hh-arch-units Req 3: parseLevelConfig and loadLevelConfig read level_names and department_heading from instance.toml and reject missing entries", async () => {
+	const malenteToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
+	const parsed = parseLevelConfig(malenteToml, "instances/malente/instance.toml");
+	assert.equal(parsed.levelNames.de.Produktbudget, "Produkt");
+	assert.equal(parsed.levelNames.en.Produktbudget, "Product");
+	assert.equal(parsed.departmentHeading.de.planned, "Welcher Sachbereich verantwortet {year} wie viel?");
+	assert.equal(parsed.departmentHeading.en.actual, "Which department was responsible for how much in {year}?");
+
+	// Missing [framework], level_names or department_heading fail naming the missing table/key.
+	assert.throws(() => parseLevelConfig('[area]\nars = "999990000000"\n', "test.toml"), /\[framework\]/);
+	assert.throws(
+		() => parseLevelConfig('[framework]\nkey_levels = ["Produkt"]\n', "test.toml"),
+		/framework\.level_names/,
+	);
+	assert.throws(
+		() =>
+			parseLevelConfig(
+				'[framework.level_names.de]\nProdukt = "Produkt"\n[framework.level_names.en]\nProdukt = "Product"\n',
+				"test.toml",
+			),
+		/framework\.department_heading/,
+	);
+	assert.throws(
+		() =>
+			parseLevelConfig(
+				`[framework.level_names.de]\nProdukt = "Produkt"\n[framework.level_names.en]\nProdukt = "Product"\n[framework.department_heading.de]\nactual = "Ohne Jahr"\nplanned = "Welcher {year}?"\n[framework.department_heading.en]\nactual = "Which {year}?"\nplanned = "Which {year}?"\n`,
+				"test.toml",
+			),
+		/\{year\}/,
+	);
+
+	// loadLevelConfig reads the instance matching ARS and rejects unknown ARS.
+	const prevApiDir = process.env.HAUSHALT_API_DIR;
+	const prevInstFile = process.env.HAUSHALT_INSTANCE_FILE;
+	try {
+		process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+		delete process.env.HAUSHALT_INSTANCE_FILE;
+		const fixtureLevels = await loadLevelConfig("999990000000");
+		assert.equal(fixtureLevels.levelNames.de.Budgetgruppe, "Bereich");
+		assert.equal(fixtureLevels.departmentHeading.de.actual, "Welcher Sachbereich verantwortete {year} wie viel?");
+		await assert.rejects(() => loadLevelConfig("111111111111"), /111111111111/);
+	} finally {
+		if (prevApiDir === undefined) delete process.env.HAUSHALT_API_DIR;
+		else process.env.HAUSHALT_API_DIR = prevApiDir;
+		if (prevInstFile === undefined) delete process.env.HAUSHALT_INSTANCE_FILE;
+		else process.env.HAUSHALT_INSTANCE_FILE = prevInstFile;
 	}
 });
 

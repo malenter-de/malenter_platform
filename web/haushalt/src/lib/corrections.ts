@@ -112,11 +112,10 @@ export function getDocumentCorrections(doc: Document | undefined | null): readon
 }
 
 /**
- * Whether a correction sits on the overall budget table (`Gesamthaushalt`),
- * which has no unit node in the task or department lens trees.
+ * Whether a correction sits on the whole-budget table, as flagged by the API.
  */
 export function isOverallBudgetCorrection(correction: Correction): boolean {
-	return correction.unit.level === "Gesamthaushalt" || correction.unit.slug === "gesamthaushalt";
+	return correction.unit.is_whole_budget === true;
 }
 
 /** Return overall-budget (`Gesamthaushalt`) `result` corrections in `doc` that touch `col`. */
@@ -373,29 +372,14 @@ export function correctionPageHref(doc: Document, page: number): string {
 	return `${doc.official_url.split("#")[0]}#page=${page}`;
 }
 
-/**
- * Restore the dotted product-framework code from a stripped `Unit.key` when
- * `printed_unit` comes from a bare-title plan (`budget_pdf/plans.py:443-454`).
- */
-function formatFrameworkKeyAsCode(level: string, key: string): string {
-	if (level === "Produktbereich") {
-		if (/^\d{2}$/.test(key)) return `${key[0]}.${key[1]}`;
-		if (/^\d{2}-\d{2}$/.test(key)) return `${key[0]}.${key[1]}-${key[3]}.${key[4]}`;
-	}
-	if (level === "Produktgruppe" && /^\d{3}$/.test(key)) {
-		return `${key[0]}.${key[1]}.${key[2]}`;
-	}
-	if (level === "Produkt" && /^\d{4,5}$/.test(key)) {
-		return `${key[0]}.${key[1]}.${key[2]}.${key.slice(3)}`;
-	}
-	return key;
-}
-
 function resolvePrintedUnitPrefix(
 	printedUnit: NonNullable<Correction["printed_unit"]>,
 	unitNodes?: Iterable<Node>,
 ): string | null {
-	if (unitNodes) {
+	if (printedUnit.code) {
+		return printedUnit.code;
+	}
+	if (printedUnit.code === undefined && unitNodes) {
 		for (const node of unitNodes) {
 			const u = node.unit;
 			if (!u || u.level !== printedUnit.level) continue;
@@ -408,13 +392,13 @@ function resolvePrintedUnitPrefix(
 			}
 		}
 	}
-	return printedUnit.key ? formatFrameworkKeyAsCode(printedUnit.level, printedUnit.key) : null;
+	return printedUnit.key ?? null;
 }
 
 /**
- * Format a refile's `printed_unit` heading using the code the page prints
- * (resolved from lens unit nodes when available, or restored from framework keys
- * such as Produktgruppe `111` -> `1.1.1`), avoiding duplicate prefixes.
+ * Format a refile's `printed_unit` heading using the dotted code supplied by
+ * the API (or the unit's printed key when it has no code), avoiding duplicate
+ * prefixes.
  */
 export function formatPrintedHeading(
 	printedUnit: NonNullable<Correction["printed_unit"]>,

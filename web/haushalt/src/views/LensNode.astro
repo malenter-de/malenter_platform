@@ -54,6 +54,7 @@ import {
 	getTaxOverview,
 	type LensId,
 	loadAreaEnglishNames,
+	loadLevelConfig,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -157,11 +158,12 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, areasEn] = await Promise.all([
+const [budget, population, financeStats, areasEn, levelConfig] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
+	loadLevelConfig(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -925,7 +927,11 @@ const primaryApiPath =
 			<div class="hero-title-row">
 				<h1 class="display-lg">
 					{isRoot
-						? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
+						? tokenize(
+								lens === "department"
+									? levelConfig.departmentHeading[locale][heroMode]
+									: t.lenses.task.rootHeading[heroMode],
+							).map((part) =>
 								part.kind === "text" ? (
 									part.value
 								) : part.key === "municipality" ? (

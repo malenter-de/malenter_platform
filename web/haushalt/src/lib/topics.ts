@@ -91,23 +91,10 @@ import { displayNodeLabel } from "./view-helpers.ts";
 /** Maximum number of curated topic links shown in the start-page "Häufig gesucht" row. */
 export const MAX_HOME_TOPICS = 8;
 
-const MOVED_UNIT_PATTERN = /\bab\s+(\d{4})\s*:\s*([A-Za-z0-9./-]+)\b/i;
-
-/** Parse a forwarding reference such as "Strandbad am Dieksee ab 2026: 440104" from a unit label. */
-export function parseMovedUnitReference(label: string): { year: number; targetKey: string } | null {
-	const match = label.match(MOVED_UNIT_PATTERN);
-	if (!match) return null;
-	return {
-		year: Number.parseInt(match[1], 10),
-		targetKey: match[2].trim(),
-	};
-}
-
-/** True when a unit label points to another key and carries zero/unreported expenses in the active column. */
+/** True when a unit carries a `moved_to` destination and zero/unreported expenses in the active column. */
 export function isMovedZeroUnit(node: Node, expenses: number | null): boolean {
-	if (node.kind !== "unit") return false;
-	if (expenses !== null && expenses !== 0) return false;
-	return parseMovedUnitReference(node.label) !== null;
+	if (node.kind !== "unit" || !node.unit?.moved_to) return false;
+	return expenses === null || expenses === 0;
 }
 
 /** Return true when `nodeCode` matches a configured framework code pattern (exact, prefix, or trailing `.x` / `.*`). */
@@ -120,38 +107,6 @@ export function codeMatchesPattern(nodeCode: string | null | undefined, pattern:
 		.replace(/\.+$/, "");
 	if (!cleanNode || !cleanPat) return false;
 	return cleanNode === cleanPat || cleanNode.startsWith(`${cleanPat}.`);
-}
-
-/** Shared regex identifying building/property management labels across directory and topic views. */
-const BUILDING_LABEL_RE = /geb[äa]ude|liegenschaft|grundst[üu]ck|hochbau|immobili/i;
-
-/** Return true when `code` sits under the state framework's central management group 1.1.1. */
-export function isCentralPropertyCode(code: string | null | undefined): boolean {
-	if (!code) return false;
-	return /^1\.1\.1(?:\.|$)/.test(code.trim());
-}
-
-export interface BuildingTwinCandidate {
-	nodeKind: Node["kind"];
-	code?: string | null;
-	label?: string | null;
-	groupLabel?: string | null;
-	deptTrailLabels?: readonly string[];
-	hasNonCentralTwin?: boolean;
-}
-
-/**
- * Single shared heuristic deciding whether a colliding unit twin should carry
- * the "Gebäude" / "Building" disambiguator.
- */
-export function isBuildingUnitTwin(candidate: BuildingTwinCandidate): boolean {
-	if (candidate.nodeKind !== "unit") return false;
-	const deptLabels = candidate.deptTrailLabels ?? [];
-	if (deptLabels.some((lbl) => BUILDING_LABEL_RE.test(lbl))) return true;
-	if (candidate.groupLabel && BUILDING_LABEL_RE.test(candidate.groupLabel)) return true;
-	if (candidate.label && BUILDING_LABEL_RE.test(candidate.label)) return true;
-	if (deptLabels.length > 0) return false;
-	return Boolean(isCentralPropertyCode(candidate.code) && candidate.hasNonCentralTwin);
 }
 
 /** Collect ancestor department labels (excluding root and the leaf unit itself) by unit slug. */
@@ -1872,7 +1827,7 @@ export function prepareTopicExplorer(
 	fiscalYear: number,
 	locale: Locale,
 	isActual: boolean,
-	deptIndex: LensIndex | null = null,
+	_deptIndex: LensIndex | null = null,
 ): TopicExplorerModel {
 	const t = copy[locale];
 	const exp = t.explorer;
@@ -1897,7 +1852,6 @@ export function prepareTopicExplorer(
 		list.push(part);
 		partsByLabel.set(part.node.label, list);
 	}
-	const deptTrailBySlug = buildDeptTrailBySlug(deptIndex);
 
 	// Count individual segments: max 5 shaded segments (or 6 if only 1 extra would remain) with share >= 2%.
 	const positiveParts = explorerParts.filter((p) => {
@@ -1947,18 +1901,7 @@ export function prepareTopicExplorer(
 		let subLabel: string | undefined;
 		let subLabelLang: string | undefined;
 		if (collides) {
-			const hasNonCentralTwin = siblings.some((s) => !isCentralPropertyCode(s.code));
-			const trail = getTrail(taskIndex, part.node.id);
-			const groupNode = trail.find((step) => step.kind === "group");
-			const deptTrailLabels = part.node.unit?.slug ? deptTrailBySlug.get(part.node.unit.slug) : undefined;
-			const isBuilding = isBuildingUnitTwin({
-				nodeKind: part.node.kind,
-				code: part.code,
-				label: part.node.label,
-				groupLabel: groupNode?.label,
-				deptTrailLabels,
-				hasNonCentralTwin,
-			});
+			const isBuilding = part.node.kind === "unit" && Boolean(part.node.unit?.building_for);
 			if (isBuilding) {
 				rowLabel = `${disp.label} (${t.directory.buildingTag})`;
 				subLabel = part.areaLabel ? `${t.directory.buildingTag} · ${part.areaLabel}` : t.directory.buildingTag;
@@ -2732,19 +2675,11 @@ export function prepareTopicYears(
 	const formatPartLabel = (
 		part: ResolvedTopicPart,
 		siblings: readonly ResolvedTopicPart[],
-		taskIndex: LensIndex | null,
+		_taskIndex: LensIndex | null,
 	): string => {
 		const base = normalizePrintedLabel(part.node.label);
 		if (siblings.length <= 1) return base;
-		const hasNonCentralTwin = siblings.some((s) => !isCentralPropertyCode(s.code));
-		const groupNode = taskIndex ? getTrail(taskIndex, part.node.id).find((step) => step.kind === "group") : undefined;
-		const isBuilding = isBuildingUnitTwin({
-			nodeKind: part.node.kind,
-			code: part.code,
-			label: part.node.label,
-			groupLabel: groupNode?.label,
-			hasNonCentralTwin,
-		});
+		const isBuilding = part.node.kind === "unit" && Boolean(part.node.unit?.building_for);
 		if (isBuilding) return `${base} (${t.directory.buildingTag})`;
 		if (part.areaLabel) return `${base} (${part.areaLabel})`;
 		if (part.code) return `${base} (${part.code})`;
