@@ -690,6 +690,7 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		generalFinanceDetails: new Map(),
 		financeStats: null,
 		topics: [fireTopic],
+		questionsConfig: { fire: { topic: "feuerwehr" }, culture: { codes: ["2.7"] } },
 		taxOverview: null,
 		areasEn: null,
 		supplementedYear: null,
@@ -750,6 +751,13 @@ terms_en = ["club", "clubs"]
 codes = ["1.1.2.2"]
 note_de = "Diese Aufgabe ist im Musterkreis an einen Zweckverband übertragen (Haushaltsplan 2026, S. 42)."
 note_en = "This task is delegated to an inter-municipal association in Musterkreis (Budget plan 2026, p. 42)."
+
+[questions]
+schools = { codes = ["2.1"] }
+administration = { codes = ["1.1"] }
+council = { codes = ["1.1.1"] }
+fire = { codes = ["1.2.1"] }
+culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 `;
 		await writeFile(instancePath, syntheticInstanceToml, "utf8");
 

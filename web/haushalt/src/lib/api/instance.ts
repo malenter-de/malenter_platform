@@ -24,9 +24,14 @@ import {
 	parseInstanceAreaNamesEn,
 	parseInstanceArs,
 	parseInstanceOutsideCoreBudgetNotes,
+	parseInstanceQuestions,
 	parseInstanceUnitSynonyms,
 	parseLevelConfig,
 	parsePortalConfig,
+	QUESTION_TARGET_KEYS,
+	type QuestionsConfig,
+	type QuestionTarget,
+	type QuestionTargetKey,
 	type UnitSynonymConfig,
 } from "../instance-config.ts";
 import {
@@ -44,8 +49,12 @@ export type {
 	OutsideCoreBudgetNoteConfig,
 	PortalConfig,
 	PortalLocalizedLinks,
+	QuestionsConfig,
+	QuestionTarget,
+	QuestionTargetKey,
 	UnitSynonymConfig,
 };
+export { QUESTION_TARGET_KEYS };
 
 export interface LoadInstanceOptions {
 	cwd?: string;
@@ -450,6 +459,34 @@ export async function loadOutsideCoreBudgetNotes(
 	const parsed = parseInstanceOutsideCoreBudgetNotes(raw, resolved.filePath);
 	cachedOutsideCoreKey = cacheKey;
 	cachedOutsideCoreValue = parsed;
+	return parsed;
+}
+
+let cachedQuestionsKey: string | null = null;
+let cachedQuestionsValue: QuestionsConfig = {};
+
+/**
+ * Load and parse the optional `[questions]` mapping table from the active
+ * municipality's `instance.toml`. Returns `{}` when no `[questions]` table is
+ * configured; throws on invalid keys or malformed entries.
+ */
+export async function loadQuestionsConfig(ars: string, opts: LoadInstanceOptions = {}): Promise<QuestionsConfig> {
+	const resolved = resolveInstanceLocationSync(ars, opts);
+	if (!resolved) return {};
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = statSync(resolved.filePath);
+	} catch {
+		return {};
+	}
+	const cacheKey = `${ars}|${resolved.filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedQuestionsKey === cacheKey) {
+		return cachedQuestionsValue;
+	}
+	const raw = readFileSync(resolved.filePath, "utf8");
+	const parsed = parseInstanceQuestions(raw, resolved.filePath);
+	cachedQuestionsKey = cacheKey;
+	cachedQuestionsValue = parsed;
 	return parsed;
 }
 

@@ -20,13 +20,14 @@ import {
 	getTaxOverview,
 	listDocuments,
 	loadAreaEnglishNames,
+	loadQuestionsConfig,
 	loadTopics,
 	loadUnitSynonyms,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
 import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
-import { prepareQuestionsPageModel } from "../lib/questions.ts";
+import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -40,11 +41,12 @@ const qCopy = t.questions;
 
 const selected = await resolveMunicipality();
 const ars = selected.area.ars;
-const [budget, docList, financeStats, topics, unitSynonyms, taxOverview, areasEn] = await Promise.all([
+const [budget, docList, financeStats, topics, questionsConfig, unitSynonyms, taxOverview, areasEn] = await Promise.all([
 	getBudget(ars),
 	listDocuments(ars),
 	getFinanceStats(ars, selected.area.name),
 	loadTopics(ars),
+	loadQuestionsConfig(ars),
 	loadUnitSynonyms(ars),
 	getTaxOverview(ars),
 	loadAreaEnglishNames(ars),
@@ -62,6 +64,19 @@ const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 ]);
 const featuredTaskIndex = featuredTaskTree ? indexLensTree(featuredTaskTree) : null;
 const featuredDeptIndex = featuredDeptTree ? indexLensTree(featuredDeptTree) : null;
+
+if (Object.keys(questionsConfig).length > 0) {
+	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
+	if (featuredTaskIndex) treesByYear.set(featuredPlanYear, featuredTaskIndex);
+	for (const p of budget.plans) {
+		if (treesByYear.has(p.plan_year)) continue;
+		const pDetail = await getPlan(ars, p.plan_year);
+		if (pDetail.lenses.includes("task")) {
+			treesByYear.set(p.plan_year, indexLensTree(await getLens(ars, p.plan_year, "task")));
+		}
+	}
+	validateQuestionsConfig(questionsConfig, topics, treesByYear);
+}
 
 const gfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
 const generalFinanceDetails =
@@ -106,6 +121,7 @@ const model = prepareQuestionsPageModel({
 	generalFinanceDetails,
 	financeStats,
 	topics,
+	questionsConfig,
 	unitSynonyms,
 	taxOverview,
 	areasEn,

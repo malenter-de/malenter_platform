@@ -40,7 +40,6 @@ import {
 	type ColumnRef,
 	canonicalYearView,
 	getColumnExpensesOrNull,
-	getColumnFigure,
 	hasAccountsResult,
 	hasPlanActualColumn,
 	isAccountsOnlyActual,
@@ -70,7 +69,13 @@ import {
 	getRootKindAmount,
 	TAXES_INCOME_ROW,
 } from "./income.ts";
-import type { AreaEnglishNames, UnitSynonymConfig } from "./instance-config.ts";
+import type {
+	AreaEnglishNames,
+	QuestionsConfig,
+	QuestionTarget,
+	QuestionTargetKey,
+	UnitSynonymConfig,
+} from "./instance-config.ts";
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
@@ -81,6 +86,7 @@ import {
 	resolvedTopicTotal,
 	resolveTopicParts,
 	topicDisplayName,
+	unitNameMatchesPattern,
 } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
@@ -138,6 +144,7 @@ export interface PrepareQuestionsInput {
 	generalFinanceDetails: ReadonlyMap<string, UnitDetail>;
 	financeStats: FinanceStats | null;
 	topics: readonly TopicConfig[];
+	questionsConfig?: QuestionsConfig;
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
 	areasEn?: AreaEnglishNames | null;
@@ -149,15 +156,60 @@ export interface PrepareQuestionsInput {
 	} | null;
 }
 
-// Standard state product-framework area/group prefixes (precedent: TAX_TRANSFER_CODE_PREFIX in income.ts).
-// Contains no municipal 4-segment unit codes.
-const ADMIN_AREA_CODE = "1";
-const CHILDCARE_PREFIXES = ["3.6.5"] as const;
-const SCHOOLS_PREFIXES = ["2.1", "2.2", "2.4"] as const;
-const FIRE_PREFIXES = ["1.2.6"] as const;
-const ROADS_PREFIXES = ["5.4.1"] as const;
-const SPORT_PREFIXES = ["4.2.1"] as const;
-const CULTURE_PREFIXES = ["2.6", "2.7", "2.8"] as const;
+/**
+ * Validate every configured `[questions]` entry in `instance.toml` against
+ * `topics.toml` and all released plan task trees. Any entry whose topic id is
+ * unknown or matches no node, or whose code matches no non-root node in any
+ * released plan, throws an Error naming `[questions].<slot>` and the dead entry.
+ */
+export function validateQuestionsConfig(
+	config: QuestionsConfig,
+	topics: readonly TopicConfig[],
+	treesByYear: ReadonlyMap<number, LensIndex>,
+): void {
+	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
+	if (entries.length === 0) return;
+
+	const topicsById = new Map(topics.map((tp) => [tp.id, tp]));
+	const allNodes: Node[] = [];
+	for (const tree of treesByYear.values()) {
+		for (const node of tree.byId.values()) {
+			if (node.kind !== "root") allNodes.push(node);
+		}
+	}
+
+	const dead: string[] = [];
+	for (const [slot, target] of entries) {
+		if (!target) continue;
+		if ("topic" in target) {
+			const topic = topicsById.get(target.topic);
+			if (!topic) {
+				dead.push(`[questions].${slot}: topic "${target.topic}" does not exist in topics.toml`);
+				continue;
+			}
+			if (treesByYear.size > 0 && topic.measure !== "interest") {
+				const matchedAny =
+					topic.codes.some((code) => allNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code))) ||
+					topic.unitNames.some((pat) => allNodes.some((node) => unitNameMatchesPattern(node, pat)));
+				if (!matchedAny) {
+					dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
+				}
+			}
+		} else {
+			if (treesByYear.size === 0) continue;
+			for (const code of target.codes) {
+				const hit = allNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code));
+				if (!hit) {
+					dead.push(`[questions].${slot}: code "${code}" matched no node in any released plan`);
+				}
+			}
+		}
+	}
+
+	if (dead.length > 0) {
+		throw new Error(`Dead entries in instance.toml [questions]:\n- ${dead.join("\n- ")}`);
+	}
+}
 
 /** Split a template filled with values into plain and `lang="de"` text runs. */
 function buildLocalizedRuns(
@@ -193,35 +245,31 @@ function buildLocalizedRuns(
 }
 
 /**
- * Resolve the local council / municipal bodies unit through the instance's
- * validated `[[unit_synonyms]]` (matching "Gemeindevertretung" or "council")
- * without hard-coding any municipal unit code.
+ * Pick the highest-expense non-root node matching a configured `[questions]`
+ * code target (top-most matching node without descending into its children).
  */
-function findCouncilNodeFromSynonyms(
+function findTopNodeByCodes(
 	index: LensIndex,
-	unitSynonyms: readonly UnitSynonymConfig[] | undefined,
+	codes: readonly string[],
 	col: ColumnRef,
+	preferredKind?: Node["kind"],
 ): Node | null {
-	if (!unitSynonyms || unitSynonyms.length === 0) return null;
-	const councilRules = unitSynonyms.filter(
-		(syn) =>
-			syn.termsDe.some((t) => t.toLowerCase() === "gemeindevertretung") ||
-			syn.termsEn.some((t) => t.toLowerCase() === "council"),
-	);
-	if (councilRules.length === 0) return null;
-
+	const matched: Node[] = [];
+	const visit = (node: Node): void => {
+		const code = node.code ?? node.unit?.code ?? null;
+		const kindOk = !preferredKind || node.kind === preferredKind;
+		if (node.kind !== "root" && kindOk && code && codes.some((p) => codeMatchesPattern(code, p))) {
+			matched.push(node);
+			return;
+		}
+		for (const child of index.childrenByParent.get(node.id) ?? []) {
+			visit(child);
+		}
+	};
+	visit(index.root);
 	let best: Node | null = null;
 	let bestExp = -1;
-	for (const node of index.byId.values()) {
-		if (node.kind !== "unit") continue;
-		const code = (node.code ?? node.unit?.code ?? "").trim();
-		const labelLower = (node.label ?? "").toLowerCase();
-		const matched = councilRules.some(
-			(rule) =>
-				(code.length > 0 && rule.codes.some((pat) => codeMatchesPattern(code, pat))) ||
-				rule.unitNames.some((pat) => labelLower.includes(pat.toLowerCase())),
-		);
-		if (!matched) continue;
+	for (const node of matched) {
 		const exp = getColumnExpensesOrNull(node, col);
 		if (exp !== null && exp > 0 && exp > bestExp) {
 			best = node;
@@ -252,55 +300,19 @@ function resolveStatusText(
 	return q.statusPlanned;
 }
 
-function findTopicMatchingCodes(topics: readonly TopicConfig[], prefixes: readonly string[]): TopicConfig | null {
-	for (const topic of topics) {
-		if (topic.measure !== "expenses") continue;
-		if (prefixes.some((prefix) => topic.codes.some((c) => codeMatchesPattern(c, prefix)))) {
-			return topic;
-		}
-	}
-	return null;
-}
-
-function sumTaskNodesByPrefixes(
-	index: LensIndex | null,
-	col: ColumnRef,
-	prefixes: readonly string[],
-): { expenses: number; income: number; primaryNode: Node | null } | null {
-	if (!index) return null;
-	// Match top-most nodes matching any prefix without double-counting descendants.
-	const matched: Node[] = [];
-	const visit = (node: Node): void => {
-		const code = node.code ?? node.unit?.code ?? null;
-		if (node.kind !== "root" && code && prefixes.some((p) => codeMatchesPattern(code, p))) {
-			matched.push(node);
-			return;
-		}
-		for (const child of index.childrenByParent.get(node.id) ?? []) {
-			visit(child);
-		}
+function syntheticCodesTopic(slot: string, codes: readonly string[]): TopicConfig {
+	return {
+		id: slot,
+		nameDe: slot,
+		nameEn: slot,
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		synonymsDe: [],
+		synonymsEn: [],
+		codes: [...codes],
+		unitNames: [],
 	};
-	visit(index.root);
-	if (matched.length === 0) return null;
-	let expenses = 0;
-	let income = 0;
-	let hasAny = false;
-	let primaryNode: Node | null = null;
-	let primaryExp = -1;
-	for (const node of matched) {
-		const fig = getColumnFigure(node.figures, col);
-		if (!fig || (fig.expenses === null && fig.income === null)) continue;
-		const e = fig.expenses ?? 0;
-		const i = fig.income ?? 0;
-		expenses += e;
-		income += i;
-		hasAny = true;
-		if (e > primaryExp) {
-			primaryExp = e;
-			primaryNode = node;
-		}
-	}
-	return hasAny ? { expenses, income, primaryNode } : null;
 }
 
 /**
@@ -321,11 +333,13 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		generalFinanceDetails,
 		financeStats,
 		topics,
-		unitSynonyms,
+		questionsConfig = {},
 		taxOverview,
 		areasEn,
 		supplementedYear,
 	} = input;
+
+	const topicsById = new Map(topics.map((tp) => [tp.id, tp]));
 
 	const t = copy[locale];
 	const q = t.questions;
@@ -629,7 +643,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	// --- Q6: Childcare and schools – costs and municipal subsidy ---
 	if (featuredTaskIndex) {
 		const resolveTaskAreaSummary = (
-			prefixes: readonly string[],
+			slot: "childcare" | "schools",
 		): {
 			name: string;
 			expenses: number;
@@ -638,8 +652,11 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			href: string;
 			isTopic: boolean;
 		} | null => {
-			const topic = findTopicMatchingCodes(topics, prefixes);
-			if (topic) {
+			const target = questionsConfig[slot];
+			if (!target) return null;
+			if ("topic" in target) {
+				const topic = topicsById.get(target.topic);
+				if (!topic) return null;
 				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
 				const exp = resolvedTopicTotal(resolved);
 				if (exp !== null && exp > 0 && resolved.totalIncome !== null && resolved.totalSubsidy !== null) {
@@ -652,24 +669,31 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 						isTopic: true,
 					};
 				}
+				return null;
 			}
-			const fallback = sumTaskNodesByPrefixes(featuredTaskIndex, featuredCol, prefixes);
-			if (fallback && fallback.expenses > 0 && fallback.primaryNode) {
-				const disp = displayNodeLabel(fallback.primaryNode, locale, featuredTaskIndex, areasEn);
+			const resolved = resolveTopicParts(syntheticCodesTopic(slot, target.codes), featuredTaskIndex, featuredCol);
+			const exp = resolvedTopicTotal(resolved);
+			const primaryNode = findTopNodeByCodes(featuredTaskIndex, target.codes, featuredCol);
+			if (exp !== null && exp > 0 && primaryNode) {
+				const disp = displayNodeLabel(primaryNode, locale, featuredTaskIndex, areasEn);
+				const inc = resolved.totalIncome ?? 0;
 				return {
 					name: disp.baseLabel ?? disp.label,
-					expenses: fallback.expenses,
-					income: fallback.income,
-					subsidy: fallback.expenses - fallback.income,
-					href: `${lensRoute(locale, featured.fiscal_year, "task", fallback.primaryNode.id, "default")}#${PICTURE_ANCHOR}`,
+					expenses: exp,
+					income: inc,
+					subsidy: resolved.totalSubsidy ?? exp - inc,
+					href:
+						primaryNode.kind === "unit" && primaryNode.unit?.slug
+							? `${unitRoute(locale, featured.fiscal_year, primaryNode.unit.slug, "default")}#${PICTURE_ANCHOR}`
+							: `${lensRoute(locale, featured.fiscal_year, "task", primaryNode.id, "default")}#${PICTURE_ANCHOR}`,
 					isTopic: false,
 				};
 			}
 			return null;
 		};
 
-		const childcare = resolveTaskAreaSummary(CHILDCARE_PREFIXES);
-		const schools = resolveTaskAreaSummary(SCHOOLS_PREFIXES);
+		const childcare = resolveTaskAreaSummary("childcare");
+		const schools = resolveTaskAreaSummary("schools");
 		const primary = childcare ?? schools;
 		const secondary = childcare && schools ? schools : null;
 		if (primary) {
@@ -935,13 +959,21 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q10: Administration, staff and local council ---
-	// Prefers the council unit resolved through `[[unit_synonyms]]` ("Gemeindevertretung"/"council")
-	// together with its parent administration group (avoiding area-1 double-counting of fire protection 1.2.6),
-	// falling back to area 1 with child labels derived directly from the tree when no council synonym is set.
 	if (featuredTaskIndex) {
-		const councilNode = findCouncilNodeFromSynonyms(featuredTaskIndex, unitSynonyms, featuredCol);
+		const councilTarget = questionsConfig.council;
+		const adminTarget = questionsConfig.administration;
+		const councilNode =
+			councilTarget && "codes" in councilTarget
+				? (findTopNodeByCodes(featuredTaskIndex, councilTarget.codes, featuredCol, "unit") ??
+					findTopNodeByCodes(featuredTaskIndex, councilTarget.codes, featuredCol))
+				: null;
 		const councilExp = councilNode ? getColumnExpensesOrNull(councilNode, featuredCol) : null;
-		const parentNode = councilNode?.parent ? (featuredTaskIndex.byId.get(councilNode.parent) ?? null) : null;
+		const configuredAdminNode =
+			adminTarget && "codes" in adminTarget
+				? findTopNodeByCodes(featuredTaskIndex, adminTarget.codes, featuredCol)
+				: null;
+		const parentNode =
+			configuredAdminNode ?? (councilNode?.parent ? (featuredTaskIndex.byId.get(councilNode.parent) ?? null) : null);
 		const parentExp = parentNode ? getColumnExpensesOrNull(parentNode, featuredCol) : null;
 
 		if (
@@ -1016,93 +1048,81 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					}),
 				},
 			});
-		} else {
+		} else if (configuredAdminNode && parentExp !== null && parentExp > 0) {
 			const rootExp = getColumnExpensesOrNull(featuredTaskIndex.root, featuredCol);
-			const adminArea =
-				(featuredTaskIndex.childrenByParent.get(featuredTaskIndex.root.id) ?? []).find(
-					(n) => n.kind === "area" && n.code?.trim() === ADMIN_AREA_CODE,
-				) ?? null;
-			const adminExp = adminArea ? getColumnExpensesOrNull(adminArea, featuredCol) : null;
-			const adminDisp = adminArea ? displayNodeLabel(adminArea, locale, featuredTaskIndex, areasEn) : null;
-
-			if (adminArea && adminExp !== null && adminExp > 0) {
-				const adminLabel = adminDisp?.baseLabel ?? adminDisp?.label ?? "";
-				const hasShare = rootExp !== null && rootExp > 0;
-				const areaExplorer = prepareLevelExplorer(
-					featuredTaskIndex,
-					adminArea,
-					locale,
-					featured.fiscal_year,
-					"task",
-					featuredCol,
-					"default",
-					featuredPartsActual,
-					undefined,
-					"default",
-					null,
-					areasEn,
-				);
-				const topChildren = areaExplorer.rows
-					.filter((r) => r.share > 0)
-					.slice(0, 2)
-					.map((r) => r.label);
-				const figure = hasShare
-					? fill(q.q10.figureArea, {
-							year: featured.fiscal_year,
-							status: featuredPartsStatus,
-							adminLabel,
-							admin: formatEuroShort(adminExp, locale),
-							share: formatShare(adminExp / rootExp, locale),
-						})
-					: fill(q.q10.figureAreaNoShare, {
-							year: featured.fiscal_year,
-							status: featuredPartsStatus,
-							adminLabel,
-							admin: formatEuroShort(adminExp, locale),
-						});
-				const figureTitle = hasShare
-					? fill(q.q10.figureArea, {
-							year: featured.fiscal_year,
-							status: featuredPartsStatus,
-							adminLabel,
-							admin: formatEuroExact(adminExp, locale),
-							share: formatShare(adminExp / rootExp, locale),
-						})
-					: fill(q.q10.figureAreaNoShare, {
-							year: featured.fiscal_year,
-							status: featuredPartsStatus,
-							adminLabel,
-							admin: formatEuroExact(adminExp, locale),
-						});
-				items.push({
-					id: "verwaltung-personal",
-					question: q.q10.question,
-					figure,
-					figureTitle,
-					body:
-						topChildren.length > 0
-							? fill(q.q10.bodyAreaWithChildren, {
-									children: topChildren.join(", "),
-									staffGap: staffGap.sentence,
-								})
-							: fill(q.q10.bodyAreaFallback, { staffGap: staffGap.sentence }),
-					link: {
-						href: `${lensRoute(locale, featured.fiscal_year, "task", adminArea.id, "default")}#${PICTURE_ANCHOR}`,
-						label: fill(q.q10.linkArea, {
-							areaName: adminLabel,
-							year: featured.fiscal_year,
-						}),
-					},
-				});
-			}
+			const adminDisp = displayNodeLabel(configuredAdminNode, locale, featuredTaskIndex, areasEn);
+			const adminLabel = adminDisp.baseLabel ?? adminDisp.label;
+			const hasShare = rootExp !== null && rootExp > 0;
+			const areaExplorer = prepareLevelExplorer(
+				featuredTaskIndex,
+				configuredAdminNode,
+				locale,
+				featured.fiscal_year,
+				"task",
+				featuredCol,
+				"default",
+				featuredPartsActual,
+				undefined,
+				"default",
+				null,
+				areasEn,
+			);
+			const topChildren = areaExplorer.rows
+				.filter((r) => r.share > 0)
+				.slice(0, 2)
+				.map((r) => r.label);
+			const figure = hasShare
+				? fill(q.q10.figureArea, {
+						year: featured.fiscal_year,
+						status: featuredPartsStatus,
+						adminLabel,
+						admin: formatEuroShort(parentExp, locale),
+						share: formatShare(parentExp / rootExp, locale),
+					})
+				: fill(q.q10.figureAreaNoShare, {
+						year: featured.fiscal_year,
+						status: featuredPartsStatus,
+						adminLabel,
+						admin: formatEuroShort(parentExp, locale),
+					});
+			const figureTitle = hasShare
+				? fill(q.q10.figureArea, {
+						year: featured.fiscal_year,
+						status: featuredPartsStatus,
+						adminLabel,
+						admin: formatEuroExact(parentExp, locale),
+						share: formatShare(parentExp / rootExp, locale),
+					})
+				: fill(q.q10.figureAreaNoShare, {
+						year: featured.fiscal_year,
+						status: featuredPartsStatus,
+						adminLabel,
+						admin: formatEuroExact(parentExp, locale),
+					});
+			items.push({
+				id: "verwaltung-personal",
+				question: q.q10.question,
+				figure,
+				figureTitle,
+				body:
+					topChildren.length > 0
+						? fill(q.q10.bodyAreaWithChildren, {
+								children: topChildren.join(", "),
+								staffGap: staffGap.sentence,
+							})
+						: fill(q.q10.bodyAreaFallback, { staffGap: staffGap.sentence }),
+				link: {
+					href: `${lensRoute(locale, featured.fiscal_year, "task", configuredAdminNode.id, "default")}#${PICTURE_ANCHOR}`,
+					label: fill(q.q10.linkArea, {
+						areaName: adminLabel,
+						year: featured.fiscal_year,
+					}),
+				},
+			});
 		}
 	}
 
 	// --- Q11: Fire brigade, roads, sport and culture ---
-	// Pulls figures strictly from rows rendered by `prepareDirectory` on `/{year}/verzeichnis/`.
-	// When curated topics exist (e.g. fire brigade, roads), reports only complete topic totals
-	// rather than presenting a single library/sport unit as the whole category; falls back to
-	// single directory entries only when no curated topic matches, marking German labels with lang="de" on EN.
 	if (featuredTaskIndex) {
 		const directory = prepareDirectory({
 			taskIndex: featuredTaskIndex,
@@ -1115,7 +1135,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			taxOverview,
 		});
 		const allDirEntries = directory.groups.flatMap((g) => g.entries);
-		const categoryPrefixes = [FIRE_PREFIXES, ROADS_PREFIXES, SPORT_PREFIXES, CULTURE_PREFIXES] as const;
+		const q11Slots = ["fire", "roads", "sport", "culture"] as const;
 
 		interface PickedDirPart {
 			label: string;
@@ -1126,11 +1146,11 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 
 		const usedTopicIds = new Set<string>();
 		const topicParts: PickedDirPart[] = [];
-		for (const prefixes of categoryPrefixes) {
-			const matchedTopicCfg = findTopicMatchingCodes(topics, prefixes);
-			if (!matchedTopicCfg) continue;
+		for (const slot of q11Slots) {
+			const target = questionsConfig[slot];
+			if (!target || !("topic" in target)) continue;
 			const dirTopic = directory.topics.find(
-				(dt) => dt.id === matchedTopicCfg.id && dt.amount !== null && dt.amount > 0 && dt.amountShort,
+				(dt) => dt.id === target.topic && dt.amount !== null && dt.amount > 0 && dt.amountShort,
 			);
 			if (dirTopic?.amountShort && !usedTopicIds.has(dirTopic.id)) {
 				usedTopicIds.add(dirTopic.id);
@@ -1147,12 +1167,14 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		if (!usedCuratedTopics) {
 			const usedEntryIds = new Set<string>();
 			const fallbackParts: PickedDirPart[] = [];
-			for (const prefixes of categoryPrefixes) {
+			for (const slot of q11Slots) {
+				const target = questionsConfig[slot];
+				if (!target || !("codes" in target)) continue;
 				let best: (typeof allDirEntries)[number] | null = null;
 				for (const entry of allDirEntries) {
 					if (usedEntryIds.has(entry.id) || entry.moved) continue;
 					if (!entry.code || entry.amount === null || entry.amount <= 0 || !entry.amountShort) continue;
-					if (!prefixes.some((p) => codeMatchesPattern(entry.code as string, p))) continue;
+					if (!target.codes.some((p) => codeMatchesPattern(entry.code as string, p))) continue;
 					if (!best || entry.amount > (best.amount ?? -1)) {
 						best = entry;
 					}
