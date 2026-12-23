@@ -75,13 +75,30 @@ const layout = $derived.by(() => {
 		.range([fixedPadLeft, fixedWidth - fixedPadRight]);
 
 	const sparseTicks = years.length > 12;
-	const xTicks = years
-		.map((year, idx) => ({
-			year,
-			x: Math.round(xScale(year) * 10) / 10,
-			show: !sparseTicks || idx === 0 || idx === years.length - 1 || year % 5 === 0,
-		}))
-		.filter((t) => t.show);
+	const minTickGapPx = 48;
+	const lastYearTick = years[years.length - 1];
+	const lastTickX = lastYearTick !== undefined ? Math.round(xScale(lastYearTick) * 10) / 10 : 0;
+	const xTicks: { year: number; x: number }[] = [];
+	for (let idx = 0; idx < years.length; idx++) {
+		const year = years[idx];
+		const x = Math.round(xScale(year) * 10) / 10;
+		const isFirst = idx === 0;
+		const isLast = idx === years.length - 1;
+		if (isFirst || isLast) {
+			if (isLast && xTicks.length > 0 && x - xTicks[xTicks.length - 1].x < minTickGapPx) {
+				if (xTicks.length > 1) xTicks.pop();
+			}
+			if (xTicks.length === 0 || xTicks[xTicks.length - 1].year !== year) {
+				xTicks.push({ year, x });
+			}
+			continue;
+		}
+		if (sparseTicks && year % 5 !== 0) continue;
+		const prevX = xTicks[xTicks.length - 1]?.x ?? -Infinity;
+		if (x - prevX >= minTickGapPx && lastTickX - x >= minTickGapPx) {
+			xTicks.push({ year, x });
+		}
+	}
 
 	const multiPanel = model.panels.length > 1;
 	const basePanelHeight = multiPanel ? PANEL_HEIGHT_STACKED : PANEL_HEIGHT_SINGLE;
