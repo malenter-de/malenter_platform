@@ -1,0 +1,165 @@
+"""Annotate frozen test API fixtures with chart-of-accounts fields and ``income/{year}.json``.
+
+Uses the real backend implementation (:mod:`budget_pdf.account_chart` and
+:mod:`haushalt.income`) so committed fixtures and synthetic test API directories
+match real frozen releases without duplicating domain logic in JavaScript.
+
+Usage:
+    uv run python web/haushalt/scripts/gen-fixture-income.py [--validate] <api_dir>...
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from budget_pdf.account_chart import format_account_label
+from haushalt.freeze import load_contract_validator
+from haushalt.income import build_income_answer_from_loaders
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+OPENAPI_SPEC = REPO_ROOT / "spec/api/haushalt.openapi.yaml"
+
+
+def _annotate_line_or_item(entry: dict[str, Any]) -> bool:
+    item = entry.get("item")
+    label = str(entry.get("label") or "")
+    fmt = format_account_label(None if item is None else str(item), label)
+    changed = False
+    updates = {
+        "display_label": fmt.display_label,
+        "label_truncated": fmt.label_truncated,
+        "cash_effect": fmt.cash_effect,
+        "cash_effect_code": fmt.cash_effect_code,
+        "chart_source": fmt.chart_source,
+    }
+    for key, val in updates.items():
+        if entry.get(key) != val or key not in entry:
+            entry[key] = val
+            changed = True
+    return changed
+
+
+def _read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent="\t") + "\n", encoding="utf-8")
+
+
+def enrich_api_dir(api_dir: Path, *, validate: bool = False) -> None:
+    """Add chart fields to unit/account files and generate ``income/{year}.json``."""
+    validator = load_contract_validator(OPENAPI_SPEC) if validate else None
+    budget_root = api_dir / "v1/budget"
+    if not budget_root.is_dir():
+        return
+
+    # 1. Annotate every unit table line and annual-accounts item with chart metadata.
+    for unit_file in sorted(budget_root.glob("*/plans/*/units/*.json")):
+        payload = _read_json(unit_file)
+        changed = False
+        for table in payload.get("tables") or ():
+            for line in table.get("lines") or ():
+                if _annotate_line_or_item(line):
+                    changed = True
+        if changed:
+            _write_json(unit_file, payload)
+
+    for acc_file in sorted(budget_root.glob("*/accounts/*.json")):
+        payload = _read_json(acc_file)
+        changed = False
+        for stmt in ("result", "financial"):
+            for kind in payload.get(stmt) or ():
+                for item in kind.get("items") or ():
+                    if _annotate_line_or_item(item):
+                        changed = True
+        if changed:
+            _write_json(acc_file, payload)
+
+    # 2. Generate v1/budget/{ars}/income/{year}.json for every municipality in this API dir.
+    for budget_file in sorted(budget_root.glob("*.json")):
+        ars = budget_file.stem
+        budget = _read_json(budget_file)
+        release = budget.get("release")
+        area = budget.get("area")
+        if not isinstance(release, dict) or not isinstance(area, dict):
+            continue
+        ars_dir = budget_root / ars
+        tax_overview_path = ars_dir / "tax-overview.json"
+        tax_overview = _read_json(tax_overview_path) if tax_overview_path.is_file() else None
+
+        fy_by_year: dict[int, dict[str, Any]] = {
+            int(fy["fiscal_year"]): fy for fy in budget.get("years") or ()
+        }
+        acc_by_year: dict[int, dict[str, Any]] = {}
+        acc_dir = ars_dir / "accounts"
+        if acc_dir.is_dir():
+            for acc_file in sorted(acc_dir.glob("*.json")):
+                if acc_file.stem.isdigit():
+                    acc_by_year[int(acc_file.stem)] = _read_json(acc_file)
+
+        lens_cache: dict[int, dict[str, Any] | None] = {}
+        unit_cache: dict[tuple[int, str], dict[str, Any] | None] = {}
+
+        def _load_task_lens(
+            py: int,
+            *,
+            _ars_dir: Path = ars_dir,
+            _cache: dict[int, dict[str, Any] | None] = lens_cache,
+        ) -> dict[str, Any] | None:
+            if py not in _cache:
+                p = _ars_dir / "plans" / str(py) / "lenses/task.json"
+                _cache[py] = _read_json(p) if p.is_file() else None
+            return _cache[py]
+
+        def _load_unit(
+            py: int,
+            slug: str,
+            *,
+            _ars_dir: Path = ars_dir,
+            _cache: dict[tuple[int, str], dict[str, Any] | None] = unit_cache,
+        ) -> dict[str, Any] | None:
+            key = (py, slug)
+            if key not in _cache:
+                p = _ars_dir / "plans" / str(py) / "units" / f"{slug}.json"
+                _cache[key] = _read_json(p) if p.is_file() else None
+            return _cache[key]
+
+        all_years = sorted(set(fy_by_year) | set(acc_by_year))
+        for fy in all_years:
+            answer = build_income_answer_from_loaders(
+                release=release,
+                area=area,
+                fiscal_year=fy,
+                fy_entry=fy_by_year.get(fy),
+                accounts_payload=acc_by_year.get(fy),
+                tax_overview=tax_overview,
+                stored_checks={},
+                load_task_lens=_load_task_lens,
+                load_unit=_load_unit,
+            )
+            if validator is not None:
+                validator.validate("getIncome", f"/v1/budget/{ars}/income/{fy}", answer)
+            _write_json(ars_dir / "income" / f"{fy}.json", answer)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(argv if argv is not None else sys.argv[1:])
+    validate = False
+    if "--validate" in args:
+        validate = True
+        args.remove("--validate")
+    if not args:
+        print("Usage: gen-fixture-income.py [--validate] <api_dir>...", file=sys.stderr)
+        return 2
+    for raw_dir in args:
+        enrich_api_dir(Path(raw_dir), validate=validate)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

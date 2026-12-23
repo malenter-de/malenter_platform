@@ -11,7 +11,11 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { enrichLensTree as enrichTree, enrichUnitDetail as enrichUnit } from "../tests/helpers/row-meta.mjs";
+import {
+	enrichApiDir,
+	enrichLensTree as enrichTree,
+	enrichUnitDetail as enrichUnit,
+} from "../tests/helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcRoot = path.join(pkgRoot, "tests/fixture-accounts");
@@ -1179,3 +1183,6 @@ await writeFile(
 	`${JSON.stringify(enrichUnit(unit61200_2025), null, "\t")}\n`,
 	"utf8",
 );
+
+// Annotate state chart-of-accounts fields and generate getIncome answers via the backend helper.
+await enrichApiDir(dstApiDir);

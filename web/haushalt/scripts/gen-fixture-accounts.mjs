@@ -11,7 +11,7 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { enrichAccountsPayload } from "../tests/helpers/row-meta.mjs";
+import { enrichAccountsPayload, enrichApiDir } from "../tests/helpers/row-meta.mjs";
 import { computeFiscalYears } from "./gen-fixture-years.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -612,6 +612,9 @@ await writeFile(
 	`${JSON.stringify(enrichAccountsPayload(ACCOUNTS_2025), null, "\t")}\n`,
 	"utf8",
 );
+
+// Annotate state chart-of-accounts fields and generate getIncome answers via the backend helper.
+await enrichApiDir(dstApiDir);
 
 // Write manifest.json beside api/.
 await writeFile(

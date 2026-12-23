@@ -5,9 +5,30 @@
 // packages/budget_pdf/src/budget_pdf/state_forms.py by
 // web/haushalt/scripts/gen-row-meta.py (verified by the Form Rows gate stage).
 
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HELPER_DIR = path.dirname(fileURLToPath(import.meta.url));
+function findUp(startDirs, relPath) {
+	for (const start of startDirs) {
+		let cur = path.resolve(start);
+		while (true) {
+			const candidate = path.join(cur, relPath);
+			if (existsSync(candidate)) return candidate;
+			const parent = path.dirname(cur);
+			if (parent === cur) break;
+			cur = parent;
+		}
+	}
+	return undefined;
+}
+const GEN_FIXTURE_INCOME =
+	findUp([HELPER_DIR, process.cwd()], "web/haushalt/scripts/gen-fixture-income.py") ??
+	findUp([HELPER_DIR, process.cwd()], "scripts/gen-fixture-income.py");
+const VENV_PYTHON = findUp([HELPER_DIR, process.cwd()], ".venv/bin/python");
 
 const GENERATED = JSON.parse(readFileSync(new URL("./row-meta.json", import.meta.url), "utf8"));
 
@@ -186,8 +207,8 @@ export function enrichPayload(data) {
 	return data;
 }
 
-/** Recursively enrich every JSON file under a synthetic test API directory. */
-export async function enrichApiDir(apiDir) {
+/** Recursively enrich every JSON file under a synthetic test API directory, including income/*.json. */
+export async function enrichApiDir(apiDir, { generateIncome = true } = {}) {
 	async function walk(dir) {
 		const entries = await readdir(dir, { withFileTypes: true });
 		for (const entry of entries) {
@@ -206,4 +227,8 @@ export async function enrichApiDir(apiDir) {
 		}
 	}
 	await walk(apiDir);
+	if (generateIncome && GEN_FIXTURE_INCOME) {
+		const pythonBin = VENV_PYTHON ?? "python3";
+		execFileSync(pythonBin, [GEN_FIXTURE_INCOME, apiDir], { stdio: "pipe" });
+	}
 }

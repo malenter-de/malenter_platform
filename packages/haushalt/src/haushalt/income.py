@@ -22,7 +22,7 @@ Pure functions over an in-memory :class:`haushalt.answers.PublishedRelease`:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -1358,19 +1358,29 @@ def _sort_income_kinds(raw_kinds: Sequence[dict[str, Any]]) -> list[dict[str, An
 
 def _build_plan_income_view(
     *,
-    data: PublishedRelease,
-    ars: str,
     fiscal_year: int,
     plan_year: int,
     role: str,
     view_basis: str,
     tax_overview: Mapping[str, Any] | None,
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
-    product_areas: Mapping[str, str] | None,
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    load_unit: Callable[[int, str], Mapping[str, Any] | None],
 ) -> dict[str, Any]:
-    from haushalt.answers import get_lens, get_unit
-
-    tree = get_lens(data, ars, plan_year, "task", product_areas=product_areas)
+    tree = load_task_lens(plan_year)
+    if tree is None:
+        return {
+            "source_basis": "plan",
+            "source_plan_year": plan_year,
+            "column_role": role,
+            "is_accounts_only": False,
+            "printed_total_eur": None,
+            "total_reported_eur": None,
+            "kinds": [],
+            "drilldown_slugs_en": [],
+            "general_finance_unit_slugs": [],
+            "levies": None,
+        }
     nodes = tree["nodes"]
     root = next(n for n in nodes if n["kind"] == "root")
     col_idx = _find_figure_index(root.get("figures") or (), fiscal_year, role)
@@ -1381,9 +1391,11 @@ def _build_plan_income_view(
         for u in gf_units.all_units
         if isinstance(u.get("unit"), Mapping) and u["unit"].get("slug")
     ]
-    details_by_slug: dict[str, dict[str, Any]] = {
-        slug: get_unit(data, ars, plan_year, slug, product_areas=product_areas) for slug in gf_slugs
-    }
+    details_by_slug: dict[str, Mapping[str, Any]] = {}
+    for slug in gf_slugs:
+        detail = load_unit(plan_year, slug)
+        if detail is not None:
+            details_by_slug[slug] = detail
 
     root_kinds = [
         k
@@ -1501,18 +1513,15 @@ def _build_plan_income_view(
 
 def _build_accounts_income_view(
     *,
-    data: PublishedRelease,
-    ars: str,
     fiscal_year: int,
     accounts_payload: Mapping[str, Any],
     accounts_summary: Mapping[str, Any] | None,
     plan_actual_year: int | None,
     tax_overview: Mapping[str, Any] | None,
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
-    product_areas: Mapping[str, str] | None,
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    load_unit: Callable[[int, str], Mapping[str, Any] | None],
 ) -> dict[str, Any]:
-    from haushalt.answers import get_lens, get_unit
-
     columns = accounts_payload.get("columns") or ()
     actual_idx = _find_col_index(columns, fiscal_year, "actual")
     updated_plan_idx = _find_col_index(columns, fiscal_year, "updated_plan")
@@ -1523,21 +1532,22 @@ def _build_accounts_income_view(
     plan_root: Mapping[str, Any] | None = None
     gf_units = GeneralFinanceUnits((), (), ())
     gf_slugs: list[str] = []
-    details_by_slug: dict[str, dict[str, Any]] = {}
+    details_by_slug: dict[str, Mapping[str, Any]] = {}
     if plan_actual_year is not None:
-        tree = get_lens(data, ars, plan_actual_year, "task", product_areas=product_areas)
-        plan_nodes = tree["nodes"]
-        plan_root = next(n for n in plan_nodes if n["kind"] == "root")
-        gf_units = find_general_finance_units(plan_nodes)
-        gf_slugs = [
-            str(u["unit"]["slug"])
-            for u in gf_units.all_units
-            if isinstance(u.get("unit"), Mapping) and u["unit"].get("slug")
-        ]
-        details_by_slug = {
-            slug: get_unit(data, ars, plan_actual_year, slug, product_areas=product_areas)
-            for slug in gf_slugs
-        }
+        tree = load_task_lens(plan_actual_year)
+        if tree is not None:
+            plan_nodes = tree["nodes"]
+            plan_root = next(n for n in plan_nodes if n["kind"] == "root")
+            gf_units = find_general_finance_units(plan_nodes)
+            gf_slugs = [
+                str(u["unit"]["slug"])
+                for u in gf_units.all_units
+                if isinstance(u.get("unit"), Mapping) and u["unit"].get("slug")
+            ]
+            for slug in gf_slugs:
+                detail = load_unit(plan_actual_year, slug)
+                if detail is not None:
+                    details_by_slug[slug] = detail
 
     acc_kinds = [
         k
@@ -1810,6 +1820,94 @@ def available_income_years(data: PublishedRelease, ars: str) -> tuple[int, ...]:
     return tuple(sorted(years))
 
 
+def build_income_answer_from_loaders(
+    *,
+    release: Mapping[str, Any],
+    area: Mapping[str, Any],
+    fiscal_year: int,
+    fy_entry: Mapping[str, Any] | None,
+    accounts_payload: Mapping[str, Any] | None,
+    tax_overview: Mapping[str, Any] | None,
+    stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+    load_task_lens: Callable[[int], Mapping[str, Any] | None],
+    load_unit: Callable[[int, str], Mapping[str, Any] | None],
+) -> dict[str, Any]:
+    """Assemble an ``Income`` payload from generic JSON loaders (DB snapshot or frozen dir)."""
+    acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
+    has_acc_result = accounts_payload is not None and (
+        fy_entry is None
+        or (
+            isinstance(acc_summary, Mapping)
+            and isinstance(acc_summary.get("totals"), Mapping)
+            and any(
+                acc_summary["totals"].get(k) is not None for k in ("income", "expenses", "result")
+            )
+        )
+    )
+
+    if has_acc_result:
+        assert accounts_payload is not None
+        best_obj = fy_entry.get("best") if fy_entry is not None else None
+        plan_actual_year = (
+            int(best_obj["plan_year"])
+            if isinstance(best_obj, Mapping) and best_obj.get("role") == "actual"
+            else None
+        )
+        default_view = _build_accounts_income_view(
+            fiscal_year=fiscal_year,
+            accounts_payload=accounts_payload,
+            accounts_summary=acc_summary,
+            plan_actual_year=plan_actual_year,
+            tax_overview=tax_overview,
+            stored_checks=stored_checks,
+            load_task_lens=load_task_lens,
+            load_unit=load_unit,
+        )
+    else:
+        assert fy_entry is not None
+        best_obj = fy_entry["best"]
+        default_view = _build_plan_income_view(
+            fiscal_year=fiscal_year,
+            plan_year=int(best_obj["plan_year"]),
+            role=str(best_obj["role"]),
+            view_basis="default",
+            tax_overview=tax_overview,
+            stored_checks=stored_checks,
+            load_task_lens=load_task_lens,
+            load_unit=load_unit,
+        )
+
+    planned_view: dict[str, Any] | None = None
+    planned_obj = fy_entry.get("planned") if fy_entry is not None else None
+    if isinstance(planned_obj, Mapping):
+        p_year = int(planned_obj["plan_year"])
+        p_role = str(planned_obj["role"])
+        same_as_default = (
+            default_view["source_basis"] == "plan"
+            and default_view["source_plan_year"] == p_year
+            and default_view["column_role"] == p_role
+        )
+        if not same_as_default:
+            planned_view = _build_plan_income_view(
+                fiscal_year=fiscal_year,
+                plan_year=p_year,
+                role=p_role,
+                view_basis="planned",
+                tax_overview=tax_overview,
+                stored_checks=stored_checks,
+                load_task_lens=load_task_lens,
+                load_unit=load_unit,
+            )
+
+    return {
+        "release": dict(release),
+        "area": dict(area),
+        "fiscal_year": fiscal_year,
+        "default": default_view,
+        "planned": planned_view,
+    }
+
+
 def build_income_answer(
     data: PublishedRelease,
     ars: str,
@@ -1824,7 +1922,10 @@ def build_income_answer(
         _release_dict,
         get_accounts,
         get_budget,
+        get_lens,
+        get_plan,
         get_tax_overview,
+        get_unit,
     )
     from malenter.freeze import ProblemError
 
@@ -1848,83 +1949,27 @@ def build_income_answer(
             if row.ars == ars and row.fiscal_year == fiscal_year:
                 stored_checks[(row.fiscal_year, row.view_basis, row.section, row.slug_en)] = row
 
-    fy_entry = fy_by_year.get(fiscal_year)
-    acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
-    has_acc_result = fiscal_year in acc_years and (
-        fy_entry is None
-        or (
-            isinstance(acc_summary, Mapping)
-            and isinstance(acc_summary.get("totals"), Mapping)
-            and any(
-                acc_summary["totals"].get(k) is not None for k in ("income", "expenses", "result")
-            )
-        )
+    def _load_task_lens(py: int) -> Mapping[str, Any] | None:
+        plan = get_plan(data, ars, py)
+        if "task" not in plan.get("lenses", ()):
+            return None
+        return get_lens(data, ars, py, "task", product_areas=product_areas)
+
+    def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        return get_unit(data, ars, py, slug, product_areas=product_areas)
+
+    accounts_payload = get_accounts(data, ars, fiscal_year) if fiscal_year in acc_years else None
+    return build_income_answer_from_loaders(
+        release=_release_dict(data.release),
+        area=_area_dict(data.release),
+        fiscal_year=fiscal_year,
+        fy_entry=fy_by_year.get(fiscal_year),
+        accounts_payload=accounts_payload,
+        tax_overview=tax_overview,
+        stored_checks=stored_checks,
+        load_task_lens=_load_task_lens,
+        load_unit=_load_unit,
     )
-
-    if has_acc_result:
-        accounts_payload = get_accounts(data, ars, fiscal_year)
-        best_obj = fy_entry.get("best") if fy_entry is not None else None
-        plan_actual_year = (
-            int(best_obj["plan_year"])
-            if isinstance(best_obj, Mapping) and best_obj.get("role") == "actual"
-            else None
-        )
-        default_view = _build_accounts_income_view(
-            data=data,
-            ars=ars,
-            fiscal_year=fiscal_year,
-            accounts_payload=accounts_payload,
-            accounts_summary=acc_summary,
-            plan_actual_year=plan_actual_year,
-            tax_overview=tax_overview,
-            stored_checks=stored_checks,
-            product_areas=product_areas,
-        )
-    else:
-        assert fy_entry is not None
-        best_obj = fy_entry["best"]
-        default_view = _build_plan_income_view(
-            data=data,
-            ars=ars,
-            fiscal_year=fiscal_year,
-            plan_year=int(best_obj["plan_year"]),
-            role=str(best_obj["role"]),
-            view_basis="default",
-            tax_overview=tax_overview,
-            stored_checks=stored_checks,
-            product_areas=product_areas,
-        )
-
-    planned_view: dict[str, Any] | None = None
-    planned_obj = fy_entry.get("planned") if fy_entry is not None else None
-    if isinstance(planned_obj, Mapping):
-        p_year = int(planned_obj["plan_year"])
-        p_role = str(planned_obj["role"])
-        same_as_default = (
-            default_view["source_basis"] == "plan"
-            and default_view["source_plan_year"] == p_year
-            and default_view["column_role"] == p_role
-        )
-        if not same_as_default:
-            planned_view = _build_plan_income_view(
-                data=data,
-                ars=ars,
-                fiscal_year=fiscal_year,
-                plan_year=p_year,
-                role=p_role,
-                view_basis="planned",
-                tax_overview=tax_overview,
-                stored_checks=stored_checks,
-                product_areas=product_areas,
-            )
-
-    return {
-        "release": _release_dict(data.release),
-        "area": _area_dict(data.release),
-        "fiscal_year": fiscal_year,
-        "default": default_view,
-        "planned": planned_view,
-    }
 
 
 def compute_income_checks(
