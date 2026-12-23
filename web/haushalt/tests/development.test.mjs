@@ -1362,20 +1362,30 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								`${route}: F2 taxes figure must show visible note explaining 2004–2011 combined / 2012 split, got "${taxGapCheck?.noteText ?? ""}"`,
 							);
 
-							// Director 5 & 6: numbered break marks (1, 2, 3), no "neue Zählweise" text inside SVGs,
-							// 1:1 marks == notes, legend says "Bruch: ab hier anders gezählt", and 2025 rate decision stands once
+							// Director 5 & 6 + F5: numbered break marks (1, 2, 3) match visible numbered notes below each chart 1:1,
+							// no "neue Zählweise" text inside SVGs, legend says "Bruch: ab hier anders gezählt",
+							// and 2025 rate decision uses a decision mark (no orphan badge "1") with its sentence once
 							const breaksCheck = await browser.eval(`(() => {
 								return [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
 									const id = sec.getAttribute('data-dev-section');
 									const svgText = [...sec.querySelectorAll('svg text')].map((el) => el.textContent?.trim() ?? '').join(' ');
-									const badges = [...sec.querySelectorAll('[data-break-badge]')].map((el) => el.textContent?.trim() ?? '');
-									const notes = [...sec.querySelectorAll('[data-break-note-num]')].map((el) => ({
-										num: el.getAttribute('data-break-note-num'),
+									const badges = [...sec.querySelectorAll('[data-break-badge]')].map((el) => ({
+										attr: el.getAttribute('data-break-badge') ?? '',
+										text: el.textContent?.trim() ?? '',
+									}));
+									const notes = [...sec.querySelectorAll('[data-chart-break-notes] [data-break-note-num]')].map((el) => ({
+										num: el.getAttribute('data-break-note-num') ?? '',
+										visibleNum: el.querySelector('.break-num-badge')?.textContent?.trim() ?? '',
 										year: el.getAttribute('data-break-note-year'),
 									}));
+									const decisionMarks = [...sec.querySelectorAll('svg [data-decision-mark]')].map((el) => ({
+										year: el.getAttribute('data-decision-mark') ?? '',
+										text: el.textContent?.trim() ?? '',
+									}));
+									const hasLeadDecision = Boolean(sec.querySelector('[data-tax-rates-lead-break]'));
 									const breakLegText = sec.querySelector('[data-history-break-legend], [data-step-break-legend]')?.textContent?.trim() ?? '';
 									const secText = sec.innerText ?? '';
-									return { id, svgText, badges, notes, breakLegText, secText };
+									return { id, svgText, badges, notes, decisionMarks, hasLeadDecision, breakLegText, secText };
 								});
 							})()`);
 							const isEn = route.startsWith("/en/");
@@ -1387,7 +1397,12 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								assert.equal(
 									bc.badges.length,
 									bc.notes.length,
-									`${route} ${bc.id}: Director 5 requires number of marks (${bc.badges.length}) == number of notes (${bc.notes.length})`,
+									`${route} ${bc.id}: F5 / Director 5 requires SVG numbered badges (${bc.badges.length}) == visible numbered notes below chart (${bc.notes.length})`,
+								);
+								assert.deepEqual(
+									[...bc.badges.map((b) => b.text)].sort((a, b) => Number(a) - Number(b)),
+									[...bc.notes.map((n) => n.visibleNum)].sort((a, b) => Number(a) - Number(b)),
+									`${route} ${bc.id}: F5 visible note number text must equal each SVG badge`,
 								);
 								const noteYears = bc.notes.map((n) => n.year).filter(Boolean);
 								assert.equal(
@@ -1399,7 +1414,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							const debtBc = breaksCheck.find((b) => b.id === "debt");
 							assert.ok(debtBc && debtBc.badges.length >= 4, `${route}: debt chart must have numbered break badges`);
 							assert.ok(
-								debtBc.badges.every((t) => /^\d+$/.test(t)),
+								debtBc.badges.every((b) => /^\d+$/.test(b.text)),
 								`${route}: Director 5 debt break marks must be numbers (1, 2, 3), got ${JSON.stringify(debtBc.badges)}`,
 							);
 							assert.equal(
@@ -1409,6 +1424,16 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							);
 							const ratesBc = breaksCheck.find((b) => b.id === "tax-rates");
 							assert.ok(ratesBc, `${route}: missing tax-rates section`);
+							assert.equal(
+								ratesBc.decisionMarks.length,
+								1,
+								`${route}: F5 / Director 6 tax-rates SVG must render 1 decision mark (not an orphan numbered badge)`,
+							);
+							assert.equal(
+								ratesBc.hasLeadDecision,
+								true,
+								`${route}: tax-rates section must carry the lead decision sentence`,
+							);
 							assert.match(
 								ratesBc.breakLegText,
 								isEn ? /decision/i : /beschluss/i,
