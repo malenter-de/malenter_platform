@@ -933,7 +933,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			const browser = await launchCdpBrowser(chromePath);
 			try {
 				for (const vp of [
-					{ width: 375, height: 812, maxRingTop: 900, maxNoticeH: 200 },
+					{ width: 375, height: 812, maxRingTop: 940, maxNoticeH: 200 },
 					{ width: 1280, height: 900, maxRingTop: 720, maxNoticeH: 120 },
 				]) {
 					await browser.setViewport(vp.width, vp.height);
