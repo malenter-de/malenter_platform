@@ -333,6 +333,58 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						}
 					}
 				}
+
+				// Review 1 Finding 1: sweep EVERY anchor on EVERY built non-redirect page (distFull & distTaxes)
+				// pointing to one of the canonical named pages (exact route, no #fragment, excluding hreflang switches)
+				// and assert its visible text contains that page's canonical name.
+				const canonicalByPath = {
+					de: new Map([
+						["/glossar/", "Glossar"],
+						["/methode/", "Methode"],
+						["/statistik/", "Amtliche Statistik"],
+						["/daten/", "Quellen und Daten"],
+						["/verlauf/aufgabe/", "Über die Jahre"],
+						["/ki-fragen/", "KI fragen"],
+					]),
+					en: new Map([
+						["/en/glossary/", "Glossary"],
+						["/en/method/", "Method"],
+						["/en/statistics/", "Official statistics"],
+						["/en/data/", "Sources and data"],
+						["/en/trend/task/", "Over the years"],
+						["/en/ask-ai/", "Ask AI"],
+					]),
+				};
+				const nonCanonicalLinks = [];
+				for (const [buildLabel, buildDir] of [
+					["full", distFull],
+					["taxes", distTaxes],
+				]) {
+					for (const rel of await collectHtmlFiles(buildDir)) {
+						const html = await readFile(path.join(buildDir, rel), "utf8");
+						if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+						const loc = rel.startsWith("en/") ? "en" : "de";
+						// Strip year-picker navigation (switches years on the same directory page) before checking page names.
+						const withoutYearNav = html.replace(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>[\s\S]*?<\/nav>/gi, "");
+						for (const a of parseAnchors(withoutYearNav)) {
+							if (!a.href || /\bhreflang=/i.test(a.attrs) || /\bcard-planning-link\b/i.test(a.attrs)) continue;
+							let expectedName = canonicalByPath[loc].get(a.href);
+							if (!expectedName) {
+								if (loc === "de" && /^\/\d{4}\/verzeichnis\/$/.test(a.href)) expectedName = "Aufgaben A–Z";
+								else if (loc === "en" && /^\/en\/\d{4}\/index\/$/.test(a.href)) expectedName = "Tasks A–Z";
+							}
+							if (!expectedName) continue;
+							if (!a.text.toLowerCase().includes(expectedName.toLowerCase())) {
+								nonCanonicalLinks.push(`${buildLabel}:${rel} -> ${a.href} ("${a.text}", expected "${expectedName}")`);
+							}
+						}
+					}
+				}
+				assert.deepEqual(
+					nonCanonicalLinks,
+					[],
+					`Non-canonical link labels found across built pages: ${nonCanonicalLinks.slice(0, 10).join("; ")}`,
+				);
 			},
 		);
 
@@ -367,6 +419,27 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						`${locale}: footer group 1 must link ${askHref} as "${askName}"`,
 					);
 				}
+
+				// AC 8 (static): EVERY built non-redirect page with id="quelle" in distFull & distTaxes
+				// must carry a jump link href="#quelle" (Review 1 Finding 5: includes units without totals).
+				const missingSourceJump = [];
+				for (const [buildLabel, buildDir] of [
+					["full", distFull],
+					["taxes", distTaxes],
+				]) {
+					for (const rel of await collectHtmlFiles(buildDir)) {
+						const html = await readFile(path.join(buildDir, rel), "utf8");
+						if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+						if (/\bid="quelle"/i.test(html) && !/\bhref="#quelle"/i.test(html)) {
+							missingSourceJump.push(`${buildLabel}:${rel}`);
+						}
+					}
+				}
+				assert.deepEqual(
+					missingSourceJump,
+					[],
+					`Pages carrying id="quelle" without a jump link href="#quelle": ${missingSourceJump.join(", ")}`,
+				);
 
 				// AC 8 (static): /daten/ jump list with #documents first.
 				for (const [dataRoute, expectedFirstHref] of [
@@ -731,8 +804,12 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 					[srvFull.origin, "/en/2026/", "en"],
 					[srvFull.origin, "/2026/aufgabe/area-1/", "de"],
 					[srvFull.origin, "/2026/einheit/produktbudget-11101/", "de"],
+					[srvFull.origin, "/2024/einheit/produktbudget-21109/", "de"],
+					[srvFull.origin, "/en/2024/unit/produktbudget-21109/", "en"],
 					[srvTaxes.origin, "/2026/einnahmen/", "de"],
 					[srvTaxes.origin, "/en/2026/income/", "en"],
+					[srvTaxes.origin, "/2026/einnahmen/steuern/", "de"],
+					[srvTaxes.origin, "/en/2026/income/taxes/", "en"],
 					[srvTaxes.origin, "/2026/investitionen/", "de"],
 					[srvTaxes.origin, "/en/2026/investments/", "en"],
 					[srvFull.origin, "/2026/nachtrag/", "de"],
@@ -833,4 +910,23 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 		if (srvAccounts) await srvAccounts.close();
 		await rm(tmpBase, { recursive: true, force: true });
 	}
+});
+
+test("Review 1 Finding 3 (unit): axe-core resolver fails loudly on explicit missing AXE_CORE_PATH or REQUIRE_AXE=1", async () => {
+	const { resolveAxeCorePath } = await import("./helpers/axe.mjs");
+	assert.throws(
+		() => resolveAxeCorePath({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
+		/AXE_CORE_PATH/,
+		"explicit missing AXE_CORE_PATH must throw instead of silently skipping",
+	);
+	assert.throws(
+		() => resolveAxeCorePath({ env: { REQUIRE_AXE: "1" }, fallbackPaths: [] }),
+		/REQUIRE_AXE/,
+		"REQUIRE_AXE=1 with no axe-core bundle must throw instead of silently skipping",
+	);
+	assert.equal(
+		resolveAxeCorePath({ env: {}, fallbackPaths: [] }),
+		null,
+		"without axe-core and without REQUIRE_AXE/AXE_CORE_PATH, resolver returns null so caller skips explicitly",
+	);
 });

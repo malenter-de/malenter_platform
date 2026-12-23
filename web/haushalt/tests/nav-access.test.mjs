@@ -243,6 +243,26 @@ test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or m
 			assert.match(foreignWarnings[0], /000000000001/);
 			assert.match(foreignWarnings[0], /999990000000/);
 
+			// Review 1 Finding 7: a stale sibling instance.toml of another municipality must warn AND fall
+			// through to matching instances/<dir>/instance.toml rather than disabling English area names.
+			const fallthroughWarnings = [];
+			const resFallthrough = await loadAreaEnglishNames("010550028028", {
+				cwd: repoRoot,
+				searchModuleDir: false,
+				warn: (msg) => fallthroughWarnings.push(msg),
+			});
+			assert.equal(
+				fallthroughWarnings.length,
+				1,
+				"expected ARS mismatch warning for stale sibling instance.toml before fallthrough",
+			);
+			assert.match(fallthroughWarnings[0], /000000000001/);
+			assert.equal(
+				resFallthrough["1"],
+				"Central administration",
+				"stale sibling instance.toml must fall through to matching instances/malente/instance.toml",
+			);
+
 			// Explicit HAUSHALT_INSTANCE_FILE with another municipality's ARS must also be refused.
 			process.env.HAUSHALT_INSTANCE_FILE = path.join(tmpForeign, "instance.toml");
 			await assert.rejects(
