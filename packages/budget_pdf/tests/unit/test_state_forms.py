@@ -11,6 +11,7 @@ from budget_pdf.forms import (
     OVERALL_RESULT_BASE,
     PARTIAL_RESULT_27,
     RULES,
+    expense_rows,
 )
 from budget_pdf.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
@@ -101,6 +102,18 @@ def test_form_totals_align_with_budget_pdf_forms_rules() -> None:
     assert OVERALL_RESULT_FORM.summary_rows == (10, 17, 22)
     assert OVERALL_RESULT_BASE[-1].total == OVERALL_RESULT_FORM.result
     assert ACCOUNTS_RESULT_BASE[-1].total == ACCOUNTS_RESULT_FORM.result
+
+
+def test_form_outflow_rows_align_with_budget_pdf_forms_expense_rows() -> None:
+    assert set(PARTIAL_RESULT_FORM.outflow_rows) == expense_rows("result")
+    assert set(PARTIAL_RESULT_27_FORM.outflow_rows) == expense_rows("result", rows={27})
+    assert set(OVERALL_RESULT_FORM.outflow_rows) == expense_rows("result", overall=True)
+    assert set(ACCOUNTS_RESULT_FORM.outflow_rows) == expense_rows("result", overall=True)
+    assert set(PARTIAL_FINANCIAL_FORM.outflow_rows) == (
+        expense_rows("financial") - {OVERALL_FINANCIAL_FORM.cash_other_out}
+    )
+    assert set(OVERALL_FINANCIAL_FORM.outflow_rows) == expense_rows("financial")
+    assert set(ACCOUNTS_FINANCIAL_FORM.outflow_rows) == expense_rows("financial")
 
 
 def test_summary_and_negated_row_helpers() -> None:
