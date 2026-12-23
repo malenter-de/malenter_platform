@@ -1448,3 +1448,32 @@ def test_r3_l3_validate_corrections_names_tax_overview_cell_section(tmp_path: Pa
     )
     with pytest.raises(CorrectionsError, match=r"tax_overview_cell\[0\]\.note_en"):
         validate_corrections((cell,), inst)
+
+
+def test_r1_f6_unlabeled_column_majority_diffs_is_plan() -> None:
+    """R1 F6: an unlabeled column where 2 of 3 compared lines differ from accounts is a plan."""
+    sha_ja20 = "f" * 64
+    plan_2021 = _make_loaded_table(
+        source_plan_year=2021,
+        sha=SHA_2025,
+        page=15,
+        columns=[(2020, None, None, ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2020: 1800}),
+            ("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2020: 2500}),
+            ("hundesteuer", "revenue", False, "Hundesteuer", {2020: 150}),
+        ],
+    )
+    accounts_2020 = {
+        2020: {
+            "4012000": AccountsSingleAccount(2020, "4012000", 180_010_000, sha_ja20, 4),
+            "4013000": AccountsSingleAccount(2020, "4013000", 200_000_000, sha_ja20, 5),
+            "4032000": AccountsSingleAccount(2020, "4032000", 110_000_000, sha_ja20, 6),
+        }
+    }
+    rec = reconcile_tax_overviews(
+        [plan_2021], accounts_by_year=accounts_2020, column_corrections=(), ars=ARS
+    )
+    rows_2020 = [r for r in rec.rows if r.fiscal_year == 2020]
+    assert rows_2020
+    assert all(r.kind == "plan" for r in rows_2020)
