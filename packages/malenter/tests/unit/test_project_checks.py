@@ -215,3 +215,24 @@ def test_portal_domain_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -
         allowed_files={"web/haushalt/src/gone.ts": "stale reason"},
     )
     assert any("stale ALLOWED_PORTAL_DOMAIN_EXCEPTIONS" in v and "gone.ts" in v for v in violations)
+
+
+def test_portal_domain_stage_scans_checkout_under_dist_parent(tmp_path: Path) -> None:
+    """Skip directories apply relative to root, never to parent directories above it."""
+    mod = _load_project_checks()
+    forbidden = "malenter" + ".de"
+    repo_root = tmp_path / "dist" / "checkout"
+    bad_file = repo_root / "web/haushalt/src/example.ts"
+    bad_file.parent.mkdir(parents=True)
+    bad_file.write_text(f'const url = "https://haushalt.{forbidden}";\n', encoding="utf-8")
+
+    # A genuine dist/ directory inside the checkout must still be skipped.
+    built_file = repo_root / "web/haushalt/src/dist/built.ts"
+    built_file.parent.mkdir(parents=True)
+    built_file.write_text(f'const url = "https://haushalt.{forbidden}";\n', encoding="utf-8")
+
+    violations = mod.find_portal_domain_violations(repo_root, allowed_files={})
+    assert any("web/haushalt/src/example.ts" in v for v in violations), (
+        f"expected violation under dist/checkout parent, got {violations}"
+    )
+    assert not any("web/haushalt/src/dist/built.ts" in v for v in violations)
