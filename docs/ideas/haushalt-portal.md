@@ -239,8 +239,7 @@ first screen is simple, and nothing is hidden behind it.
    above and below each card, card line, list row, topic chip and control
    group, first amount within 340 px) → one quiet prototype line → picture
    block of the newest plan year (starting within the first screen and a
-   half at 375 px, with *"KI fragen"* above 1 700 px before any stacked
-   correction or supplement banners) → the neutral (`--hh-whole`) year chart
+   half at 375 px, with *"KI fragen"* above 1 700 px) → the neutral (`--hh-whole`) year chart
    that shows every year with a plan or a result followed by the planning
    years as dashed outlines (`.is-planning`, without links, with one
    sentence explaining financial planning and linking to the glossary;

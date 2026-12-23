@@ -596,11 +596,6 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 						const suppNoticeAboveBildH = suppNotices
 							.filter((el) => bildR && el.getBoundingClientRect().bottom <= bildR.top + 2)
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
-						const noticesAboveBildH = [
-							...document.querySelectorAll("[data-supplement-notice], [data-correction-compact], [data-correction-summary]"),
-						]
-							.filter((el) => bildR && el.getBoundingClientRect().bottom <= bildR.top + 2)
-							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const ringSvg = document.querySelector("#bild .ring-svg");
@@ -636,7 +631,6 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 							pageHeight: Math.round(document.documentElement.scrollHeight),
 							suppNoticeTotalH,
 							suppNoticeAboveBildH,
-							noticesAboveBildH,
 							origLinesH,
 							minRingLabelPx,
 							sw: document.documentElement.scrollWidth,

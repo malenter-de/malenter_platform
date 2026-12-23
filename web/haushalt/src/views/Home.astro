@@ -2049,18 +2049,18 @@ const hasHomePerCapita = Boolean(
 
 	.card-head {
 		flex-wrap: nowrap;
-		gap: 0.45rem;
+		gap: 0.35rem;
 	}
 
 	.card-heading {
-		font-size: 0.9rem;
-		line-height: 1.2;
+		font-size: 0.84rem;
+		line-height: 1.15;
 		min-width: 0;
 	}
 
 	.card-year-link {
-		min-height: 1.85rem;
-		font-size: 0.84rem;
+		min-height: 1.5rem;
+		font-size: 0.78rem;
 		flex: 0 0 auto;
 	}
 
@@ -2070,7 +2070,7 @@ const hasHomePerCapita = Boolean(
 
 	.card-fig {
 		padding-block: 0.5rem;
-		gap: 0.12rem 0.5rem;
+		gap: 0.06rem 0.5rem;
 	}
 
 	.card-fig:first-child {
@@ -2123,31 +2123,31 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.prototype-hint {
-		font-size: 0.78rem;
-		line-height: 1.28;
+		font-size: 0.74rem;
+		line-height: 1.2;
 	}
 
 	.areas-head {
 		flex-wrap: nowrap;
-		gap: 0.5rem;
+		gap: 0.4rem;
 	}
 
 	.areas-head .display-md {
-		font-size: 1.04rem;
+		font-size: 0.96rem;
 	}
 
 	.areas-year-link {
-		min-height: 1.85rem;
-		font-size: 0.82rem;
+		min-height: 1.5rem;
+		font-size: 0.78rem;
 		flex: 0 0 auto;
 	}
 
 	.areas-section .section-stack {
-		gap: 0.25rem;
+		gap: 0.2rem;
 	}
 
 	.areas-section :global(.level-explorer) {
-		gap: 0.25rem;
+		gap: 0.2rem;
 	}
 
 	.areas-section :global(.pic-switch) {
@@ -2158,40 +2158,52 @@ const hasHomePerCapita = Boolean(
 
 	.areas-section :global(.pic-switch-legend) {
 		float: left;
-		line-height: 1.85rem;
+		line-height: 1.75rem;
 		margin: 0 0.5rem 0 0;
 	}
 
 	.areas-section :global(.pic-option) {
-		min-height: 1.85rem;
-		padding: 0.2rem 0.65rem;
-		font-size: 0.84rem;
+		min-height: 1.75rem;
+		padding: 0.15rem 0.6rem;
+		font-size: 0.82rem;
 	}
 
 	.hero :global([data-correction-compact]),
 	.years-section :global([data-correction-compact]) {
-		padding: 0.35rem 0.6rem;
-		font-size: 0.75rem;
-		line-height: 1.25;
+		padding: 0.22rem 0.5rem;
+		font-size: 0.72rem;
+		line-height: 1.18;
+	}
+
+	.hero :global([data-correction-compact] .correction-trend-list) {
+		padding-inline-start: 0;
+		list-style: none;
+		gap: 0.16rem;
 	}
 
 	.areas-section :global([data-correction-summary]) {
-		font-size: 0.75rem;
-		line-height: 1.25;
+		font-size: 0.72rem;
+		line-height: 1.18;
 	}
 
 	.hero :global([data-correction-compact] a),
 	.areas-section :global([data-correction-summary] a),
 	.years-section :global([data-correction-compact] a) {
-		padding-block: 0.25rem;
+		padding-block: 0.15rem;
 	}
 
 	.areas-section :global(.explorer-grid) {
-		gap: 0.35rem;
+		gap: 0.25rem;
 	}
 
 	.areas-section :global(.ring-box) {
 		width: 100%;
+	}
+
+	.areas-section :global(.ring-svg) {
+		width: 100%;
+		height: auto;
+		max-height: 232px;
 	}
 
 	.areas-section :global(.ranked-list) {
@@ -2230,38 +2242,40 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section :global(.rank-sum) {
-		margin-top: 0.25rem;
-		font-size: 0.78rem;
-		line-height: 1.22;
+		margin-top: 0.2rem;
+		font-size: 0.74rem;
+		line-height: 1.16;
 	}
 
 	.areas-section :global(.ring-basis-details) {
-		margin-top: 0.15rem;
+		margin-top: 0.1rem;
 	}
 
 	.areas-section :global(.ring-basis-summary) {
-		min-height: 1.85rem;
-		padding-block: 0.15rem;
-	}
-
-	.areas-section :global(.directory-prompt) {
-		margin-top: 0.15rem;
-		padding-top: 0.15rem;
+		min-height: 1.55rem;
+		padding-block: 0.1rem;
 		font-size: 0.8rem;
 	}
 
-	.areas-section :global(.directory-prompt-link) {
-		min-height: 1.85rem;
+	.areas-section :global(.directory-prompt) {
+		margin-top: 0.1rem;
+		padding-top: 0.1rem;
+		gap: 0.15rem 0.35rem;
+		font-size: 0.78rem;
+	}
+
+	.areas-section :global(.directory-link) {
+		min-height: 1.65rem;
 	}
 
 	.picture-prompts {
-		gap: 0.15rem 0.65rem;
+		gap: 0.1rem 0.55rem;
 	}
 
 	.home-ask-ai {
-		margin-top: 0.1rem;
-		font-size: 0.82rem;
-		line-height: 1.22;
+		margin-top: 0.08rem;
+		font-size: 0.8rem;
+		line-height: 1.18;
 	}
 
 	.home-ask-ai-link {
