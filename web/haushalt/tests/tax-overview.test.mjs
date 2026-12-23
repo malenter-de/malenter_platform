@@ -21,6 +21,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getTaxOverview } from "../src/lib/api/index.ts";
 import { extractRowAccounts } from "../src/lib/income.ts";
+import { resolveTaxOverviewKnownAccountsForRow } from "../src/lib/tax-overview.ts";
 import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -1028,4 +1029,410 @@ test("R3 L6: older release without tax-overview.json omits dead links in /daten/
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+async function withSupplemented2026Build(fn) {
+	const tmpRoot = await mkdtemp(path.join(tmpdir(), "hh-tax-overview-r1-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	const topicsPath = path.join(tmpRoot, "topics.toml");
+	const ars = "999990000000";
+	const suppSha = "f".repeat(64);
+	try {
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+		const arsDir = path.join(apiDir, "v1/budget", ars);
+		const plan2026Path = path.join(arsDir, "plans/2026.json");
+		const unit611Path = path.join(arsDir, "plans/2026/units/produktbudget-61100.json");
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const unit611 = JSON.parse(await readFile(unit611Path, "utf8"));
+		const suppRef = {
+			number: 1,
+			title: "1. Nachtragshaushalt 2026",
+			official_url: "https://example.invalid/musterstadt/nachtrag-2026.pdf",
+			sha256: suppSha,
+			pages: 200,
+			source_date: "2026-12-01",
+		};
+		plan2026.supplements = [suppRef];
+		unit611.supplements = [suppRef];
+		for (const table of unit611.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = table.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+			if (colIdx === -1) continue;
+			const setReplaced = (line, newAmt) => {
+				const orig = line.amounts[colIdx];
+				line.amounts[colIdx] = newAmt;
+				line.replaced = line.amounts.map((_, i) =>
+					i === colIdx
+						? {
+								amount_eur: orig,
+								document_sha256: plan2026.document.sha256,
+								page: line.page,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 25,
+							}
+						: null,
+				);
+			};
+			for (const line of table.lines) {
+				if (line.row === 1 && line.item === null) setReplaced(line, 13_624_100);
+				else if (line.row === 2 && line.item === null) setReplaced(line, 6_573_700);
+				else if (line.row === 10 && line.item === null) setReplaced(line, 20_197_800);
+				else if (line.row === 15 && line.item === null) setReplaced(line, 5_132_800);
+				else if ((line.row === 1 || line.row === 2 || line.row === 15) && line.item !== null) setReplaced(line, null);
+			}
+		}
+		await writeFile(plan2026Path, JSON.stringify(plan2026, null, "\t"), "utf8");
+		await writeFile(unit611Path, JSON.stringify(unit611, null, "\t"), "utf8");
+		await writeFile(
+			path.join(arsDir, "tax-overview.json"),
+			JSON.stringify(makeTaxOverviewPayload(plan2026.release, plan2026.area, suppSha), null, "\t"),
+			"utf8",
+		);
+		await writeFile(
+			topicsPath,
+			`
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["4012000", "4013000", "4021000", "4022000", "411"]
+items_group_rest = true
+
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und andere Umlagen"
+name_en = "District levy and other levies"
+measure = "expenses"
+codes = ["6.1.1"]
+unit_names = []
+items = ["Umlage"]
+`,
+			"utf8",
+		);
+		buildSiteToOutDir(apiDir, outDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsPath,
+		});
+		await fn(outDir);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+}
+
+test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview when 2nd supplement changes row 1 or when row has no unmapped line", () => {
+	const supp1Sha = "1".repeat(64);
+	const supp2Sha = "2".repeat(64);
+	const origSha = "0".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const unitNode = {
+		id: "unit-produktbudget-61100",
+		kind: "unit",
+		label: "Steuern, allgemeine Zuweisungen und Umlagen",
+		code: "6.1.1.00",
+		unit: {
+			slug: "produktbudget-61100",
+			level: "Produktbudget",
+			key: "61100",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen und Umlagen",
+		},
+		parent_id: "group-6-1",
+		children: [],
+		figures: [],
+	};
+	// 2nd supplement raises trade tax by 850,000 (row 1 total 5,970,000) and prints no overview.
+	const unitDetail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [5_970_000],
+						replaced: [
+							{
+								amount_eur: 5_120_000,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4012000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Grundsteuer B",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 2_470_000,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4013000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gewerbesteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 2_650_000,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
+	const obs1 = (amt) => ({
+		fiscal_year: 2026,
+		amount_eur: amt,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: supp1Sha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "grundsteuer_b",
+				section: "revenue",
+				total: false,
+				label_de: "Grundsteuer B",
+				label_en: "Property tax B",
+				budget_row: 1,
+				account: "4012000",
+				values: [obs1(2_470_000)],
+			},
+			{
+				code: "gewerbesteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				budget_row: 1,
+				account: "4013000",
+				values: [obs1(2_650_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	// Must refuse the stale 1st-supplement overview and fall back to the row total 5,970,000.
+	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
+	assert.equal(row1.accounts.length, 0);
+	assert.equal(row1.taxOverviewSource, undefined);
+	assert.equal(row1.rowFallbackEntries.length, 1);
+	assert.equal(row1.rowFallbackEntries[0].amount, 5_970_000);
+	assert.equal(resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]).size, 0);
+
+	// Even if a 2nd supplement changed Row 2 (which DOES have an unmapped line), a 1st-supplement overview is refused.
+	const row2Detail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 64,
+						amounts: [7_200_000],
+						replaced: [
+							{
+								amount_eur: 6_573_700,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Schlüsselzuweisungen",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 6_059_000,
+								document_sha256: origSha,
+								page: 95,
+								supplement: 2,
+								supplement_document_sha256: supp2Sha,
+								supplement_page: 20,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	const row2Overview = {
+		years: [2026],
+		lines: [
+			{
+				code: "schluesselzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs1(6_059_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige Finanzzuweisungen",
+				label_en: "Other grants",
+				budget_row: 2,
+				account: null,
+				values: [obs1(462_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+	const row2 = extractRowAccounts([unitNode], new Map([["produktbudget-61100", row2Detail]]), 2, col, row2Overview);
+	assert.equal(row2.accounts.length, 0);
+	assert.equal(row2.taxOverviewSource, undefined);
+	assert.equal(row2.rowFallbackEntries.length, 1);
+	assert.equal(row2.rowFallbackEntries[0].amount, 7_200_000);
+});
+
+test("R1 F2: exact printed totals are never labelled rounded to 1,000 EUR, and the calculated remainder is marked as calculated and named accurately beside the ring", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const transfersDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/zuwendungen/index.html"), "utf8"));
+		const transfersEn = stripTags(await readFile(path.join(outDir, "en/2026/income/transfers/index.html"), "utf8"));
+		const topicTaxesDe = stripTags(await readFile(path.join(outDir, "2026/themen/steuern/index.html"), "utf8"));
+		const topicTaxesEn = stripTags(await readFile(path.join(outDir, "en/2026/topics/steuern/index.html"), "utf8"));
+
+		// No non-multiple-of-1,000 exact total may be followed by "auf 1.000 € gerundet" / "rounded to €1,000".
+		assert.doesNotMatch(transfersDe, /6\.573\.700 €,\s*auf 1\.000 € gerundet/);
+		assert.doesNotMatch(transfersEn, /€6,573,700,\s*rounded to €1,000/);
+		assert.doesNotMatch(topicTaxesDe, /20\.197\.(?:700|800) €,\s*auf 1\.000 € gerundet/);
+		assert.doesNotMatch(topicTaxesEn, /€20,197,(?:700|800),\s*rounded to €1,000/);
+
+		// The calculated remainder 231,700 EUR must NOT be called "Summe laut Nachtrag" / "Total in supplement"
+		// and MUST be explicitly marked as calculated.
+		assert.doesNotMatch(transfersDe, /231\.700 €[^.]*Summe laut Nachtrag/);
+		assert.doesNotMatch(transfersEn, /€231,700[^.]*Total in supplement/);
+		assert.match(transfersDe, /rechnerisch/i);
+		assert.match(transfersEn, /calculated/i);
+
+		// Ring segment / callout beside the ring must NOT label the 231,700 EUR remainder with the whole-row title.
+		assert.doesNotMatch(transfersDe, /Zuwendungen und allgemeine Umlagen:\s*231\.700 €/);
+		assert.doesNotMatch(transfersEn, /Zuwendungen und allgemeine Umlagen:\s*€231,700/);
+	});
+});
+
+test("R1 F3: 2026 exact printed totals stay unchanged from main on topic and income pages and non-overview grants stay in the course", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const topicTaxesHtml = await readFile(path.join(outDir, "2026/themen/steuern/index.html"), "utf8");
+		const topicLeviesHtml = await readFile(path.join(outDir, "2026/themen/kreisumlage/index.html"), "utf8");
+		const incomeTaxesDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/steuern/index.html"), "utf8"));
+		const incomeOverviewDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/index.html"), "utf8"));
+		const transfersHtml = await readFile(path.join(outDir, "2026/einnahmen/zuwendungen/index.html"), "utf8");
+
+		// Topic "steuern" headline, ring, years table and CSV must stay exact 20,197,800 EUR (not 20,197,700).
+		const topicTaxesDe = stripTags(topicTaxesHtml);
+		assert.match(topicTaxesDe, /Zusammen:\s*20,2 Mio\. €\s*\(genau 20\.197\.800 €/);
+		assert.match(topicTaxesHtml, /20197800/);
+
+		// Topic "kreisumlage" headline, ring, years table and CSV must stay exact 5,132,800 EUR (not 5,133,000).
+		const topicLeviesDe = stripTags(topicLeviesHtml);
+		assert.match(topicLeviesDe, /Zusammen:\s*5,1 Mio\. €\s*\(genau 5\.132\.800 €/);
+		assert.match(topicLeviesHtml, /5132800/);
+
+		// /2026/einnahmen/steuern/ ring and sum stay exact 13,624,100 EUR (not 13,624,000),
+		// and /2026/einnahmen/#kreis-und-land keeps exact 5,132,800 EUR.
+		assert.match(incomeTaxesDe, /Zusammen:\s*13,6 Mio\. €\s*\(genau 13\.624\.100 €/);
+		assert.match(incomeOverviewDe, /5\.132\.800 €/);
+
+		// Multi-year course on /2026/einnahmen/zuwendungen/ preserves 4121000's 2026 original-plan 300,000 EUR.
+		const courseIdx = transfersHtml.indexOf("data-items-course-table");
+		assert.ok(courseIdx > 0, "expected items-course table on /2026/einnahmen/zuwendungen/");
+		const courseSection = stripTags(transfersHtml.slice(courseIdx, courseIdx + 6000));
+		assert.match(courseSection, /4121000[\s\S]*300\.000 €/);
+	});
+});
+
+test("R1 F4: AI brief /haushalt-steuern.txt preserves the exact 2026 row totals and calculated row-2 remainder", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const briefDe = await readFile(path.join(outDir, "haushalt-steuern.txt"), "utf8");
+		const briefEn = await readFile(path.join(outDir, "en/budget-taxes.txt"), "utf8");
+		assert.ok(briefDe.length <= 9000, `DE taxes brief exceeds 9000 chars: ${briefDe.length}`);
+		assert.ok(briefEn.length <= 9000, `EN taxes brief exceeds 9000 chars: ${briefEn.length}`);
+
+		assert.match(briefDe, /13\.624\.100 €/);
+		assert.match(briefDe, /6\.573\.700 €/);
+		assert.match(briefDe, /5\.132\.800 €/);
+		assert.match(briefDe, /231\.700 €/);
+
+		assert.match(briefEn, /€13,624,100/);
+		assert.match(briefEn, /€6,573,700/);
+		assert.match(briefEn, /€5,132,800/);
+		assert.match(briefEn, /€231,700/);
+	});
 });
