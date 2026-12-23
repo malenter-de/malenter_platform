@@ -52,6 +52,7 @@ export type ReplacedFinancialFigures = components["schemas"]["ReplacedFinancialF
 export type ReplacedResultFigures = components["schemas"]["ReplacedResultFigures"];
 export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
+export type RowBlock = components["schemas"]["RowBlock"];
 export type SeriesBreak = components["schemas"]["SeriesBreak"];
 export type Statement = components["schemas"]["Statement"];
 export type SupplementRef = components["schemas"]["SupplementRef"];
