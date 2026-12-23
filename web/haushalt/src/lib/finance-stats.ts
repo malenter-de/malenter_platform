@@ -272,6 +272,7 @@ export interface AllIndicatorsTableRow {
 	unitLabel: string;
 	sourcePublisher: string;
 	cells: readonly (FormattedStatValue | null)[];
+	cellBreaks: readonly (string | null)[];
 	breaksText: string | null;
 }
 
@@ -1517,6 +1518,11 @@ export function prepareFinanceStatsPageModel(
 		const src = sourcesByKey.get(series.source_key);
 		const isYoyPercent = series.unit === "percent" && /(?:^|_)yoy(?:_|$)/.test(series.code);
 		const seriesBreaks = extractSeriesBreaks(series, locale);
+		const breaksByYear = new Map<number, string>();
+		for (const b of seriesBreaks) {
+			const existing = breaksByYear.get(b.year);
+			breaksByYear.set(b.year, existing ? `${existing} · ${b.text}` : b.text);
+		}
 		const breaksText =
 			seriesBreaks.length > 0
 				? seriesBreaks
@@ -1532,6 +1538,7 @@ export function prepareFinanceStatsPageModel(
 				const raw = map.get(year);
 				return raw !== undefined ? formatStatValue(raw, series.unit, locale, { signed: isYoyPercent }) : null;
 			}),
+			cellBreaks: yearsAsc.map((year) => (map.has(year) ? (breaksByYear.get(year) ?? null) : null)),
 			breaksText,
 		};
 	});

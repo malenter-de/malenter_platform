@@ -616,25 +616,46 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 											<td class="source-col" lang={dataLang}>
 												{row.sourcePublisher}
 											</td>
-											{row.cells.map((cell) => (
-												<td class={`num${cell ? "" : " muted-cell"}`}>
-													{cell ? (
-														cell.display === cell.exact ? (
-															cell.display
+											{row.cells.map((cell, cIdx) => {
+												const cellBreak = row.cellBreaks[cIdx] ?? null;
+												return (
+													<td
+														class={`num${cell ? "" : " muted-cell"}`}
+														data-break={cell && cellBreak ? "true" : undefined}
+													>
+														{cell ? (
+															cell.display === cell.exact ? (
+																cellBreak ? (
+																	<span title={`${cell.exact} — ${cellBreak}`}>
+																		{cell.display}
+																		<span class="cell-break-mark" aria-hidden="true">
+																			†
+																		</span>
+																		<span class="sr-only">{` (${fs.breakShortMark}: ${cellBreak})`}</span>
+																	</span>
+																) : (
+																	cell.display
+																)
+															) : (
+																<span title={cellBreak ? `${cell.exact} — ${cellBreak}` : cell.exact}>
+																	<span aria-hidden="true">
+																		{cell.display}
+																		{cellBreak && <span class="cell-break-mark">†</span>}
+																	</span>
+																	<span class="sr-only">
+																		{cellBreak ? `${cell.exact} (${fs.breakShortMark}: ${cellBreak})` : cell.exact}
+																	</span>
+																</span>
+															)
 														) : (
-															<span title={cell.exact}>
-																<span aria-hidden="true">{cell.display}</span>
-																<span class="sr-only">{cell.exact}</span>
-															</span>
-														)
-													) : (
-														<>
-															<span aria-hidden="true">–</span>
-															<span class="sr-only">{fs.missingCellAlt}</span>
-														</>
-													)}
-												</td>
-											))}
+															<>
+																<span aria-hidden="true">–</span>
+																<span class="sr-only">{fs.missingCellAlt}</span>
+															</>
+														)}
+													</td>
+												);
+											})}
 											{model.allTable.hasAnyBreaks && (
 												<td class={`break-col${row.breaksText ? "" : " muted-cell"}`}>
 													{row.breaksText ? (
@@ -743,6 +764,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	border: 1px solid var(--arbo-hairline);
 	border-radius: var(--radius);
 	vertical-align: middle;
+}
+
+[data-stats-page] .cell-break-mark {
+	margin-inline-start: 0.18rem;
+	font-size: 0.78em;
+	font-weight: 600;
+	color: var(--muted);
 }
 
 [data-stats-page] .euro-debt-breaks {
