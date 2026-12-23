@@ -51,7 +51,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
-import { resolveTaxOverviewKnownAccountsForRow } from "./tax-overview.ts";
+import { isWithinTaxOverviewPrecision, resolveTaxOverviewKnownAccountsForRow } from "./tax-overview.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -1035,6 +1035,7 @@ export function buildUnitTableSupplementNotice(params: {
 			const col = table.columns[colIdx];
 			let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 			let isTaxOverviewRounded = false;
+			let taxOverviewPrecisionEur = 1;
 			if (
 				inForce === null &&
 				line.item !== null &&
@@ -1048,9 +1049,18 @@ export function buildUnitTableSupplementNotice(params: {
 				if (match) {
 					inForce = match.amountEur;
 					isTaxOverviewRounded = true;
+					taxOverviewPrecisionEur = match.precisionEur;
 				}
 			}
 			if (inForce === rep.amount_eur) continue;
+			if (
+				isTaxOverviewRounded &&
+				inForce !== null &&
+				rep.amount_eur !== null &&
+				isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
+			) {
+				continue;
+			}
 			if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
 			const isDerived = Boolean(rep.derived);
 			if (isDerived) anyDerived = true;
@@ -1488,14 +1498,24 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (!rep) continue;
 				let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				let isTaxOverviewRounded = false;
+				let taxOverviewPrecisionEur = 1;
 				if (inForce === null && line.item !== null && taxOverview && col.role === "plan") {
 					const match = getAcceptedRowAccounts(line.row).get(line.item.trim());
 					if (match) {
 						inForce = match.amountEur;
 						isTaxOverviewRounded = true;
+						taxOverviewPrecisionEur = match.precisionEur;
 					}
 				}
 				if (inForce === rep.amount_eur) continue;
+				if (
+					isTaxOverviewRounded &&
+					inForce !== null &&
+					rep.amount_eur !== null &&
+					isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
+				) {
+					continue;
+				}
 				// A unit prints a row in its overview and again in its account table: one change, told once.
 				const key = [slug, line.row, line.item ?? "", line.label, rep.amount_eur, inForce ?? ""].join(":");
 				if (seenKey.has(key)) continue;

@@ -67,7 +67,7 @@ import {
 	formatPagesOrDerived,
 	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
-import { resolveTaxOverviewKnownAccountsForRow } from "../lib/tax-overview.ts";
+import { isWithinTaxOverviewPrecision, resolveTaxOverviewKnownAccountsForRow } from "../lib/tax-overview.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -179,6 +179,7 @@ for (const fy of getNavigableYears(budget)) {
 					if (!rep) continue;
 					let inForce = line.amounts[colIdx] ?? null;
 					let isTaxOverviewRounded = false;
+					let taxOverviewPrecisionEur = 1;
 					if (inForce === null && line.item !== null && taxOverview) {
 						let accepted = acceptedByFy.get(col.fiscal_year);
 						if (!accepted) {
@@ -195,10 +196,19 @@ for (const fy of getNavigableYears(budget)) {
 						if (match) {
 							inForce = match.amountEur;
 							isTaxOverviewRounded = true;
+							taxOverviewPrecisionEur = match.precisionEur;
 						}
 					}
 					if (rowItemsAllDropped && line.item !== null && inForce === null) continue;
 					if (inForce === rep.amount_eur) continue;
+					if (
+						isTaxOverviewRounded &&
+						inForce !== null &&
+						rep.amount_eur !== null &&
+						isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
+					) {
+						continue;
+					}
 					incomeKindYearsSuppEntries.push({
 						fiscalYear: col.fiscal_year,
 						planYear,

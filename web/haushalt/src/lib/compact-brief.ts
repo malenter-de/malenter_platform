@@ -812,7 +812,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 					[TRANSFERS_INCOME_ROW, trAcc.rowLabel, trAcc.printedUnitsRowSum],
 					[
 						TRANSFER_EXPENSES_ROW,
-						levies?.transfers.accounts[0] ? cb.sec5CatLevy : null,
+						levies?.transfers.rowLabel ?? (levies?.transfers.accounts[0] ? cb.sec5CatLevy : null),
 						levies?.transfers.printedUnitsRowSum,
 					],
 				] as const
@@ -841,6 +841,22 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 							page: tovMeta.page,
 						}),
 			);
+		}
+
+		// When a partial preliminary-report overview covers some accounts of a row while
+		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
+		// alongside the in-force rounded column so non-overview grants are not lost to "–".
+		let partialOrigVals: Map<string, number> | null = null;
+		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
+				partialOrigVals = new Map<string, number>();
+				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
+				for (const l of rTr.accounts) addDet(partialOrigVals, "transfer", l.item, l.label, l.amount);
+				for (const l of rLev.accounts) addDet(partialOrigVals, "levy", l.item, l.label, l.amount);
+			}
 		}
 
 		const vals = new Map<string, number>();
@@ -913,6 +929,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				if (hasTr) defTrY.push(fy.fiscal_year);
 				if (hasL) defLevY.push(fy.fiscal_year);
 			}
+		}
+		if (partialOrigVals?.size) {
+			dCols.push({
+				year: fy.fiscal_year,
+				header: fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year }),
+				values: partialOrigVals,
+			});
 		}
 		const hTpl = origFallback
 			? cb.sec5YearColOrigPlan

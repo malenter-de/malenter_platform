@@ -381,3 +381,14 @@ export function resolveTaxOverviewKnownAccountsForRow(
 	const partial = resolveTaxOverviewPartialRow(taxOverview, row, col, details, options);
 	return partial?.accountsByCode ?? new Map();
 }
+
+/**
+ * Return true when the difference between a rounded preliminary-report figure
+ * (`inForceEur`, precision `precisionEur`) and the exact original-plan figure
+ * (`originalEur`) lies within the overview's rounding precision (R2 M2): a
+ * rounding difference of up to `precisionEur` (e.g. 623,000 vs 623,100 EUR)
+ * is not a budget change.
+ */
+export function isWithinTaxOverviewPrecision(inForceEur: number, originalEur: number, precisionEur: number): boolean {
+	return Math.abs(inForceEur - originalEur) <= precisionEur;
+}

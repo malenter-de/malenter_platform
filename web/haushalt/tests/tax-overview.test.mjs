@@ -1627,8 +1627,9 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		taxOverview,
 	});
 	assert.ok(unitNotice);
-	assert.ok(unitNotice.allChanges.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
-	assert.ok(!unitNotice.allChanges.some((c) => /Familienleistungsausgleich|623\.100/.test(c.formattedLine)));
+	const unitItems = [...unitNotice.topChanges, ...unitNotice.allChanges];
+	assert.ok(unitItems.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
+	assert.ok(!unitItems.some((c) => /Familienleistungsausgleich|(?<![\d.])623\.100/.test(c.formattedLine)));
 
 	// 2. Account-lines supplement notice must also omit 4051000 and keep 4013000.
 	const acctNotice = buildAccountLinesSupplementNotice({
@@ -1643,8 +1644,9 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		taxOverview,
 	});
 	assert.ok(acctNotice);
-	assert.ok(acctNotice.allChanges.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
-	assert.ok(!acctNotice.allChanges.some((c) => /Familienleistungsausgleich|623\.100/.test(c.formattedLine)));
+	const acctItems = [...acctNotice.topChanges, ...acctNotice.allChanges];
+	assert.ok(acctItems.some((c) => /Gewerbesteuer/.test(c.formattedLine)));
+	assert.ok(!acctItems.some((c) => /Familienleistungsausgleich|(?<![\d.])623\.100/.test(c.formattedLine)));
 
 	// 3. Built /2026/einnahmen/steuern/ (including IncomeKind.astro multi-year notice) must not list a 100 EUR rounding diff.
 	const tmpRoot = await mkdtemp(path.join(tmpdir(), "hh-tax-overview-r2-m2-"));

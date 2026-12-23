@@ -754,6 +754,7 @@ export interface LevyAccountEntry extends PrintedAccountLine {
 
 export interface ExtractedLevyBlock {
 	row: number;
+	rowLabel?: string | null;
 	accounts: LevyAccountEntry[];
 	accountsSum: number | null;
 	printedUnitsRowSum: number | null;
@@ -845,6 +846,7 @@ export function extractDistrictStateLevies(
 	const effectiveTransfers = [...rawTransfers.accounts, ...rawTransfers.rowFallbackEntries];
 	const transfers: ExtractedLevyBlock = {
 		row: TRANSFER_EXPENSES_ROW,
+		rowLabel: rawTransfers.rowLabel,
 		accounts: effectiveTransfers.map((a) => ({ ...a, shareOfTaxes: shareOf(a.amount) })),
 		accountsSum: rawTransfers.accountsSum,
 		printedUnitsRowSum: rawTransfers.printedUnitsRowSum,
@@ -1975,7 +1977,10 @@ export function prepareIncomeDroppedOriginalTable(params: {
 		amountExact: formatEuroExact(acc.originalAmount, locale),
 	}));
 
-	const origSum = sumAmounts(extracted.droppedOriginalAccounts.map((a) => a.originalAmount));
+	const isPartialTaxOverview = Boolean(extracted.taxOverviewSource && extracted.accounts.length > 0);
+	const origSum = isPartialTaxOverview
+		? null
+		: sumAmounts(extracted.droppedOriginalAccounts.map((a) => a.originalAmount));
 	const csvHeader = [
 		tp.droppedOriginalColItem,
 		...(showNumberCol ? [tp.droppedOriginalColNumber] : []),
@@ -1992,7 +1997,7 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	const csvText = `\uFEFF${csvLines.join("\r\n")}\r\n`;
 
 	return {
-		heading: tp.droppedOriginalHeading,
+		heading: isPartialTaxOverview ? tp.droppedOriginalPartialHeading : tp.droppedOriginalHeading,
 		regionLabel: fill(inc.droppedOriginalRegionLabel, { kindName: kindLabel, year: fiscalYear }),
 		colItem: tp.droppedOriginalColItem,
 		colNumber: tp.droppedOriginalColNumber,
