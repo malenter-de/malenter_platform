@@ -730,19 +730,10 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 								`375px ${sc.name} ${route}: .home-topic-link must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
 							);
 						}
-						assert.ok(m.askAiTop > 0, `375px ${sc.name} ${route}: "KI fragen" link must be present`);
-						if (m.noticesAboveBildH === 0) {
-							assert.ok(
-								m.askAiTop < 1700,
-								`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must stay above 1,700 px`,
-							);
-						} else {
-							const adjustedAskAiTop = m.askAiTop - m.noticesAboveBildH;
-							assert.ok(
-								adjustedAskAiTop < 1700,
-								`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px minus ${m.noticesAboveBildH} px of notices above #bild (${adjustedAskAiTop} px) must stay above 1,700 px`,
-							);
-						}
+						assert.ok(
+							m.askAiTop > 0 && m.askAiTop < 1700,
+							`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must stay above 1,700 px`,
+						);
 						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
 							assert.ok(
 								m.minRingLabelPx >= 10,
