@@ -870,6 +870,19 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			/2025\s*\([^)]*Grundsteuer A[^)]*Grundsteuer B[^)]*\):/,
 			`M1: haushalt-steuern.txt 2025 break must name both Grundsteuer A and Grundsteuer B, got: ${taxesBreakLine}`,
 		);
+		// M1 (review 3) & L1 (review 3): compact briefs keep every year of debts and split rate rows at breaks
+		const taxesRateBLine = briefDeTaxes
+			.split("\n")
+			.find((l) => l.startsWith("|") && /Grundsteuer B/i.test(l) && /%/.test(l));
+		assert.ok(taxesRateBLine, "L1: missing Grundsteuer B rate row in haushalt-steuern.txt");
+		assert.ok(
+			!/2004[^|\n]*→[^|\n]*2026/.test(taxesRateBLine),
+			`L1: Grundsteuer B rate row must not span across the 2025 break in one arrow: ${taxesRateBLine}`,
+		);
+		assert.ok(
+			taxesRateBLine.includes("2024") && taxesRateBLine.includes("2025"),
+			`L1: Grundsteuer B rate row must show both sides of the 2025 break separately: ${taxesRateBLine}`,
+		);
 
 		// 2. Build WITHOUT FINANZSTATISTIK_API_DIR -> /entwicklung/ must NOT be emitted
 		const buildNoStats = buildSiteToOutDir(
@@ -1245,28 +1258,48 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 		const overview = briefs.find((b) => b.topic === "overview");
 		assert.ok(overview, `${locale}: missing overview brief`);
 		assert.ok(overview.chars <= 9000, `${locale}: overview brief exceeds 9000 chars (${overview.chars})`);
+		// M1 (review 3): debt table MUST keep every year (2006..2024), never drop years to make room for break prose
+		const debtTableYears = new Set(
+			[...overview.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
+		);
+		for (let yr = 2006; yr <= 2024; yr++) {
+			assert.ok(
+				debtTableYears.has(yr),
+				`${locale}: M1 debt table dropped year ${yr} (kept only: ${[...debtTableYears].sort().join(", ")})`,
+			);
+		}
 		const breakLine = overview.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
 		assert.ok(breakLine, `${locale}: missing breaks line in overview brief`);
 		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 			assert.match(
 				breakLine,
-				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
-				`${locale}: F6/M1 break year ${yr} must name affected series and explanatory text, got: ${breakLine}`,
+				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{8,}`),
+				`${locale}: M1 break year ${yr} must name affected series and concise reason, got: ${breakLine}`,
 			);
 		}
+		// L1 (review 3): rate row in taxes brief is split per side of the 2025 break
+		const taxesBrief = briefs.find((b) => b.topic === "taxes");
+		assert.ok(taxesBrief, `${locale}: missing taxes brief`);
+		const rateBLine = taxesBrief.text
+			.split("\n")
+			.find((l) => l.startsWith("|") && /Grundsteuer B|Property tax B/i.test(l) && /%/.test(l));
+		assert.ok(rateBLine, `${locale}: L1 missing Property tax B rate row`);
+		assert.ok(
+			!/2004[^|\n]*→[^|\n]*2026/.test(rateBLine),
+			`${locale}: L1 Property tax B rate row must not span across 2025 break: ${rateBLine}`,
+		);
 	}
 });
 
-test("F6 (synthetic): compact overview brief keeps explanatory text for every debt break year in DE and EN under trimming", async () => {
+test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concise breaks and taxes brief splits rate row at breaks", async () => {
 	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
 	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const docs = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"));
 	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
 
-	// Choose a tight maxChars just below the untrimmed overview size so trimming kicks in deterministically in CI.
 	for (const locale of ["de", "en"]) {
-		const full = renderCompactBriefs({
+		const briefs = renderCompactBriefs({
 			budget,
 			snapshots: new Map(),
 			detailsByPlanYear: new Map(),
@@ -1279,35 +1312,37 @@ test("F6 (synthetic): compact overview brief keeps explanatory text for every de
 			supplementBundles: [],
 			locale,
 			site: new URL("https://haushalt.malenter.de"),
-			maxChars: 20000,
-		}).find((b) => b.topic === "overview");
-		assert.ok(full, `${locale}: missing untrimmed overview brief`);
-		const tightLimit = full.chars - 620;
-		const trimmed = renderCompactBriefs({
-			budget,
-			snapshots: new Map(),
-			detailsByPlanYear: new Map(),
-			accountsByYear: new Map(),
-			documents: docs.documents,
-			population: pop,
-			financeStats: richStats,
-			taxOverview,
-			topics: [],
-			supplementBundles: [],
-			locale,
-			site: new URL("https://haushalt.malenter.de"),
-			maxChars: tightLimit,
-		}).find((b) => b.topic === "overview");
-		assert.ok(trimmed, `${locale}: missing trimmed overview brief`);
-		assert.ok(trimmed.chars <= tightLimit, `${locale}: trimmed overview ${trimmed.chars} must fit <= ${tightLimit}`);
-		const breakLine = trimmed.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
-		assert.ok(breakLine, `${locale}: missing breaks line in trimmed overview`);
+		});
+		const overview = briefs.find((b) => b.topic === "overview");
+		assert.ok(overview, `${locale}: missing overview brief`);
+		assert.ok(overview.chars <= 9000, `${locale}: overview ${overview.chars} must fit <= 9000`);
+		const debtTableYears = new Set(
+			[...overview.text.matchAll(/^\|(20\d{2})\|[^|\n]*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|$/gm)].map((m) => Number(m[1])),
+		);
+		for (const yr of [2009, 2010, 2016, 2019, 2020, 2022, 2023, 2024]) {
+			assert.ok(
+				debtTableYears.has(yr),
+				`${locale}: M1 debt table must keep year ${yr} (kept: ${[...debtTableYears].sort().join(", ")})`,
+			);
+		}
+		const breakLine = overview.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
+		assert.ok(breakLine, `${locale}: missing breaks line in overview`);
 		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 			assert.match(
 				breakLine,
-				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
-				`${locale}: F6/M1 break year ${yr} lost its series or text under trimming: ${breakLine}`,
+				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{8,}`),
+				`${locale}: M1 break year ${yr} must name series and concise reason: ${breakLine}`,
 			);
 		}
+		const taxesBrief = briefs.find((b) => b.topic === "taxes");
+		assert.ok(taxesBrief, `${locale}: missing taxes brief`);
+		const rateBLine = taxesBrief.text
+			.split("\n")
+			.find((l) => l.startsWith("|") && /Grundsteuer B|Property tax B/i.test(l) && /%/.test(l));
+		assert.ok(rateBLine, `${locale}: L1 missing Property tax B rate row`);
+		assert.ok(
+			!/2004[^|\n]*→[^|\n]*2026/.test(rateBLine),
+			`${locale}: L1 rate row must split per side of 2025 break: ${rateBLine}`,
+		);
 	}
 });
