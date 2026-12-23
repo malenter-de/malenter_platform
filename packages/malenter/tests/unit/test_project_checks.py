@@ -342,3 +342,69 @@ def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> No
         allowed_files={"packages/haushalt/src/haushalt/gone.py": "stale reason"},
     )
     assert any("stale ALLOWED_FORM_ROW_EXCEPTIONS" in v and "gone.py" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "number_compare",
+            "def f(number: int) -> bool:\n    return number < 17 or number == 24 or 17 < number < 24\n",
+        ),
+        (
+            "summary_rows_ifexp",
+            "def f(overall: bool) -> set[int]:\n"
+            "    summary_rows = {10, 17, 22} if overall else {10, 18, 26}\n"
+            "    return summary_rows\n",
+        ),
+        (
+            "exp_row_ifexp",
+            "def f(is_27: bool) -> int:\n    exp_row = 19 if is_27 else 18\n    return exp_row\n",
+        ),
+        (
+            "generic_map_tuple_get",
+            "def f(m: dict[tuple[int, str], int], ckey: str) -> int:\n"
+            "    return m.get((36, ckey), 0)\n",
+        ),
+        (
+            "generic_map_ifexp_tuple_get",
+            "def f(m: dict[tuple[int, str], int], is_27: bool, ckey: str) -> int:\n"
+            "    return m.get((27 if is_27 else 26, ckey), 0)\n",
+        ),
+        (
+            "dict_literal_get",
+            "def f(row_no: int) -> str | None:\n"
+            '    return {23: "reserve_drawdown", 24: "result_after_reserve"}.get(row_no)\n',
+        ),
+        (
+            "bare_row_string_list_and_tuple",
+            "def f(group: tuple[str, int], sign: int) -> tuple[list[str], tuple[str, int]]:\n"
+            '    return [group[0], "43"], ("43", sign)\n',
+        ),
+        (
+            "subrow_code_compare",
+            "def f(subrow: object) -> bool:\n"
+            '    return getattr(subrow, "code", "") == "35c"\n',
+        ),
+        (
+            "subrow_attr_compare",
+            "def f(subrow: object) -> bool:\n"
+            '    return subrow.code == "35c"\n',
+        ),
+    ],
+)
+def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    mod = _load_project_checks()
+    src_dir = tmp_path / "packages/haushalt/src/haushalt"
+    src_dir.mkdir(parents=True)
+    target = src_dir / f"{name}.py"
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    assert any(f"{name}.py" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )
