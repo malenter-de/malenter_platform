@@ -253,6 +253,7 @@ function runAstroBuildIsolated(env, targetOutDir) {
 	if (targetOutDir) {
 		const resolvedTarget = resolvePathWithRealAncestor(targetOutDir);
 		if (resolvedTarget.startsWith(realPkgRoot + path.sep)) {
+			mkdirSync(path.dirname(resolvedTarget), { recursive: true });
 			const relOut = path.relative(realPkgRoot, resolvedTarget);
 			const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
 				cwd: realPkgRoot,
