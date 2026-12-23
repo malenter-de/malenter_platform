@@ -888,6 +888,33 @@ PRODUCT_FRAMEWORK = ProductFrameworkSpec(
 
 FRAMEWORK_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.code_pattern
 FRAMEWORK_HEADING_CODE_PATTERN: re.Pattern[str] = PRODUCT_FRAMEWORK.heading_code_pattern
+_FRAMEWORK_PART_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]+$")
+
+
+def parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
+    """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
+
+    A valid framework code has dot-separated alphanumeric parts:
+    - At least ``PRODUCT_FRAMEWORK.group_part_count`` parts (for example
+      ``"1.1.1"`` or ``"1.1.1.20"``) return the product area (``"1"``) and the
+      product group of that depth (``"1.1.1"``).
+    - Fewer parts (for example ``"1"`` or ``"1.2"``) return the product area
+      and ``None`` so a leaf attaches directly under its area rather than
+      ``unassigned``.
+    """
+    if code is None:
+        return None
+    cleaned = code.strip()
+    if not cleaned:
+        return None
+    depth = PRODUCT_FRAMEWORK.group_part_count
+    parts = [part.strip() for part in cleaned.split(".")]
+    head = parts[:depth]
+    if any(not _FRAMEWORK_PART_PATTERN.fullmatch(part.lower()) for part in head):
+        return None
+    if len(parts) < depth:
+        return head[0], None
+    return head[0], ".".join(head)
 
 
 def format_framework_code(key: str) -> str | None:

@@ -12,7 +12,6 @@ matching the OpenAPI contract.
 from __future__ import annotations
 
 import logging
-import re
 import tomllib
 import weakref
 from collections import defaultdict
@@ -35,6 +34,7 @@ from budget_pdf.state_forms import (
     PARTIAL_FINANCIAL_FORM,
     PARTIAL_RESULT_FORM,
     accounts_negated_rows,
+    parse_framework_code,
     partial_to_overall_result_kind_row,
 )
 from haushalt.kinds import (
@@ -71,7 +71,6 @@ UNASSIGNED_NODE_ID = "unassigned"
 # German display label beside "Produktbereich <digit>" and "Produktgruppe <code>" in the task lens.
 UNASSIGNED_LABEL = "Nicht zugeordnet"
 
-_CODE_PART_PATTERN = re.compile(r"^[a-z0-9]+$")
 _STATEMENT_ORDER = {"result": 0, "financial": 1}
 _LOGGER = logging.getLogger(__name__)
 
@@ -1185,30 +1184,6 @@ def _require_plan_year(data: PublishedRelease, plan_year: int) -> None:
         )
 
 
-def _parse_framework_code(code: str | None) -> tuple[str, str | None] | None:
-    """Return ``(area_code, group_code)`` from a product framework code, or ``None``.
-
-    A valid framework code has dot-separated alphanumeric parts:
-    - Three or more parts (for example ``"1.1.1"`` or ``"1.1.1.20"``) return
-      the product area (``"1"``) and the three-part product group (``"1.1.1"``).
-    - One or two parts (for example ``"1"`` or ``"1.2"``) return the product
-      area and ``None`` so the leaf attaches directly under its area rather than
-      ``unassigned``.
-    """
-    if code is None:
-        return None
-    cleaned = code.strip()
-    if not cleaned:
-        return None
-    parts = [part.strip() for part in cleaned.split(".")]
-    head = parts[:3]
-    if any(not _CODE_PART_PATTERN.fullmatch(part.lower()) for part in head):
-        return None
-    if len(parts) < 3:
-        return head[0], None
-    return head[0], ".".join(head)
-
-
 def _area_node_id(area_code: str) -> str:
     return f"area-{area_code.lower()}"
 
@@ -1540,7 +1515,7 @@ def _extra_financial_leaves_by_node(
     extra_by_node: dict[str, list[str]] = defaultdict(list)
     for slug in off_tree:
         unit = ctx.units_by_slug[slug]
-        parsed = _parse_framework_code(unit.code)
+        parsed = parse_framework_code(unit.code)
         if parsed is not None:
             area_code, group_code = parsed
             if group_code is not None and _group_node_id(group_code) in nodes_by_id:
@@ -2268,7 +2243,7 @@ def _build_task_nodes(
         if not leaf:
             continue
         unit = ctx.units_by_slug[slug]
-        parsed = _parse_framework_code(unit.code)
+        parsed = parse_framework_code(unit.code)
         if parsed is None:
             unassigned_leaves.append(unit)
         else:
@@ -3361,7 +3336,7 @@ def get_unit(
     # Task trail: root -> area -> group -> unit (or root -> unassigned -> unit) for leaves;
     # root -> unit for non-leaf units.
     if ctx.is_leaf[unit.slug]:
-        parsed = _parse_framework_code(unit.code)
+        parsed = parse_framework_code(unit.code)
         if parsed is None:
             task_trail = [
                 root_ref,
