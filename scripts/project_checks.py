@@ -853,15 +853,202 @@ def check_form_rows() -> None:
         sys.exit(1)
 
 
+_WEB_UNIT_SCAN_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte"})
+_WEB_UNIT_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
+
+# Removed client-side unit-classification and level-formatting heuristics that
+# must never return under web/*/src/**. Each pair is (rule name, regex).
+_UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "moved-unit-symbol",
+        re.compile(r"\b(?:MOVED_UNIT_PATTERN|parseMovedUnitReference)\b"),
+    ),
+    (
+        "moved-unit-label-regex",
+        re.compile(r"\\bab\\s\+\s*\(?\\d\{4\}", re.IGNORECASE),
+    ),
+    (
+        "building-twin-symbol",
+        re.compile(
+            r"\b(?:BUILDING_LABEL_RE|isCentralPropertyCode|isBuildingUnitTwin|BuildingTwinCandidate)\b"
+        ),
+    ),
+    (
+        "building-label-regex",
+        re.compile(r"geb\[äa\]ude|liegenschaft", re.IGNORECASE),
+    ),
+    (
+        "central-property-code-heuristic",
+        re.compile(
+            r"""\^1\\\.1\\\.1|startsWith\(\s*["']1\.1\.1["']\s*\)|===?\s*["']1\.1\.1["']""",
+        ),
+    ),
+    (
+        "whole-budget-string-check",
+        re.compile(
+            r"""(?:===|!==|==|!=|\bcase\s+|\.includes\(\s*)\s*["'](?:Gesamthaushalt|gesamthaushalt|Gesamtbudget|gesamtbudget)["']""",
+        ),
+    ),
+    (
+        "framework-code-reconstructor",
+        re.compile(r"\bformatFrameworkKeyAsCode\b"),
+    ),
+    (
+        "level-word-code-dispatch",
+        re.compile(
+            r"""(?:===|!==|==|!=|\bcase\s+)\s*["'](?:Produktbereich|Produktgruppe|Produkt|Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)["']""",
+        ),
+    ),
+    (
+        "copy-level-plain-names",
+        re.compile(r"\blevelPlainNames\b"),
+    ),
+)
+
+_COPY_DEPT_ROOT_HEADING_RE = re.compile(
+    r"\bdepartment\s*:\s*\{(?:[^{}]|\{[^{}]*\})*\brootHeading\b",
+    re.DOTALL,
+)
+
+# Intentional exceptions under web/*/src/**, keyed by
+# (repo-relative path, rule name) -> reason. Stale entries fail the gate so
+# this list may only shrink.
+ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+
+def _strip_js_comments_preserving_lines(text: str) -> str:
+    """Blank out block comments and full-line ``//`` comments while keeping line numbers."""
+    # Replace /* ... */ with equivalent newline count so line numbers match.
+    no_block = re.sub(
+        r"/\*[\s\S]*?\*/",
+        lambda m: "\n" * m.group(0).count("\n"),
+        text,
+    )
+    cleaned_lines: list[str] = []
+    for line in no_block.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("//") or stripped.startswith("<!--"):
+            cleaned_lines.append("")
+        else:
+            cleaned_lines.append(line)
+    return "\n".join(cleaned_lines)
+
+
+def _iter_web_unit_source_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    web_root = root / "web"
+    if not web_root.is_dir():
+        return files
+    for src_dir in sorted(web_root.glob("*/src")):
+        if not src_dir.is_dir():
+            continue
+        for candidate in sorted(src_dir.rglob("*")):
+            if not candidate.is_file():
+                continue
+            if candidate.suffix not in _WEB_UNIT_SCAN_SUFFIXES:
+                continue
+            if candidate.name.endswith(".d.ts"):
+                continue
+            rel_parts = candidate.relative_to(root).parts
+            if any(part in _WEB_UNIT_SKIP_DIR_NAMES for part in rel_parts):
+                continue
+            files.append(candidate)
+    return files
+
+
+def find_unit_heuristics_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_UNIT_HEURISTICS_EXCEPTIONS,
+) -> list[str]:
+    """Return every unit-heuristic or hardcoded-level violation under ``web/*/src/**``.
+
+    Moved units (``UnitRef.moved_to``), building-beside-task relations
+    (``UnitRef.building_for``), whole-budget flags (``is_whole_budget``), and
+    dotted printed codes (``printed_unit.code``) come from the API; plain level
+    names and department root headings come from ``instance.toml``. No web
+    source module may guess them from labels, codes or hardcoded level words
+    unless justified in ``allowed_exceptions``. Stale allowlist entries fail
+    the gate so the list may only shrink.
+    """
+    violations: list[str] = []
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_UNIT_HEURISTICS_EXCEPTIONS[{key!r}] has an empty reason")
+
+    matched_allowlist: set[tuple[str, str]] = set()
+    for file_path in _iter_web_unit_source_files(root):
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        code_text = _strip_js_comments_preserving_lines(raw_text)
+        is_copy_file = "/src/copy/" in rel_path
+
+        for lineno, line in enumerate(code_text.splitlines(), start=1):
+            for rule_name, pattern in _UNIT_HEURISTIC_CODE_PATTERNS:
+                if is_copy_file and rule_name in {
+                    "whole-budget-string-check",
+                    "level-word-code-dispatch",
+                }:
+                    continue
+                if pattern.search(line) is None:
+                    continue
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden unit/level heuristic {rule_name!r}; "
+                        "read unit relations, flags, printed codes and level names from the API "
+                        "or instance.toml"
+                    )
+
+        if is_copy_file:
+            match = _COPY_DEPT_ROOT_HEADING_RE.search(code_text)
+            if match is not None:
+                rule_name = "copy-department-root-heading"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; department root "
+                        "headings belong in instance.toml under [framework.department_heading]"
+                    )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_UNIT_HEURISTICS_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_unit_heuristics() -> None:
+    """Gate stage refusing label/code unit heuristics and hardcoded level names in web/."""
+    violations = find_unit_heuristics_violations(PROJECT_ROOT)
+    if violations:
+        print("unit heuristics or hardcoded level names found under web/*/src/:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
     ("Form Rows", check_form_rows),
+    ("Unit Heuristics", check_unit_heuristics),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
     "Form Rows": "repo",
+    "Unit Heuristics": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -881,6 +1068,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Form Rows": [
         "scripts/project_checks.py",
         "packages/haushalt/src/**/*.py",
+    ],
+    "Unit Heuristics": [
+        "scripts/project_checks.py",
+        "web/*/src/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

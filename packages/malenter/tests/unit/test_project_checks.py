@@ -444,3 +444,120 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
     assert any(f"{name}.py" in v for v in violations), (
         f"expected Form Rows violation for {name}, got {violations}"
     )
+
+
+def test_unit_heuristics_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_unit_heuristics_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Unit Heuristics" in stage_names
+    assert "Unit Heuristics" in mod.STAGE_INPUTS
+    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == set()
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "expected_rule", "snippet"),
+    [
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "moved-unit-symbol",
+            "export function parseMovedUnitReference(label: string) { return label; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "moved-unit-label-regex",
+            r"const RE = /\bab\s+(\d{4})\s*:\s*([A-Za-z0-9.-]+)/i;" + "\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "building-twin-symbol",
+            "export function isBuildingUnitTwin(a: string) { return Boolean(a); }\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "building-label-regex",
+            "const BLDG = /geb[äa]ude|liegenschaft/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/topics.ts",
+            "central-property-code-heuristic",
+            'export const isProp = (c: string) => c.startsWith("1.1.1");\n',
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "whole-budget-string-check",
+            'export const isOverall = (u: { level: string }) => u.level === "Gesamthaushalt";\n',
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "framework-code-reconstructor",
+            "export function formatFrameworkKeyAsCode(level: string, key: string) { return level + key; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/corrections.ts",
+            "level-word-code-dispatch",
+            'export function fmt(level: string) { if (level === "Produktgruppe") return "1.1.1"; return ""; }\n',
+        ),
+        (
+            "web/haushalt/src/copy/de.ts",
+            "copy-level-plain-names",
+            'export const de = { unitView: { levelPlainNames: { Produktbudget: "Produkt" } } };\n',
+        ),
+        (
+            "web/haushalt/src/copy/de.ts",
+            "copy-department-root-heading",
+            'export const de = { lenses: { department: { name: "Amt", rootHeading: { planned: "Wer?" } } } };\n',
+        ),
+    ],
+)
+def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
+    tmp_path: Path,
+    rel_path: str,
+    expected_rule: str,
+    snippet: str,
+) -> None:
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={})
+    assert any(rel_path in v and expected_rule in v for v in violations), (
+        f"expected {expected_rule} violation for {rel_path}, got {violations}"
+    )
+
+
+def test_unit_heuristics_stage_allows_clean_api_reads_and_copy_prose(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    copy_dir = tmp_path / "web/haushalt/src/copy"
+    lib_dir.mkdir(parents=True)
+    copy_dir.mkdir(parents=True)
+
+    (lib_dir / "clean.ts").write_text(
+        "// Comment mentioning Gesamthaushalt and ab 2026: 440104 is ignored.\n"
+        "export const isMoved = (u: { moved_to?: { year: number; key: string } | null }) => Boolean(u.moved_to);\n"
+        "export const isBldg = (u: { building_for?: string | null }) => Boolean(u.building_for);\n"
+        "export const isWhole = (u: { is_whole_budget?: boolean }) => u.is_whole_budget === true;\n",
+        encoding="utf-8",
+    )
+    (copy_dir / "de.ts").write_text(
+        "export const de = {\n"
+        '  lenses: { task: { rootHeading: { planned: "Welche Aufgaben?" } }, department: { name: "Nach Zuständigkeit" } },\n'
+        '  glossary: { term: "Produktbereich und Produktgruppe" },\n'
+        "};\n",
+        encoding="utf-8",
+    )
+
+    assert mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={}) == []
+
+
+def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    violations = mod.find_unit_heuristics_violations(
+        tmp_path,
+        allowed_exceptions={("web/haushalt/src/lib/gone.ts", "moved-unit-symbol"): "old reason"},
+    )
+    assert any(
+        "stale ALLOWED_UNIT_HEURISTICS_EXCEPTIONS" in v and "gone.ts" in v for v in violations
+    )
