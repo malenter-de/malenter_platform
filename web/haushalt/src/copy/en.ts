@@ -1334,8 +1334,7 @@ export const en: Copy = {
 		q2SentenceCombined:
 			"In {year}, {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}) brought in the most.",
 		q2SentencePlanHint: " For {planYear}, planned values appear as open markers in the chart.",
-		q2SharedYearDiffShort:
-			"In the shared year {year}, the annual accounts differ from official statistics: {details} (cash-basis vs accrual accounting).",
+		q2SharedYearDiffShort: "In the shared year {year}, the annual accounts differ from official statistics: {details}.",
 		q2IncomeLinkIntro: "Single accounts and the course since {budgetFirstYear} live on the income pages:",
 		q2IncomeLinkTaxes: "Taxes in the {year} budget",
 		q2IncomeLinkOverview: "All income {year}",

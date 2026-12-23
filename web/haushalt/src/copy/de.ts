@@ -1403,7 +1403,7 @@ export const de = {
 			"{year} brachten {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}) am meisten ein.",
 		q2SentencePlanHint: " Für {planYear} stehen die geplanten Werte als offene Punkte im Diagramm.",
 		q2SharedYearDiffShort:
-			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der amtlichen Statistik ab: {details} (Kassen- gegen Ergebnisrechnung).",
+			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der amtlichen Statistik ab: {details}.",
 		q2IncomeLinkIntro: "Einzelkonten und Verlauf seit {budgetFirstYear} stehen auf den Einnahmeseiten:",
 		q2IncomeLinkTaxes: "Steuern im Haushalt {year}",
 		q2IncomeLinkOverview: "Alle Einnahmen {year}",
