@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
+import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
@@ -13,7 +14,14 @@ import { prepareAccountsExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichAccountsPayload, enrichCorrection, enrichLine, PARTIAL_RESULT_27_META } from "./helpers/row-meta.mjs";
+import {
+	enrichAccountsPayload,
+	enrichCorrection,
+	enrichKind,
+	enrichLine,
+	enrichUnitDetail,
+	PARTIAL_RESULT_27_META,
+} from "./helpers/row-meta.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -531,4 +539,112 @@ test("Review 2 L5: incomeKindSlug and expenseKindSlug throw when API slug is mis
 		/slug_en.*haushalt release.*haushalt freeze/i,
 		"expenseKindSlug must fail loudly when slug_en is missing",
 	);
+});
+
+test("Review 3 L2: preparePlanKindsModel shows global expense cut (sign=+1) as subtracted on screen and in CSV", () => {
+	const root = {
+		id: "root",
+		parent: null,
+		kind: "root",
+		label: "Gesamtbudget",
+		code: null,
+		unit: null,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 500_000, expenses: 350_000, result: 150_000 }],
+		kinds: [
+			{
+				row: 1,
+				label: "Steuern und ähnliche Abgaben",
+				sign: 1,
+				feeds: 10,
+				...PARTIAL_RESULT_27_META[1],
+				amounts: [500_000],
+			},
+			{
+				row: 11,
+				label: "Personalaufwendungen",
+				sign: -1,
+				feeds: 19,
+				...PARTIAL_RESULT_27_META[11],
+				amounts: [400_000],
+			},
+			{
+				row: 18,
+				label: "Globale Minderaufwendungen",
+				sign: 1,
+				feeds: 19,
+				...PARTIAL_RESULT_27_META[18],
+				amounts: [50_000],
+			},
+		],
+	};
+	const model = preparePlanKindsModel(root, { fiscalYear: 2026, role: "plan" }, 2026, "de");
+	assert.ok(model);
+	const expGroup = model.groups.find((g) => g.id === "expenses");
+	assert.ok(expGroup);
+	const cutRow = expGroup.rows.find((r) => r.row === 18);
+	assert.ok(cutRow);
+	assert.match(
+		cutRow.amountExact ?? "",
+		/^\u221250\.000\s*€$/,
+		`global expense cut exact amount must carry a minus sign, got ${cutRow.amountExact}`,
+	);
+	assert.match(
+		cutRow.amountPlain ?? "",
+		/^\u2212/,
+		`global expense cut plain amount must carry a minus sign, got ${cutRow.amountPlain}`,
+	);
+	const csvBody = decodeURIComponent(model.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	const csvCutLine = csvBody.split("\n").find((ln) => ln.includes("Globale Minderaufwendungen"));
+	assert.ok(csvCutLine, "CSV must contain row 18");
+	assert.ok(
+		csvCutLine.endsWith(",-50000"),
+		`CSV row for global expense cut must be negative (-50000), got: ${csvCutLine}`,
+	);
+});
+
+test("Review 3 L7: row-meta helper throws on unknown rows and uses partial form for Gesamtbudget", () => {
+	assert.throws(
+		() => enrichKind({ row: 51, label: "Unbekannte Zeile", sign: -1, feeds: 18, amounts: [100] }),
+		/unknown.*row 51|row 51/i,
+		"enrichKind must throw for a row missing in row-meta.json instead of fabricating metadata",
+	);
+	assert.throws(
+		() => enrichLine({ row: 51, item: null, label: "Unbekannte Zeile", total: false, amounts: [100] }, "financial"),
+		/unknown.*row 51|row 51/i,
+		"enrichLine must throw for an unknown financial row instead of inventing zeile-51",
+	);
+	const corr = enrichCorrection({
+		kind: "amend",
+		unit: {
+			slug: "gesamtbudget",
+			level: "Gesamtbudget",
+			key: null,
+			code: null,
+			name: "Gesamtbudget",
+			is_whole_budget: true,
+		},
+		statement: "result",
+		row: 24,
+		label: "Erträge aus internen Leistungsbeziehungen",
+	});
+	assert.equal(corr.block, "internal", "Gesamtbudget is a partial form (row 24 is internal, not overall closing)");
+	const detail = enrichUnitDetail({
+		unit: {
+			slug: "gesamtbudget",
+			level: "Gesamtbudget",
+			key: null,
+			code: null,
+			name: "Gesamtbudget",
+			is_whole_budget: true,
+		},
+		tables: [
+			{
+				statement: "result",
+				lines: [
+					{ row: 24, item: null, label: "Erträge aus internen Leistungsbeziehungen", total: false, amounts: [0] },
+				],
+			},
+		],
+	});
+	assert.equal(detail.tables[0].lines[0].block, "internal");
 });
