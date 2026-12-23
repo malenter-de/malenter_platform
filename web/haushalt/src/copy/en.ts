@@ -575,7 +575,7 @@ export const en: Copy = {
 		pagePrefix: "p. {page}",
 		totalLabel: "Printed annual-accounts total",
 		explorerSumExactNoRounding: "(exact {exactAmount}; the rows add up to this total).",
-		explorerSumDiff: "(exact {exactAmount}; sum of listed rows: {itemsExact}).",
+		explorerSumExactOnly: "(exact {exactAmount}).",
 		roundingNoteActual:
 			"Rounding difference in “{col}”: due to cent rounding, the line items differ by {diff} from the printed total (shares are rounded).",
 		roundingNotePlan:

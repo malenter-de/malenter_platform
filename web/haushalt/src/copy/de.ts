@@ -639,7 +639,7 @@ export const de = {
 		pagePrefix: "S. {page}",
 		totalLabel: "Summe laut Jahresabschluss",
 		explorerSumExactNoRounding: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag).",
-		explorerSumDiff: "(genau {exactAmount}; Summe der einzelnen Zeilen: {itemsExact}).",
+		explorerSumExactOnly: "(genau {exactAmount}).",
 		roundingNoteActual:
 			"Rundungsdifferenz in „{col}“: Durch Cent-Rundung weichen die Einzelposten um {diff} von der gedruckten Summe ab (Anteile sind gerundet).",
 		roundingNotePlan:

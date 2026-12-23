@@ -700,11 +700,8 @@ export function prepareAccountsKindExplorer(params: {
 	const hasAnyTableRoundingDiff =
 		breakdown.roundingDiffActual !== 0 || (breakdown.hasUpdatedPlan && breakdown.roundingDiffPlan !== 0);
 	const sumSummaryDetail =
-		breakdown.roundingDiffActual !== 0 && breakdown.itemsActualSum !== null
-			? fill(t.accountsItems.explorerSumDiff, {
-					exactAmount,
-					itemsExact: formatAmtExact(breakdown.itemsActualSum),
-				})
+		breakdown.roundingDiffActual !== 0
+			? fill(t.accountsItems.explorerSumExactOnly, { exactAmount })
 			: hasAnyTableRoundingDiff
 				? fill(t.accountsItems.explorerSumExactNoRounding, { exactAmount })
 				: fill(t.explorer.sumDetail, { exactAmount });
