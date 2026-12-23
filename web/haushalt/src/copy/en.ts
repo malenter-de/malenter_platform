@@ -1283,7 +1283,7 @@ export const en: Copy = {
 		sourceSwitchLegend: "Source switch",
 		planLegend: "Plan (open)",
 		accountsLegend: "Annual accounts (dashed)",
-		accountsPlanLegend: "Accounts (dashed) · plan (open)",
+		accountsPlanLegend: "Accounts / plan",
 		overviewResultLegend: "Budget plan overview (result, rounded to €1,000)",
 		overviewPlanLegend: "Budget plan overview (plan, rounded to €1,000)",
 		statSourceLegend: "Official statistics",

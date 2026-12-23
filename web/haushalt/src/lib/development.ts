@@ -48,9 +48,9 @@ import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
 import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
-export const SHARED_CHART_WIDTH = 760;
-export const SHARED_PAD_LEFT = 76;
-export const SHARED_PAD_RIGHT = 36;
+export const SHARED_CHART_WIDTH = 620;
+export const SHARED_PAD_LEFT = 118;
+export const SHARED_PAD_RIGHT = 32;
 
 export type HistorySeriesKind = "stat" | "stat-alt" | "accounts" | "overview-result" | "plan";
 
@@ -348,7 +348,7 @@ function buildZeroBaselineTicks(
 			unit === "EUR"
 				? val === 0
 					? formatEuroExact(0, locale)
-					: formatEuroShort(val, locale)
+					: formatEuroShort(val, locale).replace(/[,.]0(?=\s)/, "")
 				: formatEuroExact(Math.round(val), locale);
 		ticks.push({ value: val, label });
 	}

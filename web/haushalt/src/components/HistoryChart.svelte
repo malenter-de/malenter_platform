@@ -40,10 +40,10 @@ const {
 	missingGapWord,
 }: Props = $props();
 
-const PANEL_HEIGHT_SINGLE = 236;
-const PANEL_HEIGHT_STACKED = 196;
-const PANEL_GAP = 26;
-const PAD_BOTTOM = 36;
+const PANEL_HEIGHT_SINGLE = 248;
+const PANEL_HEIGHT_STACKED = 212;
+const PANEL_GAP = 28;
+const PAD_BOTTOM = 44;
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
@@ -102,6 +102,12 @@ const layout = $derived.by(() => {
 		}
 	}
 
+	const midTickIdx = xTicks.length >= 3 ? Math.floor(xTicks.length / 2) : -1;
+	const xTicksStyled = xTicks.map((t, i) => ({
+		...t,
+		phoneKeep: i === 0 || i === xTicks.length - 1 || i === midTickIdx,
+	}));
+
 	const multiPanel = model.panels.length > 1;
 	const basePanelHeight = multiPanel ? PANEL_HEIGHT_STACKED : PANEL_HEIGHT_SINGLE;
 
@@ -119,8 +125,8 @@ const layout = $derived.by(() => {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? 20 : 0;
-		const breakOffset = panel.breaks.length > 0 ? 28 : 14;
+		const titleOffset = panel.title ? 26 : 6;
+		const breakOffset = panel.breaks.length > 0 ? 32 : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
 		const panelBottom = cursorY + basePanelHeight - (isLast ? PAD_BOTTOM : 14);
 
@@ -215,7 +221,7 @@ const layout = $derived.by(() => {
 			flushCluster();
 		}
 
-		const titleY = cursorY + 14;
+		const titleY = cursorY + 20;
 		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
 		return {
 			id: panel.id,
@@ -268,7 +274,7 @@ const layout = $derived.by(() => {
 	return {
 		width: fixedWidth,
 		height: totalHeight,
-		xTicks,
+		xTicks: xTicksStyled,
 		panels,
 		legendSeries,
 		hasAnyBreakLines,
@@ -434,7 +440,13 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#each layout.xTicks as xt (xt.year)}
-				<text class="year-tick tnum" x={xt.x} y={layout.height - 12} text-anchor="middle" data-axis-year={xt.year}>
+				<text
+					class={xt.phoneKeep ? "year-tick tnum" : "year-tick year-tick-desktop-only tnum"}
+					x={xt.x}
+					y={layout.height - 12}
+					text-anchor="middle"
+					data-axis-year={xt.year}
+				>
 					{xt.year}
 				</text>
 			{/each}
@@ -544,7 +556,7 @@ const descId = $derived(`${idPrefix}-desc`);
 .chart-scroll :global(svg) {
 	display: block;
 	width: 100%;
-	min-width: 38rem;
+	min-width: 0;
 	height: auto;
 }
 
@@ -677,7 +689,31 @@ const descId = $derived(`${idPrefix}-desc`);
 
 @media (max-width: 47.99rem) {
 	.history-chart {
-		padding: 0.85rem;
+		padding: 0.7rem 0.55rem;
+	}
+
+	.chart-legend {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+
+	.leg-item {
+		white-space: nowrap;
+	}
+}
+
+@media (max-width: 32rem) {
+	.history-chart :global(.year-tick-desktop-only) {
+		display: none;
+	}
+
+	.history-chart :global(.y-tick),
+	.history-chart :global(.year-tick),
+	.history-chart :global(.panel-title),
+	.history-chart :global(.history-break-label),
+	.history-chart :global(.history-gap-label) {
+		font-size: 24px;
 	}
 }
 </style>

@@ -1352,7 +1352,7 @@ export const de = {
 		sourceSwitchLegend: "Quellenwechsel",
 		planLegend: "Plan (offen)",
 		accountsLegend: "Jahresabschluss (gestrichelt)",
-		accountsPlanLegend: "Abschluss (gestrichelt) · Plan (offen)",
+		accountsPlanLegend: "Abschluss / Plan",
 		overviewResultLegend: "Haushaltsplan-Übersicht (Ergebnis, auf 1.000 € gerundet)",
 		overviewPlanLegend: "Haushaltsplan-Übersicht (Ansatz, auf 1.000 € gerundet)",
 		statSourceLegend: "Amtliche Statistik",

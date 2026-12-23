@@ -60,11 +60,11 @@ const {
 	fixedWidth,
 }: Props = $props();
 
-const PAD_TOP = $derived(breaks.length > 0 || sourceTransition ? 34 : 20);
-const PAD_BOTTOM = 38;
-const PAD_LEFT = $derived(fixedPadLeft ?? 56);
-const PAD_RIGHT = $derived(fixedPadRight ?? 24);
-const HEIGHT = 228;
+const PAD_TOP = $derived(breaks.length > 0 || sourceTransition ? 40 : 24);
+const PAD_BOTTOM = 44;
+const PAD_LEFT = $derived(fixedPadLeft ?? 80);
+const PAD_RIGHT = $derived(fixedPadRight ?? 32);
+const HEIGHT = 244;
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: ReadonlySet<number>): StepSeriesPoint[][] {
@@ -91,7 +91,7 @@ function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: Reado
 
 const layout = $derived.by(() => {
 	const count = Math.max(1, years.length);
-	const width = fixedWidth ?? Math.max(560, PAD_LEFT + PAD_RIGHT + count * 30);
+	const width = fixedWidth ?? Math.min(620, Math.max(480, PAD_LEFT + PAD_RIGHT + count * 22));
 	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
 
@@ -142,6 +142,11 @@ const layout = $derived.by(() => {
 			xTicks.push({ year, x });
 		}
 	}
+	const midTickIdx = xTicks.length >= 3 ? Math.floor(xTicks.length / 2) : -1;
+	const xTicksStyled = xTicks.map((t, i) => ({
+		...t,
+		phoneKeep: i === 0 || i === xTicks.length - 1 || i === midTickIdx,
+	}));
 
 	const gridTicks = yTicks.map((yt) => ({
 		value: yt.value,
@@ -192,7 +197,16 @@ const layout = $derived.by(() => {
 				})()
 			: null;
 
-	return { width, height: HEIGHT, xTicks, gridTicks, renderedSeries, breakLines, visibleBreakNotes, sourceLine };
+	return {
+		width,
+		height: HEIGHT,
+		xTicks: xTicksStyled,
+		gridTicks,
+		renderedSeries,
+		breakLines,
+		visibleBreakNotes,
+		sourceLine,
+	};
 });
 
 const capId = $derived(`${idPrefix}-cap`);
@@ -256,7 +270,7 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="step-break-marker" data-series-break-line={brk.year}>
 					<line x1={brk.x} x2={brk.x} y1={PAD_TOP - 8} y2={HEIGHT - PAD_BOTTOM + 4} class="step-break-line" />
-					<text class="step-break-label" x={brk.labelX} y={14} text-anchor={brk.anchor} data-break-badge={brk.num}>
+					<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor} data-break-badge={brk.num}>
 						{brk.label}
 					</text>
 				</g>
@@ -316,7 +330,13 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#each layout.xTicks as xt (xt.year)}
-				<text class="year-tick tnum" x={xt.x} y={HEIGHT - 14} text-anchor="middle" data-axis-year={xt.year}>
+				<text
+					class={xt.phoneKeep ? "year-tick tnum" : "year-tick year-tick-desktop-only tnum"}
+					x={xt.x}
+					y={HEIGHT - 14}
+					text-anchor="middle"
+					data-axis-year={xt.year}
+				>
 					{xt.year}
 				</text>
 			{/each}
@@ -423,7 +443,7 @@ const descId = $derived(`${idPrefix}-desc`);
 .step-chart :global(svg) {
 	display: block;
 	width: 100%;
-	min-width: 38rem;
+	min-width: 0;
 	height: auto;
 }
 
@@ -521,7 +541,30 @@ const descId = $derived(`${idPrefix}-desc`);
 
 @media (max-width: 47.99rem) {
 	.step-chart {
-		padding: 0.85rem;
+		padding: 0.7rem 0.55rem;
+	}
+
+	.chart-legend {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+
+	.leg-item {
+		white-space: nowrap;
+	}
+}
+
+@media (max-width: 32rem) {
+	.step-chart :global(.year-tick-desktop-only) {
+		display: none;
+	}
+
+	.step-chart :global(.y-tick),
+	.step-chart :global(.year-tick),
+	.step-chart :global(.step-break-label),
+	.step-chart :global(.step-source-label) {
+		font-size: 24px;
 	}
 }
 </style>
