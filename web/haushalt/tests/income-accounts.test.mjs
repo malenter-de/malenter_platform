@@ -28,12 +28,14 @@ import {
 	prepareAccountsKindExplorer,
 	prepareExpenseKindItemsCourse,
 } from "../src/lib/accounts-items.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
 import {
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
 	prepareIncomeOverviewExplorer,
 } from "../src/lib/income.ts";
 import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
+import { prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -757,6 +759,100 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 		"expense course must keep the newest non-empty label (2021), not the empty 2022 fallback",
 	);
 	assert.doesNotMatch(expSeries.label, /im Plan ohne Namen/i);
+
+	// Review 2 L1: pin prepareTopicItemsCourse keeping the newest non-empty account label when a newer year prints "".
+	const makeTopicPlan = (planYear, fiscalYear, role, label, amount) => {
+		const taskIndex = indexLensTree({
+			area: { ars: "999990000000", name: "Musterstadt" },
+			plan_year: planYear,
+			lens: "task",
+			columns: [{ column: 1, kind: "result", role, fiscal_year: fiscalYear }],
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamtbudget",
+					code: null,
+					unit: null,
+					figures: [{ fiscal_year: fiscalYear, role, income: amount, expenses: 0, result: amount }],
+				},
+				{
+					id: "unit-gf",
+					parent: "root",
+					kind: "unit",
+					label: "Steuern, allgemeine Zuweisungen und allgemeine Umlagen",
+					code: "6.1.1",
+					unit: { slug: "general-finance", key: "6.1.1", name: "Steuern" },
+					figures: [{ fiscal_year: fiscalYear, role, income: amount, expenses: 0, result: amount }],
+				},
+			],
+		});
+		const detail = {
+			unit: { slug: "general-finance", code: "6.1.1", name: "Steuern" },
+			tables: [
+				{
+					statement: "result",
+					columns: [{ column: 1, kind: "result", role, fiscal_year: fiscalYear }],
+					lines: [
+						{ row: 1, item: null, label: "Steuern und ähnliche Abgaben", page: 10, amounts: [amount] },
+						{ row: 1, item: "4013000", label, page: 10, amounts: [amount] },
+					],
+				},
+			],
+		};
+		return {
+			snapshot: { planYear, taskIndex, document: null, supplements: [] },
+			details: new Map([["general-finance", detail]]),
+		};
+	};
+	const p21 = makeTopicPlan(2021, 2021, "actual", "Gewerbesteuer (alt)", 1_500_000);
+	const p22 = makeTopicPlan(2022, 2022, "actual", "Gewerbesteuer (neu)", 1_800_000);
+	const p23 = makeTopicPlan(2023, 2023, "actual", "", 1_900_000);
+	const topicBudget = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
+		plans: [],
+		years: [2021, 2022, 2023].map((yr) => ({
+			fiscal_year: yr,
+			status: "actual",
+			best: { plan_year: yr, role: "actual", totals: { income: 1_500_000, expenses: 0, result: 1_500_000 } },
+		})),
+	};
+	const topicCourse = prepareTopicItemsCourse({
+		topic: {
+			id: "steuern",
+			nameDe: "Steuern",
+			nameEn: "Taxes",
+			synonymsDe: [],
+			synonymsEn: [],
+			measure: "income",
+			codes: ["6.1.1"],
+			unitNames: [],
+			items: ["4013000"],
+		},
+		fiscalYear: 2023,
+		budget: topicBudget,
+		snapshots: new Map([
+			[2021, p21.snapshot],
+			[2022, p22.snapshot],
+			[2023, p23.snapshot],
+		]),
+		detailsByPlanYear: new Map([
+			[2021, p21.details],
+			[2022, p22.details],
+			[2023, p23.details],
+		]),
+		baseColorSlot: "income",
+		locale: "de",
+	});
+	const topicSeries = topicCourse.items.find((s) => s.itemCode === "4013000");
+	assert.ok(topicSeries, "4013000 must appear in the topic multi-year course");
+	assert.equal(
+		topicSeries.label,
+		"Gewerbesteuer (neu)",
+		"topic course must keep the newest non-empty label (2022), not the empty 2023 label",
+	);
 });
 
 test("M1: multi-year income and expense courses emit truncatedLabelNote when any course label is cut off in the plan", () => {
