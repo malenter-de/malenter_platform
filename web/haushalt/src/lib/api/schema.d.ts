@@ -1224,6 +1224,8 @@ export interface components {
 			from_row_line_only: boolean;
 			whole_budget_included: boolean | null;
 			tax_overview_source: components["schemas"]["IncomeTaxOverviewSource"] | null;
+			/** @description Original non-zero accounts dropped by a supplementary budget that reprinted this levy row without single accounts. */
+			dropped_original_accounts?: components["schemas"]["IncomeDroppedAccount"][];
 		};
 		/** @description Payments passed on to district and state (transfer levies and loan interest) alongside the year's tax base and the statutory district levy. */
 		DistrictStateLevies: {

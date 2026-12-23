@@ -1145,6 +1145,9 @@ def _build_district_state_levies(
         "from_row_line_only": False,
         "whole_budget_included": None,
         "tax_overview_source": raw_transfers.tax_overview_source,
+        "dropped_original_accounts": list(
+            raw_transfers.all_dropped_original_accounts or raw_transfers.dropped_original_accounts
+        ),
     }
 
     raw_interest = _extract_unit_block_accounts(
@@ -1312,9 +1315,16 @@ def _build_district_state_levies(
         "from_row_line_only": from_row_line_only,
         "whole_budget_included": whole_budget_included,
         "tax_overview_source": None,
+        "dropped_original_accounts": list(
+            raw_interest.all_dropped_original_accounts or raw_interest.dropped_original_accounts
+        ),
     }
 
-    if not transfer_accounts and not interest_accounts:
+    if (
+        not transfer_accounts
+        and not interest_accounts
+        and not transfers_block["dropped_original_accounts"]
+    ):
         return None
 
     district_levy = next((acc for acc in transfer_accounts if acc["is_district_levy"]), None)

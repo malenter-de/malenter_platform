@@ -2610,6 +2610,12 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/IncomeTaxOverviewSource"}
             - {type: "null"}
+        dropped_original_accounts:
+          type: array
+          description: >-
+            Original non-zero accounts dropped by a supplementary budget that
+            reprinted this levy row without single accounts.
+          items: {$ref: "#/components/schemas/IncomeDroppedAccount"}
     DistrictStateLevies:
       type: object
       description: >-
