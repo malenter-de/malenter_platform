@@ -1501,7 +1501,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		const panels: HistoryChartPanel[] = [];
 		let hasPlanMarkers = false;
-		const hasAccountsSeries = false;
+		let hasAccountsSeries = false;
 
 		// Top panel: EUR (Director 3: keep key grants and district levy only — trade-tax levy stays in the table;
 		// overview draws ONLY years not already in annual accounts so no year is ever drawn twice).
@@ -1599,6 +1599,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 			// Exact annual accounts (2019–2025, after the 2019 break; never drawn on top of overview).
 			if (kgAccMap.size > 0) {
+				hasAccountsSeries = true;
 				for (const v of kgAccMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-kg-accounts",
@@ -1635,6 +1636,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 			if (dlAccMap.size > 0) {
+				hasAccountsSeries = true;
 				for (const v of dlAccMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-dl-accounts",

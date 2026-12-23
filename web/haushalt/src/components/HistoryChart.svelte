@@ -24,6 +24,8 @@ interface Props {
 	planLegendLabel: string;
 	accountsLegendLabel: string;
 	accountsPlanLegendLabel?: string;
+	accountsShortLabel?: string;
+	planShortLabel?: string;
 	missingGapWord: string;
 }
 
@@ -37,6 +39,8 @@ const {
 	planLegendLabel,
 	accountsLegendLabel,
 	accountsPlanLegendLabel,
+	accountsShortLabel,
+	planShortLabel,
 	missingGapWord,
 }: Props = $props();
 
@@ -271,6 +275,11 @@ const layout = $derived.by(() => {
 	}
 
 	const hasAnyBreakLines = panels.some((p) => p.breakLines.length > 0);
+	const combineAccountsPlan =
+		model.hasAccountsSeries &&
+		model.hasPlanMarkers &&
+		Boolean(accountsPlanLegendLabel) &&
+		legendSeries.length + 2 + (hasAnyBreakLines ? 1 : 0) > 5;
 	return {
 		width: fixedWidth,
 		height: totalHeight,
@@ -278,6 +287,7 @@ const layout = $derived.by(() => {
 		panels,
 		legendSeries,
 		hasAnyBreakLines,
+		combineAccountsPlan,
 		numberedBreakNotes,
 	};
 });
@@ -308,11 +318,13 @@ const descId = $derived(`${idPrefix}-desc`);
 					{s.label}
 				</span>
 			{/each}
-			{#if model.hasAccountsSeries && model.hasPlanMarkers && accountsPlanLegendLabel}
+			{#if layout.combineAccountsPlan}
 				<span class="leg-item" data-history-accounts-plan-legend data-history-accounts-legend data-history-plan-legend>
 					<span class="leg-accounts-dot" aria-hidden="true"></span>
+					<span>{accountsShortLabel ?? accountsLegendLabel}</span>
+					<span aria-hidden="true">/</span>
 					<span class="leg-plan-dot" aria-hidden="true"></span>
-					{accountsPlanLegendLabel}
+					<span>{planShortLabel ?? planLegendLabel}</span>
 				</span>
 			{:else}
 				{#if model.hasAccountsSeries}
