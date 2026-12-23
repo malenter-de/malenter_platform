@@ -85,6 +85,57 @@ doppik_since = "2019-01-01"
 source_de = "Haushaltsplan 2020, Vorbericht"
 source_en = "2020 budget plan, preliminary report"
 
+# Everyday search words mapped to budget units by state product-framework code
+# or unit name. Validated against the released plan trees at build time.
+[[unit_synonyms]]
+codes = ["4.2.1", "2.8.1"]
+terms_de = ["Verein", "Vereine", "Sportverein", "Sportvereine", "Kulturverein", "Vereinsförderung"]
+terms_en = ["club", "clubs", "sports club", "association"]
+
+[[unit_synonyms]]
+codes = ["3.1.5.50"]
+unit_names = ["Asylunterkünfte"]
+terms_de = ["Flüchtling", "Flüchtlinge", "Geflüchtete", "Flüchtlingsunterkunft"]
+terms_en = ["refugee", "refugees", "asylum"]
+
+[[unit_synonyms]]
+codes = ["1.1.1.00"]
+terms_de = ["Bürgermeister", "Bürgermeisterin", "Bürgermeisteramt", "Politik", "Gemeindevertretung", "Gemeinderat"]
+terms_en = ["mayor", "politics", "council", "local council"]
+
+[[unit_synonyms]]
+codes = ["5.4.1.00", "5.7.3.50"]
+terms_de = ["Winterdienst", "Streudienst", "Schneeräumung", "Bauhof"]
+terms_en = ["winter service", "gritting", "snow clearing", "municipal depot"]
+
+[[unit_synonyms]]
+codes = ["5.5.3"]
+terms_de = ["Friedhof", "Friedhöfe", "Grab", "Gräber", "Beerdigung"]
+terms_en = ["cemetery", "cemeteries", "burial", "funeral"]
+
+# Units whose running expenses in the core budget are 0 € because the task
+# is carried out outside the core budget. Each entry cites the archived
+# official document and PDF page that proves the delegation.
+[[outside_core_budget]]
+codes = ["5.3.8.00"]
+note_de = "Die Abwasserbeseitigung wurde 2006 an den Zweckverband Ostholstein übertragen (Haushaltsplan 2026, Seite 48)."
+note_en = "Wastewater disposal was transferred to Zweckverband Ostholstein in 2006 (2026 budget plan, page 48)."
+
+[[outside_core_budget]]
+codes = ["5.3.1.00", "5.3.5.00"]
+note_de = "Strom- und Energieversorgung liegen bei Gemeindewerke Malente AöR und GmbH außerhalb des Kernhaushalts (Haushaltsplan 2025, Seite 17)."
+note_en = "Electricity and energy supply lie outside the core budget with Gemeindewerke Malente AöR and GmbH (2025 budget plan, page 17)."
+
+[[outside_core_budget]]
+codes = ["5.3.2.00", "5.3.4.00"]
+note_de = "Gas- und Wärmeversorgung liegen bei der Gemeindewerke Malente GmbH außerhalb des Kernhaushalts (Haushaltsplan 2025, Seite 17)."
+note_en = "Gas and heating supply lie outside the core budget with Gemeindewerke Malente GmbH (2025 budget plan, page 17)."
+
+[[outside_core_budget]]
+codes = ["5.3.3.00"]
+note_de = "Die Wasserversorgung liegt bei der Gemeindewerke Malente AöR außerhalb des Kernhaushalts (Haushaltsplan 2025, Seite 17)."
+note_en = "Water supply lies outside the core budget with Gemeindewerke Malente AöR (2025 budget plan, page 17)."
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

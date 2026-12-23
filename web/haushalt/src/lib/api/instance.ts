@@ -15,12 +15,16 @@ import { fileURLToPath } from "node:url";
 import {
 	type AccountingSwitchConfig,
 	type AreaEnglishNames,
+	type OutsideCoreBudgetNoteConfig,
 	type PortalConfig,
 	type PortalLocalizedLinks,
 	parseInstanceAccounting,
 	parseInstanceAreaNamesEn,
 	parseInstanceArs,
+	parseInstanceOutsideCoreBudgetNotes,
+	parseInstanceUnitSynonyms,
 	parsePortalConfig,
+	type UnitSynonymConfig,
 } from "../instance-config.ts";
 import {
 	formatAvailableAreas,
@@ -29,7 +33,14 @@ import {
 	resolveOptionalApiDir,
 } from "./frozen.ts";
 
-export type { AccountingSwitchConfig, AreaEnglishNames, PortalConfig, PortalLocalizedLinks };
+export type {
+	AccountingSwitchConfig,
+	AreaEnglishNames,
+	OutsideCoreBudgetNoteConfig,
+	PortalConfig,
+	PortalLocalizedLinks,
+	UnitSynonymConfig,
+};
 
 export interface LoadInstanceOptions {
 	cwd?: string;
@@ -377,6 +388,63 @@ export async function loadAccountingSwitch(
 	const parsed = parseInstanceAccounting(raw);
 	cachedAccountingKey = cacheKey;
 	cachedAccountingValue = parsed;
+	return parsed;
+}
+
+let cachedUnitSynonymsKey: string | null = null;
+let cachedUnitSynonymsValue: UnitSynonymConfig[] = [];
+
+/**
+ * Load optional `[[unit_synonyms]]` entries from the active municipality's
+ * `instance.toml`. Returns `[]` when none are configured.
+ */
+export async function loadUnitSynonyms(ars: string, opts: LoadInstanceOptions = {}): Promise<UnitSynonymConfig[]> {
+	const resolved = resolveInstanceLocationSync(ars, opts);
+	if (!resolved) return [];
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = statSync(resolved.filePath);
+	} catch {
+		return [];
+	}
+	const cacheKey = `${ars}|${resolved.filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedUnitSynonymsKey === cacheKey) {
+		return cachedUnitSynonymsValue;
+	}
+	const raw = readFileSync(resolved.filePath, "utf8");
+	const parsed = parseInstanceUnitSynonyms(raw, resolved.filePath);
+	cachedUnitSynonymsKey = cacheKey;
+	cachedUnitSynonymsValue = parsed;
+	return parsed;
+}
+
+let cachedOutsideCoreKey: string | null = null;
+let cachedOutsideCoreValue: OutsideCoreBudgetNoteConfig[] = [];
+
+/**
+ * Load optional `[[outside_core_budget]]` notes from the active municipality's
+ * `instance.toml`. Returns `[]` when none are configured.
+ */
+export async function loadOutsideCoreBudgetNotes(
+	ars: string,
+	opts: LoadInstanceOptions = {},
+): Promise<OutsideCoreBudgetNoteConfig[]> {
+	const resolved = resolveInstanceLocationSync(ars, opts);
+	if (!resolved) return [];
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = statSync(resolved.filePath);
+	} catch {
+		return [];
+	}
+	const cacheKey = `${ars}|${resolved.filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedOutsideCoreKey === cacheKey) {
+		return cachedOutsideCoreValue;
+	}
+	const raw = readFileSync(resolved.filePath, "utf8");
+	const parsed = parseInstanceOutsideCoreBudgetNotes(raw, resolved.filePath);
+	cachedOutsideCoreKey = cacheKey;
+	cachedOutsideCoreValue = parsed;
 	return parsed;
 }
 
