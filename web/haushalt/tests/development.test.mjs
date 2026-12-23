@@ -743,7 +743,11 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.districtState);
 	assert.deepEqual(model.districtState.chart.years, model.yearsAsc);
 	assert.ok(model.districtState.chart.hasPlanMarkers);
-	assert.equal(model.districtState.chart.hasAccountsSeries, false);
+	assert.equal(
+		model.districtState.chart.hasAccountsSeries,
+		true,
+		"F1: district chart draws accounts series and must declare hasAccountsSeries=true",
+	);
 	assert.ok(model.districtState.sentence.includes("2019"));
 	assert.ok(model.districtState.sharedYearDiffNote?.includes("2024"));
 
@@ -787,6 +791,24 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 
 	try {
 		await cp(fixtureApiRoot, budgetApiDir, { recursive: true });
+		// Enrich the copied accounts/2024.json & 2025.json with key-grant (4111000) and district-levy (5372000)
+		// account lines so the full-build test exercises real-shaped district-state accounts series as well.
+		for (const accYr of [2024, 2025]) {
+			const accFile = path.join(budgetApiDir, `v1/budget/999990000000/accounts/${accYr}.json`);
+			const accJson = JSON.parse(await readFile(accFile, "utf8"));
+			const colIdx = accJson.columns.findIndex((c) => c.fiscal_year === accYr && c.role === "actual");
+			const row2 = accJson.result.find((r) => r.row === 2);
+			if (row2 && colIdx >= 0 && !(row2.items ?? []).some((it) => it.item === "4111000")) {
+				const amounts = accJson.columns.map((_, i) => (i === colIdx ? (accYr === 2025 ? 4950380 : 4800250) : 0));
+				row2.items = [{ item: "4111000", label: "Schlüsselzuweisungen vom Land", page: 10, amounts }];
+			}
+			const row15 = accJson.result.find((r) => r.row === 15);
+			if (row15 && colIdx >= 0 && !(row15.items ?? []).some((it) => it.item === "5372000")) {
+				const amounts = accJson.columns.map((_, i) => (i === colIdx ? (accYr === 2025 ? 2699775 : 2600180) : 0));
+				row15.items = [{ item: "5372000", label: "Kreisumlage", page: 17, amounts }];
+			}
+			await writeFile(accFile, JSON.stringify(accJson, null, 2));
+		}
 		await writeFile(
 			path.join(tmpBase, "topics.toml"),
 			[
@@ -1212,6 +1234,64 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								debtLeg?.seriesCount,
 								0,
 								`${route}: Director 4 single-line debt panels must leave series out of legend (got ${debtLeg?.seriesCount})`,
+							);
+
+							// F1 & F8: every data-series-kind drawn in an SVG must have a matching legend entry;
+							// district-state has room (5 entries) for distinct accounts & plan entries; taxes pairs each swatch with its word
+							const kindLegendCheck = await browser.eval(`(() => {
+								return [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
+									const id = sec.getAttribute('data-dev-section');
+									const kinds = [...new Set([...sec.querySelectorAll('svg [data-series-kind]')].map((el) => el.getAttribute('data-series-kind')))];
+									const accLeg = sec.querySelector('[data-history-accounts-legend]');
+									const planLeg = sec.querySelector('[data-history-plan-legend]');
+									const combined = sec.querySelector('[data-history-accounts-plan-legend]');
+									let combinedPairsSwatches = false;
+									if (combined) {
+										const children = [...combined.children];
+										const accIdx = children.findIndex((c) => c.classList.contains('leg-accounts-dot'));
+										const planIdx = children.findIndex((c) => c.classList.contains('leg-plan-dot'));
+										combinedPairsSwatches =
+											accIdx >= 0 &&
+											planIdx > accIdx + 1 &&
+											children.slice(accIdx + 1, planIdx).some((c) => (c.textContent?.trim() ?? '').length > 0);
+									}
+									return {
+										id,
+										kinds,
+										hasAccLeg: Boolean(accLeg),
+										hasPlanLeg: Boolean(planLeg),
+										distinctAccAndPlan: Boolean(accLeg && planLeg && accLeg !== planLeg),
+										combinedPairsSwatches,
+									};
+								});
+							})()`);
+							for (const kc of kindLegendCheck) {
+								if (kc.kinds.includes("accounts")) {
+									assert.equal(
+										kc.hasAccLeg,
+										true,
+										`${route} ${kc.id}: F1 SVG draws data-series-kind="accounts" without a legend entry`,
+									);
+								}
+								if (kc.kinds.includes("plan")) {
+									assert.equal(
+										kc.hasPlanLeg,
+										true,
+										`${route} ${kc.id}: F1 SVG draws data-series-kind="plan" without a legend entry`,
+									);
+								}
+							}
+							const distKc = kindLegendCheck.find((k) => k.id === "district-state");
+							assert.equal(
+								distKc?.distinctAccAndPlan,
+								true,
+								`${route}: F1 district-state chart must show separate accounts and plan legend entries (<= 5 total)`,
+							);
+							const taxKc = kindLegendCheck.find((k) => k.id === "taxes");
+							assert.equal(
+								taxKc?.combinedPairsSwatches,
+								true,
+								`${route}: F8 taxes combined accounts/plan legend must pair each swatch beside its own label`,
 							);
 
 							// Director 5 & 6: numbered break marks (1, 2, 3), no "neue Zählweise" text inside SVGs,
