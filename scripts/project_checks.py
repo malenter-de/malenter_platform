@@ -118,7 +118,7 @@ _WEB_API_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("assertArs", re.compile(r"\bfunction\s+assertArs\b")),
     ("formatAreaLabel", re.compile(r"\bfunction\s+formatAreaLabel\b")),
     ("JSON.parse", re.compile(r"\bJSON\.parse\s*\(")),
-    ("readFile", re.compile(r"\breadFile\s*\(")),
+    ("readFile", re.compile(r"\breadFile(?:Sync)?\s*\(")),
 )
 
 # Intentional web API exceptions, keyed by (repo-relative path, pattern name)
