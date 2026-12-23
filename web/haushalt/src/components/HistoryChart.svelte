@@ -23,6 +23,7 @@ interface Props {
 	breakLegendLabel: string;
 	planLegendLabel: string;
 	accountsLegendLabel: string;
+	accountsPlanLegendLabel?: string;
 	missingGapWord: string;
 }
 
@@ -35,6 +36,7 @@ const {
 	breakLegendLabel,
 	planLegendLabel,
 	accountsLegendLabel,
+	accountsPlanLegendLabel,
 	missingGapWord,
 }: Props = $props();
 
@@ -221,6 +223,7 @@ const layout = $derived.by(() => {
 	const totalHeight = Math.max(PANEL_HEIGHT_SINGLE, cursorY);
 
 	// Deduplicated legend items for the figure caption.
+	// Director 4: where a panel draws only one series, its title names it and the legend leaves it out.
 	const legendSeries: {
 		id: string;
 		label: string;
@@ -232,6 +235,8 @@ const layout = $derived.by(() => {
 	}[] = [];
 	const seenLegend = new Set<string>();
 	for (const panel of model.panels) {
+		const nonPlanLabels = new Set(panel.series.filter((s) => s.seriesKind !== "plan").map((s) => s.label));
+		if (nonPlanLabels.size <= 1) continue;
 		for (const s of panel.series) {
 			if (s.seriesKind === "plan") continue;
 			if (s.seriesKind === "accounts" && model.hasAccountsSeries) continue;
@@ -279,17 +284,25 @@ const descId = $derived(`${idPrefix}-desc`);
 					{s.label}
 				</span>
 			{/each}
-			{#if model.hasAccountsSeries}
-				<span class="leg-item" data-history-accounts-legend>
+			{#if model.hasAccountsSeries && model.hasPlanMarkers && accountsPlanLegendLabel}
+				<span class="leg-item" data-history-accounts-plan-legend data-history-accounts-legend data-history-plan-legend>
 					<span class="leg-accounts-dot" aria-hidden="true"></span>
-					{accountsLegendLabel}
-				</span>
-			{/if}
-			{#if model.hasPlanMarkers}
-				<span class="leg-item" data-history-plan-legend>
 					<span class="leg-plan-dot" aria-hidden="true"></span>
-					{planLegendLabel}
+					{accountsPlanLegendLabel}
 				</span>
+			{:else}
+				{#if model.hasAccountsSeries}
+					<span class="leg-item" data-history-accounts-legend>
+						<span class="leg-accounts-dot" aria-hidden="true"></span>
+						{accountsLegendLabel}
+					</span>
+				{/if}
+				{#if model.hasPlanMarkers}
+					<span class="leg-item" data-history-plan-legend>
+						<span class="leg-plan-dot" aria-hidden="true"></span>
+						{planLegendLabel}
+					</span>
+				{/if}
 			{/if}
 			{#if layout.hasAnyBreakLines}
 				<span class="leg-item" data-history-break-legend>

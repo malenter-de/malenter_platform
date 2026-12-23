@@ -630,9 +630,9 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	);
 	// Add an earlier accounts year (2022) in a separate call to verify Director 2 omits pre-last-shared-year overlap on the chart
 	const accountsMultiYear = new Map([
-		[2022, { ...accounts2024, fiscal_year: 2022 }],
+		[2022, { ...accounts2024, fiscal_year: 2022, columns: [{ fiscal_year: 2022, role: "actual" }] }],
 		[2024, accounts2024],
-		[2025, { ...accounts2024, fiscal_year: 2025 }],
+		[2025, { ...accounts2024, fiscal_year: 2025, columns: [{ fiscal_year: 2025, role: "actual" }] }],
 	]);
 	const modelMultiAcc = prepareDevelopmentPageModel({
 		financeStats: richStats,
@@ -658,8 +658,8 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		`Director 2: taxes chart must plot accounts from last shared year 2024 onward (plotted: ${[...plottedAccYears].join(",")})`,
 	);
 	// Director 3: district-state EUR panel moves trade-tax levy to table and never plots overview & accounts twice in the same year
-	const q4EurPanel = modelMultiAcc.districtState.chart.panels.find((p) => p.id === "district-state-eur");
-	assert.ok(q4EurPanel, "missing district-state-eur panel");
+	const q4EurPanel = modelMultiAcc.districtState.chart.panels.find((p) => p.id === "q4-eur");
+	assert.ok(q4EurPanel, "missing q4-eur panel");
 	assert.ok(
 		!q4EurPanel.series.some((s) => s.id.includes("tl")),
 		`Director 3: trade-tax levy must move to table, not plotted in EUR panel (${q4EurPanel.series.map((s) => s.id).join(",")})`,
@@ -743,7 +743,7 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.districtState);
 	assert.deepEqual(model.districtState.chart.years, model.yearsAsc);
 	assert.ok(model.districtState.chart.hasPlanMarkers);
-	assert.ok(model.districtState.chart.hasAccountsSeries);
+	assert.equal(model.districtState.chart.hasAccountsSeries, false);
 	assert.ok(model.districtState.sentence.includes("2019"));
 	assert.ok(model.districtState.sharedYearDiffNote?.includes("2024"));
 
@@ -1363,9 +1363,10 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	assert.equal(devModel.firstYear, 2004);
 	assert.equal(devModel.lastYear, 2026);
 	assert.equal(devModel.debt?.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
-	assert.ok(
-		(devModel.debt?.chart.breakNotes.length ?? 0) >= 6,
-		`L4: real Malente debt chart must carry >= 6 break notes, got ${devModel.debt?.chart.breakNotes.length ?? 0}`,
+	assert.equal(
+		devModel.debt?.chart.breakNotes.length,
+		5,
+		`Director 1 & 5: real Malente debt chart carries 5 unique break notes (2010, 2013, 2016, 2019, 2022), got ${devModel.debt?.chart.breakNotes.length ?? 0}`,
 	);
 	assert.ok(devModel.taxes?.sharedYearDiffNote?.includes("2024"));
 	assert.ok(devModel.taxRates?.leadBreakSentence?.includes("425 auf 600 Prozent"));

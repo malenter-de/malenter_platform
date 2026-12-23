@@ -556,6 +556,27 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			debtBreaksByYear.set(bn.year, list);
 		}
 
+		// Director 1: draw only ONE per-resident series — whichever reaches furthest back in the data (no source name in code).
+		const perResCandidates = [
+			debtWegweiser && wegMap.size > 0
+				? { series: debtWegweiser, map: wegMap, breaks: wegBreaks, gaps: [] as number[] }
+				: null,
+			debtStatPerRes && statPerResMap.size > 0
+				? { series: debtStatPerRes, map: statPerResMap, breaks: statPerResBreaks, gaps: statPerResGaps }
+				: null,
+		].filter((c): c is NonNullable<typeof c> => c !== null);
+		perResCandidates.sort((a, b) => Math.min(...a.map.keys()) - Math.min(...b.map.keys()));
+		const drawnPerRes = perResCandidates[0] ?? null;
+
+		// Chart break notes cover ONLY drawn panels and carry ONE note per year.
+		const drawnDebtBreakNotesRaw = mergeBreakNotes([totalBreaks, drawnPerRes?.breaks ?? []]);
+		const seenDebtChartBreakYear = new Set<number>();
+		const drawnDebtBreakNotes = drawnDebtBreakNotesRaw.filter((bn) => {
+			if (seenDebtChartBreakYear.has(bn.year)) return false;
+			seenDebtChartBreakYear.add(bn.year);
+			return true;
+		});
+
 		const panels: HistoryChartPanel[] = [];
 		if (debtTotal && totalMap.size > 0) {
 			const totalLabel = seriesLabel(debtTotal, locale);
@@ -612,24 +633,25 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		const perResSeries: HistorySeries[] = [];
 		const perResValues: number[] = [];
-		if (debtWegweiser && wegMap.size > 0) {
-			const wLabel = seriesLabel(debtWegweiser, locale);
-			const wUnit = fsCopy.units.EUR_per_resident;
-			for (const v of wegMap.values()) perResValues.push(v);
+		if (drawnPerRes) {
+			const pLabel = seriesLabel(drawnPerRes.series, locale);
+			const pUnit = fsCopy.units.EUR_per_resident;
+			const gapSet = new Set(drawnPerRes.gaps);
+			for (const v of drawnPerRes.map.values()) perResValues.push(v);
 			perResSeries.push({
-				id: debtWegweiser.code,
-				label: `${wLabel} (${sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? debtWegweiser.source_key})`,
-				unitLabel: wUnit,
+				id: drawnPerRes.series.code,
+				label: dev.q1PanelPerResident,
+				unitLabel: pUnit,
 				colorSlot: "neutral",
 				colorShade: shadeForRank(0),
 				lineStyle: "solid",
 				markerShape: "circle",
 				seriesKind: "stat",
 				connectLine: true,
-				breakYears: [...new Set(wegBreaks.map((b) => b.year))],
-				gapYears: [],
+				breakYears: [...new Set(drawnPerRes.breaks.map((b) => b.year))],
+				gapYears: drawnPerRes.gaps,
 				points: yearsAsc.map((year) => {
-					const val = wegMap.get(year);
+					const val = drawnPerRes.map.get(year);
 					if (val !== undefined) {
 						const fmt = formatStatValue(val, "EUR_per_resident", locale);
 						return {
@@ -637,46 +659,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: val,
 							display: fmt.display,
 							exact: fmt.exact,
-							markAlt: `${wLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
-						};
-					}
-					return {
-						year,
-						value: null,
-						display: null,
-						exact: null,
-						markAlt: `${wLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
-					};
-				}),
-			});
-		}
-		if (debtStatPerRes && statPerResMap.size > 0) {
-			const sLabel = seriesLabel(debtStatPerRes, locale);
-			const sUnit = fsCopy.units.EUR_per_resident;
-			const gapSet = new Set(statPerResGaps);
-			for (const v of statPerResMap.values()) perResValues.push(v);
-			perResSeries.push({
-				id: debtStatPerRes.code,
-				label: `${sLabel} (${sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? debtStatPerRes.source_key})`,
-				unitLabel: sUnit,
-				colorSlot: "neutral",
-				colorShade: shadeForRank(3),
-				lineStyle: "dashed",
-				markerShape: "square",
-				seriesKind: "stat-alt",
-				connectLine: true,
-				breakYears: [...new Set(statPerResBreaks.map((b) => b.year))],
-				gapYears: statPerResGaps,
-				points: yearsAsc.map((year) => {
-					const val = statPerResMap.get(year);
-					if (val !== undefined) {
-						const fmt = formatStatValue(val, "EUR_per_resident", locale);
-						return {
-							year,
-							value: val,
-							display: fmt.display,
-							exact: fmt.exact,
-							markAlt: `${sLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+							markAlt: `${pLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 						};
 					}
 					const isGap = gapSet.has(year);
@@ -687,20 +670,20 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 						exact: null,
 						isGap,
 						markAlt: isGap
-							? `${sLabel}, ${fill(dev.missingYearAlt, { year })}`
-							: `${sLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							? `${pLabel}, ${fill(dev.missingYearAlt, { year })}`
+							: `${pLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 					};
 				}),
 			});
 		}
-		if (perResSeries.length > 0) {
+		if (perResSeries.length > 0 && drawnPerRes) {
 			panels.push({
 				id: "debt-per-resident",
 				title: dev.q1PanelPerResident,
 				unitLabel: fsCopy.units.EUR_per_resident,
 				yTicks: buildZeroBaselineTicks(perResValues, "EUR_per_resident", locale),
-				breaks: dedupBreakMarkers([...wegBreaks, ...statPerResBreaks], firstYear, lastYear),
-				gapYears: statPerResGaps,
+				breaks: dedupBreakMarkers(drawnPerRes.breaks, firstYear, lastYear),
+				gapYears: drawnPerRes.gaps,
 				series: perResSeries,
 			});
 		}
@@ -859,10 +842,10 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				altSentence: sentence,
 				years: yearsAsc,
 				panels,
-				breakNotes: allDebtBreakNotes,
+				breakNotes: drawnDebtBreakNotes,
 				hasPlanMarkers: false,
 				hasAccountsSeries: false,
-				hasGapLabels: totalGaps.length > 0 || statPerResGaps.length > 0,
+				hasGapLabels: totalGaps.length > 0 || (drawnPerRes?.gaps.length ?? 0) > 0,
 			},
 			sharedYearDiffNote,
 			nonPublicNote,
@@ -972,10 +955,21 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	if (hasAnyTaxEurData) {
 		const taxSeriesList: HistorySeries[] = [];
 		const allTaxEurVals: number[] = [];
-		const taxBreakLists: ResolvedSeriesBreak[][] = [];
+		// L2: chart break lists carry ONLY breaks of plotted series (overview 2019 break stays in the table/CSV only).
+		const taxChartBreakLists: ResolvedSeriesBreak[][] = [];
+		const taxTableBreakLists: ResolvedSeriesBreak[][] = [];
 		if (overviewBreaks.length > 0 && resolvedTaxSpecs.some((r) => r.ovResultMap.size > 0 || r.ovPlanMap.size > 0)) {
-			taxBreakLists.push(overviewBreaks);
+			taxTableBreakLists.push(overviewBreaks);
 		}
+
+		// Director 2: annual accounts are plotted ONLY from the last shared year with state statistics onward.
+		const sharedTaxYears: number[] = [];
+		for (const item of resolvedTaxSpecs) {
+			for (const yr of item.statMap.keys()) {
+				if (item.accMap.has(yr)) sharedTaxYears.push(yr);
+			}
+		}
+		const lastSharedTaxYear = sharedTaxYears.length > 0 ? Math.max(...sharedTaxYears) : null;
 
 		const firstSplitYear = (() => {
 			const splitYears: number[] = [];
@@ -1004,7 +998,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		for (const item of resolvedTaxSpecs) {
 			const statBreaks = extractSeriesBreaks(item.statSeries, locale);
-			if (statBreaks.length > 0) taxBreakLists.push(statBreaks);
+			if (statBreaks.length > 0) {
+				taxChartBreakLists.push(statBreaks);
+				taxTableBreakLists.push(statBreaks);
+			}
+			const shortTaxName = dev.fallbackLabels[item.spec.fallbackKey];
 			const color = incomeColour(item.spec.shadeRank);
 			const shade = color.shade ?? shadeForRank(item.spec.shadeRank);
 
@@ -1015,7 +1013,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				const gapSet = new Set(gaps);
 				taxSeriesList.push({
 					id: `${item.spec.id}-stat`,
-					label: item.label,
+					label: shortTaxName,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: color.slot,
 					colorShade: shade,
@@ -1034,7 +1032,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${item.label} (${dev.kindStat}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${shortTaxName} (${dev.kindStat}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						const isGap = gapSet.has(year);
@@ -1045,20 +1043,27 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							exact: null,
 							isGap,
 							markAlt: isGap
-								? `${item.label}, ${fill(dev.missingYearAlt, { year })}`
-								: `${item.label}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+								? `${shortTaxName}, ${fill(dev.missingYearAlt, { year })}`
+								: `${shortTaxName}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
 
-			// 2. Annual accounts series (SECOND, differently marked dashed + hollow neutral series; NEVER joined to stat!).
-			if (item.accMap.size > 0) {
+			// 2. Annual accounts continuation (ONLY from lastSharedTaxYear onward so overlapping years are not drawn twice).
+			const accTailYears = [...item.accMap.keys()].filter(
+				(yr) => lastSharedTaxYear === null || yr >= lastSharedTaxYear,
+			);
+			if (accTailYears.length > 0) {
+				const accTailSet = new Set(accTailYears);
 				hasAccountsSeries = true;
-				for (const v of item.accMap.values()) allTaxEurVals.push(v);
+				for (const yr of accTailYears) {
+					const v = item.accMap.get(yr);
+					if (v !== undefined) allTaxEurVals.push(v);
+				}
 				taxSeriesList.push({
 					id: `${item.spec.id}-accounts`,
-					label: `${item.label} (${dev.kindAccounts})`,
+					label: `${shortTaxName} (${dev.kindAccounts})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: "neutral",
 					colorShade: shadeForRank(item.spec.shadeRank),
@@ -1069,7 +1074,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: [],
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = item.accMap.get(year);
+						const val = accTailSet.has(year) ? item.accMap.get(year) : undefined;
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1077,7 +1082,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${item.label} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${shortTaxName} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1085,7 +1090,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${item.label} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${shortTaxName} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
@@ -1097,7 +1102,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				for (const v of item.ovPlanMap.values()) allTaxEurVals.push(v);
 				taxSeriesList.push({
 					id: `${item.spec.id}-plan`,
-					label: `${item.label} (${dev.kindPlan})`,
+					label: `${shortTaxName} (${dev.kindPlan})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: color.slot,
 					colorShade: shade,
@@ -1117,7 +1122,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								display: fmt.display,
 								exact: fmt.exact,
 								isPlan: true,
-								markAlt: `${item.label} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${shortTaxName} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1125,52 +1130,15 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${item.label} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${shortTaxName} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
 		}
 
-		if (sharedPreSplitMap.size > 0 && sharedCombinedLabel) {
-			for (const v of sharedPreSplitMap.values()) allTaxEurVals.push(v);
-			const sharedColor = incomeColour(4);
-			taxSeriesList.push({
-				id: "shared_taxes_share",
-				label: sharedCombinedLabel,
-				unitLabel: fsCopy.units.EUR,
-				colorSlot: sharedColor.slot,
-				colorShade: sharedColor.shade ?? 5,
-				lineStyle: "dotted",
-				markerShape: "triangle",
-				seriesKind: "stat",
-				connectLine: true,
-				breakYears: [],
-				gapYears: [],
-				points: yearsAsc.map((year) => {
-					const val = sharedPreSplitMap.get(year);
-					if (val !== undefined) {
-						const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
-						return {
-							year,
-							value: val,
-							display: fmt.display,
-							exact: fmt.exact,
-							markAlt: `${sharedCombinedLabel}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
-						};
-					}
-					return {
-						year,
-						value: null,
-						display: null,
-						exact: null,
-						markAlt: `${sharedCombinedLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
-					};
-				}),
-			});
-		}
-
-		const taxBreakNotes = mergeBreakNotes(taxBreakLists);
+		const taxChartBreakNotes = mergeBreakNotes(taxChartBreakLists);
+		const taxBreakNotes = mergeBreakNotes(taxTableBreakLists);
 		const taxBreaksByYear = new Map<number, string[]>();
 		for (const bn of taxBreakNotes) {
 			const arr = taxBreaksByYear.get(bn.year) ?? [];
@@ -1421,11 +1389,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 						unitLabel: fsCopy.units.EUR,
 						yTicks: buildZeroBaselineTicks(allTaxEurVals, "EUR", locale),
 						series: taxSeriesList,
-						breaks: dedupBreakMarkers(taxBreakLists.flat(), firstYear, lastYear),
+						breaks: dedupBreakMarkers(taxChartBreakLists.flat(), firstYear, lastYear),
 						gapYears: [],
 					},
 				],
-				breakNotes: taxBreakNotes,
+				breakNotes: taxChartBreakNotes,
 				hasPlanMarkers,
 				hasAccountsSeries,
 				hasGapLabels: false,
@@ -1575,25 +1543,31 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		const panels: HistoryChartPanel[] = [];
 		let hasPlanMarkers = false;
-		let hasAccountsSeries = false;
+		const hasAccountsSeries = false;
 
-		// Top panel: EUR (tax-overview 2016–2025 interrupted at 2019 break + 2026 plan standalone + accounts 2019–2025)
+		// Top panel: EUR (Director 3: keep key grants and district levy only — trade-tax levy stays in the table;
+		// overview draws ONLY years not already in annual accounts so no year is ever drawn twice).
 		if (hasOverviewEurQ4 || hasAccountsEurQ4) {
 			const eurSeries: HistorySeries[] = [];
 			const eurVals: number[] = [];
 			const ovBreakYears = [...new Set(overviewBreaks.map((b) => b.year))];
 
-			const kgLabel = keyGrantsOvLine ? taxOverviewLabel(keyGrantsOvLine, locale) : dev.fallbackLabels.keyGrants;
-			const dlLabel = districtLevyOvLine
-				? taxOverviewLabel(districtLevyOvLine, locale)
-				: dev.fallbackLabels.districtLevy;
-			const tlLabel = tradeLevyOvLine ? taxOverviewLabel(tradeLevyOvLine, locale) : dev.fallbackLabels.tradeLevy;
+			const kgShortLabel = dev.fallbackLabels.keyGrants;
+			const dlShortLabel = dev.fallbackLabels.districtLevy;
 
-			if (kgOv.res.size > 0) {
-				for (const v of kgOv.res.values()) eurVals.push(v);
+			const kgOvOnlyYears = [...kgOv.res.keys()].filter((yr) => !kgAccMap.has(yr));
+			const dlOvOnlyYears = [...dlOv.res.keys()].filter((yr) => !dlAccMap.has(yr));
+			const kgOvOnlySet = new Set(kgOvOnlyYears);
+			const dlOvOnlySet = new Set(dlOvOnlyYears);
+
+			if (kgOvOnlyYears.length > 0) {
+				for (const yr of kgOvOnlyYears) {
+					const v = kgOv.res.get(yr);
+					if (v !== undefined) eurVals.push(v);
+				}
 				eurSeries.push({
 					id: "q4-kg-overview",
-					label: `${kgLabel} (${dev.kindResult})`,
+					label: kgShortLabel,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: INCOME_SLOT,
 					colorShade: incomeColour(0).shade ?? 1,
@@ -1604,7 +1578,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = kgOv.res.get(year);
+						const val = kgOvOnlySet.has(year) ? kgOv.res.get(year) : undefined;
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1612,7 +1586,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${kgLabel} (${dev.kindResult}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${kgShortLabel} (${dev.kindResult}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1620,27 +1594,30 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${kgLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${kgShortLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
-			if (dlOv.res.size > 0) {
-				for (const v of dlOv.res.values()) eurVals.push(v);
+			if (dlOvOnlyYears.length > 0) {
+				for (const yr of dlOvOnlyYears) {
+					const v = dlOv.res.get(yr);
+					if (v !== undefined) eurVals.push(v);
+				}
 				eurSeries.push({
 					id: "q4-dl-overview",
-					label: `${dlLabel} (${dev.kindResult})`,
+					label: dlShortLabel,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: "neutral",
 					colorShade: shadeForRank(0),
-					lineStyle: "solid",
+					lineStyle: "dashed",
 					markerShape: "square",
 					seriesKind: "overview-result",
 					connectLine: true,
 					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
-						const val = dlOv.res.get(year);
+						const val = dlOvOnlySet.has(year) ? dlOv.res.get(year) : undefined;
 						if (val !== undefined) {
 							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
 							return {
@@ -1648,7 +1625,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${dlLabel} (${dev.kindResult}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${dlShortLabel} (${dev.kindResult}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1656,63 +1633,26 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${dlLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
-						};
-					}),
-				});
-			}
-			if (tlOv.res.size > 0) {
-				for (const v of tlOv.res.values()) eurVals.push(v);
-				eurSeries.push({
-					id: "q4-tl-overview",
-					label: `${tlLabel} (${dev.kindResult})`,
-					unitLabel: fsCopy.units.EUR,
-					colorSlot: "neutral",
-					colorShade: shadeForRank(2),
-					lineStyle: "dotted",
-					markerShape: "diamond",
-					seriesKind: "overview-result",
-					connectLine: true,
-					breakYears: ovBreakYears,
-					gapYears: [],
-					points: yearsAsc.map((year) => {
-						const val = tlOv.res.get(year);
-						if (val !== undefined) {
-							const fmt = formatStatValue(val, "EUR", locale, { shortEur: true });
-							return {
-								year,
-								value: val,
-								display: fmt.display,
-								exact: fmt.exact,
-								markAlt: `${tlLabel} (${dev.kindResult}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
-							};
-						}
-						return {
-							year,
-							value: null,
-							display: null,
-							exact: null,
-							markAlt: `${tlLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${dlShortLabel}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
 
-			// Second separate series: annual accounts (2019–2025, exact).
+			// Exact annual accounts (2019–2025, after the 2019 break; never drawn on top of overview).
 			if (kgAccMap.size > 0) {
-				hasAccountsSeries = true;
 				for (const v of kgAccMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-kg-accounts",
-					label: `${kgLabel} (${dev.kindAccounts})`,
+					label: kgShortLabel,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: INCOME_SLOT,
-					colorShade: incomeColour(2).shade ?? 3,
-					lineStyle: "dashed",
+					colorShade: incomeColour(0).shade ?? 1,
+					lineStyle: "solid",
 					markerShape: "circle",
 					seriesKind: "accounts",
 					connectLine: true,
-					breakYears: [],
+					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
 						const val = kgAccMap.get(year);
@@ -1723,7 +1663,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${kgLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${kgShortLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1731,25 +1671,24 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${kgLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${kgShortLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
 			if (dlAccMap.size > 0) {
-				hasAccountsSeries = true;
 				for (const v of dlAccMap.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-dl-accounts",
-					label: `${dlLabel} (${dev.kindAccounts})`,
+					label: dlShortLabel,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: "neutral",
-					colorShade: shadeForRank(3),
+					colorShade: shadeForRank(0),
 					lineStyle: "dashed",
 					markerShape: "square",
 					seriesKind: "accounts",
 					connectLine: true,
-					breakYears: [],
+					breakYears: ovBreakYears,
 					gapYears: [],
 					points: yearsAsc.map((year) => {
 						const val = dlAccMap.get(year);
@@ -1760,7 +1699,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${dlLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${dlShortLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1768,7 +1707,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${dlLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${dlShortLabel} (${dev.kindAccounts}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
@@ -1780,7 +1719,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				for (const v of kgOv.plan.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-kg-plan",
-					label: `${kgLabel} (${dev.kindPlan})`,
+					label: `${kgShortLabel} (${dev.kindPlan})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: INCOME_SLOT,
 					colorShade: incomeColour(0).shade ?? 1,
@@ -1800,7 +1739,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								display: fmt.display,
 								exact: fmt.exact,
 								isPlan: true,
-								markAlt: `${kgLabel} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${kgShortLabel} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1808,7 +1747,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${kgLabel} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${kgShortLabel} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
@@ -1818,7 +1757,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				for (const v of dlOv.plan.values()) eurVals.push(v);
 				eurSeries.push({
 					id: "q4-dl-plan",
-					label: `${dlLabel} (${dev.kindPlan})`,
+					label: `${dlShortLabel} (${dev.kindPlan})`,
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: "neutral",
 					colorShade: shadeForRank(0),
@@ -1838,7 +1777,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								display: fmt.display,
 								exact: fmt.exact,
 								isPlan: true,
-								markAlt: `${dlLabel} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${dlShortLabel} (${dev.kindPlan}), ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1846,11 +1785,19 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${dlLabel} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${dlShortLabel} (${dev.kindPlan}), ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
+
+			// Include 2019 break only if the EUR panel has plotted values on BOTH sides of the break.
+			const eurPlottedYears = eurSeries
+				.filter((s) => s.seriesKind !== "plan")
+				.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year));
+			const eurMinY = eurPlottedYears.length > 0 ? Math.min(...eurPlottedYears) : Number.POSITIVE_INFINITY;
+			const eurMaxY = eurPlottedYears.length > 0 ? Math.max(...eurPlottedYears) : Number.NEGATIVE_INFINITY;
+			const activeEurBreaks = overviewBreaks.filter((b) => b.year > eurMinY && b.year <= eurMaxY);
 
 			panels.push({
 				id: "q4-eur",
@@ -1858,7 +1805,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				unitLabel: fsCopy.units.EUR,
 				yTicks: buildZeroBaselineTicks(eurVals, "EUR", locale),
 				series: eurSeries,
-				breaks: dedupBreakMarkers(overviewBreaks, firstYear, lastYear),
+				breaks: dedupBreakMarkers(activeEurBreaks, firstYear, lastYear),
 				gapYears: [],
 			});
 		}
@@ -1868,11 +1815,11 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			const prSeries: HistorySeries[] = [];
 			const prVals: number[] = [];
 			if (keyGrantsPerResSeries && keyGrantsPerResMap.size > 0) {
-				const label = seriesLabel(keyGrantsPerResSeries, locale);
+				const altName = seriesLabel(keyGrantsPerResSeries, locale);
 				for (const v of keyGrantsPerResMap.values()) prVals.push(v);
 				prSeries.push({
 					id: keyGrantsPerResSeries.code,
-					label,
+					label: dev.fallbackLabels.keyGrants,
 					unitLabel: fsCopy.units.EUR_per_resident,
 					colorSlot: INCOME_SLOT,
 					colorShade: incomeColour(0).shade ?? 1,
@@ -1891,7 +1838,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${label}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${altName}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1899,17 +1846,17 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${label}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${altName}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
 			}
 			if (levyPerResSeries && levyPerResMap.size > 0) {
-				const label = seriesLabel(levyPerResSeries, locale);
+				const altName = seriesLabel(levyPerResSeries, locale);
 				for (const v of levyPerResMap.values()) prVals.push(v);
 				prSeries.push({
 					id: levyPerResSeries.code,
-					label,
+					label: dev.fallbackLabels.districtLevy,
 					unitLabel: fsCopy.units.EUR_per_resident,
 					colorSlot: "neutral",
 					colorShade: shadeForRank(0),
@@ -1928,7 +1875,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 								value: val,
 								display: fmt.display,
 								exact: fmt.exact,
-								markAlt: `${label}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
+								markAlt: `${altName}, ${fill(fsCopy.slotPointAlt, { year, display: fmt.display, exact: fmt.exact })}`,
 							};
 						}
 						return {
@@ -1936,7 +1883,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 							value: null,
 							display: null,
 							exact: null,
-							markAlt: `${label}, ${fill(fsCopy.slotMissingAlt, { year })}`,
+							markAlt: `${altName}, ${fill(fsCopy.slotMissingAlt, { year })}`,
 						};
 					}),
 				});
