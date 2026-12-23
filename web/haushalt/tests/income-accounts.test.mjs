@@ -755,6 +755,134 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 	assert.doesNotMatch(expSeries.label, /im Plan ohne Namen/i);
 });
 
+test("M1: multi-year income and expense courses emit truncatedLabelNote when any course label is cut off in the plan", () => {
+	const mkAcc = (year, side, row, items) => ({
+		fiscal_year: year,
+		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		document: {
+			plan_year: year,
+			kind: "annual_accounts",
+			title: `Jahresabschluss ${year}`,
+			official_url: "https://example.invalid/ja.pdf",
+			sha256: "0".repeat(64),
+			pages: 10,
+			fetched_at: "2026-06-01T00:00:00Z",
+			tables: 1,
+			held_back: 0,
+			held_back_tables: [],
+		},
+		columns: [{ column: 1, kind: "result", role: "actual", fiscal_year: year }],
+		result: [
+			{
+				row,
+				label: side === "income" ? "Kostenerstattungen und Kostenumlagen" : "Zinsen und ähnliche Aufwendungen",
+				sign: side === "income" ? 1 : -1,
+				feeds: side === "income" ? 10 : 17,
+				amounts: [100_000],
+				items,
+			},
+		],
+	});
+	const incBudget = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		years: [
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { plan_year: 2024, role: "actual" },
+				accounts: { totals: { income: 100_000, expenses: 100_000 } },
+			},
+			{
+				fiscal_year: 2025,
+				status: "actual",
+				best: { plan_year: 2025, role: "actual" },
+				accounts: { totals: { income: 100_000, expenses: 100_000 } },
+			},
+		],
+	};
+	const incAccounts = new Map([
+		[
+			2024,
+			mkAcc(2024, "income", 6, [
+				{ item: "4488000", label: "Erstattungen von übrigen Bereichen", page: 12, amounts: [100_000] },
+			]),
+		],
+		[
+			2025,
+			mkAcc(2025, "income", 6, [
+				{
+					item: "4482000",
+					label: "Erträge aus Kostenerstattungen u. Kostenumlagen vo",
+					page: 12,
+					amounts: [100_000],
+				},
+			]),
+		],
+	]);
+	const incCourse = prepareIncomeKindItemsCourse({
+		row: 6,
+		kindLabel: "Erstattungen",
+		fiscalYear: 2024,
+		budget: incBudget,
+		snapshots: new Map(),
+		detailsByPlanYear: new Map(),
+		accountsByYear: incAccounts,
+		locale: "de",
+	});
+	assert.match(
+		incCourse.truncatedLabelNote ?? "",
+		/abgeschnitten/i,
+		"M1: income course carrying 4482000 ('…') from 2025 must expose truncatedLabelNote on 2024",
+	);
+	const incCourseSuppressed = prepareIncomeKindItemsCourse({
+		row: 6,
+		kindLabel: "Erstattungen",
+		fiscalYear: 2024,
+		budget: incBudget,
+		snapshots: new Map(),
+		detailsByPlanYear: new Map(),
+		accountsByYear: incAccounts,
+		locale: "de",
+		suppressTruncatedLabelNote: true,
+	});
+	assert.equal(
+		incCourseSuppressed.truncatedLabelNote,
+		null,
+		"M1: course must suppress truncatedLabelNote when the page already renders it above",
+	);
+
+	const expAccounts = new Map([
+		[
+			2024,
+			mkAcc(2024, "expenses", 16, [{ item: "5499000", label: "Sonstige Aufwendungen", page: 15, amounts: [100_000] }]),
+		],
+		[
+			2025,
+			mkAcc(2025, "expenses", 16, [
+				{
+					item: "5516000",
+					label: "Zinsaufwendungen an sonstigen öffentlichen Sonderr",
+					page: 15,
+					amounts: [100_000],
+				},
+			]),
+		],
+	]);
+	const expCourse = prepareExpenseKindItemsCourse({
+		row: 16,
+		kindLabel: "Sonstiges",
+		fiscalYear: 2024,
+		accountsByYear: expAccounts,
+		locale: "en",
+	});
+	assert.match(
+		expCourse.truncatedLabelNote ?? "",
+		/cut off/i,
+		"M1: expense course carrying 5516000 ('…') from 2025 must expose truncatedLabelNote on 2024",
+	);
+});
+
 test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
@@ -887,6 +1015,22 @@ source_en = "2020 budget plan, preliminary report"
 		]);
 		setItems(14, [{ item: "5711001", label: "", page: 15, amounts: [1_120_000, 1_050_000, 1_080_000, 0] }]);
 		await writeFile(acc2025Path, JSON.stringify(acc2025, null, "\t"), "utf8");
+
+		// Also give accounts/2024.json row 6 a clean non-truncated account so /2024/einnahmen/erstattungen/
+		// (accounts mode) and any plan-mode row-6 page show 2025's cut-off 4482000 ("…") ONLY in their course (M1).
+		const acc2024Path = path.join(apiDir, "v1/budget/999990000000/accounts/2024.json");
+		const acc2024 = JSON.parse(await readFile(acc2024Path, "utf8"));
+		const acc2024Row6 = acc2024.result.find((r) => r.row === 6);
+		assert.ok(acc2024Row6, "row 6 must exist in accounts/2024.json");
+		acc2024Row6.items = [
+			{
+				item: "4488000",
+				label: "Erstattungen von übrigen Bereichen",
+				page: 12,
+				amounts: [300_000, 300_000, 300_000, 0],
+			},
+		];
+		await writeFile(acc2024Path, JSON.stringify(acc2024, null, "\t"), "utf8");
 
 		buildSiteToOutDir(apiDir, distDir, popApiRoot);
 
@@ -1022,6 +1166,70 @@ source_en = "2020 budget plan, preliminary report"
 			"L2: EN kind page must explain that labels ending in '…' are cut off in the plan",
 		);
 		assert.ok(!row6De.includes("von Gemeinden und Gemeindeverbänden"), "4482000 must not guess an unverified payer");
+
+		// Review 1 M1 (L2 in multi-year course): a kind page whose OWN year has no cut-off label
+		// (e.g. /2024/einnahmen/erstattungen/ in accounts mode, or a plan-mode kind page) still prints
+		// the cut-off "…" label in its multi-year course and MUST therefore carry data-truncated-label-note
+		// (and every built kind page showing a cut-off "…" label must carry the note exactly once).
+		const row6_24De = await readFile(routeToFile(distDir, "/2024/einnahmen/erstattungen/"), "utf8");
+		const row6_24En = await readFile(routeToFile(distDir, "/en/2024/income/reimbursements/"), "utf8");
+		assert.ok(
+			row6_24De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
+			"M1 setup: /2024/einnahmen/erstattungen/ must render 2025's cut-off 4482000 label in its course",
+		);
+		assert.match(
+			row6_24De,
+			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
+			"M1: /2024/einnahmen/erstattungen/ must explain the cut-off '…' label even when it appears only in the course",
+		);
+		assert.match(
+			row6_24En,
+			/data-truncated-label-note[^>]*>[^<]*cut off/i,
+			"M1: /en/2024/income/reimbursements/ must explain the cut-off '…' label even when it appears only in the course",
+		);
+		// Walk every built non-stub income/expense kind page (actual + /plan/, DE + EN).
+		const walkKindPages = async (dir) => {
+			const out = [];
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) {
+					out.push(...(await walkKindPages(full)));
+				} else if (entry.name === "index.html") {
+					const rel = `/${path.relative(distDir, dir).replaceAll(path.sep, "/")}/`;
+					if (/^\/(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income|ausgaben|expenses)\/[^/]+\/$/.test(rel)) {
+						out.push({ rel, full });
+					}
+				}
+			}
+			return out;
+		};
+		let checkedCourseCutPages = 0;
+		for (const { rel, full } of await walkKindPages(distDir)) {
+			const html = await readFile(full, "utf8");
+			if (/http-equiv="refresh"/i.test(html.slice(0, 3000))) continue;
+			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? html;
+			const hasCutLabel =
+				/(?:von sonst|von übrig|Kostenumlagen vo|u\.\s*Gebäu|u\.\s*Steuererst|öffentlichen Sonderr)…/.test(mainHtml);
+			const noteCount = [...html.matchAll(/data-truncated-label-note/g)].length;
+			if (hasCutLabel) {
+				checkedCourseCutPages += 1;
+				assert.equal(
+					noteCount,
+					1,
+					`M1: ${rel} renders a cut-off '…' label and must carry data-truncated-label-note exactly once (found ${noteCount})`,
+				);
+			} else {
+				assert.equal(
+					noteCount,
+					0,
+					`M1: ${rel} has no cut-off '…' label and must not carry data-truncated-label-note (found ${noteCount})`,
+				);
+			}
+		}
+		assert.ok(
+			checkedCourseCutPages >= 4,
+			`M1: expected at least 4 built kind pages (2024 + 2025, DE + EN) with cut-off labels, saw ${checkedCourseCutPages}`,
+		);
 		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
 		assert.ok(row7De.includes("Eigene Sonderposition Unbekannt"), "unknown account label must stay as printed");
 		assert.ok(row7De.includes("Auflösung von Rückstellungen"), "4582110 must carry non-cash note");
