@@ -262,7 +262,13 @@ def build_frozen_answers(
                 (
                     "getIncome",
                     f"/v1/budget/{ars}/income/{fiscal_year}",
-                    get_income(data, ars, fiscal_year, product_areas=areas_table),
+                    get_income(
+                        data,
+                        ars,
+                        fiscal_year,
+                        product_areas=areas_table,
+                        require_stored_checks=True,
+                    ),
                 )
             )
 

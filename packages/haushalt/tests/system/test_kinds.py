@@ -136,6 +136,11 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 for amt in sample.amounts
             ],
         )
+        from haushalt.income import compute_income_checks
+        from haushalt.release import _insert_income_checks
+
+        checks = sample.income_checks or compute_income_checks(sample)
+        _insert_income_checks(cur, release_id=rel.release_id, checks=checks)
 
 
 def _assert_exact_node_identity(nodes: list[dict[str, Any]]) -> None:

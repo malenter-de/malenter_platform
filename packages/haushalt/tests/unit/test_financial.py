@@ -950,7 +950,12 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     assert root_row27["label"] == "Auszahlungen fuer Grundstuecke"
 
     # Every frozen answer for this release validates against the OpenAPI contract.
-    for op_id, address, payload in build_frozen_answers(rel):
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
+    for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
 
 
@@ -1226,8 +1231,13 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         lambda _data, _ars, _year, _lens, **_kw: missing_borrowing,
     )
     out_dir = tmp_path / "should_not_exist"
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
     with pytest.raises(ContractValidationError) as exc_freeze:
-        freeze_release(rel, out_dir, spec_path=haushalt_openapi_spec)
+        freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)
     assert exc_freeze.value.address == address
     assert not out_dir.exists()
 

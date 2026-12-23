@@ -177,7 +177,7 @@ def test_income_release_stores_checks_and_freezes_valid_answer(
             released_at=fetched,
         )
         assert rel_res.released, format_release_summary(rel_res)
-        assert rel_res.income_checks > 0
+        assert len(rel_res.income_checks) > 0
 
         with conn.cursor() as cur:
             cur.execute(
@@ -190,7 +190,7 @@ def test_income_release_stores_checks_and_freezes_valid_answer(
             )
             rows = cur.fetchall()
         assert ("income_kind", "taxes", "exact", 0) in rows
-        assert ("levy_transfers", "grants-and-levies", "exact", 0) in rows
+        assert ("transfers", "grants-and-levies", "exact", 0) in rows
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"

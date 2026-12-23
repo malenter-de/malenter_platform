@@ -278,13 +278,16 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
             unit="eur",
         ),
     )
-    return replace(
+    from haushalt.income import compute_income_checks
+
+    merged = replace(
         sample_release,
         documents=(*sample_release.documents, doc_2024, doc_2025),
         units=(*sample_release.units, *extra_units),
         amounts=(*sample_release.amounts, *extra_amounts),
         accounts_checks=checks,
     )
+    return replace(merged, income_checks=compute_income_checks(merged))
 
 
 def test_budget_documents_and_plan_isolation_with_annual_accounts(
@@ -636,6 +639,22 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                 ]
             elif "FROM published.haushalt_tax_overview" in q:
                 self._rows = []
+            elif "FROM published.haushalt_income_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.fiscal_year,
+                        c.view_basis,
+                        c.section,
+                        c.slug_en,
+                        c.status,
+                        c.accounts_sum_eur,
+                        c.printed_row_eur,
+                        c.gap_eur,
+                        c.unreported_count,
+                    )
+                    for c in combined.income_checks
+                ]
             return self
 
         def fetchone(self) -> Any:

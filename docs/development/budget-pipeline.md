@@ -547,13 +547,19 @@ uv run --locked python -m haushalt.freeze \
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
   Every fiscal year in `Budget.years` is also frozen under `getIncome`
   (`/v1/budget/{ars}/income/{fiscal_year}.json`), answering income by kind and
-  single account together with `"Paid on to district and state"` (`levies`,
+  single account — including backend-computed correction-pair netting
+  (`netted_accounts`), per-year course aggregation (`course_accounts`,
+  `dropped_course_accounts`), non-cash/internal dominance verdicts
+  (`cash_effect_dominance`), dropped-original totals
+  (`dropped_original_total_eur`), `"Paid on to district and state"` (`levies`,
   identifying the district levy strictly by statutory account number `5372*`
   from `budget_pdf.account_chart`), release-time row-sum check results from
   `published.haushalt_income_check`, and state chart-of-accounts annotations
   (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
   `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
-  `AccountsItem`).
+  `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
+  stored rows in `published.haushalt_income_check`: run `haushalt release`
+  again before `haushalt freeze`.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields or `income/{fiscal_year}.json` were added aborts the portal

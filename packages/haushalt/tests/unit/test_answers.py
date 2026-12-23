@@ -673,8 +673,21 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             ],
             [],
             [],
-            [],
-            [],
+            [
+                (
+                    f"{c.ars} ",
+                    c.fiscal_year,
+                    c.view_basis,
+                    c.section,
+                    c.slug_en,
+                    c.status,
+                    c.accounts_sum_eur,
+                    c.printed_row_eur,
+                    c.gap_eur,
+                    c.unreported_count,
+                )
+                for c in sample_release.income_checks
+            ],
         ]
     )
     loaded = load_release(conn_ok, release="latest")
@@ -1221,12 +1234,15 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
                     )
                 )
 
+    from haushalt.income import compute_income_checks
+
     large = replace(
         sample_release,
         documents=(doc,),
         units=tuple(units),
         amounts=tuple(amounts),
     )
+    large = replace(large, income_checks=compute_income_checks(large))
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview
     # + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027) = 311

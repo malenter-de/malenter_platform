@@ -3939,6 +3939,7 @@ def get_income(
     *,
     release: str = "latest",
     product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getIncome`` (``GET /v1/budget/{ars}/income/{fiscal_year}``)."""
     from haushalt.income import build_income_answer
@@ -3952,4 +3953,10 @@ def get_income(
         include_income_checks=True,
     )
     _require_area(data, ars)
-    return build_income_answer(data, ars, fiscal_year, product_areas=product_areas)
+    return build_income_answer(
+        data,
+        ars,
+        fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )

@@ -1370,21 +1370,33 @@ def test_income_supplement_dropped_row_fallback_and_non_district_levy(
             is_total=True,
         ),
         # 6.1.1 keeps row totals in force; all single accounts were dropped by supplement 1.
-        _amt(
-            unit_slug="steuern-61100",
-            position=1,
-            row_no=1,
-            label="Steuern und aehnliche Abgaben",
-            amount_eur=12_500_000,
-            page=12,
+        replace(
+            _amt(
+                unit_slug="steuern-61100",
+                position=1,
+                row_no=1,
+                label="Steuern und aehnliche Abgaben",
+                amount_eur=12_500_000,
+                page=12,
+            ),
+            supplement=1,
+            replaced_amount_eur=12_290_000,
+            replaced_document_sha256=DOC_SHA,
+            replaced_page=12,
         ),
-        _amt(
-            unit_slug="steuern-61100",
-            position=2,
-            row_no=2,
-            label="Zuwendungen und allgemeine Umlagen",
-            amount_eur=5_000_000,
-            page=12,
+        replace(
+            _amt(
+                unit_slug="steuern-61100",
+                position=2,
+                row_no=2,
+                label="Zuwendungen und allgemeine Umlagen",
+                amount_eur=5_000_000,
+                page=12,
+            ),
+            supplement=1,
+            replaced_amount_eur=4_800_000,
+            replaced_document_sha256=DOC_SHA,
+            replaced_page=12,
         ),
         _amt(
             unit_slug="steuern-61100",

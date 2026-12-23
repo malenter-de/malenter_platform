@@ -315,7 +315,21 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         [],
         [],
-        [],
+        [
+            (
+                f"{c.ars} ",
+                c.fiscal_year,
+                c.view_basis,
+                c.section,
+                c.slug_en,
+                c.status,
+                c.accounts_sum_eur,
+                c.printed_row_eur,
+                c.gap_eur,
+                c.unreported_count,
+            )
+            for c in sample_release.income_checks
+        ],
     ]
 
     class _FakeCursor:

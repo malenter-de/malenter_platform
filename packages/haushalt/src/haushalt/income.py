@@ -21,6 +21,7 @@ Pure functions over an in-memory :class:`haushalt.answers.PublishedRelease`:
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -45,6 +46,236 @@ KIND_SLUG_TRANSFER_EXPENSES = "grants-and-levies"
 KIND_SLUG_INTEREST_PAID = "interest-paid"
 
 _OTHER_UNITS_SENTINEL_SLUG = "__other-units__"
+
+# Suffixes that explicitly mark a municipal correction account in German
+# municipal accounting (Kontenart prefix + identical stripped base label).
+_CORRECTION_LABEL_SUFFIX_RE = re.compile(
+    r"\s*(?:[–—-]\s*)?"
+    r"(?:EÖB[\s-]+Korrektur|Eröffnungsbilanz[\s-]+Korrektur|Korrektur|Berichtigung|Storno)\s*$",
+    re.IGNORECASE,
+)
+_ITEM_CODE_RE = re.compile(r"^\d{4,}$")
+
+
+def _collapse_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _normalized_matter_label(label: str) -> str:
+    return _collapse_ws(label).casefold()
+
+
+def _common_prefix_length(a: str, b: str) -> int:
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+def _net_account_correction_pairs(
+    accounts: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Net explicitly marked correction accounts against their base account (M1)."""
+    entries: list[dict[str, Any]] = []
+    for acc in accounts:
+        if acc.get("is_row_fallback"):
+            continue
+        item = str(acc.get("item") or "").strip()
+        label = str(acc.get("label") or "")
+        display_label = acc.get("display_label")
+        entries.append(
+            {
+                "item": item,
+                "label": label,
+                "display_label": None if display_label is None else str(display_label),
+                "label_truncated": bool(acc.get("label_truncated", False)),
+                "cash_effect": acc.get("cash_effect"),
+                "cash_effect_code": acc.get("cash_effect_code"),
+                "chart_source": acc.get("chart_source"),
+                "amount_eur": int(acc["amount_eur"]),
+                "merged_items": [item] if item else [""],
+            }
+        )
+
+    consumed: set[int] = set()
+    for j, corr in enumerate(entries):
+        if j in consumed:
+            continue
+        corr_code = str(corr["item"]).strip()
+        if not _ITEM_CODE_RE.match(corr_code):
+            continue
+        corr_label = str(corr["display_label"] or corr["label"]).strip()
+        if not _CORRECTION_LABEL_SUFFIX_RE.search(corr_label):
+            continue
+        stripped_base = _normalized_matter_label(_CORRECTION_LABEL_SUFFIX_RE.sub("", corr_label))
+        if not stripped_base:
+            continue
+        kontenart = corr_code[:4]
+
+        best_idx = -1
+        best_prefix = -1
+        for i, cand in enumerate(entries):
+            if i == j or i in consumed:
+                continue
+            cand_code = str(cand["item"]).strip()
+            if not _ITEM_CODE_RE.match(cand_code) or cand_code[:4] != kontenart:
+                continue
+            cand_label = str(cand["display_label"] or cand["label"]).strip()
+            if _CORRECTION_LABEL_SUFFIX_RE.search(cand_label):
+                continue
+            if _normalized_matter_label(cand_label) != stripped_base:
+                continue
+            pref_len = _common_prefix_length(cand_code, corr_code)
+            if pref_len > best_prefix:
+                best_prefix = pref_len
+                best_idx = i
+
+        if best_idx != -1:
+            entries[best_idx]["amount_eur"] = int(entries[best_idx]["amount_eur"]) + int(
+                corr["amount_eur"]
+            )
+            entries[best_idx]["merged_items"].append(corr_code)
+            consumed.add(j)
+
+    return [entry for idx, entry in enumerate(entries) if idx not in consumed]
+
+
+def _compute_cash_effect_dominance(
+    netted: Sequence[Mapping[str, Any]],
+    row_total: int | None,
+) -> dict[str, Any] | None:
+    """Return cash-effect dominance verdict when non-cash/internal > 50 % of ``row_total``."""
+    if row_total is None or row_total <= 0 or not netted:
+        return None
+
+    internal_signed = 0
+    non_cash_signed = 0
+    has_cash_item = False
+    reason_amounts: dict[str, int] = defaultdict(int)
+
+    for entry in netted:
+        amt = int(entry["amount_eur"])
+        if amt == 0:
+            continue
+        effect = entry.get("cash_effect")
+        if effect == "internal":
+            internal_signed += amt
+        elif effect == "non_cash":
+            non_cash_signed += amt
+            code = entry.get("cash_effect_code")
+            if isinstance(code, str) and code:
+                reason_amounts[code] += amt
+        else:
+            has_cash_item = True
+
+    internal_amount = max(0, internal_signed)
+    non_cash_amount = max(0, non_cash_signed)
+    total_affected = internal_amount + non_cash_amount
+    if total_affected <= row_total * 0.5:
+        return None
+
+    reason_codes = [
+        code
+        for code, amt in sorted(reason_amounts.items(), key=lambda kv: (-kv[1], kv[0]))
+        if amt > 0
+    ]
+
+    if internal_amount > row_total * 0.5:
+        kind = "internal"
+        is_all_non_cash = False
+    elif non_cash_amount > row_total * 0.5:
+        kind = "non_cash"
+        is_all_non_cash = (not has_cash_item) and (non_cash_amount >= row_total - len(netted))
+    else:
+        kind = "mixed"
+        is_all_non_cash = False
+
+    return {
+        "kind": kind,
+        "internal_amount_eur": internal_amount,
+        "non_cash_amount_eur": non_cash_amount,
+        "total_affected_amount_eur": total_affected,
+        "is_all_non_cash": is_all_non_cash,
+        "reason_codes": reason_codes,
+    }
+
+
+def _build_course_accounts(
+    accounts: Sequence[Mapping[str, Any]],
+    *,
+    amount_field: str = "amount_eur",
+) -> list[dict[str, Any]]:
+    """Aggregate per-account amounts within one year/kind for multi-year courses (M1)."""
+    order: list[str] = []
+    merged: dict[str, dict[str, Any]] = {}
+    for acc in accounts:
+        if acc.get("is_row_fallback"):
+            continue
+        code = str(acc.get("item") or "").strip()
+        label = str(acc.get("label") or "")
+        display_label = acc.get("display_label")
+        display_str = None if display_label is None else str(display_label)
+        effective_label = _collapse_ws(display_str or label)
+        key = f"item:{code}" if code else f"lbl:{effective_label.casefold()}"
+        if not key or key == "lbl:":
+            continue
+        amt = int(acc[amount_field])
+        if key not in merged:
+            order.append(key)
+            merged[key] = {
+                "key": key,
+                "item": code,
+                "label": label,
+                "display_label": display_str,
+                "label_truncated": bool(acc.get("label_truncated", False)),
+                "amount_eur": amt,
+            }
+        else:
+            existing = merged[key]
+            existing["amount_eur"] = int(existing["amount_eur"]) + amt
+            if not existing["display_label"] and display_str:
+                existing["display_label"] = display_str
+            if not existing["label"].strip() and label.strip():
+                existing["label"] = label
+            if acc.get("label_truncated"):
+                existing["label_truncated"] = True
+    return [merged[k] for k in order]
+
+
+def _enrich_income_kind_aggregates(entry: dict[str, Any]) -> dict[str, Any]:
+    """Attach pre-computed netted accounts, course accounts, dominance, and dropped total (M1)."""
+    accounts = entry.get("accounts") or ()
+    dropped = entry.get("dropped_original_accounts") or ()
+    all_dropped = entry.get("all_dropped_original_accounts") or ()
+    tax_overview_source = entry.get("tax_overview_source")
+
+    netted = _net_account_correction_pairs(accounts)
+    dominance = (
+        _compute_cash_effect_dominance(netted, entry.get("amount_eur"))
+        if entry.get("breakdown_source") == "accounts"
+        else None
+    )
+    course_accounts = _build_course_accounts(accounts, amount_field="amount_eur")
+    dropped_for_course = all_dropped if (tax_overview_source and all_dropped) else dropped
+    dropped_course_accounts = _build_course_accounts(
+        dropped_for_course, amount_field="original_amount_eur"
+    )
+    is_partial_tax_overview = bool(
+        tax_overview_source and any(not a.get("is_row_fallback") for a in accounts)
+    )
+    dropped_total = (
+        None
+        if (not dropped or is_partial_tax_overview)
+        else sum(int(a["original_amount_eur"]) for a in dropped)
+    )
+
+    entry["netted_accounts"] = netted
+    entry["course_accounts"] = course_accounts
+    entry["dropped_course_accounts"] = dropped_course_accounts
+    entry["cash_effect_dominance"] = dominance
+    entry["dropped_original_total_eur"] = dropped_total
+    return entry
 
 
 @dataclass(frozen=True)
@@ -451,9 +682,17 @@ def _apply_stored_check(
     computed: dict[str, Any],
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
     key: tuple[int, str, str, str],
+    *,
+    require_stored: bool = False,
 ) -> dict[str, Any]:
     stored = stored_checks.get(key)
     if stored is None:
+        if require_stored:
+            msg = (
+                f"Missing stored income row-sum check in published.haushalt_income_check "
+                f"for {key}; run `haushalt release` again before `haushalt freeze`."
+            )
+            raise ValueError(msg)
         return computed
     return {
         "status": stored.status,
@@ -1107,6 +1346,7 @@ def _build_district_state_levies(
     tax_overview: Mapping[str, Any] | None,
     view_basis: str,
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+    require_stored_checks: bool = False,
 ) -> dict[str, Any] | None:
     if not gf_units.all_units:
         return None
@@ -1122,27 +1362,112 @@ def _build_district_state_levies(
         tax_overview=tax_overview,
     )
     transfer_accounts = [_to_levy_account(a, year_taxes_eur) for a in raw_transfers.accounts]
-    transfer_check = _apply_stored_check(
-        raw_transfers.check,
-        stored_checks,
-        (fiscal_year, view_basis, "transfers", KIND_SLUG_TRANSFER_EXPENSES),
+    transfer_sources = list(raw_transfers.sources)
+    transfer_row = raw_transfers.row
+    transfer_row_label = raw_transfers.row_label
+    transfer_check_computed = raw_transfers.check
+    transfers_from_row_line_only = bool(raw_transfers.accounts) and all(
+        a.get("is_row_fallback") for a in raw_transfers.accounts
     )
-    transfer_total = (
-        transfer_check["printed_row_eur"]
-        if raw_transfers.tax_overview_source is not None
-        and transfer_check["printed_row_eur"] is not None
-        else transfer_check["accounts_sum_eur"]
-    )
+
+    if (
+        not transfer_accounts
+        and int(raw_transfers.check["unreported_count"]) == 0
+        and gf_units.all_units
+    ):
+        row_only_transfers: list[dict[str, Any]] = []
+        row_only_t_sources: list[dict[str, Any]] = []
+        for unit_node in gf_units.all_units:
+            unit_obj = unit_node.get("unit")
+            if not isinstance(unit_obj, Mapping):
+                continue
+            slug = str(unit_obj.get("slug") or "")
+            detail = details_by_slug.get(slug)
+            if detail is None:
+                continue
+            picked = _pick_unit_result_table_for_slug(
+                detail, "ordinary_expenses", KIND_SLUG_TRANSFER_EXPENSES
+            )
+            if picked is None:
+                continue
+            table, unit_row = picked
+            col_idx = _find_col_index(table.get("columns") or (), fiscal_year, role)
+            if col_idx == -1:
+                continue
+            row_line = next(
+                (
+                    ln
+                    for ln in table.get("lines") or ()
+                    if ln.get("row") == unit_row and ln.get("item") is None
+                ),
+                None,
+            )
+            if row_line is None:
+                continue
+            amounts = row_line.get("amounts") or ()
+            if col_idx >= len(amounts) or amounts[col_idx] is None:
+                continue
+            amt = int(amounts[col_idx])
+            if amt == 0:
+                continue
+            if transfer_row is None:
+                transfer_row = unit_row
+            if transfer_row_label is None:
+                transfer_row_label = str(row_line.get("label") or "")
+            unit_meta = detail.get("unit") or {}
+            u_slug = str(unit_meta.get("slug") or slug)
+            u_code_raw = unit_meta.get("code") or unit_node.get("code")
+            u_code = None if u_code_raw is None else str(u_code_raw)
+            u_name = str(unit_meta.get("name") or unit_node.get("label") or "")
+            line_page_raw = row_line.get("page")
+            line_page = int(line_page_raw) if isinstance(line_page_raw, int) else 0
+            row_only_transfers.append(
+                _to_levy_account(
+                    _make_account_dict(
+                        unit_slug=u_slug,
+                        unit_code=u_code,
+                        unit_name=u_name,
+                        row=unit_row,
+                        item="",
+                        label=str(row_line.get("label") or ""),
+                        amount_eur=amt,
+                        page=line_page,
+                        is_row_fallback=True,
+                    ),
+                    year_taxes_eur,
+                )
+            )
+            row_only_t_sources.append(
+                {
+                    "slug": u_slug,
+                    "code": u_code,
+                    "name": u_name,
+                    "pages": [line_page] if line_page > 0 else [],
+                }
+            )
+        if row_only_transfers:
+            transfer_accounts = row_only_transfers
+            transfer_sources = row_only_t_sources
+            t_sum = sum(int(a["amount_eur"]) for a in transfer_accounts)
+            transfer_check_computed = _compute_row_check(
+                accounts_sum_eur=t_sum,
+                printed_row_eur=t_sum,
+                unreported_count=0,
+                non_fallback_count=0,
+                tax_overview_source=None,
+            )
+            transfers_from_row_line_only = True
+
     transfers_block: dict[str, Any] = {
-        "row": raw_transfers.row,
-        "row_label": raw_transfers.row_label,
+        "row": transfer_row,
+        "row_label": transfer_row_label,
         "block": "ordinary_expenses",
         "slug_en": KIND_SLUG_TRANSFER_EXPENSES,
         "accounts": transfer_accounts,
-        "total_eur": transfer_total,
-        "check": transfer_check,
-        "sources": list(raw_transfers.sources),
-        "from_row_line_only": False,
+        "total_eur": None,
+        "check": transfer_check_computed,
+        "sources": transfer_sources,
+        "from_row_line_only": transfers_from_row_line_only,
         "whole_budget_included": None,
         "tax_overview_source": raw_transfers.tax_overview_source,
         "dropped_original_accounts": list(
@@ -1327,6 +1652,26 @@ def _build_district_state_levies(
     ):
         return None
 
+    transfer_check = _apply_stored_check(
+        transfer_check_computed,
+        stored_checks,
+        (fiscal_year, view_basis, "transfers", KIND_SLUG_TRANSFER_EXPENSES),
+        require_stored=require_stored_checks,
+    )
+    transfers_block["check"] = transfer_check
+    transfers_block["total_eur"] = (
+        transfer_check["printed_row_eur"]
+        if raw_transfers.tax_overview_source is not None
+        and transfer_check["printed_row_eur"] is not None
+        else transfer_check["accounts_sum_eur"]
+    )
+    interest_block["check"] = _apply_stored_check(
+        interest_check,
+        stored_checks,
+        (fiscal_year, view_basis, "interest", KIND_SLUG_INTEREST_PAID),
+        require_stored=require_stored_checks,
+    )
+
     district_levy = next((acc for acc in transfer_accounts if acc["is_district_levy"]), None)
     return {
         "year_taxes_eur": year_taxes_eur,
@@ -1366,6 +1711,7 @@ def _build_plan_income_view(
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     tree = load_task_lens(plan_year)
     if tree is None:
@@ -1441,6 +1787,7 @@ def _build_plan_income_view(
             extracted.check,
             stored_checks,
             (fiscal_year, view_basis, "income_kind", slug_en),
+            require_stored=require_stored_checks,
         )
         central_sum = (
             int(check["printed_row_eur"])
@@ -1454,30 +1801,32 @@ def _build_plan_income_view(
         has_drilldown = amt is not None and amt > 0 and len(extracted.accounts) > 0
 
         built_kinds.append(
-            {
-                "row": int(k["row"]),
-                "label": str(k["label"]),
-                "sign": int(k["sign"]),
-                "block": str(k["block"]),
-                "total": bool(k["total"]),
-                "plain_de": str(k["plain_de"]),
-                "plain_en": str(k["plain_en"]),
-                "slug_de": str(k["slug_de"]),
-                "slug_en": slug_en,
-                "amount_eur": amt,
-                "has_drilldown": has_drilldown,
-                "breakdown_source": extracted.breakdown_source,
-                "accounts": list(extracted.accounts),
-                "other_units": other_units,
-                "other_units_sum_eur": other_units_sum,
-                "unallocated_amount_eur": unallocated,
-                "dropped_original_accounts": list(extracted.dropped_original_accounts),
-                "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
-                "dropped_supplement_number": extracted.dropped_supplement_number,
-                "check": check,
-                "sources": list(extracted.sources),
-                "tax_overview_source": extracted.tax_overview_source,
-            }
+            _enrich_income_kind_aggregates(
+                {
+                    "row": int(k["row"]),
+                    "label": str(k["label"]),
+                    "sign": int(k["sign"]),
+                    "block": str(k["block"]),
+                    "total": bool(k["total"]),
+                    "plain_de": str(k["plain_de"]),
+                    "plain_en": str(k["plain_en"]),
+                    "slug_de": str(k["slug_de"]),
+                    "slug_en": slug_en,
+                    "amount_eur": amt,
+                    "has_drilldown": has_drilldown,
+                    "breakdown_source": extracted.breakdown_source,
+                    "accounts": list(extracted.accounts),
+                    "other_units": other_units,
+                    "other_units_sum_eur": other_units_sum,
+                    "unallocated_amount_eur": unallocated,
+                    "dropped_original_accounts": list(extracted.dropped_original_accounts),
+                    "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
+                    "dropped_supplement_number": extracted.dropped_supplement_number,
+                    "check": check,
+                    "sources": list(extracted.sources),
+                    "tax_overview_source": extracted.tax_overview_source,
+                }
+            )
         )
 
     sorted_kinds = _sort_income_kinds(built_kinds)
@@ -1495,6 +1844,7 @@ def _build_plan_income_view(
         tax_overview=tax_overview,
         view_basis=view_basis,
         stored_checks=stored_checks,
+        require_stored_checks=require_stored_checks,
     )
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
     return {
@@ -1521,6 +1871,7 @@ def _build_accounts_income_view(
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     columns = accounts_payload.get("columns") or ()
     actual_idx = _find_col_index(columns, fiscal_year, "actual")
@@ -1639,6 +1990,7 @@ def _build_accounts_income_view(
                 ),
                 stored_checks,
                 (fiscal_year, "default", "income_kind", slug_en),
+                require_stored=require_stored_checks,
             )
             has_nonzero_item = any(int(a["amount_eur"]) != 0 for a in acc_accounts)
             has_drilldown = bool(acc_accounts) and (
@@ -1670,7 +2022,7 @@ def _build_accounts_income_view(
             }
             if plan_row_amt is not None:
                 entry["plan_amount_eur"] = plan_row_amt
-            built_kinds.append(entry)
+            built_kinds.append(_enrich_income_kind_aggregates(entry))
             continue
 
         if plan_actual_year is not None and plan_root is not None:
@@ -1692,6 +2044,7 @@ def _build_accounts_income_view(
                 extracted.check,
                 stored_checks,
                 (fiscal_year, "default", "income_kind", slug_en),
+                require_stored=require_stored_checks,
             )
             base_whole = plan_row_amt if plan_row_amt is not None else amt
             central_sum = int(check["accounts_sum_eur"] or 0)
@@ -1728,7 +2081,7 @@ def _build_accounts_income_view(
             }
             if plan_row_amt is not None:
                 entry["plan_amount_eur"] = plan_row_amt
-            built_kinds.append(entry)
+            built_kinds.append(_enrich_income_kind_aggregates(entry))
             continue
 
         empty_check = _apply_stored_check(
@@ -1741,32 +2094,35 @@ def _build_accounts_income_view(
             },
             stored_checks,
             (fiscal_year, "default", "income_kind", slug_en),
+            require_stored=require_stored_checks,
         )
         built_kinds.append(
-            {
-                "row": int(k["row"]),
-                "label": str(k["label"]),
-                "sign": int(k["sign"]),
-                "block": str(k["block"]),
-                "total": bool(k["total"]),
-                "plain_de": str(k["plain_de"]),
-                "plain_en": str(k["plain_en"]),
-                "slug_de": str(k["slug_de"]),
-                "slug_en": slug_en,
-                "amount_eur": amt,
-                "has_drilldown": False,
-                "breakdown_source": "none",
-                "accounts": [],
-                "other_units": [],
-                "other_units_sum_eur": 0,
-                "unallocated_amount_eur": None,
-                "dropped_original_accounts": [],
-                "all_dropped_original_accounts": [],
-                "dropped_supplement_number": None,
-                "check": empty_check,
-                "sources": [],
-                "tax_overview_source": None,
-            }
+            _enrich_income_kind_aggregates(
+                {
+                    "row": int(k["row"]),
+                    "label": str(k["label"]),
+                    "sign": int(k["sign"]),
+                    "block": str(k["block"]),
+                    "total": bool(k["total"]),
+                    "plain_de": str(k["plain_de"]),
+                    "plain_en": str(k["plain_en"]),
+                    "slug_de": str(k["slug_de"]),
+                    "slug_en": slug_en,
+                    "amount_eur": amt,
+                    "has_drilldown": False,
+                    "breakdown_source": "none",
+                    "accounts": [],
+                    "other_units": [],
+                    "other_units_sum_eur": 0,
+                    "unallocated_amount_eur": None,
+                    "dropped_original_accounts": [],
+                    "all_dropped_original_accounts": [],
+                    "dropped_supplement_number": None,
+                    "check": empty_check,
+                    "sources": [],
+                    "tax_overview_source": None,
+                }
+            )
         )
 
     sorted_kinds = _sort_income_kinds(built_kinds)
@@ -1791,6 +2147,7 @@ def _build_accounts_income_view(
             tax_overview=tax_overview,
             view_basis="default",
             stored_checks=stored_checks,
+            require_stored_checks=require_stored_checks,
         )
 
     drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
@@ -1831,6 +2188,7 @@ def build_income_answer_from_loaders(
     stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
     load_task_lens: Callable[[int], Mapping[str, Any] | None],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Assemble an ``Income`` payload from generic JSON loaders (DB snapshot or frozen dir)."""
     acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
@@ -1862,6 +2220,7 @@ def build_income_answer_from_loaders(
             stored_checks=stored_checks,
             load_task_lens=load_task_lens,
             load_unit=load_unit,
+            require_stored_checks=require_stored_checks,
         )
     else:
         assert fy_entry is not None
@@ -1875,6 +2234,7 @@ def build_income_answer_from_loaders(
             stored_checks=stored_checks,
             load_task_lens=load_task_lens,
             load_unit=load_unit,
+            require_stored_checks=require_stored_checks,
         )
 
     planned_view: dict[str, Any] | None = None
@@ -1897,6 +2257,7 @@ def build_income_answer_from_loaders(
                 stored_checks=stored_checks,
                 load_task_lens=load_task_lens,
                 load_unit=load_unit,
+                require_stored_checks=require_stored_checks,
             )
 
     return {
@@ -1915,6 +2276,7 @@ def build_income_answer(
     *,
     product_areas: Mapping[str, str] | None = None,
     use_stored_checks: bool = True,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Build the ``Income`` payload for ``GET /v1/budget/{ars}/income/{fiscal_year}``."""
     from haushalt.answers import (
@@ -1969,6 +2331,7 @@ def build_income_answer(
         stored_checks=stored_checks,
         load_task_lens=_load_task_lens,
         load_unit=_load_unit,
+        require_stored_checks=require_stored_checks and use_stored_checks,
     )
 
 

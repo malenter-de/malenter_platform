@@ -1861,7 +1861,11 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         )
         for r in fake_db._published_supplement_overall
     )
-    return PublishedRelease(
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    base = PublishedRelease(
         release=ReleaseRow(
             release_id=1,
             dataset_id="haushalt",
@@ -1878,6 +1882,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         dropped_items=dropped_items,
         supplement_overall=supplement_overall,
     )
+    return replace(base, income_checks=compute_income_checks(base))
 
 
 def _plan_2025_reading() -> MappedReading:
