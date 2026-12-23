@@ -333,6 +333,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	margin: 0;
 	padding: 1.15rem 1.25rem;
 	max-width: 58rem;
+	min-width: 0;
 }
 
 .step-chart figcaption {
@@ -410,6 +411,7 @@ const descId = $derived(`${idPrefix}-desc`);
 .step-chart :global(svg) {
 	display: block;
 	width: 100%;
+	min-width: 38rem;
 	height: auto;
 }
 
@@ -438,7 +440,7 @@ const descId = $derived(`${idPrefix}-desc`);
 .step-chart :global(.step-break-label),
 .step-chart :global(.step-source-label) {
 	fill: var(--muted);
-	font-size: 10.5px;
+	font-size: 11.5px;
 	font-weight: 560;
 	font-family: var(--body);
 }

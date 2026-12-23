@@ -369,6 +369,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	margin: 0;
 	padding: 1.15rem 1.25rem;
 	max-width: 58rem;
+	min-width: 0;
 }
 
 .history-chart figcaption {
@@ -448,6 +449,7 @@ const descId = $derived(`${idPrefix}-desc`);
 .history-chart :global(svg) {
 	display: block;
 	width: 100%;
+	min-width: 38rem;
 	height: auto;
 }
 
@@ -476,7 +478,7 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .history-chart :global(.history-break-label) {
 	fill: var(--muted);
-	font-size: 10.5px;
+	font-size: 11.5px;
 	font-weight: 560;
 	font-family: var(--body);
 }
@@ -489,7 +491,7 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .history-chart :global(.history-gap-label) {
 	fill: var(--muted);
-	font-size: 10.5px;
+	font-size: 11.5px;
 	font-weight: 600;
 	font-family: var(--body);
 }
