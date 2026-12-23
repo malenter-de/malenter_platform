@@ -1302,6 +1302,16 @@ _COPY_DEPT_ROOT_HEADING_RE = re.compile(
     re.DOTALL,
 )
 
+# Patterns forbidden strictly inside web/*/src/lib/income.ts so account
+# netting, cash-effect dominance, and account-amount summing stay in the
+# backend (`packages/haushalt/src/haushalt/income.py`).
+_INCOME_CLIENT_AGGREGATION_RE = re.compile(
+    r"(?:\b(?:netAccountCorrectionPairs|summarizeCashEffectDominance|sumAmounts)\b"
+    r"|\+\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\+=\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\.reduce\s*\([^)\n]*\.(?:amount|amount_eur|original_amount_eur)\b)"
+)
+
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
@@ -1378,8 +1388,19 @@ def find_unit_heuristics_violations(
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
+        is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
+            if is_income_lib_file and _INCOME_CLIENT_AGGREGATION_RE.search(line) is not None:
+                rule_name = "income-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
+                        "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
+                    )
             for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:
                 if is_copy_file and skip_in_copy:
                     continue

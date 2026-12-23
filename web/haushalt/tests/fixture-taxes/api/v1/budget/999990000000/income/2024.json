@@ -101,7 +101,71 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
-				"plan_amount_eur": 11500000
+				"plan_amount_eur": 11500000,
+				"netted_accounts": [
+					{
+						"item": "4021000",
+						"label": "Gemeindeanteil Einkommenssteuer",
+						"display_label": "Gemeindeanteil Einkommenssteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 6401200,
+						"merged_items": ["4021000"]
+					},
+					{
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2600000,
+						"merged_items": ["4012000"]
+					},
+					{
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2500000,
+						"merged_items": ["4013000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4021000",
+						"item": "4021000",
+						"label": "Gemeindeanteil Einkommenssteuer",
+						"display_label": "Gemeindeanteil Einkommenssteuer",
+						"label_truncated": false,
+						"amount_eur": 6401200
+					},
+					{
+						"key": "item:4012000",
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"amount_eur": 2600000
+					},
+					{
+						"key": "item:4013000",
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"amount_eur": 2500000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 2,
@@ -219,7 +283,71 @@
 					}
 				],
 				"tax_overview_source": null,
-				"plan_amount_eur": 5590000
+				"plan_amount_eur": 5590000,
+				"netted_accounts": [
+					{
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 3550000,
+						"merged_items": ["4111000"]
+					},
+					{
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 560000,
+						"merged_items": ["4112000"]
+					},
+					{
+						"item": "4121000",
+						"label": "Zuweisungen vom Land",
+						"display_label": "Zuweisungen vom Land",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 290000,
+						"merged_items": ["4121000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4111000",
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"amount_eur": 3550000
+					},
+					{
+						"key": "item:4112000",
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"amount_eur": 560000
+					},
+					{
+						"key": "item:4121000",
+						"item": "4121000",
+						"label": "Zuweisungen vom Land",
+						"display_label": "Zuweisungen vom Land",
+						"label_truncated": false,
+						"amount_eur": 290000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 4,
@@ -275,7 +403,12 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
-				"plan_amount_eur": 1080000
+				"plan_amount_eur": 1080000,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 5,
@@ -325,7 +458,12 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
-				"plan_amount_eur": 430000
+				"plan_amount_eur": 430000,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 6,
@@ -375,7 +513,12 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
-				"plan_amount_eur": 300000
+				"plan_amount_eur": 300000,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 7,
@@ -406,7 +549,12 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
-				"plan_amount_eur": 100000
+				"plan_amount_eur": 100000,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 8,
@@ -436,7 +584,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			}
 		],
 		"drilldown_slugs_en": ["taxes", "transfers"],
@@ -718,7 +871,90 @@
 						"pages": [88]
 					}
 				],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [
+					{
+						"item": "4021000",
+						"label": "Gemeindeanteil an der Einkommensteuer",
+						"display_label": "Gemeindeanteil an der Einkommensteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 4800000,
+						"merged_items": ["4021000"]
+					},
+					{
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2100000,
+						"merged_items": ["4012000"]
+					},
+					{
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 1800000,
+						"merged_items": ["4013000"]
+					},
+					{
+						"item": "4022000",
+						"label": "Gemeindeanteil an der Umsatzsteuer",
+						"display_label": "Gemeindeanteil an der Umsatzsteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 800000,
+						"merged_items": ["4022000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4021000",
+						"item": "4021000",
+						"label": "Gemeindeanteil an der Einkommensteuer",
+						"display_label": "Gemeindeanteil an der Einkommensteuer",
+						"label_truncated": false,
+						"amount_eur": 4800000
+					},
+					{
+						"key": "item:4012000",
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"amount_eur": 2100000
+					},
+					{
+						"key": "item:4013000",
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"amount_eur": 1800000
+					},
+					{
+						"key": "item:4022000",
+						"item": "4022000",
+						"label": "Gemeindeanteil an der Umsatzsteuer",
+						"display_label": "Gemeindeanteil an der Umsatzsteuer",
+						"label_truncated": false,
+						"amount_eur": 800000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 2,
@@ -788,7 +1024,52 @@
 						"pages": [88]
 					}
 				],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [
+					{
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 3400000,
+						"merged_items": ["4111000"]
+					},
+					{
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 600000,
+						"merged_items": ["4112000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4111000",
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"amount_eur": 3400000
+					},
+					{
+						"key": "item:4112000",
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"amount_eur": 600000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 4,
@@ -818,7 +1099,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 5,
@@ -848,7 +1134,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 6,
@@ -878,7 +1169,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 7,
@@ -908,7 +1204,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			}
 		],
 		"drilldown_slugs_en": ["taxes", "transfers"],

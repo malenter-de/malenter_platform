@@ -11,7 +11,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import type { AccountCashEffect } from "./api/index.ts";
+import type { AccountCashEffect, CashEffectDominance } from "./api/index.ts";
 import { formatEuroShort } from "./format.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
@@ -121,6 +121,67 @@ export interface CashEffectDominanceSummary {
 	nonCashAmount: number;
 	totalAffectedAmount: number;
 	line: string;
+}
+
+/**
+ * Pure presentation formatter for the backend-computed `CashEffectDominance`
+ * verdict returned on `IncomeKind.cash_effect_dominance` (no netting, no
+ * summing, no threshold calculation in the portal).
+ */
+export function formatApiCashEffectDominance(
+	dominance: CashEffectDominance | null | undefined,
+	side: "income" | "expenses",
+	locale: Locale,
+): CashEffectDominanceSummary | null {
+	if (!dominance) return null;
+	const dom = copy[locale].accountsChart.dominance;
+	const reasonLabels = copy[locale].accountsChart.reasonLabels;
+	const fmt = (val: number) => formatEuroShort(val, locale);
+
+	const orderedReasons: string[] = [];
+	const seenReasons = new Set<string>();
+	for (const code of dominance.reason_codes) {
+		const { noteKey } = resolveApiCashEffectNote(code, locale);
+		if (!noteKey) continue;
+		const lbl = reasonLabels[noteKey];
+		if (!lbl || seenReasons.has(lbl)) continue;
+		seenReasons.add(lbl);
+		orderedReasons.push(lbl);
+	}
+	const reasons =
+		orderedReasons.length <= 1
+			? (orderedReasons[0] ?? "")
+			: orderedReasons.length === 2
+				? `${orderedReasons[0]}${dom.reasonAnd}${orderedReasons[1]}`
+				: `${orderedReasons.slice(0, -1).join(", ")}${dom.reasonAnd}${orderedReasons[orderedReasons.length - 1]}`;
+
+	let line: string;
+	if (dominance.kind === "internal") {
+		const amount = fmt(dominance.internal_amount_eur);
+		line = fill(side === "income" ? dom.internalIncome : dom.internalExpenses, { amount });
+	} else if (dominance.kind === "non_cash") {
+		const amount = fmt(dominance.non_cash_amount_eur);
+		const template =
+			side === "income"
+				? dominance.is_all_non_cash
+					? dom.nonCashIncomeAll
+					: dom.nonCashIncomePart
+				: dominance.is_all_non_cash
+					? dom.nonCashExpensesAll
+					: dom.nonCashExpensesPart;
+		line = fill(template, { amount, reasons });
+	} else {
+		const amount = fmt(dominance.total_affected_amount_eur);
+		line = fill(side === "income" ? dom.mixedIncome : dom.mixedExpenses, { amount });
+	}
+
+	return {
+		kind: dominance.kind,
+		internalAmount: dominance.internal_amount_eur,
+		nonCashAmount: dominance.non_cash_amount_eur,
+		totalAffectedAmount: dominance.total_affected_amount_eur,
+		line,
+	};
 }
 
 const CORRECTION_LABEL_SUFFIX_RE =

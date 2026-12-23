@@ -52,7 +52,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 2,
@@ -125,7 +130,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 4,
@@ -174,7 +184,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 5,
@@ -223,7 +238,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 6,
@@ -272,7 +292,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			},
 			{
 				"row": 7,
@@ -309,7 +334,12 @@
 					"unreported_count": 0
 				},
 				"sources": [],
-				"tax_overview_source": null
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
 			}
 		],
 		"drilldown_slugs_en": [],
