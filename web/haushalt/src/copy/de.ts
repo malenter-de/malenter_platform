@@ -1432,8 +1432,9 @@ export const de = {
 		q4ColKeyGrantsAccounts: "Schlüsselzuweisungen (Jahresabschluss)",
 		q4ColDistrictLevyAccounts: "Kreisumlage (Jahresabschluss)",
 		q4SentencePostBreak:
-			"{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
-		q4SentenceLatestOnly: "{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis.",
+			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
+		q4SentenceLatestOnly:
+			"{toYear} bekam {municipality} {grantsTo} Schlüsselzuweisungen vom Land und zahlte {levyTo} Kreisumlage an den Kreis.",
 		q4SharedYearDiff:
 			"Im gemeinsamen Jahr {year} weicht der Jahresabschluss von der auf 1.000 € gerundeten Übersicht ab: {details}.",
 		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",

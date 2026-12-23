@@ -1363,9 +1363,9 @@ export const en: Copy = {
 		q4ColKeyGrantsAccounts: "Key grants (annual accounts)",
 		q4ColDistrictLevyAccounts: "District levy (annual accounts)",
 		q4SentencePostBreak:
-			"In {toYear}, {municipality} received {grantsTo} from the state and paid {levyTo} to the district. In {fromYear}, key grants stood at {grantsFrom}.",
+			"In {toYear}, {municipality} received {grantsTo} in key grants from the state and paid {levyTo} in district levy to the district. In {fromYear}, key grants stood at {grantsFrom}.",
 		q4SentenceLatestOnly:
-			"In {toYear}, {municipality} received {grantsTo} from the state and paid {levyTo} to the district.",
+			"In {toYear}, {municipality} received {grantsTo} in key grants from the state and paid {levyTo} in district levy to the district.",
 		q4SharedYearDiff:
 			"In the shared year {year}, the annual accounts differ from the €1,000-rounded overview: {details}.",
 		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",
