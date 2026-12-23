@@ -28,7 +28,11 @@ import {
 	prepareAccountsKindExplorer,
 	prepareExpenseKindItemsCourse,
 } from "../src/lib/accounts-items.ts";
-import { prepareIncomeKindItemsCourse } from "../src/lib/income.ts";
+import {
+	prepareIncomeKindExplorer,
+	prepareIncomeKindItemsCourse,
+	prepareIncomeOverviewExplorer,
+} from "../src/lib/income.ts";
 import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -881,6 +885,132 @@ test("M1: multi-year income and expense courses emit truncatedLabelNote when any
 		/cut off/i,
 		"M1: expense course carrying 5516000 ('…') from 2025 must expose truncatedLabelNote on 2024",
 	);
+});
+
+test("L-2: null or non-positive share denominator shows an en-dash ('–'), never '0 %', across all merged income explorers", () => {
+	// 1. prepareIncomeOverviewExplorer: all-unreported (null) and all-negative/zero kinds => shareDenom is null / <= 0.
+	const emptyOverview = prepareIncomeOverviewExplorer({
+		incomeKinds: {
+			items: [
+				{ row: 1, label: "Steuern und ähnliche Abgaben", amount: null },
+				{ row: 7, label: "Sonstige ordentliche Erträge", amount: -10_000 },
+			],
+			positiveItems: [],
+			printedTotal: null,
+			totalReported: -10_000,
+			unreportedCount: 1,
+		},
+		drilldownRows: new Set(),
+		locale: "de",
+		fiscalYear: 2025,
+		isActual: true,
+		subpageView: "default",
+	});
+	assert.equal(emptyOverview.rows.length, 2);
+	for (const row of emptyOverview.rows) {
+		assert.equal(row.shareLabel, "–", `overview row ${row.id} must show '–' when denominator is null/<=0`);
+		assert.doesNotMatch(row.shareLabel, /0\s*%|NaN/i);
+	}
+
+	// 2. prepareIncomeKindExplorer (plan/central-unit path): zero/negative accounts => positiveTotal is null, shareDenom is null.
+	const kindExplorer = prepareIncomeKindExplorer({
+		row: 7,
+		kindLabel: "Sonstiges",
+		extracted: {
+			row: 7,
+			rowLabel: "Sonstige ordentliche Erträge",
+			accounts: [
+				{
+					row: 7,
+					item: "4565000",
+					label: "Verzinsung von Steuernachforderungen",
+					amount: -2_000,
+					unitSlug: "general-finance",
+					unitCode: "6.1.1",
+					unitName: "Steuern",
+					page: 10,
+				},
+				{
+					row: 7,
+					item: "4591000",
+					label: "Mahngebühren",
+					amount: 0,
+					unitSlug: "general-finance",
+					unitCode: "6.1.1",
+					unitName: "Steuern",
+					page: 10,
+				},
+			],
+			rowFallbackEntries: [],
+			droppedOriginalAccounts: [],
+			droppedSupplementNumber: null,
+			accountsSum: -2_000,
+			printedUnitsRowSum: -2_000,
+			unitRowGap: 0,
+			unreportedCount: 0,
+			sources: [{ slug: "general-finance", code: "6.1.1", name: "Steuern", pages: [10], hasNullPage: false }],
+		},
+		wholeRowAmount: null,
+		otherUnits: [],
+		parentIncomeKinds: {
+			items: [{ row: 7, label: "Sonstige ordentliche Erträge", amount: -2_000 }],
+			positiveItems: [],
+			printedTotal: null,
+			totalReported: -2_000,
+			unreportedCount: 0,
+		},
+		drilldownRows: new Set([7]),
+		locale: "de",
+		fiscalYear: 2025,
+		rootView: "default",
+		subpageView: "default",
+	});
+	assert.equal(kindExplorer.rows.length, 2);
+	for (const row of kindExplorer.rows) {
+		assert.equal(row.shareLabel, "–", `kind row ${row.id} must show '–' when denominator is null`);
+		assert.doesNotMatch(row.shareLabel, /0\s*%|NaN/i);
+	}
+
+	// 3. prepareAccountsKindExplorer (annual-accounts path): only negative item => shareDenom === 0.
+	const negAcc = {
+		fiscal_year: 2025,
+		release: { label: "2026-12-18.1", released_at: "2026-12-18T10:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		document: {
+			plan_year: 2025,
+			kind: "annual_accounts",
+			title: "Jahresabschluss 2025",
+			official_url: "https://example.invalid/ja.pdf",
+			sha256: "0".repeat(64),
+			pages: 10,
+			fetched_at: "2026-06-01T00:00:00Z",
+			tables: 1,
+			held_back: 0,
+			held_back_tables: [],
+		},
+		columns: [{ column: 1, kind: "result", role: "actual", fiscal_year: 2025 }],
+		result: [
+			{
+				row: 7,
+				label: "Sonstige ordentliche Erträge",
+				sign: 1,
+				feeds: 10,
+				amounts: [-2_000],
+				items: [{ item: "4565000", label: "Verzinsung", page: 12, amounts: [-2_000] }],
+			},
+		],
+	};
+	const negBd = extractAccountsKindBreakdown(negAcc, 7, "income", "en");
+	assert.ok(negBd);
+	const accExplorer = prepareAccountsKindExplorer({
+		accounts: negAcc,
+		breakdown: negBd,
+		drilldownRows: new Set([7]),
+		locale: "en",
+	});
+	assert.equal(accExplorer.rows.length, 1);
+	assert.equal(accExplorer.rows[0].shareLabel, "–", "accounts explorer row must show '–' when shareDenom is 0");
+	assert.doesNotMatch(accExplorer.rows[0].shareLabel, /0\s*%|NaN/i);
 });
 
 test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
