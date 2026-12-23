@@ -170,3 +170,12 @@ def test_district_levy_identified_strictly_by_account_number() -> None:
     assert is_district_levy_account("") is False
     assert is_district_levy_account(None) is False
     assert is_district_levy_account("Kreisumlage") is False
+
+
+def test_tax_overview_kreisumlage_entry_matches_district_levy_account() -> None:
+    """L7: state_forms tax-overview kreisumlage account and account_chart prefix stay in sync."""
+    from budget_pdf.state_forms import TAX_OVERVIEW_CATALOGUE
+
+    entry = next((item for item in TAX_OVERVIEW_CATALOGUE if item.code == "kreisumlage"), None)
+    assert entry is not None and entry.account is not None
+    assert is_district_levy_account(entry.account) is True

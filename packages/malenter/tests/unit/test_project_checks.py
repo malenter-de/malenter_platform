@@ -846,6 +846,37 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "account-chart-table",
             'const CHART_REF = "02_Kontenrahmen";\n',
         ),
+        # Review 1 M1: income.ts must not net correction pairs, compute dominance, or sum accounts.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const netted = netAccountCorrectionPairs(formattedItems);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const dom = summarizeCashEffectDominance({ items, rowTotal: 100, side: 'income', locale });\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const origSum = sumAmounts(kind.dropped_original_accounts.map((a) => a.original_amount_eur));\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "yearMap.set(year, prev === undefined ? entry.amount : prev + entry.amount);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "total += acc.amount_eur;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const s = accounts.reduce((sum, acc) => sum + acc.amount_eur, 0);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(

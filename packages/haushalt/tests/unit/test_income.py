@@ -1076,3 +1076,557 @@ def test_income_annual_accounts_with_planned_view_and_unknown_year(
 
     with pytest.raises(ProblemError):
         get_income(rel, ARS, 2099)
+
+
+def test_income_kind_netted_accounts_dominance_and_course_aggregation(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """M1: API computes correction-pair netting, cash-effect dominance, and per-year course sums."""
+    acc_doc = _doc(2022, kind="annual_accounts", sha=ACC_SHA, title="Jahresabschluss 2022")
+    acc_unit = UnitRow(
+        2022, "jahresabschluss", "Jahresabschluss", None, None, "Jahresabschluss", None, True
+    )
+    acc_amounts = (
+        # Row 7 (other-income): 1,000,000 total; EÖB pairs net to 0; net 600,000 non-cash (60 % > 50 %).
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=1,
+            row_no=7,
+            label="Sonstige Ertraege",
+            amount_eur=1_000_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=2,
+            row_no=7,
+            item_no="4511000",
+            breakdown=True,
+            label="Konzessionsabgaben",
+            amount_eur=250_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=3,
+            row_no=7,
+            item_no="4561000",
+            breakdown=True,
+            label="Bussgelder",
+            amount_eur=100_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=4,
+            row_no=7,
+            item_no="4592000",
+            breakdown=True,
+            label="Sonstige privatrechtliche Ertraege",
+            amount_eur=50_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=5,
+            row_no=7,
+            item_no="4581000",
+            breakdown=True,
+            label="Ertraege aus Zuschreibungen",
+            amount_eur=1_500_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=6,
+            row_no=7,
+            item_no="4581001",
+            breakdown=True,
+            label="Ertraege aus Zuschreibungen EÖB Korrektur",
+            amount_eur=-1_500_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=7,
+            row_no=7,
+            item_no="4582110",
+            breakdown=True,
+            label="Ertraege aus der Aufloesung Pensionsrueckstellung",
+            amount_eur=400_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=8,
+            row_no=7,
+            item_no="4582120",
+            breakdown=True,
+            label="Ertraege aus der Aufloesung Beihilferueckstellung",
+            amount_eur=200_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        # Row 2 (transfers): 1,000,000 total with only 400,000 non-cash (40 % <= 50 % -> dominance None).
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=9,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=1_000_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=10,
+            row_no=2,
+            item_no="4111000",
+            breakdown=True,
+            label="Schluesselzuweisung vom Land",
+            amount_eur=600_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=11,
+            row_no=2,
+            item_no="4162000",
+            breakdown=True,
+            label="Ertraege aus der Aufloesung von Zuweisungen",
+            amount_eur=400_000,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=11,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=12,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=2_000_000,
+            is_total=True,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=13,
+            row_no=18,
+            label="Summe der Aufwendungen",
+            amount_eur=1_800_000,
+            is_total=True,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+        _amt(
+            plan_year=2022,
+            fiscal_year=2022,
+            unit_slug="jahresabschluss",
+            position=14,
+            row_no=25,
+            label="Jahresergebnis",
+            amount_eur=200_000,
+            is_total=True,
+            kind="result",
+            document_sha256=ACC_SHA,
+            page=13,
+        ),
+    )
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(acc_doc,),
+        units=(acc_unit,),
+        amounts=acc_amounts,
+    )
+    rel = replace(rel, income_checks=compute_income_checks(rel))
+    payload = get_income(rel, ARS, 2022)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getIncome", f"/v1/budget/{ARS}/income/2022", payload
+    )
+
+    other = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "other-income")
+    netted_by_item = {a["item"]: a for a in other["netted_accounts"]}
+    assert "4581001" not in netted_by_item
+    assert netted_by_item["4581000"]["amount_eur"] == 0
+    assert netted_by_item["4581000"]["merged_items"] == ["4581000", "4581001"]
+    assert other["cash_effect_dominance"] == {
+        "kind": "non_cash",
+        "internal_amount_eur": 0,
+        "non_cash_amount_eur": 600_000,
+        "total_affected_amount_eur": 600_000,
+        "is_all_non_cash": False,
+        "reason_codes": ["release_provisions"],
+    }
+    assert {a["key"] for a in other["course_accounts"]} >= {"item:4511000", "item:4581001"}
+
+    transfers = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "transfers")
+    assert transfers["cash_effect_dominance"] is None
+
+
+def test_income_supplement_dropped_row_fallback_and_non_district_levy(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """L4 + M1: dropped originals count/total, row fallbacks, and non-5372 row 15 are asserted on get_income."""
+    units = (
+        UnitRow(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None, True),
+        UnitRow(
+            2026,
+            "steuern-61100",
+            "Produktbudget",
+            "61100",
+            "6.1.1",
+            "Steuern und allgemeine Zuweisungen",
+            "gesamtbudget",
+            False,
+        ),
+    )
+    amounts = (
+        _amt(
+            unit_slug="gesamtbudget", position=1, row_no=1, label="Steuern", amount_eur=12_500_000
+        ),
+        _amt(
+            unit_slug="gesamtbudget",
+            position=2,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=5_000_000,
+        ),
+        _amt(
+            unit_slug="gesamtbudget",
+            position=3,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=17_500_000,
+            is_total=True,
+        ),
+        _amt(
+            unit_slug="gesamtbudget",
+            position=4,
+            row_no=15,
+            label="Transferaufwendungen",
+            amount_eur=2_850_000,
+        ),
+        _amt(
+            unit_slug="gesamtbudget",
+            position=5,
+            row_no=18,
+            label="Summe der Aufwendungen",
+            amount_eur=2_850_000,
+            is_total=True,
+        ),
+        _amt(
+            unit_slug="gesamtbudget",
+            position=6,
+            row_no=26,
+            label="Jahresergebnis",
+            amount_eur=14_650_000,
+            is_total=True,
+        ),
+        # 6.1.1 keeps row totals in force; all single accounts were dropped by supplement 1.
+        _amt(
+            unit_slug="steuern-61100",
+            position=1,
+            row_no=1,
+            label="Steuern und aehnliche Abgaben",
+            amount_eur=12_500_000,
+            page=12,
+        ),
+        _amt(
+            unit_slug="steuern-61100",
+            position=2,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=5_000_000,
+            page=12,
+        ),
+        _amt(
+            unit_slug="steuern-61100",
+            position=3,
+            row_no=15,
+            label="Transferaufwendungen",
+            amount_eur=2_850_000,
+            page=12,
+        ),
+    )
+    tax_orig_items = [
+        ("4011000", "Grundsteuer A", 340_000),
+        ("4012000", "Grundsteuer B", 2_400_000),
+        ("4013000", "Gewerbesteuer", 2_100_000),
+        ("4021000", "Gemeindeanteil Einkommensteuer", 5_600_000),
+        ("4022000", "Gemeindeanteil Umsatzsteuer", 900_000),
+        ("4031000", "Vergnuegungssteuer", 130_000),
+        ("4032000", "Hundesteuer", 180_000),
+        ("4033000", "Zweitwohnungssteuer", 550_000),
+        ("4034000", "Sonstige Gemeindesteuern", 90_000),
+    ]
+    grant_orig_items = [
+        ("4111000", "Schluesselzuweisungen", 3_800_000),
+        ("4131000", "Zuweisungen Land", 700_000),
+        ("4141000", "Sonstige Zuwendungen", 300_000),
+    ]
+    dropped_rows: list[DroppedItemRow] = []
+    pos = 10
+    for code, lbl, amt in tax_orig_items:
+        dropped_rows.append(
+            DroppedItemRow(
+                ars=ARS,
+                plan_year=2026,
+                statement="result",
+                unit_slug="steuern-61100",
+                part=1,
+                position=pos,
+                row_no=1,
+                item_no=code,
+                breakdown=True,
+                is_total=False,
+                account_groups=(),
+                label=lbl,
+                column_no=6,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=amt,
+                check_status="exact",
+                document_sha256=DOC_SHA,
+                page=12,
+                supplement=1,
+                supplement_document_sha256=SUPP_SHA,
+                supplement_page=8,
+            )
+        )
+        pos += 1
+    for code, lbl, amt in grant_orig_items:
+        dropped_rows.append(
+            DroppedItemRow(
+                ars=ARS,
+                plan_year=2026,
+                statement="result",
+                unit_slug="steuern-61100",
+                part=1,
+                position=pos,
+                row_no=2,
+                item_no=code,
+                breakdown=True,
+                is_total=False,
+                account_groups=(),
+                label=lbl,
+                column_no=6,
+                kind="plan",
+                fiscal_year=2026,
+                amount_eur=amt,
+                check_status="exact",
+                document_sha256=DOC_SHA,
+                page=12,
+                supplement=1,
+                supplement_document_sha256=SUPP_SHA,
+                supplement_page=8,
+            )
+        )
+        pos += 1
+
+    rel = PublishedRelease(
+        release=_rel(),
+        documents=(
+            _doc(2026),
+            replace(_doc(2026, kind="supplementary_budget", sha=SUPP_SHA), supplement=1),
+        ),
+        units=units,
+        amounts=amounts,
+        dropped_items=tuple(dropped_rows),
+    )
+    rel = replace(rel, income_checks=compute_income_checks(rel))
+    payload = get_income(rel, ARS, 2026)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getIncome", f"/v1/budget/{ARS}/income/2026", payload
+    )
+
+    taxes = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "taxes")
+    assert taxes["check"]["accounts_sum_eur"] == 12_500_000
+    assert taxes["check"]["unreported_count"] == 0
+    assert sum(1 for a in taxes["accounts"] if a["is_row_fallback"]) == 1
+    assert len(taxes["dropped_original_accounts"]) == 9
+    assert taxes["dropped_original_total_eur"] == sum(amt for _, _, amt in tax_orig_items)
+    assert len(taxes["dropped_course_accounts"]) == 9
+
+    transfers = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "transfers")
+    assert transfers["check"]["accounts_sum_eur"] == 5_000_000
+    assert sum(1 for a in transfers["accounts"] if a["is_row_fallback"]) == 1
+    assert len(transfers["dropped_original_accounts"]) == 3
+    assert transfers["dropped_original_total_eur"] == sum(amt for _, _, amt in grant_orig_items)
+
+    levies = payload["default"]["levies"]
+    assert levies is not None
+    assert levies["transfers"]["total_eur"] == 2_850_000
+    assert levies["transfers"]["from_row_line_only"] is True
+    assert len(levies["transfers"]["accounts"]) == 1
+    assert levies["transfers"]["accounts"][0]["label"] == "Transferaufwendungen"
+    assert levies["district_levy"] is None
+
+
+def test_freeze_fails_when_release_has_no_stored_income_checks() -> None:
+    """L1: freezing a release with fiscal years but no stored income_checks fails loudly."""
+    from haushalt.freeze import build_frozen_answers
+
+    rel_unchecked = _build_general_finance_release()
+    assert rel_unchecked.income_checks == ()
+    with pytest.raises(ValueError, match="haushalt release"):
+        build_frozen_answers(rel_unchecked)
+
+
+def test_release_snapshot_for_income_checks_matches_full_release_and_insert_constraints() -> None:
+    """M2: ``_build_snapshot_for_income_checks`` matches full release checks and valid DB sections."""
+    from haushalt.release import _build_snapshot_for_income_checks, _insert_income_checks
+
+    full_rel = _build_general_finance_release()
+    expected_checks = compute_income_checks(full_rel)
+    assert len(expected_checks) > 0
+
+    # Exact 24-column amounts, 11-column units, 11-column documents order from _fetch_published_export_rows.
+    amounts_rows = [
+        (
+            a.ars,
+            a.plan_year,
+            a.statement,
+            a.unit_slug,
+            a.part,
+            a.position,
+            a.row_no,
+            a.item_no,
+            a.breakdown,
+            a.is_total,
+            list(a.account_groups),
+            a.label,
+            a.column_no,
+            a.kind,
+            a.fiscal_year,
+            a.amount_eur,
+            a.check_status,
+            a.document_sha256,
+            a.page,
+            a.supplement,
+            a.replaced_amount_eur,
+            a.replaced_document_sha256,
+            a.replaced_page,
+            a.supplement_derived,
+        )
+        for a in full_rel.amounts
+    ]
+    units_rows = [
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
+        for u in full_rel.units
+    ]
+    documents_rows = [
+        (
+            d.plan_year,
+            d.kind,
+            d.title,
+            d.official_url,
+            d.sha256,
+            d.pages,
+            d.fetched_at,
+            d.tables,
+            d.held_back,
+            d.supplement,
+            d.source_date,
+        )
+        for d in full_rel.documents
+    ]
+
+    class _FakeCursor:
+        def __init__(self) -> None:
+            self.inserted: list[tuple[object, ...]] = []
+
+        def execute(self, _sql: str, _params: object = None) -> _FakeCursor:
+            return self
+
+        def fetchall(self) -> list[tuple[object, ...]]:
+            return []
+
+        def executemany(self, _sql: str, rows: list[tuple[object, ...]]) -> None:
+            self.inserted.extend(rows)
+
+    cur = _FakeCursor()
+    snapshot = _build_snapshot_for_income_checks(
+        cur,  # type: ignore[arg-type]
+        release_id=full_rel.release.release_id,
+        label=full_rel.release.label,
+        released_at=full_rel.release.released_at,
+        licence=full_rel.release.licence,
+        ars=full_rel.release.ars,
+        area_name=full_rel.release.area_name,
+        note=full_rel.release.note,
+        amounts_rows=amounts_rows,
+        units_rows=units_rows,
+        documents_rows=documents_rows,
+        tax_rows=(),
+        tax_corrections=(),
+    )
+    assert snapshot is not None
+    snapshot_checks = compute_income_checks(snapshot)
+    assert snapshot_checks == expected_checks
+
+    _insert_income_checks(cur, release_id=1, checks=snapshot_checks)  # type: ignore[arg-type]
+    assert len(cur.inserted) == len(expected_checks)
+    for row in cur.inserted:
+        assert row[3] in {"default", "planned"}
+        assert row[4] in {"income_kind", "transfers", "interest"}
+        assert row[6] in {"exact", "rounding", "mismatch", "unverified"}
+    assert any(r[4] == "transfers" and r[5] == "grants-and-levies" for r in cur.inserted)
