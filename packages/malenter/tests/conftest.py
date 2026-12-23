@@ -363,7 +363,9 @@ def _throwaway_database() -> Iterator[str]:
     if not admin_url:
         if os.environ.get("GITHUB_JOB") == "full":
             # scripts/ci-setup.sh starts a server there; a skip would hide that it did not.
-            pytest.fail(f"{TEST_DATABASE_URL_ENV} is not set in the job that runs the database tests")
+            pytest.fail(
+                f"{TEST_DATABASE_URL_ENV} is not set in the job that runs the database tests"
+            )
         pytest.skip(f"{TEST_DATABASE_URL_ENV} is not set")
 
     parsed = make_url(psycopg_url(admin_url))
