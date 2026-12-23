@@ -649,7 +649,7 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "row-literal-set-or-array",
         re.compile(
-            rf"(?:\browFilter\s*:\s*new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b"
+            rf"(?:\browFilter\s*:\s*(?:new\s+Set\s*\(\s*)?\[\s*{_WEB_ROW_1_TO_48}\b"
             rf"|new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b[^\]]*\]\s*\)\s*\.has\s*\([^)]*{_WEB_ROW_ACCESS}"
             rf"|\[\s*{_WEB_ROW_1_TO_48}(?:\s*,\s*{_WEB_ROW_1_TO_48})*\s*\]\s*\.includes\s*\([^)]*{_WEB_ROW_ACCESS})"
         ),
@@ -683,6 +683,21 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    (
+        "row-label-regex",
+        re.compile(
+            r"(?:(?:/[^/\n]*|\bnew\s+RegExp\s*\([^\n]*)"
+            r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
+            r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))"
+            r"[^\n]*\.\s*test\s*\([^)\n]*\blabel\b"
+            r"|\blabel\b\s*\.\s*match\s*\(\s*/[^/\n]*"
+            r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
+            r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))[^/\n]*/)",
+            re.IGNORECASE,
+        ),
+    ),
 )
 
 _WEB_ROW_SWITCH_RE = re.compile(
@@ -694,6 +709,17 @@ _WEB_ROW_KEYED_MAP_RE = re.compile(
     rf"(?:(?:KIND|ROW|SLUG|LABEL|EXPLAIN)[A-Z0-9_]*\s*(?::[^=]+)?"
     rf"|(?:Record|Partial<\s*Record)\s*<\s*number\b[^>]*>)\s*=\s*\{{[\s\S]{{0,400}}?"
     rf'(?:["\']?{_WEB_ROW_1_TO_48}["\']?\s*:)',
+)
+_WEB_NUMERIC_SCALAR_DECL_RE = re.compile(
+    rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*({_WEB_ROW_1_TO_48})\b(?!\s*[.\d])"
+)
+_WEB_ROW_LABEL_REGEX_DECL_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*"
+    r"(?:/[^/\n]*|\bnew\s+RegExp\s*\([^\n]*)"
+    r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
+    r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
+    r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))",
+    re.IGNORECASE,
 )
 _WEB_NUMERIC_SET_DECL_RE = re.compile(
     rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*"
@@ -728,6 +754,44 @@ def _scan_web_form_row_violations(
             for rule_name, pattern in _WEB_FORM_ROW_LINE_PATTERNS:
                 if pattern.search(line) is not None:
                     file_hits.append((lineno, rule_name))
+
+        # Track file-local scalar integer bindings 1..48 compared against a row variable.
+        scalar_bindings: dict[str, int] = {}
+        for m in _WEB_NUMERIC_SCALAR_DECL_RE.finditer(code_text):
+            name = m.group(1)
+            val = int(m.group(2))
+            scalar_bindings[name] = max(scalar_bindings.get(name, 0), val)
+        for name, val in sorted(scalar_bindings.items()):
+            escaped = re.escape(name)
+            eq_re = re.compile(
+                rf"(?:{_WEB_ROW_ACCESS}\s*(?:===?|!==?)\s*\b{escaped}\b"
+                rf"|\b{escaped}\b\s*(?:===?|!==?)\s*{_WEB_ROW_TARGET})"
+            )
+            for match in eq_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-number-comparison"))
+            if val >= 2:
+                ord_re = re.compile(
+                    rf"(?:{_WEB_ROW_ACCESS}\s*(?:<=|>=|<|>)\s*\b{escaped}\b"
+                    rf"|\b{escaped}\b\s*(?:<=|>=|<|>)\s*{_WEB_ROW_TARGET})"
+                )
+                for match in ord_re.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    file_hits.append((lineno, "row-number-comparison"))
+
+        # Track file-local statutory row-heading regexes tested against a label.
+        row_label_regex_names = {
+            m.group(1) for m in _WEB_ROW_LABEL_REGEX_DECL_RE.finditer(code_text)
+        }
+        for name in sorted(row_label_regex_names):
+            escaped = re.escape(name)
+            use_re = re.compile(
+                rf"(?:\b{escaped}\b\s*\.\s*test\s*\([^)\n]*\blabel\b"
+                rf"|\blabel\b\s*\.\s*match\s*\(\s*\b{escaped}\b)"
+            )
+            for match in use_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-label-regex"))
 
         # Track file-local Set/Array literals of row numbers 1..48 used with .has(row)/.includes(row).
         numeric_set_names = {m.group(1) for m in _WEB_NUMERIC_SET_DECL_RE.finditer(code_text)}
