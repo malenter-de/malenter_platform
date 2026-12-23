@@ -17,6 +17,42 @@ level = "municipality"
 # in the state's product framework as the key and no code beside it
 # ("Produktgruppe 111"): there the key is the code.
 key_levels = ["Produktgruppe", "Produkt"]
+# How this municipality prints a forwarding reference inside a moved unit's
+# name (strict template with {year} and {key}, no regex). The release derives
+# moved_to automatically for every plan year; [[units.moved]] is only needed
+# when a plan omits or misprints the reference.
+moved_note = "ab {year}: {key}"
+
+[framework.level_names.de]
+# Plain-language German names for the budget plan's printed unit levels.
+Produktbudget = "Produkt"
+Produkt = "Produkt"
+Produktgruppe = "Produktgruppe"
+Produktbereich = "Produktbereich"
+Budgetgruppe = "Bereich"
+Teilhaushalt = "Teilhaushalt"
+Sachbereich = "Sachbereich"
+
+[framework.level_names.en]
+# Plain-language English names for the budget plan's printed unit levels.
+Produktbudget = "Product"
+Produkt = "Product"
+Produktgruppe = "Product group"
+Produktbereich = "Product area"
+Budgetgruppe = "Department"
+Teilhaushalt = "Partial budget"
+Sachbereich = "Department"
+
+[framework.department_heading.de]
+# Department-lens root headings in German (uses this municipality's top-level
+# organisational term "Sachbereich").
+actual = "Welcher Sachbereich verantwortete {year} wie viel?"
+planned = "Welcher Sachbereich verantwortet {year} wie viel?"
+
+[framework.department_heading.en]
+# Department-lens root headings in English.
+actual = "Which department was responsible for how much in {year}?"
+planned = "Which department is responsible for how much in {year}?"
 
 [framework.areas_en]
 # English names of the state's six municipal product areas shown with the
@@ -28,6 +64,46 @@ key_levels = ["Produktgruppe", "Produkt"]
 "4" = "Health and sport"
 "5" = "Shaping the environment"
 "6" = "Central finance"
+
+# Building units paired with the operating task unit whose building they hold
+# (same printed name, separate central-property unit). Each relation holds from
+# from_plan_year onward until to_plan_year or a later entry for the same
+# building_slug; unmatched entries abort in from_plan_year and warn in later
+# plans.
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430102"
+task_slug = "produktbudget-440101"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430116"
+task_slug = "produktbudget-331902"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430117"
+task_slug = "produktbudget-331903"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430118"
+task_slug = "produktbudget-331904"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430119"
+task_slug = "produktbudget-331905"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430120"
+task_slug = "produktbudget-440104"
+
+[[units.buildings]]
+from_plan_year = 2026
+building_slug = "produktbudget-430125"
+task_slug = "produktbudget-331906"
 
 [project]
 # The name a release's LICENSE.txt asks to be credited.

@@ -31,6 +31,7 @@ import {
 	getTaxOverview,
 	getUnit,
 	loadAreaEnglishNames,
+	loadLevelConfig,
 	loadTopics,
 	resolveMunicipality,
 	type UnitDetail,
@@ -58,10 +59,11 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics, areasEn, taxOverview] = await Promise.all([
+const [budget, topics, areasEn, levelConfig, taxOverview] = await Promise.all([
 	getBudget(selected.area.ars),
 	loadTopics(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
+	loadLevelConfig(selected.area.ars),
 	getTaxOverview(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
@@ -124,6 +126,7 @@ const directory = prepareDirectory({
 	topics,
 	unitDetailsBySlug,
 	areasEn,
+	levelNames: levelConfig.levelNames[locale],
 	taxOverview,
 });
 

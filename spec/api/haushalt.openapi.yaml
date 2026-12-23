@@ -828,6 +828,12 @@ components:
             level: {type: string, description: "The level word as printed, `Produktgruppe`."}
             key: {type: [string, "null"], description: The unit's own key as printed.}
             name: {type: string, description: Its name as printed.}
+            is_whole_budget:
+              type: boolean
+              description: >-
+                True when the target unit represents the whole budget (the
+                overall plan table, annual accounts, or a level declared in
+                `root_levels`); false otherwise.
         statement: {$ref: "#/components/schemas/Statement"}
         part:
           type: integer
@@ -846,6 +852,12 @@ components:
               properties:
                 level: {type: string, description: The level word the page prints.}
                 key: {type: [string, "null"], description: The unit key the page prints.}
+                code:
+                  type: [string, "null"]
+                  description: >-
+                    The dotted product-framework code of the printed heading
+                    (for example `1.1.1`), as printed or derived from
+                    `key_levels`; null when none.
                 name: {type: string, description: The unit name the page prints.}
             - {type: "null"}
         row:
@@ -929,6 +941,20 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/ReplacedResultFigures"}
             - {type: "null"}
+    UnitMove:
+      type: object
+      description: Forwarding destination of a unit that moved to another key.
+      additionalProperties: false
+      required: [year, key]
+      properties:
+        year:
+          type: integer
+          minimum: 1900
+          description: Fiscal year from which the unit moved.
+        key:
+          type: string
+          minLength: 1
+          description: Key of the unit it moved to.
     UnitRef:
       type: object
       additionalProperties: false
@@ -939,6 +965,28 @@ components:
         key: {type: [string, "null"], description: The unit's own key as printed.}
         code: {type: [string, "null"], description: "Its code in the state's product framework, `1.1.1.20`."}
         name: {type: string, description: Its name as printed.}
+        is_whole_budget:
+          type: boolean
+          description: >-
+            True when this unit represents the whole budget (the overall plan
+            table, annual accounts, or a level declared in `root_levels`);
+            false otherwise.
+        moved_to:
+          description: >-
+            Present when the plan prints beside this unit that it moved to
+            another one; null or absent otherwise.
+          oneOf:
+            - {$ref: "#/components/schemas/UnitMove"}
+            - {type: "null"}
+        building_for:
+          description: >-
+            Slug of the task unit in the same plan year whose building this
+            unit holds, from the instance's building relations; null or absent
+            otherwise.
+          oneOf:
+            - type: string
+              pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+            - {type: "null"}
     NodeRef:
       type: object
       description: A node of a lens, by its id and label.
@@ -1376,6 +1424,11 @@ components:
             - {$ref: "#/components/schemas/UnitRef"}
             - {type: "null"}
           description: The unit, for a node of kind `unit`; ask `getUnit` with its slug for the tables.
+        is_whole_budget:
+          type: boolean
+          description: >-
+            True when this node represents the whole budget (the lens root or
+            a whole-budget unit); false otherwise.
         figures:
           type: array
           description: >-

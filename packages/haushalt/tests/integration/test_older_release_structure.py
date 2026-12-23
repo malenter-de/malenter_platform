@@ -9,7 +9,7 @@ with ``haushalt.load.map_reading``, applies the instance's ``corrections.toml``
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,7 @@ import pytest
 from haushalt.instance import (
     Amend,
     HoldBack,
+    InstanceConfig,
     Refile,
     load_corrections,
     load_instance,
@@ -35,6 +36,7 @@ def test_older_plans_2020_and_2022_through_release_structure_check(
     archive: Path,
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
+    restrict_instance_plan_years: Callable[[InstanceConfig, Collection[int]], InstanceConfig],
 ) -> None:
     """2020 and 2022 both pass _evaluate_plans with 0 held-back tables and exact amend cell diffs."""
     instance = load_instance(instance_with_corrections)
@@ -89,7 +91,7 @@ def test_older_plans_2020_and_2022_through_release_structure_check(
     evaluated = _evaluate_plans(
         cursor,  # type: ignore[arg-type]
         plans,
-        instance,
+        restrict_instance_plan_years(instance, loaded_years),
         hold_backs,
         refiles,
         amends,

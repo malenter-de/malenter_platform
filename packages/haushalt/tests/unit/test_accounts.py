@@ -447,9 +447,13 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
 
 
 def _without_corrections(value: Any) -> Any:
-    """Strip ``Document.corrections`` added after the pre-accounts baseline."""
+    """Strip additive keys added after the pre-accounts baseline."""
     if isinstance(value, dict):
-        return {k: _without_corrections(v) for k, v in value.items() if k != "corrections"}
+        return {
+            k: _without_corrections(v)
+            for k, v in value.items()
+            if k not in ("corrections", "is_whole_budget", "moved_to", "building_for")
+        }
     if isinstance(value, list):
         return [_without_corrections(v) for v in value]
     return value
@@ -557,7 +561,19 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                 self._rows = []
             elif "FROM published.haushalt_unit" in q:
                 self._rows = [
-                    (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+                    (
+                        u.plan_year,
+                        u.slug,
+                        u.level,
+                        u.key,
+                        u.code,
+                        u.name,
+                        u.parent_slug,
+                        u.is_whole_budget,
+                        u.moved_to_year,
+                        u.moved_to_key,
+                        u.building_for_slug,
+                    )
                     for u in combined.units
                 ]
             elif "FROM published.haushalt_amount" in q:

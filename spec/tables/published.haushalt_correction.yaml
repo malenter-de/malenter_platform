@@ -96,3 +96,10 @@ columns:
     type: text
     nullable: true
     description: Plain-language English explanation for readers saying why the correction was made; null when none was provided.
+  - name: unit_is_whole_budget
+    type: boolean
+    description: "Whether the target unit represents the whole budget (overall plan table, annual accounts, or a level declared in root_levels)."
+  - name: printed_code
+    type: text
+    nullable: true
+    description: "For a refile, the dotted product-framework code of the heading the page prints (for example 1.1.1); null when none or for an amend."

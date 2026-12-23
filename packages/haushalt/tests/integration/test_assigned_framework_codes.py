@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,7 @@ from haushalt.instance import (
     Amend,
     Assign,
     HoldBack,
+    InstanceConfig,
     Refile,
     load_corrections,
     load_instance,
@@ -81,6 +82,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     tmp_path: Path,
     instance_with_corrections: Path,
     mapped_load_cursor: Callable[[dict[int, MappedReading]], Any],
+    restrict_instance_plan_years: Callable[[InstanceConfig, Collection[int]], InstanceConfig],
 ) -> None:
     """Every released plan 2020-2026 has no unassigned leaves and a complete 1.2.6 series 2019-2026."""
     instance = load_instance(instance_with_corrections)
@@ -154,7 +156,7 @@ def test_archived_plans_have_empty_unassigned_and_continuous_1_2_6_series(
     [unamended_2024] = _evaluate_plans(
         mapped_load_cursor({plan_2024.load_id: loads[plan_2024.load_id]}),  # type: ignore[arg-type]
         [plan_2024],
-        instance,
+        restrict_instance_plan_years(instance, {2024}),
         hold_backs=(),
     )
     assert unamended_2024.summary.released is False

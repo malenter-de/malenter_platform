@@ -632,7 +632,19 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             _held_back_tuples(sample_release),
             [],
             [
-                (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+                (
+                    u.plan_year,
+                    u.slug,
+                    u.level,
+                    u.key,
+                    u.code,
+                    u.name,
+                    u.parent_slug,
+                    u.is_whole_budget,
+                    u.moved_to_year,
+                    u.moved_to_key,
+                    u.building_for_slug,
+                )
                 for u in sample_release.units
             ],
             [
@@ -888,7 +900,19 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
         for d in sample_release.documents
     ]
     unit_rows = [
-        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
         for u in sample_release.units
     ]
     amount_rows_2026 = [
@@ -1036,7 +1060,19 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
         for d in sample_release.documents
     ]
     unit_rows = [
-        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
         for u in sample_release.units
     ]
 
@@ -1332,3 +1368,260 @@ def test_task_lens_uses_state_forms_product_framework_group_depth(
     assert "group-1-1" in by_id
     assert "group-1-1-1" not in by_id
     assert by_id["produktbudget-11110"]["parent"] == "group-1-1"
+
+
+def test_answers_emit_moved_to_building_for_is_whole_budget_and_printed_code(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Frozen API answers surface moved_to, building_for, is_whole_budget and printed_unit.code."""
+    from haushalt.answers import CorrectionRow
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    ars = sample_release.release.ars
+    updated_units = tuple(
+        replace(u, moved_to_year=2026, moved_to_key="11120")
+        if u.plan_year == 2026 and u.slug == "produktbudget-11110"
+        else replace(u, building_for_slug="produktbudget-55101")
+        if u.plan_year == 2026 and u.slug == "produktbudget-12101"
+        else replace(u, is_whole_budget=True)
+        if u.plan_year == 2026 and u.slug == "budgetgruppe-100"
+        else u
+        for u in sample_release.units
+    )
+    refile_corr = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktgruppe",
+        printed_key="111",
+        printed_name="Verwaltung",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+    )
+    overall_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="gesamthaushalt",
+        unit_level="Gesamthaushalt",
+        unit_key=None,
+        unit_name="Gesamthaushalt",
+        statement="result",
+        part=1,
+        page=12,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=1,
+        item_no=None,
+        label="Steuern",
+        column_no=3,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=100,
+        corrected_eur=200,
+        note="Gesamtplan korrigiert.",
+        unit_is_whole_budget=True,
+    )
+    updated_docs = (
+        replace(sample_release.documents[0], corrections=(refile_corr, overall_amend)),
+        *sample_release.documents[1:],
+    )
+    enriched = replace(sample_release, units=updated_units, documents=updated_docs)
+
+    task_tree = get_lens(enriched, ars, 2026, "task")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", task_tree)
+    task_by_id = {n["id"]: n for n in task_tree["nodes"]}
+    assert task_by_id["root"]["is_whole_budget"] is True
+    assert task_by_id["area-1"]["is_whole_budget"] is False
+    assert task_by_id["produktbudget-11110"]["unit"]["moved_to"] == {
+        "year": 2026,
+        "key": "11120",
+    }
+    assert task_by_id["produktbudget-12101"]["unit"]["building_for"] == "produktbudget-55101"
+    assert "moved_to" not in task_by_id["produktbudget-55101"]["unit"]
+    assert "building_for" not in task_by_id["produktbudget-55101"]["unit"]
+
+    dept_tree = get_lens(enriched, ars, 2026, "department")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept_tree)
+    dept_by_id = {n["id"]: n for n in dept_tree["nodes"]}
+    assert dept_by_id["budgetgruppe-100"]["is_whole_budget"] is True
+    assert dept_by_id["budgetgruppe-100"]["unit"]["is_whole_budget"] is True
+
+    unit_detail = get_unit(enriched, ars, 2026, "produktbudget-11110")
+    validator.validate(
+        "getUnit", f"/v1/budget/{ars}/plans/2026/units/produktbudget-11110", unit_detail
+    )
+    assert unit_detail["unit"]["moved_to"] == {"year": 2026, "key": "11120"}
+
+    docs_payload = list_documents(enriched, ars)
+    validator.validate("listDocuments", f"/v1/budget/{ars}/documents", docs_payload)
+    corrs = docs_payload["documents"][0]["corrections"]
+    assert corrs[0]["printed_unit"]["code"] == "1.1.1"
+    assert corrs[0]["unit"]["is_whole_budget"] is False
+    assert corrs[1]["unit"]["is_whole_budget"] is True
+
+
+def test_accounts_unit_and_correction_flagged_whole_budget_consistently() -> None:
+    """Review 1 L3: Jahresabschluss counts as whole budget in answers.py too, matching release.py."""
+    from haushalt.answers import CorrectionRow, UnitRow, _correction_dict, _unit_ref_dict
+    from haushalt.load import ACCOUNTS_UNIT
+
+    acc_unit = UnitRow(
+        plan_year=2025,
+        slug="jahresabschluss",
+        level=ACCOUNTS_UNIT.level,
+        key=None,
+        code=None,
+        name=ACCOUNTS_UNIT.name,
+        parent_slug=None,
+        is_whole_budget=False,
+    )
+    assert _unit_ref_dict(acc_unit)["is_whole_budget"] is True
+
+    acc_corr = CorrectionRow(
+        kind="amend",
+        unit_slug="jahresabschluss",
+        unit_level=ACCOUNTS_UNIT.level,
+        unit_key=None,
+        unit_name=ACCOUNTS_UNIT.name,
+        statement="result",
+        part=1,
+        page=4,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=1,
+        item_no=None,
+        label="Steuern",
+        column_no=3,
+        fiscal_year=2025,
+        column_kind="result",
+        printed_eur=100,
+        corrected_eur=200,
+        note="Korrektur Jahresabschluss.",
+        unit_is_whole_budget=False,
+    )
+    assert _correction_dict(acc_corr)["unit"]["is_whole_budget"] is True
+
+
+def test_load_release_scoped_fails_loudly_on_truncated_unit_or_correction_rows(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 1 L6: missing columns in a SELECT row must raise instead of defaulting silently."""
+    from haushalt.answers import _load_release_scoped
+
+    rel = sample_release.release
+    rel_row = (
+        rel.release_id,
+        rel.dataset_id,
+        rel.label,
+        rel.released_at,
+        rel.licence,
+        rel.ars,
+        rel.area_name,
+        rel.note,
+    )
+    doc = sample_release.documents[0]
+    doc_rows = [
+        (
+            doc.plan_year,
+            doc.kind,
+            doc.title,
+            doc.official_url,
+            doc.sha256,
+            doc.pages,
+            doc.fetched_at,
+            doc.tables,
+            doc.held_back,
+            doc.supplement,
+            doc.source_date,
+        )
+    ]
+
+    class _ShortUnitCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: Any = []
+
+        def __enter__(self) -> _ShortUnitCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: tuple[Any, ...] = ()) -> _ShortUnitCursor:
+            compact = " ".join(query.split())
+            if "FROM published.release" in compact:
+                self._one = rel_row
+            elif "FROM published.haushalt_document" in compact:
+                self._all = doc_rows
+            elif "FROM published.haushalt_unit" in compact:
+                # Truncated 7-column unit row (missing migration 0018 columns).
+                u = sample_release.units[0]
+                self._all = [(u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)]
+            else:
+                self._all = []
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> Any:
+            return self._all
+
+    class _ShortUnitConn:
+        def cursor(self) -> _ShortUnitCursor:
+            return _ShortUnitCursor()
+
+    with pytest.raises(IndexError):
+        _load_release_scoped(
+            _ShortUnitConn(),  # type: ignore[arg-type]
+            include_units=True,
+            include_amounts=False,
+        )
+
+
+def test_is_whole_budget_node_uses_whole_budget_flag_for_root_level_unit() -> None:
+    """Review 2 L4: _is_whole_budget_node follows is_whole_budget, including root_levels units."""
+    from haushalt.answers import _is_whole_budget_node
+
+    root_level_unit_node = {
+        "id": "gesamtbudget-0",
+        "kind": "unit",
+        "is_whole_budget": True,
+        "unit": {
+            "slug": "gesamtbudget-0",
+            "level": "Gesamtbudget",
+            "key": "0",
+            "name": "Gesamtbudget",
+            "is_whole_budget": True,
+        },
+    }
+    ordinary_unit_node = {
+        "id": "produktbudget-11101",
+        "kind": "unit",
+        "is_whole_budget": False,
+        "unit": {
+            "slug": "produktbudget-11101",
+            "level": "Produktbudget",
+            "key": "11101",
+            "name": "Gremien",
+            "is_whole_budget": False,
+        },
+    }
+    assert _is_whole_budget_node(root_level_unit_node) is True
+    assert _is_whole_budget_node(ordinary_unit_node) is False

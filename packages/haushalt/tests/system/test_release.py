@@ -1235,7 +1235,13 @@ def test_release_and_freeze_roundtrip_note_en_for_all_four_correction_kinds(
     )
     instance_dir = _create_test_instance(tmp_path / "instance", corrections_toml=corrections_toml)
     with (instance_dir / "instance.toml").open("a", encoding="utf-8") as fh:
-        fh.write('\n[portal]\nlanguages = ["de", "en"]\n')
+        fh.write(
+            '\n[framework.level_names.de]\nBudgetgruppe = "Bereich"\n'
+            '[framework.level_names.en]\nBudgetgruppe = "Department"\n'
+            '[framework.department_heading.de]\nactual = "Welcher {year}?"\nplanned = "Welcher {year}?"\n'
+            '[framework.department_heading.en]\nactual = "Which {year}?"\nplanned = "Which {year}?"\n'
+            '\n[portal]\nlanguages = ["de", "en"]\n'
+        )
     instance = load_instance(instance_dir)
     source = load_source(instance_dir, "budget_documents")
 
@@ -1748,6 +1754,7 @@ def test_archived_2026_supplementary_budget_in_postgres(
     archive: Path,
     haushalt_openapi_spec: Path,
     instance_with_corrections: Path,
+    restrict_instance_plan_years: Any,
     tmp_path: Path,
 ) -> None:
     """L6: real archived 2026 plan + 1st supplementary budget through real PostgreSQL roles."""
@@ -1817,7 +1824,7 @@ def test_archived_2026_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         res_exact = release(
             conn,
-            instance,
+            restrict_instance_plan_years(instance, {2026}),
             out_dir=tmp_path / "rel_exact",
             released_by="system-test",
             released_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
@@ -2279,6 +2286,7 @@ def test_archived_2025_supplementary_budget_in_postgres(
     archive: Path,
     haushalt_openapi_spec: Path,
     instance_with_corrections: Path,
+    restrict_instance_plan_years: Any,
     tmp_path: Path,
 ) -> None:
     """M3: real archived 2025 plan + 1st supplementary budget through real PostgreSQL roles."""
@@ -2346,7 +2354,7 @@ def test_archived_2025_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         res = release(
             conn,
-            instance,
+            restrict_instance_plan_years(instance, {2025}),
             out_dir=tmp_path / "rel_2025",
             released_by="system-test",
             released_at=datetime(2026, 12, 22, 12, 5, tzinfo=UTC),
@@ -2391,3 +2399,142 @@ def test_archived_2025_supplementary_budget_in_postgres(
     assert u_9002["replaced"]["borrowing"] == 4_759_800
     assert u_9002["replaced"]["derived"] is True
     assert u_9002["replaced"]["supplement_page"] is None
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """DB round-trip: migration 0018 columns flow from instance.toml to published.* and frozen API; unmatched entries abort release."""
+    from haushalt.freeze import freeze_release
+    from haushalt.instance import InstanceConfigError
+
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    base_toml = (instance_dir / "instance.toml").read_text(encoding="utf-8")
+    base_instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            _build_valid_plan_reading(2026),
+            instance=base_instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="c" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+
+    with psycopg.connect(database_url) as conn:
+        leaf_units = conn.execute(
+            "SELECT slug, key FROM haushalt.unit WHERE level <> 'Gesamtbudget' ORDER BY slug"
+        ).fetchall()
+        root_slugs = [
+            row[0]
+            for row in conn.execute(
+                "SELECT slug FROM haushalt.unit WHERE level = 'Gesamtbudget' ORDER BY slug"
+            ).fetchall()
+        ]
+    assert len(leaf_units) >= 2
+    assert len(root_slugs) == 1
+    first_slug, _first_key = str(leaf_units[0][0]), str(leaf_units[0][1])
+    second_slug, second_key = str(leaf_units[1][0]), str(leaf_units[1][1])
+    root_slug = str(root_slugs[0])
+
+    # 1. Unmatched [[units.moved]] slug loaded from instance.toml aborts release naming the entry.
+    (instance_dir / "instance.toml").write_text(
+        base_toml
+        + f'\n[[units.moved]]\nplan_year = 2026\nslug = "produktbudget-missing"\nyear = 2026\nkey = "{second_key}"\n',
+        encoding="utf-8",
+    )
+    bad_slug_instance = load_instance(instance_dir)
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        with pytest.raises(InstanceConfigError, match="produktbudget-missing"):
+            release(
+                conn,
+                bad_slug_instance,
+                out_dir=tmp_path / "rel_bad_slug",
+                released_by="system-test",
+            )
+
+    # 2. Unmatched destination key for a loaded plan year aborts release naming the key (M1).
+    (instance_dir / "instance.toml").write_text(
+        base_toml
+        + f'\n[[units.moved]]\nplan_year = 2026\nslug = "{first_slug}"\nyear = 2026\nkey = "99999"\n',
+        encoding="utf-8",
+    )
+    bad_key_instance = load_instance(instance_dir)
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        with pytest.raises(InstanceConfigError, match="99999"):
+            release(
+                conn,
+                bad_key_instance,
+                out_dir=tmp_path / "rel_bad_key",
+                released_by="system-test",
+            )
+
+    # 3. Valid moved + building entries loaded from instance.toml persist to published.haushalt_unit
+    #    and round-trip into frozen JSON, with is_whole_budget true on root and false on leaf.
+    (instance_dir / "instance.toml").write_text(
+        base_toml
+        + f'\n[[units.moved]]\nplan_year = 2026\nslug = "{first_slug}"\nyear = 2026\nkey = "{second_key}"\n'
+        + f'\n[[units.buildings]]\nfrom_plan_year = 2026\nbuilding_slug = "{first_slug}"\ntask_slug = "{second_slug}"\n',
+        encoding="utf-8",
+    )
+    good_instance = load_instance(instance_dir)
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        res = release(
+            conn,
+            good_instance,
+            out_dir=tmp_path / "rel_good",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 23, 12, 0, tzinfo=UTC),
+        )
+    assert res.released is True
+
+    # Verify Postgres columns directly under malenter_api.
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        db_units = {
+            row[0]: row[1:]
+            for row in conn.execute(
+                "SELECT slug, is_whole_budget, moved_to_year, moved_to_key, building_for_slug "
+                "FROM published.haushalt_unit WHERE release_id = %s",
+                (res.release_id,),
+            ).fetchall()
+        }
+        assert db_units[root_slug] == (True, None, None, None)
+        assert db_units[first_slug] == (False, 2026, second_key, second_slug)
+        assert db_units[second_slug] == (False, None, None, None)
+
+        api_dir = tmp_path / "api_good"
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = good_instance.area.ars
+    unit_json = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/units/{first_slug}.json").read_text("utf-8")
+    )
+    assert unit_json["unit"]["moved_to"] == {"year": 2026, "key": second_key}
+    assert unit_json["unit"]["building_for"] == second_slug
+    assert unit_json["unit"]["is_whole_budget"] is False
+    root_json = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/units/{root_slug}.json").read_text("utf-8")
+    )
+    assert root_json["unit"]["is_whole_budget"] is True

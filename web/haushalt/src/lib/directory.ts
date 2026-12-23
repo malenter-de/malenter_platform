@@ -2,9 +2,9 @@
 // (/{year}/verzeichnis/ and /en/{year}/index/): collects every node and unit
 // of a fiscal year across both lenses (deduplicating units by slug), assigns
 // each row its area colour swatch strictly through `nodeColour`, disambiguates
-// equal-name entries visibly (area / "Gebäude"), marks 0 € forwarding units
-// ("… ab YYYY: <key>") as "umgezogen" linking to the new unit, gathers any
-// curated topics for the year (listed first in search), attaches normalized
+// equal-name entries visibly (area / "Gebäude" via `UnitRef.building_for`),
+// marks 0 € forwarding units (`UnitRef.moved_to`) as "umgezogen" linking to
+// the new unit, gathers any curated topics for the year (listed first in search), attaches normalized
 // search text (name, code, key, synonyms), sorts alphabetically in German
 // locale order, and groups under A–Z jump marks.
 
@@ -22,17 +22,15 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
-import type { AreaEnglishNames } from "./instance-config.ts";
+import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	buildDeptTrailBySlug,
 	buildTopicSearchText,
 	extractTopicAccountParts,
-	isBuildingUnitTwin,
-	isCentralPropertyCode,
+	isMovedZeroUnit,
 	isTopicItemsMode,
-	parseMovedUnitReference,
 	resolvedTopicTotal,
 	resolveTopicParts,
 	topicDisplayDescription,
@@ -100,7 +98,7 @@ export interface DirectoryEntry {
 	noteLang?: string;
 	/** Visible disambiguation when two entries share the exact same label (area, "Gebäude", etc.). */
 	disambiguator?: DirectoryDisambiguator;
-	/** Present when a 0 € unit only points elsewhere ("… ab 2026: 440104"). */
+	/** Present when a 0 € unit carries `UnitRef.moved_to` pointing to its new key. */
 	moved?: DirectoryMovedInfo;
 	/** Disambiguated accessible name when another entry shares the exact same label or moved. */
 	ariaLabel?: string;
@@ -184,8 +182,12 @@ export function directoryLetterAnchorId(letter: string): string {
 	return `dir-${safe}`;
 }
 
-function resolveUnitPlainKind(level: string, locale: Locale): { kind: string; kindLang?: string } {
-	const mapped = copy[locale].unitView.levelPlainNames[level];
+function resolveUnitPlainKind(
+	level: string,
+	locale: Locale,
+	levelNames?: LevelPlainNames | null,
+): { kind: string; kindLang?: string } {
+	const mapped = levelNames?.[level];
 	if (mapped) {
 		return { kind: mapped, kindLang: undefined };
 	}
@@ -204,11 +206,11 @@ interface RawEntry {
 	kindLang?: string;
 	code?: string;
 	unitKey?: string;
+	buildingFor?: string;
 	areaLabel?: string;
 	areaLabelLang?: string;
 	groupLabel?: string;
 	deptLabel?: string;
-	deptTrailLabels?: string[];
 	amount: number | null;
 	amountShort: string | null;
 	amountExact: string | null;
@@ -233,6 +235,7 @@ export function prepareDirectory(params: {
 	topics?: readonly TopicConfig[];
 	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
 	areasEn?: AreaEnglishNames | null;
+	levelNames?: LevelPlainNames | null;
 	taxOverview?: TaxOverview | null;
 }): PreparedDirectory {
 	const {
@@ -244,6 +247,7 @@ export function prepareDirectory(params: {
 		topics = [],
 		unitDetailsBySlug,
 		areasEn,
+		levelNames,
 		taxOverview,
 	} = params;
 	const t = copy[locale];
@@ -341,7 +345,7 @@ export function prepareDirectory(params: {
 		for (const node of taskIndex.byId.values()) {
 			if (node.kind === "unit" && node.unit?.key) {
 				const exp = getColumnExpensesOrNull(node, col);
-				const isMoved = (exp === null || exp === 0) && parseMovedUnitReference(node.label) !== null;
+				const isMoved = isMovedZeroUnit(node, exp);
 				if (!isMoved || !unitByKey.has(node.unit.key)) {
 					unitByKey.set(node.unit.key, {
 						slug: node.unit.slug,
@@ -375,21 +379,21 @@ export function prepareDirectory(params: {
 		amount: number | null,
 		ownHref: string,
 	): { href: string; moved?: DirectoryMovedInfo } => {
-		if (node.kind !== "unit" || (amount !== null && amount !== 0)) {
+		if (!isMovedZeroUnit(node, amount)) {
 			return { href: ownHref };
 		}
-		const ref = parseMovedUnitReference(node.label);
+		const ref = node.unit?.moved_to;
 		if (!ref) return { href: ownHref };
-		const target = unitByKey.get(ref.targetKey);
+		const target = unitByKey.get(ref.key);
 		if (target && target.href !== ownHref) {
 			return {
 				href: target.href,
 				moved: {
 					badge: dirCopy.movedBadge,
-					targetKey: ref.targetKey,
+					targetKey: ref.key,
 					targetLabel: target.label,
 					targetLabelLang: dataLang,
-					text: fill(dirCopy.movedToNamed, { target: target.label, key: ref.targetKey }),
+					text: fill(dirCopy.movedToNamed, { target: target.label, key: ref.key }),
 					linksToTarget: true,
 				},
 			};
@@ -398,8 +402,8 @@ export function prepareDirectory(params: {
 			href: ownHref,
 			moved: {
 				badge: dirCopy.movedBadge,
-				targetKey: ref.targetKey,
-				text: fill(dirCopy.movedToKey, { key: ref.targetKey }),
+				targetKey: ref.key,
+				text: fill(dirCopy.movedToKey, { key: ref.key }),
 				linksToTarget: false,
 			},
 		};
@@ -429,7 +433,7 @@ export function prepareDirectory(params: {
 			if (node.kind === "unit" && node.unit) {
 				if (seenUnitSlugs.has(node.unit.slug)) continue;
 				seenUnitSlugs.add(node.unit.slug);
-				const kindInfo = resolveUnitPlainKind(node.unit.level, locale);
+				const kindInfo = resolveUnitPlainKind(node.unit.level, locale, levelNames);
 				const isSingleUnassignedChild = singleUnassignedNode?.id === node.id;
 				const amt = makeAmount(node);
 				const ownHref = unitRoute(locale, fiscalYear, node.unit.slug, "default");
@@ -445,13 +449,13 @@ export function prepareDirectory(params: {
 					kindLang: kindInfo.kindLang,
 					code,
 					unitKey: node.unit.key ?? undefined,
+					buildingFor: node.unit.building_for ?? undefined,
 					areaLabel: areaDisp?.label,
 					areaLabelLang: areaDisp?.labelLang,
 					groupLabel: groupNode ? normalizePrintedLabel(groupNode.label) : undefined,
 					deptLabel: deptLabelBySlug.get(node.unit.slug)
 						? normalizePrintedLabel(deptLabelBySlug.get(node.unit.slug) ?? "")
 						: undefined,
-					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
 					colorSlot,
@@ -495,7 +499,7 @@ export function prepareDirectory(params: {
 				seenUnitSlugs.add(node.unit.slug);
 				const colorSlot = nodeColour(deptIndex, node.id).slot;
 				hasDepartmentOnlyEntry = true;
-				const kindInfo = resolveUnitPlainKind(node.unit.level, locale);
+				const kindInfo = resolveUnitPlainKind(node.unit.level, locale, levelNames);
 				const ownHref = hasChildren(deptIndex, node.id)
 					? lensRoute(locale, fiscalYear, "department", node.id, "default")
 					: unitRoute(locale, fiscalYear, node.unit.slug, "default");
@@ -511,10 +515,10 @@ export function prepareDirectory(params: {
 					kindLang: kindInfo.kindLang,
 					code: node.code ?? node.unit.code ?? undefined,
 					unitKey: node.unit.key ?? undefined,
+					buildingFor: node.unit.building_for ?? undefined,
 					deptLabel: deptLabelBySlug.get(node.unit.slug)
 						? normalizePrintedLabel(deptLabelBySlug.get(node.unit.slug) ?? "")
 						: undefined,
-					deptTrailLabels: deptTrailBySlug.get(node.unit.slug),
 					...amt,
 					href,
 					colorSlot,
@@ -560,20 +564,12 @@ export function prepareDirectory(params: {
 		const distinctHrefs = new Set(group.map((e) => e.href));
 		if (distinctHrefs.size <= 1) continue;
 
-		const hasNonCentralTwin = group.some((e) => !isCentralPropertyCode(e.code));
 		const distinctAreas = new Set(group.map((e) => e.areaLabel).filter(Boolean));
 		const distinctGroups = new Set(group.map((e) => e.groupLabel).filter(Boolean));
 		const distinctDepts = new Set(group.map((e) => e.deptLabel).filter(Boolean));
 
 		for (const entry of group) {
-			const isBuildingTwin = isBuildingUnitTwin({
-				nodeKind: entry.nodeKind,
-				code: entry.code,
-				label: entry.label,
-				groupLabel: entry.groupLabel,
-				deptTrailLabels: entry.deptTrailLabels,
-				hasNonCentralTwin,
-			});
+			const isBuildingTwin = entry.nodeKind === "unit" && Boolean(entry.buildingFor);
 
 			let badge: string | undefined;
 			let context: string | undefined;

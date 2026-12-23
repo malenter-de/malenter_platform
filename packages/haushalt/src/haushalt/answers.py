@@ -43,7 +43,7 @@ from haushalt.kinds import (
     resolve_statement_leaves,
     supplemental_financing_rows,
 )
-from haushalt.load import OVERALL_PLAN_UNIT
+from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
 from malenter.freeze import (
@@ -57,6 +57,7 @@ from malenter.freeze import (
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
+_DEFAULT_WHOLE_BUDGET_LEVELS = frozenset((OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level))
 
 ACCOUNTS_UNIT_SLUG = "jahresabschluss"
 _RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_RESULT_FORM.summary_fields
@@ -153,6 +154,8 @@ class CorrectionRow:
     corrected_eur: int | None
     note: str
     note_en: str | None = None
+    unit_is_whole_budget: bool = False
+    printed_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,10 @@ class UnitRow:
     code: str | None
     name: str
     parent_slug: str | None
+    is_whole_budget: bool = False
+    moved_to_year: int | None = None
+    moved_to_key: str | None = None
+    building_for_slug: str | None = None
 
 
 @dataclass(frozen=True)
@@ -549,7 +556,8 @@ def _load_release_scoped(
                    statement, part, page,
                    printed_level, printed_key, printed_name,
                    row_no, item_no, label, column_no, fiscal_year, column_kind,
-                   printed_eur, corrected_eur, note, note_en
+                   printed_eur, corrected_eur, note, note_en,
+                   unit_is_whole_budget, printed_code
             FROM published.haushalt_correction
             WHERE release_id = %s
             ORDER BY sha256 ASC, position ASC
@@ -581,6 +589,8 @@ def _load_release_scoped(
                     corrected_eur=None if c[19] is None else int(c[19]),
                     note=str(c[20]),
                     note_en=None if c[21] is None else str(c[21]),
+                    unit_is_whole_budget=bool(c[22]),
+                    printed_code=None if c[23] is None else str(c[23]),
                 )
             )
         documents = tuple(
@@ -606,7 +616,8 @@ def _load_release_scoped(
         if include_units:
             unit_rows = cur.execute(
                 """
-                SELECT plan_year, slug, level, key, code, name, parent_slug
+                SELECT plan_year, slug, level, key, code, name, parent_slug,
+                       is_whole_budget, moved_to_year, moved_to_key, building_for_slug
                 FROM published.haushalt_unit
                 WHERE release_id = %s
                 ORDER BY plan_year DESC, slug ASC
@@ -622,6 +633,10 @@ def _load_release_scoped(
                     code=None if r[4] is None else str(r[4]),
                     name=str(r[5]),
                     parent_slug=None if r[6] is None else str(r[6]),
+                    is_whole_budget=bool(r[7]),
+                    moved_to_year=None if r[8] is None else int(r[8]),
+                    moved_to_key=None if r[9] is None else str(r[9]),
+                    building_for_slug=None if r[10] is None else str(r[10]),
                 )
                 for r in unit_rows
             )
@@ -1029,6 +1044,8 @@ def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
             "level": corr.unit_level,
             "key": corr.unit_key,
             "name": corr.unit_name,
+            "is_whole_budget": corr.unit_is_whole_budget
+            or corr.unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS,
         },
         "statement": corr.statement,
         "part": corr.part,
@@ -1037,6 +1054,7 @@ def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
             {
                 "level": corr.printed_level,
                 "key": corr.printed_key,
+                "code": corr.printed_code,
                 "name": corr.printed_name,
             }
             if corr.kind == "refile"
@@ -1121,13 +1139,19 @@ def _supplement_ref_dict(doc: DocumentRow) -> dict[str, Any]:
 
 
 def _unit_ref_dict(unit: UnitRow) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "slug": unit.slug,
         "level": unit.level,
         "key": unit.key,
         "code": unit.code,
         "name": unit.name,
+        "is_whole_budget": unit.is_whole_budget or unit.level in _DEFAULT_WHOLE_BUDGET_LEVELS,
     }
+    if unit.moved_to_year is not None and unit.moved_to_key is not None:
+        out["moved_to"] = {"year": unit.moved_to_year, "key": unit.moved_to_key}
+    if unit.building_for_slug is not None:
+        out["building_for"] = unit.building_for_slug
+    return out
 
 
 def _node_ref_dict(*, node_id: str, kind: str, label: str) -> dict[str, Any]:
@@ -1690,11 +1714,14 @@ def _apply_overall_provenance(
 
 
 def _is_whole_budget_node(node: Mapping[str, Any]) -> bool:
-    """Return whether a lens node represents the whole budget (root or overall-plan unit)."""
+    """Return whether a lens node represents the whole budget (single rule via ``is_whole_budget``)."""
+    if "is_whole_budget" in node:
+        return bool(node["is_whole_budget"])
+    unit = node.get("unit")
     return str(node["id"]) == ROOT_NODE_ID or (
-        node["kind"] == "unit"
-        and node["unit"] is not None
-        and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+        node.get("kind") == "unit"
+        and isinstance(unit, Mapping)
+        and (bool(unit.get("is_whole_budget")) or unit.get("level") in _DEFAULT_WHOLE_BUDGET_LEVELS)
     )
 
 
@@ -1825,9 +1852,7 @@ def _attach_financial(
                 _FINANCIAL_FIELD_NAMES,
             )
             is_whole_budget_fin = node_id == ROOT_NODE_ID or (
-                node["kind"] == "unit"
-                and node["unit"] is not None
-                and node["unit"]["level"] == OVERALL_PLAN_UNIT.level
+                _is_whole_budget_node(node)
                 and frozenset(tree.descendant_leaves[node_id]) == ctx.financial_leaves
             )
             if is_whole_budget_fin:
@@ -2194,6 +2219,7 @@ def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[d
             "label": data.release.area_name,
             "code": None,
             "unit": None,
+            "is_whole_budget": True,
             "figures": _figures_to_dicts(ctx.totals),
         }
     }
@@ -2201,13 +2227,15 @@ def _build_department_nodes(data: PublishedRelease, ctx: _PlanContext) -> list[d
 
     for unit in ctx.units_by_slug.values():
         parent_id = ROOT_NODE_ID if unit.parent_slug is None else unit.parent_slug
+        unit_ref = _unit_ref_dict(unit)
         nodes_by_id[unit.slug] = {
             "id": unit.slug,
             "parent": parent_id,
             "kind": "unit",
             "label": unit.name,
             "code": unit.code,
-            "unit": _unit_ref_dict(unit),
+            "unit": unit_ref,
+            "is_whole_budget": bool(unit_ref["is_whole_budget"]),
             "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
         }
         children_by_id[parent_id].append(unit.slug)
@@ -2228,6 +2256,7 @@ def _build_task_nodes(
             "label": data.release.area_name,
             "code": None,
             "unit": None,
+            "is_whole_budget": True,
             "figures": _figures_to_dicts(ctx.totals),
         }
     }
@@ -2272,6 +2301,7 @@ def _build_task_nodes(
                 "label": _group_label(ctx, group_code),
                 "code": group_code,
                 "unit": None,
+                "is_whole_budget": False,
                 "figures": _figures_to_dicts(
                     _sum_statement_figures(
                         group_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
@@ -2281,26 +2311,30 @@ def _build_task_nodes(
             children_by_id[area_id].append(group_id)
 
             for unit in group_leaves:
+                unit_ref = _unit_ref_dict(unit)
                 nodes_by_id[unit.slug] = {
                     "id": unit.slug,
                     "parent": group_id,
                     "kind": "unit",
                     "label": unit.name,
                     "code": unit.code,
-                    "unit": _unit_ref_dict(unit),
+                    "unit": unit_ref,
+                    "is_whole_budget": bool(unit_ref["is_whole_budget"]),
                     "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
                 }
                 children_by_id[group_id].append(unit.slug)
 
         for unit in direct_leaves:
             area_leaf_figures.append(ctx.unit_figures[unit.slug])
+            unit_ref = _unit_ref_dict(unit)
             nodes_by_id[unit.slug] = {
                 "id": unit.slug,
                 "parent": area_id,
                 "kind": "unit",
                 "label": unit.name,
                 "code": unit.code,
-                "unit": _unit_ref_dict(unit),
+                "unit": unit_ref,
+                "is_whole_budget": bool(unit_ref["is_whole_budget"]),
                 "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
             }
             children_by_id[area_id].append(unit.slug)
@@ -2312,6 +2346,7 @@ def _build_task_nodes(
             "label": _area_label(area_code, product_areas),
             "code": area_code,
             "unit": None,
+            "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
                     area_leaf_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
@@ -2329,6 +2364,7 @@ def _build_task_nodes(
             "label": UNASSIGNED_LABEL,
             "code": None,
             "unit": None,
+            "is_whole_budget": False,
             "figures": _figures_to_dicts(
                 _sum_statement_figures(
                     unassigned_figures, ctx.figure_column_keys, _RESULT_FIELD_NAMES
@@ -2338,13 +2374,15 @@ def _build_task_nodes(
         children_by_id[ROOT_NODE_ID].append(UNASSIGNED_NODE_ID)
 
         for unit in unassigned_leaves:
+            unit_ref = _unit_ref_dict(unit)
             nodes_by_id[unit.slug] = {
                 "id": unit.slug,
                 "parent": UNASSIGNED_NODE_ID,
                 "kind": "unit",
                 "label": unit.name,
                 "code": unit.code,
-                "unit": _unit_ref_dict(unit),
+                "unit": unit_ref,
+                "is_whole_budget": bool(unit_ref["is_whole_budget"]),
                 "figures": _figures_to_dicts(ctx.unit_figures[unit.slug]),
             }
             children_by_id[UNASSIGNED_NODE_ID].append(unit.slug)

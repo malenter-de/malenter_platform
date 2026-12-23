@@ -40,12 +40,20 @@ pytestmark = pytest.mark.unit
 
 
 def _without_held_back_tables(value: Any) -> Any:
-    """The answer as it was before ``Document.held_back_tables``, ``Document.corrections`` and ``FiscalYear.accounts``."""
+    """The answer as it was before later additive keys."""
     if isinstance(value, dict):
         return {
             k: _without_held_back_tables(v)
             for k, v in value.items()
-            if k not in ("held_back_tables", "corrections", "accounts")
+            if k
+            not in (
+                "held_back_tables",
+                "corrections",
+                "accounts",
+                "is_whole_budget",
+                "moved_to",
+                "building_for",
+            )
         }
     if isinstance(value, list):
         return [_without_held_back_tables(v) for v in value]

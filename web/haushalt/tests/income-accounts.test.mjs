@@ -1151,6 +1151,32 @@ doppik_since = "2019-01-01"
 source_de = "Haushaltsplan 2020, Vorbericht"
 source_en = "2020 budget plan, preliminary report"
 
+[framework.level_names.de]
+Produktbudget = "Produkt"
+Produkt = "Produkt"
+Produktgruppe = "Produktgruppe"
+Produktbereich = "Produktbereich"
+Budgetgruppe = "Bereich"
+Teilhaushalt = "Teilhaushalt"
+Sachbereich = "Sachbereich"
+
+[framework.level_names.en]
+Produktbudget = "Product"
+Produkt = "Product"
+Produktgruppe = "Product group"
+Produktbereich = "Product area"
+Budgetgruppe = "Department"
+Teilhaushalt = "Partial budget"
+Sachbereich = "Department"
+
+[framework.department_heading.de]
+actual = "Welcher Sachbereich verantwortete {year} wie viel?"
+planned = "Welcher Sachbereich verantwortet {year} wie viel?"
+
+[framework.department_heading.en]
+actual = "Which department was responsible for how much in {year}?"
+planned = "Which department is responsible for how much in {year}?"
+
 [portal]
 languages = ["de", "en"]
 site = "https://haushalt.malenter.de"

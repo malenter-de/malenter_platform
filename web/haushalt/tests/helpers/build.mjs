@@ -152,25 +152,30 @@ function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = 
 	return h.digest("hex");
 }
 
-let cachedFixturePortalSection = null;
+let cachedFixtureInstanceSections = null;
 
-function readFixturePortalSection() {
-	if (cachedFixturePortalSection !== null) return cachedFixturePortalSection;
+function readFixtureInstanceSections() {
+	if (cachedFixtureInstanceSections !== null) return cachedFixtureInstanceSections;
 	const fixtureInst = readFileSync(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
-	const idx = fixtureInst.indexOf("[portal]");
-	if (idx === -1) {
-		throw new Error("tests/fixture/instance.toml is missing [portal]");
+	const levelIdx = fixtureInst.indexOf("[framework.level_names.de]");
+	const areasIdx = fixtureInst.indexOf("[framework.areas_en]");
+	const portalIdx = fixtureInst.indexOf("[portal]");
+	if (levelIdx === -1 || portalIdx === -1) {
+		throw new Error("tests/fixture/instance.toml is missing [framework.level_names.de] or [portal]");
 	}
-	cachedFixturePortalSection = fixtureInst.slice(idx).trimEnd();
-	return cachedFixturePortalSection;
+	const frameworkLevels = fixtureInst.slice(levelIdx, areasIdx === -1 ? portalIdx : areasIdx).trimEnd();
+	const portalSection = fixtureInst.slice(portalIdx).trimEnd();
+	cachedFixtureInstanceSections = `${frameworkLevels}\n\n${portalSection}`;
+	return cachedFixtureInstanceSections;
 }
 
 /**
  * For synthetic test fixtures (ARS starting with "99999") built through this
  * helper without a sibling `instance.toml` or explicit `HAUSHALT_INSTANCE_FILE`,
- * provide a matching fixture `instance.toml` carrying only `[area]` and `[portal]`
- * so production `loadPortalConfigSync` stays strictly ARS-matched with zero
- * foreign-instance fallback.
+ * provide a matching fixture `instance.toml` carrying `[area]`, the framework
+ * level names / department headings and `[portal]` so production
+ * `loadPortalConfigSync` and `loadLevelConfig` stay strictly ARS-matched with
+ * zero foreign-instance fallback.
  */
 function attachSyntheticFixtureInstance(env) {
 	if (!env.HAUSHALT_API_DIR || env.HAUSHALT_INSTANCE_FILE) return;
@@ -196,7 +201,7 @@ function attachSyntheticFixtureInstance(env) {
 	const instDir = path.join(realPkgRoot, ".astro/.fixture-instances");
 	mkdirSync(instDir, { recursive: true });
 	const instPath = path.join(instDir, `${requestedArs}.toml`);
-	const content = `root_levels = ["Gesamtbudget"]\n\n[area]\nars = "${requestedArs}"\nname = ${JSON.stringify(areaName)}\n\n${readFixturePortalSection()}\n`;
+	const content = `root_levels = ["Gesamtbudget"]\n\n[area]\nars = "${requestedArs}"\nname = ${JSON.stringify(areaName)}\n\n${readFixtureInstanceSections()}\n`;
 	if (!existsSync(instPath) || readFileSync(instPath, "utf8") !== content) {
 		writeFileSync(instPath, content, "utf8");
 	}

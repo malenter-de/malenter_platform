@@ -1297,3 +1297,161 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         match_assigns(units, (bad_area,))
     assert "unknown product area" in str(exc_area.value)
     assert bad_area.describe() in str(exc_area.value)
+
+
+def test_match_unit_moves_and_buildings_reject_unmatched_entries() -> None:
+    """``match_unit_moves`` and ``match_unit_buildings`` fail naming any unmatched start-year entry."""
+    from haushalt.instance import BuildingUnit, InstanceConfigError, MovedUnit
+    from haushalt.structure import UnitMoveMatch, match_unit_buildings, match_unit_moves
+
+    units = (
+        UnitRef(2026, "Produktbudget", "120201", "produktbudget-120201", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "430102", "produktbudget-430102", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "440101", "produktbudget-440101", 1, "budget_plan"),
+        UnitRef(2025, "Jahresabschluss", None, "jahresabschluss", 2, "annual_accounts"),
+    )
+
+    good_move = MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440101")
+    move_res = match_unit_moves(units, (good_move,))
+    assert move_res.by_index == {0: UnitMoveMatch(year=2026, key="440101", explicit=True)}
+    assert move_res.warnings == ()
+
+    missing_move = MovedUnit(plan_year=2026, slug="produktbudget-999999", year=2026, key="440104")
+    with pytest.raises(InstanceConfigError) as exc_move:
+        match_unit_moves(units, (missing_move,))
+    assert missing_move.describe() in str(exc_move.value)
+
+    good_bldg = BuildingUnit(
+        from_plan_year=2026,
+        building_slug="produktbudget-430102",
+        task_slug="produktbudget-440101",
+    )
+    bldg_res = match_unit_buildings(units, (good_bldg,))
+    assert bldg_res.by_index == {1: good_bldg}
+    assert bldg_res.warnings == ()
+
+    missing_bldg = BuildingUnit(
+        from_plan_year=2026,
+        building_slug="produktbudget-missing",
+        task_slug="produktbudget-440101",
+    )
+    with pytest.raises(InstanceConfigError) as exc_b1:
+        match_unit_buildings(units, (missing_bldg,))
+    assert missing_bldg.describe() in str(exc_b1.value)
+
+    missing_task = BuildingUnit(
+        from_plan_year=2026,
+        building_slug="produktbudget-430102",
+        task_slug="produktbudget-missing",
+    )
+    with pytest.raises(InstanceConfigError) as exc_b2:
+        match_unit_buildings(units, (missing_task,))
+    assert missing_task.describe() in str(exc_b2.value)
+
+
+def test_match_unit_moves_rejects_unmatched_destination_key_in_loaded_year() -> None:
+    """Review 1 M1: explicit destination key in a loaded plan year must match a unit of that year."""
+    from haushalt.instance import InstanceConfigError, MovedUnit
+    from haushalt.structure import UnitMoveMatch, match_unit_moves
+
+    units = (
+        UnitRef(2026, "Produktbudget", "120103", "produktbudget-120103", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "530101", "produktbudget-530101", 1, "budget_plan"),
+    )
+
+    # Wrong destination key "530110" in loaded plan year 2026 must abort naming the entry.
+    bad_target = MovedUnit(plan_year=2026, slug="produktbudget-120103", year=2026, key="530110")
+    with pytest.raises(InstanceConfigError) as exc_info:
+        match_unit_moves(units, (bad_target,))
+    assert "530110" in str(exc_info.value)
+    assert bad_target.describe() in str(exc_info.value)
+
+    # A move into a future year not among loaded plans cannot be checked yet and stays allowed.
+    future_move = MovedUnit(plan_year=2026, slug="produktbudget-120103", year=2027, key="999999")
+    assert match_unit_moves(units, (future_move,)).by_index == {
+        0: UnitMoveMatch(year=2027, key="999999", explicit=True)
+    }
+
+
+def test_match_unit_moves_derives_from_moved_note_overrides_and_warns_without_abort(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Director Reqs 1-2: printed moved_note derives moves, explicit wins, missing target warns."""
+    import logging
+
+    from haushalt.instance import MovedUnit
+    from haushalt.structure import UnitMoveMatch, match_unit_moves
+
+    units = (
+        UnitRef(
+            2026,
+            "Produktbudget",
+            "120201",
+            "produktbudget-120201",
+            1,
+            "budget_plan",
+            name="Strandbad am Dieksee ab 2026: 440104",
+        ),
+        UnitRef(
+            2026,
+            "Produktbudget",
+            "440104",
+            "produktbudget-440104",
+            1,
+            "budget_plan",
+            name="Strandbad am Dieksee",
+        ),
+        UnitRef(
+            2026,
+            "Produktbudget",
+            "120999",
+            "produktbudget-120999",
+            1,
+            "budget_plan",
+            name="Fehldruck ab 2026: 888888",
+        ),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="haushalt.structure"):
+        res = match_unit_moves(units, (), moved_note="ab {year}: {key}")
+
+    assert res.by_index == {
+        0: UnitMoveMatch(year=2026, key="440104", explicit=False),
+        2: UnitMoveMatch(year=2026, key="888888", explicit=False),
+    }
+    assert len(res.warnings) == 1
+    assert res.warnings[0][0] == 2026
+    assert "Fehldruck ab 2026: 888888" in res.warnings[0][1]
+    assert "888888" in res.warnings[0][1]
+
+    # Explicit [[units.moved]] overrides a misprinted note cleanly with zero warnings.
+    override = MovedUnit(plan_year=2026, slug="produktbudget-120999", year=2026, key="440104")
+    res_override = match_unit_moves(units, (override,), moved_note="ab {year}: {key}")
+    assert res_override.by_index[2] == UnitMoveMatch(year=2026, key="440104", explicit=True)
+    assert res_override.warnings == ()
+
+
+def test_match_unit_buildings_honors_to_plan_year_and_later_superseding_entry() -> None:
+    """Director Req 3: building relation ends at to_plan_year or when superseded by a later entry."""
+    from haushalt.instance import BuildingUnit
+    from haushalt.structure import match_unit_buildings
+
+    units = (
+        UnitRef(2026, "Produktbudget", "430102", "produktbudget-430102", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "440101", "produktbudget-440101", 1, "budget_plan"),
+        UnitRef(2027, "Produktbudget", "430102", "produktbudget-430102", 2, "budget_plan"),
+        UnitRef(2027, "Produktbudget", "440101", "produktbudget-440101", 2, "budget_plan"),
+        UnitRef(2027, "Produktbudget", "440199", "produktbudget-440199", 2, "budget_plan"),
+        UnitRef(2028, "Produktbudget", "430102", "produktbudget-430102", 3, "budget_plan"),
+        UnitRef(2028, "Produktbudget", "440199", "produktbudget-440199", 3, "budget_plan"),
+    )
+
+    # Superseding entry in 2027 replaces 2026 entry without needing to_plan_year on 2026.
+    b2026 = BuildingUnit(2026, "produktbudget-430102", "produktbudget-440101")
+    b2027 = BuildingUnit(2027, "produktbudget-430102", "produktbudget-440199", to_plan_year=2027)
+    res = match_unit_buildings(units, (b2026, b2027))
+    assert res.by_index == {0: b2026, 2: b2027}
+    assert (
+        5 not in res.by_index
+    )  # Ended after to_plan_year=2027 -> no match and no warning in 2028.
+    assert res.warnings == ()

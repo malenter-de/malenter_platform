@@ -12,7 +12,7 @@ import type {
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 
-import type { AreaEnglishNames } from "./instance-config.ts";
+import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
 import { resolveAreaEnglishName } from "./instance-config.ts";
 import type { TermTextSegment } from "./terms.ts";
 import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
@@ -276,9 +276,10 @@ export function buildUnitEyebrow(
 	locale: Locale,
 	index?: LensIndex | null,
 	areasEn?: AreaEnglishNames | null,
+	levelNames?: LevelPlainNames | null,
 ): UnitEyebrowParts {
 	const t = copy[locale].unitView;
-	const mappedKind = t.levelPlainNames[unitLevel];
+	const mappedKind = levelNames?.[unitLevel];
 	const kind = mappedKind ?? unitLevel;
 	const kindLang = mappedKind || locale === "de" ? undefined : "de";
 	const areaRef = taskTrail.find((step) => step.kind === "area");

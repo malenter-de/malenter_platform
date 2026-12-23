@@ -157,11 +157,7 @@ const [plan, taskTree, snapshots] = await Promise.all([
 	getLens(selected.area.ars, sourcePlanYear, "task"),
 	loadPlanSnapshots(selected.area.ars, budget),
 ]);
-const deptTree = plan.lenses.includes("department")
-	? await getLens(selected.area.ars, sourcePlanYear, "department")
-	: null;
 const taskIndex = indexLensTree(taskTree);
-const deptIndex = deptTree ? indexLensTree(deptTree) : null;
 const resolved = resolveTopicParts(topic, taskIndex, ctx.column);
 
 const topicName = topicDisplayName(topic, locale);
@@ -516,7 +512,7 @@ const explorer =
 					locale,
 					isActual,
 				})
-			: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual, deptIndex);
+			: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual);
 
 // Build prominent cross-links to /{year}/einnahmen/#kreis-und-land (for levies & interest)
 // and /{year}/einnahmen/steuern/ (for taxes), verified against live answers so zero links break.

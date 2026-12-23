@@ -50,6 +50,7 @@ export type {
 	TaxOverviewObservation,
 	TaxOverviewYearValue,
 	UnitDetail,
+	UnitMove,
 	UnitRef,
 	YearSource,
 } from "./client.ts";
@@ -93,8 +94,15 @@ export {
 	readFinanceStatsReleaseManifest,
 	resolveFinanceStatsApiDir,
 } from "./finance-stats.ts";
-export type { AccountingSwitchConfig, AreaEnglishNames, PortalConfig, PortalLocalizedLinks } from "./instance.ts";
-export { loadAccountingSwitch, loadAreaEnglishNames, loadPortalConfigSync } from "./instance.ts";
+export type {
+	AccountingSwitchConfig,
+	AreaEnglishNames,
+	LevelConfig,
+	LevelPlainNames,
+	PortalConfig,
+	PortalLocalizedLinks,
+} from "./instance.ts";
+export { loadAccountingSwitch, loadAreaEnglishNames, loadLevelConfig, loadPortalConfigSync } from "./instance.ts";
 export type {
 	Population,
 	PopulationArea,

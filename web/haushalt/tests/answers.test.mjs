@@ -732,7 +732,13 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 				printed: 100_000,
 				corrected: 120_000,
 				note: "Druckfehler korrigiert.",
-				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Verwaltungssteuerung" },
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					name: "Verwaltungssteuerung",
+					is_whole_budget: false,
+				},
 			},
 			{
 				kind: "amend",
@@ -747,7 +753,13 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 				printed: 50_000,
 				corrected: 60_000,
 				note: "Finanzplan korrigiert.",
-				unit: { slug: "produktbudget-11101", level: "Produktbudget", key: "11101", name: "Verwaltungssteuerung" },
+				unit: {
+					slug: "produktbudget-11101",
+					level: "Produktbudget",
+					key: "11101",
+					name: "Verwaltungssteuerung",
+					is_whole_budget: false,
+				},
 			},
 		];
 

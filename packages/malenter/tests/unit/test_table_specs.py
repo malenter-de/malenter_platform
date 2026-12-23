@@ -1567,3 +1567,62 @@ def test_tax_overview_migration_adds_tables_with_expected_privileges_and_downgra
     assert "DROP TABLE IF EXISTS haushalt.tax_overview_amount" in downgrade_sql
     assert "DROP TABLE IF EXISTS haushalt.tax_overview_table" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_unit_relations_and_correction_metadata_migration_0018(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0018 appends unit relation, whole-budget and printed_code columns cleanly."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    unit_cols = [c["name"] for c in specs_by_table["published.haushalt_unit"]["columns"]]
+    assert unit_cols[-4:] == [
+        "is_whole_budget",
+        "moved_to_year",
+        "moved_to_key",
+        "building_for_slug",
+    ]
+    corr_cols = [c["name"] for c in specs_by_table["published.haushalt_correction"]["columns"]]
+    assert corr_cols[-2:] == ["unit_is_whole_budget", "printed_code"]
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, _, _, _, _, _ = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    for table_name in ("published.haushalt_unit", "published.haushalt_correction"):
+        assert relations[table_name] == {
+            "malenter_loader": frozenset(),
+            "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_api": frozenset({"SELECT"}),
+        }
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0017:0018", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "ck_published_haushalt_unit_moved_to" in step_sql
+    assert "ck_published_haushalt_unit_building_for" in step_sql
+    assert "ck_published_haushalt_correction_printed_code" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0018:0017", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "ALTER TABLE published.haushalt_correction DROP COLUMN IF EXISTS printed_code" in (
+        downgrade_sql
+    )
+    assert "ALTER TABLE published.haushalt_unit DROP COLUMN IF EXISTS building_for_slug" in (
+        downgrade_sql
+    )
+    assert "ALTER TABLE published.haushalt_unit DROP COLUMN IF EXISTS is_whole_budget" in (
+        downgrade_sql
+    )
+    assert "RESET ROLE" in downgrade_sql

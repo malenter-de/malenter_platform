@@ -431,6 +431,8 @@ export interface components {
 				key: string | null;
 				/** @description Its name as printed. */
 				name: string;
+				/** @description True when the target unit represents the whole budget (the overall plan table, annual accounts, or a level declared in `root_levels`); false otherwise. */
+				is_whole_budget?: boolean;
 			};
 			statement: components["schemas"]["Statement"];
 			/** @description The table's part in the release, 1 unless the unit prints its statement in parts. */
@@ -443,6 +445,8 @@ export interface components {
 				level: string;
 				/** @description The unit key the page prints. */
 				key: string | null;
+				/** @description The dotted product-framework code of the printed heading (for example `1.1.1`), as printed or derived from `key_levels`; null when none. */
+				code?: string | null;
 				/** @description The unit name the page prints. */
 				name: string;
 			} | null;
@@ -485,6 +489,13 @@ export interface components {
 			/** @description Present when an applied supplementary budget changed at least one figure of this column from the plan as first decided; holds the replaced original totals and both documents and pages. */
 			replaced?: components["schemas"]["ReplacedResultFigures"] | null;
 		};
+		/** @description Forwarding destination of a unit that moved to another key. */
+		UnitMove: {
+			/** @description Fiscal year from which the unit moved. */
+			year: number;
+			/** @description Key of the unit it moved to. */
+			key: string;
+		};
 		UnitRef: {
 			slug: string;
 			/** @description The level word as printed, `Produktbudget`. */
@@ -495,6 +506,12 @@ export interface components {
 			code: string | null;
 			/** @description Its name as printed. */
 			name: string;
+			/** @description True when this unit represents the whole budget (the overall plan table, annual accounts, or a level declared in `root_levels`); false otherwise. */
+			is_whole_budget?: boolean;
+			/** @description Present when the plan prints beside this unit that it moved to another one; null or absent otherwise. */
+			moved_to?: components["schemas"]["UnitMove"] | null;
+			/** @description Slug of the task unit in the same plan year whose building this unit holds, from the instance's building relations; null or absent otherwise. */
+			building_for?: string | null;
 		};
 		/** @description A node of a lens, by its id and label. */
 		NodeRef: {
@@ -678,6 +695,8 @@ export interface components {
 			code: string | null;
 			/** @description The unit, for a node of kind `unit`; ask `getUnit` with its slug for the tables. */
 			unit: components["schemas"]["UnitRef"] | null;
+			/** @description True when this node represents the whole budget (the lens root or a whole-budget unit); false otherwise. */
+			is_whole_budget?: boolean;
 			/** @description The node's result plan, one entry per column of the plan: for a unit as printed, for a node above units the sum of the units below it. Empty for a unit without a result plan. */
 			figures: components["schemas"]["ResultFigures"][];
 			/** @description The node's result plan by kind of income and expense: one entry per row of the model form that is no total and that a total adds or subtracts, in the form's order. For a unit as printed, for a node above units the sum of the leaves below it, so the kinds of a node add up to its `figures` and explain them: what an amount is made of, and which kind moved when it changed. Empty for a unit without a result plan. */

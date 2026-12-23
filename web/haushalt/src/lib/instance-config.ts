@@ -5,6 +5,8 @@
 // environment.
 
 import { parse as parseToml } from "smol-toml";
+import type { FigureMode } from "../copy/explain-de.ts";
+import type { Locale } from "../i18n/locales.ts";
 import type { NodeKind } from "./api/index.ts";
 
 export type AreaEnglishNames = Readonly<Record<string, string>>;
@@ -191,5 +193,102 @@ export function parsePortalConfig(raw: string, sourceLabel = "instance.toml"): P
 		privacy: requirePortalLocalizedUrls(rec, "privacy", sourceLabel),
 		accessibility: requirePortalLocalizedUrls(rec, "accessibility", sourceLabel),
 		feedback: requirePortalLocalizedUrls(rec, "feedback", sourceLabel),
+	};
+}
+
+export type LevelPlainNames = Readonly<Record<string, string>>;
+
+export interface LevelConfig {
+	/** Plain-language display names for printed budget-plan unit levels per locale. */
+	readonly levelNames: Readonly<Record<Locale, LevelPlainNames>>;
+	/** Department-lens root heading templates (`actual` and `planned`, with `{year}`) per locale. */
+	readonly departmentHeading: Readonly<Record<Locale, Readonly<Record<FigureMode, string>>>>;
+}
+
+function parseLocalizedLevelNames(
+	table: Record<string, unknown>,
+	lang: Locale,
+	sourceLabel: string,
+): Record<string, string> {
+	const rawLang = table[lang];
+	if (typeof rawLang !== "object" || rawLang === null || Array.isArray(rawLang)) {
+		throw new Error(`${sourceLabel}: missing required [framework.level_names.${lang}] table.`);
+	}
+	const entries = Object.entries(rawLang as Record<string, unknown>);
+	if (entries.length === 0) {
+		throw new Error(`${sourceLabel}: [framework.level_names.${lang}] must not be empty.`);
+	}
+	const out: Record<string, string> = {};
+	for (const [printedLevel, value] of entries) {
+		const key = printedLevel.trim();
+		if (!key) {
+			throw new Error(`${sourceLabel}: [framework.level_names.${lang}] contains an empty level key.`);
+		}
+		if (typeof value !== "string" || !value.trim()) {
+			throw new Error(`${sourceLabel}: [framework.level_names.${lang}.${printedLevel}] must be a non-empty string.`);
+		}
+		out[key] = value.trim();
+	}
+	return out;
+}
+
+function parseLocalizedDepartmentHeading(
+	table: Record<string, unknown>,
+	lang: Locale,
+	sourceLabel: string,
+): Record<FigureMode, string> {
+	const rawLang = table[lang];
+	if (typeof rawLang !== "object" || rawLang === null || Array.isArray(rawLang)) {
+		throw new Error(`${sourceLabel}: missing required [framework.department_heading.${lang}] table.`);
+	}
+	const rec = rawLang as Record<string, unknown>;
+	const out = {} as Record<FigureMode, string>;
+	for (const mode of ["actual", "planned"] as const) {
+		const rawVal = rec[mode];
+		if (typeof rawVal !== "string" || !rawVal.trim()) {
+			throw new Error(`${sourceLabel}: missing required [framework.department_heading.${lang}] entry "${mode}".`);
+		}
+		const cleaned = rawVal.trim();
+		if (!cleaned.includes("{year}")) {
+			throw new Error(
+				`${sourceLabel}: [framework.department_heading.${lang}.${mode}] must include the {year} placeholder.`,
+			);
+		}
+		out[mode] = cleaned;
+	}
+	return out;
+}
+
+/**
+ * Parse and strictly validate `[framework.level_names]` and
+ * `[framework.department_heading]` from an `instance.toml` file.
+ * Any missing or malformed entry throws naming the exact field path.
+ */
+export function parseLevelConfig(raw: string, sourceLabel = "instance.toml"): LevelConfig {
+	const doc = parseToml(raw);
+	const framework = doc.framework;
+	if (typeof framework !== "object" || framework === null || Array.isArray(framework)) {
+		throw new Error(`${sourceLabel}: missing required [framework] table for level names and headings.`);
+	}
+	const rec = framework as Record<string, unknown>;
+	const rawLevelNames = rec.level_names;
+	if (typeof rawLevelNames !== "object" || rawLevelNames === null || Array.isArray(rawLevelNames)) {
+		throw new Error(`${sourceLabel}: missing required [framework.level_names] table.`);
+	}
+	const rawDeptHeading = rec.department_heading;
+	if (typeof rawDeptHeading !== "object" || rawDeptHeading === null || Array.isArray(rawDeptHeading)) {
+		throw new Error(`${sourceLabel}: missing required [framework.department_heading] table.`);
+	}
+	const lnRec = rawLevelNames as Record<string, unknown>;
+	const dhRec = rawDeptHeading as Record<string, unknown>;
+	return {
+		levelNames: {
+			de: parseLocalizedLevelNames(lnRec, "de", sourceLabel),
+			en: parseLocalizedLevelNames(lnRec, "en", sourceLabel),
+		},
+		departmentHeading: {
+			de: parseLocalizedDepartmentHeading(dhRec, "de", sourceLabel),
+			en: parseLocalizedDepartmentHeading(dhRec, "en", sourceLabel),
+		},
 	};
 }

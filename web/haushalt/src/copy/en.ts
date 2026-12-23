@@ -292,10 +292,6 @@ export const en: Copy = {
 			switchLabel: "By department",
 			explainer: "Ordered by the municipality's own budgets and responsibilities as printed in the budget plan.",
 			rootRingHeading: "Departments {year}",
-			rootHeading: {
-				actual: "Which department was responsible for how much in {year}?",
-				planned: "Which department is responsible for how much in {year}?",
-			},
 		},
 	},
 	explorer: {
@@ -1623,15 +1619,6 @@ export const en: Copy = {
 		eyebrowInArea: "{kind} in {area}",
 		assignedCodeNote:
 			"Classification: The {planYear} budget plan prints no product-framework code here; placed under {code} based on the plan's own statements.",
-		levelPlainNames: {
-			Produktbudget: "Product",
-			Produkt: "Product",
-			Produktgruppe: "Product group",
-			Produktbereich: "Product area",
-			Budgetgruppe: "Department",
-			Teilhaushalt: "Partial budget",
-			Sachbereich: "Department",
-		} as Record<string, string>,
 		trailTaskPrefix: "By task:",
 		trailDepartmentPrefix: "By department:",
 		trailAlsoPrefix: "also reachable via:",

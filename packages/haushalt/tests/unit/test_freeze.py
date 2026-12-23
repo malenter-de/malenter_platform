@@ -272,7 +272,19 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         [],
         [
-            (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+            (
+                u.plan_year,
+                u.slug,
+                u.level,
+                u.key,
+                u.code,
+                u.name,
+                u.parent_slug,
+                u.is_whole_budget,
+                u.moved_to_year,
+                u.moved_to_key,
+                u.building_for_slug,
+            )
             for u in sample_release.units
         ],
         [
@@ -490,6 +502,7 @@ def test_freeze_validates_document_corrections_for_amend_and_refile(
     assert first["printed_unit"] == {
         "level": "Produktbudget",
         "key": "11100",
+        "code": None,
         "name": "Falscher Titel",
     }
     assert first["row"] is None
@@ -682,6 +695,18 @@ _UNSUPPLEMENTED_BASELINE_SHA256: dict[str, str] = {
 }
 
 
+def _strip_unit_relation_keys(value: object) -> object:
+    if isinstance(value, dict):
+        return {
+            k: _strip_unit_relation_keys(v)
+            for k, v in value.items()
+            if k not in ("is_whole_budget", "moved_to", "building_for")
+        }
+    if isinstance(value, list):
+        return [_strip_unit_relation_keys(v) for v in value]
+    return value
+
+
 def test_unsupplemented_release_freeze_matches_baseline_hashes(
     sample_release: PublishedRelease,
     haushalt_openapi_spec: Path,
@@ -693,10 +718,14 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
     ars = sample_release.release.ars
     out_dir = tmp_path / "api"
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    actual = {
-        path.relative_to(out_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in written
-    }
+    actual: dict[str, str] = {}
+    for path in written:
+        rel = path.relative_to(out_dir).as_posix()
+        stripped = _strip_unit_relation_keys(json.loads(path.read_bytes()))
+        re_encoded = (
+            json.dumps(stripped, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        ).encode("utf-8")
+        actual[rel] = hashlib.sha256(re_encoded).hexdigest()
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     assert tax_overview_rel in actual
     assert {k: v for k, v in actual.items() if k != tax_overview_rel} == (

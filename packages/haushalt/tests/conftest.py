@@ -8,7 +8,8 @@ directly without copying their implementations.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Callable
+from collections.abc import Callable, Collection
+from dataclasses import replace as dc_replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -24,6 +25,7 @@ from haushalt.answers import (
     ReleaseRow,
     UnitRow,
 )
+from haushalt.instance import InstanceConfig, UnitsConfig
 from haushalt.load import MappedReading, MappedTable, MappedUnit
 
 PACKAGES_DIR = Path(__file__).resolve().parents[2]
@@ -59,6 +61,37 @@ sheet = _budget_pdf_conftest.sheet
 table_rows = _budget_pdf_conftest.table_rows
 plan_pdf = _budget_pdf_conftest.plan_pdf
 archive = _budget_pdf_conftest.archive
+
+
+def _restrict_instance_plan_years(
+    instance: InstanceConfig, plan_years: Collection[int]
+) -> InstanceConfig:
+    """Return a copy of ``instance`` restricted to unit relations active in ``plan_years``.
+
+    Test-only helper for archive tests evaluating a subset of plan years against
+    the full checked-in ``instance.toml``.
+    """
+    year_set = set(plan_years)
+    return dc_replace(
+        instance,
+        units=UnitsConfig(
+            moved=tuple(m for m in instance.units.moved if m.plan_year in year_set),
+            buildings=tuple(
+                b
+                for b in instance.units.buildings
+                if any(
+                    b.from_plan_year <= y and (b.to_plan_year is None or y <= b.to_plan_year)
+                    for y in year_set
+                )
+            ),
+        ),
+    )
+
+
+@pytest.fixture
+def restrict_instance_plan_years() -> Callable[[InstanceConfig, Collection[int]], InstanceConfig]:
+    """Return a helper restricting an ``InstanceConfig`` to unit relations active in given years."""
+    return _restrict_instance_plan_years
 
 
 @pytest.fixture
