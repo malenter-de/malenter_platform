@@ -1400,16 +1400,16 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			res.writeHead(req.url === "/" ? 200 : 404, { "content-type": "text/html" });
 			res.end("<html></html>");
 		});
-		// Longer than two plain pauses (0.4 s), shorter than the waits for a silent host (2 s and 4 s).
-		const opening = setTimeout(() => server.listen(port, "127.0.0.1"), 1200);
+		// Still silent after the first wait (1 s) and for some time more; the second one lasts 6 s.
+		const opening = setTimeout(() => server.listen(port, "127.0.0.1"), 3500);
 		try {
 			const { stdout } = await execFileAsync("bash", [checkLiveScript, `http://127.0.0.1:${port}`], {
 				cwd: repoRoot,
 				env: {
 					...process.env,
-					LIVE_CHECK_RETRY_PAUSE: "0.2",
+					LIVE_CHECK_RETRY_PAUSE: "0.1",
 					LIVE_CHECK_TIMEOUT: "2",
-					LIVE_CHECK_MAX_DURATION: "8",
+					LIVE_CHECK_MAX_DURATION: "12",
 					NO_PROXY: "127.0.0.1",
 					no_proxy: "127.0.0.1",
 				},

@@ -14,7 +14,8 @@
 # Environment overrides (mainly for fast local HTTP tests):
 #   LIVE_CHECK_TIMEOUT       per-request timeout in seconds (default: 30)
 #   LIVE_CHECK_RETRY_PAUSE   pause between retry attempts in seconds (default: 2;
-#                            10 and 20 times that when the host gives no answer)
+#                            10 and 60 times that when the host gives no answer:
+#                            it has stayed silent for more than a minute)
 #   LIVE_CHECK_MAX_DURATION  overall time budget in seconds (default: 480, below
 #                            the 10-minute workflow timeout so the summary always prints)
 #
@@ -192,7 +193,7 @@ effective_timeout() {
 # 40 s at the default pause) instead of reporting a page that is there.
 retry_pause() {
 	local status="$1" attempt="$2" factor=1
-	[ "$status" = "000" ] && factor=$((10 * attempt))
+	[ "$status" = "000" ] && factor=$((attempt == 1 ? 10 : 60))
 	awk -v p="$RETRY_PAUSE" -v f="$factor" 'BEGIN { print p * f }'
 }
 
