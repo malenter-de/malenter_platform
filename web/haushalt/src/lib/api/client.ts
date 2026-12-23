@@ -58,6 +58,12 @@ const ARS_PATTERN = /^[0-9]{12}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ALLOWED_LENSES: ReadonlySet<string> = new Set<LensId>(["task", "department"]);
 
+/** Return Astro's configured `site` URL during static route discovery when available. */
+export function resolveConfiguredSite(): URL | undefined {
+	const raw = typeof import.meta.env?.SITE === "string" ? import.meta.env.SITE : undefined;
+	return raw ? new URL(raw) : undefined;
+}
+
 /** Resolve the active frozen-API directory from HAUSHALT_API_DIR. */
 export function resolveApiDir(): string {
 	const raw = process.env.HAUSHALT_API_DIR;

@@ -746,13 +746,17 @@ else
 	fail "GET /glossar.json expected 200, got $FETCH_STATUS"
 fi
 
-# Compact plain-text briefs (/haushalt-kompakt.txt, /en/budget-brief.txt): text/plain UTF-8, no-cache, CORS *
-for brief_path in "/haushalt-kompakt.txt" "/en/budget-brief.txt"; do
-	brief_hdr="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').hdr"
-	brief_body="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').txt"
+# Compact plain-text briefs (/haushalt-kompakt.txt, /en/budget-brief.txt and their topic files):
+# text/plain UTF-8, no-cache, CORS *, and explicit end-of-file marker.
+check_brief_file() {
+	local brief_path="$1"
+	local brief_hdr="$2"
+	local brief_body="$3"
+
 	fetch_url "${BASE_URL}${brief_path}" "$brief_hdr" "$brief_body" --compressed || true
 	if [ "$FETCH_STATUS" = "200" ] && [ -s "$brief_body" ]; then
 		pass "GET $brief_path -> 200"
+		local br_cc br_cors br_ct last_line expected_end
 		br_cc="$(get_header "$brief_hdr" "Cache-Control")"
 		br_cors="$(get_header "$brief_hdr" "Access-Control-Allow-Origin")"
 		br_ct="$(get_header "$brief_hdr" "Content-Type")"
@@ -771,10 +775,94 @@ for brief_path in "/haushalt-kompakt.txt" "/en/budget-brief.txt"; do
 		else
 			fail "$brief_path: Content-Type expected text/plain with UTF-8, got '${br_ct:-<missing>}'"
 		fi
+		last_line="$(awk 'NF { line = $0 } END { gsub(/\r$/, "", line); print line }' "$brief_body")"
+		if [[ "$brief_path" == /en/* ]]; then
+			expected_end="End of file"
+		else
+			expected_end="Ende der Datei"
+		fi
+		if [ "$last_line" = "$expected_end" ]; then
+			pass "$brief_path: ends with '$expected_end'"
+		else
+			fail "$brief_path: expected final line '$expected_end', got '${last_line:-<empty>}'"
+		fi
 	else
 		fail "GET $brief_path expected 200 with non-empty body, got HTTP $FETCH_STATUS"
 	fi
+}
+
+BRIEF_SEEN=""
+BRIEF_QUEUE=("/haushalt-kompakt.txt" "/en/budget-brief.txt")
+DE_REQUIRED_BRIEFS=(
+	"/haushalt-steuern.txt"
+	"/haushalt-aufgaben.txt"
+	"/haushalt-themen.txt"
+	"/haushalt-investitionen.txt"
+	"/haushalt-nachtrag.txt"
+	"/haushalt-begriffe.txt"
+)
+EN_REQUIRED_BRIEFS=(
+	"/en/budget-taxes.txt"
+	"/en/budget-tasks.txt"
+	"/en/budget-topics.txt"
+	"/en/budget-investments.txt"
+	"/en/budget-supplements.txt"
+	"/en/budget-terms.txt"
+)
+FOUND_DE_OVERVIEW=0
+FOUND_EN_OVERVIEW=0
+FOUND_DE_UNITS=0
+FOUND_EN_UNITS=0
+
+idx=0
+while [ "$idx" -lt "${#BRIEF_QUEUE[@]}" ]; do
+	brief_path="${BRIEF_QUEUE[$idx]}"
+	idx=$((idx + 1))
+	case "$BRIEF_SEEN" in
+		*"|${brief_path}|"*) continue ;;
+	esac
+	BRIEF_SEEN="${BRIEF_SEEN}|${brief_path}|"
+	if [[ "$brief_path" == /haushalt-einheiten*.txt ]]; then
+		FOUND_DE_UNITS=1
+	elif [[ "$brief_path" == /en/budget-units*.txt ]]; then
+		FOUND_EN_UNITS=1
+	fi
+	brief_hdr="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').hdr"
+	brief_body="$TMP_DIR/brief_$(printf '%s' "$brief_path" | tr '/.' '__').txt"
+	check_brief_file "$brief_path" "$brief_hdr" "$brief_body"
+	if [ "$brief_path" = "/haushalt-kompakt.txt" ] && [ -s "$brief_body" ]; then
+		FOUND_DE_OVERVIEW=1
+		for req_path in "${DE_REQUIRED_BRIEFS[@]}"; do
+			BRIEF_QUEUE+=("$req_path")
+		done
+		while IFS= read -r linked_path; do
+			[ -n "$linked_path" ] && BRIEF_QUEUE+=("$linked_path")
+		done < <(grep -oE '/haushalt-[a-z0-9-]+\.txt' "$brief_body" | sort -u)
+	elif [ "$brief_path" = "/en/budget-brief.txt" ] && [ -s "$brief_body" ]; then
+		FOUND_EN_OVERVIEW=1
+		for req_path in "${EN_REQUIRED_BRIEFS[@]}"; do
+			BRIEF_QUEUE+=("$req_path")
+		done
+		while IFS= read -r linked_path; do
+			[ -n "$linked_path" ] && BRIEF_QUEUE+=("$linked_path")
+		done < <(grep -oE '/en/budget-[a-z0-9-]+\.txt' "$brief_body" | sort -u)
+	fi
 done
+
+if [ "$FOUND_DE_OVERVIEW" -eq 1 ]; then
+	if [ "$FOUND_DE_UNITS" -eq 1 ]; then
+		pass "Overview /haushalt-kompakt.txt links German units brief file(s)"
+	else
+		fail "Overview /haushalt-kompakt.txt did not link any /haushalt-einheiten*.txt file"
+	fi
+fi
+if [ "$FOUND_EN_OVERVIEW" -eq 1 ]; then
+	if [ "$FOUND_EN_UNITS" -eq 1 ]; then
+		pass "Overview /en/budget-brief.txt links English units brief file(s)"
+	else
+		fail "Overview /en/budget-brief.txt did not link any /en/budget-units*.txt file"
+	fi
+fi
 
 # 7. Sitemap: 200, no-cache, deterministic sample of 40 entries all answer 200.
 SITEMAP_HDR="$TMP_DIR/sitemap.hdr"

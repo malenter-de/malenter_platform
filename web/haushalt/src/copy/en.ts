@@ -171,7 +171,7 @@ export const en: Copy = {
 			"Official finance statistics for {municipality} from {firstYear}: core budget debt, revenue, spending and local tax rates according to official statistics.",
 		askAiDescription:
 			"Ask questions about the {municipality} budget with ChatGPT, Gemini or Claude: copy one text, paste it into your own AI app, and ask in your own words.",
-		compactBriefTitle: "Compact budget brief for {municipality} (plain text)",
+		compactBriefTitle: "Budget {municipality}: {title} (plain text)",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in this budget portal.",
 		previewImageAlt: "{portalName} {municipality}: income, expenses and municipal tasks at a glance.",
@@ -1955,11 +1955,12 @@ export const en: Copy = {
 		title: "Municipal Budget Portal — {municipality}",
 		summary:
 			"Open, machine-verified municipal budget data for {municipality} (ARS {ars}), extracted from official budget plan PDFs with recomputed totals, partial plans, and source PDF page references.",
-		compactHeading: "Compact budget brief for everyday AI apps (plain text)",
+		compactHeading: "Compact budget briefs for everyday AI apps (plain text)",
 		compactSummary:
-			"For asking ChatGPT, Gemini, Claude or another AI app directly without fetching multiple JSON files: each self-contained plain-text file holds rules, glossary terms, all fiscal years, taxes and levies, debt and loans, main task areas, curated topics, all units of the newest plan, investments, supplementary changes and data gaps.",
-		compactDeLabel: "Compact brief in German (UTF-8 plain text/Markdown)",
-		compactEnLabel: "Compact brief in English (UTF-8 plain text/Markdown)",
+			'For asking ChatGPT, Gemini, Claude or another AI app directly by web address: each topic file is self-contained, at most 9,000 characters long, and ends with "End of file".',
+		compactDeHeading: "German (UTF-8 plain text/Markdown)",
+		compactEnHeading: "English (UTF-8 plain text/Markdown)",
+		compactFileLine: "{label}: {url}",
 		askAiDeLabel: "Guide “Mit ChatGPT, Gemini oder Claude fragen” (German)",
 		askAiEnLabel: "Guide “Ask with ChatGPT, Gemini or Claude” (English)",
 		releaseHeading: "Release metadata",
@@ -2067,7 +2068,7 @@ export const en: Copy = {
 		lead: "Ask questions about the budget of {municipality} in your own words – using the free version of your everyday AI app, with no extra sign-up or installation.",
 		step1Heading: "1. Copy the text",
 		step1Intro:
-			"This short text tells your AI app where the budget figures live and asks it to answer strictly from them without guessing.",
+			"This short text gives your AI app the addresses of the budget files and asks it to open only the one or two that fit and answer strictly from them.",
 		copyPromptButton: "Copy text",
 		copyQuestionButton: "Copy with question",
 		copyQuestionAriaSuffix: "– {question}",
@@ -2077,66 +2078,96 @@ export const en: Copy = {
 			"Without JavaScript, select the text in the box directly and copy it (Ctrl+C or Cmd+C), then type your question right after it.",
 		promptLabel: "Prepared text for your AI app",
 		prompt:
-			'I would like to ask a question about the budget of {municipality}. Please open this text file first: {compactUrl}\n\nIf you cannot open this address, please tell me straight away and ask me to attach the file instead – do not answer from memory.\n\nOnce you have read the file, please answer only from this file in plain, short language. For every figure, state the fiscal year and whether it is a plan, an actual result or financial planning, and end with the matching page address from the file. If something is not in the file, please say "that is not in the data".\n\nMy question:',
+			'I would like to ask a question about the budget of {municipality}. Please open only the one or two files that fit the question:\n{fileList}\n\nIf an address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
+		questionPromptSingle:
+			'I would like to ask a question about the budget of {municipality}. Please open this file:\n{fileList}\n\nIf the address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from this file in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
+		questionPromptMulti:
+			'I would like to ask a question about the budget of {municipality}. Please open these files:\n{fileList}\n\nIf an address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year and status (plan, actual result, financial planning) for every figure and the page address at the end. If missing, say "that is not in the data".\n\nMy question:',
 		step2Heading: "2. Open your AI app and paste",
 		step2Intro: "Open your AI app, paste the copied text into the message box, and type your question right behind it.",
 		step2LeavesPortal: "All three links leave this portal for external providers (no recommendation):",
 		step2AppLink: "{name} ({host})",
-		step2OtherApps:
-			"Other AI apps work just the same – as long as the app can open a web address or accept an attached text file.",
+		step2OtherApps: "Other AI apps work just the same – as long as the app can open web addresses.",
 		step3Heading: "3. Ask a question – or try one of these examples",
 		step3Intro:
-			"Simply type your own question after the pasted text. Or pick an example below: each button copies the prepared text together with the question.",
+			"Simply type your own question after the pasted text. Or pick an example below: each button copies a short prompt with only the one or two matching files together with the question.",
 		questionGroups: [
 			{
 				id: "family",
 				heading: "Family and education",
 				questions: [
-					"How much does {municipality} spend on childcare and schools – and what is the net cost to the municipality after own income?",
-					"How has childcare spending developed over the years?",
+					{
+						text: "How much does {municipality} spend on childcare and schools – and what is the net cost to the municipality after own income?",
+						files: ["topics", "tasks"],
+						areaCodes: ["3", "2"],
+					},
+					{
+						text: "How has childcare spending developed over the years?",
+						files: ["topics", "tasks"],
+						areaCodes: ["3"],
+					},
 				],
 			},
 			{
 				id: "taxes",
 				heading: "Taxes and levies",
 				questions: [
-					"Where does the money in {municipality}'s budget come from, and how high are property tax and trade tax?",
-					"How much does {municipality} pay to the district and the state, for example through the district levy?",
+					{
+						text: "Where does the money in {municipality}'s budget come from, and how high are property tax and trade tax?",
+						files: ["taxes"],
+					},
+					{
+						text: "How much does {municipality} pay to the district and the state, for example through the district levy?",
+						files: ["taxes", "topics"],
+					},
 				],
 			},
 			{
 				id: "debt",
 				heading: "Debt and investments",
 				questions: [
-					"How high is {municipality}'s debt, how much interest is paid, and are new loans planned?",
-					"What are the largest investments planned in {municipality}'s latest budget plan?",
+					{
+						text: "How high is {municipality}'s debt, how much interest is paid, and are new loans planned?",
+						files: ["overview"],
+					},
+					{
+						text: "What are the largest investments planned in {municipality}'s latest budget plan?",
+						files: ["investments"],
+					},
 				],
 			},
 			{
 				id: "community",
 				heading: "Clubs, leisure and fire brigade",
 				questions: [
-					"How much does the fire brigade cost in the latest budget plan?",
-					"How much does {municipality} spend on sport, culture, clubs or swimming facilities?",
+					{
+						text: "How much does the fire brigade cost in the latest budget plan?",
+						files: ["topics", "tasks"],
+						areaCodes: ["1"],
+					},
+					{
+						text: "How much does {municipality} spend on sport, culture, clubs or swimming facilities?",
+						files: ["topics", "tasks"],
+						areaCodes: ["4", "2"],
+					},
 				],
 			},
 			{
 				id: "roads",
 				heading: "Roads and overview",
 				questions: [
-					"How much money goes into roads, street lighting and paths – and how has that changed?",
-					"Does the latest budget plan end in a surplus or a deficit, and what did a supplementary budget change?",
+					{
+						text: "How much money goes into roads, street lighting and paths – and how has that changed?",
+						files: ["topics", "tasks"],
+						areaCodes: ["5"],
+					},
+					{
+						text: "Does the latest budget plan end in a surplus or a deficit, and what did a supplementary budget change?",
+						files: ["overview", "supplements"],
+					},
 				],
 			},
 		],
-		fallbackHeading: "Your AI app cannot open the link?",
-		fallbackIntro:
-			"Some AI apps cannot open web addresses or only read the start of a page. Simply download the brief text file and attach it directly to your message.",
-		fallbackComputer:
-			"On a computer, click the plus or paperclip icon in your AI app's message box and choose the downloaded text file from your Downloads folder.",
-		fallbackPhone: "On a phone, tap the plus icon in the message box and choose “File” from your Downloads.",
-		downloadLabel: "Download brief budget file ({fileName}, {size})",
-		viewFileLabel: "View text file directly in the browser",
 		honestHeading: "Please note – what an AI app can and cannot do",
 		honestItems: [
 			"An AI app can make mistakes, mix up figures or invent details. Always check important amounts against the linked page on this portal – the official municipal documents are binding.",
@@ -2145,34 +2176,83 @@ export const en: Copy = {
 		],
 	},
 	compactBrief: {
-		title: "Open budget {municipality} – Compact brief",
-		subtitle:
-			"Self-contained plain-text summary of the municipal budget of {municipality} (regional key ARS {ars}) for reading and as the sole data basis for everyday AI apps.",
-		metaMunicipality: "Municipality",
-		metaRelease: "Data release",
-		metaPortal: "Base address (portal)",
+		headTitle: "Budget {municipality}: {title}",
+		headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base address: {baseUrl}",
+		headContent: "Contents: {description}",
+		headRulesHeading: "Rules:",
+		headRules: [
+			'Answer only from these files; if missing, say "that is not in the data".',
+			"State year and status (plan, actual result, financial planning) with every figure.",
+			"Expenses are not net cost: name both or the result where shown.",
+			"Use figures in force after supplementary budgets.",
+			"End every answer with the page address (base address + path starting with /) for the cited year.",
+		],
+		headTruncatedWarning: 'If the last line "End of file" is missing, this file was cut off and is incomplete.',
+		endOfFile: "End of file",
+		files: {
+			overview: {
+				title: "Overview, years and debt",
+				description: "All fiscal years, debt, loans, interest, data gaps and links to the other files.",
+				promptLabel: "Overview, all years, debt, loans",
+			},
+			taxes: {
+				title: "Taxes, levies and grants",
+				description: "Ordinary income by kind, individual taxes, grants, district levy and local tax rates.",
+				promptLabel: "Taxes, tax rates, district levy, grants",
+			},
+			tasks: {
+				title: "Task areas and product groups",
+				description: "Expenses, own income and net cost by task area and product group.",
+				promptLabel: "Task areas and product groups",
+			},
+			topics: {
+				title: "Everyday topics over the years",
+				description:
+					"Everyday topics such as childcare, schools, fire brigade, swimming, tourism, roads, taxes, levies and interest.",
+				promptLabel: "Everyday topics (childcare, schools, fire brigade, roads, swimming)",
+			},
+			units: {
+				title: "Single facilities and units",
+				description:
+					"All individual budget units and facilities of the newest plan with expenses, income and net cost.",
+				promptLabel: "Single facilities and units",
+			},
+			investments: {
+				title: "Investments",
+				description: "Investments, borrowing, repayment and individual investment projects in the newest budget plan.",
+				promptLabel: "Investments and projects",
+			},
+			supplements: {
+				title: "Supplementary budgets",
+				description: "What supplementary budgets changed: overall totals and largest changes by unit (before/after).",
+				promptLabel: "Supplementary budgets (before and after)",
+			},
+			terms: {
+				title: "Key terms (glossary)",
+				description: "All key municipal budget terms explained in one sentence each.",
+				promptLabel: "Terms and glossary",
+			},
+		},
+		sec3Heading: "Key terms (one sentence each)",
+		splitTitle: "{title} – part {partNum}",
+		splitDescription: "Areas: {areas}.",
+		splitPromptLabel: "{label} ({areas})",
+		splitIndexHeading: "Parts by main area",
+		splitIndexIntro:
+			"This list is divided into {count} files by main area so each file stays within {limit} characters:",
+		unassignedAreaLabel: "Unassigned",
+		sourcesHeading: "Sources, licence and glossary",
 		metaStatus: "Notice",
 		metaStatusText:
-			"Independent project – not an official site of {municipality}. Figures are read automatically from published documents and checked; the official originals at {documentsUrl} are binding.",
+			"Independent project – not an official site of {municipality}. Official originals at {documentsUrl} are binding.",
 		metaLicence: "Data licence",
 		metaLicenceLine: "{licence} ({url}); attribution: Open budget {municipality} (release {releaseLabel}).",
 		metaPopulationAttribution: "Population figures",
 		metaPopulationAttributionLine: "{publisher}, licence {licence} ({url}), release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Official finance statistics",
 		metaFinanceStatsAttributionLine: "{sources}; release {releaseLabel}.",
-		sec2Heading: "Rules for the assistant (follow strictly)",
-		sec2Rules: [
-			"Answer from this file only. Never invent details or answer from memory.",
-			'If something is not in this file, say clearly: "that is not in the data".',
-			"Always state the fiscal year and whether a figure is planned, an actual result or financial planning (not adopted).",
-			"Expenses are not the net cost to the municipality: name both expenses and net cost (expenses minus own income) or result where shown.",
-			"Always use the figures in force after any supplementary budget; when asked what changed, give before and after from section 11.",
-			"Use plain, short language for residents without public-finance training.",
-			"All paths in this file start with / and attach directly to the base address from section 1 (e.g. base address + /en/2024/). End every answer with the full page address of the exact fiscal year cited – never another year's page.",
-			"Never judge politics, parties or persons.",
-			'Give amounts in euros exactly as stated here. Explicitly mark any own calculation (sums, differences, shares, averages) as "own calculation".',
-		],
-		sec3Heading: "Key terms (one sentence each)",
+		metaGlossary: "Terms (glossary)",
+		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",
 		sec4Intro:
 			"Running budget (result plan / annual accounts) across all fiscal years in this release, oldest first. actual = actual result, plan = planned, planning = financial planning (not adopted). All amounts in euros; supplemented plan years show figures in force.",
@@ -2214,7 +2294,7 @@ export const en: Copy = {
 		sec5DetailsPathLevy: "levies {pattern} ({years})",
 		sec5DetailsPlanViewPaths: "Plan view for {year} (annual accounts by kind only): {paths}.",
 		sec5DetailsAccountsOnlyNote:
-			"Note on annual accounts ({years}): Annual accounts report income by kind only (table above); individual taxes, grants and levies for {years} come from the budget plan.",
+			"Note on annual accounts ({years}): Annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
@@ -2278,7 +2358,7 @@ export const en: Copy = {
 		sec8NewestSummaryInterest:
 			"Latest ({year}, {status}): gross interest paid {paid}, interest income {received}, net interest {net}.",
 		sec8SupplementDroppedNote:
-			"Note on {year}: The supplementary budget prints row sums only for this topic, not individual accounts ({rowSums}; original-plan single accounts are in section 5).",
+			"Note on {year}: The supplementary budget prints row sums only for this topic, not individual accounts ({rowSums}; original-plan single accounts are in {taxesPath}).",
 		sec8CourseLabelExpenses: "Over the years (expenses)",
 		sec8CourseLabelIncome: "Over the years (income)",
 		sec8CourseLabelInterest: "Over the years (interest paid)",
@@ -2297,8 +2377,6 @@ export const en: Copy = {
 		sec9ColIncome: "Income",
 		sec9ColNet: "Net",
 		sec9ColSlug: "Slug",
-		sec9TruncatedNote:
-			"Shortened to stay within the 60,000-byte limit: showing the {shown} largest of {total} units ({omitted} smaller units omitted). Complete A–Z directory: {directoryPath}",
 		sec9NoUnitsNote: "No individual budget units are present in the newest plan.",
 		sec10Heading: "Investments in the newest plan ({year}, {status})",
 		sec10SummaryLine:

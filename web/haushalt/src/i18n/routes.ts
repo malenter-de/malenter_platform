@@ -16,18 +16,46 @@ export const routes = {
 	askAi: { de: "/ki-fragen/", en: "/en/ask-ai/" },
 } as const satisfies Record<string, Record<Locale, string>>;
 
-/** Self-contained plain-text compact budget briefs generated at build time per language. */
-export const compactBriefRoutes = {
-	de: "/haushalt-kompakt.txt",
-	en: "/en/budget-brief.txt",
-} as const satisfies Record<Locale, string>;
+/** Topic identifiers for the split plain-text budget briefs. */
+export type BriefTopicId =
+	| "overview"
+	| "taxes"
+	| "tasks"
+	| "topics"
+	| "units"
+	| "investments"
+	| "supplements"
+	| "terms";
 
-/** File name for downloading the compact brief, carrying municipality and release label. */
-export function compactBriefDownloadFileName(locale: Locale, municipality: string, releaseLabel: string): string {
-	const slug = slugifyIncomeKindLabel(municipality) || "budget";
-	const prefix = locale === "de" ? "haushalt-kompakt" : "budget-brief";
-	return `${prefix}-${slug}-${releaseLabel}.txt`;
+/** Plain route slug per brief topic and language (after `haushalt-` / `budget-`). */
+export const briefTopicPart = {
+	overview: { de: "kompakt", en: "brief" },
+	taxes: { de: "steuern", en: "taxes" },
+	tasks: { de: "aufgaben", en: "tasks" },
+	topics: { de: "themen", en: "topics" },
+	units: { de: "einheiten", en: "units" },
+	investments: { de: "investitionen", en: "investments" },
+	supplements: { de: "nachtrag", en: "supplements" },
+	terms: { de: "begriffe", en: "terms" },
+} as const satisfies Record<BriefTopicId, Record<Locale, string>>;
+
+/** Root-relative address for a brief file part slug (`kompakt`, `steuern`, `einheiten-1`, ...). */
+export function briefPartRoute(locale: Locale, part: string): string {
+	return locale === "de" ? `/haushalt-${part}.txt` : `/en/budget-${part}.txt`;
 }
+
+/** Root-relative address for a brief topic (optionally with a 1-based main-area split index). */
+export function briefTopicRoute(locale: Locale, topic: BriefTopicId, chunkIndex?: number): string {
+	const base = briefTopicPart[topic][locale];
+	const part = chunkIndex !== undefined ? `${base}-${chunkIndex}` : base;
+	return briefPartRoute(locale, part);
+}
+
+/** Overview plain-text compact budget brief routes per language. */
+export const compactBriefRoutes = {
+	de: briefTopicRoute("de", "overview"),
+	en: briefTopicRoute("en", "overview"),
+} as const satisfies Record<Locale, string>;
 
 /** Everyday AI web apps linked as plain external links on /ki-fragen/ and /en/ask-ai/ (no logos, no ?q= prefill). */
 export const aiAppLinks = [

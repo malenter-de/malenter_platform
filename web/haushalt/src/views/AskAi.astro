@@ -1,26 +1,20 @@
 ---
 // Shared "Ask with ChatGPT, Gemini or Claude" page view rendered at
 // `/ki-fragen/` (de) and `/en/ask-ai/` (en).
-// Complete without JavaScript: selectable prompt, plain external app links
-// (leaving the portal, no logos, no ?q=), grouped example questions with
-// prompt+question copy buttons, compact brief file download, and honest box.
+// Copy, paste, ask: selectable main prompt naming the brief addresses, plain
+// external app links (leaving the portal, no logos, no ?q=), grouped example
+// questions whose copy buttons copy only the one or two matching files, and
+// the honest box. Complete without JavaScript.
 import CopyPromptScript from "../components/CopyPromptScript.astro";
 import TermNotes from "../components/TermNotes.astro";
 import Trail from "../components/Trail.astro";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import {
-	aiAppLinks,
-	compactBriefDownloadFileName,
-	compactBriefRoutes,
-	type GlossaryTermId,
-	routes,
-	urlHost,
-} from "../i18n/routes.ts";
+import { aiAppLinks, type GlossaryTermId, routes, urlHost } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
-import { buildAskAiPrompt, formatCompactFileSizeKb } from "../lib/ask-ai.ts";
-import { loadAndRenderCompactBrief } from "../lib/compact-brief.ts";
+import { buildAskAiPrompt, buildExampleQuestionPrompt } from "../lib/ask-ai.ts";
+import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
@@ -34,11 +28,8 @@ const ai = t.askAi;
 const selected = await resolveMunicipality();
 const municipality = selected.area.name;
 
-const brief = await loadAndRenderCompactBrief(locale, Astro.site);
-const promptText = buildAskAiPrompt(locale, municipality, Astro.site);
-const compactHref = compactBriefRoutes[locale];
-const downloadFileName = compactBriefDownloadFileName(locale, municipality, selected.release.label);
-const sizeLabel = formatCompactFileSizeKb(brief.bytes);
+const briefFiles = await loadAndRenderCompactBriefs(locale, Astro.site);
+const promptText = buildAskAiPrompt(locale, municipality, Astro.site, briefFiles);
 
 const askAiTrail = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -55,16 +46,31 @@ const askAiTermIds: GlossaryTermId[] = [
 	"ansatz",
 	"ist-ergebnis",
 	"finanzplanung",
+	"produkt",
+	"produktbereich-produktgruppe",
+	"hebesatz",
 ];
 const askAiTermNotes = buildTermNotes(askAiTermIds, locale);
 
 const resolvedGroups = ai.questionGroups.map((group) => ({
 	id: group.id,
 	heading: group.heading,
-	questions: group.questions.map((raw, idx) => ({
-		id: `ask-ai-q-${group.id}-${idx + 1}`,
-		text: fill(raw, { municipality }),
-	})),
+	questions: group.questions.map((entry, idx) => {
+		const text = fill(entry.text, { municipality });
+		return {
+			id: `ask-ai-q-${group.id}-${idx + 1}`,
+			text,
+			copyText: buildExampleQuestionPrompt(
+				locale,
+				municipality,
+				Astro.site,
+				briefFiles,
+				entry.files,
+				text,
+				"areaCodes" in entry ? entry.areaCodes : undefined,
+			),
+		};
+	}),
 }));
 ---
 
@@ -125,7 +131,7 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 
 			<div class="prompt-wrap arbo-surface">
 				<label class="sr-only" for="ask-ai-prompt">{ai.promptLabel}</label>
-				<textarea id="ask-ai-prompt" class="prompt-box" readonly rows={12} data-prompt-box>{promptText}</textarea>
+				<textarea id="ask-ai-prompt" class="prompt-box" readonly rows={16} data-prompt-box>{promptText}</textarea>
 			</div>
 
 			<noscript>
@@ -168,7 +174,7 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 						<ul class="question-list">
 							{group.questions.map((q) => (
 								<li class="question-item arbo-surface" data-question-item>
-									<p id={q.id} class="question-text">
+									<p id={q.id} class="question-text" data-copy-text={q.copyText}>
 										{q.text}
 									</p>
 									<div class="copy-control copy-control-question" data-copy-control>
@@ -214,20 +220,6 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 						</ul>
 					</div>
 				))}
-			</div>
-		</section>
-
-		<section class="ask-step ask-fallback arbo-surface" aria-labelledby="fallback-heading" data-ask-fallback>
-			<h2 id="fallback-heading">{ai.fallbackHeading}</h2>
-			<p>{ai.fallbackIntro}</p>
-			<p>{ai.fallbackComputer} {ai.fallbackPhone}</p>
-			<div class="fallback-actions">
-				<a class="download-brief-link" href={compactHref} download={downloadFileName} data-brief-download>
-					{fill(ai.downloadLabel, { fileName: downloadFileName, size: sizeLabel })}
-				</a>
-				<a class="view-brief-link" href={compactHref} data-brief-view>
-					{ai.viewFileLabel}
-				</a>
 			</div>
 		</section>
 
@@ -460,47 +452,6 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 	color: var(--ink);
 	font-size: 0.96rem;
 	line-height: 1.5;
-}
-
-.ask-fallback {
-	padding: 1.15rem 1.2rem;
-	border-top: 1px solid var(--arbo-hairline);
-}
-
-.fallback-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.55rem 1.1rem;
-	margin-top: 0.25rem;
-}
-
-.download-brief-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	padding: 0.45rem 0.95rem;
-	border: 1px solid var(--arbo-border-strong);
-	border-radius: var(--radius);
-	background: var(--surface-2);
-	color: var(--blue);
-	font-weight: 620;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-	overflow-wrap: anywhere;
-}
-
-.download-brief-link:hover {
-	background: var(--area-soft);
-	color: var(--blue-hover);
-}
-
-.view-brief-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	font-size: 0.92rem;
-	font-weight: 560;
 }
 
 .honest-box {
