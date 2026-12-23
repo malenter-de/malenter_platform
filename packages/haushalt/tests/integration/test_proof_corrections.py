@@ -189,6 +189,40 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
                 f"leaf sum {leaf_sums.get((row, year), 0)} != printed {expected}"
             )
 
+    # Review 2 F1 & F2: verify D1 amend notes against 8101's actual printed amounts,
+    # document year scope (statute p. 3 and overview p. 73 cover 2023 only), and conciseness.
+    fin_8101: dict[tuple[int, int], int] = {}
+    for table in mapped.tables:
+        if (
+            table.statement == "financial"
+            and mapped.units[table.unit_index].slug == "8101-produktgruppe-126"
+        ):
+            for line in table.lines:
+                if line.item_no is None:
+                    for amt in line.amounts:
+                        fin_8101[(line.row_no, amt.column_no)] = amt.amount_eur
+
+    d1_amends = [
+        a for a in amends if a.slug == "3103-produktgruppe-126" and a.statement == "financial"
+    ]
+    assert len(d1_amends) == 56
+    for amend in d1_amends:
+        note_de = amend.note.lower()
+        note_en = (amend.note_en or "").lower()
+        if "doppelt" in note_de or "second time" in note_en or "duplicate" in note_en:
+            val_8101 = fin_8101.get((amend.row, amend.column), 0)
+            assert val_8101 == amend.printed, (
+                f"D1 row {amend.row} col {amend.column}: note claims duplicate of 8101, "
+                f"but 3103 prints {amend.printed} while 8101 prints {val_8101}"
+            )
+        if amend.column in (8, 9, 10):
+            for forbidden in ("haushaltssatzung", "statute", "s. 73", "p. 73"):
+                assert forbidden not in note_de and forbidden not in note_en, (
+                    f"D1 row {amend.row} col {amend.column} (2024-2026) must not cite {forbidden!r}"
+                )
+    assert sum(len(a.note) for a in d1_amends) <= 6_000
+    assert sum(len(a.note_en or "") for a in d1_amends) <= 6_000
+
 
 @pytest.mark.timeout(60)
 def test_d2_2020_internal_charges_match_printed_overall_result_plan(
