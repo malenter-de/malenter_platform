@@ -1309,6 +1309,7 @@ export const de = {
 		sourceChangeLegendLabel: "Quellenwechsel ({source})",
 		breaksHeading: "Brüche in dieser Zeitreihe",
 		breaksColHeader: "Bruch / Hinweis",
+		noBreakAlt: "kein Bruch",
 		taxRatesSourceColHeader: "Quelle",
 		taxRatesBylawLegend: "Haushaltssatzung (ab {year})",
 		taxRatesSourceNote:
@@ -1345,6 +1346,7 @@ export const de = {
 		missingGapWord: "fehlt",
 		notCollectedWord: "–",
 		notCollectedAlt: "nicht erhoben",
+		noBreakAlt: "kein Bruch",
 		missingYearAlt: "{year}: fehlt (kein Wert veröffentlicht)",
 		breakShortLabel: "neue Zählweise",
 		sourceSwitchShortLabel: "neue Quelle",

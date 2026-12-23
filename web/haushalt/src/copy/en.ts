@@ -1240,6 +1240,7 @@ export const en: Copy = {
 		sourceChangeLegendLabel: "Source switch ({source})",
 		breaksHeading: "Breaks in this time series",
 		breaksColHeader: "Break / note",
+		noBreakAlt: "no break",
 		taxRatesSourceColHeader: "Source",
 		taxRatesBylawLegend: "Budget bylaw (from {year})",
 		taxRatesSourceNote:
@@ -1276,6 +1277,7 @@ export const en: Copy = {
 		missingGapWord: "missing",
 		notCollectedWord: "–",
 		notCollectedAlt: "not collected",
+		noBreakAlt: "no break",
 		missingYearAlt: "{year}: missing (no value published)",
 		breakShortLabel: "new basis",
 		sourceSwitchShortLabel: "new source",
