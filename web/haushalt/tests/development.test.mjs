@@ -477,6 +477,10 @@ test("buildCombinedTaxRates merges statistics + bylaws, leads with 2025 break, a
 	assert.ok(combined.leadBreakSentence?.includes("425 auf 600 Prozent"));
 	assert.equal(combined.tableRows.find((r) => r.year === 2024)?.sourceKind, "statistics");
 	assert.equal(combined.tableRows.find((r) => r.year === 2025)?.sourceKind, "bylaw");
+	// F3: tax-rate break must not be mislabelled as "neue Zählweise" / "new basis"
+	for (const brk of combined.breaks) {
+		assert.ok(!/neue Zählweise|new basis/i.test(brk.label), `tax-rate break label should not say "${brk.label}"`);
+	}
 
 	// Mutate overlapping year 2024 to disagree -> must throw loudly.
 	const broken = structuredClone(richStats);
@@ -763,6 +767,37 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									}
 								}
 							}
+						}
+
+						// F3: tax-rates chart must not label the 2025 break/source switch "neue Zählweise" or stack two labels
+						if (width === 1280 && route === "/entwicklung/") {
+							const rateCheck = await browser.eval(`(() => {
+								const sec = document.querySelector('[data-dev-section="tax-rates"]');
+								if (!sec) return null;
+								const legend = sec.querySelector('[data-step-chart-legend]')?.textContent ?? '';
+								const breakLabels = [...sec.querySelectorAll('.step-break-label, .step-source-label')].map((el) => ({
+									text: el.textContent?.trim() ?? '',
+									top: el.getBoundingClientRect().top,
+									bottom: el.getBoundingClientRect().bottom,
+								}));
+								return { legend, breakLabels };
+							})()`);
+							assert.ok(rateCheck, "missing tax-rates section");
+							assert.ok(
+								!/neue Zählweise|new basis/i.test(rateCheck.legend),
+								`F3: tax-rates legend must not say "neue Zählweise": ${rateCheck.legend}`,
+							);
+							for (const lbl of rateCheck.breakLabels) {
+								assert.ok(
+									!/neue Zählweise|new basis/i.test(lbl.text),
+									`F3: tax-rates marker must not say "neue Zählweise": ${lbl.text}`,
+								);
+							}
+							assert.equal(
+								rateCheck.breakLabels.length,
+								1,
+								`F3: coinciding 2025 break and source switch should render one combined label, got ${JSON.stringify(rateCheck.breakLabels)}`,
+							);
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
