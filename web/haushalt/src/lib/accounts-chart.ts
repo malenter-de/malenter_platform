@@ -493,8 +493,9 @@ export function formatChartAccountLabel(itemCode: string, printedLabel: string, 
 		}
 	}
 	// Rows without an account number (item: null) still get the same "…" marking
-	// when their printed label matches one of the 50-character cut-offs.
-	if (!isTruncatedInPlan && !code) {
+	// when their printed label reaches the 50-character field cut-off (>= 48 chars)
+	// and matches one of the known cut-off suffixes, avoiding false positives on short labels.
+	if (!isTruncatedInPlan && !code && current.length >= 48) {
 		isTruncatedInPlan = TRUNCATED_LABEL_PATTERNS.some((pattern) => pattern.test(current));
 	}
 
