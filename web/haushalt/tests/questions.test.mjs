@@ -45,10 +45,33 @@ import { buildSiteCached } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const defaultFixtureApiRoot = path.join(__dirname, "fixture/api");
 const taxesFixtureDir = path.join(__dirname, "fixture-taxes");
 const taxesApiRoot = path.join(taxesFixtureDir, "api");
 const popFixtureApiRoot = path.join(__dirname, "fixture/population/api");
 const statsFixtureApiRoot = path.join(__dirname, "fixture/finanzstatistik/api");
+
+const NON_NUMERIC_QUESTION_IDS = new Set(["ruecklagen-gemeindewerke", "gemeindevergleich", "fehler-mitreden"]);
+
+function extractFigureTokens(text) {
+	// Match all euro amounts (DE "500 Tsd. €", "−978.900 €", EN "+€500 thousand", "€1,289")
+	// and percentage amounts ("23,6 %", "600 %", "23.6%").
+	const re =
+		/(?:[+−-]?€[\d.,]+(?:\s+(?:thousand|million|billion))?|[+−-]?\d[\d.,]*(?:\s+(?:Mio\.|Mrd\.|Tsd\.))?\s*€|\d[\d.,]*\s*%)/g;
+	return [...text.matchAll(re)].map((m) => m[0].replace(/\s+/g, " ").trim());
+}
+
+function escapeRegExp(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasExactNumericToken(haystackText, token) {
+	const normHay = haystackText.replace(/\s+/g, " ");
+	const normTok = token.replace(/\s+/g, " ");
+	// Require non-digit boundaries around the token so e.g. "589 €" cannot match "9.589 €".
+	const re = new RegExp(`(?<![\\d.,])${escapeRegExp(normTok)}(?![\\d.,])`);
+	return re.test(normHay);
+}
 
 function routeToDistFile(distDir, route) {
 	if (route === "/" || route === "") return path.join(distDir, "index.html");
@@ -470,6 +493,16 @@ test("Req 1 & 2: prepareQuestionsPageModel omits questions lacking instance data
 	}
 });
 
+test("F4: src/lib/questions.ts contains no hard-coded municipal 4-segment unit codes", async () => {
+	const src = await readFile(path.join(__dirname, "../src/lib/questions.ts"), "utf8");
+	const matches = src.match(/\b\d\.\d+\.\d+\.\d{2}\b/g) ?? [];
+	assert.deepEqual(
+		matches,
+		[],
+		`F4: questions.ts must not hardcode municipal unit codes, found: ${matches.join(", ")}`,
+	);
+});
+
 // ---------------------------------------------------------------------------
 // 2. Full built-site & Chromium CDP verification on synthetic fixture
 // ---------------------------------------------------------------------------
@@ -583,56 +616,23 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 					itemsById.set(id, { figText, ansText, href: links[0][1] });
 				}
 
-				// Figure parity check: compare key rendered figures on /fragen/ against their actual target pages.
-				const euroPatternSigned =
-					/(?:[+−-]€[\d.,\s\u00a0]*(?:thousand|million|billion)?|[+−-]\d[\d.,\s\u00a0]*(?:Mio\.|Mrd\.|Tsd\.)?\s*€)/;
-				const euroPattern =
-					/(?:€[\d.,\s\u00a0]*(?:thousand|million|billion)?|\d[\d.,\s\u00a0]*(?:Mio\.|Mrd\.|Tsd\.)?\s*€)/;
-
-				// Q1 (budget result) vs /2026/ (or /en/2026/)
-				const q1 = itemsById.get("haushalt-fehlbetrag");
-				assert.ok(q1, `${qRoute}: Q1 must be present`);
-				const q1TargetHtml = await readFile(routeToDistFile(distDir, q1.href.split("#")[0]), "utf8");
-				const q1Amount = q1.figText.match(euroPatternSigned)?.[0]?.trim();
-				assert.ok(q1Amount, `${qRoute}#haushalt-fehlbetrag: expected signed euro figure in "${q1.figText}"`);
-				assert.ok(
-					stripTags(q1TargetHtml).includes(q1Amount),
-					`${qRoute}#haushalt-fehlbetrag: target ${q1.href} must render the same figure "${q1Amount}"`,
-				);
-
-				// Q2 (debt per resident) vs /entwicklung/ (or /en/development/)
-				const q2 = itemsById.get("schulden");
-				assert.ok(q2, `${qRoute}: Q2 must be present`);
-				const q2TargetHtml = await readFile(routeToDistFile(distDir, q2.href.split("#")[0]), "utf8");
-				const q2Total = q2.figText.match(euroPattern)?.[0]?.trim();
-				assert.ok(q2Total, `${qRoute}#schulden: expected euro figure in "${q2.figText}"`);
-				assert.ok(
-					stripTags(q2TargetHtml).includes(q2Total),
-					`${qRoute}#schulden: target ${q2.href} must render the same debt figure "${q2Total}"`,
-				);
-
-				// Q7 (investments) vs /2026/investitionen/ (or /en/2026/investments/)
-				const q7 = itemsById.get("investitionen");
-				if (q7) {
-					const q7TargetHtml = await readFile(routeToDistFile(distDir, q7.href.split("#")[0]), "utf8");
-					const q7Amt = q7.figText.match(euroPattern)?.[0]?.trim();
-					assert.ok(q7Amt, `${qRoute}#investitionen: expected euro figure in "${q7.figText}"`);
-					assert.ok(
-						stripTags(q7TargetHtml).includes(q7Amt),
-						`${qRoute}#investitionen: target ${q7.href} must render the same amount "${q7Amt}"`,
-					);
+				// F3 universal figure parity check: EVERY euro and percentage token in EVERY numeric
+				// answer's figure line must appear verbatim on that answer's linked destination page.
+				for (const [id, item] of itemsById) {
+					if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
+					const tokens = extractFigureTokens(item.figText);
+					assert.ok(tokens.length > 0, `${qRoute}#${id}: expected at least one numeric token in "${item.figText}"`);
+					assert.ok(item.href.startsWith("/"), `${qRoute}#${id}: expected internal link, got "${item.href}"`);
+					const targetHtml = await readFile(routeToDistFile(distDir, item.href.split("#")[0]), "utf8");
+					const targetMainHtml = targetHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? targetHtml;
+					const targetText = stripTags(targetMainHtml);
+					for (const tok of tokens) {
+						assert.ok(
+							hasExactNumericToken(targetText, tok),
+							`F3 ${qRoute}#${id}: token "${tok}" from figure "${item.figText}" not found on linked target ${item.href}`,
+						);
+					}
 				}
-
-				// Q8 (tax assessment rates) vs /entwicklung/ (or /en/development/)
-				const q8 = itemsById.get("grundsteuer-hebesaetze");
-				assert.ok(q8, `${qRoute}: Q8 must be present with synthetic finance-stats`);
-				const q8TargetHtml = await readFile(routeToDistFile(distDir, q8.href.split("#")[0]), "utf8");
-				const q8Rate = q8.figText.match(/\d+\s*%/)?.[0];
-				assert.ok(q8Rate, `${qRoute}#grundsteuer-hebesaetze: expected rate % in "${q8.figText}"`);
-				assert.ok(
-					stripTags(q8TargetHtml).includes(q8Rate),
-					`${qRoute}#grundsteuer-hebesaetze: target ${q8.href} must render the same rate "${q8Rate}"`,
-				);
 
 				// Req 3: single source of truth — /methode/ ("Was noch fehlt") uses exact same gap sentences as /fragen/.
 				const methodHtml = await readFile(routeToDistFile(distDir, routes.method[locale]), "utf8");
@@ -661,6 +661,41 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 						qPlain.includes(beforeLink),
 						`${qRoute}: must share exact gap sentence from /methode/ for ${gapId}: "${beforeLink}" (method had: "${missingPlain}")`,
 					);
+				}
+			}
+		});
+
+		// Also verify universal figure parity & all 5 shared data gaps on the supplemented default fixture (includes Q4 nachtrag).
+		await t.test("F3 & Req 3: supplemented fixture verifies Q4 figure parity and all 5 shared gaps", async () => {
+			const { distDir: suppDist } = buildSiteCached(defaultFixtureApiRoot, {
+				BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+				FINANZSTATISTIK_API_DIR: statsFixtureApiRoot,
+			});
+			for (const locale of ["de", "en"]) {
+				const qRoute = routes.questions[locale];
+				const qHtml = await readFile(routeToDistFile(suppDist, qRoute), "utf8");
+				const listHtml = qHtml.match(/<ol\b[^>]*data-questions-list[^>]*>([\s\S]*?)<\/ol>/i)?.[1] ?? "";
+				const cards = [
+					...listHtml.matchAll(/<li\b[^>]*id="([^"]+)"[^>]*data-question-card="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi),
+				];
+				const ids = new Set(cards.map((m) => m[1]));
+				assert.ok(ids.has("nachtrag"), `${qRoute}: supplemented fixture must render Q4 (nachtrag)`);
+
+				for (const [, id, , bodyHtml] of cards) {
+					if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
+					const figText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+					const href = bodyHtml.match(/<a\b[^>]*href="([^"]+)"/i)?.[1] ?? "";
+					const tokens = extractFigureTokens(figText);
+					assert.ok(tokens.length > 0, `${qRoute}#${id}: expected numeric tokens in "${figText}"`);
+					const targetHtml = await readFile(routeToDistFile(suppDist, href.split("#")[0]), "utf8");
+					const targetMainHtml = targetHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? targetHtml;
+					const targetText = stripTags(targetMainHtml);
+					for (const tok of tokens) {
+						assert.ok(
+							hasExactNumericToken(targetText, tok),
+							`F3 (supplemented) ${qRoute}#${id}: token "${tok}" from "${figText}" not found on ${href}`,
+						);
+					}
 				}
 			}
 		});
