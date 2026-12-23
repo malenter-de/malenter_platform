@@ -739,7 +739,7 @@ const showBestBasisCol =
 				</p>
 			)}
 
-			<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />
+			<TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} showSourceJump={true} />
 
 			{heroExplanatorySentence && (
 				<p
@@ -761,7 +761,12 @@ const showBestBasisCol =
 			)}
 
 			{(controlBarGroups.length > 0 || controlBarNote) && (
-				<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+				<ControlBar
+					ariaLabel={t.ui.controlBarLabel}
+					groups={controlBarGroups}
+					note={controlBarNote}
+					showSourceJump={false}
+				/>
 			)}
 		</div>
 	</section>

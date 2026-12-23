@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { copy } from "../src/copy/index.ts";
 import { loadAreaEnglishNames } from "../src/lib/api/instance.ts";
 import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
 import { computePerCapitaAmount } from "../src/lib/population.ts";
+import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1108,7 +1109,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 
 		await t.test(
 			"Req 7 & a11y (Chromium 375px & 1280px, light & dark): zero standalone '…' lines on income ring, live AXTree names/roles, full-page WCAG contrast, DOM a11y invariants, and zero overflow",
-			async () => {
+			async (st) => {
 				for (const route of ["/2026/einnahmen/", "/en/2026/income/"]) {
 					await browser.setViewport(1280, 900);
 					await browser.goto(`${srvFixture.origin}${route}`);
@@ -1137,9 +1138,15 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 					"/en/2026/task/area-1/",
 					"/en/2026/unit/produktbudget-11101/",
 				];
-				const axeCorePath =
-					process.env.AXE_CORE_PATH || "/var/tmp/malenter-review-a11y/tool/node_modules/axe-core/axe.min.js";
-				const axeSource = existsSync(axeCorePath) ? await readFile(axeCorePath, "utf8") : null;
+				const axe = await loadAxeCoreSource();
+				const axeSource = axe?.source ?? null;
+				if (!axeSource) {
+					await st.test("axe-core sweep (skipped: bundle not installed)", (axeSub) => {
+						axeSub.skip(
+							"axe-core bundle not installed; install axe-core or set AXE_CORE_PATH (set REQUIRE_AXE=1 to fail)",
+						);
+					});
+				}
 				for (const [vw, vh] of [
 					[375, 812],
 					[1280, 900],

@@ -183,7 +183,9 @@ const termNotes = buildTermNotes(termIds, locale);
 			<h1 class="display-lg">{dirCopy.heading}</h1>
 			<p class="dir-subtitle">{fill(dirCopy.subtitle, { year: fiscalYear })}</p>
 
-			{controlBarNote && <ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />}
+			{controlBarNote && (
+				<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} showSourceJump={false} />
+			)}
 
 			<p class="lead" data-directory-lead>
 				{fill(dirCopy.lead, { count: directory.totalCount, year: fiscalYear, status: statusTag })}

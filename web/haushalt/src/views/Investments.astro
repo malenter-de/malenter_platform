@@ -330,7 +330,12 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			</h1>
 
 			{(controlBarGroups.length > 0 || controlBarNote) && (
-				<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+				<ControlBar
+					ariaLabel={t.ui.controlBarLabel}
+					groups={controlBarGroups}
+					note={controlBarNote}
+					showSourceJump={false}
+				/>
 			)}
 
 			<p class="source-jump-row">

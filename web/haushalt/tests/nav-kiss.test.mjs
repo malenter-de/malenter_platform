@@ -3,12 +3,12 @@
 // plus brief requirement 7 (footer data-independence across dataset updates).
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compactBriefRoutes, routes } from "../src/i18n/routes.ts";
+import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -364,10 +364,13 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						const html = await readFile(path.join(buildDir, rel), "utf8");
 						if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
 						const loc = rel.startsWith("en/") ? "en" : "de";
-						// Strip year-picker navigation (switches years on the same directory page) before checking page names.
-						const withoutYearNav = html.replace(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>[\s\S]*?<\/nav>/gi, "");
-						for (const a of parseAnchors(withoutYearNav)) {
-							if (!a.href || /\bhreflang=/i.test(a.attrs) || /\bcard-planning-link\b/i.test(a.attrs)) continue;
+						// Strip year-picker navigation (switches years on the same directory page) and the start-page
+						// planning-horizon figure summary link before checking canonical page names.
+						const cleanedForNames = html
+							.replace(/<nav\b[^>]*class="plan-years[^"]*"[^>]*>[\s\S]*?<\/nav>/gi, "")
+							.replace(/<p\b[^>]*data-card-planning-link[^>]*>[\s\S]*?<\/p>/gi, "");
+						for (const a of parseAnchors(cleanedForNames)) {
+							if (!a.href || /\bhreflang=/i.test(a.attrs)) continue;
 							let expectedName = canonicalByPath[loc].get(a.href);
 							if (!expectedName) {
 								if (loc === "de" && /^\/\d{4}\/verzeichnis\/$/.test(a.href)) expectedName = "Aufgaben A–Z";
@@ -851,13 +854,12 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 		await t.test(
 			"AC 12 (Chromium axe-core): zero violations at 375px and 1280px in light and dark themes",
 			async (st) => {
-				const axeCorePath =
-					process.env.AXE_CORE_PATH || "/var/tmp/malenter-review-a11y/tool/node_modules/axe-core/axe.min.js";
-				if (!existsSync(axeCorePath)) {
-					st.skip(`axe-core bundle not found at ${axeCorePath}`);
+				const axe = await loadAxeCoreSource();
+				if (!axe) {
+					st.skip("axe-core bundle not installed; install axe-core or set AXE_CORE_PATH (set REQUIRE_AXE=1 to fail)");
 					return;
 				}
-				const axeSource = await readFile(axeCorePath, "utf8");
+				const axeSource = axe.source;
 				const pages = [
 					[srvFull.origin, "/"],
 					[srvFull.origin, "/en/"],

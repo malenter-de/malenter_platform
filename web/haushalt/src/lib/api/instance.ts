@@ -83,6 +83,7 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 	} catch {
 		// fall through to instances/ lookup
 	}
+	let warnedSiblingMismatch = false;
 	if (siblingPath) {
 		const raw = await readFile(siblingPath, "utf8");
 		const fileArs = parseInstanceArs(raw);
@@ -92,19 +93,21 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 			`sibling-mismatch|${ars}|${siblingPath}|${fileArs ?? "missing"}`,
 			`loadAreaEnglishNames(${ars}): refusing sibling "${siblingPath}" whose [area].ars is ${fileArs ? `"${fileArs}"` : "missing"} (expected "${ars}").`,
 		);
-		return null;
+		warnedSiblingMismatch = true;
 	}
 
 	// 2. Match `instances/<dir>/instance.toml` by `[area].ars`.
 	const instancesDir = await findInstancesDir(opts);
 	if (!instancesDir) {
-		const cwd = opts.cwd ?? process.cwd();
-		emitInstanceWarning(
-			opts,
-			`missing|${ars}|${cwd}`,
-			`loadAreaEnglishNames(${ars}): could not locate an instances/ directory above "${cwd}"` +
-				` — set HAUSHALT_INSTANCE_FILE or place instance.toml beside HAUSHALT_API_DIR so English area names are not silently omitted.`,
-		);
+		if (!warnedSiblingMismatch) {
+			const cwd = opts.cwd ?? process.cwd();
+			emitInstanceWarning(
+				opts,
+				`missing|${ars}|${cwd}`,
+				`loadAreaEnglishNames(${ars}): could not locate an instances/ directory above "${cwd}"` +
+					` — set HAUSHALT_INSTANCE_FILE or place instance.toml beside HAUSHALT_API_DIR so English area names are not silently omitted.`,
+			);
+		}
 		return null;
 	}
 	let entries: { name: string; isDirectory(): boolean }[];
@@ -123,12 +126,14 @@ async function resolveInstanceFilePath(ars: string, opts: LoadInstanceOptions): 
 			// skip incomplete instance directories
 		}
 	}
-	emitInstanceWarning(
-		opts,
-		`unmatched|${ars}|${instancesDir}`,
-		`loadAreaEnglishNames(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
-			` — set HAUSHALT_INSTANCE_FILE or check [area].ars so English area names are not silently omitted.`,
-	);
+	if (!warnedSiblingMismatch) {
+		emitInstanceWarning(
+			opts,
+			`unmatched|${ars}|${instancesDir}`,
+			`loadAreaEnglishNames(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
+				` — set HAUSHALT_INSTANCE_FILE or check [area].ars so English area names are not silently omitted.`,
+		);
+	}
 	return null;
 }
 

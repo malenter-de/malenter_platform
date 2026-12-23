@@ -1269,7 +1269,7 @@ export const en: Copy = {
 		sourceLinePrefix: "Source:",
 		sourceLinePlan: "Budget plan {planYear}",
 		sourceLineAccounts: "Annual accounts {year}",
-		sourceLineDataLink: "Data",
+		sourceLineDataLink: "Sources and data",
 		sourceLineCsvLink: "Download table as CSV",
 	},
 	totalsStrip: {

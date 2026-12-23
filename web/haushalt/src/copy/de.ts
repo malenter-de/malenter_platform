@@ -1325,7 +1325,7 @@ export const de = {
 		sourceLinePrefix: "Quelle:",
 		sourceLinePlan: "Haushaltsplan {planYear}",
 		sourceLineAccounts: "Jahresabschluss {year}",
-		sourceLineDataLink: "Daten",
+		sourceLineDataLink: "Quellen und Daten",
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
 	totalsStrip: {
