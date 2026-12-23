@@ -90,8 +90,8 @@ first screen is simple, and nothing is hidden behind it.
    plan)"*) and link straight to the unit, while the unit's own breadcrumb
    and parent link skip the redundant bucket. Below every picture block
    (including unit year-chart and empty-picture blocks) stands the quiet
-   prompt *"Etwas Bestimmtes suchen? Alle Aufgaben von A bis Z"*
-   (*"Looking for something specific? All tasks from A to Z"*) linking
+   prompt *"Etwas Bestimmtes suchen? Aufgaben A–Z"*
+   (*"Looking for something specific? Tasks A–Z"*) linking
    to that year's alphabetical directory. The comparison table of parts sits below the list in a
    closed `<details>` disclosure with short amount and percent per cell
    (exact figures and held-back notes in its CSV download), followed by
@@ -475,11 +475,13 @@ first screen is simple, and nothing is hidden behind it.
     version in easy language is a later step.
 14. **A header that says where you are, a footer that holds the rest**
     (2026-12-17; updated 2026-12-22): every target keeps one canonical
-    name across header, H1 (which may add a subtitle), breadcrumb,
-    footer and start page — *Glossar* (*Glossary*), *Daten* (*Data*),
-    *Statistik* (*Statistics*), *Verzeichnis A–Z* (*Directory A–Z*),
-    *Über die Jahre* (*Over the years*), and *KI fragen* (*Ask AI*,
-    when present). The header tells a reader on every
+    name across header, H1 (which may add a subtitle, or stand as a
+    question under an eyebrow carrying the canonical name), breadcrumb,
+    footer, 404 and body links — *Glossar* (*Glossary*), *Methode*
+    (*Method*), *Quellen und Daten* (*Sources and data*), *Amtliche
+    Statistik* (*Official statistics*), *Aufgaben A–Z* (*Tasks A–Z*),
+    *Über die Jahre* (*Over the years*), *KI fragen* (*Ask AI*), and
+    *Häufige Fragen* (*Common questions*, once present). The header tells a reader on every
     page where they are (shared decorative three-wave brand mark beside
     the portal name — vertically centred with the other items and aligned
     to the content `.wrap` left edge at 1 280 px where width allows, with
@@ -526,16 +528,16 @@ first screen is simple, and nothing is hidden behind it.
     zero-results text of *Aufgaben A–Z*, on `/404.html`, and in the
     footer). Below 48 rem,
     the header stays at most two rows at 375 px and 320 px: row 1 holds the
-    brand, a `<details>` *Menü* (*Menu*) holding the same main
+    brand, a `<details>` *Menü* (*Menu*) — closing on Escape and on a click
+    outside — holding the same main
     navigation entries, a divider with a quiet jump link *Weitere Seiten ↓*
     (*More pages ↓*, accessible name without arrow) that closes the menu
     and moves focus to `#footer-nav`, and the theme button at the bottom
     of the open panel (`.nav-tools` stays hidden below 48 rem), plus a
     visible language button (*EN* / *DE*, at least 44 × 44 px, carrying
     the full language name in its accessible name) beside *Menü* so
-    switching language needs no menu tap and adds no third header row
-    — closing on Escape and
-    on a click outside — and scrolls away with the page, while row 2
+    switching language needs no menu tap and adds no third header row;
+    row 1 scrolls away with the page, while row 2
     (`.header-context`, the year menu and status word, at most 48 px tall)
     stays sticky at `top: 0` with matching `scroll-margin-top` on `#bild`
     and headings (`<header>` uses `display: contents` below 48 rem so
