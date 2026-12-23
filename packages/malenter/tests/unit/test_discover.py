@@ -1487,3 +1487,40 @@ def test_state_preserves_load_metadata_across_discovery_runs(tmp_path: Path) -> 
     assert second["skip_reason"] == "Notice only, carries no budget tables."
     assert "fetched_at" not in second
     assert "order" not in second
+
+
+@pytest.mark.unit
+def test_withdrawn_archived_document_keeps_load_metadata_and_settles(tmp_path: Path) -> None:
+    """M1: a withdrawn page-discovered document keeps its load metadata and settles after update."""
+    state_file = tmp_path / "budget.state.json"
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    gone_doc = dataclasses.replace(
+        docs[0],
+        url=f"{BASE}/old/plan_2019_removed.pdf",
+        archive_path="2026-12-16/Finanzen/plan_2019.pdf",
+        fetched_at="2026-12-16",
+        order=1,
+    )
+    write_state(state_file, SOURCE, [*docs, gone_doc], datetime(2026, 12, 16, tzinfo=UTC))
+
+    # First run after publisher removes the file: reported in vanished, but retained with load metadata.
+    after_first, report_first = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2026, 12, 17)
+    )
+    assert [d.url for d in report_first.vanished] == [gone_doc.url]
+    write_state(state_file, SOURCE, after_first, datetime(2026, 12, 17, tzinfo=UTC))
+
+    saved_docs = {d.url: d for d in read_state(state_file)}
+    assert gone_doc.url in saved_docs
+    retained = saved_docs[gone_doc.url]
+    assert retained.withdrawn is True
+    assert retained.archive_path == "2026-12-16/Finanzen/plan_2019.pdf"
+    assert retained.fetched_at == "2026-12-16"
+    assert retained.order == 1
+
+    # Second run after --update: withdrawn archived document stays settled and keeps its metadata.
+    after_second, report_second = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2026, 12, 18)
+    )
+    assert report_second.empty()
+    assert gone_doc.url in {d.url for d in after_second}

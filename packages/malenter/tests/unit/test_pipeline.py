@@ -8,9 +8,12 @@ document absent from archive, archived document absent from list), byte-by-byte
 
 from __future__ import annotations
 
+import importlib
 import io
 import json
+import tomllib
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -772,3 +775,445 @@ def test_pipeline_compare_accepts_explicit_per_dataset_folders(tmp_path: Path) -
     )
     assert result.comparisons_passed
     assert len(result.comparisons) == 4
+
+
+def test_h1_budget_archive_is_dataset_root_for_new_version_folder(tmp_path: Path) -> None:
+    """H1: [archives].budget points to the dataset root so a new version folder is one entry."""
+    inst_dir = pipeline.discover_archive_instance(REPO_ROOT / "instances")
+    archives = pipeline.load_instance_archives(inst_dir)
+    budget_toml = tomllib.loads(
+        (inst_dir / "sources" / "budget_documents.toml").read_text(encoding="utf-8")
+    )
+    catalogue = budget_toml["ingest"]["catalogue"]
+    assert archives["budget"] == archives["datasets"] / catalogue
+
+    # Synthetic instance rooted at the budget dataset folder: adding a 2027 plan in a new version
+    # folder works as one entry in budget_documents.state.json, and an unlisted file there fails.
+    setup = _build_synthetic_instance(tmp_path)
+    dataset_root = setup.budget_dir.parent
+    (dataset_root / "manifest.yaml").write_text("schema: 2\n", encoding="utf-8")
+    (dataset_root / "SHA256SUMS").write_text("", encoding="utf-8")
+    inst_toml = (setup.instance_dir / "instance.toml").read_text(encoding="utf-8")
+    (setup.instance_dir / "instance.toml").write_text(
+        inst_toml.replace(f'budget = "{setup.budget_dir}"', f'budget = "{dataset_root}"'),
+        encoding="utf-8",
+    )
+    state_path = setup.instance_dir / "sources" / "budget_documents.state.json"
+    raw_state = json.loads(state_path.read_text(encoding="utf-8"))
+    for doc in raw_state["documents"]:
+        doc["archive_path"] = f"2026-12-16/{doc['archive_path']}"
+    state_path.write_text(json.dumps(raw_state, indent=2) + "\n", encoding="utf-8")
+
+    # Dropping an unlisted file into a new version folder fails archive validation.
+    new_plan = dataset_root / "2027-02-20" / "Plans" / "plan_2027.pdf"
+    new_plan.parent.mkdir(parents=True)
+    new_plan.write_bytes(b"new-plan\n")
+    _, runner = _make_standin_runner(setup.out_dir)
+    with pytest.raises(pipeline.ArchiveError, match=r"2027-02-20/Plans/plan_2027\.pdf"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            runner=runner,
+            stream=io.StringIO(),
+        )
+
+    # Adding ONE entry to budget_documents.state.json loads the new version cleanly.
+    raw_state["documents"].append(
+        {
+            "url": "https://example.invalid/Plans/plan_2027.pdf",
+            "title": "",
+            "found_on": "https://example.invalid",
+            "kind": "budget_plan",
+            "year": 2027,
+            "bytes": 9,
+            "last_modified": None,
+            "etag": None,
+            "archive_path": "2027-02-20/Plans/plan_2027.pdf",
+            "fetched_at": "2027-02-20",
+            "order": 5,
+        }
+    )
+    state_path.write_text(json.dumps(raw_state, indent=2) + "\n", encoding="utf-8")
+    recorded, runner2 = _make_standin_runner(setup.out_dir)
+    pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        runner=runner2,
+        stream=io.StringIO(),
+    )
+    assert any(
+        step.name == "load:budget_documents:plan_2027.pdf"
+        and str(new_plan) in step.command
+        and "--fetched-at" in step.command
+        and "2027-02-20" in step.command
+        for step in recorded
+    )
+
+
+def test_m2_test_archive_selects_every_archive_fixture_test_dynamically(tmp_path: Path) -> None:
+    """M2: test-archive discovers every test requesting an archive fixture, DB-backed included."""
+    setup = _build_synthetic_instance(tmp_path)
+    captured_cmd: list[str] = []
+
+    def fake_runner(cmd: object, _env: object) -> int:
+        assert isinstance(cmd, list)
+        captured_cmd.extend(str(part) for part in cmd)
+        return 0
+
+    exit_code = pipeline.run_test_archive(setup.instance_dir, environ={}, runner=fake_runner)
+    assert exit_code == 0
+    # Must use dynamic plugin selection over packages/, not a static subset dropping DB+archive tests.
+    assert "-p" in captured_cmd
+    plugin_idx = captured_cmd.index("-p")
+    plugin_mod = importlib.import_module(captured_cmd[plugin_idx + 1])
+
+    archive_fixtures = {
+        "archive",
+        "population_archive",
+        "population_history_archive",
+        "finanzstatistik_archive",
+    }
+
+    class _FakeItem:
+        def __init__(self, nodeid: str, fixturenames: list[str]) -> None:
+            self.nodeid = nodeid
+            self.fixturenames = fixturenames
+
+    items = [
+        _FakeItem("pkg/test_a.py::test_unit", ["tmp_path"]),
+        _FakeItem("pkg/test_b.py::test_pdf", ["archive"]),
+        _FakeItem("pkg/test_c.py::test_pg_archive", ["archive", "database_url"]),
+        _FakeItem("pkg/test_d.py::test_pop", ["population_archive", "database_url"]),
+        _FakeItem("pkg/test_e.py::test_fs", ["finanzstatistik_archive"]),
+    ]
+
+    class _FakeConfig:
+        def __init__(self) -> None:
+            self.deselected: list[object] = []
+
+        @property
+        def hook(self) -> _FakeConfig:
+            return self
+
+        def pytest_deselected(self, items: list[object]) -> None:
+            self.deselected.extend(items)
+
+    cfg = _FakeConfig()
+    plugin_mod.pytest_collection_modifyitems(cfg, items)
+    assert [it.nodeid for it in items] == [
+        "pkg/test_b.py::test_pdf",
+        "pkg/test_c.py::test_pg_archive",
+        "pkg/test_d.py::test_pop",
+        "pkg/test_e.py::test_fs",
+    ]
+    assert len(cfg.deselected) == 1
+    assert archive_fixtures
+
+
+def test_m3_pipeline_forwards_stderr_warnings_of_successful_steps(tmp_path: Path) -> None:
+    """M3: warnings emitted on stderr by a succeeding step reach the operator."""
+    setup = _build_synthetic_instance(tmp_path)
+    _, base_runner = _make_standin_runner(setup.out_dir)
+
+    def warning_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
+        res = base_runner(step)
+        if step.name == "freeze:haushalt":
+            return pipeline.CommandResult(
+                returncode=0,
+                stdout=res.stdout,
+                stderr="warning: accounts 2024 row 3 items left empty\n",
+            )
+        return res
+
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        runner=warning_runner,
+        stream=out_buf,
+        err_stream=err_buf,
+    )
+    assert "items left empty" in err_buf.getvalue()
+
+
+def test_m4_compare_rejects_root_missing_any_active_dataset_and_names_baseline(
+    tmp_path: Path,
+) -> None:
+    """M4: --compare on a release root fails if any active dataset lacks a baseline, and names baselines."""
+    setup = _build_synthetic_instance(tmp_path)
+    partial_base = tmp_path / "earlier"
+    hh_base = partial_base / "haushalt" / "2026-12-23.1"
+    hh_base.mkdir(parents=True)
+    (hh_base / "amounts.csv").write_bytes(b"ars,plan_year,amount_eur\n990550028028,2024,100\n")
+    (hh_base / "units.csv").write_bytes(b"plan_year,slug\n2024,gesamtbudget\n")
+
+    recorded, runner = _make_standin_runner(setup.out_dir)
+    with pytest.raises(pipeline.CompareError, match="bevoelkerung") as exc_info:
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            compare_items=[str(partial_base)],
+            runner=runner,
+            stream=io.StringIO(),
+        )
+    assert "finanzstatistik" in str(exc_info.value)
+    assert recorded == []
+
+    # When all datasets are present, identical output names the baseline path used.
+    pop_base = partial_base / "bevoelkerung" / "2026-12-22.1"
+    pop_base.mkdir(parents=True)
+    (pop_base / "population.csv").write_bytes(
+        b"ars,reference_date,residents\n990550028028,2024-12-31,1000\n"
+    )
+    fs_base = partial_base / "finanzstatistik" / "2026-12-23.1"
+    fs_base.mkdir(parents=True)
+    (fs_base / "indicators.csv").write_bytes(
+        b"ars,fiscal_year,indicator,value\n990550028028,2024,debt_core_total,500.00\n"
+    )
+    buf = io.StringIO()
+    result = pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        compare_items=[str(partial_base)],
+        runner=runner,
+        stream=buf,
+    )
+    assert result.comparisons_passed
+    assert str(hh_base / "amounts.csv") in buf.getvalue()
+
+
+def test_m5_pipeline_refuses_existing_today_first_release_before_loading(tmp_path: Path) -> None:
+    """M5: if --out already holds <today>.1, refuse before running any load step."""
+    setup = _build_synthetic_instance(tmp_path)
+    today_label = f"{datetime.now().astimezone().date().isoformat()}.1"
+    (setup.out_dir / "haushalt" / today_label).mkdir(parents=True)
+    recorded, runner = _make_standin_runner(setup.out_dir)
+
+    with pytest.raises(pipeline.PipelineConfigError, match=today_label):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            runner=runner,
+            stream=io.StringIO(),
+        )
+    assert recorded == []
+
+
+def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
+    tmp_path: Path,
+) -> None:
+    """M6/L3: every built command carries exact modules/flags, parses with real CLIs, and matches repeat."""
+    setup = _build_synthetic_instance(tmp_path)
+    recorded, runner = _make_standin_runner(
+        setup.out_dir,
+        labels={
+            "haushalt": "2026-12-23.2",
+            "bevoelkerung": "2026-12-23.2",
+            "finanzstatistik": "2026-12-23.2",
+        },
+    )
+    pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        note="Check args",
+        runner=runner,
+        stream=io.StringIO(),
+    )
+    by_name = {step.name: step for step in recorded}
+    inst = str(setup.instance_dir)
+    out = str(setup.out_dir)
+
+    # Assert exact module and arguments for every kind of step (kills module/flag/date mutants).
+    assert by_name["db-migrate"].command[1:] == ("-m", "malenter", "db", "upgrade")
+    assert by_name["register"].command[1:] == ("-m", "malenter.register", "--instance", inst)
+    assert by_name["register"].repeat_command == ("just", "register", "--instance", inst)
+    assert by_name["load:budget_documents:plan_2024.pdf"].command[1:] == (
+        "-m",
+        "haushalt",
+        "load",
+        "--instance",
+        inst,
+        "--source",
+        "budget_documents",
+        "--plan-year",
+        "2024",
+        "--fetched-at",
+        "2026-12-16",
+        str(setup.budget_dir / "Plans" / "plan_2024.pdf"),
+    )
+    assert by_name["load:budget_documents:accounts_2024.pdf"].command[1:] == (
+        "-m",
+        "haushalt",
+        "load",
+        "--instance",
+        inst,
+        "--source",
+        "budget_documents",
+        "--fiscal-year",
+        "2024",
+        "--fetched-at",
+        "2026-12-16",
+        str(setup.budget_dir / "Accounts" / "accounts_2024.pdf"),
+    )
+    assert by_name["load:population:pop_2024.xlsx"].command[1:] == (
+        "-m",
+        "bevoelkerung",
+        "load",
+        "--instance",
+        inst,
+        "--source",
+        "population",
+        "--fetched-at",
+        "2026-12-17",
+        str(setup.population_dir / "2024-12-31" / "pop_2024.xlsx"),
+    )
+    assert by_name["load:population_history:series.csv"].command[1:] == (
+        "-m",
+        "bevoelkerung",
+        "load",
+        "--instance",
+        inst,
+        "--source",
+        "population_history",
+        "--fetched-at",
+        "2026-12-22",
+        str(setup.population_history_dir / "2000-2025" / "series.csv"),
+    )
+    assert by_name["load:finance_stats:debt_2024.xlsx"].command[1:] == (
+        "-m",
+        "finanzstatistik",
+        "load",
+        "--instance",
+        inst,
+        "--source",
+        "finance_stats",
+        "--fetched-at",
+        "2026-12-18",
+        str(setup.stats_dir / "2024" / "debt_2024.xlsx"),
+    )
+    assert by_name["release:haushalt"].command[1:] == (
+        "-m",
+        "haushalt.release",
+        "--instance",
+        inst,
+        "--out",
+        out,
+        "--released-by",
+        "Test Operator",
+        "--note",
+        "Check args",
+    )
+    assert by_name["freeze:haushalt"].command[1:] == (
+        "-m",
+        "haushalt.freeze",
+        "--release",
+        "2026-12-23.2",
+        "--out",
+        str(setup.out_dir / "haushalt" / "2026-12-23.2" / "api"),
+    )
+    assert by_name["proof:haushalt"].command[1:] == (
+        "-m",
+        "haushalt.proof",
+        "--release",
+        str(setup.out_dir / "haushalt" / "2026-12-23.2"),
+        "--archive",
+        str(setup.budget_dir),
+        "--instance",
+        inst,
+        "--report",
+        str(setup.out_dir / "haushalt" / "2026-12-23.2-proof.md"),
+    )
+    assert by_name["release:bevoelkerung"].command[1:] == (
+        "-m",
+        "bevoelkerung",
+        "release",
+        "--instance",
+        inst,
+        "--out",
+        out,
+        "--released-by",
+        "Test Operator",
+        "--note",
+        "Check args",
+    )
+    assert by_name["freeze:finanzstatistik"].command[1:] == (
+        "-m",
+        "finanzstatistik",
+        "freeze",
+        "--release",
+        "2026-12-23.2",
+        "--out",
+        str(setup.out_dir / "finanzstatistik" / "2026-12-23.2" / "api"),
+    )
+
+    # Every built command parses cleanly with the real CLI parser of its target module,
+    # and every repeat_command maps to the exact same module and arguments.
+    recipe_to_module = {
+        "db-migrate": ("malenter", "db", "upgrade"),
+        "register": ("malenter.register",),
+        "budget-load": ("haushalt", "load"),
+        "budget-release": ("haushalt.release",),
+        "budget-freeze": ("haushalt.freeze",),
+        "budget-proof": ("haushalt.proof",),
+        "population-load": ("bevoelkerung", "load"),
+        "population-release": ("bevoelkerung", "release"),
+        "population-freeze": ("bevoelkerung", "freeze"),
+        "finance-stats-load": ("finanzstatistik", "load"),
+        "finance-stats-release": ("finanzstatistik", "release"),
+        "finance-stats-freeze": ("finanzstatistik", "freeze"),
+    }
+    parser_modules = {
+        "malenter": "malenter.__main__",
+        "malenter.register": "malenter.register",
+        "haushalt": "haushalt.__main__",
+        "haushalt.release": "haushalt.release",
+        "haushalt.freeze": "haushalt.freeze",
+        "bevoelkerung": "bevoelkerung.__main__",
+        "finanzstatistik": "finanzstatistik.__main__",
+    }
+    for step in recorded:
+        assert step.repeat_command[0] == "just"
+        recipe = step.repeat_command[1]
+        assert recipe in recipe_to_module
+        assert (*recipe_to_module[recipe], *step.repeat_command[2:]) == step.command[2:]
+        mod_name = step.command[2]
+        if mod_name in parser_modules:
+            mod = importlib.import_module(parser_modules[mod_name])
+            mod._build_parser().parse_args(list(step.command[3:]))
+
+
+def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(tmp_path: Path) -> None:
+    """L4: a partial budget release (e.g. 1 of 2 plans) stops the rebuild rather than exiting 0."""
+    setup = _build_synthetic_instance(tmp_path)
+    recorded, base_runner = _make_standin_runner(setup.out_dir)
+
+    def partial_runner(step: pipeline.PipelineStep) -> pipeline.CommandResult:
+        res = base_runner(step)
+        if step.name == "release:haushalt":
+            return pipeline.CommandResult(
+                returncode=0,
+                stdout=(
+                    f"release 2026-12-23.2 (id 1): 1 of 2 plan(s) released -> "
+                    f"{setup.out_dir / 'haushalt' / '2026-12-23.2'}\n"
+                    "  plan 2025: not released (structure check failed)\n"
+                ),
+            )
+        return res
+
+    with pytest.raises(pipeline.PipelineFailure, match="1 of 2"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=setup.out_dir,
+            released_by="Test Operator",
+            runner=partial_runner,
+            stream=io.StringIO(),
+        )
+    assert recorded[-1].name == "release:haushalt"
