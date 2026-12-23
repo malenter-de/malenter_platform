@@ -26,6 +26,7 @@ import {
 	unitRoute,
 	yearRoute,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import {
 	type AnnualAccounts,
 	type Budget,
@@ -92,7 +93,7 @@ import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	collectTopicLeafUnits,
 	extractAccountsInterest,
@@ -355,6 +356,7 @@ function extractReplacedRow(
 	details: ReadonlyMap<string, UnitDetail>,
 	row: number,
 	col: ColumnRef,
+	locale: Locale,
 ) {
 	const byItem = new Map<string, { item: string; label: string; amount: number }>();
 	let sum = 0;
@@ -382,7 +384,10 @@ function extractReplacedRow(
 			const rep = l.replaced?.[ci];
 			if (!rep || typeof rep.amount_eur !== "number") continue;
 			const item = l.item.trim();
-			const label = normalizeAccountLabel(l.label);
+			const label =
+				item || l.label.trim().length > 0
+					? formatChartAccountLabel(item, l.label, locale).label
+					: normalizePrintedLabel(l.label);
 			const key = item || label;
 			const cur = byItem.get(key);
 			if (cur) cur.amount += rep.amount_eur;
@@ -771,7 +776,10 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const suppNotes: string[] = [];
 
 	const addDet = (vals: Map<string, number>, cat: Cat, item: string, label: string, amt: number) => {
-		const nl = normalizeAccountLabel(label);
+		const nl =
+			item || label.trim().length > 0
+				? formatChartAccountLabel(item, label, locale).label
+				: normalizePrintedLabel(label);
 		const key = `${cat}:${item || nl}`;
 		vals.set(key, (vals.get(key) ?? 0) + amt);
 		const ex = dMeta.get(key);
@@ -811,9 +819,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		// alongside the in-force rounded column so non-overview grants are not lost to "–".
 		let partialOrigVals: Map<string, number> | null = null;
 		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col, locale);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, locale);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col, locale);
 			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
 				partialOrigVals = new Map<string, number>();
 				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
@@ -886,9 +894,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 		let origFallback = false;
 		if (!vals.size) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col, locale);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, locale);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col, locale);
 			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
 				origFallback = true;
 				for (const l of rTax.accounts) addDet(vals, "tax", l.item, l.label, l.amount);
@@ -1317,6 +1325,7 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 											dets as ReadonlyMap<string, UnitDetail>,
 											rowNo,
 											col,
+											locale,
 										);
 										return rep.inForceRowSum !== null && rep.rowLabel
 											? [{ row: rowNo, label: rep.rowLabel, amount: rep.inForceRowSum }]

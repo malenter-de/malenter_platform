@@ -19,6 +19,7 @@ import {
 	topicRoute,
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
 import type {
 	AnnualAccounts,
@@ -83,7 +84,7 @@ import {
 	resolveTaxOverviewPartialRow,
 	resolveUnitAccountLabel,
 } from "./tax-overview.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -1160,7 +1161,11 @@ export function extractTopicAccountParts(params: {
 		const matched = patterns.some((pat) => itemMatchesPattern({ item: itemCode || null, label }, pat));
 		if (matched) {
 			coveredRowsSet.add(rowNo);
-			const cleanLabel = normalizeAccountLabel(label);
+			const formatted =
+				label.trim().length > 0
+					? formatChartAccountLabel(itemCode, label, locale)
+					: { label: normalizePrintedLabel(label), labelLang: dataLang };
+			const cleanLabel = formatted.label;
 			const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 			const linePage = page ?? 0;
 			touchSource(detail, unitNode, page);
@@ -1176,7 +1181,7 @@ export function extractTopicAccountParts(params: {
 					key,
 					itemCode,
 					label: cleanLabel,
-					labelLang: dataLang,
+					labelLang: formatted.labelLang,
 					amount,
 					row: rowNo,
 					unitSlug: detail.unit.slug,
@@ -1378,12 +1383,16 @@ export function extractTopicAccountParts(params: {
 							topicOrigSum += origAmt;
 							topicNonZeroOrigCount += 1;
 							const itemCode = line.item?.trim() ?? "";
-							const cleanLabel = normalizeAccountLabel(line.label);
+							const formatted =
+								line.label.trim().length > 0
+									? formatChartAccountLabel(itemCode, line.label, locale)
+									: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
+							const cleanLabel = formatted.label;
 							rowDroppedTopicItems.push({
 								id: `orig-${detail.unit.slug}-${rowNo}-${itemCode || normalizeSearchText(cleanLabel)}`,
 								itemCode,
 								label: cleanLabel,
-								labelLang: dataLang,
+								labelLang: formatted.labelLang,
 								row: rowNo,
 								rowLabel,
 								originalAmount: origAmt,
@@ -1485,15 +1494,19 @@ export function extractTopicAccountParts(params: {
 							}
 							touchSource(detail, unitNode, line.page);
 							if (matchedZero) {
-								const cleanLabel = normalizeAccountLabel(line.label);
 								const itemCode = line.item?.trim() ?? "";
+								const formatted =
+									line.label.trim().length > 0
+										? formatChartAccountLabel(itemCode, line.label, locale)
+										: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
+								const cleanLabel = formatted.label;
 								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 								if (!cutToZeroByKey.has(key)) {
 									cutToZeroByKey.set(key, {
 										key,
 										itemCode,
 										label: cleanLabel,
-										labelLang: dataLang,
+										labelLang: formatted.labelLang,
 										isOtherGroup: false,
 									});
 								}
@@ -2500,11 +2513,15 @@ export function prepareTopicItemsCourse(params: {
 			colorShade = shadeForRank(shadeIdx);
 			shadeIdx += 1;
 		}
+		const resolvedLabel =
+			!meta.label.trim() && meta.itemCode
+				? formatChartAccountLabel(meta.itemCode, "", locale)
+				: { label: meta.label, labelLang: meta.labelLang };
 		return {
 			id: key.replace(/[^a-z0-9_-]+/gi, "-"),
 			itemCode: meta.itemCode,
-			label: meta.label,
-			labelLang: meta.labelLang,
+			label: resolvedLabel.label,
+			labelLang: resolvedLabel.labelLang,
 			isOtherGroup: meta.isOtherGroup,
 			colorSlot,
 			colorShade,

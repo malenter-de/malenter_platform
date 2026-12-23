@@ -1273,6 +1273,29 @@ def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path)
     _write_instance(tmp_path, area + '\n[portal]\nlanguages = ["de", "en"]\n')
     assert load_instance(tmp_path).portal == PortalConfig(languages=("de", "en"))
 
+    full_portal = (
+        area
+        + "\n[portal]\n"
+        + 'languages = ["de", "en"]\n'
+        + 'site = "https://budget.example.invalid"\n'
+        + 'project_name = "OpenBudget"\n'
+        + 'source_code = "https://code.example.invalid/org/repo"\n'
+        + '[portal.project]\nde = "https://example.invalid/"\nen = "https://example.invalid/en/"\n'
+        + '[portal.imprint]\nde = "https://example.invalid/impressum/"\nen = "https://example.invalid/en/legal/"\n'
+        + '[portal.privacy]\nde = "https://example.invalid/datenschutz/"\nen = "https://example.invalid/en/privacy/"\n'
+        + '[portal.accessibility]\nde = "https://example.invalid/barrierefreiheit/"\nen = "https://example.invalid/en/accessibility/"\n'
+        + '[portal.feedback]\nde = "https://example.invalid/#budget"\nen = "https://example.invalid/en/#budget"\n'
+    )
+    _write_instance(tmp_path, full_portal)
+    loaded_portal = load_instance(tmp_path).portal
+    assert loaded_portal.site == "https://budget.example.invalid"
+    assert loaded_portal.project_name == "OpenBudget"
+    assert loaded_portal.source_code == "https://code.example.invalid/org/repo"
+    assert dict(loaded_portal.imprint) == {
+        "de": "https://example.invalid/impressum/",
+        "en": "https://example.invalid/en/legal/",
+    }
+
 
 @pytest.mark.parametrize(
     ("top_toml", "tail_toml", "expected_field"),
@@ -1285,6 +1308,12 @@ def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path)
         ("", '[portal]\nlanguages = ["DE"]\n', "portal.languages[0]"),
         ("", '[portal]\nlanguages = ["english"]\n', "portal.languages[0]"),
         ("", '[portal]\nlanguages = ["de", "de"]\n', "portal.languages[1]"),
+        ("", '[portal]\nsite = "not-a-url"\n', "portal.site"),
+        ("", '[portal]\nproject_name = "   "\n', "portal.project_name"),
+        ("", '[portal]\nsource_code = "ftp://example.invalid/repo"\n', "portal.source_code"),
+        ("", '[portal]\nimprint = "https://example.invalid"\n', "portal.imprint"),
+        ("", '[portal.imprint]\nde = "not-a-url"\n', "portal.imprint.de"),
+        ("", '[portal.privacy]\nDE = "https://example.invalid/p"\n', "portal.privacy.DE"),
     ],
 )
 def test_load_instance_rejects_invalid_portal_section(

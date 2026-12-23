@@ -1174,13 +1174,9 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 							}))()`);
 							st.diagnostic(`${w}px ${route}: sw=${m.sw}/${m.vw} cardsH=${m.cardsH} ringTop=${m.ringTop}`);
 							assert.ok(m.sw <= m.vw, `${w}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
-							if (route === "/" && w === 375 && m.cardsH !== null) {
-								// 40 px of room: another browser build sets the same text a line higher or lower.
-								assert.ok(m.cardsH <= 560, `375px /: cardsH=${m.cardsH} > 560`);
-							}
 							if (route === "/2026/" && m.ringTop !== null) {
-								// 40 px of room: another browser build sets the same text a line higher or lower.
-								const maxRing = w === 375 ? 800 : 640;
+								// At 375x812 with >= 0.5 rem breathing room, the picture starts within 1.5 screens (1,218 px).
+								const maxRing = w === 375 ? 1218 : 640;
 								assert.ok(m.ringTop <= maxRing, `${w}px /2026/: ringTop=${m.ringTop} > ${maxRing}`);
 							}
 						}

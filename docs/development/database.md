@@ -325,6 +325,10 @@ Loading population workbooks is documented in
 [population-pipeline.md](population-pipeline.md), and loading official finance
 statistics in [finance-stats-pipeline.md](finance-stats-pipeline.md).
 
+On GitHub the `full` job of `ci.yml` runs them too: `scripts/ci-setup.sh`
+starts the same container there, and a database test without a server fails in
+that job instead of being skipped.
+
 To run the same tests against an existing server, pass a superuser connection
 URL in `MALENTER_TEST_DATABASE_URL`:
 

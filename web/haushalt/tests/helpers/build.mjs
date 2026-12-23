@@ -152,6 +152,57 @@ function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = 
 	return h.digest("hex");
 }
 
+let cachedFixturePortalSection = null;
+
+function readFixturePortalSection() {
+	if (cachedFixturePortalSection !== null) return cachedFixturePortalSection;
+	const fixtureInst = readFileSync(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+	const idx = fixtureInst.indexOf("[portal]");
+	if (idx === -1) {
+		throw new Error("tests/fixture/instance.toml is missing [portal]");
+	}
+	cachedFixturePortalSection = fixtureInst.slice(idx).trimEnd();
+	return cachedFixturePortalSection;
+}
+
+/**
+ * For synthetic test fixtures (ARS starting with "99999") built through this
+ * helper without a sibling `instance.toml` or explicit `HAUSHALT_INSTANCE_FILE`,
+ * provide a matching fixture `instance.toml` carrying only `[area]` and `[portal]`
+ * so production `loadPortalConfigSync` stays strictly ARS-matched with zero
+ * foreign-instance fallback.
+ */
+function attachSyntheticFixtureInstance(env) {
+	if (!env.HAUSHALT_API_DIR || env.HAUSHALT_INSTANCE_FILE) return;
+	const siblingInstance = path.join(path.dirname(env.HAUSHALT_API_DIR), "instance.toml");
+	if (existsSync(siblingInstance)) return;
+
+	let budgets;
+	try {
+		const raw = readFileSync(path.join(env.HAUSHALT_API_DIR, "v1/budget.json"), "utf8");
+		budgets = JSON.parse(raw)?.budgets;
+	} catch {
+		return;
+	}
+	if (!Array.isArray(budgets) || budgets.length === 0) return;
+
+	const requestedArs = env.HAUSHALT_ARS?.trim() || (budgets.length === 1 ? budgets[0]?.area?.ars?.trim() : null);
+	if (!requestedArs || !/^99999\d{7}$/.test(requestedArs)) return;
+	const matched = budgets.find((b) => b?.area?.ars?.trim() === requestedArs);
+	if (!matched) return;
+
+	const areaName =
+		typeof matched.area?.name === "string" && matched.area.name.trim() ? matched.area.name.trim() : "Test";
+	const instDir = path.join(realPkgRoot, ".astro/.fixture-instances");
+	mkdirSync(instDir, { recursive: true });
+	const instPath = path.join(instDir, `${requestedArs}.toml`);
+	const content = `root_levels = ["Gesamtbudget"]\n\n[area]\nars = "${requestedArs}"\nname = ${JSON.stringify(areaName)}\n\n${readFixturePortalSection()}\n`;
+	if (!existsSync(instPath) || readFileSync(instPath, "utf8") !== content) {
+		writeFileSync(instPath, content, "utf8");
+	}
+	env.HAUSHALT_INSTANCE_FILE = instPath;
+}
+
 function normalizeBuildEnv(apiDir, extraEnv = {}) {
 	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
 	for (const key of CONTROLLED_ENV_KEYS) {
@@ -167,6 +218,7 @@ function normalizeBuildEnv(apiDir, extraEnv = {}) {
 			env[key] = String(val);
 		}
 	}
+	attachSyntheticFixtureInstance(env);
 	return env;
 }
 
@@ -323,34 +375,45 @@ function readReadyEntry(entryRoot) {
 	return null;
 }
 
-function trySweepStaleLock(lockDir) {
-	if (!existsSync(lockDir)) return;
-	let stale = false;
+/** Whether the lock's owner is gone. An owner file half written counts by its age, not as abandoned. */
+function isLockStale(lockDir) {
 	const ownerPath = path.join(lockDir, "owner.json");
-	if (existsSync(ownerPath)) {
+	try {
+		const owner = JSON.parse(readFileSync(ownerPath, "utf8"));
+		return !isPidAlive(owner.pid) || Date.now() - Number(owner.startedAt || 0) > LOCK_STALE_MS;
+	} catch {
 		try {
-			const owner = JSON.parse(readFileSync(ownerPath, "utf8"));
-			const alive = isPidAlive(owner.pid);
-			const age = Date.now() - Number(owner.startedAt || 0);
-			if (!alive || age > LOCK_STALE_MS) stale = true;
+			return Date.now() - statSync(lockDir).mtimeMs > LOCK_NO_OWNER_STALE_MS;
 		} catch {
-			stale = true;
-		}
-	} else {
-		try {
-			const st = statSync(lockDir);
-			if (Date.now() - st.mtimeMs > LOCK_NO_OWNER_STALE_MS) stale = true;
-		} catch {
-			return;
+			return false; // released meanwhile
 		}
 	}
-	if (!stale) return;
-	const trash = `${lockDir}.stale-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Remove a lock whose owner is gone. Only the holder of the sweep guard may do
+ * so, and it judges the lock again: of two processes that saw the same stale
+ * lock, the later one would otherwise remove the lock the first has just taken.
+ */
+function trySweepStaleLock(lockDir) {
+	if (!isLockStale(lockDir)) return;
+	const guard = `${lockDir}.sweep`;
 	try {
-		renameSync(lockDir, trash);
-		rmSync(trash, { recursive: true, force: true });
+		mkdirSync(guard);
 	} catch {
-		// Another process already swept or released the lock.
+		// Another process sweeps; a guard this old was left by one that crashed.
+		try {
+			if (Date.now() - statSync(guard).mtimeMs > LOCK_NO_OWNER_STALE_MS)
+				rmSync(guard, { recursive: true, force: true });
+		} catch {
+			// Released meanwhile.
+		}
+		return;
+	}
+	try {
+		if (isLockStale(lockDir)) rmSync(lockDir, { recursive: true, force: true });
+	} finally {
+		rmSync(guard, { recursive: true, force: true });
 	}
 }
 

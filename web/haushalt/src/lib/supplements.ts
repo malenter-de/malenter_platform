@@ -17,6 +17,7 @@ import {
 	unitRoute,
 	urlHost,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import type {
 	Document,
 	FinancialFigures,
@@ -1098,12 +1099,16 @@ export function buildUnitTableSupplementNotice(params: {
 					: col?.fiscal_year != null && col.fiscal_year !== planYear
 						? ` (${col.fiscal_year})`
 						: "";
-			const baseLabel = normalizePrintedLabel(line.label);
+			const formattedLine =
+				line.item !== null || line.label.trim().length > 0
+					? formatChartAccountLabel(line.item ?? "", line.label, locale)
+					: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
+			const baseLabel = formattedLine.label;
 			const label = `${baseLabel}${colTag}`;
 			changes.push(
 				makeChangeItem({
 					label,
-					labelLang: dataLang,
+					labelLang: formattedLine.labelLang,
 					inForce,
 					original: rep.amount_eur,
 					signed: line.total && line.row >= 22,
@@ -1592,10 +1597,14 @@ export function buildAccountLinesSupplementNotice(params: {
 				// L3: keep the unit partial-plan page (`rep.supplement_page`) on the notice's
 				// supplement link instead of mixing it with the preliminary-report page.
 				recordRep(rep);
+				const formattedLine =
+					line.item !== null || line.label.trim().length > 0
+						? formatChartAccountLabel(line.item ?? "", line.label, locale)
+						: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 				changes.push(
 					makeChangeItem({
-						label: normalizePrintedLabel(line.label),
-						labelLang: dataLang,
+						label: formattedLine.label,
+						labelLang: formattedLine.labelLang,
 						inForce,
 						original: rep.amount_eur,
 						isDerived: Boolean(rep.derived),

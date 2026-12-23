@@ -2,6 +2,7 @@
 // Centralises ARS validation, environment-directory resolution, JSON reading,
 // release manifest parsing and optional per-area dataset client construction.
 
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -215,4 +216,37 @@ export function createOptionalAreaClient<TList extends AreaListResponse, TArea>(
 		readReleaseManifest,
 		getReleaseFileList,
 	};
+}
+
+/**
+ * Synchronously read `<apiDir>/v1/budget.json` and return its listed areas
+ * when readable; otherwise null.
+ */
+export function readOptionalBudgetAreasSync(apiDir: string): AreaListEntry[] | null {
+	try {
+		const raw = readFileSync(path.join(apiDir, "v1/budget.json"), "utf8");
+		const parsed = JSON.parse(raw) as { budgets?: Array<{ area?: { ars?: unknown; name?: unknown } }> };
+		if (!Array.isArray(parsed.budgets)) return null;
+		const areas: AreaListEntry[] = [];
+		for (const entry of parsed.budgets) {
+			const ars = entry?.area?.ars;
+			const name = entry?.area?.name;
+			if (typeof ars === "string" && ARS_PATTERN.test(ars.trim())) {
+				areas.push({ ars: ars.trim(), name: typeof name === "string" ? name : "" });
+			}
+		}
+		return areas;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Synchronously read `<apiDir>/v1/budget.json` and return its sole municipality's
+ * 12-digit ARS when the release holds exactly one municipality; otherwise null.
+ */
+export function readOptionalSingleBudgetArsSync(apiDir: string): string | null {
+	const areas = readOptionalBudgetAreasSync(apiDir);
+	if (areas?.length !== 1) return null;
+	return areas[0].ars;
 }

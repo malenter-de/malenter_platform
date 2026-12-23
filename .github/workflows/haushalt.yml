@@ -1,7 +1,7 @@
 # Publish the budget portal: build web/haushalt from the files of one data
 # release, upload new and changed files of dist/ onto its webspace over FTPS
 # (by SHA-256), then ask the address whether it serves this build. After the
-# landing page's deploy workflow (malenter.de, .github/workflows/deploy.yml).
+# landing page's deploy workflow (.github/workflows/deploy.yml).
 #
 # Started by hand ("Run workflow" on GitHub, or `gh workflow run haushalt.yml
 # -f release=<tag> -f population=<tag> -f finance_stats=<tag>`), never by a
@@ -299,7 +299,7 @@ jobs:
         if: inputs.smoke
         run: |
           set -euo pipefail
-          args=(https://haushalt.malenter.de --label "$LABEL")
+          args=(--instance instances/malente/instance.toml --label "$LABEL")
           if [ -n "${POPULATION_LABEL:-}" ]; then
             args+=(--population "$POPULATION_LABEL")
           fi

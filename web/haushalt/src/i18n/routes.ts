@@ -5,7 +5,7 @@
 
 import { explainDe } from "../copy/explain-de.ts";
 import { explainEn } from "../copy/explain-en.ts";
-import type { LensId, Statement } from "../lib/api/index.ts";
+import { type LensId, loadPortalConfigSync, type Statement } from "../lib/api/index.ts";
 import type { Locale } from "./locales.ts";
 
 export const routes = {
@@ -757,35 +757,26 @@ export function urlHost(url: string): string {
 export const schemaOrgContext = "https://schema.org";
 
 /**
+ * Portal configuration read from the active instance's `instance.toml` (`[portal]`).
+ * Every external footer address, project name and site origin flows from here.
+ */
+export const portalConfig = loadPortalConfigSync();
+
+/**
  * Instance configuration for every external footer address: the project site,
  * source code repository and legal pages. Every external footer link reads
  * this single object; no component holds a literal address.
  */
 export const externalLinks = {
-	project: {
-		de: "https://malenter.de/",
-		en: "https://malenter.de/en/",
-	},
-	sourceCode: "https://github.com/malenter-de/malenter_platform",
-	imprint: {
-		de: "https://malenter.de/impressum/",
-		en: "https://malenter.de/en/legal-notice/",
-	},
-	privacy: {
-		de: "https://malenter.de/datenschutz/",
-		en: "https://malenter.de/en/privacy/",
-	},
-	accessibility: {
-		de: "https://malenter.de/barrierefreiheit/",
-		en: "https://malenter.de/en/accessibility/",
-	},
+	project: portalConfig.project,
+	sourceCode: portalConfig.sourceCode,
+	imprint: portalConfig.imprint,
+	privacy: portalConfig.privacy,
+	accessibility: portalConfig.accessibility,
 	// The portal is a prototype: corrections and suggestions go to the
 	// landing page's feedback block (mail and GitHub) or straight to an issue.
-	feedback: {
-		de: "https://malenter.de/#haushalt",
-		en: "https://malenter.de/en/#budget",
-	},
-	issues: "https://github.com/malenter-de/malenter_platform/issues/new",
+	feedback: portalConfig.feedback,
+	issues: `${portalConfig.sourceCode.replace(/\/+$/, "")}/issues/new`,
 } as const satisfies {
 	project: Record<Locale, string>;
 	sourceCode: string;

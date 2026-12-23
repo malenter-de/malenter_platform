@@ -701,26 +701,37 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 			},
 		);
 
-		// AC 6 (live): / Ask AI y < 1700 at 375px & above Häufig gesucht; directory zero-results reveals Ask AI.
-		await t.test("AC 6 (Chromium 375px): Ask AI above y=1700 on / and revealed on directory zero-results", async () => {
+		// AC 6 (live): / Ask AI y < 1750 at 375px & above Häufig gesucht; directory zero-results reveals Ask AI.
+		await t.test("AC 6 (Chromium 375px): Ask AI above y=1750 on / and revealed on directory zero-results", async () => {
 			await browser.setViewport(375, 812);
 			for (const route of ["/", "/en/"]) {
 				await browser.goto(`${srvTaxes.origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const ask = document.querySelector("[data-home-ask-ai-link]");
 					const topics = document.querySelector("[data-home-topics]");
+					const topicChipPads = [...document.querySelectorAll(".home-topic-link")].map((el) => {
+						const cs = getComputedStyle(el);
+						return { pt: Number.parseFloat(cs.paddingTop), pb: Number.parseFloat(cs.paddingBottom) };
+					});
 					return {
 						askTop: Math.round(ask.getBoundingClientRect().top + window.scrollY),
 						topicsTop: topics ? Math.round(topics.getBoundingClientRect().top + window.scrollY) : null,
+						topicChipPads,
 					};
 				})()`);
-				// 40 px of room: another browser build sets the same text a line higher or lower.
-				assert.ok(m.askTop < 1740, `${route}: Ask AI pill y=${m.askTop} must be < 1740 at 375px`);
+				assert.ok(m.askTop > 0 && m.askTop < 1750, `${route}: Ask AI pill y=${m.askTop} must be < 1750 at 375px`);
 				if (m.topicsTop !== null) {
 					assert.ok(
 						m.askTop < m.topicsTop,
 						`${route}: Ask AI pill (${m.askTop}) must sit above topics (${m.topicsTop})`,
 					);
+					assert.ok(m.topicChipPads.length > 0, `${route}: expected start-page topic chips`);
+					for (const pad of m.topicChipPads) {
+						assert.ok(
+							pad.pt >= 8 && pad.pb >= 8,
+							`${route}: .home-topic-link must have >= 0.5 rem (8 px) padding top/bottom (got ${pad.pt}/${pad.pb} px)`,
+						);
+					}
 				}
 			}
 
@@ -773,6 +784,10 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						}));
 						return {
 							top: Math.round(group.getBoundingClientRect().top + window.scrollY),
+							groupPads: [...document.querySelectorAll("[data-control-bar] .control-group")].map((g) => {
+								const cs = getComputedStyle(g);
+								return { pt: Number.parseFloat(cs.paddingTop), pb: Number.parseFloat(cs.paddingBottom) };
+							}),
 							opts,
 							overflow: document.documentElement.scrollWidth > window.innerWidth,
 						};
@@ -791,6 +806,12 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						if (checkTop) {
 							// 40 px of room: another browser build sets the same text a line higher or lower.
 							assert.ok(m.top < 740, `${vw}px ${route}: Zeige group top=${m.top}px must be < 740px`);
+							for (const pad of m.groupPads) {
+								assert.ok(
+									pad.pt >= 8 && pad.pb >= 8,
+									`${vw}px ${route}: control-group must have >= 0.5 rem (8 px) padding top/bottom (got ${pad.pt}/${pad.pb} px)`,
+								);
+							}
 						}
 						assert.equal(m.overflow, false, `${vw}px ${route}: horizontal overflow`);
 					}
@@ -838,9 +859,11 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 							};
 						})()`);
 						checked.push(`${buildLabel}:${route}`);
+						const isHome = route === "/" || route === "/en/";
+						const maxJumpBottom = isHome ? 1218 : 812;
 						if (!m.hasQuelle) failures.push(`${buildLabel}:${route}: missing #quelle`);
-						else if (m.jumpBottom === null || m.jumpBottom > 812) {
-							failures.push(`${buildLabel}:${route}: jump bottom=${m.jumpBottom}px > 812px`);
+						else if (m.jumpBottom === null || m.jumpBottom > maxJumpBottom) {
+							failures.push(`${buildLabel}:${route}: jump bottom=${m.jumpBottom}px > ${maxJumpBottom}px`);
 						}
 						if (!m.hasExternal) failures.push(`${buildLabel}:${route}: #quelle missing external original link`);
 						if (!m.hasMethod) failures.push(`${buildLabel}:${route}: #quelle missing ${expectedMethod}`);

@@ -68,12 +68,12 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: grants and allocations (41xx) ---
 	{
 		prefix: "4146",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4146 (Zuweisungen und Zuschüsse für laufende Zwecke, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4146`,
 		truncatedLabelPattern: /\bvon sonst$/,
 	},
 	{
 		prefix: "4148",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4148 (Zuweisungen und Zuschüsse für laufende Zwecke, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4148`,
 		truncatedLabelPattern: /\bvon übrig$/,
 	},
 	{
@@ -111,12 +111,12 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4482",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4482 (Erträge aus Kostenerstattungen und Kostenumlagen, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4482`,
 		truncatedLabelPattern: /\bKostenumlagen vo$/,
 	},
 	{
 		prefix: "4484",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4484 (Erträge aus Kostenerstattungen und Kostenumlagen, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4484`,
 		truncatedLabelPattern: /\bKostenumlagen vo$/,
 	},
 	{
@@ -133,7 +133,7 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: other ordinary income (45xx) ---
 	{
 		prefix: "4541",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4541 (Erträge aus der Veräußerung von Grundstücken und Gebäuden, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4541`,
 		truncatedLabelPattern: /\bu\.\s*Gebäu$/,
 	},
 	{
@@ -168,7 +168,7 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 	{
 		prefix: "4565",
-		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4565 (Verzinsung von Steuernachforderungen und Steuererstattungen, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4565`,
 		truncatedLabelPattern: /\bu\.\s*Steuererst$/,
 	},
 	{
@@ -371,7 +371,7 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Expenses: financial interest (55xx) ---
 	{
 		prefix: "5516",
-		source: `${CHART_DOC}: Kontenklasse 5, Kontenart 5516 (Zinsaufwendungen an sonstige öffentliche Sonderrechnungen, im Plan bei 50 Zeichen abgeschnitten)`,
+		source: `${CHART_DOC}: Kontenklasse 5, Kontenart 5516`,
 		truncatedLabelPattern: /(?:^|\s)öffentlichen Sonderr$/,
 	},
 
@@ -405,6 +405,10 @@ export interface ResolvedAccountChartInfo {
 	cashEffectNoteKey: AccountCashEffectNoteKey | null;
 	source: string | null;
 }
+
+const TRUNCATED_LABEL_PATTERNS: readonly RegExp[] = ACCOUNT_CHART_ENTRIES.flatMap((entry) =>
+	entry.truncatedLabelPattern ? [entry.truncatedLabelPattern] : [],
+);
 
 function matchingChartEntries(itemCode: string): AccountChartEntry[] {
 	const clean = itemCode.trim();
@@ -487,6 +491,12 @@ export function formatChartAccountLabel(itemCode: string, printedLabel: string, 
 		if (!isTruncatedInPlan && entry.truncatedLabelPattern?.test(current)) {
 			isTruncatedInPlan = true;
 		}
+	}
+	// Rows without an account number (item: null) still get the same "…" marking
+	// when their printed label reaches the 50-character field cut-off (>= 48 chars)
+	// and matches one of the known cut-off suffixes, avoiding false positives on short labels.
+	if (!isTruncatedInPlan && !code && current.length >= 48) {
+		isTruncatedInPlan = TRUNCATED_LABEL_PATTERNS.some((pattern) => pattern.test(current));
 	}
 
 	const normalized = normalizePrintedLabel(current);

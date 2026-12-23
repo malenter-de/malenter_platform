@@ -92,8 +92,8 @@ export {
 	readFinanceStatsReleaseManifest,
 	resolveFinanceStatsApiDir,
 } from "./finance-stats.ts";
-export type { AccountingSwitchConfig, AreaEnglishNames } from "./instance.ts";
-export { loadAccountingSwitch, loadAreaEnglishNames } from "./instance.ts";
+export type { AccountingSwitchConfig, AreaEnglishNames, PortalConfig, PortalLocalizedLinks } from "./instance.ts";
+export { loadAccountingSwitch, loadAreaEnglishNames, loadPortalConfigSync } from "./instance.ts";
 export type {
 	Population,
 	PopulationArea,

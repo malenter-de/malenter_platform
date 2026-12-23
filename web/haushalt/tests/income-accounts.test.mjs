@@ -98,6 +98,13 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 			`entry ${entry.prefix} source must not cite § numbers absent from repository documents`,
 		);
 		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
+		if (entry.truncatedLabelPattern) {
+			assert.match(
+				entry.source,
+				new RegExp(`: Kontenklasse \\d, Kontenart ${entry.prefix}$`),
+				`truncated entry ${entry.prefix} source must hold only the account number without guessed wording (got "${entry.source}")`,
+			);
+		}
 	}
 
 	// Internal rent and non-cash classifications.
@@ -136,7 +143,18 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		assert.equal(res.wasExpanded, false, `50-char cut ${code} must not complete wording by guess`);
 		assert.equal(res.isTruncatedInPlan, true, `50-char cut ${code} must be flagged isTruncatedInPlan`);
 		assert.equal(res.label, `${printed}…`, `50-char cut ${code} must end with "…"`);
+
+		// L5: the same 50-char cut must also be marked with "…" when no account number is attached.
+		const itemless = formatChartAccountLabel("", printed, "de");
+		assert.equal(itemless.wasExpanded, false, `itemless 50-char cut (${code}) must not guess wording`);
+		assert.equal(itemless.isTruncatedInPlan, true, `itemless 50-char cut (${code}) must be flagged isTruncatedInPlan`);
+		assert.equal(itemless.label, `${printed}…`, `itemless 50-char cut (${code}) must end with "…"`);
 	}
+	// Review 2 L4: short itemless labels that merely end in one of the suffixes (far below the
+	// 50-character field limit) must not be falsely flagged as truncated.
+	const shortItemless = formatChartAccountLabel("", "Beiträge von sonst", "de");
+	assert.equal(shortItemless.isTruncatedInPlan, false, "short itemless label must not be falsely flagged truncated");
+	assert.equal(shortItemless.label, "Beiträge von sonst", "short itemless label must not gain an unwanted ellipsis");
 	const full4482 = formatChartAccountLabel(
 		"4482000",
 		"Erträge aus Kostenerstattungen u. Kostenumlagen von Gemeinden",
@@ -1132,6 +1150,32 @@ name = "Musterstadt"
 doppik_since = "2019-01-01"
 source_de = "Haushaltsplan 2020, Vorbericht"
 source_en = "2020 budget plan, preliminary report"
+
+[portal]
+languages = ["de", "en"]
+site = "https://haushalt.malenter.de"
+project_name = "Malenter"
+source_code = "https://github.com/malenter-de/malenter_platform"
+
+[portal.project]
+de = "https://malenter.de/"
+en = "https://malenter.de/en/"
+
+[portal.imprint]
+de = "https://malenter.de/impressum/"
+en = "https://malenter.de/en/legal-notice/"
+
+[portal.privacy]
+de = "https://malenter.de/datenschutz/"
+en = "https://malenter.de/en/privacy/"
+
+[portal.accessibility]
+de = "https://malenter.de/barrierefreiheit/"
+en = "https://malenter.de/en/accessibility/"
+
+[portal.feedback]
+de = "https://malenter.de/#haushalt"
+en = "https://malenter.de/en/#budget"
 `,
 			"utf8",
 		);
@@ -1258,7 +1302,69 @@ source_en = "2020 budget plan, preliminary report"
 		];
 		await writeFile(acc2024Path, JSON.stringify(acc2024, null, "\t"), "utf8");
 
+		// Inject a 50-character cut-off account label on a unit table so /{year}/einheit/<slug>/ and
+		// /en/{year}/unit/<slug>/ are proved to mark cut labels with "…" identically to kind pages.
+		const unit612Path = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-61200.json");
+		const unit612 = JSON.parse(await readFile(unit612Path, "utf8"));
+		const unit612Res = unit612.tables.find(
+			(tbl) => tbl.statement === "result" && tbl.lines.some((l) => l.item !== null),
+		);
+		assert.ok(unit612Res, "produktbudget-61200 must have a detailed result table");
+		unit612Res.lines.push({
+			row: 21,
+			item: "5516000",
+			groups: ["55"],
+			label: "Zinsaufwendungen an sonstigen öffentlichen Sonderr",
+			total: false,
+			breakdown: false,
+			page: 14,
+			amounts: [0, 0, 0, 0],
+		});
+		await writeFile(unit612Path, JSON.stringify(unit612, null, "\t"), "utf8");
+
+		// L5: also inject an itemless (item: null) 50-char cut-off label on a separate unit table.
+		const unit111Path = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-11101.json");
+		const unit111 = JSON.parse(await readFile(unit111Path, "utf8"));
+		const unit111Res = unit111.tables.find((tbl) => tbl.statement === "result");
+		assert.ok(unit111Res, "produktbudget-11101 must have a result table");
+		unit111Res.lines.push({
+			row: 21,
+			item: null,
+			groups: [],
+			label: "Zinsaufwendungen an sonstigen öffentlichen Sonderr",
+			total: false,
+			breakdown: false,
+			page: 14,
+			amounts: unit111Res.columns.map(() => 0),
+		});
+		await writeFile(unit111Path, JSON.stringify(unit111, null, "\t"), "utf8");
+
 		buildSiteToOutDir(apiDir, distDir, popApiRoot);
+
+		// Unit pages format cut-off 50-char labels with "…" and show the truncated-label note (one label, one form),
+		// whether the row carries an account number or item: null.
+		for (const unitRoutePath of [
+			"/2026/einheit/produktbudget-61200/",
+			"/en/2026/unit/produktbudget-61200/",
+			"/2026/einheit/produktbudget-11101/",
+			"/en/2026/unit/produktbudget-11101/",
+		]) {
+			const unitHtml = await readFile(routeToFile(distDir, unitRoutePath), "utf8");
+			assert.ok(
+				unitHtml.includes("Zinsaufwendungen an sonstigen öffentlichen Sonderr…"),
+				`${unitRoutePath}: unit page must mark 50-char cut label with "…"`,
+			);
+			assert.doesNotMatch(
+				unitHtml,
+				/öffentlichen Sonderr(?![…])/,
+				`${unitRoutePath}: unit page must not print cut-off label without "…" or guess missing words`,
+			);
+			assert.match(
+				unitHtml,
+				/data-truncated-label-note/,
+				`${unitRoutePath}: unit page printing a cut-off "…" label must show the truncated-label note`,
+			);
+		}
 
 		// 1. Req 1, 2, 3, 4, 5 on 2025 annual accounts (DE & EN).
 		const ov25De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");

@@ -11,6 +11,11 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { loadPortalConfigSync } from "../src/lib/api/instance.ts";
+
+function defaultSiteOrigin() {
+	return new URL(loadPortalConfigSync().site).origin;
+}
 
 const MIME_BY_EXT = {
 	".html": "text/html; charset=utf-8",
@@ -80,7 +85,7 @@ export async function startStaticServer(distDir) {
  * names on `siteOrigin`, and verify that every single one returns HTTP 200
  * with valid content.
  */
-export async function verifyLlmsUrls({ distDir, siteOrigin = "https://haushalt.malenter.de" }) {
+export async function verifyLlmsUrls({ distDir, siteOrigin = defaultSiteOrigin() }) {
 	const srv = await startStaticServer(distDir);
 	try {
 		const llmsRes = await fetch(`${srv.baseUrl}/llms.txt`);
@@ -152,11 +157,12 @@ export async function verifyLlmsUrls({ distDir, siteOrigin = "https://haushalt.m
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-	const [distDir, siteOrigin = "https://haushalt.malenter.de"] = process.argv.slice(2);
+	const [distDir, siteOriginArg] = process.argv.slice(2);
 	if (!distDir) {
 		console.error("Usage: node scripts/check-llms-urls.mjs <distDir> [siteOrigin]");
 		process.exit(2);
 	}
+	const siteOrigin = siteOriginArg ?? defaultSiteOrigin();
 	const report = await verifyLlmsUrls({ distDir, siteOrigin });
 	if (report.failures.length > 0) {
 		console.error(`llms.txt URL check failed (${report.failures.length} failure(s)):`);

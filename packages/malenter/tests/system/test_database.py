@@ -670,11 +670,11 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_tax_overview (
-                        release_id, ars, line_code, section, is_total, label,
+                        release_id, ars, position, line_code, section, is_total, label,
                         fiscal_year, kind, amount_eur, precision_eur, source_kind,
                         source_plan_year, document_sha256, page, selected
                     ) VALUES (
-                        %s, '999990000001', 'grundsteuer_b', %s, false, 'Grundsteuer B',
+                        %s, '999990000001', 1, 'grundsteuer_b', %s, false, 'Grundsteuer B',
                         2026, 'plan', 2470000, 1000, 'budget_plan',
                         2026, %s, 29, true
                     )
@@ -687,11 +687,11 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_tax_overview (
-                        release_id, ars, line_code, section, is_total, label,
+                        release_id, ars, position, line_code, section, is_total, label,
                         fiscal_year, kind, amount_eur, precision_eur, source_kind,
                         source_plan_year, document_sha256, page, selected
                     ) VALUES (
-                        %s, '999990000001', 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
+                        %s, '999990000001', 1, 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
                         2026, %s, 2470000, 1000, 'budget_plan',
                         2026, %s, 29, true
                     )
@@ -704,16 +704,19 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO published.haushalt_tax_overview (
-                        release_id, ars, line_code, section, is_total, label,
+                        release_id, ars, position, line_code, section, is_total, label,
                         fiscal_year, kind, amount_eur, precision_eur, source_kind,
-                        source_plan_year, document_sha256, page, selected
+                        source_plan_year, document_sha256, page, calculated_sources, selected
                     ) VALUES (
-                        %s, '999990000001', 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
+                        %s, '999990000001', 1, 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
                         2026, 'plan', 2470000, 1000, %s,
-                        2026, %s, 29, true
+                        2026, %s, %s, %s, true
                     )
                     """,
-                    (release_id[0], val, "0" * 64),
+                    # A calculated value names its sources instead of a document and page.
+                    (release_id[0], val, None, None, "synthetic")
+                    if val == "calculated"
+                    else (release_id[0], val, "0" * 64, 29, None),
                 ),
                 None,
             )[1],

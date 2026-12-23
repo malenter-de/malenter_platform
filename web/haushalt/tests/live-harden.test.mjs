@@ -6,9 +6,10 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import tls from "node:tls";
@@ -1016,14 +1017,21 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				`the sitemap sample must share one connection: ${connections.size} connections for ${requestLog.length} requests`,
 			);
 
-			// 2. Healthy run without explicit labels (auto-discovers budget, population, finance-stats labels).
+			// 2. Healthy run via --instance reading [portal].site from instance.toml without explicit labels.
 			faults.transientFailOncePath = null;
-			const autoRes = await runCheckLive([origin]);
-			assert.equal(
-				autoRes.code,
-				0,
-				`check-live.sh failed without explicit labels:\n${autoRes.stdout}\n${autoRes.stderr}`,
-			);
+			const instDir = await mkdtemp(path.join(tmpdir(), "hh-live-ok-inst-"));
+			const instToml = path.join(instDir, "instance.toml");
+			try {
+				await writeFile(instToml, `[area]\nars = "999990000000"\n[portal]\nsite = "${origin}"\n`, "utf8");
+				const autoRes = await runCheckLive(["--instance", instToml]);
+				assert.equal(
+					autoRes.code,
+					0,
+					`check-live.sh --instance failed without explicit labels:\n${autoRes.stdout}\n${autoRes.stderr}`,
+				);
+			} finally {
+				await rm(instDir, { recursive: true, force: true });
+			}
 
 			// 3. Multi-failure run: injects 7 simultaneous defects on distinct routes and asserts every [FAIL] line is emitted.
 			const sitemapXml = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
@@ -1155,9 +1163,42 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			}
 		}
 		assert.ok(
-			steps.some((step) => typeof step.run === "string" && step.run.includes(`scripts/check-live.sh ${siteOrigin}`)),
-			`live.yml must run scripts/check-live.sh ${siteOrigin}`,
+			steps.some(
+				(step) =>
+					typeof step.run === "string" &&
+					step.run.includes("scripts/check-live.sh --instance instances/malente/instance.toml"),
+			),
+			"live.yml must run scripts/check-live.sh --instance instances/malente/instance.toml",
 		);
+		assert.doesNotMatch(
+			liveYmlText,
+			/haushalt\.malenter\.de/,
+			"live.yml must read the live address from instance.toml, never hardcode it",
+		);
+		assert.match(
+			haushaltYml,
+			/--instance instances\/malente\/instance\.toml/,
+			"haushalt.yml smoke test must read the live address from instances/malente/instance.toml",
+		);
+		assert.doesNotMatch(haushaltYml, /haushalt\.malenter\.de/, "haushalt.yml must not hardcode the portal domain");
+
+		// Verify scripts/check-live.sh --instance resolves [portal].site and fails loudly when missing.
+		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");
+		const instTmp = await mkdtemp(path.join(tmpdir(), "hh-live-inst-"));
+		try {
+			const missingSiteToml = path.join(instTmp, "missing-site.toml");
+			await writeFile(missingSiteToml, '[area]\nars = "999990000000"\n[portal]\nproject_name = "Test"\n', "utf8");
+			const missingRes = await execFileAsync("bash", [checkLiveScript, "--instance", missingSiteToml], {
+				timeout: 15_000,
+			}).then(
+				(r) => ({ code: 0, stdout: r.stdout, stderr: r.stderr }),
+				(err) => ({ code: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" }),
+			);
+			assert.equal(missingRes.code, 2, "check-live.sh --instance must exit 2 when portal.site is missing");
+			assert.match(missingRes.stderr, /portal\.site/, "error output must name missing portal.site");
+		} finally {
+			await rm(instTmp, { recursive: true, force: true });
+		}
 	});
 
 	it("Req 5 (F2): TLS certificate check enforces timeout, retries 3 times, and validates 14-day expiry", async () => {

@@ -80,7 +80,7 @@ import {
 	resolveTaxOverviewPartialRow,
 	resolveUnitAccountLabel,
 } from "./tax-overview.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	assignEllipsisFreeRingLabels,
 	assignRingShortLabels,
@@ -1811,11 +1811,15 @@ export function prepareDistrictStateLeviesView(params: {
 						taxShareLabel: formatShareCell(acc.shareOfTaxes),
 					};
 				}
+				const formatted =
+					acc.item || acc.label.trim().length > 0
+						? formatChartAccountLabel(acc.item, acc.label, locale)
+						: { label: normalizePrintedLabel(acc.label), labelLang: dataLang };
 				return {
 					id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
 					item: acc.item,
-					label: normalizeAccountLabel(acc.label),
-					labelLang: dataLang,
+					label: formatted.label,
+					labelLang: formatted.labelLang,
 					amountShort: formatAmtShort(acc.amount),
 					amountExact: formatAmtExact(acc.amount),
 					taxShareLabel: formatShareCell(acc.shareOfTaxes),
@@ -2182,7 +2186,10 @@ export function prepareIncomeKindItemsCourse(params: {
 		amount: number,
 		target: Map<string, Map<number, number | null>> = amountsByKey,
 	) => {
-		const cleanLabel = normalizeAccountLabel(label);
+		const cleanLabel =
+			!isUnnamed && label.trim().length > 0
+				? formatChartAccountLabel(item, label, locale).label
+				: normalizePrintedLabel(label);
 		const key = item ? `item:${item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 		let yearMap = target.get(key);
 		if (!yearMap) {
@@ -2364,13 +2371,19 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	const dataLang = locale === "de" ? undefined : "de";
 	const showNumberCol = extracted.droppedOriginalAccounts.some((a) => a.item.length > 0);
 
-	const rows: DroppedOriginalItemRowView[] = extracted.droppedOriginalAccounts.map((acc) => ({
-		id: `orig-${acc.unitSlug}-${acc.item || acc.row}`,
-		itemCode: acc.item,
-		label: normalizeAccountLabel(acc.label),
-		labelLang: dataLang,
-		amountExact: formatEuroExact(acc.originalAmount, locale),
-	}));
+	const rows: DroppedOriginalItemRowView[] = extracted.droppedOriginalAccounts.map((acc) => {
+		const formatted =
+			acc.item || acc.label.trim().length > 0
+				? formatChartAccountLabel(acc.item, acc.label, locale)
+				: { label: normalizePrintedLabel(acc.label), labelLang: dataLang };
+		return {
+			id: `orig-${acc.unitSlug}-${acc.item || acc.row}`,
+			itemCode: acc.item,
+			label: formatted.label,
+			labelLang: formatted.labelLang,
+			amountExact: formatEuroExact(acc.originalAmount, locale),
+		};
+	});
 
 	const isPartialTaxOverview = Boolean(extracted.taxOverviewSource && extracted.accounts.length > 0);
 	const origSum = isPartialTaxOverview
@@ -2383,11 +2396,15 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	];
 	const csvLines = [
 		csvHeader.map(escapeCsvCell).join(","),
-		...extracted.droppedOriginalAccounts.map((acc) =>
-			[normalizeAccountLabel(acc.label), ...(showNumberCol ? [acc.item] : []), String(acc.originalAmount)]
+		...extracted.droppedOriginalAccounts.map((acc) => {
+			const formattedLabel =
+				acc.item || acc.label.trim().length > 0
+					? formatChartAccountLabel(acc.item, acc.label, locale).label
+					: normalizePrintedLabel(acc.label);
+			return [formattedLabel, ...(showNumberCol ? [acc.item] : []), String(acc.originalAmount)]
 				.map(escapeCsvCell)
-				.join(","),
-		),
+				.join(",");
+		}),
 	];
 	const csvText = `\uFEFF${csvLines.join("\r\n")}\r\n`;
 

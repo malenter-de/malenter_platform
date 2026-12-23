@@ -4,6 +4,8 @@
 
 import { parse as parseToml } from "smol-toml";
 
+export { parseInstanceArs as extractInstanceArs } from "./instance-config.ts";
+
 export type TopicMeasure = "expenses" | "income" | "interest";
 
 export interface TopicConfig {
@@ -117,15 +119,4 @@ export function parseTopicsToml(raw: string): TopicConfig[] {
 		});
 	}
 	return topics;
-}
-
-/** Extract `[area].ars` from an `instance.toml` file (supports table, dotted key and inline table forms). */
-export function extractInstanceArs(raw: string): string | null {
-	const doc = parseToml(raw);
-	const area = doc.area;
-	if (typeof area !== "object" || area === null || Array.isArray(area)) {
-		return null;
-	}
-	const ars = (area as Record<string, unknown>).ars;
-	return typeof ars === "string" && ars.trim() ? ars.trim() : null;
 }

@@ -39,10 +39,10 @@ export function normalizePrintedLabel(text: string): string {
 }
 
 /**
- * Normalize printed account labels for citizen-facing views: applies
- * `normalizePrintedLabel` and expands known 50-character GemHVO-Doppik
- * truncations (e.g. "… öffentlichen Sonderr" -> "… öffentlichen Sonderrechnungen").
+ * Normalize printed account labels without guessing words cut off at the
+ * 50-character field limit (truncation marking lives in `formatChartAccountLabel`
+ * keyed by account number).
  */
 export function normalizeAccountLabel(text: string): string {
-	return normalizePrintedLabel(text).replace(/\bSonderr\.?$/, "Sonderrechnungen");
+	return normalizePrintedLabel(text);
 }

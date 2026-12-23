@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -7,8 +7,13 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { copy } from "../src/copy/index.ts";
-import { loadAreaEnglishNames } from "../src/lib/api/instance.ts";
-import { parseInstanceAreaNamesEn, parseInstanceArs, resolveAreaEnglishName } from "../src/lib/instance-config.ts";
+import { loadAreaEnglishNames, loadPortalConfigSync } from "../src/lib/api/instance.ts";
+import {
+	parseInstanceAreaNamesEn,
+	parseInstanceArs,
+	parsePortalConfig,
+	resolveAreaEnglishName,
+} from "../src/lib/instance-config.ts";
 import { computePerCapitaAmount } from "../src/lib/population.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -286,6 +291,142 @@ test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or m
 	}
 });
 
+test("hh-arch-portal Req 1: parsePortalConfig validates every required [portal] entry and missing entries end the build with their name", async () => {
+	const malenteToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
+	const parsed = parsePortalConfig(malenteToml, "instances/malente/instance.toml");
+	assert.equal(parsed.projectName, "Malenter");
+	assert.ok(parsed.site.startsWith("https://"));
+	assert.ok(parsed.sourceCode.startsWith("https://"));
+	for (const key of ["project", "imprint", "privacy", "accessibility", "feedback"]) {
+		assert.ok(parsed[key].de.startsWith("https://"), `portal.${key}.de must be parsed`);
+		assert.ok(parsed[key].en.startsWith("https://"), `portal.${key}.en must be parsed`);
+	}
+
+	assert.throws(() => parsePortalConfig('[area]\nars = "999990000000"\n', "test.toml"), /\[portal\]/);
+
+	const baseEntries = {
+		site: '"https://budget.example.invalid"',
+		project_name: '"TestProjekt"',
+		source_code: '"https://code.example.invalid/org/repo"',
+		project: { de: '"https://example.invalid/"', en: '"https://example.invalid/en/"' },
+		imprint: { de: '"https://example.invalid/impressum/"', en: '"https://example.invalid/en/legal/"' },
+		privacy: { de: '"https://example.invalid/datenschutz/"', en: '"https://example.invalid/en/privacy/"' },
+		accessibility: {
+			de: '"https://example.invalid/barrierefreiheit/"',
+			en: '"https://example.invalid/en/accessibility/"',
+		},
+		feedback: { de: '"https://example.invalid/#budget"', en: '"https://example.invalid/en/#budget"' },
+	};
+	const renderToml = (omitPath) => {
+		const lines = [
+			'root_levels = ["Gesamtbudget"]',
+			"[area]",
+			'ars = "999990000000"',
+			'name = "Musterstadt"',
+			"",
+			"[portal]",
+		];
+		for (const scalar of ["site", "project_name", "source_code"]) {
+			if (omitPath !== `portal.${scalar}`) lines.push(`${scalar} = ${baseEntries[scalar]}`);
+		}
+		for (const section of ["project", "imprint", "privacy", "accessibility", "feedback"]) {
+			if (omitPath === `portal.${section}`) continue;
+			lines.push("", `[portal.${section}]`);
+			for (const loc of ["de", "en"]) {
+				if (omitPath !== `portal.${section}.${loc}`) lines.push(`${loc} = ${baseEntries[section][loc]}`);
+			}
+		}
+		return `${lines.join("\n")}\n`;
+	};
+
+	const requiredPaths = [
+		"portal.site",
+		"portal.project_name",
+		"portal.source_code",
+		"portal.project",
+		"portal.project.de",
+		"portal.project.en",
+		"portal.imprint.de",
+		"portal.imprint.en",
+		"portal.privacy.de",
+		"portal.privacy.en",
+		"portal.accessibility.de",
+		"portal.accessibility.en",
+		"portal.feedback.de",
+		"portal.feedback.en",
+	];
+	for (const missingPath of requiredPaths) {
+		assert.throws(
+			() => parsePortalConfig(renderToml(missingPath), "missing.toml"),
+			new RegExp(missingPath.replaceAll(".", "\\.")),
+			`missing ${missingPath} must throw naming "${missingPath}"`,
+		);
+	}
+
+	// Build-level proof: an Astro build with a missing [portal] entry exits non-zero naming the field.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpDir = await mkdtemp(path.join(astroCache, "test-portal-cfg-"));
+	try {
+		const brokenInst = path.join(tmpDir, "broken-instance.toml");
+		await writeFile(brokenInst, renderToml("portal.imprint.de"), "utf8");
+		const outDir = path.join(tmpDir, "dist-broken");
+		const res = spawnSync(path.join(pkgRoot, "node_modules/.bin/astro"), ["build", "--outDir", outDir], {
+			cwd: pkgRoot,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: path.join(pkgRoot, "tests/fixture/api"),
+				HAUSHALT_INSTANCE_FILE: brokenInst,
+			},
+		});
+		assert.notEqual(res.status, 0, "astro build must fail when a [portal] entry is missing");
+		assert.match(
+			`${res.stdout}\n${res.stderr}`,
+			/portal\.imprint\.de/,
+			"failed build output must name the missing [portal] entry",
+		);
+
+		// loadPortalConfigSync reads custom [portal] values from HAUSHALT_INSTANCE_FILE.
+		const customInst = path.join(tmpDir, "custom-instance.toml");
+		await writeFile(customInst, renderToml(null), "utf8");
+		const prevInstFile = process.env.HAUSHALT_INSTANCE_FILE;
+		const prevApiDir = process.env.HAUSHALT_API_DIR;
+		try {
+			process.env.HAUSHALT_INSTANCE_FILE = customInst;
+			const loaded = loadPortalConfigSync();
+			assert.equal(loaded.site, "https://budget.example.invalid");
+			assert.equal(loaded.projectName, "TestProjekt");
+			assert.equal(loaded.imprint.de, "https://example.invalid/impressum/");
+
+			// M2: explicit HAUSHALT_INSTANCE_FILE belonging to another ARS must be refused.
+			assert.throws(
+				() => loadPortalConfigSync({ ars: "111111111111" }),
+				/999990000000/,
+				"HAUSHALT_INSTANCE_FILE with mismatched [area].ars must throw",
+			);
+
+			// M2: loadPortalConfigSync must throw when no instance declares the requested ARS
+			// instead of silently falling back to another municipality's instance.toml.
+			delete process.env.HAUSHALT_INSTANCE_FILE;
+			delete process.env.HAUSHALT_API_DIR;
+			assert.throws(
+				() => loadPortalConfigSync({ ars: "111111111111" }),
+				/111111111111/,
+				"loadPortalConfigSync must refuse foreign instance fallback when no instance declares the ARS",
+			);
+		} finally {
+			if (prevInstFile === undefined) delete process.env.HAUSHALT_INSTANCE_FILE;
+			else process.env.HAUSHALT_INSTANCE_FILE = prevInstFile;
+			if (prevApiDir === undefined) delete process.env.HAUSHALT_API_DIR;
+			else process.env.HAUSHALT_API_DIR = prevApiDir;
+		}
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
+
 test("Requirement 2b (unit): no dead amountLineShort/shortLabel per-capita short form", () => {
 	assert.equal("amountLineShort" in copy.de.perCapita, false, "de.perCapita must not keep dead amountLineShort");
 	assert.equal("amountLineShort" in copy.en.perCapita, false, "en.perCapita must not keep dead amountLineShort");
@@ -402,6 +543,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 
 	try {
 		const realisticTopics = await createRealisticStartFixture(realisticApi);
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 		runAstroBuild(fixtureApiRoot, distFixture);
 		runAstroBuild(realisticApi, distRealistic, { HAUSHALT_TOPICS_FILE: realisticTopics });
 
@@ -906,17 +1048,16 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						assert.equal(m.sameRowAsMenu, true, `${label} ${route}: EN/DE must sit beside Menü on row 1`);
 						assert.ok(m.headerRowCount <= 2, `${label} ${route}: header must have <= 2 rows, got ${m.headerRowCount}`);
 						assert.ok(
-							m.suppH !== null && m.suppH <= 40,
-							`${label} ${route}: supplement notice height ${m.suppH}px > 40px (must be 1 line)`,
+							m.suppH !== null && m.suppH <= 56,
+							`${label} ${route}: compact supplement notice height ${m.suppH}px > 56px`,
 						);
 						assert.ok(
 							m.ringTop > m.cardsBottom && m.ringTop < m.debtTop,
 							`${label} ${route}: ring must stay right below totals and above debt card`,
 						);
 						assert.ok(
-							// 40 px of room: another browser build sets the same text a line higher or lower.
-							m.debtTop !== null && m.debtTop < 1840,
-							`${label} ${route}: debt card must start above y=1840, got y=${m.debtTop}`,
+							m.ringTop !== null && m.ringTop <= 1218,
+							`${label} ${route}: ring must start within first 1.5 screens (<= 1,218 px), got y=${m.ringTop}`,
 						);
 						assert.equal(m.overflow, false, `${label} ${route}: horizontal overflow at 375px`);
 					}

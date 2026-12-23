@@ -131,7 +131,10 @@ previous GitHub release tags remain available unless deleted:
 [scripts/check-live.sh](../../scripts/check-live.sh) runs both as the post-deploy
 smoke test and daily at 06:23 UTC via
 [.github/workflows/live.yml](../../.github/workflows/live.yml) (GitHub notifies by
-email when a scheduled run fails). It sends sequential requests with a timeout,
+email when a scheduled run fails). Both workflows pass `--instance
+instances/malente/instance.toml` so the portal address comes from `[portal].site`
+in one place rather than a hardcoded literal (a `<base-url>` positional argument
+also works for ad-hoc and local runs). It sends sequential requests with a timeout,
 up to three attempts per request, and an overall time budget (default 480 s,
 below the 10-minute workflow timeout) so it always collects failures, prints the
 summary, and exits 1 if any check fails:

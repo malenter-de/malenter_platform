@@ -1,4 +1,4 @@
-// Verification for hh-web-home (Requirements 1–7):
+// Verification for hh-web-home and mobile breathing room (Requirements 1–7):
 // 1. Both cards (newest plan year + newest actual result) show income, expenses
 //    and result with its word (Überschuss/Fehlbetrag/ausgeglichen), one-line
 //    plan deviation below on the result card, and per-resident second lines.
@@ -6,11 +6,13 @@
 //    -> year chart (no table, linking "Als Tabelle und nach Aufgaben: Über die
 //    Jahre" to /verlauf/aufgabe/) -> further pages -> source -> closed glossary.
 // 3. No open glossary block; prototype line never between H1 and first figure.
-// 4. Page height at 375 px < 3,500 px (even on a realistic 7-area, 8-year budget).
-// 5. Chromium CDP + structure checks: first amount <= 340 px at 1280 & 375 px;
-//    picture top (#bild and .ring-svg) <= 780 px at 1280 px & <= 1,000 px at
-//    375 px; at 375 px each card is three one-line rows (label left, amount
-//    right) and both cards together <= 520 px; bounded focusable stops before #bild.
+// 4. At 375 px, cards, card lines, list rows, control groups and topic chips
+//    keep at least 0.5 rem (8 px) vertical padding without horizontal overflow.
+// 5. Chromium CDP + structure checks: first amount <= 380 px at 1280 & 375 px;
+//    picture top (#bild and .ring-svg) <= 820 px at 1280 px and within 1.5
+//    screens (<= 1,218 px) at 375 px; "KI fragen" stays above 1,750 px at
+//    375 px; each card has three one-line rows (label left, amount right);
+//    bounded focusable stops before #bild.
 // 6. Cards say "Einnahmen", "Ausgaben", "Ergebnis" (EN: Income, Expenses, Result);
 //    prototype line stands after the cards.
 // 7. Year chart columns use --hh-whole and tick labels are links too; header
@@ -460,7 +462,7 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 	}
 });
 
-test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 3500 px, first amount <= 340 px, picture top <= 780/1000 px, cards <= 520 px with 3 one-line rows, --hh-whole columns, clickable ticks", async (t) => {
+test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem phone spacing, picture within 1.5 screens, Ask AI < 1750 px, 3 one-line rows per card, --hh-whole columns, clickable ticks", async (t) => {
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
 		if (process.env.REQUIRE_CHROMIUM === "1") {
@@ -498,9 +500,11 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 		];
 
 		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
+		// At 375x812 the picture starts within the first screen and a half (1,218 px) and "KI fragen" stays above 1,750 px,
+		// with at least 0.5 rem (8 px) padding above and below each card line, list row, and control group.
 		for (const vp of [
 			{ width: 1280, height: 800, maxFirstAmount: 380, maxPicTop: 820 },
-			{ width: 375, height: 812, maxFirstAmount: 380, maxPicTop: 1040, maxCardsHeight: 560, maxPageHeight: 3540 },
+			{ width: 375, height: 812, maxFirstAmount: 380, maxPicTop: 1218 },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const sc of scenarios) {
@@ -572,6 +576,21 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						const firstAmtR = firstAmt?.getBoundingClientRect();
 						const bildR = bild?.getBoundingClientRect();
 						const ringR = ring?.getBoundingClientRect();
+						const askAi = document.querySelector("[data-home-ask-ai-link]");
+						const askAiR = askAi?.getBoundingClientRect();
+						const padCheck = (selector) =>
+							[...document.querySelectorAll(selector)].map((el) => {
+								const cs = getComputedStyle(el);
+								return {
+									pt: Number.parseFloat(cs.paddingTop),
+									pb: Number.parseFloat(cs.paddingBottom),
+								};
+							});
+						const cardLinePads = padCheck(".card-fig");
+						const overviewCardPads = padCheck(".overview-card");
+						const listRowPads = padCheck("#bild .bar-row");
+						const controlGroupPads = padCheck("#bild .pic-switch");
+						const topicChipPads = padCheck(".home-topic-link");
 						const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
 						const suppNoticeTotalH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const suppNoticeAboveBildH = suppNotices
@@ -622,6 +641,12 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 							protoTop: protoR ? Math.round(protoR.top + window.scrollY) : -1,
 							bildTop: bildR ? Math.round(bildR.top + window.scrollY) : -1,
 							ringTop: ringR ? Math.round(ringR.top + window.scrollY) : -1,
+							askAiTop: askAiR ? Math.round(askAiR.top + window.scrollY) : -1,
+							cardLinePads,
+							overviewCardPads,
+							listRowPads,
+							controlGroupPads,
+							topicChipPads,
 							yearSummaryText: yearSummary?.textContent?.trim() ?? "",
 							yearSummaryVisible: Boolean(yearSummary && yearSummary.getBoundingClientRect().height > 0),
 							cardDetails,
@@ -636,7 +661,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 					// 40 px of room: another browser build sets the same text a line higher or lower.
 					const maxOrigLinesH = vp.width === 1280 ? 88 : 96;
 					t.diagnostic(
-						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
+						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} askAiTop=${m.askAiTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
 					);
 
 					assert.equal(m.vw, vp.width, `${vp.width}px ${sc.name} ${route}: viewport width`);
@@ -676,15 +701,32 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit between cards bottom (${m.cardsBottom}) and picture (${m.bildTop})`,
 					);
 
-					// Req 4 & 5 at 375 px: RAW page height < 3,500 px and RAW both cards together <= 520 px (zero subtraction).
+					// Phone breathing room at 375 px: >= 0.5 rem (8 px) above and below each card line, list row,
+					// and control group; picture within 1.5 screens (1,218 px); "KI fragen" above 1,750 px.
 					if (vp.width === 375) {
+						for (const [kindLabel, pads] of [
+							["overview-card", m.overviewCardPads],
+							["card-fig", m.cardLinePads],
+							["bar-row", m.listRowPads],
+							["pic-switch", m.controlGroupPads],
+						]) {
+							assert.ok(pads.length > 0, `375px ${sc.name} ${route}: expected ${kindLabel} elements`);
+							for (const p of pads) {
+								assert.ok(
+									p.pt >= 8 && p.pb >= 8,
+									`375px ${sc.name} ${route}: ${kindLabel} must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
+								);
+							}
+						}
+						for (const p of m.topicChipPads) {
+							assert.ok(
+								p.pt >= 8 && p.pb >= 8,
+								`375px ${sc.name} ${route}: .home-topic-link must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
+							);
+						}
 						assert.ok(
-							m.pageHeight < vp.maxPageHeight,
-							`375px ${sc.name} ${route}: raw page height ${m.pageHeight} px must be < ${vp.maxPageHeight} px`,
-						);
-						assert.ok(
-							m.cardsHeight > 0 && m.cardsHeight <= vp.maxCardsHeight,
-							`375px ${sc.name} ${route}: raw cards height ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
+							m.askAiTop > 0 && m.askAiTop < 1750,
+							`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must stay above 1,750 px`,
 						);
 						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
 							assert.ok(
@@ -757,10 +799,13 @@ test("Concept doc: docs/ideas/haushalt-portal.md documents start-page order, sym
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	const norm = doc.replace(/\s+/g, " ");
 	assert.match(norm, /picture block of the newest plan year.*before the year chart/i);
-	assert.match(norm, /within 780 px at 1280 px and 1 000 px at 375 px/i);
-	assert.match(norm, /both cards together within 520 px/i);
+	assert.match(norm, /within 780 px at 1280 px and within the first screen and a half at 375 px/i);
+	assert.match(
+		norm,
+		/at least 0\.5 rem breathing room above and below each card, card line, list row, topic chip and control group/i,
+	);
 	assert.match(norm, /first amount within 340 px/i);
-	assert.match(norm, /under 3 500 px at 375 px/i);
+	assert.match(norm, /"KI fragen".*above 1 750 px/i);
 	assert.match(norm, /Als Tabelle und nach Aufgaben: Über die Jahre/);
 	assert.match(norm, /closed glossary fold/i);
 	assert.match(norm, /tick label/i);

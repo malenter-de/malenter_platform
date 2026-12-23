@@ -19,6 +19,7 @@ import {
 	directoryRoute,
 	externalLinks,
 	type PageKey,
+	portalConfig,
 	routes,
 	statisticsRoute,
 	trendRoute,
@@ -203,7 +204,10 @@ const footerGroups: FooterGroup[] = [
 		links: [
 			{
 				href: externalLinks.project[locale],
-				label: fill(t.footer.links.project, { host: urlHost(externalLinks.project[locale]) }),
+				label: fill(t.footer.links.project, {
+					project: portalConfig.projectName,
+					host: urlHost(externalLinks.project[locale]),
+				}),
 				external: true,
 			},
 			{
