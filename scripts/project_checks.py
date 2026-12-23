@@ -136,6 +136,10 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
         "web/haushalt/src/lib/api/finance-stats.ts",
         "readFile",
     ): "Reads indicators.csv beside FINANZSTATISTIK_API_DIR to collect per-source publisher file URLs",
+    (
+        "web/haushalt/src/lib/api/topics.ts",
+        "readFile",
+    ): "Reads instance.toml and topics.toml to load curated budget topic definitions",
 }
 
 
@@ -255,9 +259,7 @@ def find_shared_mechanics_violations(
     web_root = root / "web"
     if web_root.is_dir():
         for ts_file in sorted(web_root.glob("*/src/lib/api/*.ts")):
-            if ts_file.name in {"frozen.ts", "index.ts", "topics.ts"} or ts_file.name.endswith(
-                ".d.ts"
-            ):
+            if ts_file.name == "frozen.ts" or ts_file.name.endswith(".d.ts"):
                 continue
             rel_path = ts_file.relative_to(root).as_posix()
             text = ts_file.read_text(encoding="utf-8")
