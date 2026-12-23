@@ -585,6 +585,37 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		`F5: tax accounts series should use neutral slot distinct from statistics, got ${taxAccSeries.map((s) => s.colorSlot).join(",")}`,
 	);
 	assert.ok(model.taxes.sharedYearDiffNote?.includes("2024"));
+	// L1: CSV and table source cells must never contain chart-styling wording ("gestrichelt", "hohl", "dashed", "hollow")
+	const taxesCsv = decodeDataCsv(model.taxes.csvHref);
+	assert.ok(
+		!/gestrichelt|hohl|dashed|hollow/i.test(taxesCsv),
+		`L1: taxes CSV must not contain chart-styling words: ${taxesCsv}`,
+	);
+	const accTableRow = model.taxes.tableRows.find((r) => r.sourceKind === "accounts");
+	assert.equal(
+		accTableRow?.sourceLabel,
+		"Jahresabschluss",
+		"L1: accounts table source label must be 'Jahresabschluss'",
+	);
+	const modelEn = prepareDevelopmentPageModel({
+		financeStats: richStats,
+		population: pop,
+		budget,
+		taxOverview,
+		accountsByYear,
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "en",
+	});
+	const taxesCsvEn = decodeDataCsv(modelEn.taxes.csvHref);
+	assert.ok(
+		!/gestrichelt|hohl|dashed|hollow/i.test(taxesCsvEn),
+		`L1: EN taxes CSV must not contain chart-styling words: ${taxesCsvEn}`,
+	);
+	assert.equal(
+		modelEn.taxes.tableRows.find((r) => r.sourceKind === "accounts")?.sourceLabel,
+		"Annual accounts",
+		"L1: EN accounts table source label must be 'Annual accounts'",
+	);
 	// F4: German taxes sentence must not splice an article-less subject or " – Istaufkommen" into prose
 	assert.ok(
 		!/brachte\s+Gemeindeanteil/i.test(model.taxes.sentence),
