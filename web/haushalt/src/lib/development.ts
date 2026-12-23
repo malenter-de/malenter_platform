@@ -2074,6 +2074,14 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			return row;
 		});
 
+		const q4PlottedBreakYears = new Set(panels.flatMap((p) => p.breaks.map((b) => b.year)));
+		const seenQ4ChartYear = new Set<number>();
+		const q4ChartBreakNotes = q4BreakNotes.filter((bn) => {
+			if (!q4PlottedBreakYears.has(bn.year) || seenQ4ChartYear.has(bn.year)) return false;
+			seenQ4ChartYear.add(bn.year);
+			return true;
+		});
+
 		districtStateSection = {
 			heading: dev.q4Heading,
 			sentence,
@@ -2083,7 +2091,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				altSentence: sentence,
 				years: yearsAsc,
 				panels,
-				breakNotes: q4BreakNotes,
+				breakNotes: q4ChartBreakNotes,
 				hasPlanMarkers,
 				hasAccountsSeries,
 				hasGapLabels: false,

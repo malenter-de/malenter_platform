@@ -484,7 +484,12 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 						<TermText segments={ratesHeadingSegments} />
 					</h2>
 					{model.taxRatesChart.leadBreakSentence && (
-						<p class="lead-break-callout" data-tax-rates-lead-break>
+						<p
+							class="lead-break-callout"
+							data-tax-rates-lead-break
+							data-break-note-num="1"
+							data-break-note-year={model.taxRatesChart.breaks[0]?.year}
+						>
 							{model.taxRatesChart.leadBreakSentence}
 						</p>
 					)}
@@ -498,6 +503,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 						series={model.taxRatesChart.series}
 						breaks={model.taxRatesChart.breaks}
 						breakNotes={model.taxRatesChart.breakNotes}
+						omitLeadBreakText={model.taxRatesChart.leadBreakSentence}
 						breakLegendLabel={fs.taxRatesBreakLegendLabel}
 						sourceTransition={model.taxRatesChart.sourceTransition}
 					/>

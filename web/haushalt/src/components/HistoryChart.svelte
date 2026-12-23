@@ -105,6 +105,17 @@ const layout = $derived.by(() => {
 	const multiPanel = model.panels.length > 1;
 	const basePanelHeight = multiPanel ? PANEL_HEIGHT_STACKED : PANEL_HEIGHT_SINGLE;
 
+	// Assign chronological 1-based numbers to every unique break year shown on this chart (Director 5).
+	const numberedBreakNotes: { num: number; year: number; kind: string; text: string }[] = [];
+	const breakNumByYear = new Map<number, number>();
+	for (const bn of model.breakNotes) {
+		if (breakNumByYear.has(bn.year)) continue;
+		const num = numberedBreakNotes.length + 1;
+		breakNumByYear.set(bn.year, num);
+		numberedBreakNotes.push({ num, year: bn.year, kind: bn.kind, text: bn.text });
+	}
+	const shownBadgeYears = new Set<number>();
+
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
@@ -129,18 +140,17 @@ const layout = $derived.by(() => {
 			y: Math.round(yScale(yt.value) * 10) / 10,
 		}));
 
-		const breakLines = panel.breaks.map((b, bIdx) => {
+		const breakLines = panel.breaks.map((b) => {
 			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
-			const prevX =
-				bIdx > 0
-					? Math.round(((xScale(panel.breaks[bIdx - 1].year - 1) + xScale(panel.breaks[bIdx - 1].year)) / 2) * 10) / 10
-					: -999;
-			const stagger = x - prevX < 92 ? (bIdx % 2 === 1 ? 11 : 0) : 0;
+			const num = breakNumByYear.get(b.year) ?? null;
+			const showBadge = num !== null && !shownBadgeYears.has(b.year);
+			if (showBadge) shownBadgeYears.add(b.year);
 			return {
 				year: b.year,
-				label: b.label,
+				num,
+				showBadge,
 				x,
-				labelY: padTop - 16 + stagger,
+				labelY: padTop - 10,
 			};
 		});
 
@@ -255,7 +265,15 @@ const layout = $derived.by(() => {
 	}
 
 	const hasAnyBreakLines = panels.some((p) => p.breakLines.length > 0);
-	return { width: fixedWidth, height: totalHeight, xTicks, panels, legendSeries, hasAnyBreakLines };
+	return {
+		width: fixedWidth,
+		height: totalHeight,
+		xTicks,
+		panels,
+		legendSeries,
+		hasAnyBreakLines,
+		numberedBreakNotes,
+	};
 });
 
 const capId = $derived(`${idPrefix}-cap`);
@@ -347,7 +365,17 @@ const descId = $derived(`${idPrefix}-desc`);
 					{#each panel.breakLines as brk (brk.year)}
 						<g class="history-break-marker" data-series-break-line={brk.year}>
 							<line x1={brk.x} x2={brk.x} y1={panel.padTop - 4} y2={panel.panelBottom + 4} class="history-break-line" />
-							<text class="history-break-label" x={brk.x} y={brk.labelY} text-anchor="middle">{brk.label}</text>
+							{#if brk.showBadge && brk.num !== null}
+								<text
+									class="history-break-label tnum"
+									x={brk.x}
+									y={brk.labelY}
+									text-anchor="middle"
+									data-break-badge={brk.num}
+								>
+									{brk.num}
+								</text>
+							{/if}
 						</g>
 					{/each}
 
@@ -413,14 +441,15 @@ const descId = $derived(`${idPrefix}-desc`);
 		</svg>
 	</section>
 
-	{#if model.breakNotes.length > 0}
-		<ul class="history-break-notes" data-chart-break-notes>
-			{#each model.breakNotes as note (`${note.year}-${note.text}`)}
-				<li data-break-note-year={note.year}>
+	{#if layout.numberedBreakNotes.length > 0}
+		<ol class="history-break-notes" data-chart-break-notes>
+			{#each layout.numberedBreakNotes as note (`${note.num}-${note.year}`)}
+				<li data-break-note-num={note.num} data-break-note-year={note.year}>
+					<span class="break-num-badge tnum" aria-hidden="true">{note.num}</span>
 					<strong class="tnum">{note.year}:</strong> {note.text}
 				</li>
 			{/each}
-		</ul>
+		</ol>
 	{/if}
 </figure>
 
@@ -616,13 +645,29 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .history-break-notes {
 	margin: 0.65rem 0 0;
-	padding-inline-start: 1.15rem;
+	padding-inline-start: 0;
+	list-style: none;
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.3rem;
 	font-size: 0.84rem;
 	line-height: 1.45;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.break-num-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.25em;
+	height: 1.25em;
+	margin-inline-end: 0.35rem;
+	padding: 0 0.25em;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	font-size: 0.78em;
+	font-weight: 650;
+	color: var(--ink);
 }
 
 .history-break-notes strong {

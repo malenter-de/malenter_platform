@@ -518,7 +518,13 @@ const termNotes = buildTermNotes(devTermIds, locale);
 						{model.taxRates.heading}
 					</h2>
 					{model.taxRates.leadBreakSentence ? (
-						<p class="lead-break-callout" data-question-sentence="tax-rates" data-tax-rates-lead-break>
+						<p
+							class="lead-break-callout"
+							data-question-sentence="tax-rates"
+							data-tax-rates-lead-break
+							data-break-note-num="1"
+							data-break-note-year={model.taxRates.chart.breaks[0]?.year}
+						>
 							{model.taxRates.leadBreakSentence}
 						</p>
 					) : (
@@ -531,13 +537,15 @@ const termNotes = buildTermNotes(devTermIds, locale);
 						<StepSeriesChart
 							idPrefix={`dev-rates-${locale}`}
 							captionTitle={model.taxRates.chart.captionTitle}
-							description={model.taxRates.chart.sentence}
+							description=""
 							altSentence={model.taxRates.chart.altSentence}
 							years={model.taxRates.chart.years}
 							yTicks={model.taxRates.chart.yTicks}
 							series={model.taxRates.chart.series}
 							breaks={model.taxRates.chart.breaks}
 							breakNotes={model.taxRates.chart.breakNotes}
+							omitLeadBreakText={model.taxRates.leadBreakSentence}
+							hideSourceNote={true}
 							breakLegendLabel={fs.taxRatesBreakLegendLabel}
 							sourceTransition={model.taxRates.chart.sourceTransition}
 							fixedWidth={model.chartWidth}

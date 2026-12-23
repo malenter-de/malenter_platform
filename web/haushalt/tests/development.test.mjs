@@ -1235,7 +1235,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 										year: el.getAttribute('data-break-note-year'),
 									}));
 									const breakLegText = sec.querySelector('[data-history-break-legend], [data-step-break-legend]')?.textContent?.trim() ?? '';
-									const secText = sec.textContent ?? '';
+									const secText = sec.innerText ?? '';
 									return { id, svgText, badges, notes, breakLegText, secText };
 								});
 							})()`);

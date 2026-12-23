@@ -30,6 +30,10 @@ interface Props {
 	breaks?: readonly ResolvedSeriesBreak[];
 	breakNotes?: readonly BreakNoteEntry[];
 	breakLegendLabel?: string;
+	/** When set, a break note whose verbatim text equals this string is omitted below the chart (already shown above). */
+	omitLeadBreakText?: string | null;
+	/** Hide the prose source-transition paragraph below the chart (e.g. when moved into the folded table). */
+	hideSourceNote?: boolean;
 	sourceTransition?: TaxRatesSourceTransition | null;
 	/** Optional fixed geometry overrides so multiple stacked charts share exact year alignment. */
 	fixedPadLeft?: number;
@@ -48,6 +52,8 @@ const {
 	breaks = [],
 	breakNotes = [],
 	breakLegendLabel,
+	omitLeadBreakText = null,
+	hideSourceNote = false,
 	sourceTransition = null,
 	fixedPadLeft,
 	fixedPadRight,
@@ -167,14 +173,14 @@ const layout = $derived.by(() => {
 
 	const breakLines = breaks
 		.filter((b) => b.year > minYear && b.year <= maxYear)
-		.map((b) => {
+		.map((b, idx) => {
 			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
-			const coincidesWithSource = sourceYear === b.year && sourceTransition !== null;
-			const label = coincidesWithSource ? `${b.label} · ${sourceTransition.label}` : b.label;
-			const anchor = x > width - PAD_RIGHT - 72 ? "end" : "middle";
+			const anchor = x > width - PAD_RIGHT - 64 ? "end" : "middle";
 			const labelX = anchor === "end" ? Math.min(x + 4, width - PAD_RIGHT) : x;
-			return { year: b.year, label, x, labelX, anchor };
+			return { year: b.year, num: idx + 1, label: b.label, x, labelX, anchor };
 		});
+
+	const visibleBreakNotes = breakNotes.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim());
 
 	const sourceLine =
 		sourceYear !== null && sourceTransition && !breakLines.some((b) => b.year === sourceYear)
@@ -186,7 +192,7 @@ const layout = $derived.by(() => {
 				})()
 			: null;
 
-	return { width, height: HEIGHT, xTicks, gridTicks, renderedSeries, breakLines, sourceLine };
+	return { width, height: HEIGHT, xTicks, gridTicks, renderedSeries, breakLines, visibleBreakNotes, sourceLine };
 });
 
 const capId = $derived(`${idPrefix}-cap`);
@@ -218,7 +224,9 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/if}
 		</span>
 	</figcaption>
-	<p class="chart-desc">{description}</p>
+	{#if description.trim().length > 0}
+		<p class="chart-desc">{description}</p>
+	{/if}
 
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for wide year series (WCAG 2.1.1) -->
@@ -248,7 +256,9 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="step-break-marker" data-series-break-line={brk.year}>
 					<line x1={brk.x} x2={brk.x} y1={PAD_TOP - 8} y2={HEIGHT - PAD_BOTTOM + 4} class="step-break-line" />
-					<text class="step-break-label" x={brk.labelX} y={14} text-anchor={brk.anchor}>{brk.label}</text>
+					<text class="step-break-label" x={brk.labelX} y={14} text-anchor={brk.anchor} data-break-badge={brk.num}>
+						{brk.label}
+					</text>
 				</g>
 			{/each}
 
@@ -313,17 +323,17 @@ const descId = $derived(`${idPrefix}-desc`);
 		</svg>
 	</section>
 
-	{#if breakNotes.length > 0}
-		<ul class="step-break-notes" data-chart-break-notes>
-			{#each breakNotes as note (`${note.year}-${note.text}`)}
-				<li data-break-note-year={note.year}>
+	{#if layout.visibleBreakNotes.length > 0}
+		<ol class="step-break-notes" data-chart-break-notes>
+			{#each layout.visibleBreakNotes as note, idx (`${note.year}-${note.text}`)}
+				<li data-break-note-num={idx + 1} data-break-note-year={note.year}>
 					<strong class="tnum">{note.year}:</strong>{" "}{note.text}
 				</li>
 			{/each}
-		</ul>
+		</ol>
 	{/if}
 
-	{#if sourceTransition}
+	{#if sourceTransition && !hideSourceNote}
 		<p class="step-source-note" data-source-transition-note>
 			{sourceTransition.note}
 		</p>
