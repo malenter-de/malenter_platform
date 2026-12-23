@@ -458,10 +458,14 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	}
 	for (const yr of accountsByYear.keys()) allYears.push(yr);
 
-	const firstYear = allYears.length > 0 ? Math.min(...allYears) : 2004;
+	const budgetYears = (budget.years ?? []).map((fy) => fy.fiscal_year);
+	const fallbackYear = budgetYears.length > 0 ? Math.min(...budgetYears) : 0;
+	const firstYear = allYears.length > 0 ? Math.min(...allYears) : fallbackYear;
 	const lastYear = allYears.length > 0 ? Math.max(...allYears) : firstYear;
 	const yearsAsc: number[] = [];
-	for (let y = firstYear; y <= lastYear; y++) yearsAsc.push(y);
+	if (allYears.length > 0) {
+		for (let y = firstYear; y <= lastYear; y++) yearsAsc.push(y);
+	}
 
 	// Build sources cards for `#quelle`.
 	const sources: FinanceStatsSourceCard[] = financeStats.sources.map((src) => {
@@ -492,9 +496,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	// Determine newest navigable year for cross-links to income pages.
 	const navigableYears = getNavigableYears(budget);
 	const newestNavYear = navigableYears[0] ?? null;
-	const budgetYears = (budget.years ?? []).map((fy) => fy.fiscal_year);
 	const budgetFirstYear =
-		budgetYears.length > 0 ? Math.min(...budgetYears) : (accountingSwitch?.doppikSinceYear ?? 2019);
+		budgetYears.length > 0 ? Math.min(...budgetYears) : (accountingSwitch?.doppikSinceYear ?? firstYear);
 	const incomeLinkYear = newestNavYear?.fiscal_year ?? null;
 	const incomeOverviewHref =
 		newestNavYear !== null

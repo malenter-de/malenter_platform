@@ -68,7 +68,7 @@ function splitLineSegments(points: readonly HistoryPoint[], breakYears: Readonly
 
 const layout = $derived.by(() => {
 	const years = model.years;
-	const minYear = years[0] ?? 2004;
+	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
 	const xScale = scaleLinear()
 		.domain([minYear, maxYear === minYear ? minYear + 1 : maxYear])

@@ -86,7 +86,7 @@ function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: Reado
 const layout = $derived.by(() => {
 	const count = Math.max(1, years.length);
 	const width = fixedWidth ?? Math.max(560, PAD_LEFT + PAD_RIGHT + count * 30);
-	const minYear = years[0] ?? 2004;
+	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
 
 	const allVals: number[] = yTicks.map((t) => t.value);
