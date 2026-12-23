@@ -1287,7 +1287,7 @@ export const en: Copy = {
 		accountsLegend: "Annual accounts",
 		accountsPlanLegend: "Accounts / plan",
 		accountsShortLabel: "Accounts",
-		planShortLabel: "plan",
+		planShortLabel: "Plan",
 		overviewResultLegend: "Budget plan overview (result, rounded to €1,000)",
 		overviewPlanLegend: "Budget plan overview (plan, rounded to €1,000)",
 		statSourceLegend: "Official statistics",
