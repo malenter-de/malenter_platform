@@ -535,7 +535,12 @@ answers are frozen in Step 4), **before the release is published** to the
 portal build. No release goes out until the proof exits `0`.
 
 The proof compares every released total against the printed documents using a
-second reader of its own (`pdftotext` from poppler, never `budget_pdf`).
+second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`'s
+reader modules or `haushalt.load`). Reader, release and proof do share the
+static statutory model-form table in
+[packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+so a wrong row number in that table would not be caught by the proof alone and
+is pinned by unit tests instead.
 
 ```sh
 just budget-proof \
