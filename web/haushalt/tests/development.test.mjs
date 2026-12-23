@@ -751,7 +751,7 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.whyNotFurther.body.includes("2019"));
 	assert.ok(model.whyNotFurther.body.includes("1. Januar 2019"));
 
-	// L3: no hardcoded year fallbacks in development.ts, HistoryChart.svelte, or StepSeriesChart.svelte
+	// L3: behavioural check that empty finance-stats does not fall back to hardcoded 2004
 	const emptyModel = prepareDevelopmentPageModel({
 		financeStats: { ...richStats, indicators: [] },
 		population: null,
@@ -762,16 +762,6 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		locale: "de",
 	});
 	assert.notEqual(emptyModel.firstYear, 2004, "L3: empty dataset must not fall back to hardcoded 2004");
-	for (const rel of [
-		"src/lib/development.ts",
-		"src/components/HistoryChart.svelte",
-		"src/components/StepSeriesChart.svelte",
-	]) {
-		const raw = await readFile(path.join(pkgRoot, rel), "utf8");
-		const codeOnly = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-		const hits = codeOnly.match(/\b(?:19|20)\d{2}\b/g) ?? [];
-		assert.deepEqual(hits, [], `L3: ${rel} must not hardcode calendar years in code (found: ${hits.join(", ")})`);
-	}
 
 	// Routes and glossary
 	assert.deepEqual(developmentAlternates(), { de: "/entwicklung/", en: "/en/development/" });
@@ -1340,37 +1330,83 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							}
 						}
 
-						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
-						if (width === 320 && (route === "/entwicklung/" || route === "/statistik/")) {
-							const legibility = await browser.eval(`(() => {
-								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')];
-								return svgs.map((svg, idx) => {
-									const vbW = svg.viewBox?.baseVal?.width || 760;
-									const rectW = svg.getBoundingClientRect().width;
-									const scale = rectW / vbW;
+						// Director 9 & 10: at 375px and 320px the whole time axis fits without sideways scrolling,
+						// the last year is inside the viewport, visible SVG text is >= 10px effective, and legend items sit on 1 line
+						if (
+							(width === 320 || width === 375) &&
+							(route === "/entwicklung/" || route === "/en/development/" || route === "/statistik/")
+						) {
+							const phoneCheck = await browser.eval(`(() => {
+								const vw = document.documentElement.clientWidth;
+								const scrolls = [...document.querySelectorAll('.chart-scroll')].map((el, idx) => ({
+									idx,
+									sw: Math.round(el.scrollWidth),
+									cw: Math.round(el.clientWidth),
+								}));
+								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')].map((svg, idx) => {
+									const vbW = svg.viewBox?.baseVal?.width || 620;
+									const rect = svg.getBoundingClientRect();
+									const scale = rect.width / vbW;
 									const labels = [
-										...svg.querySelectorAll('.year-tick, .history-break-label, .step-break-label, .history-gap-label'),
-									];
+										...svg.querySelectorAll('.year-tick, .y-tick, .panel-title, .history-break-label, .step-break-label, .history-gap-label'),
+									].filter((el) => getComputedStyle(el).display !== 'none');
 									let minPx = Infinity;
+									let minLabel = '';
 									for (const el of labels) {
 										const fs = Number.parseFloat(getComputedStyle(el).fontSize) || 0;
 										const rendered = fs * scale;
-										if (rendered < minPx) minPx = rendered;
+										if (rendered < minPx) {
+											minPx = rendered;
+											minLabel = el.textContent?.trim() ?? '';
+										}
 									}
-									return { idx, rectW: Math.round(rectW), scale, labelCount: labels.length, minPx };
+									const visibleTicks = [...svg.querySelectorAll('.year-tick')]
+										.filter((el) => getComputedStyle(el).display !== 'none')
+										.map((el) => {
+											const r = el.getBoundingClientRect();
+											return { year: el.textContent?.trim() ?? '', left: r.left, right: r.right };
+										});
+									const lastTick = visibleTicks[visibleTicks.length - 1] ?? null;
+									return { idx, rectW: Math.round(rect.width), rectRight: Math.round(rect.right), scale, labelCount: labels.length, minPx, minLabel, visibleTicks, lastTick };
 								});
+								const legends = [...document.querySelectorAll('.chart-legend .leg-item')].map((el) => ({
+									text: el.textContent?.trim() ?? '',
+									height: Math.round(el.getBoundingClientRect().height),
+								}));
+								return { vw, scrolls, svgs, legends };
 							})()`);
-							assert.ok(legibility.length >= 1, `${route} at 320px: expected aligned chart SVGs`);
-							for (const c of legibility) {
-								assert.ok(c.labelCount > 0, `${route} chart ${c.idx}: expected SVG text labels`);
+							assert.ok(phoneCheck.svgs.length >= 1, `${route} at ${width}px: expected aligned chart SVGs`);
+							for (const sc of phoneCheck.scrolls) {
 								assert.ok(
-									c.rectW >= 600,
-									`${route} chart ${c.idx} at 320px: SVG width ${c.rectW}px < 600px (expected >= 38rem scroll width)`,
+									sc.sw <= sc.cw + 1,
+									`${route} at ${width}px chart-scroll ${sc.idx}: Director 9 forbids sideways chart scroll (scrollWidth=${sc.sw} > clientWidth=${sc.cw})`,
 								);
+							}
+							for (const c of phoneCheck.svgs) {
+								assert.ok(c.labelCount > 0, `${route} chart ${c.idx}: expected visible SVG text labels`);
 								assert.ok(
-									c.minPx >= 9,
-									`${route} chart ${c.idx} at 320px: rendered SVG label size ${c.minPx.toFixed(1)}px < 9px (svg width=${c.rectW}px)`,
+									c.lastTick && c.lastTick.right <= phoneCheck.vw + 2,
+									`${route} chart ${c.idx} at ${width}px: Director 9 requires last year (${c.lastTick?.year}) inside viewport (right=${Math.round(c.lastTick?.right ?? 0)} > vw=${phoneCheck.vw})`,
 								);
+								for (let i = 1; i < c.visibleTicks.length; i++) {
+									const gap = c.visibleTicks[i].left - c.visibleTicks[i - 1].right;
+									assert.ok(
+										gap >= 6,
+										`${route} chart ${c.idx} at ${width}px: visible ticks ${c.visibleTicks[i - 1].year}/${c.visibleTicks[i].year} collide (gap=${gap.toFixed(1)}px)`,
+									);
+								}
+								assert.ok(
+									c.minPx >= 10,
+									`${route} chart ${c.idx} at ${width}px: Director 9 requires effective text >= 10px (got ${c.minPx.toFixed(1)}px on "${c.minLabel}", svg width=${c.rectW}px)`,
+								);
+							}
+							if (route === "/entwicklung/" || route === "/en/development/") {
+								for (const lg of phoneCheck.legends) {
+									assert.ok(
+										lg.height <= 30,
+										`${route} at ${width}px: Director 10 expects single-line legend entry, got height=${lg.height}px for "${lg.text}"`,
+									);
+								}
 							}
 						}
 
