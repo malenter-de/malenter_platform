@@ -658,6 +658,14 @@ export interface components {
 			amounts: (number | null)[];
 			/** @description The single accounts printed below this row, in printed order. Always present in answers frozen from this schema revision on (older frozen answers lack it; clients reading earlier releases should treat a missing field as empty). Empty where the document prints no single accounts for this row, where the detailed table carrying them was held back (named in `document.held_back_tables`), or where the items do not add up to the row within rounding (half a euro per item). Accounts with a dash in every column are left out. */
 			items: components["schemas"]["AccountsItem"][];
+			/** @description Per-matter accounts after netting explicitly marked correction accounts against their base account for the closing year's actual column (computed in `packages/haushalt`, never in clients). */
+			netted_items?: components["schemas"]["NettedIncomeAccount"][];
+			/** @description Backend-computed verdict when non-cash or internal-charge accounts make up strictly more than 50 % of the closing year's printed row amount (after netting correction pairs), or null otherwise. */
+			cash_effect_dominance?: components["schemas"]["CashEffectDominance"] | null;
+			/** @description Sum of non-null closing-year actual amounts across `items`, or null when none are reported. */
+			items_actual_sum_eur?: number | null;
+			/** @description Sum of non-null updated-plan amounts across `items`, or null when no updated-plan column is reported. */
+			items_updated_plan_sum_eur?: number | null;
 		};
 		/** @description One single account printed below a row of an annual accounts statement (`AnnualAccounts.result` or `AnnualAccounts.financial`). Accounts with a dash in every column are omitted. */
 		AccountsItem: {
@@ -1221,15 +1229,19 @@ export interface components {
 			sources: components["schemas"]["IncomeUnitSource"][];
 			tax_overview_source: components["schemas"]["IncomeTaxOverviewSource"] | null;
 			/** @description Per-matter accounts after netting explicitly marked correction accounts against their base account (computed in `packages/haushalt` so clients never net accounts by label). */
-			netted_accounts?: components["schemas"]["NettedIncomeAccount"][];
+			netted_accounts: components["schemas"]["NettedIncomeAccount"][];
 			/** @description Per-year, per-account amounts pre-aggregated across units for multi-year account courses, omitting row-only fallbacks. */
-			course_accounts?: components["schemas"]["IncomeCourseAccount"][];
+			course_accounts: components["schemas"]["IncomeCourseAccount"][];
 			/** @description Original-plan per-account amounts pre-aggregated across units for multi-year courses when a supplementary budget dropped single accounts (uses `all_dropped_original_accounts` when a partial tax overview covers part of the row). */
-			dropped_course_accounts?: components["schemas"]["IncomeCourseAccount"][];
+			dropped_course_accounts: components["schemas"]["IncomeCourseAccount"][];
 			/** @description Verdict when non-cash or internal-charge accounts make up strictly more than 50 % of `amount_eur`, or null otherwise. */
-			cash_effect_dominance?: components["schemas"]["CashEffectDominance"] | null;
+			cash_effect_dominance: components["schemas"]["CashEffectDominance"] | null;
 			/** @description Sum of `dropped_original_accounts` in whole euros when the full row fell back to dropped originals, or null when no accounts were dropped or a partial tax overview covers part of the row. */
-			dropped_original_total_eur?: number | null;
+			dropped_original_total_eur: number | null;
+			/** @description For annual-accounts kinds carrying an updated-plan column, the printed updated-plan row amount in whole euros. */
+			updated_plan_row_eur?: number | null;
+			/** @description For annual-accounts kinds carrying an updated-plan column, the sum of updated-plan amounts across `accounts` in whole euros. */
+			updated_plan_accounts_sum_eur?: number | null;
 		};
 		/** @description One transfer-levy or interest-paid account (or synthetic other-units interest residual) under "paid on to district and state". */
 		LevyAccount: {
@@ -1304,6 +1316,8 @@ export interface components {
 			fiscal_year: number;
 			default: components["schemas"]["IncomeView"];
 			planned: components["schemas"]["IncomeView"] | null;
+			/** @description When `default.source_basis` is `accounts` and a released budget plan also prints an `actual` column for this fiscal year, the general-finance plan view for that actual column (`source_basis: "plan"`, `column_role: "actual"`), keeping single-scope general-finance tables comparable across accounts and plan years. */
+			plan_actual?: components["schemas"]["IncomeView"] | null;
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {

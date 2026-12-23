@@ -1349,6 +1349,31 @@ components:
             a euro per item). Accounts with a dash in every column are left
             out.
           items: {$ref: "#/components/schemas/AccountsItem"}
+        netted_items:
+          type: array
+          description: >-
+            Per-matter accounts after netting explicitly marked correction
+            accounts against their base account for the closing year's actual
+            column (computed in `packages/haushalt`, never in clients).
+          items: {$ref: "#/components/schemas/NettedIncomeAccount"}
+        cash_effect_dominance:
+          description: >-
+            Backend-computed verdict when non-cash or internal-charge accounts
+            make up strictly more than 50 % of the closing year's printed row
+            amount (after netting correction pairs), or null otherwise.
+          oneOf:
+            - {$ref: "#/components/schemas/CashEffectDominance"}
+            - {type: "null"}
+        items_actual_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of non-null closing-year actual amounts across `items`, or null
+            when none are reported.
+        items_updated_plan_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of non-null updated-plan amounts across `items`, or null when
+            no updated-plan column is reported.
     AccountsItem:
       type: object
       description: >-
@@ -2562,6 +2587,11 @@ components:
         - check
         - sources
         - tax_overview_source
+        - netted_accounts
+        - course_accounts
+        - dropped_course_accounts
+        - cash_effect_dominance
+        - dropped_original_total_eur
       properties:
         row: {type: integer, minimum: 1}
         label: {type: string}
@@ -2643,6 +2673,16 @@ components:
             Sum of `dropped_original_accounts` in whole euros when the full row
             fell back to dropped originals, or null when no accounts were
             dropped or a partial tax overview covers part of the row.
+        updated_plan_row_eur:
+          type: [integer, "null"]
+          description: >-
+            For annual-accounts kinds carrying an updated-plan column, the
+            printed updated-plan row amount in whole euros.
+        updated_plan_accounts_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            For annual-accounts kinds carrying an updated-plan column, the sum
+            of updated-plan amounts across `accounts` in whole euros.
     LevyAccount:
       type: object
       description: >-
@@ -2834,6 +2874,16 @@ components:
         fiscal_year: {type: integer}
         default: {$ref: "#/components/schemas/IncomeView"}
         planned:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeView"}
+            - {type: "null"}
+        plan_actual:
+          description: >-
+            When `default.source_basis` is `accounts` and a released budget
+            plan also prints an `actual` column for this fiscal year, the
+            general-finance plan view for that actual column (`source_basis:
+            "plan"`, `column_role: "actual"`), keeping single-scope
+            general-finance tables comparable across accounts and plan years.
           oneOf:
             - {$ref: "#/components/schemas/IncomeView"}
             - {type: "null"}
