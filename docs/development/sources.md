@@ -61,8 +61,16 @@ comparison locally and writes nothing.
      `archive_path` (starting with the version folder, e.g.
      `2027-02-20/Finanzen/Haushaltsplan_2027.pdf`), `fetched_at` and `order`
      for every document to load — or `archive_path` and `skip_reason` for one
-     left out on purpose. Existing entries keep these fields across future
+     left out on purpose. Unchanged entries keep these fields across future
      `--update` runs, even if the publisher later withdraws the file.
+   - If the publisher **replaced a document under the same address**, `--update`
+     marks the previously archived entry `withdrawn: true` with a `skip_reason`
+     (leaving its old `archive_path` and `bytes` intact) and writes a fresh
+     active entry with the new server metadata and no `archive_path`. Keep both
+     entries: add `archive_path`, `fetched_at` and `order` to the new active
+     entry once the new version is archived, and future `--update` runs preserve
+     both. `just pipeline` also refuses any loaded state entry whose archived
+     file size disagrees with `bytes`.
    - For a `[files]` source, add a matching `[[load.documents]]` entry (`path`
      + `fetched_at`, or `path` + `skip_reason`) in that same source TOML file.
    - Verify with `just pipeline --instance instances/<instance> --plan` that no

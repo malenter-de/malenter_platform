@@ -222,11 +222,16 @@ and `order`, or by appending the entry directly):
 Because `[archives].budget` points to the budget dataset root, `archive_path`
 starts with the version folder (`2027-02-20/...`) and no existing entry needs
 to move. Subsequent `malenter.discover --update` runs preserve `archive_path`,
-`fetched_at`, `order` and `skip_reason` on existing entries — including
-archived documents the publisher later removes (`withdrawn: true`). An archived
-document that is intentionally not loaded (such as an official notice or
-annex-only PDF) carries `archive_path` and `skip_reason` instead of
-`fetched_at` and `order`.
+`fetched_at`, `order` and `skip_reason` on unchanged entries — including
+archived documents the publisher later removes (`withdrawn: true`). When a
+publisher replaces a document at the **same** address, `--update` preserves the
+previously archived version as a `withdrawn: true` entry with `skip_reason` and
+emits a fresh active entry without `archive_path` so the old file is never
+silently loaded under the new metadata; add `archive_path`, `fetched_at` and
+`order` to the new entry after archiving the new version, and both entries
+survive subsequent `--update` runs. An archived document that is intentionally
+not loaded (such as an official notice, annex-only PDF, or superseded version)
+carries `archive_path` and `skip_reason` instead of `fetched_at` and `order`.
 
 For `[files]` sources (`population.toml`, `population_history.toml`,
 `core_budget_debt.toml`, `real_tax_comparison.toml`, `wegweiser_finances.toml`),

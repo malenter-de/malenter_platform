@@ -102,6 +102,7 @@ class LoadDocument:
     instance_path: str | None = None
     kind: str | None = None
     year: int | None = None
+    expected_bytes: int | None = None
 
     @property
     def document_name(self) -> str:
@@ -445,6 +446,16 @@ def _parse_state_documents(
         _validate_fetched_at(fetched_at, state_path, f"{prefix}.fetched_at")
         kind = _require_non_empty_str(entry, "kind", state_path, f"{prefix}.kind")
         year = _require_positive_int(entry, "year", state_path, f"{prefix}.year")
+        raw_bytes = entry.get("bytes")
+        expected_bytes: int | None = None
+        if raw_bytes is not None:
+            if isinstance(raw_bytes, bool) or not isinstance(raw_bytes, int) or raw_bytes < 0:
+                msg = (
+                    f"{state_path}: field '{prefix}.bytes' must be a non-negative integer, "
+                    f"got {raw_bytes!r}"
+                )
+                raise PipelineConfigError(msg)
+            expected_bytes = raw_bytes
         resolved_path = _resolve_relative_path(
             archive_dir, archive_path, state_path, f"{prefix}.archive_path"
         )
@@ -460,6 +471,7 @@ def _parse_state_documents(
                 order=order,
                 kind=kind,
                 year=year,
+                expected_bytes=expected_bytes,
             )
         )
 
@@ -722,6 +734,7 @@ def validate_archives(
         raise ArchiveError(msg)
 
     missing_files: list[str] = []
+    size_mismatches: list[str] = []
     accounted_by_dir: dict[Path, set[Path]] = {}
     sources_by_dir: dict[Path, list[str]] = {}
 
@@ -738,8 +751,16 @@ def validate_archives(
                 missing_files.append(
                     f"{spec.stem}: listed document absent from archive: {doc.resolved_path}"
                 )
-            elif doc.archive_path is not None:
-                accounted_by_dir[archive_root].add(doc.resolved_path.resolve())
+            else:
+                if doc.expected_bytes is not None:
+                    actual_size = doc.resolved_path.stat().st_size
+                    if actual_size != doc.expected_bytes:
+                        size_mismatches.append(
+                            f"{spec.stem}: {doc.resolved_path} is {actual_size} bytes on disk, "
+                            f"but state records {doc.expected_bytes} bytes"
+                        )
+                if doc.archive_path is not None:
+                    accounted_by_dir[archive_root].add(doc.resolved_path.resolve())
 
         for skip in spec.skipped:
             if skip.resolved_path is None:
@@ -753,6 +774,10 @@ def validate_archives(
 
     if missing_files:
         msg = "Listed document(s) absent from archive:\n  " + "\n  ".join(missing_files)
+        raise ArchiveError(msg)
+
+    if size_mismatches:
+        msg = "Archived file size disagrees with source state:\n  " + "\n  ".join(size_mismatches)
         raise ArchiveError(msg)
 
     unlisted_files: list[str] = []

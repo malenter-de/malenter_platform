@@ -38,7 +38,7 @@ import sys
 import time
 import tomllib
 import unicodedata
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -744,6 +744,41 @@ def with_metadata(document: Document, client: Client) -> Document | None:
     )
 
 
+def _split_state_by_url(
+    state: Sequence[Document],
+) -> tuple[dict[str, Document], dict[str, list[Document]]]:
+    """Partition state entries by URL into the primary watched entry and preserved historical ones.
+
+    A URL may carry more than one entry when a publisher replaced a document at the
+    same address: one active entry tracks the current server file while earlier
+    archived versions stay recorded with ``skip_reason`` (or ``withdrawn=True``).
+    """
+    grouped: dict[str, list[Document]] = {}
+    for doc in state:
+        grouped.setdefault(normalise_url(doc.url), []).append(doc)
+
+    primary: dict[str, Document] = {}
+    preserved: dict[str, list[Document]] = {}
+    for key, docs in grouped.items():
+        chosen_idx = 0
+        for predicate in (
+            lambda d: not d.withdrawn and d.skip_reason is None,
+            lambda d: not d.withdrawn,
+            lambda d: d.skip_reason is None,
+        ):
+            match = next((idx for idx, doc in enumerate(docs) if predicate(doc)), None)
+            if match is not None:
+                chosen_idx = match
+                break
+        primary[key] = docs[chosen_idx]
+        extras = [
+            doc for idx, doc in enumerate(docs) if idx != chosen_idx and _has_load_metadata(doc)
+        ]
+        if extras:
+            preserved[key] = extras
+    return primary, preserved
+
+
 def compare(
     before: list[Document],
     now: list[Document],
@@ -755,7 +790,7 @@ def compare(
     Args:
         before: The documents of the last state.
         now: The documents found and asked for in this run (including settled
-            withdrawn ``[files]`` entries).
+            withdrawn ``[files]`` entries and preserved superseded versions).
         gone: Documents that stopped answering in this run.
         declared_urls: URLs declared under ``[files]`` in the source TOML. A
             declared URL with no previous baseline in ``before`` is reported in
@@ -764,13 +799,13 @@ def compare(
     Returns:
         New, changed, vanished and unseeded documents.
     """
-    old = {normalise_url(d.url): d for d in before}
+    old, _ = _split_state_by_url(before)
+    current_primary, _ = _split_state_by_url(now)
     declared = {normalise_url(u) for u in declared_urls}
     report = Report(vanished=gone)
-    for document in now:
+    for key, document in current_primary.items():
         if document.withdrawn:
             continue
-        key = normalise_url(document.url)
         previous = old.get(key)
         if previous is None:
             if key in declared:
@@ -779,11 +814,7 @@ def compare(
                 report.new.append(document)
         elif previous.withdrawn:
             report.new.append(document)
-        elif (previous.bytes, previous.last_modified, previous.etag) != (
-            document.bytes,
-            document.last_modified,
-            document.etag,
-        ):
+        elif not _metadata_unchanged(previous, document):
             report.changed.append((previous, document))
     return report
 
@@ -801,16 +832,54 @@ def _has_load_metadata(document: Document) -> bool:
     )
 
 
+def _metadata_unchanged(previous: Document, current: Document) -> bool:
+    """Return whether server-side identity headers are unchanged between two checks."""
+    return (previous.bytes, previous.last_modified, previous.etag) == (
+        current.bytes,
+        current.last_modified,
+        current.etag,
+    )
+
+
 def _carry_load_metadata(document: Document, previous: Document | None) -> Document:
-    """Preserve instance load metadata from ``previous`` when refreshing a known URL."""
+    """Preserve instance load metadata from ``previous`` only while the file is unchanged.
+
+    When a publisher replaces a document at the same address (size, modification
+    date or ETag changed), load metadata is cleared on the updated entry so the
+    old archived file is never silently loaded under the new server metadata.
+    """
     if previous is None:
         return document
+    if not document.withdrawn and not _metadata_unchanged(previous, document):
+        return dataclasses.replace(
+            document,
+            archive_path=None,
+            fetched_at=None,
+            order=None,
+            skip_reason=None,
+        )
     return dataclasses.replace(
         document,
         archive_path=previous.archive_path,
         fetched_at=previous.fetched_at,
         order=previous.order,
         skip_reason=previous.skip_reason,
+    )
+
+
+def _superseded_entry(previous: Document | None, current: Document) -> Document | None:
+    """Return a preserved historical entry when an archived document changed on the server."""
+    if previous is None or current.withdrawn or previous.archive_path is None:
+        return None
+    if _metadata_unchanged(previous, current):
+        return None
+    reason = previous.skip_reason or "Superseded by newer version at the same address."
+    return dataclasses.replace(
+        previous,
+        withdrawn=True,
+        fetched_at=None,
+        order=None,
+        skip_reason=reason,
     )
 
 
@@ -831,7 +900,7 @@ def run(
 
     Returns:
         The new state, which keeps documents no page links any more that still
-        answer (and settled withdrawn ``[files]`` entries), and the report.
+        answer (and settled withdrawn or superseded archived entries), and the report.
     """
     if source.manual_check is not None:
         if today.month == source.manual_check.month and (
@@ -842,11 +911,17 @@ def run(
         return state, Report()
 
     errors: list[str] = []
-    old_by_url = {normalise_url(d.url): d for d in state}
+    old_by_url, preserved_by_url = _split_state_by_url(state)
     now: list[Document] = []
     seen: set[str] = set()
     not_found: set[str] = set()
     gone: list[Document] = []
+
+    def _record_live(answered: Document, previous: Document | None) -> None:
+        now.append(_carry_load_metadata(answered, previous))
+        superseded = _superseded_entry(previous, answered)
+        if superseded is not None:
+            now.append(superseded)
 
     for document in candidates(source, client, full, today, errors=errors):
         key = normalise_url(document.url)
@@ -862,7 +937,7 @@ def run(
             continue
         if answered is not None:
             seen.add(key)
-            now.append(_carry_load_metadata(answered, old_by_url.get(key)))
+            _record_live(answered, old_by_url.get(key))
         else:
             not_found.add(key)
 
@@ -886,7 +961,7 @@ def run(
                     now.append(dataclasses.replace(old_by_url[url]))
                 continue
         if answered is not None:
-            now.append(_carry_load_metadata(answered, old_by_url.get(url)))
+            _record_live(answered, old_by_url.get(url))
         else:
             prev = old_by_url.get(url)
             now.append(
@@ -895,8 +970,7 @@ def run(
             if prev is None or not prev.withdrawn:
                 gone.append(declared_doc)
 
-    for document in state:
-        key = normalise_url(document.url)
+    for key, document in old_by_url.items():
         if key in seen:
             continue
         seen.add(key)
@@ -914,13 +988,21 @@ def run(
                 now.append(dataclasses.replace(document))
                 continue
         if answered is not None:
-            now.append(answered)
+            _record_live(answered, document)
         else:
             gone.append(document)
             if _has_load_metadata(document):
                 now.append(dataclasses.replace(document, withdrawn=True))
 
-    now.sort(key=lambda d: d.url)
+    existing_keys = {(normalise_url(d.url), d.archive_path) for d in now}
+    for extras in preserved_by_url.values():
+        for extra in extras:
+            pair = (normalise_url(extra.url), extra.archive_path)
+            if pair not in existing_keys:
+                existing_keys.add(pair)
+                now.append(dataclasses.replace(extra))
+
+    now.sort(key=lambda d: (d.url, d.skip_reason is not None, d.archive_path or ""))
     declared_urls = {normalise_url(url) for _, url in source.files}
     report = compare(state, now, gone, declared_urls=declared_urls)
     report.errors.extend(errors)

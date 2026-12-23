@@ -321,6 +321,7 @@ class StateDocument:
     year: int | None
     bytes: int | None
     source_date: date | None = None
+    skip_reason: str | None = None
 
     @property
     def filename(self) -> str:
@@ -368,6 +369,12 @@ class SourceConfig:
             by_size = [doc for doc in matches if doc.bytes == file_bytes]
             if len(by_size) == 1:
                 return by_size[0]
+            if by_size:
+                matches = by_size
+        if len(matches) > 1:
+            active = [doc for doc in matches if doc.skip_reason is None]
+            if len(active) == 1:
+                return active[0]
         if len(matches) > 1:
             urls = ", ".join(doc.url for doc in matches)
             msg = (
@@ -1559,6 +1566,9 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
             entry, "bytes", state_path, f"{prefix}.bytes", non_negative=True
         )
         source_date = _optional_source_date(entry, state_path, prefix)
+        skip_reason = _optional_non_empty_str(
+            entry, "skip_reason", state_path, f"{prefix}.skip_reason"
+        )
         documents.append(
             StateDocument(
                 url=url,
@@ -1567,6 +1577,7 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
                 year=year,
                 bytes=doc_bytes,
                 source_date=source_date,
+                skip_reason=skip_reason,
             )
         )
 
