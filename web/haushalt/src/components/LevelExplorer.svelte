@@ -206,6 +206,7 @@ export interface ExplorerRow {
 	subLabel?: string;
 	ringSubLabel?: string;
 	subLabelLang?: string;
+	note?: string;
 	reported?: boolean;
 }
 
@@ -213,6 +214,8 @@ export interface ExplorerSegment {
 	key: string;
 	label: string;
 	shortLabel?: string;
+	/** When true, show the ranked number key on the ring instead of a long truncated text label. */
+	preferNumberKey?: boolean;
 	labelLang?: string;
 	isOther: boolean;
 	amountShort: string;
@@ -263,6 +266,8 @@ interface Props {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
+	/** Optional maximum SVG viewBox width; wide side labels demote to number keys so the ring centre stays readable. */
+	maxSvgWidth?: number;
 	/** Optional second total shown in the ring centre when split and totals come from different bases (M9). */
 	centreSecondary?: RingCentreSecondary | null;
 	/** Optional link in the ring's centre back up to the parent level ("↑ {parent}"). */
@@ -299,6 +304,7 @@ const {
 	centreAmountExact,
 	centreLabel,
 	centreLabelLang,
+	maxSvgWidth,
 	centreSecondary = null,
 	parentHref,
 	parentLabel,
@@ -448,7 +454,8 @@ const ringData = $derived.by(() => {
 	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
-		const showFullLabel = datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9;
+		const showFullLabel =
+			!datum.data.preferNumberKey && (datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9);
 		const sin = Math.sin(midAngle);
 		const cos = Math.cos(midAngle);
 		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
@@ -483,81 +490,128 @@ const ringData = $derived.by(() => {
 		};
 	});
 
-	// Determine whether either side needs extra vertical height so stacked labels never crowd or clip.
-	const sideTotalHeight = (side: "right" | "left") => {
-		const list = arcs.filter((a) => a.side === side);
-		if (list.length === 0) return 0;
-		return list.reduce((sum, a) => sum + a.boxH, 0) + (list.length - 1) * gapY + 2 * padY;
+	const layoutArcs = () => {
+		const sideTotalHeight = (side: "right" | "left") => {
+			const list = arcs.filter((a) => a.side === side);
+			if (list.length === 0) return 0;
+			return list.reduce((sum, a) => sum + a.boxH, 0) + (list.length - 1) * gapY + 2 * padY;
+		};
+		const height = Math.max(RING_HEIGHT, Math.ceil(Math.max(sideTotalHeight("right"), sideTotalHeight("left"))));
+		const cy = height / 2;
+
+		// Relax label Y coordinates per side (two-pass top-down + bottom-up) to guarantee zero pairwise overlap.
+		for (const side of ["right", "left"] as const) {
+			const list = arcs.filter((a) => a.side === side);
+			for (const item of list) {
+				item.labelY = cy - item.cos * (edgeR + 54);
+				// On a sparse side (<= 3 labels), nudge wide equatorial labels toward the top/bottom arc
+				// so they hug the ring's curve instead of widening the viewBox.
+				if (list.length <= 3 && item.showFullLabel && Math.abs(item.cos) < 0.48) {
+					const dir = item.cos >= 0 ? -1 : 1;
+					item.labelY = cy + dir * Math.max(Math.abs(item.labelY - cy), edgeR * 0.72);
+				}
+			}
+			list.sort((a, b) => a.labelY - b.labelY);
+			for (let i = 0; i < list.length; i++) {
+				const curr = list[i];
+				const minTop = padY + curr.boxH / 2;
+				if (i === 0) {
+					if (curr.labelY < minTop) curr.labelY = minTop;
+				} else {
+					const prev = list[i - 1];
+					const minY = prev.labelY + prev.boxH / 2 + curr.boxH / 2 + gapY;
+					if (curr.labelY < minY) curr.labelY = minY;
+				}
+			}
+			for (let i = list.length - 1; i >= 0; i--) {
+				const curr = list[i];
+				const maxBottom = height - padY - curr.boxH / 2;
+				if (i === list.length - 1) {
+					if (curr.labelY > maxBottom) curr.labelY = maxBottom;
+				} else {
+					const next = list[i + 1];
+					const maxY = next.labelY - next.boxH / 2 - curr.boxH / 2 - gapY;
+					if (curr.labelY > maxY) curr.labelY = maxY;
+				}
+			}
+		}
+
+		// Place X outside the ring's horizontal contour across each label's full vertical span,
+		// keeping right labels >= RING_CX + 8 and left labels <= RING_CX - 8 so sides never cross.
+		let padLeft = 0;
+		let padRight = 0;
+		const overhangs = new Map<ArcLabelItem, number>();
+		for (const item of arcs) {
+			const top = item.labelY - item.boxH / 2;
+			const bottom = item.labelY + item.boxH / 2;
+			const closestDy = cy >= top && cy <= bottom ? 0 : Math.min(Math.abs(top - cy), Math.abs(bottom - cy));
+			const ringX = closestDy < ringClearR ? Math.sqrt(ringClearR * ringClearR - closestDy * closestDy) : 0;
+			const offset = Math.max(8, ringX + 5);
+			item.labelX = item.side === "right" ? RING_CX + offset : RING_CX - offset;
+
+			const estW = item.showFullLabel
+				? Math.max(
+						...item.nameLines.map((l) => estimateTextWidth(l, 20.0)),
+						estimateTextWidth(item.segment.shareDirectLabel, 20.4),
+					)
+				: estimateTextWidth(String(item.smallNumber ?? ""), 20.4);
+			const overhang = item.side === "right" ? item.labelX + estW + 4 - RING_WIDTH : 4 - (item.labelX - estW);
+			overhangs.set(item, Math.max(0, overhang));
+			if (item.side === "right") {
+				padRight = Math.max(padRight, overhang);
+			} else {
+				padLeft = Math.max(padLeft, overhang);
+			}
+		}
+
+		const extraLeft = Math.ceil(Math.max(0, padLeft));
+		const extraRight = Math.ceil(Math.max(0, padRight));
+		return {
+			svgHeight: height,
+			ringCy: cy,
+			extraLeft,
+			svgWidth: RING_WIDTH + extraLeft + extraRight,
+			overhangs,
+		};
 	};
-	const svgHeight = Math.max(RING_HEIGHT, Math.ceil(Math.max(sideTotalHeight("right"), sideTotalHeight("left"))));
-	const ringCy = svgHeight / 2;
 
-	// Relax label Y coordinates per side (two-pass top-down + bottom-up) to guarantee zero pairwise overlap.
-	for (const side of ["right", "left"] as const) {
-		const list = arcs.filter((a) => a.side === side);
-		for (const item of list) {
-			item.labelY = ringCy - item.cos * (edgeR + 54);
-			// On a sparse side (<= 2 labels), nudge wide equatorial labels toward the top/bottom arc
-			// so they hug the ring's curve instead of widening the viewBox.
-			if (list.length <= 3 && item.showFullLabel && Math.abs(item.cos) < 0.48) {
-				const dir = item.cos >= 0 ? -1 : 1;
-				item.labelY = ringCy + dir * Math.max(Math.abs(item.labelY - ringCy), edgeR * 0.72);
+	// Outer-ring mode uses 104x90 (hypot 137.53 <= innerRadius 138) so narrow 320 px rings
+	// keep enough horizontal room for complete centre and parent labels without ellipses.
+	const centreHalfW = outerRing ? 104 : 101;
+	const centreHalfH = outerRing ? 90 : 101;
+	const centreLabelFitsAt = (w: number) =>
+		fitsCentreLines(centreLabel, (2 * centreHalfW * 288) / w - 2, {
+			maxLines: 2,
+			fontPx: 12,
+			weightFactor: 1,
+		});
+	const baseCentreLabelFits = centreLabelFitsAt(RING_WIDTH);
+
+	let layout = layoutArcs();
+	if (maxSvgWidth !== undefined) {
+		while (layout.svgWidth > maxSvgWidth || (baseCentreLabelFits && !centreLabelFitsAt(layout.svgWidth))) {
+			let worst: ArcLabelItem | null = null;
+			let worstOverhang = 0;
+			for (const item of arcs) {
+				if (!item.showFullLabel || item.segment.isOther) continue;
+				const ov = layout.overhangs.get(item) ?? 0;
+				if (ov > worstOverhang) {
+					worstOverhang = ov;
+					worst = item;
+				}
 			}
-		}
-		list.sort((a, b) => a.labelY - b.labelY);
-		for (let i = 0; i < list.length; i++) {
-			const curr = list[i];
-			const minTop = padY + curr.boxH / 2;
-			if (i === 0) {
-				if (curr.labelY < minTop) curr.labelY = minTop;
-			} else {
-				const prev = list[i - 1];
-				const minY = prev.labelY + prev.boxH / 2 + curr.boxH / 2 + gapY;
-				if (curr.labelY < minY) curr.labelY = minY;
-			}
-		}
-		for (let i = list.length - 1; i >= 0; i--) {
-			const curr = list[i];
-			const maxBottom = svgHeight - padY - curr.boxH / 2;
-			if (i === list.length - 1) {
-				if (curr.labelY > maxBottom) curr.labelY = maxBottom;
-			} else {
-				const next = list[i + 1];
-				const maxY = next.labelY - next.boxH / 2 - curr.boxH / 2 - gapY;
-				if (curr.labelY > maxY) curr.labelY = maxY;
-			}
+			if (!worst) break;
+			worst.showFullLabel = false;
+			worst.nameLines = [];
+			worst.boxH = 23;
+			const num = rowPositionBySegKey.get(worst.segment.key) ?? arcs.indexOf(worst) + 1;
+			worst.smallNumber = num;
+			smallNumberBySegKey.set(worst.segment.key, num);
+			layout = layoutArcs();
 		}
 	}
 
-	// Place X outside the ring's horizontal contour across each label's full vertical span,
-	// keeping right labels >= RING_CX + 8 and left labels <= RING_CX - 8 so sides never cross.
-	let padLeft = 0;
-	let padRight = 0;
-	for (const item of arcs) {
-		const top = item.labelY - item.boxH / 2;
-		const bottom = item.labelY + item.boxH / 2;
-		const closestDy =
-			ringCy >= top && ringCy <= bottom ? 0 : Math.min(Math.abs(top - ringCy), Math.abs(bottom - ringCy));
-		const ringX = closestDy < ringClearR ? Math.sqrt(ringClearR * ringClearR - closestDy * closestDy) : 0;
-		const offset = Math.max(8, ringX + 5);
-		item.labelX = item.side === "right" ? RING_CX + offset : RING_CX - offset;
-
-		const estW = item.showFullLabel
-			? Math.max(
-					...item.nameLines.map((l) => estimateTextWidth(l, 20.0)),
-					estimateTextWidth(item.segment.shareDirectLabel, 20.4),
-				)
-			: estimateTextWidth(String(item.smallNumber ?? ""), 20.4);
-		if (item.side === "right") {
-			padRight = Math.max(padRight, item.labelX + estW + 4 - RING_WIDTH);
-		} else {
-			padLeft = Math.max(padLeft, 4 - (item.labelX - estW));
-		}
-	}
-
-	const extraLeft = Math.ceil(Math.max(0, padLeft));
-	const extraRight = Math.ceil(Math.max(0, padRight));
-	const svgWidth = RING_WIDTH + extraLeft + extraRight;
+	const { svgHeight, ringCy, extraLeft, svgWidth } = layout;
 	const ringCx = RING_CX + extraLeft;
 
 	for (const item of arcs) {
@@ -575,8 +629,6 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	const centreHalfW = outerRing ? 90 : 101;
-	const centreHalfH = outerRing ? 104 : 101;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
@@ -895,6 +947,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									subLabel={row.subLabel}
 									ringSubLabel={row.ringSubLabel}
 									subLabelLang={row.subLabelLang}
+									note={row.note}
 									reported={row.reported}
 								/>
 							</div>
@@ -918,6 +971,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								subLabel={row.subLabel}
 								ringSubLabel={row.ringSubLabel}
 								subLabelLang={row.subLabelLang}
+								note={row.note}
 								reported={row.reported}
 							/>
 						{/if}
@@ -1283,7 +1337,7 @@ a.ring-rest-slice:hover .ring-rest {
 }
 
 .ring-box-outer .ring-centre {
-	inset: 27.4% 33.4%;
+	inset: 30.5% 30.7%;
 }
 
 .rc-amt {

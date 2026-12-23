@@ -1,0 +1,348 @@
+---
+// Shared view for annual-accounts expense-kind drill-down pages (Req 6):
+// /{year}/ausgaben/{kind}/ and /en/{year}/expenses/{kind}/.
+// Mirrors annual-accounts income-kind pages: plain name first, official term
+// second, LevelExplorer in whole-budget neutral shades with outer context ring
+// of all expense kinds, full accounts table (result, updated plan, difference,
+// PDF page, cash-effect marks, single rounding note, CSV download), multi-year
+// accounts course, and SourceNotice linking the annual accounts document.
+import AccountsItemsTable from "../components/AccountsItemsTable.svelte";
+import ControlBar, { type ControlBarGroup } from "../components/ControlBar.astro";
+import DirectoryLink from "../components/DirectoryLink.astro";
+import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
+import LevelExplorer from "../components/LevelExplorer.svelte";
+import PageTrails from "../components/PageTrails.astro";
+import SourceNotice from "../components/SourceNotice.astro";
+import TermNotes from "../components/TermNotes.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import {
+	dataDocumentRoute,
+	directoryRoute,
+	expenseKindAlternates,
+	expenseKindRoute,
+	frozenApiUrl,
+	type GlossaryTermId,
+	routes,
+	urlHost,
+	yearRoute,
+} from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import {
+	collectAccountsDrilldownRows,
+	extractAccountsKindBreakdown,
+	prepareAccountsItemsTableModel,
+	prepareAccountsKindExplorer,
+	prepareExpenseKindItemsCourse,
+} from "../lib/accounts-items.ts";
+import { type AnnualAccounts, getAccounts, getBudget, resolveMunicipality } from "../lib/api/index.ts";
+import { getNavigableYears, hasAccountsResult, resolveYearContext } from "../lib/budget.ts";
+import { formatEuroShort } from "../lib/format.ts";
+import { buildDistinctTitle } from "../lib/page-meta.ts";
+import { buildExpenseKindContext } from "../lib/plan-header.ts";
+import { fill, tokenize } from "../lib/text.ts";
+import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+	fiscalYear: number;
+	row: number;
+}
+
+const { locale, fiscalYear, row } = Astro.props;
+const t = copy[locale];
+const ek = t.expenseKind;
+const dataLang = locale === "de" ? undefined : "de";
+
+const selected = await resolveMunicipality();
+const budget = await getBudget(selected.area.ars);
+const ctx = resolveYearContext(budget, fiscalYear, "default");
+
+const navigableYears = getNavigableYears(budget);
+const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
+const loadedAccountsPairs = await Promise.all(
+	accountsYears.map(async (fy) => [fy.fiscal_year, await getAccounts(selected.area.ars, fy.fiscal_year)] as const),
+);
+const accountsByYear = new Map<number, AnnualAccounts>(loadedAccountsPairs);
+const accounts = accountsByYear.get(fiscalYear);
+if (!accounts) {
+	throw new Error(`No released annual accounts for ${fiscalYear} (expense row ${row}).`);
+}
+
+const breakdown = extractAccountsKindBreakdown(accounts, row, "expenses", locale);
+if (!breakdown) {
+	throw new Error(`No expense breakdown items for row ${row} in annual accounts ${fiscalYear}.`);
+}
+
+const kindLabel = breakdown.plainLabel;
+const kindLabelLang = breakdown.plainLabelLang;
+const officialLabel = breakdown.officialLabel;
+const dominanceNote = breakdown.dominance?.line ?? null;
+const headlineAmount = breakdown.rowActual ?? breakdown.itemsActualSum;
+
+const drilldownRows = new Set(collectAccountsDrilldownRows(accounts, "expenses"));
+const explorer = prepareAccountsKindExplorer({
+	accounts,
+	breakdown,
+	drilldownRows,
+	locale,
+});
+const tableModel = prepareAccountsItemsTableModel(breakdown, fiscalYear, locale);
+const itemsCourse = prepareExpenseKindItemsCourse({
+	row,
+	kindLabel,
+	fiscalYear,
+	accountsByYear,
+	locale,
+	suppressTruncatedLabelNote: Boolean(tableModel.truncatedLabelNote),
+});
+const planHeader = await buildExpenseKindContext(selected.area.ars, budget, ctx, row, kindLabel, locale);
+
+const yearHref = yearRoute(locale, fiscalYear, "default");
+const currentHref = expenseKindRoute(locale, fiscalYear, row, kindLabel);
+
+const trailSteps: TrailStep[] = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: String(fiscalYear), href: yearHref },
+	{ label: kindLabel, labelLang: kindLabelLang, href: currentHref },
+];
+const parentStep = trailSteps[trailSteps.length - 2];
+
+const controlBarGroups: ControlBarGroup[] = [
+	{
+		id: "form",
+		label: t.ui.controlGroupForm,
+		kind: "radios",
+		radioName: `picture-${locale}-${fiscalYear}-expenses-${row}`,
+		options: [
+			{ value: "ring", label: explorer.pictureRingLabel, isCurrent: true },
+			{ value: "bars", label: explorer.pictureBarsLabel, isCurrent: false },
+		],
+	},
+];
+
+const alternates = expenseKindAlternates(fiscalYear, row, kindLabel);
+const pageTitle = buildDistinctTitle(kindLabel, fill(ek.metaTitleQualifier, { year: fiscalYear }));
+const description = fill(ek.metaDescription, {
+	kindName: kindLabel,
+	year: fiscalYear,
+	municipality: accounts.area.name,
+	amount: headlineAmount !== null ? formatEuroShort(headlineAmount, locale) : t.lensView.notReported,
+});
+const primaryApiPath = `/v1/budget/${accounts.area.ars}/accounts/${fiscalYear}`;
+const sourceColumnText = fill(t.source.accountsSourceLine, { year: fiscalYear });
+
+const termIds: GlossaryTermId[] = [
+	"ergebnisplan",
+	"aufwendungen",
+	"ordentlicher-haushalt",
+	"interne-leistungsbeziehungen",
+	"ist-ergebnis",
+];
+const allTermNotes = buildTermNotes(termIds, locale);
+---
+
+<Layout
+	locale={locale}
+	alternates={alternates}
+	planHeader={planHeader}
+	title={pageTitle}
+	description={description}
+	municipality={accounts.area.name}
+	release={accounts.release}
+	bleed={true}
+	alternateJsonHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+>
+	<section class="section hero" data-level-head data-expense-kind={String(row)}>
+		<div class="wrap hero-stack">
+			<PageTrails
+				trails={[{ ariaLabel: t.ui.breadcrumb, items: trailSteps }]}
+				parentStep={parentStep}
+				parentAriaLabel={fill(t.ui.parentLinkAria, { label: parentStep.label })}
+				detailsSummary={t.ui.trailSummary}
+			/>
+
+			<p class="eyebrow mono">{ek.eyebrow}</p>
+
+			<h1 class="display-lg">
+				{tokenize(ek.heading).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "year" ? (
+						fiscalYear
+					) : part.key === "kindName" ? (
+						kindLabelLang ? (
+							<span lang={kindLabelLang}>{kindLabel}</span>
+						) : (
+							kindLabel
+						)
+					) : null,
+				)}
+			</h1>
+
+			{officialLabel && (
+				<p class="official-name" data-official-kind-label>
+					{tokenize(t.income.officialNameLine).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "official" ? (
+							dataLang ? (
+								<span lang={dataLang}>{officialLabel}</span>
+							) : (
+								officialLabel
+							)
+						) : null,
+					)}
+				</p>
+			)}
+
+			<ControlBar
+				ariaLabel={t.ui.controlBarLabel}
+				groups={controlBarGroups}
+				note={null}
+				sourceJumpLabel={t.source.jumpLabel}
+				sourceJumpAriaLabel={t.source.jumpAriaLabel}
+			/>
+		</div>
+	</section>
+
+	<section class="section picture-section" aria-labelledby="expense-kind-heading" data-picture-section>
+		<div class="wrap section-stack">
+			<h2 id="expense-kind-heading" class="display-md">
+				{tokenize(ek.ringHeading).map((part) =>
+					part.kind === "text" ? (
+						part.value
+					) : part.key === "kindName" ? (
+						kindLabelLang ? (
+							<span lang={kindLabelLang}>{kindLabel}</span>
+						) : (
+							kindLabel
+						)
+					) : null,
+				)}
+			</h2>
+
+			{dominanceNote && (
+				<p class="expense-dominance-note" data-cash-effect-dominance>
+					{dominanceNote}
+				</p>
+			)}
+
+			<LevelExplorer
+				showPictureSwitch={false}
+				radioName={`picture-${locale}-${fiscalYear}-expenses-${row}`}
+				pictureSwitchLegend={explorer.pictureSwitchLegend}
+				pictureRingLabel={explorer.pictureRingLabel}
+				pictureBarsLabel={explorer.pictureBarsLabel}
+				centreAmountShort={explorer.centreAmountShort}
+				centreAmountExact={explorer.centreAmountExact}
+				centreLabel={explorer.centreLabel}
+				centreLabelLang={explorer.centreLabelLang}
+				maxSvgWidth={explorer.maxSvgWidth}
+				parentHref={explorer.parentHref}
+				parentLabel={explorer.parentLabel}
+				parentLabelLang={explorer.parentLabelLang}
+				sumSummaryPrefix={explorer.sumSummaryPrefix}
+				sumSummaryAmount={explorer.sumSummaryAmount}
+				sumSummaryDetail={explorer.sumSummaryDetail}
+				rows={explorer.rows}
+				segments={explorer.segments}
+				outerRing={explorer.outerRing}
+				otherNote={explorer.otherNote}
+				ringNote={explorer.ringNote}
+				expensesBasisSummary={explorer.expensesBasisSummary}
+			/>
+
+			<DirectoryLink
+				prompt={t.directory.prompt}
+				label={t.directory.linkLabel}
+				href={directoryRoute(locale, fiscalYear)}
+			/>
+		</div>
+	</section>
+
+	<section class="section rule-top" data-accounts-items-section>
+		<div class="wrap section-stack">
+			<AccountsItemsTable model={tableModel} />
+		</div>
+	</section>
+
+	{itemsCourse.show && (
+		<section
+			id="verlauf"
+			class="section rule-top items-course-section"
+			aria-labelledby="expense-kind-years-heading"
+			data-expense-kind-years
+		>
+			<div class="wrap section-stack">
+				<h2 id="expense-kind-years-heading" class="display-md">
+					{itemsCourse.heading}
+				</h2>
+				<ItemsYearsCourse idPrefix={`expense-kind-${row}-${locale}`} model={itemsCourse} />
+			</div>
+		</section>
+	)}
+
+	<section class="section rule-top" data-source-section>
+		<div class="wrap section-stack">
+			<SourceNotice
+				heading={t.source.heading}
+				documentTitle={accounts.document.title}
+				documentTitleLang={dataLang}
+				documentEntryHref={dataDocumentRoute(locale, accounts.document.sha256)}
+				documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
+				pagesText={breakdown.pages.length > 0
+					? formatPages(breakdown.pages, locale)
+					: fill(t.source.pagesTotal, { pages: accounts.document.pages })}
+				columnText={sourceColumnText}
+				officialUrl={accounts.document.official_url}
+				linkLabel={fill(t.source.linkLabel, { host: urlHost(accounts.document.official_url) })}
+				leavingNotice={t.source.leavingNotice}
+				methodHref={routes.method[locale]}
+				methodLabel={t.source.methodLinkLabel}
+				apiLabel={t.source.apiLabel}
+				apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+				apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+			/>
+			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
+		</div>
+	</section>
+</Layout>
+
+<style>
+.hero {
+	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+}
+
+.picture-section {
+	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+}
+
+.hero-stack {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.official-name {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.expense-dominance-note {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--ink);
+	font-weight: 540;
+	max-width: 70ch;
+}
+</style>

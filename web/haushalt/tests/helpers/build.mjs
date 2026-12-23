@@ -51,6 +51,7 @@ const CONTROLLED_ENV_KEYS = [
 	"BEVOELKERUNG_API_DIR",
 	"FINANZSTATISTIK_API_DIR",
 	"HAUSHALT_TOPICS_FILE",
+	"HAUSHALT_INSTANCE_FILE",
 ];
 
 const DIR_ENV_KEYS = ["HAUSHALT_API_DIR", "BEVOELKERUNG_API_DIR", "FINANZSTATISTIK_API_DIR"];
@@ -193,11 +194,13 @@ export function computeBuildCacheKey(
 			const siblingManifest = path.join(path.dirname(val), "manifest.json");
 			hashFileOrDir(hash, siblingManifest, `${key}:sibling-manifest`);
 			if (key === "HAUSHALT_API_DIR") {
-				// Sibling topics.toml beside HAUSHALT_API_DIR is read by src/lib/api/topics.ts.
+				// Sibling topics.toml and instance.toml beside HAUSHALT_API_DIR are read by src/lib/api/*.ts.
 				const siblingTopics = path.join(path.dirname(val), "topics.toml");
 				hashFileOrDir(hash, siblingTopics, `${key}:sibling-topics`);
+				const siblingInstance = path.join(path.dirname(val), "instance.toml");
+				hashFileOrDir(hash, siblingInstance, `${key}:sibling-instance`);
 			}
-		} else if (key === "HAUSHALT_TOPICS_FILE") {
+		} else if (key === "HAUSHALT_TOPICS_FILE" || key === "HAUSHALT_INSTANCE_FILE") {
 			hashFileOrDir(hash, val, `${key}:file`);
 		} else {
 			hash.update(`VAL:${val}\0`);

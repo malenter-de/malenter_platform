@@ -1404,6 +1404,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					/\bSchulden und Kredite\b|\bKreditaufnahmen und Tilgungen\b|\bSchulden laut amtlicher Statistik\b/i,
 				investition: /\bInvestitionen, Kreditaufnahmen\b|\bInvestitionen – zum Beispiel Gebäude\b/i,
 				zuweisung: /\bSchlüsselzuweisungen\b|\bSteuern und Zuweisungen\b/,
+				doppik: /\bDoppik\b/i,
+				kameralistik: /\bKameralistik\b/i,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1431,6 +1433,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					/\bdebt and loans\b|\binvestments, new borrowing and repayments\b|\bdebt according to official statistics\b/i,
 				investition: /\binvestments, new borrowing and repayments\b|\bPayments for investments\b/i,
 				zuweisung: /\btaxes or grants\b|\bkey grants\b/i,
+				doppik: /\bDoppik\b/i,
+				kameralistik: /\bKameralistik\b/i,
 			},
 		};
 

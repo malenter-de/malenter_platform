@@ -559,7 +559,7 @@ export interface components {
 		AccountsItem: {
 			/** @description The account number as printed (for example `4021000`). */
 			item: string;
-			/** @description The account's label as read from the document (including any printed truncation; wording is left to the client). */
+			/** @description The account's label as read from the document (including any printed truncation; wording is left to the client). May be empty (`""`) when the document prints an account without a name. */
 			label: string;
 			/** @description The PDF page the account stands on, counted from 1. */
 			page: number;

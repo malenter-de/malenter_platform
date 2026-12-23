@@ -390,6 +390,7 @@ test("shared frozen API helpers format empty area lists and reject invalid JSON"
 	assert.equal(formatAvailableAreas([]), "(none)");
 	assert.equal(formatAvailableAreas([{ ars: "999990000000", name: "Musterstadt" }]), "999990000000 (Musterstadt)");
 
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
 	const tmpDir = await mkdtemp(path.join(pkgRoot, ".astro/test-frozen-"));
 	try {
 		await mkdir(path.join(tmpDir, "v1"), { recursive: true });

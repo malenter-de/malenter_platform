@@ -32,6 +32,8 @@ import {
 	unitRoute,
 	type YearViewMode,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel, lookupAccountChart } from "./accounts-chart.ts";
+import { extractAccountsKindBreakdown, formatTopAccountsPreview, selectTopAccountsPreview } from "./accounts-items.ts";
 import { ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import { type AnnualAccounts, type Budget, getUnit, type Node, type Table, type UnitDetail } from "./api/index.ts";
 import {
@@ -59,13 +61,19 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { normalizeSearchText } from "./search.ts";
+import { sumSentence } from "./sum-sentence.ts";
 import {
 	type DroppedOriginalItemRowView,
 	type DroppedOriginalItemsTableModel,
 	formatPagesOrDerived,
 } from "./supplements.ts";
-import { fill, normalizeAccountLabel } from "./text.ts";
-import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
+import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import {
+	assignEllipsisFreeRingLabels,
+	assignRingShortLabels,
+	formatPages,
+	type PreparedLevelExplorer,
+} from "./view-helpers.ts";
 
 export const TAX_TRANSFER_CODE_PREFIX = "6.1.1";
 export const GENERAL_FINANCE_CODE_PREFIX = "6.1.2";
@@ -547,10 +555,47 @@ export function extractRowAccounts(
 	};
 }
 
+export interface ContributingUnitIncomeEntry {
+	unitSlug: string;
+	unitCode: string | null;
+	unitName: string;
+	amount: number;
+}
+
 /**
- * Return the list of ordinary income rows (e.g. row 1 Steuern, row 2 Zuwendungen)
- * that carry at least one reported account line (or supplement row-level fallback)
- * in units 6.1.1 / 6.1.2 for `col`.
+ * Find leaf units outside `excludeUnits` (e.g. outside 6.1.1 / 6.1.2) that
+ * report a non-zero amount for ordinary income `row` in `col`, sorted largest first.
+ * Never double-counts parent/child units because only leaf units are included.
+ */
+export function extractOtherContributingUnits(
+	index: LensIndex,
+	excludeUnits: readonly Node[],
+	row: number,
+	col: ColumnRef,
+): ContributingUnitIncomeEntry[] {
+	const excludeIds = new Set(excludeUnits.map((u) => u.id));
+	const entries: ContributingUnitIncomeEntry[] = [];
+	for (const node of index.byId.values()) {
+		if (node.kind !== "unit" || !node.unit) continue;
+		if (excludeIds.has(node.id)) continue;
+		if ((index.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
+		const amt = getRootKindAmount(node, row, col);
+		if (amt === null || amt === 0) continue;
+		entries.push({
+			unitSlug: node.unit.slug,
+			unitCode: node.unit.code ?? node.code ?? null,
+			unitName: node.unit.name,
+			amount: amt,
+		});
+	}
+	entries.sort((a, b) => b.amount - a.amount || a.unitName.localeCompare(b.unitName, "de-DE"));
+	return entries;
+}
+
+/**
+ * Return the list of ordinary income rows that open as drill-down pages in a
+ * budget plan: positive rows with reported account lines (or supplement row
+ * fallbacks) in the central general-finance units (`6.1.1` / `6.1.2`).
  */
 export function collectDrilldownIncomeRows(
 	incomeKinds: ExtractedIncomeKinds,
@@ -567,6 +612,70 @@ export function collectDrilldownIncomeRows(
 		}
 	}
 	return rows;
+}
+
+export interface IncomeOverviewRowPreview {
+	topLine?: string;
+	topLineLang?: string;
+	dominanceNote?: string;
+	/** True when any previewed account label was cut off in the source plan ("…"). */
+	hasTruncatedLabel?: boolean;
+}
+
+/**
+ * Build at-a-glance top-account / top-unit preview lines (Req 2) for a budget
+ * plan's income overview page by combining central-unit accounts and other
+ * contributing leaf units for each positive income kind.
+ */
+export function buildPlanIncomeOverviewPreviews(params: {
+	incomeKinds: ExtractedIncomeKinds;
+	index: LensIndex;
+	generalFinanceUnits: GeneralFinanceUnits;
+	detailsBySlug: ReadonlyMap<string, UnitDetail>;
+	col: ColumnRef;
+	locale: Locale;
+}): Map<number, IncomeOverviewRowPreview> {
+	const { incomeKinds, index, generalFinanceUnits, detailsBySlug, col, locale } = params;
+	const map = new Map<number, IncomeOverviewRowPreview>();
+	const dataLang = locale === "de" ? undefined : "de";
+
+	for (const kind of incomeKinds.positiveItems) {
+		const entries: { label: string; amount: number; isTruncatedInPlan: boolean }[] = [];
+		if (generalFinanceUnits.allUnits.length > 0) {
+			const extracted = extractRowAccounts(generalFinanceUnits.allUnits, detailsBySlug, kind.row, col);
+			for (const acc of extracted.accounts) {
+				if (acc.amount > 0) {
+					const formatted = formatChartAccountLabel(acc.item, acc.label, locale);
+					entries.push({
+						label: formatted.label,
+						amount: acc.amount,
+						isTruncatedInPlan: formatted.isTruncatedInPlan,
+					});
+				}
+			}
+			for (const fb of extracted.rowFallbackEntries) {
+				if (fb.amount > 0) {
+					entries.push({ label: normalizePrintedLabel(fb.unitName), amount: fb.amount, isTruncatedInPlan: false });
+				}
+			}
+		}
+		const otherUnits = extractOtherContributingUnits(index, generalFinanceUnits.allUnits, kind.row, col);
+		for (const u of otherUnits) {
+			if (u.amount > 0) {
+				entries.push({ label: normalizePrintedLabel(u.unitName), amount: u.amount, isTruncatedInPlan: false });
+			}
+		}
+		const selected = selectTopAccountsPreview(entries, 3);
+		const topLine = formatTopAccountsPreview(selected, locale, 3);
+		if (topLine) {
+			map.set(kind.row, {
+				topLine,
+				topLineLang: dataLang,
+				hasTruncatedLabel: selected.some((e) => e.isTruncatedInPlan),
+			});
+		}
+	}
+	return map;
 }
 
 export interface LevyAccountEntry extends PrintedAccountLine {
@@ -833,8 +942,9 @@ export function prepareIncomeOverviewExplorer(params: {
 	fiscalYear: number;
 	isActual: boolean;
 	subpageView: YearViewMode;
+	rowPreviews?: ReadonlyMap<number, IncomeOverviewRowPreview>;
 }): PreparedLevelExplorer {
-	const { incomeKinds, drilldownRows, locale, fiscalYear, isActual, subpageView } = params;
+	const { incomeKinds, drilldownRows, locale, fiscalYear, isActual, subpageView, rowPreviews } = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -860,6 +970,26 @@ export function prepareIncomeOverviewExplorer(params: {
 	const totalDisplay = incomeKinds.printedTotal ?? incomeKinds.totalReported;
 	const shareDenom = positiveTotal !== null && positiveTotal > 0 ? positiveTotal : totalDisplay;
 
+	const displayForKind = (row: number, printed: string) => {
+		const normalized = normalizePrintedLabel(printed).trim();
+		const plain = plainIncomeKindLabel(row, locale);
+		if (plain) {
+			const official = normalized && normalized.toLowerCase() !== plain.toLowerCase() ? normalized : undefined;
+			return {
+				label: plain,
+				labelLang: undefined as string | undefined,
+				printedLabel: official,
+				printedLabelLang: official ? dataLang : undefined,
+			};
+		}
+		return {
+			label: normalized,
+			labelLang: dataLang,
+			printedLabel: undefined as string | undefined,
+			printedLabelLang: undefined as string | undefined,
+		};
+	};
+
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = incomeKinds.items.map((item) => {
 		const reported = item.amount !== null;
@@ -884,15 +1014,19 @@ export function prepareIncomeOverviewExplorer(params: {
 			}
 			segmentKey = inOther ? "other" : String(idx);
 		}
+		const disp = displayForKind(item.row, item.label);
 		const href =
 			reported && drilldownRows.has(item.row)
-				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
+				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, disp.label)}#${PICTURE_ANCHOR}`
 				: undefined;
+		const preview = rowPreviews?.get(item.row);
 		return {
 			id: `income-kind-${item.row}`,
-			anchorId: incomeKindAnchorId(item.row, locale, item.label),
-			label: item.label,
-			labelLang: dataLang,
+			anchorId: incomeKindAnchorId(item.row, locale, disp.label),
+			label: disp.label,
+			labelLang: disp.labelLang,
+			printedLabel: disp.printedLabel,
+			printedLabelLang: disp.printedLabelLang,
 			amountShort: reported ? formatAmtShort(amt) : t.lensView.notReported,
 			amountExact: reported ? formatAmtExact(amt) : t.lensView.notReported,
 			shareLabel: reported && shareDenom !== null && shareDenom > 0 ? formatPct(amt / shareDenom) : "–",
@@ -901,6 +1035,9 @@ export function prepareIncomeOverviewExplorer(params: {
 			colorShade,
 			segmentKey,
 			href,
+			subLabel: preview?.topLine,
+			subLabelLang: preview?.topLineLang,
+			note: preview?.dominanceNote,
 			ringSubLabel: segmentKey === "other" ? t.explorer.otherRowTag : undefined,
 			reported,
 		};
@@ -911,20 +1048,22 @@ export function prepareIncomeOverviewExplorer(params: {
 		row.maxShare = maxShare;
 	}
 
-	const segSources = positiveItems.slice(0, headCount).map((item) => item.label);
+	const segDisplayItems = positiveItems.slice(0, headCount).map((item) => displayForKind(item.row, item.label));
+	const segSources = segDisplayItems.map((d) => d.label);
 	if (overflow) segSources.push(t.explorer.otherSegment);
 	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const item = positiveItems[i];
+		const disp = segDisplayItems[i];
 		const share = shareDenom !== null && shareDenom > 0 ? item.amount / shareDenom : 0;
 		const c = incomeColour(i);
 		segments.push({
 			key: String(i),
-			label: item.label,
+			label: disp.label,
 			shortLabel: segShortLabels[i],
-			labelLang: dataLang,
+			labelLang: disp.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
@@ -935,7 +1074,7 @@ export function prepareIncomeOverviewExplorer(params: {
 			colorSlot: c.slot,
 			colorShade: c.shade,
 			href: drilldownRows.has(item.row)
-				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
+				? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, disp.label)}#${PICTURE_ANCHOR}`
 				: undefined,
 		});
 	}
@@ -996,7 +1135,14 @@ export function prepareIncomeOverviewExplorer(params: {
 		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail:
+			totalDisplay !== null
+				? sumSentence(
+						incomeKinds.items.map((item) => item.amount ?? 0),
+						totalDisplay,
+						locale,
+					)
+				: fill(t.explorer.sumDetail, { exactAmount }),
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }
@@ -1012,6 +1158,8 @@ export function prepareIncomeKindExplorer(params: {
 	kindLabel: string;
 	kindLabelLang?: string;
 	extracted: ExtractedRowAccounts;
+	wholeRowAmount?: number | null;
+	otherUnits?: readonly ContributingUnitIncomeEntry[];
 	parentIncomeKinds: ExtractedIncomeKinds;
 	drilldownRows: ReadonlySet<number>;
 	locale: Locale;
@@ -1024,6 +1172,8 @@ export function prepareIncomeKindExplorer(params: {
 		kindLabel,
 		kindLabelLang,
 		extracted,
+		wholeRowAmount = null,
+		otherUnits = [],
 		parentIncomeKinds,
 		drilldownRows,
 		locale,
@@ -1036,32 +1186,111 @@ export function prepareIncomeKindExplorer(params: {
 	const dataLang = locale === "de" ? undefined : "de";
 	const effectiveKindLang = kindLabelLang ?? (plainIncomeKindLabel(row, locale) ? undefined : dataLang);
 
-	const accounts = [...extracted.accounts, ...(extracted.rowFallbackEntries ?? [])];
-	const positiveAccounts = accounts.filter((a) => a.amount > 0);
-	const positiveTotal = sumAmounts(positiveAccounts.map((a) => a.amount));
+	interface KindExplorerPart {
+		id: string;
+		label: string;
+		labelLang?: string;
+		amount: number;
+		href?: string;
+		subLabel?: string;
+		note?: string;
+	}
+
+	const multiUnit = extracted.sources.length > 1 || otherUnits.length > 0;
+	const parts: KindExplorerPart[] = [];
+
+	for (const acc of [...extracted.accounts, ...(extracted.rowFallbackEntries ?? [])]) {
+		const isRowFallback = acc.item === "";
+		const formatted = isRowFallback
+			? { label: acc.label, labelLang: dataLang, isTruncatedInPlan: false }
+			: formatChartAccountLabel(acc.item, acc.label, locale);
+		const chart = !isRowFallback && acc.item ? lookupAccountChart(acc.item, locale) : null;
+		const subLabel = isRowFallback
+			? multiUnit
+				? acc.unitCode
+					? fill(inc.rowFallbackWithUnitSubLabel, { unitName: acc.unitName, code: acc.unitCode })
+					: fill(inc.rowFallbackWithUnitNameOnlySubLabel, { unitName: acc.unitName })
+				: inc.rowFallbackSubLabel
+			: multiUnit
+				? acc.unitCode
+					? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName: acc.unitName, code: acc.unitCode })
+					: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName: acc.unitName })
+				: fill(inc.accountSubLabel, { item: acc.item });
+		const noteParts = [
+			chart?.cashEffectNote ?? null,
+			formatted.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null,
+		].filter((part): part is string => Boolean(part));
+		parts.push({
+			id: `acc-${acc.unitSlug}-${acc.item || `row-${acc.row}`}`,
+			label: formatted.label,
+			labelLang: formatted.labelLang,
+			amount: acc.amount,
+			subLabel,
+			note: noteParts.length > 0 ? noteParts.join(" · ") : undefined,
+		});
+	}
+
+	// Disambiguate duplicate other-unit labels so link names and ring short labels stay pairwise distinct.
+	const otherUnitLabelCounts = new Map<string, number>();
+	for (const u of otherUnits) {
+		const norm = normalizePrintedLabel(u.unitName);
+		otherUnitLabelCounts.set(norm, (otherUnitLabelCounts.get(norm) ?? 0) + 1);
+	}
+	for (const u of otherUnits) {
+		const baseLabel = normalizePrintedLabel(u.unitName);
+		const disambiguated =
+			(otherUnitLabelCounts.get(baseLabel) ?? 0) > 1 ? `${baseLabel} (${u.unitCode ?? u.unitSlug})` : baseLabel;
+		parts.push({
+			id: `unit-${u.unitSlug}`,
+			label: disambiguated,
+			labelLang: dataLang,
+			amount: u.amount,
+			href: `${unitRoute(locale, fiscalYear, u.unitSlug, subpageView)}#${PICTURE_ANCHOR}`,
+			subLabel: u.unitCode
+				? fill(inc.unitContributionSubLabel, { code: u.unitCode })
+				: inc.unitContributionNameOnlySubLabel,
+		});
+	}
+
+	// Sort combined central-unit accounts and other contributing units largest first.
+	parts.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
+
+	const combinedSum = sumAmounts(parts.map((p) => p.amount));
+	// When whole-budget total exceeds the listed parts (e.g. a simplified plan tree where leaf units lack kinds),
+	// keep one residual row so the listed parts visibly add up to the whole-budget total shown in the centre.
+	if (wholeRowAmount !== null && combinedSum !== null && wholeRowAmount > combinedSum) {
+		parts.push({
+			id: `residual-${row}`,
+			label: inc.unallocatedUnitsLabel,
+			labelLang: undefined,
+			amount: wholeRowAmount - combinedSum,
+		});
+	}
+
+	const displayTotal = wholeRowAmount ?? combinedSum;
+	const positiveParts = parts.filter((p) => p.amount > 0);
+	const positiveTotal = sumAmounts(positiveParts.map((p) => p.amount));
 	const headCount =
 		positiveTotal !== null
 			? countIndividualByAmounts(
-					positiveAccounts.map((a) => a.amount),
+					positiveParts.map((p) => p.amount),
 					positiveTotal,
 					MAX_SHADED_SEGMENTS,
 				)
 			: 0;
-	const otherCount = positiveAccounts.length - headCount;
+	const otherCount = positiveParts.length - headCount;
 	const overflow = otherCount > 0;
 
 	const formatAmtShort = (val: number) => formatEuroShort(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatAmtExact = (val: number) => formatEuroExact(val, locale).replaceAll("-", TYPO_MINUS);
 	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
-	const multiUnit = extracted.sources.length > 1;
-	const shareDenom =
-		extracted.accountsSum !== null && extracted.accountsSum > 0 ? extracted.accountsSum : positiveTotal;
+	const shareDenom = displayTotal !== null && displayTotal > 0 ? displayTotal : positiveTotal;
 
 	let positiveIdx = 0;
-	const rows: ExplorerRow[] = accounts.map((acc) => {
-		const isPositive = acc.amount > 0;
-		const share = isPositive && shareDenom !== null && shareDenom > 0 ? acc.amount / shareDenom : 0;
+	const rows: ExplorerRow[] = parts.map((part) => {
+		const isPositive = part.amount > 0;
+		const share = isPositive && shareDenom !== null && shareDenom > 0 ? part.amount / shareDenom : 0;
 		let colorSlot: ChartSlot | undefined;
 		let colorShade: ShadeStep | undefined;
 		let segmentKey = "negative";
@@ -1079,31 +1308,20 @@ export function prepareIncomeKindExplorer(params: {
 			}
 			segmentKey = inOther ? "other" : String(idx);
 		}
-		const isRowFallback = acc.item === "";
-		const subLabel = isRowFallback
-			? multiUnit
-				? acc.unitCode
-					? fill(inc.rowFallbackWithUnitSubLabel, { unitName: acc.unitName, code: acc.unitCode })
-					: fill(inc.rowFallbackWithUnitNameOnlySubLabel, { unitName: acc.unitName })
-				: inc.rowFallbackSubLabel
-			: multiUnit
-				? acc.unitCode
-					? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName: acc.unitName, code: acc.unitCode })
-					: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName: acc.unitName })
-				: fill(inc.accountSubLabel, { item: acc.item });
 		return {
-			id: `acc-${acc.unitSlug}-${acc.item || `row-${acc.row}`}`,
-			label: acc.label,
-			labelLang: dataLang,
-			amountShort: formatAmtShort(acc.amount),
-			amountExact: formatAmtExact(acc.amount),
-			shareLabel: shareDenom !== null && shareDenom > 0 ? formatPct(acc.amount / shareDenom) : "–",
+			id: part.id,
+			label: part.label,
+			labelLang: part.labelLang,
+			amountShort: formatAmtShort(part.amount),
+			amountExact: formatAmtExact(part.amount),
+			shareLabel: shareDenom !== null && shareDenom > 0 ? formatPct(part.amount / shareDenom) : "–",
 			share,
 			colorSlot,
 			colorShade,
 			segmentKey,
-			href: undefined,
-			subLabel,
+			href: part.href,
+			subLabel: part.subLabel,
+			note: part.note,
 			ringSubLabel: segmentKey === "other" ? t.explorer.otherRowTag : undefined,
 			reported: true,
 		};
@@ -1114,42 +1332,43 @@ export function prepareIncomeKindExplorer(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveAccounts.slice(0, headCount).map((a) => a.label);
-	if (overflow) segSources.push(t.explorer.otherSegment);
-	const segShortLabels = assignRingShortLabels(segSources);
+	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
+	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
-		const acc = positiveAccounts[i];
-		const share = shareDenom !== null && shareDenom > 0 ? acc.amount / shareDenom : 0;
+		const part = positiveParts[i];
+		const share = shareDenom !== null && shareDenom > 0 ? part.amount / shareDenom : 0;
 		const c = incomeColour(i);
+		const ringLabel = segShortLabels[i];
 		segments.push({
 			key: String(i),
-			label: acc.label,
-			shortLabel: segShortLabels[i],
-			labelLang: dataLang,
+			label: part.label,
+			shortLabel: ringLabel ?? undefined,
+			preferNumberKey: ringLabel === null,
+			labelLang: part.labelLang,
 			isOther: false,
-			amountShort: formatAmtShort(acc.amount),
-			amountExact: formatAmtExact(acc.amount),
+			amountShort: formatAmtShort(part.amount),
+			amountExact: formatAmtExact(part.amount),
 			shareLabel: formatPct(share),
 			shareDirectLabel: formatShareRounded(share, locale),
 			share,
-			value: acc.amount,
+			value: part.amount,
 			colorSlot: c.slot,
 			colorShade: c.shade,
-			href: undefined,
+			href: part.href,
 		});
 	}
 
 	if (overflow) {
-		const tail = positiveAccounts.slice(headCount);
-		const tailAmt = sumAmounts(tail.map((a) => a.amount));
+		const tail = positiveParts.slice(headCount);
+		const tailAmt = sumAmounts(tail.map((p) => p.amount));
 		if (tailAmt !== null) {
 			const tailShare = shareDenom !== null && shareDenom > 0 ? tailAmt / shareDenom : 0;
 			segments.push({
 				key: "other",
 				label: fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: otherCount }),
-				shortLabel: segShortLabels[headCount],
+				shortLabel: t.explorer.otherSegment,
 				labelLang: undefined,
 				isOther: true,
 				amountShort: formatAmtShort(tailAmt),
@@ -1190,16 +1409,19 @@ export function prepareIncomeKindExplorer(params: {
 			const startAngle = angleCursor;
 			const endAngle = angleCursor + frac * Math.PI * 2;
 			angleCursor = endAngle;
-			const title = `${item.label}: ${formatAmtExact(item.amount)} (${formatPct(frac)})`;
+			const plainSib = plainIncomeKindLabel(item.row, locale);
+			const sibLabel = plainSib ?? item.label;
+			const sibLang = plainSib ? undefined : dataLang;
+			const title = `${sibLabel}: ${formatAmtExact(item.amount)} (${formatPct(frac)})`;
 			const isCurrent = item.row === row;
 			const sliceHref = isCurrent
 				? undefined
 				: drilldownRows.has(item.row)
-					? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, item.label)}#${PICTURE_ANCHOR}`
-					: `${incomeRoute(locale, fiscalYear, rootView)}#${incomeKindAnchorId(item.row, locale, item.label)}`;
-			slices.push({ startAngle, endAngle, title, titleLang: dataLang, href: sliceHref });
+					? `${incomeKindRoute(locale, fiscalYear, item.row, subpageView, sibLabel)}#${PICTURE_ANCHOR}`
+					: `${incomeRoute(locale, fiscalYear, rootView)}#${incomeKindAnchorId(item.row, locale, sibLabel)}`;
+			slices.push({ startAngle, endAngle, title, titleLang: sibLang, href: sliceHref });
 			if (isCurrent) {
-				highlight = { startAngle, endAngle, title, titleLang: dataLang };
+				highlight = { startAngle, endAngle, title, titleLang: sibLang };
 				shareOfWhole = frac;
 			}
 		}
@@ -1215,9 +1437,9 @@ export function prepareIncomeKindExplorer(params: {
 		}
 	}
 
-	const hasNegative = accounts.some((a) => a.amount < 0);
-	const shortAmount = extracted.accountsSum !== null ? formatAmtShort(extracted.accountsSum) : t.lensView.notReported;
-	const exactAmount = extracted.accountsSum !== null ? formatAmtExact(extracted.accountsSum) : t.lensView.notReported;
+	const hasNegative = parts.some((p) => p.amount < 0);
+	const shortAmount = displayTotal !== null ? formatAmtShort(displayTotal) : t.lensView.notReported;
+	const exactAmount = displayTotal !== null ? formatAmtExact(displayTotal) : t.lensView.notReported;
 
 	return {
 		rows,
@@ -1229,8 +1451,9 @@ export function prepareIncomeKindExplorer(params: {
 		centreAmountExact: exactAmount,
 		centreLabel: kindLabel,
 		centreLabelLang: effectiveKindLang,
+		maxSvgWidth: 620,
 		parentHref: incomeRootHref,
-		parentLabel: fill(inc.ringParentLabel, { year: fiscalYear }),
+		parentLabel: inc.ringParentShortLabel,
 		parentLabelLang: undefined,
 		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
 		pictureRingLabel: t.explorer.pictureRing,
@@ -1506,9 +1729,22 @@ export function prepareIncomeKindItemsCourse(params: {
 	budget: Budget;
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
+	accountsByYear?: ReadonlyMap<number, AnnualAccounts>;
 	locale: Locale;
+	/** Suppress the course-level cut-off label note when already rendered in the breakdown above. */
+	suppressTruncatedLabelNote?: boolean;
 }): PreparedItemsCourse {
-	const { row, kindLabel, fiscalYear, budget, snapshots, detailsByPlanYear, locale } = params;
+	const {
+		row,
+		kindLabel,
+		fiscalYear,
+		budget,
+		snapshots,
+		detailsByPlanYear,
+		accountsByYear,
+		locale,
+		suppressTruncatedLabelNote = false,
+	} = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -1520,7 +1756,16 @@ export function prepareIncomeKindItemsCourse(params: {
 	const rawYears: RawItemCourseYear[] = [];
 	const itemMeta = new Map<
 		string,
-		{ itemCode: string | null; label: string; latestAmount: number; latestYear: number }
+		{
+			itemCode: string | null;
+			label: string;
+			labelLang?: string;
+			isTruncatedInPlan: boolean;
+			hasNonEmptyLabel: boolean;
+			labelYear: number;
+			latestAmount: number;
+			latestYear: number;
+		}
 	>();
 	const amountsByKey = new Map<string, Map<number, number | null>>();
 	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
@@ -1541,15 +1786,56 @@ export function prepareIncomeKindItemsCourse(params: {
 		return null;
 	};
 
+	interface CourseAccountEntry {
+		item: string;
+		label: string;
+		labelLang?: string;
+		isUnnamed: boolean;
+		isTruncatedInPlan: boolean;
+		amount: number;
+	}
+
+	const formatInForceEntries = (extracted: ExtractedRowAccounts): CourseAccountEntry[] =>
+		extracted.accounts.map((a) => {
+			const fmt = formatChartAccountLabel(a.item, a.label, locale);
+			return {
+				item: a.item,
+				label: fmt.label,
+				labelLang: fmt.labelLang,
+				isUnnamed: fmt.isUnnamed,
+				isTruncatedInPlan: fmt.isTruncatedInPlan,
+				amount: a.amount,
+			};
+		});
+
+	const formatDroppedOriginalEntries = (extracted: ExtractedRowAccounts): CourseAccountEntry[] =>
+		extracted.droppedOriginalAccounts.map((a) => {
+			const fmt = formatChartAccountLabel(a.item, a.label, locale);
+			return {
+				item: a.item,
+				label: fmt.label,
+				labelLang: fmt.labelLang,
+				isUnnamed: fmt.isUnnamed,
+				isTruncatedInPlan: fmt.isTruncatedInPlan,
+				amount: a.originalAmount,
+			};
+		});
+
 	const resolveDetailedForFiscalYear = (
 		fy: (typeof allFy)[number],
-	): { extracted: ExtractedRowAccounts; basis: ItemCourseBasis; droppedSupplementNumber?: number | null } | null => {
+	): {
+		entries: CourseAccountEntry[];
+		basis: ItemCourseBasis;
+		droppedSupplementNumber?: number | null;
+	} | null => {
 		if (fy.status === "planning") {
 			const direct = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: fy.best.role });
-			if (direct?.kind === "in-force") return { extracted: direct.extracted, basis: "planning" };
+			if (direct?.kind === "in-force") {
+				return { entries: formatInForceEntries(direct.extracted), basis: "planning" };
+			}
 			if (direct?.kind === "dropped-original") {
 				return {
-					extracted: direct.extracted,
+					entries: formatDroppedOriginalEntries(direct.extracted),
 					basis: "original",
 					droppedSupplementNumber: direct.extracted.droppedSupplementNumber,
 				};
@@ -1557,20 +1843,47 @@ export function prepareIncomeKindItemsCourse(params: {
 			for (const py of planYearsDesc) {
 				if (py === fy.best.plan_year) continue;
 				const alt = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "planning" });
-				if (alt?.kind === "in-force") return { extracted: alt.extracted, basis: "planning" };
+				if (alt?.kind === "in-force") {
+					return { entries: formatInForceEntries(alt.extracted), basis: "planning" };
+				}
 			}
 			return null;
+		}
+
+		// Priority 0: released annual accounts with single-account items for this fiscal year.
+		const acc = accountsByYear?.get(fy.fiscal_year);
+		if (acc) {
+			const bd = extractAccountsKindBreakdown(acc, row, "income", locale);
+			if (bd?.items.some((it) => it.actual !== null)) {
+				return {
+					entries: bd.items
+						.filter((it) => it.actual !== null)
+						.map((it) => ({
+							item: it.item,
+							label: it.label,
+							labelLang: it.labelLang,
+							isUnnamed: it.isUnnamed,
+							isTruncatedInPlan: it.isTruncatedInPlan,
+							amount: it.actual as number,
+						})),
+					basis: "actual",
+				};
+			}
 		}
 
 		// Priority 1: actual column from primary plan or any other detailed plan carrying an actual column for this year.
 		if (hasPlanActualColumn(fy)) {
 			const directActual = tryExtractRowForPlan(fy.best.plan_year, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (directActual?.kind === "in-force") return { extracted: directActual.extracted, basis: "actual" };
+			if (directActual?.kind === "in-force") {
+				return { entries: formatInForceEntries(directActual.extracted), basis: "actual" };
+			}
 		}
 		for (const py of planYearsDesc) {
 			if (hasPlanActualColumn(fy) && py === fy.best.plan_year) continue;
 			const altActual = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role: "actual" });
-			if (altActual?.kind === "in-force") return { extracted: altActual.extracted, basis: "actual" };
+			if (altActual?.kind === "in-force") {
+				return { entries: formatInForceEntries(altActual.extracted), basis: "actual" };
+			}
 		}
 
 		// Priority 2: planned column from fy.planned (including supplement-dropped years marked as original)
@@ -1580,10 +1893,12 @@ export function prepareIncomeKindItemsCourse(params: {
 				fiscalYear: fy.fiscal_year,
 				role: fy.planned.role,
 			});
-			if (directPlan?.kind === "in-force") return { extracted: directPlan.extracted, basis: "plan" };
+			if (directPlan?.kind === "in-force") {
+				return { entries: formatInForceEntries(directPlan.extracted), basis: "plan" };
+			}
 			if (directPlan?.kind === "dropped-original") {
 				return {
-					extracted: directPlan.extracted,
+					entries: formatDroppedOriginalEntries(directPlan.extracted),
 					basis: "original",
 					droppedSupplementNumber: directPlan.extracted.droppedSupplementNumber,
 				};
@@ -1592,13 +1907,23 @@ export function prepareIncomeKindItemsCourse(params: {
 		for (const role of ["plan", "previous_plan"] as const) {
 			for (const py of planYearsDesc) {
 				const altPlan = tryExtractRowForPlan(py, { fiscalYear: fy.fiscal_year, role });
-				if (altPlan?.kind === "in-force") return { extracted: altPlan.extracted, basis: "plan" };
+				if (altPlan?.kind === "in-force") {
+					return { entries: formatInForceEntries(altPlan.extracted), basis: "plan" };
+				}
 			}
 		}
 		return null;
 	};
 
-	const recordAccountAmount = (item: string, label: string, year: number, amount: number) => {
+	const recordAccountAmount = (
+		item: string,
+		label: string,
+		labelLang: string | undefined,
+		isUnnamed: boolean,
+		isTruncatedInPlan: boolean,
+		year: number,
+		amount: number,
+	) => {
 		const cleanLabel = normalizeAccountLabel(label);
 		const key = item ? `item:${item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 		let yearMap = amountsByKey.get(key);
@@ -1610,20 +1935,39 @@ export function prepareIncomeKindItemsCourse(params: {
 		yearMap.set(year, prev === undefined || prev === null ? amount : prev + amount);
 
 		const existing = itemMeta.get(key);
-		if (!existing || year >= existing.latestYear) {
+		const incomingHasLabel = !isUnnamed && cleanLabel.length > 0;
+		if (!existing) {
 			itemMeta.set(key, {
-				itemCode: item || existing?.itemCode || null,
+				itemCode: item || null,
 				label: cleanLabel,
+				labelLang: labelLang ?? dataLang,
+				isTruncatedInPlan,
+				hasNonEmptyLabel: incomingHasLabel,
+				labelYear: year,
 				latestAmount: yearMap.get(year) ?? amount,
 				latestYear: year,
 			});
+			return;
 		}
+		const useIncomingLabel =
+			(incomingHasLabel && (!existing.hasNonEmptyLabel || year >= existing.labelYear)) ||
+			(!existing.hasNonEmptyLabel && year >= existing.labelYear);
+		itemMeta.set(key, {
+			itemCode: item || existing.itemCode || null,
+			label: useIncomingLabel ? cleanLabel : existing.label,
+			labelLang: useIncomingLabel ? (labelLang ?? dataLang) : existing.labelLang,
+			isTruncatedInPlan: useIncomingLabel ? isTruncatedInPlan : existing.isTruncatedInPlan,
+			hasNonEmptyLabel: existing.hasNonEmptyLabel || incomingHasLabel,
+			labelYear: useIncomingLabel ? year : existing.labelYear,
+			latestAmount: year >= existing.latestYear ? (yearMap.get(year) ?? amount) : existing.latestAmount,
+			latestYear: Math.max(year, existing.latestYear),
+		});
 	};
 
 	for (const fy of allFy) {
 		const hit = resolveDetailedForFiscalYear(fy);
 		if (!hit) continue;
-		const { extracted, basis, droppedSupplementNumber } = hit;
+		const { entries, basis, droppedSupplementNumber } = hit;
 
 		rawYears.push({
 			year: fy.fiscal_year,
@@ -1632,15 +1976,16 @@ export function prepareIncomeKindItemsCourse(params: {
 			...(basis === "original" ? { droppedSupplementNumber } : {}),
 		});
 
-		if (basis === "original") {
-			for (const acc of extracted.droppedOriginalAccounts) {
-				recordAccountAmount(acc.item, acc.label, fy.fiscal_year, acc.originalAmount);
-			}
-			continue;
-		}
-
-		for (const acc of extracted.accounts) {
-			recordAccountAmount(acc.item, acc.label, fy.fiscal_year, acc.amount);
+		for (const acc of entries) {
+			recordAccountAmount(
+				acc.item,
+				acc.label,
+				acc.labelLang,
+				acc.isUnnamed,
+				acc.isTruncatedInPlan,
+				fy.fiscal_year,
+				acc.amount,
+			);
 		}
 	}
 
@@ -1656,15 +2001,18 @@ export function prepareIncomeKindItemsCourse(params: {
 	for (const [idx, key] of sortedKeys.entries()) {
 		const meta = itemMeta.get(key);
 		if (!meta) continue;
+		const ym = amountsByKey.get(key) ?? new Map();
+		if (![...ym.values()].some((v) => v !== null && v !== 0)) continue;
 		const c = incomeColour(idx);
 		series.push({
 			id: key.replace(/[^a-z0-9_-]+/gi, "-"),
 			itemCode: meta.itemCode,
 			label: meta.label,
-			labelLang: dataLang,
+			labelLang: meta.labelLang,
+			isTruncatedInPlan: meta.isTruncatedInPlan,
 			colorSlot: c.slot,
 			colorShade: c.shade,
-			amountsByYear: amountsByKey.get(key) ?? new Map(),
+			amountsByYear: ym,
 		});
 	}
 
@@ -1679,6 +2027,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		csvFileName: incomeKindYearsCsvFileName(locale, row, kindLabel),
 		years: rawYears,
 		series,
+		includeTruncatedLabelNote: !suppressTruncatedLabelNote,
 	});
 }
 

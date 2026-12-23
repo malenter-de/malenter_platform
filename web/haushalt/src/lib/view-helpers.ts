@@ -137,6 +137,7 @@ import {
 	type ResolvedDenominator,
 	resolvePopulationDenominator,
 } from "./population.ts";
+import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
@@ -736,6 +737,51 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 	return result;
 }
 
+/**
+ * Assign ellipsis-free ring labels for detail-page rings:
+ * keeps any complete label that wraps cleanly into at most 2 lines of <= 20 chars
+ * (total <= 34 chars, no word exceeding 20 chars) so the SVG viewBox stays compact
+ * and the ring centre never squeezes; longer labels fall back to `null` (ranked
+ * number key synced to the adjacent BarRow list) rather than chopping words with "…".
+ * Also guarantees all non-null returned labels are pairwise distinct.
+ */
+export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string | null)[] {
+	const MAX_LINE_CHARS = 20;
+	const MAX_LINES = 2;
+	const MAX_TOTAL_CHARS = 34;
+	const fitsWithoutEllipsis = (text: string): boolean => {
+		if (text.length > MAX_TOTAL_CHARS || text.includes("…")) return false;
+		const words = text.split(/\s+/).filter(Boolean);
+		if (words.length === 0) return false;
+		let lines = 1;
+		let currentLen = 0;
+		for (const word of words) {
+			if (word.length > MAX_LINE_CHARS) return false;
+			if (currentLen === 0) {
+				currentLen = word.length;
+			} else if (currentLen + 1 + word.length <= MAX_LINE_CHARS) {
+				currentLen += 1 + word.length;
+			} else {
+				lines += 1;
+				if (lines > MAX_LINES) return false;
+				currentLen = word.length;
+			}
+		}
+		return true;
+	};
+
+	const candidates = labels.map((label) => {
+		const base = stripTrailingParen(label);
+		return fitsWithoutEllipsis(base) ? base : null;
+	});
+
+	const counts = new Map<string, number>();
+	for (const c of candidates) {
+		if (c !== null) counts.set(c, (counts.get(c) ?? 0) + 1);
+	}
+	return candidates.map((c) => (c !== null && (counts.get(c) ?? 0) === 1 ? c : null));
+}
+
 export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
@@ -747,6 +793,7 @@ export interface PreparedLevelExplorer {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang: string | undefined;
+	maxSvgWidth?: number;
 	centreSecondary?: RingCentreSecondary | null;
 	parentHref: string | undefined;
 	parentLabel: string | undefined;
@@ -1283,7 +1330,11 @@ export function prepareUnitKindExplorer(
 		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail: sumSentence(
+			items.map((item) => item.amount),
+			totalExpenses,
+			locale,
+		),
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }

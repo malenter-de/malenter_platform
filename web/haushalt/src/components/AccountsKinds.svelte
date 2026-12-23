@@ -46,7 +46,13 @@ const { model }: Props = $props();
 					{#each group.rows as row (`${group.id}-${row.row}`)}
 						<tr>
 							<td class="col-row mono">{row.row}</td>
-							<th scope="row" lang={row.labelLang}>{row.label}</th>
+							{#if row.href}
+								<th scope="row" lang={row.labelLang}>
+									<a class="ak-kind-link" href={row.href}>{row.label}</a>
+								</th>
+							{:else}
+								<th scope="row" lang={row.labelLang}>{row.label}</th>
+							{/if}
 							<td class="num">
 								{#if row.amountPlain !== null && row.amountExact !== null}
 									<span title={row.amountExact}>
@@ -124,6 +130,7 @@ const { model }: Props = $props();
 }
 
 .ak-source-link,
+.ak-kind-link,
 .ak-csv-link {
 	display: inline-flex;
 	align-items: center;
@@ -136,6 +143,7 @@ const { model }: Props = $props();
 }
 
 .ak-source-link:hover,
+.ak-kind-link:hover,
 .ak-csv-link:hover {
 	color: var(--blue-hover);
 }

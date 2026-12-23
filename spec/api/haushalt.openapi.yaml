@@ -1162,7 +1162,8 @@ components:
           type: string
           description: >-
             The account's label as read from the document (including any
-            printed truncation; wording is left to the client).
+            printed truncation; wording is left to the client). May be empty
+            (`""`) when the document prints an account without a name.
         page:
           type: integer
           minimum: 1

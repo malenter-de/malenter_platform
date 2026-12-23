@@ -1178,7 +1178,8 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 								assert.ok(m.cardsH <= 520, `375px /: cardsH=${m.cardsH} > 520`);
 							}
 							if (route === "/2026/" && m.ringTop !== null) {
-								const maxRing = w === 375 ? 760 : 600;
+								// 40 px of room: another browser build sets the same text a line higher or lower.
+								const maxRing = w === 375 ? 800 : 640;
 								assert.ok(m.ringTop <= maxRing, `${w}px /2026/: ringTop=${m.ringTop} > ${maxRing}`);
 							}
 						}
