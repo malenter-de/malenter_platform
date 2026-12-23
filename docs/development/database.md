@@ -105,6 +105,157 @@ against a database shared with another application. Beyond the six schemas
   downgrading a database that never reached `0003` straight to `base` leaves
   revision `0001`'s `PUBLIC` revocations in place.
 
+## Rebuilding an empty database (`just pipeline`)
+
+The local PostgreSQL database has no separate dump-based backup: **rebuilding
+an empty database from the archived originals and the instance files is its
+backup**. Every document loaded into `haushalt`, `bevoelkerung` and
+`finanzstatistik`, its archive path, its `fetched_at` date, its load order and
+every archived file left out on purpose (with its `skip_reason`) is declared in
+the instance directory — `instances/<name>/instance.toml` (`[archives]`),
+`instances/<name>/sources/budget_documents.state.json` and the other
+`instances/<name>/sources/*.toml` files. Nothing is kept only in memory or in
+code.
+
+### Dry run (`--plan`)
+
+Inspect the exact sequence of commands without touching the database or writing
+any file:
+
+```sh
+just pipeline --instance instances/<name> --plan
+```
+
+Before printing or running a single step, `just pipeline` checks every archive
+folder in both directions: a listed document absent from the archive or an
+archived document absent from the instance list aborts immediately.
+
+### Full rebuild into an empty database
+
+After a real loss, `just db-up` starts an empty database. `just db-down` and
+`just db-up` do **not**: the volume keeps the data, and a load on top of old rows
+proves nothing. To rehearse the rebuild, create a second database on the same
+server (`create database malenter_rebuild`) and drop it afterwards.
+
+Rehearsed on 2026-12-23: 71 steps in about seven minutes, all four CSV files
+byte-identical to the releases of the time.
+
+The rebuild restores the documents' content, not the history of releases:
+`core.release` starts again at `<today>.1`, and the earlier releases with their
+labels are the GitHub releases. Do not publish a rebuilt release under a label
+that is already taken there.
+
+Export `MALENTER_DATABASE_URL` pointing
+at it as its superuser, and write to a **fresh** `--out` directory (an empty
+database numbers its first release of the day `<today>.1`, so pointing `--out`
+at `_workspace/release` when today's `.1` already exists there is refused
+before the first load):
+
+```sh
+just pipeline \
+  --instance instances/<name> \
+  --out /var/tmp/malenter-rebuild \
+  --released-by "<your name>" \
+  --note "Full rebuild from archived originals"
+```
+
+Default archive folders come from `[archives]` in
+`instances/<name>/instance.toml` (each dataset key points to its dataset root,
+so later archived version folders sit beside earlier ones). Override the
+datasets root with `--archive-root <dir>` or individual archive folders with
+repeatable `--archive <key>=<dir>`.
+
+`just pipeline` chains the existing commands in declared order — no second
+loader, no publishing:
+
+1. `just db-migrate` (applies all migrations to `MALENTER_DATABASE_URL`).
+2. `just budget-register` (registers every `[datasets.<id>]` entry in `core.dataset`).
+3. Every declared `budget-load`, `population-load` and `finance-stats-load`
+   step in `(source.order, document.order)` order (plans before their
+   supplements, population workbooks before the historical timeline CSV).
+4. `budget-release`, `budget-freeze` and `budget-proof` for `haushalt`;
+   `population-release` and `population-freeze` for `bevoelkerung`;
+   `finance-stats-release` and `finance-stats-freeze` for `finanzstatistik`.
+
+If any step exits non-zero — or if `budget-release` leaves any loaded plan
+unreleased or holds back a supplementary budget — `just pipeline` stops
+immediately, prints the document's name (for load steps) and the single
+`just ...` command that repeats that step. Warnings emitted on `stderr` by
+succeeding steps are forwarded to `stderr`. It never creates a GitHub release
+or uploads anything.
+
+### Verifying byte-for-byte identity (`--compare`)
+
+Pass `--compare <release folder>` (repeatable) to compare the newly written
+`amounts.csv` (and `units.csv`), `population.csv` and `indicators.csv` byte by
+byte against an earlier release — either a release root containing
+`<dataset>/<label>/` for every active dataset, one or more single-dataset
+release folders (e.g. `_workspace/release/haushalt/<label>`), or explicit
+`<dataset>=<folder>` arguments:
+
+```sh
+just pipeline \
+  --instance instances/<name> \
+  --out /var/tmp/malenter-rebuild \
+  --released-by "<your name>" \
+  --compare _workspace/release
+```
+
+With a release root, every active dataset must have a baseline there (a missing
+dataset fails rather than passing silently). Every matching file is reported as
+byte-identical together with its baseline path; on any mismatch,
+`just pipeline` prints the file name, 1-based line number, byte offset and
+differing lines and exits `1`.
+
+### Adding a new document (one entry in one file)
+
+For a budget plan, supplementary budget or annual accounts document of a
+further year (for example `2027`), archive the new version folder in the
+budget dataset catalogue (for example
+`2027-02-20/Finanzen/Haushaltsplan_2027.pdf` inside `MALENTE_DE/HAUSHALT`,
+see [sources.md](sources.md)) and add **one entry in one file** — `documents[]`
+in `instances/<name>/sources/budget_documents.state.json` (either by running
+`python -m malenter.discover --update` and adding `archive_path`, `fetched_at`
+and `order`, or by appending the entry directly):
+
+```json
+{
+  "url": "https://www.example.invalid/Finanzen/Haushaltsplan_2027.pdf",
+  "title": "",
+  "found_on": "https://www.example.invalid/finanzen",
+  "kind": "budget_plan",
+  "year": 2027,
+  "bytes": 31000000,
+  "last_modified": "Mon, 15 Feb 2027 10:00:00 GMT",
+  "etag": null,
+  "archive_path": "2027-02-20/Finanzen/Haushaltsplan_2027.pdf",
+  "fetched_at": "2027-02-20",
+  "order": 17
+}
+```
+
+Because `[archives].budget` points to the budget dataset root, `archive_path`
+starts with the version folder (`2027-02-20/...`) and no existing entry needs
+to move. Subsequent `malenter.discover --update` runs preserve `archive_path`,
+`fetched_at`, `order` and `skip_reason` on unchanged entries — including
+archived documents the publisher later removes (`withdrawn: true`). When a
+publisher replaces a document at the **same** address, `--update` preserves the
+previously archived version as a `withdrawn: true` entry with `skip_reason` and
+emits a fresh active entry without `archive_path` so the old file is never
+silently loaded under the new metadata; add `archive_path`, `fetched_at` and
+`order` to the new entry after archiving the new version, and both entries
+survive subsequent `--update` runs. An archived document that is intentionally
+not loaded (such as an official notice, annex-only PDF, or superseded version)
+carries `archive_path` and `skip_reason` instead of `fetched_at` and `order`.
+
+For `[files]` sources (`population.toml`, `population_history.toml`,
+`core_budget_debt.toml`, `real_tax_comparison.toml`, `wegweiser_finances.toml`),
+add the publisher URL under `[files]` and one `[[load.documents]]` entry
+(`path` + `fetched_at`, or `path` + `skip_reason`) in that same source TOML
+file. A standalone budget bylaw archived inside the shared budget dataset also
+gets a `skip_reason` entry in `budget_documents.state.json` beside its `[files]`
+and `[[load.documents]]` entries in `budget_bylaw_tax_rates.toml`.
+
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
@@ -185,3 +336,28 @@ MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/post
 Each test creates a fresh database with a random name and drops it on
 teardown. When `MALENTER_TEST_DATABASE_URL` is unset, the database system
 tests skip so `just test-system` never fails for want of a running server.
+
+## Running the archive tests (`just test-archive`)
+
+Tests that read the real archived PDFs, workbooks and CSV exports are skipped
+during `just test` when the archive environment variables are unset. To run
+them against the instance's default archive folders from `instance.toml`
+(`[archives]`):
+
+```sh
+just test-archive
+```
+
+`just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
+`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`,
+fails immediately (red, never a skip) if any archive folder is missing, and
+dynamically selects every test under `packages/` requesting one of the four
+archive fixtures (`archive`, `population_archive`,
+`population_history_archive`, `finanzstatistik_archive` in
+`malenter._archive_plugin.ARCHIVE_FIXTURES`). A new dataset that adds another
+archive fixture registers its name in `ARCHIVE_FIXTURES` and its environment
+variable in `malenter.pipeline.TEST_ARCHIVE_ENV_KEYS`. The PostgreSQL-backed
+archive tests skip when `MALENTER_TEST_DATABASE_URL` is unset; export
+`MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run them as well.
+Pass `--instance instances/<name>` when a checkout holds multiple instances, or
+forward pytest arguments after `--`.

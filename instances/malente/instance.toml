@@ -37,6 +37,21 @@ name = "malenter.de"
 # Languages the static reading portal publishes for this instance.
 languages = ["de", "en"]
 
+[archives]
+# Default archive directories for this instance (leading ~ expands to the home
+# directory). Each dataset key points to its dataset root so new dated versions
+# live beside earlier ones; `budget_pdf_archive` names the version subfolder
+# expected by tests reading `archive / "Finanzen"`. Overridden via
+# --archive-root / --archive in `just pipeline` and exported by `just test-archive`.
+datasets = "~/datasets"
+budget = "~/datasets/MALENTE_DE/HAUSHALT"
+budget_pdf_archive = "~/datasets/MALENTE_DE/HAUSHALT/2026-12-16"
+population = "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN"
+population_history = "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE"
+core_budget_debt = "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE"
+real_tax_comparison = "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH"
+wegweiser_finances = "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

@@ -19,6 +19,7 @@ red on it.
 | `just test-unit`, `just test-int`, `just test-system` | one tier | you, while coding |
 | `just test` | unit + integration | you, and the `pre-push` hook |
 | `just test-all` | every tier a machine can run | — |
+| `just test-archive` | every test requesting an archive fixture using `instance.toml` `[archives]` (fails red if any archive is missing; DB-backed archive tests run when `MALENTER_TEST_DATABASE_URL` is set) | you, before a release |
 | `just ci` | `just check`, then `just test-all` | CI, run by hand (workflow_dispatch) |
 | `just ci-push` | `just check`, then the tiers `push` in `[tool.tiers]` names | CI, on push and pull request |
 

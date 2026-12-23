@@ -10,7 +10,9 @@
       "year": 2019,
       "bytes": 109911,
       "last_modified": "Mon, 10 Jul 2023 12:02:31 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2021/07.07.2021/B_e_k_a_n_n_t_m_a_c_h_u_n_g_Jahresabschluss_2019.pdf",
+      "skip_reason": "Official notice of Kurverwaltung Malente (Eigenbetrieb) annual accounts; not part of the municipality's core budget."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf",
@@ -20,7 +22,9 @@
       "year": 2021,
       "bytes": 23318,
       "last_modified": "Mon, 10 Jul 2023 12:28:47 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2021/27.12.2021/haushaltssatzung_bekanntmachung.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2022/06.12.2022/Bekanntmachung_Haushaltssatzung.pdf",
@@ -30,7 +34,9 @@
       "year": 2022,
       "bytes": 17930,
       "last_modified": "Mon, 10 Jul 2023 13:00:37 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2022/06.12.2022/Bekanntmachung_Haushaltssatzung.pdf",
+      "skip_reason": "Standalone budget statute notice without budget plan tables; same statute as Finanzen/Haushaltssatzung_2022.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2022/13.09.2022/13.09._Bekanntmachung_Jahresabschluss_2020_und_der_Lagebericht_2020_der_Kurverwaltung_Malente.pdf",
@@ -40,7 +46,9 @@
       "year": 2020,
       "bytes": 109949,
       "last_modified": "Mon, 10 Jul 2023 12:57:47 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2022/13.09.2022/13.09._Bekanntmachung_Jahresabschluss_2020_und_der_Lagebericht_2020_der_Kurverwaltung_Malente.pdf",
+      "skip_reason": "Official notice of Kurverwaltung Malente (Eigenbetrieb) annual accounts; not part of the municipality's core budget."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Dezember/Bekanntmachung_Jahresabschluss_und_Lagebericht_2021_der_Kurverwaltung.pdf",
@@ -50,7 +58,9 @@
       "year": 2021,
       "bytes": 109656,
       "last_modified": "Wed, 20 Dec 2023 13:59:50 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2023/Dezember/Bekanntmachung_Jahresabschluss_und_Lagebericht_2021_der_Kurverwaltung.pdf",
+      "skip_reason": "Official notice of Kurverwaltung Malente (Eigenbetrieb) annual accounts; not part of the municipality's core budget."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2023/Juli/Satzung_mit_Genehmigungsdatum_fuer_Veroeffentlichung.pdf",
@@ -60,7 +70,9 @@
       "year": 2023,
       "bytes": 45470,
       "last_modified": "Wed, 16 Aug 2023 08:36:51 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2023/Juli/Satzung_mit_Genehmigungsdatum_fuer_Veroeffentlichung.pdf",
+      "skip_reason": "Standalone budget statute notice without budget plan tables; same statute as Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2024/Februar/Bekanntmachung_HH-Satzung_2024.pdf",
@@ -70,7 +82,9 @@
       "year": 2024,
       "bytes": 16529,
       "last_modified": "Thu, 22 Feb 2024 18:54:46 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2024/Februar/Bekanntmachung_HH-Satzung_2024.pdf",
+      "skip_reason": "Standalone budget statute notice without budget plan tables; same statute as Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2025/April/B_e_k_a_n_n_t_m_a_c_h_u_n_g_Jahresabschluss_2022.pdf",
@@ -80,7 +94,9 @@
       "year": 2022,
       "bytes": 42913,
       "last_modified": "Thu, 27 Mar 2025 18:10:48 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2025/April/B_e_k_a_n_n_t_m_a_c_h_u_n_g_Jahresabschluss_2022.pdf",
+      "skip_reason": "Official notice of Kurverwaltung Malente (Eigenbetrieb) annual accounts; not part of the municipality's core budget."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2025/April/B_e_k_a_n_n_t_m_a_c_h_u_n_g_Jahresabschluss_2023.pdf",
@@ -90,7 +106,9 @@
       "year": 2023,
       "bytes": 44918,
       "last_modified": "Thu, 27 Mar 2025 18:10:48 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2025/April/B_e_k_a_n_n_t_m_a_c_h_u_n_g_Jahresabschluss_2023.pdf",
+      "skip_reason": "Official notice of Kurverwaltung Malente (Eigenbetrieb) annual accounts; not part of the municipality's core budget."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2025.pdf",
@@ -100,7 +118,10 @@
       "year": 2025,
       "bytes": 7438540,
       "last_modified": "Thu, 10 Jul 2025 13:29:31 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2025.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 8
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragssatzung_2025.pdf",
@@ -110,7 +131,9 @@
       "year": 2025,
       "bytes": 44914,
       "last_modified": "Wed, 09 Jul 2025 11:17:22 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2025/Juli/1._Nachtragssatzung_2025.pdf",
+      "skip_reason": "Standalone supplementary budget statute notice without plan tables; full plan is in 1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2025.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2025/Maerz/Haushaltssatzung_2025_01.pdf",
@@ -120,7 +143,9 @@
       "year": 2025,
       "bytes": 49104,
       "last_modified": "Mon, 10 Mar 2025 12:54:53 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2025/Maerz/Haushaltssatzung_2025_01.pdf",
+      "skip_reason": "Standalone budget statute notice without budget plan tables; same statute as Finanzen/Haushaltssatzung_2025_01.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
@@ -130,7 +155,10 @@
       "year": 2026,
       "bytes": 30679548,
       "last_modified": "Wed, 02 Dec 2026 10:15:14 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_1-236.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 9
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_237-423.pdf",
@@ -140,7 +168,9 @@
       "year": 2026,
       "bytes": 8894312,
       "last_modified": "Wed, 02 Dec 2026 10:15:08 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2026/Dezember/1._Nachtragshaushaltssatzung_und_1._Nachtragshaushaltsplan_2026_Seite_237-423.pdf",
+      "skip_reason": "Second part of the 1st supplementary budget 2026 (pages 237-423, annexes only); carries zero budget plan tables."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Aktuelles/Amtl._Bekanntmachungen/2026/Februar/Haushaltssatzung_2026.pdf",
@@ -150,7 +180,9 @@
       "year": 2026,
       "bytes": 50747,
       "last_modified": "Mon, 16 Feb 2026 13:22:06 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Aktuelles/Amtl._Bekanntmachungen/2026/Februar/Haushaltssatzung_2026.pdf",
+      "skip_reason": "Standalone budget statute notice without budget plan tables; same statute as Finanzen/Haushaltssatzung_2026.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2021.pdf",
@@ -160,7 +192,10 @@
       "year": 2021,
       "bytes": 28306507,
       "last_modified": "Fri, 18 Aug 2023 08:36:36 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2021.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 2
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2022.pdf",
@@ -170,7 +205,10 @@
       "year": 2022,
       "bytes": 7795061,
       "last_modified": "Wed, 01 Nov 2023 09:49:45 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2022.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 3
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2023.pdf",
@@ -180,7 +218,10 @@
       "year": 2023,
       "bytes": 32768058,
       "last_modified": "Wed, 01 Nov 2023 09:51:17 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2023.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 4
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2024.pdf",
@@ -190,7 +231,10 @@
       "year": 2024,
       "bytes": 23413411,
       "last_modified": "Tue, 27 Aug 2024 14:28:43 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2024.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 5
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2025.pdf",
@@ -200,7 +244,10 @@
       "year": 2025,
       "bytes": 30047465,
       "last_modified": "Tue, 11 Mar 2025 08:43:21 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2025.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 6
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltsplan_2026.pdf",
@@ -210,7 +257,10 @@
       "year": 2026,
       "bytes": 29429414,
       "last_modified": "Wed, 18 Feb 2026 13:35:39 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltsplan_2026.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 7
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2021.pdf",
@@ -220,7 +270,9 @@
       "year": 2021,
       "bytes": 28306507,
       "last_modified": "Fri, 18 Aug 2023 08:36:35 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltssatzung_2021.pdf",
+      "skip_reason": "Duplicate upload of the draft Haushaltsplan_2021.pdf under a statute filename; the plan is loaded from Finanzen/Haushaltsplan_2021.pdf."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2022.pdf",
@@ -230,7 +282,9 @@
       "year": 2022,
       "bytes": 17930,
       "last_modified": "Wed, 01 Nov 2023 09:50:09 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltssatzung_2022.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2025_01.pdf",
@@ -240,7 +294,9 @@
       "year": 2025,
       "bytes": 49104,
       "last_modified": "Tue, 11 Mar 2025 08:31:30 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltssatzung_2025_01.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_2026.pdf",
@@ -250,7 +306,9 @@
       "year": 2026,
       "bytes": 50747,
       "last_modified": "Mon, 16 Feb 2026 13:23:11 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltssatzung_2026.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf",
@@ -260,7 +318,9 @@
       "year": 2023,
       "bytes": 45470,
       "last_modified": "Fri, 18 Aug 2023 08:49:01 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2023.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2019_ohne_Teilrechnungen.pdf",
@@ -270,7 +330,10 @@
       "year": 2019,
       "bytes": 1977640,
       "last_modified": "Wed, 01 Nov 2023 10:23:46 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2019_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 10
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2020_ohne_Teilrechnungen.pdf",
@@ -280,7 +343,10 @@
       "year": 2020,
       "bytes": 2165250,
       "last_modified": "Wed, 01 Nov 2023 10:23:46 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2020_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 11
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2021_ohne_Teilrechnungen.pdf",
@@ -290,7 +356,10 @@
       "year": 2021,
       "bytes": 2006875,
       "last_modified": "Wed, 01 Nov 2023 10:23:46 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2021_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 12
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2022_ohne_Teilrechnungen.pdf",
@@ -300,7 +369,10 @@
       "year": 2022,
       "bytes": 3576994,
       "last_modified": "Wed, 01 Nov 2023 10:23:47 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2022_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 13
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2023_ohne_Teilrechnungen.pdf",
@@ -310,7 +382,10 @@
       "year": 2023,
       "bytes": 4220905,
       "last_modified": "Thu, 17 Oct 2024 14:45:54 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2023_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 14
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2024_ohne_Teilrechnungen.pdf",
@@ -320,7 +395,10 @@
       "year": 2024,
       "bytes": 2971997,
       "last_modified": "Mon, 12 Jan 2026 16:59:29 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2024_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 15
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
@@ -330,7 +408,10 @@
       "year": 2025,
       "bytes": 3040331,
       "last_modified": "Fri, 26 Jun 2026 10:25:52 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/Jahresabschluss_2025_ohne_Teilrechnungen.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 16
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/haushaltsplan_2020.pdf",
@@ -340,7 +421,10 @@
       "year": 2020,
       "bytes": 15775830,
       "last_modified": "Thu, 01 Apr 2021 15:00:48 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/haushaltsplan_2020.pdf",
+      "fetched_at": "2026-12-16",
+      "order": 1
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Finanzen/haushaltssatzung2020.pdf",
@@ -350,7 +434,9 @@
       "year": 2020,
       "bytes": 21118,
       "last_modified": "Thu, 01 Apr 2021 15:00:33 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Finanzen/haushaltssatzung2020.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     },
     {
       "url": "https://www.malente.de/fileadmin/Gemeinde/Dateien/Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf",
@@ -360,7 +446,9 @@
       "year": 2024,
       "bytes": 16529,
       "last_modified": "Mon, 26 Feb 2024 17:27:04 GMT",
-      "etag": null
+      "etag": null,
+      "archive_path": "2026-12-16/Satzungen/Finanzen_Steuern/Haushaltssatzung_Gemeinde_Malente_fuer_das_Haushaltsjahr_2024.pdf",
+      "skip_reason": "Standalone budget statute without budget plan tables; checked by budget-proof and loaded for tax rates via budget_bylaw_tax_rates."
     }
   ]
 }

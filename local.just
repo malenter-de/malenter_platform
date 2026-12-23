@@ -21,10 +21,17 @@ plot:
 
 alias pip := pipeline
 
-# Project-specific: chain the steps above into one reproducible run
+# Rebuild database, releases, proof and frozen API answers from archived originals (reads MALENTER_DATABASE_URL)
 [group('data')]
-pipeline:
-    @printf "\033[1m\033[93m⚠️  'pipeline' target not implemented yet. Combine your steps in local.just.\033[0m\n"
+[positional-arguments]
+pipeline *args:
+    uv run --locked python -m malenter pipeline "$@"
+
+# Set archive variables from the instance's default folders and run every real-archive test (missing archive fails)
+[group('data')]
+[positional-arguments]
+test-archive *args:
+    uv run --locked python -m malenter test-archive "$@"
 
 # === Sources ===
 
@@ -42,8 +49,9 @@ budget-pdf +pdfs:
 
 # Read a budget PDF and load it into the database (reads MALENTER_DATABASE_URL)
 [group('data')]
+[positional-arguments]
 budget-load *args:
-    uv run --locked python -m haushalt load {{args}}
+    uv run --locked python -m haushalt load "$@"
 
 # Register or update a dataset's entry in core.dataset from the instance's instance.toml (reads MALENTER_DATABASE_URL as the database owner)
 [group('data')]
@@ -65,8 +73,9 @@ budget-proof *args:
 
 # Write frozen read-API answers for a budget release as JSON files (reads MALENTER_DATABASE_URL)
 [group('data')]
+[positional-arguments]
 budget-freeze *args:
-    uv run --locked python -m haushalt.freeze {{args}}
+    uv run --locked python -m haushalt.freeze "$@"
 
 # Write the glyph maps budget_pdf repairs fonts with, from the fonts installed here
 [group('data')]

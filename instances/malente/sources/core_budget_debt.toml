@@ -69,6 +69,70 @@ catalogue = "OPENDATA_SH/SCHULDEN_KERNHAUSHALTE"
 "2023" = "https://www.statistik-nord.de/fileadmin/Dokumente/Erhebungen/%C3%96ffentliche_Finanzen/2023_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH.xlsx"
 "2024" = "https://www.statistik-nord.de/fileadmin/Dokumente/2024_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH_-volle_Euro-.xlsx"
 
+[load]
+archive = "core_budget_debt"
+order = 40
+
+[[load.documents]]
+path = "2009-2010/Gemeindetabelle_2009_2010.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2011/Gemeindetabelle_2011.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2012/Gemeindetabelle_2012.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2013/Gemeindetabelle_2013.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2014/Gemeindetabelle_2014.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2015/Gemeindetabelle_2015.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2016/Gemeindetabelle_2016.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2017/Gemeindetabelle_2017.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2018/Gemeindetabelle_2018.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2019/Gemeindetabelle_2019.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2020/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH-2020.pdf"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2021/Schulden_der_kommunalen_Kernhaushalte-beim_nicht-öffentlichen_Bereich-in-SH-2021.xlsx"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2022/Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in-SH_2022.xlsx"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2023/2023_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH.xlsx"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2024/2024_Gemeindetabelle-Schulden-der-kommunalen-Kernhaushalte-in_SH_-volle_Euro-.xlsx"
+fetched_at = "2026-12-18"
+
 # Document-proven series breaks. text_de is German for public portal readers
 # (writing out both forms per AGENTS.md).
 [[breaks]]

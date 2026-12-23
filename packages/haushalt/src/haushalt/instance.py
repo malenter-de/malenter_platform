@@ -10,7 +10,6 @@ both the file and the field.
 
 from __future__ import annotations
 
-import json
 import re
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
@@ -35,6 +34,12 @@ from malenter.instance import (
 )
 from malenter.instance import (
     field_error as _field_error,
+)
+from malenter.instance import (
+    optional_non_empty_str as _optional_non_empty_str,
+)
+from malenter.instance import (
+    read_json as _read_json,
 )
 from malenter.instance import (
     read_toml as _read_toml,
@@ -326,6 +331,7 @@ class StateDocument:
     year: int | None
     bytes: int | None
     source_date: date | None = None
+    skip_reason: str | None = None
 
     @property
     def filename(self) -> str:
@@ -373,6 +379,12 @@ class SourceConfig:
             by_size = [doc for doc in matches if doc.bytes == file_bytes]
             if len(by_size) == 1:
                 return by_size[0]
+            if by_size:
+                matches = by_size
+        if len(matches) > 1:
+            active = [doc for doc in matches if doc.skip_reason is None]
+            if len(active) == 1:
+                return active[0]
         if len(matches) > 1:
             urls = ", ".join(doc.url for doc in matches)
             msg = (
@@ -473,21 +485,6 @@ def _optional_source_date(mapping: Mapping[str, Any], path: Path, prefix: str) -
         else parsed_iso.replace(tzinfo=UTC)
     )
     return dt_iso.date()
-
-
-def _read_json(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        msg = f"State file not found: {path}"
-        raise InstanceConfigError(msg)
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        msg = f"{path}: failed to parse JSON: {exc}"
-        raise InstanceConfigError(msg) from exc
-    if not isinstance(data, dict):
-        msg = f"{path}: expected a JSON object at top level"
-        raise InstanceConfigError(msg)
-    return data
 
 
 def _optional_str_list(
@@ -1503,6 +1500,9 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
             entry, "bytes", state_path, f"{prefix}.bytes", non_negative=True
         )
         source_date = _optional_source_date(entry, state_path, prefix)
+        skip_reason = _optional_non_empty_str(
+            entry, "skip_reason", state_path, f"{prefix}.skip_reason"
+        )
         documents.append(
             StateDocument(
                 url=url,
@@ -1511,6 +1511,7 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
                 year=year,
                 bytes=doc_bytes,
                 source_date=source_date,
+                skip_reason=skip_reason,
             )
         )
 

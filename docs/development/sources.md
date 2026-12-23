@@ -54,7 +54,28 @@ comparison locally and writes nothing.
    whose `files` name only the new and changed documents; the entry's loader
    fetches what a version names. Then `just fetch <id>`, `just record <id>`,
    `just index`, `just test` there.
-4. **Commit the updated TOML / state here** with `Closes #<issue>` in the
+4. **Record the load metadata** so `just pipeline` can rebuild the database
+   from the archived originals (see [database.md](database.md), "Adding a new
+   document"):
+   - For a state-driven source (`budget_documents.state.json`), add
+     `archive_path` (starting with the version folder, e.g.
+     `2027-02-20/Finanzen/Haushaltsplan_2027.pdf`), `fetched_at` and `order`
+     for every document to load — or `archive_path` and `skip_reason` for one
+     left out on purpose. Unchanged entries keep these fields across future
+     `--update` runs, even if the publisher later withdraws the file.
+   - If the publisher **replaced a document under the same address**, `--update`
+     marks the previously archived entry `withdrawn: true` with a `skip_reason`
+     (leaving its old `archive_path` and `bytes` intact) and writes a fresh
+     active entry with the new server metadata and no `archive_path`. Keep both
+     entries: add `archive_path`, `fetched_at` and `order` to the new active
+     entry once the new version is archived, and future `--update` runs preserve
+     both. `just pipeline` also refuses any loaded state entry whose archived
+     file size disagrees with `bytes`.
+   - For a `[files]` source, add a matching `[[load.documents]]` entry (`path`
+     + `fetched_at`, or `path` + `skip_reason`) in that same source TOML file.
+   - Verify with `just pipeline --instance instances/<instance> --plan` that no
+     archived file is unlisted and no listed file is missing.
+5. **Commit the updated TOML / state here** with `Closes #<issue>` in the
    message.
 
 A changed document is a new version of the original, never a replacement:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import subprocess
 import sys
 from datetime import UTC, date, datetime
@@ -1446,3 +1447,152 @@ def test_one_broken_link_hides_no_other_document() -> None:
     """A link with an impossible port is left out; the document beside it is found."""
     html = '<a href="https://a.example:443x/f.pdf">Flyer</a><a href="/plan_2027.pdf">Plan</a>'
     assert file_links(html, f"{BASE}/finanzen") == [(f"{BASE}/plan_2027.pdf", "Plan")]
+
+
+@pytest.mark.unit
+def test_state_preserves_load_metadata_across_discovery_runs(tmp_path: Path) -> None:
+    """archive_path, fetched_at, order and skip_reason survive read_state -> run -> write_state."""
+    state_file = tmp_path / "budget.state.json"
+    initial, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    assert len(initial) >= 2
+    initial[0].archive_path = "Finanzen/plan.pdf"
+    initial[0].fetched_at = "2026-12-16"
+    initial[0].order = 1
+    initial[1].archive_path = "Aktuelles/notice.pdf"
+    initial[1].skip_reason = "Notice only, carries no budget tables."
+
+    write_state(state_file, SOURCE, initial, datetime(2026, 12, 16, tzinfo=UTC))
+    loaded = read_state(state_file)
+    assert loaded[0].archive_path == "Finanzen/plan.pdf"
+    assert loaded[0].fetched_at == "2026-12-16"
+    assert loaded[0].order == 1
+    assert loaded[0].skip_reason is None
+    assert loaded[1].archive_path == "Aktuelles/notice.pdf"
+    assert loaded[1].skip_reason == "Notice only, carries no budget tables."
+    assert loaded[1].fetched_at is None
+
+    refreshed, report = run(SOURCE, loaded, client(), full=False, today=date(2026, 12, 17))
+    assert report.empty()
+    write_state(state_file, SOURCE, refreshed, datetime(2026, 12, 17, tzinfo=UTC))
+
+    raw = json.loads(state_file.read_text(encoding="utf-8"))
+    by_url = {entry["url"]: entry for entry in raw["documents"]}
+    first = by_url[initial[0].url]
+    second = by_url[initial[1].url]
+    assert first["archive_path"] == "Finanzen/plan.pdf"
+    assert first["fetched_at"] == "2026-12-16"
+    assert first["order"] == 1
+    assert "skip_reason" not in first
+    assert second["archive_path"] == "Aktuelles/notice.pdf"
+    assert second["skip_reason"] == "Notice only, carries no budget tables."
+    assert "fetched_at" not in second
+    assert "order" not in second
+
+
+@pytest.mark.unit
+def test_withdrawn_archived_document_keeps_load_metadata_and_settles(tmp_path: Path) -> None:
+    """M1: a withdrawn page-discovered document keeps its load metadata and settles after update."""
+    state_file = tmp_path / "budget.state.json"
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    gone_doc = dataclasses.replace(
+        docs[0],
+        url=f"{BASE}/old/plan_2019_removed.pdf",
+        archive_path="2026-12-16/Finanzen/plan_2019.pdf",
+        fetched_at="2026-12-16",
+        order=1,
+    )
+    write_state(state_file, SOURCE, [*docs, gone_doc], datetime(2026, 12, 16, tzinfo=UTC))
+
+    # First run after publisher removes the file: reported in vanished, but retained with load metadata.
+    after_first, report_first = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2026, 12, 17)
+    )
+    assert [d.url for d in report_first.vanished] == [gone_doc.url]
+    write_state(state_file, SOURCE, after_first, datetime(2026, 12, 17, tzinfo=UTC))
+
+    saved_docs = {d.url: d for d in read_state(state_file)}
+    assert gone_doc.url in saved_docs
+    retained = saved_docs[gone_doc.url]
+    assert retained.withdrawn is True
+    assert retained.archive_path == "2026-12-16/Finanzen/plan_2019.pdf"
+    assert retained.fetched_at == "2026-12-16"
+    assert retained.order == 1
+
+    # Second run after --update: withdrawn archived document stays settled and keeps its metadata.
+    after_second, report_second = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2026, 12, 18)
+    )
+    assert report_second.empty()
+    assert gone_doc.url in {d.url for d in after_second}
+
+
+@pytest.mark.unit
+def test_r2_m1_superseded_entry_for_same_url_survives_discover_update(tmp_path: Path) -> None:
+    """M1: a superseded version sharing a URL with the active entry survives discover --update."""
+    state_file = tmp_path / "budget.state.json"
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    active = dataclasses.replace(
+        docs[0],
+        archive_path="2027-01-10/Plans/plan_2025.pdf",
+        fetched_at="2027-01-10",
+        order=1,
+    )
+    superseded = dataclasses.replace(
+        docs[0],
+        bytes=1,
+        last_modified="Mon, 01 Dec 2026 08:00:00 GMT",
+        withdrawn=True,
+        archive_path="2026-12-16/Plans/plan_2025.pdf",
+        skip_reason="Superseded by 2027-01-10 version at the same address.",
+    )
+    write_state(
+        state_file,
+        SOURCE,
+        [active, superseded, *docs[1:]],
+        datetime(2027, 1, 10, tzinfo=UTC),
+    )
+
+    after, report = run(
+        SOURCE, read_state(state_file), client(), full=False, today=date(2027, 1, 11)
+    )
+    assert report.empty()
+    same_url = [d for d in after if d.url == docs[0].url]
+    assert sorted(d.archive_path or "" for d in same_url) == [
+        "2026-12-16/Plans/plan_2025.pdf",
+        "2027-01-10/Plans/plan_2025.pdf",
+    ]
+    loaded = [d for d in same_url if d.skip_reason is None]
+    assert len(loaded) == 1
+    assert loaded[0].archive_path == "2027-01-10/Plans/plan_2025.pdf"
+    assert loaded[0].fetched_at == "2027-01-10"
+    assert loaded[0].order == 1
+
+
+@pytest.mark.unit
+def test_r2_m1_changed_document_does_not_carry_old_archive_path_onto_new_metadata() -> None:
+    """M1: when a document changes on the server, --update must not attach the old archive_path."""
+    docs, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    previous = dataclasses.replace(
+        docs[0],
+        bytes=1,
+        last_modified="Mon, 01 Dec 2026 08:00:00 GMT",
+        archive_path="2026-12-16/Plans/plan_2025.pdf",
+        fetched_at="2026-12-16",
+        order=1,
+    )
+
+    after, report = run(
+        SOURCE, [previous, *docs[1:]], client(), full=False, today=date(2027, 1, 10)
+    )
+    assert len(report.changed) == 1
+    same_url = [d for d in after if d.url == previous.url]
+    live = [d for d in same_url if d.skip_reason is None]
+    assert len(live) == 1
+    assert live[0].bytes == docs[0].bytes
+    assert live[0].archive_path is None
+    assert live[0].fetched_at is None
+    assert live[0].order is None
+    archived_old = [d for d in same_url if d.archive_path == "2026-12-16/Plans/plan_2025.pdf"]
+    assert len(archived_old) == 1
+    assert archived_old[0].bytes == 1
+    assert archived_old[0].skip_reason is not None

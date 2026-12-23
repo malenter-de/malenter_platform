@@ -103,3 +103,10 @@ beteiligungsbericht = "holdings_report"
 file = "instances/malente/sources/budget_documents.state.json"
 entry = "documents[] (updated via python -m malenter.discover --update)"
 catalogue = "MALENTE_DE/HAUSHALT"
+
+[load]
+# Documents, archive paths, fetch dates, load order and skip reasons live once
+# per document in budget_documents.state.json.
+archive = "budget"
+order = 10
+from_state = true

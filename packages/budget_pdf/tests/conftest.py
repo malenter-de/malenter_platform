@@ -1943,9 +1943,12 @@ def archive() -> Path:
     """The archived budget documents, one version of `MALENTE_DE/HAUSHALT`.
 
     Read from `BUDGET_PDF_ARCHIVE`; a test that asks for it is skipped where
-    that is unset, as in CI, which has no archive.
+    that is unset, as in CI, which has no archive. When set to a missing path,
+    the fixture fails rather than skipping silently.
     """
-    folder = os.environ.get("BUDGET_PDF_ARCHIVE")
+    folder = os.environ.get("BUDGET_PDF_ARCHIVE", "").strip()
     if not folder:
         pytest.skip("BUDGET_PDF_ARCHIVE names no archive of the budget documents")
-    return Path(folder).expanduser()
+    archive_dir = Path(folder).expanduser()
+    assert archive_dir.is_dir(), f"BUDGET_PDF_ARCHIVE is not a directory: {archive_dir}"
+    return archive_dir

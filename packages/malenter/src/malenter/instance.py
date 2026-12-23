@@ -9,6 +9,7 @@ municipality.
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from collections.abc import Mapping
@@ -142,6 +143,22 @@ def read_toml(path: Path) -> dict[str, Any]:
         raise InstanceConfigError(msg) from exc
     if not isinstance(data, dict):
         msg = f"{path}: expected a TOML table at top level"
+        raise InstanceConfigError(msg)
+    return data
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    """Read and parse a source's state file, raising :class:`InstanceConfigError` on any error."""
+    if not path.is_file():
+        msg = f"State file not found: {path}"
+        raise InstanceConfigError(msg)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        msg = f"{path}: failed to parse JSON: {exc}"
+        raise InstanceConfigError(msg) from exc
+    if not isinstance(data, dict):
+        msg = f"{path}: expected a JSON object at top level"
         raise InstanceConfigError(msg)
     return data
 

@@ -43,3 +43,41 @@ catalogue = "OPENDATA_SH/BEVOELKERUNG_GEMEINDEN"
 "2023-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_23-4_Zensus22_SH_Korrektur.xlsx"
 "2024-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_24-4_Zensus22_SH.xlsx"
 "2025-12-31" = "https://www.statistik-nord.de/fileadmin/Dokumente/A_I_2_vj_25-4_Zensus22_SH.xlsx"
+
+[load]
+# Loaded before population_history so the timeline CSV can verify every
+# overlapping workbook year against the database.
+archive = "population"
+order = 20
+
+[[load.documents]]
+path = "2018-12-31/A_I_2_vj_184_Zensus_SH.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2019-12-31/A_I_2_vj_194_Zensus_SH.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2020-12-31/A_I_2_vj_204_Zensus_SH.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2021-12-31/A_I_2_vj_21-4_Zensus_SH.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2022-12-31/A_I_2_vj_22-4_Zensus_SH_2022.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2023-12-31/A_I_2_vj_23-4_Zensus22_SH_Korrektur.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2024-12-31/A_I_2_vj_24-4_Zensus22_SH.xlsx"
+fetched_at = "2026-12-17"
+
+[[load.documents]]
+path = "2025-12-31/A_I_2_vj_25-4_Zensus22_SH.xlsx"
+fetched_at = "2026-12-17"

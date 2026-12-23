@@ -351,10 +351,12 @@ adds:
 - A look at the portal on a real phone, with a screen reader and by
   keyboard alone. The automatic checks find nothing; the accessibility
   statement says that this test is missing.
-- A place and a backup for the internal database, which runs on the
+- A hosting place for the internal database, which runs on the
   workstation today ([ARCHITECTURE.md](ARCHITECTURE.md), "Where it
-  runs"). Every released figure is in the GitHub releases; what a loss
-  would cost is loading the documents again.
+  runs"). Every released figure is in the GitHub releases, and the
+  backup of the internal database is now the reproducible rebuild from
+  the archived originals (`just pipeline`,
+  [docs/development/database.md](docs/development/database.md)).
 - The request to the municipality for the data behind the plans (plan
   and result per product and account, the product plan with its
   predecessors, OParl switched on): Kyell, in a session of his own.
