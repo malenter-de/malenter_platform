@@ -14,80 +14,31 @@ const GENERATED = JSON.parse(readFileSync(new URL("./row-meta.json", import.meta
 export const PARTIAL_RESULT_META = GENERATED.partial_result;
 export const PARTIAL_RESULT_27_META = GENERATED.partial_result_27;
 export const OVERALL_RESULT_META = GENERATED.overall_result;
+export const OVERALL_RESULT_CLOSING_META = GENERATED.overall_result_closing;
 export const FINANCIAL_META = GENERATED.financial;
+export const FINANCIAL_SUBROWS_META = GENERATED.financial_subrows;
 
-function inferMeta(row, { statement = "result", overall = false, feeds = null, total = false, label = "" } = {}) {
+function isOverallLevel(level) {
+	return level === "Gesamthaushalt" || level === "Jahresabschluss";
+}
+
+function inferMeta(row, { statement = "result", overall = false, extended = false, item = null } = {}) {
 	if (statement === "financial") {
+		if (item !== null && item !== undefined) {
+			const sub = FINANCIAL_SUBROWS_META[String(item).trim().toLowerCase()];
+			if (sub) return sub;
+		}
 		if (FINANCIAL_META[row]) return FINANCIAL_META[row];
-		if (feeds === 9)
-			return {
-				block: "operating_in",
-				total: false,
-				plain_de: label || `Zeile ${row}`,
-				plain_en: label || `Row ${row}`,
-				slug_de: `zeile-${row}`,
-				slug_en: `row-${row}`,
-			};
-		if (feeds === 16)
-			return {
-				block: "operating_out",
-				total: false,
-				plain_de: label || `Zeile ${row}`,
-				plain_en: label || `Row ${row}`,
-				slug_de: `zeile-${row}`,
-				slug_en: `row-${row}`,
-			};
-		if (feeds === 26)
-			return {
-				block: "investing_in",
-				total: false,
-				plain_de: label || `Zeile ${row}`,
-				plain_en: label || `Row ${row}`,
-				slug_de: `zeile-${row}`,
-				slug_en: `row-${row}`,
-			};
-		if (feeds === 34)
-			return {
-				block: "investing_out",
-				total: false,
-				plain_de: label || `Zeile ${row}`,
-				plain_en: label || `Row ${row}`,
-				slug_de: `zeile-${row}`,
-				slug_en: `row-${row}`,
-			};
-		if (feeds === 43)
-			return {
-				block: "financing",
-				total: false,
-				plain_de: label || `Zeile ${row}`,
-				plain_en: label || `Row ${row}`,
-				slug_de: `zeile-${row}`,
-				slug_en: `row-${row}`,
-			};
-		return {
-			block: "investing_out",
-			total: Boolean(total),
-			plain_de: label || `Zeile ${row}`,
-			plain_en: label || `Row ${row}`,
-			slug_de: `zeile-${row}`,
-			slug_en: `row-${row}`,
-		};
+		throw new Error(`Unknown financial row ${row} (item=${String(item)}) not in row-meta.json`);
 	}
-	const table = overall ? OVERALL_RESULT_META : PARTIAL_RESULT_META;
+	if (overall) {
+		const table = extended ? OVERALL_RESULT_CLOSING_META : OVERALL_RESULT_META;
+		if (table[row]) return table[row];
+		throw new Error(`Unknown overall result row ${row} (extended=${extended}) not in row-meta.json`);
+	}
+	const table = extended ? PARTIAL_RESULT_27_META : PARTIAL_RESULT_META;
 	if (table[row]) return table[row];
-	let block = "ordinary_expenses";
-	if (feeds === 10) block = "ordinary_income";
-	else if (feeds === 17 || feeds === 18) block = "ordinary_expenses";
-	else if (feeds === 21 || feeds === 22) block = "financial";
-	else if (feeds === 26) block = "internal";
-	return {
-		block,
-		total: Boolean(total),
-		plain_de: null,
-		plain_en: null,
-		slug_de: null,
-		slug_en: null,
-	};
+	throw new Error(`Unknown partial result row ${row} (extended=${extended}) not in row-meta.json`);
 }
 
 export function enrichKind(kind, opts = {}) {
@@ -101,7 +52,10 @@ export function enrichKind(kind, opts = {}) {
 	) {
 		return kind;
 	}
-	const meta = inferMeta(kind.row, { ...opts, feeds: kind.feeds, total: false, label: kind.label });
+	const extended =
+		opts.extended ??
+		(opts.statement !== "financial" && !opts.overall && (kind.feeds === 19 || kind.feeds === 23 || kind.feeds === 27));
+	const meta = inferMeta(kind.row, { ...opts, extended });
 	return {
 		...kind,
 		block: kind.block ?? meta.block,
@@ -113,11 +67,11 @@ export function enrichKind(kind, opts = {}) {
 	};
 }
 
-export function enrichLine(line, statement = "result", overall = false) {
+export function enrichLine(line, statement = "result", overall = false, extended = false) {
 	if (line.block && line.plain_de && line.plain_en && line.slug_de && line.slug_en) {
 		return line;
 	}
-	const meta = inferMeta(line.row, { statement, overall, total: line.total, label: line.label });
+	const meta = inferMeta(line.row, { statement, overall, extended, item: line.item });
 	return {
 		...line,
 		block: line.block ?? meta.block,
@@ -128,18 +82,19 @@ export function enrichLine(line, statement = "result", overall = false) {
 	};
 }
 
-export function enrichCorrection(corr, overall = false) {
+export function enrichCorrection(corr, overall = false, extended = false) {
 	if (corr.kind !== "amend" || corr.row === null || corr.row === undefined) {
 		return corr;
 	}
 	if (corr.block && typeof corr.total === "boolean") {
 		return corr;
 	}
-	const isOverall = overall || corr.unit?.is_whole_budget === true;
+	const isOverall = overall || isOverallLevel(corr.unit?.level);
 	const meta = inferMeta(corr.row, {
 		statement: corr.statement ?? "result",
 		overall: isOverall,
-		label: corr.label ?? "",
+		extended,
+		item: corr.item ?? null,
 	});
 	return {
 		...corr,
@@ -160,7 +115,8 @@ export function enrichDocument(doc) {
 export function enrichNode(node) {
 	const out = { ...node };
 	if (Array.isArray(node.kinds)) {
-		out.kinds = node.kinds.map((k) => enrichKind(k, { statement: "result" }));
+		const extended = node.kinds.some((k) => k.feeds === 19 || k.feeds === 23 || k.feeds === 27);
+		out.kinds = node.kinds.map((k) => enrichKind(k, { statement: "result", extended }));
 	}
 	if (Array.isArray(node.financial_kinds)) {
 		out.financial_kinds = node.financial_kinds.map((k) => enrichKind(k, { statement: "financial" }));
@@ -177,15 +133,22 @@ export function enrichLensTree(tree) {
 }
 
 export function enrichUnitDetail(detail) {
-	const isOverall = detail.unit?.is_whole_budget === true;
+	const isOverall = isOverallLevel(detail.unit?.level);
 	return {
 		...detail,
 		document: detail.document ? enrichDocument(detail.document) : detail.document,
 		tables: Array.isArray(detail.tables)
-			? detail.tables.map((t) => ({
-					...t,
-					lines: Array.isArray(t.lines) ? t.lines.map((l) => enrichLine(l, t.statement, isOverall)) : t.lines,
-				}))
+			? detail.tables.map((t) => {
+					const lines = Array.isArray(t.lines) ? t.lines : [];
+					const extended =
+						t.statement === "result" && (isOverall ? lines.some((l) => l.row === 25) : lines.some((l) => l.row === 27));
+					return {
+						...t,
+						lines: Array.isArray(t.lines)
+							? t.lines.map((l) => enrichLine(l, t.statement, isOverall, extended))
+							: t.lines,
+					};
+				})
 			: detail.tables,
 	};
 }

@@ -75,6 +75,16 @@ function findClosingActualIndex(accounts: AnnualAccounts): number {
 	return accounts.columns.findIndex((col) => col.fiscal_year === accounts.fiscal_year && col.role === "actual");
 }
 
+function effectiveKindAmount(kind: KindFigures, amt: number | null): number | null {
+	if (amt === null) return null;
+	// A global expense cut (block === "ordinary_expenses", sign === 1) reduces
+	// total expenses, so display and export it as subtracted.
+	if (kind.block === "ordinary_expenses" && kind.sign === 1 && amt !== 0) {
+		return -amt;
+	}
+	return amt;
+}
+
 function mapKindRows(
 	rows: readonly KindFigures[],
 	colIdx: number,
@@ -86,7 +96,8 @@ function mapKindRows(
 	return [...rows]
 		.sort((a, b) => a.row - b.row)
 		.map((kind) => {
-			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const rawAmt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const amt = effectiveKindAmount(kind, rawAmt);
 			return {
 				row: kind.row,
 				label: normalizePrintedLabel(kind.label),
@@ -215,7 +226,8 @@ export function prepareAccountsKindsModel(
 		totalValue: number | null,
 	) => {
 		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
-			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const rawAmt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const amt = effectiveKindAmount(kind, rawAmt);
 			csvLines.push(
 				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
 			);
@@ -244,7 +256,8 @@ export function prepareAccountsKindsModel(
 		if (rawRows.length === 0) return null;
 		let sum = 0;
 		for (const row of rawRows) {
-			const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+			const rawVal = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
+			const val = effectiveKindAmount(row, rawVal);
 			if (val === null) return null;
 			sum += val;
 		}
@@ -403,7 +416,8 @@ export function preparePlanKindsModel(
 		totalValue: number | null,
 	) => {
 		for (const kind of [...rawRows].sort((a, b) => a.row - b.row)) {
-			const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const rawAmt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			const amt = effectiveKindAmount(kind, rawAmt);
 			csvLines.push(
 				[groupHeading, String(kind.row), kind.label, amt === null ? "" : String(amt)].map(escapeCsvCell).join(","),
 			);
