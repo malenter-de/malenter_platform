@@ -218,23 +218,17 @@ const PLAIN_EXPENSE_KIND_LABELS: Record<number, Record<Locale, string>> = {
 	16: { de: "Sonstiges", en: "Other expenses" },
 };
 
-/** Compact complete labels (zero ellipsis) for narrow kind-page ring centres when the full plain title does not fit at 320 px. */
+/**
+ * Strict contractions / hyphenations of plain income-kind titles for narrow 320 px ring centres.
+ * Only used when the full title cannot fit even at base ring width (540): all other kinds fit in
+ * full once wide equatorial side labels demote to ranked number keys with the adjacent list.
+ */
 const PLAIN_INCOME_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {
-	2: { de: "Zuweisungen", en: "Grants" },
-	3: { de: "Überträge", en: "Transfers" },
-	4: { de: "Gebühren", en: "Fees" },
-	5: { de: "Mieten", en: "Rents" },
-	6: { de: "Erstattungen", en: "Refunds" },
-	8: { de: "Eigenanlagen", en: "Own assets" },
-	9: { de: "Bestände", en: "Inventory" },
+	9: { de: "Bestands-veränderungen", en: "Inventory changes" },
 };
 
-/** Compact complete labels (zero ellipsis) for narrow expense-kind ring centres when the full plain title does not fit at 320 px. */
-const PLAIN_EXPENSE_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {
-	13: { de: "Sachkosten", en: "Goods" },
-	14: { de: "Abnutzung", en: "Wear" },
-	15: { de: "Umlagen", en: "Levies" },
-};
+/** All plain expense-kind titles fit in full at base ring width (540), so no substitute compact labels are used. */
+const PLAIN_EXPENSE_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {};
 
 /** Optional complete short label for narrow income-kind ring centres (< 448 px). */
 export function plainIncomeKindCompactLabel(row: number, locale: Locale): string | undefined {

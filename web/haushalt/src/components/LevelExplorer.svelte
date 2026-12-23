@@ -563,9 +563,21 @@ const ringData = $derived.by(() => {
 		};
 	};
 
+	// Outer-ring mode uses 104x90 (hypot 137.53 <= innerRadius 138) so narrow 320 px rings
+	// keep enough horizontal room for complete centre and parent labels without ellipses.
+	const centreHalfW = outerRing ? 104 : 101;
+	const centreHalfH = outerRing ? 90 : 101;
+	const centreLabelFitsAt = (w: number) =>
+		fitsCentreLines(centreLabel, (2 * centreHalfW * 288) / w - 2, {
+			maxLines: 2,
+			fontPx: 12,
+			weightFactor: 1,
+		});
+	const baseCentreLabelFits = centreLabelFitsAt(RING_WIDTH);
+
 	let layout = layoutArcs();
 	if (maxSvgWidth !== undefined) {
-		while (layout.svgWidth > maxSvgWidth) {
+		while (layout.svgWidth > maxSvgWidth || (baseCentreLabelFits && !centreLabelFitsAt(layout.svgWidth))) {
 			let worst: ArcLabelItem | null = null;
 			let worstOverhang = 0;
 			for (const item of arcs) {
@@ -605,10 +617,6 @@ const ringData = $derived.by(() => {
 	}
 
 	// Compute dynamic centre box style only when viewBox grew past its base dimensions.
-	// Outer-ring mode uses 104x90 (hypot 137.53 <= innerRadius 138) so narrow 320 px rings
-	// keep enough horizontal room for complete centre and parent labels without ellipses.
-	const centreHalfW = outerRing ? 104 : 101;
-	const centreHalfH = outerRing ? 90 : 101;
 	const centreStyle =
 		svgWidth !== RING_WIDTH || svgHeight !== RING_HEIGHT
 			? `top:${(((ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;bottom:${(((svgHeight - ringCy - centreHalfH) / svgHeight) * 100).toFixed(2)}%;left:${(((ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%;right:${(((svgWidth - ringCx - centreHalfW) / svgWidth) * 100).toFixed(2)}%`
