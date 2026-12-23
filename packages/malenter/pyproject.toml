@@ -6,7 +6,7 @@
 [project]
 name = "malenter_platform"
 version = "0.1.0"
-description = "The open data platform behind malenter.de: sources, loader, API and MCP for the budget, council, calendar, elections and environment of Malente"
+description = "Open municipal data platform: sources, loader, API and MCP for local budget, council, calendar, elections and environment data"
 authors = [
     { name = "Kyell Jensen" }
 ]

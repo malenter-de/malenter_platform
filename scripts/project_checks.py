@@ -302,17 +302,123 @@ def check_shared_mechanics() -> None:
         sys.exit(1)
 
 
+_PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
+
+# Directories and individual files that must hold no literal portal domain;
+# portal addresses belong in instances/<name>/instance.toml under [portal].
+_PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
+    "web/haushalt/src",
+    "web/haushalt/scripts",
+    "packages",
+    ".github/workflows",
+)
+_PORTAL_DOMAIN_SCAN_FILES: tuple[str, ...] = (
+    "web/haushalt/astro.config.mjs",
+    "scripts/check-live.sh",
+)
+_PORTAL_DOMAIN_SKIP_DIR_NAMES = frozenset({"__pycache__", "node_modules", ".astro", "dist"})
+
+# Files permitted to mention the portal domain on purpose, keyed by
+# repo-relative path -> reason. Stale entries fail the gate so this list may
+# only shrink.
+ALLOWED_PORTAL_DOMAIN_EXCEPTIONS: dict[str, str] = {}
+
+
+def _iter_portal_domain_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for rel_dir in _PORTAL_DOMAIN_SCAN_DIRS:
+        base = root / rel_dir
+        if not base.is_dir():
+            continue
+        for candidate in sorted(base.rglob("*")):
+            if not candidate.is_file():
+                continue
+            if any(part in _PORTAL_DOMAIN_SKIP_DIR_NAMES for part in candidate.parts):
+                continue
+            files.append(candidate)
+    for rel_file in _PORTAL_DOMAIN_SCAN_FILES:
+        candidate = root / rel_file
+        if candidate.is_file():
+            files.append(candidate)
+    return files
+
+
+def find_portal_domain_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_files: Mapping[str, str] = ALLOWED_PORTAL_DOMAIN_EXCEPTIONS,
+) -> list[str]:
+    """Return every literal portal-domain violation found under ``root``.
+
+    Refuses ``malenter.de`` in ``web/haushalt/src``, ``web/haushalt/scripts``,
+    ``web/haushalt/astro.config.mjs``, ``packages/``, ``scripts/check-live.sh``,
+    and ``.github/workflows/`` unless explicitly justified in ``allowed_files``.
+    Stale allowlist entries fail the gate so the list may only shrink.
+    """
+    violations: list[str] = []
+    for rel_path, reason in allowed_files.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_PORTAL_DOMAIN_EXCEPTIONS[{rel_path!r}] has an empty reason")
+
+    matched_allowlist: set[str] = set()
+    for file_path in _iter_portal_domain_files(root):
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if _PORTAL_DOMAIN_RE.search(line) is None:
+                continue
+            if rel_path in allowed_files:
+                matched_allowlist.add(rel_path)
+            else:
+                violations.append(
+                    f"{rel_path}:{lineno}: literal portal domain belongs in "
+                    "instances/<name>/instance.toml under [portal]"
+                )
+
+    for stale_path in sorted(set(allowed_files) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_PORTAL_DOMAIN_EXCEPTIONS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_portal_domain() -> None:
+    """Gate stage refusing literal portal domains outside instance configuration."""
+    violations = find_portal_domain_violations(PROJECT_ROOT)
+    if violations:
+        print("portal domain hardcoded outside instances/<name>/instance.toml [portal]:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
+    ("Portal Domain", check_portal_domain),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
+    "Portal Domain": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
         "scripts/project_checks.py",
         "packages/*/src/**/*.py",
         "web/*/src/lib/api/*.ts",
+    ],
+    "Portal Domain": [
+        "scripts/project_checks.py",
+        "web/haushalt/src/**",
+        "web/haushalt/scripts/**",
+        "web/haushalt/astro.config.mjs",
+        "packages/**",
+        "scripts/check-live.sh",
+        ".github/workflows/**",
     ],
 }
 TYPE_TARGETS: list[Path] = []

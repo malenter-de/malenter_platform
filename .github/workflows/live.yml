@@ -28,4 +28,4 @@ jobs:
           persist-credentials: false
 
       - name: Check the live portal
-        run: bash scripts/check-live.sh https://haushalt.malenter.de
+        run: bash scripts/check-live.sh --instance instances/malente/instance.toml

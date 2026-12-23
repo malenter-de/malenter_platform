@@ -5,6 +5,9 @@
 #
 # Usage:
 #   scripts/check-live.sh <base-url> [expected-label]
+#   scripts/check-live.sh --instance <instance-toml-or-dir> [--label <label>]
+#                         [--population <label>] [--finance-stats <label>]
+#                         [--http-url <http-url>]
 #   scripts/check-live.sh <base-url> [--label <label>] [--population <label>]
 #                         [--finance-stats <label>] [--http-url <http-url>]
 #
@@ -30,6 +33,7 @@ SITEMAP_SAMPLE_SIZE=40
 DEADLINE_REPORTED=0
 
 BASE_URL=""
+INSTANCE_PATH=""
 EXPECTED_LABEL=""
 EXPECTED_POP_LABEL=""
 EXPECTED_FS_LABEL=""
@@ -38,13 +42,57 @@ HTTP_CHECK_URL=""
 usage() {
 	cat >&2 <<'EOF'
 Usage: scripts/check-live.sh <base-url> [expected-label]
+       scripts/check-live.sh --instance <instance-toml-or-dir> [--label <label>] [--population <label>] [--finance-stats <label>] [--http-url <url>]
        scripts/check-live.sh <base-url> [--label <label>] [--population <label>] [--finance-stats <label>] [--http-url <url>]
 EOF
 	exit 2
 }
 
+read_site_from_instance() {
+	local target="$1"
+	if [ -d "$target" ]; then
+		target="${target%/}/instance.toml"
+	fi
+	if [ ! -f "$target" ]; then
+		echo "Instance file not found: $target" >&2
+		exit 2
+	fi
+	if ! command -v python3 >/dev/null 2>&1; then
+		echo "Missing required tool: python3 (needed to read [portal].site from $target)" >&2
+		exit 2
+	fi
+	python3 - "$target" <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+from urllib.parse import urlsplit
+
+path = Path(sys.argv[1])
+data = tomllib.loads(path.read_text(encoding="utf-8"))
+portal = data.get("portal")
+if not isinstance(portal, dict):
+    sys.stderr.write(f"{path}: missing required [portal] table\n")
+    sys.exit(2)
+site = portal.get("site")
+if not isinstance(site, str) or not site.strip():
+    sys.stderr.write(f"{path}: missing required [portal] entry \"portal.site\"\n")
+    sys.exit(2)
+site = site.strip().rstrip("/")
+parsed = urlsplit(site)
+if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    sys.stderr.write(f"{path}: invalid URL in \"portal.site\": {site!r}\n")
+    sys.exit(2)
+print(site)
+PY
+}
+
 while [ "$#" -gt 0 ]; do
 	case "$1" in
+		--instance)
+			[ "$#" -ge 2 ] || usage
+			INSTANCE_PATH="$2"
+			shift 2
+			;;
 		--label)
 			[ "$#" -ge 2 ] || usage
 			EXPECTED_LABEL="$2"
@@ -84,6 +132,10 @@ while [ "$#" -gt 0 ]; do
 			;;
 	esac
 done
+
+if [ -z "$BASE_URL" ] && [ -n "$INSTANCE_PATH" ]; then
+	BASE_URL="$(read_site_from_instance "$INSTANCE_PATH")" || exit 2
+fi
 
 [ -n "$BASE_URL" ] || usage
 BASE_URL="${BASE_URL%/}"

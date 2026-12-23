@@ -173,3 +173,45 @@ def test_shared_mechanics_allowlists_cannot_grow_past_pinned_keys() -> None:
     }
     assert set(mod.ALLOWED_PY_DUPLICATES) <= pinned_py
     assert set(mod.ALLOWED_WEB_API_EXCEPTIONS) <= pinned_web
+
+
+def test_portal_domain_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_portal_domain_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Portal Domain" in stage_names
+    assert "Portal Domain" in mod.STAGE_INPUTS
+    assert set(mod.ALLOWED_PORTAL_DOMAIN_EXCEPTIONS) == set()
+
+
+def test_portal_domain_stage_goes_red_on_literal_in_every_guarded_location(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    # Construct the forbidden domain dynamically so this test file itself stays clean.
+    forbidden = "malenter" + ".de"
+    targets = [
+        "web/haushalt/src/i18n/routes.ts",
+        "web/haushalt/scripts/check-llms-urls.mjs",
+        "web/haushalt/astro.config.mjs",
+        "packages/haushalt/src/haushalt/example.py",
+        "scripts/check-live.sh",
+        ".github/workflows/live.yml",
+    ]
+    for rel in targets:
+        file_path = tmp_path / rel
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(f'const url = "https://haushalt.{forbidden}";\n', encoding="utf-8")
+
+    violations = mod.find_portal_domain_violations(tmp_path, allowed_files={})
+    for rel in targets:
+        assert any(rel in v for v in violations), f"expected violation for {rel}, got {violations}"
+
+
+def test_portal_domain_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    violations = mod.find_portal_domain_violations(
+        tmp_path,
+        allowed_files={"web/haushalt/src/gone.ts": "stale reason"},
+    )
+    assert any("stale ALLOWED_PORTAL_DOMAIN_EXCEPTIONS" in v and "gone.ts" in v for v in violations)
