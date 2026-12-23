@@ -21,8 +21,11 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from finanzstatistik.answers import load_release
 from finanzstatistik.bylaw_reader import BylawTaxRatesError, read_bylaw_pdf
 from finanzstatistik.compare import (
+    check_break_text_amounts,
+    check_release_break_amounts,
     compare_observations,
     format_comparison_report,
     verify_tax_rate_agreement,
@@ -401,6 +404,25 @@ def test_archive_all_years_parse_validate_and_cross_source_compare(
         }
         assert ww_pop_break_years == {2013, 2022}
 
+    # 6. Every currency amount typed into [[breaks]] texts matches the archived figures
+    # for the break's declared indicators and part/total ordering.
+    values_by_source_year: dict[tuple[str, int], dict[str, Decimal]] = {}
+    for src_id, ind_map in (
+        (debt_source.id, debt_by_ind),
+        (rt_source.id, rt_by_ind),
+        (ww_source.id, ww_by_ind),
+    ):
+        for ind_code, year_map in ind_map.items():
+            for fy, val in year_map.items():
+                values_by_source_year.setdefault((src_id, fy), {})[ind_code] = val
+
+    declared_breaks = [
+        (src.id, brk.fiscal_year, brk.text_de, brk.text_en, brk.indicators)
+        for src in (debt_source, rt_source, ww_source)
+        for brk in src.breaks
+    ]
+    assert check_break_text_amounts(declared_breaks, values_by_source_year) == ()
+
 
 @pytest.mark.system
 @pytest.mark.timeout(240)
@@ -686,6 +708,10 @@ def test_archive_loads_releases_and_freezes_full_history_into_database(
         "value": 600.0,
         "page": 1,
     }
+
+    with psycopg.connect(database_url) as conn:
+        released = load_release(conn, release="latest")
+    assert check_release_break_amounts(released) == ()
 
 
 @pytest.mark.system

@@ -139,7 +139,7 @@ loads of an instance with:
 ```sh
 just budget-release \
   --instance instances/<name> \
-  --out _workspace/releases \
+  --out _workspace/release \
   --released-by "<your name>" \
   --note "Initial release"
 ```

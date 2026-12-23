@@ -27,6 +27,7 @@ def _write_instance(
     root.mkdir(parents=True, exist_ok=True)
     (root / "instance.toml").write_text(
         (
+            'root_levels = ["Gesamtbudget"]\n\n'
             "[area]\n"
             'ars = "999990000000"\n'
             'name = "Musterstadt"\n'

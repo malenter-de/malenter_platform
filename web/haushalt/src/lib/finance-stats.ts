@@ -1117,3 +1117,91 @@ export function prepareFinanceStatsPageModel(
 		},
 	};
 }
+
+function joinList(items: readonly string[], locale: Locale): string {
+	if (items.length <= 1) return items[0] ?? "";
+	const conj = copy[locale].ui.listConjunction;
+	if (items.length === 2) return `${items[0]}${conj}${items[1]}`;
+	return `${items.slice(0, -1).join(", ")}${conj}${items[items.length - 1]}`;
+}
+
+/**
+ * Build the Method page's official finance-statistics body text from the
+ * released finance-statistics and population payloads so the source count,
+ * source names, census reset years and non-public-only debt years never go
+ * stale in copy.
+ */
+export function buildFinanceStatsMethodBody(
+	stats: FinanceStats,
+	population: Population | null,
+	locale: Locale,
+): string {
+	const sec = copy[locale].pages.method.financeStatsSection;
+	const sourceCount = stats.sources.length;
+	const sourceNames = joinList(
+		stats.sources.map((s) => s.title),
+		locale,
+	);
+	let baseBody: string;
+	if (sourceCount === 1) {
+		const singleSentence = fill(sec.sourcesSentenceOne, { sources: sourceNames });
+		baseBody = sec.body.replace(/[^.\s][^.]*\{sourceCount\}[^.]*\./, singleSentence);
+	} else {
+		baseBody = fill(sec.body, { sourceCount, sources: sourceNames });
+	}
+
+	const parts = [baseBody];
+
+	// Derive census reset years from per-resident indicators + population basis.
+	const perResYears: number[] = [];
+	const wordings: string[] = [];
+	for (const ind of stats.indicators) {
+		if (ind.unit === "EUR_per_resident") {
+			for (const pt of ind.values) {
+				perResYears.push(pt.fiscal_year);
+			}
+			if (ind.source_wording) wordings.push(ind.source_wording);
+		}
+	}
+	const censusBreaks = detectFinanceStatsCensusBreaks(
+		perResYears,
+		"EUR_per_resident",
+		population,
+		locale,
+		wordings.join(" "),
+	);
+	if (censusBreaks.length > 0) {
+		const yearsText = joinList(
+			censusBreaks.map((b) => String(b.year)),
+			locale,
+		);
+		parts.push(
+			fill(censusBreaks.length === 1 ? sec.censusClauseOne : sec.censusClauseMany, {
+				years: yearsText,
+			}),
+		);
+	}
+
+	// Derive years where only non-public debt (never total core debt) was published.
+	const totalDebtYears = new Set(
+		stats.indicators.find((ind) => ind.code === "debt_core_total")?.values.map((v) => v.fiscal_year) ?? [],
+	);
+	const nonPublicOnlyYears = [
+		...new Set(
+			(stats.indicators.find((ind) => ind.code === "debt_non_public_total")?.values ?? [])
+				.map((v) => v.fiscal_year)
+				.filter((y) => !totalDebtYears.has(y)),
+		),
+	].sort((a, b) => a - b);
+
+	if (nonPublicOnlyYears.length > 0) {
+		const yearsText = joinList(nonPublicOnlyYears.map(String), locale);
+		parts.push(
+			fill(nonPublicOnlyYears.length === 1 ? sec.nonPublicDebtClauseOne : sec.nonPublicDebtClauseMany, {
+				years: yearsText,
+			}),
+		);
+	}
+
+	return parts.join(" ");
+}

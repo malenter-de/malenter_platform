@@ -17,9 +17,24 @@ format = "wegweiser_csv"
 title = "Wegweiser Kommune – Finanzen"
 publisher = "Bertelsmann Stiftung"
 address = "https://www.wegweiser-kommune.de"
+base = "https://www.wegweiser-kommune.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "CC0-1.0"
 # Expected municipality header line in the CSV export (which carries no regional key).
 area_name = "Malente (im Landkreis Ostholstein)"
+
+# Nothing here can tell a program that a new year is out: the export answers any
+# end year (2030 too) with 200 and the same file, without a date or an ETag
+# (measured 2026-12-23). So a person looks once a year.
+[manual_check]
+month = 10
+reason = "The export address answers every year alike, so a new year shows only in the exported table: open the topic Finanzen for the municipality and compare its last year with the last one in [files]."
+
+[ingest]
+file = "instances/malente/sources/wegweiser_finances.toml"
+entry = "[files].export (or [files].definitions) and wegweiser_finances.state.json"
+catalogue = "WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
 
 # Publisher's own addresses of the CSV export (recorded in core.document.official_url)
 # and the accompanying indicator definitions PDF.

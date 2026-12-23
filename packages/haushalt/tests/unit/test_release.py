@@ -1298,7 +1298,7 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
         )
         for u in mapped_valid.units
     ]
-    tree = build_plan_tree(plan_units)
+    tree = build_plan_tree(plan_units, root_levels=("Gesamtbudget",))
     published_slugs = release_mod._published_unit_slugs(tree, released_unit_slugs)
     pub_units = sorted(
         (
@@ -1352,7 +1352,8 @@ def test_system_test_synthetic_readings_match_map_reading_and_structure() -> Non
                 broken_figs.get(u.slug),
             )
             for u in mapped_broken.units
-        ]
+        ],
+        root_levels=("Gesamtbudget",),
     )
     assert [m.unit.slug for m in check_structure(broken_tree, 2025)] == ["gesamtbudget"]
 
@@ -5455,6 +5456,7 @@ def test_release_rejects_missing_note_en_when_instance_declares_english(
     instance = InstanceConfig(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
         portal=PortalConfig(languages=("de", "en")),
     )
 

@@ -12,6 +12,7 @@ import { en } from "../src/copy/en.ts";
 import { glossaryTermIds, statisticsAlternates, statisticsRoute } from "../src/i18n/routes.ts";
 import { INCOME_SLOT } from "../src/lib/colours.ts";
 import {
+	buildFinanceStatsMethodBody,
 	detectFinanceStatsCensusBreaks,
 	formatStatValue,
 	indicatorColourSlot,
@@ -520,6 +521,91 @@ test("F6: finance-stats method section uses short plain sentences without techni
 
 	checkPlain("de", de.pages.method.financeStatsSection.body, /\b(?:Abgrenzungen|Stichtage|Zensus|Konsolidierung)\b/i);
 	checkPlain("en", en.pages.method.financeStatsSection.body, /\b(?:cut-off|definitions|consolidation|census)\b/i);
+
+	// Copy templates must not hard-code years or fixed source counts ("Beide" / "Both").
+	for (const [localeName, sec] of [
+		["de", de.pages.method.financeStatsSection],
+		["en", en.pages.method.financeStatsSection],
+	]) {
+		const joined = [
+			sec.body,
+			sec.sourcesSentenceOne,
+			sec.censusClauseOne,
+			sec.censusClauseMany,
+			sec.nonPublicDebtClauseOne,
+			sec.nonPublicDebtClauseMany,
+		].join(" ");
+		assert.doesNotMatch(joined, /\b20(?:11|21|22)\b/, `${localeName}: financeStatsSection must not hard-code years`);
+		assert.doesNotMatch(
+			joined,
+			/\b(?:Beide Stellen|Both bodies)\b/,
+			`${localeName}: financeStatsSection must not hard-code two sources`,
+		);
+	}
+});
+
+test("buildFinanceStatsMethodBody derives source count, census years and non-public debt years from data", async () => {
+	const stats = JSON.parse(await readFile(statsFixturePath, "utf8"));
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+
+	// Add a third source, shift non-public-only debt to 2027, and add a 2031 census.
+	const expandedStats = structuredClone(stats);
+	expandedStats.sources.push({
+		key: "regional_db",
+		title: "Regionalstatistik Musterland",
+		publisher: "Statistisches Landesamt Musterland",
+		address: "https://example.invalid/regional",
+		licence: "DL-DE-BY-2.0",
+	});
+	for (const ind of expandedStats.indicators) {
+		if (ind.code === "debt_non_public_total") {
+			ind.values = [
+				{ fiscal_year: 2022, value: 12050000 },
+				{ fiscal_year: 2023, value: 12450000 },
+				{ fiscal_year: 2024, value: 12800000 },
+				{ fiscal_year: 2027, value: 13500000 },
+			];
+		}
+		if (ind.code === "wegweiser_debt_core_per_resident") {
+			ind.values = [...ind.values, { fiscal_year: 2031, value: 1400 }];
+		}
+	}
+	const expandedPop = structuredClone(pop);
+	expandedPop.figures.push({
+		reference_date: "2031-12-31",
+		residents: 10900,
+		male: null,
+		female: null,
+		basis: "Zensus 2031",
+		official_url: "https://example.invalid/pop-2031.xlsx",
+		sha256: "9".repeat(64),
+	});
+
+	const deExpanded = buildFinanceStatsMethodBody(expandedStats, expandedPop, "de");
+	const enExpanded = buildFinanceStatsMethodBody(expandedStats, expandedPop, "en");
+	assert.match(deExpanded, /aus 3 externen Quellen/);
+	assert.match(deExpanded, /Regionalstatistik Musterland/);
+	assert.match(deExpanded, /2011, 2022 und 2031/);
+	assert.match(deExpanded, /Für 2027 nennt/);
+	assert.doesNotMatch(deExpanded, /\b2021\b/);
+	assert.match(enExpanded, /from 3 external sources/);
+	assert.match(enExpanded, /Regionalstatistik Musterland/);
+	assert.match(enExpanded, /2011, 2022 and 2031/);
+	assert.match(enExpanded, /For 2027,/);
+	assert.doesNotMatch(enExpanded, /\b2021\b/);
+
+	// Single source + no census breaks + no non-public-only debt year uses singular wording and omits clauses.
+	const minimalStats = {
+		...structuredClone(stats),
+		sources: [stats.sources[0]],
+		indicators: stats.indicators.filter((ind) => ind.code === "debt_core_total"),
+	};
+	const deSingle = buildFinanceStatsMethodBody(minimalStats, null, "de");
+	const enSingle = buildFinanceStatsMethodBody(minimalStats, null, "en");
+	assert.match(deSingle, /\. Sie kommen aus einer externen Quelle:/);
+	assert.doesNotMatch(deSingle, /Volkszählung|nicht-öffentlichen/);
+	assert.match(enSingle, /\. They come from one external source:/);
+	assert.doesNotMatch(enSingle, /population count|non-public/);
 });
 
 test("routes and glossary define /statistik/, /en/statistics/, Kernhaushalt and Hebesatz with single-sentence short explanations", () => {

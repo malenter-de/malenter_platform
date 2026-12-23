@@ -14,7 +14,9 @@ import {
 	listDocuments,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
+import { buildFinanceStatsMethodBody } from "../lib/finance-stats.ts";
 import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
+import { buildPerCapitaMethodBody } from "../lib/population.ts";
 import { fill } from "../lib/text.ts";
 import {
 	buildTermNotes,
@@ -70,7 +72,6 @@ const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_acco
 const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
 const hasAccounts = accountsPayloads.length > 0;
 const hasPopulation = population !== null;
-const hasFinanceStats = financeStats !== null;
 
 const methodSections = (() => {
 	let baseSections = t.pages.method.sections;
@@ -121,8 +122,24 @@ const methodSections = (() => {
 	};
 	const extraSections = [
 		supplementsSec,
-		...(hasPopulation ? [t.pages.method.perCapitaSection] : []),
-		...(hasFinanceStats ? [t.pages.method.financeStatsSection] : []),
+		...(population !== null
+			? [
+					{
+						id: t.pages.method.perCapitaSection.id,
+						heading: t.pages.method.perCapitaSection.heading,
+						body: buildPerCapitaMethodBody(population, locale),
+					},
+				]
+			: []),
+		...(financeStats !== null
+			? [
+					{
+						id: t.pages.method.financeStatsSection.id,
+						heading: t.pages.method.financeStatsSection.heading,
+						body: buildFinanceStatsMethodBody(financeStats, population, locale),
+					},
+				]
+			: []),
 	];
 	if (extraSections.length === 0) {
 		return baseSections;

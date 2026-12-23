@@ -24,8 +24,25 @@ format = "bylaw_table"
 title = "Haushaltssatzungen der Gemeinde Malente (Hebesätze für die Realsteuern)"
 publisher = "Gemeinde Malente"
 address = "https://www.malente.de/buergerservice-politik/rathaus/finanzen"
+base = "https://www.malente.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "CC-PDM-1.0"
 terms = "Amtliches Werk nach § 5 Abs. 1 UrhG (gemeinfrei); Originaldateien bleiben bei der Gemeinde Malente."
+
+# The finance page links each year's bylaw. The whole plans and the supplements
+# are watched by budget_documents.toml.
+pages = ["/buergerservice-politik/rathaus/finanzen"]
+
+[match]
+file_pattern = '(?i)/haushaltssatzung[^/]*\.pdf$'
+year_pattern = '(20\d{2})'
+default_kind = "budget_statute"
+
+[ingest]
+file = "instances/malente/sources/budget_bylaw_tax_rates.toml"
+entry = '[files] ("YYYY" = "<url>") and budget_bylaw_tax_rates.state.json'
+catalogue = "MALENTE_DE/HAUSHALT"
 
 # Per fiscal year (YYYY), the municipality's own address of the enacted
 # Haushaltssatzung PDF (matching instances/malente/sources/budget_documents.state.json),

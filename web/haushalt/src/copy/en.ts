@@ -7,6 +7,7 @@ import { explainEn, explainMethodEn } from "./explain-en.ts";
 export const en: Copy = {
 	portalName: "Open budget",
 	ui: {
+		listConjunction: " and ",
 		skip: "Skip to content",
 		skipFooter: "Skip to the list of all pages at the end of the page",
 		mainNav: "Main",
@@ -1581,12 +1582,25 @@ export const en: Copy = {
 			perCapitaSection: {
 				id: "per-capita",
 				heading: "Figures per resident",
-				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate. Figures from 2022 onward are continued from the 2022 census, earlier ones from the 2011 census. Values before and from 2022 therefore do not form one unbroken series; a jump between them can come from the census alone. A spa town with many second homes has more people staying in it than registered residents. A figure per resident therefore reads higher than the amount spread over everyone in town.",
+				body: "For figures per resident, we divide by the official count of residents with their main home in the municipality. It comes from the statistical office, not from the municipality's own register. For each fiscal year we use the count on 31 December of the year before, the number the year began with. Where no official count exists for that day yet, we take the newest earlier count and name the day on the page. For years that are only planned ahead, we use the newest official count and mark the figure. We never use a count from after the year began, and we never estimate.",
+				censusBreakClause:
+					"The resident counts switch from one census to another ({bases}). Values before and from {years} therefore do not form one unbroken series; a jump between them can come from the census alone.",
+				spaNote:
+					"A spa town with many second homes has more people staying in it than registered residents. A figure per resident therefore reads higher than the amount spread over everyone in town.",
 			},
 			financeStatsSection: {
 				id: "finance-stats",
 				heading: "Finances according to official statistics",
-				body: "The figures on the statistics page do not come from the municipality's own plans. They are published by the statistical office and Wegweiser Kommune. Both bodies recalculate municipal reports using uniform rules for every town. Their figures can therefore differ from the plans and accounts shown elsewhere. They sometimes group items differently, round differently, or use another date. Figures per resident also depend on the official resident count. The 2011 and 2022 population counts each reset that number. A jump in those years can come from the new count alone. For 2021, the statistical office only published debt owed to banks and private lenders. Debt owed to other public bodies is not included there. That is why 2021 appears separately as non-public debt and never as total debt.",
+				body: "The figures on the statistics page do not come from the municipality's own plans. They come from {sourceCount} external sources: {sources}. These bodies recalculate municipal reports using uniform rules for every town. Their figures can therefore differ from the plans and accounts shown elsewhere. They sometimes group items differently, round differently, or use another date. Figures per resident also depend on the official resident count.",
+				sourcesSentenceOne: "They come from one external source: {sources}.",
+				censusClauseOne:
+					"The {years} population count reset that number. A jump in that year can come from the new count alone.",
+				censusClauseMany:
+					"The {years} population counts each reset that number. A jump in those years can come from the new count alone.",
+				nonPublicDebtClauseOne:
+					"For {years}, the statistical office only published debt owed to banks and private lenders. Debt owed to other public bodies is not included there. That is why {years} appears separately as non-public debt and never as total debt.",
+				nonPublicDebtClauseMany:
+					"For {years}, the statistical office only published debt owed to banks and private lenders. Debt owed to other public bodies is not included there. That is why {years} appear separately as non-public debt and never as total debt.",
 			},
 			sections: [
 				{

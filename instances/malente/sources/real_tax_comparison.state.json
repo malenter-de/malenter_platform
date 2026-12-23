@@ -1,0 +1,216 @@
+{
+  "source": "sh_real_tax_comparison",
+  "checked": "2026-12-23T00:22:12+00:00",
+  "documents": [
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j23_SH.xlsx",
+      "title": "2023",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2023,
+      "bytes": 423043,
+      "last_modified": "Thu, 15 May 2025 06:40:07 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j24_SH.xlsx",
+      "title": "XLSX",
+      "found_on": "https://www.statistik-nord.de/zahlen-fakten/steuern-finanzen-oeffentlicher-dienst/finanzen",
+      "kind": "real_tax_workbook",
+      "year": 2024,
+      "bytes": 420633,
+      "last_modified": "Mon, 10 Aug 2026 12:46:45 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j04_S.pdf",
+      "title": "2004",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2004,
+      "bytes": 5249118,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j05_S.pdf",
+      "title": "2005",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2005,
+      "bytes": 2432570,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j06_S.pdf",
+      "title": "2006",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2006,
+      "bytes": 2457119,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j07_S.pdf",
+      "title": "2007",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2007,
+      "bytes": 2384210,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j08_S.pdf",
+      "title": "2008",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2008,
+      "bytes": 7514143,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j09_S.pdf",
+      "title": "2009",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2009,
+      "bytes": 14739117,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j10_S.pdf",
+      "title": "2010",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2010,
+      "bytes": 15397995,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j11_S.pdf",
+      "title": "2011",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2011,
+      "bytes": 15826713,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j18_SH.xlsx",
+      "title": "2018",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2018,
+      "bytes": 470443,
+      "last_modified": "Thu, 27 May 2021 09:55:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j19_SH_Korrektur.xlsx",
+      "title": "2019",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2019,
+      "bytes": 778901,
+      "last_modified": "Wed, 07 Jul 2021 13:16:26 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j20_SH.xlsx",
+      "title": "2020",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2020,
+      "bytes": 722057,
+      "last_modified": "Wed, 16 Feb 2022 08:34:46 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j21_SH.xlsx",
+      "title": "2021",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2021,
+      "bytes": 470653,
+      "last_modified": "Fri, 15 Sep 2023 06:55:46 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j22_SH.xlsx",
+      "title": "2022",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2022,
+      "bytes": 623106,
+      "last_modified": "Wed, 07 Feb 2024 09:55:21 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_12_SH.xlsx",
+      "title": "2012",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2012,
+      "bytes": 752419,
+      "last_modified": "Thu, 30 May 2024 08:42:00 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_13_SH.xlsx",
+      "title": "2013",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2013,
+      "bytes": 710807,
+      "last_modified": "Thu, 30 May 2024 08:41:38 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_14_SH.xlsx",
+      "title": "2014",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2014,
+      "bytes": 695552,
+      "last_modified": "Thu, 30 May 2024 08:41:15 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_15_SH_Korrektur.xlsx",
+      "title": "2015",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2015,
+      "bytes": 722869,
+      "last_modified": "Thu, 30 May 2024 08:38:33 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_16_SH.xlsx",
+      "title": "2016",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2016,
+      "bytes": 806476,
+      "last_modified": "Thu, 30 May 2024 08:37:40 GMT",
+      "etag": null
+    },
+    {
+      "url": "https://www.statistik-nord.de/fileadmin/Dokumente/Statistische_Berichte/wirtschaft_und_finanzen/L_II_7_j_S/L_II_7_j_17_SH.xlsx",
+      "title": "2017",
+      "found_on": "files",
+      "kind": "real_tax_workbook",
+      "year": 2017,
+      "bytes": 712721,
+      "last_modified": "Thu, 30 May 2024 08:35:13 GMT",
+      "etag": null
+    }
+  ]
+}

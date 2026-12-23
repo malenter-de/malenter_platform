@@ -54,6 +54,7 @@ export interface AskAiQuestionGroup {
 export const de = {
 	portalName: "Offener Haushalt",
 	ui: {
+		listConjunction: " und ",
 		skip: "Zum Inhalt springen",
 		skipFooter: "Zur Übersicht aller Seiten am Seitenende springen",
 		mainNav: "Hauptmenü",
@@ -1664,15 +1665,28 @@ export const de = {
 				linkLabel: "{ordinal} Nachtragshaushalt {year} – alle Änderungen",
 			},
 			perCapitaSection: {
-				id: "per-capita",
+				id: "per-capita" as MethodSectionId,
 				heading: "Beträge je Einwohnerin und Einwohner",
-				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts. Die Zahlen ab 2022 werden auf Grundlage des Zensus 2022 fortgeschrieben, frühere Zahlen auf Grundlage des Zensus 2011. Deshalb bilden Werte vor und ab 2022 keine durchgängige Reihe; ein Sprung zwischen beiden Ständen kann allein vom Zensus stammen. In einem Kurort mit vielen Zweitwohnungen halten sich mehr Menschen auf, als dort mit Hauptwohnsitz gemeldet sind. Ein Betrag je Einwohnerin und Einwohner fällt deshalb höher aus, als es der Zahl aller Menschen im Ort entspricht.",
-			} as MethodSection,
+				body: "Für die Beträge je Einwohnerin und Einwohner teilen wir durch die amtliche Einwohnerzahl mit Hauptwohnsitz. Sie stammt vom Statistischen Amt, nicht aus dem eigenen Melderegister der Gemeinde. Für jedes Haushaltsjahr nehmen wir die Zahl vom 31. Dezember des Vorjahres, also den Stand zu Beginn des Jahres. Fehlt für diesen Tag noch eine amtliche Zahl, nehmen wir die neueste frühere Zahl und nennen den Stichtag auf der Seite. Für vorausgeplante Jahre ohne Beschluss nutzen wir die neueste amtliche Zahl und kennzeichnen sie. Zahlen aus späteren Tagen nutzen wir nicht, und wir schätzen nichts.",
+				censusBreakClause:
+					"Die Einwohnerzahlen wechseln die Grundlage ({bases}). Werte vor und ab {years} bilden deshalb keine durchgängige Reihe; ein Sprung dazwischen kann allein vom Zensus stammen.",
+				spaNote:
+					"In einem Kurort mit vielen Zweitwohnungen halten sich mehr Menschen auf, als dort mit Hauptwohnsitz gemeldet sind. Ein Betrag je Einwohnerin und Einwohner fällt deshalb höher aus, als es der Zahl aller Menschen im Ort entspricht.",
+			},
 			financeStatsSection: {
-				id: "finance-stats",
+				id: "finance-stats" as MethodSectionId,
 				heading: "Finanzen laut amtlicher Statistik",
-				body: "Die Zahlen auf der Statistikseite stammen nicht aus den Plänen der Gemeinde. Sie kommen vom Statistischen Amt und aus dem Wegweiser Kommune. Beide Stellen rechnen die Meldungen der Gemeinde nach eigenen, einheitlichen Regeln um. Darum können die Werte von den Plänen und Jahresabschlüssen hier abweichen. Manchmal zählen diese Stellen andere Posten mit, runden anders oder nehmen einen anderen Tag. Beträge je Einwohnerin und Einwohner hängen zudem von der amtlichen Einwohnerzahl ab. Nach den Volkszählungen 2011 und 2022 wurde diese Einwohnerzahl neu bestimmt. Ein Sprung in diesen Jahren kann allein von der neuen Zahl kommen. Für 2021 nennt das Statistische Amt nur Schulden bei Banken und privaten Geldgebern. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum steht 2021 getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
-			} as MethodSection,
+				body: "Die Zahlen auf der Statistikseite stammen nicht aus den Plänen der Gemeinde. Sie kommen aus {sourceCount} externen Quellen: {sources}. Diese Stellen rechnen die Meldungen der Gemeinde nach eigenen, einheitlichen Regeln um. Darum können die Werte von den Plänen und Jahresabschlüssen hier abweichen. Manchmal zählen diese Stellen andere Posten mit, runden anders oder nehmen einen anderen Tag. Beträge je Einwohnerin und Einwohner hängen zudem von der amtlichen Einwohnerzahl ab.",
+				sourcesSentenceOne: "Sie kommen aus einer externen Quelle: {sources}.",
+				censusClauseOne:
+					"Nach der Volkszählung {years} wurde diese Einwohnerzahl neu bestimmt. Ein Sprung in diesem Jahr kann allein von der neuen Zahl kommen.",
+				censusClauseMany:
+					"Nach den Volkszählungen {years} wurde diese Einwohnerzahl neu bestimmt. Ein Sprung in diesen Jahren kann allein von der neuen Zahl kommen.",
+				nonPublicDebtClauseOne:
+					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und privaten Geldgebern. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum steht {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
+				nonPublicDebtClauseMany:
+					"Für {years} nennt das Statistische Amt nur Schulden bei Banken und privaten Geldgebern. Schulden bei anderen öffentlichen Stellen fehlen dort. Darum stehen {years} getrennt als nicht-öffentlicher Bereich und nie als Gesamtschuld.",
+			},
 			sections: [
 				{
 					id: "actual-before-plan",

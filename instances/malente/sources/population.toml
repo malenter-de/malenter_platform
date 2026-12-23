@@ -9,7 +9,28 @@ dataset = "bevoelkerung"
 title = "Bevölkerung der Gemeinden in Schleswig-Holstein (Statistischer Bericht A I 2)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://opendata.schleswig-holstein.de"
+base = "https://www.statistik-nord.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "DL-DE-BY-2.0"
+
+# The archive of the quarterly report A I 2 for SH; the overview page
+# (/zahlen-fakten/bevoelkerung/bevoelkerungsstand-und-entwicklung) links it and
+# names the current quarter only.
+pages = [
+  "/zahlen-fakten/bevoelkerung/dokumentenansicht/products/6122?cHash=1641b3c7d5ad2f363df029f627e4eadb",
+]
+
+[match]
+extensions = [".xlsx"]
+file_pattern = '(?i)A_I_2_vj_\d{2}-?4_.*SH.*\.xlsx$'
+year_pattern = '(?i)A_I_2_vj_(\d{2})-?4_'
+default_kind = "population_workbook"
+
+[ingest]
+file = "instances/malente/sources/population.toml"
+entry = '[files] ("YYYY-MM-DD" = "<url>") and population.state.json'
+catalogue = "OPENDATA_SH/BEVOELKERUNG_GEMEINDEN"
 
 # Per reference date (ISO 8601), the publisher's own address of the workbook
 # recorded in core.document.official_url.

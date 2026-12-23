@@ -184,7 +184,7 @@ source:
 ```sh
 just population-release \
   --instance instances/<name> \
-  --out _workspace/releases \
+  --out _workspace/release \
   --released-by "<your name>" \
   --note "<what changed>"
 ```
@@ -218,7 +218,7 @@ This runs `uv run --locked python -m bevoelkerung release ...`:
 ```sh
 just population-freeze \
   --release <label or latest> \
-  --out _workspace/releases/bevoelkerung/<label>/api
+  --out _workspace/release/bevoelkerung/<label>/api
 ```
 
 This runs `uv run --locked python -m bevoelkerung freeze ...`:

@@ -77,7 +77,7 @@ def test_printed_parents_take_precedence_and_build_multi_level_chain() -> None:
         ),
     ]
 
-    tree = build_plan_tree(units)
+    tree = build_plan_tree(units, root_levels=("Gesamtbudget",))
     assert tree.root_slug == "gesamtbudget"
     assert tree.parent == {
         "gesamtbudget": None,
@@ -114,7 +114,7 @@ def test_key_prefixes_choose_longest_proper_unparented_prefix() -> None:
         PlanUnit("unparented-55101", "Produkt", "55101", None, "Park", None, _figs(60, 30)),
     ]
 
-    tree = build_plan_tree(units)
+    tree = build_plan_tree(units, root_levels=("Gesamtbudget",))
     assert tree.parent["dept-12"] == "gesamtbudget"
     assert tree.parent["group-1201"] == "dept-12"
     assert tree.parent["prod-120101"] == "group-1201"
@@ -134,7 +134,7 @@ def test_custom_root_levels_and_plan_without_root() -> None:
         PlanUnit("pg-222", "Produktgruppe", "222", None, "B", None, _figs(80, 60)),
     ]
 
-    # Default root_levels=("Gesamtbudget",) finds no root -> all three stay top-level.
+    # Default empty root_levels=() finds no root -> all three stay top-level.
     tree_no_root = build_plan_tree(units)
     assert tree_no_root.root_slug is None
     assert tree_no_root.parent == {"kern": None, "pg-111": None, "pg-222": None}
@@ -198,7 +198,7 @@ def test_unit_whose_only_children_have_no_result_table_is_the_leaf() -> None:
         PlanUnit("empty-child", "Produkt", "991", None, "Leer Kind", "empty-parent", None),
     ]
 
-    tree = build_plan_tree(units)
+    tree = build_plan_tree(units, root_levels=("Gesamtbudget",))
     assert tree.has_figures == frozenset({"gesamtbudget", "gruppe-11"})
     assert "prod-111" not in tree.has_figures
     assert "prod-112" not in tree.has_figures
@@ -219,7 +219,7 @@ def test_structure_check_reports_parent_that_does_not_add_up_with_both_figures()
         PlanUnit("pg-222", "Produktgruppe", "222", None, "B", None, _figs(200, 121)),
     ]
 
-    tree = build_plan_tree(units)
+    tree = build_plan_tree(units, root_levels=("Gesamtbudget",))
     mismatches = check_structure(tree, 2026)
     assert len(mismatches) == 1
     mismatch = mismatches[0]
@@ -269,12 +269,20 @@ def test_structure_check_tolerance_in_other_columns_and_exact_in_plan_year() -> 
         COL_PLAN: ResultTotals(income=480, expenses=320, result=160),
         COL_NEXT: ResultTotals(income=522, expenses=360, result=162),
     }
-    assert check_structure(build_plan_tree(make_tree(passing_parent, 4)), 2026) == ()
+    assert (
+        check_structure(
+            build_plan_tree(make_tree(passing_parent, 4), root_levels=("Gesamtbudget",)),
+            2026,
+        )
+        == ()
+    )
 
     # Diff of +3 EUR in actual (exceeds 4 // 2 == 2) -> fails on COL_ACTUAL only.
     failing_actual = dict(passing_parent)
     failing_actual[COL_ACTUAL] = ResultTotals(income=403, expenses=240, result=160)
-    mismatches = check_structure(build_plan_tree(make_tree(failing_actual, 4)), 2026)
+    mismatches = check_structure(
+        build_plan_tree(make_tree(failing_actual, 4), root_levels=("Gesamtbudget",)), 2026
+    )
     assert len(mismatches) == 1
     assert [m.column for m in mismatches[0].mismatches] == [COL_ACTUAL]
     assert mismatches[0].mismatches[0].tolerance == 2
@@ -282,7 +290,9 @@ def test_structure_check_tolerance_in_other_columns_and_exact_in_plan_year() -> 
     # Diff of +1 EUR in plan year 2026 even with 4 leaves -> fails (exact required).
     failing_plan = dict(passing_parent)
     failing_plan[COL_PLAN] = ResultTotals(income=481, expenses=320, result=160)
-    plan_mismatches = check_structure(build_plan_tree(make_tree(failing_plan, 4)), 2026)
+    plan_mismatches = check_structure(
+        build_plan_tree(make_tree(failing_plan, 4), root_levels=("Gesamtbudget",)), 2026
+    )
     assert len(plan_mismatches) == 1
     assert [m.column for m in plan_mismatches[0].mismatches] == [COL_PLAN]
     assert plan_mismatches[0].mismatches[0].tolerance == 0
@@ -292,7 +302,9 @@ def test_structure_check_tolerance_in_other_columns_and_exact_in_plan_year() -> 
         COL_ACTUAL: ResultTotals(income=101, expenses=60, result=40),
         COL_PLAN: ResultTotals(income=120, expenses=80, result=40),
     }
-    one_leaf_mismatches = check_structure(build_plan_tree(make_tree(one_leaf_parent, 1)), 2026)
+    one_leaf_mismatches = check_structure(
+        build_plan_tree(make_tree(one_leaf_parent, 1), root_levels=("Gesamtbudget",)), 2026
+    )
     assert len(one_leaf_mismatches) == 1
     assert one_leaf_mismatches[0].mismatches[0].column == COL_ACTUAL
     assert one_leaf_mismatches[0].mismatches[0].tolerance == 0
@@ -302,12 +314,19 @@ def test_structure_check_tolerance_in_other_columns_and_exact_in_plan_year() -> 
         COL_ACTUAL: ResultTotals(income=301, expenses=179, result=121),
         COL_PLAN: ResultTotals(income=360, expenses=240, result=120),
     }
-    assert check_structure(build_plan_tree(make_tree(three_ok, 3)), 2026) == ()
+    assert (
+        check_structure(
+            build_plan_tree(make_tree(three_ok, 3), root_levels=("Gesamtbudget",)), 2026
+        )
+        == ()
+    )
     three_bad = {
         COL_ACTUAL: ResultTotals(income=302, expenses=180, result=120),
         COL_PLAN: ResultTotals(income=360, expenses=240, result=120),
     }
-    three_mismatches = check_structure(build_plan_tree(make_tree(three_bad, 3)), 2026)
+    three_mismatches = check_structure(
+        build_plan_tree(make_tree(three_bad, 3), root_levels=("Gesamtbudget",)), 2026
+    )
     assert len(three_mismatches) == 1
     assert three_mismatches[0].mismatches[0].tolerance == 1
 
@@ -529,9 +548,14 @@ def test_structure_check_tolerance_counts_only_leaves_that_print_the_column() ->
         return units
 
     # 4 contributing leaves -> tolerance is 4 // 2 == 2 EUR: +2 passes, +3 fails.
-    assert check_structure(build_plan_tree(build_units(402)), 2026) == ()
+    assert (
+        check_structure(build_plan_tree(build_units(402), root_levels=("Gesamtbudget",)), 2026)
+        == ()
+    )
 
-    mismatches = check_structure(build_plan_tree(build_units(403)), 2026)
+    mismatches = check_structure(
+        build_plan_tree(build_units(403), root_levels=("Gesamtbudget",)), 2026
+    )
     assert len(mismatches) == 1
     assert len(mismatches[0].mismatches) == 1
     col_err = mismatches[0].mismatches[0]

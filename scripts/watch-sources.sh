@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Ask every source of every instance (instances/*/sources/*.toml) for new,
-# changed or withdrawn documents, against the state committed beside it.
+# changed or withdrawn documents — or a due manual check — against the state
+# committed beside it.
 #
 #   check   print what changed; exit 1 when a discovery failed (`just sources`)
 #   issue   keep one open issue per source that lists it; the weekly workflow
@@ -10,37 +11,51 @@
 # originals (docs/development/sources.md), so an issue stays open, and the
 # same documents stay reported, until they are archived.
 set -euo pipefail
+shopt -s nullglob
 
 mode=${1:-check}
 label=source-update
 status=0
+sources_root=${WATCH_SOURCES_ROOT:-instances}
 
 if [ "$mode" = issue ]; then
   gh label create "$label" --color FBCA04 \
     --description "A source offers new, changed or withdrawn documents" --force >/dev/null
 fi
 
-for toml in instances/*/sources/*.toml; do
-  # A source that names its files itself, one address per date in a
-  # [files] table, has nothing to discover and is left out. Every other
-  # source is discovered, so a broken one still fails loudly here.
-  if grep -q '^\[files\]' "$toml"; then
-    continue
-  fi
+sources=("$sources_root"/*/sources/*.toml)
+if [ "${#sources[@]}" -eq 0 ]; then
+  echo "::error::no source declarations found under $sources_root/*/sources/*.toml" >&2
+  exit 1
+fi
+
+for toml in "${sources[@]}"; do
   state=${toml%.toml}.state.json
   report=$(mktemp)
+  extra_args=()
+  if [ -n "${WATCH_TODAY:-}" ]; then
+    extra_args+=(--today "$WATCH_TODAY")
+  fi
   set +e
-  uv run --locked --no-dev python -m malenter.discover "$toml" --state "$state" --report "$report"
+  if [ -n "${WATCH_PYTHON:-}" ]; then
+    "$WATCH_PYTHON" -m malenter.discover "$toml" --state "$state" --report "$report" "${extra_args[@]}"
+  else
+    uv run --locked --no-dev python -m malenter.discover "$toml" --state "$state" --report "$report" "${extra_args[@]}"
+  fi
   code=$?
   set -e
   case $code in
-    0) continue ;;
+    0) rm -f "$report"; continue ;;
     3) ;;
-    *) echo "::error::discovery failed for $toml (exit $code)"; status=1; continue ;;
+    4) echo "::error::discovery had errors for $toml (exit $code)" >&2; status=1 ;;
+    *) echo "::error::discovery failed for $toml (exit $code)" >&2; rm -f "$report"; status=1; continue ;;
   esac
-  [ "$mode" = issue ] || continue
+  if [ "$mode" != issue ]; then
+    rm -f "$report"
+    continue
+  fi
 
-  name=${toml#instances/}
+  name=${toml#"$sources_root"/}
   name=${name%.toml}
   title="Source changed: ${name/\/sources\//\/}"
   {
@@ -59,5 +74,6 @@ for toml in instances/*/sources/*.toml; do
     gh issue edit "$number" --body-file "$report.body" >/dev/null
     gh issue comment "$number" --body "The report changed on $(date -u +%F); the description is current."
   fi
+  rm -f "$report" "$report.body"
 done
 exit $status

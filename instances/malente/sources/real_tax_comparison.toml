@@ -16,10 +16,30 @@ format = "realsteuer_table"
 title = "Realsteuervergleich in Schleswig-Holstein (Statistischer Bericht L II 7)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://opendata.schleswig-holstein.de"
+base = "https://www.statistik-nord.de"
+user_agent = "malenter.de source watcher (+https://malenter.de)"
+delay_seconds = 1.0
 licence = "DL-DE-BY-2.0"
 # 2-digit federal state code (Schleswig-Holstein); required because the XLSX
 # tables identify municipalities by 3-digit district + 3-digit municipality key.
 state_code = "01"
+
+# The overview page lists the annual report L II 7 and, months earlier, tables of
+# the rates and the revenue of the two latest years (Realsteuer*_SH_*.xlsx).
+pages = [
+  "/zahlen-fakten/steuern-finanzen-oeffentlicher-dienst/finanzen",
+]
+
+[match]
+extensions = [".xlsx"]
+file_pattern = '(?i)(L_II_7_j_?\d{2}_SH|Realsteuer.*_SH_).*\.xlsx$'
+year_pattern = '(?i)(?:L_II_7_j_?|Realsteuer.*_SH_\D*)(\d{4}|\d{2})'
+default_kind = "real_tax_workbook"
+
+[ingest]
+file = "instances/malente/sources/real_tax_comparison.toml"
+entry = '[files] ("YYYY" = "<url>") and real_tax_comparison.state.json'
+catalogue = "OPENDATA_SH/REALSTEUERVERGLEICH"
 
 # Per fiscal year (YYYY), the publisher's own address of the PDF (2004-2011) or
 # XLSX workbook (2012-2024) recorded in core.document.official_url.

@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from haushalt.instance import (
-    DEFAULT_ROOT_LEVELS,
     Amend,
     Assign,
     CorrectionsError,
@@ -346,15 +345,25 @@ def test_find_document_rejects_unknown_and_ambiguous_files(tmp_path: Path) -> No
     assert src.find_document("plan.pdf", file_bytes=200).url == "https://example.invalid/b/plan.pdf"
 
 
-def test_load_instance_defaults_and_optional_framework_root_levels(tmp_path: Path) -> None:
-    _write_instance(
+def test_load_instance_requires_root_levels_and_accepts_top_or_framework(tmp_path: Path) -> None:
+    # Omitting root_levels altogether is an error naming file and field.
+    path = _write_instance(
         tmp_path,
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
     )
-    cfg = load_instance(tmp_path)
-    assert cfg.framework.key_levels == ()
-    assert cfg.root_levels == DEFAULT_ROOT_LEVELS == ("Gesamtbudget",)
-    assert cfg.project_name is None
+    with pytest.raises(InstanceConfigError) as exc_info:
+        load_instance(tmp_path)
+    assert str(path) in str(exc_info.value)
+    assert "field 'root_levels'" in str(exc_info.value)
+
+    # Empty root_levels list is also rejected.
+    _write_instance(
+        tmp_path,
+        "root_levels = []\n"
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
+    )
+    with pytest.raises(InstanceConfigError, match=r"field 'root_levels'"):
+        load_instance(tmp_path)
 
     _write_instance(
         tmp_path,
@@ -387,14 +396,26 @@ def test_load_instance_defaults_and_optional_framework_root_levels(tmp_path: Pat
     ("top_toml", "tail_toml", "expected_field"),
     [
         ('framework = "bad"\n', "", "framework"),
-        ("", '[framework]\nkey_levels = "Produkt"\n', "framework.key_levels"),
-        ("", '[framework]\nkey_levels = [""]\n', "framework.key_levels[0]"),
-        ("", "[framework]\nkey_levels = [123]\n", "framework.key_levels[0]"),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            '[framework]\nkey_levels = "Produkt"\n',
+            "framework.key_levels",
+        ),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            '[framework]\nkey_levels = [""]\n',
+            "framework.key_levels[0]",
+        ),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            "[framework]\nkey_levels = [123]\n",
+            "framework.key_levels[0]",
+        ),
         ('root_levels = "Gesamtbudget"\n', "", "root_levels"),
         ('root_levels = ["  "]\n', "", "root_levels[0]"),
         ('root_levels = ["A"]\n', '[framework]\nroot_levels = ["B"]\n', "root_levels"),
-        ('project = "bad"\n', "", "project"),
-        ("", '[project]\nname = ""\n', "project.name"),
+        ('root_levels = ["Gesamtbudget"]\nproject = "bad"\n', "", "project"),
+        ('root_levels = ["Gesamtbudget"]\n', '[project]\nname = ""\n', "project.name"),
     ],
 )
 def test_load_instance_optional_section_errors(
@@ -1139,7 +1160,10 @@ def test_load_corrections_rejects_duplicate_assign_for_same_unit(tmp_path: Path)
 
 
 def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -> None:
-    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    area = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    )
     _write_instance(tmp_path, area)
     assert load_instance(tmp_path).datasets == ()
 
@@ -1206,7 +1230,10 @@ def test_load_instance_reads_datasets_table_and_defaults_empty(tmp_path: Path) -
 def test_load_instance_rejects_invalid_datasets_entries(
     tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
 ) -> None:
-    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    area = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    )
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
     with pytest.raises(InstanceConfigError) as exc_info:
         load_instance(tmp_path)
@@ -1216,7 +1243,10 @@ def test_load_instance_rejects_invalid_datasets_entries(
 
 
 def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path) -> None:
-    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    area = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    )
     _write_instance(tmp_path, area)
     assert load_instance(tmp_path).portal == PortalConfig(languages=())
 
@@ -1240,7 +1270,10 @@ def test_load_instance_reads_portal_languages_and_defaults_empty(tmp_path: Path)
 def test_load_instance_rejects_invalid_portal_section(
     tmp_path: Path, top_toml: str, tail_toml: str, expected_field: str
 ) -> None:
-    area = '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    area = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+    )
     path = _write_instance(tmp_path, top_toml + area + tail_toml)
     with pytest.raises(InstanceConfigError) as exc_info:
         load_instance(tmp_path)
@@ -1414,6 +1447,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
 ) -> None:
     _write_instance(
         tmp_path,
+        'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
@@ -1430,6 +1464,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     # When the instance declares only German, the same file validates without note_en.
     _write_instance(
         tmp_path,
+        'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         '[portal]\nlanguages = ["de"]\n',
     )
@@ -1441,6 +1476,7 @@ def test_load_corrections_requires_note_en_when_instance_declares_english(
     de_instance = load_instance(tmp_path)
     _write_instance(
         tmp_path,
+        'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
         f'[portal]\nlanguages = ["de", "{english_lang}"]\n',
     )
@@ -1470,6 +1506,7 @@ def test_parse_supplement_unit_entries_and_source_date(tmp_path: Path) -> None:
 
     _write_instance(
         tmp_path,
+        'root_levels = ["Gesamtbudget"]\n'
         '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n',
     )
     (tmp_path / "corrections.toml").write_text(

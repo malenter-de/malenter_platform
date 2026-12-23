@@ -261,7 +261,7 @@ just finance-stats-load \
 ```sh
 just finance-stats-release \
   --instance instances/malente \
-  --out _workspace/releases \
+  --out _workspace/release \
   --released-by "<your name>" \
   --note "<what changed>"
 ```
@@ -290,7 +290,7 @@ This runs `uv run --locked python -m finanzstatistik release ...`:
 ```sh
 just finance-stats-freeze \
   --release <label or latest> \
-  --out _workspace/releases/finanzstatistik/<label>/api
+  --out _workspace/release/finanzstatistik/<label>/api
 ```
 
 - **Needs:** a committed release in `published.*` (Step 5),

@@ -995,6 +995,7 @@ def test_load_reading_uses_statutory_title_when_source_title_is_empty(tmp_path) 
     instance = InstanceConfig(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
     )
     source = SourceConfig(
         id="test_docs",
@@ -1162,6 +1163,7 @@ def test_load_reading_updates_existing_document_title_when_resolved_title_change
     instance = InstanceConfig(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
     )
     source = SourceConfig(
         id="test_docs",
@@ -1242,6 +1244,7 @@ def test_load_reading_refuses_supplement_whose_year_differs_from_plan_year(tmp_p
     instance = InstanceConfig(
         root=tmp_path,
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
     )
     source = SourceConfig(
         id="test_docs",

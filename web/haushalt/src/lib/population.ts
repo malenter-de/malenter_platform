@@ -324,3 +324,53 @@ export function buildPerCapitaMultiYearNote(
 	const censusBreak = buildPerCapitaCensusBreakNote(usedDenominators, locale);
 	return censusBreak ? { ...base, censusBreak } : base;
 }
+
+function formatBasisForLocale(basis: string, locale: Locale): string {
+	if (locale === "de") return basis;
+	const match = /^(?:Zensus|Volkszählung)\s+(\d{4})$/i.exec(basis.trim());
+	if (match) return fill(copy[locale].financeStats.censusBreakYearFallback, { year: match[1] });
+	return basis;
+}
+
+function joinNaturalList(items: readonly string[], locale: Locale): string {
+	if (items.length <= 1) return items[0] ?? "";
+	const conj = copy[locale].ui.listConjunction;
+	if (items.length === 2) return `${items[0]}${conj}${items[1]}`;
+	return `${items.slice(0, -1).join(", ")}${conj}${items[items.length - 1]}`;
+}
+
+/**
+ * Build the Method page's per-capita body text from the released population
+ * figures so census bases and switchover years come from data rather than
+ * hard-coded copy.
+ */
+export function buildPerCapitaMethodBody(population: Population, locale: Locale): string {
+	const sec = copy[locale].pages.method.perCapitaSection;
+	const sorted = [...population.figures].sort((a, b) => a.reference_date.localeCompare(b.reference_date));
+	const segments: Array<{ basis: string; firstYear: number }> = [];
+	for (const fig of sorted) {
+		const basis = fig.basis?.trim();
+		if (!basis) continue;
+		const year = Number.parseInt(fig.reference_date.slice(0, 4), 10);
+		if (segments.length === 0 || segments[segments.length - 1].basis !== basis) {
+			segments.push({ basis, firstYear: year });
+		}
+	}
+
+	const parts = [sec.body];
+	if (segments.length >= 2) {
+		const bases = segments.map((s) => formatBasisForLocale(s.basis, locale)).join(" → ");
+		const switchYears = segments
+			.slice(1)
+			.map((s) => String(s.firstYear))
+			.filter((y) => y !== "NaN");
+		parts.push(
+			fill(sec.censusBreakClause, {
+				bases,
+				years: joinNaturalList(switchYears, locale),
+			}),
+		);
+	}
+	parts.push(sec.spaNote);
+	return parts.join(" ");
+}
