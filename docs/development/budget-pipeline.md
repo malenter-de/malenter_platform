@@ -656,7 +656,8 @@ order, keeping commitment columns with `fiscal_year: null` and
 form, with `amounts` in the order of `financial`).
 
 Each field of `FinancialFigures` corresponds to one row of the financial model
-form ([packages/budget_pdf/src/budget_pdf/forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
+form ([packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+beside [forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
 
 | Field | Row | Meaning |
 |---|---|---|

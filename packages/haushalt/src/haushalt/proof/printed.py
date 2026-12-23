@@ -4,17 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from budget_pdf.state_forms import (
+    PROOF_OVERALL_OUTFLOW_ROWS,
+    PROOF_OVERALL_OUTFLOW_TOTAL_ROW,
+)
 from haushalt.proof.release import COMMITMENT, result_row_key
 from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
 
 Period = int | str
 
-_OUTFLOWS = {
-    "result": {*(str(row) for row in range(11, 18)), "20", "internal_out"},
-    "financial": {*(str(row) for row in (*range(10, 17), *range(27, 35), 40, 41, 42))},
-}
-_OUTFLOW_TOTAL = {"result": "17", "financial": "16"}
+_OUTFLOWS = PROOF_OVERALL_OUTFLOW_ROWS
+_OUTFLOW_TOTAL = PROOF_OVERALL_OUTFLOW_TOTAL_ROW
 
 
 @dataclass

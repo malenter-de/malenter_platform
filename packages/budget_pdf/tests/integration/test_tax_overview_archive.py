@@ -25,7 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from budget_pdf.tax_overview import CATALOGUE_BY_CODE, check_tax_overview, read_tax_overviews
+from budget_pdf.state_forms import CATALOGUE_BY_CODE
+from budget_pdf.tax_overview import check_tax_overview, read_tax_overviews
 from budget_pdf.text import read_pages
 
 pytestmark = pytest.mark.integration

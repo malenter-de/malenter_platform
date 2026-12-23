@@ -13,8 +13,12 @@ from dataclasses import dataclass
 from budget_pdf.checks import check as check_table
 from budget_pdf.forms import RULES
 from budget_pdf.plans import OVERALL_UNIT, SUBROW, Column, Item, Row, SubRow, Table
-from haushalt.instance import (
+from budget_pdf.state_forms import (
     FRAMEWORK_CODE_PATTERN,
+    format_framework_code,
+    is_product_group_code,
+)
+from haushalt.instance import (
     Amend,
     Assign,
     CorrectionsError,
@@ -23,8 +27,6 @@ from haushalt.instance import (
     framework_area_codes,
 )
 
-RESULT_TOTAL_ROWS: tuple[int, int, int] = (10, 18, 26)
-_DIGITS_MIN_THREE = re.compile(r"^[0-9]{3,}$")
 _DUPLICATE_TABLE_PROBLEM = re.compile(
     r"^page \d+: duplicate (?:result|financial) table for .+ \(already on page \d+\)$"
 )
@@ -434,12 +436,7 @@ def derive_framework_code(
         return printed_code
     if level not in key_levels or key is None:
         return None
-    cleaned = key.strip()
-    if not _DIGITS_MIN_THREE.fullmatch(cleaned):
-        return None
-    head = f"{cleaned[0]}.{cleaned[1]}.{cleaned[2]}"
-    tail = cleaned[3:]
-    return f"{head}.{tail}" if tail else head
+    return format_framework_code(key)
 
 
 def match_hold_backs(
@@ -620,7 +617,7 @@ def match_assigns(
             printed_code=unit.code,
             key_levels=key_levels,
         )
-        if eff_code and len(eff_code.split(".")) == 3 and unit.name.strip():
+        if eff_code and is_product_group_code(eff_code) and unit.name.strip():
             printed_group_names.setdefault(eff_code, set()).add(unit.name.strip())
 
     matched: dict[int, Assign] = {}
@@ -703,7 +700,7 @@ def match_assigns(
             )
             raise CorrectionsError(msg)
 
-        if len(entry.code.split(".")) == 3:
+        if is_product_group_code(entry.code):
             existing_names = printed_group_names.get(entry.code)
             if existing_names and target.name.strip() not in existing_names:
                 names_str = ", ".join(repr(name) for name in sorted(existing_names))

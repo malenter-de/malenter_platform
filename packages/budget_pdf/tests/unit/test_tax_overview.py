@@ -7,10 +7,9 @@ from collections.abc import Sequence
 import pytest
 
 from budget_pdf.plans import read_tables
+from budget_pdf.state_forms import CATALOGUE_BY_CODE, match_line_label
 from budget_pdf.tax_overview import (
-    CATALOGUE_BY_CODE,
     check_tax_overview,
-    match_line_label,
     parse_tax_overview_page,
     read_tax_overviews,
 )

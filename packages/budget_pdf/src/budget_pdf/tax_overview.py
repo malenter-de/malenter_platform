@@ -20,6 +20,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
 
+from budget_pdf.state_forms import (
+    COLUMN_HEAD_KINDS,
+    TAX_OVERVIEW_FORM,
+    TAX_OVERVIEW_HEADER_IGNORED_WORDS,
+    is_tax_overview_percent_line,
+    match_line_label,
+)
 from budget_pdf.text import UNKNOWN, Line, Page, Word
 
 YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
@@ -31,324 +38,6 @@ PAGE_FOOTER_RE = re.compile(
     rf"^(?:erstellt\s+am\b|seite\s+\d+|vorbericht\s+\d+|\d+\s*/\s*\d+|\d+|{re.escape(UNKNOWN)}+)$",
     re.IGNORECASE,
 )
-
-# Known German column-head kind words above fiscal years.
-COLUMN_HEAD_KINDS: dict[str, str] = {
-    "ergebnis": "result",
-    "ist": "result",
-    "plan": "plan",
-    "ansatz": "plan",
-    "soll": "plan",
-}
-
-# Non-data header tokens in the column-header band that are not column kinds.
-_HEADER_IGNORED_WORDS = frozenset({"bezeichnung", "haushaltsjahr", "haushaltsjahre", "in", "teur"})
-
-# Percentage change lines explicitly recognised and skipped (not TEUR amounts).
-_PERCENT_LINE_PREFIXES = ("veränderungen vorjahr", "veränderung vorjahr")
-
-
-@dataclass(frozen=True)
-class TaxOverviewLineSpec:
-    """Canonical specification of one statutory line in the § 6 (1) no. 1 table."""
-
-    code: str
-    section: str
-    is_total: bool
-    label_de: str
-    label_en: str
-    budget_row: int | None
-    account: str | None
-    aliases: tuple[str, ...]
-
-
-TAX_OVERVIEW_CATALOGUE: tuple[TaxOverviewLineSpec, ...] = (
-    TaxOverviewLineSpec(
-        code="grundsteuer_a",
-        section="revenue",
-        is_total=False,
-        label_de="Grundsteuer A",
-        label_en="Property tax A",
-        budget_row=1,
-        account="4011000",
-        aliases=("grundsteuer a",),
-    ),
-    TaxOverviewLineSpec(
-        code="grundsteuer_b",
-        section="revenue",
-        is_total=False,
-        label_de="Grundsteuer B",
-        label_en="Property tax B",
-        budget_row=1,
-        account="4012000",
-        aliases=("grundsteuer b",),
-    ),
-    TaxOverviewLineSpec(
-        code="grundsteuer_c",
-        section="revenue",
-        is_total=False,
-        label_de="Grundsteuer C",
-        label_en="Property tax C",
-        budget_row=1,
-        account="4012500",
-        aliases=("grundsteuer c",),
-    ),
-    TaxOverviewLineSpec(
-        code="gewerbesteuer",
-        section="revenue",
-        is_total=False,
-        label_de="Gewerbesteuer",
-        label_en="Trade tax",
-        budget_row=1,
-        account="4013000",
-        aliases=("gewerbesteuer",),
-    ),
-    TaxOverviewLineSpec(
-        code="einkommensteuer_anteil",
-        section="revenue",
-        is_total=False,
-        label_de="Gemeindeanteil an der Einkommensteuer",
-        label_en="Municipal share of income tax",
-        budget_row=1,
-        account="4021000",
-        aliases=(
-            "gemeindeanteil an der einkommensteuer",
-            "gemeindeanteil an der einkommenssteuer",
-        ),
-    ),
-    TaxOverviewLineSpec(
-        code="umsatzsteuer_anteil",
-        section="revenue",
-        is_total=False,
-        label_de="Gemeindeanteil an der Umsatzsteuer",
-        label_en="Municipal share of VAT",
-        budget_row=1,
-        account="4022000",
-        aliases=("gemeindeanteil an der umsatzsteuer",),
-    ),
-    TaxOverviewLineSpec(
-        code="vergnuegungssteuer",
-        section="revenue",
-        is_total=False,
-        label_de="Vergnügungssteuer",
-        label_en="Amusement tax",
-        budget_row=1,
-        account="4031000",
-        aliases=("vergnügungssteuer", "vergnügungssteuern"),
-    ),
-    TaxOverviewLineSpec(
-        code="hundesteuer",
-        section="revenue",
-        is_total=False,
-        label_de="Hundesteuer",
-        label_en="Dog tax",
-        budget_row=1,
-        account="4032000",
-        aliases=("hundesteuer",),
-    ),
-    TaxOverviewLineSpec(
-        code="zweitwohnungssteuer",
-        section="revenue",
-        is_total=False,
-        label_de="Zweitwohnungssteuer",
-        label_en="Second-home tax",
-        budget_row=1,
-        account="4034000",
-        aliases=("zweitwohnungssteuer",),
-    ),
-    TaxOverviewLineSpec(
-        code="andere_steuern",
-        section="revenue",
-        is_total=False,
-        label_de="Andere Steuern",
-        label_en="Other taxes",
-        budget_row=1,
-        account=None,
-        aliases=("andere steuern", "sonstige steuern"),
-    ),
-    TaxOverviewLineSpec(
-        code="schluesselzuweisungen",
-        section="revenue",
-        is_total=False,
-        label_de="Schlüsselzuweisungen (§§ 6–14 FAG)",
-        label_en="General key grants (§§ 6–14 FAG)",
-        budget_row=2,
-        account="4111000",
-        aliases=(
-            "allgemeine schlüsselzuweisungen",
-            "schlüsselzuweisungen",
-            "schlüsselzuweisungen nach §§ 6-14 fag",
-        ),
-    ),
-    TaxOverviewLineSpec(
-        code="schluesselzuweisungen_15_fag",
-        section="revenue",
-        is_total=False,
-        label_de="Schlüsselzuweisungen nach § 15 FAG",
-        label_en="Key grants under § 15 FAG",
-        budget_row=2,
-        account="4112000",
-        aliases=(
-            "sonderschlüsselzuweisungen nach § 15 fag",
-            "schlüsselzuweisungen nach § 15 fag",
-        ),
-    ),
-    TaxOverviewLineSpec(
-        code="familienleistungsausgleich",
-        section="revenue",
-        is_total=False,
-        label_de="Zuweisungen nach § 32 FAG (Familienleistungsausgleich)",
-        label_en="Family-benefit equalisation grant (§ 32 FAG)",
-        budget_row=1,
-        account="4051000",
-        aliases=(
-            "ausgleichsleistungen nach dem familienleistungsausgleich (§ 31a fag)",
-            "zuweisungen nach § 25 fag",
-            "zuweisungen nach § 32 fag",
-        ),
-    ),
-    TaxOverviewLineSpec(
-        code="sonstige_finanzzuweisungen",
-        section="revenue",
-        is_total=False,
-        label_de="Sonstige allgemeine Finanzzuweisungen",
-        label_en="Other general financial grants",
-        budget_row=2,
-        account=None,
-        aliases=("sonstige allgemeine finanzzuweisungen",),
-    ),
-    TaxOverviewLineSpec(
-        code="summe_allgemeine_deckungsmittel",
-        section="revenue",
-        is_total=True,
-        label_de="Summe der allgemeinen Deckungsmittel",
-        label_en="Total general revenue",
-        budget_row=None,
-        account=None,
-        aliases=("summe der allgemeinen deckungsmittel",),
-    ),
-    TaxOverviewLineSpec(
-        code="gewerbesteuerumlage",
-        section="levy",
-        is_total=False,
-        label_de="Gewerbesteuerumlage",
-        label_en="Trade tax levy",
-        budget_row=15,
-        account="5341000",
-        aliases=("gewerbesteuerumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="kreisumlage",
-        section="levy",
-        is_total=False,
-        label_de="Kreisumlage",
-        label_en="District levy",
-        budget_row=15,
-        account="5372000",
-        aliases=("allgemeine kreisumlage", "kreisumlage"),
-    ),
-    TaxOverviewLineSpec(
-        code="zusaetzliche_kreisumlage",
-        section="levy",
-        is_total=False,
-        label_de="Zusätzliche Kreisumlage",
-        label_en="Additional district levy",
-        budget_row=15,
-        account=None,
-        aliases=("zusätzliche kreisumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="amtsumlage",
-        section="levy",
-        is_total=False,
-        label_de="Amtsumlage",
-        label_en="Amt levy",
-        budget_row=15,
-        account=None,
-        aliases=("amtsumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="zusatzamtsumlage",
-        section="levy",
-        is_total=False,
-        label_de="Zusatzamtsumlage",
-        label_en="Additional Amt levy",
-        budget_row=15,
-        account=None,
-        aliases=("zusatzamtsumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="verbandsumlage",
-        section="levy",
-        is_total=False,
-        label_de="Verbandsumlage",
-        label_en="Association levy",
-        budget_row=15,
-        account=None,
-        aliases=("verbandsumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="finanzausgleichsumlage",
-        section="levy",
-        is_total=False,
-        label_de="Finanzausgleichsumlage",
-        label_en="Fiscal equalisation levy",
-        budget_row=15,
-        account=None,
-        aliases=("finanzausgleichsumlage",),
-    ),
-    TaxOverviewLineSpec(
-        code="summe_umlagen",
-        section="levy",
-        is_total=True,
-        label_de="Summe der Umlagen",
-        label_en="Total levies",
-        budget_row=None,
-        account=None,
-        aliases=("summe der umlagen",),
-    ),
-    TaxOverviewLineSpec(
-        code="differenz",
-        section="balance",
-        is_total=True,
-        label_de="Differenz (Verbleib bei der Gemeinde)",
-        label_en="Net retained by municipality",
-        budget_row=None,
-        account=None,
-        aliases=("differenz (verbleib bei der gemeinde)", "differenz"),
-    ),
-)
-
-CATALOGUE_BY_CODE: dict[str, TaxOverviewLineSpec] = {
-    spec.code: spec for spec in TAX_OVERVIEW_CATALOGUE
-}
-CATALOGUE_ORDER: dict[str, int] = {
-    spec.code: index for index, spec in enumerate(TAX_OVERVIEW_CATALOGUE, 1)
-}
-
-
-def normalize_label(text: str) -> str:
-    """Normalise a printed German line label for exact catalogue lookup."""
-    collapsed = " ".join(text.lower().replace("–", "-").replace("—", "-").split())
-    # Normalise spacing inside legal section numbers (`§§ 6 - 14` -> `§§ 6-14`, `§ 31 a` -> `§ 31a`).
-    collapsed = re.sub(r"(\d)\s*-\s*(\d)", r"\1-\2", collapsed)
-    collapsed = re.sub(r"(§\s*\d+)\s+([a-z])\b", r"\1\2", collapsed)
-    return collapsed.strip()
-
-
-_ALIAS_TO_SPEC: dict[str, TaxOverviewLineSpec] = {
-    normalize_label(alias): spec for spec in TAX_OVERVIEW_CATALOGUE for alias in spec.aliases
-}
-
-
-def match_line_label(label: str) -> TaxOverviewLineSpec | None:
-    """Return the canonical line specification matching ``label``, or None if unknown."""
-    return _ALIAS_TO_SPEC.get(normalize_label(label))
-
-
-def _is_percent_line(label: str) -> bool:
-    norm = normalize_label(label)
-    return any(norm.startswith(prefix) for prefix in _PERCENT_LINE_PREFIXES)
 
 
 @dataclass(frozen=True)
@@ -503,7 +192,7 @@ def _parse_columns(
                 year_words.append(word)
             elif FOOTNOTE_MARK_RE.fullmatch(word.text):
                 footnote_words.append(word)
-            elif word.text.lower() not in _HEADER_IGNORED_WORDS:
+            elif word.text.lower() not in TAX_OVERVIEW_HEADER_IGNORED_WORDS:
                 other_words.append(word)
 
     year_words.sort(key=lambda w: w.centre)
@@ -778,7 +467,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
         while (
             label_text
             and match_line_label(label_text) is None
-            and not _is_percent_line(label_text)
+            and not is_tax_overview_percent_line(label_text)
             and idx < len(page.lines)
         ):
             nxt = page.lines[idx]
@@ -792,7 +481,9 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
                     continue
                 if not nxt_val:
                     candidate = f"{label_text} {' '.join(w.text for w in nxt_lbl)}"
-                    if match_line_label(candidate) is not None or _is_percent_line(candidate):
+                    if match_line_label(candidate) is not None or is_tax_overview_percent_line(
+                        candidate
+                    ):
                         label_text = candidate
                         idx += 1
                         continue
@@ -803,7 +494,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
             problems.append(f"page {page.number}: stray values without label ({text_full!r})")
             continue
 
-        if _is_percent_line(label_text):
+        if is_tax_overview_percent_line(label_text):
             continue
 
         if UNKNOWN in label_text or any(UNKNOWN in w.text for w in val_words):
@@ -830,7 +521,7 @@ def parse_tax_overview_page(page: Page) -> TaxOverviewTable | None:
             )
         )
 
-        if spec.code == "differenz":
+        if spec.code == TAX_OVERVIEW_FORM.balance_code:
             after_table_idx = idx
             break
 
@@ -886,7 +577,11 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
     rev_lines = [line for line in table.lines if line.section == "revenue" and not line.is_total]
     levy_lines = [line for line in table.lines if line.section == "levy" and not line.is_total]
 
-    for required in ("summe_allgemeine_deckungsmittel", "summe_umlagen", "differenz"):
+    rev_total_code = TAX_OVERVIEW_FORM.revenue_total_code
+    levy_total_code = TAX_OVERVIEW_FORM.levy_total_code
+    balance_code = TAX_OVERVIEW_FORM.balance_code
+
+    for required in (rev_total_code, levy_total_code, balance_code):
         if required not in by_code:
             missing.append(f"missing total line {required!r}")
 
@@ -895,9 +590,9 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
 
     for col in table.columns:
         pos = col.position
-        rev_total_line = by_code.get("summe_allgemeine_deckungsmittel")
-        levy_total_line = by_code.get("summe_umlagen")
-        diff_line = by_code.get("differenz")
+        rev_total_line = by_code.get(rev_total_code)
+        levy_total_line = by_code.get(levy_total_code)
+        diff_line = by_code.get(balance_code)
 
         rev_printed = rev_total_line.amounts_teur.get(pos) if rev_total_line else None
         levy_printed = levy_total_line.amounts_teur.get(pos) if levy_total_line else None
@@ -905,9 +600,7 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
 
         if rev_total_line is not None:
             if rev_printed is None:
-                missing.append(
-                    f"missing amount for summe_allgemeine_deckungsmittel ({col.fiscal_year})"
-                )
+                missing.append(f"missing amount for {rev_total_code} ({col.fiscal_year})")
             else:
                 rev_present = [
                     line.amounts_teur[pos] for line in rev_lines if pos in line.amounts_teur
@@ -918,7 +611,7 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
                     tolerance = max(1, len(rev_present))
                     findings.append(
                         TaxOverviewFinding(
-                            line_code="summe_allgemeine_deckungsmittel",
+                            line_code=rev_total_code,
                             column_pos=pos,
                             fiscal_year=col.fiscal_year,
                             printed_teur=rev_printed,
@@ -929,7 +622,7 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
 
         if levy_total_line is not None:
             if levy_printed is None:
-                missing.append(f"missing amount for summe_umlagen ({col.fiscal_year})")
+                missing.append(f"missing amount for {levy_total_code} ({col.fiscal_year})")
             else:
                 levy_present = [
                     line.amounts_teur[pos] for line in levy_lines if pos in line.amounts_teur
@@ -939,7 +632,7 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
                     tolerance = max(1, len(levy_present))
                     findings.append(
                         TaxOverviewFinding(
-                            line_code="summe_umlagen",
+                            line_code=levy_total_code,
                             column_pos=pos,
                             fiscal_year=col.fiscal_year,
                             printed_teur=levy_printed,
@@ -950,13 +643,13 @@ def check_tax_overview(table: TaxOverviewTable) -> TaxOverviewVerdict:
 
         if diff_line is not None:
             if diff_printed is None:
-                missing.append(f"missing amount for differenz ({col.fiscal_year})")
+                missing.append(f"missing amount for {balance_code} ({col.fiscal_year})")
             elif rev_printed is not None and levy_printed is not None:
                 diff_computed = rev_printed - levy_printed
                 if diff_computed != diff_printed:
                     findings.append(
                         TaxOverviewFinding(
-                            line_code="differenz",
+                            line_code=balance_code,
                             column_pos=pos,
                             fiscal_year=col.fiscal_year,
                             printed_teur=diff_printed,

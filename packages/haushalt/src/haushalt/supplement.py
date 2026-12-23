@@ -14,10 +14,27 @@ from datetime import date, datetime
 from typing import Any
 
 from budget_pdf.forms import (
-    FINANCING_ROW_LABELS,
     PARTIAL_RESULT_27,
     RULES,
+)
+from budget_pdf.state_forms import (
+    FINANCING_ROW_LABELS,
+    OVERALL_FINANCIAL_FORM,
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_27_FORM,
+    compute_financing_balance,
+    compute_overall_cash_closing,
     financing_row_for_account,
+    has_extended_overall_result_closing,
+    is_extended_partial_result,
+    is_overall_financial_cash_row,
+    is_overall_result_closing_row,
+    map_partial_result_row,
+    normalize_framework_code,
+    overall_result_closing_role,
+    overall_to_partial_result_row,
+    partial_result_form,
 )
 from haushalt.instance import CorrectionsError, SupplementUnit
 from haushalt.load import OVERALL_PLAN_UNIT
@@ -29,26 +46,7 @@ from haushalt.structure import (
 )
 
 ALLOWED_SUPPLEMENT_CHECK_STATUSES = frozenset({"exact", "rounding"})
-_FINANCING_ROWS = frozenset({37, 38, 39, 40, 41, 42, 43})
-# Map overall result plan rows (Muster 1: 1..22) to partial result plan rows (26- and 27-row forms).
-_OVERALL_TO_PARTIAL_RESULT_ROW_26: Mapping[int, int] = {
-    **{r: r for r in range(1, 17)},
-    17: 18,
-    18: 19,
-    19: 20,
-    20: 21,
-    21: 22,
-    22: 23,
-}
-_OVERALL_TO_PARTIAL_RESULT_ROW_27: Mapping[int, int] = {
-    **{r: r for r in range(1, 17)},
-    17: 19,
-    18: 20,
-    19: 21,
-    20: 22,
-    21: 23,
-    22: 24,
-}
+_FINANCING_ROWS = PARTIAL_FINANCIAL_FORM.financing_rows
 
 
 def _result_leaf_row_no(
@@ -60,14 +58,11 @@ def _result_leaf_row_no(
 ) -> int | None:
     """Map a result parent row number to a leaf's row number for its 26- or 27-row form."""
     if parent_is_overall:
-        return (
-            _OVERALL_TO_PARTIAL_RESULT_ROW_27 if leaf_is_27 else _OVERALL_TO_PARTIAL_RESULT_ROW_26
-        ).get(parent_row_no)
-    return _supp_row_to_plan_row(
-        statement="result",
-        supp_is_27=parent_is_27,
-        plan_is_27=leaf_is_27,
-        supp_row_no=parent_row_no,
+        return overall_to_partial_result_row(parent_row_no, extended=leaf_is_27)
+    return map_partial_result_row(
+        parent_row_no,
+        source_extended=parent_is_27,
+        target_extended=leaf_is_27,
     )
 
 
@@ -334,14 +329,6 @@ class SupplementEvaluation:
     overall_cells: tuple[SupplementOverallCell, ...] = ()
 
 
-def normalize_framework_code(code: str | None) -> str | None:
-    """Strip dots and whitespace from a framework code or unit key for matching."""
-    if code is None:
-        return None
-    cleaned = code.replace(".", "").strip()
-    return cleaned if cleaned else None
-
-
 def _col_match_key(kind: str, fiscal_year: int | None) -> tuple[str, int | None]:
     """Canonical column key matching plan and supplement columns.
 
@@ -354,52 +341,7 @@ def _col_match_key(kind: str, fiscal_year: int | None) -> tuple[str, int | None]
 
 
 def _is_27_row_result(lines: Sequence[PlanLineState] | Sequence[SupplementLine]) -> bool:
-    return any(line.item_no is None and line.row_no == 27 for line in lines)
-
-
-def _overall_result_closing_role(
-    row_no: int,
-    label: str,
-    account_groups: Sequence[str],
-    *,
-    has_row_25: bool,
-) -> str | None:
-    """Classify a statutory closing row (> 22) of an overall result plan (Muster 1).
-
-    Matches by statutory label pattern and account group first (handling both
-    the 24-row form without global expense reduction and the 25-row form with
-    row 23 global expense reduction), falling back to the Muster 1 row position
-    when labels are generic.
-    """
-    if row_no <= 22:
-        return None
-    norm_label = " ".join(label.lower().split())
-    groups = {g.strip() for g in account_groups if g.strip()}
-    if "jahresergebnis" in norm_label and (
-        "ausgleichsrücklage" in norm_label
-        or "ausgleichsruecklage" in norm_label
-        or "inanspruchnahme" in norm_label
-    ):
-        return "result_after_reserve"
-    if "minderaufw" in norm_label or "59" in groups:
-        return "global_expense_reduction"
-    if (
-        "inanspruchnahme" in norm_label
-        or "ausgleichsrücklage" in norm_label
-        or "ausgleichsruecklage" in norm_label
-        or "49" in groups
-    ):
-        return "reserve_drawdown"
-    if has_row_25:
-        return {
-            23: "global_expense_reduction",
-            24: "reserve_drawdown",
-            25: "result_after_reserve",
-        }.get(row_no)
-    return {
-        23: "reserve_drawdown",
-        24: "result_after_reserve",
-    }.get(row_no)
+    return is_extended_partial_result({line.row_no for line in lines if line.item_no is None})
 
 
 def _closing_role_value(
@@ -428,30 +370,13 @@ def _supp_row_to_plan_row(
     supp_row_no: int,
 ) -> int | None:
     """Map a supplement partial row number to the plan table's row number."""
-    if statement == "result" and supp_is_27 and not plan_is_27:
-        if supp_row_no == 18:
-            return None
-        return supp_row_no - 1 if supp_row_no > 18 else supp_row_no
-    if statement == "result" and not supp_is_27 and plan_is_27:
-        return supp_row_no + 1 if supp_row_no >= 18 else supp_row_no
+    if statement == "result":
+        return map_partial_result_row(
+            supp_row_no,
+            source_extended=supp_is_27,
+            target_extended=plan_is_27,
+        )
     return supp_row_no
-
-
-def _plan_row_to_supp_row(
-    *,
-    statement: str,
-    supp_is_27: bool,
-    plan_is_27: bool,
-    plan_row_no: int,
-) -> int | None:
-    """Inverse of :func:`_supp_row_to_plan_row`."""
-    if statement == "result" and supp_is_27 and not plan_is_27:
-        return plan_row_no + 1 if plan_row_no >= 18 else plan_row_no
-    if statement == "result" and not supp_is_27 and plan_is_27:
-        if plan_row_no == 18:
-            return None
-        return plan_row_no - 1 if plan_row_no > 18 else plan_row_no
-    return plan_row_no
 
 
 def _extract_supplement_column_pairs(
@@ -502,7 +427,11 @@ def _derived_financing_by_unit(
             meta: dict[tuple[str, int | None], tuple[str, int]] = {}
             found_any = False
             for line in tbl.lines:
-                if line.row_no != 36 or line.item_no is None or line.breakdown is not False:
+                if (
+                    line.row_no != PARTIAL_FINANCIAL_FORM.balance
+                    or line.item_no is None
+                    or line.breakdown is not False
+                ):
                     continue
                 mapped_row = financing_row_for_account(line.item_no)
                 if mapped_row is None:
@@ -514,25 +443,29 @@ def _derived_financing_by_unit(
                     meta.setdefault(ckey, (cell.document_sha256, line.page))
             if found_any:
                 unit_out: dict[tuple[int, tuple[str, int | None]], tuple[int, str, int]] = {}
+                fin_balance_row = PARTIAL_FINANCIAL_FORM.financing_balance
                 for ckey, (doc_sha, pg) in meta.items():
                     derived_any_for_col = False
-                    for rn in range(37, 43):
+                    for rn in PARTIAL_FINANCIAL_FORM.financing_base_rows:
                         if (rn, ckey) in explicit_cells:
                             continue
                         if (rn, ckey) in sums:
                             unit_out[(rn, ckey)] = (sums[(rn, ckey)], doc_sha, pg)
                             derived_any_for_col = True
-                    if derived_any_for_col and (43, ckey) not in explicit_cells:
+                    if derived_any_for_col and (fin_balance_row, ckey) not in explicit_cells:
                         eff = {
                             rn: (
                                 explicit_cells[(rn, ckey)]
                                 if (rn, ckey) in explicit_cells
                                 else sums.get((rn, ckey), 0)
                             )
-                            for rn in range(37, 43)
+                            for rn in PARTIAL_FINANCIAL_FORM.financing_base_rows
                         }
-                        r43 = eff[37] + eff[38] + eff[39] - eff[40] - eff[41] - eff[42]
-                        unit_out[(43, ckey)] = (r43, doc_sha, pg)
+                        unit_out[(fin_balance_row, ckey)] = (
+                            compute_financing_balance(eff),
+                            doc_sha,
+                            pg,
+                        )
                 if unit_out:
                     result[slug] = unit_out
                 break
@@ -758,13 +691,11 @@ def _plan_totals_from_tables(
         tbl = part1_by_unit.get(leaf_slug)
         if tbl is None:
             continue
-        is_27 = _is_27_row_result(tbl.lines)
-        exp_row = 19 if is_27 else 18
-        res_row = 27 if is_27 else 26
+        form = partial_result_form(extended=_is_27_row_result(tbl.lines))
         for line in tbl.lines:
-            if line.item_no is not None or line.row_no not in (10, exp_row, res_row):
+            if line.item_no is not None or line.row_no not in form.summary_rows:
                 continue
-            slot = 0 if line.row_no == 10 else (1 if line.row_no == exp_row else 2)
+            slot = 0 if line.row_no == form.income else (1 if line.row_no == form.expenses else 2)
             for cell in line.cells:
                 col_key = ColumnKey(kind=cell.kind, fiscal_year=cell.fiscal_year)
                 acc = totals_by_col.setdefault(col_key, [0, 0, 0])
@@ -844,12 +775,14 @@ def _apply_overall_financing_to_unique_leaf(
             if prev_col in by_col and new_col in by_col:
                 ov_rows[rn] = (sline, by_col[prev_col], by_col[new_col])
         changed_base = {
-            rn for rn in range(37, 43) if rn in ov_rows and ov_rows[rn][1] != ov_rows[rn][2]
+            rn
+            for rn in PARTIAL_FINANCIAL_FORM.financing_base_rows
+            if rn in ov_rows and ov_rows[rn][1] != ov_rows[rn][2]
         }
         if not changed_base:
             continue
 
-        # Strictly verify previous == leaf sum on every printed financing row 37..43.
+        # Strictly verify previous == leaf sum on every printed financing row.
         if any(
             sum(leaf_fin_maps[slug].get((rn, ckey), 0) for slug in fin_leaves) != ov_prev
             for rn, (_sline, ov_prev, _ov_new) in ov_rows.items()
@@ -860,8 +793,14 @@ def _apply_overall_financing_to_unique_leaf(
         active_leaves = [
             slug
             for slug in fin_leaves
-            if any(leaf_fin_maps[slug].get((rn, ckey), 0) != 0 for rn in range(37, 43))
-            or any((rn, ckey) in current_derived.get(slug, {}) for rn in range(37, 43))
+            if any(
+                leaf_fin_maps[slug].get((rn, ckey), 0) != 0
+                for rn in PARTIAL_FINANCIAL_FORM.financing_base_rows
+            )
+            or any(
+                (rn, ckey) in current_derived.get(slug, {})
+                for rn in PARTIAL_FINANCIAL_FORM.financing_base_rows
+            )
         ]
         if len(active_leaves) != 1:
             continue
@@ -904,8 +843,12 @@ def _apply_overall_financing_to_unique_leaf(
         new_lines: list[PlanLineState] = []
 
         for line in tbl.lines:
-            # Drop only extra financing items below row 36 whose mapped row actually changed.
-            if line.item_no is not None and line.row_no == 36 and line.breakdown is False:
+            # Drop only extra financing items below balance row whose mapped row actually changed.
+            if (
+                line.item_no is not None
+                and line.row_no == PARTIAL_FINANCIAL_FORM.balance
+                and line.breakdown is False
+            ):
                 fin_rn = financing_row_for_account(line.item_no)
                 if fin_rn is not None:
                     kept_cells: list[PlanCell] = []
@@ -1212,20 +1155,22 @@ def _recompute_upper_tables(
     if ov_res_tbl is not None:
         ov_res_pairs = _extract_supplement_column_pairs(ov_res_tbl)
         ov_res_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_res_pairs.items()}
-        ov_res_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in ov_res_tbl.lines)
+        ov_res_has_ext = has_extended_overall_result_closing(
+            {ln.row_no for ln in ov_res_tbl.lines if ln.item_no is None}
+        )
         for sline in ov_res_tbl.lines:
-            if sline.item_no is not None or sline.row_no <= 22:
+            if sline.item_no is not None or not is_overall_result_closing_row(sline.row_no):
                 continue
             new_vals = {
                 ov_res_new_cols[c.column_no]: c.amount_eur
                 for c in sline.cells
                 if c.column_no in ov_res_new_cols
             }
-            role = _overall_result_closing_role(
+            role = overall_result_closing_role(
                 sline.row_no,
                 sline.label,
                 sline.account_groups,
-                has_row_25=ov_res_has_25,
+                has_extended_closing=ov_res_has_ext,
             )
             if role is None:
                 supp_res_unclassified.append((sline, new_vals))
@@ -1237,7 +1182,7 @@ def _recompute_upper_tables(
         ov_fin_pairs = _extract_supplement_column_pairs(ov_fin_tbl)
         ov_fin_new_cols = {new_c: ckey for ckey, (_p, new_c) in ov_fin_pairs.items()}
         for sline in ov_fin_tbl.lines:
-            if sline.item_no is not None or sline.row_no < 44:
+            if sline.item_no is not None or not is_overall_financial_cash_row(sline.row_no):
                 continue
             new_vals = {
                 ov_fin_new_cols[c.column_no]: c.amount_eur
@@ -1296,11 +1241,11 @@ def _recompute_upper_tables(
         for line in tbl.lines:
             if line.item_no is not None:
                 continue
-            if is_overall_result and line.row_no > 22:
-                # Overall result closing rows (> 22) are matched by Muster 1 role below.
+            if is_overall_result and is_overall_result_closing_row(line.row_no):
+                # Overall result closing rows are matched by Muster 1 role below.
                 continue
-            if is_overall_financial and line.row_no >= 44:
-                # Rows 44..48 of an overall financial plan are cash rows, never leaf sums.
+            if is_overall_financial and is_overall_financial_cash_row(line.row_no):
+                # Overall financial cash rows are never leaf sums.
                 continue
             for cell in line.cells:
                 ckey = _col_match_key(cell.kind, cell.fiscal_year)
@@ -1339,26 +1284,34 @@ def _recompute_upper_tables(
         carried_lines: list[PlanLineState] = []
         next_pos = max((ln.position for ln in tbl.lines), default=0)
 
-        # Overall result closing rows (> 22): match by statutory Muster 1 role.
+        # Overall result closing rows: match by statutory Muster 1 role.
         if is_overall_result:
-            plan_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in tbl.lines)
+            plan_has_ext = has_extended_overall_result_closing(
+                {ln.row_no for ln in tbl.lines if ln.item_no is None}
+            )
             plan_line_by_role: dict[str, PlanLineState] = {}
             for line in tbl.lines:
-                if line.item_no is not None or line.row_no <= 22:
+                if line.item_no is not None or not is_overall_result_closing_row(line.row_no):
                     continue
-                role = _overall_result_closing_role(
+                role = overall_result_closing_role(
                     line.row_no,
                     line.label,
                     line.account_groups,
-                    has_row_25=plan_has_25,
+                    has_extended_closing=plan_has_ext,
                 )
                 if role is not None:
                     plan_line_by_role[role] = line
 
             for ckey in supp_cols:
-                r22_in_force = sum(
+                r_annual_in_force = sum(
                     leaf_rows.get((leaf_slug, "result"), {}).get(
-                        (24 if result_leaf_is_27.get(leaf_slug, False) else 23, ckey), 0
+                        (
+                            partial_result_form(
+                                extended=result_leaf_is_27.get(leaf_slug, False)
+                            ).result_before_internal,
+                            ckey,
+                        ),
+                        0,
                     )
                     for leaf_slug in desc_leaves
                 )
@@ -1394,9 +1347,10 @@ def _recompute_upper_tables(
                         after_val = supp_after[1][ckey]
                         after_pg: int | None = supp_after[0].page
                     else:
-                        after_val = r22_in_force - glob_val + res_val
+                        after_val = r_annual_in_force - glob_val + res_val
                         after_pg = overall_supp_pages.get(
-                            ("result", 22), overall_supp_pages.get(("result", 0), 1)
+                            ("result", OVERALL_RESULT_FORM.result),
+                            overall_supp_pages.get(("result", 0), 1),
                         )
                     target_by_pos[(plan_line_by_role["result_after_reserve"].position, ckey)] = (
                         after_val,
@@ -1453,25 +1407,32 @@ def _recompute_upper_tables(
                             )
                         )
 
-        # Overall financial cash rows (44..48): never leaf sums.
+        # Overall financial cash rows: never leaf sums.
         if is_overall_financial:
+            cash_change_row = OVERALL_FINANCIAL_FORM.cash_change
+            cash_closing_row = OVERALL_FINANCIAL_FORM.cash_closing
+            assert cash_change_row is not None and cash_closing_row is not None
             plan_cash_line_by_row: dict[int, PlanLineState] = {
                 line.row_no: line
                 for line in tbl.lines
-                if line.item_no is None and line.row_no >= 44
+                if line.item_no is None and is_overall_financial_cash_row(line.row_no)
             }
             for ckey in supp_cols:
-                r36_in_force = sum(
-                    leaf_rows.get((leaf_slug, "financial"), {}).get((36, ckey), 0)
+                bal_in_force = sum(
+                    leaf_rows.get((leaf_slug, "financial"), {}).get(
+                        (OVERALL_FINANCIAL_FORM.balance, ckey), 0
+                    )
                     for leaf_slug in desc_leaves
                 )
-                r43_in_force = sum(
-                    leaf_rows.get((leaf_slug, "financial"), {}).get((43, ckey), 0)
+                fin_bal_in_force = sum(
+                    leaf_rows.get((leaf_slug, "financial"), {}).get(
+                        (OVERALL_FINANCIAL_FORM.financing_balance, ckey), 0
+                    )
                     for leaf_slug in desc_leaves
                 )
 
                 cash_in_force: dict[int, int] = {}
-                for rn in (45, 46, 47):
+                for rn in OVERALL_FINANCIAL_FORM.cash_carry_rows:
                     supp_entry = supp_fin_cash_by_row.get(rn)
                     if supp_entry is not None and ckey in supp_entry[1]:
                         val = supp_entry[1][ckey]
@@ -1487,35 +1448,38 @@ def _recompute_upper_tables(
                                 cash_in_force[rn] = c.amount_eur
                                 break
 
-                supp_44 = supp_fin_cash_by_row.get(44)
-                if supp_44 is not None and ckey in supp_44[1]:
-                    r44_val = supp_44[1][ckey]
-                    r44_pg: int | None = supp_44[0].page
+                supp_change = supp_fin_cash_by_row.get(cash_change_row)
+                if supp_change is not None and ckey in supp_change[1]:
+                    change_val = supp_change[1][ckey]
+                    change_pg: int | None = supp_change[0].page
                 else:
-                    r44_val = r36_in_force + r43_in_force
-                    r44_pg = overall_supp_pages.get(
-                        ("financial", 36), overall_supp_pages.get(("financial", 0), 1)
+                    change_val = bal_in_force + fin_bal_in_force
+                    change_pg = overall_supp_pages.get(
+                        ("financial", OVERALL_FINANCIAL_FORM.balance),
+                        overall_supp_pages.get(("financial", 0), 1),
                     )
-                cash_in_force[44] = r44_val
-                if 44 in plan_cash_line_by_row:
-                    target_by_pos[(plan_cash_line_by_row[44].position, ckey)] = (r44_val, r44_pg)
+                cash_in_force[cash_change_row] = change_val
+                if cash_change_row in plan_cash_line_by_row:
+                    target_by_pos[(plan_cash_line_by_row[cash_change_row].position, ckey)] = (
+                        change_val,
+                        change_pg,
+                    )
 
-                if 48 in plan_cash_line_by_row:
-                    supp_48 = supp_fin_cash_by_row.get(48)
-                    if supp_48 is not None and ckey in supp_48[1]:
-                        r48_val = supp_48[1][ckey]
-                        r48_pg: int | None = supp_48[0].page
+                if cash_closing_row in plan_cash_line_by_row:
+                    supp_closing = supp_fin_cash_by_row.get(cash_closing_row)
+                    if supp_closing is not None and ckey in supp_closing[1]:
+                        closing_val = supp_closing[1][ckey]
+                        closing_pg: int | None = supp_closing[0].page
                     else:
-                        r48_val = (
-                            cash_in_force[44]
-                            + cash_in_force.get(45, 0)
-                            - cash_in_force.get(46, 0)
-                            + cash_in_force.get(47, 0)
+                        closing_val = compute_overall_cash_closing(cash_in_force)
+                        closing_pg = overall_supp_pages.get(
+                            ("financial", cash_change_row),
+                            overall_supp_pages.get(("financial", 0), 1),
                         )
-                        r48_pg = overall_supp_pages.get(
-                            ("financial", 44), overall_supp_pages.get(("financial", 0), 1)
-                        )
-                    target_by_pos[(plan_cash_line_by_row[48].position, ckey)] = (r48_val, r48_pg)
+                    target_by_pos[(plan_cash_line_by_row[cash_closing_row].position, ckey)] = (
+                        closing_val,
+                        closing_pg,
+                    )
 
             for rn, (sline, new_vals) in sorted(supp_fin_cash_by_row.items()):
                 if rn in plan_cash_line_by_row:
@@ -1766,23 +1730,23 @@ def _check_overall_new_against_leaves(
     in_force_res_rows: dict[tuple[int, tuple[str, int | None]], int] = {}
     in_force_res_closing: dict[tuple[str, tuple[str, int | None]], int] = {}
     if overall_plan_res_tbl is not None:
-        plan_res_has_25 = any(
-            ln.item_no is None and ln.row_no == 25 for ln in overall_plan_res_tbl.lines
+        plan_res_has_ext = has_extended_overall_result_closing(
+            {ln.row_no for ln in overall_plan_res_tbl.lines if ln.item_no is None}
         )
         for line in overall_plan_res_tbl.lines:
             if line.item_no is not None:
                 continue
-            if line.row_no <= 22:
+            if not is_overall_result_closing_row(line.row_no):
                 for cell in line.cells:
                     in_force_res_rows[
                         (line.row_no, _col_match_key(cell.kind, cell.fiscal_year))
                     ] = cell.amount_eur
             else:
-                role = _overall_result_closing_role(
+                role = overall_result_closing_role(
                     line.row_no,
                     line.label,
                     line.account_groups,
-                    has_row_25=plan_res_has_25,
+                    has_extended_closing=plan_res_has_ext,
                 )
                 if role is not None:
                     for cell in line.cells:
@@ -1806,7 +1770,9 @@ def _check_overall_new_against_leaves(
         new_col_to_key = {new_col: ckey for ckey, (_prev_col, new_col) in col_pairs.items()}
 
         if ov_tbl.statement == "result":
-            ov_has_25 = any(ln.item_no is None and ln.row_no == 25 for ln in ov_tbl.lines)
+            ov_has_ext = has_extended_overall_result_closing(
+                {ln.row_no for ln in ov_tbl.lines if ln.item_no is None}
+            )
             supp_closing_vals: dict[tuple[str, tuple[str, int | None]], int] = {}
             supp_closing_row_no: dict[tuple[str, tuple[str, int | None]], int] = {}
             checked_ckeys: set[tuple[str, int | None]] = set()
@@ -1818,8 +1784,8 @@ def _check_overall_new_against_leaves(
                     if ckey is None:
                         continue
                     checked_ckeys.add(ckey)
-                    if line.row_no <= 22:
-                        if line.row_no not in _OVERALL_TO_PARTIAL_RESULT_ROW_26:
+                    if not is_overall_result_closing_row(line.row_no):
+                        if overall_to_partial_result_row(line.row_no, extended=False) is None:
                             continue
                         leaf_sum = 0
                         for slug, m in res_leaf_maps.items():
@@ -1836,17 +1802,23 @@ def _check_overall_new_against_leaves(
                                 f"overall result row {line.row_no}: printed new {cell.amount_eur} "
                                 f"!= leaf sum in force {leaf_sum}"
                             )
-                        if line.row_no == 22:
-                            # Also check partial closing row (26 in 26-row, 27 in 27-row; internal
-                            # charges must balance to 0).
+                        if line.row_no == OVERALL_RESULT_FORM.result:
+                            # Also check partial closing row (internal charges must balance to 0).
                             leaf_sum_closing = sum(
-                                m.get((27 if res_leaf_is_27[slug] else 26, ckey), 0)
+                                m.get(
+                                    (
+                                        partial_result_form(extended=res_leaf_is_27[slug]).result,
+                                        ckey,
+                                    ),
+                                    0,
+                                )
                                 for slug, m in res_leaf_maps.items()
                             )
                             if leaf_sum_closing != cell.amount_eur:
                                 errors.append(
-                                    f"overall result row 22 vs partial closing row: printed new "
-                                    f"{cell.amount_eur} != leaf sum in force {leaf_sum_closing}"
+                                    f"overall result row {OVERALL_RESULT_FORM.result} vs partial "
+                                    f"closing row: printed new {cell.amount_eur} != leaf sum in "
+                                    f"force {leaf_sum_closing}"
                                 )
                         if overall_plan_res_tbl is not None:
                             if_val = in_force_res_rows.get((line.row_no, ckey))
@@ -1856,11 +1828,11 @@ def _check_overall_new_against_leaves(
                                     f"!= gesamthaushalt in force {if_val}"
                                 )
                     else:
-                        role = _overall_result_closing_role(
+                        role = overall_result_closing_role(
                             line.row_no,
                             line.label,
                             line.account_groups,
-                            has_row_25=ov_has_25,
+                            has_extended_closing=ov_has_ext,
                         )
                         if role is None:
                             if cell.amount_eur != 0:
@@ -1882,23 +1854,45 @@ def _check_overall_new_against_leaves(
             for ckey in checked_ckeys:
                 if ("result_after_reserve", ckey) not in supp_closing_vals:
                     continue
-                leaf_sum_22 = sum(
-                    m.get((24 if res_leaf_is_27[slug] else 23, ckey), 0)
+                leaf_sum_annual = sum(
+                    m.get(
+                        (
+                            partial_result_form(
+                                extended=res_leaf_is_27[slug]
+                            ).result_before_internal,
+                            ckey,
+                        ),
+                        0,
+                    )
                     for slug, m in res_leaf_maps.items()
                 )
                 glob_red = supp_closing_vals.get(("global_expense_reduction", ckey), 0)
                 reserve = supp_closing_vals.get(("reserve_drawdown", ckey), 0)
-                expected_after = leaf_sum_22 - glob_red + reserve
+                expected_after = leaf_sum_annual - glob_red + reserve
                 printed_after = supp_closing_vals[("result_after_reserve", ckey)]
                 if printed_after != expected_after:
                     after_rn = supp_closing_row_no[("result_after_reserve", ckey)]
                     errors.append(
                         f"overall result row {after_rn} (result_after_reserve): printed new "
-                        f"{printed_after} != row 22 ({leaf_sum_22}) - global reduction "
-                        f"({glob_red}) + reserve ({reserve}) = {expected_after}"
+                        f"{printed_after} != row {OVERALL_RESULT_FORM.result} ({leaf_sum_annual}) "
+                        f"- global reduction ({glob_red}) + reserve ({reserve}) = {expected_after}"
                     )
 
         elif ov_tbl.statement == "financial":
+            bal_row = OVERALL_FINANCIAL_FORM.balance
+            fin_bal_row = OVERALL_FINANCIAL_FORM.financing_balance
+            cash_change_row = OVERALL_FINANCIAL_FORM.cash_change
+            cash_opening_row = OVERALL_FINANCIAL_FORM.cash_opening
+            cash_other_out_row = OVERALL_FINANCIAL_FORM.cash_other_out
+            cash_other_in_row = OVERALL_FINANCIAL_FORM.cash_other_in
+            cash_closing_row = OVERALL_FINANCIAL_FORM.cash_closing
+            assert (
+                cash_change_row is not None
+                and cash_opening_row is not None
+                and cash_other_out_row is not None
+                and cash_other_in_row is not None
+                and cash_closing_row is not None
+            )
             supp_cash_vals: dict[tuple[int, tuple[str, int | None]], int] = {}
             checked_ckeys = set()
             for line in ov_tbl.lines:
@@ -1909,7 +1903,7 @@ def _check_overall_new_against_leaves(
                     if ckey is None:
                         continue
                     checked_ckeys.add(ckey)
-                    if line.row_no <= 43:
+                    if not is_overall_financial_cash_row(line.row_no):
                         leaf_sum = sum(
                             m.get((line.row_no, ckey), 0) for m in fin_leaf_maps.values()
                         )
@@ -1936,26 +1930,50 @@ def _check_overall_new_against_leaves(
                                 )
 
             for ckey in checked_ckeys:
-                leaf_sum_36 = sum(m.get((36, ckey), 0) for m in fin_leaf_maps.values())
-                leaf_sum_43 = sum(m.get((43, ckey), 0) for m in fin_leaf_maps.values())
-                if (44, ckey) in supp_cash_vals:
-                    expected_44 = leaf_sum_36 + leaf_sum_43
-                    if supp_cash_vals[(44, ckey)] != expected_44:
+                leaf_sum_bal = sum(m.get((bal_row, ckey), 0) for m in fin_leaf_maps.values())
+                leaf_sum_fin_bal = sum(
+                    m.get((fin_bal_row, ckey), 0) for m in fin_leaf_maps.values()
+                )
+                if (cash_change_row, ckey) in supp_cash_vals:
+                    expected_change = leaf_sum_bal + leaf_sum_fin_bal
+                    if supp_cash_vals[(cash_change_row, ckey)] != expected_change:
                         errors.append(
-                            f"overall financial row 44: printed new {supp_cash_vals[(44, ckey)]} "
-                            f"!= row 36 ({leaf_sum_36}) + row 43 ({leaf_sum_43}) = {expected_44}"
+                            f"overall financial row {cash_change_row}: printed new "
+                            f"{supp_cash_vals[(cash_change_row, ckey)]} != row {bal_row} "
+                            f"({leaf_sum_bal}) + row {fin_bal_row} ({leaf_sum_fin_bal}) = "
+                            f"{expected_change}"
                         )
-                if (48, ckey) in supp_cash_vals:
-                    r44 = supp_cash_vals.get((44, ckey), leaf_sum_36 + leaf_sum_43)
-                    r45 = supp_cash_vals.get((45, ckey), in_force_fin_rows.get((45, ckey), 0))
-                    r46 = supp_cash_vals.get((46, ckey), in_force_fin_rows.get((46, ckey), 0))
-                    r47 = supp_cash_vals.get((47, ckey), in_force_fin_rows.get((47, ckey), 0))
-                    expected_48 = r44 + r45 - r46 + r47
-                    if supp_cash_vals[(48, ckey)] != expected_48:
+                if (cash_closing_row, ckey) in supp_cash_vals:
+                    c_change = supp_cash_vals.get(
+                        (cash_change_row, ckey), leaf_sum_bal + leaf_sum_fin_bal
+                    )
+                    c_open = supp_cash_vals.get(
+                        (cash_opening_row, ckey),
+                        in_force_fin_rows.get((cash_opening_row, ckey), 0),
+                    )
+                    c_out = supp_cash_vals.get(
+                        (cash_other_out_row, ckey),
+                        in_force_fin_rows.get((cash_other_out_row, ckey), 0),
+                    )
+                    c_in = supp_cash_vals.get(
+                        (cash_other_in_row, ckey),
+                        in_force_fin_rows.get((cash_other_in_row, ckey), 0),
+                    )
+                    expected_closing = compute_overall_cash_closing(
+                        {
+                            cash_change_row: c_change,
+                            cash_opening_row: c_open,
+                            cash_other_out_row: c_out,
+                            cash_other_in_row: c_in,
+                        }
+                    )
+                    if supp_cash_vals[(cash_closing_row, ckey)] != expected_closing:
                         errors.append(
-                            f"overall financial row 48: printed new {supp_cash_vals[(48, ckey)]} "
-                            f"!= row 44 ({r44}) + row 45 ({r45}) - row 46 ({r46}) + row 47 ({r47}) "
-                            f"= {expected_48}"
+                            f"overall financial row {cash_closing_row}: printed new "
+                            f"{supp_cash_vals[(cash_closing_row, ckey)]} != row {cash_change_row} "
+                            f"({c_change}) + row {cash_opening_row} ({c_open}) - row "
+                            f"{cash_other_out_row} ({c_out}) + row {cash_other_in_row} ({c_in}) = "
+                            f"{expected_closing}"
                         )
 
     return errors
@@ -2268,13 +2286,14 @@ def apply_supplements(
             if target_tables and not _is_27_row_result(target_tables[0].lines):
                 col_pairs = _extract_supplement_column_pairs(st)
                 new_cols = {new_c for _p, new_c in col_pairs.values()}
+                global_cut_row = PARTIAL_RESULT_27_FORM.global_expense_reduction
                 for line in st.lines:
-                    if line.item_no is None and line.row_no == 18:
+                    if line.item_no is None and line.row_no == global_cut_row:
                         for cell in line.cells:
                             if cell.column_no in new_cols and cell.amount_eur != 0:
                                 hold_reason = (
                                     f"unit {target_slug} (result): 27-row supplement prints non-zero "
-                                    f"row 18 ({cell.amount_eur}) on a 26-row plan table"
+                                    f"row {global_cut_row} ({cell.amount_eur}) on a 26-row plan table"
                                 )
                                 break
                 if hold_reason is not None:
@@ -2512,7 +2531,7 @@ def apply_supplements(
                 supp_item = supp_items_by_plan_key.get((line.row_no, line.item_no))
                 is_replaced_fin_item = (
                     supp_has_explicit_financing
-                    and line.row_no == 36
+                    and line.row_no == PARTIAL_FINANCIAL_FORM.balance
                     and line.breakdown is False
                     and financing_row_for_account(line.item_no) is not None
                 )

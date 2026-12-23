@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from budget_pdf.state_forms import FRAMEWORK_CODE_PATTERN
 from malenter.instance import (
     AREA_LEVELS,
     ARS_PATTERN,
@@ -54,7 +55,6 @@ from malenter.register import (
     parse_datasets,
 )
 
-FRAMEWORK_CODE_PATTERN = re.compile(r"^[1-9](?:\.[0-9]+){0,3}$")
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
 _PORTAL_LOCALIZED_URL_FIELDS = frozenset(

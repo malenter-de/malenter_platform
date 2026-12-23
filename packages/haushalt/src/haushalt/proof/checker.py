@@ -11,6 +11,13 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from itertools import zip_longest
 
+from budget_pdf.state_forms import (
+    PROOF_OVERVIEW_COLUMNS,
+    PROOF_STATUTE_TERMS,
+    PROOF_SUMMABLE_ROWS,
+    PROOF_WHOLE_ONLY_TERMS,
+    framework_code_in_area,
+)
 from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.explanations import Explanations, Known
 from haushalt.proof.leaves import Leaves, amend_applies, amend_name, read_leaves
@@ -28,48 +35,10 @@ from haushalt.proof.tables import Table
 from haushalt.proof.text import euros
 from haushalt.proof.units import Unconfirmed, UnitCheck
 
-# The rows of the overall plans that partial plans print too.
-_SUMMABLE = {
-    "result": {*(str(row) for row in range(1, 23)), "internal_in", "internal_out"},
-    "financial": {str(row) for row in range(1, 44)},
-}
-# Third-party funds (35c, 35e) stand only in the overall plan, yet its row 36
-# includes them: the leaf units' row 36 is compared without them.
-_WHOLE_ONLY_TERMS = {("financial", "36"): ("35c", "35e")}
-
-# What each figure of the statute totals: rows of one statement.
-_STATUTE_TERMS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "income": ("result", ("10", "19")),
-    "expenses": ("result", ("17", "20")),
-    "result": ("result", ("22",)),
-    "reserve_use": ("result", ("reserve_use",)),
-    "after_reserve": ("result", ("after_reserve",)),
-    "operating_in": ("financial", ("9",)),
-    "operating_out": ("financial", ("16",)),
-    "investing_financing_in": ("financial", ("26", "37", "38", "39")),
-    "investing_financing_out": ("financial", ("34", "40", "41", "42")),
-    "loans": ("financial", ("37",)),
-    "commitments": ("financial", ("34",)),
-}
-
-# The columns of one year of an overview: name and the rows each one totals.
-# The result of an overview of income is what its first two columns leave.
-_OVERVIEW_COLUMNS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
-    "result": (
-        ("income", ("10", "19", "internal_in")),
-        ("expenses", ("17", "20", "internal_out")),
-        ("personnel", ("11",)),
-        ("result", ()),
-    ),
-    "financial": (
-        ("operating in", ("9",)),
-        ("operating out", ("16",)),
-        ("operating balance", ("17",)),
-        ("investing in", ("26",)),
-        ("investing out", ("34",)),
-        ("investing balance", ("35",)),
-    ),
-}
+_SUMMABLE = PROOF_SUMMABLE_ROWS
+_WHOLE_ONLY_TERMS = PROOF_WHOLE_ONLY_TERMS
+_STATUTE_TERMS = PROOF_STATUTE_TERMS
+_OVERVIEW_COLUMNS = PROOF_OVERVIEW_COLUMNS
 _OUTGOING_COLUMNS = {"expenses", "personnel", "operating out", "investing out"}
 
 
@@ -710,16 +679,5 @@ def _mostly_negative(rows: Iterable[Mapping[int, int]], index: int, width: int) 
 
 
 def _in_area(code: str, area: str) -> bool:
-    """Say whether a unit of framework code ``code`` belongs to an overview's area.
-
-    An area is a main area (``"1"``), a product area (``"11"``) or a range of
-    them (``"21-24"``).
-    """
-    parts = code.split(".")
-    if len(parts) < 2:
-        return False
-    number = parts[0] + parts[1]
-    first, _, last = area.partition("-")
-    if last:
-        return first <= number <= last
-    return number.startswith(area)
+    """Say whether a unit of framework code ``code`` belongs to an overview's area."""
+    return framework_code_in_area(code, area)

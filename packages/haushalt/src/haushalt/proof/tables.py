@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from statistics import median
 
+from budget_pdf.state_forms import INTERNAL_MEMO_ACCOUNT_GROUPS, MAX_FORM_ROW
 from haushalt.proof.text import NUMBER, to_cents, tokens
 
 _TABLE_HEADING = re.compile(
@@ -24,7 +25,7 @@ _LEAD = re.compile(r"\d[\d.,…+]*[a-f]?\.*|C|#+")
 _ACCOUNT_GROUP = re.compile(r"\d{3},?")
 _PAGE_NUMBER = re.compile(r"\s*\d{1,3}(?:\s*/\s*\d+)?\s*")
 HEADING_LINES = 8
-_LAST_ROW = 48
+_LAST_ROW = MAX_FORM_ROW
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,7 @@ def row_key(label: Sequence[str], *, row_first: bool = False) -> str | None:
 def _memo_key(label: Sequence[str]) -> str | None:
     if not label:
         return None
-    return {"48": "internal_in", "58": "internal_out"}.get(label[0])
+    return INTERNAL_MEMO_ACCOUNT_GROUPS.get(label[0])
 
 
 def _is_total_line(label: Sequence[str]) -> bool:

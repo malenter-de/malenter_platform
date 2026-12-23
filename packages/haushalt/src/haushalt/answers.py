@@ -26,7 +26,17 @@ from typing import Any
 import psycopg
 
 from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
-from budget_pdf.tax_overview import CATALOGUE_BY_CODE, CATALOGUE_ORDER
+from budget_pdf.state_forms import (
+    ACCOUNTS_FINANCIAL_FORM,
+    ACCOUNTS_RESULT_FORM,
+    CATALOGUE_BY_CODE,
+    CATALOGUE_ORDER,
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_FORM,
+    accounts_negated_rows,
+    partial_to_overall_result_kind_row,
+)
 from haushalt.kinds import (
     attach_kinds,
     form_kinds,
@@ -48,51 +58,12 @@ from malenter.freeze import (
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
 
-RESULT_INCOME_ROW = 10
-RESULT_EXPENSES_ROW = 18
-RESULT_TOTAL_ROW = 26
-ACCOUNTS_RESULT_EXPENSES_ROW = 17
-ACCOUNTS_RESULT_TOTAL_ROW = 22
 ACCOUNTS_UNIT_SLUG = "jahresabschluss"
-# Rows printed with a leading minus sign in annual accounts whose API views
-# normalise them to positive outflow magnitudes (matching `sign: -1` / `repayment`).
-_ACCOUNTS_NEGATED_ROWS: Mapping[str, frozenset[int]] = {
-    "result": frozenset({20}),
-    "financial": frozenset({40, 41, 42}),
-}
-
-FINANCIAL_OPERATING_IN_ROW = 9
-FINANCIAL_OPERATING_OUT_ROW = 16
-FINANCIAL_OPERATING_ROW = 17
-FINANCIAL_INVESTING_IN_ROW = 26
-FINANCIAL_INVESTING_OUT_ROW = 34
-FINANCIAL_INVESTING_ROW = 35
-FINANCIAL_BALANCE_ROW = 36
-FINANCIAL_BORROWING_ROW = 37
-FINANCIAL_REPAYMENT_ROW = 40
-_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = (
-    ("income", RESULT_INCOME_ROW),
-    ("expenses", RESULT_EXPENSES_ROW),
-    ("result", RESULT_TOTAL_ROW),
-)
-_OVERALL_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = (
-    ("income", RESULT_INCOME_ROW),
-    ("expenses", ACCOUNTS_RESULT_EXPENSES_ROW),
-    ("result", ACCOUNTS_RESULT_TOTAL_ROW),
-)
+_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_RESULT_FORM.summary_fields
+_OVERALL_RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = OVERALL_RESULT_FORM.summary_fields
 _RESULT_FIELD_NAMES: tuple[str, ...] = tuple(name for name, _ in _RESULT_ROW_FIELDS)
 
-_FINANCIAL_ROW_FIELDS: tuple[tuple[str, int], ...] = (
-    ("operating_in", FINANCIAL_OPERATING_IN_ROW),
-    ("operating_out", FINANCIAL_OPERATING_OUT_ROW),
-    ("operating", FINANCIAL_OPERATING_ROW),
-    ("investing_in", FINANCIAL_INVESTING_IN_ROW),
-    ("investing_out", FINANCIAL_INVESTING_OUT_ROW),
-    ("investing", FINANCIAL_INVESTING_ROW),
-    ("balance", FINANCIAL_BALANCE_ROW),
-    ("borrowing", FINANCIAL_BORROWING_ROW),
-    ("repayment", FINANCIAL_REPAYMENT_ROW),
-)
+_FINANCIAL_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_FINANCIAL_FORM.summary_fields
 _FINANCIAL_FIELD_NAMES: tuple[str, ...] = tuple(name for name, _ in _FINANCIAL_ROW_FIELDS)
 
 ROOT_NODE_ID = "root"
@@ -880,10 +851,8 @@ def _load_release_scoped(
                     page=None if r[13] is None else int(r[13]),
                     selected=bool(r[14]),
                     footnote=None if r[15] is None else str(r[15]),
-                    calculated_sources=(
-                        parse_calculated_sources(None if r[16] is None else str(r[16]))
-                        if len(r) > 16
-                        else ()
+                    calculated_sources=parse_calculated_sources(
+                        None if r[16] is None else str(r[16])
                     ),
                 )
                 for r in to_rows
@@ -1745,17 +1714,6 @@ def _apply_overall_provenance(
     return tuple(verified)
 
 
-# Rows of the 26-row partial result form, the one `attach_kinds` reads kinds
-# from. The 27-row variant numbers its financial rows one higher; there the
-# amount check in `_apply_overall_kinds_provenance` leaves them unconfirmed.
-_PARTIAL_TO_OVERALL_RESULT_KIND_ROW: Mapping[int, int] = {
-    **{r: r for r in range(1, 10)},
-    **{r: r for r in range(11, 17)},
-    20: 19,
-    21: 20,
-}
-
-
 def _is_whole_budget_node(node: Mapping[str, Any]) -> bool:
     """Return whether a lens node represents the whole budget (root or overall-plan unit)."""
     return str(node["id"]) == ROOT_NODE_ID or (
@@ -1815,9 +1773,7 @@ def _apply_overall_kinds_provenance(
 
             row_no = int(kind_entry["row"])
             overall_row: int | None = (
-                _PARTIAL_TO_OVERALL_RESULT_KIND_ROW.get(row_no)
-                if uses_partial_result_rows
-                else row_no
+                partial_to_overall_result_kind_row(row_no) if uses_partial_result_rows else row_no
             )
             if overall_row is None:
                 verified_kinds.append(dict(kind_entry))
@@ -2677,27 +2633,41 @@ def _accounts_summary_for_doc(data: PublishedRelease, doc: DocumentRow) -> dict[
         return {
             "fiscal_year": closing_year,
             "role": role,
-            "income": res_by_key.get((kind, closing_year, RESULT_INCOME_ROW)),
-            "expenses": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_EXPENSES_ROW)),
-            "result": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_TOTAL_ROW)),
+            "income": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.income)),
+            "expenses": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.expenses)),
+            "result": res_by_key.get((kind, closing_year, ACCOUNTS_RESULT_FORM.result)),
         }
 
     fin_rows = _accounts_first_statement_rows(data, doc, "financial")
     financial_summary: dict[str, Any] | None = None
     if fin_rows:
         fin_by_key = {(row.kind, row.fiscal_year, row.row_no): row.amount_eur for row in fin_rows}
-        raw_repayment = fin_by_key.get(("result", closing_year, FINANCIAL_REPAYMENT_ROW))
+        raw_repayment = fin_by_key.get(("result", closing_year, ACCOUNTS_FINANCIAL_FORM.repayment))
         financial_summary = {
             "fiscal_year": closing_year,
             "role": "actual",
-            "operating_in": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_IN_ROW)),
-            "operating_out": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_OUT_ROW)),
-            "operating": fin_by_key.get(("result", closing_year, FINANCIAL_OPERATING_ROW)),
-            "investing_in": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_IN_ROW)),
-            "investing_out": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_OUT_ROW)),
-            "investing": fin_by_key.get(("result", closing_year, FINANCIAL_INVESTING_ROW)),
-            "balance": fin_by_key.get(("result", closing_year, FINANCIAL_BALANCE_ROW)),
-            "borrowing": fin_by_key.get(("result", closing_year, FINANCIAL_BORROWING_ROW)),
+            "operating_in": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating_in)
+            ),
+            "operating_out": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating_out)
+            ),
+            "operating": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.operating)
+            ),
+            "investing_in": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing_in)
+            ),
+            "investing_out": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing_out)
+            ),
+            "investing": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.investing)
+            ),
+            "balance": fin_by_key.get(("result", closing_year, ACCOUNTS_FINANCIAL_FORM.balance)),
+            "borrowing": fin_by_key.get(
+                ("result", closing_year, ACCOUNTS_FINANCIAL_FORM.borrowing)
+            ),
             "repayment": None if raw_repayment is None else -raw_repayment,
         }
 
@@ -2866,7 +2836,7 @@ def _accounts_kinds_for_statement(
         statement="result" if statement == "result" else "financial",
     )
     specs_by_row = {spec.row: spec for spec in specs}
-    negated_rows = _ACCOUNTS_NEGATED_ROWS.get(statement, frozenset())
+    negated_rows = accounts_negated_rows(statement)
 
     amounts_by_row: dict[int, dict[tuple[int | None, str], int]] = defaultdict(dict)
     label_by_row: dict[int, str] = {}
