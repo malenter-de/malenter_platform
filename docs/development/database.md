@@ -105,6 +105,124 @@ against a database shared with another application. Beyond the six schemas
   downgrading a database that never reached `0003` straight to `base` leaves
   revision `0001`'s `PUBLIC` revocations in place.
 
+## Rebuilding an empty database (`just pipeline`)
+
+The local PostgreSQL database has no separate dump-based backup: **rebuilding
+an empty database from the archived originals and the instance files is its
+backup**. Every document loaded into `haushalt`, `bevoelkerung` and
+`finanzstatistik`, its archive path, its `fetched_at` date, its load order and
+every archived file left out on purpose (with its `skip_reason`) is declared in
+the instance directory — `instances/<name>/instance.toml` (`[archives]`),
+`instances/<name>/sources/budget_documents.state.json` and the other
+`instances/<name>/sources/*.toml` files. Nothing is kept only in memory or in
+code.
+
+### Dry run (`--plan`)
+
+Inspect the exact sequence of commands without touching the database or writing
+any file:
+
+```sh
+just pipeline --instance instances/<name> --plan
+```
+
+Before printing or running a single step, `just pipeline` checks every archive
+folder in both directions: a listed document absent from the archive or an
+archived document absent from the instance list aborts immediately.
+
+### Full rebuild into an empty database
+
+Start a fresh database (`just db-up`), export `MALENTER_DATABASE_URL` pointing
+at it as its superuser, and run:
+
+```sh
+just pipeline \
+  --instance instances/<name> \
+  --out _workspace/release \
+  --released-by "<your name>" \
+  --note "Full rebuild from archived originals"
+```
+
+Default archive folders come from `[archives]` in
+`instances/<name>/instance.toml`. Override the datasets root with
+`--archive-root <dir>` or individual archive folders with repeatable
+`--archive <key>=<dir>`.
+
+`just pipeline` chains the existing commands in declared order — no second
+loader, no publishing:
+
+1. `just db-migrate` (applies all migrations to `MALENTER_DATABASE_URL`).
+2. `just budget-register` (registers every `[datasets.<id>]` entry in `core.dataset`).
+3. Every declared `budget-load`, `population-load` and `finance-stats-load`
+   step in `(source.order, document.order)` order (plans before their
+   supplements, population workbooks before the historical timeline CSV).
+4. `budget-release`, `budget-freeze` and `budget-proof` for `haushalt`;
+   `population-release` and `population-freeze` for `bevoelkerung`;
+   `finance-stats-release` and `finance-stats-freeze` for `finanzstatistik`.
+
+If any step exits non-zero, `just pipeline` stops immediately, prints the
+document's name (for load steps) and the single `just ...` command that repeats
+that step. It never creates a GitHub release or uploads anything.
+
+### Verifying byte-for-byte identity (`--compare`)
+
+Pass `--compare <release folder>` to compare the newly written `amounts.csv`
+(and `units.csv`), `population.csv` and `indicators.csv` byte by byte against
+an earlier release folder (either a release root containing
+`<dataset>/<label>/` or explicit `<dataset>=<folder>` arguments):
+
+```sh
+just pipeline \
+  --instance instances/<name> \
+  --out /var/tmp/rebuild-release \
+  --released-by "<your name>" \
+  --compare _workspace/release
+```
+
+Every matching file is reported as byte-identical; on any mismatch,
+`just pipeline` prints the file name, 1-based line number, byte offset and
+differing lines and exits `1`.
+
+### Adding a new document (one entry in one file)
+
+Adding a new document requires **one entry in one file** once the original is
+archived in its dataset folder.
+
+For a budget plan of a further year (for example `2027`), archive
+`Finanzen/Haushaltsplan_2027.pdf` in the instance's budget archive and add one
+entry to `documents[]` in
+`instances/<name>/sources/budget_documents.state.json` (either by running
+`python -m malenter.discover --update` and adding `archive_path`, `fetched_at`
+and `order`, or by appending the entry directly):
+
+```json
+{
+  "url": "https://www.example.invalid/Finanzen/Haushaltsplan_2027.pdf",
+  "title": "",
+  "found_on": "https://www.example.invalid/finanzen",
+  "kind": "budget_plan",
+  "year": 2027,
+  "bytes": 31000000,
+  "last_modified": "Mon, 15 Feb 2027 10:00:00 GMT",
+  "etag": null,
+  "archive_path": "Finanzen/Haushaltsplan_2027.pdf",
+  "fetched_at": "2027-02-20",
+  "order": 17
+}
+```
+
+Subsequent `malenter.discover --update` runs preserve `archive_path`,
+`fetched_at`, `order` and `skip_reason` on existing entries. An archived
+document that is intentionally not loaded (such as an official notice or
+annex-only PDF) carries `archive_path` and `skip_reason` instead of
+`fetched_at` and `order`.
+
+For the other sources (`population.toml`, `population_history.toml`,
+`core_budget_debt.toml`, `real_tax_comparison.toml`,
+`budget_bylaw_tax_rates.toml`, `wegweiser_finances.toml`), add the publisher
+URL under `[files]` and one `[[load.documents]]` entry (`path` + `fetched_at`,
+or `path` + `skip_reason`) in that same source TOML file.
+
 ## Loading a budget plan
 
 With `MALENTER_DATABASE_URL` set (pointing at the database as a role with
@@ -185,3 +303,20 @@ MALENTER_TEST_DATABASE_URL="postgresql://malenter:<password>@127.0.0.1:5433/post
 Each test creates a fresh database with a random name and drops it on
 teardown. When `MALENTER_TEST_DATABASE_URL` is unset, the database system
 tests skip so `just test-system` never fails for want of a running server.
+
+## Running the archive tests (`just test-archive`)
+
+Tests that read the real archived PDFs, workbooks and CSV exports are skipped
+during `just test` when the archive environment variables are unset. To run
+them against the instance's default archive folders from `instance.toml`
+(`[archives]`):
+
+```sh
+just test-archive
+```
+
+`just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
+`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`
+and fails immediately (red, never a skip) if any archive folder is missing.
+Pass `--instance instances/<name>` when a checkout holds multiple instances, or
+forward pytest arguments after `--`.
