@@ -786,3 +786,44 @@ def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
         require_row_spec("result", 99)
     with pytest.raises(ValueError, match="No statutory block"):
         require_row_spec("financial", 99)
+
+
+def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
+    """Review 1 L1: overall financial cash rows 46/47 follow printed Kassenkredite labels."""
+    from budget_pdf.state_forms import require_row_spec
+
+    open_cc = require_row_spec(
+        "financial",
+        46,
+        overall=True,
+        label="Anfangsbestand Kassenkredite aus Kontokorrent",
+    )
+    assert open_cc.block == "cash"
+    assert open_cc.is_total is False
+    assert open_cc.plain_de == "Anfangsbestand Kassenkredite"
+    assert open_cc.plain_en == "Opening cash-credit balance"
+    assert open_cc.slug_de == "anfangsbestand-kassenkredite"
+    assert open_cc.slug_en == "opening-cash-credits"
+
+    close_cc = require_row_spec(
+        "financial",
+        47,
+        overall=True,
+        label="Endbestand Kassenkredite aus Kontokorrent",
+    )
+    assert close_cc.block == "cash"
+    assert close_cc.is_total is False
+    assert close_cc.plain_de == "Endbestand Kassenkredite"
+    assert close_cc.plain_en == "Closing cash-credit balance"
+    assert close_cc.slug_de == "endbestand-kassenkredite"
+    assert close_cc.slug_en == "closing-cash-credits"
+
+    # Standard Muster 2 wording (and unlabeled lookups) keep non-budgetary outflow/inflow specs.
+    std_46 = require_row_spec(
+        "financial", 46, overall=True, label="Sonstige haushaltsunwirksame Auszahlungen"
+    )
+    assert std_46.plain_de == "Sonstige haushaltsunwirksame Auszahlungen"
+    std_47 = require_row_spec(
+        "financial", 47, overall=True, label="Sonstige haushaltsunwirksame Einzahlungen"
+    )
+    assert std_47.plain_de == "Sonstige haushaltsunwirksame Einzahlungen"
