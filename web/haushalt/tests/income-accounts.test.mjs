@@ -1413,24 +1413,40 @@ source_en = "2020 budget plan, preliminary report"
 			/data-truncated-label-note[^>]*>[^<]*cut off/i,
 			"M1: /en/2024/income/reimbursements/ must explain the cut-off '…' label even when it appears only in the course",
 		);
-		// Walk every built non-stub income/expense kind page (actual + /plan/, DE + EN).
-		const walkKindPages = async (dir) => {
+		// Walk every built non-stub income overview and income/expense kind page (actual + /plan/, DE + EN).
+		// Review 1 M1 + Review 2 L2: any page printing a cut-off "…" label (table, course, or overview preview)
+		// must carry data-truncated-label-note exactly once.
+		const walkIncomeAndKindPages = async (dir) => {
 			const out = [];
 			for (const entry of await readdir(dir, { withFileTypes: true })) {
 				const full = path.join(dir, entry.name);
 				if (entry.isDirectory()) {
-					out.push(...(await walkKindPages(full)));
+					out.push(...(await walkIncomeAndKindPages(full)));
 				} else if (entry.name === "index.html") {
 					const rel = `/${path.relative(distDir, dir).replaceAll(path.sep, "/")}/`;
-					if (/^\/(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income|ausgaben|expenses)\/[^/]+\/$/.test(rel)) {
+					if (/^\/(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income|ausgaben|expenses)(?:\/[^/]+)?\/$/.test(rel)) {
 						out.push({ rel, full });
 					}
 				}
 			}
 			return out;
 		};
+		assert.ok(
+			ov25De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo…"),
+			"L2 setup: /2025/einnahmen/ preview must include cut-off 4482000 label",
+		);
+		assert.match(
+			ov25De,
+			/data-truncated-label-note[^>]*>[^<]*abgeschnitten/i,
+			"L2: /2025/einnahmen/ overview printing a cut-off '…' preview label must carry data-truncated-label-note",
+		);
+		assert.match(
+			ov25En,
+			/data-truncated-label-note[^>]*>[^<]*cut off/i,
+			"L2: /en/2025/income/ overview printing a cut-off '…' preview label must carry data-truncated-label-note",
+		);
 		let checkedCourseCutPages = 0;
-		for (const { rel, full } of await walkKindPages(distDir)) {
+		for (const { rel, full } of await walkIncomeAndKindPages(distDir)) {
 			const html = await readFile(full, "utf8");
 			if (/http-equiv="refresh"/i.test(html.slice(0, 3000))) continue;
 			const mainHtml = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? html;
@@ -1442,19 +1458,19 @@ source_en = "2020 budget plan, preliminary report"
 				assert.equal(
 					noteCount,
 					1,
-					`M1: ${rel} renders a cut-off '…' label and must carry data-truncated-label-note exactly once (found ${noteCount})`,
+					`M1/L2: ${rel} renders a cut-off '…' label and must carry data-truncated-label-note exactly once (found ${noteCount})`,
 				);
 			} else {
 				assert.equal(
 					noteCount,
 					0,
-					`M1: ${rel} has no cut-off '…' label and must not carry data-truncated-label-note (found ${noteCount})`,
+					`M1/L2: ${rel} has no cut-off '…' label and must not carry data-truncated-label-note (found ${noteCount})`,
 				);
 			}
 		}
 		assert.ok(
-			checkedCourseCutPages >= 4,
-			`M1: expected at least 4 built kind pages (2024 + 2025, DE + EN) with cut-off labels, saw ${checkedCourseCutPages}`,
+			checkedCourseCutPages >= 6,
+			`M1/L2: expected at least 6 built pages (2024 + 2025 kinds + 2025 overviews, DE + EN) with cut-off labels, saw ${checkedCourseCutPages}`,
 		);
 		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
 		assert.ok(row7De.includes("Eigene Sonderposition Unbekannt"), "unknown account label must stay as printed");
