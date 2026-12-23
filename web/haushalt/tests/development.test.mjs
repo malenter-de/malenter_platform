@@ -1924,3 +1924,34 @@ test("Review 2 F2: taxes shared-year difference note states computed differences
 		);
 	}
 });
+
+test("Review 2 F3: district-state lead sentence names Schlüsselzuweisungen / key grants beside the first amount", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
+
+	for (const locale of ["de", "en"]) {
+		const model = prepareDevelopmentPageModel({
+			financeStats: richStats,
+			population: pop,
+			budget,
+			taxOverview,
+			accountsByYear: new Map(),
+			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+			locale,
+		});
+		const sentence = model.districtState?.sentence ?? "";
+		const firstSentence = sentence.replace(/\b(?:Mio|Tsd)\./g, "X").split(/\.\s+/)[0] ?? "";
+		const grantsTerm = locale === "de" ? "Schlüsselzuweisungen" : "key grants";
+		const levyTerm = locale === "de" ? "Kreisumlage" : "district levy";
+		assert.ok(
+			firstSentence.includes(grantsTerm),
+			`${locale}: F3 first sentence must name "${grantsTerm}" beside the first amount: "${sentence}"`,
+		);
+		assert.ok(
+			firstSentence.includes(levyTerm),
+			`${locale}: F3 first sentence must name "${levyTerm}" beside the second amount: "${sentence}"`,
+		);
+	}
+});
