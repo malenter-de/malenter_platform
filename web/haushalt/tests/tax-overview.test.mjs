@@ -21,17 +21,21 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { getTaxOverview } from "../src/lib/api/index.ts";
-import { extractRowAccounts } from "../src/lib/income.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
 import {
 	buildAccountLinesSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildUnitTableSupplementNotice,
 } from "../src/lib/supplements.ts";
-import { resolveTaxOverviewKnownAccountsForRow } from "../src/lib/tax-overview.ts";
+import {
+	resolveAcceptedTaxOverviewRow,
+	resolveTaxOverviewKnownAccountsForRow,
+	resolveTaxOverviewPartialRow,
+	resolveUnitAccountLabel,
+} from "../src/lib/tax-overview.ts";
 import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
@@ -302,6 +306,7 @@ items = ["Umlage"]
 			"utf8",
 		);
 
+		await enrichApiDir(apiDir);
 		buildSiteToOutDir(apiDir, outDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsPath,
@@ -598,19 +603,21 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		corrections: [],
 	};
 
-	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
-	assert.equal(row1.accounts.length, 1);
+	const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
+	assert.ok(row1);
+	assert.equal(row1.lines.length, 1);
 	assert.equal(row1.accountsSum, 13_624_000);
 
 	// Row 2 MUST NOT accept sonstige_finanzzuweisungen (which would overshoot 6,573,700 to 6,804,000),
 	// while resolving the account-mapped key grant 4111000 (6,059,000) and preserving the 6,573,700 total (R3 M3).
-	const row2 = extractRowAccounts([unitNode], detailsBySlug, 2, col, taxOverview);
-	assert.equal(row2.accounts.length, 1);
-	assert.equal(row2.accounts[0].item, "4111000");
-	assert.equal(row2.accounts[0].amount, 6_059_000);
-	assert.equal(row2.accountsSum, 6_573_700);
-	assert.equal(row2.rowFallbackEntries.length, 1);
-	assert.equal(row2.rowFallbackEntries[0].amount, 514_700);
+	assert.equal(resolveAcceptedTaxOverviewRow(taxOverview, 2, col, [...detailsBySlug.values()]), null);
+	const row2 = resolveTaxOverviewPartialRow(taxOverview, 2, col, [...detailsBySlug.values()]);
+	assert.ok(row2);
+	assert.equal(row2.lines.length, 1);
+	assert.equal(row2.lines[0].line.account, "4111000");
+	assert.equal(row2.lines[0].obs.amount_eur, 6_059_000);
+	assert.equal(row2.printedUnitsRowSum, 6_573_700);
+	assert.equal(row2.remainderAmount, 514_700);
 
 	// Topic "steuern" must include Row 1 (13,624,000), Row 2's key grant (6,059,000) and remainder (514,700)
 	// = 20,197,700 (never dropping to 13,624,000 and never overshooting to 20,428,000).
@@ -749,11 +756,12 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 		corrections: [],
 	};
 
-	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
-	assert.equal(row1.accounts.length, 1);
-	assert.equal(row1.accounts[0].amount, 2_470_000);
-	assert.equal(row1.taxOverviewSource?.supplement, 1);
-	assert.equal(row1.taxOverviewSource?.page, 12);
+	const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
+	assert.ok(row1);
+	assert.equal(row1.lines.length, 1);
+	assert.equal(row1.lines[0].obs.amount_eur, 2_470_000);
+	assert.equal(row1.meta.supplement, 1);
+	assert.equal(row1.meta.page, 12);
 
 	const topic = {
 		id: "steuern",
@@ -886,6 +894,7 @@ items = ["Umlage"]
 			"utf8",
 		);
 
+		await enrichApiDir(apiDir);
 		buildSiteToOutDir(apiDir, outDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsPath,
@@ -1035,11 +1044,12 @@ test("R3 M4: later supplement result for 2026 never overrides or hides supplemen
 			corrections: [],
 		};
 
-		const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
-		assert.equal(row1.accounts.length, 1, `case supp2027=${supp2027ResultEur}: must keep 2026 plan account`);
-		assert.equal(row1.accounts[0].amount, 2_650_000);
-		assert.equal(row1.taxOverviewSource?.sourcePlanYear, 2026);
-		assert.equal(row1.taxOverviewSource?.page, 12);
+		const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
+		assert.ok(row1, `case supp2027=${supp2027ResultEur}: must keep 2026 plan account`);
+		assert.equal(row1.lines.length, 1);
+		assert.equal(row1.lines[0].obs.amount_eur, 2_650_000);
+		assert.equal(row1.meta.sourcePlanYear, 2026);
+		assert.equal(row1.meta.page, 12);
 	}
 });
 
@@ -1161,6 +1171,7 @@ items = ["Umlage"]
 `,
 			"utf8",
 		);
+		await enrichApiDir(apiDir);
 		buildSiteToOutDir(apiDir, outDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsPath,
@@ -1268,7 +1279,6 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 			},
 		],
 	});
-	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
 	const obs1 = (amt) => ({
 		fiscal_year: 2026,
 		amount_eur: amt,
@@ -1310,12 +1320,9 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 		corrections: [],
 	};
 
-	// Must refuse the stale 1st-supplement overview and fall back to the row total 5,970,000.
-	const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
-	assert.equal(row1.accounts.length, 0);
-	assert.equal(row1.taxOverviewSource, undefined);
-	assert.equal(row1.rowFallbackEntries.length, 1);
-	assert.equal(row1.rowFallbackEntries[0].amount, 5_970_000);
+	// Must refuse the stale 1st-supplement overview.
+	assert.equal(resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [unitDetail]), null);
+	assert.equal(resolveTaxOverviewPartialRow(taxOverview, 1, col, [unitDetail]), null);
 	assert.equal(resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]).size, 0);
 
 	// Even if a 2nd supplement changed Row 2 (which DOES have an unmapped line), a 1st-supplement overview is refused.
@@ -1421,11 +1428,8 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 		breaks: [],
 		corrections: [],
 	};
-	const row2 = extractRowAccounts([unitNode], new Map([["produktbudget-61100", row2Detail]]), 2, col, row2Overview);
-	assert.equal(row2.accounts.length, 0);
-	assert.equal(row2.taxOverviewSource, undefined);
-	assert.equal(row2.rowFallbackEntries.length, 1);
-	assert.equal(row2.rowFallbackEntries[0].amount, 7_200_000);
+	assert.equal(resolveAcceptedTaxOverviewRow(row2Overview, 2, col, [row2Detail]), null);
+	assert.equal(resolveTaxOverviewPartialRow(row2Overview, 2, col, [row2Detail]), null);
 });
 
 test("R1 F2: exact printed totals are never labelled rounded to 1,000 EUR, and the calculated remainder is marked as calculated and named accurately beside the ring", async () => {
@@ -1768,6 +1772,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 			JSON.stringify(makeTaxOverviewPayload(plan2026.release, plan2026.area, suppSha), null, "\t"),
 			"utf8",
 		);
+		await enrichApiDir(apiDir);
 		buildSiteToOutDir(apiDir, outDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
 		const taxesDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/steuern/index.html"), "utf8"));
 		assert.doesNotMatch(taxesDe, /2\.470\.100 €/);
@@ -2603,15 +2608,18 @@ test("review_1 L1: preliminary-report accounts use the unit's printed account na
 	};
 	const details = new Map([["produktbudget-61100", unitDetail]]);
 
-	const row1 = extractRowAccounts([unitNode], details, 1, col, taxOverview);
-	assert.equal(row1.accounts.find((a) => a.item === "4021000")?.label, "Gemeindeanteil Einkommenssteuer");
 	assert.equal(
-		row1.accounts.find((a) => a.item === "4051000")?.label,
+		resolveUnitAccountLabel([unitDetail], 1, "4021000", "Einkommensteueranteil"),
+		"Gemeindeanteil Einkommenssteuer",
+	);
+	assert.equal(
+		resolveUnitAccountLabel([unitDetail], 1, "4051000", "Familienleistungsausgleich"),
 		"Leistungen nach dem Familienleistungsausgleich",
 	);
-
-	const row2 = extractRowAccounts([unitNode], details, 2, col, taxOverview);
-	assert.equal(row2.accounts.find((a) => a.item === "4111000")?.label, "Schlüsselzuweisung vom Land");
+	assert.equal(
+		resolveUnitAccountLabel([unitDetail], 2, "4111000", "Schlüsselzuweisungen"),
+		"Schlüsselzuweisung vom Land",
+	);
 
 	const taskIndex = {
 		root: unitNode,

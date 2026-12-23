@@ -22,14 +22,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree, sumAmounts } from "../src/lib/budget.ts";
 import { prepareDirectory } from "../src/lib/directory.ts";
-import {
-	collectDrilldownIncomeRows,
-	extractDistrictStateLevies,
-	extractIncomeKindsFromNode,
-	extractRowAccounts,
-	findDistrictLevyAccount,
-	findGeneralFinanceUnits,
-} from "../src/lib/income.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
 import { buildTopicsJson } from "../src/lib/machine-data.ts";
 import { buildAccountLinesSupplementNotice, droppedRowsSentence } from "../src/lib/supplements.ts";
@@ -374,36 +366,6 @@ items = ["401", "402", "403", "4111000"]
 	);
 	assert.equal(accMixed.totalAmount, null, "partial multi-row topic must have null total, never 0 or partial sum");
 
-	// Income-kind extraction for row 1 (Steuern) and row 2 (Zuwendungen) recovers row totals, never 0 EUR!
-	const gfUnits = findGeneralFinanceUnits(taskIndex);
-	const row1 = extractRowAccounts(gfUnits.allUnits, detailsBySlug, 1, col);
-	const row2 = extractRowAccounts(gfUnits.allUnits, detailsBySlug, 2, col);
-	assert.equal(row1.accountsSum, 12_500_000, "row 1 Steuern must carry in-force row sum (12,500,000 EUR)");
-	assert.equal(row1.rowFallbackEntries.length, 1);
-	assert.equal(row1.droppedOriginalAccounts.length, 9);
-	assert.equal(row1.unreportedCount, 0);
-	assert.equal(row2.accountsSum, 5_000_000, "row 2 Zuwendungen must carry in-force row sum (5,000,000 EUR)");
-	assert.equal(row2.rowFallbackEntries.length, 1);
-	assert.equal(row2.droppedOriginalAccounts.length, 3);
-
-	const rootKinds = extractIncomeKindsFromNode(taskIndex.root, col);
-	assert.ok(rootKinds);
-	assert.deepEqual(collectDrilldownIncomeRows(rootKinds, gfUnits, detailsBySlug, col), [1, 2]);
-
-	// Row 15 transfer levies stay visible via row fallback without falsely labelling total row 15 as "Kreisumlage".
-	const levies = extractDistrictStateLevies(
-		gfUnits.taxTransferUnits,
-		gfUnits.financeUnits,
-		detailsBySlug,
-		col,
-		12_500_000,
-	);
-	assert.ok(levies);
-	assert.equal(levies.transfers.accountsSum, 2_850_000);
-	assert.equal(levies.transfers.accounts.length, 1);
-	assert.equal(levies.transfers.accounts[0].label, "Transferaufwendungen");
-	assert.equal(findDistrictLevyAccount(levies), null);
-
 	// Non-supplement unreported column (2023 actual in plan 2025): absent returns null, never 0!
 	const task2025 = indexLensTree(
 		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
@@ -411,13 +373,16 @@ items = ["401", "402", "403", "4111000"]
 	const detail61100_2025 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
 	);
-	const gf2025 = findGeneralFinanceUnits(task2025);
-	const row1_2023 = extractRowAccounts(gf2025.allUnits, new Map([["produktbudget-61100", detail61100_2025]]), 1, {
-		fiscalYear: 2023,
-		role: "actual",
-	});
-	assert.equal(row1_2023.accountsSum, null, "absent 2023 actual items must have accountsSum === null, never 0");
-	assert.equal(row1_2023.rowFallbackEntries.length, 0);
+	const income2023 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/income/2023.json"), "utf8"),
+	);
+	const row1_2023 = income2023.default.kinds.find((k) => k.slug_en === "taxes");
+	assert.equal(
+		row1_2023.check.accounts_sum_eur,
+		null,
+		"absent 2023 actual items must have accounts_sum_eur === null, never 0",
+	);
+	assert.equal(row1_2023.accounts.length, 0);
 	const resSteuern2023 = resolveTopicParts(steuernTopic, task2025, { fiscalYear: 2023, role: "actual" });
 	const accSteuern2023 = extractTopicAccountParts({
 		topic: steuernTopic,

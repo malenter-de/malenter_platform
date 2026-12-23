@@ -19,7 +19,7 @@ import {
 	topicRoute,
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
-import { formatChartAccountLabel } from "./accounts-chart.ts";
+import { formatApiAccountLabel } from "./accounts-chart.ts";
 import type {
 	AnnualAccounts,
 	Budget,
@@ -55,7 +55,22 @@ import {
 	formatShareRounded,
 	formatSignedChangeExact,
 } from "./format.ts";
-import type { AccountUnitSource, TaxOverviewFallbackMeta } from "./income.ts";
+export interface AccountUnitSource {
+	slug: string;
+	code: string | null;
+	name: string;
+	pages: number[];
+	hasNullPage?: boolean;
+}
+
+export interface TaxOverviewFallbackMeta {
+	supplement: number;
+	sourcePlanYear: number;
+	page: number;
+	precisionEur: number;
+	documentSha256: string;
+}
+
 import {
 	type ItemCourseBasis,
 	type PreparedItemsCourse,
@@ -1072,6 +1087,8 @@ export function extractTopicAccountParts(params: {
 	const recordAccountLine = (args: {
 		itemCode: string;
 		label: string;
+		displayLabel?: string | null;
+		labelTruncated?: boolean;
 		amount: number;
 		originalAmount: number;
 		rowNo: number;
@@ -1079,13 +1096,17 @@ export function extractTopicAccountParts(params: {
 		unitNode: Node;
 		page: number | null;
 	}) => {
-		const { itemCode, label, amount, originalAmount, rowNo, detail, unitNode, page } = args;
+		const { itemCode, label, displayLabel, labelTruncated, amount, originalAmount, rowNo, detail, unitNode, page } =
+			args;
 		const matched = patterns.some((pat) => itemMatchesPattern({ item: itemCode || null, label }, pat));
 		if (matched) {
 			coveredRowsSet.add(rowNo);
 			const formatted =
 				label.trim().length > 0
-					? formatChartAccountLabel(itemCode, label, locale)
+					? formatApiAccountLabel(
+							{ item: itemCode, label, display_label: displayLabel, label_truncated: labelTruncated },
+							locale,
+						)
 					: { label: normalizePrintedLabel(label), labelLang: dataLang };
 			const cleanLabel = formatted.label;
 			const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
@@ -1307,7 +1328,7 @@ export function extractTopicAccountParts(params: {
 							const itemCode = line.item?.trim() ?? "";
 							const formatted =
 								line.label.trim().length > 0
-									? formatChartAccountLabel(itemCode, line.label, locale)
+									? formatApiAccountLabel(line, locale)
 									: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 							const cleanLabel = formatted.label;
 							rowDroppedTopicItems.push({
@@ -1419,7 +1440,7 @@ export function extractTopicAccountParts(params: {
 								const itemCode = line.item?.trim() ?? "";
 								const formatted =
 									line.label.trim().length > 0
-										? formatChartAccountLabel(itemCode, line.label, locale)
+										? formatApiAccountLabel(line, locale)
 										: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 								const cleanLabel = formatted.label;
 								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
@@ -1462,6 +1483,8 @@ export function extractTopicAccountParts(params: {
 					recordAccountLine({
 						itemCode: line.item?.trim() ?? "",
 						label: line.label,
+						displayLabel: line.display_label,
+						labelTruncated: line.label_truncated,
 						amount: amt,
 						originalAmount: origAmt,
 						rowNo,
@@ -2424,7 +2447,7 @@ export function prepareTopicItemsCourse(params: {
 		}
 		const resolvedLabel =
 			!meta.label.trim() && meta.itemCode
-				? formatChartAccountLabel(meta.itemCode, "", locale)
+				? formatApiAccountLabel({ item: meta.itemCode, label: "", display_label: null }, locale)
 				: { label: meta.label, labelLang: meta.labelLang };
 		return {
 			id: key.replace(/[^a-z0-9_-]+/gi, "-"),

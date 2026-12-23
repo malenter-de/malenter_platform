@@ -15,7 +15,7 @@ import {
 	unitRoute,
 	urlHost,
 } from "../i18n/routes.ts";
-import { formatChartAccountLabel } from "./accounts-chart.ts";
+import { formatApiAccountLabel } from "./accounts-chart.ts";
 import type {
 	Document,
 	FinancialFigures,
@@ -1102,7 +1102,7 @@ export function buildUnitTableSupplementNotice(params: {
 						: "";
 			const formattedLine =
 				line.item !== null || line.label.trim().length > 0
-					? formatChartAccountLabel(line.item ?? "", line.label, locale)
+					? formatApiAccountLabel(line, locale)
 					: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 			const baseLabel = formattedLine.label;
 			const label = `${baseLabel}${colTag}`;
@@ -1595,7 +1595,7 @@ export function buildAccountLinesSupplementNotice(params: {
 				recordRep(rep);
 				const formattedLine =
 					line.item !== null || line.label.trim().length > 0
-						? formatChartAccountLabel(line.item ?? "", line.label, locale)
+						? formatApiAccountLabel(line, locale)
 						: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 				changes.push(
 					makeChangeItem({

@@ -59,19 +59,34 @@
 					"item": "4021000",
 					"label": "Gemeindeanteil Einkommenssteuer",
 					"page": 10,
-					"amounts": [5100000, 5300000, 6401200, 0]
+					"amounts": [5100000, 5300000, 6401200, 0],
+					"display_label": "Gemeindeanteil Einkommenssteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"item": "4012000",
 					"label": "Grundsteuer B",
 					"page": 10,
-					"amounts": [2200000, 2300000, 2600000, 0]
+					"amounts": [2200000, 2300000, 2600000, 0],
+					"display_label": "Grundsteuer B",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"item": "4013000",
 					"label": "Gewerbesteuer",
 					"page": 10,
-					"amounts": [1800000, 1900000, 2500000, 0]
+					"amounts": [1800000, 1900000, 2500000, 0],
+					"display_label": "Gewerbesteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			],
 			"block": "ordinary_income",

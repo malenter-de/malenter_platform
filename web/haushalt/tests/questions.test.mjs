@@ -29,7 +29,12 @@ import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { questionIds, routes, topicRoute } from "../src/i18n/routes.ts";
 import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
-import { getColumnExpensesOrNull, indexLensTree, selectOverviewHighlights } from "../src/lib/budget.ts";
+import {
+	getColumnExpensesOrNull,
+	getColumnFigureIndex,
+	indexLensTree,
+	selectOverviewHighlights,
+} from "../src/lib/budget.ts";
 import { buildDataGaps, DATA_GAP_IDS } from "../src/lib/data-gaps.ts";
 import { validateUnitSynonymsAgainstTrees } from "../src/lib/directory.ts";
 import {
@@ -48,13 +53,6 @@ import {
 	formatSignedChangeExact,
 } from "../src/lib/format.ts";
 import {
-	extractDistrictStateLevies,
-	extractWholeBudgetInterest,
-	findDistrictLevyAccount,
-	findGeneralFinanceUnits,
-	getRootKindAmountBySlug,
-} from "../src/lib/income.ts";
-import {
 	parseInstanceOutsideCoreBudgetNotes,
 	parseInstanceUnitSynonyms,
 	resolveOutsideCoreBudgetNote,
@@ -65,6 +63,7 @@ import {
 	resolveRootFinancial,
 } from "../src/lib/investments.ts";
 import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../src/lib/questions.ts";
+import { findKindBySlugEn } from "../src/lib/row-blocks.ts";
 import { resolvedTopicTotal, resolveTopicParts } from "../src/lib/topics.ts";
 import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-helpers.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
@@ -81,6 +80,15 @@ const statsFixtureApiRoot = path.join(__dirname, "fixture/finanzstatistik/api");
 /** Answers whose figures stand on two pages: per topic, debt and loans, administration and staff. */
 const TWO_PAGE_QUESTION_IDS = new Set(["kitas-schulen", "schulden", "verwaltung-personal"]);
 const NON_NUMERIC_QUESTION_IDS = new Set(["ruecklagen-gemeindewerke", "gemeindevergleich", "fehler-mitreden"]);
+
+function readRootKindAmountBySlug(root, slugEn, col) {
+	const kind = findKindBySlugEn(root.kinds ?? [], slugEn);
+	if (!kind) return null;
+	const idx = getColumnFigureIndex(root.figures, col);
+	if (idx === -1) return null;
+	const val = kind.amounts[idx];
+	return typeof val === "number" ? val : null;
+}
 
 function extractFigureTokens(text) {
 	// Match all euro amounts (DE "500 Tsd. €", "−978.900 €", EN "+€500 thousand", "€1,289")
@@ -1275,7 +1283,7 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 	);
 	const taskIndex = indexLensTree(task2026);
 	const col = { fiscalYear: 2026, role: "plan" };
-	const staffAmount = getRootKindAmountBySlug(taskIndex.root, "staff", col);
+	const staffAmount = readRootKindAmountBySlug(taskIndex.root, "staff", col);
 	assert.ok(staffAmount !== null && staffAmount > 0, "fixture root must carry staff costs");
 
 	for (const locale of ["de", "en"]) {
@@ -1675,7 +1683,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		const expGroup = planKinds.groups.find((g) => g.id === "expenses");
 		const staffRow = expGroup.rows.find((r) => r.row === 11);
 		assert.ok(staffRow?.amountExact);
-		const staffNum = getRootKindAmountBySlug(taskIndex.root, "staff", col);
+		const staffNum = readRootKindAmountBySlug(taskIndex.root, "staff", col);
 		assert.ok(q10?.figure.includes(formatEuroShort(staffNum, locale)));
 		assert.ok(
 			q10?.figure.includes(formatEuroShort(getColumnExpensesOrNull(taskIndex.byId.get("group-1-1"), col), locale)),
@@ -1728,7 +1736,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resCulture), locale)));
 	}
 
-	// Q9 vs extractDistrictStateLevies on fixture-taxes (which has 6.1.1 & 6.1.2)
+	// Q9 vs getIncome levies on fixture-taxes (which has 6.1.1 & 6.1.2)
 	const taxesBudget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const taxesPlan = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
@@ -1736,28 +1744,12 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 	const taxesTask = indexLensTree(
 		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
 	);
-	const gfUnits = findGeneralFinanceUnits(taxesTask);
-	const gfDetails = new Map();
-	for (const u of gfUnits.allUnits) {
-		if (!u.unit?.slug) continue;
-		const det = JSON.parse(
-			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/2026/units/${u.unit.slug}.json`), "utf8"),
-		);
-		gfDetails.set(u.unit.slug, det);
-	}
-	const yearTaxes = getRootKindAmountBySlug(taxesTask.root, "taxes", col);
-	const wholeInt = extractWholeBudgetInterest(taxesTask, gfUnits.financeUnits, col);
-	const levies = extractDistrictStateLevies(
-		gfUnits.taxTransferUnits,
-		gfUnits.financeUnits,
-		gfDetails,
-		col,
-		yearTaxes,
-		wholeInt,
-		null,
+	const taxesIncome = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/income/2026.json"), "utf8"),
 	);
-	const districtLevy = findDistrictLevyAccount(levies);
-	const expectedLevy = districtLevy?.amount ?? levies.transfers.accountsSum ?? levies.transfers.printedUnitsRowSum;
+	const levies = taxesIncome.default.levies;
+	const expectedLevy =
+		levies.district_levy?.amount_eur ?? levies.transfers.total_eur ?? levies.transfers.check.printed_row_eur;
 	for (const locale of ["de", "en"]) {
 		const mTax = prepareQuestionsPageModel({
 			locale,
@@ -1766,7 +1758,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			featuredPlan: taxesPlan,
 			featuredTaskIndex: taxesTask,
 			featuredAccounts: null,
-			generalFinanceDetails: gfDetails,
+			featuredIncome: taxesIncome,
 			financeStats: null,
 			topics: [],
 			questionsConfig: {},
@@ -1778,7 +1770,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		assert.ok(q9, `${locale}: Q9 must exist on fixture-taxes`);
 		assert.ok(
 			q9.figure.includes(formatEuroShort(expectedLevy, locale)),
-			`${locale}: Q9 levy must match extractDistrictStateLevies`,
+			`${locale}: Q9 levy must match getIncome levies`,
 		);
 	}
 });

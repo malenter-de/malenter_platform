@@ -139,7 +139,12 @@
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
 					"slug_de": "laufende-einnahmen",
-					"slug_en": "operating-income"
+					"slug_en": "operating-income",
+					"display_label": "Summe der Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 18,
@@ -154,7 +159,12 @@
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
 					"slug_de": "laufende-ausgaben",
-					"slug_en": "operating-expenses"
+					"slug_en": "operating-expenses",
+					"display_label": "Summe der Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 26,
@@ -169,7 +179,12 @@
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
 					"slug_de": "ergebnis",
-					"slug_en": "result"
+					"slug_en": "result",
+					"display_label": "Ergebnis",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			]
 		},
@@ -219,7 +234,12 @@
 					"plain_de": "Gebühren und Beiträge",
 					"plain_en": "Fees and contributions",
 					"slug_de": "gebuehren-und-beitraege",
-					"slug_en": "fees-and-contributions"
+					"slug_en": "fees-and-contributions",
+					"display_label": "Öffentlich-rechtliche Leistungsentgelte",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 4,
@@ -234,7 +254,12 @@
 					"plain_de": "Gebühren und Beiträge",
 					"plain_en": "Fees and contributions",
 					"slug_de": "gebuehren-und-beitraege",
-					"slug_en": "fees-and-contributions"
+					"slug_en": "fees-and-contributions",
+					"display_label": "Verwaltungsgebühren Meldewesen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 4,
@@ -249,7 +274,12 @@
 					"plain_de": "Gebühren und Beiträge",
 					"plain_en": "Fees and contributions",
 					"slug_de": "gebuehren-und-beitraege",
-					"slug_en": "fees-and-contributions"
+					"slug_en": "fees-and-contributions",
+					"display_label": "Kostenerstattungen Wahlen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 10,
@@ -264,7 +294,12 @@
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
 					"slug_de": "laufende-einnahmen",
-					"slug_en": "operating-income"
+					"slug_en": "operating-income",
+					"display_label": "Summe der Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 11,
@@ -279,7 +314,12 @@
 					"plain_de": "Personal",
 					"plain_en": "Staff",
 					"slug_de": "personal",
-					"slug_en": "staff"
+					"slug_en": "staff",
+					"display_label": "Personalaufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 11,
@@ -294,7 +334,12 @@
 					"plain_de": "Personal",
 					"plain_en": "Staff",
 					"slug_de": "personal",
-					"slug_en": "staff"
+					"slug_en": "staff",
+					"display_label": "Dienstbezüge und Entgelte",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 11,
@@ -309,7 +354,12 @@
 					"plain_de": "Personal",
 					"plain_en": "Staff",
 					"slug_de": "personal",
-					"slug_en": "staff"
+					"slug_en": "staff",
+					"display_label": "Beiträge zur Sozialversicherung",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 13,
@@ -324,7 +374,12 @@
 					"plain_de": "Sach- und Dienstleistungen",
 					"plain_en": "Goods and services",
 					"slug_de": "sach-und-dienstleistungen",
-					"slug_en": "goods-and-services"
+					"slug_en": "goods-and-services",
+					"display_label": "Aufwendungen für Sach- und Dienstleistungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 15,
@@ -339,7 +394,12 @@
 					"plain_de": "Zuschüsse und Umlagen",
 					"plain_en": "Grants and levies",
 					"slug_de": "zuschuesse-und-umlagen",
-					"slug_en": "grants-and-levies"
+					"slug_en": "grants-and-levies",
+					"display_label": "Transferaufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 18,
@@ -354,7 +414,12 @@
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
 					"slug_de": "laufende-ausgaben",
-					"slug_en": "operating-expenses"
+					"slug_en": "operating-expenses",
+					"display_label": "Summe der Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 26,
@@ -369,7 +434,12 @@
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
 					"slug_de": "ergebnis",
-					"slug_en": "result"
+					"slug_en": "result",
+					"display_label": "Ergebnis",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			]
 		}

@@ -300,7 +300,8 @@ test("Reqs 1–5 (full build + HTTP URL walk): llms.txt, OpenAPI servers, glossa
 		assert.match(llms, /1\.\s+A total/i, "llms.txt must include worked example 1 (a total)");
 		assert.match(llms, /2\.\s+A unit/i, "llms.txt must include worked example 2 (a unit over the years)");
 		assert.match(llms, /3\.\s+A single tax/i, "llms.txt must include worked example 3 (a tax line)");
-		assert.match(llms, /6\.1\.1/, "worked example 3 must mention general finance code 6.1.1");
+		assert.match(llms, /getIncome/, "worked example 3 must point to getIncome");
+		assert.match(llms, /\/income\/\d{4}\.json/, "worked example 3 must include concrete getIncome URL");
 
 		// Requirement 1: population <-> budget join rule (31 December of the year before).
 		assert.match(llms, /31 December of the year before/i, "llms.txt must state the 31 December join rule");
@@ -496,12 +497,10 @@ test("Req 1 & 2 (minimal & taxes fixtures): optional OpenAPI docs omitted when u
 		const report = await verifyLlmsUrls({ distDir, siteOrigin });
 		assert.deepEqual(report.failures, [], `Minimal/taxes llms.txt failures:\n${report.failures.join("\n")}`);
 
-		// Worked example 3 must point directly at the 6.1.1 tax unit in fixture-taxes.
+		// Worked example 3 must point directly at the frozen getIncome answer in fixture-taxes.
 		assert.ok(
-			report.llmsTxt.includes(
-				`/daten/${taxLabel}/api/v1/budget/999990000000/plans/2026/units/produktbudget-61100.json`,
-			),
-			"Worked example 3 should pick the 6.1.1 general-finance unit when present",
+			report.llmsTxt.includes(`/daten/${taxLabel}/api/v1/budget/999990000000/income/2026.json`),
+			"Worked example 3 should point directly to the frozen getIncome endpoint",
 		);
 		assert.equal(report.llmsTxt.includes("/bevoelkerung.openapi.yaml"), false);
 		assert.equal(report.llmsTxt.includes("/finanzstatistik.openapi.yaml"), false);

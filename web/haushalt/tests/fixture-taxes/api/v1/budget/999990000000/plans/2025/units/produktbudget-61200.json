@@ -124,7 +124,12 @@
 					"plain_de": "Sonstiges",
 					"plain_en": "Other income",
 					"slug_de": "sonstiges",
-					"slug_en": "other-income"
+					"slug_en": "other-income",
+					"display_label": "Sonstige ordentliche Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 10,
@@ -139,7 +144,12 @@
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
 					"slug_de": "laufende-einnahmen",
-					"slug_en": "operating-income"
+					"slug_en": "operating-income",
+					"display_label": "Summe der Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 16,
@@ -154,7 +164,12 @@
 					"plain_de": "Sonstiges",
 					"plain_en": "Other expenses",
 					"slug_de": "sonstiges",
-					"slug_en": "other-expenses"
+					"slug_en": "other-expenses",
+					"display_label": "Sonstige ordentliche Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 18,
@@ -169,7 +184,12 @@
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
 					"slug_de": "laufende-ausgaben",
-					"slug_en": "operating-expenses"
+					"slug_en": "operating-expenses",
+					"display_label": "Summe der Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 20,
@@ -184,7 +204,12 @@
 					"plain_de": "Zinserträge",
 					"plain_en": "Interest received",
 					"slug_de": "zinsertraege",
-					"slug_en": "interest-received"
+					"slug_en": "interest-received",
+					"display_label": "Finanzerträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 21,
@@ -199,7 +224,12 @@
 					"plain_de": "Zinsen",
 					"plain_en": "Interest paid",
 					"slug_de": "zinsen",
-					"slug_en": "interest-paid"
+					"slug_en": "interest-paid",
+					"display_label": "Zinsen und sonstige Finanzaufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 21,
@@ -214,7 +244,12 @@
 					"plain_de": "Zinsen",
 					"plain_en": "Interest paid",
 					"slug_de": "zinsen",
-					"slug_en": "interest-paid"
+					"slug_en": "interest-paid",
+					"display_label": "Zinsen an Kreditinstitute",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 26,
@@ -229,7 +264,12 @@
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
 					"slug_de": "ergebnis",
-					"slug_en": "result"
+					"slug_en": "result",
+					"display_label": "Ergebnis",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			]
 		}

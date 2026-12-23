@@ -61,6 +61,20 @@ async function buildTwelveYearFixtureApi(targetApiDir) {
 	});
 	budget.years = [...extraPast, ...budget.years, ...extraPlanning];
 	await writeFile(budgetFile, JSON.stringify(budget, null, 2), "utf8");
+
+	const incomeDir = path.join(targetApiDir, "v1/budget/999990000000/income");
+	const baseInc2023 = JSON.parse(await readFile(path.join(incomeDir, "2023.json"), "utf8"));
+	const baseInc2027 = JSON.parse(await readFile(path.join(incomeDir, "2027.json"), "utf8"));
+	for (const fy of [2018, 2019, 2020, 2021, 2022]) {
+		const copy = structuredClone(baseInc2023);
+		copy.fiscal_year = fy;
+		await writeFile(path.join(incomeDir, `${fy}.json`), JSON.stringify(copy, null, 2), "utf8");
+	}
+	for (const fy of [2028, 2029]) {
+		const copy = structuredClone(baseInc2027);
+		copy.fiscal_year = fy;
+		await writeFile(path.join(incomeDir, `${fy}.json`), JSON.stringify(copy, null, 2), "utf8");
+	}
 }
 
 async function collectFiles(dir, baseDir = dir) {

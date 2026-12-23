@@ -5,7 +5,13 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { validateDocumentCorrections, validateKindEntries, validateTableLines } from "../row-blocks.ts";
+import {
+	INCOME_REFREEZE_HINT,
+	validateDocumentCorrections,
+	validateIncomePayload,
+	validateKindEntries,
+	validateTableLines,
+} from "../row-blocks.ts";
 import {
 	assertArs,
 	formatAvailableAreas,
@@ -19,6 +25,7 @@ import type { components, operations } from "./schema";
 
 export type { ReleaseManifestFile };
 
+export type AccountCashEffect = components["schemas"]["AccountCashEffect"];
 export type AccountsChecks = components["schemas"]["AccountsChecks"];
 export type AccountsItem = components["schemas"]["AccountsItem"];
 export type AccountsKindFigures = components["schemas"]["AccountsKindFigures"];
@@ -30,15 +37,28 @@ export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"
 export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
 export type Correction = components["schemas"]["Correction"];
+export type DistrictStateLevies = components["schemas"]["DistrictStateLevies"];
 export type Document = components["schemas"]["Document"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
 export type FinancialFigures = components["schemas"]["FinancialFigures"];
 export type FiscalYear = components["schemas"]["FiscalYear"];
 export type HeldBackTable = components["schemas"]["HeldBackTable"];
+export type Income = operations["getIncome"]["responses"]["200"]["content"]["application/json"];
+export type IncomeAccount = components["schemas"]["IncomeAccount"];
+export type IncomeDroppedAccount = components["schemas"]["IncomeDroppedAccount"];
+export type IncomeKind = components["schemas"]["IncomeKind"];
+export type IncomeOtherUnit = components["schemas"]["IncomeOtherUnit"];
+export type IncomeRowCheck = components["schemas"]["IncomeRowCheck"];
+export type IncomeRowCheckStatus = components["schemas"]["IncomeRowCheckStatus"];
+export type IncomeTaxOverviewSource = components["schemas"]["IncomeTaxOverviewSource"];
+export type IncomeUnitSource = components["schemas"]["IncomeUnitSource"];
+export type IncomeView = components["schemas"]["IncomeView"];
 export type Kind = components["schemas"]["Kind"];
 export type KindFigures = components["schemas"]["KindFigures"];
 export type LensId = components["schemas"]["LensId"];
 export type LensTree = operations["getLens"]["responses"]["200"]["content"]["application/json"];
+export type LevyAccount = components["schemas"]["LevyAccount"];
+export type LevyBlock = components["schemas"]["LevyBlock"];
 export type Line = components["schemas"]["Line"];
 export type Node = components["schemas"]["Node"];
 export type NodeKind = components["schemas"]["NodeKind"];
@@ -222,6 +242,42 @@ export async function getAccounts(ars: string, fiscalYear: number): Promise<Annu
 		result: raw.result.map((row) => (Array.isArray(row.items) ? row : { ...row, items: [] })),
 		financial: raw.financial.map((row) => (Array.isArray(row.items) ? row : { ...row, items: [] })),
 	};
+}
+
+/**
+ * Read one fiscal year's ordinary income by kind and account, release row-sum
+ * checks, and payments passed on to district and state (`getIncome`).
+ * Aborts loudly with an explicit release-and-freeze-again instruction when the
+ * frozen release predates `income/{fiscal_year}.json` (Requirement 6).
+ */
+export async function getIncome(ars: string, fiscalYear: number): Promise<Income> {
+	assertArs(ars);
+	assertPlanYear(fiscalYear);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/income/${fiscalYear}`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "income", `${fiscalYear}.json`);
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen income answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${INCOME_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let raw: Income;
+	try {
+		raw = JSON.parse(content) as Income;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateIncomePayload(raw, opPath);
+	return raw;
 }
 
 /** Read one budget plan with its columns, totals and lenses. */

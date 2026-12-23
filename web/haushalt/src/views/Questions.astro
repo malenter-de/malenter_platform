@@ -15,6 +15,7 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getIncome,
 	getLens,
 	getPlan,
 	getTaxOverview,
@@ -26,7 +27,6 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
-import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes } from "../lib/view-helpers.ts";
@@ -54,9 +54,10 @@ const [budget, docList, financeStats, topics, questionsConfig, unitSynonyms, tax
 
 const { featuredYear } = selectOverviewHighlights(budget);
 const featuredPlanYear = featuredYear.best.plan_year;
-const [featuredPlan, featuredAccounts] = await Promise.all([
+const [featuredPlan, featuredAccounts, featuredIncome] = await Promise.all([
 	getPlan(ars, featuredPlanYear),
 	hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
+	getIncome(ars, featuredYear.fiscal_year),
 ]);
 const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),
@@ -77,12 +78,6 @@ if (Object.keys(questionsConfig).length > 0) {
 	}
 	validateQuestionsConfig(questionsConfig, topics, treesByYear);
 }
-
-const gfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
-const generalFinanceDetails =
-	gfUnits && gfUnits.allUnits.length > 0
-		? await loadGeneralFinanceUnitDetails(ars, featuredPlanYear, gfUnits.allUnits)
-		: new Map();
 
 // Locate newest supplemented navigable plan year if different from featuredYear.
 let supplementedYear: {
@@ -118,7 +113,7 @@ const model = prepareQuestionsPageModel({
 	featuredTaskIndex,
 	featuredDeptIndex,
 	featuredAccounts,
-	generalFinanceDetails,
+	featuredIncome,
 	financeStats,
 	topics,
 	questionsConfig,

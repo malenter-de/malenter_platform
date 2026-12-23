@@ -4,9 +4,9 @@
 // - For years with released annual accounts carrying single-account `items`,
 //   renders every account from the annual accounts (result, updated plan,
 //   difference, PDF page, chart-of-accounts cash-effect marks, CSV download).
-// - For plan years (and `/plan/` views), shows the whole budget's amount as
-//   its figure and lists where it comes from: central-unit accounts (6.1.1 /
-//   6.1.2) plus all other contributing leaf units, adding up to the printed total.
+// - For plan years (and `/plan/` views), renders the backend `getIncome`
+//   breakdown (general-finance accounts plus all other contributing leaf units,
+//   adding up to the printed total).
 import AccountsItemsTable from "../components/AccountsItemsTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
@@ -37,7 +37,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { formatChartAccountLabel } from "../lib/accounts-chart.ts";
+import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	collectAccountsDrilldownRows,
 	extractAccountsKindBreakdown,
@@ -49,9 +49,9 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
-	getLens,
 	getPlan,
 	getTaxOverview,
+	getUnit,
 	resolveMunicipality,
 	type UnitDetail,
 } from "../lib/api/index.ts";
@@ -59,28 +59,22 @@ import {
 	canonicalIncomeKindView,
 	canonicalYearView,
 	getNavigableYears,
+	getPlanningYears,
 	hasAccountsResult,
 	hasPlanActualColumn,
-	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal } from "../lib/format.ts";
 import {
-	collectDrilldownIncomeRows,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractOtherContributingUnits,
-	extractRowAccounts,
-	findGeneralFinanceUnits,
-	getRootKindAmount,
-	loadGeneralFinanceDetailsByPlanYear,
-	loadGeneralFinanceUnitDetails,
+	findIncomeKindByRow,
+	loadIncomeByYear,
 	prepareIncomeDroppedOriginalTable,
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
 	resolveIncomeKindLabel,
+	selectIncomeView,
 } from "../lib/income.ts";
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
@@ -113,14 +107,16 @@ const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
 const navigableYears = getNavigableYears(budget);
+const planningYears = getPlanningYears(budget);
+const allBudgetYears = [...navigableYears, ...planningYears].map((fy) => fy.fiscal_year);
 const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
 
-const [plan, tree, snapshots, taxOverview, financeStats, loadedAccountsPairs] = await Promise.all([
+const [plan, snapshots, taxOverview, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
-	getLens(selected.area.ars, sourcePlanYear, "task"),
 	loadPlanSnapshots(selected.area.ars, budget),
 	getTaxOverview(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	loadIncomeByYear(selected.area.ars, allBudgetYears),
 	Promise.all(
 		accountsYears.map(async (fy) => [fy.fiscal_year, await getAccounts(selected.area.ars, fy.fiscal_year)] as const),
 	),
@@ -130,14 +126,23 @@ const financeStatsYears = financeStats
 	: [];
 const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const accountsByYear = new Map<number, AnnualAccounts>(loadedAccountsPairs);
-const index = indexLensTree(tree);
+
+const currentIncome = incomeByYear.get(fiscalYear);
+if (!currentIncome) {
+	throw new Error(`No getIncome answer loaded for ${fiscalYear}.`);
+}
+const incomeView = selectIncomeView(currentIncome, view);
+const currentKind = findIncomeKindByRow(incomeView, row);
+if (!currentKind) {
+	throw new Error(`No income kind for row ${row} in ${fiscalYear} (${view}).`);
+}
 
 const currentAccounts = view === "default" && ctx.hasAccounts ? (accountsByYear.get(fiscalYear) ?? null) : null;
 const accountsBreakdown =
-	currentAccounts !== null ? extractAccountsKindBreakdown(currentAccounts, row, "income", locale) : null;
+	currentAccounts !== null && currentKind.breakdown_source === "accounts"
+		? extractAccountsKindBreakdown(currentAccounts, row, "income", locale)
+		: null;
 const useAccountsMode = currentAccounts !== null && accountsBreakdown !== null;
-
-const gfDetailsByPlanYear = await loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots);
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
@@ -159,7 +164,7 @@ let planTruncatedLabelNote: string | null = null;
 let unitProvenanceLinks: { label: string; labelLang?: string; href: string; pagesText: string }[] = [];
 let allPages: number[] = [];
 let hasAnyNullPage = false;
-let primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+let primaryApiPath = `/v1/budget/${plan.area.ars}/income/${fiscalYear}`;
 let headlineAmount: number | null = null;
 
 if (useAccountsMode && currentAccounts && accountsBreakdown) {
@@ -180,72 +185,39 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 	allPages = accountsBreakdown.pages;
 	primaryApiPath = `/v1/budget/${currentAccounts.area.ars}/accounts/${fiscalYear}`;
 } else {
-	const parentIncomeKinds = extractIncomeKindsFromNode(index.root, ctx.column);
-	if (!parentIncomeKinds) {
-		throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
-	}
-	const gfUnits = findGeneralFinanceUnits(index);
-	const details =
-		gfUnits.allUnits.length > 0
-			? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
-			: new Map<string, UnitDetail>();
-	const extracted =
-		gfUnits.allUnits.length > 0
-			? extractRowAccounts(gfUnits.allUnits, details, row, ctx.column, taxOverview)
-			: {
-					row,
-					rowLabel: null,
-					accounts: [],
-					rowFallbackEntries: [],
-					droppedOriginalAccounts: [],
-					droppedSupplementNumber: null,
-					accountsSum: null,
-					printedUnitsRowSum: null,
-					unitRowGap: null,
-					unreportedCount: 0,
-					sources: [],
-				};
-	const otherUnits = extractOtherContributingUnits(index, gfUnits.allUnits, row, ctx.column);
-	if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0 && otherUnits.length === 0) {
+	if (currentKind.accounts.length === 0 && currentKind.other_units.length === 0) {
 		throw new Error(
 			`No reported account lines or units for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`,
 		);
 	}
 
-	const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
-	const resolvedLabels = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
+	const resolvedLabels = resolveIncomeKindLabel(currentKind, row, locale);
 	kindLabel = resolvedLabels.label;
 	kindLabelLang = resolvedLabels.labelLang;
 	officialLabel = resolvedLabels.printedLabel;
-	kindRouteRef = kindEntry ?? { row, label: kindLabel };
-	const wholeRowAmount = getRootKindAmount(index.root, row, ctx.column);
+	kindRouteRef = currentKind;
+	const wholeRowAmount = currentKind.plan_amount_eur ?? currentKind.amount_eur;
 	const effectiveCentralSum =
-		extracted.taxOverviewSource && extracted.printedUnitsRowSum !== null
-			? extracted.printedUnitsRowSum
-			: extracted.accountsSum;
+		currentKind.tax_overview_source && currentKind.check.printed_row_eur !== null
+			? currentKind.check.printed_row_eur
+			: currentKind.check.accounts_sum_eur;
 	headlineAmount = wholeRowAmount ?? effectiveCentralSum;
 
 	droppedOriginalTable = prepareIncomeDroppedOriginalTable({
-		row,
-		kindRef: kindRouteRef,
+		kind: currentKind,
 		kindLabel,
-		extracted,
 		fiscalYear,
 		locale,
 	});
-	const drilldownRows = new Set(
-		collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column, taxOverview),
-	);
-	if (currentAccounts) {
-		for (const accRow of collectAccountsDrilldownRows(currentAccounts, "income")) {
-			drilldownRows.add(accRow);
-		}
-	}
 
-	if (!ctx.isPartsActual && plan.supplements?.length && gfUnits.allUnits.length > 0) {
+	if (!ctx.isPartsActual && plan.supplements?.length && incomeView.general_finance_unit_slugs.length > 0) {
+		const loaded = await Promise.all(
+			incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
+		);
+		const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
 		incomeKindSuppNotice = buildAccountLinesSupplementNotice({
 			details,
-			unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
+			unitSlugs: incomeView.general_finance_unit_slugs,
 			rowFilter: new Set([row]),
 			col: ctx.column,
 			planYear: sourcePlanYear,
@@ -256,103 +228,97 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 		});
 	}
 
-	if (extracted.taxOverviewSource) {
+	if (currentKind.tax_overview_source) {
 		taxOverviewSourceNote = fill(inc.taxOverviewSourceNote, {
 			year: fiscalYear,
-			ordinal: formatOrdinal(extracted.taxOverviewSource.supplement, locale),
-			sourcePlanYear: extracted.taxOverviewSource.sourcePlanYear,
-			page: extracted.taxOverviewSource.page,
+			ordinal: formatOrdinal(currentKind.tax_overview_source.supplement, locale),
+			sourcePlanYear: currentKind.tax_overview_source.source_plan_year,
+			page: currentKind.tax_overview_source.page,
 		});
 	}
 
 	explorer = prepareIncomeKindExplorer({
-		row,
+		kind: currentKind,
 		kindLabel,
 		kindLabelLang,
-		extracted,
-		wholeRowAmount,
-		otherUnits,
-		parentIncomeKinds,
-		drilldownRows,
+		incomeView,
 		locale,
 		fiscalYear,
 		rootView,
 		subpageView: incomeKindView,
 	});
 
-	if (ctx.hasAccounts && ctx.entry.accounts && ctx.isPartsActual && wholeRowAmount !== null) {
-		const acc = accountsByYear.get(fiscalYear) ?? (await getAccounts(selected.area.ars, fiscalYear));
-		const accKinds = extractIncomeKindsFromAccounts(acc, ctx.entry.accounts.totals.income);
-		const accRowAmt = accKinds?.items.find((k) => k.row === row)?.amount ?? null;
-		if (accRowAmt !== null && accRowAmt !== wholeRowAmount) {
-			accountsPlanDiffNote = fill(inc.accountsPlanDiffNote, {
-				sourcePlanYear,
-				year: fiscalYear,
-				planExact: formatEuroExact(wholeRowAmount, locale),
-				accountsExact: formatEuroExact(accRowAmt, locale),
-				diffExact: formatEuroExact(Math.abs(accRowAmt - wholeRowAmount), locale),
-			});
-		}
+	if (
+		ctx.hasAccounts &&
+		ctx.entry.accounts &&
+		ctx.isPartsActual &&
+		currentKind.plan_amount_eur !== null &&
+		currentKind.plan_amount_eur !== undefined &&
+		currentKind.amount_eur !== null &&
+		currentKind.amount_eur !== currentKind.plan_amount_eur
+	) {
+		accountsPlanDiffNote = fill(inc.accountsPlanDiffNote, {
+			sourcePlanYear,
+			year: fiscalYear,
+			planExact: formatEuroExact(currentKind.plan_amount_eur, locale),
+			accountsExact: formatEuroExact(currentKind.amount_eur, locale),
+			diffExact: formatEuroExact(Math.abs(currentKind.amount_eur - currentKind.plan_amount_eur), locale),
+		});
 	}
 
-	const isTaxOverviewRoundingGap =
-		extracted.taxOverviewSource !== undefined &&
-		extracted.unitRowGap !== null &&
-		Math.abs(extracted.unitRowGap) <= extracted.accounts.length * extracted.taxOverviewSource.precisionEur;
 	if (
-		!isTaxOverviewRoundingGap &&
-		extracted.accountsSum !== null &&
-		extracted.unitRowGap !== null &&
-		extracted.unitRowGap !== 0 &&
-		extracted.printedUnitsRowSum !== null
+		currentKind.check.status === "mismatch" &&
+		currentKind.check.accounts_sum_eur !== null &&
+		currentKind.check.printed_row_eur !== null &&
+		currentKind.check.gap_eur !== null
 	) {
 		unitGapNote = fill(inc.unitGapNote, {
 			row,
-			accountsExact: formatEuroExact(extracted.accountsSum, locale),
-			unitRowExact: formatEuroExact(extracted.printedUnitsRowSum, locale),
-			gapExact: formatEuroExact(Math.abs(extracted.unitRowGap), locale),
+			accountsExact: formatEuroExact(currentKind.check.accounts_sum_eur, locale),
+			unitRowExact: formatEuroExact(currentKind.check.printed_row_eur, locale),
+			gapExact: formatEuroExact(Math.abs(currentKind.check.gap_eur), locale),
 		});
 	}
 
-	if (extracted.unreportedCount > 0) {
-		unreportedNote = fill(extracted.unreportedCount === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {
-			count: extracted.unreportedCount,
-		});
+	if (currentKind.check.unreported_count > 0) {
+		unreportedNote = fill(
+			currentKind.check.unreported_count === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany,
+			{
+				count: currentKind.check.unreported_count,
+			},
+		);
 	}
 
-	if (extracted.accounts.some((acc) => formatChartAccountLabel(acc.item, acc.label, locale).isTruncatedInPlan)) {
+	if (currentKind.accounts.some((acc) => acc.label_truncated)) {
 		planTruncatedLabelNote = t.accountsItems.truncatedInPlanNote;
 	}
 
-	unitProvenanceLinks = extracted.sources.map((src) => ({
+	unitProvenanceLinks = currentKind.sources.map((src) => ({
 		label: src.code ? `${src.code} ${src.name}` : src.name,
 		labelLang: dataLang,
 		href: `${unitRoute(locale, fiscalYear, src.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`,
-		pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
+		pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.has_null_page)),
 	}));
-	allPages = [...new Set(extracted.sources.flatMap((s) => s.pages))].sort((a, b) => a - b);
-	hasAnyNullPage = extracted.sources.some((s) => s.hasNullPage);
-	const primaryUnitSlug = extracted.sources[0]?.slug ?? "";
+	allPages = [...new Set(currentKind.sources.flatMap((s) => s.pages))].sort((a, b) => a - b);
+	hasAnyNullPage = currentKind.sources.some((s) => s.has_null_page);
+	const primaryUnitSlug = currentKind.sources[0]?.slug ?? "";
 	primaryApiPath = primaryUnitSlug
 		? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
-		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+		: `/v1/budget/${plan.area.ars}/income/${fiscalYear}`;
 }
 
 const isActual = useAccountsMode || ctx.isPartsActual;
 const mode: FigureMode = isActual ? "actual" : "planned";
 
 const itemsCourse = prepareIncomeKindItemsCourse({
-	row,
+	slugEn: currentKind.slug_en,
 	kindRef: kindRouteRef,
 	kindLabel,
 	fiscalYear,
 	budget,
-	snapshots,
-	detailsByPlanYear: gfDetailsByPlanYear,
-	accountsByYear,
+	incomeByYear,
 	locale,
 	suppressTruncatedLabelNote: Boolean(accountsTableModel?.truncatedLabelNote || planTruncatedLabelNote),
-	taxOverview,
 });
 
 const incomeKindSourceSupplements = !useAccountsMode
@@ -364,9 +330,10 @@ for (const fy of navigableYears) {
 	const planYear = fy.best.plan_year;
 	const snap = snapshots.get(planYear);
 	if (!snap?.supplements?.length || !snap.document) continue;
-	const yearDetails = gfDetailsByPlanYear.get(planYear);
-	if (!yearDetails) continue;
-	const yearDetailsList = [...yearDetails.values()];
+	const fyIncome = incomeByYear.get(fy.fiscal_year);
+	const gfSlugs = fyIncome?.default.general_finance_unit_slugs ?? [];
+	if (gfSlugs.length === 0) continue;
+	const yearDetailsList = await Promise.all(gfSlugs.map((slug) => getUnit(selected.area.ars, planYear, slug)));
 	const acceptedByFy = new Map<number, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
 	for (const detail of yearDetailsList) {
 		for (const table of detail.tables) {
@@ -416,6 +383,7 @@ for (const fy of navigableYears) {
 					) {
 						continue;
 					}
+					const formattedLine = formatApiAccountLabel(line, locale);
 					incomeKindYearsSuppEntries.push({
 						fiscalYear: col.fiscal_year,
 						planYear,
@@ -426,9 +394,9 @@ for (const fy of navigableYears) {
 						original: rep.amount_eur,
 						label:
 							line.item !== null
-								? formatChartAccountLabel(line.item, line.label, locale).label
-								: line.label.trim().length > 0 && formatChartAccountLabel("", line.label, locale).isTruncatedInPlan
-									? formatChartAccountLabel("", line.label, locale).label
+								? formattedLine.label
+								: formattedLine.isTruncatedInPlan
+									? formattedLine.label
 									: line.label,
 						derived: Boolean(rep.derived),
 						isTaxOverviewRounded,

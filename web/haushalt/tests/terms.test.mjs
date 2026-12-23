@@ -316,8 +316,34 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 		firstTable.lines.splice(
 			1,
 			0,
-			{ row: 90, item: null, is_total: false, groups: ["45"], label: "Leere Ertragszeile A", page: 12, amounts: zeros },
-			{ row: 91, item: null, is_total: false, groups: ["46"], label: "Leere Ertragszeile B", page: 12, amounts: zeros },
+			{
+				row: 90,
+				item: null,
+				is_total: false,
+				groups: ["45"],
+				label: "Leere Ertragszeile A",
+				page: 12,
+				amounts: zeros,
+				block: "ordinary_income",
+				plain_de: "Leere Ertragszeile A",
+				plain_en: "Empty income row A",
+				slug_de: "leere-ertragszeile-a",
+				slug_en: "empty-income-row-a",
+			},
+			{
+				row: 91,
+				item: null,
+				is_total: false,
+				groups: ["46"],
+				label: "Leere Ertragszeile B",
+				page: 12,
+				amounts: zeros,
+				block: "ordinary_income",
+				plain_de: "Leere Ertragszeile B",
+				plain_en: "Empty income row B",
+				slug_de: "leere-ertragszeile-b",
+				slug_en: "empty-income-row-b",
+			},
 		);
 		await writeFile(unitJsonPath, JSON.stringify(unitJson, null, 2), "utf8");
 		await enrichApiDir(synthApi);

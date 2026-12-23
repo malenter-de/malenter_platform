@@ -891,6 +891,10 @@ test("hh-web-order Req 9: multi-year per-resident views state the census break w
 		await writeFile(budgetPath, JSON.stringify(budget, null, 2));
 		await writeFile(plan2025Path, JSON.stringify(plan2025, null, 2));
 		await writeFile(task2025Path, JSON.stringify(task2025, null, 2));
+		const inc2023Path = path.join(apiDir, "v1/budget/999990000000/income/2023.json");
+		const inc2022 = JSON.parse(await readFile(inc2023Path, "utf8"));
+		inc2022.fiscal_year = 2022;
+		await writeFile(path.join(apiDir, "v1/budget/999990000000/income/2022.json"), JSON.stringify(inc2022, null, 2));
 
 		const distDir = path.join(tmpBase, "dist");
 		const res = runAstroBuild(apiDir, distDir, popFixtureApiRoot);

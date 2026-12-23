@@ -19,9 +19,9 @@ import {
 import {
 	type AccountCashEffect,
 	type CashEffectDominanceSummary,
-	formatChartAccountLabel,
-	lookupAccountChart,
+	formatApiAccountLabel,
 	netAccountCorrectionPairs,
+	resolveApiCashEffectNote,
 	summarizeCashEffectDominance,
 } from "./accounts-chart.ts";
 import type { AccountsKindFigures, AnnualAccounts, RowBlock } from "./api/index.ts";
@@ -260,8 +260,8 @@ export function extractAccountsKindBreakdown(
 		const updatedPlan =
 			updatedPlanIdx !== -1 && updatedPlanIdx < it.amounts.length ? (it.amounts[updatedPlanIdx] ?? null) : null;
 		const diff = actual !== null && updatedPlan !== null ? actual - updatedPlan : null;
-		const formatted = formatChartAccountLabel(it.item, it.label, locale);
-		const chart = lookupAccountChart(it.item, locale);
+		const formatted = formatApiAccountLabel(it, locale);
+		const { note: cashEffectNote } = resolveApiCashEffectNote(it.cash_effect_code, locale);
 		return {
 			item: it.item,
 			printedLabel: it.label,
@@ -269,8 +269,8 @@ export function extractAccountsKindBreakdown(
 			labelLang: formatted.labelLang,
 			isUnnamed: formatted.isUnnamed,
 			isTruncatedInPlan: formatted.isTruncatedInPlan,
-			cashEffect: chart.cashEffect,
-			cashEffectNote: chart.cashEffectNote,
+			cashEffect: it.cash_effect ?? null,
+			cashEffectNote,
 			actual,
 			updatedPlan,
 			diff,
@@ -316,7 +316,16 @@ export function extractAccountsKindBreakdown(
 		});
 
 	const dominance = summarizeCashEffectDominance({
-		items: items.map((it) => ({ item: it.item, label: it.label, amount: it.actual })),
+		items: kindRow.items.map((it) => {
+			const actual = actualIdx < it.amounts.length ? (it.amounts[actualIdx] ?? null) : null;
+			return {
+				item: it.item,
+				label: formatApiAccountLabel(it, locale).label,
+				amount: actual,
+				cashEffect: it.cash_effect ?? null,
+				cashEffectCode: it.cash_effect_code ?? null,
+			};
+		}),
 		rowTotal: rowActual,
 		side,
 		locale,

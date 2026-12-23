@@ -36,7 +36,7 @@ import {
 	resolvePageBasisForHref,
 	targetPageIsActualForHref,
 } from "../src/lib/budget.ts";
-import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
+import { hasReportedIncomeKinds, selectIncomeView } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -259,7 +259,12 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 				if (
 					v.distinctRoot &&
 					plan.lenses.includes("task") &&
-					extractIncomeKindsFromNode(indices.task.root, col) !== null
+					hasReportedIncomeKinds(
+						selectIncomeView(
+							await loadJson(path.join(fixtureApiRoot, `v1/budget/999990000000/income/${v.fiscalYear}.json`)),
+							v.view,
+						),
+					)
 				) {
 					const rootFig = getColumnFigure(indices.task.root.figures, col);
 					pageSpecs.push({
@@ -441,12 +446,12 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 								otherIndices.task.unitNodeBySlug.has(spec.slug) ||
 								otherIndices.department.unitNodeBySlug.has(spec.slug);
 						} else if (spec.kind === "income") {
+							const otherIncome = await loadJson(
+								path.join(fixtureApiRoot, `v1/budget/999990000000/income/${v.fiscalYear}.json`),
+							);
+							const otherView = v.view === "default" ? "plan" : "default";
 							placeExistsInOtherBasis =
-								otherPlan.lenses.includes("task") &&
-								extractIncomeKindsFromNode(otherIndices.task.root, {
-									fiscalYear: v.fiscalYear,
-									role: v.otherSource.role,
-								}) !== null;
+								otherPlan.lenses.includes("task") && hasReportedIncomeKinds(selectIncomeView(otherIncome, otherView));
 						} else if (spec.kind === "investments") {
 							placeExistsInOtherBasis = hasDistinctInvestmentsPlan(v.fy);
 						}

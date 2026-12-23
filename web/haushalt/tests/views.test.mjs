@@ -47,7 +47,7 @@ import {
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
 import { formatEuroPlain } from "../src/lib/format.ts";
-import { extractIncomeKindsFromNode } from "../src/lib/income.ts";
+import { hasReportedIncomeKinds, selectIncomeView } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -331,7 +331,12 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 						});
 					}
 				}
-				if (plan.lenses.includes("task") && extractIncomeKindsFromNode(indices.task.root, v.column) !== null) {
+				if (
+					plan.lenses.includes("task") &&
+					hasReportedIncomeKinds(
+						selectIncomeView(await loadFixtureJson(`v1/budget/${ars}/income/${v.fiscalYear}.json`), v.view),
+					)
+				) {
 					const incRoute = incomeRoute(locale, v.fiscalYear, v.view);
 					if (!v.distinctRoot) {
 						redirectRoutes.push({
@@ -806,9 +811,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 							expectedHref = entry.route;
 						} else {
 							const otherIndices = lensIndicesByYear.get(targetSource.plan_year);
-							const targetCol = { fiscalYear: targetYear, role: targetSource.role };
+							const targetIncome = await loadFixtureJson(`v1/budget/${ars}/income/${targetYear}.json`);
 							const hasTargetIncome =
-								otherIndices?.task && extractIncomeKindsFromNode(otherIndices.task.root, targetCol) !== null;
+								Boolean(otherIndices?.task) && hasReportedIncomeKinds(selectIncomeView(targetIncome, targetRootView));
 							if (hasTargetIncome) {
 								expectedHref = incomeRoute(entry.locale, targetYear, targetRootView);
 							} else {

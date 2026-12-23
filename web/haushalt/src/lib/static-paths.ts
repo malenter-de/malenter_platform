@@ -15,9 +15,9 @@ import {
 	type FiscalYear,
 	getAccounts,
 	getBudget,
+	getIncome,
 	getLens,
 	getPlan,
-	getTaxOverview,
 	getUnit,
 	type LensId,
 	loadAreaEnglishNames,
@@ -37,15 +37,7 @@ import {
 	isAccountsOnlyActual,
 } from "./budget.ts";
 import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
-import {
-	collectDrilldownIncomeRows,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractRowAccounts,
-	findGeneralFinanceUnits,
-	loadGeneralFinanceUnitDetails,
-	resolveIncomeKindLabel,
-} from "./income.ts";
+import { hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import {
 	collectTopicLeafUnits,
 	isTopicItemsMode,
@@ -218,20 +210,9 @@ export async function getIncomePaths(view: YearViewMode = "default") {
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
-		let hasIncome = false;
-		if (view === "default" && hasAccountsResult(entry.fy) && entry.fy.accounts) {
-			const accounts = await getAccounts(budget.area.ars, entry.fiscalYear);
-			hasIncome = extractIncomeKindsFromAccounts(accounts, entry.fy.accounts.totals.income) !== null;
-		} else {
-			const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
-			if (plan.lenses.includes("task")) {
-				const tree = await getLens(budget.area.ars, entry.sourcePlanYear, "task");
-				const index = indexLensTree(tree);
-				const role = view === "plan" && entry.fy.planned ? entry.fy.planned.role : entry.fy.best.role;
-				hasIncome = extractIncomeKindsFromNode(index.root, { fiscalYear: entry.fiscalYear, role }) !== null;
-			}
-		}
-		if (!hasIncome) continue;
+		const income = await getIncome(budget.area.ars, entry.fiscalYear);
+		const incomeView = selectIncomeView(income, view);
+		if (!hasReportedIncomeKinds(incomeView)) continue;
 		const isDistinct = view === "plan" ? hasDistinctPlanRoot(entry.fy) : true;
 		paths.push({
 			params: { year: String(entry.fiscalYear) },
@@ -260,88 +241,24 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		};
 	}[] = [];
 
-	const taxOverview = await getTaxOverview(budget.area.ars);
-
 	for (const entry of collectViewEntries(budget, view)) {
-		// On default view of an annual-accounts year whose accounts carry single-account
-		// items, build every income kind directly from the annual accounts (Req 1).
-		const accountsRowSet = new Set<number>();
-		if (view === "default" && hasAccountsResult(entry.fy) && entry.fy.accounts) {
-			const accounts = await getAccounts(budget.area.ars, entry.fiscalYear);
-			const accountsRows = collectAccountsDrilldownRows(accounts, "income");
-			for (const row of accountsRows) {
-				accountsRowSet.add(row);
-				const rowObj = accounts.result.find((r) => r.row === row);
-				if (!rowObj) continue;
-				const resolved = resolveAccountsKindLabels(rowObj, "income", locale);
-				const slug = incomeKindSlug(rowObj, locale);
-				paths.push({
-					params: { year: String(entry.fiscalYear), kind: slug },
-					props: {
-						fiscalYear: entry.fiscalYear,
-						row,
-						kindRef: rowObj,
-						kindLabel: resolved.plainLabel,
-						kindLabelLang: resolved.plainLabelLang,
-						view: entry.view,
-						isDistinct: true,
-						isLegacySlug: false,
-						canonicalView: "default",
-					},
-				});
-				for (const legacySlug of legacyIncomeKindSlugs(rowObj, locale)) {
-					if (legacySlug === slug) continue;
-					paths.push({
-						params: { year: String(entry.fiscalYear), kind: legacySlug },
-						props: {
-							fiscalYear: entry.fiscalYear,
-							row,
-							kindRef: rowObj,
-							kindLabel: resolved.plainLabel,
-							kindLabelLang: resolved.plainLabelLang,
-							view: entry.view,
-							isDistinct: false,
-							isLegacySlug: true,
-							canonicalView: "default",
-						},
-					});
-				}
-			}
-		}
-		// On accounts-only actual years, no plan actual column exists for default view —
-		// never pass off planned accounts as actual for rows missing from annual accounts.
-		if (view === "default" && isAccountsOnlyActual(entry.fy)) continue;
-		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
-		if (!plan.lenses.includes("task")) continue;
-		const tree = await getLens(budget.area.ars, entry.sourcePlanYear, "task");
-		const index = indexLensTree(tree);
-		const role = view === "plan" && entry.fy.planned ? entry.fy.planned.role : entry.fy.best.role;
-		const col = { fiscalYear: entry.fiscalYear, role };
-		const incomeKinds = extractIncomeKindsFromNode(index.root, col);
-		if (!incomeKinds) continue;
-		const gfUnits = findGeneralFinanceUnits(index);
-		if (gfUnits.allUnits.length === 0) continue;
-		const details = await loadGeneralFinanceUnitDetails(budget.area.ars, entry.sourcePlanYear, gfUnits.allUnits);
-		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col, taxOverview);
-		// When default view reads annual accounts or omits the subpage, the /plan/ subpage is distinct content.
+		const income = await getIncome(budget.area.ars, entry.fiscalYear);
+		const incomeView = selectIncomeView(income, view);
 		const isDistinct =
 			view === "plan"
 				? hasAccountsResult(entry.fy) || isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy)
 				: true;
 		const canonicalView: YearViewMode = isDistinct ? view : "default";
-		for (const row of rows) {
-			if (accountsRowSet.has(row)) continue;
-			const kindEntry = incomeKinds.items.find((k) => k.row === row);
-			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
-			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
-			const kindRef: KindRouteRef = kindEntry ?? { row, label: resolved.label };
-			const slug = incomeKindSlug(kindRef, locale);
+		for (const kind of incomeView.kinds) {
+			if (!kind.has_drilldown) continue;
+			const resolved = resolveIncomeKindLabel(kind, kind.row, locale);
+			const slug = incomeKindSlug(kind, locale);
 			paths.push({
 				params: { year: String(entry.fiscalYear), kind: slug },
 				props: {
 					fiscalYear: entry.fiscalYear,
-					row,
-					kindRef,
+					row: kind.row,
+					kindRef: kind,
 					kindLabel: resolved.label,
 					kindLabelLang: resolved.labelLang,
 					view: entry.view,
@@ -350,16 +267,14 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 					canonicalView,
 				},
 			});
-			// Keep retired `zeile-{row}` / `row-{row}` and previously published slugs as minimal noindex
-			// redirect stubs pointing to the current canonical slug whenever that row has a drill-down page.
-			for (const legacySlug of legacyIncomeKindSlugs(kindRef, locale)) {
+			for (const legacySlug of legacyIncomeKindSlugs(kind, locale)) {
 				if (legacySlug === slug) continue;
 				paths.push({
 					params: { year: String(entry.fiscalYear), kind: legacySlug },
 					props: {
 						fiscalYear: entry.fiscalYear,
-						row,
-						kindRef,
+						row: kind.row,
+						kindRef: kind,
 						kindLabel: resolved.label,
 						kindLabelLang: resolved.labelLang,
 						view: entry.view,

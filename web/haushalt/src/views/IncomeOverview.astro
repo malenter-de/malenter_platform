@@ -1,10 +1,10 @@
 ---
 // Shared view for per-year income overview pages in default (`best`) and
 // explicit `/plan/` views: /{year}/einnahmen/, /{year}/plan/einnahmen/ and /en/.
-// Shows ordinary income kinds in LevelExplorer (shades of --hh-income),
-// linking rows with printed accounts under 6.1.1 / 6.1.2 to their drill-down
-// pages, followed by "Was an Kreis und Land geht" / "What goes to the district
-// and the state" when transfer expenses or interest paid exist.
+// Shows ordinary income kinds in LevelExplorer (shades of --hh-income) from
+// `getIncome`, linking kinds with drill-down accounts to their detail pages,
+// followed by "Was an Kreis und Land geht" / "What goes to the district and
+// the state" when transfer expenses or interest paid exist.
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
@@ -34,16 +34,18 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "../lib/accounts-items.ts";
 import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getIncome,
 	getLens,
 	getPlan,
 	getPopulation,
 	getTaxOverview,
+	getUnit,
 	resolveMunicipality,
+	type UnitDetail,
 } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
@@ -63,22 +65,14 @@ import {
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
-	buildPlanIncomeOverviewPreviews,
-	collectDrilldownIncomeRows,
-	extractDistrictStateLevies,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractWholeBudgetInterest,
-	findGeneralFinanceUnits,
-	getRootKindAmountBySlug,
-	type IncomeOverviewRowPreview,
-	loadGeneralFinanceUnitDetails,
+	buildIncomeOverviewPreviews,
+	hasReportedIncomeKinds,
 	prepareDistrictStateLeviesView,
 	prepareIncomeOverviewExplorer,
+	selectIncomeView,
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
-import { findKindBySlugEn, KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildAccountLinesSupplementNotice,
 	buildKindsSupplementNotice,
@@ -102,11 +96,12 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, taxOverview, financeStats] = await Promise.all([
+const [budget, population, taxOverview, financeStats, income] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getTaxOverview(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	getIncome(selected.area.ars, fiscalYear),
 ]);
 const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
@@ -128,145 +123,60 @@ const accountsSummary = useAccountsAtHero ? (ctx.entry.accounts ?? null) : null;
 const heroIsActual = useAccountsAtHero || ctx.isPartsActual;
 const heroMode: FigureMode = heroIsActual ? "actual" : "planned";
 
-const incomeKinds =
-	useAccountsAtHero && accounts && accountsSummary
-		? extractIncomeKindsFromAccounts(accounts, accountsSummary.totals.income)
-		: extractIncomeKindsFromNode(index.root, ctx.column);
-
-if (!incomeKinds) {
-	throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
+const incomeView = selectIncomeView(income, view);
+if (!hasReportedIncomeKinds(incomeView)) {
+	throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in getIncome.`);
 }
 
 const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 
-// Req 4: on accounts-only actual years in default view, never pass off planned
-// accounts or planned levies as actual; instead point to the planned income view
-// if the year's plan holds account lines or levies.
-let drilldownRows = new Set<number>();
-const rowPreviews = new Map<number, IncomeOverviewRowPreview>();
+const rowPreviews = buildIncomeOverviewPreviews(incomeView, locale);
 let leviesView: ReturnType<typeof prepareDistrictStateLeviesView> | null = null;
 let leviesSupplementNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
-let showAccountsOnlyPlanLink = false;
 
-const accountsDrilldownRows = useAccountsAtHero && accounts ? collectAccountsDrilldownRows(accounts, "income") : [];
-const hasAccountsItems = accountsDrilldownRows.length > 0;
+const hasAccountsItems = incomeView.kinds.some((k) => k.breakdown_source === "accounts" && k.has_drilldown);
+const showAccountsOnlyPlanLink =
+	incomeView.is_accounts_only &&
+	view === "default" &&
+	!hasAccountsItems &&
+	Boolean(income.planned && (income.planned.kinds.some((k) => k.has_drilldown) || income.planned.levies !== null));
 
-if (hasAccountsItems && accounts) {
-	drilldownRows = new Set(accountsDrilldownRows);
-	for (const rowNo of accountsDrilldownRows) {
-		const bd = extractAccountsKindBreakdown(accounts, rowNo, "income", locale);
-		if (!bd) continue;
-		rowPreviews.set(rowNo, {
-			topLine: bd.topPreviewLine ?? undefined,
-			topLineLang: bd.topPreviewLang,
-			dominanceNote: bd.dominance?.line,
-			hasTruncatedLabel: bd.hasTruncatedTopPreview,
-		});
-	}
-}
-
-if (ctx.isAccountsOnlyActual && view === "default") {
-	if (!hasAccountsItems && ctx.entry.planned) {
-		const plannedTree =
-			ctx.entry.planned.plan_year === sourcePlanYear
-				? tree
-				: await getLens(selected.area.ars, ctx.entry.planned.plan_year, "task");
-		const plannedIndex = ctx.entry.planned.plan_year === sourcePlanYear ? index : indexLensTree(plannedTree);
-		const plannedGf = findGeneralFinanceUnits(plannedIndex);
-		const plannedCol = { fiscalYear, role: ctx.entry.planned.role };
-		const plannedKinds = extractIncomeKindsFromNode(plannedIndex.root, plannedCol);
-		const plannedDetails =
-			plannedGf.allUnits.length > 0
-				? await loadGeneralFinanceUnitDetails(selected.area.ars, ctx.entry.planned.plan_year, plannedGf.allUnits)
-				: new Map();
-		const plannedRows = plannedKinds
-			? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol, taxOverview)
-			: [];
-		const plannedTaxes = getRootKindAmountBySlug(plannedIndex.root, KIND_SLUG_TAXES, plannedCol, "ordinary_income");
-		const plannedLevies =
-			plannedGf.allUnits.length > 0
-				? extractDistrictStateLevies(
-						plannedGf.taxTransferUnits,
-						plannedGf.financeUnits,
-						plannedDetails,
-						plannedCol,
-						plannedTaxes,
-						null,
-						taxOverview,
-					)
-				: null;
-		showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
-	}
-} else {
-	const gfUnits = findGeneralFinanceUnits(index);
-	const details =
-		gfUnits.allUnits.length > 0
-			? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
-			: new Map();
-	for (const rowNo of collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column, taxOverview)) {
-		drilldownRows.add(rowNo);
-	}
-	const planPreviews = buildPlanIncomeOverviewPreviews({
-		incomeKinds,
-		index,
-		generalFinanceUnits: gfUnits,
-		detailsBySlug: details,
-		col: ctx.column,
+if (incomeView.levies) {
+	leviesView = prepareDistrictStateLeviesView({
+		levies: incomeView.levies,
 		locale,
-		taxOverview,
+		fiscalYear,
+		subpageView: ctx.subpageView,
+		municipality: plan.area.name,
 	});
-	for (const [rowNo, preview] of planPreviews) {
-		if (!rowPreviews.has(rowNo)) rowPreviews.set(rowNo, preview);
-	}
-	if (gfUnits.allUnits.length > 0) {
-		// Keep levy numerator and tax denominator on the exact same plan column basis
-		// (never divide provisional plan levies by annual-accounts taxes).
-		const yearTaxes =
-			getRootKindAmountBySlug(index.root, KIND_SLUG_TAXES, ctx.column, "ordinary_income") ??
-			findKindBySlugEn(incomeKinds.items, KIND_SLUG_TAXES, "ordinary_income")?.amount ??
-			null;
-		const wholeInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
-		const levies = extractDistrictStateLevies(
-			gfUnits.taxTransferUnits,
-			gfUnits.financeUnits,
-			details,
-			ctx.column,
-			yearTaxes,
-			wholeInterest,
-			taxOverview,
+	if (!heroIsActual && plan.supplements?.length && incomeView.general_finance_unit_slugs.length > 0) {
+		const levyRows = new Set(
+			[incomeView.levies.transfers.row, incomeView.levies.interest.row].filter(
+				(r): r is number => typeof r === "number" && r > 0,
+			),
 		);
-		if (levies) {
-			leviesView = prepareDistrictStateLeviesView({
-				levies,
+		if (levyRows.size > 0) {
+			const loaded = await Promise.all(
+				incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
+			);
+			const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
+			leviesSupplementNotice = buildAccountLinesSupplementNotice({
+				details,
+				unitSlugs: incomeView.general_finance_unit_slugs,
+				rowFilter: levyRows,
+				col: ctx.column,
+				planYear: sourcePlanYear,
+				originalDoc: plan.document,
+				supplements: plan.supplements,
 				locale,
-				fiscalYear,
-				subpageView: ctx.subpageView,
-				municipality: plan.area.name,
-				provisionalSourcePlanYear: useAccountsAtHero ? sourcePlanYear : null,
+				taxOverview,
 			});
-			if (!heroIsActual && plan.supplements?.length) {
-				const levyRows = new Set([levies.transfers.row, levies.interest.row].filter((r) => r > 0));
-				if (levyRows.size > 0) {
-					leviesSupplementNotice = buildAccountLinesSupplementNotice({
-						details,
-						unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
-						rowFilter: levyRows,
-						col: ctx.column,
-						planYear: sourcePlanYear,
-						originalDoc: plan.document,
-						supplements: plan.supplements,
-						locale,
-						taxOverview,
-					});
-				}
-			}
 		}
 	}
 }
 
 const explorer = prepareIncomeOverviewExplorer({
-	incomeKinds,
-	drilldownRows,
+	incomeView,
 	locale,
 	fiscalYear,
 	isActual: heroIsActual,
@@ -283,7 +193,7 @@ const rootFigures = getColumnFigure(index.root.figures, ctx.column);
 const nodeIncome =
 	useAccountsAtHero && accountsSummary
 		? accountsSummary.totals.income
-		: (rootFigures?.income ?? incomeKinds.printedTotal ?? incomeKinds.totalReported);
+		: (rootFigures?.income ?? incomeView.printed_total_eur ?? incomeView.total_reported_eur);
 const nodeExpenses =
 	useAccountsAtHero && accountsSummary ? accountsSummary.totals.expenses : (rootFigures?.expenses ?? null);
 const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals.result : (rootFigures?.result ?? null);

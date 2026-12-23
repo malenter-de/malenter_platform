@@ -2408,6 +2408,7 @@ export const en: Copy = {
 		apiTaxOverviewLabel:
 			"Multi-year overview of taxes, key grants and levies from preliminary reports (`getTaxOverview`)",
 		apiAccountsLabel: "Annual accounts {year} by kind and cross-checks (`getAccounts`)",
+		apiIncomeLabel: "Income by kind and account, row checks and district/state levies for {year} (`getIncome`)",
 		apiAccountsMissingNote:
 			"Annual accounts (`getAccounts`): no annual accounts are included in this release yet (OpenAPI path pattern: `<prefix>/v1/budget/{ars}/accounts/<year>.json`).",
 		apiPlanLabel: "Single budget plan {year} (figures in force) with columns, totals and lenses (`getPlan`)",
@@ -2428,7 +2429,7 @@ export const en: Copy = {
 			"Look up everyday terms and state product-framework codes in {topicsJsonUrl} or scan the task lens tree at {lensUrl} (example: “{unitLabel}”, code {unitCode}, slug `{unitSlug}`). Then fetch its line-by-line tables and PDF page numbers at {unitUrl} and repeat across earlier plan years listed in {budgetUrl}, matching by stable product-framework code (unit slugs can change across reorganisations) — or read the precomputed multi-year task view at {trendUrl}.",
 		workedTaxTitle: "3. A single tax, levy or interest line",
 		workedTaxBody:
-			"Individual taxes (such as property tax or trade tax), district/state levies and loan interest appear as printed account lines (`statement: result`, `part: 2`) in the general-finance units (product-framework codes `6.1.1` and `6.1.2`), not in the lens tree. Locate the unit under `6.1.1` or `6.1.2` in {lensUrl} and fetch its unit JSON (example: {taxUnitUrl}).",
+			"Individual taxes (such as property tax or trade tax), district and state levies, and loan interest are served directly by {incomeUrl} (`getIncome`), broken down by income kind and account with written-out labels, release row-sum checks, and payments passed on to district and state.",
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
 		workedTaxOverviewAddendum:
@@ -2702,7 +2703,7 @@ export const en: Copy = {
 		sec5YearColPlan: "{year} (plan)",
 		sec5YearColPlanSupp: "{year} (plan*)",
 		sec5YearColOrigPlan: "{year} (orig. plan)",
-		sec5DetailsHeading: "Individual taxes, grants and district/state levies (accounts 6.1.1 / 6.1.2)",
+		sec5DetailsHeading: "Individual taxes, grants and district/state levies (general finance)",
 		sec5DetailsPathPrefix: "Page paths per year (existing pages only):",
 		sec5DetailsPathTax: "taxes {pattern} ({years})",
 		sec5DetailsPathTransfer: "grants {pattern} ({years})",
