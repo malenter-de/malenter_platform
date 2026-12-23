@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 
 import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
+import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichAccountsPayload, enrichCorrection, enrichLine } from "./helpers/row-meta.mjs";
+import { enrichAccountsPayload, enrichCorrection, enrichLine, PARTIAL_RESULT_27_META } from "./helpers/row-meta.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -453,4 +454,57 @@ test("Review 1 L2 (built site): Unit.astro detects internal table lines strictly
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
+});
+
+test("Review 2 L1: computeComposition and computeResultBridge subtract a positive global expense cut (sign=+1) instead of showing it as spending", () => {
+	// 27-row partial unit: staff 400,000 (sign=-1) minus global expense cut 50,000 (sign=+1) = 350,000 printed expenses.
+	const kinds = [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			...PARTIAL_RESULT_27_META[1],
+			amounts: [500_000],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[11],
+			amounts: [400_000],
+		},
+		{
+			row: 18,
+			label: "Globale Minderaufwendungen",
+			sign: 1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[18],
+			amounts: [50_000],
+		},
+	];
+	const comp = computeComposition(kinds, 0, 2026, 350_000);
+	assert.equal(
+		comp.items.some((item) => item.row === 18),
+		false,
+		"global expense cut (sign=+1) must not appear as a spending item in composition",
+	);
+	assert.equal(comp.totalExpenses, 350_000, "net composition total must equal printed expenses (400k - 50k = 350k)");
+	assert.equal(comp.roundingDiff, 0);
+
+	const explained = explainNode({
+		id: "unit-27",
+		parent: "root",
+		kind: "unit",
+		label: "Unit 27",
+		code: "1.1.1",
+		unit: null,
+		figures: [{ fiscal_year: 2026, role: "plan", income: 500_000, expenses: 350_000, result: 150_000 }],
+		kinds,
+	});
+	assert.ok(explained);
+	const expRow = explained.bridge.rows.find((r) => r.kind === "ordinary_expenses");
+	assert.equal(expRow?.amount, -350_000);
+	assert.equal(explained.bridge.roundingDiff, 0);
 });
