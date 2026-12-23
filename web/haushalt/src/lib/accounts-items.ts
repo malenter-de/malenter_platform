@@ -12,7 +12,9 @@ import {
 	incomeKindAnchorId,
 	incomeKindRoute,
 	incomeRoute,
+	plainExpenseKindCompactLabel,
 	plainExpenseKindLabel,
+	plainIncomeKindCompactLabel,
 	plainIncomeKindLabel,
 	tableCsvDataHref,
 	yearRoute,
@@ -689,6 +691,10 @@ export function prepareAccountsKindExplorer(params: {
 		centreAmountExact: exactAmount,
 		centreLabel: breakdown.plainLabel,
 		centreLabelLang: breakdown.plainLabelLang,
+		centreCompactLabel: isIncome
+			? plainIncomeKindCompactLabel(breakdown.row, locale)
+			: plainExpenseKindCompactLabel(breakdown.row, locale),
+		maxSvgWidth: 620,
 		parentHref,
 		parentLabel: isIncome ? t.income.ringParentShortLabel : t.expenseKind.ringParentShortLabel,
 		parentLabelLang: undefined,
