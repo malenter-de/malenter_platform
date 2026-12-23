@@ -26,6 +26,7 @@ import {
 	unitRoute,
 	yearRoute,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import {
 	type AnnualAccounts,
 	type Budget,
@@ -352,6 +353,7 @@ function extractReplacedRow(
 	details: ReadonlyMap<string, UnitDetail>,
 	row: number,
 	col: ColumnRef,
+	locale: Locale,
 ) {
 	const byItem = new Map<string, { item: string; label: string; amount: number }>();
 	let sum = 0;
@@ -379,7 +381,7 @@ function extractReplacedRow(
 			const rep = l.replaced?.[ci];
 			if (!rep || typeof rep.amount_eur !== "number") continue;
 			const item = l.item.trim();
-			const label = normalizeAccountLabel(l.label);
+			const label = item ? formatChartAccountLabel(item, l.label, locale).label : normalizeAccountLabel(l.label);
 			const key = item || label;
 			const cur = byItem.get(key);
 			if (cur) cur.amount += rep.amount_eur;
@@ -768,7 +770,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const suppNotes: string[] = [];
 
 	const addDet = (vals: Map<string, number>, cat: Cat, item: string, label: string, amt: number) => {
-		const nl = normalizeAccountLabel(label);
+		const nl = item ? formatChartAccountLabel(item, label, locale).label : normalizeAccountLabel(label);
 		const key = `${cat}:${item || nl}`;
 		vals.set(key, (vals.get(key) ?? 0) + amt);
 		const ex = dMeta.get(key);
@@ -807,9 +809,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 		let origFallback = false;
 		if (!vals.size) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col, locale);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, locale);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col, locale);
 			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
 				origFallback = true;
 				for (const l of rTax.accounts) addDet(vals, "tax", l.item, l.label, l.amount);
@@ -1222,6 +1224,7 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 											dets as ReadonlyMap<string, UnitDetail>,
 											rowNo,
 											col,
+											locale,
 										);
 										return rep.inForceRowSum !== null && rep.rowLabel
 											? [{ row: rowNo, label: rep.rowLabel, amount: rep.inForceRowSum }]

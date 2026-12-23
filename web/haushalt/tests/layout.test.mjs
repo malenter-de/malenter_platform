@@ -582,7 +582,7 @@ test("Req 6 (unit): tableCsvDataHref preserves exact decodeURIComponent round-tr
 	assert.ok(payload.length < encodeURIComponent(sample).length, "lean encoding must be strictly shorter");
 });
 
-test("Req 7 / N5 (unit): normalizePrintedLabel and normalizeAccountLabel fix printed framework & truncated account labels", () => {
+test("Req 7 / N5 (unit): normalizePrintedLabel and normalizeAccountLabel fix spacing without guessing cut-off words", () => {
 	assert.equal(normalizePrintedLabel("Kur-und Badeeinrichtungen"), "Kur- und Badeeinrichtungen");
 	assert.equal(
 		normalizePrintedLabel("Soziale Einrichtungen(ohne besonders geschützte)"),
@@ -591,11 +591,11 @@ test("Req 7 / N5 (unit): normalizePrintedLabel and normalizeAccountLabel fix pri
 	assert.equal(normalizePrintedLabel("Friedhofs-und Bestattungswesen"), "Friedhofs- und Bestattungswesen");
 	assert.equal(
 		normalizeAccountLabel("Zinsaufwendungen an sonstigen öffentlichen Sonderr"),
-		"Zinsaufwendungen an sonstigen öffentlichen Sonderrechnungen",
+		"Zinsaufwendungen an sonstigen öffentlichen Sonderr",
 	);
 	assert.equal(
 		normalizeAccountLabel("Zinsaufwendungen an sonstigen öffentlichen Sonderr."),
-		"Zinsaufwendungen an sonstigen öffentlichen Sonderrechnungen",
+		"Zinsaufwendungen an sonstigen öffentlichen Sonderr.",
 	);
 });
 

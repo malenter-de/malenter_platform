@@ -38,6 +38,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
+import { formatChartAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	getAssignedCodeForUnit,
 	getBudget,
@@ -373,6 +374,35 @@ const preparedTables = detail.tables.map((table) => {
 	const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
 	const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
 	const validPages = table.pages.filter((p): p is number => typeof p === "number" && p > 0);
+	let hasTruncatedLabel = false;
+	const rows = table.lines.map((line) => {
+		if (line.item !== null) {
+			const formatted = formatChartAccountLabel(line.item, line.label, locale);
+			if (formatted.isTruncatedInPlan) hasTruncatedLabel = true;
+			return {
+				row: line.row,
+				item: line.item,
+				breakdown: line.breakdown,
+				page: line.page ?? undefined,
+				isTotal: line.total,
+				groups: line.groups,
+				label: formatted.label,
+				labelLang: formatted.labelLang,
+				amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
+			};
+		}
+		return {
+			row: line.row,
+			item: line.item,
+			breakdown: line.breakdown,
+			page: line.page ?? undefined,
+			isTotal: line.total,
+			groups: line.groups,
+			label: line.label,
+			labelLang: dataLang,
+			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
+		};
+	});
 
 	return {
 		id: `table-${table.statement}-${table.part}`,
@@ -403,17 +433,8 @@ const preparedTables = detail.tables.map((table) => {
 			yearLabel: col.fiscal_year !== null ? String(col.fiscal_year) : null,
 			isActive: col.fiscal_year === ctx.column.fiscalYear && col.role === ctx.column.role,
 		})),
-		rows: table.lines.map((line) => ({
-			row: line.row,
-			item: line.item,
-			breakdown: line.breakdown,
-			page: line.page ?? undefined,
-			isTotal: line.total,
-			groups: line.groups,
-			label: line.label,
-			labelLang: dataLang,
-			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
-		})),
+		rows,
+		truncatedLabelNote: hasTruncatedLabel ? t.accountsItems.truncatedInPlanNote : undefined,
 		showPageColumn: new Set(validPages).size > 1,
 		checkVerdict: t.unitView.checks[table.check],
 		checkKind: table.check,
@@ -955,6 +976,7 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 							showPageColumn={tbl.showPageColumn}
 							notSummedLabel={t.unitView.tableNotSummedTag}
 							showEmptyRowsTemplate={t.unitView.showEmptyRows}
+							truncatedLabelNote={tbl.truncatedLabelNote}
 							columns={tbl.columns}
 							rows={tbl.rows}
 							totalSrPrefix={t.unitView.tableTotalSrPrefix}

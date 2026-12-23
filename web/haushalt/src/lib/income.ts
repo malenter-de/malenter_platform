@@ -1577,11 +1577,14 @@ export function prepareDistrictStateLeviesView(params: {
 						taxShareLabel: formatShareCell(acc.shareOfTaxes),
 					};
 				}
+				const formatted = acc.item
+					? formatChartAccountLabel(acc.item, acc.label, locale)
+					: { label: normalizeAccountLabel(acc.label), labelLang: dataLang };
 				return {
 					id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
 					item: acc.item,
-					label: normalizeAccountLabel(acc.label),
-					labelLang: dataLang,
+					label: formatted.label,
+					labelLang: formatted.labelLang,
 					amountShort: formatAmtShort(acc.amount),
 					amountExact: formatAmtExact(acc.amount),
 					taxShareLabel: formatShareCell(acc.shareOfTaxes),
@@ -2047,13 +2050,18 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	const dataLang = locale === "de" ? undefined : "de";
 	const showNumberCol = extracted.droppedOriginalAccounts.some((a) => a.item.length > 0);
 
-	const rows: DroppedOriginalItemRowView[] = extracted.droppedOriginalAccounts.map((acc) => ({
-		id: `orig-${acc.unitSlug}-${acc.item || acc.row}`,
-		itemCode: acc.item,
-		label: normalizeAccountLabel(acc.label),
-		labelLang: dataLang,
-		amountExact: formatEuroExact(acc.originalAmount, locale),
-	}));
+	const rows: DroppedOriginalItemRowView[] = extracted.droppedOriginalAccounts.map((acc) => {
+		const formatted = acc.item
+			? formatChartAccountLabel(acc.item, acc.label, locale)
+			: { label: normalizeAccountLabel(acc.label), labelLang: dataLang };
+		return {
+			id: `orig-${acc.unitSlug}-${acc.item || acc.row}`,
+			itemCode: acc.item,
+			label: formatted.label,
+			labelLang: formatted.labelLang,
+			amountExact: formatEuroExact(acc.originalAmount, locale),
+		};
+	});
 
 	const origSum = sumAmounts(extracted.droppedOriginalAccounts.map((a) => a.originalAmount));
 	const csvHeader = [
@@ -2063,11 +2071,14 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	];
 	const csvLines = [
 		csvHeader.map(escapeCsvCell).join(","),
-		...extracted.droppedOriginalAccounts.map((acc) =>
-			[normalizeAccountLabel(acc.label), ...(showNumberCol ? [acc.item] : []), String(acc.originalAmount)]
+		...extracted.droppedOriginalAccounts.map((acc) => {
+			const formattedLabel = acc.item
+				? formatChartAccountLabel(acc.item, acc.label, locale).label
+				: normalizeAccountLabel(acc.label);
+			return [formattedLabel, ...(showNumberCol ? [acc.item] : []), String(acc.originalAmount)]
 				.map(escapeCsvCell)
-				.join(","),
-		),
+				.join(",");
+		}),
 	];
 	const csvText = `\uFEFF${csvLines.join("\r\n")}\r\n`;
 

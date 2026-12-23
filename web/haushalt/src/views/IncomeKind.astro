@@ -352,7 +352,7 @@ for (const fy of navigableYears) {
 						supplementNumber: rep.supplement,
 						inForce,
 						original: rep.amount_eur,
-						label: line.label,
+						label: line.item !== null ? formatChartAccountLabel(line.item, line.label, locale).label : line.label,
 						derived: Boolean(rep.derived),
 						supplementPage: rep.supplement_page,
 						originalPage: rep.page,

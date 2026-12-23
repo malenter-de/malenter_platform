@@ -98,6 +98,13 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 			`entry ${entry.prefix} source must not cite § numbers absent from repository documents`,
 		);
 		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
+		if (entry.truncatedLabelPattern) {
+			assert.match(
+				entry.source,
+				new RegExp(`: Kontenklasse \\d, Kontenart ${entry.prefix}$`),
+				`truncated entry ${entry.prefix} source must hold only the account number without guessed wording (got "${entry.source}")`,
+			);
+		}
 	}
 
 	// Internal rent and non-cash classifications.
@@ -1284,7 +1291,46 @@ en = "https://malenter.de/en/#budget"
 		];
 		await writeFile(acc2024Path, JSON.stringify(acc2024, null, "\t"), "utf8");
 
+		// Inject a 50-character cut-off account label on a unit table so /{year}/einheit/<slug>/ and
+		// /en/{year}/unit/<slug>/ are proved to mark cut labels with "…" identically to kind pages.
+		const unit612Path = path.join(apiDir, "v1/budget/999990000000/plans/2026/units/produktbudget-61200.json");
+		const unit612 = JSON.parse(await readFile(unit612Path, "utf8"));
+		const unit612Res = unit612.tables.find(
+			(tbl) => tbl.statement === "result" && tbl.lines.some((l) => l.item !== null),
+		);
+		assert.ok(unit612Res, "produktbudget-61200 must have a detailed result table");
+		unit612Res.lines.push({
+			row: 21,
+			item: "5516000",
+			groups: ["55"],
+			label: "Zinsaufwendungen an sonstigen öffentlichen Sonderr",
+			total: false,
+			breakdown: false,
+			page: 14,
+			amounts: [0, 0, 0, 0],
+		});
+		await writeFile(unit612Path, JSON.stringify(unit612, null, "\t"), "utf8");
+
 		buildSiteToOutDir(apiDir, distDir, popApiRoot);
+
+		// Unit pages format cut-off 50-char labels with "…" and show the truncated-label note (one label, one form).
+		for (const unitRoutePath of ["/2026/einheit/produktbudget-61200/", "/en/2026/unit/produktbudget-61200/"]) {
+			const unitHtml = await readFile(routeToFile(distDir, unitRoutePath), "utf8");
+			assert.ok(
+				unitHtml.includes("Zinsaufwendungen an sonstigen öffentlichen Sonderr…"),
+				`${unitRoutePath}: unit page must mark 50-char cut label with "…"`,
+			);
+			assert.doesNotMatch(
+				unitHtml,
+				/öffentlichen Sonderr(?![…])/,
+				`${unitRoutePath}: unit page must not print cut-off label without "…" or guess missing words`,
+			);
+			assert.match(
+				unitHtml,
+				/data-truncated-label-note/,
+				`${unitRoutePath}: unit page printing a cut-off "…" label must show the truncated-label note`,
+			);
+		}
 
 		// 1. Req 1, 2, 3, 4, 5 on 2025 annual accounts (DE & EN).
 		const ov25De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");

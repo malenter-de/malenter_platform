@@ -42,6 +42,7 @@ interface Props {
 	showPageColumn?: boolean;
 	notSummedLabel?: string;
 	showEmptyRowsTemplate?: string;
+	truncatedLabelNote?: string;
 	columns: TableColumnHeader[];
 	rows: TableRowData[];
 	totalSrPrefix: string;
@@ -69,6 +70,7 @@ const {
 	showPageColumn = false,
 	notSummedLabel,
 	showEmptyRowsTemplate,
+	truncatedLabelNote,
 	columns,
 	rows,
 	totalSrPrefix,
@@ -229,6 +231,10 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 		</div>
 	{/if}
 
+	{#if truncatedLabelNote}
+		<p class="truncated-note" data-truncated-label-note>{truncatedLabelNote}</p>
+	{/if}
+
 	<div class="table-foot">
 		<div class={`verdict verdict-${checkKind}`} role="note">
 			<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -256,6 +262,13 @@ const emptyToggleId = $derived(`${id}-show-empty`);
 	display: grid;
 	gap: 0.9rem;
 	min-width: 0;
+}
+
+.truncated-note {
+	margin: 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
 }
 
 .table-wrap {

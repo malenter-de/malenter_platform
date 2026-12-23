@@ -19,6 +19,7 @@ import {
 	topicRoute,
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
 import type { AnnualAccounts, Budget, Document, Node, SupplementRef, Table, UnitDetail } from "./api/index.ts";
 import {
@@ -1135,12 +1136,16 @@ export function extractTopicAccountParts(params: {
 							topicOrigSum += origAmt;
 							topicNonZeroOrigCount += 1;
 							const itemCode = line.item?.trim() ?? "";
-							const cleanLabel = normalizeAccountLabel(line.label);
+							const formatted =
+								itemCode && line.label.trim().length > 0
+									? formatChartAccountLabel(itemCode, line.label, locale)
+									: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+							const cleanLabel = formatted.label;
 							rowDroppedTopicItems.push({
 								id: `orig-${detail.unit.slug}-${rowNo}-${itemCode || normalizeSearchText(cleanLabel)}`,
 								itemCode,
 								label: cleanLabel,
-								labelLang: dataLang,
+								labelLang: formatted.labelLang,
 								row: rowNo,
 								rowLabel,
 								originalAmount: origAmt,
@@ -1242,15 +1247,19 @@ export function extractTopicAccountParts(params: {
 							}
 							touchSource(detail, unitNode, line.page);
 							if (matchedZero) {
-								const cleanLabel = normalizeAccountLabel(line.label);
 								const itemCode = line.item?.trim() ?? "";
+								const formatted =
+									itemCode && line.label.trim().length > 0
+										? formatChartAccountLabel(itemCode, line.label, locale)
+										: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+								const cleanLabel = formatted.label;
 								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 								if (!cutToZeroByKey.has(key)) {
 									cutToZeroByKey.set(key, {
 										key,
 										itemCode,
 										label: cleanLabel,
-										labelLang: dataLang,
+										labelLang: formatted.labelLang,
 										isOtherGroup: false,
 									});
 								}
@@ -1282,8 +1291,12 @@ export function extractTopicAccountParts(params: {
 						}
 					}
 					itemsOriginalSum += origAmt;
-					const cleanLabel = normalizeAccountLabel(line.label);
 					const itemCode = line.item?.trim() ?? "";
+					const formatted =
+						itemCode && line.label.trim().length > 0
+							? formatChartAccountLabel(itemCode, line.label, locale)
+							: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+					const cleanLabel = formatted.label;
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 					const linePage = line.page ?? 0;
 					touchSource(detail, unitNode, line.page);
@@ -2253,11 +2266,15 @@ export function prepareTopicItemsCourse(params: {
 			colorShade = shadeForRank(shadeIdx);
 			shadeIdx += 1;
 		}
+		const resolvedLabel =
+			!meta.label.trim() && meta.itemCode
+				? formatChartAccountLabel(meta.itemCode, "", locale)
+				: { label: meta.label, labelLang: meta.labelLang };
 		return {
 			id: key.replace(/[^a-z0-9_-]+/gi, "-"),
 			itemCode: meta.itemCode,
-			label: meta.label,
-			labelLang: meta.labelLang,
+			label: resolvedLabel.label,
+			labelLang: resolvedLabel.labelLang,
 			isOtherGroup: meta.isOtherGroup,
 			colorSlot,
 			colorShade,

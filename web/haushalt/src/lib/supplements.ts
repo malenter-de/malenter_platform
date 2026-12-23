@@ -15,6 +15,7 @@ import {
 	unitRoute,
 	urlHost,
 } from "../i18n/routes.ts";
+import { formatChartAccountLabel } from "./accounts-chart.ts";
 import type {
 	Document,
 	FinancialFigures,
@@ -1014,12 +1015,16 @@ export function buildUnitTableSupplementNotice(params: {
 					: col?.fiscal_year != null && col.fiscal_year !== planYear
 						? ` (${col.fiscal_year})`
 						: "";
-			const baseLabel = normalizePrintedLabel(line.label);
+			const formattedLine =
+				line.item !== null
+					? formatChartAccountLabel(line.item, line.label, locale)
+					: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
+			const baseLabel = formattedLine.label;
 			const label = `${baseLabel}${colTag}`;
 			changes.push(
 				makeChangeItem({
 					label,
-					labelLang: dataLang,
+					labelLang: formattedLine.labelLang,
 					inForce,
 					original: rep.amount_eur,
 					signed: line.total && line.row >= 22,
@@ -1423,10 +1428,14 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (seenKey.has(key)) continue;
 				seenKey.add(key);
 				recordRep(rep);
+				const formattedLine =
+					line.item !== null
+						? formatChartAccountLabel(line.item, line.label, locale)
+						: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 				changes.push(
 					makeChangeItem({
-						label: normalizePrintedLabel(line.label),
-						labelLang: dataLang,
+						label: formattedLine.label,
+						labelLang: formattedLine.labelLang,
 						inForce,
 						original: rep.amount_eur,
 						isDerived: Boolean(rep.derived),
