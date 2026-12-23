@@ -191,14 +191,18 @@ const termNotes = buildTermNotes(termIds, locale);
 						{item.body}
 					</p>
 					<p class="question-link-row">
-						<a
-							class="question-link"
-							href={item.link.href}
-							rel={item.link.external ? "noopener noreferrer external" : undefined}
-							data-question-link
-						>
-							{item.link.label}
-						</a>
+						{item.links.map((link) => (
+							<a
+								class="question-link"
+								href={link.href}
+								rel={link.external ? "noopener noreferrer external" : undefined}
+								data-question-link
+							>
+								{link.labelRuns
+									? link.labelRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
+									: link.label}
+							</a>
+						))}
 					</p>
 				</li>
 			))}
@@ -321,6 +325,9 @@ const termNotes = buildTermNotes(termIds, locale);
 
 .question-link-row {
 	margin: 0.1rem 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.25rem;
 }
 
 .question-link {
