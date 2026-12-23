@@ -42,6 +42,18 @@ catalogue = "WEGWEISER_KOMMUNE/FINANZEN_MALENTE"
 export = "https://www.wegweiser-kommune.de/data-api/rest/export/finanzen+malente+2006-2024+tabelle.csv"
 definitions = "https://www.wegweiser-kommune.de/data-api/rest/indicator/export/finanzen.pdf"
 
+[load]
+archive = "wegweiser_finances"
+order = 70
+
+[[load.documents]]
+path = "2026-12-18/finanzen_malente_2006-2024.csv"
+fetched_at = "2026-12-18"
+
+[[load.documents]]
+path = "2026-12-18/finanzen_indikatoren.pdf"
+skip_reason = "Companion indicator definitions PDF; reference documentation, not a data table."
+
 # Document-proven series breaks. text_de is German for public portal readers
 # (writing out both forms per AGENTS.md).
 [[breaks]]

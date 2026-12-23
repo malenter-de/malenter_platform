@@ -138,6 +138,10 @@ class Document:
     last_modified: str | None = None
     etag: str | None = None
     withdrawn: bool = False
+    archive_path: str | None = None
+    fetched_at: str | None = None
+    order: int | None = None
+    skip_reason: str | None = None
 
 
 @dataclass
@@ -784,6 +788,19 @@ def compare(
     return report
 
 
+def _carry_load_metadata(document: Document, previous: Document | None) -> Document:
+    """Preserve instance load metadata from ``previous`` when refreshing a known URL."""
+    if previous is None:
+        return document
+    return dataclasses.replace(
+        document,
+        archive_path=previous.archive_path,
+        fetched_at=previous.fetched_at,
+        order=previous.order,
+        skip_reason=previous.skip_reason,
+    )
+
+
 def run(
     source: Source,
     state: list[Document],
@@ -832,7 +849,7 @@ def run(
             continue
         if answered is not None:
             seen.add(key)
-            now.append(answered)
+            now.append(_carry_load_metadata(answered, old_by_url.get(key)))
         else:
             not_found.add(key)
 
@@ -856,10 +873,12 @@ def run(
                     now.append(dataclasses.replace(old_by_url[url]))
                 continue
         if answered is not None:
-            now.append(answered)
+            now.append(_carry_load_metadata(answered, old_by_url.get(url)))
         else:
             prev = old_by_url.get(url)
-            now.append(dataclasses.replace(declared_doc, withdrawn=True))
+            now.append(
+                _carry_load_metadata(dataclasses.replace(declared_doc, withdrawn=True), prev)
+            )
             if prev is None or not prev.withdrawn:
                 gone.append(declared_doc)
 
@@ -915,6 +934,9 @@ def write_state(path: Path, source: Source, documents: list[Document], when: dat
         entry = asdict(doc)
         if not doc.withdrawn:
             entry.pop("withdrawn", None)
+        for optional_key in ("archive_path", "fetched_at", "order", "skip_reason"):
+            if entry.get(optional_key) is None:
+                entry.pop(optional_key, None)
         serialised.append(entry)
     payload = {
         "source": source.id,

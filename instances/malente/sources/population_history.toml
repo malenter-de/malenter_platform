@@ -30,3 +30,13 @@ month = 7
 file = "instances/malente/sources/population_history.toml"
 entry = "[files].export (re-export CSV and archive a new version)"
 catalogue = "OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE"
+
+[load]
+# Loaded after population (order 20) because workbook_source requires all
+# declared workbook years to be loaded first.
+archive = "population_history"
+order = 30
+
+[[load.documents]]
+path = "2000-2025/770"
+fetched_at = "2026-12-22"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import subprocess
 import sys
 from datetime import UTC, date, datetime
@@ -1446,3 +1447,43 @@ def test_one_broken_link_hides_no_other_document() -> None:
     """A link with an impossible port is left out; the document beside it is found."""
     html = '<a href="https://a.example:443x/f.pdf">Flyer</a><a href="/plan_2027.pdf">Plan</a>'
     assert file_links(html, f"{BASE}/finanzen") == [(f"{BASE}/plan_2027.pdf", "Plan")]
+
+
+@pytest.mark.unit
+def test_state_preserves_load_metadata_across_discovery_runs(tmp_path: Path) -> None:
+    """archive_path, fetched_at, order and skip_reason survive read_state -> run -> write_state."""
+    state_file = tmp_path / "budget.state.json"
+    initial, _ = run(SOURCE, [], client(), full=False, today=date(2026, 12, 16))
+    assert len(initial) >= 2
+    initial[0].archive_path = "Finanzen/plan.pdf"
+    initial[0].fetched_at = "2026-12-16"
+    initial[0].order = 1
+    initial[1].archive_path = "Aktuelles/notice.pdf"
+    initial[1].skip_reason = "Notice only, carries no budget tables."
+
+    write_state(state_file, SOURCE, initial, datetime(2026, 12, 16, tzinfo=UTC))
+    loaded = read_state(state_file)
+    assert loaded[0].archive_path == "Finanzen/plan.pdf"
+    assert loaded[0].fetched_at == "2026-12-16"
+    assert loaded[0].order == 1
+    assert loaded[0].skip_reason is None
+    assert loaded[1].archive_path == "Aktuelles/notice.pdf"
+    assert loaded[1].skip_reason == "Notice only, carries no budget tables."
+    assert loaded[1].fetched_at is None
+
+    refreshed, report = run(SOURCE, loaded, client(), full=False, today=date(2026, 12, 17))
+    assert report.empty()
+    write_state(state_file, SOURCE, refreshed, datetime(2026, 12, 17, tzinfo=UTC))
+
+    raw = json.loads(state_file.read_text(encoding="utf-8"))
+    by_url = {entry["url"]: entry for entry in raw["documents"]}
+    first = by_url[initial[0].url]
+    second = by_url[initial[1].url]
+    assert first["archive_path"] == "Finanzen/plan.pdf"
+    assert first["fetched_at"] == "2026-12-16"
+    assert first["order"] == 1
+    assert "skip_reason" not in first
+    assert second["archive_path"] == "Aktuelles/notice.pdf"
+    assert second["skip_reason"] == "Notice only, carries no budget tables."
+    assert "fetched_at" not in second
+    assert "order" not in second

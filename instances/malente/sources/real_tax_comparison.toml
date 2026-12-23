@@ -66,6 +66,98 @@ catalogue = "OPENDATA_SH/REALSTEUERVERGLEICH"
 "2023" = "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j23_SH.xlsx"
 "2024" = "https://www.statistik-nord.de/fileadmin/Dokumente/L_II_7_j24_SH.xlsx"
 
+[load]
+archive = "real_tax_comparison"
+order = 50
+
+[[load.documents]]
+instance_path = "sources/real_tax_comparison_2004_2011.csv"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2004/L_II_7_j04_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2005/L_II_7_j05_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2006/L_II_7_j06_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2007/L_II_7_j07_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2008/L_II_7_j08_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2009/L_II_7_j09_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2010/L_II_7_j10_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2011/L_II_7_j11_S.pdf"
+skip_reason = "Scanned PDF without text layer; loaded via checked-in transcription sources/real_tax_comparison_2004_2011.csv."
+
+[[load.documents]]
+path = "2012/L_II_7_j_12_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2013/L_II_7_j_13_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2014/L_II_7_j_14_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2015/L_II_7_j_15_SH_Korrektur.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2016/L_II_7_j_16_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2017/L_II_7_j_17_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2018/L_II_7_j18_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2019/L_II_7_j19_SH_Korrektur.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2020/L_II_7_j20_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2021/L_II_7_j21_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2022/L_II_7_j22_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2023/L_II_7_j23_SH.xlsx"
+fetched_at = "2026-12-22"
+
+[[load.documents]]
+path = "2024/L_II_7_j24_SH.xlsx"
+fetched_at = "2026-12-22"
+
 # Document-proven series breaks. text_de is German for public portal readers
 # (writing out both forms per AGENTS.md). The switch from scanned PDF
 # transcriptions (2004-2011) to XLSX workbooks (2012-2024) is provenance
