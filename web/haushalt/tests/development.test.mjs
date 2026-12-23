@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { developmentAlternates, developmentRoute, glossaryTermIds } from "../src/i18n/routes.ts";
+import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import {
 	computeUnbrokenTail,
 	findMidSeriesGaps,
@@ -989,4 +990,94 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	assert.ok(devModel.taxes?.sharedYearDiffNote?.includes("2024"));
 	assert.ok(devModel.taxRates?.leadBreakSentence?.includes("425 auf 600 Prozent"));
 	assert.ok(devModel.districtState?.sharedYearDiffNote?.includes("2025"));
+
+	// F6: on real Malente data, /haushalt-kompakt.txt & /en/budget-brief.txt stay <= 9,000 chars AND give
+	// an explanatory sentence (not bare years) for EVERY documented debt break year (2010, 2013, 2016, 2019, 2022, 2024).
+	const docs = JSON.parse(
+		await readFile(
+			path.join(repoRoot, ".workpack/hh-history-web/input/haushalt-api/v1/budget/010550028028/documents.json"),
+			"utf8",
+		),
+	);
+	for (const locale of ["de", "en"]) {
+		const briefs = renderCompactBriefs({
+			budget,
+			snapshots: new Map(),
+			detailsByPlanYear: new Map(),
+			accountsByYear,
+			documents: docs.documents,
+			population,
+			financeStats: stats,
+			taxOverview,
+			topics: [],
+			supplementBundles: [],
+			locale,
+			site: new URL("https://haushalt.malenter.de"),
+		});
+		const overview = briefs.find((b) => b.topic === "overview");
+		assert.ok(overview, `${locale}: missing overview brief`);
+		assert.ok(overview.chars <= 9000, `${locale}: overview brief exceeds 9000 chars (${overview.chars})`);
+		const breakLine = overview.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
+		assert.ok(breakLine, `${locale}: missing breaks line in overview brief`);
+		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
+			assert.match(
+				breakLine,
+				new RegExp(`\\b${yr}:\\s*[^|\\n]{20,}`),
+				`${locale}: F6 break year ${yr} must be followed by explanatory text, got: ${breakLine}`,
+			);
+		}
+	}
+});
+
+test("F6 (synthetic): compact overview brief keeps explanatory text for every debt break year even when trimming long tables", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docs = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
+
+	// Choose a tight maxChars just below the untrimmed overview size so trimming kicks in deterministically in CI.
+	const full = renderCompactBriefs({
+		budget,
+		snapshots: new Map(),
+		detailsByPlanYear: new Map(),
+		accountsByYear: new Map(),
+		documents: docs.documents,
+		population: pop,
+		financeStats: richStats,
+		taxOverview,
+		topics: [],
+		supplementBundles: [],
+		locale: "de",
+		site: new URL("https://haushalt.malenter.de"),
+		maxChars: 20000,
+	}).find((b) => b.topic === "overview");
+	assert.ok(full);
+	const tightLimit = full.chars - 620;
+	const trimmed = renderCompactBriefs({
+		budget,
+		snapshots: new Map(),
+		detailsByPlanYear: new Map(),
+		accountsByYear: new Map(),
+		documents: docs.documents,
+		population: pop,
+		financeStats: richStats,
+		taxOverview,
+		topics: [],
+		supplementBundles: [],
+		locale: "de",
+		site: new URL("https://haushalt.malenter.de"),
+		maxChars: tightLimit,
+	}).find((b) => b.topic === "overview");
+	assert.ok(trimmed);
+	assert.ok(trimmed.chars <= tightLimit, `trimmed overview ${trimmed.chars} must fit <= ${tightLimit}`);
+	const breakLine = trimmed.text.split("\n").find((l) => /Brüche/i.test(l));
+	assert.ok(breakLine, "missing breaks line in trimmed overview");
+	for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
+		assert.match(
+			breakLine,
+			new RegExp(`\\b${yr}:\\s*[^|\\n]{20,}`),
+			`F6: break year ${yr} lost its text under trimming: ${breakLine}`,
+		);
+	}
 });
