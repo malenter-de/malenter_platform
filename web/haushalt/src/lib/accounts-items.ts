@@ -756,7 +756,15 @@ export function prepareExpenseKindItemsCourse(params: {
 	const rawYears: RawItemCourseYear[] = [];
 	const itemMeta = new Map<
 		string,
-		{ itemCode: string; label: string; labelLang?: string; latestAmount: number; latestYear: number }
+		{
+			itemCode: string;
+			label: string;
+			labelLang?: string;
+			hasNonEmptyLabel: boolean;
+			labelYear: number;
+			latestAmount: number;
+			latestYear: number;
+		}
 	>();
 	const amountsByKey = new Map<string, Map<number, number | null>>();
 
@@ -778,13 +786,29 @@ export function prepareExpenseKindItemsCourse(params: {
 			const prev = yearMap.get(yr);
 			yearMap.set(yr, prev === undefined || prev === null ? it.actual : prev + it.actual);
 			const existing = itemMeta.get(key);
-			if (!existing || yr >= existing.latestYear) {
+			const incomingHasLabel = !it.isUnnamed && it.label.trim().length > 0;
+			if (!existing) {
 				itemMeta.set(key, {
 					itemCode: it.item,
 					label: it.label,
 					labelLang: it.labelLang,
+					hasNonEmptyLabel: incomingHasLabel,
+					labelYear: yr,
 					latestAmount: yearMap.get(yr) ?? it.actual,
 					latestYear: yr,
+				});
+			} else {
+				const useIncomingLabel =
+					(incomingHasLabel && (!existing.hasNonEmptyLabel || yr >= existing.labelYear)) ||
+					(!existing.hasNonEmptyLabel && yr >= existing.labelYear);
+				itemMeta.set(key, {
+					itemCode: it.item,
+					label: useIncomingLabel ? it.label : existing.label,
+					labelLang: useIncomingLabel ? it.labelLang : existing.labelLang,
+					hasNonEmptyLabel: existing.hasNonEmptyLabel || incomingHasLabel,
+					labelYear: useIncomingLabel ? yr : existing.labelYear,
+					latestAmount: yr >= existing.latestYear ? (yearMap.get(yr) ?? it.actual) : existing.latestAmount,
+					latestYear: Math.max(yr, existing.latestYear),
 				});
 			}
 		}

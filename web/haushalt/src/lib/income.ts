@@ -1723,7 +1723,15 @@ export function prepareIncomeKindItemsCourse(params: {
 	const rawYears: RawItemCourseYear[] = [];
 	const itemMeta = new Map<
 		string,
-		{ itemCode: string | null; label: string; labelLang?: string; latestAmount: number; latestYear: number }
+		{
+			itemCode: string | null;
+			label: string;
+			labelLang?: string;
+			hasNonEmptyLabel: boolean;
+			labelYear: number;
+			latestAmount: number;
+			latestYear: number;
+		}
 	>();
 	const amountsByKey = new Map<string, Map<number, number | null>>();
 	const planYearsDesc = [...snapshots.keys()].sort((a, b) => b - a);
@@ -1748,19 +1756,32 @@ export function prepareIncomeKindItemsCourse(params: {
 		item: string;
 		label: string;
 		labelLang?: string;
+		isUnnamed: boolean;
 		amount: number;
 	}
 
 	const formatInForceEntries = (extracted: ExtractedRowAccounts): CourseAccountEntry[] =>
 		extracted.accounts.map((a) => {
 			const fmt = formatChartAccountLabel(a.item, a.label, locale);
-			return { item: a.item, label: fmt.label, labelLang: fmt.labelLang, amount: a.amount };
+			return {
+				item: a.item,
+				label: fmt.label,
+				labelLang: fmt.labelLang,
+				isUnnamed: fmt.isUnnamed,
+				amount: a.amount,
+			};
 		});
 
 	const formatDroppedOriginalEntries = (extracted: ExtractedRowAccounts): CourseAccountEntry[] =>
 		extracted.droppedOriginalAccounts.map((a) => {
 			const fmt = formatChartAccountLabel(a.item, a.label, locale);
-			return { item: a.item, label: fmt.label, labelLang: fmt.labelLang, amount: a.originalAmount };
+			return {
+				item: a.item,
+				label: fmt.label,
+				labelLang: fmt.labelLang,
+				isUnnamed: fmt.isUnnamed,
+				amount: a.originalAmount,
+			};
 		});
 
 	const resolveDetailedForFiscalYear = (
@@ -1804,6 +1825,7 @@ export function prepareIncomeKindItemsCourse(params: {
 							item: it.item,
 							label: it.label,
 							labelLang: it.labelLang,
+							isUnnamed: it.isUnnamed,
 							amount: it.actual as number,
 						})),
 					basis: "actual",
@@ -1859,6 +1881,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		item: string,
 		label: string,
 		labelLang: string | undefined,
+		isUnnamed: boolean,
 		year: number,
 		amount: number,
 	) => {
@@ -1873,15 +1896,31 @@ export function prepareIncomeKindItemsCourse(params: {
 		yearMap.set(year, prev === undefined || prev === null ? amount : prev + amount);
 
 		const existing = itemMeta.get(key);
-		if (!existing || year >= existing.latestYear) {
+		const incomingHasLabel = !isUnnamed && cleanLabel.length > 0;
+		if (!existing) {
 			itemMeta.set(key, {
-				itemCode: item || existing?.itemCode || null,
+				itemCode: item || null,
 				label: cleanLabel,
 				labelLang: labelLang ?? dataLang,
+				hasNonEmptyLabel: incomingHasLabel,
+				labelYear: year,
 				latestAmount: yearMap.get(year) ?? amount,
 				latestYear: year,
 			});
+			return;
 		}
+		const useIncomingLabel =
+			(incomingHasLabel && (!existing.hasNonEmptyLabel || year >= existing.labelYear)) ||
+			(!existing.hasNonEmptyLabel && year >= existing.labelYear);
+		itemMeta.set(key, {
+			itemCode: item || existing.itemCode || null,
+			label: useIncomingLabel ? cleanLabel : existing.label,
+			labelLang: useIncomingLabel ? (labelLang ?? dataLang) : existing.labelLang,
+			hasNonEmptyLabel: existing.hasNonEmptyLabel || incomingHasLabel,
+			labelYear: useIncomingLabel ? year : existing.labelYear,
+			latestAmount: year >= existing.latestYear ? (yearMap.get(year) ?? amount) : existing.latestAmount,
+			latestYear: Math.max(year, existing.latestYear),
+		});
 	};
 
 	for (const fy of allFy) {
@@ -1897,7 +1936,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		});
 
 		for (const acc of entries) {
-			recordAccountAmount(acc.item, acc.label, acc.labelLang, fy.fiscal_year, acc.amount);
+			recordAccountAmount(acc.item, acc.label, acc.labelLang, acc.isUnnamed, fy.fiscal_year, acc.amount);
 		}
 	}
 

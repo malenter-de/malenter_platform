@@ -2151,11 +2151,22 @@ export function prepareTopicItemsCourse(params: {
 		yearMap.set(year, prev === undefined || prev === null ? amount : prev + amount);
 
 		const existing = itemMeta.get(key);
-		if (!existing || year >= existing.latestYear) {
+		const incomingNonEmpty = meta.label.trim().length > 0;
+		if (!existing) {
 			itemMeta.set(key, {
-				itemCode: meta.itemCode || existing?.itemCode || null,
+				itemCode: meta.itemCode || null,
 				label: meta.label,
 				labelLang: meta.labelLang,
+				isOtherGroup: meta.isOtherGroup,
+				latestAmount: yearMap.get(year) ?? amount,
+				latestYear: year,
+			});
+		} else if (year >= existing.latestYear) {
+			const keepExistingLabel = !incomingNonEmpty && existing.label.trim().length > 0;
+			itemMeta.set(key, {
+				itemCode: meta.itemCode || existing.itemCode || null,
+				label: keepExistingLabel ? existing.label : meta.label,
+				labelLang: keepExistingLabel ? existing.labelLang : meta.labelLang,
 				isOtherGroup: meta.isOtherGroup,
 				latestAmount: yearMap.get(year) ?? amount,
 				latestYear: year,
