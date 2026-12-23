@@ -1156,6 +1156,41 @@ export interface components {
 			unit_name: string;
 			amount_eur: number;
 		};
+		/** @description One per-matter income account after netting explicitly marked correction accounts (such as EÖB Korrektur / Berichtigung / Storno) against their base account under the same Kontenart prefix. Used for overview previews and dominance verdicts while `accounts` keeps every printed row verbatim. */
+		NettedIncomeAccount: {
+			item: string;
+			label: string;
+			display_label: string | null;
+			label_truncated: boolean;
+			cash_effect: components["schemas"]["AccountCashEffect"] | null;
+			cash_effect_code: string | null;
+			chart_source: string | null;
+			amount_eur: number;
+			/** @description Printed account numbers folded into this matter. */
+			merged_items: string[];
+		};
+		/** @description One account's pre-aggregated amount within this fiscal year and income kind (summed across central general-finance units when multiple units report the same account number), keyed by a stable cross-year series identifier so clients build multi-year courses without summing accounts. */
+		IncomeCourseAccount: {
+			/** @description Stable series identifier across years (`item:<account>` when an account number is present, else `lbl:<normalized-label>`). */
+			key: string;
+			item: string;
+			label: string;
+			display_label: string | null;
+			label_truncated: boolean;
+			amount_eur: number;
+		};
+		/** @description Verdict computed in `packages/haushalt` when internal charges or non-cash accounts make up strictly more than 50 % of a kind's printed positive amount (after netting paired correction accounts). */
+		CashEffectDominance: {
+			/** @enum {string} */
+			kind: "internal" | "non_cash" | "mixed";
+			internal_amount_eur: number;
+			non_cash_amount_eur: number;
+			total_affected_amount_eur: number;
+			/** @description True when `kind` is `non_cash`, no cash account is non-zero, and `non_cash_amount_eur` accounts for the whole row within 1 EUR per netted account. */
+			is_all_non_cash: boolean;
+			/** @description Machine-readable `cash_effect_code` identifiers contributing positive non-cash amounts, sorted descending by amount. */
+			reason_codes: string[];
+		};
 		/** @description One ordinary income kind of a fiscal year, with its printed amount, single-account breakdown (from annual accounts, central general-finance units, or preliminary-report tax overview), other contributing leaf units, dropped original accounts, and release row-sum check. */
 		IncomeKind: {
 			row: number;
@@ -1185,6 +1220,16 @@ export interface components {
 			check: components["schemas"]["IncomeRowCheck"];
 			sources: components["schemas"]["IncomeUnitSource"][];
 			tax_overview_source: components["schemas"]["IncomeTaxOverviewSource"] | null;
+			/** @description Per-matter accounts after netting explicitly marked correction accounts against their base account (computed in `packages/haushalt` so clients never net accounts by label). */
+			netted_accounts?: components["schemas"]["NettedIncomeAccount"][];
+			/** @description Per-year, per-account amounts pre-aggregated across units for multi-year account courses, omitting row-only fallbacks. */
+			course_accounts?: components["schemas"]["IncomeCourseAccount"][];
+			/** @description Original-plan per-account amounts pre-aggregated across units for multi-year courses when a supplementary budget dropped single accounts (uses `all_dropped_original_accounts` when a partial tax overview covers part of the row). */
+			dropped_course_accounts?: components["schemas"]["IncomeCourseAccount"][];
+			/** @description Verdict when non-cash or internal-charge accounts make up strictly more than 50 % of `amount_eur`, or null otherwise. */
+			cash_effect_dominance?: components["schemas"]["CashEffectDominance"] | null;
+			/** @description Sum of `dropped_original_accounts` in whole euros when the full row fell back to dropped originals, or null when no accounts were dropped or a partial tax overview covers part of the row. */
+			dropped_original_total_eur?: number | null;
 		};
 		/** @description One transfer-levy or interest-paid account (or synthetic other-units interest residual) under "paid on to district and state". */
 		LevyAccount: {

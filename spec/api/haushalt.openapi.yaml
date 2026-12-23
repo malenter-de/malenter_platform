@@ -2435,6 +2435,102 @@ components:
         unit_code: {type: [string, "null"]}
         unit_name: {type: string}
         amount_eur: {type: integer}
+    NettedIncomeAccount:
+      type: object
+      description: >-
+        One per-matter income account after netting explicitly marked
+        correction accounts (such as EÖB Korrektur / Berichtigung / Storno)
+        against their base account under the same Kontenart prefix. Used for
+        overview previews and dominance verdicts while `accounts` keeps every
+        printed row verbatim.
+      additionalProperties: false
+      required:
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - cash_effect
+        - cash_effect_code
+        - chart_source
+        - amount_eur
+        - merged_items
+      properties:
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+        cash_effect_code: {type: [string, "null"]}
+        chart_source: {type: [string, "null"]}
+        amount_eur: {type: integer}
+        merged_items:
+          type: array
+          minItems: 1
+          description: Printed account numbers folded into this matter.
+          items: {type: string}
+    IncomeCourseAccount:
+      type: object
+      description: >-
+        One account's pre-aggregated amount within this fiscal year and income
+        kind (summed across central general-finance units when multiple units
+        report the same account number), keyed by a stable cross-year series
+        identifier so clients build multi-year courses without summing accounts.
+      additionalProperties: false
+      required:
+        - key
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - amount_eur
+      properties:
+        key:
+          type: string
+          minLength: 1
+          description: >-
+            Stable series identifier across years (`item:<account>` when an
+            account number is present, else `lbl:<normalized-label>`).
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        amount_eur: {type: integer}
+    CashEffectDominance:
+      type: object
+      description: >-
+        Verdict computed in `packages/haushalt` when internal charges or
+        non-cash accounts make up strictly more than 50 % of a kind's printed
+        positive amount (after netting paired correction accounts).
+      additionalProperties: false
+      required:
+        - kind
+        - internal_amount_eur
+        - non_cash_amount_eur
+        - total_affected_amount_eur
+        - is_all_non_cash
+        - reason_codes
+      properties:
+        kind:
+          type: string
+          enum: [internal, non_cash, mixed]
+        internal_amount_eur: {type: integer, minimum: 0}
+        non_cash_amount_eur: {type: integer, minimum: 0}
+        total_affected_amount_eur: {type: integer, minimum: 0}
+        is_all_non_cash:
+          type: boolean
+          description: >-
+            True when `kind` is `non_cash`, no cash account is non-zero, and
+            `non_cash_amount_eur` accounts for the whole row within 1 EUR per
+            netted account.
+        reason_codes:
+          type: array
+          description: >-
+            Machine-readable `cash_effect_code` identifiers contributing
+            positive non-cash amounts, sorted descending by amount.
+          items: {type: string}
     IncomeKind:
       type: object
       description: >-
@@ -2513,6 +2609,40 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/IncomeTaxOverviewSource"}
             - {type: "null"}
+        netted_accounts:
+          type: array
+          description: >-
+            Per-matter accounts after netting explicitly marked correction
+            accounts against their base account (computed in `packages/haushalt`
+            so clients never net accounts by label).
+          items: {$ref: "#/components/schemas/NettedIncomeAccount"}
+        course_accounts:
+          type: array
+          description: >-
+            Per-year, per-account amounts pre-aggregated across units for
+            multi-year account courses, omitting row-only fallbacks.
+          items: {$ref: "#/components/schemas/IncomeCourseAccount"}
+        dropped_course_accounts:
+          type: array
+          description: >-
+            Original-plan per-account amounts pre-aggregated across units for
+            multi-year courses when a supplementary budget dropped single
+            accounts (uses `all_dropped_original_accounts` when a partial
+            tax overview covers part of the row).
+          items: {$ref: "#/components/schemas/IncomeCourseAccount"}
+        cash_effect_dominance:
+          description: >-
+            Verdict when non-cash or internal-charge accounts make up strictly
+            more than 50 % of `amount_eur`, or null otherwise.
+          oneOf:
+            - {$ref: "#/components/schemas/CashEffectDominance"}
+            - {type: "null"}
+        dropped_original_total_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of `dropped_original_accounts` in whole euros when the full row
+            fell back to dropped originals, or null when no accounts were
+            dropped or a partial tax overview covers part of the row.
     LevyAccount:
       type: object
       description: >-
