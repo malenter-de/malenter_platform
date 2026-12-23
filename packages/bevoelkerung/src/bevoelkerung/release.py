@@ -280,7 +280,12 @@ def write_release_files(
     project_name: str | None = None,
     spec_tables_dir: Path | None = None,
 ) -> Path:
-    """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
+    """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
+
+    Atomically populates a staging folder under ``<out_dir>/bevoelkerung/`` and
+    renames it to ``<out_dir>/bevoelkerung/<label>/``, refusing to overwrite an
+    existing release folder.
+    """
     ordered_sources = _ordered_manifest_sources(source, sources)
     license_text = render_license_text(
         label=label,

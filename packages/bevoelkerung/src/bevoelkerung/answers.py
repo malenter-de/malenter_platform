@@ -130,7 +130,25 @@ def load_release(
     *,
     dataset_id: str = DATASET_ID,
 ) -> PublishedPopulationRelease:
-    """Read one released population snapshot from ``published.*`` alone."""
+    """Read one released population snapshot from ``published.*`` alone.
+
+    Uses only ``SELECT`` statements against ``published.release``,
+    ``published.source`` and ``published.bevoelkerung_population``, so it works
+    under ``malenter_api``.
+
+    Args:
+        connection: Open ``psycopg`` connection.
+        release: Release label (for example ``"2026-12-17.1"``) or ``"latest"``.
+        dataset_id: Dataset identifier in ``published.release`` (default ``"bevoelkerung"``).
+
+    Returns:
+        A :class:`PublishedPopulationRelease` holding the release, its source(s) and its rows.
+
+    Raises:
+        ProblemError: If no matching release exists in ``published.release``.
+        ValueError: If ``published.source`` is empty, lacks a licence, or omits a
+            source referenced by the released rows.
+    """
     with connection.cursor() as cur:
         release_obj = load_published_release_row(cur, dataset_id, release)
         rows = _load_population_rows(cur, release_obj.release_id)

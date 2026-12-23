@@ -19,14 +19,14 @@ ideas. The landing page itself is `~/code/web/malenter.de`, a site of its
 own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
 
 - **Built so far:** `malenter` (`discover`, `db` with its
-  migrations, and the shared release code);
+  migrations, and shared instance, load, release, freeze and CLI mechanics);
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines; checks every total);
   `haushalt` (load, register, release, freeze, answers); `bevoelkerung`
-  (load, release, answers); the budget portal `web/haushalt/` (live as a
-  prototype at `haushalt.malenter.de` with frozen answers); and the
-  deploy workflow `.github/workflows/haushalt.yml`. A running API server,
-  the MCP server and the other datasets of
+  and `finanzstatistik` (load, release, freeze, answers); the budget portal
+  `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
+  answers); and the deploy workflow `.github/workflows/haushalt.yml`. A running
+  API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it
   is Kyell's, and the commit that changes one changes the document with
   it.

@@ -1,8 +1,18 @@
 """Command-line interface for the ``bevoelkerung`` application package.
 
+Usage::
+
+    python -m bevoelkerung load --instance <dir> --source <id> \\
+        --fetched-at <ISO date or time> [--verify-timeline <csv>] <file>...
+    python -m bevoelkerung release --instance <dir> --out <dir> \\
+        --released-by <name> [--note <text>]
+    python -m bevoelkerung freeze --release <label|latest> --out <dir> \\
+        [--spec <path>]
+
 Delegates argument parsing, database setup and error handling to
-:mod:`malenter.cli`. Exits ``0`` on success and ``1`` on any error, printing
-the reason to ``stderr``.
+:mod:`malenter.cli`, reading ``MALENTER_DATABASE_URL`` through
+:mod:`malenter.config` and nowhere else. Exits ``0`` on success and ``1`` on
+any error, printing the reason to ``stderr``.
 """
 
 from __future__ import annotations

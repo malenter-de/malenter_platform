@@ -14,7 +14,8 @@ statistics under `/daten/` (files and frozen read-API answers),
 repository at [malenter.de](https://malenter.de).
 
 - **Built:** `packages/malenter/` (database and its migrations,
-  shared release code, `malenter.discover`),
+  shared instance, load, release, freeze and CLI mechanics,
+  `malenter.discover`),
   [`packages/budget_pdf/`](packages/budget_pdf/README.md) (reads budget
   plans, supplementary budgets and pages drawn as outlines; checks every
   total), `packages/haushalt/` (load, register, release, freeze,

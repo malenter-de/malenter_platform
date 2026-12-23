@@ -514,7 +514,14 @@ class TableReleaseSpec[TPreState, TContext, TResult]:
         released_at: datetime | None = None,
         spec_tables_dir: Path | None = None,
     ) -> TResult:
-        """Run one transactional release for this dataset specification."""
+        """Run one transactional release under ``SET LOCAL ROLE malenter_release``.
+
+        Copies the instance area's rows into ``published.*``, records
+        ``core.release``, ``published.release`` and ``published.source`` rows,
+        and (when ``out_dir`` is given) atomically stages and renames the
+        release folder ``<out_dir>/<dataset>/<label>/`` without touching
+        earlier releases.
+        """
         return release_table(
             connection,
             instance,

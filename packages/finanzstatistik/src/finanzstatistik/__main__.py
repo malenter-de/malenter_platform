@@ -1,8 +1,19 @@
 """Command-line interface for the ``finanzstatistik`` application package.
 
+Usage::
+
+    python -m finanzstatistik load --instance <dir> --source <id> \\
+        --fetched-at <ISO date or time> <file>...
+    python -m finanzstatistik release --instance <dir> --out <dir> \\
+        --released-by <name> [--note <text>]
+    python -m finanzstatistik freeze --release <label|latest> --out <dir> \\
+        [--spec <path>]
+    python -m finanzstatistik compare [--release <label|latest>] [--ars <ars>]
+
 Delegates ``load``, ``release`` and ``freeze`` mechanics to :mod:`malenter.cli`
-and adds the finance-statistics-specific ``compare`` subcommand. Exits ``0`` on
-success and ``1`` on any error, printing the reason to ``stderr``.
+(reading ``MALENTER_DATABASE_URL`` through :mod:`malenter.config` and nowhere
+else) and adds the finance-statistics-specific ``compare`` subcommand. Exits
+``0`` on success and ``1`` on any error, printing the reason to ``stderr``.
 """
 
 from __future__ import annotations

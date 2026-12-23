@@ -201,7 +201,11 @@ def render_license_text(
     sources: Sequence[SourceInfo],
     project_name: str | None = None,
 ) -> str:
-    """Render ``LICENSE.txt`` naming every source and crediting each as its licence requires."""
+    """Render ``LICENSE.txt`` naming every source and crediting each as its licence requires.
+
+    Sources under ``CC0-1.0`` need no attribution and are marked accordingly while
+    still being named for provenance.
+    """
     ordered_sources = tuple(sorted(sources, key=lambda src: src.key))
     if not ordered_sources:
         msg = "Cannot render LICENSE.txt without at least one source"
@@ -304,7 +308,12 @@ def write_release_files(
     project_name: str | None = None,
     spec_tables_dir: Path | None = None,
 ) -> Path:
-    """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``."""
+    """Write the release dataset files, ``datapackage.json``, ``LICENSE.txt`` and ``manifest.json``.
+
+    Atomically populates a staging folder under ``<out_dir>/finanzstatistik/``
+    and renames it to ``<out_dir>/finanzstatistik/<label>/``, refusing to
+    overwrite an existing release folder.
+    """
     ordered_sources = tuple(sorted(sources, key=lambda src: src.key))
     license_text = render_license_text(
         label=label,
@@ -381,7 +390,12 @@ def _collect_release_breaks(
     loaded_rows: Sequence[Sequence[Any]],
     source_configs: Mapping[str, SourceConfig],
 ) -> list[tuple[int, str, str, str, int, str, str, str]]:
-    """Collect declared series breaks whose fiscal year falls inside a released series."""
+    """Collect declared series breaks whose fiscal year falls inside a released series.
+
+    A break at ``fiscal_year`` marks a change between an earlier year and
+    ``fiscal_year``, so it applies to a released ``(ars, indicator, source_key)``
+    series only when ``first_year < fiscal_year <= last_year``.
+    """
     series_years: dict[tuple[str, str, str], list[int]] = defaultdict(list)
     for row in loaded_rows:
         ars = str(row[0]).strip()

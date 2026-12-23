@@ -89,7 +89,8 @@ A new dataset package under `packages/<name>/` (beside `bevoelkerung` and
 [`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts).
 The gate stage `Shared Mechanics` in
 [`scripts/project_checks.py`](../scripts/project_checks.py) refuses copies of
-those mechanics across packages.
+those mechanics across dataset packages, out of `malenter`, or across web API
+clients outside `frozen.ts`.
 
 ### What a new dataset gets
 
@@ -123,7 +124,10 @@ those mechanics across packages.
      payloads (reusing `malenter.freeze` for release/source loading and area grouping).
    - `freeze.py` & `__main__.py`: declarative `AreaFreezeSpec` and `DatasetCliSpec`.
 3. **Configuration, recipes & tests** — `[datasets.<name>]` in
-   `instances/<name>/instance.toml`, source file under `instances/<name>/sources/`,
-   `local.just` load/release/freeze recipes, generated TypeScript client via
+   `instances/<instance>/instance.toml`, source file under
+   `instances/<instance>/sources/`, `local.just` load/release/freeze recipes,
+   an entry in `CONTRACTS` of
+   [`web/haushalt/scripts/gen-api.mjs`](../web/haushalt/scripts/gen-api.mjs)
+   to generate the TypeScript schema types plus a thin client module wired with
    `createOptionalAreaClient`, and unit / integration / system tests.
 

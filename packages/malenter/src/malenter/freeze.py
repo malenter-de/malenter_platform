@@ -601,7 +601,12 @@ class AreaFreezeSpec[TRelease]:
         release: str = "latest",
         spec_path: Path | None = None,
     ) -> list[Path]:
-        """Validate and write every frozen read-API answer to ``out_dir``."""
+        """Validate every frozen read-API answer against the OpenAPI contract and write JSON files.
+
+        Database reads touch only ``published.*`` (compatible with
+        ``malenter_api``). Fails without writing if any answer violates the
+        contract, and prunes stale JSON files under ``prune_subdir``.
+        """
         return freeze_dataset_release(
             source_data,
             out_dir,

@@ -185,7 +185,26 @@ def load_release(
     *,
     dataset_id: str = DATASET_ID,
 ) -> PublishedFinanceStatsRelease:
-    """Read one released finance-statistics snapshot from ``published.*`` alone."""
+    """Read one released finance-statistics snapshot from ``published.*`` alone.
+
+    Uses only ``SELECT`` statements against ``published.release``,
+    ``published.source``, ``published.finanzstatistik_indicator`` and
+    ``published.finanzstatistik_break``, so it works under ``malenter_api``.
+
+    Args:
+        connection: Open ``psycopg`` connection.
+        release: Release label (for example ``"2026-12-18.1"``) or ``"latest"``.
+        dataset_id: Dataset identifier in ``published.release`` (default ``"finanzstatistik"``).
+
+    Returns:
+        A :class:`PublishedFinanceStatsRelease` holding the release, its sources,
+        its indicator rows and its declared series breaks.
+
+    Raises:
+        ProblemError: If no matching release exists in ``published.release``.
+        ValueError: If ``published.source`` is empty, lacks a licence, or omits a
+            source referenced by the released rows.
+    """
     with connection.cursor() as cur:
         release_obj = load_published_release_row(cur, dataset_id, release)
         rows = _load_indicator_rows(cur, release_obj.release_id)
