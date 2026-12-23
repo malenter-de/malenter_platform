@@ -39,6 +39,8 @@ from __future__ import annotations
 import ast
 import collections
 import difflib
+import importlib.util
+import json
 import re
 import sys
 from collections.abc import Callable, Mapping
@@ -757,6 +759,42 @@ def _scan_web_form_row_violations(
     return violations
 
 
+def _expected_row_meta_payload() -> dict[str, object]:
+    """Load canonical row-spec metadata from ``packages/budget_pdf/src/budget_pdf/state_forms.py``."""
+    state_forms_path = PROJECT_ROOT / "packages/budget_pdf/src/budget_pdf/state_forms.py"
+    spec = importlib.util.spec_from_file_location("_gate_state_forms", state_forms_path)
+    if spec is None or spec.loader is None:
+        msg = f"Unable to load {state_forms_path}"
+        raise RuntimeError(msg)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+        payload = module.row_specs_payload()
+    finally:
+        sys.modules.pop(spec.name, None)
+    return payload
+
+
+def _check_web_row_meta_sync(root: Path) -> list[str]:
+    """Verify ``web/haushalt/tests/helpers/row-meta.json`` matches ``budget_pdf.state_forms``."""
+    meta_path = root / "web/haushalt/tests/helpers/row-meta.json"
+    if not meta_path.is_file():
+        return []
+    try:
+        actual = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"web/haushalt/tests/helpers/row-meta.json: unreadable JSON ({exc})"]
+    expected = _expected_row_meta_payload()
+    if actual != expected:
+        return [
+            "web/haushalt/tests/helpers/row-meta.json: out of sync with "
+            "packages/budget_pdf/src/budget_pdf/state_forms.py; regenerate with "
+            "`uv run python web/haushalt/scripts/gen-row-meta.py`"
+        ]
+    return []
+
+
 def find_form_row_violations(
     root: Path = PROJECT_ROOT,
     *,
@@ -994,6 +1032,7 @@ def find_form_row_violations(
                 )
 
     violations.extend(_scan_web_form_row_violations(root, allowed_files, matched_allowlist))
+    violations.extend(_check_web_row_meta_sync(root))
 
     for stale_path in sorted(set(allowed_files) - matched_allowlist):
         violations.append(
@@ -1263,8 +1302,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Form Rows": [
         "scripts/project_checks.py",
+        "packages/budget_pdf/src/budget_pdf/state_forms.py",
         "packages/haushalt/src/**/*.py",
         "web/*/src/**",
+        "web/haushalt/tests/helpers/row-meta.json",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",
