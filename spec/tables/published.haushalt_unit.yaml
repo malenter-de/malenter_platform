@@ -30,3 +30,18 @@ columns:
     type: text
     nullable: true
     description: The unit directly above it; null at the top.
+  - name: is_whole_budget
+    type: boolean
+    description: "Whether this unit represents the whole budget (either an overall plan table or a level declared in root_levels)."
+  - name: moved_to_year
+    type: integer
+    nullable: true
+    description: "Fiscal year from which this unit moved to another key, from the instance's unit moves; null unless moved."
+  - name: moved_to_key
+    type: text
+    nullable: true
+    description: "Key of the unit this unit moved to, from the instance's unit moves; null unless moved."
+  - name: building_for_slug
+    type: text
+    nullable: true
+    description: "Slug of the task unit in the same plan year whose building this unit holds, from the instance's building relations; null unless set."
