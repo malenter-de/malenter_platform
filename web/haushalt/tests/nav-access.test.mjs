@@ -392,15 +392,35 @@ test("hh-arch-portal Req 1: parsePortalConfig validates every required [portal] 
 		const customInst = path.join(tmpDir, "custom-instance.toml");
 		await writeFile(customInst, renderToml(null), "utf8");
 		const prevInstFile = process.env.HAUSHALT_INSTANCE_FILE;
+		const prevApiDir = process.env.HAUSHALT_API_DIR;
 		try {
 			process.env.HAUSHALT_INSTANCE_FILE = customInst;
 			const loaded = loadPortalConfigSync();
 			assert.equal(loaded.site, "https://budget.example.invalid");
 			assert.equal(loaded.projectName, "TestProjekt");
 			assert.equal(loaded.imprint.de, "https://example.invalid/impressum/");
+
+			// M2: explicit HAUSHALT_INSTANCE_FILE belonging to another ARS must be refused.
+			assert.throws(
+				() => loadPortalConfigSync({ ars: "111111111111" }),
+				/999990000000/,
+				"HAUSHALT_INSTANCE_FILE with mismatched [area].ars must throw",
+			);
+
+			// M2: loadPortalConfigSync must throw when no instance declares the requested ARS
+			// instead of silently falling back to another municipality's instance.toml.
+			delete process.env.HAUSHALT_INSTANCE_FILE;
+			delete process.env.HAUSHALT_API_DIR;
+			assert.throws(
+				() => loadPortalConfigSync({ ars: "111111111111" }),
+				/111111111111/,
+				"loadPortalConfigSync must refuse foreign instance fallback when no instance declares the ARS",
+			);
 		} finally {
 			if (prevInstFile === undefined) delete process.env.HAUSHALT_INSTANCE_FILE;
 			else process.env.HAUSHALT_INSTANCE_FILE = prevInstFile;
+			if (prevApiDir === undefined) delete process.env.HAUSHALT_API_DIR;
+			else process.env.HAUSHALT_API_DIR = prevApiDir;
 		}
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
