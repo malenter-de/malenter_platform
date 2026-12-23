@@ -140,7 +140,6 @@ export function planCentreTextFit(
 		maxLines = 2,
 		weightFactor = 1,
 		prefix = "",
-		compactFallback,
 	}: {
 		availAt288: number;
 		availAt328: number;
@@ -148,8 +147,6 @@ export function planCentreTextFit(
 		maxLines?: number;
 		weightFactor?: number;
 		prefix?: string;
-		/** Optional complete, ellipsis-free short label used on narrow rings when `text` does not fit. */
-		compactFallback?: string;
 	},
 ): CentreTextFit {
 	const trimmed = text.trim();
@@ -159,16 +156,12 @@ export function planCentreTextFit(
 		return { mode: "full", compactText: trimmed };
 	}
 
-	const trimmedFallback = compactFallback?.trim();
-	const compactText =
-		trimmedFallback && fitsCentreLines(trimmedFallback, availAt288, { maxLines, fontPx: 12, weightFactor, prefix })
-			? trimmedFallback
-			: shortenCentreText(trimmed, availAt288, {
-					maxLines,
-					fontPx: 12,
-					weightFactor,
-					prefix,
-				});
+	const compactText = shortenCentreText(trimmed, availAt288, {
+		maxLines,
+		fontPx: 12,
+		weightFactor,
+		prefix,
+	});
 
 	if (fitsCentreLines(trimmed, availAt328, { maxLines, fontPx: 12, weightFactor, prefix })) {
 		return { mode: "compact-xs", compactText };
@@ -273,8 +266,6 @@ interface Props {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang?: string;
-	/** Optional complete, ellipsis-free short label for narrow ring centres (< 448 px). */
-	centreCompactLabel?: string;
 	/** Optional maximum SVG viewBox width; wide side labels demote to number keys so the ring centre stays readable. */
 	maxSvgWidth?: number;
 	/** Optional second total shown in the ring centre when split and totals come from different bases (M9). */
@@ -313,7 +304,6 @@ const {
 	centreAmountExact,
 	centreLabel,
 	centreLabelLang,
-	centreCompactLabel,
 	maxSvgWidth,
 	centreSecondary = null,
 	parentHref,
@@ -654,7 +644,6 @@ const ringData = $derived.by(() => {
 		availAt448: centreWidthAt(448) - 2,
 		maxLines: 2,
 		weightFactor: 1,
-		compactFallback: centreCompactLabel,
 	});
 	const parentFit = parentLabel
 		? planCentreTextFit(parentLabel, {

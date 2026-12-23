@@ -250,28 +250,6 @@ const PLAIN_EXPENSE_KIND_LABELS: Record<number, Record<Locale, string>> = {
 	16: { de: "Sonstiges", en: "Other expenses" },
 };
 
-/**
- * Strict contractions / hyphenations of plain income-kind titles for narrow 320 px ring centres.
- * Only used when the full title cannot fit even at base ring width (540): all other kinds fit in
- * full once wide equatorial side labels demote to ranked number keys with the adjacent list.
- */
-const PLAIN_INCOME_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {
-	9: { de: "Bestands-veränderungen", en: "Inventory changes" },
-};
-
-/** All plain expense-kind titles fit in full at base ring width (540), so no substitute compact labels are used. */
-const PLAIN_EXPENSE_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {};
-
-/** Optional complete short label for narrow income-kind ring centres (< 448 px). */
-export function plainIncomeKindCompactLabel(row: number, locale: Locale): string | undefined {
-	return PLAIN_INCOME_KIND_COMPACT_LABELS[row]?.[locale];
-}
-
-/** Optional complete short label for narrow expense-kind ring centres (< 448 px). */
-export function plainExpenseKindCompactLabel(row: number, locale: Locale): string | undefined {
-	return PLAIN_EXPENSE_KIND_COMPACT_LABELS[row]?.[locale];
-}
-
 /** Plain-language display title for an ordinary income kind row (1–9). */
 export function plainIncomeKindLabel(row: number, locale: Locale): string | null {
 	const mapped = PLAIN_INCOME_KIND_LABELS[row]?.[locale];

@@ -792,7 +792,6 @@ export interface PreparedLevelExplorer {
 	centreAmountExact: string;
 	centreLabel: string;
 	centreLabelLang: string | undefined;
-	centreCompactLabel?: string;
 	maxSvgWidth?: number;
 	centreSecondary?: RingCentreSecondary | null;
 	parentHref: string | undefined;

@@ -13,14 +13,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { copy } from "../src/copy/index.ts";
-import {
-	expenseKindRoute,
-	incomeKindRoute,
-	plainExpenseKindCompactLabel,
-	plainExpenseKindLabel,
-	plainIncomeKindCompactLabel,
-	plainIncomeKindLabel,
-} from "../src/i18n/routes.ts";
+import { expenseKindRoute, incomeKindRoute } from "../src/i18n/routes.ts";
 import {
 	ACCOUNT_CHART_ENTRIES,
 	formatChartAccountLabel,
@@ -755,44 +748,6 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 		"expense course must keep the newest non-empty label (2021), not the empty 2022 fallback",
 	);
 	assert.doesNotMatch(expSeries.label, /im Plan ohne Namen/i);
-});
-
-test("compact ring-centre kind labels are strict contractions of the full title, never different words", () => {
-	const isStrictContraction = (full, compact) => {
-		const normFull = full.trim().toLowerCase();
-		const normCompact = compact.trim().toLowerCase();
-		// Either exact same characters with hyphenation added (e.g. "Bestands-veränderungen"),
-		// or a clean leading prefix of the full title.
-		if (normCompact.replaceAll("-", "") === normFull.replaceAll("-", "")) return true;
-		return normFull.startsWith(normCompact);
-	};
-
-	for (const locale of ["de", "en"]) {
-		for (let row = 1; row <= 9; row += 1) {
-			const full = plainIncomeKindLabel(row, locale);
-			const compact = plainIncomeKindCompactLabel(row, locale);
-			if (compact !== undefined) {
-				assert.ok(full, `income row ${row} (${locale}) with compact "${compact}" must have a full label`);
-				assert.equal(
-					isStrictContraction(full, compact),
-					true,
-					`income row ${row} (${locale}) compact "${compact}" must be a contraction of "${full}"`,
-				);
-			}
-		}
-		for (let row = 11; row <= 16; row += 1) {
-			const full = plainExpenseKindLabel(row, locale);
-			const compact = plainExpenseKindCompactLabel(row, locale);
-			if (compact !== undefined) {
-				assert.ok(full, `expense row ${row} (${locale}) with compact "${compact}" must have a full label`);
-				assert.equal(
-					isStrictContraction(full, compact),
-					true,
-					`expense row ${row} (${locale}) compact "${compact}" must be a contraction of "${full}"`,
-				);
-			}
-		}
-	}
 });
 
 test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
