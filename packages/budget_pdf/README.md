@@ -43,7 +43,10 @@ prints the financing accounts `692xxxx`–`793xxxx` directly below row 36;
 `state_forms.FINANCING_ACCOUNT_GROUPS` maps those statutory Schleswig-Holstein
 account groups back to rows 37 to 42; all named model-form rows, closing-line
 roles, product-framework patterns and § 6 Abs. 1 Nr. 1 tax-overview catalogue
-entries live together in `src/budget_pdf/state_forms.py`). When rows 37 to 43 are printed on
+entries live together in `src/budget_pdf/state_forms.py`, and the state
+chart-of-accounts table with written-out labels, non-cash / internal-charge
+marks and district-levy account classification lives in
+`src/budget_pdf/account_chart.py`). When rows 37 to 43 are printed on
 the page, they are read as normal rows with their items under them and
 checked by row 43's rule.
 

@@ -456,7 +456,13 @@ uv run --locked python -m haushalt.release \
     released row count, applied `[[tax_overview_column]]` entries, and
     any annual-accounts discrepancies. Footnotes marking cameral-budget years
     are preserved so `haushalt.freeze` derives `breaks` automatically in
-    `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`).
+    `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`);
+  - for income row-sum checks (migration `0019`): for every fiscal year and
+    view (`default`, `planned`), `haushalt.release` sums the individual
+    accounts of every ordinary-income kind and of the transfer-levies and
+    interest-paid blocks, compares each sum against the printed row, and
+    persists the check outcomes in `published.haushalt_income_check` (read back
+    by `getIncome`).
   Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
   `tax_overview.csv` (when tax overview tables are present),
   `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
@@ -535,13 +541,24 @@ uv run --locked python -m haushalt.freeze \
   (`UnitDetail.tables[].lines`), and every `amend` correction in
   `Document.corrections` carries its named statutory `block` (such as
   `ordinary_income`, `ordinary_expenses`, `financial`, `internal`,
-  `investing_in`, `investing_out`, `financing`) and `total` flag derived from
+  `investing_in`, `investing_out`, `financing`, `third_party_funds` for
+  financial sub-rows `35a`–`35c`) and `total` flag derived from
   `budget_pdf.state_forms`, and every kind and table line carries its plain
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
+  Every fiscal year in `Budget.years` is also frozen under `getIncome`
+  (`/v1/budget/{ars}/income/{fiscal_year}.json`), answering income by kind and
+  single account together with `"Paid on to district and state"` (`levies`,
+  identifying the district levy strictly by statutory account number `5372*`
+  from `budget_pdf.account_chart`), release-time row-sum check results from
+  `published.haushalt_income_check`, and state chart-of-accounts annotations
+  (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
+  `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
+  `AccountsItem`).
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
-  this metadata was added lacks `block`: run `haushalt release` and
-  `haushalt freeze` again before building the portal.
+  these fields or `income/{fiscal_year}.json` were added aborts the portal
+  build: run `haushalt release` and `haushalt freeze` again before building the
+  portal.
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.

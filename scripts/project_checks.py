@@ -694,10 +694,24 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"|\blabel\b\s*\.\s*match\s*\(\s*/[^/\n]*"
             r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
             r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
-            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))[^/\n]*/)",
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))[^/\n]*/"
+            r"|\blabel\b(?:\s*\.\s*(?:to(?:Locale)?(?:Lower|Upper)Case|trim)\s*\(\s*\))*"
+            r"\s*\.\s*(?:includes|indexOf|startsWith|endsWith)\s*\(\s*[\"'`][^\"'`\n]*"
+            r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
+            r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag)))",
             re.IGNORECASE,
         ),
     ),
+)
+
+_WEB_ROW_ENUM_RE = re.compile(
+    rf"\benum\s+[A-Za-z0-9_]*(?:Row|Kind)[A-Za-z0-9_]*\s*\{{[^}}]*=\s*{_WEB_ROW_1_TO_48}\b",
+    re.DOTALL,
+)
+_WEB_NUMERIC_MAP_DECL_RE = re.compile(
+    rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*"
+    rf"new\s+Map\s*(?:<[^>]+>)?\s*\(\s*\[\s*\[\s*{_WEB_ROW_1_TO_48}\b"
 )
 
 _WEB_ROW_SWITCH_RE = re.compile(
@@ -814,6 +828,19 @@ def _scan_web_form_row_violations(
         for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
             lineno = code_text.count("\n", 0, match.start()) + 1
             file_hits.append((lineno, "row-number-switch"))
+
+        for match in _WEB_ROW_ENUM_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, match.start()) + 1
+            file_hits.append((lineno, "form-row-const"))
+
+        numeric_map_names = {m.group(1) for m in _WEB_NUMERIC_MAP_DECL_RE.finditer(code_text)}
+        for name in sorted(numeric_map_names):
+            use_re = re.compile(
+                rf"\b{re.escape(name)}\s*\.\s*(?:get|has)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
+            )
+            for match in use_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-keyed-kind-map"))
 
         if is_explain_copy_file:
             for match in _WEB_EXPLAIN_KINDS_MAP_RE.finditer(code_text):
@@ -1239,6 +1266,31 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
         "copy-level-plain-names",
         re.compile(
             r"""(?:\blevelPlainNames\b|["']?(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)["']?\s*:|(?i:Welcher\s+Sachbereich\s+verantwortet))""",
+        ),
+        False,
+        False,
+    ),
+    (
+        "general-finance-product-code",
+        re.compile(
+            r"""(?:\b(?:TAX_TRANSFER_CODE_PREFIX|GENERAL_FINANCE_CODE_PREFIX|GENERAL_FINANCE_TAX_TRANSFER_PREFIX|GENERAL_FINANCE_MANAGEMENT_PREFIX)\b|\^?6\\?\.1\\?\.[12]\b)""",
+        ),
+        False,
+        False,
+    ),
+    (
+        "district-levy-label-match",
+        re.compile(
+            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage)""",
+            re.IGNORECASE,
+        ),
+        True,
+        True,
+    ),
+    (
+        "account-chart-table",
+        re.compile(
+            r"""(?:\b(?:ACCOUNT_CHART_ENTRIES|lookupAccountChart|formatChartAccountLabel|EOB_CORRECTION_EXPANSION|TRUNCATED_LABEL_PATTERNS)\b|02_Kontenrahmen|\bKontenrahmen\s+SH\b)""",
         ),
         False,
         False,
