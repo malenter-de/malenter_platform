@@ -67,7 +67,7 @@ import {
 	formatPagesOrDerived,
 	type MultiYearSupplementEntry,
 } from "../lib/supplements.ts";
-import { resolveAcceptedTaxOverviewRowAccounts } from "../lib/tax-overview.ts";
+import { resolveTaxOverviewKnownAccountsForRow } from "../lib/tax-overview.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -161,7 +161,7 @@ for (const fy of getNavigableYears(budget)) {
 	const yearDetails = gfDetailsByPlanYear.get(planYear);
 	if (!yearDetails) continue;
 	const yearDetailsList = [...yearDetails.values()];
-	const acceptedByFy = new Map<number, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	const acceptedByFy = new Map<number, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
 	for (const detail of yearDetailsList) {
 		for (const table of detail.tables) {
 			if (table.statement !== "result") continue;
@@ -175,7 +175,6 @@ for (const fy of getNavigableYears(budget)) {
 					rowItemLines.some((l) => (l.replaced?.[colIdx] ?? null) !== null);
 				for (const line of table.lines) {
 					if (line.row !== row) continue;
-					if (rowItemsAllDropped && line.item !== null) continue;
 					const rep = line.replaced?.[colIdx] ?? null;
 					if (!rep) continue;
 					let inForce = line.amounts[colIdx] ?? null;
@@ -183,11 +182,12 @@ for (const fy of getNavigableYears(budget)) {
 					if (inForce === null && line.item !== null && taxOverview) {
 						let accepted = acceptedByFy.get(col.fiscal_year);
 						if (!accepted) {
-							accepted = resolveAcceptedTaxOverviewRowAccounts(
+							accepted = resolveTaxOverviewKnownAccountsForRow(
 								taxOverview,
 								row,
 								{ fiscalYear: col.fiscal_year, role: "plan" },
 								yearDetailsList,
+								{ planYear },
 							);
 							acceptedByFy.set(col.fiscal_year, accepted);
 						}
@@ -197,6 +197,7 @@ for (const fy of getNavigableYears(budget)) {
 							isTaxOverviewRounded = true;
 						}
 					}
+					if (rowItemsAllDropped && line.item !== null && inForce === null) continue;
 					if (inForce === rep.amount_eur) continue;
 					incomeKindYearsSuppEntries.push({
 						fiscalYear: col.fiscal_year,

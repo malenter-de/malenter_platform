@@ -38,6 +38,20 @@ export interface AcceptedTaxOverviewRow {
 	};
 }
 
+export interface AcceptedTaxOverviewPartialRow {
+	row: number;
+	rowLabel: string | null;
+	/** Account-mapped overview lines (`line.account !== null`) whose accounts appear in `details`. */
+	lines: { line: TaxOverviewLine; obs: TaxOverviewObservation }[];
+	accountsByCode: Map<string, AcceptedTaxOverviewAccountMatch>;
+	matchedSum: number;
+	printedUnitsRowSum: number;
+	/** Remaining amount of the unit row not printed singly in the overview (0 if within rounding). */
+	remainderAmount: number;
+	unitRowPages: number[];
+	meta: AcceptedTaxOverviewRow["meta"];
+}
+
 function findTableColumnIndex(table: Table, col: ColumnRef): number {
 	return table.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
 }
@@ -54,28 +68,35 @@ function pickRowResultTable(detail: UnitDetail, row: number): Table | null {
 }
 
 /**
- * Find the newest `supplementary_budget` observation for a fiscal year in a
- * `TaxOverviewYearValue`, checking the selected top-level observation first and
- * falling back to `val.others` so later budget plans selecting the same fiscal
- * year never hide an applied supplement's preliminary-report breakdown.
+ * Find the newest `supplementary_budget` plan observation for `targetPlanYear`
+ * in a `TaxOverviewYearValue`, checking the selected top-level observation and
+ * `val.others`. Requires `kind === "plan"` and `source_plan_year === targetPlanYear`
+ * so a later supplement printing a result for the same fiscal year never hides
+ * or replaces this plan's in-force figure (M4).
  */
 export function findSupplementTaxOverviewObservation(
 	val: TaxOverviewYearValue | undefined,
+	targetPlanYear?: number,
 ): TaxOverviewObservation | null {
 	if (!val) return null;
-	if (val.source_kind === "supplementary_budget" && val.supplement !== null) {
-		return val;
-	}
+	const expectedPlanYear = targetPlanYear ?? val.fiscal_year;
 	let best: TaxOverviewObservation | null = null;
-	for (const other of val.others ?? []) {
-		if (other.source_kind !== "supplementary_budget" || other.supplement === null) continue;
+	const consider = (obs: TaxOverviewObservation) => {
 		if (
-			!best ||
-			other.source_plan_year > best.source_plan_year ||
-			(other.source_plan_year === best.source_plan_year && (other.supplement ?? 0) > (best.supplement ?? 0))
+			obs.source_kind !== "supplementary_budget" ||
+			obs.supplement === null ||
+			obs.kind !== "plan" ||
+			obs.source_plan_year !== expectedPlanYear
 		) {
-			best = other;
+			return;
 		}
+		if (!best || (obs.supplement ?? 0) > (best.supplement ?? 0)) {
+			best = obs;
+		}
+	};
+	consider(val);
+	for (const other of val.others ?? []) {
+		consider(other);
 	}
 	return best;
 }
@@ -139,16 +160,17 @@ export function resolveAcceptedTaxOverviewRow(
 	row: number,
 	col: ColumnRef,
 	details: readonly UnitDetail[],
-	options?: { section?: "revenue" | "levy" },
+	options?: { section?: "revenue" | "levy"; planYear?: number },
 ): AcceptedTaxOverviewRow | null {
 	if (!taxOverview || col.role !== "plan") return null;
 
+	const targetPlanYear = options?.planYear ?? col.fiscalYear;
 	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
 	for (const line of taxOverview.lines) {
 		if (line.total || line.budget_row !== row) continue;
 		if (options?.section && line.section !== options.section) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
-		const obs = findSupplementTaxOverviewObservation(val);
+		const obs = findSupplementTaxOverviewObservation(val, targetPlanYear);
 		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
 		matching.push({ line, obs });
 	}
@@ -194,6 +216,98 @@ export function resolveAcceptedTaxOverviewRow(
 }
 
 /**
+ * Partial-row fallback for rows (such as Row 2 grants) where the overview's
+ * whole-row sum exceeds the unit's printed row total because an unmapped catch-all
+ * line (`account === null`) covers more than one unit, while specific account-mapped
+ * lines (`line.account !== null`, e.g. 4111000 / 4112000) match dropped item lines
+ * of `details` and stay within the unit's printed row total (M3).
+ */
+export function resolveTaxOverviewPartialRow(
+	taxOverview: TaxOverview | null | undefined,
+	row: number,
+	col: ColumnRef,
+	details: readonly UnitDetail[],
+	options?: { section?: "revenue" | "levy"; planYear?: number },
+): AcceptedTaxOverviewPartialRow | null {
+	if (!taxOverview || col.role !== "plan") return null;
+
+	// Collect account numbers that actually appear as item lines of `row` in `details`.
+	const unitItemCodes = new Set<string>();
+	for (const detail of details) {
+		for (const table of detail.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = findTableColumnIndex(table, col);
+			if (colIdx === -1) continue;
+			for (const line of table.lines) {
+				if (line.row === row && line.item !== null && line.breakdown !== false) {
+					const code = line.item.trim();
+					if (code) unitItemCodes.add(code);
+				}
+			}
+		}
+	}
+	if (unitItemCodes.size === 0) return null;
+
+	const targetPlanYear = options?.planYear ?? col.fiscalYear;
+	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
+	for (const line of taxOverview.lines) {
+		if (line.total || line.budget_row !== row || !line.account) continue;
+		if (options?.section && line.section !== options.section) continue;
+		if (!unitItemCodes.has(line.account.trim())) continue;
+		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
+		const obs = findSupplementTaxOverviewObservation(val, targetPlanYear);
+		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+		matching.push({ line, obs });
+	}
+	if (matching.length === 0) return null;
+
+	const { sum: printedUnitsRowSum, rowLabel, pages: unitRowPages } = sumPrintedUnitRowTotal(details, row, col);
+	if (printedUnitsRowSum === null) return null;
+
+	const matchedSum = matching.reduce((sum, m) => sum + m.obs.amount_eur, 0);
+	const firstObs = matching[0].obs;
+	const precisionEur = firstObs.precision_eur;
+	// Never accept if the matched single accounts themselves exceed the unit's printed row total beyond rounding.
+	if (matchedSum > printedUnitsRowSum + matching.length * precisionEur) {
+		return null;
+	}
+
+	const rawRemainder = printedUnitsRowSum - matchedSum;
+	const remainderAmount = rawRemainder > matching.length * precisionEur ? rawRemainder : 0;
+
+	const accountsByCode = new Map<string, AcceptedTaxOverviewAccountMatch>();
+	for (const { line, obs } of matching) {
+		if (!line.account) continue;
+		accountsByCode.set(line.account.trim(), {
+			amountEur: obs.amount_eur,
+			precisionEur: obs.precision_eur,
+			supplement: obs.supplement ?? 1,
+			sourcePlanYear: obs.source_plan_year,
+			page: obs.page,
+			documentSha256: obs.document_sha256,
+		});
+	}
+
+	return {
+		row,
+		rowLabel,
+		lines: matching,
+		accountsByCode,
+		matchedSum,
+		printedUnitsRowSum,
+		remainderAmount,
+		unitRowPages,
+		meta: {
+			supplement: firstObs.supplement ?? 1,
+			sourcePlanYear: firstObs.source_plan_year,
+			page: firstObs.page,
+			precisionEur: firstObs.precision_eur,
+			documentSha256: firstObs.document_sha256,
+		},
+	};
+}
+
+/**
  * Convenience wrapper returning only the account-keyed map for an accepted row
  * (empty map when the row is absent or declined by the rounding guard).
  */
@@ -202,6 +316,26 @@ export function resolveAcceptedTaxOverviewRowAccounts(
 	row: number,
 	col: ColumnRef,
 	details: readonly UnitDetail[],
+	options?: { planYear?: number },
 ): Map<string, AcceptedTaxOverviewAccountMatch> {
-	return resolveAcceptedTaxOverviewRow(taxOverview, row, col, details)?.accountsByCode ?? new Map();
+	return resolveAcceptedTaxOverviewRow(taxOverview, row, col, details, options)?.accountsByCode ?? new Map();
+}
+
+/**
+ * Return every account-mapped preliminary-report figure known for `(row, col)`:
+ * uses the full accepted row when available (e.g. taxes, levies), else the
+ * verified partial-row accounts present in `details` (e.g. Row 2 key grants
+ * 4111000 / 4112000) so no notice falsely claims those accounts were omitted (M3).
+ */
+export function resolveTaxOverviewKnownAccountsForRow(
+	taxOverview: TaxOverview | null | undefined,
+	row: number,
+	col: ColumnRef,
+	details: readonly UnitDetail[],
+	options?: { section?: "revenue" | "levy"; planYear?: number },
+): Map<string, AcceptedTaxOverviewAccountMatch> {
+	const full = resolveAcceptedTaxOverviewRow(taxOverview, row, col, details, options);
+	if (full) return full.accountsByCode;
+	const partial = resolveTaxOverviewPartialRow(taxOverview, row, col, details, options);
+	return partial?.accountsByCode ?? new Map();
 }

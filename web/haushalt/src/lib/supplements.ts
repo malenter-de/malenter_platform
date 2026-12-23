@@ -51,7 +51,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
-import { resolveAcceptedTaxOverviewRowAccounts } from "./tax-overview.ts";
+import { resolveTaxOverviewKnownAccountsForRow } from "./tax-overview.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -1011,14 +1011,16 @@ export function buildUnitTableSupplementNotice(params: {
 	let allDerived = true;
 	let topRep: ReplacedAmount | null = null;
 
-	const acceptedByRowYear = new Map<string, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	const acceptedByRowYear = new Map<string, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
 	const getAcceptedFor = (rowNo: number, fiscalYear: number) => {
 		const cacheKey = `${rowNo}:${fiscalYear}`;
 		let cached = acceptedByRowYear.get(cacheKey);
 		if (!cached) {
 			cached =
 				detail && taxOverview
-					? resolveAcceptedTaxOverviewRowAccounts(taxOverview, rowNo, { fiscalYear, role: "plan" }, [detail])
+					? resolveTaxOverviewKnownAccountsForRow(taxOverview, rowNo, { fiscalYear, role: "plan" }, [detail], {
+							planYear,
+						})
 					: new Map();
 			acceptedByRowYear.set(cacheKey, cached);
 		}
@@ -1409,11 +1411,11 @@ export function buildAccountLinesSupplementNotice(params: {
 	};
 
 	const scopeDetails = unitSlugs.map((slug) => details.get(slug)).filter((d): d is UnitDetail => Boolean(d));
-	const taxOverviewByRow = new Map<number, ReturnType<typeof resolveAcceptedTaxOverviewRowAccounts>>();
+	const taxOverviewByRow = new Map<number, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
 	const getAcceptedRowAccounts = (rowNo: number) => {
 		let cached = taxOverviewByRow.get(rowNo);
 		if (!cached) {
-			cached = resolveAcceptedTaxOverviewRowAccounts(taxOverview, rowNo, col, scopeDetails);
+			cached = resolveTaxOverviewKnownAccountsForRow(taxOverview, rowNo, col, scopeDetails, { planYear });
 			taxOverviewByRow.set(rowNo, cached);
 		}
 		return cached;

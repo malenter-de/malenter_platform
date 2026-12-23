@@ -385,11 +385,12 @@ items = ["Umlage"]
 		assert.match(workedTaxSection, /tax-overview\.json/);
 		assert.match(workedTaxSection, /getTaxOverview/);
 
-		// R2 H1: when rows 1, 2 and 15 all drop single items (and Row 2 overview is declined by the
-		// rounding guard), topic "steuern" must include Row 2's printed row sum (6,573,700 EUR) so
-		// the 2026 headline and years table show 20,197,700 EUR rather than losing 6.57M EUR.
-		assert.match(topicTaxesDeText, /Zuwendungen und allgemeine Umlagen/);
-		assert.match(topicTaxesDeText, /6\.573\.700 €/);
+		// R2 H1 + R3 M3: when rows 1, 2 and 15 all drop single items (and Row 2's whole-row overview
+		// overshoots due to sonstige_finanzzuweisungen), topic "steuern" resolves Schlüsselzuweisungen
+		// (6,059,000 EUR) from the preliminary report and keeps the remaining 514,700 EUR of Row 2 so
+		// the 2026 headline and years table show 20,197,700 EUR rather than losing 6.57M EUR or overshooting.
+		assert.match(topicTaxesDeText, /Schlüsselzuweisungen/);
+		assert.match(topicTaxesDeText, /6\.059\.000 €/);
 		assert.match(topicTaxesDeText, /20\.197\.700 €/);
 		assert.doesNotMatch(topicTaxesDeText, /Zusammen:\s*13\.624\.000 €/);
 
@@ -580,12 +581,18 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 	assert.equal(row1.accounts.length, 1);
 	assert.equal(row1.accountsSum, 13_624_000);
 
-	// Row 2 MUST NOT use taxOverview (6,804,000 vs 6,573,700 exceeds 3 * 1,000 EUR rounding).
+	// Row 2 MUST NOT accept sonstige_finanzzuweisungen (which would overshoot 6,573,700 to 6,804,000),
+	// while resolving the account-mapped key grant 4111000 (6,059,000) and preserving the 6,573,700 total (R3 M3).
 	const row2 = extractRowAccounts([unitNode], detailsBySlug, 2, col, taxOverview);
-	assert.equal(row2.accounts.length, 0);
-	assert.equal(row2.taxOverviewSource, undefined);
+	assert.equal(row2.accounts.length, 1);
+	assert.equal(row2.accounts[0].item, "4111000");
+	assert.equal(row2.accounts[0].amount, 6_059_000);
+	assert.equal(row2.accountsSum, 6_573_700);
+	assert.equal(row2.rowFallbackEntries.length, 1);
+	assert.equal(row2.rowFallbackEntries[0].amount, 514_700);
 
-	// Topic "steuern" must include Row 1 (13,624,000) and NOT overstate by adding Row 2 (6,804,000 -> 20,428,000).
+	// Topic "steuern" must include Row 1 (13,624,000), Row 2's key grant (6,059,000) and remainder (514,700)
+	// = 20,197,700 (never dropping to 13,624,000 and never overshooting to 20,428,000).
 	const topic = {
 		id: "steuern",
 		nameDe: "Steuern und Zuweisungen",
@@ -612,10 +619,9 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		taxOverview,
 	});
 	assert.ok(topicParts);
-	// R2 H1 + F2: Row 1 uses taxOverview (13,624,000), Row 2 declines taxOverview (6,804,000) and
-	// falls back to unit 6.1.1's printed Row 2 sum (6,573,700) -> 20,197,700 (not 13,624,000, not 20,428,000).
 	assert.equal(topicParts.totalAmount, 20_197_700);
-	assert.ok(topicParts.entries.some((e) => e.row === 2 && e.amount === 6_573_700));
+	assert.ok(topicParts.entries.some((e) => e.itemCode === "4111000" && e.amount === 6_059_000));
+	assert.ok(topicParts.entries.some((e) => e.isOtherGroup && e.amount === 514_700));
 });
 
 test("F6: preliminary-report fallback finds supplement 2026 in `others` after a newer plan selects 2026", () => {

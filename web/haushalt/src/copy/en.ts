@@ -318,6 +318,9 @@ export const en: Copy = {
 		outerRingNote: ": {share} of the whole budget (outer ring, highlighted).",
 		sumPrefix: "Total:",
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
+		sumDetailRounded: "({exactAmount}, rounded to €1,000; shares are rounded).",
+		sumDetailRoundedWithPrinted:
+			"({exactAmount}, rounded to €1,000; the partial plan prints exact {printedExact}, shares are rounded).",
 		sumDetailUndistributed:
 			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
 		sumDetailMismatch:
@@ -487,6 +490,7 @@ export const en: Copy = {
 		rowFallbackSubLabel: "Total in supplement",
 		rowFallbackWithUnitSubLabel: "Total in supplement · from: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Total in supplement · from: {unitName}",
+		partialRemainderLabel: "Remaining items in this row (not itemised in supplement)",
 		droppedOriginalRegionLabel: "Original individual items for {kindName} ({year})",
 		droppedOriginalCsvLabel: "Download original individual items as CSV",
 		provenanceSingle: "From: {unit} ({pages}).",

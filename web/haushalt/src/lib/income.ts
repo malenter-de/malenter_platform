@@ -72,7 +72,7 @@ import {
 	type DroppedOriginalItemsTableModel,
 	formatPagesOrDerived,
 } from "./supplements.ts";
-import { resolveAcceptedTaxOverviewRow } from "./tax-overview.ts";
+import { resolveAcceptedTaxOverviewRow, resolveTaxOverviewPartialRow } from "./tax-overview.ts";
 import { fill, normalizeAccountLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -620,6 +620,76 @@ export function extractRowAccounts(
 	if (accounts.length === 0 && taxOverview) {
 		const fallback = extractTaxOverviewRowAccounts(taxOverview, row, col, units, detailsBySlug);
 		if (fallback) return fallback;
+
+		const unitDetails: UnitDetail[] = [];
+		for (const unitNode of units) {
+			const slug = unitNode.unit?.slug;
+			if (!slug) continue;
+			const detail = detailsBySlug.get(slug);
+			if (detail) unitDetails.push(detail);
+		}
+		const partial = resolveTaxOverviewPartialRow(taxOverview, row, col, unitDetails);
+		if (partial) {
+			const firstUnit = units[0];
+			const firstSlug = firstUnit?.unit?.slug ?? "";
+			const firstDetail = firstSlug ? detailsBySlug.get(firstSlug) : undefined;
+			const partialAccounts: PrintedAccountLine[] = partial.lines
+				.map(({ line, obs }) => ({
+					unitSlug: firstDetail?.unit.slug ?? firstSlug,
+					unitCode: firstDetail?.unit.code ?? firstUnit?.code ?? null,
+					unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
+					row,
+					item: line.account ?? "",
+					label: line.label_de,
+					amount: obs.amount_eur,
+					page: obs.page,
+				}))
+				.sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, "de-DE"));
+			const partialFallbacks: PrintedAccountLine[] =
+				partial.remainderAmount > 0
+					? [
+							{
+								unitSlug: firstDetail?.unit.slug ?? firstSlug,
+								unitCode: firstDetail?.unit.code ?? firstUnit?.code ?? null,
+								unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
+								row,
+								item: "",
+								label: partial.rowLabel ?? "",
+								amount: partial.remainderAmount,
+								page: partial.unitRowPages[0] ?? 0,
+							},
+						]
+					: [];
+			const remainingDropped = droppedOriginalAccounts
+				.filter((acc) => !partial.accountsByCode.has(acc.item.trim()))
+				.sort((a, b) => b.originalAmount - a.originalAmount || a.item.localeCompare(b.item, "de-DE"));
+			const partialEffective = [...partialAccounts, ...partialFallbacks];
+			const partialSum = sumAmounts(partialEffective.map((a) => a.amount));
+			const partialSources: AccountUnitSource[] = firstDetail
+				? [
+						{
+							slug: firstDetail.unit.slug,
+							code: firstDetail.unit.code ?? firstUnit?.code ?? null,
+							name: firstDetail.unit.name,
+							pages: partial.unitRowPages,
+						},
+					]
+				: [];
+			return {
+				row,
+				rowLabel: partial.rowLabel ?? rowLabel,
+				accounts: partialAccounts,
+				rowFallbackEntries: partialFallbacks,
+				droppedOriginalAccounts: remainingDropped,
+				droppedSupplementNumber,
+				accountsSum: partialSum,
+				printedUnitsRowSum: partial.printedUnitsRowSum,
+				unitRowGap: partialSum !== null ? partial.printedUnitsRowSum - partialSum : null,
+				unreportedCount: 0,
+				sources: partialSources,
+				taxOverviewSource: partial.meta,
+			};
+		}
 	}
 	rowFallbackEntries.sort((a, b) => b.amount - a.amount || a.unitSlug.localeCompare(b.unitSlug, "de-DE"));
 	droppedOriginalAccounts.sort((a, b) => b.originalAmount - a.originalAmount || a.item.localeCompare(b.item, "de-DE"));
@@ -1183,6 +1253,9 @@ export function prepareIncomeKindExplorer(params: {
 			segmentKey = inOther ? "other" : String(idx);
 		}
 		const isRowFallback = acc.item === "";
+		const isPartialTaxOverviewRemainder = isRowFallback && Boolean(extracted.taxOverviewSource);
+		const displayLabel = isPartialTaxOverviewRemainder ? inc.partialRemainderLabel : acc.label;
+		const displayLabelLang = isPartialTaxOverviewRemainder ? undefined : dataLang;
 		const subLabel = isRowFallback
 			? multiUnit
 				? acc.unitCode
@@ -1196,8 +1269,8 @@ export function prepareIncomeKindExplorer(params: {
 				: fill(inc.accountSubLabel, { item: acc.item });
 		return {
 			id: `acc-${acc.unitSlug}-${acc.item || `row-${acc.row}`}`,
-			label: acc.label,
-			labelLang: dataLang,
+			label: displayLabel,
+			labelLang: displayLabelLang,
 			amountShort: formatAmtShort(acc.amount),
 			amountExact: formatAmtExact(acc.amount),
 			shareLabel: shareDenom !== null && shareDenom > 0 ? formatPct(acc.amount / shareDenom) : "–",
@@ -1322,6 +1395,17 @@ export function prepareIncomeKindExplorer(params: {
 	const shortAmount = extracted.accountsSum !== null ? formatAmtShort(extracted.accountsSum) : t.lensView.notReported;
 	const exactAmount = extracted.accountsSum !== null ? formatAmtExact(extracted.accountsSum) : t.lensView.notReported;
 
+	const sumSummaryDetail = extracted.taxOverviewSource
+		? extracted.printedUnitsRowSum !== null &&
+			extracted.accountsSum !== null &&
+			extracted.printedUnitsRowSum !== extracted.accountsSum
+			? fill(t.explorer.sumDetailRoundedWithPrinted, {
+					exactAmount,
+					printedExact: formatAmtExact(extracted.printedUnitsRowSum),
+				})
+			: fill(t.explorer.sumDetailRounded, { exactAmount })
+		: fill(t.explorer.sumDetail, { exactAmount });
+
 	return {
 		rows,
 		segments,
@@ -1340,7 +1424,7 @@ export function prepareIncomeKindExplorer(params: {
 		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail,
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }

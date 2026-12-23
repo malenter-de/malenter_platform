@@ -379,6 +379,9 @@ export const de = {
 		outerRingNote: ": {share} des gesamten Haushalts (äußerer Ring, hervorgehoben).",
 		sumPrefix: "Zusammen:",
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
+		sumDetailRounded: "({exactAmount}, auf 1.000 € gerundet; Anteile sind gerundet).",
+		sumDetailRoundedWithPrinted:
+			"({exactAmount}, auf 1.000 € gerundet; der Teilplan weist genau {printedExact} aus, Anteile sind gerundet).",
 		sumDetailUndistributed:
 			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
 		sumDetailMismatch:
@@ -551,6 +554,7 @@ export const de = {
 		rowFallbackSubLabel: "Summe laut Nachtrag",
 		rowFallbackWithUnitSubLabel: "Summe laut Nachtrag · aus: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Summe laut Nachtrag · aus: {unitName}",
+		partialRemainderLabel: "Übrige Posten dieser Zeile (im Nachtrag nicht einzeln)",
 		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {kindName} ({year})",
 		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
 		provenanceSingle: "Aus: {unit} ({pages}).",
