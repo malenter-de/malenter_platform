@@ -626,7 +626,6 @@ source_en = "2020 budget plan, preliminary report"
 			];
 
 			for (const route of [...overviewRoutes, ...detailRoutes]) {
-				const isOverview = overviewRoutes.includes(route);
 				for (const width of [320, 375, 768, 1280]) {
 					await browser.setViewport(width, 812);
 					await browser.goto(`${srv.origin}${route}`);
@@ -639,13 +638,19 @@ source_en = "2020 budget plan, preliminary report"
 							if (txt) svgLabels.push(txt);
 						}
 						const centreTexts = [];
-						for (const el of document.querySelectorAll(".ring-centre span, .ring-centre a")) {
-							if (el.children.length > 0) continue;
-							if (el.closest(".sr-only")) continue;
-							const rect = el.getBoundingClientRect();
-							if (rect.width <= 0 || rect.height <= 0) continue;
-							const txt = (el.textContent || "").trim();
-							if (txt) centreTexts.push({ cls: el.closest("a") ? "parent" : "centre", txt });
+						const centre = document.querySelector(".ring-centre");
+						if (centre) {
+							const walker = document.createTreeWalker(centre, NodeFilter.SHOW_TEXT);
+							let node;
+							while ((node = walker.nextNode())) {
+								const parentEl = node.parentElement;
+								if (!parentEl || parentEl.closest(".sr-only")) continue;
+								const rect = parentEl.getBoundingClientRect();
+								if (rect.width <= 0 || rect.height <= 0) continue;
+								if (getComputedStyle(parentEl).display === "none") continue;
+								const txt = (node.nodeValue || "").replace(/\\s+/g, " ").trim();
+								if (txt) centreTexts.push({ cls: parentEl.closest("a") ? "parent" : "centre", txt });
+							}
 						}
 						const tableWraps = [...document.querySelectorAll(".table-wrap")].map((el) => ({
 							tabindex: el.getAttribute("tabindex"),
@@ -657,31 +662,22 @@ source_en = "2020 budget plan, preliminary report"
 						check.sw <= check.cw,
 						`${route} @ ${width}px must not overflow horizontally (${check.sw} > ${check.cw})`,
 					);
-					// Req 3 & review_1 L1: no SVG ring label on overview OR detail kind pages may end in an ellipsis from 320 px up.
+					// No SVG ring label or visible ring-centre / parent label may end in an ellipsis from 320 px up.
 					assert.ok(check.svgLabels.length >= 2, `${route} @ ${width}px must render ring labels`);
 					for (const lbl of check.svgLabels) {
 						assert.equal(
 							lbl.includes("…") || lbl.endsWith("..."),
 							false,
-							`Req 3 / L1: ${route} @ ${width}px ring label "${lbl}" must not end in an ellipsis`,
+							`${route} @ ${width}px SVG ring label "${lbl}" must not end in an ellipsis`,
 						);
 					}
-					if (isOverview) {
-						for (const c of check.centreTexts) {
-							assert.equal(
-								c.txt.includes("…"),
-								false,
-								`Req 3: ${route} @ ${width}px ring centre "${c.txt}" must not end in an ellipsis`,
-							);
-						}
-					} else if (width >= 768) {
-						for (const c of check.centreTexts.filter((x) => x.cls === "parent")) {
-							assert.equal(
-								c.txt.includes("…"),
-								false,
-								`Req 3: ${route} @ ${width}px parent label "${c.txt}" must not truncate with ellipsis`,
-							);
-						}
+					assert.ok(check.centreTexts.length >= 2, `${route} @ ${width}px must render visible ring-centre text`);
+					for (const c of check.centreTexts) {
+						assert.equal(
+							c.txt.includes("…") || c.txt.endsWith("..."),
+							false,
+							`${route} @ ${width}px ring ${c.cls} label "${c.txt}" must not end in an ellipsis`,
+						);
 					}
 					for (const wrap of check.tableWraps) {
 						assert.equal(wrap.tabindex, "0", `${route}: .table-wrap must be keyboard-focusable (tabindex="0")`);
