@@ -1314,21 +1314,18 @@ def test_task_lens_uses_state_forms_product_framework_group_depth(
 ) -> None:
     """Task-lens grouping follows ``PRODUCT_FRAMEWORK.group_part_count`` via ``state_forms``."""
     from budget_pdf import state_forms
-    from haushalt import answers as answers_mod
+    from budget_pdf.state_forms import parse_framework_code
 
-    assert not hasattr(answers_mod, "_parse_framework_code")
-    parser = getattr(state_forms, "parse_framework_code", None)
-    assert callable(parser)
-    assert parser("1.1.1.20") == ("1", "1.1.1")
-    assert parser("1.2") == ("1", None)
+    assert parse_framework_code("1.1.1.20") == ("1", "1.1.1")
+    assert parse_framework_code("1.2") == ("1", None)
 
     monkeypatch.setattr(
         state_forms,
         "PRODUCT_FRAMEWORK",
         replace(state_forms.PRODUCT_FRAMEWORK, group_part_count=2),
     )
-    assert parser("1.1.1.20") == ("1", "1.1")
-    assert parser("1.2") == ("1", "1.2")
+    assert parse_framework_code("1.1.1.20") == ("1", "1.1")
+    assert parse_framework_code("1.2") == ("1", "1.2")
 
     tree = get_lens(sample_release, sample_release.release.ars, 2026, "task")
     by_id = {node["id"]: node for node in tree["nodes"]}
