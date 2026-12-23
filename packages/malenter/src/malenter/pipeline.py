@@ -32,9 +32,14 @@ SUPPORTED_DATASETS: tuple[DatasetId, ...] = ("haushalt", "bevoelkerung", "finanz
 _SUPPORTED_DATASET_SET = frozenset(SUPPORTED_DATASETS)
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _RELEASE_LABEL_RE = re.compile(r"^release\s+(\S+)\s+\(id\s+\d+\):", re.MULTILINE)
+_RELEASE_PLAN_COUNTS_RE = re.compile(
+    r"^release\s+\S+\s+\(id\s+\d+\):\s+(\d+)\s+of\s+(\d+)\s+plan\(s\)\s+released",
+    re.MULTILINE,
+)
 _VERSION_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(\d+)$")
 _LABEL_PLACEHOLDER = "<label>"
 _CATALOGUE_METADATA_FILES = frozenset({"manifest.yaml", "SHA256SUMS"})
+_ARCHIVE_PYTEST_PLUGIN = "malenter._archive_plugin"
 
 # Primary CSV files compared byte by byte per dataset:
 # (required_files, optional_when_present_in_either)
@@ -44,28 +49,14 @@ _COMPARE_FILES: Mapping[DatasetId, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "finanzstatistik": (("indicators.csv",), ()),
 }
 
-# Archive env variables exported by `just test-archive` -> archive key in instance.toml [archives].
-TEST_ARCHIVE_ENV_KEYS: tuple[tuple[str, str], ...] = (
-    ("BUDGET_PDF_ARCHIVE", "budget"),
-    ("POPULATION_ARCHIVE", "population"),
-    ("POPULATION_HISTORY_ARCHIVE", "population_history"),
-    ("FINANZSTATISTIK_ARCHIVE", "datasets"),
-)
-
-# Real-archive test targets that require no database (0 skips when archives exist).
-ARCHIVE_TEST_TARGETS: tuple[str, ...] = (
-    "packages/budget_pdf/tests/system/test_command.py",
-    "packages/haushalt/tests/integration/test_accounts_items.py",
-    "packages/haushalt/tests/integration/test_assigned_framework_codes.py",
-    "packages/haushalt/tests/integration/test_older_release_structure.py",
-    "packages/haushalt/tests/integration/test_proof_corrections.py",
-    "packages/haushalt/tests/integration/test_supplement_2025.py",
-    "packages/haushalt/tests/integration/test_supplement_2026.py",
-    "packages/haushalt/tests/system/test_financial.py::test_archived_plans_carry_borrowing_and_repayment_in_answers",
-    "packages/bevoelkerung/tests/system/test_archive.py::test_archive_workbooks_parse_all_eight_years_and_match_expected_figures",
-    "packages/bevoelkerung/tests/system/test_archive.py::test_archive_history_csv_parses_all_26_years_and_agrees_with_all_eight_workbooks",
-    "packages/finanzstatistik/tests/system/test_archive.py::test_archive_all_years_parse_validate_and_cross_source_compare",
-    "packages/finanzstatistik/tests/system/test_archive.py::test_no_non_archive_test_file_embeds_real_archive_figures",
+# Archive env variables exported by `just test-archive` -> candidate keys in instance.toml [archives].
+# First matching key wins (lets `budget` point to the dataset root while `budget_pdf_archive`
+# targets the version folder layout expected by tests reading `archive / "Finanzen"`).
+TEST_ARCHIVE_ENV_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("BUDGET_PDF_ARCHIVE", ("budget_pdf_archive", "budget")),
+    ("POPULATION_ARCHIVE", ("population",)),
+    ("POPULATION_HISTORY_ARCHIVE", ("population_history",)),
+    ("FINANZSTATISTIK_ARCHIVE", ("datasets",)),
 )
 
 
@@ -807,7 +798,7 @@ def build_steps(
             name="register",
             kind="register",
             command=(py, "-m", "malenter.register", "--instance", inst_str),
-            repeat_command=("just", "budget-register", "--instance", inst_str),
+            repeat_command=("just", "register", "--instance", inst_str),
         ),
     ]
 
@@ -1150,6 +1141,7 @@ def resolve_compare_targets(
         raise CompareError(msg)
 
     targets: dict[DatasetId, Path] = {}
+    missing_for_root: list[DatasetId] = []
     for dataset in datasets:
         if dataset in explicit:
             targets[dataset] = explicit[dataset]
@@ -1160,6 +1152,16 @@ def resolve_compare_targets(
         resolved = _resolve_baseline_dir_for_dataset(root, dataset, exclude_dir=exclude)
         if resolved is not None:
             targets[dataset] = resolved
+        else:
+            missing_for_root.append(dataset)
+
+    if root is not None and missing_for_root:
+        missing_list = ", ".join(missing_for_root)
+        msg = (
+            f"Comparison release folder {root} has no baseline for dataset(s): "
+            f"{missing_list} (pass explicit <dataset>=<folder> arguments to compare a subset)"
+        )
+        raise CompareError(msg)
 
     if not targets:
         joined = ", ".join(compare_items)
@@ -1251,7 +1253,8 @@ def format_comparisons(comparisons: Sequence[FileComparison]) -> str:
     for item in comparisons:
         if item.identical:
             lines.append(
-                f"compare {item.dataset}/{item.filename}: identical ({item.size_bytes} bytes)"
+                f"compare {item.dataset}/{item.filename}: identical "
+                f"({item.size_bytes} bytes, baseline: {item.baseline_path})"
             )
         else:
             assert item.difference is not None
@@ -1291,6 +1294,57 @@ def format_plan(
     return "\n".join(lines)
 
 
+def _check_out_dir_conflicts(
+    out_dir: Path,
+    datasets: Sequence[DatasetId],
+    *,
+    today: date | None = None,
+) -> None:
+    """Refuse an ``--out`` directory already holding today's ``.1`` release folder.
+
+    An empty database numbers its first release of the day ``<today>.1``, so
+    running against an ``--out`` that already contains ``<today>.1`` would only
+    fail after all load steps complete, with a repeat command that collides on
+    the same directory.
+    """
+    label_date = (today or datetime.now().astimezone().date()).isoformat()
+    first_label = f"{label_date}.1"
+    conflicts = [
+        out_dir / dataset / first_label
+        for dataset in datasets
+        if (out_dir / dataset / first_label).exists()
+    ]
+    if conflicts:
+        listed = ", ".join(str(path) for path in conflicts)
+        msg = (
+            f"Output directory already contains today's first release label ({first_label}): "
+            f"{listed}; pass a fresh --out directory so a rebuild into an empty database "
+            "cannot collide after loading"
+        )
+        raise PipelineConfigError(msg)
+
+
+def _check_complete_budget_release(step: PipelineStep, result: CommandResult) -> None:
+    """Fail if ``haushalt.release`` exited 0 while leaving one or more loaded plans unreleased."""
+    if step.kind != "release" or step.dataset != "haushalt":
+        return
+    match = _RELEASE_PLAN_COUNTS_RE.search(result.stdout)
+    if match is None:
+        return
+    released_count = int(match.group(1))
+    total_count = int(match.group(2))
+    if released_count < total_count:
+        detail = (
+            f"Budget release left {total_count - released_count} plan(s) unreleased "
+            f"({released_count} of {total_count} plan(s) released)."
+        )
+        stderr = f"{result.stderr.rstrip()}\n{detail}".strip() if result.stderr.strip() else detail
+        raise PipelineFailure(
+            step,
+            CommandResult(returncode=1, stdout=result.stdout, stderr=stderr),
+        )
+
+
 def run_pipeline(
     instance_dir: Path,
     *,
@@ -1304,9 +1358,12 @@ def run_pipeline(
     runner: StepRunner | None = None,
     python_executable: str | None = None,
     stream: TextIO | None = None,
+    err_stream: TextIO | None = None,
+    today: date | None = None,
 ) -> PipelineRunResult:
     """Validate archive lists and run (or print) the complete rebuild pipeline."""
     out = stream or sys.stdout
+    err = err_stream or sys.stderr
     default_archives = load_instance_archives(instance_dir)
     archives = resolve_archives(
         default_archives,
@@ -1351,6 +1408,8 @@ def run_pipeline(
             comparisons=(),
         )
 
+    _check_out_dir_conflicts(out_dir, active_datasets, today=today)
+
     exec_fn = runner or subprocess_runner
     executed: list[PipelineStep] = []
     release_labels: dict[DatasetId, str] = {}
@@ -1376,6 +1435,9 @@ def run_pipeline(
             print(result.stdout.rstrip(), file=out)
         if result.returncode != 0:
             raise PipelineFailure(step, result)
+        if result.stderr.strip():
+            print(result.stderr.rstrip(), file=err)
+        _check_complete_budget_release(step, result)
 
         executed.append(step)
         if step.kind == "release" and step.dataset is not None:
@@ -1441,21 +1503,24 @@ def resolve_test_archive_env(
     resolved_env: dict[str, str] = {}
     missing: list[str] = []
 
-    for env_var, archive_key in TEST_ARCHIVE_ENV_KEYS:
+    for env_var, candidate_keys in TEST_ARCHIVE_ENV_KEYS:
         override = env_in.get(env_var, "").strip()
         if override:
+            matched_key = candidate_keys[0]
             path = Path(override).expanduser()
         else:
-            if archive_key not in defaults:
+            chosen = next(((k, defaults[k]) for k in candidate_keys if k in defaults), None)
+            if chosen is None:
+                key_list = " or ".join(f"'archives.{k}'" for k in candidate_keys)
                 msg = (
-                    f"{instance_dir / 'instance.toml'}: field 'archives.{archive_key}' "
+                    f"{instance_dir / 'instance.toml'}: field {key_list} "
                     f"is missing (needed for {env_var})"
                 )
                 raise PipelineConfigError(msg)
-            path = defaults[archive_key]
+            matched_key, path = chosen
 
         if not path.is_dir():
-            missing.append(f"{env_var} ({archive_key}): {path}")
+            missing.append(f"{env_var} ({matched_key}): {path}")
         else:
             resolved_env[env_var] = str(path)
 
@@ -1474,12 +1539,12 @@ def run_test_archive(
     python_executable: str | None = None,
     runner: Callable[[Sequence[str], Mapping[str, str]], int] | None = None,
 ) -> int:
-    """Validate every archive folder and run the real-archive test suite."""
+    """Validate every archive folder and run every test requesting an archive fixture."""
     archive_env = resolve_test_archive_env(instance_dir, environ=environ)
     merged_env = dict(environ)
     merged_env.update(archive_env)
     py = python_executable or sys.executable
-    cmd = [py, "-m", "pytest", *ARCHIVE_TEST_TARGETS, *extra_pytest_args]
+    cmd = [py, "-m", "pytest", "-p", _ARCHIVE_PYTEST_PLUGIN, "packages", *extra_pytest_args]
     if runner is not None:
         return runner(cmd, merged_env)
     proc = subprocess.run(cmd, env=merged_env, check=False)

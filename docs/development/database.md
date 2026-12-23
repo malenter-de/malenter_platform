@@ -133,26 +133,30 @@ archived document absent from the instance list aborts immediately.
 ### Full rebuild into an empty database
 
 Start a fresh database (`just db-up`), export `MALENTER_DATABASE_URL` pointing
-at it as its superuser, and run:
+at it as its superuser, and write to a **fresh** `--out` directory (an empty
+database numbers its first release of the day `<today>.1`, so pointing `--out`
+at `_workspace/release` when today's `.1` already exists there is refused
+before the first load):
 
 ```sh
 just pipeline \
   --instance instances/<name> \
-  --out _workspace/release \
+  --out /var/tmp/malenter-rebuild \
   --released-by "<your name>" \
   --note "Full rebuild from archived originals"
 ```
 
 Default archive folders come from `[archives]` in
-`instances/<name>/instance.toml`. Override the datasets root with
-`--archive-root <dir>` or individual archive folders with repeatable
-`--archive <key>=<dir>`.
+`instances/<name>/instance.toml` (each dataset key points to its dataset root,
+so later archived version folders sit beside earlier ones). Override the
+datasets root with `--archive-root <dir>` or individual archive folders with
+repeatable `--archive <key>=<dir>`.
 
 `just pipeline` chains the existing commands in declared order — no second
 loader, no publishing:
 
 1. `just db-migrate` (applies all migrations to `MALENTER_DATABASE_URL`).
-2. `just budget-register` (registers every `[datasets.<id>]` entry in `core.dataset`).
+2. `just register` (registers every `[datasets.<id>]` entry in `core.dataset`).
 3. Every declared `budget-load`, `population-load` and `finance-stats-load`
    step in `(source.order, document.order)` order (plans before their
    supplements, population workbooks before the historical timeline CSV).
@@ -160,38 +164,42 @@ loader, no publishing:
    `population-release` and `population-freeze` for `bevoelkerung`;
    `finance-stats-release` and `finance-stats-freeze` for `finanzstatistik`.
 
-If any step exits non-zero, `just pipeline` stops immediately, prints the
-document's name (for load steps) and the single `just ...` command that repeats
-that step. It never creates a GitHub release or uploads anything.
+If any step exits non-zero — or if `budget-release` leaves any loaded plan
+unreleased — `just pipeline` stops immediately, prints the document's name (for
+load steps) and the single `just ...` command that repeats that step. Warnings
+emitted on `stderr` by succeeding steps are forwarded to `stderr`. It never
+creates a GitHub release or uploads anything.
 
 ### Verifying byte-for-byte identity (`--compare`)
 
 Pass `--compare <release folder>` to compare the newly written `amounts.csv`
 (and `units.csv`), `population.csv` and `indicators.csv` byte by byte against
 an earlier release folder (either a release root containing
-`<dataset>/<label>/` or explicit `<dataset>=<folder>` arguments):
+`<dataset>/<label>/` for every active dataset, or explicit
+`<dataset>=<folder>` arguments to compare specific releases):
 
 ```sh
 just pipeline \
   --instance instances/<name> \
-  --out /var/tmp/rebuild-release \
+  --out /var/tmp/malenter-rebuild \
   --released-by "<your name>" \
   --compare _workspace/release
 ```
 
-Every matching file is reported as byte-identical; on any mismatch,
+With a release root, every active dataset must have a baseline there (a missing
+dataset fails rather than passing silently). Every matching file is reported as
+byte-identical together with its baseline path; on any mismatch,
 `just pipeline` prints the file name, 1-based line number, byte offset and
 differing lines and exits `1`.
 
 ### Adding a new document (one entry in one file)
 
-Adding a new document requires **one entry in one file** once the original is
-archived in its dataset folder.
-
-For a budget plan of a further year (for example `2027`), archive
-`Finanzen/Haushaltsplan_2027.pdf` in the instance's budget archive and add one
-entry to `documents[]` in
-`instances/<name>/sources/budget_documents.state.json` (either by running
+For a budget plan, supplementary budget or annual accounts document of a
+further year (for example `2027`), archive the new version folder in the
+budget dataset catalogue (for example
+`2027-02-20/Finanzen/Haushaltsplan_2027.pdf` inside `MALENTE_DE/HAUSHALT`,
+see [sources.md](sources.md)) and add **one entry in one file** — `documents[]`
+in `instances/<name>/sources/budget_documents.state.json` (either by running
 `python -m malenter.discover --update` and adding `archive_path`, `fetched_at`
 and `order`, or by appending the entry directly):
 
@@ -205,23 +213,28 @@ and `order`, or by appending the entry directly):
   "bytes": 31000000,
   "last_modified": "Mon, 15 Feb 2027 10:00:00 GMT",
   "etag": null,
-  "archive_path": "Finanzen/Haushaltsplan_2027.pdf",
+  "archive_path": "2027-02-20/Finanzen/Haushaltsplan_2027.pdf",
   "fetched_at": "2027-02-20",
   "order": 17
 }
 ```
 
-Subsequent `malenter.discover --update` runs preserve `archive_path`,
-`fetched_at`, `order` and `skip_reason` on existing entries. An archived
+Because `[archives].budget` points to the budget dataset root, `archive_path`
+starts with the version folder (`2027-02-20/...`) and no existing entry needs
+to move. Subsequent `malenter.discover --update` runs preserve `archive_path`,
+`fetched_at`, `order` and `skip_reason` on existing entries — including
+archived documents the publisher later removes (`withdrawn: true`). An archived
 document that is intentionally not loaded (such as an official notice or
 annex-only PDF) carries `archive_path` and `skip_reason` instead of
 `fetched_at` and `order`.
 
-For the other sources (`population.toml`, `population_history.toml`,
-`core_budget_debt.toml`, `real_tax_comparison.toml`,
-`budget_bylaw_tax_rates.toml`, `wegweiser_finances.toml`), add the publisher
-URL under `[files]` and one `[[load.documents]]` entry (`path` + `fetched_at`,
-or `path` + `skip_reason`) in that same source TOML file.
+For `[files]` sources (`population.toml`, `population_history.toml`,
+`core_budget_debt.toml`, `real_tax_comparison.toml`, `wegweiser_finances.toml`),
+add the publisher URL under `[files]` and one `[[load.documents]]` entry
+(`path` + `fetched_at`, or `path` + `skip_reason`) in that same source TOML
+file. A standalone budget bylaw archived inside the shared budget dataset also
+gets a `skip_reason` entry in `budget_documents.state.json` beside its `[files]`
+and `[[load.documents]]` entries in `budget_bylaw_tax_rates.toml`.
 
 ## Loading a budget plan
 
@@ -316,7 +329,10 @@ just test-archive
 ```
 
 `just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
-`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`
-and fails immediately (red, never a skip) if any archive folder is missing.
-Pass `--instance instances/<name>` when a checkout holds multiple instances, or
-forward pytest arguments after `--`.
+`POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`,
+fails immediately (red, never a skip) if any archive folder is missing, and
+dynamically selects every test under `packages/` requesting an archive fixture.
+The PostgreSQL-backed archive tests skip when `MALENTER_TEST_DATABASE_URL` is
+unset; export `MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run
+them as well. Pass `--instance instances/<name>` when a checkout holds multiple
+instances, or forward pytest arguments after `--`.

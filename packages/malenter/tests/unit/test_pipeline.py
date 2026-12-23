@@ -40,7 +40,8 @@ class _FixtureSetup:
 def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
     """Create a complete synthetic instance + archives with all three datasets."""
     archive_root = tmp_path / "datasets"
-    budget_dir = archive_root / "DEMO" / "BUDGET" / "2026-12-16"
+    budget_root = archive_root / "DEMO" / "BUDGET"
+    budget_dir = budget_root / "2026-12-16"
     population_dir = archive_root / "DEMO" / "POPULATION"
     population_history_dir = archive_root / "DEMO" / "POPULATION_HISTORY"
     stats_dir = archive_root / "DEMO" / "STATS"
@@ -61,7 +62,7 @@ def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
         path.write_bytes(b"synthetic\n")
 
     # Catalogue metadata files at archive root must be ignored by archive completeness.
-    for folder in (population_dir, population_history_dir, stats_dir):
+    for folder in (budget_root, population_dir, population_history_dir, stats_dir):
         (folder / "manifest.yaml").write_text("schema: 2\n", encoding="utf-8")
         (folder / "SHA256SUMS").write_text("", encoding="utf-8")
 
@@ -80,7 +81,8 @@ level = "municipality"
 
 [archives]
 datasets = "{archive_root}"
-budget = "{budget_dir}"
+budget = "{budget_root}"
+budget_pdf_archive = "{budget_dir}"
 population = "{population_dir}"
 population_history = "{population_history_dir}"
 stats = "{stats_dir}"
@@ -141,7 +143,7 @@ from_state = true
                 "bytes": 10,
                 "last_modified": None,
                 "etag": None,
-                "archive_path": "Accounts/accounts_2024.pdf",
+                "archive_path": "2026-12-16/Accounts/accounts_2024.pdf",
                 "fetched_at": "2026-12-16",
                 "order": 4,
             },
@@ -154,7 +156,7 @@ from_state = true
                 "bytes": 10,
                 "last_modified": None,
                 "etag": None,
-                "archive_path": "Supplements/supplement_2025.pdf",
+                "archive_path": "2026-12-16/Supplements/supplement_2025.pdf",
                 "fetched_at": "2026-12-16",
                 "order": 3,
             },
@@ -167,7 +169,7 @@ from_state = true
                 "bytes": 10,
                 "last_modified": None,
                 "etag": None,
-                "archive_path": "Notices/notice_only.pdf",
+                "archive_path": "2026-12-16/Notices/notice_only.pdf",
                 "skip_reason": "Notice only, carries no budget tables.",
             },
             {
@@ -179,7 +181,7 @@ from_state = true
                 "bytes": 10,
                 "last_modified": None,
                 "etag": None,
-                "archive_path": "Plans/plan_2025.pdf",
+                "archive_path": "2026-12-16/Plans/plan_2025.pdf",
                 "fetched_at": "2026-12-16",
                 "order": 2,
             },
@@ -192,7 +194,7 @@ from_state = true
                 "bytes": 10,
                 "last_modified": None,
                 "etag": None,
-                "archive_path": "Plans/plan_2024.pdf",
+                "archive_path": "2026-12-16/Plans/plan_2024.pdf",
                 "fetched_at": "2026-12-16",
                 "order": 1,
             },
@@ -497,10 +499,10 @@ def test_pipeline_compare_passes_when_byte_identical_and_excludes_new_release(
 ) -> None:
     """--compare passes on identical bytes even when --out and --compare point to the same root."""
     setup = _build_synthetic_instance(tmp_path)
-    # Seed an earlier release under the same root with older labels.
+    # Seed an earlier release (from an earlier day so it does not collide with today's .1).
     baseline_files = {
         "haushalt": {
-            "2026-12-23.1": {
+            "2026-12-22.1": {
                 "amounts.csv": b"ars,plan_year,amount_eur\n990550028028,2024,100\n",
                 "units.csv": b"plan_year,slug\n2024,gesamtbudget\n",
             }
@@ -511,7 +513,7 @@ def test_pipeline_compare_passes_when_byte_identical_and_excludes_new_release(
             }
         },
         "finanzstatistik": {
-            "2026-12-23.1": {
+            "2026-12-22.1": {
                 "indicators.csv": b"ars,fiscal_year,indicator,value\n990550028028,2024,debt_core_total,500.00\n",
             }
         },
@@ -668,8 +670,10 @@ def test_real_instance_load_configuration_parses_completely() -> None:
     archives = pipeline.load_instance_archives(instance_dir)
     sources = pipeline.load_pipeline_sources(instance_dir, archives)
 
-    # Every source has a unique positive order and at least one loaded document.
-    assert len(sources) == 7
+    # Every source TOML under sources/ is loaded in unique positive order with at least one document.
+    expected_tomls = sorted((instance_dir / "sources").glob("*.toml"))
+    assert sources
+    assert len(sources) == len(expected_tomls)
     assert [spec.order for spec in sources] == sorted(spec.order for spec in sources)
     assert all(spec.documents for spec in sources)
 
@@ -703,7 +707,8 @@ def test_archive_root_and_override_retarget_archive_folders(tmp_path: Path) -> N
     )
 
     assert resolved["datasets"] == moved_root
-    assert resolved["budget"] == moved_root / "DEMO" / "BUDGET" / "2026-12-16"
+    assert resolved["budget"] == moved_root / "DEMO" / "BUDGET"
+    assert resolved["budget_pdf_archive"] == moved_root / "DEMO" / "BUDGET" / "2026-12-16"
     assert resolved["population"] == moved_root / "DEMO" / "POPULATION"
     assert resolved["stats"] == custom_stats
 
@@ -791,18 +796,8 @@ def test_h1_budget_archive_is_dataset_root_for_new_version_folder(tmp_path: Path
     # folder works as one entry in budget_documents.state.json, and an unlisted file there fails.
     setup = _build_synthetic_instance(tmp_path)
     dataset_root = setup.budget_dir.parent
-    (dataset_root / "manifest.yaml").write_text("schema: 2\n", encoding="utf-8")
-    (dataset_root / "SHA256SUMS").write_text("", encoding="utf-8")
-    inst_toml = (setup.instance_dir / "instance.toml").read_text(encoding="utf-8")
-    (setup.instance_dir / "instance.toml").write_text(
-        inst_toml.replace(f'budget = "{setup.budget_dir}"', f'budget = "{dataset_root}"'),
-        encoding="utf-8",
-    )
     state_path = setup.instance_dir / "sources" / "budget_documents.state.json"
     raw_state = json.loads(state_path.read_text(encoding="utf-8"))
-    for doc in raw_state["documents"]:
-        doc["archive_path"] = f"2026-12-16/{doc['archive_path']}"
-    state_path.write_text(json.dumps(raw_state, indent=2) + "\n", encoding="utf-8")
 
     # Dropping an unlisted file into a new version folder fails archive validation.
     new_plan = dataset_root / "2027-02-20" / "Plans" / "plan_2027.pdf"
@@ -1125,7 +1120,7 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
         "--release",
         str(setup.out_dir / "haushalt" / "2026-12-23.2"),
         "--archive",
-        str(setup.budget_dir),
+        str(setup.budget_dir.parent),
         "--instance",
         inst,
         "--report",
