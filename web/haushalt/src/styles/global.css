@@ -230,6 +230,19 @@ h4 {
 	scroll-margin-top: 5.5rem;
 }
 
+.hero-title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15rem 0.75rem;
+}
+
+.hero-title-row > .source-jump {
+	font-size: 0.82rem;
+	line-height: 1.25;
+}
+
 .source-jump-row {
 	margin: 0;
 	display: flex;

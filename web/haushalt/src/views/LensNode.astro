@@ -878,50 +878,55 @@ const primaryApiPath =
 
 			<p class="eyebrow mono"><TermText segments={eyebrowSegments} /></p>
 
-			<h1 class="display-lg">
-				{isRoot
-					? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "municipality" ? (
-								dataLang ? (
-									<span lang={dataLang}>{plan.area.name}</span>
-								) : (
-									plan.area.name
-								)
-							) : part.key === "year" ? (
-								fiscalYear
-							) : null,
-						)
-					: tokenize(lensCopy.nodeHeading).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "year" ? (
-								fiscalYear
-							) : part.key === "nodeName" ? (
-								currentDisp.baseLabel && currentDisp.note ? (
-									[
-										currentDisp.baseLabelLang ? (
-											<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
-										) : (
-											currentDisp.baseLabel
-										),
-										" (",
-										currentDisp.noteLang ? (
-											<span lang={currentDisp.noteLang}>{currentDisp.note}</span>
-										) : (
-											currentDisp.note
-										),
-										")",
-									]
-								) : currentDisp.labelLang ? (
-									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
-								) : (
-									currentDisp.label
-								)
-							) : null,
-						)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-lg">
+					{isRoot
+						? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "municipality" ? (
+									dataLang ? (
+										<span lang={dataLang}>{plan.area.name}</span>
+									) : (
+										plan.area.name
+									)
+								) : part.key === "year" ? (
+									fiscalYear
+								) : null,
+							)
+						: tokenize(lensCopy.nodeHeading).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "year" ? (
+									fiscalYear
+								) : part.key === "nodeName" ? (
+									currentDisp.baseLabel && currentDisp.note ? (
+										[
+											currentDisp.baseLabelLang ? (
+												<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
+											) : (
+												currentDisp.baseLabel
+											),
+											" (",
+											currentDisp.noteLang ? (
+												<span lang={currentDisp.noteLang}>{currentDisp.note}</span>
+											) : (
+												currentDisp.note
+											),
+											")",
+										]
+									) : currentDisp.labelLang ? (
+										<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
+									) : (
+										currentDisp.label
+									)
+								) : null,
+							)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
 			{hasColFigures ? (
 				<>
@@ -984,7 +989,12 @@ const primaryApiPath =
 				</>
 			)}
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+			<ControlBar
+				ariaLabel={t.ui.controlBarLabel}
+				groups={controlBarGroups}
+				note={controlBarNote}
+				showSourceJump={false}
+			/>
 		</div>
 	</section>
 

@@ -131,8 +131,6 @@ const TERM_PHRASES: Record<Locale, readonly TermPattern[]> = {
 		{ termId: "zuweisung", phrase: "Schlüsselzuweisung" },
 		{ termId: "zuweisung", phrase: "Zuweisungen" },
 		{ termId: "zuweisung", phrase: "Zuweisung" },
-		{ termId: "zuweisung", phrase: "Zuwendungen" },
-		{ termId: "zuweisung", phrase: "Zuwendung" },
 	],
 	en: [
 		{ termId: "interne-leistungsbeziehungen", phrase: "internal charges between units" },

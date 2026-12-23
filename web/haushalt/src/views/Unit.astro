@@ -576,27 +576,32 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 				)}
 			</p>
 
-			<h1 class="display-lg">
-				{tokenize(unitCopy.heading).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "municipality" ? (
-						dataLang ? (
-							<span lang={dataLang}>{detail.area.name}</span>
-						) : (
-							detail.area.name
-						)
-					) : part.key === "year" ? (
-						fiscalYear
-					) : part.key === "unitName" ? (
-						dataLang ? (
-							<span lang={dataLang}>{unitDisplayName}</span>
-						) : (
-							unitDisplayName
-						)
-					) : null,
-				)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-lg">
+					{tokenize(unitCopy.heading).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{detail.area.name}</span>
+							) : (
+								detail.area.name
+							)
+						) : part.key === "year" ? (
+							fiscalYear
+						) : part.key === "unitName" ? (
+							dataLang ? (
+								<span lang={dataLang}>{unitDisplayName}</span>
+							) : (
+								unitDisplayName
+							)
+						) : null,
+					)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
 			{unitMovedRefiles.length > 0 && <CorrectionSummaryLine movedRefiles={unitMovedRefiles} />}
 			{orphanHeroCorrections.length > 0 && (
@@ -614,7 +619,12 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 				</p>
 			)}
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+			<ControlBar
+				ariaLabel={t.ui.controlBarLabel}
+				groups={controlBarGroups}
+				note={controlBarNote}
+				showSourceJump={false}
+			/>
 
 			{!hasUnitPictureSection && shareSentenceKind !== "none" && (
 				<p class="share-sentence tnum">
