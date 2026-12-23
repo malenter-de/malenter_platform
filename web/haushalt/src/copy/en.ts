@@ -2885,7 +2885,7 @@ export const en: Copy = {
 			},
 			municipalWorks: {
 				title: "Municipal utilities and separate enterprises",
-				sentence: "Separate utilities are outside the core budget; they publish their own business plans.",
+				sentence: "Municipal companies and utilities sit outside the core budget and keep separate accounts.",
 			},
 			comparison: {
 				title: "Comparison with other municipalities",
@@ -2964,7 +2964,7 @@ export const en: Copy = {
 		q5: {
 			question: "What does {municipality} spend the most money on?",
 			figure: "{year} ({status}): {topList}",
-			body: "These areas make up {share} of running expenses ({total}). Each area opens into its tasks.",
+			body: "These areas make up {share} of running expenses ({total}). The year overview lists every area.",
 			linkLabel: "All tasks {year}",
 		},
 		q6: {
@@ -3019,7 +3019,7 @@ export const en: Copy = {
 			question: "How much does {municipality} spend on fire brigade, roads, sport and culture?",
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			body: "All tasks, sports facilities and cultural services appear in the directory. The plan does not list individual clubs.",
+			body: "All tasks, sports facilities and cultural services appear in the directory. You can look up every single task there.",
 			linkLabel: "Tasks A–Z",
 		},
 		q12: {

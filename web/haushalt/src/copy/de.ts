@@ -2984,8 +2984,7 @@ export const de = {
 			},
 			municipalWorks: {
 				title: "Gemeindewerke und ausgegliederte Betriebe",
-				sentence:
-					"Ausgegliederte Betriebe wie Gemeindewerke fehlen im Kernhaushalt; sie führen eigene Wirtschaftspläne.",
+				sentence: "Ausgegliederte Betriebe wie Gemeindewerke stehen nicht im Kernhaushalt; sie rechnen getrennt ab.",
 			},
 			comparison: {
 				title: "Vergleich mit anderen Gemeinden",
@@ -3064,7 +3063,7 @@ export const de = {
 		q5: {
 			question: "Wofür gibt {municipality} das meiste Geld aus?",
 			figure: "{year} ({status}): {topList}",
-			body: "Diese Bereiche machen {share} der laufenden Ausgaben von {total} aus. Jeden Bereich können Sie weiter aufklappen.",
+			body: "Diese Bereiche machen {share} der laufenden Ausgaben von {total} aus. Die Jahresübersicht zeigt alle Bereiche im Überblick.",
 			linkLabel: "Alle Aufgaben {year}",
 		},
 		q6: {
@@ -3119,7 +3118,7 @@ export const de = {
 			question: "Was gibt {municipality} für Feuerwehr, Straßen, Sport und Kultur aus?",
 			figure: "{year} ({status}): {parts}",
 			partItem: "{label} {amount}",
-			body: "Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Einzelne Vereine als Empfänger nennt der Plan nicht.",
+			body: "Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Dort finden Sie die einzelnen Haushaltsposten.",
 			linkLabel: "Aufgaben A–Z",
 		},
 		q12: {
