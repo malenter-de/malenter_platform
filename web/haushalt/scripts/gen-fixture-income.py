@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from budget_pdf.account_chart import format_account_label
+from haushalt.answers import enrich_accounts_kind_figures
 from haushalt.freeze import load_contract_validator
 from haushalt.income import build_income_answer_from_loaders
 
@@ -72,11 +73,57 @@ def enrich_api_dir(api_dir: Path, *, validate: bool = False) -> None:
     for acc_file in sorted(budget_root.glob("*/accounts/*.json")):
         payload = _read_json(acc_file)
         changed = False
+        cols = payload.get("columns") or ()
+        closing_year = payload.get("fiscal_year")
+        actual_idx = next(
+            (
+                i
+                for i, col in enumerate(cols)
+                if col.get("fiscal_year") == closing_year and col.get("role") == "actual"
+            ),
+            -1,
+        )
+        updated_plan_idx = next(
+            (
+                i
+                for i, col in enumerate(cols)
+                if col.get("fiscal_year") == closing_year and col.get("role") == "updated_plan"
+            ),
+            -1,
+        )
         for stmt in ("result", "financial"):
             for kind in payload.get(stmt) or ():
                 for item in kind.get("items") or ():
                     if _annotate_line_or_item(item):
                         changed = True
+                before = {
+                    k: kind.get(k)
+                    for k in (
+                        "netted_items",
+                        "cash_effect_dominance",
+                        "items_actual_sum_eur",
+                        "items_updated_plan_sum_eur",
+                    )
+                }
+                enrich_accounts_kind_figures(
+                    kind, actual_idx=actual_idx, updated_plan_idx=updated_plan_idx
+                )
+                after = {
+                    k: kind.get(k)
+                    for k in (
+                        "netted_items",
+                        "cash_effect_dominance",
+                        "items_actual_sum_eur",
+                        "items_updated_plan_sum_eur",
+                    )
+                }
+                if after != before or any(k not in kind for k in before):
+                    changed = True
+        if validator is not None and acc_file.stem.isdigit():
+            ars_code = acc_file.parents[1].name
+            validator.validate(
+                "getAccounts", f"/v1/budget/{ars_code}/accounts/{acc_file.stem}", payload
+            )
         if changed:
             _write_json(acc_file, payload)
 

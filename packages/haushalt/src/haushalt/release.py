@@ -4142,6 +4142,26 @@ def format_release_summary(result: ReleaseResult) -> str:
                 f"  - unlabeled column classified plan {py}{supp_part} p.{pg} col {fy} -> {kind}"
             )
 
+    if result.income_checks:
+        counts = {"exact": 0, "rounding": 0, "mismatch": 0, "unverified": 0}
+        for chk in result.income_checks:
+            counts[chk.status] = counts.get(chk.status, 0) + 1
+        lines.append(
+            f"income row-sum checks: {len(result.income_checks)} rows "
+            f"({counts['exact']} exact, {counts['rounding']} rounding, "
+            f"{counts['mismatch']} mismatch, {counts['unverified']} unverified)"
+        )
+        for chk in result.income_checks:
+            if chk.status != "mismatch":
+                continue
+            gap_str = f"{chk.gap_eur:+d} EUR" if chk.gap_eur is not None else "n/a"
+            lines.append(
+                f"  - mismatch {chk.fiscal_year} [{chk.view_basis}] "
+                f"{chk.section}/{chk.slug_en}: "
+                f"accounts sum {chk.accounts_sum_eur} EUR vs printed {chk.printed_row_eur} EUR "
+                f"(gap {gap_str})"
+            )
+
     return "\n".join(lines)
 
 

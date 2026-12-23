@@ -3110,6 +3110,64 @@ def _collect_accounts_row_items(
     return candidate_items, foreign_columns
 
 
+def enrich_accounts_kind_figures(
+    kind: dict[str, Any],
+    *,
+    actual_idx: int,
+    updated_plan_idx: int,
+) -> dict[str, Any]:
+    """Attach backend-computed netted items, dominance verdict, and item sums to ``AccountsKindFigures``."""
+    from haushalt.income import compute_cash_effect_dominance, net_account_correction_pairs
+
+    items = kind.get("items") or ()
+    amounts = kind.get("amounts") or ()
+    if items and actual_idx != -1:
+        candidates: list[dict[str, Any]] = []
+        for it in items:
+            it_amts = it.get("amounts") or ()
+            if actual_idx >= len(it_amts) or it_amts[actual_idx] is None:
+                continue
+            candidates.append(
+                {
+                    "item": str(it["item"]),
+                    "label": str(it["label"]),
+                    "display_label": it.get("display_label"),
+                    "label_truncated": bool(it.get("label_truncated", False)),
+                    "cash_effect": it.get("cash_effect"),
+                    "cash_effect_code": it.get("cash_effect_code"),
+                    "chart_source": it.get("chart_source"),
+                    "amount_eur": int(it_amts[actual_idx]),
+                }
+            )
+        netted = net_account_correction_pairs(candidates)
+        row_actual = (
+            int(amounts[actual_idx])
+            if actual_idx < len(amounts) and amounts[actual_idx] is not None
+            else None
+        )
+        dominance = compute_cash_effect_dominance(netted, row_actual)
+        actual_sum = sum(int(c["amount_eur"]) for c in candidates) if candidates else None
+        plan_vals = [
+            int(it["amounts"][updated_plan_idx])
+            for it in items
+            if updated_plan_idx != -1
+            and updated_plan_idx < len(it.get("amounts") or ())
+            and it["amounts"][updated_plan_idx] is not None
+        ]
+        plan_sum = sum(plan_vals) if plan_vals else None
+    else:
+        netted = []
+        dominance = None
+        actual_sum = None
+        plan_sum = None
+
+    kind["netted_items"] = netted
+    kind["cash_effect_dominance"] = dominance
+    kind["items_actual_sum_eur"] = actual_sum
+    kind["items_updated_plan_sum_eur"] = plan_sum
+    return kind
+
+
 def _accounts_kinds_for_statement(
     rows: Sequence[AmountRow],
     *,
@@ -3121,6 +3179,22 @@ def _accounts_kinds_for_statement(
 ) -> list[dict[str, Any]]:
     if not rows or not target_columns:
         return []
+    actual_idx = next(
+        (
+            idx
+            for idx, col in enumerate(target_columns)
+            if col.fiscal_year == closing_year and col.role == "actual"
+        ),
+        -1,
+    )
+    updated_plan_idx = next(
+        (
+            idx
+            for idx, col in enumerate(target_columns)
+            if col.fiscal_year == closing_year and col.role == "updated_plan"
+        ),
+        -1,
+    )
     specs = form_kinds(
         OVERALL_RESULT_BASE if statement == "result" else RULES["financial"],
         statement="result" if statement == "result" else "financial",
@@ -3238,20 +3312,24 @@ def _accounts_kinds_for_statement(
             verified_items = candidate_items
 
         kinds.append(
-            {
-                "row": spec.row,
-                "label": label_by_row[spec.row],
-                "sign": spec.sign,
-                "feeds": spec.feeds,
-                "block": spec.block,
-                "total": spec.total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-                "amounts": row_amounts,
-                "items": verified_items,
-            }
+            enrich_accounts_kind_figures(
+                {
+                    "row": spec.row,
+                    "label": label_by_row[spec.row],
+                    "sign": spec.sign,
+                    "feeds": spec.feeds,
+                    "block": spec.block,
+                    "total": spec.total,
+                    "plain_de": spec.plain_de,
+                    "plain_en": spec.plain_en,
+                    "slug_de": spec.slug_de,
+                    "slug_en": spec.slug_en,
+                    "amounts": row_amounts,
+                    "items": verified_items,
+                },
+                actual_idx=actual_idx,
+                updated_plan_idx=updated_plan_idx,
+            )
         )
     return kinds
 

@@ -1656,7 +1656,7 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="gesamtbudget",
             position=1,
@@ -1667,7 +1667,7 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="gesamtbudget",
             position=2,
@@ -1679,7 +1679,7 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="gesamtbudget",
             position=3,
@@ -1691,7 +1691,7 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="gesamtbudget",
             position=4,
@@ -1703,10 +1703,10 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="steuern-61100",
-            position=50,
+            position=70,
             row_no=2,
             label="Zuwendungen und allgemeine Umlagen",
             amount_eur=3_550_000,
@@ -1715,10 +1715,10 @@ def test_income_plan_actual_keeps_general_finance_scope_separate_from_accounts(
         _amt(
             plan_year=2026,
             fiscal_year=2024,
-            kind="actual",
+            kind="result",
             column_no=4,
             unit_slug="steuern-61100",
-            position=51,
+            position=71,
             row_no=2,
             item_no="4111000",
             breakdown=True,
@@ -2026,7 +2026,12 @@ def test_format_release_summary_reports_income_check_mismatches() -> None:
 
     res = ReleaseResult(
         released=True,
+        release_id=1,
         label="2026-12-23.1",
+        released_at=datetime(2026, 12, 23, 12, 0, tzinfo=UTC),
+        released_by="test",
+        licence="CC-BY-4.0",
+        note=None,
         out_dir=None,
         plans=(),
         income_checks=(

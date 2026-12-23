@@ -73,7 +73,7 @@ def _common_prefix_length(a: str, b: str) -> int:
     return i
 
 
-def _net_account_correction_pairs(
+def net_account_correction_pairs(
     accounts: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """Net explicitly marked correction accounts against their base account (M1)."""
@@ -138,10 +138,12 @@ def _net_account_correction_pairs(
             entries[best_idx]["merged_items"].append(corr_code)
             consumed.add(j)
 
-    return [entry for idx, entry in enumerate(entries) if idx not in consumed]
+    netted = [entry for idx, entry in enumerate(entries) if idx not in consumed]
+    netted.sort(key=lambda e: (-int(e["amount_eur"]), str(e["item"]).casefold()))
+    return netted
 
 
-def _compute_cash_effect_dominance(
+def compute_cash_effect_dominance(
     netted: Sequence[Mapping[str, Any]],
     row_total: int | None,
 ) -> dict[str, Any] | None:
@@ -250,9 +252,9 @@ def _enrich_income_kind_aggregates(entry: dict[str, Any]) -> dict[str, Any]:
     all_dropped = entry.get("all_dropped_original_accounts") or ()
     tax_overview_source = entry.get("tax_overview_source")
 
-    netted = _net_account_correction_pairs(accounts)
+    netted = net_account_correction_pairs(accounts)
     dominance = (
-        _compute_cash_effect_dominance(netted, entry.get("amount_eur"))
+        compute_cash_effect_dominance(netted, entry.get("amount_eur"))
         if entry.get("breakdown_source") == "accounts"
         else None
     )
@@ -1979,6 +1981,19 @@ def _build_accounts_income_view(
                 )
             )
             acc_sum = sum(int(a["amount_eur"]) for a in acc_accounts) if acc_accounts else None
+            updated_plan_row_eur = (
+                int(amounts[updated_plan_idx])
+                if updated_plan_idx != -1
+                and updated_plan_idx < len(amounts)
+                and amounts[updated_plan_idx] is not None
+                else None
+            )
+            plan_item_vals = [
+                int(a["updated_plan_eur"])
+                for a in acc_accounts
+                if a.get("updated_plan_eur") is not None
+            ]
+            updated_plan_accounts_sum_eur = sum(plan_item_vals) if plan_item_vals else None
             check = _apply_stored_check(
                 _compute_row_check(
                     accounts_sum_eur=acc_sum,
@@ -2019,6 +2034,8 @@ def _build_accounts_income_view(
                 "check": check,
                 "sources": [],
                 "tax_overview_source": None,
+                "updated_plan_row_eur": updated_plan_row_eur,
+                "updated_plan_accounts_sum_eur": updated_plan_accounts_sum_eur,
             }
             if plan_row_amt is not None:
                 entry["plan_amount_eur"] = plan_row_amt
@@ -2203,6 +2220,7 @@ def build_income_answer_from_loaders(
         )
     )
 
+    plan_actual_view: dict[str, Any] | None = None
     if has_acc_result:
         assert accounts_payload is not None
         best_obj = fy_entry.get("best") if fy_entry is not None else None
@@ -2222,6 +2240,18 @@ def build_income_answer_from_loaders(
             load_unit=load_unit,
             require_stored_checks=require_stored_checks,
         )
+        if plan_actual_year is not None:
+            plan_actual_view = _build_plan_income_view(
+                fiscal_year=fiscal_year,
+                plan_year=plan_actual_year,
+                role="actual",
+                view_basis="default",
+                tax_overview=tax_overview,
+                stored_checks={},
+                load_task_lens=load_task_lens,
+                load_unit=load_unit,
+                require_stored_checks=False,
+            )
     else:
         assert fy_entry is not None
         best_obj = fy_entry["best"]
@@ -2266,6 +2296,7 @@ def build_income_answer_from_loaders(
         "fiscal_year": fiscal_year,
         "default": default_view,
         "planned": planned_view,
+        "plan_actual": plan_actual_view,
     }
 
 

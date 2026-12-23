@@ -460,9 +460,10 @@ uv run --locked python -m haushalt.release \
   - for income row-sum checks (migration `0019`): for every fiscal year and
     view (`default`, `planned`), `haushalt.release` sums the individual
     accounts of every ordinary-income kind and of the transfer-levies and
-    interest-paid blocks, compares each sum against the printed row, and
-    persists the check outcomes in `published.haushalt_income_check` (read back
-    by `getIncome`).
+    interest-paid blocks, compares each sum against the printed row, persists
+    the check outcomes in `published.haushalt_income_check` (read back by
+    `getIncome`), and reports the counts and any `mismatch` rows (year, view,
+    section, slug, accounts sum, printed row, and gap) in the release summary.
   Writes `amounts.csv`, `amounts.parquet`, `units.csv`, `documents.csv`,
   `tax_overview.csv` (when tax overview tables are present),
   `datapackage.json`, `LICENSE.txt` and `manifest.json` (including `held_back`
@@ -524,7 +525,11 @@ uv run --locked python -m haushalt.freeze \
   `getOriginalLens` (`/v1/budget/{ars}/plans/{plan_year}/original/lenses/{lens}`).
   For annual accounts (`getAccounts`), each row of `result` and `financial`
   carries its single-account breakdown in `items` (always present in answers
-  frozen from now on; older frozen answers lack it). `items` is empty where the
+  frozen from now on; older frozen answers lack it), plus backend-computed
+  correction-pair netting (`netted_items`), non-cash/internal dominance
+  verdicts (`cash_effect_dominance`), and item sums (`items_actual_sum_eur`,
+  `items_updated_plan_sum_eur`) so clients never recompute account netting or
+  dominance. `items` is empty where the
   document prints none for that row, where the detailed table carrying them was
   held back (named in `document.held_back_tables`), or where the items fail the
   sum check; accounts with a dash in every column are omitted, and labels stay
@@ -547,19 +552,24 @@ uv run --locked python -m haushalt.freeze \
   names (`plain_de`, `plain_en`) and address parts (`slug_de`, `slug_en`).
   Every fiscal year in `Budget.years` is also frozen under `getIncome`
   (`/v1/budget/{ars}/income/{fiscal_year}.json`), answering income by kind and
-  single account — including backend-computed correction-pair netting
-  (`netted_accounts`), per-year course aggregation (`course_accounts`,
-  `dropped_course_accounts`), non-cash/internal dominance verdicts
-  (`cash_effect_dominance`), dropped-original totals
-  (`dropped_original_total_eur`), `"Paid on to district and state"` (`levies`,
-  identifying the district levy strictly by statutory account number `5372*`
-  from `budget_pdf.account_chart`), release-time row-sum check results from
-  `published.haushalt_income_check`, and state chart-of-accounts annotations
-  (`display_label`, `label_truncated`, `cash_effect`, `cash_effect_code`,
-  `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
-  `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
-  stored rows in `published.haushalt_income_check`: run `haushalt release`
-  again before `haushalt freeze`.
+  single account — including a separate `plan_actual` view whenever an
+  annual-accounts year also has a plan's actual column (so callers needing a
+  uniform general-finance scope across plan and accounts years never mix
+  whole-municipality accounts into general-finance tables), backend-computed
+  correction-pair netting (`netted_accounts`), per-year course aggregation
+  (`course_accounts`, `dropped_course_accounts`), non-cash/internal dominance
+  verdicts (`cash_effect_dominance`), dropped-original totals
+  (`dropped_original_total_eur`), annual-accounts updated-plan totals
+  (`updated_plan_row_eur`, `updated_plan_accounts_sum_eur`), `"Paid on to
+  district and state"` (`levies`, identifying the district levy strictly by
+  statutory account number `5372*` from `budget_pdf.account_chart`),
+  release-time row-sum check results from `published.haushalt_income_check`,
+  and state chart-of-accounts annotations (`display_label`, `label_truncated`,
+  `cash_effect`, `cash_effect_code`, `chart_source` from
+  `budget_pdf.account_chart`, also attached to `Line` and `AccountsItem`).
+  `haushalt.freeze` refuses to freeze a release that has no stored rows in
+  `published.haushalt_income_check`: run `haushalt release` again before
+  `haushalt freeze`.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields or `income/{fiscal_year}.json` were added aborts the portal
