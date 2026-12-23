@@ -1500,3 +1500,70 @@ def test_finanzstatistik_page_migration_adds_nullable_column_and_downgrade(
     )
     assert "ALTER TABLE finanzstatistik.indicator DROP COLUMN IF EXISTS page" in downgrade_sql
     assert "RESET ROLE" in downgrade_sql
+
+
+@pytest.mark.unit
+def test_tax_overview_migration_adds_tables_with_expected_privileges_and_downgrade(
+    spec_tables_dir: Path,
+    role_privilege_contract: Any,
+) -> None:
+    """Revision 0017 adds tax-overview tables in haushalt and published with expected grants."""
+    specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
+    for table_name in (
+        "haushalt.tax_overview_table",
+        "haushalt.tax_overview_amount",
+        "published.haushalt_tax_overview",
+        "published.haushalt_tax_overview_correction",
+    ):
+        assert table_name in specs_by_table
+
+    upgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(upgrade_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "head", sql=True)
+
+    relations, sequences, _, _, _, owners = _evaluate_migration_privileges(
+        upgrade_buf.getvalue(),
+        role_privilege_contract.roles,
+    )
+    for table_name in ("haushalt.tax_overview_table", "haushalt.tax_overview_amount"):
+        assert relations[table_name] == {
+            "malenter_loader": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_release": frozenset({"SELECT"}),
+            "malenter_api": frozenset(),
+        }
+        assert owners[table_name] == "malenter_owner"
+    assert sequences["haushalt.tax_overview_table_id_seq"] == {
+        "malenter_loader": frozenset({"USAGE", "SELECT"}),
+        "malenter_release": frozenset(),
+        "malenter_api": frozenset(),
+    }
+    for table_name in (
+        "published.haushalt_tax_overview",
+        "published.haushalt_tax_overview_correction",
+    ):
+        assert relations[table_name] == {
+            "malenter_loader": frozenset(),
+            "malenter_release": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+            "malenter_api": frozenset({"SELECT"}),
+        }
+        assert owners[table_name] == "malenter_owner"
+
+    step_buf = io.StringIO()
+    with contextlib.redirect_stdout(step_buf):
+        db.upgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0016:0017", sql=True)
+    step_sql = step_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in step_sql
+    assert "CREATE TABLE haushalt.tax_overview_table" in step_sql
+    assert "CREATE TABLE published.haushalt_tax_overview" in step_sql
+    assert "RESET ROLE" in step_sql
+
+    downgrade_buf = io.StringIO()
+    with contextlib.redirect_stdout(downgrade_buf):
+        db.downgrade("postgresql://user:pass@127.0.0.1:5433/malenter", "0017:0016", sql=True)
+    downgrade_sql = downgrade_buf.getvalue()
+    assert "SET LOCAL ROLE malenter_owner" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_tax_overview_correction" in downgrade_sql
+    assert "DROP TABLE IF EXISTS published.haushalt_tax_overview" in downgrade_sql
+    assert "DROP TABLE IF EXISTS haushalt.tax_overview_amount" in downgrade_sql
+    assert "DROP TABLE IF EXISTS haushalt.tax_overview_table" in downgrade_sql
+    assert "RESET ROLE" in downgrade_sql

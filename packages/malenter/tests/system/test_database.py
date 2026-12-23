@@ -387,6 +387,16 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         ).fetchone()
         assert unit_id is not None
 
+        tax_overview_table_id = conn.execute(
+            """
+            INSERT INTO haushalt.tax_overview_table (load_id, page, unit_eur, check_status)
+            VALUES (%s, 12, 1000, 'exact')
+            RETURNING id
+            """,
+            (load_id[0],),
+        ).fetchone()
+        assert tax_overview_table_id is not None
+
         plan_table_id = conn.execute(
             """
             INSERT INTO haushalt.plan_table
@@ -612,6 +622,128 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     )
                     """,
                     (release_id[0], val, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("haushalt.tax_overview_table", "check_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO haushalt.tax_overview_table (
+                        load_id, page, unit_eur, check_status
+                    ) VALUES (%s, 99, 1000, %s)
+                    """,
+                    (load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.tax_overview_amount", "section"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO haushalt.tax_overview_amount (
+                        table_id, position, line_code, section, is_total, label,
+                        column_pos, fiscal_year, printed_kind, amount_eur
+                    ) VALUES (
+                        %s, 1, 'grundsteuer_b', %s, false, 'Grundsteuer B',
+                        1, 2026, 'plan', 2470000
+                    )
+                    """,
+                    (tax_overview_table_id[0], val),
+                ),
+                None,
+            )[1],
+            ("haushalt.tax_overview_amount", "printed_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO haushalt.tax_overview_amount (
+                        table_id, position, line_code, section, is_total, label,
+                        column_pos, fiscal_year, printed_kind, amount_eur
+                    ) VALUES (
+                        %s, 1, 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
+                        1, 2026, %s, 2470000
+                    )
+                    """,
+                    (tax_overview_table_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_tax_overview", "section"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_tax_overview (
+                        release_id, ars, line_code, section, is_total, label,
+                        fiscal_year, kind, amount_eur, precision_eur, source_kind,
+                        source_plan_year, document_sha256, page, selected
+                    ) VALUES (
+                        %s, '999990000001', 'grundsteuer_b', %s, false, 'Grundsteuer B',
+                        2026, 'plan', 2470000, 1000, 'budget_plan',
+                        2026, %s, 29, true
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_tax_overview", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_tax_overview (
+                        release_id, ars, line_code, section, is_total, label,
+                        fiscal_year, kind, amount_eur, precision_eur, source_kind,
+                        source_plan_year, document_sha256, page, selected
+                    ) VALUES (
+                        %s, '999990000001', 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
+                        2026, %s, 2470000, 1000, 'budget_plan',
+                        2026, %s, 29, true
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_tax_overview", "source_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_tax_overview (
+                        release_id, ars, line_code, section, is_total, label,
+                        fiscal_year, kind, amount_eur, precision_eur, source_kind,
+                        source_plan_year, document_sha256, page, selected
+                    ) VALUES (
+                        %s, '999990000001', 'grundsteuer_b', 'revenue', false, 'Grundsteuer B',
+                        2026, 'plan', 2470000, 1000, %s,
+                        2026, %s, 29, true
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_tax_overview_correction", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_tax_overview_correction (
+                        release_id, ars, position, kind, fiscal_year, source_plan_year,
+                        document_sha256, page, printed_head, resolved_kind, note
+                    ) VALUES (
+                        %s, '999990000001', 1, %s, 2024, 2026,
+                        %s, 12, 'Ergebnis', 'plan', 'Hinweis'
+                    )
+                    """,
+                    (release_id[0], val, "1" * 64),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_tax_overview_correction", "resolved_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_tax_overview_correction (
+                        release_id, ars, position, kind, fiscal_year, source_plan_year,
+                        document_sha256, page, printed_head, resolved_kind, note
+                    ) VALUES (
+                        %s, '999990000001', 1, 'column_head', 2024, 2026,
+                        %s, 12, 'Ergebnis', %s, 'Hinweis'
+                    )
+                    """,
+                    (release_id[0], "1" * 64, val),
                 ),
                 None,
             )[1],

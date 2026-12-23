@@ -422,7 +422,11 @@ class _FakeReleaseDB:
                     for tid in tids:
                         out.extend(db._figures.get(tid, ()))
                     db._rows = out
-                elif "FROM core.release" in sql and "SELECT label" in sql:
+                elif (
+                    "FROM haushalt.tax_overview" in sql
+                    or "FROM published.haushalt_tax_overview" in sql
+                    or ("FROM core.release" in sql and "SELECT label" in sql)
+                ):
                     db._rows = []
                 elif "INSERT INTO core.release" in sql:
                     rid = db._next_release_id

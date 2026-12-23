@@ -474,6 +474,10 @@ const apiEndpoints: { path: string; description: string }[] = [
 	{ path: "/v1/budget", description: t.pages.data.apiEndpointDescriptions.budgets },
 	{ path: `/v1/budget/${selected.area.ars}`, description: t.pages.data.apiEndpointDescriptions.budget },
 	{ path: `/v1/budget/${selected.area.ars}/documents`, description: t.pages.data.apiEndpointDescriptions.documents },
+	{
+		path: `/v1/budget/${selected.area.ars}/tax-overview`,
+		description: t.pages.data.apiEndpointDescriptions.taxOverview,
+	},
 ];
 if (hasAccounts) {
 	apiEndpoints.push({

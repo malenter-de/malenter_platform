@@ -19,6 +19,8 @@ export interface RawItemCourseYear {
 	isCurrentYear?: boolean;
 	/** Supplement number that dropped single accounts when `basis === "original"`. */
 	droppedSupplementNumber?: number | null;
+	/** Rounding precision in euros (default 1 = exact; 1000 when from preliminary-report tax overview). */
+	precisionEur?: number;
 }
 
 export interface RawItemCourseSeries {
@@ -39,6 +41,9 @@ export interface ItemsCourseYearView {
 	basisLabel: string;
 	basisShort: string;
 	isCurrentYear: boolean;
+	precisionEur: number;
+	isRounded: boolean;
+	roundedShort?: string;
 }
 
 export interface ItemsCourseSparkPoint {
@@ -223,13 +228,20 @@ export function prepareItemsCourseModel(params: {
 					: tp.itemsBasisPlanningShort;
 
 	const sortedYears = [...rawYears].sort((a, b) => a.year - b.year);
-	const years: ItemsCourseYearView[] = sortedYears.map((y) => ({
-		year: y.year,
-		basis: y.basis,
-		basisLabel: basisLabelFor(y.basis),
-		basisShort: basisShortFor(y.basis),
-		isCurrentYear: y.isCurrentYear === true,
-	}));
+	const years: ItemsCourseYearView[] = sortedYears.map((y) => {
+		const precisionEur = y.precisionEur ?? 1;
+		const isRounded = precisionEur > 1;
+		return {
+			year: y.year,
+			basis: y.basis,
+			basisLabel: basisLabelFor(y.basis),
+			basisShort: basisShortFor(y.basis),
+			isCurrentYear: y.isCurrentYear === true,
+			precisionEur,
+			isRounded,
+			...(isRounded ? { roundedShort: tp.itemsCourseRoundedShort } : {}),
+		};
+	});
 
 	const droppedYearNotes = sortedYears
 		.filter((y) => y.basis === "original")
@@ -337,10 +349,25 @@ export function prepareItemsCourseModel(params: {
 
 	const show = years.length >= 2 && items.length >= 1;
 
+	const roundedYears = years.filter((y) => y.isRounded);
+	const roundingSuffix =
+		roundedYears.length > 0
+			? fill(tp.itemsCourseRoundedCaptionSuffix, {
+					years: roundedYears.map((y) => String(y.year)).join(", "),
+					precision: formatEuroExact(roundedYears[0].precisionEur, locale),
+				})
+			: "";
+	const effectiveCaption = roundingSuffix ? `${tableCaption}${roundingSuffix}` : tableCaption;
+	const effectiveCsvMeta = roundingSuffix ? `${t.compare.csvMeta}${roundingSuffix}` : t.compare.csvMeta;
+
 	const csvHeader = [
 		tp.itemsColPosition,
 		...(showAccountCol ? [tp.itemsColAccount] : []),
-		...years.map((y) => `${y.year} (${y.basisLabel}, EUR)`),
+		...years.map((y) =>
+			y.isRounded
+				? `${y.year} (${y.basisLabel}, EUR, ${tp.itemsCourseRoundedShort} ${formatEuroExact(y.precisionEur, locale)})`
+				: `${y.year} (${y.basisLabel}, EUR)`,
+		),
 	];
 	const csvLines = [
 		csvHeader.map(csvCell).join(","),
@@ -362,7 +389,7 @@ export function prepareItemsCourseModel(params: {
 		lead,
 		droppedYearsNote,
 		tableSummary,
-		tableCaption,
+		tableCaption: effectiveCaption,
 		tableRegionLabel,
 		colPosition: tp.itemsColPosition,
 		colAccount: tp.itemsColAccount,
@@ -377,6 +404,6 @@ export function prepareItemsCourseModel(params: {
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName,
 		csvLabel,
-		csvMeta: t.compare.csvMeta,
+		csvMeta: effectiveCsvMeta,
 	};
 }

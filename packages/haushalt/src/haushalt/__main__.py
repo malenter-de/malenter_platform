@@ -44,9 +44,18 @@ def format_summary(result: LoadResult) -> str:
         if result.supplement is not None
         else ""
     )
+    tax_parts: list[str] = []
+    if result.tax_overview_tables:
+        tax_parts.append(f"{result.tax_overview_tables} tax overview table(s)")
+    if result.tax_overview_unreadable:
+        pages_desc = ", ".join(
+            f"page {p} ({reason})" for p, reason in result.tax_overview_unreadable
+        )
+        tax_parts.append(f"unreadable tax overview: {pages_desc}")
+    tax_suffix = f"; {'; '.join(tax_parts)}" if tax_parts else ""
     return (
         f"load {result.load_id}{supp_part}: {result.units} units, {result.tables} tables "
-        f"({statuses}), {result.lines} lines, {result.amounts} amounts"
+        f"({statuses}), {result.lines} lines, {result.amounts} amounts{tax_suffix}"
     )
 
 

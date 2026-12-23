@@ -107,6 +107,7 @@ export const GET: APIRoute = async ({ site }) => {
 	const apiRootUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget"));
 	const apiBudgetUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars));
 	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
+	const apiTaxOverviewUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "tax-overview"));
 	const apiAccountsUrl =
 		sampleAccountsYear !== null
 			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "accounts", sampleAccountsYear))
@@ -243,6 +244,9 @@ export const GET: APIRoute = async ({ site }) => {
 	const amountsCsvUrl = releaseFiles.includes("amounts.csv")
 		? abs(datasetFileRoute(release.label, "amounts.csv"))
 		: null;
+	const taxOverviewCsvUrl = releaseFiles.includes("tax_overview.csv")
+		? abs(datasetFileRoute(release.label, "tax_overview.csv"))
+		: null;
 
 	const workedSection: string[] = [`## ${t.workedHeading}`, ""];
 	if (apiPlanUrl) {
@@ -271,7 +275,13 @@ export const GET: APIRoute = async ({ site }) => {
 		);
 	}
 	if (primaryLensUrl && taxUnitUrl) {
-		const taxParts = [fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl })];
+		const taxParts = [
+			fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl }),
+			fill(t.workedTaxOverviewAddendum, { taxOverviewUrl: apiTaxOverviewUrl }),
+		];
+		if (taxOverviewCsvUrl) {
+			taxParts.push(fill(t.workedTaxOverviewCsvAddendum, { taxOverviewCsvUrl }));
+		}
 		if (amountsCsvUrl) {
 			taxParts.push(fill(t.workedTaxCsvAddendum, { amountsCsvUrl }));
 		}
@@ -446,6 +456,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
 		`- ${t.apiDocumentsLabel}: ${apiDocumentsUrl}`,
+		`- ${t.apiTaxOverviewLabel}: ${apiTaxOverviewUrl}`,
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
 			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),

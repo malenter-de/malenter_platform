@@ -55,6 +55,11 @@ from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
 from budget_pdf.forms import expense_rows, place_unnumbered_total, totals
+from budget_pdf.tax_overview import (
+    TaxOverviewTable,
+    _page_has_tax_overview_heading,
+    parse_tax_overview_page,
+)
 from budget_pdf.text import UNKNOWN, Line, Page, Word
 
 TITLES = {"Teilergebnisplan": "result", "Teilfinanzplan": "financial"}
@@ -1367,6 +1372,8 @@ class Reading:
     tables: list[Table] = field(default_factory=list)
     skipped: list[tuple[int, str]] = field(default_factory=list)
     outlined: list[int] = field(default_factory=list)
+    tax_overviews: list[TaxOverviewTable] = field(default_factory=list)
+    tax_overview_unreadable: list[tuple[int, str]] = field(default_factory=list)
     pages: int = 0
     repaired: int = 0
     unknown: int = 0
@@ -1495,6 +1502,18 @@ def read_tables(pages: Iterable[Page]) -> Reading:
             continue
         named = title(page.lines)
         if named is None:
+            has_tax_heading, _ = _page_has_tax_overview_heading(page)
+            if has_tax_heading:
+                tax_table = parse_tax_overview_page(page)
+                if tax_table is None:
+                    reading.tax_overview_unreadable.append(
+                        (
+                            page.number,
+                            "§ 6 Abs. 1 Nr. 1 GemHVO heading without readable table text",
+                        )
+                    )
+                else:
+                    reading.tax_overviews.append(tax_table)
             if page.decoded:
                 reading.skipped.append((page.number, "unrecognised title on outlined page"))
             continue
