@@ -50,6 +50,7 @@ export type {
 	TaxOverviewObservation,
 	TaxOverviewYearValue,
 	UnitDetail,
+	UnitMove,
 	UnitRef,
 	YearSource,
 } from "./client.ts";

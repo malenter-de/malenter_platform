@@ -62,6 +62,7 @@ export type TaxOverviewLine = components["schemas"]["TaxOverviewLine"];
 export type TaxOverviewObservation = components["schemas"]["TaxOverviewObservation"];
 export type TaxOverviewYearValue = components["schemas"]["TaxOverviewYearValue"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
+export type UnitMove = components["schemas"]["UnitMove"];
 export type UnitRef = components["schemas"]["UnitRef"];
 export type YearSource = components["schemas"]["YearSource"];
 
