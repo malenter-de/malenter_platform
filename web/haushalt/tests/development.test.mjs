@@ -183,7 +183,7 @@ async function buildRichStatsFixture(baseArs = "999990000000", baseName = "Muste
 	copy.indicators.push(
 		{
 			code: "property_tax_b_revenue",
-			label_de: "Grundsteuer B (Istaufkommen)",
+			label_de: "Grundsteuer B – Istaufkommen",
 			label_en: "Property tax B revenue",
 			unit: "EUR",
 			source_key: "sh_real_tax_comparison",
@@ -192,7 +192,7 @@ async function buildRichStatsFixture(baseArs = "999990000000", baseName = "Muste
 		},
 		{
 			code: "trade_tax_revenue",
-			label_de: "Gewerbesteuer (Istaufkommen)",
+			label_de: "Gewerbesteuer – Istaufkommen",
 			label_en: "Trade tax revenue",
 			unit: "EUR",
 			source_key: "sh_real_tax_comparison",
@@ -571,6 +571,15 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	const planSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "plan");
 	assert.ok(planSeries.length > 0 && planSeries.every((s) => s.connectLine === false));
 	assert.ok(model.taxes.sharedYearDiffNote?.includes("2024"));
+	// F4: German taxes sentence must not splice an article-less subject or " – Istaufkommen" into prose
+	assert.ok(
+		!/brachte\s+Gemeindeanteil/i.test(model.taxes.sentence),
+		`F4: German taxes sentence lacks article: ${model.taxes.sentence}`,
+	);
+	assert.ok(
+		!model.taxes.sentence.includes(" – Istaufkommen"),
+		`F4: German taxes sentence splices dash qualifier into prose: ${model.taxes.sentence}`,
+	);
 
 	// Q3: Tax rates
 	assert.ok(model.taxRates);
