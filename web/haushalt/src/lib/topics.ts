@@ -989,34 +989,6 @@ function findRowHeaderForCol(
 }
 
 /**
- * Collect the set of result-statement form rows belonging to `measure` across the
- * leaf units of a resolved topic (derived from each line's API `block`, never hard-coded).
- */
-export function collectTopicMeasureRows(
-	detailsBySlug: ReadonlyMap<string, UnitDetail>,
-	resolved: ResolvedTopic,
-	taskIndex: LensIndex,
-	measure: TopicConfig["measure"],
-): Set<number> {
-	const rows = new Set<number>();
-	for (const unitNode of collectTopicLeafUnits(resolved, taskIndex)) {
-		const slug = unitNode.unit?.slug;
-		if (!slug) continue;
-		const detail = detailsBySlug.get(slug);
-		if (!detail) continue;
-		for (const tbl of detail.tables) {
-			if (tbl.statement !== "result") continue;
-			for (const line of tbl.lines) {
-				if (isLineForTopicMeasure(line, measure)) {
-					rows.add(line.row);
-				}
-			}
-		}
-	}
-	return rows;
-}
-
-/**
  * Extract printed account lines matching `topic.items` from the matched units'
  * `UnitDetail` tables for `col`.
  *

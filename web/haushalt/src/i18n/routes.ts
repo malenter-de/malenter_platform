@@ -4,7 +4,7 @@
 // src/pages/ must sit where it says.
 
 import { type LensId, loadPortalConfigSync, type Statement } from "../lib/api/index.ts";
-import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, type RowMetaLike, rowPlainName, rowSlug } from "../lib/row-blocks.ts";
+import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, type RowMetaLike, rowSlug } from "../lib/row-blocks.ts";
 import type { Locale } from "./locales.ts";
 
 export const routes = {
@@ -255,16 +255,20 @@ export function unitAlternates(
 /** Metadata identifying one statement kind for localized URL and CSV filename generation. */
 export type KindRouteRef = RowMetaLike;
 
-/** Localized readable URL slug for an annual-accounts expense-kind drill-down page. */
-export function expenseKindSlug(kind: KindRouteRef, locale: Locale): string {
+function requireKindSlug(kind: KindRouteRef, locale: Locale, fnName: string): string {
 	const apiSlug = rowSlug(kind, locale);
 	if (apiSlug) return apiSlug;
-	const sourceLabel = rowPlainName(kind, locale) ?? kind.label ?? undefined;
-	if (sourceLabel) {
-		const slug = slugifyIncomeKindLabel(sourceLabel);
-		if (slug) return slug;
-	}
-	return locale === "de" ? `ausgabenart-${kind.row ?? 0}` : `expense-kind-${kind.row ?? 0}`;
+	const field = locale === "de" ? "slug_de" : "slug_en";
+	const rowInfo = kind.row !== undefined ? ` row ${kind.row}` : "";
+	throw new Error(
+		`${fnName}: missing required API field "${field}" for kind${rowInfo}. ` +
+			"Re-release and re-freeze the budget dataset (`haushalt release` then `haushalt freeze`) before building the portal.",
+	);
+}
+
+/** Localized readable URL slug for an annual-accounts expense-kind drill-down page. */
+export function expenseKindSlug(kind: KindRouteRef, locale: Locale): string {
+	return requireKindSlug(kind, locale, "expenseKindSlug");
 }
 
 /** Address of an annual-accounts expense-kind drill-down page: /{year}/ausgaben/{slug}/ or /en/{year}/expenses/{slug}/. */
@@ -350,14 +354,7 @@ export function legacyIncomeKindSlugs(kind: KindRouteRef, locale: Locale): strin
 
 /** Localized readable URL slug for an income-kind drill-down page, taken from the API's address part. */
 export function incomeKindSlug(kind: KindRouteRef, locale: Locale): string {
-	const apiSlug = rowSlug(kind, locale);
-	if (apiSlug) return apiSlug;
-	const sourceLabel = rowPlainName(kind, locale) ?? kind.label ?? undefined;
-	if (sourceLabel) {
-		const slug = slugifyIncomeKindLabel(sourceLabel);
-		if (slug) return slug;
-	}
-	return locale === "de" ? `einnahmenart-${kind.row ?? 0}` : `income-kind-${kind.row ?? 0}`;
+	return requireKindSlug(kind, locale, "incomeKindSlug");
 }
 
 /** Anchor id for an income-kind row on the income overview page (used by flow bands without a subpage). */

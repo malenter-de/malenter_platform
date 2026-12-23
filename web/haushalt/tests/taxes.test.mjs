@@ -1095,7 +1095,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 	assert.equal(legacyIncomeKindSlug(row2Ref, "en"), null);
 	assert.equal(slugifyIncomeKindLabel("Sonstige ordentliche Erträge"), "sonstige-ordentliche-ertraege");
 	assert.equal(slugifyIncomeKindLabel("Gebühren & Beiträge (netto)"), "gebuehren-beitraege");
-	assert.equal(incomeKindSlug({ row: 99, label: "Sonderabgaben" }, "de"), "sonderabgaben");
+	assert.throws(() => incomeKindSlug({ row: 99, label: "Sonderabgaben" }, "de"), /slug_de/);
 
 	// Built-site check on synthetic fixture with a row-7 ("Sonstige ordentliche Erträge") account in 6.1.1.
 	const astroCache = path.join(pkgRoot, ".astro");
@@ -1196,16 +1196,16 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 });
 
 test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for rows >= 3 and incomeKindRoute agrees with static paths for custom rows", async () => {
-	// L5: incomeKindRoute must accept and use the label so custom rows never produce broken links.
+	// L5: incomeKindRoute uses the API slug for any custom row (missing API slug throws instead of guessing).
 	assert.equal(
-		incomeKindRoute("de", 2026, { row: 99, label: "Sonderabgaben" }, "default"),
+		incomeKindRoute("de", 2026, { row: 99, slug_de: "sonderabgaben", slug_en: "special-levies" }, "default"),
 		"/2026/einnahmen/sonderabgaben/",
-		"L5: incomeKindRoute must derive slug from label for custom rows",
+		"L5: incomeKindRoute must use API slug_de for custom rows",
 	);
 	assert.equal(
-		incomeKindRoute("en", 2026, { row: 99, label: "Special levies" }, "default"),
+		incomeKindRoute("en", 2026, { row: 99, slug_de: "sonderabgaben", slug_en: "special-levies" }, "default"),
 		"/en/2026/income/special-levies/",
-		"L5: EN incomeKindRoute must derive slug from label for custom rows",
+		"L5: EN incomeKindRoute must use API slug_en for custom rows",
 	);
 
 	// M1: synthetic build with row 4 ("Öffentlich-rechtliche Leistungsentgelte") and row 7 ("Sonstige ordentliche Erträge")
