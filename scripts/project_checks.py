@@ -398,13 +398,257 @@ def check_portal_domain() -> None:
         sys.exit(1)
 
 
+_FORM_ROW_MAX = 48
+_SQL_ROW_NO_LITERAL_RE = re.compile(
+    r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*\(?\s*\d",
+    re.IGNORECASE,
+)
+_ROW_IDENT_RE = re.compile(r"^(?:row|rows|row_no|rn|prn|rno|.*_row|.*_row_no|.*_rn)$")
+_ROW_CONST_NAME_RE = re.compile(
+    r"(?:^|_)(?:row|rows|total|totals|outflow|outflows|financing|summable|"
+    r"statute_terms|overview_columns|negated|reserve|last_row|of_which|whole_only)(?:$|_)",
+    re.IGNORECASE,
+)
+_ROW_MAP_NAME_RE = re.compile(
+    r"(?:by_row|cash|fin_rows|res_rows|fin_by_key|res_by_key|"
+    r"supp_fin|supp_res|explicit_cells|leaf_rows|eff)",
+    re.IGNORECASE,
+)
+_ROW_CONTAINER_CALLS = frozenset({"set", "frozenset", "tuple", "list", "dict", "range"})
+
+# Files under packages/haushalt/src permitted to list or compare model-form row
+# numbers on purpose, keyed by repo-relative path -> reason. Stale entries fail
+# the gate so this list may only shrink.
+ALLOWED_FORM_ROW_EXCEPTIONS: dict[str, str] = {}
+
+
+def _is_form_row_int(value: object, *, min_value: int = 1) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return False
+    return min_value <= value <= _FORM_ROW_MAX
+
+
+def _is_form_row_str(value: object) -> bool:
+    return isinstance(value, str) and value.isdigit() and 1 <= int(value) <= _FORM_ROW_MAX
+
+
+def _contains_form_row_literal(node: ast.AST, *, min_value: int = 1) -> bool:
+    if isinstance(node, ast.Constant):
+        return _is_form_row_int(node.value, min_value=min_value) or _is_form_row_str(node.value)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return any(_contains_form_row_literal(elt, min_value=1) for elt in node.elts)
+    if isinstance(node, ast.Dict):
+        return any(
+            (key is not None and _contains_form_row_literal(key, min_value=1))
+            or _contains_form_row_literal(val, min_value=1)
+            for key, val in zip(node.keys, node.values, strict=True)
+        )
+    if isinstance(node, ast.Starred):
+        return _contains_form_row_literal(node.value, min_value=1)
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        return _contains_form_row_literal(node.elt, min_value=1) or any(
+            _contains_form_row_literal(gen.iter, min_value=1) for gen in node.generators
+        )
+    if isinstance(node, ast.DictComp):
+        return (
+            _contains_form_row_literal(node.key, min_value=1)
+            or _contains_form_row_literal(node.value, min_value=1)
+            or any(_contains_form_row_literal(gen.iter, min_value=1) for gen in node.generators)
+        )
+    if isinstance(node, ast.Call):
+        fn_name = node.func.id if isinstance(node.func, ast.Name) else None
+        if fn_name == "range":
+            return any(
+                isinstance(arg, ast.Constant)
+                and not isinstance(arg.value, bool)
+                and isinstance(arg.value, int)
+                and 1 <= arg.value <= _FORM_ROW_MAX + 1
+                for arg in node.args
+            )
+        if fn_name in _ROW_CONTAINER_CALLS:
+            return any(_contains_form_row_literal(arg, min_value=1) for arg in node.args)
+    return False
+
+
+def _is_row_expr(node: ast.AST) -> bool:
+    if isinstance(node, ast.Name):
+        return _ROW_IDENT_RE.fullmatch(node.id) is not None
+    if isinstance(node, ast.Attribute):
+        return _ROW_IDENT_RE.fullmatch(node.attr) is not None
+    return False
+
+
+def _node_ident_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def find_form_row_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_files: Mapping[str, str] = ALLOWED_FORM_ROW_EXCEPTIONS,
+) -> list[str]:
+    """Return every hardcoded model-form row violation under ``packages/haushalt/src``.
+
+    Model-form row numbers, totals, mappings, financing accounts and word
+    catalogues belong in ``packages/budget_pdf/src/budget_pdf/state_forms.py``.
+    No module under ``packages/haushalt/src`` may compare, list, iterate over,
+    look up, or embed in SQL literal model-form row numbers unless justified in
+    ``allowed_files``. Stale allowlist entries fail the gate so the list may
+    only shrink.
+    """
+    violations: list[str] = []
+    for rel_path, reason in allowed_files.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_FORM_ROW_EXCEPTIONS[{rel_path!r}] has an empty reason")
+
+    matched_allowlist: set[str] = set()
+    haushalt_src = root / "packages" / "haushalt" / "src"
+    if haushalt_src.is_dir():
+        for py_file in sorted(haushalt_src.rglob("*.py")):
+            rel_path = py_file.relative_to(root).as_posix()
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+            file_hits: list[tuple[int, str]] = []
+
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if _SQL_ROW_NO_LITERAL_RE.search(node.value):
+                        file_hits.append((node.lineno, "hardcoded SQL row_no literal"))
+                elif isinstance(node, ast.Compare):
+                    left = node.left
+                    for op, comp in zip(node.ops, node.comparators, strict=True):
+                        min_val = 1 if isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)) else 2
+                        if (
+                            _is_row_expr(left)
+                            and _contains_form_row_literal(comp, min_value=min_val)
+                        ) or (
+                            _is_row_expr(comp)
+                            and _contains_form_row_literal(left, min_value=min_val)
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"row-number comparison ({ast.unparse(node)})")
+                            )
+                        elif (
+                            isinstance(op, (ast.In, ast.NotIn))
+                            and isinstance(left, ast.Tuple)
+                            and left.elts
+                            and isinstance(left.elts[0], ast.Constant)
+                            and (
+                                _is_form_row_int(left.elts[0].value, min_value=1)
+                                or _is_form_row_str(left.elts[0].value)
+                            )
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"row-number tuple membership ({ast.unparse(node)})")
+                            )
+                        left = comp
+                elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    val = node.value
+                    if val is not None:
+                        for tgt in targets:
+                            name = _node_ident_name(tgt)
+                            if (
+                                name
+                                and _ROW_CONST_NAME_RE.search(name)
+                                and _contains_form_row_literal(val, min_value=1)
+                            ):
+                                file_hits.append(
+                                    (node.lineno, f"row-number constant/list {name!r}")
+                                )
+                elif isinstance(node, ast.For):
+                    if _is_row_expr(node.target) and _contains_form_row_literal(
+                        node.iter, min_value=1
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"row-number loop ({ast.unparse(node.target)} in {ast.unparse(node.iter)})",
+                            )
+                        )
+                elif isinstance(node, ast.comprehension):
+                    if _is_row_expr(node.target) and _contains_form_row_literal(
+                        node.iter, min_value=1
+                    ):
+                        file_hits.append(
+                            (
+                                getattr(node.target, "lineno", 0),
+                                f"row-number comprehension ({ast.unparse(node.target)} in {ast.unparse(node.iter)})",
+                            )
+                        )
+                elif (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "get"
+                    and node.args
+                ):
+                    rname = _node_ident_name(node.func.value)
+                    if (
+                        rname
+                        and _ROW_MAP_NAME_RE.search(rname)
+                        and _contains_form_row_literal(node.args[0], min_value=1)
+                    ):
+                        file_hits.append((node.lineno, f"row-number lookup ({ast.unparse(node)})"))
+                elif isinstance(node, ast.Subscript):
+                    rname = _node_ident_name(node.value)
+                    if rname and _ROW_MAP_NAME_RE.search(rname):
+                        sl = node.slice
+                        if (
+                            isinstance(sl, ast.Constant) and _is_form_row_int(sl.value, min_value=2)
+                        ) or (
+                            isinstance(sl, ast.Tuple)
+                            and _contains_form_row_literal(sl, min_value=1)
+                        ):
+                            file_hits.append(
+                                (node.lineno, f"row-number subscript ({ast.unparse(node)})")
+                            )
+
+            if not file_hits:
+                continue
+            if rel_path in allowed_files:
+                matched_allowlist.add(rel_path)
+                continue
+            seen_hits: set[tuple[int, str]] = set()
+            for lineno, detail in sorted(file_hits):
+                if (lineno, detail) in seen_hits:
+                    continue
+                seen_hits.add((lineno, detail))
+                violations.append(
+                    f"{rel_path}:{lineno}: {detail}; take rows by meaning from "
+                    "budget_pdf.state_forms"
+                )
+
+    for stale_path in sorted(set(allowed_files) - matched_allowlist):
+        violations.append(
+            f"stale ALLOWED_FORM_ROW_EXCEPTIONS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+
+    return violations
+
+
+def check_form_rows() -> None:
+    """Gate stage refusing hardcoded model-form row numbers in ``packages/haushalt/src``."""
+    violations = find_form_row_violations(PROJECT_ROOT)
+    if violations:
+        print("model-form row numbers hardcoded outside budget_pdf.state_forms:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Shared Mechanics", check_shared_mechanics),
     ("Portal Domain", check_portal_domain),
+    ("Form Rows", check_form_rows),
 ]
 STAGE_GROUPS: dict[str, str] = {
     "Shared Mechanics": "repo",
     "Portal Domain": "repo",
+    "Form Rows": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
     "Shared Mechanics": [
@@ -420,6 +664,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/**",
         "scripts/check-live.sh",
         ".github/workflows/**",
+    ],
+    "Form Rows": [
+        "scripts/project_checks.py",
+        "packages/haushalt/src/**/*.py",
     ],
 }
 TYPE_TARGETS: list[Path] = []
