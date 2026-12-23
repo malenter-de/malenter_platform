@@ -628,6 +628,23 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		[],
 		`L2: taxes chart must not draw a 2019 break mark when no plotted series breaks there (got ${JSON.stringify(model.taxes.chart.panels[0].breaks)})`,
 	);
+	// F2: pre-split combined income+turnover years (2004–2011) must be marked as a gap range with a visible note on the taxes figure
+	assert.equal(
+		model.taxes.chart.panels[0].gapRange?.fromYear,
+		2004,
+		"F2: taxes chart must mark pre-split combined years starting 2004",
+	);
+	assert.equal(
+		model.taxes.chart.panels[0].gapRange?.toYear,
+		2011,
+		"F2: taxes chart must mark pre-split combined years ending 2011",
+	);
+	assert.ok(
+		model.taxes.chart.gapNote?.includes("2004") &&
+			model.taxes.chart.gapNote?.includes("2011") &&
+			model.taxes.chart.gapNote?.includes("2012"),
+		`F2: taxes chart gap note must name 2004, 2011 and 2012, got: ${model.taxes.chart.gapNote ?? "<missing>"}`,
+	);
 	// Add an earlier accounts year (2022) in a separate call to verify Director 2 omits pre-last-shared-year overlap on the chart
 	const accountsMultiYear = new Map([
 		[2022, { ...accounts2024, fiscal_year: 2022, columns: [{ fiscal_year: 2022, role: "actual" }] }],
@@ -1292,6 +1309,32 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								taxKc?.combinedPairsSwatches,
 								true,
 								`${route}: F8 taxes combined accounts/plan legend must pair each swatch beside its own label`,
+							);
+
+							// F2: taxes figure marks the 2004–2011 pre-split combined period in the SVG and explains it visibly below the chart
+							const taxGapCheck = await browser.eval(`(() => {
+								const fig = document.querySelector('[data-dev-section="taxes"] figure');
+								if (!fig) return null;
+								const rangeEl = fig.querySelector('svg .history-gap-marker[data-series-gap-range="2004-2011"]');
+								const rangeText = rangeEl?.querySelector('text')?.textContent?.trim() ?? '';
+								const noteEl = fig.querySelector('[data-chart-gap-note]');
+								const noteText = noteEl && !noteEl.closest('details') ? (noteEl.textContent?.trim() ?? '') : '';
+								return { hasRange: Boolean(rangeEl), rangeText, noteText };
+							})()`);
+							assert.equal(
+								taxGapCheck?.hasRange,
+								true,
+								`${route}: F2 taxes SVG must include a .history-gap-marker for 2004–2011`,
+							);
+							assert.ok(
+								(taxGapCheck?.rangeText.length ?? 0) >= 4,
+								`${route}: F2 taxes 2004–2011 gap marker must carry a readable word, got "${taxGapCheck?.rangeText ?? ""}"`,
+							);
+							assert.ok(
+								taxGapCheck?.noteText.includes("2004") &&
+									taxGapCheck?.noteText.includes("2011") &&
+									taxGapCheck?.noteText.includes("2012"),
+								`${route}: F2 taxes figure must show visible note explaining 2004–2011 combined / 2012 split, got "${taxGapCheck?.noteText ?? ""}"`,
 							);
 
 							// Director 5 & 6: numbered break marks (1, 2, 3), no "neue Zählweise" text inside SVGs,
