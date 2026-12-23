@@ -561,8 +561,8 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		supplement_document_sha256: suppSha,
 		supplement_page: 5,
 	});
-	// Unit A (26-row form): row 21 is interest-paid (changed by supplement).
-	const unitA = enrichUnitDetail({
+	// Unit A (form A): row 15 is transfers (changed by supplement).
+	const unitA = {
 		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
 		plan_year: 2026,
@@ -577,26 +577,36 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 				columns: [{ fiscal_year: 2026, role: "plan" }],
 				lines: [
 					{
-						row: 21,
+						row: 15,
 						item: null,
 						breakdown: null,
 						total: false,
-						groups: ["55"],
-						label: "Zinsen und sonstige Finanzaufwendungen",
+						groups: ["53"],
+						label: "Transferaufwendungen",
 						page: 10,
 						amounts: [1_000],
 						replaced: [makeRep(5_000)],
+						block: "ordinary_expenses",
+						plain_de: "Zuschüsse & Umlagen",
+						plain_en: "Grants & levies",
+						slug_de: "zuschuesse-und-umlagen",
+						slug_en: "grants-and-levies",
 					},
 					{
-						row: 21,
-						item: "5517000",
+						row: 15,
+						item: "5372000",
 						breakdown: true,
 						total: false,
-						groups: ["55"],
-						label: "Zinsen A",
+						groups: ["53"],
+						label: "Umlage A",
 						page: 10,
 						amounts: [1_000],
 						replaced: [makeRep(5_000)],
+						block: "ordinary_expenses",
+						plain_de: "Zuschüsse & Umlagen",
+						plain_en: "Grants & levies",
+						slug_de: "zuschuesse-und-umlagen",
+						slug_en: "grants-and-levies",
 					},
 					{
 						row: 26,
@@ -607,13 +617,18 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 						label: "Ergebnis",
 						page: 10,
 						amounts: [-1_000],
+						block: "closing",
+						plain_de: "Jahresergebnis",
+						plain_en: "Annual result",
+						slug_de: "jahresergebnis",
+						slug_en: "annual-result",
 					},
 				],
 			},
 		],
-	});
-	// Unit B (27-row form): row 21 is interest-received (unrelated, 77k!), row 22 is interest-paid (3k).
-	const unitB = enrichUnitDetail({
+	};
+	// Unit B (shifted form B): row 15 is other-expenses (unrelated, 77k!), row 16 is transfers (3k).
+	const unitB = {
 		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
 		plan_year: 2026,
@@ -628,48 +643,68 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 				columns: [{ fiscal_year: 2026, role: "plan" }],
 				lines: [
 					{
-						row: 21,
+						row: 15,
 						item: null,
 						breakdown: null,
 						total: false,
-						groups: ["46"],
-						label: "Finanzerträge",
+						groups: ["54"],
+						label: "Sonstige ordentliche Aufwendungen",
 						page: 20,
 						amounts: [77_000],
 						replaced: [makeRep(50_000)],
+						block: "ordinary_expenses",
+						plain_de: "Sonstige Aufwendungen",
+						plain_en: "Other expenses",
+						slug_de: "sonstige-aufwendungen",
+						slug_en: "other-expenses",
 					},
 					{
-						row: 21,
-						item: "4611000",
+						row: 15,
+						item: "5431000",
 						breakdown: true,
 						total: false,
-						groups: ["46"],
-						label: "Zinserträge B",
+						groups: ["54"],
+						label: "Sonstige B",
 						page: 20,
 						amounts: [77_000],
 						replaced: [makeRep(50_000)],
+						block: "ordinary_expenses",
+						plain_de: "Sonstige Aufwendungen",
+						plain_en: "Other expenses",
+						slug_de: "sonstige-aufwendungen",
+						slug_en: "other-expenses",
 					},
 					{
-						row: 22,
+						row: 16,
 						item: null,
 						breakdown: null,
 						total: false,
-						groups: ["55"],
-						label: "Zinsen und sonstige Finanzaufwendungen",
+						groups: ["53"],
+						label: "Transferaufwendungen",
 						page: 20,
 						amounts: [3_000],
 						replaced: [makeRep(9_000)],
+						block: "ordinary_expenses",
+						plain_de: "Zuschüsse & Umlagen",
+						plain_en: "Grants & levies",
+						slug_de: "zuschuesse-und-umlagen",
+						slug_en: "grants-and-levies",
 					},
 					{
-						row: 22,
-						item: "5517000",
+						row: 16,
+						item: "5372000",
 						breakdown: true,
 						total: false,
-						groups: ["55"],
-						label: "Zinsen B",
+						groups: ["53"],
+						label: "Umlage B",
 						page: 20,
 						amounts: [3_000],
 						replaced: [makeRep(9_000)],
+						block: "ordinary_expenses",
+						plain_de: "Zuschüsse & Umlagen",
+						plain_en: "Grants & levies",
+						slug_de: "zuschuesse-und-umlagen",
+						slug_en: "grants-and-levies",
 					},
 					{
 						row: 27,
@@ -679,12 +714,17 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 						groups: [],
 						label: "Ergebnis",
 						page: 20,
-						amounts: [74_000],
+						amounts: [-80_000],
+						block: "closing",
+						plain_de: "Jahresergebnis",
+						plain_en: "Annual result",
+						slug_de: "jahresergebnis",
+						slug_en: "annual-result",
 					},
 				],
 			},
 		],
-	});
+	};
 	const tree = {
 		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
@@ -700,7 +740,7 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 				label: "Gesamt",
 				code: null,
 				unit: null,
-				figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 10_000, result: 90_000 }],
+				figures: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 81_000, result: 19_000 }],
 			},
 			{
 				id: "u-a",
@@ -718,7 +758,7 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 				label: "Finanz B",
 				code: "6.1.2.2",
 				unit: unitB.unit,
-				figures: [{ fiscal_year: 2026, role: "plan", income: 77_000, expenses: 3_000, result: 74_000 }],
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 80_000, result: -80_000 }],
 			},
 		],
 	};
@@ -728,18 +768,18 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		["finanz-b", unitB],
 	]);
 	const topic = {
-		id: "zinsen-items",
-		slugDe: "zinsen-items",
-		slugEn: "interest-items",
-		nameDe: "Kreditzinsen",
-		nameEn: "Loan interest",
+		id: "umlagen-items",
+		slugDe: "umlagen-items",
+		slugEn: "levies-items",
+		nameDe: "Umlagen",
+		nameEn: "Levies",
 		measure: "expenses",
 		synonymsDe: [],
 		synonymsEn: [],
 		codes: ["6.1.2"],
 		unitNames: [],
-		items: ["5517*"],
-		itemsGroupRest: true,
+		items: ["5372"],
+		itemsGroupRest: false,
 		featured: false,
 	};
 	const col = { fiscalYear: 2026, role: "plan" };
@@ -752,9 +792,12 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		col,
 		locale: "de",
 	});
+	assert.ok(accountParts, "extractTopicAccountParts must resolve ordinary_expenses lines");
+	assert.deepEqual(accountParts.coveredBlockSlugs, [{ block: "ordinary_expenses", slugEn: "grants-and-levies" }]);
+	// Pass itemsGroupRest=true to buildTopicPartsSupplementNotice so row/block-slug filter alone must exclude Unit B's row 15!
 	const notice = buildTopicPartsSupplementNotice({
-		topic,
-		topicName: "Kreditzinsen",
+		topic: { ...topic, itemsGroupRest: true },
+		topicName: "Umlagen",
 		measure: "expenses",
 		taskIndex,
 		currentUnitDetails: details,
@@ -765,37 +808,37 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		supplements,
 		locale: "de",
 	});
-	assert.ok(notice, "notice must be built for changed interest items");
+	assert.ok(notice, "notice must be built for changed levy items");
 	const items = notice.allChanges.length > 0 ? notice.allChanges : notice.topChanges;
 	const labels = items.map((c) => c.label);
 	assert.deepEqual(
 		labels.sort(),
-		["Zinsen A", "Zinsen B"],
-		`L6: topic supplement notice must never include unit B row 21 (Zinserträge B), got ${JSON.stringify(labels)}`,
+		["Umlage A", "Umlage B"],
+		`L6: topic supplement notice must never include unit B row 15 (Sonstige B), got ${JSON.stringify(labels)}`,
 	);
 
-	// Also verify compact-brief partial-dropped row-header summation uses (block, slug_en) per unit (never row 21 from unit A in unit B).
+	// Also verify compact-brief partial-dropped row-header summation uses (block, slug_en) per unit (never row 15 from unit A in unit B).
 	const unitADropped = structuredClone(unitA);
-	unitADropped.tables[0].lines[1].amounts = [null]; // 5517000 dropped in unit A (row 21 = 1_000)
+	unitADropped.tables[0].lines[1].amounts = [null]; // 5372000 dropped in unit A (row 15 = 1_000)
 	// Add a partial second item so mode is partial-dropped (not full rows-fallback)
 	unitADropped.tables[0].lines.push({
-		row: 21,
-		item: "5599000",
+		row: 15,
+		item: "5399000",
 		breakdown: true,
 		total: false,
-		groups: ["55"],
-		label: "Sonstige Finanzaufwendungen",
+		groups: ["53"],
+		label: "Sonstige Transferaufwendungen",
 		page: 10,
 		amounts: [null],
 		replaced: [makeRep(100)],
-		block: "financial",
-		plain_de: "Zinsen",
-		plain_en: "Interest",
-		slug_de: "zinsen",
-		slug_en: "interest-paid",
+		block: "ordinary_expenses",
+		plain_de: "Zuschüsse & Umlagen",
+		plain_en: "Grants & levies",
+		slug_de: "zuschuesse-und-umlagen",
+		slug_en: "grants-and-levies",
 	});
 	const unitBDropped = structuredClone(unitB);
-	unitBDropped.tables[0].lines[3].amounts = [null]; // 5517000 dropped in unit B (row 22 = 3_000, row 21 = 77_000!)
+	unitBDropped.tables[0].lines[3].amounts = [null]; // 5372000 dropped in unit B (row 16 = 3_000, row 15 = 77_000!)
 	const briefFiles = renderCompactBriefs({
 		locale: "de",
 		site: "https://haushalt.example.invalid/",
@@ -808,14 +851,14 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 					document: origDoc,
 					supplements,
 					lenses: ["task"],
-					totals: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 10_000, result: 90_000 }],
+					totals: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 81_000, result: 19_000 }],
 				},
 			],
 			years: [
 				{
 					fiscal_year: 2026,
 					status: "plan",
-					best: { plan_year: 2026, role: "plan", totals: { income: 100_000, expenses: 10_000, result: 90_000 } },
+					best: { plan_year: 2026, role: "plan", totals: { income: 100_000, expenses: 81_000, result: 19_000 } },
 					planned: null,
 					accounts: null,
 				},
@@ -848,17 +891,17 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		supplementBundles: [],
 		population: null,
 		financeStats: null,
-		topics: [{ ...topic, itemsGroupRest: false }],
+		topics: [topic],
 	});
 	const topicsFile = briefFiles.find((f) => f.topic === "topics");
 	assert.ok(topicsFile, "topics brief must be emitted");
 	assert.equal(
 		topicsFile.text.includes("78.000"),
 		false,
-		`L6: compact-brief must not add unit B row 21 Finanzerträge (77.000) into interest-paid row sum, got:\n${topicsFile.text}`,
+		`L6: compact-brief must not add unit B row 15 Sonstige (77.000) into grants-and-levies row sum, got:\n${topicsFile.text}`,
 	);
 	assert.ok(
 		topicsFile.text.includes("4.000 €"),
-		`L6: compact-brief must sum interest-paid across unit A (row 21: 1.000) + unit B (row 22: 3.000) = 4.000 €, got:\n${topicsFile.text}`,
+		`L6: compact-brief must sum grants-and-levies across unit A (row 15: 1.000) + unit B (row 16: 3.000) = 4.000 €, got:\n${topicsFile.text}`,
 	);
 });

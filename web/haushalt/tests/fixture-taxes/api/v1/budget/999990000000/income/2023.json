@@ -16,6 +16,7 @@
 		"is_accounts_only": false,
 		"printed_total_eur": 15160000,
 		"total_reported_eur": 15160000,
+		"positive_kinds_sum_eur": 15160000,
 		"kinds": [
 			{
 				"row": 1,
@@ -50,7 +51,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 2,
@@ -85,7 +87,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 4,
@@ -120,7 +123,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 5,
@@ -155,7 +159,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 6,
@@ -190,7 +195,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 7,
@@ -225,7 +231,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			}
 		],
 		"drilldown_slugs_en": [],
@@ -233,5 +240,6 @@
 		"levies": null
 	},
 	"planned": null,
-	"plan_actual": null
+	"plan_actual": null,
+	"original_plan": null
 }

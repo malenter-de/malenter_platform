@@ -259,17 +259,24 @@ export function prepareIncomeOverviewExplorer(params: {
 	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
 
 	const totalDisplay = incomeView.printed_total_eur ?? incomeView.total_reported_eur;
-	const shareDenom = totalDisplay !== null && totalDisplay > 0 ? totalDisplay : null;
+	const positiveTotal = incomeView.positive_kinds_sum_eur ?? null;
+	const shareDenom = positiveTotal !== null && positiveTotal > 0 ? positiveTotal : totalDisplay;
 	const headCount =
-		shareDenom !== null
+		positiveTotal !== null && positiveTotal > 0
 			? countIndividualByAmounts(
 					positiveItems.map((item) => item.amount_eur as number),
-					shareDenom,
+					positiveTotal,
 					MAX_SHADED_SEGMENTS,
 				)
-			: 0;
+			: shareDenom !== null && shareDenom > 0
+				? countIndividualByAmounts(
+						positiveItems.map((item) => item.amount_eur as number),
+						shareDenom,
+						MAX_SHADED_SEGMENTS,
+					)
+				: 0;
 	const otherCount = positiveItems.length - headCount;
-	const overflow = shareDenom !== null && otherCount > 0;
+	const overflow = shareDenom !== null && shareDenom > 0 && otherCount > 0;
 
 	const displayForKind = (entry: IncomeKind) => {
 		const normalized = normalizePrintedLabel(entry.label).trim();
@@ -559,17 +566,24 @@ export function prepareIncomeKindExplorer(params: {
 	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
 
-	const shareDenom = displayTotal !== null && displayTotal > 0 ? displayTotal : null;
+	const positiveTotal = kind.positive_netted_sum_eur ?? null;
+	const shareDenom = displayTotal !== null && displayTotal > 0 ? displayTotal : positiveTotal;
 	const headCount =
-		shareDenom !== null
+		positiveTotal !== null && positiveTotal > 0
 			? countIndividualByAmounts(
 					positiveParts.map((p) => p.amount),
-					shareDenom,
+					positiveTotal,
 					MAX_SHADED_SEGMENTS,
 				)
-			: 0;
+			: shareDenom !== null && shareDenom > 0
+				? countIndividualByAmounts(
+						positiveParts.map((p) => p.amount),
+						shareDenom,
+						MAX_SHADED_SEGMENTS,
+					)
+				: 0;
 	const otherCount = positiveParts.length - headCount;
-	const overflow = shareDenom !== null && otherCount > 0;
+	const overflow = shareDenom !== null && shareDenom > 0 && otherCount > 0;
 
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = parts.map((part) => {
@@ -667,7 +681,8 @@ export function prepareIncomeKindExplorer(params: {
 			: null;
 
 	const parentPositive = positiveIncomeKinds(incomeView);
-	const parentTotal = incomeView.printed_total_eur ?? incomeView.total_reported_eur;
+	const parentTotal =
+		incomeView.positive_kinds_sum_eur ?? incomeView.printed_total_eur ?? incomeView.total_reported_eur;
 	const incomeRootHref = `${incomeRoute(locale, fiscalYear, rootView)}#${PICTURE_ANCHOR}`;
 	let outerRing: OuterRingProps | null = null;
 	if (parentTotal !== null && parentTotal > 0) {
@@ -882,23 +897,29 @@ export function prepareAccountsIncomeKindView(params: {
 	const formatRounded = (fraction: number) => formatShareRounded(fraction, locale);
 
 	const totalDisplay = rowActual ?? itemsActualSum;
-	const shareDenom = totalDisplay !== null && totalDisplay > 0 ? totalDisplay : null;
+	const positiveTotal = kind.positive_netted_sum_eur ?? 0;
+	// When an unpaired negative account remains, divide shares by positiveTotal (at least totalDisplay)
+	// so ring and list shares stay aligned with the positive slices and never exceed 100 %.
+	const shareDenom =
+		hasNegative || totalDisplay === null || totalDisplay <= 0
+			? Math.max(positiveTotal, totalDisplay ?? 0)
+			: totalDisplay;
 	const headCount =
-		shareDenom !== null
+		positiveTotal > 0
 			? countIndividualByAmounts(
 					positiveItems.map((it) => it.actual as number),
-					shareDenom,
+					positiveTotal,
 					MAX_SHADED_SEGMENTS,
 				)
 			: 0;
 	const otherCount = positiveItems.length - headCount;
-	const overflow = shareDenom !== null && otherCount > 0;
+	const overflow = shareDenom > 0 && otherCount > 0;
 
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = activeItems.map((it, idx) => {
 		const amt = it.actual as number;
 		const isPositive = amt > 0;
-		const share = isPositive && shareDenom !== null && shareDenom > 0 ? Math.min(1, amt / shareDenom) : 0;
+		const share = isPositive && shareDenom > 0 ? Math.min(1, amt / shareDenom) : 0;
 		let colorSlot: ChartSlot | undefined;
 		let colorShade: ShadeStep | undefined;
 		let segmentKey = "negative";
@@ -930,10 +951,7 @@ export function prepareAccountsIncomeKindView(params: {
 			labelLang: it.labelLang,
 			amountShort: formatAmtShort(amt),
 			amountExact: formatAmtExact(amt),
-			shareLabel:
-				shareDenom !== null && shareDenom > 0
-					? formatPct(amt > 0 ? Math.min(1, amt / shareDenom) : amt / shareDenom)
-					: "–",
+			shareLabel: shareDenom > 0 ? formatPct(amt > 0 ? Math.min(1, amt / shareDenom) : amt / shareDenom) : "–",
 			share,
 			colorSlot,
 			colorShade,
@@ -958,7 +976,7 @@ export function prepareAccountsIncomeKindView(params: {
 	for (let i = 0; i < headCount; i++) {
 		const it = positiveItems[i];
 		const amt = it.actual as number;
-		const share = shareDenom !== null && shareDenom > 0 ? amt / shareDenom : 0;
+		const share = shareDenom > 0 ? amt / shareDenom : 0;
 		const c = incomeColour(i);
 		const ringLabel = segShortLabels[i];
 		segments.push({
@@ -981,7 +999,7 @@ export function prepareAccountsIncomeKindView(params: {
 	}
 
 	const otherSliceGroup: ExplorerOtherSliceGroup | null =
-		overflow && shareDenom !== null
+		overflow && shareDenom > 0
 			? {
 					values: positiveItems.slice(headCount).map((it) => it.actual as number),
 					shareDenom,
@@ -1003,7 +1021,8 @@ export function prepareAccountsIncomeKindView(params: {
 			: null;
 
 	const parentPositive = positiveIncomeKinds(incomeView);
-	const parentTotal = incomeView.printed_total_eur ?? incomeView.total_reported_eur;
+	const parentTotal =
+		incomeView.positive_kinds_sum_eur ?? incomeView.printed_total_eur ?? incomeView.total_reported_eur;
 	const parentHref = `${incomeRoute(locale, fiscalYear, "default")}#${PICTURE_ANCHOR}`;
 	let outerRing: OuterRingProps | null = null;
 	if (parentTotal !== null && parentTotal > 0) {
@@ -1183,10 +1202,11 @@ export function prepareDistrictStateLeviesView(params: {
 				})
 			: null;
 		const gapNote =
-			block.check.status === "mismatch" &&
+			!(Boolean(block.tax_overview_source) && block.check.status === "rounding") &&
 			block.check.accounts_sum_eur !== null &&
 			block.check.printed_row_eur !== null &&
 			block.check.gap_eur !== null &&
+			block.check.gap_eur !== 0 &&
 			block.row !== null
 				? fill(inc.unitGapNote, {
 						row: block.row,
@@ -1202,6 +1222,7 @@ export function prepareDistrictStateLeviesView(params: {
 					})
 				: null;
 		const rowIdPrefix = block.row ?? 0;
+		const isTransfersBlock = block === levies.transfers;
 		return {
 			anchorId,
 			heading,
@@ -1217,6 +1238,17 @@ export function prepareDistrictStateLeviesView(params: {
 						id: `${rowIdPrefix}-other-units`,
 						item: "",
 						label,
+						labelLang: undefined,
+						amountShort: formatAmtShort(acc.amount_eur),
+						amountExact: formatAmtExact(acc.amount_eur),
+						taxShareLabel: formatShareCell(acc.share_of_taxes),
+					};
+				}
+				if (isTransfersBlock && block.from_row_line_only && !acc.item) {
+					return {
+						id: `${rowIdPrefix}-${acc.unit_slug}-row`,
+						item: "",
+						label: lv.rowOnlyTransferLabel,
 						labelLang: undefined,
 						amountShort: formatAmtShort(acc.amount_eur),
 						amountExact: formatAmtExact(acc.amount_eur),

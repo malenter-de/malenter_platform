@@ -16,11 +16,13 @@
 		"is_accounts_only": false,
 		"printed_total_eur": 16200000,
 		"total_reported_eur": null,
+		"positive_kinds_sum_eur": null,
 		"kinds": [],
 		"drilldown_slugs_en": [],
 		"general_finance_unit_slugs": [],
 		"levies": null
 	},
 	"planned": null,
-	"plan_actual": null
+	"plan_actual": null,
+	"original_plan": null
 }

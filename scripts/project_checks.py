@@ -1307,11 +1307,13 @@ _COPY_DEPT_ROOT_HEADING_RE = re.compile(
 # account-amount summing stay in the backend (`packages/haushalt/src/haushalt/income.py`).
 _INCOME_CLIENT_AGGREGATION_RE = re.compile(
     r"(?:\b(?:netAccountCorrectionPairs|summarizeCashEffectDominance|sumAmounts|partitionRingSlices)\b"
-    r"|\+\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
-    r"|\+=\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\bd3\.sum\s*\("
+    r"|\+\s*[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\s*\+"
+    r"|\+=\s*[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\b"
     r"|\.reduce\s*\([\s\S]{0,160}?\.(?:amount|amount_eur|original_amount_eur)\b"
     r"|\.map\s*\([\s\S]{0,120}?\)\s*\.reduce\s*\("
-    r"|\bfor\s*\(\s*const\s+[A-Za-z_$][\w$]*\s+of\b[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*)",
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+(?:of|=)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*)",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by

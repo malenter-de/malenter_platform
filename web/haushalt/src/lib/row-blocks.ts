@@ -158,6 +158,12 @@ export function validateIncomePayload(income: Income | null | undefined, context
 	if (income.planned !== null && income.planned !== undefined) {
 		validateIncomeView(income.planned, `${context} planned`);
 	}
+	if (income.plan_actual !== null && income.plan_actual !== undefined) {
+		validateIncomeView(income.plan_actual, `${context} plan_actual`);
+	}
+	if (income.original_plan !== null && income.original_plan !== undefined) {
+		validateIncomeView(income.original_plan, `${context} original_plan`);
+	}
 }
 
 /** Validate that every kind in a frozen API answer carries a valid `block`, `total`, plain names and slugs. */

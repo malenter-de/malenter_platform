@@ -19,15 +19,10 @@ import {
 	formatApiCashEffectDominance,
 	resolveApiCashEffectNote,
 } from "../src/lib/accounts-chart.ts";
-import {
-	extractAccountsKindBreakdown,
-	formatTopAccountsPreview,
-	prepareAccountsItemsTableModel,
-	prepareAccountsKindExplorer,
-	prepareExpenseKindItemsCourse,
-} from "../src/lib/accounts-items.ts";
+import { formatTopAccountsPreview, prepareExpenseKindItemsCourse } from "../src/lib/accounts-items.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
+	buildIncomeOverviewPreviews,
 	prepareAccountsIncomeKindView,
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
@@ -48,6 +43,100 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
 const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+
+function accountsToIncomeView(accounts) {
+	const actualIdx = accounts.columns.findIndex((c) => c.fiscal_year === accounts.fiscal_year && c.role === "actual");
+	const planIdx = accounts.columns.findIndex(
+		(c) => c.fiscal_year === accounts.fiscal_year && c.role === "updated_plan",
+	);
+	const kinds = accounts.result
+		.filter((r) => r.block === "ordinary_income")
+		.map((r) => {
+			const rowActual = actualIdx !== -1 ? (r.amounts[actualIdx] ?? null) : null;
+			const rowPlan = planIdx !== -1 ? (r.amounts[planIdx] ?? null) : null;
+			const items = (r.items ?? []).map((it) => {
+				const actual = actualIdx !== -1 ? (it.amounts[actualIdx] ?? null) : null;
+				const updatedPlan = planIdx !== -1 ? (it.amounts[planIdx] ?? null) : null;
+				return {
+					unit_slug: null,
+					unit_code: null,
+					unit_name: null,
+					row: r.row,
+					item: it.item,
+					label: it.label,
+					display_label: it.display_label ?? null,
+					label_truncated: Boolean(it.label_truncated),
+					cash_effect: it.cash_effect ?? null,
+					cash_effect_code: it.cash_effect_code ?? null,
+					chart_source: it.chart_source ?? null,
+					amount_eur: actual ?? 0,
+					updated_plan_eur: updatedPlan,
+					diff_eur: actual !== null && updatedPlan !== null ? actual - updatedPlan : null,
+					page: it.page,
+					is_row_fallback: false,
+				};
+			});
+			const netted = (r.netted_items ?? []).map((it) => ({
+				item: it.item,
+				label: it.label,
+				display_label: it.display_label ?? null,
+				label_truncated: Boolean(it.label_truncated),
+				cash_effect: it.cash_effect ?? null,
+				cash_effect_code: it.cash_effect_code ?? null,
+				chart_source: it.chart_source ?? null,
+				amount_eur: it.amount_eur,
+				merged_items: [...it.merged_items],
+			}));
+			const accountsSum = r.items_actual_sum_eur ?? null;
+			const gap = rowActual !== null && accountsSum !== null ? rowActual - accountsSum : null;
+			const positiveNettedSum = netted.filter((n) => n.amount_eur > 0).reduce((s, n) => s + n.amount_eur, 0);
+			return {
+				row: r.row,
+				block: r.block,
+				label: r.label,
+				plain_de: r.plain_de,
+				plain_en: r.plain_en,
+				slug_de: r.slug_de,
+				slug_en: r.slug_en,
+				amount_eur: rowActual,
+				plan_amount_eur: null,
+				updated_plan_row_eur: rowPlan,
+				updated_plan_accounts_sum_eur: r.items_updated_plan_sum_eur ?? null,
+				has_drilldown: items.length > 0,
+				breakdown_source: "accounts",
+				positive_netted_sum_eur: positiveNettedSum,
+				accounts: items,
+				netted_accounts: netted,
+				other_units: [],
+				unallocated_amount_eur: null,
+				cash_effect_dominance: r.cash_effect_dominance ?? null,
+				check: {
+					status: gap === 0 ? "exact" : gap !== null ? "rounding" : "unverified",
+					accounts_sum_eur: accountsSum,
+					printed_row_eur: rowActual,
+					gap_eur: gap,
+					unreported_count: 0,
+				},
+				sources: [],
+				tax_overview_source: null,
+				dropped_original_accounts: [],
+				all_dropped_original_accounts: [],
+				dropped_supplement_number: null,
+			};
+		});
+	const total = kinds.reduce((s, k) => s + (k.amount_eur ?? 0), 0);
+	const posKindsSum = kinds.filter((k) => (k.amount_eur ?? 0) > 0).reduce((s, k) => s + (k.amount_eur ?? 0), 0);
+	return {
+		source_basis: "accounts",
+		source_plan_year: null,
+		source_role: "actual",
+		printed_total_eur: total,
+		total_reported_eur: total,
+		positive_kinds_sum_eur: posKindsSum,
+		kinds,
+		levies: null,
+	};
+}
 const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
 
 function parseExactEuro(text) {
@@ -280,16 +369,16 @@ test("cent-rounding never claims exact addition, states rounding once, and names
 		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
 		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [400, 398] },
 	]);
+	const incActualDiff = accountsToIncomeView(accActualDiff);
 	for (const locale of ["de", "en"]) {
-		const bd = extractAccountsKindBreakdown(accActualDiff, 4, "income", locale);
-		assert.ok(bd);
-		const exp = prepareAccountsKindExplorer({
-			accounts: accActualDiff,
-			breakdown: bd,
-			drilldownRows: new Set([4]),
+		const view = prepareAccountsIncomeKindView({
+			incomeView: incActualDiff,
+			kind: incActualDiff.kinds[0],
+			fiscalYear: 2025,
 			locale,
 		});
-		const tbl = prepareAccountsItemsTableModel(bd, 2025, locale);
+		const exp = view.explorer;
+		const tbl = view.accountsTableModel;
 		assert.doesNotMatch(
 			exp.sumSummaryDetail,
 			/ergeben zusammen diesen Betrag|add up to this total/i,
@@ -323,8 +412,13 @@ test("cent-rounding never claims exact addition, states rounding once, and names
 		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
 		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [399, 400] },
 	]);
-	const bdPlanDe = extractAccountsKindBreakdown(accPlanDiff, 4, "income", "de");
-	const tblPlanDe = prepareAccountsItemsTableModel(bdPlanDe, 2025, "de");
+	const incPlanDiff = accountsToIncomeView(accPlanDiff);
+	const tblPlanDe = prepareAccountsIncomeKindView({
+		incomeView: incPlanDiff,
+		kind: incPlanDiff.kinds[0],
+		fiscalYear: 2025,
+		locale: "de",
+	}).accountsTableModel;
 	assert.match(
 		tblPlanDe.roundingNote ?? "",
 		/Fortgeschr\. Plan 2025/,
@@ -336,8 +430,13 @@ test("cent-rounding never claims exact addition, states rounding once, and names
 		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
 		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [399, 398] },
 	]);
-	const bdBothDe = extractAccountsKindBreakdown(accBothDiff, 4, "income", "de");
-	const tblBothDe = prepareAccountsItemsTableModel(bdBothDe, 2025, "de");
+	const incBothDiff = accountsToIncomeView(accBothDiff);
+	const tblBothDe = prepareAccountsIncomeKindView({
+		incomeView: incBothDiff,
+		kind: incBothDiff.kinds[0],
+		fiscalYear: 2025,
+		locale: "de",
+	}).accountsTableModel;
 	assert.match(tblBothDe.roundingNote ?? "", /Ergebnis 2025/, "both-diff note must name Ergebnis 2025");
 	assert.match(
 		tblBothDe.roundingNote ?? "",
@@ -575,23 +674,23 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 			},
 		},
 	);
-	const bd2022 = extractAccountsKindBreakdown(accMixedRow7, 7, "income", "de");
-	assert.ok(bd2022);
-	assert.ok(bd2022.dominance, "60 % net non-cash kind must carry a dominance line");
-	assert.equal(bd2022.dominance.nonCashAmount, 600_000);
-	assert.match(bd2022.dominance.line, /Davon 600\s*Tsd\.\s*€ ohne Geldfluss/);
-	assert.doesNotMatch(bd2022.dominance.line, /reine Buchungsposten/i);
-	assert.ok(
-		bd2022.topPreviewLine && !bd2022.topPreviewLine.includes("Zuschreibungen"),
-		`zero-netted 4581000 must not appear in preview: "${bd2022.topPreviewLine}"`,
-	);
-
-	const exp2022 = prepareAccountsKindExplorer({
-		accounts: accMixedRow7,
-		breakdown: bd2022,
-		drilldownRows: new Set([7]),
+	const inc2022 = accountsToIncomeView(accMixedRow7);
+	const view2022 = prepareAccountsIncomeKindView({
+		incomeView: inc2022,
+		kind: inc2022.kinds[0],
+		fiscalYear: 2022,
 		locale: "de",
 	});
+	const preview2022 = buildIncomeOverviewPreviews(inc2022, "de").get(7);
+	assert.ok(view2022.dominanceNote, "60 % net non-cash kind must carry a dominance line");
+	assert.match(view2022.dominanceNote, /Davon 600\s*Tsd\.\s*€ ohne Geldfluss/);
+	assert.doesNotMatch(view2022.dominanceNote, /reine Buchungsposten/i);
+	assert.ok(
+		preview2022?.topLine && !preview2022.topLine.includes("Zuschreibungen"),
+		`zero-netted 4581000 must not appear in preview: "${preview2022?.topLine}"`,
+	);
+
+	const exp2022 = view2022.explorer;
 	for (const row of exp2022.rows) {
 		assert.ok(row.share <= 1, `explorer list row "${row.label}" share ${row.share} must not exceed 100 %`);
 		assert.ok(!row.label.includes("Zuschreibungen"), `zero-netted pair must not remain in explorer list`);
@@ -599,7 +698,7 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	for (const seg of exp2022.segments) {
 		assert.ok(seg.share <= 1, `ring segment "${seg.label}" share ${seg.share} must not exceed 100 %`);
 	}
-	const tbl2022 = prepareAccountsItemsTableModel(bd2022, 2022, "de");
+	const tbl2022 = view2022.accountsTableModel;
 	const tbl2022Codes = tbl2022.rows.map((r) => r.item);
 	for (const code of ["4581000", "4581001", "4573000", "4573001"]) {
 		assert.ok(tbl2022Codes.includes(code), `printed table must still keep row ${code}`);
@@ -650,9 +749,14 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 			cash_effect_dominance: null,
 		},
 	);
-	const bd2019Row7 = extractAccountsKindBreakdown(accBelowHalfRow7, 7, "income", "de");
-	assert.ok(bd2019Row7);
-	assert.equal(bd2019Row7.dominance, null, "40 % net non-cash kind must emit no dominance line");
+	const inc2019Row7 = accountsToIncomeView(accBelowHalfRow7);
+	const view2019Row7 = prepareAccountsIncomeKindView({
+		incomeView: inc2019Row7,
+		kind: inc2019Row7.kinds[0],
+		fiscalYear: 2019,
+		locale: "de",
+	});
+	assert.equal(view2019Row7.dominanceNote, null, "40 % net non-cash kind must emit no dominance line");
 
 	// 3. Partial offset pair netted by backend: 4162000+4162001 = 150,000 -> not in top 3, kept un-netted in table.
 	const accNettedRow2 = makeYearAccounts(
@@ -731,22 +835,24 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 			cash_effect_dominance: null,
 		},
 	);
-	const bd2019Row2 = extractAccountsKindBreakdown(accNettedRow2, 2, "income", "de");
-	assert.ok(bd2019Row2?.topPreviewLine);
+	const inc2019Row2 = accountsToIncomeView(accNettedRow2);
+	const preview2019Row2 = buildIncomeOverviewPreviews(inc2019Row2, "de").get(2);
+	assert.ok(preview2019Row2?.topLine);
 	assert.ok(
-		!bd2019Row2.topPreviewLine.includes("Auflösung von Zuweisungen"),
-		`netted 150,000 EUR pair must not appear in top 3 preview: "${bd2019Row2.topPreviewLine}"`,
+		!preview2019Row2.topLine.includes("Auflösung von Zuweisungen"),
+		`netted 150,000 EUR pair must not appear in top 3 preview: "${preview2019Row2.topLine}"`,
 	);
-	const exp2019Row2 = prepareAccountsKindExplorer({
-		accounts: accNettedRow2,
-		breakdown: bd2019Row2,
-		drilldownRows: new Set([2]),
+	const view2019Row2 = prepareAccountsIncomeKindView({
+		incomeView: inc2019Row2,
+		kind: inc2019Row2.kinds[0],
+		fiscalYear: 2019,
 		locale: "de",
 	});
+	const exp2019Row2 = view2019Row2.explorer;
 	const netted4162 = exp2019Row2.rows.find((r) => r.label.includes("Auflösung von Zuweisungen"));
 	assert.ok(netted4162, "netted 4162000+4162001 row must appear in explorer list");
 	assert.equal(parseExactEuro(netted4162.amountExact), 150_000, "explorer list must show netted amount 150,000 EUR");
-	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
+	const tbl2019Row2 = view2019Row2.accountsTableModel;
 	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
 });
 
@@ -808,18 +914,18 @@ test("L4: a 1 EUR rounding difference is stated once per page (in the table note
 		],
 		financial: [],
 	});
+	const inc = accountsToIncomeView(acc);
 	for (const locale of ["de", "en"]) {
-		const bd = extractAccountsKindBreakdown(acc, 1, "income", locale);
-		assert.ok(bd);
-		assert.equal(bd.roundingDiffActual, 1);
-		const tableModel = prepareAccountsItemsTableModel(bd, 2025, locale);
-		assert.ok(tableModel.roundingNote, `${locale}: table must carry the single rounding note`);
-		const explorer = prepareAccountsKindExplorer({
-			accounts: acc,
-			breakdown: bd,
-			drilldownRows: new Set([1]),
+		assert.equal(inc.kinds[0].check.gap_eur, 1);
+		const view = prepareAccountsIncomeKindView({
+			incomeView: inc,
+			kind: inc.kinds[0],
+			fiscalYear: 2025,
 			locale,
 		});
+		const tableModel = view.accountsTableModel;
+		assert.ok(tableModel.roundingNote, `${locale}: table must carry the single rounding note`);
+		const explorer = view.explorer;
 		assert.doesNotMatch(
 			explorer.sumSummaryDetail,
 			/Summe der einzelnen Zeilen|sum of listed rows|1[.,]000[.,]000/i,
@@ -1508,14 +1614,13 @@ test("L-2: null or non-positive share denominator shows an en-dash ('–'), neve
 			],
 		}).result,
 	};
-	const negBd = extractAccountsKindBreakdown(negAcc, 7, "income", "en");
-	assert.ok(negBd);
-	const accExplorer = prepareAccountsKindExplorer({
-		accounts: negAcc,
-		breakdown: negBd,
-		drilldownRows: new Set([7]),
+	const negInc = accountsToIncomeView(negAcc);
+	const accExplorer = prepareAccountsIncomeKindView({
+		incomeView: negInc,
+		kind: negInc.kinds[0],
+		fiscalYear: 2025,
 		locale: "en",
-	});
+	}).explorer;
 	assert.equal(accExplorer.rows.length, 1);
 	assert.equal(accExplorer.rows[0].shareLabel, "–", "accounts explorer row must show '–' when shareDenom is 0");
 	assert.doesNotMatch(accExplorer.rows[0].shareLabel, /0\s*%|NaN/i);

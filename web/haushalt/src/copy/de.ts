@@ -652,6 +652,7 @@ export const de = {
 				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
 			taxOverviewSourceNote:
 				"Einzelne Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
+			rowOnlyTransferLabel: "Umlagen (im Plan nur als Summe gedruckt)",
 		},
 	},
 	accountsItems: {

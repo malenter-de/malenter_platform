@@ -581,6 +581,7 @@ export const en: Copy = {
 				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
 			taxOverviewSourceNote:
 				"Individual levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
+			rowOnlyTransferLabel: "Levies (printed in the plan as one sum only)",
 		},
 	},
 	accountsItems: {

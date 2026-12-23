@@ -260,10 +260,11 @@ if (useAccountsMode && currentAccounts) {
 	}
 
 	if (
-		currentKind.check.status === "mismatch" &&
+		!(Boolean(currentKind.tax_overview_source) && currentKind.check.status === "rounding") &&
 		currentKind.check.accounts_sum_eur !== null &&
 		currentKind.check.printed_row_eur !== null &&
-		currentKind.check.gap_eur !== null
+		currentKind.check.gap_eur !== null &&
+		currentKind.check.gap_eur !== 0
 	) {
 		unitGapNote = fill(inc.unitGapNote, {
 			row,

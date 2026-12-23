@@ -46,6 +46,7 @@ import {
 	getTaxOverview,
 	getUnit,
 	type Income,
+	type IncomeView,
 	type LensTree,
 	listDocuments,
 	loadTopics,
@@ -53,6 +54,7 @@ import {
 	type Plan,
 	type Population,
 	resolveMunicipality,
+	type Table,
 	type TaxOverview,
 	type TopicConfig,
 	type UnitDetail,
@@ -347,21 +349,26 @@ function formatHeldBack(doc: Document, locale: Locale): string {
 function sumTopicRowHeaders(
 	units: readonly Node[],
 	details: ReadonlyMap<string, UnitDetail>,
-	row: number,
+	target: { row: number; block?: Table["lines"][number]["block"]; slugEn?: string },
 	col: ColumnRef,
 ): { inForceRowSum: number | null; rowLabel: string | null } {
 	let sum = 0;
 	let hasSum = false;
 	let rowLabel: string | null = null;
+	const matchesTarget = (line: Table["lines"][number]): boolean =>
+		target.block !== undefined && target.slugEn !== undefined
+			? line.block === target.block && line.slug_en === target.slugEn
+			: line.row === target.row;
 	for (const u of units) {
 		const det = u.unit?.slug ? details.get(u.unit.slug) : undefined;
 		const rts = det?.tables.filter((t) => t.statement === "result") ?? [];
 		const tbl =
-			rts.find((t) => t.lines.some((l) => l.row === row && l.item !== null && l.breakdown !== false)) ??
-			rts.find((t) => t.detailed && t.lines.some((l) => l.row === row));
+			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item !== null && l.breakdown !== false)) ??
+			rts.find((t) => t.detailed && t.lines.some((l) => matchesTarget(l))) ??
+			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item === null));
 		const ci = tbl ? tbl.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role) : -1;
 		if (!tbl || ci === -1) continue;
-		const hdr = tbl.lines.find((l) => l.row === row && l.item === null);
+		const hdr = tbl.lines.find((l) => matchesTarget(l) && l.item === null);
 		if (hdr) {
 			if (!rowLabel && hdr.label) rowLabel = normalizePrintedLabel(hdr.label);
 			const v = hdr.amounts[ci] ?? null;
@@ -986,34 +993,51 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		const tovMeta =
 			taxesKind?.tax_overview_source ?? transfersKind?.tax_overview_source ?? levies?.transfers.tax_overview_source;
 
+		const fillFromOriginalView = (target: Map<string, number>, origView: IncomeView): void => {
+			const origTax = findIncomeKindBySlug(origView, KIND_SLUG_TAXES);
+			const origTr = findIncomeKindBySlug(origView, KIND_SLUG_TRANSFERS);
+			const origLev = origView.levies?.transfers;
+			for (const l of origTax?.accounts ?? []) {
+				if (!l.is_row_fallback && l.item) {
+					addDet(target, "tax", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+			for (const l of origTr?.accounts ?? []) {
+				if (!l.is_row_fallback && l.item) {
+					addDet(target, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+			for (const l of origLev?.accounts ?? []) {
+				if (l.item) {
+					addDet(target, "levy", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+		};
+
 		// When a partial preliminary-report overview covers some accounts of a row while
-		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
-		// alongside the in-force rounded column so non-overview grants are not lost to "–".
+		// other accounts remain dropped (R2 L1 / R3 D1), keep an explicit original-plan
+		// column sourced from `income.original_plan` alongside the in-force rounded column.
 		let partialOrigVals: Map<string, number> | null = null;
 		if (
 			tovMeta &&
-			((taxesKind?.dropped_original_accounts.length ?? 0) > 0 ||
+			(Boolean(income.original_plan) ||
+				(taxesKind?.dropped_original_accounts.length ?? 0) > 0 ||
 				(transfersKind?.dropped_original_accounts.length ?? 0) > 0)
 		) {
-			const rTax = taxesKind?.all_dropped_original_accounts ?? [];
-			const rTr = transfersKind?.all_dropped_original_accounts ?? [];
-			const rLev = levies?.transfers.dropped_original_accounts ?? [];
-			if (rTax.length || rTr.length || rLev.length) {
-				partialOrigVals = new Map<string, number>();
-				for (const l of rTax)
-					addDet(partialOrigVals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
-				for (const l of rTr)
-					addDet(
-						partialOrigVals,
-						"transfer",
-						l.item,
-						l.label,
-						l.display_label,
-						l.label_truncated,
-						l.original_amount_eur,
-					);
-				for (const l of rLev)
-					addDet(partialOrigVals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+			const origVals = new Map<string, number>();
+			if (income.original_plan) {
+				fillFromOriginalView(origVals, income.original_plan);
+			}
+			if (!origVals.size) {
+				for (const l of taxesKind?.all_dropped_original_accounts ?? [])
+					addDet(origVals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of transfersKind?.all_dropped_original_accounts ?? [])
+					addDet(origVals, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of levies?.transfers.dropped_original_accounts ?? [])
+					addDet(origVals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+			}
+			if (origVals.size) {
+				partialOrigVals = origVals;
 			}
 		}
 
@@ -1090,17 +1114,19 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 		let origFallback = false;
 		if (!vals.size) {
-			const rTax = taxesKind?.all_dropped_original_accounts ?? [];
-			const rTr = transfersKind?.all_dropped_original_accounts ?? [];
-			const rLev = levies?.transfers.dropped_original_accounts ?? [];
-			if (rTax.length || rTr.length || rLev.length) {
-				origFallback = true;
-				for (const l of rTax)
+			if (income.original_plan) {
+				fillFromOriginalView(vals, income.original_plan);
+			}
+			if (!vals.size) {
+				for (const l of taxesKind?.all_dropped_original_accounts ?? [])
 					addDet(vals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
-				for (const l of rTr)
+				for (const l of transfersKind?.all_dropped_original_accounts ?? [])
 					addDet(vals, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
-				for (const l of rLev)
+				for (const l of levies?.transfers.dropped_original_accounts ?? [])
 					addDet(vals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+			}
+			if (vals.size) {
+				origFallback = true;
 				const sums = (
 					[
 						[taxesKind?.row ?? null, taxesKind?.check.printed_row_eur ?? null, taxesKind?.label ?? null],
@@ -1507,22 +1533,33 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 							})
 						: null;
 				if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
+					const rowTargets = new Map<
+						string,
+						{ row: number; block?: Table["lines"][number]["block"]; slugEn?: string }
+					>();
+					for (const d of accParts.droppedOriginalItems) {
+						const key = d.block && d.slugEn ? `${d.block}:${d.slugEn}` : `row:${d.row}`;
+						const existing = rowTargets.get(key);
+						if (!existing || d.row < existing.row) {
+							rowTargets.set(key, { row: d.row, block: d.block, slugEn: d.slugEn });
+						}
+					}
 					const rowSums =
 						accParts.mode === "rows-fallback"
 							? accParts.entries
 									.filter((e) => e.row !== null)
 									.map((e) => ({ row: e.row as number, label: normalizePrintedLabel(e.label), amount: e.amount }))
-							: [...new Set(accParts.droppedOriginalItems.map((d) => d.row))]
-									.sort((a, b) => a - b)
-									.flatMap((rowNo) => {
+							: [...rowTargets.values()]
+									.sort((a, b) => a.row - b.row)
+									.flatMap((target) => {
 										const rep = sumTopicRowHeaders(
 											collectTopicLeafUnits(res, idx),
 											dets as ReadonlyMap<string, UnitDetail>,
-											rowNo,
+											target,
 											col,
 										);
 										return rep.inForceRowSum !== null && rep.rowLabel
-											? [{ row: rowNo, label: rep.rowLabel, amount: rep.inForceRowSum }]
+											? [{ row: target.row, label: rep.rowLabel, amount: rep.inForceRowSum }]
 											: [];
 									});
 					if (rowSums.length) {

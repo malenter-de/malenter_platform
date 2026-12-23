@@ -16,6 +16,7 @@
 		"is_accounts_only": true,
 		"printed_total_eur": 17100000,
 		"total_reported_eur": 17100000,
+		"positive_kinds_sum_eur": 17100000,
 		"kinds": [
 			{
 				"row": 1,
@@ -166,7 +167,8 @@
 				],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": 10200000
 			},
 			{
 				"row": 2,
@@ -201,7 +203,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 4,
@@ -236,7 +239,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 5,
@@ -271,7 +275,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 6,
@@ -306,7 +311,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			},
 			{
 				"row": 7,
@@ -341,7 +347,8 @@
 				"course_accounts": [],
 				"dropped_course_accounts": [],
 				"cash_effect_dominance": null,
-				"dropped_original_total_eur": null
+				"dropped_original_total_eur": null,
+				"positive_netted_sum_eur": null
 			}
 		],
 		"drilldown_slugs_en": ["taxes"],
@@ -355,10 +362,12 @@
 		"is_accounts_only": false,
 		"printed_total_eur": 16200000,
 		"total_reported_eur": null,
+		"positive_kinds_sum_eur": null,
 		"kinds": [],
 		"drilldown_slugs_en": [],
 		"general_finance_unit_slugs": [],
 		"levies": null
 	},
-	"plan_actual": null
+	"plan_actual": null,
+	"original_plan": null
 }
