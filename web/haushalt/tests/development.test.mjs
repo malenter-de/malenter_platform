@@ -594,9 +594,11 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		);
 	}
 	const statsDebtHeader = decodeDataCsv(statsModelDe.debtChart.csvHref).split(/\r?\n/)[0] ?? "";
+	const statPerResInd = richStats.indicators.find((i) => i.code === "debt_core_per_resident");
+	const statPerResPub = richStats.sources.find((s) => s.key === statPerResInd?.source_key)?.publisher ?? "";
 	assert.ok(
-		statsDebtHeader.includes("Statistikamt") || statsDebtHeader.includes("Statistisches Amt"),
-		`L3: /statistik/ debt CSV second per-resident header must name its source: ${statsDebtHeader}`,
+		statPerResPub && statsDebtHeader.includes(statPerResPub),
+		`L3: /statistik/ debt CSV second per-resident header must name its source "${statPerResPub}": ${statsDebtHeader}`,
 	);
 
 	// Q2: Taxes

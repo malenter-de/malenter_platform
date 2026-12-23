@@ -828,10 +828,16 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 
 		const hasAnyBreaks = allDebtBreakNotes.length > 0;
 		const csvHeaders = [dev.colYear];
-		if (debtTotal) csvHeaders.push(`${seriesLabel(debtTotal, locale)} (EUR)`);
-		if (debtNonPublic) csvHeaders.push(`${seriesLabel(debtNonPublic, locale)} (EUR)`);
-		if (debtWegweiser) csvHeaders.push(`${seriesLabel(debtWegweiser, locale)} (EUR_per_resident, Wegweiser)`);
-		if (debtStatPerRes) csvHeaders.push(`${seriesLabel(debtStatPerRes, locale)} (EUR_per_resident, Stat. Amt)`);
+		if (debtTotal) csvHeaders.push(`${seriesLabel(debtTotal, locale)} (${fsCopy.units.EUR})`);
+		if (debtNonPublic) csvHeaders.push(`${seriesLabel(debtNonPublic, locale)} (${fsCopy.units.EUR})`);
+		if (debtWegweiser) {
+			const pub = sourcesByKey.get(debtWegweiser.source_key)?.publisher ?? debtWegweiser.source_key;
+			csvHeaders.push(`${seriesLabel(debtWegweiser, locale)} (${pub}, ${fsCopy.units.EUR_per_resident})`);
+		}
+		if (debtStatPerRes) {
+			const pub = sourcesByKey.get(debtStatPerRes.source_key)?.publisher ?? debtStatPerRes.source_key;
+			csvHeaders.push(`${seriesLabel(debtStatPerRes, locale)} (${pub}, ${fsCopy.units.EUR_per_resident})`);
+		}
 		if (hasAnyBreaks) csvHeaders.push(dev.colBreak);
 
 		const csvRows = debtYearsAsc.map((year) => {
@@ -2084,8 +2090,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const hasAnyBreaks = q4BreakNotes.length > 0;
 		const csvHeaders = [dev.colYear];
 		if (hasPerResidentQ4) {
-			csvHeaders.push(`${dev.q4ColKeyGrantsPerRes} (EUR_per_resident)`);
-			csvHeaders.push(`${dev.q4ColLevyPerRes} (EUR_per_resident)`);
+			csvHeaders.push(`${dev.q4ColKeyGrantsPerRes} (${fsCopy.units.EUR_per_resident})`);
+			csvHeaders.push(`${dev.q4ColLevyPerRes} (${fsCopy.units.EUR_per_resident})`);
 		}
 		if (hasOverviewEurQ4) {
 			csvHeaders.push(`${dev.q4ColKeyGrantsOverview} (EUR)`);

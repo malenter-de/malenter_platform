@@ -1310,12 +1310,20 @@ export function prepareFinanceStatsPageModel(
 		});
 
 		const csvHeaders = [fsCopy.debtTableColYear];
-		if (wegweiserDebt) csvHeaders.push(`${seriesLabel(wegweiserDebt, locale)} (${wegweiserDebt.unit})`);
-		if (statOfficeDebtPerRes) {
-			csvHeaders.push(`${seriesLabel(statOfficeDebtPerRes, locale)} (${statOfficeDebtPerRes.unit})`);
+		if (wegweiserDebt) {
+			const pub = sourcesByKey.get(wegweiserDebt.source_key)?.publisher ?? wegweiserDebt.source_key;
+			csvHeaders.push(`${seriesLabel(wegweiserDebt, locale)} (${pub}, ${fsCopy.units[wegweiserDebt.unit]})`);
 		}
-		if (debtTotalEur) csvHeaders.push(`${seriesLabel(debtTotalEur, locale)} (${debtTotalEur.unit})`);
-		if (debtNonPublicEur) csvHeaders.push(`${seriesLabel(debtNonPublicEur, locale)} (${debtNonPublicEur.unit})`);
+		if (statOfficeDebtPerRes) {
+			const pub = sourcesByKey.get(statOfficeDebtPerRes.source_key)?.publisher ?? statOfficeDebtPerRes.source_key;
+			csvHeaders.push(
+				`${seriesLabel(statOfficeDebtPerRes, locale)} (${pub}, ${fsCopy.units[statOfficeDebtPerRes.unit]})`,
+			);
+		}
+		if (debtTotalEur) csvHeaders.push(`${seriesLabel(debtTotalEur, locale)} (${fsCopy.units[debtTotalEur.unit]})`);
+		if (debtNonPublicEur) {
+			csvHeaders.push(`${seriesLabel(debtNonPublicEur, locale)} (${fsCopy.units[debtNonPublicEur.unit]})`);
+		}
 		if (hasAnyDebtBreaks) csvHeaders.push(fsCopy.breaksColHeader);
 
 		const csvRows = debtSpan.yearsAsc.map((year) => {
@@ -1509,7 +1517,12 @@ export function prepareFinanceStatsPageModel(
 		const src = sourcesByKey.get(series.source_key);
 		const isYoyPercent = series.unit === "percent" && /(?:^|_)yoy(?:_|$)/.test(series.code);
 		const seriesBreaks = extractSeriesBreaks(series, locale);
-		const breaksText = seriesBreaks.length > 0 ? seriesBreaks.map((b) => `${b.year}: ${b.text}`).join(" | ") : null;
+		const breaksText =
+			seriesBreaks.length > 0
+				? seriesBreaks
+						.map((b) => (new RegExp(`^${b.year}\\b`).test(b.text) ? b.text : `${b.year}: ${b.text}`))
+						.join(" | ")
+				: null;
 		return {
 			code: series.code,
 			label: seriesLabel(series, locale),
