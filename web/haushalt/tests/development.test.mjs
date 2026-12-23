@@ -562,6 +562,10 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	// Q1: Debt
 	assert.ok(model.debt);
 	assert.deepEqual(model.debt.chart.years, model.yearsAsc);
+	assert.ok(
+		model.debt.chart.breakNotes.length >= 5,
+		`L4: expected >= 5 debt break notes in CI fixture, got ${model.debt.chart.breakNotes.length}`,
+	);
 	assert.equal(model.debt.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
 	assert.ok(model.debt.sentence.includes("2019"), "debt sentence must start after last break (2019)");
 	assert.ok(!model.debt.sentence.includes("%"), "debt sentence must not compute percentage across break");
@@ -1092,8 +1096,12 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							for (const c of legibility) {
 								assert.ok(c.labelCount > 0, `${route} chart ${c.idx}: expected SVG text labels`);
 								assert.ok(
-									c.minPx >= 8,
-									`${route} chart ${c.idx} at 320px: rendered SVG label size ${c.minPx.toFixed(1)}px < 8px (svg width=${c.rectW}px)`,
+									c.rectW >= 600,
+									`${route} chart ${c.idx} at 320px: SVG width ${c.rectW}px < 600px (expected >= 38rem scroll width)`,
+								);
+								assert.ok(
+									c.minPx >= 9,
+									`${route} chart ${c.idx} at 320px: rendered SVG label size ${c.minPx.toFixed(1)}px < 9px (svg width=${c.rectW}px)`,
 								);
 							}
 						}
@@ -1203,7 +1211,10 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	assert.equal(devModel.firstYear, 2004);
 	assert.equal(devModel.lastYear, 2026);
 	assert.equal(devModel.debt?.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
-	assert.ok(devModel.debt?.breakNotes !== undefined || (devModel.debt?.chart.breakNotes.length ?? 0) >= 4);
+	assert.ok(
+		(devModel.debt?.chart.breakNotes.length ?? 0) >= 6,
+		`L4: real Malente debt chart must carry >= 6 break notes, got ${devModel.debt?.chart.breakNotes.length ?? 0}`,
+	);
 	assert.ok(devModel.taxes?.sharedYearDiffNote?.includes("2024"));
 	assert.ok(devModel.taxRates?.leadBreakSentence?.includes("425 auf 600 Prozent"));
 	assert.ok(devModel.districtState?.sharedYearDiffNote?.includes("2025"));
@@ -1246,7 +1257,7 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 	}
 });
 
-test("F6 (synthetic): compact overview brief keeps explanatory text for every debt break year even when trimming long tables", async () => {
+test("F6 (synthetic): compact overview brief keeps explanatory text for every debt break year in DE and EN under trimming", async () => {
 	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
 	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
 	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
@@ -1254,47 +1265,49 @@ test("F6 (synthetic): compact overview brief keeps explanatory text for every de
 	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
 
 	// Choose a tight maxChars just below the untrimmed overview size so trimming kicks in deterministically in CI.
-	const full = renderCompactBriefs({
-		budget,
-		snapshots: new Map(),
-		detailsByPlanYear: new Map(),
-		accountsByYear: new Map(),
-		documents: docs.documents,
-		population: pop,
-		financeStats: richStats,
-		taxOverview,
-		topics: [],
-		supplementBundles: [],
-		locale: "de",
-		site: new URL("https://haushalt.malenter.de"),
-		maxChars: 20000,
-	}).find((b) => b.topic === "overview");
-	assert.ok(full);
-	const tightLimit = full.chars - 620;
-	const trimmed = renderCompactBriefs({
-		budget,
-		snapshots: new Map(),
-		detailsByPlanYear: new Map(),
-		accountsByYear: new Map(),
-		documents: docs.documents,
-		population: pop,
-		financeStats: richStats,
-		taxOverview,
-		topics: [],
-		supplementBundles: [],
-		locale: "de",
-		site: new URL("https://haushalt.malenter.de"),
-		maxChars: tightLimit,
-	}).find((b) => b.topic === "overview");
-	assert.ok(trimmed);
-	assert.ok(trimmed.chars <= tightLimit, `trimmed overview ${trimmed.chars} must fit <= ${tightLimit}`);
-	const breakLine = trimmed.text.split("\n").find((l) => /Brüche/i.test(l));
-	assert.ok(breakLine, "missing breaks line in trimmed overview");
-	for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
-		assert.match(
-			breakLine,
-			new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
-			`F6/M1: break year ${yr} lost its series or text under trimming: ${breakLine}`,
-		);
+	for (const locale of ["de", "en"]) {
+		const full = renderCompactBriefs({
+			budget,
+			snapshots: new Map(),
+			detailsByPlanYear: new Map(),
+			accountsByYear: new Map(),
+			documents: docs.documents,
+			population: pop,
+			financeStats: richStats,
+			taxOverview,
+			topics: [],
+			supplementBundles: [],
+			locale,
+			site: new URL("https://haushalt.malenter.de"),
+			maxChars: 20000,
+		}).find((b) => b.topic === "overview");
+		assert.ok(full, `${locale}: missing untrimmed overview brief`);
+		const tightLimit = full.chars - 620;
+		const trimmed = renderCompactBriefs({
+			budget,
+			snapshots: new Map(),
+			detailsByPlanYear: new Map(),
+			accountsByYear: new Map(),
+			documents: docs.documents,
+			population: pop,
+			financeStats: richStats,
+			taxOverview,
+			topics: [],
+			supplementBundles: [],
+			locale,
+			site: new URL("https://haushalt.malenter.de"),
+			maxChars: tightLimit,
+		}).find((b) => b.topic === "overview");
+		assert.ok(trimmed, `${locale}: missing trimmed overview brief`);
+		assert.ok(trimmed.chars <= tightLimit, `${locale}: trimmed overview ${trimmed.chars} must fit <= ${tightLimit}`);
+		const breakLine = trimmed.text.split("\n").find((l) => /Brüche|Breaks/i.test(l));
+		assert.ok(breakLine, `${locale}: missing breaks line in trimmed overview`);
+		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
+			assert.match(
+				breakLine,
+				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
+				`${locale}: F6/M1 break year ${yr} lost its series or text under trimming: ${breakLine}`,
+			);
+		}
 	}
 });
