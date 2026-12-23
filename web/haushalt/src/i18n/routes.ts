@@ -328,7 +328,7 @@ export function legacyIncomeKindSlug(row: number, locale: Locale): string | null
 	return locale === "de" ? `zeile-${row}` : `row-${row}`;
 }
 
-/** Previously published income-kind slugs replaced by plain everyday names; emitted as < 3 KB noindex redirects (review_1 M1). */
+/** Previously published income-kind slugs replaced by plain everyday names; emitted as < 3 KB noindex redirects. */
 const RETIRED_INCOME_KIND_SLUGS: Partial<Record<number, Partial<Record<Locale, readonly string[]>>>> = {
 	5: { de: ["entgelte"], en: ["charges"] },
 	6: { de: ["kostenerstattungen"], en: ["cost-reimbursements"] },

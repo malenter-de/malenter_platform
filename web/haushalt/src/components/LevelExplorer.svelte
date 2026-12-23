@@ -221,7 +221,7 @@ export interface ExplorerSegment {
 	key: string;
 	label: string;
 	shortLabel?: string;
-	/** When true, show the ranked number key on the ring instead of a long truncated text label (review_1 L1). */
+	/** When true, show the ranked number key on the ring instead of a long truncated text label. */
 	preferNumberKey?: boolean;
 	labelLang?: string;
 	isOther: boolean;

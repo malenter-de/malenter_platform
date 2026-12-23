@@ -224,7 +224,7 @@ source_en = "2020 budget plan, preliminary report"
 	}
 });
 
-test("review_1 M2 & L4 (unit): cent-rounding never claims exact addition, states rounding once, and names the differing column(s)", () => {
+test("cent-rounding never claims exact addition, states rounding once, and names the differing column(s)", () => {
 	const makeAccounts = (rowActual, rowPlan, items) => ({
 		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
@@ -276,28 +276,28 @@ test("review_1 M2 & L4 (unit): cent-rounding never claims exact addition, states
 		assert.doesNotMatch(
 			exp.sumSummaryDetail,
 			/ergeben zusammen diesen Betrag|add up to this total/i,
-			`M2 (${locale}): must not claim exact addition when actual items differ by 2 EUR`,
+			`(${locale}): must not claim exact addition when actual items differ by 2 EUR`,
 		);
 		assert.doesNotMatch(
 			exp.sumSummaryDetail,
 			/gerundet|rundung|rounded|rounding/i,
-			`M2 (${locale}): explorer summary must not repeat rounding when table carries rounding note`,
+			`(${locale}): explorer summary must not repeat rounding when table carries rounding note`,
 		);
 		assert.doesNotMatch(
 			tbl.caption,
 			/gerundet|rundung|rounded|rounding/i,
-			`M2 (${locale}): table caption must not repeat rounding`,
+			`(${locale}): table caption must not repeat rounding`,
 		);
-		assert.ok(tbl.roundingNote, `M2 (${locale}): table must carry single rounding note`);
+		assert.ok(tbl.roundingNote, `(${locale}): table must carry single rounding note`);
 		assert.match(
 			tbl.roundingNote,
 			locale === "de" ? /Ergebnis 2025/ : /Result 2025/,
-			`L4 (${locale}): rounding note must name actual column`,
+			`(${locale}): rounding note must name actual column`,
 		);
 		assert.doesNotMatch(
 			tbl.roundingNote,
 			locale === "de" ? /Fortgeschr\. Plan 2025/ : /Updated plan 2025/,
-			`L4 (${locale}): rounding note must not blame exact updated-plan column`,
+			`(${locale}): rounding note must not blame exact updated-plan column`,
 		);
 	}
 
@@ -311,7 +311,7 @@ test("review_1 M2 & L4 (unit): cent-rounding never claims exact addition, states
 	assert.match(
 		tblPlanDe.roundingNote ?? "",
 		/Fortgeschr\. Plan 2025/,
-		"L4: plan-only diff must name Fortgeschr. Plan 2025",
+		"plan-only diff must name Fortgeschr. Plan 2025",
 	);
 
 	// Case 3: both columns differ -> name both columns explicitly (never bare "2 € / 1 €").
@@ -321,13 +321,13 @@ test("review_1 M2 & L4 (unit): cent-rounding never claims exact addition, states
 	]);
 	const bdBothDe = extractAccountsKindBreakdown(accBothDiff, 4, "income", "de");
 	const tblBothDe = prepareAccountsItemsTableModel(bdBothDe, 2025, "de");
-	assert.match(tblBothDe.roundingNote ?? "", /Ergebnis 2025/, "L4: both-diff note must name Ergebnis 2025");
+	assert.match(tblBothDe.roundingNote ?? "", /Ergebnis 2025/, "both-diff note must name Ergebnis 2025");
 	assert.match(
 		tblBothDe.roundingNote ?? "",
 		/Fortgeschr\. Plan 2025/,
-		"L4: both-diff note must name Fortgeschr. Plan 2025",
+		"both-diff note must name Fortgeschr. Plan 2025",
 	);
-	assert.doesNotMatch(tblBothDe.roundingNote ?? "", /\s\/\s/, "L4: must not join diffs with bare slash");
+	assert.doesNotMatch(tblBothDe.roundingNote ?? "", /\s\/\s/, "must not join diffs with bare slash");
 });
 
 test("overview top-accounts preview keeps individual account amounts instead of summing equal-labelled rows", () => {
@@ -353,7 +353,7 @@ test("overview top-accounts preview keeps individual account amounts instead of 
 	);
 });
 
-test("Reqs 1–8 & real-data invariants (built site + live Chromium at 320/375/768/1280 px)", async (t) => {
+test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-income-accounts-"));
@@ -524,7 +524,7 @@ source_en = "2020 budget plan, preliminary report"
 		assert.match(row2De, /Abweichung/, "must show difference column");
 
 		// Row 4: cent-rounding note appears strictly once, never falsely claims exact addition, names Ergebnis 2025,
-		// and CSV decodes with UTF-8 BOM and ASCII minus (Req 8, review_1 M2 & L4).
+		// and CSV decodes with UTF-8 BOM and ASCII minus.
 		const row4De = await readFile(routeToFile(distDir, "/2025/einnahmen/gebuehren-und-beitraege/"), "utf8");
 		const roundingMatches = [...row4De.matchAll(/data-rounding-diff-note/g)];
 		assert.equal(roundingMatches.length, 1, "rounding note must appear strictly once on cent-rounded table");
@@ -535,7 +535,7 @@ source_en = "2020 budget plan, preliminary report"
 		assert.doesNotMatch(
 			row4MainText,
 			/die Zeilen ergeben zusammen diesen Betrag/i,
-			"M2: cent-rounded page must not claim rows add up to the printed total",
+			"cent-rounded page must not claim rows add up to the printed total",
 		);
 		const roundingSentences = row4MainText
 			.split(/(?<=[.!?])\s+|\s{2,}/)
@@ -544,12 +544,12 @@ source_en = "2020 budget plan, preliminary report"
 		assert.equal(
 			roundingSentences.length,
 			1,
-			`M2: rounding must be stated once on cent-rounded page, found ${roundingSentences.length}: ${JSON.stringify(roundingSentences)}`,
+			`rounding must be stated once on cent-rounded page, found ${roundingSentences.length}: ${JSON.stringify(roundingSentences)}`,
 		);
 		assert.match(
 			row4De,
 			/data-rounding-diff-note[^>]*>[^<]*Ergebnis 2025/,
-			"L4: rounding note on row 4 must name Ergebnis 2025",
+			"rounding note on row 4 must name Ergebnis 2025",
 		);
 		assert.ok(row4De.includes("Personalausweise"), "4311300 P.-Ausweise must be expanded");
 		const csvMatch = row4De.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*download="([^"]+)"/i);

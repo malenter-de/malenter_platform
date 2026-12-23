@@ -1458,8 +1458,8 @@ items = ["4099001", "4099002"]
 	}
 });
 
-test("hh-supp-notices review L2, L3 & L4: shared topic unit matcher, multi-supplement changedSupplementNumber, and consistent missing interest income", async () => {
-	// L2: collectTopicMatchedNodes equals resolveTopicParts.parts (plus any 0 EUR placeholder units cut by a supplement).
+test("shared topic unit matcher, multi-supplement changedSupplementNumber, and consistent missing interest income", async () => {
+	// collectTopicMatchedNodes equals resolveTopicParts.parts (plus any 0 EUR placeholder units cut by a supplement).
 	const task2026 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
@@ -1486,10 +1486,10 @@ unit_names = []
 	assert.deepEqual(
 		nonZeroMatchedIds,
 		resolved.parts.map((p) => p.node.id).sort(),
-		"L2: collectTopicMatchedNodes (minus 0 EUR placeholders) must match resolveTopicParts.parts identically",
+		"collectTopicMatchedNodes (minus 0 EUR placeholders) must match resolveTopicParts.parts identically",
 	);
 
-	// L3: items topic with two supplements where supplement 2 changed an item without dropping it ->
+	// Items topic with two supplements where supplement 2 changed an item without dropping it ->
 	// changedSupplementNumber must be 2 (never falling back to supplement 1).
 	const detail61100 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
@@ -1533,10 +1533,10 @@ items = ["401", "402", "403"]
 	assert.equal(
 		accTax.changedSupplementNumber,
 		2,
-		"L3: items course notice must name supplement 2 that made the change, not supplement 1",
+		"items course notice must name supplement 2 that made the change, not supplement 1",
 	);
 
-	// L4: interest topic with NO +1 interest-income kind -> BOTH root headline and unit rows yield income=null, result=null.
+	// Interest topic with NO +1 interest-income kind -> BOTH root headline and unit rows yield income=null, result=null.
 	const interestTree = structuredClone(task2026);
 	const rootNode = interestTree.nodes.find((n) => n.kind === "root");
 	const finUnit = interestTree.nodes.find((n) => n.unit?.slug === "produktbudget-61200");
@@ -1571,20 +1571,20 @@ codes = ["6.1.2"]
 unit_names = []
 `)[0];
 	const resInterest = resolveTopicParts(interestTopic, indexLensTree(interestTree), col);
-	assert.equal(resInterest.totalIncome, null, "L4: root interest income must be null when absent");
-	assert.equal(resInterest.totalResult, null, "L4: root net interest must be null when income is absent");
+	assert.equal(resInterest.totalIncome, null, "root interest income must be null when absent");
+	assert.equal(resInterest.totalResult, null, "root net interest must be null when income is absent");
 	assert.ok(resInterest.parts.length >= 1, "expected at least one interest-paying unit");
 	for (const part of resInterest.parts) {
-		assert.equal(part.income, null, "L4: unit interest income must be null when absent");
+		assert.equal(part.income, null, "unit interest income must be null when absent");
 		assert.equal(
 			part.result,
 			null,
-			"L4: unit net interest must be null when interest income is absent, matching root headline",
+			"unit net interest must be null when interest income is absent, matching root headline",
 		);
 	}
 });
 
-test("review_1 L3 (built site): multi-supplement Topic.astro items-course notice names supplement 2 that made the change", async () => {
+test("multi-supplement Topic.astro items-course notice names supplement 2 that made the change (built site)", async () => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(astroCache, "test-l3-two-supps-"));

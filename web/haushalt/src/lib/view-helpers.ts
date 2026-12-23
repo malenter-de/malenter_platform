@@ -701,7 +701,7 @@ export function assignRingShortLabels(labels: readonly string[], maxChars = RING
 }
 
 /**
- * Assign ellipsis-free ring labels for detail-page rings (review_1 L1):
+ * Assign ellipsis-free ring labels for detail-page rings:
  * keeps any complete label that wraps cleanly into at most 2 lines of <= 20 chars
  * (total <= 34 chars, no word exceeding 20 chars) so the SVG viewBox stays compact
  * and the ring centre never squeezes; longer labels fall back to `null` (ranked

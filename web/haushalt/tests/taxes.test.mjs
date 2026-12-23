@@ -1125,7 +1125,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
 
 		// Canonical row-7 pages exist at readable slugs, and both legacy zeile-7 and retired
-		// published slugs (sonstige-ertraege) emit < 3 KB noindex redirect stubs (review_1 M1).
+		// published slugs (sonstige-ertraege) emit < 3 KB noindex redirect stubs.
 		for (const [canonicalRoute, legacyRoutes, expectedKind] of [
 			["/2026/einnahmen/sonstiges/", ["/2026/einnahmen/zeile-7/", "/2026/einnahmen/sonstige-ertraege/"], "Sonstiges"],
 			["/en/2026/income/other-income/", ["/en/2026/income/row-7/"], "Other income"],
