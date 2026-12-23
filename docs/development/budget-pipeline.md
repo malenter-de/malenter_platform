@@ -378,60 +378,7 @@ uv run --locked python -m haushalt.release \
   - Check other-year structure differences to distinguish expected departmental
     reorganisations from real reader problems.
 
-### 4. Prove the totals
-
-A release goes out only after its totals were compared with the printed
-documents by a second reader of its own. The proof reads the PDFs with
-`pdftotext` (poppler), never with `budget_pdf`, whose result it checks.
-
-```sh
-just budget-proof \
-  --release _workspace/release/haushalt/<label> \
-  --archive <folder of the archived PDFs> \
-  --instance instances/<name> \
-  --report _workspace/release/haushalt/<label>-proof.md
-```
-
-- **Needs:** the release folder of Step 3 and, below `--archive`, every PDF
-  `documents.csv` names (found by SHA-256) and any budget statute that stands in
-  a file of its own. No database.
-- **Compares**, in whole euros: every row and column of the overall result and
-  financial plans, against the released whole and against the sum of the leaf
-  units; §§ 1 and 2 of each budget statute; the overviews by product area of the
-  preliminary report; every row of the annual accounts, previous-year column
-  included; a supplement's overall plans before and after it; and every
-  released unit table against the pages it cites: each figure with its sign
-  under its column, no printed figure left out, the years over the columns, the
-  unit's framework code, and that no other unit is read from the same page. A
-  release may leave out what a supplement replaced: the budget year of an
-  account line, and columns of a row the plan prints only as account lines.
-- **Classes each difference:** a known correction (an `[[amend]]` of
-  `corrections.toml`, named); rounding (only in a sum of actual results, whose
-  summands are released in whole euros); the document's own, only where a
-  `[[finding]]` of `proof.toml` says so; anything else is unexplained. Beside
-  an unexplained sum the report notes when every figure behind it is printed
-  so on its page: the fault is then in the document, and a person still has to
-  say what it is.
-- **Prints / exits:** counts per cause and every unexplained figure; `--report`
-  writes the table per year and every difference. Exits `0` when everything is
-  explained, `1` on an unexplained difference, a finding that matches nothing,
-  a check that compared nothing or a statute figure it could not read, `2` when
-  it cannot run. It takes well under a minute.
-- **Person decides:** read every unexplained figure on its page. An error of the
-  pipeline is fixed in the reader and released again; an error of the document
-  gets the narrowest entry in `corrections.toml` that the evidence proves, or,
-  where none applies yet, a `[[finding]]` with the reason.
-
-### `proof.toml` (optional)
-
-What the proof cannot settle by itself, in the instance directory:
-
-| Table | Fields | Meaning |
-|---|---|---|
-| `[[finding]]` | `plan_year`, `check`, `reason`, `cells` (each `row`, `column`, `printed`, `released`), `cause` (`"document"`, the default, or `"rounding"`) | Figures that differ for one reason read in the document. `check`, `row` and `column` as the report prints them; both values are pinned and one cell explains one difference (a figure two pages print wrongly takes two cells), so a finding that no longer matches fails the proof. |
-| `[[not_compared]]` | `plan_year`, `check`, `reason` | A check no text can be read for, such as a scanned page, or one statute figure (`check = "statute loans"`). It is reported as not compared, never as equal. |
-
-### 5. Freeze read-API answers
+### 4. Freeze read-API answers
 
 ```sh
 uv run --locked python -m haushalt.freeze \
@@ -485,6 +432,61 @@ uv run --locked python -m haushalt.freeze \
 - **Person decides:** choose the release label to publish and hand the release
   folder (`_workspace/release/haushalt/<label>/`, containing the CSVs,
   `LICENSE.txt`, `manifest.json`, and `api/`) to the portal build.
+
+### 5. Prove the totals
+
+**When to run:** run `just budget-proof` after every release (once its read-API
+answers are frozen in Step 4), **before the release is published** to the
+portal build. No release goes out until the proof exits `0`.
+
+The proof compares every released total against the printed documents using a
+second reader of its own (`pdftotext` from poppler, never `budget_pdf`).
+
+```sh
+just budget-proof \
+  --release _workspace/release/haushalt/<label> \
+  --archive <folder of the archived PDFs> \
+  --instance instances/<name> \
+  --report _workspace/release/haushalt/<label>-proof.md
+```
+
+- **Needs:** the release folder of Steps 3 and 4 (`documents.csv`, `units.csv`,
+  `amounts.csv`, and frozen `api/` unit answers for the release's own list of
+  supplement-dropped items), below `--archive` every PDF `documents.csv` names
+  (found by SHA-256) and any budget statute that stands in a file of its own.
+  No database.
+- **Compares**, in whole euros: every row and column of the overall result and
+  financial plans, against the released whole and against the sum of the leaf
+  units; §§ 1 and 2 of each budget statute; the overviews by product area of the
+  preliminary report (including blank cells, checked against 0); every row and
+  released part of the annual accounts, previous-year column included; a
+  supplement's overall plans before and after it; and every released unit table
+  against the pages it cites: each figure with its sign under its column, no
+  printed figure left out, the years over the columns, the unit's framework
+  code, and that no other unit is read from the same page. A release may omit
+  an account-line cell that a supplement dropped — confirmed against the
+  release's own dropped-item list (`haushalt_dropped_item` in frozen `api/`
+  unit answers) — and columns of a row the plan prints only as account lines.
+- **Classes each difference:** a known correction (an `[[amend]]` of
+  `corrections.toml`, named); rounding (only in a sum of actual results, whose
+  summands are released in whole euros); the document's own, only where a
+  `[[finding]]` of `proof.toml` says so; anything else is unexplained. Beside
+  an unexplained sum the report notes when every figure behind it is printed
+  so on its page: the fault is then in the document, and a person still has to
+  say what it is.
+- **Prints / exits:** counts per cause and every unexplained figure; `--report`
+  writes the table per year and every difference. Exits `0` when everything is
+  explained, `1` on an unexplained difference, a finding that matches nothing,
+  a check that compared nothing or a statute figure it could not read, `2` when
+  it cannot run (for example a missing archived PDF or a supplemented release
+  without frozen `api/` unit answers). It takes well under a minute.
+- **Person decides:** read every unexplained figure on its page. An error of the
+  pipeline is fixed in the reader and released again; an error of the document
+  gets the narrowest entry in `corrections.toml` that the evidence proves, or,
+  where none applies yet, a `[[finding]]` with the reason. Once the proof exits
+  `0`, choose the release label to publish and hand the release folder
+  (`_workspace/release/haushalt/<label>/`, containing the CSVs, `LICENSE.txt`,
+  `manifest.json`, and `api/`) to the portal build.
   **Rollout ordering for annual accounts:** do not publish a release containing
   `annual_accounts` to a portal built from the current `web/haushalt` before
   the portal package is updated to read `FiscalYear.accounts`. The current
@@ -492,6 +494,15 @@ uv run --locked python -m haushalt.freeze \
   `FiscalYear.accounts`), so any year that has released annual accounts while
   no released plan prints a result column for it (such as 2020 or 2025) would
   otherwise display `best`'s planned figures under an "Ist-Ergebnis" label.
+
+### `proof.toml` (optional)
+
+What the proof cannot settle by itself, in the instance directory:
+
+| Table | Fields | Meaning |
+|---|---|---|
+| `[[finding]]` | `plan_year`, `check`, `reason`, `cells` (each `row`, `column`, `printed`, `released`), `cause` (`"document"`, the default, or `"rounding"`) | Figures that differ for one reason read in the document. `check`, `row` and `column` as the report prints them; both values are pinned and one cell explains one difference (a figure two pages print wrongly takes two cells), so a finding that no longer matches fails the proof. |
+| `[[not_compared]]` | `plan_year`, `check`, `reason` | A check no text can be read for, such as a scanned page, or one statute figure (`check = "statute loans"`). It is reported as not compared, never as equal. |
 
 ## A fiscal year's best figure
 

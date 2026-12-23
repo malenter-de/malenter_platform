@@ -33,11 +33,11 @@ const { items, heading, scope, dataLink } = Astro.props;
 					items[0].contextUnitName ? ": " : null,
 					items[0].beforePage,
 					// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
-					<a class="correction-page-link" href={items[0].pageHref} rel="noopener noreferrer external" aria-label={items[0].pageAriaLabel}>{items[0].pageLabel}</a>,
+					items[0].pageLabel ? <a class="correction-page-link" href={items[0].pageHref} rel="noopener noreferrer external" aria-label={items[0].pageAriaLabel}>{items[0].pageLabel}</a> : null,
 					items[0].afterPageBeforeQuote,
 					items[0].quotedText ? <span lang={items[0].quotedLang}>{items[0].quotedText}</span> : null,
 					items[0].afterQuote,
-					" ",
+					items[0].beforePage || items[0].pageLabel || items[0].afterQuote ? " " : null,
 					<span class="correction-note" lang={items[0].noteLang}>
 						{items[0].note}
 					</span>,
@@ -57,11 +57,11 @@ const { items, heading, scope, dataLink } = Astro.props;
 							item.contextUnitName ? ": " : null,
 							item.beforePage,
 							// biome-ignore format: single-line <a> avoids spurious JSX whitespace around links and punctuation
-							<a class="correction-page-link" href={item.pageHref} rel="noopener noreferrer external" aria-label={item.pageAriaLabel}>{item.pageLabel}</a>,
+							item.pageLabel ? <a class="correction-page-link" href={item.pageHref} rel="noopener noreferrer external" aria-label={item.pageAriaLabel}>{item.pageLabel}</a> : null,
 							item.afterPageBeforeQuote,
 							item.quotedText ? <span lang={item.quotedLang}>{item.quotedText}</span> : null,
 							item.afterQuote,
-							" ",
+							item.beforePage || item.pageLabel || item.afterQuote ? " " : null,
 							<span class="correction-note" lang={item.noteLang}>
 								{item.note}
 							</span>,

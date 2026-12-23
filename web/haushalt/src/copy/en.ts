@@ -1157,6 +1157,17 @@ export const en: Copy = {
 		docCorrectionsCount: "Corrections",
 		docHeldBackListHeading: "Tables held back:",
 		docCorrectionsListHeading: "Corrections to the original document:",
+		printedWholeResultDiff:
+			"In {docLabel}, the partial plans for {year} add up to {unitsTotal} in {measure}; the printed overall result plan reports {printedTotal} (difference: {diff}).",
+		printedWholeMeasureIncome: "income",
+		printedWholeMeasureExpenses: "expenses",
+		printedWholeMeasureResult: "net result",
+		printedWholeFinancialMissing:
+			"In {docLabel}, these rows appear only in the printed overall financial plan ({items}), not in the partial plans.",
+		printedWholeFinancialDiff:
+			"In {docLabel}, the sum of the partial plans for {year} differs from the printed overall financial plan ({items}).",
+		printedWholeFinancialItem: "{label}: {printed}",
+		printedWholeFinancialDiffItem: "{label}: printed {printed}, sum of partial plans {units} (difference: {diff})",
 	},
 	chartTextures: {
 		actual: "actual (filled)",

@@ -7,18 +7,6 @@
 # docs/reviews/2026-12-22-proof-totals.md.
 # The findings below were drafted by hh-proof-totals, awaiting review.
 
-# D2
-[[finding]]
-plan_year = 2020
-check = "leaf sums result"
-reason = "PDF p. 257: unit 4-51-produktgruppe-511 prints its internal income of 30,800 EUR as a positive internal expense; the overall plan (p. 92) and the overview by product area (p. 81) count it as income."
-cells = [
-    { row = "internal_in", column = "5: 2019", printed = 1285600, released = 1254800 },
-    { row = "internal_in", column = "6: 2020", printed = 1280600, released = 1249800 },
-    { row = "internal_out", column = "5: 2019", printed = 1285600, released = 1254800 },
-    { row = "internal_out", column = "6: 2020", printed = 1280600, released = 1249800 },
-]
-
 # D5
 [[finding]]
 plan_year = 2020
@@ -458,96 +446,6 @@ cells = [
     { row = "31-35 income", column = "2020", printed = 129947, released = 113415 },
     { row = "31-35 result", column = "2020", printed = -401658, released = -193609 },
     { row = "51 personnel", column = "2020", printed = 835676, released = 808703 },
-]
-
-# D1
-[[finding]]
-plan_year = 2023
-check = "leaf sums financial"
-reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
-cells = [
-    { row = "4", column = "6: 2023", printed = 465800, released = 473600 },
-    { row = "4", column = "7: 2024", printed = 479700, released = 487700 },
-    { row = "4", column = "8: 2025", printed = 489400, released = 497600 },
-    { row = "4", column = "9: 2026", printed = 499300, released = 507700 },
-    { row = "6", column = "6: 2023", printed = 9500, released = 15500 },
-    { row = "6", column = "7: 2024", printed = 9500, released = 15500 },
-    { row = "6", column = "8: 2025", printed = 9500, released = 15500 },
-    { row = "6", column = "9: 2026", printed = 9500, released = 15500 },
-    { row = "9", column = "6: 2023", printed = 23896400, released = 23910200 },
-    { row = "9", column = "7: 2024", printed = 23447100, released = 23461100 },
-    { row = "9", column = "8: 2025", printed = 19628200, released = 19642400 },
-    { row = "9", column = "9: 2026", printed = 20049800, released = 20064200 },
-    { row = "10", column = "6: 2023", printed = 5668000, released = 5784700 },
-    { row = "10", column = "7: 2024", printed = 5895700, released = 6016000 },
-    { row = "10", column = "8: 2025", printed = 6011000, released = 6133600 },
-    { row = "10", column = "9: 2026", printed = 6129000, released = 6254100 },
-    { row = "12", column = "6: 2023", printed = 3697600, released = 4017000 },
-    { row = "12", column = "7: 2024", printed = 4240500, released = 4568400 },
-    { row = "12", column = "8: 2025", printed = 3974400, released = 4307900 },
-    { row = "12", column = "9: 2026", printed = 4091100, released = 4430400 },
-    { row = "14", column = "6: 2023", printed = 12962600, released = 12967600 },
-    { row = "14", column = "7: 2024", printed = 13210700, released = 13215900 },
-    { row = "14", column = "8: 2025", printed = 8820500, released = 8825800 },
-    { row = "14", column = "9: 2026", printed = 8996600, released = 9002000 },
-    { row = "15", column = "6: 2023", printed = 3354300, released = 3502000 },
-    { row = "15", column = "7: 2024", printed = 2848200, released = 3000400 },
-    { row = "15", column = "8: 2025", printed = 2913900, released = 3069100 },
-    { row = "15", column = "9: 2026", printed = 2979800, released = 3137900 },
-    { row = "16", column = "6: 2023", printed = 26206600, released = 26795400 },
-    { row = "16", column = "7: 2024", printed = 26992000, released = 27597600 },
-    { row = "16", column = "8: 2025", printed = 22733900, released = 23350500 },
-    { row = "16", column = "9: 2026", printed = 23201700, released = 23829600 },
-    { row = "17", column = "6: 2023", printed = -2310200, released = -2885200 },
-    { row = "17", column = "7: 2024", printed = -3544900, released = -4136500 },
-    { row = "17", column = "8: 2025", printed = -3105700, released = -3708100 },
-    { row = "17", column = "9: 2026", printed = -3151900, released = -3765400 },
-    { row = "29", column = "6: 2023", printed = 1046600, released = 1126600 },
-    { row = "29", column = "7: 2024", printed = 671600, released = 788600 },
-    { row = "29", column = "8: 2025", printed = 808500, released = 1277500 },
-    { row = "29", column = "9: 2026", printed = 250500, released = 321500 },
-    { row = "34", column = "6: 2023", printed = 3678200, released = 3758200 },
-    { row = "34", column = "7: 2024", printed = 8680000, released = 8797000 },
-    { row = "34", column = "8: 2025", printed = 2553900, released = 3022900 },
-    { row = "34", column = "9: 2026", printed = 333400, released = 404400 },
-    { row = "35", column = "6: 2023", printed = -3276400, released = -3356400 },
-    { row = "35", column = "7: 2024", printed = -6891800, released = -7008800 },
-    { row = "35", column = "8: 2025", printed = -1053900, released = -1522900 },
-    { row = "35", column = "9: 2026", printed = -333400, released = -404400 },
-    { row = "36", column = "6: 2023", printed = -5586600, released = -6241600 },
-    { row = "36", column = "7: 2024", printed = -10436700, released = -11145300 },
-    { row = "36", column = "8: 2025", printed = -4159600, released = -5231000 },
-    { row = "36", column = "9: 2026", printed = -3485300, released = -4169800 },
-]
-
-# D1
-[[finding]]
-plan_year = 2023
-check = "overview financial"
-reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
-cells = [
-    { row = "1 investing balance", column = "2023", printed = -1236600, released = -1316600 },
-    { row = "1 investing out", column = "2023", printed = 1638400, released = 1718400 },
-    { row = "1 operating balance", column = "2023", printed = -3899900, released = -4474900 },
-    { row = "1 operating in", column = "2023", printed = 1464200, released = 1478000 },
-    { row = "1 operating out", column = "2023", printed = 5364100, released = 5952900 },
-    { row = "12 investing balance", column = "2023", printed = -235500, released = -315500 },
-    { row = "12 investing out", column = "2023", printed = 235500, released = 315500 },
-    { row = "12 operating balance", column = "2023", printed = -1196900, released = -1771900 },
-    { row = "12 operating in", column = "2023", printed = 234400, released = 248200 },
-    { row = "12 operating out", column = "2023", printed = 1431300, released = 2020100 },
-]
-
-# D1
-[[finding]]
-plan_year = 2023
-check = "statute"
-reason = "Plan 2023 prints the financial plan of budget group 3103 (pp. 189-190) although the fire brigade moved to 8101 (pp. 360-361); the overall financial plan (p. 100), the statute and the overview leave it out."
-cells = [
-    { row = "commitments", column = "commitment", printed = 6355000, released = 6755000 },
-    { row = "investing_financing_out", column = "2023", printed = 4792000, released = 4872000 },
-    { row = "operating_in", column = "2023", printed = 23896400, released = 23910200 },
-    { row = "operating_out", column = "2023", printed = 26206600, released = 26795400 },
 ]
 
 # D9

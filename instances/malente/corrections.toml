@@ -282,6 +282,78 @@ corrected = 0
 note = "Bei den internen Erträgen steht -300 €, der Betrag aus der Zeile darunter; richtig sind 0 €. Nur so passt das gedruckte Ergebnis von 14.300 €, und der Haushaltsplan 2021 (PDF-Seite 162) nennt ebenfalls 0 €."
 note_en = "Internal income shows -€300, the amount of the line below it; the correct figure is €0. Only then does the printed result of €14,300 fit, and the 2021 budget plan (PDF page 162) also gives €0."
 
+# Plan 2020 (haushaltsplan_2020.pdf): Sachbereich 4 / Produktbereich 51 /
+# Produktgruppe 511 Raeumliche Planungs- und Entwicklungsmassnahmen (slug
+# 4-51-produktgruppe-511), result plan (PDF page 257, footer 162 / 208).
+# Columns 5 (Ansatz 2019) and 6 (Ansatz 2020) print 0.00 EUR in row 24 (+
+# internal income) and positive +30,800.00 EUR in row 25 (- internal expenses)
+# in a form where expenses are printed negative (so budget_pdf normalises row
+# 25 to -30,800 EUR). The overall result plan (PDF page 92) prints internal
+# income and internal expenses of 1,285,600.00 EUR for 2019 and 1,280,600.00
+# EUR for 2020, whereas the leaf units sum to 30,800 EUR less on both sides
+# without this correction; the scanned product-area overview (PDF page 81) also
+# counts the 30,800 EUR as income of area 51 (41,900 EUR in 2019 and 71,270 EUR
+# in 2020). Moving the 30,800 EUR from row 25 to row 24 leaves the unit's
+# result (row 26: -525,800 EUR in 2019, -771,630 EUR in 2020) unchanged and
+# makes the sum of all leaf units match the overall result plan (p. 92) to the
+# euro. Verified against the rendered pages 81, 92 and 257 on 2026-12-22;
+# waiting for Kyell's review.
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 24
+column = 5
+printed = 0
+corrected = 30800
+note = "Die 30.800 EUR interne Erträge für 2019 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.285.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
+note_en = "The €30,800 in internal income for 2019 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,285,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 25
+column = 5
+printed = -30800
+corrected = 0
+note = "Zeile 25 druckt 2019 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-525.800 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
+note_en = "Row 25 prints +€30,800 for 2019 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€525,800) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 24
+column = 6
+printed = 0
+corrected = 30800
+note = "Die 30.800 EUR interne Erträge für 2020 stehen im Druck mit positivem Vorzeichen in Zeile 25 (interne Aufwendungen) statt in Zeile 24; der Gesamtergebnisplan (S. 92: 1.280.600 EUR interne Erträge und Aufwendungen) und die Übersicht (S. 81) bestätigen 30.800 EUR in Zeile 24."
+note_en = "The €30,800 in internal income for 2020 is printed as a positive amount in row 25 (internal expenses) instead of row 24; the overall result plan (p. 92: €1,280,600 in internal income and expenses) and the overview (p. 81) confirm €30,800 in row 24."
+
+[[amend]]
+plan_year = 2020
+statement = "result"
+level = "Produktgruppe"
+key = "511"
+slug = "4-51-produktgruppe-511"
+page = 257
+row = 25
+column = 6
+printed = -30800
+corrected = 0
+note = "Zeile 25 druckt 2020 +30.800 EUR in einem Formular mit negativen Aufwendungen, also einen Ertrag als negativen Aufwand; mit 0 EUR in Zeile 25 und 30.800 EUR in Zeile 24 bleiben das Ergebnis (-771.630 EUR) gleich und die Summe der Teilpläne entspricht dem Gesamtergebnisplan (S. 92)."
+note_en = "Row 25 prints +€30,800 for 2020 in a form with negative expenses, booking income as a negative expense; setting row 25 to €0 and row 24 to €30,800 keeps the result (-€771,630) unchanged and makes the partial plans sum to the overall result plan (p. 92)."
+
 # Plan 2020 (haushaltsplan_2020.pdf): Produktgruppe 611 Steuern, allgemeine
 # Zuweisungen, allgemeine Umlagen, result plan (PDF pages 296-297, footer
 # 202 / 208). Page 297 prints row 21 (Zinsen und sonstige Finanzaufwendungen)
@@ -587,6 +659,807 @@ printed = 19785000
 corrected = -19785000
 note = "Auch hier fehlt das Minuszeichen; richtig sind -19.785.000 €. Die Zeile übernimmt den berichtigten Betrag aus Zeile 44 (PDF-Seiten 94–95). Ein tatsächlicher Kassenbestand ist diese Zahl nicht."
 note_en = "The minus sign is missing here too; the correct figure is -€19,785,000. The line carries over the corrected amount from line 44 (PDF pages 94–95). The figure is not an actual cash balance."
+
+# Plan 2023 (Haushaltsplan_2023.pdf): Budgetgruppe 3103 / Produktgruppe 126
+# Brandschutz (slug 3103-produktgruppe-126) prints a result plan of zeros for
+# 2023 to 2026 because the fire brigade moved to Budgetgruppe 8101 (pp. 360-361),
+# yet still prints a financial plan on PDF pages 189-190 (printed pp. 187-188)
+# in columns 6 to 10 (2023, commitments, 2024, 2025, 2026). The operating rows
+# (rows 4-17: 13,800 EUR receipts, 588,800 EUR payments in 2023) and the
+# 400,000 EUR commitment authorisation (col 7) duplicate 8101 (pp. 360-361) to
+# the euro; for investments (rows 29, 34-36 in 2023-2026: 80,000 / 117,000 /
+# 469,000 / 71,000 EUR), 8101 prints its own larger figures (225,000 / 177,000 /
+# 524,000 / 126,000 EUR), while 3103's own investment list (p. 191) prints 0 for
+# 2023-2026 and commitments. The overall financial plan (p. 100) and Sachbereich
+# 3 (pp. 178-179) omit all 56 cells; the budget statute (p. 3) and overview
+# (p. 73) also omit the 2023 figures. Columns 4 (2021 actual: 562,428 EUR
+# investment payments) and 5 (2022 prior plan) are printed nowhere else because
+# 8101 prints 0 there, so those two columns stay untouched while columns 6 to 10
+# are amended to 0. Verified against rendered pages 100, 189, 190, 360, 361 and
+# text of pp. 3, 73, 178-179, 191 on 2026-12-22; waiting for Kyell's review.
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 4
+column = 6
+printed = 7800
+corrected = 0
+note = "Die Feuerwehr ist 2023 nach 8101 umgezogen; 3103 druckt die laufenden Zahlungen 2023–2026 doppelt zu 8101 (S. 360–361). Gesamtfinanzplan (S. 100), Haushaltssatzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) zählen sie nicht mit; 2021–2022 bleiben erhalten."
+note_en = "The fire brigade moved to 8101 in 2023; 3103 prints 2023–2026 operating flows a second time beside 8101 (pp. 360–361). Overall financial plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178) omit them; 2021–2022 stay unchanged."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 4
+column = 8
+printed = 8000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 4
+column = 9
+printed = 8200
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 4
+column = 10
+printed = 8400
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 6
+column = 6
+printed = 6000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 6
+column = 8
+printed = 6000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 6
+column = 9
+printed = 6000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 6
+column = 10
+printed = 6000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 9
+column = 6
+printed = 13800
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 9
+column = 8
+printed = 14000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 9
+column = 9
+printed = 14200
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 9
+column = 10
+printed = 14400
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 10
+column = 6
+printed = 116700
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 10
+column = 8
+printed = 120300
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 10
+column = 9
+printed = 122600
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 10
+column = 10
+printed = 125100
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 12
+column = 6
+printed = 319400
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 12
+column = 8
+printed = 327900
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 12
+column = 9
+printed = 333500
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 12
+column = 10
+printed = 339300
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 14
+column = 6
+printed = 5000
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 14
+column = 8
+printed = 5200
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 14
+column = 9
+printed = 5300
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 14
+column = 10
+printed = 5400
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 15
+column = 6
+printed = 147700
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100), Satzung (S. 3), Übersicht (S. 73) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100), statute (p. 3), overview (p. 73) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 15
+column = 8
+printed = 152200
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 15
+column = 9
+printed = 155200
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 15
+column = 10
+printed = 158100
+corrected = 0
+note = "Doppelt zu 8101 (S. 360); in Gesamtfinanzplan (S. 100) und Sachbereich 3 (S. 178) nicht mitgezählt."
+note_en = "Printed a second time beside 8101 (p. 360); omitted by overall plan (p. 100) and Sachbereich 3 (p. 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 16
+column = 6
+printed = 588800
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 16
+column = 8
+printed = 605600
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 16
+column = 9
+printed = 616600
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 16
+column = 10
+printed = 627900
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 17
+column = 6
+printed = -575000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 17
+column = 8
+printed = -591600
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 17
+column = 9
+printed = -602400
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 17
+column = 10
+printed = -613500
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten laufenden Zeilen (S. 100, S. 178)."
+note_en = "Follow-up correction from zeroing the operating rows above (pp. 100, 178)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 29
+column = 6
+printed = 80000
+corrected = 0
+note = "Nach dem Umzug druckt 8101 eigene, höhere Investitionen (225.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179), Übersicht (S. 73), Haushaltssatzung (S. 3) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
+note_en = "After the move, 8101 prints its own larger investments (€225,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179), overview (p. 73), statute (p. 3) and overall financial plan (p. 100) omit this amount."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 29
+column = 7
+printed = 400000
+corrected = 0
+note = "Doppelt zu 8101 (400.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179), Satzung (S. 3) und Gesamtfinanzplan (S. 100) zählen sie nicht mit."
+note_en = "Printed a second time beside 8101 (€400,000, p. 360); omitted by 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179), statute (p. 3) and overall financial plan (p. 100)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 29
+column = 8
+printed = 117000
+corrected = 0
+note = "8101 druckt eigene, höhere Investitionen (177.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
+note_en = "8101 prints its own larger investments (€177,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 29
+column = 9
+printed = 469000
+corrected = 0
+note = "8101 druckt eigene, höhere Investitionen (524.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
+note_en = "8101 prints its own larger investments (€524,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 189
+row = 29
+column = 10
+printed = 71000
+corrected = 0
+note = "8101 druckt eigene, höhere Investitionen (126.000 EUR, S. 360); 3103s Investitionsliste (S. 191: 0 EUR), Sachbereich 3 (S. 179) und Gesamtfinanzplan (S. 100) zählen diesen Betrag nicht mit."
+note_en = "8101 prints its own larger investments (€126,000, p. 360); 3103’s investment list (p. 191: €0), Sachbereich 3 (p. 179) and overall plan (p. 100) omit this amount."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 34
+column = 6
+printed = 80000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 34
+column = 7
+printed = 400000
+corrected = 0
+note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 34
+column = 8
+printed = 117000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 34
+column = 9
+printed = 469000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 34
+column = 10
+printed = 71000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 35
+column = 6
+printed = -80000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 35
+column = 7
+printed = -400000
+corrected = 0
+note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 35
+column = 8
+printed = -117000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 35
+column = 9
+printed = -469000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 35
+column = 10
+printed = -71000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 36
+column = 6
+printed = -655000
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 36
+column = 7
+printed = -400000
+corrected = 0
+note = "Folgekorrektur aus Zeile 29 (Verpflichtungsermächtigung, S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from row 29 (commitments, pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 36
+column = 8
+printed = -708600
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 36
+column = 9
+printed = -1071400
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
+
+[[amend]]
+plan_year = 2023
+statement = "financial"
+level = "Produktgruppe"
+key = "126"
+slug = "3103-produktgruppe-126"
+page = 190
+row = 36
+column = 10
+printed = -684500
+corrected = 0
+note = "Folgekorrektur der auf 0 EUR gesetzten Zeilen darüber (S. 100, S. 179, S. 191)."
+note_en = "Follow-up correction from zeroing the rows above (pp. 100, 179, 191)."
 
 # Plan 2024 (Haushaltsplan_2024.pdf): Gesamthaushalt result plan (Ergebnisplan
 # 2024, PDF p. 85, printed p. 83). Columns 6 to 9 (Ansatz 2024 to 2027) print

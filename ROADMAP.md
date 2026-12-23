@@ -40,9 +40,9 @@ output)*:
 
 | | Plan 2026 | Plans 2021, 2023 to 2025 | Plans 2020, 2022 |
 |---|---|---|---|
-| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 32 amended amounts (`corrections.toml`) |
+| Every table read, every printed total holds | yes | yes — the misnumbered row in 2021 and 2023 is read since commit `9796080` and both plans hold back nothing; plan 2023 amends 56 superseded 2023–2026/commitment cells of the retired fire-brigade unit (`3103-produktgruppe-126`, keeping 2021–2022); plan 2025 holds back the tables of two budget groups (3103, 3104) via `instances/malente/corrections.toml`, where the document prints the whole budget's totals under a single unit | yes, after visible corrections: 3 refiled tables in 2022, 36 amended amounts (`corrections.toml`) |
 | The products add up to the departments | yes, to the euro (income 31,156,300, expenses 33,006,200 EUR) | no: tables repeat in several places and some are attributed to the wrong unit | |
-| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021 and 2025: yes; 2023: the fire brigade's financial plan is printed twice; 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes, but for one unit's internal charge; 2022: no unit prints the borrowing, and one row of ours is wrong |
+| The departments add up to the printed overall plan (checked 2026-12-22, budget year) | yes, to the euro in both plans; the column of 2024 books one sum under another row | 2021, 2023 and 2025: yes (2023 after the 56 `[[amend]]` entries on `3103-produktgruppe-126`); 2024: the overall financial plan and the statute still hold 50,000 EUR of internal rent | 2020: yes (after four `[[amend]]` entries on `4-51-produktgruppe-511`); 2022: no unit prints the borrowing (noted on the portal; our row-4/5 reader bug is fixed) |
 | Units linked to the year before | by the code of the state's product framework: every one of 84 compared totals of 2025 equals its counterpart in the plan 2026 | 83 of 86 and 84 of 88 equal; the rest are the wrongly attributed tables | |
 
 Plans 2021 to 2026 (fiscal years 2019 to 2029) are live on the
@@ -52,9 +52,11 @@ area and each product group (`/verlauf/aufgabe/`). The annual accounts
 expense. The plan 2022 has three result tables filed under the unit they
 belong to by a visible `[[refile]]` correction. Misprinted amounts that
 another printed figure proves wrong are corrected by visible `[[amend]]`
-entries (Kyell, 2026-12-18): 22 in the plan 2020, which is released with
-them, and 10 in the plan 2022's Sachbereich 3; each is named in the
-release and above the figures it changed. Units a plan prints without a product-framework code are placed
+entries (Kyell, 2026-12-18): 26 in the plan 2020 (including four for the
+internal charge of `4-51-produktgruppe-511`), 10 in the plan 2022's
+Sachbereich 3, and 56 in the plan 2023's retired fire-brigade financial
+plan (`3103-produktgruppe-126`, columns 2023–2026 and commitments, keeping
+2021–2022); each is named in the release and above the figures it changed. Units a plan prints without a product-framework code are placed
 visibly by `[[assign]]` entries in `corrections.toml`, listed in the
 release manifest (`assigned`); three entries for the fire-brigade units
 of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
@@ -87,7 +89,7 @@ assumes, and by shortcuts that are now debts:
 | Corrections, glossary, method page and the English texts were written by agents | No person has checked them | **Partly settled:** Sonnet 5.6 read every entry of `corrections.toml` against the printed pages (2026-12-22, `docs/reviews/2026-12-22-proof-corrections.md`); the texts are open: "What comes next", 1 |
 | No browser ran in a test | Contrast, keyboard and screen reader unproven | **Partly settled:** the three reviews of 2026-12-17 and `hh-web-ux2` (`768c2dd`) closed the review findings; browser tests run in every web package since |
 | The database tests do not run in CI | A change to a migration is proved on one machine only | Open: "What comes next", 5 |
-| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, release 2026-12-21.4, [report](docs/reviews/2026-12-22-proof-totals.md)): 208,192 of 209,260 comparisons are equal; the rest are corrections, rounding, faults of the documents and one error of ours (plan 2022, one unit's receipts in the wrong row). A second one changes no figure (four zero cells of the supplement lack their supplement number). Both still to be fixed |
+| The totals are the sums of the partial plans | Checked against the next plan's previous year, not against the printed overall plan | **Proven where the documents allow** (2026-12-22, [report](docs/reviews/2026-12-22-proof-totals.md)): our two errors (E1, plan 2022 p. 246 row 4/5; E2, four supplement cells missing their supplement number) are fixed in code, D1 (56 `[[amend]]` entries preserving 2021–2022) and D2 (4 `[[amend]]` entries) are in `corrections.toml`, D6/D7 differences carry portal notices, and `just budget-proof` exits `0` on a rebuilt release; plan 2022 still needs a live reload and release |
 
 ### What comes next
 
@@ -97,9 +99,9 @@ assumes, and by shortcuts that are now debts:
    Sonnet 5.6 does it as work packages, a model of the other family reviews.
    Done: every entry of `corrections.toml`, and every total against the
    printed documents ([report](docs/reviews/2026-12-22-proof-totals.md)).
-   Next: what the totals showed (`hh-proof-fixes`: E1, E2, D1, D2), then the
-   glossary, the method page, the English texts and the accessibility
-   statement (`hh-proof-texts`).
+   What the totals showed is corrected (`hh-proof-fixes`: E1, E2, D1, D2).
+   Next: the glossary, the method page, the English texts and the
+   accessibility statement (`hh-proof-texts`).
 2. **Income in detail.** The annual accounts' single accounts, about 60 of
    income in 2025, are in the API's answer (`hh-accounts-items`) and not yet
    on a page (`hh-income-web`). The municipality's own overview of taxes,

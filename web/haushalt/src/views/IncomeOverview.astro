@@ -46,6 +46,7 @@ import {
 	buildCorrectionDataLink,
 	formatCorrectionLine,
 	overallResultCorrectionsForColumn,
+	wholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
@@ -222,14 +223,24 @@ const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
 const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
+const deptIndexForIncome =
+	!useAccountsAtHero && plan.lenses.includes("department")
+		? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, "department"))
+		: null;
+const incomeWholeDiffLine = !useAccountsAtHero
+	? wholeBudgetResultDiffNotice(deptIndexForIncome, plan.document, ctx.column, locale, "income")
+	: null;
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
 		? accountsResultCorrections(accounts.document, fiscalYear)
 		: overallResultCorrectionsForColumn(plan.document, ctx.column);
-const directHeroCorrections = directRawHeroCorrections.map((entry) =>
-	formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: index.unitNodeBySlug.values() }),
-);
-const directHeroDataLink = directHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
+const directHeroCorrections = [
+	...directRawHeroCorrections.map((entry) =>
+		formatCorrectionLine(entry, directHeroDoc, locale, { unitNodes: index.unitNodeBySlug.values() }),
+	),
+	...(incomeWholeDiffLine ? [incomeWholeDiffLine] : []),
+];
+const directHeroDataLink = directRawHeroCorrections.length > 0 ? buildCorrectionDataLink(directHeroDoc, locale) : null;
 
 const popDenom = resolvePopulationDenominator(population, fiscalYear, ctx.entry.status);
 const incomePerCapita = computePerCapitaAmount(nodeIncome, popDenom, locale, false);
