@@ -646,6 +646,28 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.whyNotFurther.body.includes("2019"));
 	assert.ok(model.whyNotFurther.body.includes("1. Januar 2019"));
 
+	// L3: no hardcoded year fallbacks in development.ts, HistoryChart.svelte, or StepSeriesChart.svelte
+	const emptyModel = prepareDevelopmentPageModel({
+		financeStats: { ...richStats, indicators: [] },
+		population: null,
+		budget,
+		taxOverview: null,
+		accountsByYear: new Map(),
+		accountingSwitch: null,
+		locale: "de",
+	});
+	assert.notEqual(emptyModel.firstYear, 2004, "L3: empty dataset must not fall back to hardcoded 2004");
+	for (const rel of [
+		"src/lib/development.ts",
+		"src/components/HistoryChart.svelte",
+		"src/components/StepSeriesChart.svelte",
+	]) {
+		const raw = await readFile(path.join(pkgRoot, rel), "utf8");
+		const codeOnly = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+		const hits = codeOnly.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+		assert.deepEqual(hits, [], `L3: ${rel} must not hardcode calendar years in code (found: ${hits.join(", ")})`);
+	}
+
 	// Routes and glossary
 	assert.deepEqual(developmentAlternates(), { de: "/entwicklung/", en: "/en/development/" });
 	assert.equal(developmentRoute("de"), "/entwicklung/");
