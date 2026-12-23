@@ -49,30 +49,34 @@ function extractRingCentreExact(html) {
 	return m ? parseExactEuro(m[1]) : null;
 }
 
-test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unnamed accounts, dominance and [accounting] parser", () => {
-	// Every chart entry has a numeric prefix, a concrete statutory/document citation (review_1 L5),
-	// and names no municipality.
-	assert.ok(ACCOUNT_CHART_ENTRIES.length >= 25, "chart table must cover non-cash, internal and truncated accounts");
+test("state chart-of-accounts table cites repository-tracked chart document without unverified section numbers and expands only unambiguous abbreviations", async () => {
+	// The referenced state chart document must actually be cited in docs/research/sources-2026-12.md.
+	const researchSources = await readFile(path.resolve(pkgRoot, "../../docs/research/sources-2026-12.md"), "utf8");
+	assert.ok(
+		researchSources.includes("02_Kontenrahmen_2023_S-H.pdf"),
+		"docs/research/sources-2026-12.md must name 02_Kontenrahmen_2023_S-H.pdf",
+	);
+
+	// Every chart entry has a numeric prefix, cites the repository-tracked state chart document
+	// and its own account group/type, avoids unverified § citations, and never names a municipality.
+	assert.ok(ACCOUNT_CHART_ENTRIES.length >= 20, "chart table must cover non-cash, internal and abbreviated accounts");
 	for (const entry of ACCOUNT_CHART_ENTRIES) {
 		assert.match(entry.prefix, /^\d{2,7}$/, `prefix "${entry.prefix}" must be numeric`);
-		assert.match(
-			entry.source,
-			/VV-Kontenrahmen SH,\s*Anlage\s+2/,
-			`L5: entry ${entry.prefix} must cite a concrete document & annex ("VV-Kontenrahmen SH, Anlage 2")`,
+		assert.ok(
+			entry.source.includes("02_Kontenrahmen_2023_S-H.pdf"),
+			`entry ${entry.prefix} source must cite the repository-tracked chart file (02_Kontenrahmen_2023_S-H.pdf)`,
 		);
 		const prefixHead = entry.prefix.slice(0, Math.min(4, entry.prefix.length));
 		assert.match(
 			entry.source,
 			new RegExp(`(?:Kontengruppe|Kontenart)\\s+${prefixHead}`),
-			`L5: entry ${entry.prefix} source must cite its exact Kontengruppe/Kontenart ${prefixHead}`,
+			`entry ${entry.prefix} source must cite its matching Kontengruppe/Kontenart ${prefixHead}`,
 		);
-		if (entry.cashEffect) {
-			assert.match(
-				entry.source,
-				/§\s*\d+[^;)]*GemHVO-Doppik SH/,
-				`L5: cash-effect entry ${entry.prefix} must cite its concrete § in GemHVO-Doppik SH`,
-			);
-		}
+		assert.doesNotMatch(
+			entry.source,
+			/§\s*\d+/,
+			`entry ${entry.prefix} source must not cite unverified § numbers absent from repository documents`,
+		);
 		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
 	}
 
@@ -97,10 +101,25 @@ test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unn
 	}
 	assert.equal(lookupAccountChart("4021000", "de").cashEffect, null, "regular tax account must not be flagged");
 
-	// Req 5: known truncated/abbreviated labels expand; unknown ones stay as printed.
-	const exp4482 = formatChartAccountLabel("4482000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo", "de");
-	assert.equal(exp4482.wasExpanded, true);
-	assert.equal(exp4482.label, "Erträge aus Kostenerstattungen und Kostenumlagen von Gemeinden und Gemeindeverbänden");
+	// 50-character printed cuts whose missing endings cannot be verified from a checked-in chart PDF stay as printed.
+	for (const [code, printed] of [
+		["4482000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
+		["4484000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
+		["4146000", "Zuweisungen u. Zuschüsse für lfd. Zwecke von sonst"],
+		["4148000", "Zuweisungen u. Zuschüsse für lfd. Zwecke von übrig"],
+		["4541000", "Erträge aus der Veräußer. von Gru.stücken u. Gebäu"],
+		["4565000", "Verzinsung von Steuernachforderungen u. Steuererst"],
+		["5516000", "Zinsaufwendungen an sonstigen öffentlichen Sonderr"],
+	]) {
+		const res = formatChartAccountLabel(code, printed, "de");
+		assert.equal(res.wasExpanded, false, `50-char cut ${code} must stay as printed until chart PDF is checked in`);
+		assert.equal(res.label, printed, `50-char cut ${code} must not guess missing wording`);
+	}
+
+	// Unambiguous abbreviations expand cleanly; unknown labels stay verbatim.
+	const exp4485 = formatChartAccountLabel("4485000", "Erstattung Verb. Unternehmen (KV)", "de");
+	assert.equal(exp4485.wasExpanded, true);
+	assert.equal(exp4485.label, "Erstattung verbundener Unternehmen (KV)");
 
 	const exp4582 = formatChartAccountLabel(
 		"4582000",
@@ -110,7 +129,7 @@ test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unn
 	assert.equal(exp4582.wasExpanded, true);
 	assert.match(exp4582.label, /Auflösung oder Herabsetzung von Verbindlichkeiten/);
 
-	// review_1 L7: EÖB Korrektur (opening-balance correction) is written out on its chart-of-accounts entries.
+	// EÖB Korrektur (opening-balance correction) is written out on its chart-of-accounts entries.
 	for (const [code, printed] of [
 		["4161001", "Erträge aus der Auflösung von Zuschüssen EÖB Korrektur"],
 		["4573001", "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur"],
@@ -120,12 +139,12 @@ test("Reqs 4, 5 & 7 (unit): state chart-of-accounts table, label expansions, unn
 		["5711001", "Abschreibungen Sachanlagen EÖB Korrektur"],
 	]) {
 		const expanded = formatChartAccountLabel(code, printed, "de");
-		assert.equal(expanded.wasExpanded, true, `L7: ${code} must expand EÖB Korrektur`);
+		assert.equal(expanded.wasExpanded, true, `${code} must expand EÖB Korrektur`);
 		assert.ok(
 			expanded.label.includes("Eröffnungsbilanz-Korrektur"),
-			`L7: ${code} must write out Eröffnungsbilanz-Korrektur (got "${expanded.label}")`,
+			`${code} must write out Eröffnungsbilanz-Korrektur (got "${expanded.label}")`,
 		);
-		assert.doesNotMatch(expanded.label, /\bEÖB\b/, `L7: ${code} must not leave bare EÖB`);
+		assert.doesNotMatch(expanded.label, /\bEÖB\b/, `${code} must not leave bare EÖB`);
 	}
 
 	const unknown = formatChartAccountLabel("4599999", "Sonderposten Eigenbezeichnung XYZ", "de");
@@ -517,14 +536,15 @@ source_en = "2020 budget plan, preliminary report"
 		assert.ok(decodedCsv.includes("1120000"), "CSV must include printed row total");
 		assert.doesNotMatch(decodedCsv, /\u2212/, "CSV must use ASCII minus, never typographic minus");
 
-		// Row 5 & Row 6 & Row 7: internal rent note, expanded 4482000, unknown label kept verbatim.
+		// Row 5 & Row 6 & Row 7: internal rent note, unverified 50-char cut left as printed, unknown label kept verbatim.
 		const row5De = await readFile(routeToFile(distDir, "/2025/einnahmen/mieten-und-verkaeufe/"), "utf8");
 		assert.ok(row5De.includes("4411009") && row5De.includes("Miete der Verwaltung an sich selbst"));
 		const row6De = await readFile(routeToFile(distDir, "/2025/einnahmen/erstattungen/"), "utf8");
 		assert.ok(
-			row6De.includes("Erträge aus Kostenerstattungen und Kostenumlagen von Gemeinden und Gemeindeverbänden"),
-			"truncated 4482000 label must be written out",
+			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo"),
+			"unverified 50-character cut 4482000 label must stay as printed",
 		);
+		assert.ok(!row6De.includes("von Gemeinden und Gemeindeverbänden"), "4482000 must not guess an unverified payer");
 		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
 		assert.ok(row7De.includes("Eigene Sonderposition Unbekannt"), "unknown account label must stay as printed");
 		assert.ok(row7De.includes("Auflösung von Rückstellungen"), "4582110 must carry non-cash note");
