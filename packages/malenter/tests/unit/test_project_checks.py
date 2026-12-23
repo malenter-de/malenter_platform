@@ -142,6 +142,24 @@ def test_shared_mechanics_stage_checks_topics_and_index_ts(tmp_path: Path) -> No
     assert any("index.ts" in v and "assertArs" in v for v in violations)
 
 
+def test_shared_mechanics_stage_goes_red_on_read_file_sync(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    api_dir = tmp_path / "web/portal/src/lib/api"
+    api_dir.mkdir(parents=True)
+    (api_dir / "frozen.ts").write_text("export const ARS_PATTERN = /^[0-9]{12}$/;\n", "utf-8")
+    (api_dir / "extra.ts").write_text(
+        'import { readFileSync } from "node:fs";\nexport const raw = readFileSync("a.toml", "utf8");\n',
+        encoding="utf-8",
+    )
+
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={},
+        allowed_web_exceptions={},
+    )
+    assert any("extra.ts" in v and "readFile" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
     mod = _load_project_checks()
     violations = mod.find_shared_mechanics_violations(
