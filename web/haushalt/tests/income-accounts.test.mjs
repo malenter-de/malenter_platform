@@ -811,10 +811,21 @@ source_en = "2020 budget plan, preliminary report"
 		assert.ok(decodedCsv.includes("1120000"), "CSV must include printed row total");
 		assert.doesNotMatch(decodedCsv, /\u2212/, "CSV must use ASCII minus, never typographic minus");
 
-		// Row 5 & Row 6 & Row 7: internal rent note, unverified 50-char cut left as printed, unknown label kept verbatim.
+		// Row 5 & Row 6 & Row 7: internal rent note, unverified 50-char cut left as printed, unknown label kept verbatim,
+		// and no contradictory "keine eigenen Zahlen" basis note when the table itself shows Fortgeschr. Plan 2025.
 		const row5De = await readFile(routeToFile(distDir, "/2025/einnahmen/mieten-und-verkaeufe/"), "utf8");
 		assert.ok(row5De.includes("4411009") && row5De.includes("Miete der Verwaltung an sich selbst"));
+		assert.doesNotMatch(
+			row5De,
+			/keine eigenen Zahlen/i,
+			"/2025/einnahmen/mieten-und-verkaeufe/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
+		);
 		const row6De = await readFile(routeToFile(distDir, "/2025/einnahmen/erstattungen/"), "utf8");
+		assert.doesNotMatch(
+			row6De,
+			/keine eigenen Zahlen/i,
+			"/2025/einnahmen/erstattungen/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
+		);
 		assert.ok(
 			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo"),
 			"unverified 50-character cut 4482000 label must stay as printed",
