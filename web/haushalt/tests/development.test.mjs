@@ -1282,6 +1282,62 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								1,
 								`${route}: Director 6 requires 2025 rate-rise sentence ONCE on the page, found ${occurrences} times`,
 							);
+
+							// Director 7 & 8: calm resident sentences above charts (<= 2 sentences, <= 3 amounts, newest year first,
+							// zero jargon) and ALL source-difference paragraphs folded inside <details>
+							const proseCheck = await browser.eval(`(() => {
+								const sections = [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
+									const id = sec.getAttribute('data-dev-section');
+									const p = sec.querySelector('[data-question-sentence]');
+									const text = p?.textContent?.trim() ?? '';
+									const outsideDiffs = [...sec.querySelectorAll('[data-shared-year-diff], [data-debt-non-public-note], [data-source-transition-note]')]
+										.filter((el) => !el.closest('details')).length;
+									const insideDiffs = [...sec.querySelectorAll('details [data-shared-year-diff], details [data-debt-non-public-note], details [data-source-transition-note]')].length;
+									return { id, text, outsideDiffs, insideDiffs };
+								});
+								return sections;
+							})()`);
+							const forbiddenRe = isEn
+								? /\b(core budget|not adjusted for inflation)\b|§§/i
+								: /\b(Ansatz|Ist|Kernhaushalt|Istaufkommen)\b|nicht preisbereinigt|§§/;
+							for (const pc of proseCheck) {
+								assert.equal(
+									pc.outsideDiffs,
+									0,
+									`${route} ${pc.id}: Director 8 requires all source-difference notes inside <details>, found ${pc.outsideDiffs} outside`,
+								);
+								assert.ok(
+									!forbiddenRe.test(pc.text),
+									`${route} ${pc.id}: Director 7 forbids jargon above chart: "${pc.text}"`,
+								);
+								// Count sentences (protecting "Mio." / "Tsd." abbreviations)
+								const stripped = pc.text.replace(/\b(?:Mio|Tsd)\./g, "X");
+								const sentences = stripped
+									.split(/[.!?]+/)
+									.map((s) => s.trim())
+									.filter(Boolean);
+								assert.ok(
+									sentences.length <= 2,
+									`${route} ${pc.id}: Director 7 allows at most 2 sentences above chart (got ${sentences.length}): "${pc.text}"`,
+								);
+								if (pc.id !== "tax-rates") {
+									const amounts =
+										pc.text.match(
+											/(?:€\s*[\d.,]+(?:\s*(?:million|thousand|Mio\.|Tsd\.))?|[\d.,]+\s*(?:Mio\.|Tsd\.)?\s*€)/g,
+										) ?? [];
+									assert.ok(
+										amounts.length <= 3,
+										`${route} ${pc.id}: Director 7 allows at most 3 amounts above chart (got ${amounts.length}): "${pc.text}"`,
+									);
+									const yrs = (pc.text.match(/\b20\d{2}\b/g) ?? []).map(Number);
+									if (yrs.length >= 2 && pc.id !== "taxes") {
+										assert.ok(
+											yrs[0] >= yrs[1],
+											`${route} ${pc.id}: Director 7 expects newest year first (got ${yrs.join(", ")}): "${pc.text}"`,
+										);
+									}
+								}
+							}
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
