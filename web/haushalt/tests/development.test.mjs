@@ -570,6 +570,14 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.taxes.chart.hasPlanMarkers);
 	const planSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "plan");
 	assert.ok(planSeries.length > 0 && planSeries.every((s) => s.connectLine === false));
+	// F5: accounts series on taxes chart use distinct colour slot ("neutral") from state statistics
+	const taxStatSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "stat");
+	const taxAccSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "accounts");
+	assert.ok(taxStatSeries.length > 0 && taxAccSeries.length > 0);
+	assert.ok(
+		taxAccSeries.every((s) => s.colorSlot === "neutral"),
+		`F5: tax accounts series should use neutral slot distinct from statistics, got ${taxAccSeries.map((s) => s.colorSlot).join(",")}`,
+	);
 	assert.ok(model.taxes.sharedYearDiffNote?.includes("2024"));
 	// F4: German taxes sentence must not splice an article-less subject or " – Istaufkommen" into prose
 	assert.ok(
@@ -807,6 +815,39 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 								1,
 								`F3: coinciding 2025 break and source switch should render one combined label, got ${JSON.stringify(rateCheck.breakLabels)}`,
 							);
+						}
+
+						// F5: taxes chart legend stays concise (no duplicated accounts entries) and 2026 plan markers do not collide
+						if (width === 1280 && route === "/entwicklung/") {
+							const taxChartCheck = await browser.eval(`(() => {
+								const sec = document.querySelector('[data-dev-section="taxes"]');
+								if (!sec) return null;
+								const seriesLegendCount = sec.querySelectorAll('[data-history-legend]').length;
+								const hasPlanLegend = Boolean(sec.querySelector('[data-history-plan-legend]'));
+								const planMarkers = [...sec.querySelectorAll('[data-point-kind="plan"] .history-marker')].map((el) => {
+									const r = el.getBoundingClientRect();
+									return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+								});
+								return { seriesLegendCount, hasPlanLegend, planMarkers };
+							})()`);
+							assert.ok(taxChartCheck, "missing taxes section");
+							assert.ok(
+								taxChartCheck.seriesLegendCount <= 5,
+								`F5: taxes chart legend should not duplicate every tax for accounts (got ${taxChartCheck.seriesLegendCount} items)`,
+							);
+							assert.ok(taxChartCheck.hasPlanLegend, "F5: taxes chart must show plan marker legend");
+							assert.ok(taxChartCheck.planMarkers.length >= 4, "expected 4 plan markers at 2026");
+							for (let a = 0; a < taxChartCheck.planMarkers.length; a++) {
+								for (let b = a + 1; b < taxChartCheck.planMarkers.length; b++) {
+									const dx = taxChartCheck.planMarkers[a].cx - taxChartCheck.planMarkers[b].cx;
+									const dy = taxChartCheck.planMarkers[a].cy - taxChartCheck.planMarkers[b].cy;
+									const dist = Math.hypot(dx, dy);
+									assert.ok(
+										dist >= 10,
+										`F5: 2026 plan markers ${a} and ${b} overlap (distance=${dist.toFixed(1)}px < 10px)`,
+									);
+								}
+							}
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
