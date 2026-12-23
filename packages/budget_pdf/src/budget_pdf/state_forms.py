@@ -137,6 +137,7 @@ class FinancialForm:
     outflow_rows: tuple[int, ...]
     summable_rows: tuple[int, ...]
     whole_only_balance_subrows: tuple[str, ...]
+    total_subrows: frozenset[str]
     negated_rows: frozenset[int]
 
     @property
@@ -364,6 +365,7 @@ PARTIAL_FINANCIAL_FORM = FinancialForm(
     outflow_rows=_FINANCIAL_OUTFLOW_ROWS,
     summable_rows=tuple(range(1, 44)),
     whole_only_balance_subrows=(),
+    total_subrows=frozenset(),
     negated_rows=frozenset(),
 )
 
@@ -397,6 +399,9 @@ OVERALL_FINANCIAL_FORM = FinancialForm(
     # Third-party funds (35c, 35e) stand only in the overall plan, yet its row 36
     # includes them; leaf sums for row 36 are compared without them.
     whole_only_balance_subrows=("35c", "35e"),
+    # Sub-row 35c ("Saldo aus durchlaufenden Geldern") is a balance total even
+    # when the PDF prints it without a leading "=".
+    total_subrows=frozenset({"35c"}),
     negated_rows=frozenset(),
 )
 
@@ -428,6 +433,7 @@ ACCOUNTS_FINANCIAL_FORM = FinancialForm(
     outflow_rows=_FINANCIAL_OUTFLOW_ROWS,
     summable_rows=tuple(range(1, 44)),
     whole_only_balance_subrows=("35c", "35e"),
+    total_subrows=frozenset({"35c"}),
     # Financing outflow rows 40 to 42 print with a trailing minus sign in annual
     # accounts; API views normalise them to positive outflow magnitudes.
     negated_rows=frozenset({40, 41, 42}),
@@ -598,6 +604,11 @@ def result_summary_rows(*, overall: bool = False, extended: bool = False) -> tup
 def all_result_summary_rows() -> tuple[int, ...]:
     """Return the sorted union of overall and partial result summary rows for SQL parameters."""
     return tuple(sorted({*OVERALL_RESULT_FORM.summary_rows, *PARTIAL_RESULT_FORM.summary_rows}))
+
+
+def is_total_subrow(statement: str, subrow_code: str) -> bool:
+    """Return whether ``subrow_code`` is a statutory balance sub-row of ``statement``."""
+    return statement == "financial" and subrow_code in OVERALL_FINANCIAL_FORM.total_subrows
 
 
 def accounts_negated_rows(statement: str) -> frozenset[int]:

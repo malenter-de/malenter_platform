@@ -23,6 +23,7 @@ import psycopg
 from budget_pdf.checks import Verdict, check
 from budget_pdf.forms import totals
 from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
+from budget_pdf.state_forms import is_total_subrow
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
@@ -452,7 +453,8 @@ def _map_table_lines(table: Table) -> tuple[tuple[MappedLine, ...], tuple[int, .
                     row_no=parent_no,
                     item_no=subrow.code,
                     breakdown=False,
-                    is_total=subrow.code == "35c" or subrow.operator == "=",
+                    is_total=is_total_subrow(table.statement, subrow.code)
+                    or subrow.operator == "=",
                 )
             )
 
