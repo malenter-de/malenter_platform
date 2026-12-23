@@ -1895,3 +1895,191 @@ def test_root_level_unit_correction_uses_partial_form_matching_table_line(
     assert api_corr["unit"]["is_whole_budget"] is True
     assert api_corr["block"] == table_line["block"]
     assert api_corr["total"] == table_line["total"]
+
+
+@pytest.mark.parametrize("row_no", [23, 24, 25])
+def test_overall_25_row_correction_matches_table_line_with_generic_labels(
+    sample_release: PublishedRelease,
+    row_no: int,
+) -> None:
+    """Review 3 L3: amend corrections on a 25-row overall table match their table line even with generic labels."""
+    from haushalt.answers import CorrectionRow
+
+    ars = sample_release.release.ars
+    plan_doc = next(
+        d for d in sample_release.documents if d.plan_year == 2026 and d.kind == "budget_plan"
+    )
+    slug = "gesamthaushalt-overall25"
+    unit = UnitRow(
+        plan_year=2026,
+        slug=slug,
+        level="Gesamthaushalt",
+        key=None,
+        code=None,
+        name="Gesamthaushalt",
+        parent_slug=None,
+        is_whole_budget=True,
+    )
+
+    def _row(
+        rno: int,
+        label: str,
+        amount: int,
+        *,
+        is_total: bool = False,
+        groups: tuple[str, ...] = (),
+    ) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug=slug,
+            part=1,
+            position=rno,
+            row_no=rno,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=groups,
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=amount,
+            document_sha256=plan_doc.sha256,
+            page=4,
+            check_status="exact",
+        )
+
+    rows_25 = (
+        _row(1, "Steuern", 1000),
+        _row(10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row(11, "Personalaufwendungen", 800),
+        _row(17, "Summe ordentliche Aufwendungen", 800, is_total=True),
+        _row(22, "Jahresergebnis", 200, is_total=True),
+        _row(23, "Kürzung", 20, groups=("59",)),
+        _row(24, "Rücklage", 10, groups=("49",)),
+        _row(25, "Endergebnis", 190, is_total=True),
+    )
+    row_labels = {r.row_no: r.label for r in rows_25}
+    corr = CorrectionRow(
+        kind="amend",
+        unit_slug=slug,
+        unit_level="Gesamthaushalt",
+        unit_key=None,
+        unit_name="Gesamthaushalt",
+        statement="result",
+        part=1,
+        page=4,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=row_no,
+        item_no=None,
+        label=row_labels[row_no],
+        column_no=1,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=10,
+        corrected_eur=20,
+        note=f"Korrektur Zeile {row_no}.",
+        unit_is_whole_budget=True,
+    )
+    updated_docs = tuple(
+        replace(d, corrections=(*d.corrections, corr)) if d.sha256 == plan_doc.sha256 else d
+        for d in sample_release.documents
+    )
+    rel = replace(
+        sample_release,
+        documents=updated_docs,
+        units=(*sample_release.units, unit),
+        amounts=(*sample_release.amounts, *rows_25),
+    )
+
+    unit_ans = get_unit(rel, ars, 2026, slug)
+    table_line = next(ln for ln in unit_ans["tables"][0]["lines"] if ln["row"] == row_no)
+    api_corr = next(
+        c
+        for c in unit_ans["document"]["corrections"]
+        if c["unit"]["slug"] == slug and c["row"] == row_no
+    )
+    assert api_corr["block"] == table_line["block"] == "closing"
+    assert api_corr["total"] == table_line["total"]
+
+
+def test_financial_third_party_funds_subrows_35a_to_35c_have_own_block_and_names(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 3 L4: sub-rows 35a to 35c carry third_party_funds block and own names, not row 35."""
+    ars = sample_release.release.ars
+    plan_doc = next(
+        d for d in sample_release.documents if d.plan_year == 2026 and d.kind == "budget_plan"
+    )
+    slug = "gesamthaushalt-fin35"
+    unit = UnitRow(
+        plan_year=2026,
+        slug=slug,
+        level="Gesamthaushalt",
+        key=None,
+        code=None,
+        name="Gesamthaushalt",
+        parent_slug=None,
+        is_whole_budget=True,
+    )
+
+    def _fin(
+        pos: int,
+        rno: int,
+        item: str | None,
+        label: str,
+        amount: int,
+        *,
+        is_total: bool = False,
+    ) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug=slug,
+            part=1,
+            position=pos,
+            row_no=rno,
+            item_no=item,
+            breakdown=False if item is not None else None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=amount,
+            document_sha256=plan_doc.sha256,
+            page=6,
+            check_status="exact",
+        )
+
+    fin_rows = (
+        _fin(1, 35, None, "Saldo aus Investitionstätigkeit", -100, is_total=True),
+        _fin(2, 35, "35a", "Einzahlungen aus fremden Finanzmitteln", 40),
+        _fin(3, 35, "35b", "Auszahlungen aus fremden Finanzmitteln", 10),
+        _fin(4, 35, "35c", "Saldo aus fremden Finanzmitteln", 30, is_total=True),
+        _fin(5, 36, None, "Finanzmittelüberschuss/-fehlbetrag", -70, is_total=True),
+    )
+    rel = replace(
+        sample_release,
+        units=(*sample_release.units, unit),
+        amounts=(*sample_release.amounts, *fin_rows),
+    )
+
+    unit_ans = get_unit(rel, ars, 2026, slug)
+    by_key = {(ln["row"], ln["item"]): ln for ln in unit_ans["tables"][0]["lines"]}
+    assert by_key[(35, None)]["block"] == "investing"
+    assert by_key[(35, None)]["plain_de"] == "Saldo Investitionen"
+    for code, expected_total in (("35a", False), ("35b", False), ("35c", True)):
+        line = by_key[(35, code)]
+        assert line["block"] == "third_party_funds"
+        assert line["total"] is expected_total
+        assert line["plain_de"] != "Saldo Investitionen"
+        assert line["plain_en"] != "Investing cash balance"
+        assert line["slug_en"] != "investing-balance"
+    assert len({by_key[(35, c)]["slug_en"] for c in ("35a", "35b", "35c")}) == 3
