@@ -562,9 +562,25 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	// Q1: Debt
 	assert.ok(model.debt);
 	assert.deepEqual(model.debt.chart.years, model.yearsAsc);
+	// Director 1: per-resident panel draws ONLY the single series reaching furthest back; both remain in the table
+	const debtPerResPanel = model.debt.chart.panels.find((p) => p.id === "debt-per-resident");
+	assert.equal(
+		debtPerResPanel?.series.length,
+		1,
+		`Director 1: debt per-resident panel must draw only 1 series, got ${debtPerResPanel?.series.length}`,
+	);
+	assert.equal(
+		debtPerResPanel?.series[0]?.id,
+		"wegweiser_debt_core_per_resident",
+		"Director 1: per-resident panel must pick the series reaching furthest back from data",
+	);
 	assert.ok(
-		model.debt.chart.breakNotes.length >= 5,
-		`L4: expected >= 5 debt break notes in CI fixture, got ${model.debt.chart.breakNotes.length}`,
+		model.debt.colWegweiserLabel && model.debt.colStatPerResLabel,
+		"Director 1: both per-resident sources must remain in the folded table",
+	);
+	assert.ok(
+		model.debt.chart.breakNotes.length >= 4,
+		`L4: expected >= 4 debt break notes in CI fixture, got ${model.debt.chart.breakNotes.length}`,
 	);
 	assert.equal(model.debt.tableRows.find((r) => r.year === 2021)?.totalEur.state, "missing");
 	assert.ok(model.debt.sentence.includes("2019"), "debt sentence must start after last break (2019)");
@@ -606,6 +622,64 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.deepEqual(model.taxes.chart.years, model.yearsAsc);
 	assert.ok(model.taxes.chart.hasAccountsSeries);
 	assert.ok(model.taxes.chart.hasPlanMarkers);
+	// Director 2 & L2: taxes chart has NO 2019 mark when no plotted line breaks there, and plots accounts only from last shared year on
+	assert.deepEqual(
+		model.taxes.chart.panels[0].breaks,
+		[],
+		`L2: taxes chart must not draw a 2019 break mark when no plotted series breaks there (got ${JSON.stringify(model.taxes.chart.panels[0].breaks)})`,
+	);
+	// Add an earlier accounts year (2022) in a separate call to verify Director 2 omits pre-last-shared-year overlap on the chart
+	const accountsMultiYear = new Map([
+		[2022, { ...accounts2024, fiscal_year: 2022 }],
+		[2024, accounts2024],
+		[2025, { ...accounts2024, fiscal_year: 2025 }],
+	]);
+	const modelMultiAcc = prepareDevelopmentPageModel({
+		financeStats: richStats,
+		population: pop,
+		budget,
+		taxOverview,
+		accountsByYear: accountsMultiYear,
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "de",
+	});
+	const plottedAccYears = new Set(
+		modelMultiAcc.taxes.chart.panels[0].series
+			.filter((s) => s.seriesKind === "accounts")
+			.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year)),
+	);
+	assert.equal(
+		plottedAccYears.has(2022),
+		false,
+		`Director 2: taxes chart must not plot overlapping pre-2024 accounts year 2022 (plotted: ${[...plottedAccYears].join(",")})`,
+	);
+	assert.ok(
+		plottedAccYears.has(2024) && plottedAccYears.has(2025),
+		`Director 2: taxes chart must plot accounts from last shared year 2024 onward (plotted: ${[...plottedAccYears].join(",")})`,
+	);
+	// Director 3: district-state EUR panel moves trade-tax levy to table and never plots overview & accounts twice in the same year
+	const q4EurPanel = modelMultiAcc.districtState.chart.panels.find((p) => p.id === "district-state-eur");
+	assert.ok(q4EurPanel, "missing district-state-eur panel");
+	assert.ok(
+		!q4EurPanel.series.some((s) => s.id.includes("tl")),
+		`Director 3: trade-tax levy must move to table, not plotted in EUR panel (${q4EurPanel.series.map((s) => s.id).join(",")})`,
+	);
+	const q4OverviewYears = new Set(
+		q4EurPanel.series
+			.filter((s) => s.seriesKind === "overview-result")
+			.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year)),
+	);
+	const q4AccountsYears = new Set(
+		q4EurPanel.series
+			.filter((s) => s.seriesKind === "accounts")
+			.flatMap((s) => s.points.filter((p) => p.value !== null).map((p) => p.year)),
+	);
+	const q4Overlap = [...q4OverviewYears].filter((y) => q4AccountsYears.has(y));
+	assert.deepEqual(
+		q4Overlap,
+		[],
+		`Director 3: overview and accounts must never be drawn twice for the same year (overlap: ${q4Overlap.join(",")})`,
+	);
 	const planSeries = model.taxes.chart.panels[0].series.filter((s) => s.seriesKind === "plan");
 	assert.ok(planSeries.length > 0 && planSeries.every((s) => s.connectLine === false));
 	// F5: accounts series on taxes chart use distinct colour slot ("neutral") from state statistics
@@ -1110,6 +1184,44 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							assert.equal(domCheck.planPaths, 0, `${route}: planned points must never be joined by <path>`);
 							assert.equal(domCheck.gapCell2021, route.startsWith("/en/") ? "missing" : "fehlt");
 							assert.notEqual(domCheck.row2021FirstTd, "0");
+
+							// Director 4: <= 5 legend entries per chart, zero visual twins, and single-line panels omit series from legend
+							const legendCheck = await browser.eval(`(() => {
+								return [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
+									const id = sec.getAttribute('data-dev-section');
+									const items = [...sec.querySelectorAll('.chart-legend .leg-item, .step-legend .leg-item')];
+									const seriesItems = [...sec.querySelectorAll('[data-history-legend]')];
+									const sigs = items.map((el) => {
+										const svg = el.querySelector('svg.leg-swatch');
+										if (svg) {
+											const cls = el.className;
+											const line = svg.querySelector('line')?.className?.baseVal ?? '';
+											const marker = svg.querySelector('circle,rect,polygon')?.tagName ?? '';
+											return cls + '|' + line + '|' + marker;
+										}
+										const span = el.querySelector('span');
+										return 'meta|' + (span?.className ?? el.textContent?.trim());
+									});
+									return { id, total: items.length, seriesCount: seriesItems.length, sigs };
+								});
+							})()`);
+							for (const lc of legendCheck) {
+								assert.ok(
+									lc.total <= 5,
+									`${route} ${lc.id}: Director 4 allows at most 5 legend entries, got ${lc.total}`,
+								);
+								assert.equal(
+									new Set(lc.sigs).size,
+									lc.sigs.length,
+									`${route} ${lc.id}: Director 4 forbids duplicate-looking legend twins: ${lc.sigs.join(" ; ")}`,
+								);
+							}
+							const debtLeg = legendCheck.find((l) => l.id === "debt");
+							assert.equal(
+								debtLeg?.seriesCount,
+								0,
+								`${route}: Director 4 single-line debt panels must leave series out of legend (got ${debtLeg?.seriesCount})`,
+							);
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
