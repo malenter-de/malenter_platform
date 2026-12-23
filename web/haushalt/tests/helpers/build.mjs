@@ -152,6 +152,57 @@ function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = 
 	return h.digest("hex");
 }
 
+let cachedFixturePortalSection = null;
+
+function readFixturePortalSection() {
+	if (cachedFixturePortalSection !== null) return cachedFixturePortalSection;
+	const fixtureInst = readFileSync(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+	const idx = fixtureInst.indexOf("[portal]");
+	if (idx === -1) {
+		throw new Error("tests/fixture/instance.toml is missing [portal]");
+	}
+	cachedFixturePortalSection = fixtureInst.slice(idx).trimEnd();
+	return cachedFixturePortalSection;
+}
+
+/**
+ * For synthetic test fixtures (ARS starting with "99999") built through this
+ * helper without a sibling `instance.toml` or explicit `HAUSHALT_INSTANCE_FILE`,
+ * provide a matching fixture `instance.toml` carrying only `[area]` and `[portal]`
+ * so production `loadPortalConfigSync` stays strictly ARS-matched with zero
+ * foreign-instance fallback.
+ */
+function attachSyntheticFixtureInstance(env) {
+	if (!env.HAUSHALT_API_DIR || env.HAUSHALT_INSTANCE_FILE) return;
+	const siblingInstance = path.join(path.dirname(env.HAUSHALT_API_DIR), "instance.toml");
+	if (existsSync(siblingInstance)) return;
+
+	let budgets;
+	try {
+		const raw = readFileSync(path.join(env.HAUSHALT_API_DIR, "v1/budget.json"), "utf8");
+		budgets = JSON.parse(raw)?.budgets;
+	} catch {
+		return;
+	}
+	if (!Array.isArray(budgets) || budgets.length === 0) return;
+
+	const requestedArs = env.HAUSHALT_ARS?.trim() || (budgets.length === 1 ? budgets[0]?.area?.ars?.trim() : null);
+	if (!requestedArs || !/^99999\d{7}$/.test(requestedArs)) return;
+	const matched = budgets.find((b) => b?.area?.ars?.trim() === requestedArs);
+	if (!matched) return;
+
+	const areaName =
+		typeof matched.area?.name === "string" && matched.area.name.trim() ? matched.area.name.trim() : "Test";
+	const instDir = path.join(realPkgRoot, ".astro/.fixture-instances");
+	mkdirSync(instDir, { recursive: true });
+	const instPath = path.join(instDir, `${requestedArs}.toml`);
+	const content = `root_levels = ["Gesamtbudget"]\n\n[area]\nars = "${requestedArs}"\nname = ${JSON.stringify(areaName)}\n\n${readFixturePortalSection()}\n`;
+	if (!existsSync(instPath) || readFileSync(instPath, "utf8") !== content) {
+		writeFileSync(instPath, content, "utf8");
+	}
+	env.HAUSHALT_INSTANCE_FILE = instPath;
+}
+
 function normalizeBuildEnv(apiDir, extraEnv = {}) {
 	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
 	for (const key of CONTROLLED_ENV_KEYS) {
@@ -167,6 +218,7 @@ function normalizeBuildEnv(apiDir, extraEnv = {}) {
 			env[key] = String(val);
 		}
 	}
+	attachSyntheticFixtureInstance(env);
 	return env;
 }
 

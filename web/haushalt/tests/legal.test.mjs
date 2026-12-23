@@ -769,6 +769,7 @@ test("Req 5 (build guard): astro build fails naming both routes when two indexab
 	try {
 		const apiCopy = path.join(tmpCollide, "api");
 		await cp(fixtureApiRoot, apiCopy, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpCollide, "instance.toml"));
 		// Give produktbudget-21108 the exact same name, level and key as produktbudget-21107 so their
 		// indexable unit pages produce identical titles and trigger Layout.astro's build check.
 		const unit21108Path = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-21108.json");

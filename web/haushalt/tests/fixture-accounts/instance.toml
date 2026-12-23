@@ -1,0 +1,44 @@
+# Synthetic test fixture instance configuration (ARS 999990000000, Musterstadt).
+root_levels = ["Gesamtbudget"]
+
+[area]
+ars = "999990000000"
+name = "Musterstadt"
+level = "municipality"
+
+[framework]
+key_levels = ["Produktgruppe", "Produkt"]
+
+[framework.areas_en]
+"1" = "Central administration"
+"2" = "Schools and culture"
+"3" = "Social affairs and youth"
+"4" = "Health and sport"
+"5" = "Shaping the environment"
+"6" = "Central finance"
+
+[portal]
+languages = ["de", "en"]
+site = "https://haushalt.malenter.de"
+project_name = "Malenter"
+source_code = "https://github.com/malenter-de/malenter_platform"
+
+[portal.project]
+de = "https://malenter.de/"
+en = "https://malenter.de/en/"
+
+[portal.imprint]
+de = "https://malenter.de/impressum/"
+en = "https://malenter.de/en/legal-notice/"
+
+[portal.privacy]
+de = "https://malenter.de/datenschutz/"
+en = "https://malenter.de/en/privacy/"
+
+[portal.accessibility]
+de = "https://malenter.de/barrierefreiheit/"
+en = "https://malenter.de/en/accessibility/"
+
+[portal.feedback]
+de = "https://malenter.de/#haushalt"
+en = "https://malenter.de/en/#budget"

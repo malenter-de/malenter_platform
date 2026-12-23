@@ -543,6 +543,7 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 
 	try {
 		const realisticTopics = await createRealisticStartFixture(realisticApi);
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 		runAstroBuild(fixtureApiRoot, distFixture);
 		runAstroBuild(realisticApi, distRealistic, { HAUSHALT_TOPICS_FILE: realisticTopics });
 
