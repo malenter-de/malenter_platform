@@ -358,7 +358,7 @@ const datasetJsonLd = {
 					"@type": "CreativeWork",
 					name: doc.title,
 					url: doc.official_url,
-					...(doc.source_date ? { datePublished: doc.source_date } : {}),
+					...(doc.source_date ? { dateModified: doc.source_date } : {}),
 				})),
 			}
 		: {}),

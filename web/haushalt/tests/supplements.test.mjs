@@ -914,11 +914,23 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			]) {
 				assert.ok(dataHtml.includes(col), `${dataRoute}: download descriptions must name column "${col}"`);
 			}
-			// JSON-LD isBasedOn includes the supplementary budget with datePublished.
+			const expectedServerDateLabel = dataRoute.startsWith("/en/")
+				? "File last changed on the server"
+				: "Datei auf dem Server zuletzt geändert";
+			assert.ok(
+				dataHtml.includes(expectedServerDateLabel),
+				`${dataRoute}: data page must label source_date as "${expectedServerDateLabel}"`,
+			);
+			// JSON-LD isBasedOn includes the document's server modification date as dateModified, not datePublished.
 			assert.match(
 				dataHtml,
+				/"isBasedOn"[\s\S]*"dateModified":"2026-07-15"/,
+				`${dataRoute}: JSON-LD Dataset must include document source_date in isBasedOn as dateModified`,
+			);
+			assert.doesNotMatch(
+				dataHtml,
 				/"isBasedOn"[\s\S]*"datePublished":"2026-07-15"/,
-				`${dataRoute}: JSON-LD Dataset must include supplementary budget in isBasedOn with datePublished`,
+				`${dataRoute}: JSON-LD isBasedOn must use dateModified, not datePublished`,
 			);
 		}
 

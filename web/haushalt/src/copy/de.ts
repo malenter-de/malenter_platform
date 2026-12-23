@@ -1651,7 +1651,7 @@ export const de = {
 			docClosingYear: "Abschlussjahr",
 			docPages: "Umfang",
 			docFetched: "Abgerufen am",
-			docSourceDate: "Stand laut Quelle",
+			docSourceDate: "Datei auf dem Server zuletzt geändert",
 			docSupplementLink: "Alle Änderungen im {ordinal} Nachtrag {year} ansehen",
 			docTablesReleased: "Freigegebene Tabellen",
 			docTablesHeldBack: "Zurückgehaltene Tabellen",

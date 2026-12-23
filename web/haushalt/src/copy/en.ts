@@ -1568,7 +1568,7 @@ export const en: Copy = {
 			docClosingYear: "Closing year",
 			docPages: "Length",
 			docFetched: "Fetched on",
-			docSourceDate: "Source date",
+			docSourceDate: "File last changed on the server",
 			docSupplementLink: "View all changes in the {ordinal} supplement {year}",
 			docTablesReleased: "Released tables",
 			docTablesHeldBack: "Tables held back",
