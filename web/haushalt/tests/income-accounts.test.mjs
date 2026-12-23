@@ -186,10 +186,10 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 	// Dominance summary fires strictly above 50 %.
 	const internalDom = summarizeCashEffectDominance({
 		items: [
-			{ item: "4411009", amount: 1_839_941 },
-			{ item: "4411000", amount: 174_802 },
+			{ item: "4411009", amount: 820_000 },
+			{ item: "4411000", amount: 180_000 },
 		],
-		rowTotal: 2_014_743,
+		rowTotal: 1_000_000,
 		side: "income",
 		locale: "de",
 	});
@@ -198,11 +198,11 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 
 	const nonCashDom = summarizeCashEffectDominance({
 		items: [
-			{ item: "4582110", amount: 596_660 },
-			{ item: "4581000", amount: 299_614 },
+			{ item: "4582110", amount: 420_000 },
+			{ item: "4581000", amount: 180_000 },
 			{ item: "4511000", amount: 400_000 },
 		],
-		rowTotal: 1_536_538,
+		rowTotal: 1_000_000,
 		side: "income",
 		locale: "de",
 	});
@@ -212,8 +212,8 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 
 	// Non-cash dominance line names only the account categories actually present in the kind (e.g. 4711000 own work, 57* depreciation).
 	const ownWorkDe = summarizeCashEffectDominance({
-		items: [{ item: "4711000", amount: 24_716 }],
-		rowTotal: 24_716,
+		items: [{ item: "4711000", amount: 30_000 }],
+		rowTotal: 30_000,
 		side: "income",
 		locale: "de",
 	});
@@ -225,8 +225,8 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		"4711000-only kind must not mention Rückstellungen, Sonderposten, or Zuschreibungen",
 	);
 	const ownWorkEn = summarizeCashEffectDominance({
-		items: [{ item: "4711000", amount: 24_716 }],
-		rowTotal: 24_716,
+		items: [{ item: "4711000", amount: 30_000 }],
+		rowTotal: 30_000,
 		side: "income",
 		locale: "en",
 	});
@@ -234,8 +234,8 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 	assert.doesNotMatch(ownWorkEn?.line ?? "", /provisions|special items|write-ups/i);
 
 	const depDe = summarizeCashEffectDominance({
-		items: [{ item: "5711000", amount: 1_334_212 }],
-		rowTotal: 1_334_212,
+		items: [{ item: "5711000", amount: 1_200_000 }],
+		rowTotal: 1_200_000,
 		side: "expenses",
 		locale: "de",
 	});
@@ -255,6 +255,8 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 
 	// Req 7: [accounting] parser + neutral glossary entries.
 	const parsed = parseInstanceAccounting(`
+root_levels = ["Gesamtbudget"]
+
 [area]
 ars = "999990000000"
 [accounting]
@@ -268,7 +270,7 @@ source_en = "2020 budget plan, preliminary report"
 		sourceDe: "Haushaltsplan 2020, Vorbericht",
 		sourceEn: "2020 budget plan, preliminary report",
 	});
-	assert.equal(parseInstanceAccounting('[area]\nars = "999990000000"\n'), null);
+	assert.equal(parseInstanceAccounting('root_levels = ["Gesamtbudget"]\n[area]\nars = "999990000000"\n'), null);
 
 	for (const locale of ["de", "en"]) {
 		const terms = copy[locale].pages.glossary.terms;
@@ -388,23 +390,23 @@ test("cent-rounding never claims exact addition, states rounding once, and names
 test("overview top-accounts preview keeps individual account amounts instead of summing equal-labelled rows", () => {
 	const preview = formatTopAccountsPreview(
 		[
-			{ label: "Mieterträge aus verwaltungsinterner Vermietung", amount: 1_839_941 },
-			{ label: "Mieten und Pachten", amount: 165_567 },
-			{ label: "Mieten und Pachten", amount: 8_400 },
-			{ label: "Mieten und Pachten", amount: 660 },
-			{ label: "Sonstige Leistungsentgelte", amount: 150 },
+			{ label: "Mieterträge aus verwaltungsinterner Vermietung", amount: 820_000 },
+			{ label: "Mieten und Pachten", amount: 160_000 },
+			{ label: "Mieten und Pachten", amount: 9_000 },
+			{ label: "Mieten und Pachten", amount: 1_000 },
+			{ label: "Sonstige Leistungsentgelte", amount: 500 },
 		],
 		"de",
 		3,
 	);
 	assert.ok(preview, "preview must be non-empty");
 	assert.ok(
-		preview.includes("Mieten und Pachten 166\u00a0Tsd.\u00a0€"),
-		`preview must show the largest individual account row (166 Tsd. €), got "${preview}"`,
+		preview.includes("Mieten und Pachten 160\u00a0Tsd.\u00a0€"),
+		`preview must show the largest individual account row (160 Tsd. €), got "${preview}"`,
 	);
 	assert.ok(
-		!preview.includes("175"),
-		`preview must not sum distinct accounts into an unprinted 175 Tsd. € figure, got "${preview}"`,
+		!preview.includes("170"),
+		`preview must not sum distinct accounts into an unprinted 170 Tsd. € figure, got "${preview}"`,
 	);
 });
 
@@ -433,54 +435,54 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 		checks: { previous_year: null, plan_comparisons: [] },
 	});
 
-	// 1. 2022 kind 7 shape: 4581000/4581001 and 4573000/4573001 offset to 0 -> net non-cash 767,049 of 1,325,459 EUR (57.9 %).
-	const acc2022Row7 = makeYearAccounts(2022, 7, "Sonstige Erträge", 1_325_459, [
-		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [319_392, 319_392] },
-		{ item: "4561000", label: "Bußgelder", page: 13, amounts: [111_000, 111_000] },
-		{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [128_018, 128_018] },
+	// 1. Mixed cash/non-cash kind where offsetting EÖB correction pairs net to 0 -> net non-cash 600,000 of 1,000,000 EUR (60 %).
+	const accMixedRow7 = makeYearAccounts(2022, 7, "Sonstige Erträge", 1_000_000, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [250_000, 250_000] },
+		{ item: "4561000", label: "Bußgelder", page: 13, amounts: [100_000, 100_000] },
+		{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [50_000, 50_000] },
 		{
 			item: "4573000",
 			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
 			page: 13,
-			amounts: [104_445, 104_445],
+			amounts: [120_000, 120_000],
 		},
 		{
 			item: "4573001",
 			label: "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur",
 			page: 13,
-			amounts: [-104_445, -104_445],
+			amounts: [-120_000, -120_000],
 		},
-		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [1_586_393, 1_586_393] },
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [1_500_000, 1_500_000] },
 		{
 			item: "4581001",
 			label: "Erträge aus Zuschreibungen EÖB Korrektur",
 			page: 13,
-			amounts: [-1_586_393, -1_586_393],
+			amounts: [-1_500_000, -1_500_000],
 		},
 		{
 			item: "4582110",
 			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
 			page: 13,
-			amounts: [518_185, 518_185],
+			amounts: [400_000, 400_000],
 		},
 		{
 			item: "4582120",
 			label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
 			page: 13,
-			amounts: [177_821, 177_821],
+			amounts: [150_000, 150_000],
 		},
 		{
 			item: "4582200",
 			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
 			page: 13,
-			amounts: [71_043, 71_043],
+			amounts: [50_000, 50_000],
 		},
 	]);
-	const bd2022 = extractAccountsKindBreakdown(acc2022Row7, 7, "income", "de");
+	const bd2022 = extractAccountsKindBreakdown(accMixedRow7, 7, "income", "de");
 	assert.ok(bd2022);
-	assert.ok(bd2022.dominance, "2022 kind 7 (57.9 % net non-cash) must carry a dominance line");
-	assert.equal(bd2022.dominance.nonCashAmount, 767_049);
-	assert.match(bd2022.dominance.line, /Davon 767\s*Tsd\.\s*€ ohne Geldfluss/);
+	assert.ok(bd2022.dominance, "60 % net non-cash kind must carry a dominance line");
+	assert.equal(bd2022.dominance.nonCashAmount, 600_000);
+	assert.match(bd2022.dominance.line, /Davon 600\s*Tsd\.\s*€ ohne Geldfluss/);
 	assert.doesNotMatch(bd2022.dominance.line, /reine Buchungsposten/i);
 	assert.ok(
 		bd2022.topPreviewLine && !bd2022.topPreviewLine.includes("Zuschreibungen"),
@@ -488,7 +490,7 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	);
 
 	const exp2022 = prepareAccountsKindExplorer({
-		accounts: acc2022Row7,
+		accounts: accMixedRow7,
 		breakdown: bd2022,
 		drilldownRows: new Set([7]),
 		locale: "de",
@@ -506,89 +508,83 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 		assert.ok(tbl2022Codes.includes(code), `printed table must still keep row ${code}`);
 	}
 
-	// 2. 2019 kind 7 shape: 4581000/4581001 offset to 0 -> net non-cash 503,302 of 1,199,456 EUR (42.0 %) -> NO dominance line.
-	const acc2019Row7 = makeYearAccounts(2019, 7, "Sonstige Erträge", 1_199_456, [
-		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [696_154, 696_154] },
+	// 2. Kind where offsetting correction pair drops net non-cash below 50 % (400,000 of 1,000,000 EUR = 40 %) -> NO dominance line.
+	const accBelowHalfRow7 = makeYearAccounts(2019, 7, "Sonstige Erträge", 1_000_000, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [600_000, 600_000] },
 		{
 			item: "4573000",
 			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
 			page: 13,
-			amounts: [33_601, 33_601],
+			amounts: [40_000, 40_000],
 		},
-		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [174_094, 174_094] },
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [200_000, 200_000] },
 		{
 			item: "4581001",
 			label: "Erträge aus Zuschreibungen EÖB Korrektur",
 			page: 13,
-			amounts: [-174_094, -174_094],
+			amounts: [-200_000, -200_000],
 		},
 		{
 			item: "4582110",
 			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
 			page: 13,
-			amounts: [440_876, 440_876],
+			amounts: [330_000, 330_000],
 		},
 		{
 			item: "4582200",
 			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
 			page: 13,
-			amounts: [28_801, 28_801],
-		},
-		{
-			item: "4583100",
-			label: "Erträge aus der Auflösung von Einzelwertberichtigungen",
-			page: 13,
-			amounts: [24, 24],
+			amounts: [30_000, 30_000],
 		},
 	]);
-	const bd2019Row7 = extractAccountsKindBreakdown(acc2019Row7, 7, "income", "de");
+	const bd2019Row7 = extractAccountsKindBreakdown(accBelowHalfRow7, 7, "income", "de");
 	assert.ok(bd2019Row7);
-	assert.equal(bd2019Row7.dominance, null, "2019 kind 7 (42.0 % net non-cash) must emit no dominance line");
+	assert.equal(bd2019Row7.dominance, null, "40 % net non-cash kind must emit no dominance line");
 
-	// 3. 2019 kind 2 shape: 4162000 (+1,397,964) + 4162001 (-1,229,102 EÖB Korrektur) net to 168,862 -> not in top 3.
-	const acc2019Row2 = makeYearAccounts(2019, 2, "Zuwendungen und allgemeine Umlagen", 5_530_427, [
-		{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [3_998_268, 3_998_268] },
-		{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [292_252, 292_252] },
-		{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [291_237, 291_237] },
-		{ item: "4162000", label: "Erträge aus der Auflösung von Zuweisungen", page: 11, amounts: [1_397_964, 1_397_964] },
+	// 3. Partial offset pair: 4162000 (+1,100,000) + 4162001 (-950,000 EÖB Korrektur) net to 150,000 -> not in top 3.
+	const accNettedRow2 = makeYearAccounts(2019, 2, "Zuwendungen und allgemeine Umlagen", 4_750_000, [
+		{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [4_000_000, 4_000_000] },
+		{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [320_000, 320_000] },
+		{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [280_000, 280_000] },
+		{ item: "4162000", label: "Erträge aus der Auflösung von Zuweisungen", page: 11, amounts: [1_100_000, 1_100_000] },
 		{
 			item: "4162001",
 			label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
 			page: 11,
-			amounts: [-1_229_102, -1_229_102],
+			amounts: [-950_000, -950_000],
 		},
 	]);
-	const bd2019Row2 = extractAccountsKindBreakdown(acc2019Row2, 2, "income", "de");
+	const bd2019Row2 = extractAccountsKindBreakdown(accNettedRow2, 2, "income", "de");
 	assert.ok(bd2019Row2?.topPreviewLine);
 	assert.ok(
 		!bd2019Row2.topPreviewLine.includes("Auflösung von Zuweisungen"),
-		`netted 168,862 EUR pair must not appear in top 3 preview: "${bd2019Row2.topPreviewLine}"`,
+		`netted 150,000 EUR pair must not appear in top 3 preview: "${bd2019Row2.topPreviewLine}"`,
 	);
 	const exp2019Row2 = prepareAccountsKindExplorer({
-		accounts: acc2019Row2,
+		accounts: accNettedRow2,
 		breakdown: bd2019Row2,
 		drilldownRows: new Set([2]),
 		locale: "de",
 	});
 	const netted4162 = exp2019Row2.rows.find((r) => r.label.includes("Auflösung von Zuweisungen"));
 	assert.ok(netted4162, "netted 4162000+4162001 row must appear in explorer list");
-	assert.equal(parseExactEuro(netted4162.amountExact), 168_862, "explorer list must show netted amount 168,862 EUR");
+	assert.equal(parseExactEuro(netted4162.amountExact), 150_000, "explorer list must show netted amount 150,000 EUR");
 	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
 	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
 
-	// 4. Two same-label accounts WITHOUT an explicit correction marker (e.g. 4361100 +572,382 and 4361101 -4,556)
-	// must NOT be netted into an unprinted amount (567,826).
+	// 4. Two same-label accounts WITHOUT an explicit correction marker (e.g. 4361100 +500,000 and 4361101 -5,000)
+	// must NOT be netted into an unprinted amount (495,000).
 	const unlabelledPair = netAccountCorrectionPairs([
-		{ item: "4361100", label: "Zweckgebundene Abgaben", amount: 572_382 },
-		{ item: "4361101", label: "Zweckgebundene Abgaben", amount: -4_556 },
+		{ item: "4361100", label: "Zweckgebundene Abgaben", amount: 500_000 },
+		{ item: "4361101", label: "Zweckgebundene Abgaben", amount: -5_000 },
 	]);
 	assert.equal(
 		unlabelledPair.length,
 		2,
 		"accounts without a correction marker must stay separate instead of inventing an unprinted netted sum",
 	);
-	assert.equal(unlabelledPair[0].amount, 572_382);
-	assert.equal(unlabelledPair[1].amount, -4_556);
+	assert.equal(unlabelledPair[0].amount, 500_000);
+	assert.equal(unlabelledPair[1].amount, -5_000);
 });
 
 test("L4: a 1 EUR rounding difference is stated once per page (in the table note, not repeated in the picture summary)", () => {
@@ -769,10 +765,12 @@ test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget t
 	try {
 		await cp(taxesApiRoot, apiDir, { recursive: true });
 
-		// Add sibling instance.toml with [accounting] so Req 7 switchover line renders without hardcoding.
+		// Add sibling instance.toml with [accounting] and root_levels so Req 7 switchover line renders without hardcoding.
 		await writeFile(
 			path.join(tmpBase, "instance.toml"),
-			`[area]
+			`root_levels = ["Gesamtbudget"]
+
+[area]
 ars = "999990000000"
 name = "Musterstadt"
 
@@ -1034,6 +1032,90 @@ source_en = "2020 budget plan, preliminary report"
 			row7De.includes("4581000") && row7De.includes("4581001"),
 			"printed table must keep both 4581000 and 4581001 rows",
 		);
+
+		// Req 2 (hh-income-home): every new income-kind and expense-kind page is linked from its parent page,
+		// keeps the 3-entry header + year choice (no KI fragen in header), non-linked current breadcrumb,
+		// 3-group footer with <p> headings, and ControlBar source jump to #quelle.
+		const year25De = await readFile(routeToFile(distDir, "/2025/"), "utf8");
+		const year25En = await readFile(routeToFile(distDir, "/en/2025/"), "utf8");
+		for (const [parentHtml, childRoutes, locale] of [
+			[
+				ov25De,
+				[
+					"/2025/einnahmen/steuern/",
+					"/2025/einnahmen/zuwendungen/",
+					"/2025/einnahmen/gebuehren-und-beitraege/",
+					"/2025/einnahmen/mieten-und-verkaeufe/",
+					"/2025/einnahmen/erstattungen/",
+					"/2025/einnahmen/sonstiges/",
+				],
+				"de",
+			],
+			[
+				ov25En,
+				[
+					"/en/2025/income/taxes/",
+					"/en/2025/income/transfers/",
+					"/en/2025/income/fees-and-contributions/",
+					"/en/2025/income/rents-and-sales/",
+					"/en/2025/income/reimbursements/",
+					"/en/2025/income/other-income/",
+				],
+				"en",
+			],
+			[
+				year25De,
+				["/2025/ausgaben/personal/", "/2025/ausgaben/sach-und-dienstleistungen/", "/2025/ausgaben/abschreibungen/"],
+				"de",
+			],
+			[
+				year25En,
+				["/en/2025/expenses/staff/", "/en/2025/expenses/goods-and-services/", "/en/2025/expenses/depreciation/"],
+				"en",
+			],
+		]) {
+			for (const route of childRoutes) {
+				assert.ok(
+					parentHtml.includes(`href="${route}`) || parentHtml.includes(`href="${route}#`),
+					`${route} must be linked from its parent page`,
+				);
+				const pageHtml = await readFile(routeToFile(distDir, route), "utf8");
+				const headerHtml = pageHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1] ?? "";
+				assert.ok(headerHtml.length > 0, `${route}: must render <header>`);
+				assert.doesNotMatch(
+					headerHtml,
+					/\/ki-fragen\/|\/en\/ask-ai\/|KI fragen|Ask AI/i,
+					`${route}: header must never carry KI fragen / Ask AI`,
+				);
+				const desktopNav =
+					headerHtml.match(/<nav\b[^>]*class="[^"]*nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+				const navLabels = [...desktopNav.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) =>
+					m[1].replace(/<[^>]+>/g, "").trim(),
+				);
+				assert.deepEqual(
+					navLabels,
+					locale === "de" ? ["Start", "Aufgaben A–Z", "Über die Jahre"] : ["Home", "Tasks A–Z", "Over the years"],
+					`${route} (${locale}): header main nav must hold the exact 3 entries`,
+				);
+				assert.match(headerHtml, /class="[^"]*plan-years/, `${route}: header must include year choice`);
+				const trailHtml = pageHtml.match(/<nav\b[^>]*class="[^"]*trail[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
+				assert.match(
+					trailHtml,
+					/<span\b[^>]*aria-current="page"[^>]*>/i,
+					`${route}: breadcrumb last entry must be plain text with aria-current="page"`,
+				);
+				const footerHtml = pageHtml.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i)?.[1] ?? "";
+				assert.doesNotMatch(footerHtml, /<h2\b/i, `${route}: footer must use <p> group labels, never <h2>`);
+				const footerGroups = [...footerHtml.matchAll(/<ul\b[^>]*aria-labelledby=/gi)].length;
+				assert.equal(footerGroups, 3, `${route}: footer must hold 3 labelled navigation groups`);
+				assert.match(
+					pageHtml,
+					/data-source-jump[^>]*href="#quelle"|href="#quelle"[^>]*data-source-jump/i,
+					`${route}: ControlBar must include source jump to #quelle`,
+				);
+				assert.match(pageHtml, /id="quelle"/, `${route}: page must carry #quelle target for source jump`);
+			}
+		}
 		const ov2025De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
 		assert.doesNotMatch(
 			ov2025De,

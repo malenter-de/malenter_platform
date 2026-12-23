@@ -191,7 +191,10 @@ test("Requirement 3 (unit): instance.toml [framework.areas_en] parser and area l
 	// Groups and units stay untouched.
 	assert.equal(resolveAreaEnglishName({ id: "group-2-1", kind: "group", code: "21" }, malenteAreas), null);
 	assert.equal(resolveAreaEnglishName({ id: "unit-x", kind: "unit", code: "2.1.1" }, malenteAreas), null);
-	assert.equal(Object.keys(parseInstanceAreaNamesEn('[area]\nars = "999990000000"\n')).length, 0);
+	assert.equal(
+		Object.keys(parseInstanceAreaNamesEn('root_levels = ["Gesamtbudget"]\n[area]\nars = "999990000000"\n')).length,
+		0,
+	);
 });
 
 test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or matching ARS is missing", async () => {
@@ -223,13 +226,14 @@ test("Requirement 3 / F4 (unit): loadAreaEnglishNames warns when instances/ or m
 		assert.match(unmatchedWarnings[0], /HAUSHALT_INSTANCE_FILE/);
 
 		// Finding 3: a sibling instance.toml belonging to another municipality must be refused.
+		await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
 		const tmpForeign = await mkdtemp(path.join(pkgRoot, ".astro/test-foreign-inst-"));
 		try {
 			const foreignApiDir = path.join(tmpForeign, "api");
 			await mkdir(foreignApiDir, { recursive: true });
 			await writeFile(
 				path.join(tmpForeign, "instance.toml"),
-				'[area]\nars = "000000000001"\n\n[framework.areas_en]\n"1" = "Foreign Administration"\n',
+				'root_levels = ["Gesamtbudget"]\n\n[area]\nars = "000000000001"\n\n[framework.areas_en]\n"1" = "Foreign Administration"\n',
 				"utf8",
 			);
 			process.env.HAUSHALT_API_DIR = foreignApiDir;
