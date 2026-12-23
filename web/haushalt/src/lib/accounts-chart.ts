@@ -363,6 +363,7 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 export interface ResolvedAccountChartInfo {
 	cashEffect: AccountCashEffect | null;
 	cashEffectNote: string | null;
+	cashEffectNoteKey: AccountCashEffectNoteKey | null;
 	source: string | null;
 }
 
@@ -383,6 +384,7 @@ export function lookupAccountChart(itemCode: string, locale: Locale): ResolvedAc
 			return {
 				cashEffect: entry.cashEffect,
 				cashEffectNote: entry.cashEffectNoteKey ? notes[entry.cashEffectNoteKey] : null,
+				cashEffectNoteKey: entry.cashEffectNoteKey ?? null,
 				source: entry.source,
 			};
 		}
@@ -390,6 +392,7 @@ export function lookupAccountChart(itemCode: string, locale: Locale): ResolvedAc
 	return {
 		cashEffect: null,
 		cashEffectNote: null,
+		cashEffectNoteKey: null,
 		source: matches[0]?.source ?? null,
 	};
 }
@@ -559,6 +562,8 @@ export function summarizeCashEffectDominance(params: {
 		items.map((it) => ({ item: it.item, label: it.label ?? "", amount: it.amount })),
 	);
 
+	const reasonAmounts = new Map<string, number>();
+	const reasonLabels = copy[locale].accountsChart.reasonLabels;
 	let internalSigned = 0;
 	let nonCashSigned = 0;
 	let hasCashItem = false;
@@ -569,6 +574,10 @@ export function summarizeCashEffectDominance(params: {
 			internalSigned += entry.amount;
 		} else if (info.cashEffect === "non_cash") {
 			nonCashSigned += entry.amount;
+			if (info.cashEffectNoteKey) {
+				const lbl = reasonLabels[info.cashEffectNoteKey];
+				reasonAmounts.set(lbl, (reasonAmounts.get(lbl) ?? 0) + entry.amount);
+			}
 		} else {
 			hasCashItem = true;
 		}
@@ -581,6 +590,15 @@ export function summarizeCashEffectDominance(params: {
 
 	const dom = copy[locale].accountsChart.dominance;
 	const fmt = (val: number) => formatEuroShort(val, locale);
+	const formatReasons = (amounts: Map<string, number>): string => {
+		const ordered = [...amounts.entries()]
+			.filter(([, amt]) => amt > 0)
+			.sort((a, b) => b[1] - a[1])
+			.map(([lbl]) => lbl);
+		if (ordered.length <= 1) return ordered[0] ?? "";
+		if (ordered.length === 2) return `${ordered[0]}${dom.reasonAnd}${ordered[1]}`;
+		return `${ordered.slice(0, -1).join(", ")}${dom.reasonAnd}${ordered[ordered.length - 1]}`;
+	};
 
 	if (internalAmount > rowTotal * 0.5) {
 		const amount = fmt(internalAmount);
@@ -590,6 +608,7 @@ export function summarizeCashEffectDominance(params: {
 
 	if (nonCashAmount > rowTotal * 0.5) {
 		const amount = fmt(nonCashAmount);
+		const reasons = formatReasons(reasonAmounts);
 		const isAll = !hasCashItem && nonCashAmount >= rowTotal - netted.length;
 		const template =
 			side === "income"
@@ -599,7 +618,7 @@ export function summarizeCashEffectDominance(params: {
 				: isAll
 					? dom.nonCashExpensesAll
 					: dom.nonCashExpensesPart;
-		const line = fill(template, { amount });
+		const line = fill(template, { amount, reasons });
 		return { kind: "non_cash", internalAmount, nonCashAmount, totalAffectedAmount, line };
 	}
 
