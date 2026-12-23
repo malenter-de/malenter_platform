@@ -1962,6 +1962,7 @@ test("Review 2 F3: district-state lead sentence names Schlüsselzuweisungen / ke
 
 test("Review 2 F4: /statistik/ all-indicators table marks cells at documented break years including yoy percentages", async () => {
 	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	richStats.indicators = richStats.indicators.filter((i) => i.code !== "debt_core_yoy_pct");
 	richStats.indicators.push({
 		code: "debt_core_yoy_pct",
 		label_de: "Veränderung der Verschuldung gegenüber Vorjahr",
