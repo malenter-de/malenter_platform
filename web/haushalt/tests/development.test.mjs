@@ -1891,3 +1891,36 @@ test("Review 2 F1: district overview table and CSV headers state EUR rounded to 
 		}
 	}
 });
+
+test("Review 2 F2: taxes shared-year difference note states computed differences without unbacked cause claims", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	for (const ind of richStats.indicators) {
+		if (/tax_.*revenue|tax_share/.test(ind.code)) {
+			ind.source_wording = "Annual tax report (custom wording without cause)";
+		}
+	}
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
+	const acc2024 = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/accounts/2024.json"), "utf8"),
+	);
+
+	for (const locale of ["de", "en"]) {
+		const model = prepareDevelopmentPageModel({
+			financeStats: richStats,
+			population: pop,
+			budget,
+			taxOverview,
+			accountsByYear: new Map([[2024, acc2024]]),
+			accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+			locale,
+		});
+		const note = model.taxes?.sharedYearDiffNote ?? "";
+		assert.ok(note.includes("2024"), `${locale}: missing 2024 taxes shared-year note`);
+		assert.ok(
+			!/Kassen|Ergebnisrechnung|cash-basis|accrual/i.test(note),
+			`${locale}: F2 taxes shared-year note must not assert an unbacked accounting-basis cause: "${note}"`,
+		);
+	}
+});
