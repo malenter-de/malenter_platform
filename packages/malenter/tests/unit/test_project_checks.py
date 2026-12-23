@@ -446,6 +446,160 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "rel_path", "expected_rule", "snippet"),
+    [
+        (
+            "feeds_const",
+            "web/haushalt/src/lib/explain-props.ts",
+            "feeds-const",
+            "const FEEDS_ORDINARY_INCOME = 10;\n",
+        ),
+        (
+            "accounts_feeds_const",
+            "web/haushalt/src/lib/accounts-kinds.ts",
+            "feeds-const",
+            "const ACCOUNTS_FEEDS_FINANCIAL = 21;\n",
+        ),
+        (
+            "feeds_property_access",
+            "web/haushalt/src/lib/income.ts",
+            "feeds-property",
+            "export const isInc = (k: { feeds: number }) => k.feeds === 10;\n",
+        ),
+        (
+            "feeds_filter_prop",
+            "web/haushalt/src/views/IncomeOverview.astro",
+            "feeds-property",
+            "const opts = { feedsFilter: new Set([10]) };\n",
+        ),
+        (
+            "form_row_const",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "export const TAXES_INCOME_ROW = 1;\n",
+        ),
+        (
+            "row_equality_compare",
+            "web/haushalt/src/lib/compact-brief.ts",
+            "row-number-comparison",
+            "export const isTax = (k: { row: number }) => k.row === 1;\n",
+        ),
+        (
+            "row_yoda_compare",
+            "web/haushalt/src/lib/corrections.ts",
+            "row-number-comparison",
+            "export const isTransfer = (row: number) => 15 === row;\n",
+        ),
+        (
+            "row_range_compare",
+            "web/haushalt/src/lib/topics.ts",
+            "row-number-comparison",
+            "export const isIncRow = (row: number) => row >= 1 && row <= 9;\n",
+        ),
+        (
+            "row_signed_total_threshold",
+            "web/haushalt/src/views/Unit.astro",
+            "row-number-comparison",
+            "export const signed = (line: { row: number }) => line.row >= 22;\n",
+        ),
+        (
+            "row_switch_cases",
+            "web/haushalt/src/lib/explain-props.ts",
+            "row-number-switch",
+            "export function f(row: number) { switch (row) { case 19: return 20; default: return row; } }\n",
+        ),
+        (
+            "row_filter_set_literal",
+            "web/haushalt/src/views/IncomeOverview.astro",
+            "row-literal-set-or-array",
+            "const notice = { rowFilter: new Set([15, 21]) };\n",
+        ),
+        (
+            "row_array_includes",
+            "web/haushalt/src/lib/corrections.ts",
+            "row-literal-set-or-array",
+            "export const isInternal = (row: number) => [24, 25].includes(row);\n",
+        ),
+        (
+            "removed_kind_slug_symbol",
+            "web/haushalt/src/i18n/routes.ts",
+            "row-keyed-kind-symbol",
+            "export const FIXED_INCOME_KIND_SLUGS = {};\n",
+        ),
+        (
+            "explain_copy_kinds_map",
+            "web/haushalt/src/copy/explain-de.ts",
+            "explain-row-kinds-map",
+            'export const explainDe = { kinds: { "1": "Steuern" } };\n',
+        ),
+        (
+            "row_keyed_record_map",
+            "web/haushalt/src/i18n/routes.ts",
+            "row-keyed-kind-map",
+            'const LABELS: Record<number, string> = { 1: "Steuern", 2: "Zuwendungen" };\n',
+        ),
+        (
+            "other_income_label_regex",
+            "web/haushalt/src/lib/flow.ts",
+            "other-income-label-regex",
+            "export const isOther = (label: string) => /(?:sonstige|übrige).*ertr[äa]ge/i.test(label);\n",
+        ),
+        (
+            "internal_charges_label_regex",
+            "web/haushalt/src/views/Unit.astro",
+            "internal-charges-label-regex",
+            "const hasInternal = (line: { label: string }) => /interne[n]?\\s+leistungsbeziehungen/i.test(line.label);\n",
+        ),
+    ],
+)
+def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    expected_rule: str,
+    snippet: str,
+) -> None:
+    """Form Rows stage covers web/*/src/** and refuses every removed row/feeds/label pattern."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    assert any(rel_path in v and expected_rule in v for v in violations), (
+        f"expected {expected_rule} violation for {name} in {rel_path}, got {violations}"
+    )
+
+
+def test_form_rows_stage_allows_clean_web_block_and_slug_reads(tmp_path: Path) -> None:
+    """Clean block/slug/plain-name reads, positivity checks, and glossary tables stay allowed."""
+    mod = _load_project_checks()
+    lib_dir = tmp_path / "web/haushalt/src/lib"
+    copy_dir = tmp_path / "web/haushalt/src/copy"
+    lib_dir.mkdir(parents=True)
+    copy_dir.mkdir(parents=True)
+
+    (lib_dir / "clean.ts").write_text(
+        "// Comments mentioning FEEDS_ORDINARY_INCOME or row === 15 are ignored.\n"
+        'export const isInc = (k: { block: string; row: number }) => k.block === "ordinary_income" && k.row > 0;\n'
+        "export const sameRow = (a: { row: number }, b: { row: number }) => a.row === b.row;\n"
+        'const GLOSSARY: [string, RegExp][] = [["interne-leistungsbeziehungen", /\\binterne[n]?\\s+Leistungsbeziehungen\\b/i]];\n',
+        encoding="utf-8",
+    )
+    (lib_dir / "terms.ts").write_text(
+        'export const TERMS = [{ termId: "interne-leistungsbeziehungen", phrase: "interne Leistungsbeziehungen" }];\n',
+        encoding="utf-8",
+    )
+    (copy_dir / "de.ts").write_text(
+        'export const de = { note: "sonstige Erträge und interne Leistungsbeziehungen" };\n',
+        encoding="utf-8",
+    )
+
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}) == []
+    assert "web/*/src/**" in mod.STAGE_INPUTS["Form Rows"]
+
+
 def test_unit_heuristics_stage_passes_on_repository() -> None:
     mod = _load_project_checks()
     assert mod.find_unit_heuristics_violations(REPO_ROOT) == []

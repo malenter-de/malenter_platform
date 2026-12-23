@@ -599,19 +599,178 @@ def _node_ident_name(node: ast.AST) -> str | None:
     return None
 
 
+_WEB_ROW_1_TO_48 = r"(?:[1-9]|[1-3]\d|4[0-8])"
+_WEB_ROW_2_TO_48 = r"(?:[2-9]|[1-3]\d|4[0-8])"
+_WEB_ROW_ACCESS = r"(?:(?:\?\.|\.)(?:row|rowNo|row_no)|\b(?:row|rowNo|row_no))"
+_WEB_ROW_TARGET = r"(?:[A-Za-z_$][\w$]*(?:\?\.|\.))?(?:row|rowNo|row_no)\b"
+
+# Patterns forbidden under web/*/src/** so model-form row numbers, feeds
+# constants, row-keyed maps, and printed-label row regexes stay in the API
+# (backed by budget_pdf.state_forms) and never return to the portal.
+# Each tuple is (rule name, regex, skip_in_copy, skip_in_terms).
+_WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...] = (
+    (
+        "feeds-const",
+        re.compile(r"\b(?:ACCOUNTS_)?FEEDS_[A-Z0-9_]+\b"),
+        False,
+        False,
+    ),
+    (
+        "feeds-property",
+        re.compile(
+            rf"(?:(?:\?\.|\.)feeds\b|\bfeedsFilter\b|\bfeeds\s*(?:===?|!==?)\s*{_WEB_ROW_1_TO_48}\b)"
+        ),
+        False,
+        False,
+    ),
+    (
+        "form-row-const",
+        re.compile(
+            rf"\b[A-Z][A-Z0-9_]*_ROWS?\b\s*(?::[^=]+)?=\s*"
+            rf"(?:{_WEB_ROW_1_TO_48}\b|new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b|\[\s*{_WEB_ROW_1_TO_48}\b)"
+        ),
+        False,
+        False,
+    ),
+    (
+        "row-number-comparison",
+        re.compile(
+            rf"(?:{_WEB_ROW_ACCESS}\s*(?:===?|!==?)\s*{_WEB_ROW_1_TO_48}\b"
+            rf"|\b{_WEB_ROW_1_TO_48}\s*(?:===?|!==?)\s*{_WEB_ROW_TARGET}"
+            rf"|{_WEB_ROW_ACCESS}\s*(?:<=|>=|<|>)\s*{_WEB_ROW_2_TO_48}\b"
+            rf"|\b{_WEB_ROW_2_TO_48}\s*(?:<=|>=|<|>)\s*{_WEB_ROW_TARGET})"
+        ),
+        False,
+        False,
+    ),
+    (
+        "row-literal-set-or-array",
+        re.compile(
+            rf"(?:\browFilter\s*:\s*new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b"
+            rf"|new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b[^\]]*\]\s*\)\s*\.has\s*\([^)]*{_WEB_ROW_ACCESS}"
+            rf"|\[\s*{_WEB_ROW_1_TO_48}(?:\s*,\s*{_WEB_ROW_1_TO_48})*\s*\]\s*\.includes\s*\([^)]*{_WEB_ROW_ACCESS})"
+        ),
+        False,
+        False,
+    ),
+    (
+        "row-keyed-kind-symbol",
+        re.compile(
+            r"\b(?:FIXED_INCOME_KIND_SLUGS|PLAIN_INCOME_KIND_LABELS|PLAIN_EXPENSE_KIND_LABELS|"
+            r"plainIncomeKindLabel|plainExpenseKindLabel)\b"
+        ),
+        False,
+        False,
+    ),
+    (
+        "other-income-label-regex",
+        re.compile(r"(?:sonstige|übrige)[^\n]*ertr(?:\[äa\]|\[aä\]|ä|a)ge", re.IGNORECASE),
+        True,
+        True,
+    ),
+    (
+        "internal-charges-label-regex",
+        re.compile(
+            r"(?:/[^/\n]*|\bnew\s+RegExp\s*\([^\n]*|\.(?:includes|indexOf|startsWith|endsWith)\s*\([^\n]*)"
+            r"interne(?:\[n\]\?|\[n\]|n\?|n)?(?:\s|\\s[+*]?)+leistungsbeziehungen",
+            re.IGNORECASE,
+        ),
+        True,
+        True,
+    ),
+)
+
+_WEB_GLOSSARY_INTERNAL_TUPLE_RE = re.compile(r'\[\s*"interne-leistungsbeziehungen"\s*,')
+_WEB_ROW_SWITCH_RE = re.compile(
+    rf"\bswitch\s*\([^)]*{_WEB_ROW_ACCESS}[^)]*\)\s*\{{[^}}]*\bcase\s+{_WEB_ROW_1_TO_48}\s*:",
+    re.DOTALL,
+)
+_WEB_EXPLAIN_KINDS_MAP_RE = re.compile(r"\bkinds\s*:\s*\{")
+_WEB_ROW_KEYED_MAP_RE = re.compile(
+    rf"(?:(?:KIND|ROW|SLUG|LABEL|EXPLAIN)[A-Z0-9_]*\s*(?::[^=]+)?"
+    rf"|(?:Record|Partial<\s*Record)\s*<\s*number\b[^>]*>)\s*=\s*\{{[\s\S]{{0,400}}?"
+    rf'(?:["\']?{_WEB_ROW_1_TO_48}["\']?\s*:)',
+)
+
+
+def _scan_web_form_row_violations(
+    root: Path,
+    allowed_files: Mapping[str, str],
+    matched_allowlist: set[str],
+) -> list[str]:
+    """Scan ``web/*/src/**`` for hardcoded model-form row numbers, feeds and label regexes."""
+    violations: list[str] = []
+    for file_path in _iter_web_unit_source_files(root):
+        try:
+            raw_text = file_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        code_text = _strip_js_comments_preserving_lines(raw_text)
+        is_copy_file = "/src/copy/" in rel_path
+        is_explain_copy_file = "/src/copy/explain-" in rel_path
+        is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
+
+        file_hits: list[tuple[int, str]] = []
+        for lineno, line in enumerate(code_text.splitlines(), start=1):
+            for rule_name, pattern, skip_in_copy, skip_in_terms in _WEB_FORM_ROW_LINE_PATTERNS:
+                if is_copy_file and skip_in_copy:
+                    continue
+                if is_glossary_terms_file and skip_in_terms:
+                    continue
+                if (
+                    rule_name == "internal-charges-label-regex"
+                    and _WEB_GLOSSARY_INTERNAL_TUPLE_RE.search(line) is not None
+                ):
+                    continue
+                if pattern.search(line) is not None:
+                    file_hits.append((lineno, f"web {rule_name}"))
+
+        for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, match.start()) + 1
+            file_hits.append((lineno, "web row-number-switch"))
+
+        if is_explain_copy_file:
+            for match in _WEB_EXPLAIN_KINDS_MAP_RE.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "web explain-row-kinds-map"))
+
+        if not is_copy_file:
+            for match in _WEB_ROW_KEYED_MAP_RE.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "web row-keyed-kind-map"))
+
+        if not file_hits:
+            continue
+        if rel_path in allowed_files:
+            matched_allowlist.add(rel_path)
+            continue
+        seen_hits: set[tuple[int, str]] = set()
+        for lineno, detail in sorted(file_hits):
+            if (lineno, detail) in seen_hits:
+                continue
+            seen_hits.add((lineno, detail))
+            violations.append(
+                f"{rel_path}:{lineno}: {detail}; read row blocks, totals, plain names and "
+                "slugs from the API"
+            )
+    return violations
+
+
 def find_form_row_violations(
     root: Path = PROJECT_ROOT,
     *,
     allowed_files: Mapping[str, str] = ALLOWED_FORM_ROW_EXCEPTIONS,
 ) -> list[str]:
-    """Return every hardcoded model-form row violation under ``packages/haushalt/src``.
+    """Return every hardcoded model-form row violation under backend and web sources.
 
     Model-form row numbers, totals, mappings, financing accounts and word
-    catalogues belong in ``packages/budget_pdf/src/budget_pdf/state_forms.py``.
-    No module under ``packages/haushalt/src`` may compare, list, iterate over,
-    look up, or embed in SQL literal model-form row numbers unless justified in
-    ``allowed_files``. Stale allowlist entries fail the gate so the list may
-    only shrink.
+    catalogues belong in ``packages/budget_pdf/src/budget_pdf/state_forms.py``
+    and reach the portal via the read API's ``block``, ``total``, plain names
+    and slugs. Neither ``packages/haushalt/src`` nor ``web/*/src/**`` may
+    hardcode model-form row numbers, ``FEEDS_*`` constants, row-keyed maps, or
+    printed-label row regexes unless justified in ``allowed_files``. Stale
+    allowlist entries fail the gate so the list may only shrink.
     """
     violations: list[str] = []
     for rel_path, reason in allowed_files.items():
@@ -834,6 +993,8 @@ def find_form_row_violations(
                     "budget_pdf.state_forms"
                 )
 
+    violations.extend(_scan_web_form_row_violations(root, allowed_files, matched_allowlist))
+
     for stale_path in sorted(set(allowed_files) - matched_allowlist):
         violations.append(
             f"stale ALLOWED_FORM_ROW_EXCEPTIONS entry {stale_path!r} — "
@@ -844,7 +1005,7 @@ def find_form_row_violations(
 
 
 def check_form_rows() -> None:
-    """Gate stage refusing hardcoded model-form row numbers in ``packages/haushalt/src``."""
+    """Gate stage refusing hardcoded model-form row numbers in backend and web sources."""
     violations = find_form_row_violations(PROJECT_ROOT)
     if violations:
         print("model-form row numbers hardcoded outside budget_pdf.state_forms:")
@@ -1103,6 +1264,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Form Rows": [
         "scripts/project_checks.py",
         "packages/haushalt/src/**/*.py",
+        "web/*/src/**",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",
