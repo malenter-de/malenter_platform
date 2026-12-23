@@ -2934,6 +2934,14 @@ export const en: Copy = {
 				"For {planYear}, {borrowing} in new loans and {repayment} in repayments are planned. New loans and repayments balance out.",
 			bodyDebtBorrowingOnly: "For {planYear}, {borrowing} in new loans are planned. Repayments are not reported.",
 			bodyDebtRepaymentOnly: "For {planYear}, {repayment} in repayments are planned. New borrowing is not reported.",
+			bodyDebtActualMoreBorrowing:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. New debt was added.",
+			bodyDebtActualMoreRepayment:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. More was repaid than borrowed.",
+			bodyDebtActualEqualLoans:
+				"In {planYear}, new loans were {borrowing} and repayments were {repayment}. New loans and repayments balanced out.",
+			bodyDebtActualBorrowingOnly: "In {planYear}, new loans were {borrowing}. Repayments are not reported.",
+			bodyDebtActualRepaymentOnly: "In {planYear}, repayments were {repayment}. New borrowing is not reported.",
 			bodyDebtOnly: "This shows core-budget debt according to official statistics.",
 			bodyLoansMoreBorrowing: "New debt is being added. Official debt figures are not included in this portal.",
 			bodyLoansMoreRepayment: "More is repaid than borrowed. Official debt figures are not included in this portal.",
@@ -2975,7 +2983,10 @@ export const en: Copy = {
 				childcare: "Childcare",
 				schools: "Schools",
 			},
-			body: "The subsidy is the amount left after own income such as fees or grants. {municipality} pays this share from general funds.",
+			bodyWithSubsidy:
+				"The subsidy is expenses minus own income (excluding internal charges). {municipality} pays this share from general funds.",
+			bodyFullyCovered: "Own income fully covers running expenses. No general funds are needed.",
+			bodyIncomeUnreported: "These amounts show running expenses in the result plan. Own income is not reported here.",
 			linkTopic: "Topic {name} {year}",
 			linkTask: "{name} {year}",
 		},
@@ -2996,8 +3007,8 @@ export const en: Copy = {
 				"The assessment rate last rose in {changeYear} from {fromRate} to {toRate}. This portal does not state reasons for changes.",
 			bodyCut:
 				"The assessment rate last fell in {changeYear} from {fromRate} to {toRate}. This portal does not state reasons for changes.",
-			bodyBreakChange:
-				"The assessment rate last changed in {changeYear} from {fromRate} to {toRate} (series break). This portal does not state reasons.",
+			bodyBreakSince:
+				"Since {sinceYear}, the assessment rate has been {rate} (series break). This portal does not state reasons.",
 			bodyUnchanged:
 				"The assessment rate has remained unchanged since {sinceYear}. This portal does not state reasons.",
 			bodyFallback: "This portal does not state reasons for tax rate changes.",

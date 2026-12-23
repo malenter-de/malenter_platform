@@ -3039,6 +3039,16 @@ export const de = {
 				"Für {planYear} sind {borrowing} neue Kredite und {repayment} Tilgung geplant. Neue Kredite und Tilgung gleichen sich aus.",
 			bodyDebtBorrowingOnly: "Für {planYear} sind {borrowing} neue Kredite geplant. Die Tilgung ist nicht ausgewiesen.",
 			bodyDebtRepaymentOnly: "Für {planYear} sind {repayment} Tilgung geplant. Neue Kredite sind nicht ausgewiesen.",
+			bodyDebtActualMoreBorrowing:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Es kamen also neue Schulden dazu.",
+			bodyDebtActualMoreRepayment:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Es wurde mehr getilgt als neu aufgenommen.",
+			bodyDebtActualEqualLoans:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite und {repayment} Tilgung. Neue Kredite und Tilgung glichen sich aus.",
+			bodyDebtActualBorrowingOnly:
+				"Im Jahr {planYear} gab es {borrowing} neue Kredite. Die Tilgung ist nicht ausgewiesen.",
+			bodyDebtActualRepaymentOnly:
+				"Im Jahr {planYear} gab es {repayment} Tilgung. Neue Kredite sind nicht ausgewiesen.",
 			bodyDebtOnly: "Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik.",
 			bodyLoansMoreBorrowing:
 				"Es kommen also neue Schulden dazu. Ein amtlicher Schuldenstand ist im Portal nicht enthalten.",
@@ -3083,7 +3093,12 @@ export const de = {
 				childcare: "Kitas",
 				schools: "Schulen",
 			},
-			body: "Der Zuschuss ist der Betrag nach Abzug eigener Einnahmen wie Gebühren oder Landesmittel. Diesen Anteil trägt {municipality} aus allgemeinen Mitteln.",
+			bodyWithSubsidy:
+				"Der Zuschuss ist der Betrag nach Abzug eigener Einnahmen (ohne interne Verrechnungen). Diesen Anteil trägt {municipality} aus allgemeinen Mitteln.",
+			bodyFullyCovered:
+				"Eigene Einnahmen decken die laufenden Ausgaben vollständig. Allgemeine Mittel werden dafür nicht benötigt.",
+			bodyIncomeUnreported:
+				"Die Beträge zeigen die laufenden Ausgaben im Ergebnisplan. Eigene Einnahmen sind hier nicht ausgewiesen.",
 			linkTopic: "Thema {name} {year}",
 			linkTask: "{name} {year}",
 		},
@@ -3104,8 +3119,8 @@ export const de = {
 				"Zuletzt stieg der Hebesatz {changeYear} von {fromRate} auf {toRate}. Gründe für Änderungen nennt das Portal nicht.",
 			bodyCut:
 				"Zuletzt sank der Hebesatz {changeYear} von {fromRate} auf {toRate}. Gründe für Änderungen nennt das Portal nicht.",
-			bodyBreakChange:
-				"Zuletzt änderte sich der Hebesatz {changeYear} von {fromRate} auf {toRate} (Bruch in der Zeitreihe). Gründe nennt das Portal nicht.",
+			bodyBreakSince:
+				"Seit {sinceYear} liegt der Hebesatz bei {rate} (Bruch in der Zeitreihe). Gründe für die Höhe nennt das Portal nicht.",
 			bodyUnchanged: "Der Hebesatz blieb seit {sinceYear} unverändert. Gründe für die Höhe nennt das Portal nicht.",
 			bodyFallback: "Gründe für Änderungen der Hebesätze nennt das Portal nicht.",
 			linkLabel: "Steuersätze unter Langfristige Entwicklung",
