@@ -204,6 +204,39 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 	});
 	assert.equal(nonCashDom?.kind, "non_cash");
 	assert.match(nonCashDom?.line ?? "", /ohne Geldfluss/);
+	assert.doesNotMatch(nonCashDom?.line ?? "", /Sonderposten/i, "must not name Sonderposten when none occur");
+
+	// Non-cash dominance line names only the account categories actually present in the kind (e.g. 4711000 own work, 57* depreciation).
+	const ownWorkDe = summarizeCashEffectDominance({
+		items: [{ item: "4711000", amount: 24_716 }],
+		rowTotal: 24_716,
+		side: "income",
+		locale: "de",
+	});
+	assert.equal(ownWorkDe?.kind, "non_cash");
+	assert.match(ownWorkDe?.line ?? "", /aktivierte Eigenleistungen/i);
+	assert.doesNotMatch(
+		ownWorkDe?.line ?? "",
+		/Rückstellungen|Sonderposten|Zuschreibungen/i,
+		"4711000-only kind must not mention Rückstellungen, Sonderposten, or Zuschreibungen",
+	);
+	const ownWorkEn = summarizeCashEffectDominance({
+		items: [{ item: "4711000", amount: 24_716 }],
+		rowTotal: 24_716,
+		side: "income",
+		locale: "en",
+	});
+	assert.match(ownWorkEn?.line ?? "", /capitalised own work/i);
+	assert.doesNotMatch(ownWorkEn?.line ?? "", /provisions|special items|write-ups/i);
+
+	const depDe = summarizeCashEffectDominance({
+		items: [{ item: "5711000", amount: 1_334_212 }],
+		rowTotal: 1_334_212,
+		side: "expenses",
+		locale: "de",
+	});
+	assert.match(depDe?.line ?? "", /Abschreibungen/i);
+	assert.doesNotMatch(depDe?.line ?? "", /Rückstellungen/i, "depreciation-only kind must not mention Rückstellungen");
 
 	const noDom = summarizeCashEffectDominance({
 		items: [
