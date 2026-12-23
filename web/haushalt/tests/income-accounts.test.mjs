@@ -589,6 +589,62 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	assert.equal(unlabelledPair[1].amount, -4_556);
 });
 
+test("L4: a 1 EUR rounding difference is stated once per page (in the table note, not repeated in the picture summary)", () => {
+	const acc = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
+		fiscal_year: 2025,
+		document: {
+			kind: "annual_accounts",
+			title: "Jahresabschluss 2025",
+			sha256: "sha-2025",
+			pages: 20,
+			official_url: "https://example.invalid/2025.pdf",
+		},
+		columns: [
+			{ fiscal_year: 2025, role: "updated_plan" },
+			{ fiscal_year: 2025, role: "actual" },
+		],
+		result: [
+			{
+				row: 1,
+				label: "Steuern und ähnliche Abgaben",
+				feeds: 10,
+				sign: 1,
+				amounts: [1_000_000, 1_000_001],
+				items: [
+					{ item: "4011000", label: "Grundsteuer A", page: 10, amounts: [400_000, 400_000] },
+					{ item: "4012000", label: "Grundsteuer B", page: 10, amounts: [600_000, 600_000] },
+				],
+			},
+		],
+		financial: [],
+	};
+	for (const locale of ["de", "en"]) {
+		const bd = extractAccountsKindBreakdown(acc, 1, "income", locale);
+		assert.ok(bd);
+		assert.equal(bd.roundingDiffActual, 1);
+		const tableModel = prepareAccountsItemsTableModel(bd, 2025, locale);
+		assert.ok(tableModel.roundingNote, `${locale}: table must carry the single rounding note`);
+		const explorer = prepareAccountsKindExplorer({
+			accounts: acc,
+			breakdown: bd,
+			drilldownRows: new Set([1]),
+			locale,
+		});
+		assert.doesNotMatch(
+			explorer.sumSummaryDetail,
+			/Summe der einzelnen Zeilen|sum of listed rows|1[.,]000[.,]000/i,
+			`${locale}: picture summary must not state the differing row sum when the table rounding note already states it`,
+		);
+		assert.doesNotMatch(
+			explorer.sumSummaryDetail,
+			/die Zeilen ergeben zusammen diesen Betrag|the rows add up to this total/i,
+			`${locale}: picture summary must not falsely claim rows add up to the printed total`,
+		);
+	}
+});
+
 test("L3: multi-year account course keeps the newest non-empty label when a later year prints an empty name", () => {
 	const makeAcc = (year, side, rowNum, items) => ({
 		area: { ars: "999990000000", name: "Musterstadt" },
@@ -934,6 +990,11 @@ source_en = "2020 budget plan, preliminary report"
 			row4MainText,
 			/die Zeilen ergeben zusammen diesen Betrag/i,
 			"cent-rounded page must not claim rows add up to the printed total",
+		);
+		assert.doesNotMatch(
+			row4MainText,
+			/Summe der einzelnen Zeilen|sum of listed rows/i,
+			"cent-rounded page must not repeat the differing row sum in the picture summary",
 		);
 		const roundingSentences = row4MainText
 			.split(/(?<=[.!?])\s+|\s{2,}/)
