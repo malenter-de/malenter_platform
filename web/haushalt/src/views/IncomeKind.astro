@@ -38,12 +38,7 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
-import {
-	collectAccountsDrilldownRows,
-	extractAccountsKindBreakdown,
-	prepareAccountsItemsTableModel,
-	prepareAccountsKindExplorer,
-} from "../lib/accounts-items.ts";
+import type { PreparedAccountsItemsTable } from "../lib/accounts-items.ts";
 import {
 	type AnnualAccounts,
 	getAccounts,
@@ -70,6 +65,7 @@ import { formatEuroExact, formatEuroShort, formatOrdinal } from "../lib/format.t
 import {
 	findIncomeKindByRow,
 	loadIncomeByYear,
+	prepareAccountsIncomeKindView,
 	prepareIncomeDroppedOriginalTable,
 	prepareIncomeKindExplorer,
 	prepareIncomeKindItemsCourse,
@@ -138,11 +134,8 @@ if (!currentKind) {
 }
 
 const currentAccounts = view === "default" && ctx.hasAccounts ? (accountsByYear.get(fiscalYear) ?? null) : null;
-const accountsBreakdown =
-	currentAccounts !== null && currentKind.breakdown_source === "accounts"
-		? extractAccountsKindBreakdown(currentAccounts, row, "income", locale)
-		: null;
-const useAccountsMode = currentAccounts !== null && accountsBreakdown !== null;
+const useAccountsMode =
+	currentAccounts !== null && currentKind.breakdown_source === "accounts" && currentKind.accounts.length > 0;
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
@@ -152,7 +145,7 @@ let kindLabelLang: string | undefined;
 let officialLabel: string | undefined;
 let kindRouteRef: KindRouteRef;
 let explorer: ReturnType<typeof prepareIncomeKindExplorer>;
-let accountsTableModel: ReturnType<typeof prepareAccountsItemsTableModel> | null = null;
+let accountsTableModel: PreparedAccountsItemsTable | null = null;
 let dominanceNote: string | null = null;
 let droppedOriginalTable: ReturnType<typeof prepareIncomeDroppedOriginalTable> = null;
 let incomeKindSuppNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
@@ -167,23 +160,23 @@ let hasAnyNullPage = false;
 let primaryApiPath = `/v1/budget/${plan.area.ars}/income/${fiscalYear}`;
 let headlineAmount: number | null = null;
 
-if (useAccountsMode && currentAccounts && accountsBreakdown) {
-	kindLabel = accountsBreakdown.plainLabel;
-	kindLabelLang = accountsBreakdown.plainLabelLang;
-	officialLabel = accountsBreakdown.officialLabel;
-	kindRouteRef = accountsBreakdown.kindRef;
-	dominanceNote = accountsBreakdown.dominance?.line ?? null;
-	headlineAmount = accountsBreakdown.rowActual ?? accountsBreakdown.itemsActualSum;
-	const accountsDrilldown = new Set(collectAccountsDrilldownRows(currentAccounts, "income"));
-	explorer = prepareAccountsKindExplorer({
-		accounts: currentAccounts,
-		breakdown: accountsBreakdown,
-		drilldownRows: accountsDrilldown,
+if (useAccountsMode && currentAccounts) {
+	const prepared = prepareAccountsIncomeKindView({
+		incomeView,
+		kind: currentKind,
+		fiscalYear,
 		locale,
 	});
-	accountsTableModel = prepareAccountsItemsTableModel(accountsBreakdown, fiscalYear, locale);
-	allPages = accountsBreakdown.pages;
-	primaryApiPath = `/v1/budget/${currentAccounts.area.ars}/accounts/${fiscalYear}`;
+	kindLabel = prepared.kindLabel;
+	kindLabelLang = prepared.kindLabelLang;
+	officialLabel = prepared.officialLabel;
+	kindRouteRef = prepared.kindRouteRef;
+	dominanceNote = prepared.dominanceNote;
+	headlineAmount = prepared.headlineAmount;
+	explorer = prepared.explorer;
+	accountsTableModel = prepared.accountsTableModel;
+	allPages = prepared.allPages;
+	primaryApiPath = `/v1/budget/${currentAccounts.area.ars}/income/${fiscalYear}`;
 } else {
 	if (currentKind.accounts.length === 0 && currentKind.other_units.length === 0) {
 		throw new Error(
@@ -218,7 +211,7 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 		incomeKindSuppNotice = buildAccountLinesSupplementNotice({
 			details,
 			unitSlugs: incomeView.general_finance_unit_slugs,
-			rowFilter: new Set([row]),
+			blockSlugFilter: [{ block: currentKind.block, slugEn: currentKind.slug_en }],
 			col: ctx.column,
 			planYear: sourcePlanYear,
 			originalDoc: plan.document,
@@ -616,6 +609,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				sumSummaryDetail={explorer.sumSummaryDetail}
 				rows={explorer.rows}
 				segments={explorer.segments}
+				otherSliceGroup={explorer.otherSliceGroup}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}

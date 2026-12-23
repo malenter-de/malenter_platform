@@ -970,7 +970,11 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (!income) continue;
 		const accOnly = hasAccountsResult(fy) && !hasPlanActualColumn(fy);
 		const src = accOnly ? fy.planned : fy.best;
-		const view = accOnly ? income.planned : income.default;
+		const view = accOnly
+			? income.planned
+			: income.default.source_basis === "accounts"
+				? income.plan_actual
+				: income.default;
 		if (!src || !view) continue;
 
 		const taxesKind = findIncomeKindBySlug(view, KIND_SLUG_TAXES);
@@ -1240,9 +1244,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		);
 		const byRow = new Map<number, number>();
 		for (const it of income.default.kinds) {
-			if (it.amount_eur === null) continue;
+			if (it.amount_eur === null || it.amount_eur === 0) continue;
 			byRow.set(it.row, it.amount_eur);
-			if (it.amount_eur !== 0) kindLabels.set(it.row, normalizePrintedLabel(it.label));
+			kindLabels.set(it.row, normalizePrintedLabel(it.label));
 		}
 		kindCols.push({ year: fy.fiscal_year, header, supp, byRow });
 	}

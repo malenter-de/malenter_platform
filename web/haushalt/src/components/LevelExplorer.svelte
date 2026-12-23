@@ -229,6 +229,20 @@ export interface ExplorerSegment {
 	href?: string;
 }
 
+export interface ExplorerOtherSliceGroup {
+	values: readonly number[];
+	shareDenom: number;
+	count: number;
+	label: string;
+	shortLabel: string;
+	href?: string;
+	formatShort: (val: number) => string;
+	formatExact: (val: number) => string;
+	formatPct: (frac: number) => string;
+	formatRounded: (frac: number) => string;
+	formatNote: (shareLabel: string) => string;
+}
+
 export interface OuterRingSliceProps {
 	startAngle: number;
 	endAngle: number;
@@ -279,6 +293,8 @@ interface Props {
 	sumSummaryDetail: string;
 	rows: readonly ExplorerRow[];
 	segments: readonly ExplorerSegment[];
+	/** Optional visual tail-slice group folded into a single striped "other" ring wedge. */
+	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing?: OuterRingProps | null;
 	/** Optional visible note naming the combined "Other" segment when > 7 children exist. */
 	otherNote?: string;
@@ -314,6 +330,7 @@ const {
 	sumSummaryDetail,
 	rows,
 	segments,
+	otherSliceGroup = null,
 	outerRing = null,
 	otherNote,
 	ringNote,
@@ -415,6 +432,38 @@ const pieLayout = d3Pie<ExplorerSegment>()
 	.sort(null)
 	.value((d) => Math.max(0, d.value));
 
+const foldedOther = $derived.by(() => {
+	if (!otherSliceGroup || otherSliceGroup.values.length === 0 || segments.some((s) => s.isOther)) {
+		return { segment: null as ExplorerSegment | null, note: undefined as string | undefined };
+	}
+	let tailAmt = 0;
+	for (const v of otherSliceGroup.values) tailAmt += v;
+	const tailShare = otherSliceGroup.shareDenom > 0 ? tailAmt / otherSliceGroup.shareDenom : 0;
+	const shareLabel = otherSliceGroup.formatPct(tailShare);
+	const segment: ExplorerSegment = {
+		key: "other",
+		label: otherSliceGroup.label,
+		shortLabel: otherSliceGroup.shortLabel,
+		labelLang: undefined,
+		isOther: true,
+		amountShort: otherSliceGroup.formatShort(tailAmt),
+		amountExact: otherSliceGroup.formatExact(tailAmt),
+		shareLabel,
+		shareDirectLabel: otherSliceGroup.formatRounded(tailShare),
+		share: tailShare,
+		value: tailAmt,
+		colorSlot: "other",
+		href: otherSliceGroup.href ?? "#rest",
+	};
+	return {
+		segment,
+		note: otherSliceGroup.count > 0 ? otherSliceGroup.formatNote(shareLabel) : undefined,
+	};
+});
+
+const effectiveSegments = $derived(foldedOther.segment ? [...segments, foldedOther.segment] : segments);
+const effectiveOtherNote = $derived(otherNote ?? foldedOther.note);
+
 const ringData = $derived.by(() => {
 	const arcGen = d3Arc<ReturnType<typeof pieLayout>[number]>()
 		.innerRadius(innerRadius)
@@ -451,7 +500,7 @@ const ringData = $derived.by(() => {
 		leaderPoints: string;
 	}
 
-	const arcs: ArcLabelItem[] = pieLayout([...segments]).map((datum, segIdx) => {
+	const arcs: ArcLabelItem[] = pieLayout([...effectiveSegments]).map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
 		const showFullLabel =
@@ -909,10 +958,10 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						<strong lang={outerRing.nodeNameLang}>{outerRing.nodeName}</strong>{outerRing.shareNoteAfter}
 					</p>
 				{/if}
-				{#if otherNote}
+				{#if effectiveOtherNote}
 					<p class="ring-other-note" data-other-note>
 						<span class="other-swatch slot-other" aria-hidden="true"></span>
-						<span>{otherNote}</span>
+						<span>{effectiveOtherNote}</span>
 					</p>
 				{/if}
 				{#if ringNote}

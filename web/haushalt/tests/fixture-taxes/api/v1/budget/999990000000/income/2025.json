@@ -101,6 +101,8 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
+				"updated_plan_row_eur": 9800000,
+				"updated_plan_accounts_sum_eur": 9800000,
 				"netted_accounts": [
 					{
 						"item": "4021000",
@@ -929,5 +931,6 @@
 			},
 			"provisional_source_plan_year": null
 		}
-	}
+	},
+	"plan_actual": null
 }

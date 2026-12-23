@@ -16,9 +16,8 @@ import { copy } from "../src/copy/index.ts";
 import { expenseKindRoute, incomeKindRoute } from "../src/i18n/routes.ts";
 import {
 	formatApiAccountLabel,
-	netAccountCorrectionPairs,
+	formatApiCashEffectDominance,
 	resolveApiCashEffectNote,
-	summarizeCashEffectDominance,
 } from "../src/lib/accounts-chart.ts";
 import {
 	extractAccountsKindBreakdown,
@@ -128,40 +127,48 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 	assert.equal(emptyEn.label, "Account 4162001 (unnamed in plan)");
 	assert.equal(emptyEn.labelLang, undefined);
 
-	// Dominance summary fires strictly above 50 % from API cashEffect/cashEffectCode flags.
-	const internalDom = summarizeCashEffectDominance({
-		items: [
-			{ item: "4411009", amount: 820_000, cashEffect: "internal", cashEffectCode: "internal_rent_income" },
-			{ item: "4411000", amount: 180_000, cashEffect: null, cashEffectCode: null },
-		],
-		rowTotal: 1_000_000,
-		side: "income",
-		locale: "de",
-	});
+	// Dominance formatter renders localized copy strictly from the API CashEffectDominance object.
+	const internalDom = formatApiCashEffectDominance(
+		{
+			kind: "internal",
+			internal_amount_eur: 820_000,
+			non_cash_amount_eur: 0,
+			total_affected_amount_eur: 820_000,
+			is_all_non_cash: false,
+			reason_codes: [],
+		},
+		"income",
+		"de",
+	);
 	assert.equal(internalDom?.kind, "internal");
 	assert.match(internalDom?.line ?? "", /interne Verrechnung/);
 
-	const nonCashDom = summarizeCashEffectDominance({
-		items: [
-			{ item: "4582110", amount: 420_000, cashEffect: "non_cash", cashEffectCode: "release_provisions" },
-			{ item: "4581000", amount: 180_000, cashEffect: "non_cash", cashEffectCode: "write_up_assets" },
-			{ item: "4511000", amount: 400_000, cashEffect: null, cashEffectCode: null },
-		],
-		rowTotal: 1_000_000,
-		side: "income",
-		locale: "de",
-	});
+	const nonCashDom = formatApiCashEffectDominance(
+		{
+			kind: "non_cash",
+			internal_amount_eur: 0,
+			non_cash_amount_eur: 600_000,
+			total_affected_amount_eur: 600_000,
+			is_all_non_cash: false,
+			reason_codes: ["release_provisions", "write_up_assets"],
+		},
+		"income",
+		"de",
+	);
 	assert.equal(nonCashDom?.kind, "non_cash");
 	assert.match(nonCashDom?.line ?? "", /ohne Geldfluss/);
 	assert.doesNotMatch(nonCashDom?.line ?? "", /Sonderposten/i, "must not name Sonderposten when none occur");
 
 	// Non-cash dominance line names only the account categories actually present in the kind (e.g. 4711000 own work, 57* depreciation).
-	const ownWorkDe = summarizeCashEffectDominance({
-		items: [{ item: "4711000", amount: 30_000, cashEffect: "non_cash", cashEffectCode: "capitalised_own_work" }],
-		rowTotal: 30_000,
-		side: "income",
-		locale: "de",
-	});
+	const ownWorkVerdict = {
+		kind: "non_cash",
+		internal_amount_eur: 0,
+		non_cash_amount_eur: 30_000,
+		total_affected_amount_eur: 30_000,
+		is_all_non_cash: true,
+		reason_codes: ["capitalised_own_work"],
+	};
+	const ownWorkDe = formatApiCashEffectDominance(ownWorkVerdict, "income", "de");
 	assert.equal(ownWorkDe?.kind, "non_cash");
 	assert.match(ownWorkDe?.line ?? "", /aktivierte Eigenleistungen/i);
 	assert.doesNotMatch(
@@ -169,34 +176,26 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		/Rückstellungen|Sonderposten|Zuschreibungen/i,
 		"4711000-only kind must not mention Rückstellungen, Sonderposten, or Zuschreibungen",
 	);
-	const ownWorkEn = summarizeCashEffectDominance({
-		items: [{ item: "4711000", amount: 30_000, cashEffect: "non_cash", cashEffectCode: "capitalised_own_work" }],
-		rowTotal: 30_000,
-		side: "income",
-		locale: "en",
-	});
+	const ownWorkEn = formatApiCashEffectDominance(ownWorkVerdict, "income", "en");
 	assert.match(ownWorkEn?.line ?? "", /capitalised own work/i);
 	assert.doesNotMatch(ownWorkEn?.line ?? "", /provisions|special items|write-ups/i);
 
-	const depDe = summarizeCashEffectDominance({
-		items: [{ item: "5711000", amount: 1_200_000, cashEffect: "non_cash", cashEffectCode: "depreciation" }],
-		rowTotal: 1_200_000,
-		side: "expenses",
-		locale: "de",
-	});
+	const depDe = formatApiCashEffectDominance(
+		{
+			kind: "non_cash",
+			internal_amount_eur: 0,
+			non_cash_amount_eur: 1_200_000,
+			total_affected_amount_eur: 1_200_000,
+			is_all_non_cash: true,
+			reason_codes: ["depreciation"],
+		},
+		"expenses",
+		"de",
+	);
 	assert.match(depDe?.line ?? "", /Abschreibungen/i);
 	assert.doesNotMatch(depDe?.line ?? "", /Rückstellungen/i, "depreciation-only kind must not mention Rückstellungen");
 
-	const noDom = summarizeCashEffectDominance({
-		items: [
-			{ item: "4111000", amount: 5_000_000, cashEffect: null, cashEffectCode: null },
-			{ item: "4162001", amount: 200_000, cashEffect: "non_cash", cashEffectCode: "release_special_grants" },
-		],
-		rowTotal: 5_200_000,
-		side: "income",
-		locale: "de",
-	});
-	assert.equal(noDom, null);
+	assert.equal(formatApiCashEffectDominance(null, "income", "de"), null);
 
 	// Req 7: [accounting] parser + neutral glossary entries.
 	const parsed = parseInstanceAccounting(`
@@ -255,6 +254,20 @@ test("cent-rounding never claims exact addition, states rounding once, and names
 					feeds: 10,
 					amounts: [rowPlan, rowActual],
 					items,
+					netted_items: items.map((it) => ({
+						item: it.item,
+						label: it.label,
+						display_label: null,
+						label_truncated: false,
+						cash_effect: it.cash_effect ?? null,
+						cash_effect_code: it.cash_effect_code ?? null,
+						chart_source: null,
+						amount_eur: it.amounts[1],
+						merged_items: [it.item],
+					})),
+					cash_effect_dominance: null,
+					items_actual_sum_eur: items.reduce((s, it) => s + it.amounts[1], 0),
+					items_updated_plan_sum_eur: items.reduce((s, it) => s + it.amounts[0], 0),
 				},
 			],
 			financial: [],
@@ -357,7 +370,7 @@ test("overview top-accounts preview keeps individual account amounts instead of 
 });
 
 test("account correction pairs are netted for dominance, overview preview, ring, and list while the table keeps every printed row", () => {
-	const makeYearAccounts = (fiscalYear, row, rowLabel, rowActual, items) => ({
+	const makeYearAccounts = (fiscalYear, row, rowLabel, rowActual, items, backendAgg) => ({
 		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
 		area: { ars: "999990000000", name: "Musterstadt" },
 		fiscal_year: fiscalYear,
@@ -376,75 +389,191 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: fiscalYear },
 			{ column: 3, kind: "result", role: "actual", fiscal_year: fiscalYear },
 		],
-		result: [{ row, label: rowLabel, sign: 1, feeds: 10, amounts: [rowActual, rowActual], items }].map(
-			(k) => enrichAccountsPayload({ result: [k] }).result[0],
-		),
+		result: [
+			{
+				row,
+				label: rowLabel,
+				sign: 1,
+				feeds: 10,
+				amounts: [rowActual, rowActual],
+				items,
+				items_actual_sum_eur: rowActual,
+				items_updated_plan_sum_eur: rowActual,
+				...backendAgg,
+			},
+		].map((k) => enrichAccountsPayload({ result: [k] }).result[0]),
 		financial: [],
 		checks: { previous_year: null, plan_comparisons: [] },
 	});
 
-	// 1. Mixed cash/non-cash kind where offsetting EÖB correction pairs net to 0 -> net non-cash 600,000 of 1,000,000 EUR (60 %).
-	const accMixedRow7 = makeYearAccounts(2022, 7, "Sonstige Erträge", 1_000_000, [
-		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [250_000, 250_000] },
-		{ item: "4561000", label: "Bußgelder", page: 13, amounts: [100_000, 100_000] },
-		{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [50_000, 50_000] },
+	// 1. Mixed cash/non-cash kind where backend netted offsetting EÖB correction pairs to 0 -> net non-cash 600,000 of 1,000,000 EUR (60 %).
+	const accMixedRow7 = makeYearAccounts(
+		2022,
+		7,
+		"Sonstige Erträge",
+		1_000_000,
+		[
+			{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [250_000, 250_000] },
+			{ item: "4561000", label: "Bußgelder", page: 13, amounts: [100_000, 100_000] },
+			{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [50_000, 50_000] },
+			{
+				item: "4573000",
+				label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+				page: 13,
+				amounts: [120_000, 120_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_special_other",
+			},
+			{
+				item: "4573001",
+				label: "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur",
+				page: 13,
+				amounts: [-120_000, -120_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_special_other",
+			},
+			{
+				item: "4581000",
+				label: "Erträge aus Zuschreibungen",
+				page: 13,
+				amounts: [1_500_000, 1_500_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "write_up_assets",
+			},
+			{
+				item: "4581001",
+				label: "Erträge aus Zuschreibungen EÖB Korrektur",
+				page: 13,
+				amounts: [-1_500_000, -1_500_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "write_up_assets",
+			},
+			{
+				item: "4582110",
+				label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+				page: 13,
+				amounts: [400_000, 400_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_provisions",
+			},
+			{
+				item: "4582120",
+				label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
+				page: 13,
+				amounts: [150_000, 150_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_provisions",
+			},
+			{
+				item: "4582200",
+				label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+				page: 13,
+				amounts: [50_000, 50_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_provisions",
+			},
+		],
 		{
-			item: "4573000",
-			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
-			page: 13,
-			amounts: [120_000, 120_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "special_item_release",
+			netted_items: [
+				{
+					item: "4582110",
+					label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_provisions",
+					chart_source: null,
+					amount_eur: 400_000,
+					merged_items: ["4582110"],
+				},
+				{
+					item: "4511000",
+					label: "Konzessionsabgaben",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 250_000,
+					merged_items: ["4511000"],
+				},
+				{
+					item: "4582120",
+					label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_provisions",
+					chart_source: null,
+					amount_eur: 150_000,
+					merged_items: ["4582120"],
+				},
+				{
+					item: "4561000",
+					label: "Bußgelder",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 100_000,
+					merged_items: ["4561000"],
+				},
+				{
+					item: "4582200",
+					label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_provisions",
+					chart_source: null,
+					amount_eur: 50_000,
+					merged_items: ["4582200"],
+				},
+				{
+					item: "4592000",
+					label: "Sonstige privatrechtliche Erträge",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 50_000,
+					merged_items: ["4592000"],
+				},
+				{
+					item: "4573000",
+					label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_special_other",
+					chart_source: null,
+					amount_eur: 0,
+					merged_items: ["4573000", "4573001"],
+				},
+				{
+					item: "4581000",
+					label: "Erträge aus Zuschreibungen",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "write_up_assets",
+					chart_source: null,
+					amount_eur: 0,
+					merged_items: ["4581000", "4581001"],
+				},
+			],
+			cash_effect_dominance: {
+				kind: "non_cash",
+				internal_amount_eur: 0,
+				non_cash_amount_eur: 600_000,
+				total_affected_amount_eur: 600_000,
+				is_all_non_cash: false,
+				reason_codes: ["release_provisions"],
+			},
 		},
-		{
-			item: "4573001",
-			label: "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur",
-			page: 13,
-			amounts: [-120_000, -120_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "special_item_release",
-		},
-		{
-			item: "4581000",
-			label: "Erträge aus Zuschreibungen",
-			page: 13,
-			amounts: [1_500_000, 1_500_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "write_up",
-		},
-		{
-			item: "4581001",
-			label: "Erträge aus Zuschreibungen EÖB Korrektur",
-			page: 13,
-			amounts: [-1_500_000, -1_500_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "write_up",
-		},
-		{
-			item: "4582110",
-			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
-			page: 13,
-			amounts: [400_000, 400_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "provision_release",
-		},
-		{
-			item: "4582120",
-			label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
-			page: 13,
-			amounts: [150_000, 150_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "provision_release",
-		},
-		{
-			item: "4582200",
-			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
-			page: 13,
-			amounts: [50_000, 50_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "provision_release",
-		},
-	]);
+	);
 	const bd2022 = extractAccountsKindBreakdown(accMixedRow7, 7, "income", "de");
 	assert.ok(bd2022);
 	assert.ok(bd2022.dominance, "60 % net non-cash kind must carry a dominance line");
@@ -475,76 +604,132 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 		assert.ok(tbl2022Codes.includes(code), `printed table must still keep row ${code}`);
 	}
 
-	// 2. Kind where offsetting correction pair drops net non-cash below 50 % (400,000 of 1,000,000 EUR = 40 %) -> NO dominance line.
-	const accBelowHalfRow7 = makeYearAccounts(2019, 7, "Sonstige Erträge", 1_000_000, [
-		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [600_000, 600_000] },
+	// 2. Kind where backend verdict is null (40 % net non-cash) -> NO dominance line.
+	const accBelowHalfRow7 = makeYearAccounts(
+		2019,
+		7,
+		"Sonstige Erträge",
+		1_000_000,
+		[
+			{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [600_000, 600_000] },
+			{
+				item: "4582110",
+				label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+				page: 13,
+				amounts: [400_000, 400_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_provisions",
+			},
+		],
 		{
-			item: "4573000",
-			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
-			page: 13,
-			amounts: [40_000, 40_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "special_item_release",
+			netted_items: [
+				{
+					item: "4511000",
+					label: "Konzessionsabgaben",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 600_000,
+					merged_items: ["4511000"],
+				},
+				{
+					item: "4582110",
+					label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_provisions",
+					chart_source: null,
+					amount_eur: 400_000,
+					merged_items: ["4582110"],
+				},
+			],
+			cash_effect_dominance: null,
 		},
-		{
-			item: "4581000",
-			label: "Erträge aus Zuschreibungen",
-			page: 13,
-			amounts: [200_000, 200_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "write_up",
-		},
-		{
-			item: "4581001",
-			label: "Erträge aus Zuschreibungen EÖB Korrektur",
-			page: 13,
-			amounts: [-200_000, -200_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "write_up",
-		},
-		{
-			item: "4582110",
-			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
-			page: 13,
-			amounts: [330_000, 330_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "provision_release",
-		},
-		{
-			item: "4582200",
-			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
-			page: 13,
-			amounts: [30_000, 30_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "provision_release",
-		},
-	]);
+	);
 	const bd2019Row7 = extractAccountsKindBreakdown(accBelowHalfRow7, 7, "income", "de");
 	assert.ok(bd2019Row7);
 	assert.equal(bd2019Row7.dominance, null, "40 % net non-cash kind must emit no dominance line");
 
-	// 3. Partial offset pair: 4162000 (+1,100,000) + 4162001 (-950,000 EÖB Korrektur) net to 150,000 -> not in top 3.
-	const accNettedRow2 = makeYearAccounts(2019, 2, "Zuwendungen und allgemeine Umlagen", 4_750_000, [
-		{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [4_000_000, 4_000_000] },
-		{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [320_000, 320_000] },
-		{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [280_000, 280_000] },
+	// 3. Partial offset pair netted by backend: 4162000+4162001 = 150,000 -> not in top 3, kept un-netted in table.
+	const accNettedRow2 = makeYearAccounts(
+		2019,
+		2,
+		"Zuwendungen und allgemeine Umlagen",
+		4_750_000,
+		[
+			{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [4_000_000, 4_000_000] },
+			{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [320_000, 320_000] },
+			{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [280_000, 280_000] },
+			{
+				item: "4162000",
+				label: "Erträge aus der Auflösung von Zuweisungen",
+				page: 11,
+				amounts: [1_100_000, 1_100_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_special_grants",
+			},
+			{
+				item: "4162001",
+				label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
+				page: 11,
+				amounts: [-950_000, -950_000],
+				cash_effect: "non_cash",
+				cash_effect_code: "release_special_grants",
+			},
+		],
 		{
-			item: "4162000",
-			label: "Erträge aus der Auflösung von Zuweisungen",
-			page: 11,
-			amounts: [1_100_000, 1_100_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "special_item_release",
+			netted_items: [
+				{
+					item: "4111000",
+					label: "Schlüsselzuweisung vom Land",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 4_000_000,
+					merged_items: ["4111000"],
+				},
+				{
+					item: "4131000",
+					label: "Zuweisungen für übergemeindliche Aufgaben",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 320_000,
+					merged_items: ["4131000"],
+				},
+				{
+					item: "4141000",
+					label: "Zuweisung Land",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 280_000,
+					merged_items: ["4141000"],
+				},
+				{
+					item: "4162000",
+					label: "Erträge aus der Auflösung von Zuweisungen",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: "non_cash",
+					cash_effect_code: "release_special_grants",
+					chart_source: null,
+					amount_eur: 150_000,
+					merged_items: ["4162000", "4162001"],
+				},
+			],
+			cash_effect_dominance: null,
 		},
-		{
-			item: "4162001",
-			label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
-			page: 11,
-			amounts: [-950_000, -950_000],
-			cash_effect: "non_cash",
-			cash_effect_code: "special_item_release",
-		},
-	]);
+	);
 	const bd2019Row2 = extractAccountsKindBreakdown(accNettedRow2, 2, "income", "de");
 	assert.ok(bd2019Row2?.topPreviewLine);
 	assert.ok(
@@ -562,20 +747,6 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	assert.equal(parseExactEuro(netted4162.amountExact), 150_000, "explorer list must show netted amount 150,000 EUR");
 	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
 	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
-
-	// 4. Two same-label accounts WITHOUT an explicit correction marker (e.g. 4361100 +500,000 and 4361101 -5,000)
-	// must NOT be netted into an unprinted amount (495,000).
-	const unlabelledPair = netAccountCorrectionPairs([
-		{ item: "4361100", label: "Zweckgebundene Abgaben", amount: 500_000 },
-		{ item: "4361101", label: "Zweckgebundene Abgaben", amount: -5_000 },
-	]);
-	assert.equal(
-		unlabelledPair.length,
-		2,
-		"accounts without a correction marker must stay separate instead of inventing an unprinted netted sum",
-	);
-	assert.equal(unlabelledPair[0].amount, 500_000);
-	assert.equal(unlabelledPair[1].amount, -5_000);
 });
 
 test("L4: a 1 EUR rounding difference is stated once per page (in the table note, not repeated in the picture summary)", () => {
@@ -605,6 +776,33 @@ test("L4: a 1 EUR rounding difference is stated once per page (in the table note
 					{ item: "4011000", label: "Grundsteuer A", page: 10, amounts: [400_000, 400_000] },
 					{ item: "4012000", label: "Grundsteuer B", page: 10, amounts: [600_000, 600_000] },
 				],
+				netted_items: [
+					{
+						item: "4012000",
+						label: "Grundsteuer B",
+						display_label: null,
+						label_truncated: false,
+						cash_effect: null,
+						cash_effect_code: null,
+						chart_source: null,
+						amount_eur: 600_000,
+						merged_items: ["4012000"],
+					},
+					{
+						item: "4011000",
+						label: "Grundsteuer A",
+						display_label: null,
+						label_truncated: false,
+						cash_effect: null,
+						cash_effect_code: null,
+						chart_source: null,
+						amount_eur: 400_000,
+						merged_items: ["4011000"],
+					},
+				],
+				cash_effect_dominance: null,
+				items_actual_sum_eur: 1_000_000,
+				items_updated_plan_sum_eur: 1_000_000,
 			},
 		],
 		financial: [],
@@ -734,6 +932,20 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 					},
 					sources: [],
 					tax_overview_source: null,
+					netted_accounts: [],
+					course_accounts: [
+						{
+							key: `item:${item}`,
+							item,
+							label,
+							display_label: displayLabel,
+							label_truncated: false,
+							amount_eur: amount,
+						},
+					],
+					dropped_course_accounts: [],
+					cash_effect_dominance: null,
+					dropped_original_total_eur: null,
 				},
 			],
 			drilldown_slugs_en: ["transfers"],
@@ -1010,6 +1222,20 @@ test("M1: multi-year income and expense courses emit truncatedLabelNote when any
 					},
 					sources: [],
 					tax_overview_source: null,
+					netted_accounts: [],
+					course_accounts: [
+						{
+							key: `item:${item}`,
+							item,
+							label,
+							display_label: displayLabel,
+							label_truncated: truncated,
+							amount_eur: 100_000,
+						},
+					],
+					dropped_course_accounts: [],
+					cash_effect_dominance: null,
+					dropped_original_total_eur: null,
 				},
 			],
 			drilldown_slugs_en: ["reimbursements"],
@@ -1261,6 +1487,22 @@ test("L-2: null or non-positive share denominator shows an en-dash ('–'), neve
 					feeds: 10,
 					amounts: [-2_000],
 					items: [{ item: "4565000", label: "Verzinsung", page: 12, amounts: [-2_000] }],
+					netted_items: [
+						{
+							item: "4565000",
+							label: "Verzinsung",
+							display_label: null,
+							label_truncated: false,
+							cash_effect: null,
+							cash_effect_code: null,
+							chart_source: null,
+							amount_eur: -2_000,
+							merged_items: ["4565000"],
+						},
+					],
+					cash_effect_dominance: null,
+					items_actual_sum_eur: -2_000,
+					items_updated_plan_sum_eur: null,
 				},
 			],
 		}).result,

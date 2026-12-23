@@ -352,5 +352,6 @@
 		"general_finance_unit_slugs": [],
 		"levies": null
 	},
-	"planned": null
+	"planned": null,
+	"plan_actual": null
 }

@@ -232,5 +232,6 @@
 		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
 		"levies": null
 	},
-	"planned": null
+	"planned": null,
+	"plan_actual": null
 }

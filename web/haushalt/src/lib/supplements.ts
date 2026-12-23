@@ -1435,6 +1435,8 @@ export function buildAccountLinesSupplementNotice(params: {
 	details: ReadonlyMap<string, UnitDetail>;
 	unitSlugs: readonly string[];
 	rowFilter?: ReadonlySet<number>;
+	/** Per-unit statutory `(block, slug_en)` filter safe across mixed 26-row and 27-row partial forms. */
+	blockSlugFilter?: readonly { block: RowBlock; slugEn: string }[];
 	/** Optional item matcher for `items` topics: when items are reported (not dropped), skips row headers and unmatched items. */
 	itemFilter?: (line: { row: number; item: string | null; label: string }) => boolean;
 	col: ColumnRef;
@@ -1444,8 +1446,27 @@ export function buildAccountLinesSupplementNotice(params: {
 	locale: Locale;
 	taxOverview?: TaxOverview | null;
 }): SupplementNoticeData | null {
-	const { details, unitSlugs, rowFilter, itemFilter, col, planYear, originalDoc, supplements, locale, taxOverview } =
-		params;
+	const {
+		details,
+		unitSlugs,
+		rowFilter,
+		blockSlugFilter,
+		itemFilter,
+		col,
+		planYear,
+		originalDoc,
+		supplements,
+		locale,
+		taxOverview,
+	} = params;
+	const blockSlugSet = blockSlugFilter ? new Set(blockSlugFilter.map((f) => `${f.block}:${f.slugEn}`)) : null;
+	const lineMatchesFilter = (line: { row: number; block?: RowBlock | null; slug_en?: string | null }): boolean => {
+		if (blockSlugSet) {
+			return Boolean(line.block && line.slug_en && blockSlugSet.has(`${line.block}:${line.slug_en}`));
+		}
+		if (rowFilter && !rowFilter.has(line.row)) return false;
+		return true;
+	};
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
@@ -1499,7 +1520,7 @@ export function buildAccountLinesSupplementNotice(params: {
 			if (colIdx < 0) continue;
 			for (const line of table.lines) {
 				if (line.item === null || line.breakdown === false) continue;
-				if (rowFilter && !rowFilter.has(line.row)) continue;
+				if (!lineMatchesFilter(line)) continue;
 				let info = itemsByRow.get(line.row);
 				if (!info) {
 					info = { hasReported: false, droppedReps: [], allMatchFilter: true, hasAnyItem: false };
@@ -1547,7 +1568,7 @@ export function buildAccountLinesSupplementNotice(params: {
 			const colIdx = table.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
 			if (colIdx < 0) continue;
 			for (const line of table.lines) {
-				if (rowFilter && !rowFilter.has(line.row)) continue;
+				if (!lineMatchesFilter(line)) continue;
 				const unitRowKey = `${slug}:${line.row}`;
 				const rowDropped = droppedUnitRows.has(unitRowKey);
 				const includeOverviewRowHeader =

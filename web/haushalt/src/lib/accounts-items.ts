@@ -20,9 +20,8 @@ import {
 	type AccountCashEffect,
 	type CashEffectDominanceSummary,
 	formatApiAccountLabel,
-	netAccountCorrectionPairs,
+	formatApiCashEffectDominance,
 	resolveApiCashEffectNote,
-	summarizeCashEffectDominance,
 } from "./accounts-chart.ts";
 import type { AccountsKindFigures, AnnualAccounts, RowBlock } from "./api/index.ts";
 import { countIndividualByAmounts, escapeCsvCell, PICTURE_ANCHOR, sumAmounts } from "./budget.ts";
@@ -289,8 +288,8 @@ export function extractAccountsKindBreakdown(
 		return a.item.localeCompare(b.item, "de-DE");
 	});
 
-	const itemsActualSum = sumAmounts(items.map((it) => it.actual).filter((v): v is number => v !== null));
-	const itemsUpdatedPlanSum = sumAmounts(items.map((it) => it.updatedPlan).filter((v): v is number => v !== null));
+	const itemsActualSum = kindRow.items_actual_sum_eur ?? null;
+	const itemsUpdatedPlanSum = kindRow.items_updated_plan_sum_eur ?? null;
 	const roundingDiffActual = rowActual !== null && itemsActualSum !== null ? rowActual - itemsActualSum : 0;
 	const roundingDiffPlan =
 		rowUpdatedPlan !== null && itemsUpdatedPlanSum !== null ? rowUpdatedPlan - itemsUpdatedPlanSum : 0;
@@ -298,38 +297,36 @@ export function extractAccountsKindBreakdown(
 	const hasUpdatedPlan =
 		updatedPlanIdx !== -1 && (rowUpdatedPlan !== null || items.some((it) => it.updatedPlan !== null));
 
-	// Net correction pairs per matter for dominance, overview preview, ring, and ranked list
-	// while keeping `items` untouched so the printed table and CSV preserve every printed row.
-	const nettedItems: AccountsNettedBreakdownItem[] = netAccountCorrectionPairs(
-		items.map((it) => ({ ...it, amount: it.actual })),
-	)
-		.map((entry) => ({
-			...entry.base,
-			actual: entry.amount,
-			mergedItems: entry.mergedItems,
-		}))
-		.sort((a, b) => {
-			const av = a.actual ?? Number.NEGATIVE_INFINITY;
-			const bv = b.actual ?? Number.NEGATIVE_INFINITY;
-			if (bv !== av) return bv - av;
-			return a.item.localeCompare(b.item, "de-DE");
-		});
-
-	const dominance = summarizeCashEffectDominance({
-		items: kindRow.items.map((it) => {
-			const actual = actualIdx < it.amounts.length ? (it.amounts[actualIdx] ?? null) : null;
-			return {
-				item: it.item,
-				label: formatApiAccountLabel(it, locale).label,
-				amount: actual,
-				cashEffect: it.cash_effect ?? null,
-				cashEffectCode: it.cash_effect_code ?? null,
-			};
-		}),
-		rowTotal: rowActual,
-		side,
-		locale,
+	// Per-matter netted items and dominance verdict come pre-computed from the backend
+	// (`AccountsKindFigures.netted_items`, `cash_effect_dominance`); `items` stays untouched
+	// so the printed table and CSV preserve every printed row.
+	const itemsByCode = new Map<string, AccountsBreakdownItem>();
+	for (const it of items) {
+		if (!itemsByCode.has(it.item)) itemsByCode.set(it.item, it);
+	}
+	const rawNetted = kindRow.netted_items ?? [];
+	const nettedItems: AccountsNettedBreakdownItem[] = rawNetted.map((entry) => {
+		const matched = itemsByCode.get(entry.item);
+		const formatted = formatApiAccountLabel(entry, locale);
+		const { note: cashEffectNote } = resolveApiCashEffectNote(entry.cash_effect_code, locale);
+		return {
+			item: entry.item,
+			printedLabel: entry.label,
+			label: formatted.label,
+			labelLang: formatted.labelLang,
+			isUnnamed: formatted.isUnnamed,
+			isTruncatedInPlan: formatted.isTruncatedInPlan,
+			cashEffect: entry.cash_effect ?? null,
+			cashEffectNote,
+			actual: entry.amount_eur,
+			updatedPlan: matched?.updatedPlan ?? null,
+			diff: matched?.diff ?? null,
+			page: matched?.page ?? 0,
+			mergedItems: [...entry.merged_items],
+		};
 	});
+
+	const dominance = formatApiCashEffectDominance(kindRow.cash_effect_dominance, side, locale);
 	const previewCandidates = nettedItems
 		.filter((it) => it.actual !== null && it.actual > 0)
 		.map((it) => ({ label: it.label, amount: it.actual as number, isTruncatedInPlan: it.isTruncatedInPlan }));

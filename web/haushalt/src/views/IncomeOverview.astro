@@ -150,28 +150,24 @@ if (incomeView.levies) {
 		municipality: plan.area.name,
 	});
 	if (!heroIsActual && plan.supplements?.length && incomeView.general_finance_unit_slugs.length > 0) {
-		const levyRows = new Set(
-			[incomeView.levies.transfers.row, incomeView.levies.interest.row].filter(
-				(r): r is number => typeof r === "number" && r > 0,
-			),
+		const loaded = await Promise.all(
+			incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
 		);
-		if (levyRows.size > 0) {
-			const loaded = await Promise.all(
-				incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
-			);
-			const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
-			leviesSupplementNotice = buildAccountLinesSupplementNotice({
-				details,
-				unitSlugs: incomeView.general_finance_unit_slugs,
-				rowFilter: levyRows,
-				col: ctx.column,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
-				locale,
-				taxOverview,
-			});
-		}
+		const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
+		leviesSupplementNotice = buildAccountLinesSupplementNotice({
+			details,
+			unitSlugs: incomeView.general_finance_unit_slugs,
+			blockSlugFilter: [
+				{ block: "ordinary_expenses", slugEn: "grants-and-levies" },
+				{ block: "financial", slugEn: "interest-paid" },
+			],
+			col: ctx.column,
+			planYear: sourcePlanYear,
+			originalDoc: plan.document,
+			supplements: plan.supplements,
+			locale,
+			taxOverview,
+		});
 	}
 }
 
@@ -450,6 +446,7 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				sumSummaryDetail={explorer.sumSummaryDetail}
 				rows={explorer.rows}
 				segments={explorer.segments}
+				otherSliceGroup={explorer.otherSliceGroup}
 				outerRing={explorer.outerRing}
 				otherNote={explorer.otherNote}
 				ringNote={explorer.ringNote}

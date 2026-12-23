@@ -101,6 +101,8 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
+				"updated_plan_row_eur": 9500000,
+				"updated_plan_accounts_sum_eur": 9500000,
 				"plan_amount_eur": 11500000,
 				"netted_accounts": [
 					{
@@ -1342,6 +1344,930 @@
 				"share_of_taxes": 0.1736842105263158,
 				"is_district_levy": true,
 				"page": 89,
+				"is_other_units_summary": false
+			},
+			"provisional_source_plan_year": null
+		}
+	},
+	"plan_actual": {
+		"source_basis": "plan",
+		"source_plan_year": 2026,
+		"column_role": "actual",
+		"is_accounts_only": false,
+		"printed_total_eur": 19000000,
+		"total_reported_eur": 19000000,
+		"kinds": [
+			{
+				"row": 1,
+				"label": "Steuern und ähnliche Abgaben",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Steuern",
+				"plain_en": "Taxes",
+				"slug_de": "steuern",
+				"slug_en": "taxes",
+				"amount_eur": 11500000,
+				"has_drilldown": true,
+				"breakdown_source": "unit_accounts",
+				"accounts": [
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4021000",
+						"label": "Gemeindeanteil an der Einkommensteuer",
+						"display_label": "Gemeindeanteil an der Einkommensteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 5200000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2200000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2000000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4022000",
+						"label": "Gemeindeanteil an der Umsatzsteuer",
+						"display_label": "Gemeindeanteil an der Umsatzsteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 850000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4033000",
+						"label": "Zweitwohnungssteuer",
+						"display_label": "Zweitwohnungssteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 520000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4011000",
+						"label": "Grundsteuer A",
+						"display_label": "Grundsteuer A",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 340000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4032000",
+						"label": "Hundesteuer",
+						"display_label": "Hundesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 170000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4031000",
+						"label": "Vergnügungssteuer",
+						"display_label": "Vergnügungssteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 130000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 1,
+						"item": "4034000",
+						"label": "Sonstige Gemeindesteuern",
+						"display_label": "Sonstige Gemeindesteuern",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 90000,
+						"page": 95,
+						"is_row_fallback": false
+					}
+				],
+				"other_units": [],
+				"other_units_sum_eur": 0,
+				"unallocated_amount_eur": null,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "exact",
+					"accounts_sum_eur": 11500000,
+					"printed_row_eur": 11500000,
+					"gap_eur": 0,
+					"unreported_count": 0
+				},
+				"sources": [
+					{
+						"slug": "produktbudget-61100",
+						"code": "6.1.1.00",
+						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"pages": [95]
+					}
+				],
+				"tax_overview_source": null,
+				"netted_accounts": [
+					{
+						"item": "4021000",
+						"label": "Gemeindeanteil an der Einkommensteuer",
+						"display_label": "Gemeindeanteil an der Einkommensteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 5200000,
+						"merged_items": ["4021000"]
+					},
+					{
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2200000,
+						"merged_items": ["4012000"]
+					},
+					{
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 2000000,
+						"merged_items": ["4013000"]
+					},
+					{
+						"item": "4022000",
+						"label": "Gemeindeanteil an der Umsatzsteuer",
+						"display_label": "Gemeindeanteil an der Umsatzsteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 850000,
+						"merged_items": ["4022000"]
+					},
+					{
+						"item": "4033000",
+						"label": "Zweitwohnungssteuer",
+						"display_label": "Zweitwohnungssteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 520000,
+						"merged_items": ["4033000"]
+					},
+					{
+						"item": "4011000",
+						"label": "Grundsteuer A",
+						"display_label": "Grundsteuer A",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 340000,
+						"merged_items": ["4011000"]
+					},
+					{
+						"item": "4032000",
+						"label": "Hundesteuer",
+						"display_label": "Hundesteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 170000,
+						"merged_items": ["4032000"]
+					},
+					{
+						"item": "4031000",
+						"label": "Vergnügungssteuer",
+						"display_label": "Vergnügungssteuer",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 130000,
+						"merged_items": ["4031000"]
+					},
+					{
+						"item": "4034000",
+						"label": "Sonstige Gemeindesteuern",
+						"display_label": "Sonstige Gemeindesteuern",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 90000,
+						"merged_items": ["4034000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4021000",
+						"item": "4021000",
+						"label": "Gemeindeanteil an der Einkommensteuer",
+						"display_label": "Gemeindeanteil an der Einkommensteuer",
+						"label_truncated": false,
+						"amount_eur": 5200000
+					},
+					{
+						"key": "item:4012000",
+						"item": "4012000",
+						"label": "Grundsteuer B",
+						"display_label": "Grundsteuer B",
+						"label_truncated": false,
+						"amount_eur": 2200000
+					},
+					{
+						"key": "item:4013000",
+						"item": "4013000",
+						"label": "Gewerbesteuer",
+						"display_label": "Gewerbesteuer",
+						"label_truncated": false,
+						"amount_eur": 2000000
+					},
+					{
+						"key": "item:4022000",
+						"item": "4022000",
+						"label": "Gemeindeanteil an der Umsatzsteuer",
+						"display_label": "Gemeindeanteil an der Umsatzsteuer",
+						"label_truncated": false,
+						"amount_eur": 850000
+					},
+					{
+						"key": "item:4033000",
+						"item": "4033000",
+						"label": "Zweitwohnungssteuer",
+						"display_label": "Zweitwohnungssteuer",
+						"label_truncated": false,
+						"amount_eur": 520000
+					},
+					{
+						"key": "item:4011000",
+						"item": "4011000",
+						"label": "Grundsteuer A",
+						"display_label": "Grundsteuer A",
+						"label_truncated": false,
+						"amount_eur": 340000
+					},
+					{
+						"key": "item:4032000",
+						"item": "4032000",
+						"label": "Hundesteuer",
+						"display_label": "Hundesteuer",
+						"label_truncated": false,
+						"amount_eur": 170000
+					},
+					{
+						"key": "item:4031000",
+						"item": "4031000",
+						"label": "Vergnügungssteuer",
+						"display_label": "Vergnügungssteuer",
+						"label_truncated": false,
+						"amount_eur": 130000
+					},
+					{
+						"key": "item:4034000",
+						"item": "4034000",
+						"label": "Sonstige Gemeindesteuern",
+						"display_label": "Sonstige Gemeindesteuern",
+						"label_truncated": false,
+						"amount_eur": 90000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			},
+			{
+				"row": 2,
+				"label": "Zuwendungen und allgemeine Umlagen",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Zuweisungen und Zuschüsse",
+				"plain_en": "Grants and allocations",
+				"slug_de": "zuwendungen",
+				"slug_en": "transfers",
+				"amount_eur": 5590000,
+				"has_drilldown": true,
+				"breakdown_source": "unit_accounts",
+				"accounts": [
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 2,
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 3550000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 2,
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 560000,
+						"page": 95,
+						"is_row_fallback": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 2,
+						"item": "4121000",
+						"label": "Zuweisungen vom Land",
+						"display_label": "Zuweisungen vom Land",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 290000,
+						"page": 96,
+						"is_row_fallback": false
+					}
+				],
+				"other_units": [
+					{
+						"unit_slug": "produktbudget-21101",
+						"unit_code": "2.1.1",
+						"unit_name": "Grundschulen",
+						"amount_eur": 420000
+					},
+					{
+						"unit_slug": "produktbudget-21102",
+						"unit_code": "2.1.2",
+						"unit_name": "Gemeinschaftsschule",
+						"amount_eur": 350000
+					},
+					{
+						"unit_slug": "produktbudget-12101",
+						"unit_code": "1.2.1",
+						"unit_name": "Brandschutz und Rettung",
+						"amount_eur": 200000
+					},
+					{
+						"unit_slug": "produktbudget-21105",
+						"unit_code": "2.1.5",
+						"unit_name": "Schülerbeförderung",
+						"amount_eur": 130000
+					},
+					{
+						"unit_slug": "produktbudget-21106",
+						"unit_code": "2.1.6",
+						"unit_name": "Schulsozialarbeit",
+						"amount_eur": 90000
+					}
+				],
+				"other_units_sum_eur": 1190000,
+				"unallocated_amount_eur": null,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "exact",
+					"accounts_sum_eur": 4400000,
+					"printed_row_eur": 4400000,
+					"gap_eur": 0,
+					"unreported_count": 0
+				},
+				"sources": [
+					{
+						"slug": "produktbudget-61100",
+						"code": "6.1.1.00",
+						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"pages": [95, 96]
+					}
+				],
+				"tax_overview_source": null,
+				"netted_accounts": [
+					{
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 3550000,
+						"merged_items": ["4111000"]
+					},
+					{
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 560000,
+						"merged_items": ["4112000"]
+					},
+					{
+						"item": "4121000",
+						"label": "Zuweisungen vom Land",
+						"display_label": "Zuweisungen vom Land",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 290000,
+						"merged_items": ["4121000"]
+					}
+				],
+				"course_accounts": [
+					{
+						"key": "item:4111000",
+						"item": "4111000",
+						"label": "Schlüsselzuweisungen",
+						"display_label": "Schlüsselzuweisungen",
+						"label_truncated": false,
+						"amount_eur": 3550000
+					},
+					{
+						"key": "item:4112000",
+						"item": "4112000",
+						"label": "Bedarfszuweisungen",
+						"display_label": "Bedarfszuweisungen",
+						"label_truncated": false,
+						"amount_eur": 560000
+					},
+					{
+						"key": "item:4121000",
+						"item": "4121000",
+						"label": "Zuweisungen vom Land",
+						"display_label": "Zuweisungen vom Land",
+						"label_truncated": false,
+						"amount_eur": 290000
+					}
+				],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			},
+			{
+				"row": 4,
+				"label": "Öffentlich-rechtliche Leistungsentgelte",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Gebühren und Beiträge",
+				"plain_en": "Fees and contributions",
+				"slug_de": "gebuehren-und-beitraege",
+				"slug_en": "fees-and-contributions",
+				"amount_eur": 1080000,
+				"has_drilldown": false,
+				"breakdown_source": "none",
+				"accounts": [],
+				"other_units": [
+					{
+						"unit_slug": "produktbudget-11101",
+						"unit_code": "1.1.1",
+						"unit_name": "Gremien und Verwaltung",
+						"amount_eur": 500000
+					},
+					{
+						"unit_slug": "produktbudget-11202",
+						"unit_code": "1.1.2.1",
+						"unit_name": "Meldewesen",
+						"amount_eur": 300000
+					},
+					{
+						"unit_slug": "produktbudget-21104",
+						"unit_code": "2.1.4",
+						"unit_name": "Offene Ganztagsschule",
+						"amount_eur": 180000
+					},
+					{
+						"unit_slug": "produktbudget-11203",
+						"unit_code": "1.1.2.2",
+						"unit_name": "Wahlen und Statistik",
+						"amount_eur": 100000
+					}
+				],
+				"other_units_sum_eur": 1080000,
+				"unallocated_amount_eur": null,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "unverified",
+					"accounts_sum_eur": null,
+					"printed_row_eur": null,
+					"gap_eur": null,
+					"unreported_count": 0
+				},
+				"sources": [],
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			},
+			{
+				"row": 5,
+				"label": "Privatrechtliche Leistungsentgelte",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Mieten und Verkäufe",
+				"plain_en": "Rents and sales",
+				"slug_de": "mieten-und-verkaeufe",
+				"slug_en": "rents-and-sales",
+				"amount_eur": 430000,
+				"has_drilldown": false,
+				"breakdown_source": "none",
+				"accounts": [],
+				"other_units": [
+					{
+						"unit_slug": "produktbudget-21103",
+						"unit_code": "2.1.3",
+						"unit_name": "Schulgebäude",
+						"amount_eur": 300000
+					},
+					{
+						"unit_slug": "produktbudget-21107",
+						"unit_code": "2.1.7",
+						"unit_name": "Bücherei",
+						"amount_eur": 80000
+					},
+					{
+						"unit_slug": "produktbudget-21108",
+						"unit_code": "2.1.8",
+						"unit_name": "Heimatmuseum",
+						"amount_eur": 50000
+					}
+				],
+				"other_units_sum_eur": 430000,
+				"unallocated_amount_eur": null,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "unverified",
+					"accounts_sum_eur": null,
+					"printed_row_eur": null,
+					"gap_eur": null,
+					"unreported_count": 0
+				},
+				"sources": [],
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			},
+			{
+				"row": 6,
+				"label": "Kostenerstattungen und Kostenumlagen",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Erstattungen",
+				"plain_en": "Reimbursements",
+				"slug_de": "erstattungen",
+				"slug_en": "reimbursements",
+				"amount_eur": 300000,
+				"has_drilldown": false,
+				"breakdown_source": "none",
+				"accounts": [],
+				"other_units": [
+					{
+						"unit_slug": "produktbudget-12101",
+						"unit_code": "1.2.1",
+						"unit_name": "Brandschutz und Rettung",
+						"amount_eur": 100000
+					},
+					{
+						"unit_slug": "produktbudget-21102",
+						"unit_code": "2.1.2",
+						"unit_name": "Gemeinschaftsschule",
+						"amount_eur": 100000
+					},
+					{
+						"unit_slug": "produktbudget-21101",
+						"unit_code": "2.1.1",
+						"unit_name": "Grundschulen",
+						"amount_eur": 100000
+					}
+				],
+				"other_units_sum_eur": 300000,
+				"unallocated_amount_eur": null,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "unverified",
+					"accounts_sum_eur": null,
+					"printed_row_eur": null,
+					"gap_eur": null,
+					"unreported_count": 0
+				},
+				"sources": [],
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			},
+			{
+				"row": 7,
+				"label": "Sonstige ordentliche Erträge",
+				"sign": 1,
+				"block": "ordinary_income",
+				"total": false,
+				"plain_de": "Sonstiges",
+				"plain_en": "Other income",
+				"slug_de": "sonstiges",
+				"slug_en": "other-income",
+				"amount_eur": 100000,
+				"has_drilldown": false,
+				"breakdown_source": "none",
+				"accounts": [],
+				"other_units": [],
+				"other_units_sum_eur": 0,
+				"unallocated_amount_eur": 100000,
+				"dropped_original_accounts": [],
+				"all_dropped_original_accounts": [],
+				"dropped_supplement_number": null,
+				"check": {
+					"status": "unverified",
+					"accounts_sum_eur": null,
+					"printed_row_eur": null,
+					"gap_eur": null,
+					"unreported_count": 0
+				},
+				"sources": [],
+				"tax_overview_source": null,
+				"netted_accounts": [],
+				"course_accounts": [],
+				"dropped_course_accounts": [],
+				"cash_effect_dominance": null,
+				"dropped_original_total_eur": null
+			}
+		],
+		"drilldown_slugs_en": ["taxes", "transfers"],
+		"general_finance_unit_slugs": ["produktbudget-61100", "produktbudget-61200"],
+		"levies": {
+			"year_taxes_eur": 11500000,
+			"transfers": {
+				"row": 15,
+				"row_label": "Transferaufwendungen",
+				"block": "ordinary_expenses",
+				"slug_en": "grants-and-levies",
+				"accounts": [
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 15,
+						"item": "5372000",
+						"label": "Kreisumlage",
+						"display_label": "Kreisumlage",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf — Gruppentitel nicht am Dokument geprüft): Kontenklasse 5, Kontenart 5372 (Allgemeine Umlagen an Kreise / Kreisumlage)",
+						"amount_eur": 1980000,
+						"share_of_taxes": 0.17217391304347826,
+						"is_district_levy": true,
+						"page": 96,
+						"is_other_units_summary": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 15,
+						"item": "5371000",
+						"label": "Gewerbesteuerumlage",
+						"display_label": "Gewerbesteuerumlage",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 380000,
+						"share_of_taxes": 0.03304347826086956,
+						"is_district_levy": false,
+						"page": 96,
+						"is_other_units_summary": false
+					},
+					{
+						"unit_slug": "produktbudget-61100",
+						"unit_code": "6.1.1.00",
+						"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"row": 15,
+						"item": "5373000",
+						"label": "Finanzausgleichsumlage",
+						"display_label": "Finanzausgleichsumlage",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 190000,
+						"share_of_taxes": 0.01652173913043478,
+						"is_district_levy": false,
+						"page": 96,
+						"is_other_units_summary": false
+					}
+				],
+				"total_eur": 2550000,
+				"check": {
+					"status": "exact",
+					"accounts_sum_eur": 2550000,
+					"printed_row_eur": 2550000,
+					"gap_eur": 0,
+					"unreported_count": 0
+				},
+				"sources": [
+					{
+						"slug": "produktbudget-61100",
+						"code": "6.1.1.00",
+						"name": "Steuern, allgemeine Zuweisungen und Umlagen",
+						"pages": [96]
+					}
+				],
+				"from_row_line_only": false,
+				"whole_budget_included": null,
+				"tax_overview_source": null,
+				"dropped_original_accounts": []
+			},
+			"interest": {
+				"row": 21,
+				"row_label": "Zinsen und sonstige Finanzaufwendungen",
+				"block": "financial",
+				"slug_en": "interest-paid",
+				"accounts": [
+					{
+						"unit_slug": "produktbudget-61200",
+						"unit_code": "6.1.2.00",
+						"unit_name": "Sonstige allgemeine Finanzwirtschaft",
+						"row": 21,
+						"item": "5517000",
+						"label": "Zinsen an Kreditinstitute",
+						"display_label": "Zinsen an Kreditinstitute",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 172000,
+						"share_of_taxes": 0.014956521739130434,
+						"is_district_levy": false,
+						"page": 97,
+						"is_other_units_summary": false
+					},
+					{
+						"unit_slug": "produktbudget-61200",
+						"unit_code": "6.1.2.00",
+						"unit_name": "Sonstige allgemeine Finanzwirtschaft",
+						"row": 21,
+						"item": "5511000",
+						"label": "Sonstige Zinsaufwendungen",
+						"display_label": "Sonstige Zinsaufwendungen",
+						"label_truncated": false,
+						"cash_effect": null,
+						"cash_effect_code": null,
+						"chart_source": null,
+						"amount_eur": 18000,
+						"share_of_taxes": 0.001565217391304348,
+						"is_district_levy": false,
+						"page": 97,
+						"is_other_units_summary": false
+					}
+				],
+				"total_eur": 190000,
+				"check": {
+					"status": "exact",
+					"accounts_sum_eur": 190000,
+					"printed_row_eur": 190000,
+					"gap_eur": 0,
+					"unreported_count": 0
+				},
+				"sources": [
+					{
+						"slug": "produktbudget-61200",
+						"code": "6.1.2.00",
+						"name": "Sonstige allgemeine Finanzwirtschaft",
+						"pages": [97]
+					}
+				],
+				"from_row_line_only": false,
+				"whole_budget_included": true,
+				"tax_overview_source": null,
+				"dropped_original_accounts": []
+			},
+			"district_levy": {
+				"unit_slug": "produktbudget-61100",
+				"unit_code": "6.1.1.00",
+				"unit_name": "Steuern, allgemeine Zuweisungen und Umlagen",
+				"row": 15,
+				"item": "5372000",
+				"label": "Kreisumlage",
+				"display_label": "Kreisumlage",
+				"label_truncated": false,
+				"cash_effect": null,
+				"cash_effect_code": null,
+				"chart_source": "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf — Gruppentitel nicht am Dokument geprüft): Kontenklasse 5, Kontenart 5372 (Allgemeine Umlagen an Kreise / Kreisumlage)",
+				"amount_eur": 1980000,
+				"share_of_taxes": 0.17217391304347826,
+				"is_district_levy": true,
+				"page": 96,
 				"is_other_units_summary": false
 			},
 			"provisional_source_plan_year": null

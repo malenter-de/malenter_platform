@@ -4,6 +4,7 @@
 
 import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
 import type {
+	ExplorerOtherSliceGroup,
 	ExplorerRow,
 	ExplorerSegment,
 	OuterRingProps,
@@ -860,6 +861,7 @@ export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string
 export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
+	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing: OuterRingProps | null;
 	otherNote: string | undefined;
 	ringNote?: string;
@@ -2198,31 +2200,4 @@ export function prepareOverviewYears(
 		sourcePlanNames,
 		heldBackByPlanYear,
 	};
-}
-
-export interface RingSlicePartition {
-	positiveTotal: number | null;
-	headCount: number;
-	otherCount: number;
-	overflow: boolean;
-	tailAmount: number | null;
-}
-
-/** Partition positive ring-chart slice values into head segments and an optional "other" tail. */
-export function partitionRingSlices(values: readonly number[], maxIndividual: number): RingSlicePartition {
-	if (values.length === 0) {
-		return { positiveTotal: null, headCount: 0, otherCount: 0, overflow: false, tailAmount: null };
-	}
-	let positiveTotal = 0;
-	for (const v of values) positiveTotal += v;
-	const headCount = countIndividualByAmounts(values, positiveTotal, maxIndividual);
-	const otherCount = values.length - headCount;
-	const overflow = otherCount > 0;
-	let tailAmount: number | null = null;
-	if (overflow) {
-		let tail = 0;
-		for (let i = headCount; i < values.length; i += 1) tail += values[i];
-		tailAmount = tail;
-	}
-	return { positiveTotal, headCount, otherCount, overflow, tailAmount };
 }

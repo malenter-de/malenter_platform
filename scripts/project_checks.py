@@ -1290,7 +1290,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "account-chart-table",
         re.compile(
-            r"""(?:\b(?:ACCOUNT_CHART_ENTRIES|lookupAccountChart|formatChartAccountLabel|EOB_CORRECTION_EXPANSION|TRUNCATED_LABEL_PATTERNS)\b|02_Kontenrahmen|\bKontenrahmen\s+SH\b)""",
+            r"""(?:\b(?:ACCOUNT_CHART_ENTRIES|lookupAccountChart|formatChartAccountLabel|EOB_CORRECTION_EXPANSION|TRUNCATED_LABEL_PATTERNS|netAccountCorrectionPairs|summarizeCashEffectDominance|CORRECTION_LABEL_SUFFIX_RE)\b|02_Kontenrahmen|\bKontenrahmen\s+SH\b|EÖB[^\n]{0,20}Korrektur[^\n]{0,40}Berichtigung|Berichtigung\|Storno)""",
         ),
         False,
         False,
@@ -1302,14 +1302,16 @@ _COPY_DEPT_ROOT_HEADING_RE = re.compile(
     re.DOTALL,
 )
 
-# Patterns forbidden strictly inside web/*/src/lib/income.ts so account
-# netting, cash-effect dominance, and account-amount summing stay in the
-# backend (`packages/haushalt/src/haushalt/income.py`).
+# Patterns forbidden strictly inside web/*/src/lib/income.ts (scanned over the
+# full multi-line file text) so account netting, cash-effect dominance, and
+# account-amount summing stay in the backend (`packages/haushalt/src/haushalt/income.py`).
 _INCOME_CLIENT_AGGREGATION_RE = re.compile(
-    r"(?:\b(?:netAccountCorrectionPairs|summarizeCashEffectDominance|sumAmounts)\b"
+    r"(?:\b(?:netAccountCorrectionPairs|summarizeCashEffectDominance|sumAmounts|partitionRingSlices)\b"
     r"|\+\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
     r"|\+=\s*[A-Za-z_$][\w$]*\.(?:amount|amount_eur|original_amount_eur)\b"
-    r"|\.reduce\s*\([^)\n]*\.(?:amount|amount_eur|original_amount_eur)\b)"
+    r"|\.reduce\s*\([\s\S]{0,160}?\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\.map\s*\([\s\S]{0,120}?\)\s*\.reduce\s*\("
+    r"|\bfor\s*\(\s*const\s+[A-Za-z_$][\w$]*\s+of\b[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*)",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
@@ -1390,17 +1392,20 @@ def find_unit_heuristics_violations(
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
         is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
 
-        for lineno, line in enumerate(code_text.splitlines(), start=1):
-            if is_income_lib_file and _INCOME_CLIENT_AGGREGATION_RE.search(line) is not None:
+        if is_income_lib_file:
+            for agg_match in _INCOME_CLIENT_AGGREGATION_RE.finditer(code_text):
                 rule_name = "income-client-aggregation"
                 allow_key = (rel_path, rule_name)
                 if allow_key in allowed_exceptions:
                     matched_allowlist.add(allow_key)
                 else:
+                    lineno = code_text.count("\n", 0, agg_match.start()) + 1
                     violations.append(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
                         "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
                     )
+
+        for lineno, line in enumerate(code_text.splitlines(), start=1):
             for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:
                 if is_copy_file and skip_in_copy:
                     continue

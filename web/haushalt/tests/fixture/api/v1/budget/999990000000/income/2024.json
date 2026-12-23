@@ -357,5 +357,6 @@
 		"drilldown_slugs_en": [],
 		"general_finance_unit_slugs": [],
 		"levies": null
-	}
+	},
+	"plan_actual": null
 }

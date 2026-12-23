@@ -101,6 +101,8 @@
 				},
 				"sources": [],
 				"tax_overview_source": null,
+				"updated_plan_row_eur": 9800000,
+				"updated_plan_accounts_sum_eur": 9800000,
 				"netted_accounts": [
 					{
 						"item": "4021000",
@@ -357,5 +359,6 @@
 		"drilldown_slugs_en": [],
 		"general_finance_unit_slugs": [],
 		"levies": null
-	}
+	},
+	"plan_actual": null
 }
