@@ -194,7 +194,7 @@ listed in `manifest.json["tax_overview_corrections"]`, and returned by
 | `supplement` | for supplements | Supplement number (`1` for the 1st supplementary budget); omit for yearly budget plans. |
 | `page` | yes | 1-based PDF page where the tax overview table stands. |
 | `fiscal_year` | yes | Fiscal year of the column being corrected. |
-| `printed_head` | yes | Exact column head printed above the year (for example `"Ergebinis"` or `"Ergebnis"`); verified strictly against the loaded table so stale entries fail. |
+| `printed_head` | yes | Exact column head printed above the year (for example `"Ergebinis"` or `"Ergebnis"`), or `""` for an unlabeled column; verified strictly against the loaded table so stale entries fail. |
 | `corrected_kind` | yes | Resolved kind: `"result"` or `"plan"`. |
 | `reason` | yes | Evidence explaining the correction, shown in the release summary and `manifest.json`. |
 | `note` | yes | Plain-language German reader note surfaced in `getTaxOverview`. |
@@ -225,11 +225,13 @@ unlabeled column is classified and logged in the release summary:
 1. `fiscal_year >= plan_year` is always `"plan"`.
 2. When annual accounts are released for `fiscal_year`, the column's single
    accounts are compared against annual accounts within 1,000 EUR rounding:
-   zero discrepancies classify it as `"result"`; a `plan_year - 1` column
-   with any discrepancy, or an older column with more than 2 discrepancies,
-   classifies it as `"plan"`; an older column with 1–2 discrepancies remains
-   `"result"` so the specific cell discrepancy is flagged rather than hiding
-   the whole column as a plan.
+   zero discrepancies classify it as `"result"`; a column with 1–2 isolated
+   discrepancies (and fewer discrepancies than comparable lines, including
+   `plan_year - 1`) also classifies as `"result"` so each specific cell
+   discrepancy is flagged rather than hiding the whole column as a plan; more
+   than 2 discrepancies (or every comparable line differing) classify it as
+   `"plan"`. Any unlabeled column can also be classified explicitly via
+   `[[tax_overview_column]]` with `printed_head = ""`.
 3. Without annual accounts for that year, a cameral-budget footnote or
    `fiscal_year <= plan_year - 2` classifies as `"result"`, otherwise `"plan"`.
 
@@ -439,7 +441,7 @@ uv run --locked python -m haushalt.release \
     where a printed result differs beyond 1,000 EUR rounding), written to
     `published.haushalt_tax_overview` (`tax_overview.csv`) and
     `published.haushalt_tax_overview_correction`, and summarised with its
-    selected/kept row count, applied `[[tax_overview_column]]` entries, and
+    released row count, applied `[[tax_overview_column]]` entries, and
     any annual-accounts discrepancies. Footnotes marking cameral-budget years
     are preserved so `haushalt.freeze` derives `breaks` automatically in
     `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`).

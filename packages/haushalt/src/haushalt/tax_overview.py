@@ -18,6 +18,7 @@ Knows no municipality, year, page, or document filename.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -299,6 +300,35 @@ class TaxOverviewReconciliation:
     classified_unlabeled: tuple[tuple[int, int | None, int, int, str], ...] = ()
 
 
+_FINDING_NOTE_RE = re.compile(
+    r"^line\s+(\S+)\s+\((\d{4})\):\s+printed\s+(-?\d+)\s+TEUR,\s+computed\s+(-?\d+)\s+TEUR$"
+)
+
+
+def _is_rounding_finding_note(table: LoadedTaxOverviewTable, note: str) -> bool:
+    """Return True when ``note`` is a subtotal/balance finding within rounding tolerance."""
+    match = _FINDING_NOTE_RE.fullmatch(note)
+    if match is None:
+        return False
+    line_code, fy_str, printed_str, computed_str = match.groups()
+    fiscal_year = int(fy_str)
+    diff = abs(int(printed_str) - int(computed_str))
+    if line_code == "differenz":
+        return diff <= 1
+    if line_code == "summe_allgemeine_deckungsmittel":
+        section = "revenue"
+    elif line_code == "summe_umlagen":
+        section = "levy"
+    else:
+        return False
+    component_count = sum(
+        1
+        for cell in table.amounts
+        if cell.fiscal_year == fiscal_year and cell.section == section and not cell.is_total
+    )
+    return diff <= max(1, component_count)
+
+
 def _table_passes_after_head_fixes(
     table: LoadedTaxOverviewTable,
     fixed_raw_heads: Mapping[int, str],
@@ -308,14 +338,17 @@ def _table_passes_after_head_fixes(
         return True
     if table.check_status != "incomplete" or not table.check_notes:
         return False
-    # Only allow promoting an `incomplete` table when EVERY problem in check_notes is an
-    # unknown column head that has an explicit reviewed `[[tax_overview_column]]` fix.
+    # Allow promoting an `incomplete` table when EVERY problem in check_notes is either an
+    # unknown column head with an explicit reviewed `[[tax_overview_column]]` fix, an
+    # informational header note, or a subtotal/balance finding within rounding tolerance.
     remaining: list[str] = []
     for raw_note in table.check_notes.split("; "):
         note = raw_note.strip()
         if not note:
             continue
         if "non-sequential column numbers" in note or note == "columns read by headers":
+            continue
+        if _is_rounding_finding_note(table, note):
             continue
         matched_fix = False
         for fy, raw_head in fixed_raw_heads.items():
@@ -378,9 +411,11 @@ def _classify_unlabeled_column(
         if checked > 0:
             if not diffs:
                 return "result"
-            # A column with many accounts differing from annual accounts is a plan column;
-            # a prior-year (plan_year - 1) column with any discrepancy is also treated as plan.
-            if fiscal_year == source_plan_year - 1 or len(diffs) > 2:
+            # A column whose lines agree with annual accounts except for at most 2
+            # isolated exceptions (and fewer diffs than checked lines) is a result
+            # column so each specific discrepancy is flagged rather than hiding the
+            # whole column as a plan (also when fiscal_year == source_plan_year - 1).
+            if len(diffs) > 2 or len(diffs) >= checked:
                 return "plan"
             return "result"
     if footnote_text and "kameral" in footnote_text.lower():

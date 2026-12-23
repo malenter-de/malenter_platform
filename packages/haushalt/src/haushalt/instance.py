@@ -364,7 +364,7 @@ class TaxOverviewColumn:
     plan_year: int
     page: int
     fiscal_year: int
-    printed_head: str
+    printed_head: str | None
     corrected_kind: str
     reason: str
     note: str
@@ -800,8 +800,10 @@ def validate_corrections(
             section = "assign"
         elif isinstance(entry, SupplementUnit):
             section = "supplement_unit"
-        else:
+        elif isinstance(entry, TaxOverviewColumn):
             section = "tax_overview_column"
+        else:
+            section = "tax_overview_cell"
         index = counts.get(section, 0)
         counts[section] = index + 1
         _require_note_en_if_needed(
@@ -1549,11 +1551,20 @@ def parse_corrections(
 
             printed_head: str | None = None
             head_raw = entry.get("printed_head")
-            if not isinstance(head_raw, str) or not head_raw.strip():
+            if not isinstance(head_raw, str):
                 raise _corrections_error(
-                    path, f"{prefix}.printed_head", "must be a non-empty string"
+                    path, f"{prefix}.printed_head", "must be a string (use '' for unlabeled)"
                 )
-            printed_head = head_raw.strip()
+            if head_raw == "":
+                printed_head = None
+            elif not head_raw.strip():
+                raise _corrections_error(
+                    path,
+                    f"{prefix}.printed_head",
+                    "must be a non-empty string or '' for an unlabeled column",
+                )
+            else:
+                printed_head = head_raw.strip()
 
             kind_raw = entry.get("corrected_kind")
             if not isinstance(kind_raw, str) or kind_raw.strip() not in ("result", "plan"):
