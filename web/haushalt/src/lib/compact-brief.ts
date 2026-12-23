@@ -644,6 +644,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		maxRows: number | null;
 		compactBreaks?: boolean;
 		shortSources?: boolean;
+		compactIntro?: boolean;
 	}): string[] => {
 		if (!fsModel?.debtChart?.tableRows.length || !financeStats) {
 			return [cb.sec6NoDebtStatsNote, ""];
@@ -670,24 +671,17 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			seenDebtBreakKey.add(k);
 			return true;
 		});
-		const minShownYear = shownRows.length > 0 ? Number.parseInt(shownRows[0][0], 10) : 0;
-		const debtBreakSummary = opts.compactBreaks
-			? (() => {
-					const earlierYears = uniqueDebtBreaks.filter((bn) => bn.year < minShownYear).map((bn) => bn.year);
-					const recent = uniqueDebtBreaks.filter((bn) => bn.year >= minShownYear).map((bn) => `${bn.year}: ${bn.text}`);
-					const parts = [
-						...(earlierYears.length > 0 ? [`${earlierYears.join(", ")} (${developmentRoute(locale)})`] : []),
-						...recent,
-					];
-					return parts.join(" | ");
-				})()
-			: uniqueDebtBreaks.map((bn) => `${bn.year}: ${bn.text}`).join(" | ");
+		const debtBreakSummary = uniqueDebtBreaks
+			.map((bn) => {
+				const txt = opts.compactBreaks ? (bn.text.split(";")[0]?.trim() ?? bn.text) : bn.text;
+				return `${bn.year}: ${txt}`;
+			})
+			.join(" | ");
 		const srcList = (debtSources.length > 0 ? debtSources : financeStats.sources)
 			.map((s) => (opts.shortSources ? s.publisher : `${s.publisher} (${s.title})`))
 			.join("; ");
 		return [
-			cb.sec6DebtIntro,
-			"",
+			...(opts.compactIntro ? [] : [cb.sec6DebtIntro, ""]),
 			`${cb.sec6DebtColSource}: ${srcList}`,
 			...(debtBreakSummary ? ["", fill(cb.sec6DebtBreaksNote, { breaks: debtBreakSummary })] : []),
 			"",
@@ -794,13 +788,20 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 
 	const sec12Idx = lines.indexOf(`## ${cb.sec12Heading}`);
 	if (sec12Idx > debtInsertIdx) {
-		const attempts: { maxRows: number; compactBreaks?: boolean; shortSources?: boolean }[] = [
+		const attempts: {
+			maxRows: number;
+			compactBreaks?: boolean;
+			shortSources?: boolean;
+			compactIntro?: boolean;
+		}[] = [
 			{ maxRows: 8 },
 			{ maxRows: 6 },
 			{ maxRows: 6, shortSources: true },
-			{ maxRows: 6, shortSources: true, compactBreaks: true },
+			{ maxRows: 5, shortSources: true, compactBreaks: true },
 			{ maxRows: 4, shortSources: true, compactBreaks: true },
-			{ maxRows: 3, shortSources: true, compactBreaks: true },
+			{ maxRows: 4, shortSources: true, compactBreaks: true, compactIntro: true },
+			{ maxRows: 3, shortSources: true, compactBreaks: true, compactIntro: true },
+			{ maxRows: 2, shortSources: true, compactBreaks: true, compactIntro: true },
 		];
 		for (const opts of attempts) {
 			const trimmedLines = [...lines.slice(0, debtInsertIdx), ...buildDebtBlock(opts), ...lines.slice(sec12Idx)];
