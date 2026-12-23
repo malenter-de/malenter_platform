@@ -26,6 +26,7 @@ import {
 	type GlossaryTermId,
 	incomeAlternates,
 	incomeRoute,
+	investmentsRoute,
 	routes,
 	urlHost,
 	type YearViewMode,
@@ -35,6 +36,7 @@ import Layout from "../layouts/Layout.astro";
 import { getAccounts, getBudget, getLens, getPlan, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
+	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnFigure,
 	getColumnFigureIndex,
@@ -320,6 +322,13 @@ const controlBarGroups: ControlBarGroup[] = [
 				ariaLabel: `${t.ui.showExpenses} (${fiscalYear})`,
 			},
 			{ value: "income", label: t.ui.showIncome, isCurrent: true },
+			{
+				value: "investments",
+				label: t.ui.showInvestments,
+				href: investmentsRoute(locale, fiscalYear, canonicalInvestmentsView(ctx.entry, ctx.view)),
+				isCurrent: false,
+				ariaLabel: `${t.ui.showInvestments} (${fiscalYear})`,
+			},
 		],
 	},
 ];
@@ -433,7 +442,13 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 			)}
 			{hasColFigures && <TotalsStrip ariaLabel={totalsStrip.ariaLabel} items={totalsStrip.items} />}
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+			<ControlBar
+				ariaLabel={t.ui.controlBarLabel}
+				groups={controlBarGroups}
+				note={controlBarNote}
+				sourceJumpLabel={t.source.jumpLabel}
+				sourceJumpAriaLabel={t.source.jumpAriaLabel}
+			/>
 		</div>
 	</section>
 

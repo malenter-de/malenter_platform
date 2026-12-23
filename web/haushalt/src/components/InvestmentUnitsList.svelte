@@ -31,7 +31,11 @@ const hasAny = $derived(model.major.length > 0 || model.minor.length > 0);
 				{item.label}
 			{/if}
 			{#if item.areaLabel}
-				<span class="inv-unit-area" lang={item.areaLabelLang}>{item.areaLabel}</span>
+				<span class="inv-unit-area" lang={item.areaLabelLang}>
+					{item.areaLabel}{#if item.areaPrintedLabel}
+						{" "}(<span lang={item.areaPrintedLabelLang}>{item.areaPrintedLabel}</span>)
+					{/if}
+				</span>
 			{/if}
 		</span>
 		<span class="inv-unit-amount tnum" title={item.amountExact}>

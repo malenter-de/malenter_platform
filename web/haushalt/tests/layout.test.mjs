@@ -854,8 +854,8 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 
 		// --- Req 3 (M4): /daten/ & /methode/ trails, order, closed per-doc <details>, N5 punctuation ---
 		for (const [locale, dataRoute, methodRoute, expectedDataTrail, expectedMethodTrail] of [
-			["de", "/daten/", "/methode/", ["Start", "Daten"], ["Start", "Methode"]],
-			["en", "/en/data/", "/en/method/", ["Home", "Data"], ["Home", "Method"]],
+			["de", "/daten/", "/methode/", ["Start", "Quellen und Daten"], ["Start", "Methode"]],
+			["en", "/en/data/", "/en/method/", ["Home", "Sources and data"], ["Home", "Method"]],
 		]) {
 			const dataHtml = await readFile(routeToDistFile(distRealistic, dataRoute), "utf8");
 			const trailMatch = dataHtml.match(/<nav\b[^>]*class="trail[^"]*"[^>]*>([\s\S]*?)<\/nav>/i);
@@ -1148,7 +1148,7 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					`M1 1024px ${route}: .phone-menu-tools must stay hidden while .nav-tools is visible`,
 				);
 				assert.ok(
-					m.openLinks >= 5,
+					m.openLinks >= 3,
 					`M1 1024px ${route}: compact menu must expose navigation links (got ${m.openLinks})`,
 				);
 				assert.ok(

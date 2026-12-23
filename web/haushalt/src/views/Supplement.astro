@@ -119,6 +119,8 @@ const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ergebnisplan",
 	"finanzplan",
+	"investition",
+	"schulden-kredite",
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
@@ -168,11 +170,14 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 				</p>
 			)}
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} />
+			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} showSourceJump={false} />
 
 			<p class="back-row">
 				<a class="back-link" href={yearHref}>
 					{fill(p.backToYearLink, { year: planYear })}
+				</a>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
 				</a>
 			</p>
 		</div>
@@ -296,6 +301,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 								data-supplement-link={link.kind}
 							>
 								{link.label}
+								<span class="sr-only"> {p.sourceLinkForResult}</span>
 							</a>
 						</>
 					))}
@@ -363,6 +369,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 										data-supplement-link={link.kind}
 									>
 										{link.label}
+										<span class="sr-only"> {p.sourceLinkForFinancial}</span>
 									</a>
 								</>
 							))}
@@ -523,6 +530,7 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 															data-supplement-link="supplement-doc"
 														>
 															{unit.supplementPageLink.label}
+															<span class="sr-only"> {fill(p.sourceLinkForUnit, { unit: unit.name })}</span>
 														</a>
 													) : (
 														<span>–</span>

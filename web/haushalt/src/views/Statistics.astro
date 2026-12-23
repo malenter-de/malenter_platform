@@ -98,17 +98,20 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 				<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
 				<p class="eyebrow mono">{fill(fs.eyebrow, { firstYear: model.firstYear, lastYear: model.lastYear })}</p>
 				<h1 class="display-lg">{fs.pageHeading}</h1>
+				<p class="stats-subtitle">{fs.pageSubtitle}</p>
 				<p class="lead" data-stats-lead>{fs.lead}</p>
+				<p class="source-jump-row">
+					<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+						{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+					</a>
+				</p>
 
-				<div class="sources-strip arbo-surface" data-stats-sources>
+				<div id="quelle" class="sources-strip arbo-surface" data-stats-sources>
 					<p class="sources-title">{fs.sourcesHeading}</p>
 					<ul class="sources-list">
 						{model.sources.map((src) => (
 							<li data-stats-source={src.key}>
-								<span class="source-publisher" lang={dataLang}>
-									{src.publisher}
-								</span>
-								{": "}
+								{[<span class="source-publisher" lang={dataLang} set:text={src.publisher} />, ": "]}
 								{src.files.length === 1 ? (
 									<a class="source-link" href={src.files[0].url} rel="noopener noreferrer external">
 										{src.files[0].label}
@@ -144,7 +147,11 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 							</li>
 						))}
 					</ul>
-					<p class="sources-leaving">{t.source.leavingNotice}</p>
+					<p class="sources-leaving">
+						{t.source.leavingNotice} ·
+						<a class="source-link" href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
+						<a class="source-link" href={routes.data[locale]}>{t.nav.data}</a>
+					</p>
 				</div>
 			</div>
 		</section>
@@ -559,6 +566,13 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--area-text);
+}
+
+[data-stats-page] .stats-subtitle {
+	margin: -0.35rem 0 0;
+	font-size: 1.08rem;
+	font-weight: 560;
+	color: var(--muted);
 }
 
 [data-stats-page] .lead,

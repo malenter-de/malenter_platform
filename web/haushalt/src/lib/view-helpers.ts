@@ -12,6 +12,8 @@ import type {
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 
+import type { AreaEnglishNames } from "./instance-config.ts";
+import { resolveAreaEnglishName } from "./instance-config.ts";
 import type { TermTextSegment } from "./terms.ts";
 import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
 
@@ -43,6 +45,8 @@ export interface TotalsStripItem {
 export interface TrailStep {
 	label: string;
 	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	ariaLabel?: string;
 	href: string;
 }
@@ -256,6 +260,8 @@ export interface UnitEyebrowParts {
 	inAreaBefore?: string;
 	area?: string;
 	areaLang?: string;
+	areaPrinted?: string;
+	areaPrintedLang?: string;
 	inAreaAfter?: string;
 }
 
@@ -268,6 +274,7 @@ export function buildUnitEyebrow(
 	taskTrail: readonly NodeRef[],
 	locale: Locale,
 	index?: LensIndex | null,
+	areasEn?: AreaEnglishNames | null,
 ): UnitEyebrowParts {
 	const t = copy[locale].unitView;
 	const mappedKind = t.levelPlainNames[unitLevel];
@@ -277,7 +284,7 @@ export function buildUnitEyebrow(
 	if (!areaRef) {
 		return { kind, kindLang };
 	}
-	const areaDisp = displayNodeLabel(areaRef, locale, index);
+	const areaDisp = displayNodeLabel(areaRef, locale, index, areasEn);
 	const [beforeKind, afterKind = ""] = t.eyebrowInArea.split("{kind}");
 	const [inAreaBeforeRaw, inAreaAfter = ""] = afterKind.split("{area}");
 	const inAreaBefore = `${beforeKind}${inAreaBeforeRaw}`;
@@ -285,8 +292,10 @@ export function buildUnitEyebrow(
 		kind,
 		kindLang,
 		inAreaBefore,
-		area: areaDisp.label,
-		areaLang: areaDisp.labelLang,
+		area: areaDisp.baseLabel ?? areaDisp.label,
+		areaLang: areaDisp.baseLabel ? areaDisp.baseLabelLang : areaDisp.labelLang,
+		areaPrinted: areaDisp.note,
+		areaPrintedLang: areaDisp.noteLang,
 		inAreaAfter,
 	};
 }
@@ -318,29 +327,34 @@ export function resolveUnitShareSentenceKind(params: {
 }
 
 export interface DisplayedNodeLabel {
-	/** Full display label (e.g. "Allgemeine Finanzwirtschaft (im Plan ohne Zuordnung)" for single-child unassigned). */
+	/** Full display label (e.g. "Schools and culture (Schule und Kultur)" or "Allgemeine Finanzwirtschaft (im Plan ohne Zuordnung)"). */
 	label: string;
 	/** Language tag when rendered as a single string ("de" for printed German names on English pages). */
 	labelLang?: string;
-	/** Printed child name before a localized parenthetical note (set only for single-child unassigned). */
+	/** Leading label before a parenthetical note (e.g. English area name or sole unassigned child name). */
 	baseLabel?: string;
-	/** Language tag for `baseLabel` ("de" on English pages). */
+	/** Language tag for `baseLabel` (undefined for English area name; "de" for German child name on EN pages). */
 	baseLabelLang?: string;
-	/** Localized parenthetical text without brackets (e.g. "im Plan ohne Zuordnung" / "unassigned in plan"). */
+	/** Parenthetical text without brackets (e.g. German area name on EN pages, or "im Plan ohne Zuordnung"). */
 	note?: string;
+	/** Language tag for `note` ("de" when `note` holds the German original on English pages). */
+	noteLang?: string;
 }
 
 /**
  * Resolve the display label and optional `lang` tag for a node.
- * Official printed names stay German (`lang="de"` on English pages), whereas the
- * synthetic `unassigned` bucket translates into the page language (Req 8).
+ * On English pages, top-level product areas configured in `[framework.areas_en]`
+ * show `"English name (German original)"`; every other official printed name
+ * stays German (`lang="de"` on English pages), whereas the synthetic `unassigned`
+ * bucket translates into the page language (Req 8).
  * When `index` is provided and an `unassigned` bucket holds strictly one child,
  * show the child's name with "(im Plan ohne Zuordnung)" / "(unassigned in plan)".
  */
 export function displayNodeLabel(
-	node: { id?: string; kind: NodeKind; label: string },
+	node: { id?: string; kind: NodeKind; code?: string | null; label: string },
 	locale: Locale,
 	index?: LensIndex | null,
+	areasEn?: AreaEnglishNames | null,
 ): DisplayedNodeLabel {
 	if (node.kind === "unassigned" && index && node.id) {
 		const soleChild = getSingleUnassignedChild(index, { id: node.id, kind: node.kind });
@@ -360,7 +374,21 @@ export function displayNodeLabel(
 	if (node.kind === "unassigned" && locale !== "de") {
 		return { label: copy[locale].nodeKinds.unassigned, labelLang: undefined };
 	}
-	return { label: normalizePrintedLabel(node.label), labelLang: locale === "de" ? undefined : "de" };
+	const printed = normalizePrintedLabel(node.label);
+	if (locale === "en" && node.kind === "area") {
+		const englishName = resolveAreaEnglishName(node, areasEn);
+		if (englishName) {
+			return {
+				label: `${englishName} (${printed})`,
+				labelLang: undefined,
+				baseLabel: englishName,
+				baseLabelLang: undefined,
+				note: printed,
+				noteLang: "de",
+			};
+		}
+	}
+	return { label: printed, labelLang: locale === "de" ? undefined : "de" };
 }
 
 /** Map a budget column role to its corresponding glossary term id, or null if none applies. */
@@ -481,6 +509,7 @@ export function buildLensTrail(
 	lens: LensId,
 	view: YearViewMode = "default",
 	index?: LensIndex | null,
+	areasEn?: AreaEnglishNames | null,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -501,10 +530,12 @@ export function buildLensTrail(
 	}
 	for (const node of trailNodes) {
 		if (node.kind === "root") continue;
-		const disp = displayNodeLabel(node, locale, index);
+		const disp = displayNodeLabel(node, locale, index, areasEn);
 		steps.push({
-			label: disp.label,
-			labelLang: disp.labelLang,
+			label: disp.baseLabel ?? disp.label,
+			labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
+			printedLabel: disp.note,
+			printedLabelLang: disp.noteLang,
 			href: lensRoute(locale, fiscalYear, lens, node.id, view),
 		});
 	}
@@ -520,6 +551,7 @@ export function buildUnitTrail(
 	lens: LensId,
 	unitSlug: string,
 	view: YearViewMode = "default",
+	areasEn?: AreaEnglishNames | null,
 ): TrailStep[] {
 	const t = copy[locale];
 	const steps: TrailStep[] = [
@@ -548,11 +580,13 @@ export function buildUnitTrail(
 		if (!isLast && getSingleUnassignedChild(index, step)?.id === trailRefs[idx + 1]?.id) {
 			continue;
 		}
-		const disp = displayNodeLabel(step, locale, index);
+		const disp = displayNodeLabel(step, locale, index, areasEn);
 		if (isLast) {
 			steps.push({
-				label: disp.label,
-				labelLang: disp.labelLang,
+				label: disp.baseLabel ?? disp.label,
+				labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
+				printedLabel: disp.note,
+				printedLabelLang: disp.noteLang,
 				href: unitRoute(locale, fiscalYear, unitSlug, view),
 			});
 		} else {
@@ -560,8 +594,10 @@ export function buildUnitTrail(
 				? lensRoute(locale, fiscalYear, lens, step.id, view)
 				: lensRoute(locale, fiscalYear, lens, undefined, view);
 			steps.push({
-				label: disp.label,
-				labelLang: disp.labelLang,
+				label: disp.baseLabel ?? disp.label,
+				labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
+				printedLabel: disp.note,
+				printedLabelLang: disp.noteLang,
 				ariaLabel: `${disp.label} (${t.lenses[lens].name})`,
 				href,
 			});
@@ -777,6 +813,7 @@ function buildOuterRingAndParent(
 	col: ColumnRef,
 	subpageView: YearViewMode,
 	rootView: YearViewMode,
+	areasEn?: AreaEnglishNames | null,
 ): {
 	outerRing: OuterRingProps | null;
 	parentHref: string | undefined;
@@ -784,13 +821,13 @@ function buildOuterRingAndParent(
 	parentLabelLang: string | undefined;
 } {
 	const t = copy[locale];
-	const nodeDisp = displayNodeLabel(node, locale, index);
+	const nodeDisp = displayNodeLabel(node, locale, index, areasEn);
 	const outerCtx = computeOuterRingContext(index, node.id, col);
 	const rootTargetView = lens === "task" ? rootView : subpageView;
 	const rootPictureHref = `${lensRoute(locale, fiscalYear, lens, undefined, rootTargetView)}#${PICTURE_ANCHOR}`;
 
 	const formatOuterArc = (arc: NonNullable<typeof outerCtx>["highlight"], includeHref: boolean) => {
-		const disp = arc.node ? displayNodeLabel(arc.node, locale, index) : null;
+		const disp = arc.node ? displayNodeLabel(arc.node, locale, index, areasEn) : null;
 		const label = arc.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: t.explorer.otherSegment, count: arc.otherCount ?? 0 })
 			: (disp?.label ?? nodeDisp.label);
@@ -837,13 +874,13 @@ function buildOuterRingAndParent(
 	}
 	if (parentNode) {
 		if (parentNode.kind === "root") {
-			parentLabel = t.nodeKinds.root;
+			parentLabel = t.lenses[lens].rootParentLabel;
 			parentLabelLang = undefined;
 			parentHref = rootPictureHref;
 		} else {
-			const parentDisp = displayNodeLabel(parentNode, locale, index);
-			parentLabel = parentDisp.label;
-			parentLabelLang = parentDisp.labelLang;
+			const parentDisp = displayNodeLabel(parentNode, locale, index, areasEn);
+			parentLabel = parentDisp.baseLabel ?? parentDisp.label;
+			parentLabelLang = parentDisp.baseLabel ? parentDisp.baseLabelLang : parentDisp.labelLang;
 			parentHref = `${lensRoute(locale, fiscalYear, lens, parentNode.id, subpageView)}#${PICTURE_ANCHOR}`;
 		}
 	}
@@ -864,6 +901,7 @@ export function prepareLevelExplorer(
 	compareRows?: readonly CompareRow[] | null,
 	rootView: YearViewMode = view,
 	splitActualTotal?: number | null,
+	areasEn?: AreaEnglishNames | null,
 ): PreparedLevelExplorer {
 	const t = copy[locale];
 	const mode: FigureMode = isActual ? "actual" : "planned";
@@ -900,13 +938,13 @@ export function prepareLevelExplorer(
 				ringSubLabel = t.explorer.otherRowTag;
 			}
 		}
-		const disp = displayNodeLabel(item.node, locale, index);
+		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		return {
 			id: item.node.id,
 			label: disp.baseLabel ?? disp.label,
 			labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
 			printedLabel: disp.note,
-			printedLabelLang: undefined,
+			printedLabelLang: disp.noteLang,
 			amountShort: reported ? formatEuroShort(item.expenses, locale) : t.lensView.notReported,
 			amountExact: reported ? formatEuroExact(item.expenses, locale) : t.lensView.notReported,
 			shareLabel: reported ? formatShare(item.share, locale) : "–",
@@ -941,21 +979,25 @@ export function prepareLevelExplorer(
 
 	const segmentShortSources = grouped.segments.map((seg) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
-		const disp = segNode ? displayNodeLabel(segNode, locale, index) : null;
-		return seg.isOther ? t.explorer.otherSegment : (disp?.label ?? seg.label);
+		const disp = segNode ? displayNodeLabel(segNode, locale, index, areasEn) : null;
+		return seg.isOther ? t.explorer.otherSegment : (disp?.baseLabel ?? disp?.label ?? seg.label);
 	});
 	const segmentShortLabels = assignRingShortLabels(segmentShortSources);
 
 	const segments: ExplorerSegment[] = grouped.segments.map((seg, segIdx) => {
 		const segNode = seg.isOther ? null : (grouped.rows.find((r) => r.segmentKey === seg.key)?.node ?? null);
-		const disp = segNode ? displayNodeLabel(segNode, locale, index) : null;
+		const disp = segNode ? displayNodeLabel(segNode, locale, index, areasEn) : null;
 		const label = seg.isOther
 			? fill(t.explorer.otherSegmentWithCount, { label: seg.label, count: otherCount })
 			: (disp?.label ?? seg.label);
+		const shortLabel =
+			!seg.isOther && disp?.noteLang === "de" && disp.baseLabel && disp.note
+				? `${segmentShortLabels[segIdx]}\n(${disp.note})`
+				: segmentShortLabels[segIdx];
 		return {
 			key: seg.key,
 			label,
-			shortLabel: segmentShortLabels[segIdx],
+			shortLabel,
 			labelLang: seg.isOther ? undefined : disp ? disp.labelLang : dataLang,
 			isOther: seg.isOther,
 			amountShort: formatEuroShort(seg.expenses, locale),
@@ -980,7 +1022,7 @@ export function prepareLevelExplorer(
 				})
 			: undefined;
 
-	const nodeDisp = displayNodeLabel(node, locale, index);
+	const nodeDisp = displayNodeLabel(node, locale, index, areasEn);
 	const { outerRing, parentHref, parentLabel, parentLabelLang } = buildOuterRingAndParent(
 		index,
 		node,
@@ -990,6 +1032,7 @@ export function prepareLevelExplorer(
 		col,
 		view,
 		rootView,
+		areasEn,
 	);
 
 	const allUnreported = grouped.rows.length > 0 && reportedRowCount === 0;
@@ -1060,6 +1103,7 @@ export function prepareUnitKindExplorer(
 	col: ColumnRef,
 	subpageView: YearViewMode = "default",
 	rootView: YearViewMode = subpageView,
+	areasEn?: AreaEnglishNames | null,
 ): PreparedLevelExplorer | null {
 	if (!unitNode) return null;
 	const explained = explainNode(unitNode, [], col);
@@ -1215,7 +1259,7 @@ export function prepareUnitKindExplorer(
 			: undefined;
 
 	const { outerRing, parentHref, parentLabel, parentLabelLang } = primaryIndex
-		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView)
+		? buildOuterRingAndParent(primaryIndex, unitNode, locale, fiscalYear, lens, col, subpageView, rootView, areasEn)
 		: { outerRing: null, parentHref: undefined, parentLabel: undefined, parentLabelLang: undefined };
 
 	const exactAmount = formatAmtExact(totalExpenses);

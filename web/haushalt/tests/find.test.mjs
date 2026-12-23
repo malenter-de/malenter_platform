@@ -1129,20 +1129,12 @@ unit_names = []
 			}
 		}
 
-		// --- B3. Review 1 (r4) L1: compact desktop header spacing scoped strictly to 6-link pages ---
+		// --- B3. hh-nav-kiss: no data-nav-compact special case on any page ---
 		{
 			const homeHtml = await readFile(routeToDistFile(distSynth, "/"), "utf8");
-			assert.doesNotMatch(
-				homeHtml,
-				/class="wrap nav-inner"[^>]*data-nav-compact/,
-				"/: 5-link non-year page must keep untouched header spacing (no data-nav-compact)",
-			);
+			assert.doesNotMatch(homeHtml, /data-nav-compact/, "/: must carry no data-nav-compact");
 			const yearHtml = await readFile(routeToDistFile(distSynth, "/2026/"), "utf8");
-			assert.match(
-				yearHtml,
-				/class="wrap nav-inner"[^>]*data-nav-compact/,
-				"/2026/: 6-link year page (with Statistik + Verzeichnis) must opt into data-nav-compact",
-			);
+			assert.doesNotMatch(yearHtml, /data-nav-compact/, "/2026/: must carry no data-nav-compact");
 		}
 
 		// --- C. Static directory HTML: search box hidden without JS, topics listed first, equal-name disambiguation, moved unit ---
@@ -1174,14 +1166,14 @@ unit_names = []
 			);
 			// Directory header link present on directory page and carries aria-current="page".
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
-			const expectedNavText = locale === "de" ? de.nav.directoryHeader : en.nav.directoryHeader;
+			const expectedNavText = locale === "de" ? de.nav.directory : en.nav.directory;
 			assert.ok(
 				navLinksHtml.includes(expectedNavText) && navLinksHtml.includes('aria-current="page"'),
 				`${route}: header nav must highlight "${expectedNavText}" as current page`,
 			);
 		}
 
-		// --- D. Header links "Verzeichnis"/"Directory" on EVERY non-redirect year page (desktop + phone menu) ---
+		// --- D. Header links "Aufgaben A–Z"/"Tasks A–Z" on EVERY non-redirect year page (desktop + phone menu) ---
 		const allHtml = await collectHtmlFiles(distSynth);
 		let yearPageCount = 0;
 		for (const rel of allHtml) {
@@ -1193,7 +1185,7 @@ unit_names = []
 			const isEn = Boolean(yearMatch[1]);
 			const year = yearMatch[2];
 			const expectedHref = isEn ? `/en/${year}/index/` : `/${year}/verzeichnis/`;
-			const expectedWord = isEn ? "Directory" : "Verzeichnis";
+			const expectedWord = isEn ? "Tasks A–Z" : "Aufgaben A–Z";
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 			const phoneMenuHtml = html.match(/<details\b[^>]*data-phone-menu[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			assert.ok(
@@ -1222,30 +1214,32 @@ unit_names = []
 				const server = await startDistServer(distSynth);
 				const browser = await launchCdpBrowser(chromeBin);
 				try {
-					// review_2 M1: With FINANZSTATISTIK_API_DIR set (production header with 6 links on year pages),
-					// desktop header at 1280 px must stay single-row (<= 70 px) with all nav links and nav-tools
-					// on one line, and at 768 px must stay <= 2 rows (<= 120 px, not 3 rows / 159 px).
+					// hh-nav-kiss: unified 3-link main nav at 1280 px stays single-row (<= 72 px);
+					// at 768 px compact menu holds header to single row (<= 72 px).
 					for (const [vpW, vpH, maxHeaderH, requireSingleRow] of [
-						[1280, 800, 70, true],
-						[768, 800, 120, false],
+						[1280, 800, 72, true],
+						[768, 800, 72, false],
 					]) {
 						await browser.setViewport(vpW, vpH);
 						for (const route of ["/2026/", "/en/2026/"]) {
 							await browser.goto(`${server.origin}${route}`);
 							const hdr = await browser.eval(`(() => {
 								const header = document.querySelector("header.site-nav");
-								const navLinks = [...document.querySelectorAll("nav.nav-links a")];
+								const navLinks = [...document.querySelectorAll("nav.nav-links a")].filter((a) => {
+									const r = a.getBoundingClientRect();
+									return r.width > 0 && r.height > 0;
+								});
 								const tools = document.querySelector(".nav-tools");
 								const tops = navLinks.map((a) => Math.round(a.getBoundingClientRect().top));
-								const minTop = Math.min(...tops);
-								const maxTop = Math.max(...tops);
+								const minTop = tops.length > 0 ? Math.min(...tops) : 0;
+								const maxTop = tops.length > 0 ? Math.max(...tops) : 0;
 								const hRect = header.getBoundingClientRect();
 								const tRect = tools.getBoundingClientRect();
 								return {
 									headerH: Math.round(hRect.height),
 									linkCount: navLinks.length,
 									navLinkTopSpread: maxTop - minTop,
-									toolsSameRowAsNav: Math.abs(Math.round(tRect.top) - minTop) <= 8,
+									toolsSameRowAsNav: navLinks.length === 0 || Math.abs(Math.round(tRect.top) - minTop) <= 8,
 									sw: document.documentElement.scrollWidth,
 									vw: document.documentElement.clientWidth,
 								};
@@ -1255,8 +1249,8 @@ unit_names = []
 							);
 							assert.equal(
 								hdr.linkCount,
-								7,
-								`${vpW}px ${route}: expected 7 desktop links incl. Statistik + KI fragen + Verzeichnis`,
+								requireSingleRow ? 3 : 0,
+								`${vpW}px ${route}: expected ${requireSingleRow ? 3 : 0} visible desktop links`,
 							);
 							assert.ok(hdr.sw <= hdr.vw, `${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
 							assert.ok(

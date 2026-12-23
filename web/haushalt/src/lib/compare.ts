@@ -84,6 +84,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { nodeColumnResultHeldBackCount, nodeResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
+import type { AreaEnglishNames } from "./instance-config.ts";
 import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -215,10 +216,13 @@ export interface TrendNodeMeta {
 	id: string;
 	kind: "root" | "area" | "group";
 	label: string;
+	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	code: string | null;
 	colorSlot: ChartSlot;
 	/** Trail of root/area/group ancestors from root down to this node (inclusive) in the newest plan holding it. */
-	trail: { id: string; kind: "root" | "area" | "group"; label: string }[];
+	trail: { id: string; kind: "root" | "area" | "group"; label: string; code: string | null }[];
 }
 
 export interface TrendYearRow {
@@ -999,6 +1003,7 @@ export function preparePartsCompare(
 	plansByYear: ReadonlyMap<number, PlanSnapshot>,
 	locale: Locale,
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
+	areasEn?: AreaEnglishNames | null,
 ): PreparedPartsCompare {
 	const t = copy[locale];
 	const cmp = t.compare;
@@ -1136,7 +1141,7 @@ export function preparePartsCompare(
 					reasonText: cmp.reasons.no_year_in_release,
 				};
 
-		const childDisp = displayNodeLabel(child, locale, index);
+		const childDisp = displayNodeLabel(child, locale, index, areasEn);
 
 		const formatCsvComparisonCols = (
 			match: FigureMatchResult | null,
@@ -1238,8 +1243,10 @@ export function preparePartsCompare(
 
 		return {
 			id: child.id,
-			label: childDisp.label,
-			labelLang: childDisp.labelLang,
+			label: childDisp.baseLabel ?? childDisp.label,
+			labelLang: childDisp.baseLabel ? childDisp.baseLabelLang : childDisp.labelLang,
+			printedLabel: childDisp.note,
+			printedLabelLang: childDisp.noteLang,
 			href: getChildTargetHref(child, index, locale, ctx.fiscalYear, lens, ctx.subpageView ?? ctx.view),
 			currentAmountShort: partExpenses !== null ? formatEuroShort(partExpenses, locale) : null,
 			currentAmountExact: partExpenses !== null ? formatEuroExact(partExpenses, locale) : null,
@@ -1354,7 +1361,7 @@ export function collectTrendNodes(budget: Budget, plansByYear: ReadonlyMap<numbe
 			if (seen.has(node.id)) continue;
 			const trail = getTrail(taskIndex, node.id)
 				.filter((step): step is Node & { kind: "root" | "area" | "group" } => isTaskTrackableKind(step.kind))
-				.map((step) => ({ id: step.id, kind: step.kind, label: normalizePrintedLabel(step.label) }));
+				.map((step) => ({ id: step.id, kind: step.kind, label: normalizePrintedLabel(step.label), code: step.code }));
 			seen.set(node.id, {
 				id: node.id,
 				kind: node.kind,
@@ -1697,18 +1704,26 @@ export function prepareTrendPage(
 	locale: Locale,
 	population: Population | null = null,
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
+	areasEn?: AreaEnglishNames | null,
 ): PreparedTrendPage {
 	const t = copy[locale];
 	const ov = t.overview;
 	const tr = t.trend;
 	const pc = t.perCapita;
-	const dataLang = locale === "de" ? undefined : "de";
 
 	const allMeta = collectTrendNodes(budget, plansByYear);
-	const meta = allMeta.find((item) => item.id === nodeId);
-	if (!meta) {
+	const rawMeta = allMeta.find((item) => item.id === nodeId);
+	if (!rawMeta) {
 		throw new Error(`Trend node "${nodeId}" not found in any released plan's task lens.`);
 	}
+	const metaDisp = displayNodeLabel(rawMeta, locale, null, areasEn);
+	const meta: TrendNodeMeta = {
+		...rawMeta,
+		label: metaDisp.baseLabel ?? metaDisp.label,
+		labelLang: metaDisp.baseLabel ? metaDisp.baseLabelLang : metaDisp.labelLang,
+		printedLabel: metaDisp.note,
+		printedLabelLang: metaDisp.noteLang,
+	};
 
 	const navigable = getNavigableYears(budget);
 	const planningYears = getPlanningYears(budget);
@@ -2373,7 +2388,14 @@ export function prepareTrendPage(
 	const planYearsDesc = [...budget.plans].map((p) => p.plan_year).sort((a, b) => b - a);
 	const childMetaMap = new Map<
 		string,
-		{ id: string; kind: "area" | "group"; label: string; sortAmount: number; colorSlot: ChartSlot }
+		{
+			id: string;
+			kind: "area" | "group";
+			label: string;
+			code: string | null;
+			sortAmount: number;
+			colorSlot: ChartSlot;
+		}
 	>();
 	let hasUnitChild = false;
 	for (const py of planYearsDesc) {
@@ -2395,6 +2417,7 @@ export function prepareTrendPage(
 				id: child.id,
 				kind: child.kind,
 				label: normalizePrintedLabel(child.label),
+				code: child.code,
 				sortAmount,
 				colorSlot: nodeColour(taskIndex, child.id).slot,
 			});
@@ -2498,10 +2521,13 @@ export function prepareTrendPage(
 				return fill(tpl, { year: s.fy.fiscal_year, amount: formatEuroShort(s.value, locale) });
 			});
 
+			const partDisp = displayNodeLabel(part, locale, null, areasEn);
 			return {
 				id: part.id,
-				label: part.label,
-				labelLang: dataLang,
+				label: partDisp.baseLabel ?? partDisp.label,
+				labelLang: partDisp.baseLabel ? partDisp.baseLabelLang : partDisp.labelLang,
+				printedLabel: partDisp.note,
+				printedLabelLang: partDisp.noteLang,
 				href: trendRoute(locale, part.id),
 				colorSlot: part.colorSlot,
 				actualLabel: partNewestActual ? fill(tr.partActualLabel, { year: partNewestActual.year }) : null,
@@ -2527,9 +2553,12 @@ export function prepareTrendPage(
 	];
 	for (const step of meta.trail) {
 		if (step.kind === "root") continue;
+		const stepDisp = displayNodeLabel(step, locale, null, areasEn);
 		trailSteps.push({
-			label: step.label,
-			labelLang: dataLang,
+			label: stepDisp.baseLabel ?? stepDisp.label,
+			labelLang: stepDisp.baseLabel ? stepDisp.baseLabelLang : stepDisp.labelLang,
+			printedLabel: stepDisp.note,
+			printedLabelLang: stepDisp.noteLang,
 			href: trendRoute(locale, step.id),
 		});
 	}

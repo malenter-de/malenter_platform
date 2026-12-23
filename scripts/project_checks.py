@@ -137,6 +137,10 @@ ALLOWED_WEB_API_EXCEPTIONS: dict[tuple[str, str], str] = {
         "readFile",
     ): "Reads indicators.csv beside FINANZSTATISTIK_API_DIR to collect per-source publisher file URLs",
     (
+        "web/haushalt/src/lib/api/instance.ts",
+        "readFile",
+    ): "Reads instance.toml for English area names; goes when topics.ts finds the file through it",
+    (
         "web/haushalt/src/lib/api/topics.ts",
         "readFile",
     ): "Reads instance.toml and topics.toml to load curated budget topic definitions",

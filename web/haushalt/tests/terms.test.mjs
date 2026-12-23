@@ -333,13 +333,13 @@ test("Requirements 1–8 (built sites: fixture, accounts fixture, synthetic empt
 			}
 			assert.ok(glossaryIds[locale].size >= 14, `${route}: expected >= 14 glossary entries`);
 
-			// Req 8: /glossar/ trail is "Start › Begriffe" ("Home › Terms") with last entry as text.
+			// Req 8: /glossar/ trail is "Start › Glossar" ("Home › Glossary") with last entry as text.
 			const trail = html.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 			const links = [...trail.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
 			const current = trail.match(/<span\b[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/span>/i);
 			assert.ok(current, `${route}: last trail entry must be <span aria-current="page">`);
 			assert.deepEqual(links, [locale === "de" ? "Start" : "Home"], `${route}: trail link must be Start/Home`);
-			assert.equal(stripTags(current[1]), locale === "de" ? "Begriffe" : "Terms", `${route}: current trail text`);
+			assert.equal(stripTags(current[1]), locale === "de" ? "Glossar" : "Glossary", `${route}: current trail text`);
 		}
 
 		// ---- Site-wide invariants across every built page in distFixture ----

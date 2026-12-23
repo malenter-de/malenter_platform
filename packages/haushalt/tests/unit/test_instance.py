@@ -385,11 +385,16 @@ def test_load_instance_requires_root_levels_and_accepts_top_or_framework(tmp_pat
         (
             '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
             '[framework]\nkey_levels = ["Produkt"]\nroot_levels = ["Gesamtplan"]\n'
+            '[framework.areas_en]\n"1" = "Central administration"\n"2" = "Schools and culture"\n'
         ),
     )
     cfg3 = load_instance(tmp_path)
     assert cfg3.root_levels == ("Gesamtplan",)
     assert cfg3.framework.key_levels == ("Produkt",)
+    assert cfg3.framework.areas_en == (
+        ("1", "Central administration"),
+        ("2", "Schools and culture"),
+    )
 
 
 @pytest.mark.parametrize(
@@ -410,6 +415,21 @@ def test_load_instance_requires_root_levels_and_accepts_top_or_framework(tmp_pat
             'root_levels = ["Gesamtbudget"]\n',
             "[framework]\nkey_levels = [123]\n",
             "framework.key_levels[0]",
+        ),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            '[framework]\nareas_en = "bad"\n',
+            "framework.areas_en",
+        ),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            '[framework.areas_en]\n"1" = ""\n',
+            "framework.areas_en.1",
+        ),
+        (
+            'root_levels = ["Gesamtbudget"]\n',
+            '[framework.areas_en]\n"1" = 42\n',
+            "framework.areas_en.1",
         ),
         ('root_levels = "Gesamtbudget"\n', "", "root_levels"),
         ('root_levels = ["  "]\n', "", "root_levels[0]"),

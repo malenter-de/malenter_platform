@@ -22,6 +22,7 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
+import type { AreaEnglishNames } from "./instance-config.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
@@ -94,8 +95,9 @@ export interface DirectoryEntry {
 	id: string;
 	label: string;
 	labelLang?: string;
-	/** Optional parenthetical note in the page language (e.g. "im Plan ohne Zuordnung"). */
+	/** Optional parenthetical note in the page language (e.g. "im Plan ohne Zuordnung") or printed German area name on English pages. */
 	note?: string;
+	noteLang?: string;
 	/** Visible disambiguation when two entries share the exact same label (area, "Gebäude", etc.). */
 	disambiguator?: DirectoryDisambiguator;
 	/** Present when a 0 € unit only points elsewhere ("… ab 2026: 440104"). */
@@ -148,6 +150,8 @@ export interface DirectoryAreaLegendItem {
 	id: string;
 	label: string;
 	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	colorSlot: ChartSlot;
 }
 
@@ -195,11 +199,13 @@ interface RawEntry {
 	label: string;
 	labelLang?: string;
 	note?: string;
+	noteLang?: string;
 	kind: string;
 	kindLang?: string;
 	code?: string;
 	unitKey?: string;
 	areaLabel?: string;
+	areaLabelLang?: string;
 	groupLabel?: string;
 	deptLabel?: string;
 	deptTrailLabels?: string[];
@@ -226,8 +232,9 @@ export function prepareDirectory(params: {
 	locale: Locale;
 	topics?: readonly TopicConfig[];
 	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
+	areasEn?: AreaEnglishNames | null;
 }): PreparedDirectory {
-	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [], unitDetailsBySlug } = params;
+	const { taskIndex, deptIndex, col, fiscalYear, locale, topics = [], unitDetailsBySlug, areasEn } = params;
 	const t = copy[locale];
 	const dirCopy = t.directory;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -405,6 +412,8 @@ export function prepareDirectory(params: {
 			const groupNode = trail.find((step) => step.kind === "group");
 			const code = node.code ?? node.unit?.code ?? undefined;
 
+			const areaDisp = areaNode ? displayNodeLabel(areaNode, locale, taskIndex, areasEn) : null;
+
 			if (node.kind === "unit" && node.unit) {
 				if (seenUnitSlugs.has(node.unit.slug)) continue;
 				seenUnitSlugs.add(node.unit.slug);
@@ -424,7 +433,8 @@ export function prepareDirectory(params: {
 					kindLang: kindInfo.kindLang,
 					code,
 					unitKey: node.unit.key ?? undefined,
-					areaLabel: areaNode ? normalizePrintedLabel(areaNode.label) : undefined,
+					areaLabel: areaDisp?.label,
+					areaLabelLang: areaDisp?.labelLang,
 					groupLabel: groupNode ? normalizePrintedLabel(groupNode.label) : undefined,
 					deptLabel: deptLabelBySlug.get(node.unit.slug)
 						? normalizePrintedLabel(deptLabelBySlug.get(node.unit.slug) ?? "")
@@ -441,7 +451,7 @@ export function prepareDirectory(params: {
 			if (!hasChildren(taskIndex, node.id)) continue;
 			if (seenIds.has(`task-${node.id}`)) continue;
 			seenIds.add(`task-${node.id}`);
-			const disp = displayNodeLabel(node, locale, taskIndex);
+			const disp = displayNodeLabel(node, locale, taskIndex, areasEn);
 			rawEntries.push({
 				id: `task-${node.id}`,
 				nodeId: node.id,
@@ -449,10 +459,12 @@ export function prepareDirectory(params: {
 				label: disp.baseLabel ?? disp.label,
 				labelLang: disp.baseLabel ? disp.baseLabelLang : disp.labelLang,
 				note: disp.note,
+				noteLang: disp.noteLang,
 				kind: t.nodeKinds[node.kind],
 				kindLang: undefined,
 				code,
-				areaLabel: areaNode && areaNode.id !== node.id ? normalizePrintedLabel(areaNode.label) : undefined,
+				areaLabel: areaNode && areaNode.id !== node.id ? areaDisp?.label : undefined,
+				areaLabelLang: areaNode && areaNode.id !== node.id ? areaDisp?.labelLang : undefined,
 				groupLabel: groupNode && groupNode.id !== node.id ? normalizePrintedLabel(groupNode.label) : undefined,
 				...makeAmount(node),
 				href: lensRoute(locale, fiscalYear, "task", node.id, "default"),
@@ -559,11 +571,11 @@ export function prepareDirectory(params: {
 				badge = dirCopy.buildingTag;
 				if (entry.areaLabel) {
 					context = entry.areaLabel;
-					contextLang = dataLang;
+					contextLang = entry.areaLabelLang;
 				}
 			} else if (distinctAreas.size > 1 && entry.areaLabel) {
 				context = entry.areaLabel;
-				contextLang = dataLang;
+				contextLang = entry.areaLabelLang;
 			} else if (distinctGroups.size > 1 && entry.groupLabel) {
 				context = entry.groupLabel;
 				contextLang = dataLang;
@@ -572,7 +584,7 @@ export function prepareDirectory(params: {
 				contextLang = dataLang;
 			} else if (entry.areaLabel && entry.nodeKind === "unit") {
 				context = entry.areaLabel;
-				contextLang = dataLang;
+				contextLang = entry.areaLabelLang;
 			} else if (entry.unitKey) {
 				context = entry.unitKey;
 			} else if (entry.code) {
@@ -623,6 +635,7 @@ export function prepareDirectory(params: {
 			const topicSynonyms = [...(synonymsByNodeId.get(entry.nodeId) ?? [])];
 			const searchText = buildSearchHaystack([
 				entry.label,
+				entry.note,
 				entry.code,
 				entry.code?.replaceAll(".", ""),
 				entry.unitKey,
@@ -640,6 +653,7 @@ export function prepareDirectory(params: {
 				label: entry.label,
 				labelLang: entry.labelLang,
 				note: entry.note,
+				noteLang: entry.noteLang,
 				disambiguator,
 				moved: entry.moved,
 				ariaLabel,
@@ -704,10 +718,13 @@ export function prepareDirectory(params: {
 			.filter((n) => n.kind === "area")
 			.sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "", "de-DE", { numeric: true }));
 		for (const area of areas) {
+			const areaDisp = displayNodeLabel(area, locale, taskIndex, areasEn);
 			areaLegend.push({
 				id: area.id,
-				label: normalizePrintedLabel(area.label),
-				labelLang: dataLang,
+				label: areaDisp.baseLabel ?? areaDisp.label,
+				labelLang: areaDisp.baseLabel ? areaDisp.baseLabelLang : areaDisp.labelLang,
+				printedLabel: areaDisp.note,
+				printedLabelLang: areaDisp.noteLang,
 				colorSlot: nodeColour(taskIndex, area.id).slot,
 			});
 		}

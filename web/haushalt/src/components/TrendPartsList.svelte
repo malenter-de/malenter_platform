@@ -18,6 +18,8 @@ export interface TrendPartItem {
 	id: string;
 	label: string;
 	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
 	href: string;
 	colorSlot?: ChartSlot;
 	actualLabel: string | null;
@@ -54,7 +56,13 @@ const SPARK_H = 28;
 			data-slot={part.colorSlot ?? "neutral"}
 		>
 			<div class="part-main">
-				<a class="part-link" href={part.href} lang={part.labelLang}>{part.label}</a>
+				<span class="part-title">
+					<a class="part-link" href={part.href} lang={part.labelLang}>{part.label}</a>
+					{#if part.printedLabel}
+						{" "}
+						<span class="part-printed">(<span lang={part.printedLabelLang}>{part.printedLabel}</span>)</span>
+					{/if}
+				</span>
 				<div class="part-figures tnum">
 					{#if part.actualLabel && part.actualShort && part.actualExact}
 						<span class="part-fig">
@@ -163,6 +171,19 @@ const SPARK_H = 28;
 
 .part-link:hover {
 	color: var(--blue-hover);
+}
+
+.part-title {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem;
+}
+
+.part-printed {
+	font-size: 0.9rem;
+	font-weight: 450;
+	color: var(--muted);
 }
 
 .part-figures {

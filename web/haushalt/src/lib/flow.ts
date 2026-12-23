@@ -34,6 +34,7 @@ import {
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "./format.ts";
+import type { AreaEnglishNames } from "./instance-config.ts";
 import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
 
@@ -461,6 +462,7 @@ export function prepareFlowModel(
 	locale: Locale,
 	incomeBandHrefs?: ReadonlyMap<number, string>,
 	sourceDoc?: Document | null,
+	areasEn?: AreaEnglishNames | null,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
@@ -554,7 +556,7 @@ export function prepareFlowModel(
 	}
 
 	const rightBands: FlowBandView[] = d.rightAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale, index);
+		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		const amountShort = formatEuroShort(item.amount, locale);
 		const amountExact = formatEuroExact(item.amount, locale);
 		const share = item.amount / sideTotal;
@@ -632,7 +634,7 @@ export function prepareFlowModel(
 	}));
 
 	const zeroAreaRows: FlowZeroRowView[] = d.zeroAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale, index);
+		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		return {
 			label: disp.label,
 			labelLang: disp.labelLang,
@@ -650,7 +652,7 @@ export function prepareFlowModel(
 	}));
 
 	const unreportedAreaRows: FlowUnreportedRowView[] = d.unreportedAreaItems.map((item) => {
-		const disp = displayNodeLabel(item.node, locale, index);
+		const disp = displayNodeLabel(item.node, locale, index, areasEn);
 		return {
 			label: disp.label,
 			labelLang: disp.labelLang,

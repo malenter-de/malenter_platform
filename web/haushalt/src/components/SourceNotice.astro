@@ -32,6 +32,8 @@ interface Props {
 	leavingNotice: string;
 	methodHref: string;
 	methodLabel: string;
+	dataHref?: string;
+	dataLabel?: string;
 	extraNote?: string;
 	extraNoteSegments?: TermTextSegment[];
 	planDiffNote?: string;
@@ -63,6 +65,8 @@ const {
 	leavingNotice,
 	methodHref,
 	methodLabel,
+	dataHref,
+	dataLabel,
 	extraNote,
 	extraNoteSegments,
 	planDiffNote,
@@ -74,9 +78,12 @@ const {
 	apiHref,
 	apiUrl,
 } = Astro.props;
+const isEn = methodHref.startsWith("/en/");
+const resolvedDataHref = dataHref ?? (isEn ? "/en/data/" : "/daten/");
+const resolvedDataLabel = dataLabel ?? (isEn ? "Sources and data" : "Quellen und Daten");
 ---
 
-<aside class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
+<aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={ariaLabel ?? heading}>
 	{heading && <h2 class="source-heading">{heading}</h2>}
 	<p class="source-doc">
 		<strong lang={documentTitleLang}>{documentTitle}</strong>
@@ -128,6 +135,8 @@ const {
 	</p>
 	<p class="source-method">
 		<a class="source-method-link" href={methodHref}>{methodLabel}</a>
+		<span class="source-sep" aria-hidden="true"> · </span>
+		<a class="source-method-link" href={resolvedDataHref} data-source-data-link>{resolvedDataLabel}</a>
 	</p>
 	{extraNote && <p class="source-extra">{extraNoteSegments ? <TermText segments={extraNoteSegments} /> : extraNote}</p>}
 	{planDiffNote && (

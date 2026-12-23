@@ -14,9 +14,23 @@ import TrendPartsList from "../components/TrendPartsList.svelte";
 import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import { directoryRoute, glossaryAnchor, type GlossaryTermId, routes, trendAlternates } from "../i18n/routes.ts";
+import {
+	directoryRoute,
+	glossaryAnchor,
+	type GlossaryTermId,
+	routes,
+	statisticsRoute,
+	trendAlternates,
+	urlHost,
+} from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getBudget, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getBudget,
+	getFinanceStats,
+	getPopulation,
+	loadAreaEnglishNames,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import { hasAccountsResult, isAccountsOnlyActual } from "../lib/budget.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
 import { getColumnFinancial, prepareTrendInvestments, resolveRootFinancial } from "../lib/investments.ts";
@@ -40,15 +54,18 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, financeStats, areasEn] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
 ]);
-const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear);
+const newestPlanDoc = [...snapshots.values()].sort((a, b) => b.planYear - a.planYear)[0]?.document ?? null;
+const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, accountsDocsByYear, areasEn);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
@@ -194,7 +211,11 @@ const hasAnyTrendSupplement = Boolean(trendSupplementNotice || trendInvSupplemen
 const alternates = trendAlternates(isRoot ? undefined : meta.id);
 const parentStep = trend.trailSteps[trend.trailSteps.length - 2];
 
-const displayNodeName = isRoot ? t.nodeKinds.root : meta.label;
+const displayNodeName = isRoot
+	? t.nodeKinds.root
+	: meta.printedLabel
+		? `${meta.label} (${meta.printedLabel})`
+		: meta.label;
 const trendNodeId = formatNodeIdentifier({ id: meta.id, kind: meta.kind, code: meta.code }, locale) ?? meta.id;
 const pageTitle = isRoot
 	? tr.metaTitleRoot
@@ -210,9 +231,11 @@ const description = isRoot
 			municipality: budget.area.name,
 		});
 
-const eyebrowText = meta.code
-	? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
-	: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
+const eyebrowText = isRoot
+	? t.nav.trend
+	: meta.code
+		? fill(t.lensView.eyebrowWithCode, { kind: t.nodeKinds[meta.kind], code: meta.code })
+		: fill(t.lensView.eyebrowPlain, { kind: t.nodeKinds[meta.kind] });
 const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
 
 const heroTermTracker = createSectionTermTracker(locale, `trend-hero-${meta.id}`);
@@ -325,8 +348,19 @@ const distributionLink = {
 							part.kind === "text" ? (
 								part.value
 							) : part.key === "nodeName" ? (
-								dataLang ? (
-									<span lang={dataLang}>{meta.label}</span>
+								meta.printedLabel ? (
+									[
+										meta.labelLang ? <span lang={meta.labelLang}>{meta.label}</span> : meta.label,
+										" (",
+										meta.printedLabelLang ? (
+											<span lang={meta.printedLabelLang}>{meta.printedLabel}</span>
+										) : (
+											meta.printedLabel
+										),
+										")",
+									]
+								) : meta.labelLang ? (
+									<span lang={meta.labelLang}>{meta.label}</span>
 								) : (
 									meta.label
 								)
@@ -379,6 +413,21 @@ const distributionLink = {
 			{trend.newestYearNote && (
 				<p class="trend-newest-note" data-trend-newest-note={trend.newestYearNote.kind}>
 					{newestYearNoteSegments ? <TermText segments={newestYearNoteSegments} /> : trend.newestYearNote.text}
+				</p>
+			)}
+
+			<p class="source-jump-row">
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</p>
+
+			{financeStats && (
+				<p class="trend-stats-row" data-trend-statistics-link>
+					<span>{tr.statsLinkIntro}</span>{" "}
+					<a class="trend-stats-link" href={statisticsRoute(locale)}>
+						{t.nav.statistics}
+					</a>
 				</p>
 			)}
 		</div>
@@ -440,8 +489,19 @@ const distributionLink = {
 						part.kind === "text" ? (
 							<TermText segments={annotateTextWithTerms(part.value, yearsTermTracker)} />
 						) : part.key === "nodeName" ? (
-							!isRoot && dataLang ? (
-								<span lang={dataLang}>{displayNodeName}</span>
+							!isRoot && meta.printedLabel ? (
+								[
+									meta.labelLang ? <span lang={meta.labelLang}>{meta.label}</span> : meta.label,
+									" (",
+									meta.printedLabelLang ? (
+										<span lang={meta.printedLabelLang}>{meta.printedLabel}</span>
+									) : (
+										meta.printedLabel
+									),
+									")",
+								]
+							) : !isRoot && meta.labelLang ? (
+								<span lang={meta.labelLang}>{meta.label}</span>
 							) : (
 								displayNodeName
 							)
@@ -899,9 +959,18 @@ const distributionLink = {
 				</p>
 			) : null}
 
-			<p class="trend-source" data-trend-source>
-				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")} ·{" "}
-				<a href={routes.data[locale]}>{ov.sourceLineDataLink}</a> ·{" "}
+			<p id="quelle" class="trend-source" data-trend-source>
+				<strong>{ov.sourceLinePrefix}</strong> {trend.sourcePlanNames.join(", ")}
+				{newestPlanDoc && (
+					<>
+						{" · "}
+						<a href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+							{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+						</a>
+					</>
+				)}{" · "}
+				<a href={routes.method[locale]}>{t.source.methodLinkLabel}</a> ·{" "}
+				<a href={routes.data[locale]}>{t.nav.data}</a> ·{" "}
 				<a href={trend.csvHref} download={trend.csvFileName}>
 					{ov.sourceLineCsvLink}
 				</a>
@@ -933,6 +1002,30 @@ const distributionLink = {
 	font-size: 0.94rem;
 	color: var(--muted);
 	max-width: 68ch;
+}
+
+.trend-stats-row {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.trend-stats-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.trend-stats-link:hover {
+	color: var(--blue-hover);
 }
 
 .section-stack {

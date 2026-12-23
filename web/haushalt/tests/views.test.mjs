@@ -1352,8 +1352,8 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			assert.ok(downloadsSection, `Data page (${locale}) missing downloads section`);
 			const licenceMentions = downloadsSection[1].split(budgetList.release.licence).length - 1;
 			assert.ok(
-				licenceMentions >= datasetFileNames.length,
-				`Data page (${locale}) downloads section must state the licence beside each file (found ${licenceMentions})`,
+				licenceMentions >= 1,
+				`Data page (${locale}) downloads section must state the bundled licence in its intro (found ${licenceMentions})`,
 			);
 
 			const glossHtml = htmlByFile.get(routeToDistFile(routes.glossary[locale]));
@@ -1399,6 +1399,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				kernhaushalt: /\bKernhaushalt(?:s|es)?\b/i,
 				hebesatz: /\bHebesatz\b|\bHebesätze(?:n)?\b/i,
 				nachtragshaushalt: /\bNachtragshaushalt(?:s|es)?\b|\bNachtragshaushälte(?:n)?\b/i,
+				umlage: /\bSteuern und Umlagen\b|\bUmlage-Posten\b/,
+				"schulden-kredite":
+					/\bSchulden und Kredite\b|\bKreditaufnahmen und Tilgungen\b|\bSchulden laut amtlicher Statistik\b/i,
+				investition: /\bInvestitionen, Kreditaufnahmen\b|\bInvestitionen – zum Beispiel Gebäude\b/i,
+				zuweisung: /\bSchlüsselzuweisungen\b|\bSteuern und Zuweisungen\b/,
 			},
 			en: {
 				haushaltsplan: /\bbudget plans?\b/i,
@@ -1421,6 +1426,11 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				kernhaushalt: /\bcore budget\b/i,
 				hebesatz: /\bassessment rates?\b/i,
 				nachtragshaushalt: /\bsupplementary budgets?\b/i,
+				umlage: /\btaxes and levies\b|\bdistrict and state levies\b/i,
+				"schulden-kredite":
+					/\bdebt and loans\b|\binvestments, new borrowing and repayments\b|\bdebt according to official statistics\b/i,
+				investition: /\binvestments, new borrowing and repayments\b|\bPayments for investments\b/i,
+				zuweisung: /\btaxes or grants\b|\bkey grants\b/i,
 			},
 		};
 
@@ -1429,7 +1439,7 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 		const missingTermSentences = [];
 
 		for (const entry of expectedHtmlRoutes) {
-			if (entry.kind === "glossary") continue;
+			if (entry.kind === "glossary" || entry.kind === "askAi") continue;
 			const html = htmlByFile.get(routeToDistFile(entry.route));
 			const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
 			assert.ok(mainMatch, `${entry.locale}:${entry.route}: missing <main>`);
@@ -1440,16 +1450,26 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 				mainHtml = stripGermanTaggedElements(mainHtml);
 			}
 			const mainText = decodeHtmlEntities(mainHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+			// Exclude folded glossary definitions and inline popover definitions when detecting which
+			// terms a page's own prose uses, so one glossary entry mentioning another word does not
+			// demand that word on unrelated pages.
+			const bodyHtml = mainHtml
+				.replace(/<(?:details|aside)\b[^>]*class="[^"]*\bterm-notes\b[^"]*"[^>]*>[\s\S]*?<\/(?:details|aside)>/gi, "")
+				.replace(/<span\b[^>]*popover="auto"[^>]*>[\s\S]*?<\/span>/gi, "");
+			const bodyText = decodeHtmlEntities(bodyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
 			const glossaryEntries = (entry.locale === "de" ? de : en).pages.glossary.terms;
 
 			for (const termEntry of glossaryEntries) {
-				const pattern = glossaryTermPatterns[entry.locale][termEntry.id];
-				if (!pattern.test(mainText)) continue;
-
 				const expectedHref = glossaryAnchor(entry.locale, termEntry.id);
-				if (html.includes(`href="${expectedHref}"`)) {
+				const hasLink = html.includes(`href="${expectedHref}"`);
+				if (hasLink) {
 					linkedTermsByLocale[entry.locale].add(termEntry.id);
-				} else {
+				}
+
+				const pattern = glossaryTermPatterns[entry.locale][termEntry.id];
+				if (!pattern.test(bodyText)) continue;
+
+				if (!hasLink) {
 					missingTermLinks.push(`${entry.locale}:${entry.route} -> #${termEntry.id}`);
 				}
 

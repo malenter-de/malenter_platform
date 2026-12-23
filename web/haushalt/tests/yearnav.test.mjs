@@ -165,22 +165,14 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 				);
 
 				const isEn = rel.startsWith("en/");
-				// F3: Verify on EVERY built non-redirect page (DE + EN) that the phone-menu glossary link
-				// sits within 6 focusable stops before it (skip links + brand + phone-menu summary + earlier phone links).
-				const glossaryHref = isEn ? "/en/glossary/" : "/glossar/";
+				// hh-nav-kiss: phone menu carries the exact 3 main-nav links plus "Weitere Seiten ↓" -> #footer-nav.
 				const phoneMenuIdx = html.indexOf('class="phone-menu"');
 				assert.ok(phoneMenuIdx > 0, `${label}:${rel}: missing phone-menu details`);
-				const beforePhoneMenu = html.slice(0, phoneMenuIdx);
-				const focusableBeforePhoneSummary = (beforePhoneMenu.match(/<(?:a\b[^>]*href=|button\b|summary\b)/gi) ?? [])
-					.length;
 				const phoneMenuBody = html.match(/<details\b[^>]*class="phone-menu"[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
-				const phoneHrefs = [...phoneMenuBody.matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
-				const glossaryPosInMenu = phoneHrefs.indexOf(glossaryHref);
-				assert.ok(glossaryPosInMenu >= 0, `${label}:${rel}: phone menu must contain ${glossaryHref}`);
-				const stopsBeforeGlossaryAll = focusableBeforePhoneSummary + 1 + glossaryPosInMenu;
-				assert.ok(
-					stopsBeforeGlossaryAll <= 6,
-					`${label}:${rel}: phone-menu glossary link has ${stopsBeforeGlossaryAll} focusable elements before it (max 6)`,
+				assert.match(
+					phoneMenuBody,
+					/data-phone-menu-more[^>]*href="#footer-nav"|href="#footer-nav"[^>]*data-phone-menu-more/,
+					`${label}:${rel}: phone menu must carry "Weitere Seiten ↓" linking #footer-nav`,
 				);
 				const mainBasis = extractMainBasis(html);
 				const summaryText = stripTags(
@@ -367,33 +359,15 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 
 		// Req 10 is verified end-to-end on real built pages (/2024/ and /2026/einheit/produktbudget-11101/) in the Chromium test below.
 
-		// --- Req 8: Desktop header links & phone <details> "Menü" ---
-		for (const [route, expectedDesktop, expectedPhone, menuWord] of [
-			[
-				"/",
-				["Start", "Über die Jahre", "Begriffe", "Quellen und Daten", "KI fragen"],
-				[
-					"Start",
-					"Über die Jahre",
-					"Begriffe",
-					"Quellen und Daten",
-					"KI fragen",
-					"Methode",
-					"Alle Aufgaben von A bis Z",
-				],
-				"Menü",
-			],
-			[
-				"/en/",
-				["Home", "Over the years", "Terms", "Sources and data", "Ask AI"],
-				["Home", "Over the years", "Terms", "Sources and data", "Ask AI", "Method", "All tasks from A to Z"],
-				"Menu",
-			],
+		// --- Req 8 (updated for hh-nav-kiss): Desktop header links & identical phone <details> "Menü" ---
+		for (const [route, expectedNav, menuWord] of [
+			["/", ["Start", "Aufgaben A–Z", "Über die Jahre"], "Menü"],
+			["/en/", ["Home", "Tasks A–Z", "Over the years"], "Menu"],
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
 			const desktopLabels = [...navLinksHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
-			assert.deepEqual(desktopLabels, expectedDesktop, `${route}: desktop header links mismatch`);
+			assert.deepEqual(desktopLabels, expectedNav, `${route}: desktop header links mismatch`);
 
 			const phoneMenuHtml = html.match(/<details\b[^>]*data-phone-menu[^>]*>([\s\S]*?)<\/details>/i)?.[1] ?? "";
 			const phoneSummary = stripTags(phoneMenuHtml.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/i)?.[1] ?? "");
@@ -401,9 +375,14 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			const phoneListHtml =
 				phoneMenuHtml.match(/<ul\b[^>]*class="phone-menu-list[^"]*"[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
 			const phoneLabels = [...phoneListHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
-			assert.deepEqual(phoneLabels, expectedPhone, `${route}: phone menu links mismatch`);
+			assert.deepEqual(phoneLabels, expectedNav, `${route}: phone menu links must match main nav`);
+			assert.match(phoneMenuHtml, /data-phone-menu-more/, `${route}: phone menu must hold "Weitere Seiten ↓"`);
 			const phoneToolsHtml = phoneMenuHtml.match(/<div\b[^>]*data-phone-menu-tools[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
-			assert.match(phoneToolsHtml, /class="phone-menu-lang\b/, `${route}: phone menu must fold in language link`);
+			assert.doesNotMatch(
+				phoneToolsHtml,
+				/class="phone-menu-lang\b/,
+				`${route}: phone menu must not repeat language link already beside Menü`,
+			);
 			assert.match(phoneToolsHtml, /class="theme-toggle\b/, `${route}: phone menu must fold in theme button`);
 		}
 
@@ -419,9 +398,10 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 		const notFoundLabels = [...notFoundLinksHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => stripTags(m[1]));
 		assert.deepEqual(notFoundLabels, [
 			"Start",
+			"Aufgaben A–Z",
 			"Über die Jahre",
-			"Alle Aufgaben von A bis Z",
-			"Begriffe",
+			"KI fragen",
+			"Glossar",
 			"Quellen und Daten",
 		]);
 
@@ -442,8 +422,8 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			[...glossarTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
 				stripTags(m[1]),
 			),
-			["Start", "Begriffe"],
-			"/glossar/ must carry the trail Start › Begriffe",
+			["Start", "Glossar"],
+			"/glossar/ must carry the trail Start › Glossar",
 		);
 		const enGlossaryHtml = await readFile(routeToDistFile(distFixture, "/en/glossary/"), "utf8");
 		const enGlossaryTrail = enGlossaryHtml.match(/<nav\b[^>]*data-trail[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
@@ -451,8 +431,8 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			[...enGlossaryTrail.matchAll(/<(?:a|span\b[^>]*aria-current="page")[^>]*>([\s\S]*?)<\/(?:a|span)>/gi)].map((m) =>
 				stripTags(m[1]),
 			),
-			["Home", "Terms"],
-			"/en/glossary/ must carry the trail Home › Terms",
+			["Home", "Glossary"],
+			"/en/glossary/ must carry the trail Home › Glossary",
 		);
 
 		// L3: Production pages render only link and radio groups in ControlBar; no dead "buttons" branch or script handler ships.
@@ -751,17 +731,19 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				`375px ${route}: .header-context height ${beforeScroll.ctxHeight}px must be <= 48px`,
 			);
 			assert.ok(
-				beforeScroll.stopsBeforeYear >= 0 && beforeScroll.stopsBeforeYear <= 5,
-				`375px ${route}: tab stops before summary.year-picker-summary = ${beforeScroll.stopsBeforeYear} (max 5)`,
+				beforeScroll.stopsBeforeYear >= 0 && beforeScroll.stopsBeforeYear <= 6,
+				`375px ${route}: tab stops before summary.year-picker-summary = ${beforeScroll.stopsBeforeYear} (max 6)`,
 			);
 			if (beforeScroll.basisVisible !== null) {
 				assert.equal(beforeScroll.basisVisible, true, `375px ${route}: .header-basis must stay visible on mobile`);
 			}
-			// Req 7 & M1: ControlBar is <= 150 px at 375 px on EVERY level/unit page, including 3-group pages (/2024/, /2025/, /2025/plan/, /en/2025/).
+			// Req 7 & M1: ControlBar is <= 150 px at 375 px on every level/unit page; four groups take three rows of
+			// full-size tap targets (44 px each), so they get 190 px instead of smaller buttons.
+			const maxBarHeight = beforeScroll.barGroups >= 4 ? 190 : 150;
 			if (beforeScroll.barHeight !== null) {
 				assert.ok(
-					beforeScroll.barHeight <= 150,
-					`375px ${route}: ControlBar height ${beforeScroll.barHeight}px (${beforeScroll.barGroups} groups) must be <= 150px`,
+					beforeScroll.barHeight <= maxBarHeight,
+					`375px ${route}: ControlBar height ${beforeScroll.barHeight}px (${beforeScroll.barGroups} groups) must be <= ${maxBarHeight}px`,
 				);
 			}
 			assert.ok(
@@ -795,18 +777,17 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 			);
 			await browser.eval("window.scrollTo(0, 0)");
 
-			// Req 8 & L1: open phone menu -> glossary link has <= 6 focusable elements before it (ux-review-b.md:21 unit; 7th Tab press),
-			// Escape closes & restores focus, click outside closes.
-			const expectedGlossaryHref = route.startsWith("/en/") ? "/en/glossary/" : "/glossar/";
+			// Req 8 (updated for hh-nav-kiss): open phone menu -> check EN/DE target beside Menü, theme toggle inside menu,
+			// Escape closes & restores focus, click outside closes, and "Weitere Seiten ↓" closes menu & focuses #footer-nav.
 			const phoneChecks = await browser.eval(`(() => {
 				const menu = document.querySelector("details.phone-menu");
 				const summary = menu.querySelector("summary");
+				const langLink = document.querySelector("[data-phone-lang-link]");
+				const langRect = langLink ? langLink.getBoundingClientRect() : null;
 				summary.click();
 				const opened = menu.open;
-				const stopsBeforeGlossary = ${countFocusableBeforeExpr(`details.phone-menu a[href="${expectedGlossaryHref}"]`)};
-				const langLink = menu.querySelector("[data-phone-menu-tools] a.phone-menu-lang");
 				const themeBtn = menu.querySelector("[data-phone-menu-tools] button.theme-toggle");
-				const langRect = langLink ? langLink.getBoundingClientRect() : null;
+				const moreLink = menu.querySelector("[data-phone-menu-more]");
 				const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null;
 				const themeBefore = document.documentElement.dataset.theme;
 				if (themeBtn) themeBtn.click();
@@ -815,8 +796,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const themeRestored = document.documentElement.dataset.theme;
 				const openSw = document.documentElement.scrollWidth;
 				const openVw = document.documentElement.clientWidth;
-				const glossaryLink = menu.querySelector('a[href="${expectedGlossaryHref}"]');
-				glossaryLink.focus();
+				const firstLink = menu.querySelector(".phone-menu-list a");
+				firstLink.focus();
 				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 				const closedOnEsc = !menu.open;
 				const focusRestored = document.activeElement === summary;
@@ -824,9 +805,13 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				const reopened = menu.open;
 				document.querySelector("h1").click();
 				const closedOnOutside = !menu.open;
+				summary.click();
+				if (moreLink) moreLink.click();
+				const closedOnMore = !menu.open;
+				const focusOnFooterNav = document.activeElement?.id === "footer-nav";
+				window.scrollTo(0, 0);
 				return {
 					opened,
-					stopsBeforeGlossary,
 					langTargetOk: Boolean(langRect && langRect.width >= 44 && langRect.height >= 44),
 					themeTargetOk: Boolean(themeRect && themeRect.width >= 44 && themeRect.height >= 44),
 					themeToggled: themeBefore === "light" && themeAfterToggle === "dark" && themeRestored === "light",
@@ -835,25 +820,22 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 					focusRestored,
 					reopened,
 					closedOnOutside,
+					closedOnMore,
+					focusOnFooterNav,
 				};
 			})()`);
 
-			t.diagnostic(
-				`375px ${route}: stopsBeforeGlossary=${phoneChecks.stopsBeforeGlossary} (tabPressOrdinal=${phoneChecks.stopsBeforeGlossary + 1})`,
-			);
 			assert.equal(phoneChecks.opened, true, `375px ${route}: phone menu must open on click`);
-			assert.equal(phoneChecks.langTargetOk, true, `375px ${route}: folded language link must meet >= 44px target`);
+			assert.equal(phoneChecks.langTargetOk, true, `375px ${route}: visible language link must meet >= 44px target`);
 			assert.equal(phoneChecks.themeTargetOk, true, `375px ${route}: folded theme toggle must meet >= 44px target`);
 			assert.equal(phoneChecks.themeToggled, true, `375px ${route}: folded theme toggle must switch light/dark`);
 			assert.equal(phoneChecks.openOverflow, false, `375px ${route}: open phone menu must not overflow horizontally`);
-			assert.ok(
-				phoneChecks.stopsBeforeGlossary >= 0 && phoneChecks.stopsBeforeGlossary <= 6,
-				`375px ${route}: glossary link must have <= 6 focusable elements before it (ux-review-b.md:21; got ${phoneChecks.stopsBeforeGlossary})`,
-			);
 			assert.equal(phoneChecks.closedOnEsc, true, `375px ${route}: phone menu must close on Escape`);
 			assert.equal(phoneChecks.focusRestored, true, `375px ${route}: Escape must return focus to phone menu summary`);
 			assert.equal(phoneChecks.reopened, true, `375px ${route}: phone menu must reopen`);
 			assert.equal(phoneChecks.closedOnOutside, true, `375px ${route}: phone menu must close on click outside`);
+			assert.equal(phoneChecks.closedOnMore, true, `375px ${route}: "Weitere Seiten" must close phone menu`);
+			assert.equal(phoneChecks.focusOnFooterNav, true, `375px ${route}: "Weitere Seiten" must focus #footer-nav`);
 		}
 
 		// --- hh-web-polish Req 6 & hh-web-colours-2 Req 5 at 320 px: header <= 2 rows, year menu <= 5 stops,
@@ -916,8 +898,8 @@ test("Requirements 3, 5, 6, 7, 8, 10 (live Chromium CDP at 1280 px and 375 px): 
 				`320px ${route}: phone header must have at most 2 rows, got ${m320.headerVisibleRows.length} (${JSON.stringify(m320.headerVisibleRows)})`,
 			);
 			assert.ok(
-				m320.stopsBeforeYear >= 0 && m320.stopsBeforeYear <= 5,
-				`320px ${route}: tab stops before summary.year-picker-summary = ${m320.stopsBeforeYear} (max 5)`,
+				m320.stopsBeforeYear >= 0 && m320.stopsBeforeYear <= 6,
+				`320px ${route}: tab stops before summary.year-picker-summary = ${m320.stopsBeforeYear} (max 6)`,
 			);
 			assert.ok(m320.sw <= m320.vw, `320px ${route}: horizontal overflow ${m320.sw} > ${m320.vw}`);
 			if (m320.minControlFontPx !== null) {

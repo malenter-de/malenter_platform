@@ -18,6 +18,7 @@ import {
 	dataDocumentRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
+	incomeRoute,
 	investmentsAlternates,
 	investmentsRoute,
 	routes,
@@ -27,15 +28,24 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	loadAreaEnglishNames,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalYearView,
+	hasAccountsResult,
 	hasDistinctInvestmentsPlan,
 	hasPlanActualColumn,
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
 import { wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { extractIncomeKindsFromAccounts, extractIncomeKindsFromNode } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
 	extractNodeInvestmentKinds,
@@ -51,6 +61,7 @@ import {
 	buildSourceSupplementItems,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
@@ -70,9 +81,10 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree] = await Promise.all([
+const [plan, tree, areasEn] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const index = indexLensTree(tree);
 
@@ -163,6 +175,7 @@ const investmentUnits =
 				isAccountsFallback: false,
 				isProvisionalPlan: heroIsActual,
 				locale,
+				areasEn,
 			})
 		: rootFin.sourceKind === "accounts" && hasPlanActualColumn(ctx.entry)
 			? prepareInvestmentUnits({
@@ -175,11 +188,23 @@ const investmentUnits =
 					isAccountsFallback: true,
 					isProvisionalPlan: true,
 					locale,
+					areasEn,
 				})
 			: null;
 
 const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
 const yearHref = yearRoute(locale, fiscalYear, rootView);
+const hasIncomePage =
+	rootView === "default" && hasAccountsResult(ctx.entry) && ctx.entry.accounts
+		? extractIncomeKindsFromAccounts(
+				accounts ?? (await getAccounts(selected.area.ars, fiscalYear)),
+				ctx.entry.accounts.totals.income,
+			) !== null
+		: extractIncomeKindsFromNode(index.root, {
+				fiscalYear,
+				role: rootView === "plan" && ctx.entry.planned ? ctx.entry.planned.role : ctx.entry.best.role,
+			}) !== null;
+const incomeHref = hasIncomePage ? incomeRoute(locale, fiscalYear, rootView) : null;
 const currentHref = investmentsRoute(locale, fiscalYear, ctx.view);
 
 const trailSteps: TrailStep[] = [
@@ -189,7 +214,33 @@ const trailSteps: TrailStep[] = [
 ];
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const controlBarGroups: ControlBarGroup[] = [];
+const controlBarGroups: ControlBarGroup[] = [
+	{
+		id: "show",
+		label: t.ui.controlGroupShow,
+		options: [
+			{
+				value: "expenses",
+				label: t.ui.showExpenses,
+				href: yearHref,
+				isCurrent: false,
+				ariaLabel: `${t.ui.showExpenses} (${fiscalYear})`,
+			},
+			...(incomeHref
+				? [
+						{
+							value: "income",
+							label: t.ui.showIncome,
+							href: incomeHref,
+							isCurrent: false,
+							ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
+						},
+					]
+				: []),
+			{ value: "investments", label: t.ui.showInvestments, isCurrent: true },
+		],
+	},
+];
 if (basisControl.kind === "switch") {
 	controlBarGroups.push({
 		id: "basis",
@@ -227,6 +278,8 @@ const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
 	"ergebnisplan",
 	"finanzplan",
+	"investition",
+	"schulden-kredite",
 	"ertraege",
 	"aufwendungen",
 	"ergebnis",
@@ -238,6 +291,8 @@ const termIds: GlossaryTermId[] = [
 if ((plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
+const invSummaryTermTracker = createSectionTermTracker(locale, `inv-page-${fiscalYear}-${ctx.view}`);
+const invExplanationSegments = annotateTextWithTerms(invModel.explanationText, invSummaryTermTracker);
 const allTermNotes = buildTermNotes(termIds, locale);
 const trendInvestmentsHref = `${trendRoute(locale)}#${inv.sectionId}`;
 const kindsRegionLabel = fill(inv.kindsRegionLabel, { year: fiscalYear });
@@ -283,8 +338,19 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 			</h1>
 
 			{(controlBarGroups.length > 0 || controlBarNote) && (
-				<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+				<ControlBar
+					ariaLabel={t.ui.controlBarLabel}
+					groups={controlBarGroups}
+					note={controlBarNote}
+					showSourceJump={false}
+				/>
 			)}
+
+			<p class="source-jump-row">
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</p>
 		</div>
 	</section>
 
@@ -303,7 +369,11 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 
 			{invSupplementNotice && <SupplementNotice notice={invSupplementNotice} scope="investments-summary" />}
 
-			<InvestmentsSummary idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`} model={invModel} />
+			<InvestmentsSummary
+				idPrefix={`investments-page-${locale}-${fiscalYear}-${ctx.view}`}
+				model={invModel}
+				explanationSegments={invExplanationSegments}
+			/>
 
 			{investmentUnits && invUnitsSupplementNotice && (
 				<SupplementNotice notice={invUnitsSupplementNotice} scope="investments-units" />

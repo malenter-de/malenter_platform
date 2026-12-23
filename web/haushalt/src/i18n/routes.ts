@@ -135,6 +135,10 @@ export const glossaryTermIds = [
 	"einwohner-amtlich",
 	"kernhaushalt",
 	"hebesatz",
+	"umlage",
+	"schulden-kredite",
+	"investition",
+	"zuweisung",
 ] as const;
 
 export type GlossaryTermId = (typeof glossaryTermIds)[number];

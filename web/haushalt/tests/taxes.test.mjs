@@ -1321,6 +1321,7 @@ test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar hei
 					const ring = document.querySelector(".ring-svg");
 					return {
 						barHeight: bar ? Math.ceil(bar.getBoundingClientRect().height) : null,
+						barGroups: bar ? bar.querySelectorAll("[data-control-group]").length : 0,
 						stripBottom: strip ? Math.round(strip.getBoundingClientRect().bottom + window.scrollY) : -1,
 						ringTop: ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1,
 						sw: document.documentElement.scrollWidth,
@@ -1332,9 +1333,11 @@ test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar hei
 				);
 				assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 				if (m.barHeight !== null) {
+					// Four groups take three rows of 44 px tap targets on a phone.
+					const maxBarHeight = vp.width === 375 && m.barGroups >= 4 ? 190 : vp.maxBarHeight;
 					assert.ok(
-						m.barHeight <= vp.maxBarHeight,
-						`${vp.width}px ${route}: ControlBar height ${m.barHeight}px > ${vp.maxBarHeight}px`,
+						m.barHeight <= maxBarHeight,
+						`${vp.width}px ${route}: ControlBar height ${m.barHeight}px > ${maxBarHeight}px`,
 					);
 				}
 				if (m.stripBottom > 0) {

@@ -60,6 +60,8 @@ export const de = {
 		mainNav: "Hauptmenü",
 		phoneMenu: "Menü",
 		phoneMenuNav: "Seitenmenü",
+		morePages: "Weitere Seiten",
+		morePagesAria: "Weitere Seiten in der Fußzeile",
 		footerNav: "Fußzeile",
 		languageNav: "Sprache",
 		breadcrumb: "Pfad im Haushalt",
@@ -86,6 +88,7 @@ export const de = {
 		controlGroupForm: "Form",
 		showExpenses: "Ausgaben",
 		showIncome: "Einnahmen",
+		showInvestments: "Investitionen",
 		basisSwitchLabel: "Datengrundlage",
 		basisSwitchPrefix: "Zahlen:",
 		viewActual: "Ergebnis",
@@ -128,14 +131,14 @@ export const de = {
 	},
 	nav: {
 		home: "Start",
+		directory: "Aufgaben A–Z",
 		trend: "Über die Jahre",
-		glossary: "Begriffe",
+		questions: "Häufige Fragen",
+		glossary: "Glossar",
 		statistics: "Amtliche Statistik",
 		data: "Quellen und Daten",
 		askAi: "KI fragen",
 		method: "Methode",
-		directory: "Alle Aufgaben von A bis Z",
-		directoryHeader: "Verzeichnis",
 	},
 	prototype: {
 		label: "Prototyp",
@@ -150,7 +153,6 @@ export const de = {
 	},
 	perCapita: {
 		amountLine: "{amount} je Einwohnerin und Einwohner",
-		amountLineShort: "{amount} pro Kopf",
 		unitSwitchLabel: "Beträge gesamt oder je Einwohnerin und Einwohner",
 		choiceTotal: "gesamt",
 		choicePerCapita: "je Einwohnerin und Einwohner",
@@ -239,13 +241,13 @@ export const de = {
 			project: "Projekt und Rechtliches",
 		},
 		links: {
-			directory: "Alle Aufgaben von A bis Z",
-			statistics: "Amtliche Statistik: Kennzahlen ab {firstYear}",
-			askAi: "KI fragen: mit ChatGPT, Gemini oder Claude",
-			glossary: "Glossar: Begriffe in einem Satz",
-			method: "Methode: wie die Zahlen gelesen und geprüft werden",
-			data: "Daten und Downloads",
-			documents: "Originaldokumente (Quellen)",
+			directory: "Aufgaben A–Z",
+			questions: "Häufige Fragen",
+			statistics: "Amtliche Statistik",
+			askAi: "KI fragen",
+			glossary: "Glossar",
+			method: "Methode",
+			data: "Quellen und Daten",
 			licence: "Datenlizenz: {licence} ({host})",
 			licenceFile: "Lizenzhinweis (LICENSE.txt)",
 			sourceCode: "Quellcode ({host})",
@@ -319,6 +321,7 @@ export const de = {
 		task: {
 			name: "Nach Aufgabe",
 			rootTrail: "Nach Aufgabe ({year})",
+			rootParentLabel: "Alle Aufgaben",
 			switchLabel: "Nach Aufgabe",
 			explainer:
 				"Geordnet nach dem Produktrahmen des Landes (Produktbereich, Produktgruppe, Produkt) – vergleichbar über Jahre und Gemeinden.",
@@ -331,6 +334,7 @@ export const de = {
 		department: {
 			name: "Nach Zuständigkeit",
 			rootTrail: "Nach Zuständigkeit ({year})",
+			rootParentLabel: "Alle Ämter",
 			switchLabel: "Nach Zuständigkeit",
 			explainer: "Geordnet nach den eigenen Budgets und Zuständigkeiten, wie der Haushaltsplan sie abdruckt.",
 			rootRingHeading: "Die Zuständigkeiten {year}",
@@ -344,6 +348,7 @@ export const de = {
 		{
 			name: string;
 			rootTrail: string;
+			rootParentLabel: string;
 			switchLabel: string;
 			explainer: string;
 			rootRingHeading: string;
@@ -605,9 +610,9 @@ export const de = {
 			interestPartialOnlyNote:
 				"Hinweis: Zeigt nur die Zinsaufwendungen der allgemeinen Finanzwirtschaft ({shownExact}); der gesamte Haushalt weist hier keinen abweichenden Gesamtwert aus.",
 			districtLevyKeyFigure: "Kreisumlage {amount}",
-			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} auf der Einnahmenseite ansehen",
+			districtLevyKeyFigureLinkAria: "Kreisumlage {amount} – auf der Einnahmenseite ansehen",
 			interestKeyFigure: "Zinsen {amount}",
-			interestKeyFigureLinkAria: "Zinsen für Kredite ({amount}) auf der Einnahmenseite ansehen",
+			interestKeyFigureLinkAria: "Zinsen {amount} – Kreditzinsen auf der Einnahmenseite ansehen",
 			sourcePrefix: "Quelle:",
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:
@@ -655,9 +660,10 @@ export const de = {
 		metaDescriptionNode:
 			"Ausgaben für {nodeName} ({nodeId}) von {municipality} über alle veröffentlichten Haushaltsjahre: tatsächliche Ergebnisse und geplante Ansätze.",
 		breadcrumbRoot: "Über die Jahre",
-		headingRoot: "Wie haben sich die Ausgaben von {municipality} entwickelt?",
+		headingRoot: "Über die Jahre: Wie haben sich die Ausgaben von {municipality} entwickelt?",
 		headingNode: "Wie haben sich die Ausgaben für „{nodeName}“ entwickelt?",
 		leadBoth: "{actualYear} waren es tatsächlich {actualAmount}. Für {planYear} sind {planAmount} geplant.",
+		statsLinkIntro: "Schulden und Steuersätze über längere Zeiträume:",
 		leadActualOnly:
 			"{actualYear} waren es tatsächlich {actualAmount}. Für diese Ebene liegt in dieser Veröffentlichung kein Plan vor.",
 		leadPlanOnly:
@@ -729,19 +735,23 @@ export const de = {
 	},
 	directory: {
 		prompt: "Etwas Bestimmtes suchen?",
-		linkLabel: "Alle Aufgaben von A bis Z",
-		breadcrumb: "Verzeichnis",
+		linkLabel: "Aufgaben A–Z",
+		breadcrumb: "Aufgaben A–Z",
 		eyebrow: "Namensverzeichnis {year}",
-		metaTitle: "Verzeichnis A–Z – {basis} {year}",
+		metaTitle: "Aufgaben A–Z – {basis} {year}",
 		metaDescription:
 			"Alle Aufgabenbereiche, Produktgruppen, Zuständigkeiten und Einheiten im Haushalt {year} von {municipality} von A bis Z.",
-		heading: "Alle Aufgaben {year} von A bis Z",
+		heading: "Aufgaben A–Z",
+		subtitle: "Haushalt {year}",
+		skipAlpha: "Buchstaben überspringen",
 		lead: "{count} Einträge im Haushalt {year} ({status}), alphabetisch nach Name geordnet.",
 		searchLandmarkLabel: "Suche im Verzeichnis",
 		searchLabel: "Suchen im Verzeichnis",
 		searchPlaceholder: "z. B. Feuerwehr, Kita, Schwimmbad",
 		searchHint: "Filtert nach Name, Produktschlüssel und Alltagswörtern.",
 		searchClear: "Suche leeren",
+		askAiBesidePrompt: "Lieber fragen?",
+		searchEmptyAskPrefix: "Nichts gefunden? Probieren Sie",
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",
 		searchStatusOne: "1 Treffer für „{query}“.",
@@ -1072,7 +1082,8 @@ export const de = {
 		unitsShareBelowMin: "unter 0,1 %",
 	},
 	financeStats: {
-		pageHeading: "Finanzen laut amtlicher Statistik",
+		pageHeading: "Amtliche Statistik",
+		pageSubtitle: "Finanzen laut amtlicher Statistik",
 		breadcrumb: "Amtliche Statistik",
 		eyebrow: "Amtliche Statistik · {firstYear}–{lastYear}",
 		lead: "Diese Kennzahlen leiten andere Stellen nach einheitlichen Regeln aus den kommunalen Abschlüssen ab – sie können daher von den Haushaltsplänen und Jahresabschlüssen der Gemeinde auf den anderen Seiten abweichen.",
@@ -1150,13 +1161,16 @@ export const de = {
 		homeCardTotalInline: "{amount} gesamt",
 		homeCardSubline: "{label} · Stand {year}",
 		homeCardSourcePrefix: "Stand {year} · Quelle:",
-		homeCardLink: "Alle Kennzahlen {firstYear}–{lastYear} ansehen",
+		homeCardLink: "Amtliche Statistik",
 		yearRootLinePrefix: "Schulden laut amtlicher Statistik ({year}):",
 		yearRootLineValue: "{amount} je Einwohnerin und Einwohner",
-		yearRootLineLink: "Zur Statistikseite ({firstYear}–{lastYear})",
+		yearRootLineLink: "Amtliche Statistik",
 	},
 	source: {
 		heading: "Quelle",
+		jumpLabel: "Quelle",
+		jumpAriaLabel: "Quelle am Seitenende",
+		dataLinkLabel: "Quellen und Daten",
 		docNoticeLabel: "Quelle: {title} ({planYear})",
 		docNoticeLabelUnique: "Quelle: {title} ({planYear}, {id})",
 		pagesSingle: "PDF-Seite {page}",
@@ -1180,7 +1194,7 @@ export const de = {
 		linkLabel: "Originaldokument bei der herausgebenden Stelle öffnen ({host})",
 		docLinkLabel: "„{title}“ bei der herausgebenden Stelle öffnen ({host})",
 		leavingNotice: "Sie verlassen damit dieses Portal und öffnen die Datei direkt bei der herausgebenden Stelle.",
-		methodLinkLabel: "So werden diese Zahlen gelesen und geprüft",
+		methodLinkLabel: "Methode: so werden diese Zahlen gelesen und geprüft",
 		partialPlansNote:
 			"Hinweis: Die gezeigten Gesamtsummen sind die Summe der freigegebenen Teilpläne, nicht der abgedruckte Gesamthaushalt.",
 		heldBackOne: "Hinweis: Aus diesem Haushaltsplan ist 1 Tabelle zurückgehalten.",
@@ -1209,7 +1223,7 @@ export const de = {
 		refileMovedBetweenPageAndUnit: " Zahlen, die zur Einheit ",
 		refileMovedAfterUnit: " gehören; sie werden dort gezeigt.",
 		pageLinkText: "Seite {page} ({host})",
-		pageLinkAria: "Seite {page} in {docLabel} bei {host} öffnen",
+		pageLinkAria: "Seite {page} ({host}) – {docLabel} öffnen",
 		ancestorPrefix: "Enthält korrigierte Zahlen aus dem Originaldokument:",
 		compactPrefix: "Korrigierte Zahlen ({docLabel}):",
 		compactYearPrefix: "{year} ({docLabel}):",
@@ -1217,7 +1231,7 @@ export const de = {
 		compactRefileText: "im Original unter „{heading}“",
 		compactMoreChanges: "und {count} weitere",
 		dataPageLink: "Vollständiger Hinweis auf der Datenseite",
-		dataPageLinkAria: "Vollständiger Hinweis zu {docLabel} auf der Datenseite",
+		dataPageLinkAria: "Vollständiger Hinweis auf der Datenseite ({docLabel})",
 		markAlt: "enthält korrigierte Zahlen",
 		chartLegend: "korrigierte Zahlen (Originalfehler)",
 		detailOne: "{docLabel}: 1 Korrektur",
@@ -1326,20 +1340,17 @@ export const de = {
 		areasHeadingPlanned: "Wofür {year}? (geplant)",
 		areasHeadingActual: "Wofür {year}? (tatsächlich)",
 		askAiPrompt: "Lieber fragen?",
-		askAiLink: "So geht es mit Ihrer KI-App",
+		askAiLink: "KI fragen",
 		areasExplainer:
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
 		areasYearLink: "Das ganze Jahr {year} ansehen",
 		topicsHeading: "Häufig gesucht",
-		trendLink: "Als Tabelle und nach Aufgaben: Über die Jahre",
-		linksHeading: "Weiterführende Seiten",
-		linkData: "Daten und Downloads",
-		linkMethod: "So entstehen die Zahlen",
-		linkGlossary: "Glossar",
+		trendLinkPrefix: "Als Tabelle und nach Aufgaben:",
+		trendLink: "Über die Jahre",
 		sourceLinePrefix: "Quelle:",
 		sourceLinePlan: "Haushaltsplan {planYear}",
 		sourceLineAccounts: "Jahresabschluss {year}",
-		sourceLineDataLink: "Alle Quellen und Daten",
+		sourceLineDataLink: "Quellen und Daten",
 		sourceLineCsvLink: "Tabelle als CSV herunterladen",
 	},
 	totalsStrip: {
@@ -1462,8 +1473,9 @@ export const de = {
 	},
 	pages: {
 		data: {
-			heading: "Daten",
+			heading: "Quellen und Daten",
 			lead: "Hier stehen der Veröffentlichungsstand, die eingelesenen Originaldokumente und alle Adressen der Lese-Schnittstelle (API).",
+			jumpNavLabel: "Abschnitte auf dieser Seite",
 			releaseHeading: "Aktuelle Veröffentlichung",
 			releaseLabel: "Release",
 			releaseDate: "Veröffentlicht am",
@@ -1529,20 +1541,18 @@ export const de = {
 				"Die vollständigen Dateien dieser Veröffentlichung stehen zum Herunterladen bereit (Lizenz: {licence}); einzelne Tabellen lassen sich zusätzlich auf jeder Einheitsseite als CSV speichern.",
 			datasetFiles: {
 				"amounts.csv":
-					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) als flache Tabelle mit einer Zeile je Betrag in ganzen Euro; Spalten für Nachträge: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) als flache Tabelle mit einer Zeile je Betrag in ganzen Euro; Spalten für Nachträge: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
 				"amounts.parquet":
-					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) im spaltenorientierten Parquet-Format mit den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived (Lizenz: {licence}).",
-				"units.csv":
-					"Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung (Lizenz: {licence}).",
+					"Alle gültigen Beträge (inkl. angewandter Nachtragshaushalte) im spaltenorientierten Parquet-Format mit den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
+				"units.csv": "Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung.",
 				"documents.csv":
-					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen (Lizenz: {licence}).",
-				"datapackage.json":
-					"Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien (Lizenz: {licence}).",
+					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen.",
+				"datapackage.json": "Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien.",
 				"manifest.json":
-					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
 				"LICENSE.txt": "Lizenzhinweis ({licence}) mit Verweis auf den Lizenztext und der erbetenen Quellenangabe.",
 			} as Record<string, string>,
-			datasetFileFallback: "Datei dieser Veröffentlichung (Lizenz: {licence}).",
+			datasetFileFallback: "Datei dieser Veröffentlichung.",
 			apiHeading: "Adressen der Lese-Schnittstelle (eingefrorene Antworten)",
 			apiIntro:
 				"Diese Dateien werden je Veröffentlichung eingefroren bereitgestellt; ein eigener API-Server läuft derzeit noch nicht. Jede Adresse liefert eine statische JSON-Datei derselben Struktur, wie sie eine laufende Schnittstelle ausgeben würde.",
@@ -1584,14 +1594,12 @@ export const de = {
 					"Die vollständigen Dateien dieser Veröffentlichung der Bevölkerungsdaten stehen zum Herunterladen bereit (Lizenz: {licence}).",
 				fileLinkAriaLabel: "{fileName} (Bevölkerungsdaten)",
 				datasetFiles: {
-					"population.csv":
-						"Alle veröffentlichten amtlichen Einwohnerzahlen als flache CSV-Tabelle je Stichtag (Lizenz: {licence}).",
+					"population.csv": "Alle veröffentlichten amtlichen Einwohnerzahlen als flache CSV-Tabelle je Stichtag.",
 					"population.parquet":
-						"Alle veröffentlichten amtlichen Einwohnerzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
-					"datapackage.json":
-						"Frictionless-Data-Paketbeschreibung der Bevölkerungsdaten mit Spaltentypen (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Einwohnerzahlen im spaltenorientierten Parquet-Format.",
+					"datapackage.json": "Frictionless-Data-Paketbeschreibung der Bevölkerungsdaten mit Spaltentypen.",
 					"manifest.json":
-						"Maschinenlesbare Beschreibung der Bevölkerungs-Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+						"Maschinenlesbare Beschreibung der Bevölkerungs-Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
 					"LICENSE.txt":
 						"Lizenzhinweis ({licence}) für die Bevölkerungsdaten mit der erbetenen Quellenangabe der herausgebenden Stelle.",
 				} as Record<string, string>,
@@ -1619,13 +1627,12 @@ export const de = {
 				fileLinkAriaLabel: "{fileName} (Amtliche Finanzstatistik)",
 				datasetFiles: {
 					"indicators.csv":
-						"Alle veröffentlichten amtlichen Finanzkennzahlen als flache CSV-Tabelle mit Quelle, Lizenz und Prüfsumme je Zeile (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Finanzkennzahlen als flache CSV-Tabelle mit Quelle, Lizenz und Prüfsumme je Zeile.",
 					"indicators.parquet":
-						"Alle veröffentlichten amtlichen Finanzkennzahlen im spaltenorientierten Parquet-Format (Lizenz: {licence}).",
-					"datapackage.json":
-						"Frictionless-Data-Paketbeschreibung der amtlichen Finanzstatistik mit Spaltentypen (Lizenz: {licence}).",
+						"Alle veröffentlichten amtlichen Finanzkennzahlen im spaltenorientierten Parquet-Format.",
+					"datapackage.json": "Frictionless-Data-Paketbeschreibung der amtlichen Finanzstatistik mit Spaltentypen.",
 					"manifest.json":
-						"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Quellen, Lizenz, Dateiliste und Prüfsummen (Lizenz: {licence}).",
+						"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Quellen, Lizenz, Dateiliste und Prüfsummen.",
 					"LICENSE.txt":
 						"Lizenzhinweis ({licence}) für die amtliche Finanzstatistik mit den Quellenangaben aller enthaltenen Stellen.",
 				} as Record<string, string>,
@@ -1927,6 +1934,42 @@ export const de = {
 					definition:
 						"Der Prozentsatz, mit dem die Gemeinde selbst bestimmt, wie hoch Grundsteuer und Gewerbesteuer vor Ort ausfallen. Ein höherer Hebesatz bedeutet höhere Steuern für Eigentümerinnen und Eigentümer sowie Betriebe.",
 				},
+				{
+					id: "umlage",
+					term: "Umlage",
+					germanTerm: null,
+					short:
+						"Ein verpflichtender Beitrag, den die Gemeinde an den Kreis, das Amt oder das Land abführt, meist abhängig von ihrer Steuerkraft.",
+					definition:
+						"Ein verpflichtender Beitrag, den eine Gemeinde aus ihren laufenden Einnahmen an den Kreis, ein Amt, einen Zweckverband oder das Land abführt, etwa die Kreisumlage oder die Gewerbesteuerumlage. Die Höhe richtet sich meist nach der Steuerkraft der Gemeinde.",
+				},
+				{
+					id: "schulden-kredite",
+					term: "Schulden und Kredite",
+					germanTerm: null,
+					short:
+						"Geliehenes Geld für Investitionen oder kurzfristige Engpässe, das die Gemeinde später mit Zinsen zurückzahlen (tilgen) muss.",
+					definition:
+						"Geliehenes Geld, das eine Gemeinde vor allem für größere Investitionen aufnimmt und über Jahre hinweg zurückzahlt (Tilgung). Neue Kreditaufnahmen und Tilgungen stehen im Finanzplan, die laufenden Zinsen im Ergebnisplan und der gesamte Schuldenstand in der amtlichen Statistik.",
+				},
+				{
+					id: "investition",
+					term: "Investition",
+					germanTerm: null,
+					short:
+						"Ausgaben für dauerhafte Werte wie Gebäude, Straßen oder Fahrzeuge, die über viele Jahre genutzt werden.",
+					definition:
+						"Ausgaben für langlebige Güter und Bauvorhaben wie Schulen, Straßen, Grundstücke oder Fahrzeuge, die nicht im laufenden Betrieb verbraucht werden. Sie erscheinen als Ein- und Auszahlungen im Finanzplan, während sich ihr Wertverlust im Ergebnisplan als Abschreibung niederschlägt.",
+				},
+				{
+					id: "zuweisung",
+					term: "Zuweisung",
+					germanTerm: null,
+					short:
+						"Geld, das die Gemeinde vom Land, vom Bund oder vom Kreis erhält – allgemein für den Haushalt oder zweckgebunden für eine bestimmte Aufgabe.",
+					definition:
+						"Geld, das eine Gemeinde von einer anderen öffentlichen Stelle wie Land, Bund oder Kreis erhält. Allgemeine Schlüsselzuweisungen gleichen unterschiedliche Steuerkraft aus; zweckgebundene Zuweisungen und Fördermittel unterstützen einzelne Aufgaben oder Investitionen.",
+				},
 			] as GlossaryEntry[],
 		},
 		notFound: {
@@ -2044,6 +2087,9 @@ export const de = {
 			colInForce: "Jetzt gültig",
 			colDiff: "Änderung",
 			colSource: "Beleg",
+			sourceLinkForUnit: "für {unit}",
+			sourceLinkForResult: "für den Gesamtergebnisplan",
+			sourceLinkForFinancial: "für den Gesamtfinanzplan",
 			measureIncome: "Einnahmen",
 			measureExpenses: "Ausgaben",
 			measureResult: "Ergebnis",

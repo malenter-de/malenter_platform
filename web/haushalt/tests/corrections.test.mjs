@@ -2138,7 +2138,9 @@ test("whole-budget printed-vs-units notices: D6 missing loans, D7 result diff, r
 });
 
 test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan investments views only, D7 above breakdown", async () => {
-	const tmpBase = await mkdtemp(path.join(repoRoot, "_workspace/test-whole-diff-"));
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-whole-diff-"));
 	try {
 		const apiDir = path.join(tmpBase, "api");
 		const distDir = path.join(tmpBase, "dist");

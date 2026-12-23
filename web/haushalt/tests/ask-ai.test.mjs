@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import astroConfig from "../astro.config.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { briefTopicPart, briefTopicRoute, compactBriefRoutes } from "../src/i18n/routes.ts";
+import { briefTopicPart, briefTopicRoute, compactBriefRoutes, routes } from "../src/i18n/routes.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt, MAX_ASK_AI_PROMPT_CHARS } from "../src/lib/ask-ai.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
@@ -1645,6 +1645,19 @@ test("Build (Reqs 1–7): split files match pages, head links, llms.txt, sitemap
 		}
 		assert.ok(checkedPages > 50, `Expected > 50 HTML pages checked, got ${checkedPages}`);
 
+		// Start page Ask AI link below #bild (hh-nav-kiss: pill style, canonical name).
+		for (const [rel, promptPhrase, linkPhrase, href] of [
+			["index.html", "Lieber fragen?", "KI fragen", routes.askAi.de],
+			["en/index.html", "Rather just ask?", "Ask AI", routes.askAi.en],
+		]) {
+			const html = await readFile(path.join(distFull, rel), "utf8");
+			const idxBild = html.indexOf('id="bild"');
+			const idxAsk = html.indexOf("data-home-ask-ai");
+			const idxYears = html.indexOf("data-years-chart");
+			assert.ok(idxBild > 0 && idxAsk > idxBild && idxAsk < idxYears, `${rel}: Ask AI line must sit near #bild`);
+			assert.ok(html.includes(promptPhrase) && html.includes(linkPhrase) && html.includes(`href="${href}"`));
+		}
+
 		// Requirement 6: /ki-fragen/ and /en/ask-ai/ — copy, paste, ask; NO download button, NO attach fallback, honest box stays.
 		for (const [locale, rel] of [
 			["de", "ki-fragen/index.html"],
@@ -2162,6 +2175,7 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 			}
 		}
 
+		// Ask AI lives outside the header and menu (on /, directory, 404 and footer).
 		// Header widths 375 / 768 / 1024 / 1280 px.
 		for (const [vpW, vpH, maxHeaderH] of [
 			[375, 812, 110],
@@ -2171,6 +2185,7 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 		]) {
 			await browser.setViewport(vpW, vpH);
 			for (const route of ["/", "/2026/", "/en/2026/", "/ki-fragen/", "/en/ask-ai/"]) {
+				const expectedAskHref = route.startsWith("/en/") ? routes.askAi.en : routes.askAi.de;
 				await browser.goto(`${origin}${route}`);
 				const hdr = await browser.eval(`(() => {
 					const header = document.querySelector("header.site-nav");
@@ -2186,10 +2201,16 @@ test("Chromium CDP (Reqs 4, 5, 6): clipboard copy (main prompt & focused 1–2 f
 						const rows = [document.querySelector(".brand-cluster"), document.querySelector(".header-context")].filter((el) => el && el.getBoundingClientRect().height > 0);
 						headerH = Math.round(Math.max(...rows.map((el) => el.getBoundingClientRect().bottom)) - Math.min(...rows.map((el) => el.getBoundingClientRect().top)));
 					}
-					return { headerH, linkRows, sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth };
+					const askInHeader = Boolean(header.querySelector('a[href="${expectedAskHref}"]'));
+					const footerAsk = document.querySelector('#footer-nav a[href="${expectedAskHref}"]');
+					footerAsk?.focus();
+					const footerAskFocusable = footerAsk !== null && document.activeElement === footerAsk;
+					return { headerH, linkRows, askInHeader, footerAskFocusable, sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth };
 				})()`);
 				assert.ok(hdr.sw <= hdr.vw);
 				assert.ok(hdr.headerH > 0 && hdr.headerH <= maxHeaderH);
+				assert.equal(hdr.askInHeader, false, `Header ${vpW}px ${route}: Ask AI must not sit in header/menu`);
+				assert.equal(hdr.footerAskFocusable, true, `Footer ${vpW}px ${route}: Ask AI link must be focusable`);
 				if (vpW === 1280) assert.equal(hdr.linkRows, 1);
 			}
 		}

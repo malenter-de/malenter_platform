@@ -13,6 +13,8 @@ export const en: Copy = {
 		mainNav: "Main",
 		phoneMenu: "Menu",
 		phoneMenuNav: "Site menu",
+		morePages: "More pages",
+		morePagesAria: "More pages in the footer",
 		footerNav: "Footer",
 		languageNav: "Language",
 		breadcrumb: "Path in budget",
@@ -39,6 +41,7 @@ export const en: Copy = {
 		controlGroupForm: "Form",
 		showExpenses: "Expenses",
 		showIncome: "Income",
+		showInvestments: "Investments",
 		basisSwitchLabel: "Figure basis",
 		basisSwitchPrefix: "Figures:",
 		viewActual: "Result",
@@ -80,14 +83,14 @@ export const en: Copy = {
 	},
 	nav: {
 		home: "Home",
+		directory: "Tasks A–Z",
 		trend: "Over the years",
-		glossary: "Terms",
+		questions: "Common questions",
+		glossary: "Glossary",
 		statistics: "Official statistics",
 		data: "Sources and data",
 		askAi: "Ask AI",
 		method: "Method",
-		directory: "All tasks from A to Z",
-		directoryHeader: "Directory",
 	},
 	prototype: {
 		label: "Prototype",
@@ -102,7 +105,6 @@ export const en: Copy = {
 	},
 	perCapita: {
 		amountLine: "{amount} per resident",
-		amountLineShort: "{amount} per resident",
 		unitSwitchLabel: "Show amounts total or per resident",
 		choiceTotal: "total",
 		choicePerCapita: "per resident",
@@ -191,13 +193,13 @@ export const en: Copy = {
 			project: "Project and legal",
 		},
 		links: {
-			directory: "All tasks from A to Z",
-			statistics: "Official statistics: indicators from {firstYear}",
-			askAi: "Ask AI: with ChatGPT, Gemini or Claude",
-			glossary: "Glossary: terms in one sentence",
-			method: "Method: how the figures are read and checked",
-			data: "Data and downloads",
-			documents: "Source documents",
+			directory: "Tasks A–Z",
+			questions: "Common questions",
+			statistics: "Official statistics",
+			askAi: "Ask AI",
+			glossary: "Glossary",
+			method: "Method",
+			data: "Sources and data",
 			licence: "Data licence: {licence} ({host})",
 			licenceFile: "Licence notice (LICENSE.txt)",
 			sourceCode: "Source code ({host})",
@@ -269,6 +271,7 @@ export const en: Copy = {
 		task: {
 			name: "By task",
 			rootTrail: "By task ({year})",
+			rootParentLabel: "All tasks",
 			switchLabel: "By task",
 			explainer:
 				"Ordered by the state product framework (product area, product group, product) – comparable across years and municipalities.",
@@ -281,6 +284,7 @@ export const en: Copy = {
 		department: {
 			name: "By department",
 			rootTrail: "By department ({year})",
+			rootParentLabel: "All departments",
 			switchLabel: "By department",
 			explainer: "Ordered by the municipality's own budgets and responsibilities as printed in the budget plan.",
 			rootRingHeading: "Departments {year}",
@@ -542,9 +546,9 @@ export const en: Copy = {
 			interestPartialOnlyNote:
 				"Note: Shows interest expenses in general finance only ({shownExact}); no differing whole-budget total is reported here.",
 			districtLevyKeyFigure: "District levy {amount}",
-			districtLevyKeyFigureLinkAria: "View district levy {amount} on the income page",
+			districtLevyKeyFigureLinkAria: "District levy {amount} – view on the income page",
 			interestKeyFigure: "Interest {amount}",
-			interestKeyFigureLinkAria: "View loan interest ({amount}) on the income page",
+			interestKeyFigureLinkAria: "Interest {amount} – view loan interest on the income page",
 			sourcePrefix: "Source:",
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
@@ -591,9 +595,10 @@ export const en: Copy = {
 		metaDescriptionNode:
 			"Expenses for {nodeName} ({nodeId}) in {municipality} across all released fiscal years: actual results and planned estimates.",
 		breadcrumbRoot: "Over the years",
-		headingRoot: "How have {municipality}'s expenses developed?",
+		headingRoot: "Over the years: How have {municipality}'s expenses developed?",
 		headingNode: "How have expenses for “{nodeName}” developed?",
 		leadBoth: "In {actualYear}, actual expenses were {actualAmount}. For {planYear}, {planAmount} are planned.",
+		statsLinkIntro: "Debt and tax rates over a longer period:",
 		leadActualOnly:
 			"In {actualYear}, actual expenses were {actualAmount}. This release holds no planned figure for this level.",
 		leadPlanOnly: "For {planYear}, {planAmount} are planned. This release holds no actual result for this level.",
@@ -664,19 +669,23 @@ export const en: Copy = {
 	},
 	directory: {
 		prompt: "Looking for something specific?",
-		linkLabel: "All tasks from A to Z",
-		breadcrumb: "Directory",
+		linkLabel: "Tasks A–Z",
+		breadcrumb: "Tasks A–Z",
 		eyebrow: "Index by name {year}",
-		metaTitle: "Directory A–Z – {basis} {year}",
+		metaTitle: "Tasks A–Z – {basis} {year}",
 		metaDescription:
 			"All product areas, product groups, departments and budget units in the {year} budget of {municipality}, sorted from A to Z.",
-		heading: "All tasks {year} from A to Z",
+		heading: "Tasks A–Z",
+		subtitle: "{year} budget",
+		skipAlpha: "Skip letters A–Z",
 		lead: "{count} entries in the {year} budget ({status}), sorted alphabetically by name.",
 		searchLandmarkLabel: "Search the directory",
 		searchLabel: "Search the directory",
 		searchPlaceholder: "e.g. fire brigade, childcare, swimming",
 		searchHint: "Filters by name, product code and everyday words.",
 		searchClear: "Clear search",
+		askAiBesidePrompt: "Rather ask?",
+		searchEmptyAskPrefix: "Nothing found? Try",
 		searchStatusAll: "Showing all {count} entries.",
 		searchStatusNone: "No matches for “{query}”.",
 		searchStatusOne: "1 match for “{query}”.",
@@ -1004,7 +1013,8 @@ export const en: Copy = {
 		unitsShareBelowMin: "under 0.1%",
 	},
 	financeStats: {
-		pageHeading: "Finances according to official statistics",
+		pageHeading: "Official statistics",
+		pageSubtitle: "Finances according to official statistics",
 		breadcrumb: "Official statistics",
 		eyebrow: "Official statistics · {firstYear}–{lastYear}",
 		lead: "These figures are derived by external statistical bodies from the municipality's accounts using uniform rules, so they can differ from the budget plans and annual accounts shown elsewhere.",
@@ -1082,13 +1092,16 @@ export const en: Copy = {
 		homeCardTotalInline: "{amount} total",
 		homeCardSubline: "{label} · as of {year}",
 		homeCardSourcePrefix: "As of {year} · Source:",
-		homeCardLink: "View all indicators {firstYear}–{lastYear}",
+		homeCardLink: "Official statistics",
 		yearRootLinePrefix: "Debt according to official statistics ({year}):",
 		yearRootLineValue: "{amount} per resident",
-		yearRootLineLink: "Open official statistics ({firstYear}–{lastYear})",
+		yearRootLineLink: "Official statistics",
 	},
 	source: {
 		heading: "Source",
+		jumpLabel: "Source",
+		jumpAriaLabel: "Source at the bottom of the page",
+		dataLinkLabel: "Sources and data",
 		docNoticeLabel: "Source: {title} ({planYear})",
 		docNoticeLabelUnique: "Source: {title} ({planYear}, {id})",
 		pagesSingle: "PDF page {page}",
@@ -1112,7 +1125,7 @@ export const en: Copy = {
 		linkLabel: "Open official document at the publisher ({host})",
 		docLinkLabel: "Open “{title}” at the publisher ({host})",
 		leavingNotice: "This link leaves this portal and opens the publisher's own file.",
-		methodLinkLabel: "How these figures are read and checked",
+		methodLinkLabel: "Method: how these figures are read and checked",
 		partialPlansNote:
 			"Note: The totals shown for the whole budget are the sum of the released partial plans, not the printed overall budget.",
 		heldBackOne: "Note: 1 table from this budget plan is held back.",
@@ -1141,7 +1154,7 @@ export const en: Copy = {
 		refileMovedBetweenPageAndUnit: " carry this heading but belong to ",
 		refileMovedAfterUnit: "; they are shown there.",
 		pageLinkText: "page {page} ({host})",
-		pageLinkAria: "Open page {page} of {docLabel} at {host}",
+		pageLinkAria: "page {page} ({host}) – open {docLabel}",
 		ancestorPrefix: "Contains corrected figures from the original document:",
 		compactPrefix: "Corrected figures ({docLabel}):",
 		compactYearPrefix: "{year} ({docLabel}):",
@@ -1149,7 +1162,7 @@ export const en: Copy = {
 		compactRefileText: "printed under “{heading}”",
 		compactMoreChanges: "and {count} more",
 		dataPageLink: "Full note on the data page",
-		dataPageLinkAria: "Full note on {docLabel} on the data page",
+		dataPageLinkAria: "Full note on the data page ({docLabel})",
 		markAlt: "contains corrected figures",
 		chartLegend: "corrected figures (printing error)",
 		detailOne: "{docLabel}: 1 correction",
@@ -1258,20 +1271,17 @@ export const en: Copy = {
 		areasHeadingPlanned: "Where does the {year} budget go? (planned)",
 		areasHeadingActual: "Where did the {year} budget go? (actual)",
 		askAiPrompt: "Rather just ask?",
-		askAiLink: "How to use your AI app",
+		askAiLink: "Ask AI",
 		areasExplainer:
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",
 		areasYearLink: "View the full {year} budget",
 		topicsHeading: "Frequently searched",
-		trendLink: "As a table and by task: Over the years",
-		linksHeading: "Further pages",
-		linkData: "Data and downloads",
-		linkMethod: "How the figures are produced",
-		linkGlossary: "Glossary",
+		trendLinkPrefix: "As a table and by task:",
+		trendLink: "Over the years",
 		sourceLinePrefix: "Source:",
 		sourceLinePlan: "Budget plan {planYear}",
 		sourceLineAccounts: "Annual accounts {year}",
-		sourceLineDataLink: "All sources and data",
+		sourceLineDataLink: "Sources and data",
 		sourceLineCsvLink: "Download table as CSV",
 	},
 	totalsStrip: {
@@ -1380,8 +1390,9 @@ export const en: Copy = {
 	},
 	pages: {
 		data: {
-			heading: "Data",
+			heading: "Sources and data",
 			lead: "Release metadata, official source documents and every frozen address of the read API.",
+			jumpNavLabel: "Sections on this page",
 			releaseHeading: "Current release",
 			releaseLabel: "Release",
 			releaseDate: "Released on",
@@ -1447,20 +1458,17 @@ export const en: Copy = {
 				"The complete files of this release are available to download (licence: {licence}); individual tables can also be downloaded as CSV files beside each unit table.",
 			datasetFiles: {
 				"amounts.csv":
-					"Every amount in force (including applied supplementary budgets) as a flat table with one row per figure in whole euros; supplement columns: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived (licence: {licence}).",
+					"Every amount in force (including applied supplementary budgets) as a flat table with one row per figure in whole euros; supplement columns: supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived.",
 				"amounts.parquet":
-					"Every amount in force (including applied supplementary budgets) in columnar Parquet format including the supplement columns supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived (licence: {licence}).",
-				"units.csv":
-					"Every budget unit in this release with its key, framework code, printed name and hierarchy (licence: {licence}).",
+					"Every amount in force (including applied supplementary budgets) in columnar Parquet format including the supplement columns supplement, replaced_amount_eur, replaced_document_sha256, replaced_page and supplement_derived.",
+				"units.csv": "Every budget unit in this release with its key, framework code, printed name and hierarchy.",
 				"documents.csv":
-					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts (licence: {licence}).",
-				"datapackage.json":
-					"Frictionless Data package descriptor with column types and links to the CSV files (licence: {licence}).",
-				"manifest.json":
-					"Machine-readable release metadata with timestamp, licence, file list and checksums (licence: {licence}).",
+					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts.",
+				"datapackage.json": "Frictionless Data package descriptor with column types and links to the CSV files.",
+				"manifest.json": "Machine-readable release metadata with timestamp, licence, file list and checksums.",
 				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
 			} as Record<string, string>,
-			datasetFileFallback: "File included in this release (licence: {licence}).",
+			datasetFileFallback: "File included in this release.",
 			apiHeading: "Frozen read API addresses",
 			apiIntro:
 				"These files are frozen per release and no API server runs yet. Each address serves a static JSON file with the same structure a running interface would return.",
@@ -1500,14 +1508,11 @@ export const en: Copy = {
 				downloadsIntro: "The complete files of this population release are available to download (licence: {licence}).",
 				fileLinkAriaLabel: "{fileName} (population dataset)",
 				datasetFiles: {
-					"population.csv":
-						"Every released official resident count as a flat CSV table by reference date (licence: {licence}).",
-					"population.parquet":
-						"Every released official resident count in columnar Parquet format (licence: {licence}).",
-					"datapackage.json":
-						"Frictionless Data package descriptor for the population dataset with column types (licence: {licence}).",
+					"population.csv": "Every released official resident count as a flat CSV table by reference date.",
+					"population.parquet": "Every released official resident count in columnar Parquet format.",
+					"datapackage.json": "Frictionless Data package descriptor for the population dataset with column types.",
 					"manifest.json":
-						"Machine-readable metadata of the population release with timestamp, licence, file list and checksums (licence: {licence}).",
+						"Machine-readable metadata of the population release with timestamp, licence, file list and checksums.",
 					"LICENSE.txt":
 						"Licence notice ({licence}) for the population dataset with attribution guidance for the publisher.",
 				} as Record<string, string>,
@@ -1535,13 +1540,11 @@ export const en: Copy = {
 				fileLinkAriaLabel: "{fileName} (official finance statistics)",
 				datasetFiles: {
 					"indicators.csv":
-						"Every released official finance-statistics indicator as a flat CSV table with source, licence and checksum per row (licence: {licence}).",
-					"indicators.parquet":
-						"Every released official finance-statistics indicator in columnar Parquet format (licence: {licence}).",
-					"datapackage.json":
-						"Frictionless Data package descriptor for official finance statistics with column types (licence: {licence}).",
+						"Every released official finance-statistics indicator as a flat CSV table with source, licence and checksum per row.",
+					"indicators.parquet": "Every released official finance-statistics indicator in columnar Parquet format.",
+					"datapackage.json": "Frictionless Data package descriptor for official finance statistics with column types.",
 					"manifest.json":
-						"Machine-readable metadata of the finance-statistics release with timestamp, sources, licence, file list and checksums (licence: {licence}).",
+						"Machine-readable metadata of the finance-statistics release with timestamp, sources, licence, file list and checksums.",
 					"LICENSE.txt":
 						"Licence notice ({licence}) for official finance statistics with attribution details for every included source.",
 				} as Record<string, string>,
@@ -1840,6 +1843,42 @@ export const en: Copy = {
 					definition:
 						"The percentage rate by which the municipality sets how high property tax and trade tax are locally. A higher assessment rate means higher taxes for property owners and businesses.",
 				},
+				{
+					id: "umlage",
+					term: "Levy",
+					germanTerm: "Umlage",
+					short:
+						"A mandatory contribution a municipality pays to the district, joint authority or state, usually based on its tax capacity.",
+					definition:
+						"A mandatory contribution a municipality pays out of running revenue to the district, a joint authority, a special-purpose association or the state, such as the district levy or trade tax levy. The amount usually depends on the municipality's tax capacity.",
+				},
+				{
+					id: "schulden-kredite",
+					term: "Debt and loans",
+					germanTerm: "Schulden und Kredite",
+					short:
+						"Borrowed money for investments or short-term cash needs that the municipality must repay with interest over time.",
+					definition:
+						"Borrowed money that a municipality takes on mainly for larger investments and pays back over time (loan repayment). New borrowing and repayments appear in the financial plan, ongoing interest in the result plan, and the total debt stock in official statistics.",
+				},
+				{
+					id: "investition",
+					term: "Investment",
+					germanTerm: "Investition",
+					short:
+						"Spending on lasting assets such as buildings, roads or vehicles that the municipality uses over many years.",
+					definition:
+						"Spending on long-lived assets and construction projects such as schools, roads, land or vehicles rather than day-to-day running costs. Payments for investments stand in the financial plan, while their gradual loss of value appears as depreciation in the result plan.",
+				},
+				{
+					id: "zuweisung",
+					term: "Grant",
+					germanTerm: "Zuweisung",
+					short:
+						"Money a municipality receives from the state, federal government or district — either for general use or earmarked for a specific task.",
+					definition:
+						"Money a municipality receives from another public body such as the state, federal government or district. General key grants help balance differences in tax capacity, while earmarked grants support specific tasks or capital projects.",
+				},
 			] satisfies GlossaryEntry[],
 		},
 		notFound: {
@@ -1957,6 +1996,9 @@ export const en: Copy = {
 			colInForce: "In force",
 			colDiff: "Change",
 			colSource: "Reference",
+			sourceLinkForUnit: "for {unit}",
+			sourceLinkForResult: "for the overall result plan",
+			sourceLinkForFinancial: "for the overall financial plan",
 			measureIncome: "Income",
 			measureExpenses: "Expenses",
 			measureResult: "Result",

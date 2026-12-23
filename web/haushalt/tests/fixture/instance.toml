@@ -1,0 +1,18 @@
+# Synthetic test fixture instance configuration (ARS 999990000000, Musterstadt).
+root_levels = ["Gesamtbudget"]
+
+[area]
+ars = "999990000000"
+name = "Musterstadt"
+level = "municipality"
+
+[framework]
+key_levels = ["Produktgruppe", "Produkt"]
+
+[framework.areas_en]
+"1" = "Central administration"
+"2" = "Schools and culture"
+"3" = "Social affairs and youth"
+"4" = "Health and sport"
+"5" = "Shaping the environment"
+"6" = "Central finance"

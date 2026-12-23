@@ -18,6 +18,17 @@ level = "municipality"
 # ("Produktgruppe 111"): there the key is the code.
 key_levels = ["Produktgruppe", "Produkt"]
 
+[framework.areas_en]
+# English names of the state's six municipal product areas shown with the
+# German original in brackets on English pages; everything below stays German
+# as printed in the official documents.
+"1" = "Central administration"
+"2" = "Schools and culture"
+"3" = "Social affairs and youth"
+"4" = "Health and sport"
+"5" = "Shaping the environment"
+"6" = "Central finance"
+
 [project]
 # The name a release's LICENSE.txt asks to be credited.
 name = "malenter.de"

@@ -222,11 +222,51 @@ html {
 }
 
 #bild,
+#quelle,
 h1,
 h2,
 h3,
 h4 {
 	scroll-margin-top: 5.5rem;
+}
+
+.hero-title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15rem 0.75rem;
+}
+
+.hero-title-row > .source-jump {
+	font-size: 0.82rem;
+	line-height: 1.25;
+}
+
+.source-jump-row {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.2rem 0.75rem;
+	font-size: 0.82rem;
+	line-height: 1.25;
+}
+
+.source-jump {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	min-height: 1.75rem;
+	padding-block: 0.2rem;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-jump:hover {
+	color: var(--blue-hover);
 }
 
 /* A phone: brand row scrolls away, sticky .header-context (<= 48 px) stays at
@@ -238,6 +278,7 @@ h4 {
 
 	#bild,
 	#rest,
+	#quelle,
 	h1,
 	h2,
 	h3,
@@ -293,8 +334,10 @@ h4 {
 	}
 
 	.skip,
+	.dir-skip-alpha,
 	.site-nav,
 	.nav-links,
+	.phone-actions,
 	.phone-menu,
 	.nav-tools,
 	.header-context,
@@ -315,11 +358,24 @@ h4 {
 		display: none;
 	}
 
-	.table-wrap,
-	.years-table-wrap,
-	.compare-table-wrap,
-	.flow-table-wrap,
-	.chart-scroll {
+	@supports selector(::details-content) {
+		main details:has(table):not([open])::details-content {
+			content-visibility: visible;
+			display: block;
+		}
+	}
+
+	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scroll wrappers in print. */
+	main
+		[class]:is(
+			.table-wrap,
+			.table-scroll,
+			.stats-table-wrap,
+			.years-table-wrap,
+			.compare-table-wrap,
+			.flow-table-wrap,
+			.chart-scroll
+		) {
 		overflow: visible;
 		max-width: none;
 		border: 0;

@@ -141,6 +141,7 @@ class FrameworkConfig:
     """Validated optional ``[framework]`` section of ``instance.toml``."""
 
     key_levels: tuple[str, ...] = ()
+    areas_en: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -528,6 +529,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     area = parse_area(raw, path)
 
     key_levels: tuple[str, ...] = ()
+    areas_en: tuple[tuple[str, str], ...] = ()
     framework_root_levels: tuple[str, ...] | None = None
     if "framework" in raw:
         framework_raw = raw["framework"]
@@ -541,6 +543,27 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
         framework_root_levels = _optional_str_list(
             framework_raw, "root_levels", path, "framework.root_levels"
         )
+        if "areas_en" in framework_raw:
+            areas_en_raw = framework_raw["areas_en"]
+            if not isinstance(areas_en_raw, Mapping):
+                raise _field_error(path, "framework.areas_en", "must be a table")
+            parsed_areas_en: list[tuple[str, str]] = []
+            for area_code_raw, label_raw in areas_en_raw.items():
+                area_code = str(area_code_raw).strip()
+                if not re.fullmatch(r"[1-9][0-9]*", area_code):
+                    raise _field_error(
+                        path,
+                        f"framework.areas_en.{area_code_raw}",
+                        "must be a positive area code",
+                    )
+                if not isinstance(label_raw, str) or not label_raw.strip():
+                    raise _field_error(
+                        path,
+                        f"framework.areas_en.{area_code}",
+                        "must be a non-empty string",
+                    )
+                parsed_areas_en.append((area_code, label_raw.strip()))
+            areas_en = tuple(sorted(parsed_areas_en, key=lambda pair: int(pair[0])))
 
     top_root_levels = _optional_str_list(raw, "root_levels", path, "root_levels")
     if top_root_levels is not None and framework_root_levels is not None:
@@ -603,7 +626,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
     return InstanceConfig(
         root=instance_dir,
         area=area,
-        framework=FrameworkConfig(key_levels=key_levels),
+        framework=FrameworkConfig(key_levels=key_levels, areas_en=areas_en),
         root_levels=root_levels,
         project_name=project_name,
         datasets=datasets,

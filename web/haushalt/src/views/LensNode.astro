@@ -50,6 +50,7 @@ import {
 	getPlan,
 	getPopulation,
 	type LensId,
+	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -153,10 +154,11 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats] = await Promise.all([
+const [budget, population, financeStats, areasEn] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
+	loadAreaEnglishNames(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -216,10 +218,10 @@ const { planHeader, basisControl } = await buildLensContext(
 );
 
 const trailNodes = getTrail(index, currentNode.id);
-const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index);
+const trailSteps = buildLensTrail(trailNodes, locale, fiscalYear, lens, ctx.view, index, areasEn);
 const parentStep = trailSteps[trailSteps.length - 2];
 
-const currentDisp = displayNodeLabel(currentNode, locale, index);
+const currentDisp = displayNodeLabel(currentNode, locale, index, areasEn);
 const rootExpenses = getColumnExpenses(index.root, ctx.column);
 const nodeFigures = getColumnFigure(currentNode.figures, ctx.column);
 const nodeExpenses =
@@ -345,7 +347,17 @@ const leadCompareEntries = prepareLeadCompare(
 				accountsDocsByYear,
 			},
 );
-const partsCompare = preparePartsCompare(index, currentNode, ctx, lens, budget, snapshots, locale, accountsDocsByYear);
+const partsCompare = preparePartsCompare(
+	index,
+	currentNode,
+	ctx,
+	lens,
+	budget,
+	snapshots,
+	locale,
+	accountsDocsByYear,
+	areasEn,
+);
 const explorer = prepareLevelExplorer(
 	index,
 	currentNode,
@@ -358,6 +370,7 @@ const explorer = prepareLevelExplorer(
 	partsCompare.hasComparable ? partsCompare.rows : null,
 	ctx.view,
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
+	areasEn,
 );
 const rootIncomeKinds =
 	isRoot && lens === "task"
@@ -394,7 +407,7 @@ if (rootIncomeKinds) {
 				districtLevyLink = {
 					label: fill(t.income.levies.districtLevyKeyFigure, { amount: shortAmt }),
 					exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: shortAmt }),
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
 				};
 			}
@@ -409,7 +422,7 @@ if (rootIncomeKinds) {
 				interestKeyLink = {
 					label: fill(t.income.levies.interestKeyFigure, { amount: shortAmt }),
 					exact: fill(t.income.levies.interestKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: exactAmt }),
+					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: shortAmt }),
 					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.interestSectionId}`,
 				};
 			}
@@ -429,7 +442,16 @@ const rawFlowModel =
 	isRoot && lens === "task"
 		? useAccountsAtHero && accounts && accountsSummary
 			? prepareAccountsFlowModel(accounts, accountsSummary, locale, incomeBandHrefs)
-			: prepareFlowModel(index, ctx, sourcePlanYear, rootFlowHeldBackCount, locale, incomeBandHrefs, plan.document)
+			: prepareFlowModel(
+					index,
+					ctx,
+					sourcePlanYear,
+					rootFlowHeldBackCount,
+					locale,
+					incomeBandHrefs,
+					plan.document,
+					areasEn,
+				)
 		: null;
 const hasTrendPage = lens === "task" && isTaskTrackableKind(currentNode.kind);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
@@ -454,6 +476,7 @@ const explainProps =
 				ctx.subpageView,
 				heroIsActual,
 				investmentsHref,
+				areasEn,
 			);
 const rootFinResolved =
 	isRoot && lens === "task" ? resolveRootFinancial(ctx.entry, ctx.view, index.root, ctx.column) : null;
@@ -581,6 +604,13 @@ if (rootIncomeKinds) {
 				href: incomeRoute(locale, fiscalYear, rootIncomeView),
 				isCurrent: false,
 				ariaLabel: `${t.ui.showIncome} (${fiscalYear})`,
+			},
+			{
+				value: "investments",
+				label: t.ui.showInvestments,
+				href: investmentsHref,
+				isCurrent: false,
+				ariaLabel: `${t.ui.showInvestments} (${fiscalYear})`,
 			},
 		],
 	});
@@ -869,44 +899,55 @@ const primaryApiPath =
 
 			<p class="eyebrow mono"><TermText segments={eyebrowSegments} /></p>
 
-			<h1 class="display-lg">
-				{isRoot
-					? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "municipality" ? (
-								dataLang ? (
-									<span lang={dataLang}>{plan.area.name}</span>
-								) : (
-									plan.area.name
-								)
-							) : part.key === "year" ? (
-								fiscalYear
-							) : null,
-						)
-					: tokenize(lensCopy.nodeHeading).map((part) =>
-							part.kind === "text" ? (
-								part.value
-							) : part.key === "year" ? (
-								fiscalYear
-							) : part.key === "nodeName" ? (
-								currentDisp.baseLabel && currentDisp.note ? (
-									<>
-										{currentDisp.baseLabelLang ? (
-											<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
-										) : (
-											currentDisp.baseLabel
-										)}{" "}
-										({currentDisp.note})
-									</>
-								) : currentDisp.labelLang ? (
-									<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
-								) : (
-									currentDisp.label
-								)
-							) : null,
-						)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-lg">
+					{isRoot
+						? tokenize(t.lenses[lens].rootHeading[heroMode]).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "municipality" ? (
+									dataLang ? (
+										<span lang={dataLang}>{plan.area.name}</span>
+									) : (
+										plan.area.name
+									)
+								) : part.key === "year" ? (
+									fiscalYear
+								) : null,
+							)
+						: tokenize(lensCopy.nodeHeading).map((part) =>
+								part.kind === "text" ? (
+									part.value
+								) : part.key === "year" ? (
+									fiscalYear
+								) : part.key === "nodeName" ? (
+									currentDisp.baseLabel && currentDisp.note ? (
+										[
+											currentDisp.baseLabelLang ? (
+												<span lang={currentDisp.baseLabelLang}>{currentDisp.baseLabel}</span>
+											) : (
+												currentDisp.baseLabel
+											),
+											" (",
+											currentDisp.noteLang ? (
+												<span lang={currentDisp.noteLang}>{currentDisp.note}</span>
+											) : (
+												currentDisp.note
+											),
+											")",
+										]
+									) : currentDisp.labelLang ? (
+										<span lang={currentDisp.labelLang}>{currentDisp.label}</span>
+									) : (
+										currentDisp.label
+									)
+								) : null,
+							)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
 			{hasColFigures ? (
 				<>
@@ -969,7 +1010,12 @@ const primaryApiPath =
 				</>
 			)}
 
-			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={controlBarGroups} note={controlBarNote} />
+			<ControlBar
+				ariaLabel={t.ui.controlBarLabel}
+				groups={controlBarGroups}
+				note={controlBarNote}
+				showSourceJump={false}
+			/>
 		</div>
 	</section>
 
@@ -1284,16 +1330,16 @@ const primaryApiPath =
 
 <style>
 .hero {
-	padding-block: clamp(0.85rem, 2vw, 1.35rem) clamp(0.5rem, 1.5vw, 0.85rem);
+	padding-block: clamp(0.65rem, 1.4vw, 0.95rem) clamp(0.35rem, 1vw, 0.55rem);
 }
 
 .picture-section {
-	padding-top: clamp(0.4rem, 1.2vw, 0.75rem);
+	padding-top: clamp(0.35rem, 1vw, 0.55rem);
 }
 
 .hero-stack {
 	display: grid;
-	gap: 0.65rem;
+	gap: 0.52rem;
 }
 
 .key-figure-links {
