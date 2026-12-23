@@ -704,6 +704,35 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		assert.ok(llmsTxt.includes("425 to 600 percent"));
 		assert.ok(llmsTxt.includes("cameral to double-entry accounting"));
 
+		// M1: every indicator sharing a documented break must be named on that break's line in llms.txt and /daten/
+		const llmsLines = llmsTxt.split("\n");
+		const dataBreakItems = [...dataDeHtml.matchAll(/<li\s+data-data-break-year="(\d+)"[^>]*>([\s\S]*?)<\/li>/g)].map(
+			(m) => ({
+				year: Number(m[1]),
+				text: m[2]
+					.replace(/<[^>]+>/g, "")
+					.replace(/&amp;/g, "&")
+					.replace(/&ndash;/g, "–")
+					.replace(/&#x2013;/g, "–"),
+			}),
+		);
+		for (const ind of richStats.indicators) {
+			for (const brk of ind.breaks ?? []) {
+				const enText = brk.text_en.trim();
+				const llmsMatch = llmsLines.find((line) => line.includes(String(brk.fiscal_year)) && line.includes(enText));
+				assert.ok(
+					llmsMatch?.includes(ind.label_en),
+					`M1: llms.txt break line for ${brk.fiscal_year} (${ind.code}) must name "${ind.label_en}", got: ${llmsMatch ?? "<missing>"}`,
+				);
+				const deText = brk.text_de.trim();
+				const dataMatch = dataBreakItems.find((item) => item.year === brk.fiscal_year && item.text.includes(deText));
+				assert.ok(
+					dataMatch?.text.includes(ind.label_de),
+					`M1: /daten/ break item for ${brk.fiscal_year} (${ind.code}) must name "${ind.label_de}", got: ${dataMatch?.text ?? "<missing>"}`,
+				);
+			}
+		}
+
 		const briefDeOverview = await readFile(path.join(distFull, "haushalt-kompakt.txt"), "utf8");
 		const briefDeTaxes = await readFile(path.join(distFull, "haushalt-steuern.txt"), "utf8");
 		assert.ok(briefDeOverview.length <= 9000);
@@ -711,6 +740,19 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		assert.ok(briefDeOverview.includes("/entwicklung/"));
 		assert.ok(briefDeTaxes.includes("/entwicklung/"));
 		assert.ok(briefDeTaxes.includes("425 auf 600 Prozent"));
+		// M1: compact briefs must name affected series on break entries (never series-less "2010: ..." / "2025: ...")
+		const overviewBreakLine = briefDeOverview.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
+		assert.match(
+			overviewBreakLine,
+			/2016\s*\([^)]+\):/,
+			`M1: haushalt-kompakt.txt debt breaks must name affected series, got: ${overviewBreakLine}`,
+		);
+		const taxesBreakLine = briefDeTaxes.split("\n").find((l) => /Brüche/i.test(l)) ?? "";
+		assert.match(
+			taxesBreakLine,
+			/2025\s*\([^)]*Grundsteuer A[^)]*Grundsteuer B[^)]*\):/,
+			`M1: haushalt-steuern.txt 2025 break must name both Grundsteuer A and Grundsteuer B, got: ${taxesBreakLine}`,
+		);
 
 		// 2. Build WITHOUT FINANZSTATISTIK_API_DIR -> /entwicklung/ must NOT be emitted
 		const buildNoStats = buildSiteToOutDir(
