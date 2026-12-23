@@ -8,6 +8,8 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
+	plainExpenseKindLabel,
+	plainIncomeKindLabel,
 	supplementRoute,
 	supplementTotalsCsvFileName,
 	supplementUnitsCsvFileName,
@@ -28,6 +30,7 @@ import type {
 	ResultFigures,
 	SupplementRef,
 	Table,
+	TaxOverview,
 	UnitDetail,
 } from "./api/index.ts";
 import {
@@ -50,6 +53,7 @@ import {
 	formatSignedShareRounded,
 } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
+import { isWithinTaxOverviewPrecision, resolveTaxOverviewKnownAccountsForRow } from "./tax-overview.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -199,21 +203,38 @@ function buildEntryLead(supp: SupplementRef, planYear: number, locale: Locale): 
 	return fill(s.noticeEntryLead, { ordinal: formatOrdinal(supp.number, locale), year: planYear });
 }
 
+function normalizeNoticePages(page: number | readonly number[] | null): number[] {
+	if (page === null) return [];
+	if (typeof page === "number") return page > 0 ? [page] : [];
+	return [...new Set(page.filter((p) => p > 0))].sort((a, b) => a - b);
+}
+
 function buildDocLink(
 	docLabel: string,
 	officialUrl: string,
-	page: number | null,
+	page: number | readonly number[] | null,
 	locale: Locale,
 	kind: "supplement-doc" | "original-doc",
 ): SupplementNoticeLink {
 	const s = copy[locale].supplements;
 	const host = urlHost(officialUrl);
 	const compactBase = kind === "supplement-doc" ? s.noticeSupplementDocLinkCompact : s.noticeOriginalDocLinkCompact;
-	if (page !== null && page > 0) {
+	const pages = normalizeNoticePages(page);
+	if (pages.length === 1) {
 		return {
-			href: pdfHref(officialUrl, page),
-			label: fill(s.noticePageLink, { docLabel, page, host }),
-			compactLabel: fill(s.noticeCompactDocPageLink, { label: compactBase, page, host }),
+			href: pdfHref(officialUrl, pages[0]),
+			label: fill(s.noticePageLink, { docLabel, page: pages[0], host }),
+			compactLabel: fill(s.noticeCompactDocPageLink, { label: compactBase, page: pages[0], host }),
+			external: true,
+			kind,
+		};
+	}
+	if (pages.length > 1) {
+		const pagesList = pages.join(", ");
+		return {
+			href: pdfHref(officialUrl, pages[0]),
+			label: fill(s.noticePagesLink, { docLabel, pages: pagesList, host }),
+			compactLabel: fill(s.noticeCompactDocPagesLink, { label: compactBase, pages: pagesList, host }),
 			external: true,
 			kind,
 		};
@@ -231,8 +252,8 @@ function buildNoticeLinks(params: {
 	planYear: number;
 	supplement: SupplementRef;
 	originalDoc: Document;
-	supplementPage: number | null;
-	originalPage: number | null;
+	supplementPage: number | readonly number[] | null;
+	originalPage: number | readonly number[] | null;
 	derived: boolean;
 	locale: Locale;
 }): SupplementNoticeLink[] {
@@ -264,6 +285,11 @@ function singlePageOrNull(pages: readonly (number | null | undefined)[]): number
 		if (p != null && p > 0) valid.add(p);
 	}
 	return valid.size === 1 ? [...valid][0] : null;
+}
+
+function boundedPagesOrNull(pages: readonly (number | null | undefined)[], maxPages = 3): number[] | null {
+	const valid = [...new Set(pages.filter((p): p is number => p != null && p > 0))].sort((a, b) => a - b);
+	return valid.length >= 1 && valid.length <= maxPages ? valid : null;
 }
 
 export interface FormattedCompactPair {
@@ -421,9 +447,19 @@ function makeChangeItem(params: {
 	original: number | null;
 	signed?: boolean;
 	isDerived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	locale: Locale;
 }): SupplementChangeItem {
-	const { label, labelLang, inForce, original, signed = false, isDerived = false, locale } = params;
+	const {
+		label,
+		labelLang,
+		inForce,
+		original,
+		signed = false,
+		isDerived = false,
+		isTaxOverviewRounded = false,
+		locale,
+	} = params;
 	const s = copy[locale].supplements;
 	const missing = copy[locale].lensView.notReported;
 	const origText =
@@ -456,6 +492,9 @@ function makeChangeItem(params: {
 		diff: diffText ?? "–",
 	});
 	const compactLine = formatSupplementCompactLine({ label, inForce, original, signed, locale });
+	const suffixes: string[] = [];
+	if (isDerived) suffixes.push(s.noticeItemDerivedSuffix);
+	if (isTaxOverviewRounded) suffixes.push(s.noticeItemTaxOverviewSuffix);
 	return {
 		label,
 		labelLang,
@@ -465,7 +504,7 @@ function makeChangeItem(params: {
 		isDropped: false,
 		isDerived,
 		absDelta: delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0),
-		formattedLine: isDerived ? `${base} (${s.noticeItemDerivedSuffix})` : base,
+		formattedLine: suffixes.length > 0 ? `${base} (${suffixes.join("; ")})` : base,
 		compactLine,
 	};
 }
@@ -984,8 +1023,10 @@ export function buildUnitTableSupplementNotice(params: {
 	originalDoc: Document;
 	supplements: readonly SupplementRef[] | undefined | null;
 	locale: Locale;
+	detail?: UnitDetail | null;
+	taxOverview?: TaxOverview | null;
 }): SupplementNoticeData | null {
-	const { table, planYear, originalDoc, supplements, locale } = params;
+	const { table, planYear, originalDoc, supplements, locale, detail, taxOverview } = params;
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
@@ -994,20 +1035,63 @@ export function buildUnitTableSupplementNotice(params: {
 	let allDerived = true;
 	let topRep: ReplacedAmount | null = null;
 
+	const acceptedByRowYear = new Map<string, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
+	const getAcceptedFor = (rowNo: number, fiscalYear: number) => {
+		const cacheKey = `${rowNo}:${fiscalYear}`;
+		let cached = acceptedByRowYear.get(cacheKey);
+		if (!cached) {
+			cached =
+				detail && taxOverview
+					? resolveTaxOverviewKnownAccountsForRow(taxOverview, rowNo, { fiscalYear, role: "plan" }, [detail], {
+							planYear,
+						})
+					: new Map();
+			acceptedByRowYear.set(cacheKey, cached);
+		}
+		return cached;
+	};
+
 	for (const line of table.lines) {
 		if (!line.replaced || line.replaced.length === 0) continue;
 		for (let colIdx = 0; colIdx < line.replaced.length; colIdx++) {
 			const rep = line.replaced[colIdx];
 			if (!rep) continue;
-			const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+			const col = table.columns[colIdx];
+			let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+			let isTaxOverviewRounded = false;
+			let taxOverviewPrecisionEur = 1;
+			if (
+				inForce === null &&
+				line.item !== null &&
+				table.statement === "result" &&
+				detail &&
+				taxOverview &&
+				col?.role === "plan" &&
+				col.fiscal_year !== null
+			) {
+				const match = getAcceptedFor(line.row, col.fiscal_year).get(line.item.trim());
+				if (match) {
+					inForce = match.amountEur;
+					isTaxOverviewRounded = true;
+					taxOverviewPrecisionEur = match.precisionEur;
+				}
+			}
 			if (inForce === rep.amount_eur) continue;
+			if (inForce === null && rep.amount_eur === 0) continue;
+			if (
+				isTaxOverviewRounded &&
+				inForce !== null &&
+				rep.amount_eur !== null &&
+				isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
+			) {
+				continue;
+			}
 			if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
 			const isDerived = Boolean(rep.derived);
 			if (isDerived) anyDerived = true;
 			else allDerived = false;
 			if (!isDerived) suppPages.push(rep.supplement_page);
 			origPages.push(rep.page);
-			const col = table.columns[colIdx];
 			const colTag =
 				col?.role === "commitment"
 					? ` (${copy[locale].rolesShort.commitment})`
@@ -1024,6 +1108,7 @@ export function buildUnitTableSupplementNotice(params: {
 					original: rep.amount_eur,
 					signed: line.total && line.row >= 22,
 					isDerived,
+					isTaxOverviewRounded,
 					locale,
 				}),
 			);
@@ -1147,6 +1232,7 @@ export interface MultiYearSupplementEntry {
 	label?: string;
 	signed?: boolean;
 	derived?: boolean;
+	isTaxOverviewRounded?: boolean;
 	supplementPage?: number | null;
 	originalPage?: number | null;
 }
@@ -1180,6 +1266,7 @@ export function buildMultiYearSupplementNotice(
 			original: e.original,
 			signed: e.signed,
 			isDerived: Boolean(e.derived),
+			isTaxOverviewRounded: Boolean(e.isTaxOverviewRounded),
 			locale,
 		});
 		if (!e.label && e.inForce !== null && e.original !== null) {
@@ -1199,8 +1286,8 @@ export function buildMultiYearSupplementNotice(
 
 	const anyDerived = changed.some((e) => e.derived);
 	const allDerived = changed.every((e) => e.derived);
-	const suppPage = singlePageOrNull(changed.map((e) => (e.derived ? null : e.supplementPage)));
-	const origPage = singlePageOrNull(changed.map((e) => e.originalPage));
+	const suppPage = boundedPagesOrNull(changed.map((e) => (e.derived ? null : e.supplementPage)));
+	const origPage = boundedPagesOrNull(changed.map((e) => e.originalPage));
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	let compactText: string;
 	if (changed.length === 1 && !changed[0].label && changed[0].inForce !== null && changed[0].original !== null) {
@@ -1321,6 +1408,22 @@ export function buildDirectorySupplementNotice(params: {
 	};
 }
 
+/**
+ * The sentence about rows whose single items a supplement no longer prints.
+ * Beside items it does print (its preliminary report rounds some of them) the
+ * rows are named: "no longer item by item" would deny the figures above it.
+ */
+export function droppedRowsSentence(
+	rowLabels: readonly string[],
+	printsOtherItems: boolean,
+	locale: Locale,
+): string | undefined {
+	if (rowLabels.length === 0) return undefined;
+	const s = copy[locale].supplements;
+	if (printsOtherItems) return fill(s.noticeDroppedItemsNamed, { rows: [...new Set(rowLabels)].join(", ") });
+	return rowLabels.length === 1 ? s.noticeDroppedItemsOnceSingle : s.noticeDroppedItemsOnce;
+}
+
 /** Build a SupplementNotice for printed account lines (IncomeKind, DistrictStateLevies, Topic items). */
 export function buildAccountLinesSupplementNotice(params: {
 	details: ReadonlyMap<string, UnitDetail>;
@@ -1333,8 +1436,10 @@ export function buildAccountLinesSupplementNotice(params: {
 	originalDoc: Document;
 	supplements: readonly SupplementRef[] | undefined | null;
 	locale: Locale;
+	taxOverview?: TaxOverview | null;
 }): SupplementNoticeData | null {
-	const { details, unitSlugs, rowFilter, itemFilter, col, planYear, originalDoc, supplements, locale } = params;
+	const { details, unitSlugs, rowFilter, itemFilter, col, planYear, originalDoc, supplements, locale, taxOverview } =
+		params;
 	const dataLang = locale === "de" ? undefined : "de";
 	const changes: SupplementChangeItem[] = [];
 	const suppPages: (number | null)[] = [];
@@ -1345,7 +1450,7 @@ export function buildAccountLinesSupplementNotice(params: {
 		allDerived: true,
 	};
 	const seenKey = new Set<string>();
-	const droppedRows = new Set<string>();
+	const droppedRows = new Map<string, string>();
 
 	const recordRep = (rep: ReplacedAmount) => {
 		if (!repState.topRep || rep.supplement > repState.topRep.supplement) repState.topRep = rep;
@@ -1356,13 +1461,32 @@ export function buildAccountLinesSupplementNotice(params: {
 		origPages.push(rep.page);
 	};
 
+	const scopeDetails = unitSlugs.map((slug) => details.get(slug)).filter((d): d is UnitDetail => Boolean(d));
+	const taxOverviewByRow = new Map<number, ReturnType<typeof resolveTaxOverviewKnownAccountsForRow>>();
+	const getAcceptedRowAccounts = (rowNo: number) => {
+		let cached = taxOverviewByRow.get(rowNo);
+		if (!cached) {
+			cached = resolveTaxOverviewKnownAccountsForRow(taxOverview, rowNo, col, scopeDetails, { planYear });
+			taxOverviewByRow.set(rowNo, cached);
+		}
+		return cached;
+	};
+
 	// First pass: detect rows where a supplement dropped every single account item
 	// (all item lines null in `col`, at least one with `replaced`) across each unit's tables.
+	// Rows covered by the supplement's preliminary-report tax overview stay itemized below
+	// instead of being reported as dropped-only row totals; track them so full-row topics
+	// still keep the supplement's exact printed row-total change alongside rounded items.
 	const droppedUnitRows = new Set<string>();
+	const taxOverviewFilledUnitRows = new Set<string>();
+	const rowAllItemsMatchFilter = new Map<string, boolean>();
 	for (const slug of unitSlugs) {
 		const detail = details.get(slug);
 		if (!detail) continue;
-		const itemsByRow = new Map<number, { hasReported: boolean; droppedReps: ReplacedAmount[] }>();
+		const itemsByRow = new Map<
+			number,
+			{ hasReported: boolean; droppedReps: ReplacedAmount[]; allMatchFilter: boolean; hasAnyItem: boolean }
+		>();
 		for (const table of detail.tables) {
 			if (table.statement !== "result") continue;
 			const colIdx = table.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
@@ -1372,8 +1496,12 @@ export function buildAccountLinesSupplementNotice(params: {
 				if (rowFilter && !rowFilter.has(line.row)) continue;
 				let info = itemsByRow.get(line.row);
 				if (!info) {
-					info = { hasReported: false, droppedReps: [] };
+					info = { hasReported: false, droppedReps: [], allMatchFilter: true, hasAnyItem: false };
 					itemsByRow.set(line.row, info);
+				}
+				info.hasAnyItem = true;
+				if (itemFilter && !itemFilter(line)) {
+					info.allMatchFilter = false;
 				}
 				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
 				if (inForce !== null) {
@@ -1385,10 +1513,24 @@ export function buildAccountLinesSupplementNotice(params: {
 			}
 		}
 		for (const [rowNo, info] of itemsByRow.entries()) {
+			const unitRowKey = `${slug}:${rowNo}`;
+			rowAllItemsMatchFilter.set(unitRowKey, info.hasAnyItem && info.allMatchFilter);
 			if (!info.hasReported && info.droppedReps.length > 0) {
-				const unitRowKey = `${slug}:${rowNo}`;
+				if (taxOverview && col.role === "plan" && getAcceptedRowAccounts(rowNo).size > 0) {
+					taxOverviewFilledUnitRows.add(unitRowKey);
+					continue;
+				}
 				droppedUnitRows.add(unitRowKey);
-				droppedRows.add(unitRowKey);
+				const printed = detail.tables
+					.filter((table) => table.statement === "result")
+					.flatMap((table) => table.lines)
+					.find((line) => line.row === rowNo && line.item === null)?.label;
+				droppedRows.set(
+					unitRowKey,
+					plainIncomeKindLabel(rowNo, locale) ??
+						plainExpenseKindLabel(rowNo, locale) ??
+						normalizePrintedLabel(printed ?? ""),
+				);
 				for (const rep of info.droppedReps) {
 					recordRep(rep);
 				}
@@ -1405,23 +1547,50 @@ export function buildAccountLinesSupplementNotice(params: {
 			if (colIdx < 0) continue;
 			for (const line of table.lines) {
 				if (rowFilter && !rowFilter.has(line.row)) continue;
-				const rowDropped = droppedUnitRows.has(`${slug}:${line.row}`);
+				const unitRowKey = `${slug}:${line.row}`;
+				const rowDropped = droppedUnitRows.has(unitRowKey);
+				const includeOverviewRowHeader =
+					line.item === null &&
+					taxOverviewFilledUnitRows.has(unitRowKey) &&
+					(rowAllItemsMatchFilter.get(unitRowKey) ?? false);
 				// When the supplement dropped all items of this row, report the row-level total change
 				// and state once that single items are no longer printed, instead of repeating per item.
 				if (line.item !== null && rowDropped) continue;
 				// When scoped to specific topic items and items are reported, inspect ONLY matching item lines
-				// (never unrelated items in the same row and never the whole row total).
-				if (!rowDropped && itemFilter) {
+				// (never unrelated items in the same row), except keep the exact printed row-level total change
+				// when a dropped row is filled only by rounded preliminary-report items and the topic covers the whole row.
+				if (!rowDropped && itemFilter && !includeOverviewRowHeader) {
 					if (line.item === null || line.breakdown === false || !itemFilter(line)) continue;
 				}
 				const rep = line.replaced && colIdx < line.replaced.length ? (line.replaced[colIdx] ?? null) : null;
 				if (!rep) continue;
-				const inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+				let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
+				let isTaxOverviewRounded = false;
+				let taxOverviewPrecisionEur = 1;
+				if (inForce === null && line.item !== null && taxOverview && col.role === "plan") {
+					const match = getAcceptedRowAccounts(line.row).get(line.item.trim());
+					if (match) {
+						inForce = match.amountEur;
+						isTaxOverviewRounded = true;
+						taxOverviewPrecisionEur = match.precisionEur;
+					}
+				}
 				if (inForce === rep.amount_eur) continue;
+				if (inForce === null && rep.amount_eur === 0) continue;
+				if (
+					isTaxOverviewRounded &&
+					inForce !== null &&
+					rep.amount_eur !== null &&
+					isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
+				) {
+					continue;
+				}
 				// A unit prints a row in its overview and again in its account table: one change, told once.
 				const key = [slug, line.row, line.item ?? "", line.label, rep.amount_eur, inForce ?? ""].join(":");
 				if (seenKey.has(key)) continue;
 				seenKey.add(key);
+				// L3: keep the unit partial-plan page (`rep.supplement_page`) on the notice's
+				// supplement link instead of mixing it with the preliminary-report page.
 				recordRep(rep);
 				changes.push(
 					makeChangeItem({
@@ -1430,6 +1599,7 @@ export function buildAccountLinesSupplementNotice(params: {
 						inForce,
 						original: rep.amount_eur,
 						isDerived: Boolean(rep.derived),
+						isTaxOverviewRounded,
 						locale,
 					}),
 				);
@@ -1443,12 +1613,7 @@ export function buildAccountLinesSupplementNotice(params: {
 
 	const s = copy[locale].supplements;
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	const droppedItemsNote =
-		droppedRows.size > 0
-			? droppedRows.size === 1
-				? s.noticeDroppedItemsOnceSingle
-				: s.noticeDroppedItemsOnce
-			: undefined;
+	const droppedItemsNote = droppedRowsSentence([...droppedRows.values()], taxOverviewFilledUnitRows.size > 0, locale);
 	return {
 		planYear,
 		supplementNumber: supp.number,
@@ -1468,8 +1633,8 @@ export function buildAccountLinesSupplementNotice(params: {
 			planYear,
 			supplement: supp,
 			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
+			supplementPage: boundedPagesOrNull(suppPages),
+			originalPage: boundedPagesOrNull(origPages),
 			derived: repState.allDerived,
 			locale,
 		}),

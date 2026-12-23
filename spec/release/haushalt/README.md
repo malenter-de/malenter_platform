@@ -10,7 +10,8 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   amounts.csv   amounts.parquet      published.haushalt_amount of this release, without release_id
   units.csv                          published.haushalt_unit, without release_id
   documents.csv                      published.haushalt_document, without release_id
-  datapackage.json                   a Frictionless Data Package describing the three CSV files,
+  tax_overview.csv                   published.haushalt_tax_overview, without release_id (written when present)
+  datapackage.json                   a Frictionless Data Package describing the CSV files,
                                      field descriptions from spec/tables/
   api/                               the answers of the application's read API for this release,
                                      one JSON file per address, written by the API's own code
@@ -162,6 +163,30 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     columns); where they do not add up, `items` stays empty for that row and
     the freeze reports the row, column and difference on `stderr`. Non-accounts
     answers keep `KindFigures` unchanged.
+- **Preliminary-report tax overview (`tax_overview.csv` and `getTaxOverview`):**
+  every budget plan and supplementary budget may include the statutory
+  preliminary-report table of taxes, key financial grants and levies
+  (section 6 (1) no. 1 GemHVO, in 1,000 EUR). When present:
+  - `tax_overview.csv` exports `published.haushalt_tax_overview` without
+    `release_id`: every passing observation across all released plans and
+    supplementary budgets, plus any annual-accounts single-account override
+    (`precision_eur = 1`, `source_kind = annual_accounts`) where a printed
+    result column differed from released annual accounts by more than
+    1,000 EUR rounding, and any section subtotal or balance recomputed after
+    such an override (`precision_eur = 1`, `source_kind = calculated`,
+    `document_sha256` and `page` null, citing every contributing source in
+    `calculated_sources` / `sources`). Exactly one row per `(line_code, fiscal_year)` carries
+    `selected = true` (newest verified result, else newest plan/supplement);
+    every other observation stays with `selected = false`.
+  - Applied `[[tax_overview_column]]` corrections and annual-accounts
+    overrides are stored in `published.haushalt_tax_overview_correction` and
+    listed in `manifest.json` under `tax_overview_corrections` and
+    `tax_overview_accounts_diffs`.
+  - In `api/`, `getTaxOverview` (`/v1/budget/{ars}/tax-overview.json`) serves
+    the canonical line-by-year series with non-selected observations under
+    `others`, structural breaks (such as cameral-budget figures before
+    double-entry adoption) under `breaks`, and all applied corrections under
+    `corrections`.
 
 ## Versioning and address stability
 

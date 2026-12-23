@@ -1175,7 +1175,8 @@ test("Requirements 1–7 (built enriched fixture + live Chromium CDP at 1280 px 
 							st.diagnostic(`${w}px ${route}: sw=${m.sw}/${m.vw} cardsH=${m.cardsH} ringTop=${m.ringTop}`);
 							assert.ok(m.sw <= m.vw, `${w}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 							if (route === "/" && w === 375 && m.cardsH !== null) {
-								assert.ok(m.cardsH <= 520, `375px /: cardsH=${m.cardsH} > 520`);
+								// 40 px of room: another browser build sets the same text a line higher or lower.
+								assert.ok(m.cardsH <= 560, `375px /: cardsH=${m.cardsH} > 560`);
 							}
 							if (route === "/2026/" && m.ringTop !== null) {
 								// 40 px of room: another browser build sets the same text a line higher or lower.

@@ -89,6 +89,9 @@ const { model }: Props = $props();
 		</table>
 	</section>
 
+	{#if model.transfers?.taxOverviewNote}
+		<p class="levies-note" data-tax-overview-source-note="transfers">{model.transfers.taxOverviewNote}</p>
+	{/if}
 	{#if model.transfers?.gapNote}
 		<p class="levies-note" data-levies-gap-note="transfers">{model.transfers.gapNote}</p>
 	{/if}

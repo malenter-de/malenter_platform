@@ -381,6 +381,13 @@ export const de = {
 		sumDetail: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag, Anteile sind gerundet).",
 		sumDetailRounding: "(genau {exactAmount}; die gerundeten Zeilen weichen davon um {diff} ab).",
 		sumDetailRowsDiffer: "(genau {exactAmount}; die aufgeführten Zeilen ergeben zusammen {rowsExact}).",
+		sumDetailRounded: "({exactAmount}, auf 1.000 € gerundet; Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedParts:
+			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Summe der Zeilen {partsExact}, Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedPartsAndRemainder:
+			"(genau {exactAmount} laut Teilplan; ausgewiesene Einzelposten auf 1.000 € gerundet, Rest rechnerisch ermittelt, Anteile sind gerundet).",
+		sumDetailPrintedWithRoundedPartsEqual:
+			"(genau {exactAmount} laut Teilplan; einzelne Posten laut Vorbericht auf 1.000 € gerundet, Anteile sind gerundet).",
 		sumDetailUndistributed:
 			"(genau {rowsExact} in den aufgeführten Zeilen; die übergeordnete Ebene weist {nodeExact} aus, davon {diffExact} nicht auf Untereinheiten verteilt).",
 		sumDetailMismatch:
@@ -558,6 +565,12 @@ export const de = {
 		rowFallbackSubLabel: "Summe laut Nachtrag",
 		rowFallbackWithUnitSubLabel: "Summe laut Nachtrag · aus: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Summe laut Nachtrag · aus: {unitName}",
+		partialRemainderLabel: "Übrige Posten dieser Zeile (im Nachtrag nicht einzeln)",
+		partialRemainderSubLabel: "rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten)",
+		partialRemainderWithUnitSubLabel:
+			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName} ({code})",
+		partialRemainderWithUnitNameOnlySubLabel:
+			"rechnerischer Rest (Zeilensumme abzgl. gerundeter Vorberichtsposten) · aus: {unitName}",
 		droppedOriginalRegionLabel: "Ursprüngliche Einzelposten für {kindName} ({year})",
 		droppedOriginalCsvLabel: "Ursprüngliche Einzelposten als CSV herunterladen",
 		provenanceSingle: "Aus: {unit} ({pages}).",
@@ -578,6 +591,8 @@ export const de = {
 		accountsOnlyPlanLink: "Geplante Einnahmen {year} ansehen",
 		accountsPlanDiffNote:
 			"Die einzelnen Posten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
+		taxOverviewSourceNote:
+			"Einzelne Posten für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 		basisNoteAccountsOnly:
 			"Die einzelnen Posten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
 		basisNoteAccountsKindNoPlanSubpage:
@@ -626,6 +641,8 @@ export const de = {
 			sourcePlanPrefix: "Quelle (Haushaltsplan {sourcePlanYear}, vorläufig):",
 			provisionalPlanNote:
 				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
+			taxOverviewSourceNote:
+				"Einzelne Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 		},
 	},
 	accountsItems: {
@@ -976,8 +993,12 @@ export const de = {
 		subsidySentenceBalanced:
 			"Eigene Einnahmen und laufende Ausgaben gleichen sich {year} genau aus (Zuschuss: 0 €, ohne interne Verrechnungen).",
 		otherItemsLabel: "Sonstige",
+		taxOverviewSourceNote:
+			"Einzelne Steuern und Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
 		otherItemsSubLabelOne: "1 weiterer Posten",
 		otherItemsSubLabelMany: "{count} weitere Posten",
+		otherItemsSubLabelOneWithRemainder: "rechnerischer Rest (im Nachtrag nicht einzeln)",
+		otherItemsSubLabelManyWithRemainder: "{count} weitere Posten (inkl. rechnerischem Rest)",
 		partCodePrefix: "Schlüssel {code}",
 		dirItemsOne: "1 Posten im Plan",
 		dirItemsMany: "{count} Posten im Plan",
@@ -987,6 +1008,8 @@ export const de = {
 		itemsCourseTableSummary: "Als Tabelle anzeigen: einzelne Posten je Jahr",
 		itemsCourseTableCaption:
 			"Einzelne Posten für „{topicName}“ nach Haushaltsjahr (genaue Beträge in Euro, nicht preisbereinigt).",
+		itemsCourseRoundedCaptionSuffix: " Ausnahme: {years} aus dem Vorbericht auf {precision} gerundet.",
+		itemsCourseRoundedShort: "gerundet",
 		itemsCourseTableRegionLabel: "Mehrjahrestabelle der einzelnen Posten für {topicName}",
 		itemsCourseCsvLabel: "Einzelposten über die Jahre als CSV herunterladen",
 		itemsColPosition: "Posten",
@@ -1008,6 +1031,8 @@ export const de = {
 		itemsPointMissing: "{year} nicht ausgewiesen",
 		itemsDroppedYearNote:
 			"{year}: Der {ordinal} Nachtragshaushalt weist die einzelnen Posten nicht mehr einzeln aus; genannt sind nur die ursprünglichen Planbeträge (nicht als Punkt des gültigen Verlaufs).",
+		itemsPartialDroppedYearNote:
+			"{year}: Der {ordinal} Nachtragshaushalt nennt im Vorbericht nur einzelne Posten (auf 1.000 € gerundet); die übrigen Posten dieser Zeile stehen nur im ursprünglichen Plan (nicht als Punkt des gültigen Verlaufs).",
 		itemsSummaryEntry: "{year} ({basis}): {amount}",
 		yearsHeading: "Über die Jahre",
 		yearsChartCaption: "Ausgaben für „{topicName}“ nach Haushaltsjahr (nicht preisbereinigt)",
@@ -1667,6 +1692,8 @@ export const de = {
 				"units.csv": "Alle Einheiten dieser Veröffentlichung mit Schlüssel, Rahmen-Code, Bezeichnung und Zuordnung.",
 				"documents.csv":
 					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen.",
+				"tax_overview.csv":
+					"Mehrjährige Übersicht über Steuereinnahmen, wichtigste Finanzzuweisungen und Umlagen (§ 6 Abs. 1 Nr. 1 GemHVO) aus den Vorberichten aller freigegebenen Pläne und Nachträge, geprüft gegen die Jahresabschlüsse.",
 				"datapackage.json": "Frictionless-Data-Paketbeschreibung mit Spaltentypen und Bezügen zu den CSV-Dateien.",
 				"manifest.json":
 					"Maschinenlesbare Beschreibung der Veröffentlichung mit Stand, Lizenz, Dateiliste und Prüfsummen.",
@@ -1687,6 +1714,8 @@ export const de = {
 				budget:
 					"Liefert alle freigegebenen Haushaltspläne dieser Gemeinde samt Dokumenten, Gesamtsummen und Zuordnung der Haushaltsjahre.",
 				documents: "Nennt alle eingelesenen Originaldokumente mit offizieller Adresse, Prüfsumme und Tabellenzahlen.",
+				taxOverview:
+					"Liefert die mehrjährige Übersicht über Steuern, wichtigste Finanzzuweisungen und Umlagen aus den Vorberichten (§ 6 Abs. 1 Nr. 1 GemHVO), geprüft gegen die Jahresabschlüsse.",
 				accounts:
 					"Liefert einen einzelnen Jahresabschluss mit seinen Spalten, der Ergebnis- und Finanzrechnung nach Art sowie den Prüfungen über Dokumente hinweg.",
 				plan: "Enthält einen einzelnen Haushaltsplan (Stand inkl. etwaiger Nachtragshaushalte) mit seinen Spalten, Gesamtsummen und verfügbaren Sichten.",
@@ -2146,14 +2175,18 @@ export const de = {
 			"Die einzelnen Posten weist der Nachtrag nicht mehr einzeln aus, sondern nur noch diese Summen.",
 		noticeDroppedItemsOnceSingle:
 			"Die einzelnen Posten weist der Nachtrag nicht mehr einzeln aus, sondern nur noch diese Summe.",
+		noticeDroppedItemsNamed: "Nur noch als Summe, ohne einzelne Posten, nennt der Nachtrag: {rows}.",
 		noticeItemDerivedSuffix: "berechnet",
+		noticeItemTaxOverviewSuffix: "laut Vorbericht, auf 1.000 € gerundet",
 		noticePageLink: "{docLabel}, Seite {page} ({host})",
+		noticePagesLink: "{docLabel}, Seiten {pages} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "Alle Änderungen im {ordinal} Nachtrag {year}",
 		noticeSupplementPageLinkCompact: "Änderungen {year}",
 		noticeSupplementDocLinkCompact: "Nachtrag",
 		noticeOriginalDocLinkCompact: "Plan",
 		noticeCompactDocPageLink: "{label}, S. {page} ({host})",
+		noticeCompactDocPagesLink: "{label}, S. {pages} ({host})",
 		noticeCompactMore: "(+{count} weitere)",
 		noticeCompactItemShort: "{label} {inForce} statt {original}",
 		noticeCompactItemExact: "{label} {inForce} statt {original} ({diff})",
@@ -2298,6 +2331,8 @@ export const de = {
 		apiEntryLabel: "Einstiegspunkt der eingefrorenen API (`listBudgets`)",
 		apiBudgetLabel: "Haushaltsübersicht der Gemeinde (`getBudget`)",
 		apiDocumentsLabel: "Offizielle Quelldokumente, Korrekturen und zurückgehaltene Tabellen (`listDocuments`)",
+		apiTaxOverviewLabel:
+			"Mehrjährige Übersicht über Steuern, Finanzzuweisungen und Umlagen aus den Vorberichten (`getTaxOverview`)",
 		apiAccountsLabel: "Jahresabschluss {year} nach Arten und Prüfungen (`getAccounts`)",
 		apiAccountsMissingNote:
 			"Jahresabschlüsse (`getAccounts`): In dieser Veröffentlichung sind noch keine Jahresabschlüsse enthalten (Pfadmuster laut OpenAPI: `<Präfix>/v1/budget/{ars}/accounts/<Jahr>.json`).",
@@ -2322,6 +2357,9 @@ export const de = {
 			"Einzelne Steuern (wie Grundsteuer B oder Gewerbesteuer), Kreisumlage und Zinskonten stehen als Einzelkonten (`statement: result`, `part: 2`) in den Einheiten der allgemeinen Finanzwirtschaft (Produktcodes `6.1.1` und `6.1.2`), nicht im Aufgabenbaum. Finden Sie die passende Einheit über {lensUrl} und laden Sie ihre Teilpläne (Beispiel: {taxUnitUrl}).",
 		workedTaxCsvAddendum:
 			"Für mehrjährige Kontenabfragen über alle Pläne hinweg filtern Sie {amountsCsvUrl} nach Kontonummer (`item`) oder Zeile (`row`).",
+		workedTaxOverviewAddendum:
+			"Wenn ein Nachtragshaushalt einzelne Steuer- oder Umlagekonten im Teilplan der allgemeinen Finanzwirtschaft auslässt (Zellen sind dort `null`), liefert {taxOverviewUrl} (`getTaxOverview`) die geltenden Einzelwerte aus dem Vorbericht nach § 6 Abs. 1 Nr. 1 GemHVO (auf 1.000 € gerundet) sowie die Mehrjahresreihe.",
+		workedTaxOverviewCsvAddendum: "Die vollständige Vorberichts-Übersicht als CSV steht unter {taxOverviewCsvUrl}.",
 		joinHeading: "Verknüpfung Bevölkerung ↔ Haushalt (Pro-Kopf-Regel)",
 		joinRuleBody:
 			"Haushaltsdaten und Bevölkerungszahlen sind getrennte Datensätze und werden über den 12-stelligen Regionalschlüssel (`ars`) und den Stichtag verknüpft: Für ein Haushaltsjahr Y gilt die amtliche Einwohnerzahl vom 31. Dezember des Vorjahres (`(Y-1)-12-31`, Stand zu Jahresbeginn). Fehlt dieser Stichtag noch, wird der neueste frühere amtliche Stand verwendet und genannt; für unverbindliche Finanzplanungsjahre (`status: planning`) gilt der neueste amtliche Stand mit Kennzeichnung. Spätere Stichtage und Schätzungen werden nie verwendet; ein Wechsel von `PopulationFigure.basis` (z. B. Zensus 2011 vs. Zensus 2022) unterbricht die Reihe.",
@@ -2594,6 +2632,11 @@ export const de = {
 			"Hinweis zu Jahresabschlüssen ({years}): Der Jahresabschluss weist Einnahmen nur nach Arten aus (Tabelle unten); einzelne Steuern, Zuweisungen und Umlagen für {years} stammen aus dem jeweiligen Haushaltsplan.",
 		sec5DetailsSupplementOriginalNote:
 			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (Seiten: {taxPath}, {transferPath}; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
+		sec5TaxOverviewRowSumsNote:
+			"Einzelne Posten für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet. Gültige Zeilensummen laut Nachtrag (exakt): {rowSums}.",
+		sec5TaxOverviewTwoColsNote:
+			"Für {year} ist die Spalte „{inForceCol}“ gültig (einzelne Posten laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear}, Seite {page}, auf 1.000 € gerundet; rechnerischer Rest exakt); „{origCol}“ zeigt die exakten Einzelkonten des ursprünglichen Plans vor dem Nachtrag. Gültige Zeilensummen laut Nachtrag (exakt): {rowSums}.",
+		sec5PartialRemainderRowLabel: "Übrige Posten dieser Zeile (rechnerischer Rest)",
 		sec5RowSumEntry: "{label} (Zeile {row}): {amount}",
 		sec5ColAccount: "Posten",
 		sec5ColCategory: "Gruppe",

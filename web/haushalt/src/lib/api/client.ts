@@ -52,9 +52,15 @@ export type ReplacedFinancialFigures = components["schemas"]["ReplacedFinancialF
 export type ReplacedResultFigures = components["schemas"]["ReplacedResultFigures"];
 export type ResultFigures = components["schemas"]["ResultFigures"];
 export type Role = components["schemas"]["Role"];
+export type SeriesBreak = components["schemas"]["SeriesBreak"];
 export type Statement = components["schemas"]["Statement"];
 export type SupplementRef = components["schemas"]["SupplementRef"];
 export type Table = components["schemas"]["Table"];
+export type TaxOverview = operations["getTaxOverview"]["responses"]["200"]["content"]["application/json"];
+export type TaxOverviewCorrection = components["schemas"]["TaxOverviewCorrection"];
+export type TaxOverviewLine = components["schemas"]["TaxOverviewLine"];
+export type TaxOverviewObservation = components["schemas"]["TaxOverviewObservation"];
+export type TaxOverviewYearValue = components["schemas"]["TaxOverviewYearValue"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitRef = components["schemas"]["UnitRef"];
 export type YearSource = components["schemas"]["YearSource"];
@@ -161,6 +167,32 @@ export async function getBudget(ars: string): Promise<Budget> {
 export async function listDocuments(ars: string): Promise<DocumentList> {
 	assertArs(ars);
 	return readFrozenJson<DocumentList>(`/v1/budget/${ars}/documents`);
+}
+
+/**
+ * Read the municipality's preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO),
+ * returning null when the release predates `tax-overview.json`.
+ */
+export async function getTaxOverview(ars: string): Promise<TaxOverview | null> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const filePath = path.join(apiDir, "v1", "budget", ars, "tax-overview.json");
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			return null;
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	try {
+		return JSON.parse(content) as TaxOverview;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
 }
 
 /** Read one fiscal year's released annual accounts, its statements by kind and cross-document checks. */
@@ -352,6 +384,7 @@ const RELEASE_FILE_ORDER = [
 	"amounts.parquet",
 	"units.csv",
 	"documents.csv",
+	"tax_overview.csv",
 	"datapackage.json",
 	"manifest.json",
 	"LICENSE.txt",

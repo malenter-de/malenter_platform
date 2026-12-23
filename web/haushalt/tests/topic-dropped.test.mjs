@@ -32,7 +32,7 @@ import {
 } from "../src/lib/income.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
 import { buildTopicsJson } from "../src/lib/machine-data.ts";
-import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
+import { buildAccountLinesSupplementNotice, droppedRowsSentence } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	collectTopicMatchedNodes,
@@ -1724,4 +1724,14 @@ test("multi-supplement Topic.astro items-course notice names supplement 2 that m
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+test("droppedRowsSentence names the rows once the supplement prints other items", () => {
+	assert.equal(droppedRowsSentence([], true, "de"), undefined);
+	assert.match(droppedRowsSentence(["Zinsen"], false, "de"), /nur noch diese Summe\.$/);
+	assert.match(droppedRowsSentence(["Zinsen", "Steuern"], false, "de"), /nur noch diese Summen\.$/);
+	const named = droppedRowsSentence(["Zinsen", "Zinsen"], true, "de");
+	assert.match(named, /: Zinsen\.$/);
+	assert.doesNotMatch(named, /diese Summe/);
+	assert.match(droppedRowsSentence(["Interest"], true, "en"), /for: Interest\.$/);
 });

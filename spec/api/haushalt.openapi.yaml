@@ -106,6 +106,35 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/tax-overview:
+    get:
+      operationId: getTaxOverview
+      tags: [budget]
+      summary: Multi-year overview of taxes, key general grants and levies from preliminary reports.
+      description: >-
+        The statutory preliminary-report overview of taxes, key financial
+        grants and levies (section 6 (1) no. 1 GemHVO), reconciled across all
+        released budget plans, supplementary budgets and annual accounts.
+        Per line and fiscal year, the canonical figure comes from the newest
+        document printing a verified result for that year (with annual
+        accounts winning where a printed result differs beyond rounding of
+        1,000 EUR), otherwise from the newest plan or supplementary budget;
+        every other observation is kept under `others`. Structural breaks
+        (such as cameral-budget figures before double-entry adoption) are
+        carried in `breaks`, and reviewed column-head corrections or
+        annual-accounts overrides in `corrections`.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The reconciled tax, grant and levy overview.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaxOverview"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/accounts/{fiscal_year}:
     get:
       operationId: getAccounts
@@ -1680,6 +1709,237 @@ components:
           oneOf:
             - type: string
               enum: [partial_delta, upper_sum, overall_attribution]
+            - {type: "null"}
+    TaxOverview:
+      type: object
+      description: >-
+        Reconciled multi-year overview of taxes, key general grants and
+        levies from preliminary reports (section 6 (1) no. 1 GemHVO), verified
+        against released annual accounts where available.
+      additionalProperties: false
+      required: [release, area, years, lines, breaks, corrections]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        years:
+          type: array
+          description: Distinct fiscal years present in `lines`, ascending.
+          items: {type: integer}
+        lines:
+          type: array
+          description: Lines in statutory catalogue order.
+          items: {$ref: "#/components/schemas/TaxOverviewLine"}
+        breaks:
+          type: array
+          description: Structural series breaks (for example cameral to double-entry accounting).
+          items: {$ref: "#/components/schemas/SeriesBreak"}
+        corrections:
+          type: array
+          description: >-
+            Reviewed column-head corrections (`column_head`), applied
+            annual-accounts overrides (`accounts_override`), and reviewed
+            cell-discrepancy notes on superseded plans (`accounts_diff`)
+            recorded during this release.
+          items: {$ref: "#/components/schemas/TaxOverviewCorrection"}
+    TaxOverviewLine:
+      type: object
+      additionalProperties: false
+      required: [code, section, total, label_de, label_en, budget_row, account, values]
+      properties:
+        code: {type: string, description: Canonical catalogue identifier of the line.}
+        section:
+          type: string
+          enum: [revenue, levy, balance]
+          description: "Block of the overview: `revenue`, `levy`, or `balance`."
+        total: {type: boolean, description: True for subtotal or balance lines.}
+        label_de: {type: string, description: Canonical German display label.}
+        label_en: {type: string, description: Canonical English display label.}
+        budget_row:
+          type: [integer, "null"]
+          description: Corresponding model-form row number in the result statement, or null.
+        account:
+          type: [string, "null"]
+          description: Corresponding 7-digit single account number where 1:1, or null.
+        values:
+          type: array
+          description: One canonical entry per fiscal year, ascending, with all non-selected observations in `others`.
+          items: {$ref: "#/components/schemas/TaxOverviewYearValue"}
+    TaxOverviewSourceRef:
+      type: object
+      additionalProperties: false
+      required:
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+      properties:
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts]
+        source_plan_year: {type: integer}
+        supplement:
+          type: [integer, "null"]
+          minimum: 1
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: integer, minimum: 1}
+    TaxOverviewObservation:
+      type: object
+      additionalProperties: false
+      required:
+        - amount_eur
+        - kind
+        - precision_eur
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - footnote
+      properties:
+        amount_eur:
+          type: integer
+          description: Figure in whole euros (a multiple of `precision_eur`).
+        kind:
+          type: string
+          enum: [result, plan]
+          description: Whether the figure is a verified actual result or a planned figure.
+        precision_eur:
+          type: integer
+          enum: [1, 1000]
+          description: Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides or recomputed totals).
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts, calculated]
+        source_plan_year: {type: integer}
+        supplement:
+          type: [integer, "null"]
+          minimum: 1
+          description: Supplement number when `source_kind` is `supplementary_budget`; null otherwise.
+        document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the source document, or null when `source_kind` is `calculated`.
+        page:
+          type: [integer, "null"]
+          minimum: 1
+          description: Page of the source document (1-based), or null when `source_kind` is `calculated`.
+        footnote:
+          type: [string, "null"]
+          description: Verbatim footnote attached to this column, or null.
+        sources:
+          type: array
+          description: Contributing printed source documents and pages when `source_kind` is `calculated`.
+          items: {$ref: "#/components/schemas/TaxOverviewSourceRef"}
+    TaxOverviewYearValue:
+      type: object
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - amount_eur
+        - kind
+        - precision_eur
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - footnote
+        - others
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur:
+          type: integer
+          description: Canonical figure in whole euros (a multiple of `precision_eur`).
+        kind:
+          type: string
+          enum: [result, plan]
+        precision_eur:
+          type: integer
+          enum: [1, 1000]
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts, calculated]
+        source_plan_year: {type: integer}
+        supplement:
+          type: [integer, "null"]
+          minimum: 1
+        document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+        page:
+          type: [integer, "null"]
+          minimum: 1
+        footnote: {type: [string, "null"]}
+        sources:
+          type: array
+          description: Contributing printed source documents and pages when `source_kind` is `calculated`.
+          items: {$ref: "#/components/schemas/TaxOverviewSourceRef"}
+        others:
+          type: array
+          description: All non-selected observations for this line and fiscal year, newest source first.
+          items: {$ref: "#/components/schemas/TaxOverviewObservation"}
+    SeriesBreak:
+      type: object
+      description: >-
+        A structural break in a multi-year time series starting at `fiscal_year`
+        (matching the `SeriesBreak` shape of `finanzstatistik.openapi.yaml`).
+      additionalProperties: false
+      required: [fiscal_year, kind, text_de, text_en, footnote, document_sha256, page]
+      properties:
+        fiscal_year:
+          type: integer
+          description: First fiscal year reported on the new basis (figures strictly before this year belong to the earlier basis).
+        kind:
+          type: string
+          enum: [accounting_basis]
+          description: Kind of structural break (`accounting_basis` for cameral vs double-entry).
+        text_de: {type: string, description: One plain German sentence explaining the break.}
+        text_en: {type: string, description: One plain English sentence explaining the break.}
+        footnote: {type: string, description: Verbatim footnote from the source document.}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: integer, minimum: 1}
+    TaxOverviewCorrection:
+      type: object
+      description: One applied column-head correction, annual-accounts override, or superseded-plan cell discrepancy note for the tax overview.
+      additionalProperties: false
+      required:
+        - kind
+        - fiscal_year
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+        - printed_head
+        - resolved_kind
+        - line_code
+        - printed_eur
+        - accounts_eur
+        - note
+        - note_en
+      properties:
+        kind:
+          type: string
+          enum: [column_head, accounts_override, accounts_diff]
+        fiscal_year: {type: integer}
+        source_plan_year: {type: integer}
+        supplement:
+          type: [integer, "null"]
+          minimum: 1
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: integer, minimum: 1}
+        printed_head: {type: [string, "null"]}
+        resolved_kind:
+          type: string
+          enum: [result, plan]
+        line_code: {type: [string, "null"]}
+        printed_eur: {type: [integer, "null"]}
+        accounts_eur: {type: [integer, "null"]}
+        note: {type: string}
+        note_en:
+          oneOf:
+            - type: string
+              minLength: 1
             - {type: "null"}
     Problem:
       type: object

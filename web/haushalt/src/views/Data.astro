@@ -42,6 +42,7 @@ import {
 	getPopulation,
 	getPopulationReleaseFileList,
 	getReleaseFileList,
+	getTaxOverview,
 	listDocuments,
 	readOpenApiSpec,
 	resolveMunicipality,
@@ -89,6 +90,7 @@ const [
 	budget,
 	docList,
 	releaseFiles,
+	taxOverview,
 	population,
 	populationFiles,
 	financeStats,
@@ -98,6 +100,7 @@ const [
 	getBudget(selected.area.ars),
 	listDocuments(selected.area.ars),
 	getReleaseFileList(),
+	getTaxOverview(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getPopulationReleaseFileList(),
 	getFinanceStats(selected.area.ars, selected.area.name),
@@ -475,6 +478,12 @@ const apiEndpoints: { path: string; description: string }[] = [
 	{ path: `/v1/budget/${selected.area.ars}`, description: t.pages.data.apiEndpointDescriptions.budget },
 	{ path: `/v1/budget/${selected.area.ars}/documents`, description: t.pages.data.apiEndpointDescriptions.documents },
 ];
+if (taxOverview !== null) {
+	apiEndpoints.push({
+		path: `/v1/budget/${selected.area.ars}/tax-overview`,
+		description: t.pages.data.apiEndpointDescriptions.taxOverview,
+	});
+}
 if (hasAccounts) {
 	apiEndpoints.push({
 		path: `/v1/budget/${selected.area.ars}/accounts/${accountsPayloads[0].fiscal_year}`,

@@ -30,6 +30,7 @@ def test_every_frozen_answer_validates_against_contract(
         "listBudgets",
         "getBudget",
         "listDocuments",
+        "getTaxOverview",
         "getPlan",
         "getOriginalPlan",
         "getLens",
@@ -39,10 +40,10 @@ def test_every_frozen_answer_validates_against_contract(
     }
 
     answers = build_frozen_answers(sample_release)
-    # 1 listBudgets + 1 getBudget + 1 listDocuments
+    # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview
     # + 2026: 1 getPlan + 2 getLens + 9 getUnit = 12
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
-    assert len(answers) == 19
+    assert len(answers) == 20
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -82,12 +83,13 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 19
+    assert len(written) == 20
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
     assert f"v1/budget/{ars}.json" in rel_paths
     assert f"v1/budget/{ars}/documents.json" in rel_paths
+    assert f"v1/budget/{ars}/tax-overview.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026/lenses/task.json" in rel_paths
     assert f"v1/budget/{ars}/plans/2026/lenses/department.json" in rel_paths
@@ -297,6 +299,8 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for a in sample_release.amounts
         ],
+        [],
+        [],
     ]
 
     class _FakeCursor:
@@ -686,10 +690,15 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
     """Req 5 / L1: unsupplemented frozen answers stay byte-identical to the pre-change baseline."""
     import hashlib
 
+    ars = sample_release.release.ars
     out_dir = tmp_path / "api"
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
     actual = {
         path.relative_to(out_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in written
     }
-    assert actual == _UNSUPPLEMENTED_BASELINE_SHA256
+    tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    assert tax_overview_rel in actual
+    assert {k: v for k, v in actual.items() if k != tax_overview_rel} == (
+        _UNSUPPLEMENTED_BASELINE_SHA256
+    )

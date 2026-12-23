@@ -34,7 +34,15 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "../lib/accounts-items.ts";
-import { getAccounts, getBudget, getLens, getPlan, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	getPopulation,
+	getTaxOverview,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
 	canonicalInvestmentsView,
@@ -92,9 +100,10 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population] = await Promise.all([
+const [budget, population, taxOverview] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
+	getTaxOverview(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -164,7 +173,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				? await loadGeneralFinanceUnitDetails(selected.area.ars, ctx.entry.planned.plan_year, plannedGf.allUnits)
 				: new Map();
 		const plannedRows = plannedKinds
-			? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol)
+			? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol, taxOverview)
 			: [];
 		const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
 		const plannedLevies =
@@ -175,6 +184,8 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 						plannedDetails,
 						plannedCol,
 						plannedTaxes,
+						null,
+						taxOverview,
 					)
 				: null;
 		showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
@@ -185,7 +196,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 		gfUnits.allUnits.length > 0
 			? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
 			: new Map();
-	for (const rowNo of collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column)) {
+	for (const rowNo of collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column, taxOverview)) {
 		drilldownRows.add(rowNo);
 	}
 	const planPreviews = buildPlanIncomeOverviewPreviews({
@@ -195,6 +206,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 		detailsBySlug: details,
 		col: ctx.column,
 		locale,
+		taxOverview,
 	});
 	for (const [rowNo, preview] of planPreviews) {
 		if (!rowPreviews.has(rowNo)) rowPreviews.set(rowNo, preview);
@@ -214,6 +226,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 			ctx.column,
 			yearTaxes,
 			wholeInterest,
+			taxOverview,
 		);
 		if (levies) {
 			leviesView = prepareDistrictStateLeviesView({
@@ -234,6 +247,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 					originalDoc: plan.document,
 					supplements: plan.supplements,
 					locale,
+					taxOverview,
 				});
 			}
 		}

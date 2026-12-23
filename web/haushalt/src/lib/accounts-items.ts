@@ -43,6 +43,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { sumSentence } from "./sum-sentence.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { assignEllipsisFreeRingLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
 
@@ -716,12 +717,17 @@ export function prepareAccountsKindExplorer(params: {
 	const exactAmount = totalDisplay !== null ? formatAmtExact(totalDisplay) : t.lensView.notReported;
 	const hasAnyTableRoundingDiff =
 		breakdown.roundingDiffActual !== 0 || (breakdown.hasUpdatedPlan && breakdown.roundingDiffPlan !== 0);
-	const sumSummaryDetail =
-		breakdown.roundingDiffActual !== 0
-			? fill(t.accountsItems.explorerSumExactOnly, { exactAmount })
-			: hasAnyTableRoundingDiff
-				? fill(t.accountsItems.explorerSumExactNoRounding, { exactAmount })
-				: fill(t.explorer.sumDetail, { exactAmount });
+	const sumSummaryDetail = sumSentence(
+		activeItems.map((it) => it.actual as number),
+		totalDisplay,
+		locale,
+		{
+			accountsTable: {
+				roundingDiffActual: breakdown.roundingDiffActual,
+				hasAnyTableRoundingDiff,
+			},
+		},
+	);
 
 	return {
 		rows,

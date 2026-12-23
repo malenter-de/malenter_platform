@@ -65,6 +65,16 @@ of 2024 to 2026 (`1.2.6.00`) are released. Every entry of
 ([report](docs/reviews/2026-12-22-proof-corrections.md)).
 The balance sheets are still open. Every total of the release was compared
 with the printed documents on 2026-12-22 (data strand, step 2).
+Preliminary-report tax overviews (§ 6 Abs. 1 Nr. 1 GemHVO, in 1,000 €)
+are read across plans 2020–2021, 2023–2026 and the 1st supplementary
+budget 2026 (plan 2022's overview on page 15 is an unread raster scan
+and is reported on load) (`hh-tax-overview`, migration `0017`,
+`tax_overview.csv`, and frozen `getTaxOverview` carrying the
+cameral-to-double-entry break before 2019 and verified against released
+annual accounts' single accounts from 2019 on, with visible
+`[[tax_overview_column]]` and `[[tax_overview_cell]]` entries in
+`corrections.toml` and 2026 in-force single taxes and levies displayed
+on topic and income pages rounded to 1,000 €).
 
 ### Milestones
 

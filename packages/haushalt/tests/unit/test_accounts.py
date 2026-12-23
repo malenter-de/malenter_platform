@@ -431,8 +431,8 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 19 plan files + 2 accounts files.
-    assert len(written) == 21
+    # Total files = 20 plan/municipality files + 2 accounts files.
+    assert len(written) == 22
 
 
 def _without_corrections(value: Any) -> Any:
@@ -455,11 +455,14 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
 
     rel_paths = {p.relative_to(out_dir).as_posix() for p in written}
-    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256)
+    tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel}
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
+        if rel == tax_overview_rel:
+            continue
         raw = _encode(_without_corrections(json.loads(path.read_bytes())))
         if rel == budget_rel:
             parsed = json.loads(raw.decode("utf-8"))
@@ -585,6 +588,8 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                     )
                     for c in combined.accounts_checks
                 ]
+            elif "FROM published.haushalt_tax_overview" in q:
+                self._rows = []
             return self
 
         def fetchone(self) -> Any:

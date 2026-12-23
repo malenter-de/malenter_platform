@@ -19,6 +19,8 @@ export interface RawItemCourseYear {
 	isCurrentYear?: boolean;
 	/** Supplement number that dropped single accounts when `basis === "original"`. */
 	droppedSupplementNumber?: number | null;
+	/** Rounding precision in euros (default 1 = exact; 1000 when from preliminary-report tax overview). */
+	precisionEur?: number;
 }
 
 export interface RawItemCourseSeries {
@@ -33,6 +35,11 @@ export interface RawItemCourseSeries {
 	colorShade?: ShadeStep;
 	/** Exact euro amount per entry in `years`, or null when not reported in that year. */
 	amountsByYear: ReadonlyMap<number, number | null>;
+	/**
+	 * Optional original-plan euro amounts per year when the same year appears in both
+	 * an `original` column and an in-force `plan` column (e.g. partial preliminary-report rows).
+	 */
+	originalAmountsByYear?: ReadonlyMap<number, number | null>;
 }
 
 export interface ItemsCourseYearView {
@@ -41,6 +48,9 @@ export interface ItemsCourseYearView {
 	basisLabel: string;
 	basisShort: string;
 	isCurrentYear: boolean;
+	precisionEur: number;
+	isRounded: boolean;
+	roundedShort?: string;
 }
 
 export interface ItemsCourseSparkPoint {
@@ -127,11 +137,22 @@ function buildSparkGeometry(
 	years: readonly RawItemCourseYear[],
 	amountsByYear: ReadonlyMap<number, number | null>,
 ): { paths: string[]; points: ItemsCourseSparkPoint[] } {
+	// Deduplicate x-axis slots by fiscal year (preferring an in-force column when the
+	// same year appears as both `original` and `plan` for a partial overview row).
+	const slotByYear = new Map<number, RawItemCourseYear>();
+	for (const y of years) {
+		const prev = slotByYear.get(y.year);
+		if (!prev || prev.basis === "original") {
+			slotByYear.set(y.year, y);
+		}
+	}
+	const uniqueYears = [...slotByYear.values()].sort((a, b) => a.year - b.year);
+
 	// Scale y strictly from in-force amounts, while keeping every year (including
 	// supplement-dropped `original` years) on the x-axis so a dropped year leaves
 	// a visible gap and breaks the line in force rather than closing over it.
 	const numericValues: number[] = [];
-	for (const y of years) {
+	for (const y of uniqueYears) {
 		if (y.basis === "original") continue;
 		const v = amountsByYear.get(y.year);
 		if (v !== null && v !== undefined) numericValues.push(v);
@@ -142,7 +163,7 @@ function buildSparkGeometry(
 	const minVal = Math.min(...numericValues);
 	const maxVal = Math.max(...numericValues);
 	const span = maxVal - minVal;
-	const n = years.length;
+	const n = uniqueYears.length;
 	const innerW = SPARK_W - SPARK_PAD_X * 2;
 	const innerH = SPARK_H - SPARK_PAD_Y * 2;
 
@@ -157,8 +178,8 @@ function buildSparkGeometry(
 	const paths: string[] = [];
 	let currentPath: string[] = [];
 
-	for (let i = 0; i < years.length; i++) {
-		const y = years[i];
+	for (let i = 0; i < uniqueYears.length; i++) {
+		const y = uniqueYears[i];
 		const val = y.basis === "original" ? null : (amountsByYear.get(y.year) ?? null);
 		if (val === null) {
 			if (currentPath.length >= 2) {
@@ -229,19 +250,30 @@ export function prepareItemsCourseModel(params: {
 					? tp.itemsBasisOriginalShort
 					: tp.itemsBasisPlanningShort;
 
-	const sortedYears = [...rawYears].sort((a, b) => a.year - b.year);
-	const years: ItemsCourseYearView[] = sortedYears.map((y) => ({
-		year: y.year,
-		basis: y.basis,
-		basisLabel: basisLabelFor(y.basis),
-		basisShort: basisShortFor(y.basis),
-		isCurrentYear: y.isCurrentYear === true,
-	}));
+	const basisSortOrder = (basis: ItemCourseBasis) => (basis === "original" ? 0 : 1);
+	const sortedYears = [...rawYears].sort(
+		(a, b) => a.year - b.year || basisSortOrder(a.basis) - basisSortOrder(b.basis),
+	);
+	const years: ItemsCourseYearView[] = sortedYears.map((y) => {
+		const precisionEur = y.precisionEur ?? 1;
+		const isRounded = precisionEur > 1;
+		return {
+			year: y.year,
+			basis: y.basis,
+			basisLabel: basisLabelFor(y.basis),
+			basisShort: basisShortFor(y.basis),
+			isCurrentYear: y.isCurrentYear === true,
+			precisionEur,
+			isRounded,
+			...(isRounded ? { roundedShort: tp.itemsCourseRoundedShort } : {}),
+		};
+	});
 
+	const inForceYearSet = new Set(sortedYears.filter((y) => y.basis !== "original").map((y) => y.year));
 	const droppedYearNotes = sortedYears
 		.filter((y) => y.basis === "original")
 		.map((y) =>
-			fill(tp.itemsDroppedYearNote, {
+			fill(inForceYearSet.has(y.year) ? tp.itemsPartialDroppedYearNote : tp.itemsDroppedYearNote, {
 				year: y.year,
 				ordinal: formatOrdinal(y.droppedSupplementNumber ?? 1, locale),
 			}),
@@ -252,7 +284,14 @@ export function prepareItemsCourseModel(params: {
 	const hasAnyPlanning = years.some((y) => y.basis === "planning");
 	const showAccountCol = rawSeries.some((s) => Boolean(s.itemCode));
 
-	const activeSeries = rawSeries.filter((s) => years.some((y) => s.amountsByYear.get(y.year) != null));
+	const amountForCol = (s: RawItemCourseSeries, y: ItemsCourseYearView): number | null => {
+		if (y.basis === "original" && s.originalAmountsByYear) {
+			return s.originalAmountsByYear.get(y.year) ?? null;
+		}
+		return s.amountsByYear.get(y.year) ?? null;
+	};
+
+	const activeSeries = rawSeries.filter((s) => years.some((y) => amountForCol(s, y) != null));
 	const truncatedLabelNote =
 		includeTruncatedLabelNote && activeSeries.some((s) => s.isTruncatedInPlan === true)
 			? t.accountsItems.truncatedInPlanNote
@@ -260,7 +299,7 @@ export function prepareItemsCourseModel(params: {
 
 	const items: ItemsCourseSeriesView[] = activeSeries.map((s) => {
 		const cells: ItemsCourseCellView[] = years.map((y) => {
-			const raw = s.amountsByYear.get(y.year) ?? null;
+			const raw = amountForCol(s, y);
 			return {
 				year: y.year,
 				basis: y.basis,
@@ -270,8 +309,14 @@ export function prepareItemsCourseModel(params: {
 			};
 		});
 
-		// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (in force),
-		// plus any supplement-dropped original year clearly marked as original.
+		// Build concise plain-language highlights per item: earliest reported, newest actual,
+		// newest exact plan (so a pre-supplement exact plan point like 2025 stays visible beside
+		// a rounded preliminary-report supplement year), newest plan (in force), plus any
+		// supplement-dropped original year clearly marked as original.
+		const yearRoundedByYear = new Map<number, boolean>();
+		for (const y of years) {
+			if (y.basis !== "original") yearRoundedByYear.set(y.year, y.isRounded);
+		}
 		const reportedInForceCells = cells.filter(
 			(c) => c.basis !== "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
 		);
@@ -280,6 +325,8 @@ export function prepareItemsCourseModel(params: {
 		);
 		const earliest = reportedInForceCells[0] ?? null;
 		const latestActual = [...reportedInForceCells].reverse().find((c) => c.basis === "actual") ?? null;
+		const latestExactPlan =
+			[...reportedInForceCells].reverse().find((c) => c.basis === "plan" && !yearRoundedByYear.get(c.year)) ?? null;
 		const latestPlan = [...reportedInForceCells].reverse().find((c) => c.basis === "plan") ?? null;
 		const latestAny = reportedInForceCells[reportedInForceCells.length - 1] ?? null;
 
@@ -299,6 +346,7 @@ export function prepareItemsCourseModel(params: {
 		};
 		pushCell(earliest);
 		pushCell(latestActual);
+		pushCell(latestExactPlan);
 		pushCell(latestPlan);
 		if (summaryEntries.length < 2 && latestAny) {
 			pushCell(latestAny);
@@ -346,12 +394,28 @@ export function prepareItemsCourseModel(params: {
 		};
 	});
 
-	const show = years.length >= 2 && items.length >= 1;
+	const distinctYearCount = new Set(years.map((y) => y.year)).size;
+	const show = distinctYearCount >= 2 && items.length >= 1;
+
+	const roundedYears = years.filter((y) => y.isRounded);
+	const roundingSuffix =
+		roundedYears.length > 0
+			? fill(tp.itemsCourseRoundedCaptionSuffix, {
+					years: roundedYears.map((y) => String(y.year)).join(", "),
+					precision: formatEuroExact(roundedYears[0].precisionEur, locale),
+				})
+			: "";
+	const effectiveCaption = roundingSuffix ? `${tableCaption}${roundingSuffix}` : tableCaption;
+	const effectiveCsvMeta = roundingSuffix ? `${t.compare.csvMeta}${roundingSuffix}` : t.compare.csvMeta;
 
 	const csvHeader = [
 		tp.itemsColPosition,
 		...(showAccountCol ? [tp.itemsColAccount] : []),
-		...years.map((y) => `${y.year} (${y.basisLabel}, EUR)`),
+		...years.map((y) =>
+			y.isRounded
+				? `${y.year} (${y.basisLabel}, EUR, ${tp.itemsCourseRoundedShort} ${formatEuroExact(y.precisionEur, locale)})`
+				: `${y.year} (${y.basisLabel}, EUR)`,
+		),
 	];
 	const csvLines = [
 		csvHeader.map(csvCell).join(","),
@@ -374,7 +438,7 @@ export function prepareItemsCourseModel(params: {
 		droppedYearsNote,
 		truncatedLabelNote,
 		tableSummary,
-		tableCaption,
+		tableCaption: effectiveCaption,
 		tableRegionLabel,
 		colPosition: tp.itemsColPosition,
 		colAccount: tp.itemsColAccount,
@@ -389,6 +453,6 @@ export function prepareItemsCourseModel(params: {
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName,
 		csvLabel,
-		csvMeta: t.compare.csvMeta,
+		csvMeta: effectiveCsvMeta,
 	};
 }

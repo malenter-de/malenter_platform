@@ -48,6 +48,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
+	getTaxOverview,
 	getUnit,
 	loadTopics,
 	resolveMunicipality,
@@ -66,6 +67,7 @@ import { loadPlanSnapshots } from "../lib/compare.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
+	formatOrdinal,
 	formatShare,
 	formatSignedChange,
 	formatSignedChangeExact,
@@ -130,10 +132,11 @@ const ts = t.totalsStrip;
 const dataLang = locale === "en" ? "de" : undefined;
 
 const selected = await resolveMunicipality();
-const [budget, population, topics] = await Promise.all([
+const [budget, population, topics, taxOverview] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	loadTopics(selected.area.ars),
+	getTaxOverview(selected.area.ars),
 ]);
 const topic = topics.find((item) => item.id === topicId);
 if (!topic) {
@@ -198,6 +201,15 @@ const accountParts = isItemsTopic
 			detailsBySlug: currentUnitDetails,
 			col: ctx.column,
 			locale,
+			taxOverview,
+		})
+	: null;
+const topicTaxOverviewNote = accountParts?.taxOverviewSource
+	? fill(tp.taxOverviewSourceNote, {
+			year: fiscalYear,
+			ordinal: formatOrdinal(accountParts.taxOverviewSource.supplement, locale),
+			sourcePlanYear: accountParts.taxOverviewSource.sourcePlanYear,
+			page: accountParts.taxOverviewSource.page,
 		})
 	: null;
 
@@ -471,6 +483,7 @@ const topicPartsSuppNotice =
 				supplements: plan.supplements,
 				latestSupplementNumber: latestPlanSupp?.number ?? null,
 				locale,
+				taxOverview,
 			})
 		: null;
 const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
@@ -480,6 +493,7 @@ const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 	snapshots,
 	detailsByPlanYear,
 	locale,
+	taxOverview,
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
@@ -529,6 +543,7 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 			ctx.column,
 			yearTaxes,
 			wholeInterest,
+			taxOverview,
 		);
 		if (levies !== null) {
 			prominentCrossLink = {
@@ -540,7 +555,7 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 	}
 } else if (isItemsTopic && isIncomeTopic && rootIncomeKinds && gfUnits.allUnits.length > 0) {
 	const gfDetails = await loadAllGfDetails();
-	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column);
+	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview);
 	if (drilldownRows.includes(TAXES_INCOME_ROW)) {
 		const taxTargetView = ctx.isAccountsOnlyActual ? "plan" : incomeKindView;
 		prominentCrossLink = {
@@ -560,12 +575,14 @@ const itemsCourse = isItemsTopic
 			detailsByPlanYear,
 			baseColorSlot: resolved.colorSlot,
 			locale,
+			taxOverview,
 		})
 	: null;
 
 const yearsModel = prepareTopicYears(topic, budget, snapshots, locale, resolved.colorSlot, {
 	accountsByYear,
 	detailsByPlanYear,
+	taxOverview,
 });
 
 const compositionNoteText =
@@ -785,6 +802,12 @@ const showBestBasisCol =
 			{isUnreportedItems && (
 				<p class="topic-unreported-note" data-topic-unreported>
 					{fill(tp.itemsUnreportedNote, { year: fiscalYear })}
+				</p>
+			)}
+
+			{topicTaxOverviewNote && (
+				<p class="topic-hero-note" data-tax-overview-source-note>
+					{topicTaxOverviewNote}
 				</p>
 			)}
 
