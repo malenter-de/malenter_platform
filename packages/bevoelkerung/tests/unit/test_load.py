@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -1436,4 +1437,109 @@ def test_l2_verify_timeline_fails_when_csv_lacks_incoming_year(
             fetched_at="2026-12-23",
             verify_timeline=tl_missing_2025,
             verify_timeline_name="770_old.csv",
+        )
+
+
+@pytest.mark.unit
+def test_f7_l1_ties_real_timeline_title_writer_to_end_year_parser(
+    musterstadt_dir: Path,
+) -> None:
+    """F7: L1 end-year parsing matches the exact document title written by load_timeline()."""
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    existing_workbooks = {
+        date(2021, 12, 31): (81, 1000, 490, 510, "Zensus 2011", 11, "musterland_population"),
+        date(2022, 12, 31): (82, 1020, 495, 525, "Zensus 2022", 12, "musterland_population"),
+        date(2025, 12, 31): (85, 1050, 500, 550, "Zensus 2022", 15, "musterland_population"),
+    }
+    tl = PopulationTimeline(
+        area_name="Musterstadt",
+        figures=(
+            TimelineFigure(date(2015, 12, 31), 990, "Zensus 2011"),
+            TimelineFigure(date(2021, 12, 31), 1000, "Zensus 2011"),
+            TimelineFigure(date(2022, 12, 31), 1020, "Zensus 2022"),
+            TimelineFigure(date(2025, 12, 31), 1050, "Zensus 2022"),
+        ),
+    )
+    tl_db = _FakePopulationDb(existing_pop=existing_workbooks)
+    load_timeline(
+        tl_db,  # type: ignore[arg-type]
+        tl,
+        instance=instance,
+        source=hist_source,
+        filename="770",
+        sha256="a" * 64,
+        file_bytes=3000,
+        fetched_at="2026-12-22",
+    )
+    doc_inserts = [p for sql, p in tl_db.statements if sql.startswith("INSERT INTO core.document")]
+    assert len(doc_inserts) == 1
+    written_timeline_title = str(doc_inserts[0][2])
+
+    # Feed that exact generated title into the L1 post-timeline correction check.
+    post_tl_state = dict(existing_workbooks)
+    post_tl_state[date(2015, 12, 31)] = (
+        75,
+        990,
+        None,
+        None,
+        "Zensus 2011",
+        42,
+        "musterland_population_timeline",
+    )
+    post_tl_state[date(2026, 12, 31)] = (
+        86,
+        1060,
+        505,
+        555,
+        "Zensus 2022",
+        16,
+        "musterland_population",
+    )
+    wb_2026_corrected = PopulationWorkbook(
+        reference_date=date(2026, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 510, 560, 1070),),
+    )
+    wb_source_2026 = replace(
+        wb_source,
+        files={**wb_source.files, date(2026, 12, 31): "https://example.invalid/2026.xlsx"},
+    )
+    res = load_population(
+        _FakePopulationDb(
+            existing_pop=post_tl_state,
+            doc_titles={42: written_timeline_title},
+        ),  # type: ignore[arg-type]
+        wb_2026_corrected,
+        instance=instance,
+        source=wb_source_2026,
+        filename="pop_2026_korr.xlsx",
+        sha256="b" * 64,
+        file_bytes=1250,
+        fetched_at="2027-07-01",
+    )
+    assert res.action == "updated"
+    assert res.residents == 1070
+
+    # A 2025 correction (inside the same generated title's range) is still refused.
+    wb_2025_corrected = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 505, 555, 1060),),
+    )
+    with pytest.raises(LoadError, match=r"2025-12-31.*musterland_population_timeline"):
+        load_population(
+            _FakePopulationDb(
+                existing_pop=post_tl_state,
+                doc_titles={42: written_timeline_title},
+            ),  # type: ignore[arg-type]
+            wb_2025_corrected,
+            instance=instance,
+            source=wb_source_2026,
+            filename="pop_2025_korr.xlsx",
+            sha256="c" * 64,
+            file_bytes=1250,
+            fetched_at="2027-07-01",
         )

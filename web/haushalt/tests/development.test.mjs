@@ -95,8 +95,13 @@ async function buildRichStatsFixture(baseArs = "999990000000", baseName = "Muste
 		debtTotal.values = [
 			{ fiscal_year: 2009, value: 4000000 },
 			{ fiscal_year: 2010, value: 5300000 },
+			{ fiscal_year: 2011, value: 5900000 },
+			{ fiscal_year: 2012, value: 6400000 },
+			{ fiscal_year: 2013, value: 7000000 },
+			{ fiscal_year: 2014, value: 7600000 },
 			{ fiscal_year: 2015, value: 8100000 },
 			{ fiscal_year: 2016, value: 9400000 },
+			{ fiscal_year: 2017, value: 10300000 },
 			{ fiscal_year: 2018, value: 11200000 },
 			{ fiscal_year: 2019, value: 10500000 },
 			{ fiscal_year: 2020, value: 11800000 },
@@ -849,6 +854,63 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									);
 								}
 							}
+						}
+
+						// F7: structural DOM checks on /entwicklung/ and /en/development/ (sections, SVG roles, interrupted paths, standalone plan markers, lead-break order, gap cell, CSV parity)
+						if (width === 1280 && (route === "/entwicklung/" || route === "/en/development/")) {
+							const domCheck = await browser.eval(`(() => {
+								const sections = [...document.querySelectorAll('[data-dev-section]')].map((sec) => {
+									const id = sec.getAttribute('data-dev-section');
+									const h2 = sec.querySelector('h2');
+									const sentence = sec.querySelector('[data-question-sentence]')?.textContent?.trim() ?? '';
+									const svg = sec.querySelector('[data-aligned-year-svg]');
+									const hasTitle = Boolean(svg?.querySelector('title')?.textContent?.trim());
+									const hasDesc = Boolean(svg?.querySelector('desc')?.textContent?.trim());
+									const role = svg?.getAttribute('role') ?? '';
+									const table = sec.querySelector('details table');
+									const hasCaption = Boolean(table?.querySelector('caption')?.textContent?.trim());
+									const tbodyRows = table ? table.querySelectorAll('tbody tr').length : 0;
+									const csvHref = sec.querySelector('[data-dev-csv]')?.getAttribute('href') ?? '';
+									const leadBreakFirst = Boolean(h2?.nextElementSibling?.hasAttribute('data-tax-rates-lead-break'));
+									return { id, sentenceLen: sentence.length, role, hasTitle, hasDesc, hasCaption, tbodyRows, csvHref, leadBreakFirst };
+								});
+								const debtSegs = document.querySelectorAll('[data-dev-section="debt"] [data-history-series="debt_core_total"] path.history-path').length;
+								const planPaths = document.querySelectorAll('[data-series-kind="plan"] path').length;
+								const gapCell2021 = document.querySelector('[data-dev-debt-year="2021"] [data-gap-cell]')?.textContent?.trim() ?? '';
+								const row2021FirstTd = document.querySelector('[data-dev-debt-year="2021"] td')?.textContent?.trim() ?? '';
+								return { sections, debtSegs, planPaths, gapCell2021, row2021FirstTd };
+							})()`);
+							assert.deepEqual(
+								domCheck.sections.map((s) => s.id),
+								["debt", "taxes", "tax-rates", "district-state"],
+								`${route}: expected all 4 question sections in order`,
+							);
+							for (const s of domCheck.sections) {
+								assert.ok(s.sentenceLen >= 20, `${route} ${s.id}: missing computed sentence`);
+								assert.equal(s.role, "img", `${route} ${s.id}: SVG must have role="img"`);
+								assert.ok(s.hasTitle && s.hasDesc, `${route} ${s.id}: SVG must have <title> and <desc>`);
+								assert.ok(s.hasCaption && s.tbodyRows > 0, `${route} ${s.id}: table must have <caption> and rows`);
+								const csvLines = decodeDataCsv(s.csvHref).trim().split(/\r?\n/);
+								assert.equal(
+									csvLines.length - 1,
+									s.tbodyRows,
+									`${route} ${s.id}: CSV data rows (${csvLines.length - 1}) must match HTML table rows (${s.tbodyRows})`,
+								);
+							}
+							const taxRatesSec = domCheck.sections.find((s) => s.id === "tax-rates");
+							assert.equal(
+								taxRatesSec?.leadBreakFirst,
+								true,
+								`${route}: 2025 break sentence must be the very first element after <h2> in tax-rates`,
+							);
+							assert.equal(
+								domCheck.debtSegs,
+								4,
+								`${route}: debt_core_total path must be split into 4 segments (2010–2015, 2016–2018, 2019–2020, 2022–2024) across breaks and 2021 gap (got ${domCheck.debtSegs})`,
+							);
+							assert.equal(domCheck.planPaths, 0, `${route}: planned points must never be joined by <path>`);
+							assert.equal(domCheck.gapCell2021, route.startsWith("/en/") ? "missing" : "fehlt");
+							assert.notEqual(domCheck.row2021FirstTd, "0");
 						}
 
 						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
