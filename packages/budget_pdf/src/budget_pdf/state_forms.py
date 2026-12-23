@@ -322,13 +322,14 @@ ACCOUNTS_RESULT_FORM = OverallResultForm(
     closing_roles_extended=OVERALL_RESULT_FORM.closing_roles_extended,
 )
 
-_FINANCIAL_OUTFLOW_ROWS: tuple[int, ...] = (
+_PARTIAL_FINANCIAL_OUTFLOW_ROWS: tuple[int, ...] = (
     *range(10, 17),
     *range(27, 35),
     40,
     41,
     42,
 )
+_OVERALL_FINANCIAL_OUTFLOW_ROWS: tuple[int, ...] = (*_PARTIAL_FINANCIAL_OUTFLOW_ROWS, 46)
 
 PARTIAL_FINANCIAL_FORM = FinancialForm(
     name="partial_financial",
@@ -355,7 +356,7 @@ PARTIAL_FINANCIAL_FORM = FinancialForm(
     cash_closing=None,
     last_row=43,
     totals=(9, 16, 17, 26, 34, 35, 36, 43),
-    outflow_rows=_FINANCIAL_OUTFLOW_ROWS,
+    outflow_rows=_PARTIAL_FINANCIAL_OUTFLOW_ROWS,
     summable_rows=tuple(range(1, 44)),
     whole_only_balance_subrows=(),
     total_subrows=frozenset(),
@@ -387,7 +388,7 @@ OVERALL_FINANCIAL_FORM = FinancialForm(
     cash_closing=48,
     last_row=48,
     totals=(9, 16, 17, 26, 34, 35, 36, 43, 44, 48),
-    outflow_rows=_FINANCIAL_OUTFLOW_ROWS,
+    outflow_rows=_OVERALL_FINANCIAL_OUTFLOW_ROWS,
     summable_rows=tuple(range(1, 44)),
     # Third-party funds (35c, 35e) stand only in the overall plan, yet its row 36
     # includes them; leaf sums for row 36 are compared without them.
@@ -423,7 +424,7 @@ ACCOUNTS_FINANCIAL_FORM = FinancialForm(
     cash_closing=48,
     last_row=48,
     totals=(9, 16, 17, 26, 34, 35, 36, 43, 44, 48),
-    outflow_rows=_FINANCIAL_OUTFLOW_ROWS,
+    outflow_rows=_OVERALL_FINANCIAL_OUTFLOW_ROWS,
     summable_rows=tuple(range(1, 44)),
     whole_only_balance_subrows=("35c", "35e"),
     total_subrows=frozenset({"35c"}),

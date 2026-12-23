@@ -324,7 +324,7 @@ def test_product_framework_helpers() -> None:
 
 
 def test_outflow_rows_and_proof_constants_are_pinned() -> None:
-    expected_financial_outflow = (
+    expected_partial_financial_outflow = (
         10,
         11,
         12,
@@ -344,13 +344,14 @@ def test_outflow_rows_and_proof_constants_are_pinned() -> None:
         41,
         42,
     )
+    expected_overall_financial_outflow = (*expected_partial_financial_outflow, 46)
     assert PARTIAL_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 18, 21, 25)
     assert PARTIAL_RESULT_27_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 26)
     assert OVERALL_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 20)
     assert ACCOUNTS_RESULT_FORM.outflow_rows == (11, 12, 13, 14, 15, 16, 17, 20)
-    assert PARTIAL_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
-    assert OVERALL_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
-    assert ACCOUNTS_FINANCIAL_FORM.outflow_rows == expected_financial_outflow
+    assert PARTIAL_FINANCIAL_FORM.outflow_rows == expected_partial_financial_outflow
+    assert OVERALL_FINANCIAL_FORM.outflow_rows == expected_overall_financial_outflow
+    assert ACCOUNTS_FINANCIAL_FORM.outflow_rows == expected_overall_financial_outflow
 
     assert dict(PROOF_SUMMABLE_ROWS) == {
         "result": frozenset({*(str(r) for r in range(1, 23)), "internal_in", "internal_out"}),
@@ -388,7 +389,7 @@ def test_outflow_rows_and_proof_constants_are_pinned() -> None:
     }
     assert dict(PROOF_OVERALL_OUTFLOW_ROWS) == {
         "result": frozenset({"11", "12", "13", "14", "15", "16", "17", "20", "internal_out"}),
-        "financial": frozenset(str(r) for r in expected_financial_outflow),
+        "financial": frozenset(str(r) for r in expected_overall_financial_outflow),
     }
     assert PROOF_OVERALL_OUTFLOW_TOTAL_ROW == {"result": "17", "financial": "16"}
     assert dict(PROOF_PARTIAL_TOTAL_ROWS) == {
@@ -397,7 +398,7 @@ def test_outflow_rows_and_proof_constants_are_pinned() -> None:
     }
     assert dict(PROOF_PARTIAL_OUTFLOW_ROWS) == {
         "result": frozenset({"11", "12", "13", "14", "15", "16", "17", "18", "21", "25"}),
-        "financial": frozenset(str(r) for r in expected_financial_outflow),
+        "financial": frozenset(str(r) for r in expected_partial_financial_outflow),
     }
 
 
