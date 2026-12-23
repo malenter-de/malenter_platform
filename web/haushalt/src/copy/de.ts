@@ -3071,7 +3071,7 @@ export const de = {
 			figureTopic: "{year} ({status}): {name} {exp} (Zuschuss {sub})",
 			figureTask: "{year} ({status}): {name} {exp}",
 			bodyWithOther:
-				"Eigene Einnahmen decken {inc} der Kosten; den Rest trägt {municipality}. Auch {otherName} steht einzeln im Portal.",
+				"Eigene Einnahmen decken {inc} der Kosten; den Rest trägt {municipality}. Auch für {otherName} gibt es eigene Zahlen im Portal.",
 			bodySingle: "Eigene Einnahmen decken {inc} der Kosten. Den Rest trägt {municipality}.",
 			linkTopic: "Thema {name} {year}",
 			linkTask: "{name} {year}",

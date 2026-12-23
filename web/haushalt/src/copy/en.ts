@@ -2972,7 +2972,7 @@ export const en: Copy = {
 			figureTopic: "{year} ({status}): {name} {exp} (subsidy {sub})",
 			figureTask: "{year} ({status}): {name} {exp}",
 			bodyWithOther:
-				"Own income covers {inc} of costs; {municipality} pays the rest. {otherName} has its own section too.",
+				"Own income covers {inc} of costs; {municipality} pays the rest. You can also look up {otherName} in the portal.",
 			bodySingle: "Own income covers {inc} of costs. {municipality} pays the rest.",
 			linkTopic: "Topic {name} {year}",
 			linkTask: "{name} {year}",
