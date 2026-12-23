@@ -22,6 +22,7 @@ import {
 } from "../src/lib/accounts-chart.ts";
 import {
 	extractAccountsKindBreakdown,
+	formatTopAccountsPreview,
 	prepareAccountsItemsTableModel,
 	prepareAccountsKindExplorer,
 } from "../src/lib/accounts-items.ts";
@@ -327,6 +328,29 @@ test("review_1 M2 & L4 (unit): cent-rounding never claims exact addition, states
 		"L4: both-diff note must name Fortgeschr. Plan 2025",
 	);
 	assert.doesNotMatch(tblBothDe.roundingNote ?? "", /\s\/\s/, "L4: must not join diffs with bare slash");
+});
+
+test("overview top-accounts preview keeps individual account amounts instead of summing equal-labelled rows", () => {
+	const preview = formatTopAccountsPreview(
+		[
+			{ label: "Mieterträge aus verwaltungsinterner Vermietung", amount: 1_839_941 },
+			{ label: "Mieten und Pachten", amount: 165_567 },
+			{ label: "Mieten und Pachten", amount: 8_400 },
+			{ label: "Mieten und Pachten", amount: 660 },
+			{ label: "Sonstige Leistungsentgelte", amount: 150 },
+		],
+		"de",
+		3,
+	);
+	assert.ok(preview, "preview must be non-empty");
+	assert.ok(
+		preview.includes("Mieten und Pachten 166\u00a0Tsd.\u00a0€"),
+		`preview must show the largest individual account row (166 Tsd. €), got "${preview}"`,
+	);
+	assert.ok(
+		!preview.includes("175"),
+		`preview must not sum distinct accounts into an unprinted 175 Tsd. € figure, got "${preview}"`,
+	);
 });
 
 test("Reqs 1–8 & real-data invariants (built site + live Chromium at 320/375/768/1280 px)", async (t) => {
