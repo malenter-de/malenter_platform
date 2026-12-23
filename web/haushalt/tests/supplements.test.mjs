@@ -946,7 +946,7 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			try {
 				// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
 				for (const vp of [
-					{ width: 375, height: 812, maxRingTop: 940, maxNoticeH: 240 },
+					{ width: 375, height: 812, maxRingTop: 1218, maxNoticeH: 240 },
 					{ width: 1280, height: 900, maxRingTop: 760, maxNoticeH: 160 },
 				]) {
 					await browser.setViewport(vp.width, vp.height);

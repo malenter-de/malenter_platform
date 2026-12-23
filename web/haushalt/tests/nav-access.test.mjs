@@ -1027,17 +1027,16 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						assert.equal(m.sameRowAsMenu, true, `${label} ${route}: EN/DE must sit beside Menü on row 1`);
 						assert.ok(m.headerRowCount <= 2, `${label} ${route}: header must have <= 2 rows, got ${m.headerRowCount}`);
 						assert.ok(
-							m.suppH !== null && m.suppH <= 40,
-							`${label} ${route}: supplement notice height ${m.suppH}px > 40px (must be 1 line)`,
+							m.suppH !== null && m.suppH <= 56,
+							`${label} ${route}: compact supplement notice height ${m.suppH}px > 56px`,
 						);
 						assert.ok(
 							m.ringTop > m.cardsBottom && m.ringTop < m.debtTop,
 							`${label} ${route}: ring must stay right below totals and above debt card`,
 						);
 						assert.ok(
-							// 40 px of room: another browser build sets the same text a line higher or lower.
-							m.debtTop !== null && m.debtTop < 1840,
-							`${label} ${route}: debt card must start above y=1840, got y=${m.debtTop}`,
+							m.ringTop !== null && m.ringTop <= 1218,
+							`${label} ${route}: ring must start within first 1.5 screens (<= 1,218 px), got y=${m.ringTop}`,
 						);
 						assert.equal(m.overflow, false, `${label} ${route}: horizontal overflow at 375px`);
 					}

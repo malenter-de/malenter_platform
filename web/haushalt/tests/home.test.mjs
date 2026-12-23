@@ -498,9 +498,11 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 		];
 
 		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
+		// At 375x812 the picture starts within the first screen and a half (1,218 px) and "KI fragen" stays above 1,700 px,
+		// with at least 0.5 rem (8 px) padding above and below each card line, list row, and control group.
 		for (const vp of [
 			{ width: 1280, height: 800, maxFirstAmount: 380, maxPicTop: 820 },
-			{ width: 375, height: 812, maxFirstAmount: 380, maxPicTop: 1040, maxCardsHeight: 560, maxPageHeight: 3540 },
+			{ width: 375, height: 812, maxFirstAmount: 380, maxPicTop: 1218 },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const sc of scenarios) {
@@ -572,6 +574,19 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						const firstAmtR = firstAmt?.getBoundingClientRect();
 						const bildR = bild?.getBoundingClientRect();
 						const ringR = ring?.getBoundingClientRect();
+						const askAi = document.querySelector("[data-home-ask-ai-link]");
+						const askAiR = askAi?.getBoundingClientRect();
+						const padCheck = (selector) =>
+							[...document.querySelectorAll(selector)].map((el) => {
+								const cs = getComputedStyle(el);
+								return {
+									pt: Number.parseFloat(cs.paddingTop),
+									pb: Number.parseFloat(cs.paddingBottom),
+								};
+							});
+						const cardLinePads = padCheck(".card-fig");
+						const listRowPads = padCheck("#bild .bar-row");
+						const controlGroupPads = padCheck("#bild .pic-switch");
 						const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
 						const suppNoticeTotalH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const suppNoticeAboveBildH = suppNotices
@@ -622,6 +637,10 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 							protoTop: protoR ? Math.round(protoR.top + window.scrollY) : -1,
 							bildTop: bildR ? Math.round(bildR.top + window.scrollY) : -1,
 							ringTop: ringR ? Math.round(ringR.top + window.scrollY) : -1,
+							askAiTop: askAiR ? Math.round(askAiR.top + window.scrollY) : -1,
+							cardLinePads,
+							listRowPads,
+							controlGroupPads,
 							yearSummaryText: yearSummary?.textContent?.trim() ?? "",
 							yearSummaryVisible: Boolean(yearSummary && yearSummary.getBoundingClientRect().height > 0),
 							cardDetails,
@@ -636,7 +655,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 					// 40 px of room: another browser build sets the same text a line higher or lower.
 					const maxOrigLinesH = vp.width === 1280 ? 88 : 96;
 					t.diagnostic(
-						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
+						`${vp.width}px [${sc.name}] ${route}: pageH=${m.pageHeight} firstAmt=${m.firstAmountTop} cardsH=${m.cardsHeight} bildTop=${m.bildTop} ringTop=${m.ringTop} askAiTop=${m.askAiTop} suppAboveBild=${m.suppNoticeAboveBildH}px origLines=${m.origLinesH}px sw=${m.sw}/${m.vw}`,
 					);
 
 					assert.equal(m.vw, vp.width, `${vp.width}px ${sc.name} ${route}: viewport width`);
@@ -676,16 +695,28 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit between cards bottom (${m.cardsBottom}) and picture (${m.bildTop})`,
 					);
 
-					// Req 4 & 5 at 375 px: RAW page height < 3,500 px and RAW both cards together <= 520 px (zero subtraction).
+					// Phone breathing room at 375 px: >= 0.5 rem (8 px) above and below each card line, list row,
+					// and control group; picture within 1.5 screens (1,218 px); "KI fragen" above 1,700 px.
 					if (vp.width === 375) {
-						assert.ok(
-							m.pageHeight < vp.maxPageHeight,
-							`375px ${sc.name} ${route}: raw page height ${m.pageHeight} px must be < ${vp.maxPageHeight} px`,
-						);
-						assert.ok(
-							m.cardsHeight > 0 && m.cardsHeight <= vp.maxCardsHeight,
-							`375px ${sc.name} ${route}: raw cards height ${m.cardsHeight} px exceeds ${vp.maxCardsHeight} px`,
-						);
+						for (const [kindLabel, pads] of [
+							["card-fig", m.cardLinePads],
+							["bar-row", m.listRowPads],
+							["pic-switch", m.controlGroupPads],
+						]) {
+							assert.ok(pads.length > 0, `375px ${sc.name} ${route}: expected ${kindLabel} elements`);
+							for (const p of pads) {
+								assert.ok(
+									p.pt >= 8 && p.pb >= 8,
+									`375px ${sc.name} ${route}: ${kindLabel} must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
+								);
+							}
+						}
+						if (m.askAiTop > 0 && sc.name === "accounts+pop") {
+							assert.ok(
+								m.askAiTop < 1700,
+								`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must stay above 1,700 px`,
+							);
+						}
 						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
 							assert.ok(
 								m.minRingLabelPx >= 10,
@@ -757,10 +788,10 @@ test("Concept doc: docs/ideas/haushalt-portal.md documents start-page order, sym
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	const norm = doc.replace(/\s+/g, " ");
 	assert.match(norm, /picture block of the newest plan year.*before the year chart/i);
-	assert.match(norm, /within 780 px at 1280 px and 1 000 px at 375 px/i);
-	assert.match(norm, /both cards together within 520 px/i);
+	assert.match(norm, /within 780 px at 1280 px and within the first screen and a half at 375 px/i);
+	assert.match(norm, /at least 0\.5 rem breathing room above and below each card line, list row and control group/i);
 	assert.match(norm, /first amount within 340 px/i);
-	assert.match(norm, /under 3 500 px at 375 px/i);
+	assert.match(norm, /"KI fragen".*above 1 700 px/i);
 	assert.match(norm, /Als Tabelle und nach Aufgaben: Über die Jahre/);
 	assert.match(norm, /closed glossary fold/i);
 	assert.match(norm, /tick label/i);

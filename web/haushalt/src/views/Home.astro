@@ -2013,16 +2013,16 @@ const hasHomePerCapita = Boolean(
 
 @media (max-width: 47.99rem) {
 	.hero {
-		padding-block: 0.1rem 0.14rem;
+		padding-block: 0.25rem 0.2rem;
 	}
 
 	.hero-inner {
-		gap: 0.16rem;
+		gap: 0.25rem;
 	}
 
 	.hero-inner h1 {
 		font-size: 1.32rem;
-		line-height: 1.1;
+		line-height: 1.15;
 	}
 
 	.areas-section,
@@ -2030,58 +2030,62 @@ const hasHomePerCapita = Boolean(
 	.home-topics-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.12rem;
+		padding-block: 0.3rem;
 	}
 
 	.section-stack {
-		gap: 0.16rem;
+		gap: 0.3rem;
 	}
 
 	.overview-cards {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.28rem;
+		gap: 0.35rem;
 	}
 
 	.overview-card {
-		padding: 0.12rem 0.65rem 0.28rem;
-		gap: 0.12rem;
+		padding: 0.25rem 0.75rem 0.1rem;
+		gap: 0.08rem;
 	}
 
 	.card-head {
 		flex-wrap: nowrap;
-		gap: 0.4rem;
+		gap: 0.45rem;
 	}
 
 	.card-heading {
-		font-size: 0.88rem;
-		line-height: 1.18;
+		font-size: 0.9rem;
+		line-height: 1.2;
 		min-width: 0;
 	}
 
 	.card-year-link {
-		min-height: 2rem;
+		min-height: 1.85rem;
 		font-size: 0.84rem;
 		flex: 0 0 auto;
 	}
 
 	.card-figures {
-		gap: 0.1rem;
+		gap: 0;
 	}
 
 	.card-fig {
-		padding-top: 0.1rem;
-		gap: 0.02rem 0.5rem;
+		padding-block: 0.5rem;
+		gap: 0.12rem 0.5rem;
+	}
+
+	.card-fig:first-child {
+		padding-top: 0.5rem;
 	}
 
 	.card-fig dt {
-		font-size: 0.8rem;
-		line-height: 1.16;
+		font-size: 0.82rem;
+		line-height: 1.2;
 	}
 
 	.card-fig .card-amount,
 	.card-fig .card-missing {
 		font-size: 0.96rem;
-		line-height: 1.16;
+		line-height: 1.18;
 	}
 
 	.card-fig-primary .card-amount {
@@ -2098,8 +2102,8 @@ const hasHomePerCapita = Boolean(
 
 	.card-fig .card-per-capita,
 	.card-fig .card-original {
-		font-size: 0.72rem;
-		line-height: 1.1;
+		font-size: 0.74rem;
+		line-height: 1.18;
 	}
 
 	.card-plan-diff,
@@ -2108,128 +2112,120 @@ const hasHomePerCapita = Boolean(
 	.card-planning-line,
 	.card-caveat,
 	.card-held-back {
-		font-size: 0.74rem;
-		line-height: 1.14;
+		font-size: 0.75rem;
+		line-height: 1.22;
 	}
 
-	.card-plan-diff {
-		padding-top: 0.08rem;
-	}
-
-	.card-result-diff {
-		padding-top: 0.12rem;
-	}
-
+	.card-plan-diff,
+	.card-result-diff,
 	.card-planning-line {
-		padding-top: 0.1rem;
+		padding-block: 0.5rem;
 	}
 
 	.prototype-hint {
-		font-size: 0.76rem;
-		line-height: 1.24;
+		font-size: 0.78rem;
+		line-height: 1.28;
 	}
 
 	.areas-head {
 		flex-wrap: nowrap;
-		gap: 0.45rem;
+		gap: 0.5rem;
 	}
 
 	.areas-head .display-md {
-		font-size: 1.02rem;
+		font-size: 1.04rem;
 	}
 
 	.areas-year-link {
-		min-height: 2rem;
+		min-height: 1.85rem;
 		font-size: 0.82rem;
 		flex: 0 0 auto;
 	}
 
 	.areas-section .section-stack {
-		gap: 0.12rem;
+		gap: 0.25rem;
 	}
 
 	.areas-section :global(.level-explorer) {
-		gap: 0.1rem;
+		gap: 0.25rem;
 	}
 
 	.areas-section :global(.pic-switch) {
-		padding: 0.08rem 0.35rem;
-		gap: 0.35rem;
+		padding: 0.5rem 0.6rem;
+		gap: 0.45rem;
 	}
 
 	.areas-section :global(.pic-option) {
-		min-height: 1.75rem;
-		padding: 0.08rem 0.6rem;
-		font-size: 0.82rem;
+		min-height: 1.85rem;
+		padding: 0.2rem 0.65rem;
+		font-size: 0.84rem;
 	}
 
 	.hero :global([data-correction-compact]),
 	.years-section :global([data-correction-compact]) {
-		padding: 0.2rem 0.5rem;
-		font-size: 0.72rem;
-		line-height: 1.22;
+		padding: 0.35rem 0.6rem;
+		font-size: 0.75rem;
+		line-height: 1.25;
 	}
 
 	.areas-section :global([data-correction-summary]) {
-		font-size: 0.72rem;
-		line-height: 1.22;
+		font-size: 0.75rem;
+		line-height: 1.25;
 	}
 
 	.hero :global([data-correction-compact] a),
 	.areas-section :global([data-correction-summary] a),
 	.years-section :global([data-correction-compact] a) {
-		padding-block: 0.3rem;
+		padding-block: 0.25rem;
 	}
 
 	.areas-section :global(.explorer-grid) {
-		gap: 0.25rem;
+		gap: 0.35rem;
 	}
 
 	.areas-section :global(.ring-box) {
 		width: 100%;
 	}
 
-	/* Keep every stretched bar row well above WCAG 2.5.8 (24 px) while fitting
-	   a 7-area + 8-topic start page with the debt card above y = 1,800 at 375 px. */
 	.areas-section :global(.ranked-list) {
-		gap: 0.14rem;
+		gap: 0;
 	}
 
 	.areas-section :global(.bar-row) {
-		padding-block: 0.02rem;
-		gap: 0.02rem 0.35rem;
-		min-height: 1.85rem;
-		font-size: 0.86rem;
+		padding-block: 0.5rem;
+		gap: 0.18rem 0.45rem;
+		min-height: 2.5rem;
+		font-size: 0.88rem;
 	}
 
 	.areas-section :global(.bar-link) {
 		min-height: 0;
-		line-height: 1.12;
-	}
-
-	.areas-section :global(.bar-track-wrap) {
-		height: 0.28rem;
-	}
-
-	.areas-section :global(.rank-sum) {
-		margin-top: 0.14rem;
-		font-size: 0.78rem;
 		line-height: 1.2;
 	}
 
+	.areas-section :global(.bar-track-wrap) {
+		height: 0.3rem;
+	}
+
+	.areas-section :global(.rank-sum) {
+		margin-top: 0.4rem;
+		font-size: 0.8rem;
+		line-height: 1.26;
+	}
+
 	.areas-section :global(.ring-basis-details) {
-		margin-top: 0.1rem;
+		margin-top: 0.25rem;
 	}
 
 	.areas-section :global(.ring-basis-summary) {
 		min-height: 1.85rem;
-		padding-block: 0.1rem;
+		padding-block: 0.2rem;
 	}
 
 	.areas-section :global(.directory-prompt) {
-		margin-top: 0.05rem;
-		padding-top: 0.05rem;
-		font-size: 0.82rem;
+		margin-top: 0.25rem;
+		padding-top: 0.25rem;
+		font-size: 0.84rem;
 	}
 
 	.areas-section :global(.directory-prompt-link) {
@@ -2237,42 +2233,42 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.picture-prompts {
-		gap: 0.06rem 0.7rem;
+		gap: 0.25rem 0.7rem;
 	}
 
 	.home-ask-ai {
-		margin-top: -0.05rem;
-		font-size: 0.82rem;
-		line-height: 1.2;
+		margin-top: 0.2rem;
+		font-size: 0.84rem;
+		line-height: 1.24;
 	}
 
 	.home-ask-ai-link {
-		min-height: 1.75rem;
-		padding: 0.06rem 0.55rem;
-		font-size: 0.8rem;
+		min-height: 1.85rem;
+		padding: 0.2rem 0.65rem;
+		font-size: 0.82rem;
 	}
 
 	.home-topics {
-		gap: 0.14rem;
-		padding-top: 0.16rem;
+		gap: 0.45rem;
+		padding-top: 0.5rem;
 	}
 
 	.home-topics-heading {
-		font-size: 0.8rem;
+		font-size: 0.84rem;
 	}
 
 	.home-topics-list {
-		gap: 0.18rem 0.28rem;
+		gap: 0.4rem 0.45rem;
 	}
 
 	.home-topic-link {
-		min-height: 1.85rem;
-		padding: 0.04rem 0.5rem;
-		font-size: 0.78rem;
+		min-height: 2rem;
+		padding: 0.25rem 0.65rem;
+		font-size: 0.8rem;
 	}
 
 	.years-head {
-		gap: 0.2rem 0.5rem;
+		gap: 0.35rem 0.55rem;
 	}
 
 	.years-head .display-md {
@@ -2280,17 +2276,17 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.years-unit-view {
-		gap: 0.25rem;
+		gap: 0.5rem;
 	}
 
 	.years-section :global(.years-chart) {
-		padding: 0.38rem 0.55rem;
+		padding: 0.55rem 0.7rem;
 	}
 
 	.years-section :global(.years-chart figcaption) {
-		margin-bottom: 0.2rem;
-		gap: 0.15rem 0.55rem;
-		font-size: 0.8rem;
+		margin-bottom: 0.35rem;
+		gap: 0.25rem 0.55rem;
+		font-size: 0.82rem;
 	}
 
 	.years-section :global(.years-svg) {
@@ -2298,17 +2294,17 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.years-trend-link {
-		min-height: 1.85rem;
+		min-height: 2rem;
 		font-size: 0.84rem;
 	}
 
 	.stats-home-card {
-		padding: 0.38rem 0.65rem;
-		gap: 0.12rem 0.65rem;
+		padding: 0.55rem 0.75rem;
+		gap: 0.35rem 0.65rem;
 	}
 
 	.stats-home-heading {
-		font-size: 0.82rem;
+		font-size: 0.84rem;
 	}
 
 	.stats-home-amount {
@@ -2316,41 +2312,41 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.stats-home-sub {
-		font-size: 0.74rem;
-		line-height: 1.25;
+		font-size: 0.76rem;
+		line-height: 1.3;
 	}
 
 	.stats-home-link {
-		min-height: 1.85rem;
-		font-size: 0.82rem;
+		min-height: 2rem;
+		font-size: 0.84rem;
 	}
 
 	.planning-note {
-		font-size: 0.76rem;
-		line-height: 1.24;
+		font-size: 0.78rem;
+		line-height: 1.3;
 	}
 
 	.unit-switch a {
 		min-height: 2rem;
 		padding: 0 0.65rem;
-		font-size: 0.8rem;
+		font-size: 0.82rem;
 	}
 
 	.overview-source {
-		padding-top: 0.15rem;
+		padding-top: 0.35rem;
 		border-top: 0;
+		font-size: 0.78rem;
+		line-height: 1.35;
+	}
+
+	.links-section :global([data-per-capita-note]) {
 		font-size: 0.76rem;
 		line-height: 1.3;
 	}
 
-	.links-section :global([data-per-capita-note]) {
-		font-size: 0.74rem;
-		line-height: 1.26;
-	}
-
 	.links-section :global(.terms-fold summary) {
 		min-height: 2.2rem;
-		padding-block: 0.25rem;
+		padding-block: 0.35rem;
 	}
 }
 </style>

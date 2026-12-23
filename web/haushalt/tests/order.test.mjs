@@ -607,9 +607,9 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 						`${m.route}: Req 7 — horizontal overflow at 375 px (scrollWidth=${m.scrollWidth} > viewportWidth=${m.viewportWidth})`,
 					);
 					assert.ok(
-						// 40 px of room: another browser build sets the same text a line higher or lower.
-						m.ringTop >= 0 && m.ringTop < 740,
-						`${m.route}: Req 7 — ring top at 375 px is ${m.ringTop} px (must be < 740 px)`,
+						// Picture starts within the first screen and a half (1,218 px at 375x812) with >= 0.5 rem breathing room.
+						m.ringTop >= 0 && m.ringTop <= 1218,
+						`${m.route}: Req 7 — ring top at 375 px is ${m.ringTop} px (must be <= 1,218 px)`,
 					);
 					assert.ok(
 						m.tabs <= 22,
@@ -683,9 +683,9 @@ test("Requirements 1–7: level-page order, closed tables, 0.1% diff threshold, 
 					assert.equal(m.viewportWidth, 375, `7-part ${m.route}: viewport must be 375 px`);
 					assert.ok(m.scrollWidth <= m.viewportWidth, `7-part ${m.route}: horizontal overflow`);
 					assert.ok(
-						// 40 px of room: another browser build sets the same text a line higher or lower.
-						m.ringTop >= 0 && m.ringTop < 740,
-						`7-part ${m.route}: ringTop=${m.ringTop}px >= 740px`,
+						// Picture starts within the first screen and a half (1,218 px at 375x812) with >= 0.5 rem breathing room.
+						m.ringTop >= 0 && m.ringTop <= 1218,
+						`7-part ${m.route}: ringTop=${m.ringTop}px > 1218px`,
 					);
 					assert.ok(m.tabs <= 22, `7-part ${m.route}: tabs=${m.tabs} > 22`);
 					assert.ok(

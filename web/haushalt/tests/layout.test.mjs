@@ -1316,12 +1316,16 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 				await browser.goto(`${origin}${route}`);
 				const m = await browser.eval(`(() => {
 					const pics = document.querySelector("#bild .pics");
+					const bild = document.getElementById("bild");
+					const askAi = document.querySelector("[data-home-ask-ai-link]");
 					const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
 					const suppNoticeH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 					const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
 						.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 					return {
 						h: document.documentElement.scrollHeight,
+						bildTop: bild ? Math.round(bild.getBoundingClientRect().top + window.scrollY) : -1,
+						askAiTop: askAi ? Math.round(askAi.getBoundingClientRect().top + window.scrollY) : -1,
 						suppNoticeCount: suppNotices.length,
 						suppNoticeH,
 						origLinesH,
@@ -1349,8 +1353,11 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					m.origLinesH <= maxOrigLinesH,
 					`N6 375px ${label} ${route}: plan-card original lines height ${m.origLinesH}px exceeds hard cap ${maxOrigLinesH}px`,
 				);
-				// 40 px of room: another browser build sets the same text a line higher or lower.
-				assert.ok(m.h < 3540, `N6 375px ${label} ${route}: raw start page ring-mode height ${m.h}px must be < 3540px`);
+				// At 375x812 with >= 0.5 rem breathing room, #bild starts within 1.5 screens (1,218 px).
+				assert.ok(
+					m.bildTop > 0 && m.bildTop <= 1218,
+					`N6 375px ${label} ${route}: #bild top ${m.bildTop}px must stay within 1.5 screens (1,218 px)`,
+				);
 				assert.ok(m.sw <= m.cw, `N6 375px ${label} ${route}: horizontal overflow ${m.sw} > ${m.cw}`);
 			}
 		} finally {

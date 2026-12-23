@@ -78,7 +78,8 @@ first screen is simple, and nothing is hidden behind it.
    centre text) — on the overview (`/`), the
    picture block of the newest plan year likewise stands directly after
    the two summary cards and the quiet prototype line, before the year
-   chart (within 780 px at 1280 px and 1 000 px at 375 px): it shows the
+   chart (within 780 px at 1280 px and within the first screen and a half
+   at 375 px): it shows the
    level one is in as parts of
    a whole, with the total in its centre (and where a year's split comes
    from another basis than its totals, the ring's centre shows both
@@ -234,22 +235,18 @@ first screen is simple, and nothing is hidden behind it.
    both showing *Einnahmen*, *Ausgaben*, *Ergebnis* with its word
    *Überschuss* / *Fehlbetrag* / *ausgeglichen* and per-resident second
    lines, plus a one-line plan deviation below on the result card; three
-   one-line rows per card at 375 px, both cards together within 520 px,
-   first amount within 340 px) → one quiet prototype line → picture
-   block of the newest plan year → the neutral (`--hh-whole`) year chart
+   one-line rows per card at 375 px with at least 0.5 rem breathing room
+   above and below each card line, list row and control group, first
+   amount within 340 px) → one quiet prototype line → picture
+   block of the newest plan year (starting within the first screen and a
+   half at 375 px, with *"KI fragen"* above 1 700 px) → the neutral (`--hh-whole`) year chart
    that shows every year with a plan or a result followed by the planning
    years as dashed outlines (`.is-planning`, without links, with one
    sentence explaining financial planning and linking to the glossary;
    without its table, linking *"Als Tabelle und nach Aufgaben: Über die
    Jahre"* to `/verlauf/aufgabe/`) → further pages, source line with CSV
    download,
-   per-resident attribution note and a closed glossary fold (page height
-   under 3 500 px at 375 px; the denser start-page spacing — inline
-   *Form* switch, tighter vertical rhythm and compact overview-years
-   correction notice — applies uniformly to every installation,
-   supplemented or not, so supplemented start pages stay within the same
-   raw pixel limits without maintaining two divergent start-page
-   layouts); from any page of the portal, every
+   per-resident attribution note and a closed glossary fold; from any page of the portal, every
    navigable year is reached from the header. Where released annual accounts exist
    for a fiscal year, the whole budget's actual result comes from them
    ("laut Jahresabschluss {year}", linked to its entry on `/daten/`) and

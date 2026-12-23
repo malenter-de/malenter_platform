@@ -661,7 +661,7 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
 		for (const vp of [
 			{ width: 1280, height: 800, maxStripBottom: 460, maxRingTop: 640 },
-			{ width: 375, height: 812, maxStripBottom: 600, maxRingTop: 800 },
+			{ width: 375, height: 812, maxStripBottom: 600, maxRingTop: 1218 },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const route of routes) {
@@ -671,9 +671,14 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 					const ring = document.querySelector(".ring-svg");
 					const stripBottom = strip ? Math.round(strip.getBoundingClientRect().bottom + window.scrollY) : -1;
 					const ringTop = ring ? Math.round(ring.getBoundingClientRect().top + window.scrollY) : -1;
+					const figCardPads = [...document.querySelectorAll("[data-totals-strip] .fig-card")].map((el) => {
+						const cs = getComputedStyle(el);
+						return { pt: Number.parseFloat(cs.paddingTop), pb: Number.parseFloat(cs.paddingBottom) };
+					});
 					return {
 						stripBottom,
 						ringTop,
+						figCardPads,
 						sw: document.documentElement.scrollWidth,
 						vw: document.documentElement.clientWidth,
 					};
@@ -684,6 +689,14 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 				);
 				assert.equal(m.vw, vp.width, `${vp.width}px ${route}: viewport width mismatch`);
 				assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
+				if (vp.width === 375) {
+					for (const p of m.figCardPads) {
+						assert.ok(
+							p.pt >= 8 && p.pb >= 8,
+							`375px ${route}: .fig-card must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
+						);
+					}
+				}
 				assert.ok(
 					m.stripBottom > 0 && m.stripBottom <= vp.maxStripBottom,
 					`${vp.width}px ${route}: strip bottom ${m.stripBottom} px exceeds ${vp.maxStripBottom} px`,
