@@ -1325,7 +1325,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				);
 				tableRows.push({
 					year: yr,
-					sourceLabel: dev.accountsLegend,
+					sourceLabel: dev.kindAccounts,
 					sourceKind: "accounts",
 					kindLabel: dev.kindAccounts,
 					values: vals,
@@ -1334,7 +1334,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 				const csvRow = [
 					String(yr),
-					dev.accountsLegend,
+					dev.kindAccounts,
 					dev.kindAccounts,
 					...resolvedTaxSpecs.map((r) => (r.accMap.has(yr) ? String(r.accMap.get(yr)) : "")),
 				];
