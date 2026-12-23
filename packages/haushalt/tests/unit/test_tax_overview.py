@@ -1477,3 +1477,107 @@ def test_r1_f6_unlabeled_column_majority_diffs_is_plan() -> None:
     rows_2020 = [r for r in rec.rows if r.fiscal_year == 2020]
     assert rows_2020
     assert all(r.kind == "plan" for r in rows_2020)
+
+
+def test_r2_m3_series_break_matches_finanzstatistik_required_fields() -> None:
+    """R2 M3: haushalt SeriesBreak carries all required properties of finanzstatistik SeriesBreak."""
+    import yaml
+
+    repo_root = Path(__file__).resolve().parents[4]
+    fs_spec = yaml.safe_load(
+        (repo_root / "spec/api/finanzstatistik.openapi.yaml").read_text(encoding="utf-8")
+    )
+    hh_spec = yaml.safe_load(
+        (repo_root / "spec/api/haushalt.openapi.yaml").read_text(encoding="utf-8")
+    )
+    fs_break = fs_spec["components"]["schemas"]["SeriesBreak"]
+    hh_break = hh_spec["components"]["schemas"]["SeriesBreak"]
+    required_fs = set(fs_break["required"])
+    assert required_fs <= set(hh_break["properties"].keys())
+    assert required_fs <= set(hh_break["required"])
+
+    # Runtime break emitted by _derive_tax_overview_breaks must use the same names.
+    from haushalt.answers import TaxOverviewRow, _derive_tax_overview_breaks
+
+    row = TaxOverviewRow(
+        ars=ARS,
+        line_code="grundsteuer_b",
+        section="revenue",
+        is_total=False,
+        label="Grundsteuer B",
+        fiscal_year=2018,
+        kind="result",
+        amount_eur=1_800_000,
+        precision_eur=1000,
+        source_kind="budget_plan",
+        source_plan_year=2020,
+        source_supplement=None,
+        document_sha256=SHA_2020,
+        page=12,
+        selected=True,
+        footnote="* Werte aus dem kameralen Haushalt",
+    )
+    breaks = _derive_tax_overview_breaks([row])
+    assert len(breaks) == 1
+    assert required_fs <= set(breaks[0].keys())
+    assert breaks[0]["fiscal_year"] == 2019
+    assert "kameral" in breaks[0]["text_de"].lower()
+    assert "cameral" in breaks[0]["text_en"].lower()
+
+
+def test_r2_l3_superseded_cell_correction_is_not_accounts_override() -> None:
+    """R2 L3: [[tax_overview_cell]] on a superseded plan must not be published as accounts_override."""
+    from haushalt.instance import TaxOverviewCell
+
+    sha_2021 = "6" * 64
+    sha_2023 = "7" * 64
+    sha_ja19 = "8" * 64
+    plan_2021 = _make_loaded_table(
+        source_plan_year=2021,
+        sha=sha_2021,
+        page=15,
+        columns=[(2019, None, None, ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            ("gewerbesteuerumlage", "levy", False, "Gewerbesteuerumlage", {2019: 275}),
+        ],
+    )
+    plan_2023 = _make_loaded_table(
+        source_plan_year=2023,
+        sha=sha_2023,
+        page=24,
+        columns=[(2019, "result", "Ergebnis", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            ("gewerbesteuerumlage", "levy", False, "Gewerbesteuerumlage", {2019: 264}),
+        ],
+    )
+    accounts_2019 = {
+        2019: {
+            "4012000": AccountsSingleAccount(2019, "4012000", 182_781_708, sha_ja19, 5),
+            "5341000": AccountsSingleAccount(2019, "5341000", 26_359_700, sha_ja19, 8),
+        }
+    }
+    cell_corr = TaxOverviewCell(
+        plan_year=2021,
+        page=15,
+        fiscal_year=2019,
+        line_code="gewerbesteuerumlage",
+        printed_eur=275_000,
+        accounts_eur=263_597,
+        reason="Plan 2021 p. 15 prints 275 TEUR; JA 2019 reports 263,597 EUR; Plan 2023 prints 264 TEUR.",
+        note="Plan 2021 druckt 275.000 EUR; Jahresabschluss 2019 weist 263.597 EUR aus.",
+        note_en="Plan 2021 prints €275,000; 2019 annual accounts report €263,597.",
+    )
+    rec = reconcile_tax_overviews(
+        [plan_2021, plan_2023],
+        accounts_by_year=accounts_2019,
+        column_corrections=(),
+        cell_corrections=(cell_corr,),
+        ars=ARS,
+    )
+    assert all(not d.overridden for d in rec.accounts_diffs)
+    cell_records = [c for c in rec.corrections if c.line_code == "gewerbesteuerumlage"]
+    assert len(cell_records) == 1
+    assert cell_records[0].kind != "accounts_override"
+    assert cell_records[0].kind == "accounts_diff"
