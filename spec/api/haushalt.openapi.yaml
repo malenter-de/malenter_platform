@@ -161,6 +161,34 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/income/{fiscal_year}:
+    get:
+      operationId: getIncome
+      tags: [budget]
+      summary: One fiscal year's income by kind and account, plus payments to district and state.
+      description: >-
+        The municipality's ordinary income for one fiscal year by kind and
+        single account, with non-cash and internal-charge marks and written-out
+        labels derived from the state chart of accounts, other contributing
+        units, the release's check comparing the accounts' sum with the printed
+        row, and payments passed on to district and state (transfer levies,
+        identifying the district levy by its statutory account number, and loan
+        interest). Carries the year's primary (`default`) view and, where an
+        adopted plan stands beside annual accounts or a later plan's actual
+        column, the explicit `planned` view.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+        - {$ref: "#/components/parameters/fiscal_year"}
+      responses:
+        "200":
+          description: The fiscal year's income breakdown and district/state levies.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Income"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/plans/{plan_year}:
     get:
       operationId: getPlan
@@ -517,6 +545,7 @@ components:
         - investing_in
         - investing_out
         - investing
+        - third_party_funds
         - balance
         - financing
         - cash
@@ -527,8 +556,18 @@ components:
         `ordinary_expenses`, `ordinary_result`, `financial`,
         `result_before_internal`, `internal`, `result`, and `closing` in the
         result statement; `operating_in`, `operating_out`, `operating`,
-        `investing_in`, `investing_out`, `investing`, `balance`, `financing`,
-        and `cash` in the financial statement.
+        `investing_in`, `investing_out`, `investing`, `third_party_funds`
+        (sub-rows 35a to 35c, receipts, payments and balance of third-party
+        funds), `balance`, `financing`, and `cash` in the financial statement.
+    AccountCashEffect:
+      type: string
+      enum: [non_cash, internal]
+      description: >-
+        Cash-effect mark derived from the state chart of accounts: `non_cash`
+        for book-only accounts that bring in or pay out no cash (such as
+        releases of special items or provisions, write-ups, depreciation,
+        capitalised own work), or `internal` for intra-municipal charges
+        (internal rent or cost allocations).
 
     Release:
       type: object
@@ -1326,8 +1365,40 @@ components:
           type: string
           description: >-
             The account's label as read from the document (including any
-            printed truncation; wording is left to the client). May be empty
-            (`""`) when the document prints an account without a name.
+            printed truncation). May be empty (`""`) when the document prints
+            an account without a name.
+        display_label:
+          type: [string, "null"]
+          description: >-
+            Written-out German display label computed from the state chart of
+            accounts (unambiguous abbreviations expanded; cut-off 50-character
+            strings marked with an ellipsis). Null when the source printed an
+            empty label so the client renders a localised unnamed-account text.
+        label_truncated:
+          type: boolean
+          description: >-
+            True when the printed label reached the budget software's
+            50-character cut-off and ends with an ellipsis without guessing
+            missing words.
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+          description: >-
+            Cash-effect mark from the state chart of accounts (`non_cash`,
+            `internal`, or null for ordinary cash-effective accounts).
+        cash_effect_code:
+          type: [string, "null"]
+          description: >-
+            Stable machine key naming the chart-of-accounts reason behind
+            `cash_effect` (for example `release_special_grants`,
+            `internal_rent_income`, `depreciation`), or null when `cash_effect`
+            is null.
+        chart_source:
+          type: [string, "null"]
+          description: >-
+            Citation of the state chart-of-accounts entry that classified or
+            expanded this account, or null when no chart entry matched.
         page:
           type: integer
           minimum: 1
@@ -1816,6 +1887,37 @@ components:
           description: The account groups printed beside the line.
           items: {type: string}
         label: {type: string, description: The label as printed.}
+        display_label:
+          type: [string, "null"]
+          description: >-
+            Written-out German display label computed from the state chart of
+            accounts (unambiguous abbreviations expanded; cut-off 50-character
+            strings marked with an ellipsis). Null when the source printed an
+            empty label so the client renders a localised unnamed-account text.
+        label_truncated:
+          type: boolean
+          description: >-
+            True when the printed label reached the budget software's
+            50-character cut-off and ends with an ellipsis without guessing
+            missing words.
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+          description: >-
+            Cash-effect mark from the state chart of accounts (`non_cash`,
+            `internal`, or null for ordinary cash-effective accounts or row
+            headers).
+        cash_effect_code:
+          type: [string, "null"]
+          description: >-
+            Stable machine key naming the chart-of-accounts reason behind
+            `cash_effect`, or null when `cash_effect` is null.
+        chart_source:
+          type: [string, "null"]
+          description: >-
+            Citation of the state chart-of-accounts entry that classified or
+            expanded this account, or null when no chart entry matched.
         page: {type: integer}
         amounts:
           type: array
@@ -2161,6 +2263,444 @@ components:
             - type: string
               minLength: 1
             - {type: "null"}
+    IncomeRowCheckStatus:
+      type: string
+      enum: [exact, rounding, mismatch, unverified]
+      description: >-
+        Outcome of the release's comparison between the sum of reported account
+        lines and the printed row total: `exact` (gap is 0), `rounding`
+        (difference within rounding tolerance, e.g. preliminary-report TEUR
+        precision or cent-to-euro accounts rounding), `mismatch` (difference
+        beyond rounding), or `unverified` (either sum missing).
+    IncomeRowCheck:
+      type: object
+      description: >-
+        Result of the release check comparing the accounts' sum with the
+        printed row total for one income kind or levy block.
+      additionalProperties: false
+      required: [status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count]
+      properties:
+        status: {$ref: "#/components/schemas/IncomeRowCheckStatus"}
+        accounts_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of reported account lines (or row-fallback entries) in whole
+            euros, or null when none are reported.
+        printed_row_eur:
+          type: [integer, "null"]
+          description: >-
+            Printed row total across the contributing units (or annual accounts
+            row) in whole euros, or null when missing.
+        gap_eur:
+          type: [integer, "null"]
+          description: >-
+            Signed difference `printed_row_eur - accounts_sum_eur` in whole
+            euros, or null when either sum is missing.
+        unreported_count:
+          type: integer
+          minimum: 0
+          description: Number of account lines whose cell is blank (null) in this column.
+    IncomeUnitSource:
+      type: object
+      description: One contributing budget unit and the PDF pages its lines stand on.
+      additionalProperties: false
+      required: [slug, code, name, pages]
+      properties:
+        slug: {type: string}
+        code: {type: [string, "null"]}
+        name: {type: string}
+        pages:
+          type: array
+          items: {type: integer, minimum: 1}
+        has_null_page:
+          type: boolean
+          description: True when at least one contributing line carries a null (derived) page.
+    IncomeTaxOverviewSource:
+      type: object
+      description: >-
+        Provenance when single accounts come from a supplementary budget's
+        preliminary-report tax overview (§ 6 Abs. 1 Nr. 1 GemHVO, rounded to
+        `precision_eur`).
+      additionalProperties: false
+      required: [supplement, source_plan_year, page, precision_eur, document_sha256]
+      properties:
+        supplement: {type: integer, minimum: 1}
+        source_plan_year: {type: integer}
+        page: {type: integer, minimum: 1}
+        precision_eur: {type: integer, minimum: 1}
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+    IncomeAccount:
+      type: object
+      description: >-
+        One single account line (or supplement row-fallback / remainder entry)
+        under an income kind, with written-out label and cash-effect marks from
+        the state chart of accounts.
+      additionalProperties: false
+      required:
+        - unit_slug
+        - unit_code
+        - unit_name
+        - row
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - cash_effect
+        - cash_effect_code
+        - chart_source
+        - amount_eur
+        - page
+        - is_row_fallback
+      properties:
+        unit_slug:
+          type: [string, "null"]
+          description: Contributing unit slug, or null for annual-accounts items.
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: [string, "null"]}
+        row: {type: integer, minimum: 1}
+        item:
+          type: string
+          description: Printed account number, or empty string for a row-fallback or remainder entry.
+        label: {type: string, description: Printed German label as read from the document.}
+        display_label:
+          type: [string, "null"]
+          description: Written-out German display label from the state chart of accounts, or null when unnamed.
+        label_truncated: {type: boolean}
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+        cash_effect_code: {type: [string, "null"]}
+        chart_source: {type: [string, "null"]}
+        amount_eur: {type: integer}
+        updated_plan_eur:
+          type: [integer, "null"]
+          description: Updated plan amount in whole euros for annual-accounts items, or null.
+        diff_eur:
+          type: [integer, "null"]
+          description: Actual minus updated plan in whole euros for annual-accounts items, or null.
+        page: {type: integer, minimum: 0}
+        is_row_fallback:
+          type: boolean
+          description: >-
+            True when a supplementary budget dropped single accounts and this
+            entry represents the unit row header or unitemised partial-overview
+            remainder.
+    IncomeDroppedAccount:
+      type: object
+      description: >-
+        One non-zero original-plan account dropped by a supplementary budget
+        that reprinted the parent row without single accounts.
+      additionalProperties: false
+      required:
+        - unit_slug
+        - unit_code
+        - unit_name
+        - row
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - cash_effect
+        - cash_effect_code
+        - chart_source
+        - original_amount_eur
+        - page
+      properties:
+        unit_slug: {type: string}
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: string}
+        row: {type: integer, minimum: 1}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+        cash_effect_code: {type: [string, "null"]}
+        chart_source: {type: [string, "null"]}
+        original_amount_eur: {type: integer}
+        page: {type: [integer, "null"], minimum: 1}
+    IncomeOtherUnit:
+      type: object
+      description: >-
+        One leaf budget unit outside the central general-finance units that
+        reports a non-zero amount for this ordinary income kind.
+      additionalProperties: false
+      required: [unit_slug, unit_code, unit_name, amount_eur]
+      properties:
+        unit_slug: {type: string}
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: string}
+        amount_eur: {type: integer}
+    IncomeKind:
+      type: object
+      description: >-
+        One ordinary income kind of a fiscal year, with its printed amount,
+        single-account breakdown (from annual accounts, central general-finance
+        units, or preliminary-report tax overview), other contributing leaf
+        units, dropped original accounts, and release row-sum check.
+      additionalProperties: false
+      required:
+        - row
+        - label
+        - sign
+        - block
+        - total
+        - plain_de
+        - plain_en
+        - slug_de
+        - slug_en
+        - amount_eur
+        - has_drilldown
+        - breakdown_source
+        - accounts
+        - other_units
+        - other_units_sum_eur
+        - unallocated_amount_eur
+        - dropped_original_accounts
+        - all_dropped_original_accounts
+        - dropped_supplement_number
+        - check
+        - sources
+        - tax_overview_source
+      properties:
+        row: {type: integer, minimum: 1}
+        label: {type: string}
+        sign: {type: integer, enum: [1, -1]}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        total: {type: boolean}
+        plain_de: {type: string, minLength: 1}
+        plain_en: {type: string, minLength: 1}
+        slug_de: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        slug_en: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        amount_eur: {type: [integer, "null"]}
+        plan_amount_eur:
+          type: [integer, "null"]
+          description: >-
+            When the view combines annual-accounts totals with a later plan's
+            actual column, the plan's printed whole-budget amount for this kind.
+        has_drilldown: {type: boolean}
+        breakdown_source:
+          type: string
+          enum: [accounts, unit_accounts, tax_overview, row_fallback, none]
+        accounts:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeAccount"}
+        other_units:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeOtherUnit"}
+        other_units_sum_eur: {type: integer}
+        unallocated_amount_eur:
+          type: [integer, "null"]
+          description: >-
+            Positive residual when the whole-budget row exceeds central printed
+            accounts plus other contributing leaf units, or null when none.
+        dropped_original_accounts:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeDroppedAccount"}
+        all_dropped_original_accounts:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeDroppedAccount"}
+        dropped_supplement_number: {type: [integer, "null"], minimum: 1}
+        check: {$ref: "#/components/schemas/IncomeRowCheck"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeUnitSource"}
+        tax_overview_source:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeTaxOverviewSource"}
+            - {type: "null"}
+    LevyAccount:
+      type: object
+      description: >-
+        One transfer-levy or interest-paid account (or synthetic other-units
+        interest residual) under "paid on to district and state".
+      additionalProperties: false
+      required:
+        - unit_slug
+        - unit_code
+        - unit_name
+        - row
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - cash_effect
+        - cash_effect_code
+        - chart_source
+        - amount_eur
+        - share_of_taxes
+        - is_district_levy
+        - page
+        - is_other_units_summary
+      properties:
+        unit_slug: {type: string}
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: string}
+        row: {type: integer, minimum: 0}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        cash_effect:
+          oneOf:
+            - {$ref: "#/components/schemas/AccountCashEffect"}
+            - {type: "null"}
+        cash_effect_code: {type: [string, "null"]}
+        chart_source: {type: [string, "null"]}
+        amount_eur: {type: integer}
+        share_of_taxes:
+          type: [number, "null"]
+          description: Ratio `amount_eur / year_taxes_eur` when positive year taxes are known, else null.
+        is_district_levy:
+          type: boolean
+          description: >-
+            True when the account number belongs to the statutory district levy
+            account group (Kontenart 5372 in VV-Kontenrahmen SH), never matched
+            by words in a printed label.
+        page: {type: integer, minimum: 0}
+        is_other_units_summary:
+          type: boolean
+          description: True for the synthetic residual aggregating interest paid outside general finance.
+        other_unit_count: {type: [integer, "null"], minimum: 0}
+        other_unit_single_name: {type: [string, "null"]}
+    LevyBlock:
+      type: object
+      description: >-
+        Either the transfer-levies group (`grants-and-levies`) or the
+        interest-paid group (`interest-paid`) under district and state payments.
+      additionalProperties: false
+      required:
+        - row
+        - row_label
+        - block
+        - slug_en
+        - accounts
+        - total_eur
+        - check
+        - sources
+        - from_row_line_only
+        - whole_budget_included
+        - tax_overview_source
+      properties:
+        row: {type: [integer, "null"], minimum: 1}
+        row_label: {type: [string, "null"]}
+        block: {$ref: "#/components/schemas/RowBlock"}
+        slug_en: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        accounts:
+          type: array
+          items: {$ref: "#/components/schemas/LevyAccount"}
+        total_eur:
+          type: [integer, "null"]
+          description: >-
+            Displayed total of this block in whole euros (for interest, the
+            whole-budget gross interest paid when `whole_budget_included` is
+            true; for tax-overview transfers, the exact printed unit row sum
+            when available; otherwise the accounts sum).
+        check: {$ref: "#/components/schemas/IncomeRowCheck"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeUnitSource"}
+        from_row_line_only: {type: boolean}
+        whole_budget_included: {type: [boolean, "null"]}
+        tax_overview_source:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeTaxOverviewSource"}
+            - {type: "null"}
+    DistrictStateLevies:
+      type: object
+      description: >-
+        Payments passed on to district and state (transfer levies and loan
+        interest) alongside the year's tax base and the statutory district levy.
+      additionalProperties: false
+      required:
+        - year_taxes_eur
+        - transfers
+        - interest
+        - district_levy
+        - provisional_source_plan_year
+      properties:
+        year_taxes_eur: {type: [integer, "null"]}
+        transfers: {$ref: "#/components/schemas/LevyBlock"}
+        interest: {$ref: "#/components/schemas/LevyBlock"}
+        district_levy:
+          oneOf:
+            - {$ref: "#/components/schemas/LevyAccount"}
+            - {type: "null"}
+          description: >-
+            The district levy account identified by its statutory account
+            number (Kontenart 5372), or null when absent.
+        provisional_source_plan_year:
+          type: [integer, "null"]
+          description: >-
+            Set when the surrounding income view shows annual accounts while
+            levies come from a provisional plan actual column of that plan year.
+    IncomeView:
+      type: object
+      description: >-
+        One complete income view for a fiscal year (`default` or `planned`),
+        including ordinary income kinds, single accounts, release checks and
+        payments to district and state.
+      additionalProperties: false
+      required:
+        - source_basis
+        - source_plan_year
+        - column_role
+        - is_accounts_only
+        - printed_total_eur
+        - total_reported_eur
+        - kinds
+        - drilldown_slugs_en
+        - general_finance_unit_slugs
+        - levies
+      properties:
+        source_basis: {type: string, enum: [accounts, plan]}
+        source_plan_year: {type: [integer, "null"]}
+        column_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        is_accounts_only:
+          type: boolean
+          description: >-
+            True when annual accounts are shown and no plan prints an actual
+            column for this fiscal year (so planned accounts and levies are
+            kept in `planned` rather than mixed into `default`).
+        printed_total_eur: {type: [integer, "null"]}
+        total_reported_eur: {type: [integer, "null"]}
+        kinds:
+          type: array
+          items: {$ref: "#/components/schemas/IncomeKind"}
+        drilldown_slugs_en:
+          type: array
+          items: {type: string}
+        general_finance_unit_slugs:
+          type: array
+          items: {type: string}
+        levies:
+          oneOf:
+            - {$ref: "#/components/schemas/DistrictStateLevies"}
+            - {type: "null"}
+    Income:
+      type: object
+      description: >-
+        Read-API answer for `GET /v1/budget/{ars}/income/{fiscal_year}`: the
+        fiscal year's ordinary income by kind and account, release row-sum
+        checks, and payments passed on to district and state.
+      additionalProperties: false
+      required: [release, area, fiscal_year, default, planned]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        fiscal_year: {type: integer}
+        default: {$ref: "#/components/schemas/IncomeView"}
+        planned:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeView"}
+            - {type: "null"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.
@@ -2175,6 +2715,7 @@ components:
           examples:
             - unknown_plan_year
             - unknown_accounts_year
+            - unknown_income_year
             - unknown_unit
             - unknown_area
             - unknown_lens
