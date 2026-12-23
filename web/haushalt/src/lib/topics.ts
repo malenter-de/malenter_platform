@@ -315,10 +315,10 @@ export function validateTopicItemsAgainstDetails(
 				}
 			}
 
-			for (const [slug, unitNode] of leafUnits.entries()) {
+			for (const slug of leafUnits.keys()) {
 				const detail = details.get(slug);
 				if (!detail) continue;
-				const tablesByRow = pickDetailedTablesByRow(detail, topic.measure, unitNode);
+				const tablesByRow = pickDetailedTablesByRow(detail, topic.measure);
 				for (const [rowNo, table] of tablesByRow.entries()) {
 					for (const line of table.lines) {
 						if (line.row !== rowNo || line.item === null || line.breakdown === false) continue;
@@ -947,11 +947,7 @@ function isLineForTopicMeasure(line: Table["lines"][number], measure: TopicConfi
 	return measure === "income" ? block === "ordinary_income" : block === "ordinary_expenses";
 }
 
-function pickDetailedTablesByRow(
-	detail: UnitDetail,
-	measure: TopicConfig["measure"],
-	_node?: Node,
-): Map<number, Table> {
+function pickDetailedTablesByRow(detail: UnitDetail, measure: TopicConfig["measure"]): Map<number, Table> {
 	const resultTables = detail.tables.filter((tbl) => tbl.statement === "result");
 	const byRow = new Map<number, Table>();
 	for (const tbl of resultTables) {
@@ -1160,7 +1156,7 @@ export function extractTopicAccountParts(params: {
 		const detail = detailsBySlug.get(slug);
 		if (!detail) continue;
 
-		const tablesByRow = pickDetailedTablesByRow(detail, topic.measure, unitNode);
+		const tablesByRow = pickDetailedTablesByRow(detail, topic.measure);
 		for (const [rowNo, table] of tablesByRow.entries()) {
 			const colIdx = table.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
 			if (colIdx === -1) continue;

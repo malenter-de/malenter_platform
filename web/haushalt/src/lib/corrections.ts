@@ -7,7 +7,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
-import type { Correction, Document, HeldBackTable, KindFigures, LensId, Node, Role, Statement } from "./api/index.ts";
+import type { Correction, Document, HeldBackTable, LensId, Node, Role, Statement } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, getColumnFigure, getTrail, type LensIndex } from "./budget.ts";
 import { formatEuroExact } from "./format.ts";
 import { getColumnFinancial } from "./investments.ts";
@@ -265,12 +265,7 @@ export type ResultTotalKind = "income" | "expenses" | "result";
  * - Otherwise the API's `block` on the correction determines whether it affects
  *   ordinary income, ordinary expenses, or result only.
  */
-export function correctionAffectsTotal(
-	correction: Correction,
-	total: ResultTotalKind,
-	_docKind?: string,
-	_kinds?: readonly KindFigures[] | null,
-): boolean {
+export function correctionAffectsTotal(correction: Correction, total: ResultTotalKind): boolean {
 	if (correction.statement !== "result") return false;
 	if (correction.kind === "refile" || correction.row === null) return true;
 	const block = requireRowBlock(correction, `correction row ${correction.row}`);
@@ -290,10 +285,7 @@ export function nodeResultTotalCorrections(
 	col: ColumnRef,
 	total: ResultTotalKind,
 ): readonly Correction[] {
-	const kinds = index?.byId.get(nodeId)?.kinds ?? index?.root.kinds ?? null;
-	return nodeResultCorrections(doc, index, nodeId, col).filter((entry) =>
-		correctionAffectsTotal(entry, total, doc?.kind, kinds),
-	);
+	return nodeResultCorrections(doc, index, nodeId, col).filter((entry) => correctionAffectsTotal(entry, total));
 }
 
 /**
@@ -304,14 +296,13 @@ export function accountsResultCorrections(
 	doc: Document | undefined | null,
 	fiscalYear: number,
 	total?: ResultTotalKind,
-	kinds?: readonly KindFigures[] | null,
 ): readonly Correction[] {
 	const col: ColumnRef = { fiscalYear, role: "actual" };
 	return getDocumentCorrections(doc).filter(
 		(entry) =>
 			entry.statement === "result" &&
 			correctionTouchesColumn(entry, col) &&
-			(total === undefined || correctionAffectsTotal(entry, total, doc?.kind, kinds)),
+			(total === undefined || correctionAffectsTotal(entry, total)),
 	);
 }
 

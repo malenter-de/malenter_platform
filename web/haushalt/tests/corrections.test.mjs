@@ -1017,31 +1017,22 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 		corrected_eur: 200,
 		note: "Test",
 	};
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "income", "budget_plan"), true);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "expenses", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "income"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 4 }), "result"), true);
 
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "income", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "expenses", "budget_plan"), true);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "income"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "expenses"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 11 }), "result"), true);
 
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "income", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "expenses", "budget_plan"), false);
-	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "result", "budget_plan"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "income"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 24 }), "result"), true);
 
 	// Annual accounts: row 17 is ordinary_expenses (total), row 18 is ordinary_result (result only).
-	assert.equal(
-		correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 17 }, true), "expenses", "annual_accounts"),
-		true,
-	);
-	assert.equal(
-		correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "expenses", "annual_accounts"),
-		false,
-	);
-	assert.equal(
-		correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "result", "annual_accounts"),
-		true,
-	);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 17 }, true), "expenses"), true);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "expenses"), false);
+	assert.equal(correctionAffectsTotal(enrichCorrection({ ...baseAmend, row: 18 }, true), "result"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "income"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "expenses"), true);
 	assert.equal(correctionAffectsTotal({ ...baseAmend, kind: "refile", row: null }, "result"), true);
@@ -1300,22 +1291,22 @@ test("review_1 L3: correctionAffectsTotal reads API block metadata instead of ro
 	};
 	// Form variant where row 12 has block ordinary_income and row 9 has block ordinary_expenses:
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "income", "budget_plan"),
+		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "income"),
 		true,
 		"L3: row 12 with block=ordinary_income must affect income",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "expenses", "budget_plan"),
+		correctionAffectsTotal({ ...baseCorr, row: 12, block: "ordinary_income" }, "expenses"),
 		false,
 		"L3: row 12 with block=ordinary_income must NOT affect expenses",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "expenses", "budget_plan"),
+		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "expenses"),
 		true,
 		"L3: row 9 with block=ordinary_expenses must affect expenses",
 	);
 	assert.equal(
-		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "income", "budget_plan"),
+		correctionAffectsTotal({ ...baseCorr, row: 9, block: "ordinary_expenses" }, "income"),
 		false,
 		"L3: row 9 with block=ordinary_expenses must NOT affect income",
 	);

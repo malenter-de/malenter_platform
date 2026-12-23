@@ -185,9 +185,9 @@ const planCorrections =
 				role: newestPlan.best.role,
 			})
 		: [];
-const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income", planDoc?.kind));
-const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses", planDoc?.kind));
-const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result", planDoc?.kind));
+const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income"));
+const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses"));
+const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result"));
 const planResultWord = resultWordFor(planTotals?.result ?? null);
 const planDenom = newestPlan
 	? resolvePopulationDenominator(population, newestPlan.fiscal_year, newestPlan.status)
@@ -426,15 +426,9 @@ const actualBestCorrections =
 					role: newestActual.best.role,
 				})
 		: [];
-const actualIncomeCorrected = actualBestCorrections.some((c) =>
-	correctionAffectsTotal(c, "income", actualBestDoc?.kind),
-);
-const actualExpensesCorrected = actualBestCorrections.some((c) =>
-	correctionAffectsTotal(c, "expenses", actualBestDoc?.kind),
-);
-const actualResultCorrected = actualBestCorrections.some((c) =>
-	correctionAffectsTotal(c, "result", actualBestDoc?.kind),
-);
+const actualIncomeCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "income"));
+const actualExpensesCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "expenses"));
+const actualResultCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "result"));
 const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
 const actualPlannedCorrections =
@@ -446,9 +440,7 @@ const actualPlannedCorrections =
 				{ fiscalYear: newestActual.fiscal_year, role: newestActual.planned.role },
 			)
 		: [];
-const actualPlannedExpensesCorrections = actualPlannedCorrections.filter((c) =>
-	correctionAffectsTotal(c, "expenses", actualPlannedDoc?.kind),
-);
+const actualPlannedExpensesCorrections = actualPlannedCorrections.filter((c) => correctionAffectsTotal(c, "expenses"));
 const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
 const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
 const overviewCardsNotices = buildCompactCorrectionNotices(
