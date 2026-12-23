@@ -58,6 +58,7 @@ class SourceHeader:
     address: str
     licence: str | None
     terms: str | None
+    format: str | None = None
 
 
 def ars_to_ags(ars: str) -> str:
@@ -230,6 +231,8 @@ def parse_source_header(
     toml_path: Path,
     *,
     dataset_id: str | None = None,
+    allowed_formats: frozenset[str] | None = None,
+    default_format: str | None = None,
     address_missing_field: str = "address",
 ) -> SourceHeader:
     """Validate the common metadata fields of a parsed ``sources/<id>.toml`` table."""
@@ -243,6 +246,22 @@ def parse_source_header(
             )
 
     declared_id = require_non_empty_str(raw, "id", toml_path, "id")
+
+    resolved_format: str | None = None
+    if allowed_formats is not None:
+        if default_format is not None:
+            raw_format = (
+                optional_non_empty_str(raw, "format", toml_path, "format") or default_format
+            )
+        else:
+            raw_format = require_non_empty_str(raw, "format", toml_path, "format")
+        if raw_format not in allowed_formats:
+            allowed = ", ".join(sorted(allowed_formats))
+            raise field_error(
+                toml_path, "format", f"must be one of ({allowed}), got {raw_format!r}"
+            )
+        resolved_format = raw_format
+
     address = optional_non_empty_str(raw, "address", toml_path, "address")
     base = optional_non_empty_str(raw, "base", toml_path, "base")
     resolved_address = address or base
@@ -262,4 +281,5 @@ def parse_source_header(
         address=resolved_address,
         licence=licence,
         terms=terms,
+        format=resolved_format,
     )

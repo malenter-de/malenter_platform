@@ -9,12 +9,11 @@ all-or-nothing transaction using only the privileges of ``malenter_loader``.
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -26,13 +25,20 @@ from budget_pdf.forms import totals
 from budget_pdf.plans import SUBROW, Item, Reading, Row, SubRow, Table, Unit, read_tables
 from budget_pdf.text import read_pages
 from haushalt.instance import InstanceConfig, SourceConfig
+from malenter.load import (
+    SHA256_PATTERN,
+    LoadError,
+    ensure_area,
+    ensure_document,
+    ensure_source,
+    parse_fetched_at,
+    sha256_file,
+)
 
 ALLOWED_STATEMENTS = frozenset({"result", "financial"})
 ALLOWED_AMOUNT_KINDS = frozenset({"result", "plan", "commitment", "carryover"})
 ALLOWED_SUPPLEMENT_PARTS = frozenset({"previous", "more", "less", "new", "change"})
 CHECK_STATUSES = ("exact", "rounding", "failed", "incomplete")
-SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # German statutory label for the single overall unit of an annual accounts document
 # (avoids colliding with plan unit slugs such as `gesamtbudget` in published tables).
 ACCOUNTS_UNIT = Unit("Jahresabschluss", None, None, "Jahresabschluss")
@@ -82,10 +88,6 @@ def round_cents_half_away_from_zero(cents: int) -> int:
     if cents >= 0:
         return (cents + 50) // 100
     return -((-cents + 50) // 100)
-
-
-class LoadError(ValueError):
-    """Raised when a reading or its metadata cannot be loaded validly."""
 
 
 @dataclass(frozen=True)
@@ -186,48 +188,6 @@ class LoadResult:
 def budget_pdf_version() -> str:
     """Return the installed distribution version of ``budget_pdf``."""
     return metadata.version("budget_pdf")
-
-
-def sha256_file(path: Path) -> str:
-    """Return a file's SHA-256 digest as lower-case hex."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def parse_fetched_at(value: datetime | date | str) -> datetime:
-    """Parse an ISO date or timestamp into a timezone-aware ``datetime``.
-
-    Naive dates and timestamps are interpreted in UTC.
-
-    Args:
-        value: A :class:`datetime`, :class:`date`, or ISO 8601 string.
-
-    Returns:
-        A timezone-aware :class:`datetime`.
-
-    Raises:
-        LoadError: If a string cannot be parsed as an ISO date or timestamp.
-    """
-    if isinstance(value, datetime):
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    if isinstance(value, date):
-        return datetime(value.year, value.month, value.day, tzinfo=UTC)
-    if not isinstance(value, str) or not value.strip():
-        msg = f"Invalid fetched_at value: {value!r}"
-        raise LoadError(msg)
-    text = value.strip()
-    try:
-        if ISO_DATE_PATTERN.fullmatch(text):
-            parsed_date = date.fromisoformat(text)
-            return datetime(parsed_date.year, parsed_date.month, parsed_date.day, tzinfo=UTC)
-        parsed_dt = datetime.fromisoformat(text)
-    except ValueError as exc:
-        msg = f"Invalid ISO date or time for fetched_at: {value!r}"
-        raise LoadError(msg) from exc
-    return parsed_dt if parsed_dt.tzinfo is not None else parsed_dt.replace(tzinfo=UTC)
 
 
 def resolve_reading_supplement(reading: Reading, *, label: str = "document") -> int | None:
@@ -624,111 +584,6 @@ def map_reading(reading: Reading) -> MappedReading:
     )
 
 
-def _ensure_area(cur: psycopg.Cursor[Any], instance: InstanceConfig) -> int:
-    area = instance.area
-    existing = cur.execute(
-        """
-        SELECT id
-        FROM core.area
-        WHERE ars = %s
-        ORDER BY valid_to IS NULL DESC, id ASC
-        LIMIT 1
-        """,
-        (area.ars,),
-    ).fetchone()
-    if existing is not None:
-        return int(existing[0])
-    created = cur.execute(
-        """
-        INSERT INTO core.area (level, ars, name)
-        VALUES (%s, %s, %s)
-        RETURNING id
-        """,
-        (area.level, area.ars, area.name),
-    ).fetchone()
-    if created is None:
-        msg = "INSERT INTO core.area did not return an id"
-        raise RuntimeError(msg)
-    return int(created[0])
-
-
-def _ensure_source(cur: psycopg.Cursor[Any], source: SourceConfig) -> str:
-    cur.execute(
-        """
-        INSERT INTO core.source (id, title, publisher, address, licence, terms)
-        VALUES (%s, %s, %s, %s, %s, %s)
-        ON CONFLICT (id) DO UPDATE
-        SET title = EXCLUDED.title,
-            publisher = EXCLUDED.publisher,
-            address = EXCLUDED.address,
-            licence = EXCLUDED.licence,
-            terms = EXCLUDED.terms
-        """,
-        (source.id, source.title, source.publisher, source.address, source.licence, source.terms),
-    )
-    return source.id
-
-
-def _ensure_document(
-    cur: psycopg.Cursor[Any],
-    *,
-    source_id: str,
-    kind: str,
-    title: str,
-    official_url: str,
-    filename: str,
-    sha256: str,
-    file_bytes: int,
-    pages: int,
-    fetched_at: datetime,
-    source_date: date | None = None,
-) -> int:
-    existing = cur.execute(
-        "SELECT id, title, source_date FROM core.document WHERE sha256 = %s",
-        (sha256,),
-    ).fetchone()
-    if existing is not None:
-        doc_id = int(existing[0])
-        if len(existing) < 2 or existing[1] != title:
-            cur.execute(
-                "UPDATE core.document SET title = %s WHERE id = %s",
-                (title, doc_id),
-            )
-        if source_date is not None and (len(existing) < 3 or existing[2] != source_date):
-            cur.execute(
-                "UPDATE core.document SET source_date = %s WHERE id = %s",
-                (source_date, doc_id),
-            )
-        return doc_id
-    created = cur.execute(
-        """
-        INSERT INTO core.document
-            (
-                source_id, kind, title, official_url, filename,
-                sha256, bytes, pages, fetched_at, source_date
-            )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        RETURNING id
-        """,
-        (
-            source_id,
-            kind,
-            title,
-            official_url,
-            filename,
-            sha256,
-            file_bytes,
-            pages,
-            fetched_at,
-            source_date,
-        ),
-    ).fetchone()
-    if created is None:
-        msg = "INSERT INTO core.document did not return an id"
-        raise RuntimeError(msg)
-    return int(created[0])
-
-
 def _find_base_plan_load_id(
     cur: psycopg.Cursor[Any],
     *,
@@ -1006,7 +861,7 @@ def load_reading(
             raise LoadError(msg)
 
     with connection.transaction(), connection.cursor() as cur:
-        area_id = _ensure_area(cur, instance)
+        area_id = ensure_area(cur, instance.area)
         amends_load_id: int | None = None
         if mapped.supplement is not None:
             amends_load_id = _find_base_plan_load_id(cur, area_id=area_id, plan_year=plan_year)
@@ -1016,8 +871,8 @@ def load_reading(
                     f"the budget plan for {plan_year} is not loaded yet"
                 )
                 raise LoadError(msg)
-        source_id = _ensure_source(cur, source)
-        document_id = _ensure_document(
+        source_id = ensure_source(cur, source)
+        document_id = ensure_document(
             cur,
             source_id=source_id,
             kind=state_doc.kind,
@@ -1035,6 +890,7 @@ def load_reading(
             pages=reading.pages,
             fetched_at=fetched_dt,
             source_date=state_doc.source_date,
+            update_title=True,
         )
         load_row = cur.execute(
             """

@@ -503,6 +503,29 @@ class TableReleaseSpec[TPreState, TContext, TResult]:
         Callable[[psycopg.Cursor[Any], int, Sequence[Sequence[Any]], TPreState | None], None] | None
     ) = None
 
+    def release(
+        self,
+        connection: psycopg.Connection[Any],
+        instance: InstanceConfig,
+        *,
+        released_by: str,
+        out_dir: Path | None = None,
+        note: str | None = None,
+        released_at: datetime | None = None,
+        spec_tables_dir: Path | None = None,
+    ) -> TResult:
+        """Run one transactional release for this dataset specification."""
+        return release_table(
+            connection,
+            instance,
+            self,
+            released_by=released_by,
+            out_dir=out_dir,
+            note=note,
+            released_at=released_at,
+            spec_tables_dir=spec_tables_dir,
+        )
+
 
 def populate_table_release_dir(
     target_dir: Path,

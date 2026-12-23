@@ -66,6 +66,10 @@ class DatasetCliSpec:
     extra_commands: Mapping[str, ExtraCommand] = field(default_factory=dict)
     caught_exceptions: tuple[type[BaseException], ...] = ()
 
+    def main(self, argv: Sequence[str] | None = None) -> int:
+        """Run the CLI described by this specification."""
+        return run_dataset_cli(self, argv)
+
 
 def build_dataset_parser(spec: DatasetCliSpec) -> argparse.ArgumentParser:
     """Build the ``argparse.ArgumentParser`` for a dataset package CLI."""

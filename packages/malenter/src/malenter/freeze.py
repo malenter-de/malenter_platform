@@ -581,6 +581,35 @@ class AreaFreezeSpec[TRelease]:
     list_areas: Callable[[TRelease], dict[str, Any]]
     get_area: Callable[[TRelease, str], dict[str, Any]]
 
+    def load_contract_validator(self, spec_path: Path | None = None) -> ContractValidator:
+        """Load the OpenAPI contract validator, defaulting to ``self.default_spec_path``."""
+        return load_contract_validator(self.default_spec_path if spec_path is None else spec_path)
+
+    def resolve_spec_path(self, spec_arg: Path | None = None) -> Path:
+        """Resolve an explicit or default OpenAPI contract path for this dataset."""
+        return resolve_default_spec(spec_arg, self.default_spec_path)
+
+    def build_frozen_answers(self, data: TRelease) -> list[tuple[str, str, dict[str, Any]]]:
+        """Build every frozen operation answer for ``data``."""
+        return build_area_frozen_answers(data, self)
+
+    def freeze_release(
+        self,
+        source_data: TRelease | psycopg.Connection[Any],
+        out_dir: Path,
+        *,
+        release: str = "latest",
+        spec_path: Path | None = None,
+    ) -> list[Path]:
+        """Validate and write every frozen read-API answer to ``out_dir``."""
+        return freeze_dataset_release(
+            source_data,
+            out_dir,
+            self,
+            release=release,
+            spec_path=spec_path,
+        )
+
 
 def build_area_frozen_answers[TRelease](
     data: TRelease,

@@ -1191,10 +1191,12 @@ def test_cli_verify_timeline_option_reads_csv_and_passes_filename(
     def _fake_connect(_conninfo: str) -> Any:
         yield fake_db
 
-    monkeypatch.setattr(
-        cli_mod.config, "database_url", lambda: "postgresql+psycopg://u:p@localhost/db"
-    )
-    monkeypatch.setattr(cli_mod.psycopg, "connect", _fake_connect)
+    import psycopg
+
+    from malenter import config
+
+    monkeypatch.setattr(config, "database_url", lambda: "postgresql+psycopg://u:p@localhost/db")
+    monkeypatch.setattr(psycopg, "connect", _fake_connect)
 
     exit_code = cli_mod.main(
         [

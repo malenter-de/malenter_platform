@@ -401,8 +401,8 @@ def test_ensure_source_upserts_declared_title_and_publisher_without_invention() 
     from pathlib import Path
     from typing import Any
 
-    from haushalt import load as load_mod
     from haushalt.instance import SourceConfig
+    from malenter.load import ensure_source
 
     executed: list[tuple[str, tuple[Any, ...]]] = []
 
@@ -426,7 +426,7 @@ def test_ensure_source_upserts_declared_title_and_publisher_without_invention() 
         state_path=Path("sources/budget_documents.state.json"),
     )
     cur: Any = _FakeCursor()
-    source_id = load_mod._ensure_source(cur, source)
+    source_id = ensure_source(cur, source)
 
     assert source_id == "town_budget_documents"
     assert len(executed) == 1
