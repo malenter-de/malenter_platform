@@ -172,6 +172,23 @@ def find_shared_mechanics_violations(
     by_name: dict[str, list[tuple[str, str, int, int, str]]] = collections.defaultdict(list)
     matched_py_allowlist: set[tuple[str, str]] = set()
     if packages_dir.is_dir():
+        # Index malenter first (excluding migrations) so any dataset package
+        # copying shared mechanics out of malenter is flagged on the first copy.
+        core_src = packages_dir / "malenter" / "src" / "malenter"
+        if core_src.is_dir():
+            for py_file in sorted(core_src.rglob("*.py")):
+                if "migrations" in py_file.parts:
+                    continue
+                rel_path = py_file.relative_to(root).as_posix()
+                tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+                for node in tree.body:
+                    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        continue
+                    line_count = (node.end_lineno or node.lineno) - node.lineno + 1
+                    by_name[node.name].append(
+                        ("malenter", rel_path, node.lineno, line_count, ast.dump(node))
+                    )
+
         for pkg_dir in sorted(packages_dir.iterdir()):
             if not pkg_dir.is_dir() or pkg_dir.name in _NON_APPLICATION_PACKAGES:
                 continue
@@ -204,6 +221,9 @@ def find_shared_mechanics_violations(
         seen: list[tuple[str, str, int, int, str]] = []
         for entry in entries:
             pkg, rel_path, lineno, line_count, dump = entry
+            if pkg == "malenter":
+                seen.append(entry)
+                continue
             best_sim = 0.0
             best_peer: str | None = None
             for peer_pkg, peer_rel, peer_line, _peer_len, peer_dump in seen:

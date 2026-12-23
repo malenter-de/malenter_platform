@@ -9,7 +9,6 @@ from typing import Any
 import psycopg
 import pytest
 
-from haushalt import register as register_mod
 from haushalt.instance import DatasetConfig, load_instance
 from haushalt.register import (
     RegisterError,
@@ -200,7 +199,7 @@ def test_format_register_summary_and_cli(
 
     store: Any = _FakeDatasetStore()
     monkeypatch.setattr(config, "database_url", lambda: "postgresql://u:p@127.0.0.1:5433/db")
-    monkeypatch.setattr(register_mod.psycopg, "connect", lambda _url: store)
+    monkeypatch.setattr(psycopg, "connect", lambda _url: store)
 
     assert main(["--instance", str(inst_dir)]) == 0
     out_created = capsys.readouterr().out

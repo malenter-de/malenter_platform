@@ -15,7 +15,7 @@ import argparse
 import re
 import sys
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -325,23 +325,36 @@ def _build_parser(prog: str = "python -m malenter.register") -> argparse.Argumen
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the ``python -m malenter.register`` CLI.
+def run_register_cli(
+    argv: Sequence[str] | None = None,
+    *,
+    prog: str = "python -m malenter.register",
+    load_instance: Callable[[Path], DatasetInstance] | None = None,
+) -> int:
+    """Run a dataset registration CLI.
 
     Args:
         argv: Argument vector without program name; defaults to ``sys.argv[1:]``.
+        prog: Program name shown in ``--help`` and usage messages.
+        load_instance: Optional loader validating the full instance file before
+            connecting; defaults to :func:`load_instance_datasets`.
 
     Returns:
         ``0`` on success, ``1`` on any configuration, privilege or database error.
     """
-    args = _build_parser().parse_args(argv)
+    args = _build_parser(prog=prog).parse_args(argv)
     try:
-        # Validate instance.toml before opening a database connection.
-        load_instance_datasets(args.instance)
+        target: DatasetInstance | Path
+        if load_instance is not None:
+            target = load_instance(args.instance)
+        else:
+            # Validate instance.toml before opening a database connection.
+            load_instance_datasets(args.instance)
+            target = args.instance
         url = config.database_url()
         conninfo = db.psycopg_url(url)
         with psycopg.connect(conninfo) as conn:
-            result = register_datasets(conn, args.instance)
+            result = register_datasets(conn, target)
     except (
         config.ConfigError,
         RegisterError,
@@ -354,6 +367,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(format_register_summary(result))
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the ``python -m malenter.register`` CLI.
+
+    Args:
+        argv: Argument vector without program name; defaults to ``sys.argv[1:]``.
+
+    Returns:
+        ``0`` on success, ``1`` on any configuration, privilege or database error.
+    """
+    return run_register_cli(argv)
 
 
 if __name__ == "__main__":
