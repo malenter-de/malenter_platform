@@ -1112,3 +1112,154 @@ def test_get_lens_uses_first_result_table_and_container_own_table(
     assert dept_by_id["root"]["kinds"] == task_by_id["root"]["kinds"]
     assert dept_by_id["root"]["kinds"][0]["amounts"][2] == baseline_2026_inc + 10
     assert dept_by_id["root"]["kinds"][1]["amounts"][2] == baseline_2026_exp + 4
+
+
+def test_attach_kinds_handles_27_row_partial_form_and_mixed_26_27_leaves() -> None:
+    """Review 1 M2: attach_kinds detects the 27-row partial form per unit and sums mixed 26/27 leaves by meaning."""
+    ars = "010550028028"
+    plan_year = 2026
+
+    def _row(
+        unit_slug: str, row_no: int, label: str, amount: int, *, is_total: bool = False
+    ) -> AmountRow:
+        return AmountRow(
+            ars=ars,
+            plan_year=plan_year,
+            statement="result",
+            unit_slug=unit_slug,
+            part=1,
+            position=row_no,
+            row_no=row_no,
+            item_no=None,
+            breakdown=None,
+            is_total=is_total,
+            account_groups=(),
+            label=label,
+            column_no=1,
+            kind="plan",
+            fiscal_year=plan_year,
+            amount_eur=amount,
+            document_sha256="a" * 64,
+            page=10,
+            check_status="exact",
+        )
+
+    # 27-row partial unit (e.g. supplementary budget layout with row 18 global expense reduction).
+    rows_27 = (
+        _row("u27", 1, "Steuern und ähnliche Abgaben", 1000),
+        _row("u27", 10, "Summe ordentliche Erträge", 1000, is_total=True),
+        _row("u27", 11, "Personalaufwendungen", 400),
+        _row("u27", 18, "Globale Minderaufwendungen", -50),
+        _row("u27", 19, "Summe ordentliche Aufwendungen", 350, is_total=True),
+        _row("u27", 20, "Ergebnis der laufenden Verwaltungstätigkeit", 650, is_total=True),
+        _row("u27", 21, "Finanzerträge", 30),
+        _row("u27", 22, "Zinsen und sonstige Finanzaufwendungen", 10),
+        _row("u27", 23, "Finanzergebnis", 20, is_total=True),
+        _row(
+            "u27", 24, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 670, is_total=True
+        ),
+        _row("u27", 25, "Erträge aus internen Leistungsbeziehungen", 40),
+        _row("u27", 26, "Aufwendungen aus internen Leistungsbeziehungen", 15),
+        _row("u27", 27, "Jahresergebnis", 695, is_total=True),
+    )
+    # 26-row partial sibling unit.
+    rows_26 = (
+        _row("u26", 1, "Steuern und ähnliche Abgaben", 500),
+        _row("u26", 10, "Summe ordentliche Erträge", 500, is_total=True),
+        _row("u26", 11, "Personalaufwendungen", 200),
+        _row("u26", 18, "Summe ordentliche Aufwendungen", 200, is_total=True),
+        _row("u26", 19, "Ergebnis der laufenden Verwaltungstätigkeit", 300, is_total=True),
+        _row("u26", 20, "Finanzerträge", 70),
+        _row("u26", 21, "Zinsen und sonstige Finanzaufwendungen", 25),
+        _row("u26", 22, "Finanzergebnis", 45, is_total=True),
+        _row(
+            "u26", 23, "Ordentliches Ergebnis vor internen Leistungsbeziehungen", 345, is_total=True
+        ),
+        _row("u26", 24, "Erträge aus internen Leistungsbeziehungen", 60),
+        _row("u26", 25, "Aufwendungen aus internen Leistungsbeziehungen", 35),
+        _row("u26", 26, "Jahresergebnis", 370, is_total=True),
+    )
+
+    fig_27 = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 1000, "expenses": 350, "result": 695}
+    ]
+    fig_26 = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 500, "expenses": 200, "result": 370}
+    ]
+    fig_root = [
+        {"fiscal_year": plan_year, "role": "plan", "income": 1500, "expenses": 550, "result": 1065}
+    ]
+
+    nodes = [
+        {
+            "id": "root",
+            "parent": None,
+            "kind": "root",
+            "label": "Gesamthaushalt",
+            "code": None,
+            "unit": None,
+            "figures": fig_root,
+        },
+        {
+            "id": "unit-u27",
+            "parent": "root",
+            "kind": "unit",
+            "label": "Unit 27",
+            "code": "1.1.1",
+            "unit": {
+                "slug": "u27",
+                "level": "Produktbudget",
+                "key": "27",
+                "code": "1.1.1",
+                "name": "Unit 27",
+            },
+            "figures": fig_27,
+        },
+        {
+            "id": "unit-u26",
+            "parent": "root",
+            "kind": "unit",
+            "label": "Unit 26",
+            "code": "1.1.2",
+            "unit": {
+                "slug": "u26",
+                "level": "Produktbudget",
+                "key": "26",
+                "code": "1.1.2",
+                "name": "Unit 26",
+            },
+            "figures": fig_26,
+        },
+    ]
+
+    attached = attach_kinds(nodes, (*rows_27, *rows_26), ars=ars, plan_year=plan_year)
+    by_id = {n["id"]: n for n in attached}
+
+    # 27-row unit: row 20 (ordinary balance) must NOT appear as financial/Zinserträge.
+    u27_by_row = {k["row"]: k for k in by_id["unit-u27"]["kinds"]}
+    assert 20 not in u27_by_row
+    assert u27_by_row[18]["block"] == "ordinary_expenses"
+    assert u27_by_row[18]["slug_en"] == "global-expense-reduction"
+    assert u27_by_row[18]["amounts"] == [-50]
+    assert u27_by_row[21]["block"] == "financial"
+    assert u27_by_row[21]["slug_en"] == "interest-received"
+    assert u27_by_row[21]["amounts"] == [30]
+    assert u27_by_row[22]["block"] == "financial"
+    assert u27_by_row[22]["slug_en"] == "interest-paid"
+    assert u27_by_row[22]["amounts"] == [10]
+    assert u27_by_row[25]["block"] == "internal"
+    assert u27_by_row[25]["slug_en"] == "internal-charges-received"
+    assert u27_by_row[26]["block"] == "internal"
+    assert u27_by_row[26]["slug_en"] == "internal-charges-charged"
+
+    # Root aggregates 26-row and 27-row leaves by meaning without colliding on row numbers.
+    root_kinds = by_id["root"]["kinds"]
+    assert len({k["row"] for k in root_kinds}) == len(root_kinds)
+    root_by_slug = {(k["block"], k["slug_en"]): k for k in root_kinds}
+    assert root_by_slug[("ordinary_income", "taxes")]["amounts"] == [1500]
+    assert root_by_slug[("ordinary_expenses", "staff")]["amounts"] == [600]
+    assert root_by_slug[("ordinary_expenses", "global-expense-reduction")]["amounts"] == [-50]
+    assert root_by_slug[("financial", "interest-received")]["amounts"] == [100]
+    assert root_by_slug[("financial", "interest-paid")]["amounts"] == [35]
+    assert root_by_slug[("internal", "internal-charges-received")]["amounts"] == [100]
+    assert root_by_slug[("internal", "internal-charges-charged")]["amounts"] == [50]
