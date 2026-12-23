@@ -921,6 +921,10 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 		assert.ok(statsDeHtml.includes("425 auf 600 Prozent"));
 		assert.ok(statsDeHtml.includes("data-chart-break-notes"));
 		assert.ok(statsDeHtml.includes('href="/entwicklung/"'));
+		assert.ok(
+			statsDeHtml.includes('data-break="true"'),
+			"Review 2 F4: /statistik/ all-table break cells must carry data-break",
+		);
 
 		// Verify cross-links on start page, /verlauf/aufgabe/, /daten/, /einnahmen/, /einnahmen/steuern/
 		const homeDeHtml = await readFile(routeToDistFile(distFull, "/"), "utf8");
@@ -1954,4 +1958,41 @@ test("Review 2 F3: district-state lead sentence names Schlüsselzuweisungen / ke
 			`${locale}: F3 first sentence must name "${levyTerm}" beside the second amount: "${sentence}"`,
 		);
 	}
+});
+
+test("Review 2 F4: /statistik/ all-indicators table marks cells at documented break years including yoy percentages", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	richStats.indicators.push({
+		code: "debt_core_yoy_pct",
+		label_de: "Veränderung der Verschuldung gegenüber Vorjahr",
+		label_en: "Year-on-year change in debt",
+		unit: "percent",
+		source_key: "sh_real_tax_comparison",
+		source_wording: "Schuldenstatistik",
+		breaks: [
+			{
+				fiscal_year: 2016,
+				kind: "definition",
+				text_de: "Ab 2016 zählen Einheitskassen mit.",
+				text_en: "From 2016 onward, shared cash offices are included.",
+			},
+		],
+		values: [
+			{ fiscal_year: 2015, value: 6.5 },
+			{ fiscal_year: 2016, value: 27.2 },
+			{ fiscal_year: 2017, value: 9.6 },
+		],
+	});
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const statsModel = prepareFinanceStatsPageModel(richStats, pop, "de");
+	const yoyRow = statsModel.allTable.rows.find((r) => r.code === "debt_core_yoy_pct");
+	assert.ok(yoyRow, "F4: missing debt_core_yoy_pct row in allTable");
+	const idx2015 = statsModel.allTable.yearsAsc.indexOf(2015);
+	const idx2016 = statsModel.allTable.yearsAsc.indexOf(2016);
+	assert.ok(idx2015 >= 0 && idx2016 >= 0, "F4: missing 2015/2016 columns");
+	assert.equal(yoyRow.cellBreaks?.[idx2015], null, "F4: non-break year 2015 must not carry a cell break");
+	assert.ok(
+		yoyRow.cellBreaks?.[idx2016]?.includes("Einheitskassen"),
+		`F4: break year 2016 yoy cell must carry break note, got: ${yoyRow.cellBreaks?.[idx2016]}`,
+	);
 });
