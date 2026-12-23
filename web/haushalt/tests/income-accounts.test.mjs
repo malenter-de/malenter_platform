@@ -38,7 +38,13 @@ import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
 import { prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
-import { enrichAccountsPayload, enrichApiDir, enrichUnitDetail, OVERALL_RESULT_META } from "./helpers/row-meta.mjs";
+import {
+	enrichAccountsPayload,
+	enrichApiDir,
+	enrichUnitDetail,
+	OVERALL_RESULT_META,
+	PARTIAL_RESULT_META,
+} from "./helpers/row-meta.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -1013,8 +1019,8 @@ test("L-2: null or non-positive share denominator shows an en-dash ('–'), neve
 	const emptyOverview = prepareIncomeOverviewExplorer({
 		incomeKinds: {
 			items: [
-				{ row: 1, label: "Steuern und ähnliche Abgaben", amount: null },
-				{ row: 7, label: "Sonstige ordentliche Erträge", amount: -10_000 },
+				{ row: 1, label: "Steuern und ähnliche Abgaben", amount: null, ...PARTIAL_RESULT_META[1] },
+				{ row: 7, label: "Sonstige ordentliche Erträge", amount: -10_000, ...PARTIAL_RESULT_META[7] },
 			],
 			positiveItems: [],
 			printedTotal: null,

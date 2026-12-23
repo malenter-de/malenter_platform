@@ -2088,9 +2088,22 @@ export function prepareIncomeKindItemsCourse(params: {
 		suppressTruncatedLabelNote = false,
 		taxOverview,
 	} = params;
+	const detailLineRef = (() => {
+		for (const details of detailsByPlanYear.values()) {
+			for (const detail of details.values()) {
+				for (const tbl of detail.tables) {
+					if (tbl.statement !== "result") continue;
+					const match = tbl.lines.find((l) => l.row === row && l.item === null && (l.slug_de || l.slug_en));
+					if (match) return match;
+				}
+			}
+		}
+		return undefined;
+	})();
 	const resolvedKindRef: KindRouteRef = kindRef ??
 		accountsByYear?.get(fiscalYear)?.result.find((r) => r.row === row) ??
-		[...snapshots.values()].flatMap((s) => s.taskIndex?.root.kinds ?? []).find((k) => k.row === row) ?? {
+		[...snapshots.values()].flatMap((s) => s.taskIndex?.root.kinds ?? []).find((k) => k.row === row) ??
+		detailLineRef ?? {
 			row,
 			label: kindLabel,
 		};

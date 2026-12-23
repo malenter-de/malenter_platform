@@ -1375,10 +1375,12 @@ test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and
 
 		const incOverviewExp = prepareIncomeOverviewExplorer({
 			incomeKinds: {
-				items: [{ row: 1, label: "Steuern", amount: null, isOther: false }],
+				items: [{ row: 1, label: "Steuern", amount: null, isOther: false, slug_de: "steuern", slug_en: "taxes" }],
 				positiveItems: [],
 				zeroItems: [],
-				unreportedItems: [{ row: 1, label: "Steuern", amount: null, isOther: false }],
+				unreportedItems: [
+					{ row: 1, label: "Steuern", amount: null, isOther: false, slug_de: "steuern", slug_en: "taxes" },
+				],
 				totalReported: null,
 				printedTotal: null,
 			},
