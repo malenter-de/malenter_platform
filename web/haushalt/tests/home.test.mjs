@@ -585,8 +585,10 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 								};
 							});
 						const cardLinePads = padCheck(".card-fig");
+						const overviewCardPads = padCheck(".overview-card");
 						const listRowPads = padCheck("#bild .bar-row");
 						const controlGroupPads = padCheck("#bild .pic-switch");
+						const topicChipPads = padCheck(".home-topic-link");
 						const suppNotices = [...document.querySelectorAll("[data-supplement-notice]")];
 						const suppNoticeTotalH = suppNotices.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const suppNoticeAboveBildH = suppNotices
@@ -639,8 +641,10 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 							ringTop: ringR ? Math.round(ringR.top + window.scrollY) : -1,
 							askAiTop: askAiR ? Math.round(askAiR.top + window.scrollY) : -1,
 							cardLinePads,
+							overviewCardPads,
 							listRowPads,
 							controlGroupPads,
+							topicChipPads,
 							yearSummaryText: yearSummary?.textContent?.trim() ?? "",
 							yearSummaryVisible: Boolean(yearSummary && yearSummary.getBoundingClientRect().height > 0),
 							cardDetails,
@@ -699,6 +703,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 					// and control group; picture within 1.5 screens (1,218 px); "KI fragen" above 1,700 px.
 					if (vp.width === 375) {
 						for (const [kindLabel, pads] of [
+							["overview-card", m.overviewCardPads],
 							["card-fig", m.cardLinePads],
 							["bar-row", m.listRowPads],
 							["pic-switch", m.controlGroupPads],
@@ -711,12 +716,16 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): height < 350
 								);
 							}
 						}
-						if (m.askAiTop > 0 && sc.name === "accounts+pop") {
+						for (const p of m.topicChipPads) {
 							assert.ok(
-								m.askAiTop < 1700,
-								`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must stay above 1,700 px`,
+								p.pt >= 8 && p.pb >= 8,
+								`375px ${sc.name} ${route}: .home-topic-link must have >= 0.5 rem (8 px) padding top/bottom (got ${p.pt}/${p.pb} px)`,
 							);
 						}
+						assert.ok(
+							m.askAiTop > 0 && m.askAiTop < 1700,
+							`375px ${sc.name} ${route}: "KI fragen" top ${m.askAiTop} px must exist and stay above 1,700 px`,
+						);
 						if (m.minRingLabelPx !== null && Number.isFinite(m.minRingLabelPx)) {
 							assert.ok(
 								m.minRingLabelPx >= 10,

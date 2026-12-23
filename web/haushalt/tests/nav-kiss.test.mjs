@@ -709,17 +709,29 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 				const m = await browser.eval(`(() => {
 					const ask = document.querySelector("[data-home-ask-ai-link]");
 					const topics = document.querySelector("[data-home-topics]");
+					const topicChipPads = [...document.querySelectorAll(".home-topic-link")].map((el) => {
+						const cs = getComputedStyle(el);
+						return { pt: Number.parseFloat(cs.paddingTop), pb: Number.parseFloat(cs.paddingBottom) };
+					});
 					return {
 						askTop: Math.round(ask.getBoundingClientRect().top + window.scrollY),
 						topicsTop: topics ? Math.round(topics.getBoundingClientRect().top + window.scrollY) : null,
+						topicChipPads,
 					};
 				})()`);
-				assert.ok(m.askTop < 1700, `${route}: Ask AI pill y=${m.askTop} must be < 1700 at 375px`);
+				assert.ok(m.askTop > 0 && m.askTop < 1700, `${route}: Ask AI pill y=${m.askTop} must be < 1700 at 375px`);
 				if (m.topicsTop !== null) {
 					assert.ok(
 						m.askTop < m.topicsTop,
 						`${route}: Ask AI pill (${m.askTop}) must sit above topics (${m.topicsTop})`,
 					);
+					assert.ok(m.topicChipPads.length > 0, `${route}: expected start-page topic chips`);
+					for (const pad of m.topicChipPads) {
+						assert.ok(
+							pad.pt >= 8 && pad.pb >= 8,
+							`${route}: .home-topic-link must have >= 0.5 rem (8 px) padding top/bottom (got ${pad.pt}/${pad.pb} px)`,
+						);
+					}
 				}
 			}
 
