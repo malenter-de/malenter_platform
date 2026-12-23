@@ -314,21 +314,31 @@ function taxOverviewLabel(line: TaxOverviewLine, locale: Locale): string {
 	return locale === "de" ? line.label_de : line.label_en;
 }
 
-/** Extract one 7-digit account's closing actual EUR amount from an AnnualAccounts payload. */
-export function extractAccountClosingAmount(accounts: AnnualAccounts, accountCode: string): number | null {
+/**
+ * Extract the closing actual EUR amount for an account selector (exact code
+ * or shorter prefix such as `"411"`) from an AnnualAccounts payload.
+ */
+export function extractAccountClosingAmount(accounts: AnnualAccounts, accountSelector: string): number | null {
 	const closingIdx = accounts.columns.findIndex(
 		(col) => col.fiscal_year === accounts.fiscal_year && col.role === "actual",
 	);
 	if (closingIdx < 0) return null;
+	const isPrefix = accountSelector.length > 0 && accountSelector.length < 7;
+	let sum = 0;
+	let matched = false;
 	for (const row of accounts.result) {
 		for (const item of row.items ?? []) {
-			if (item.item === accountCode) {
-				const val = closingIdx < item.amounts.length ? (item.amounts[closingIdx] ?? null) : null;
-				if (val !== null) return val;
+			const matches = isPrefix ? item.item.startsWith(accountSelector) : item.item === accountSelector;
+			if (!matches) continue;
+			const val = closingIdx < item.amounts.length ? (item.amounts[closingIdx] ?? null) : null;
+			if (val !== null) {
+				if (!isPrefix) return val;
+				sum += val;
+				matched = true;
 			}
 		}
 	}
-	return null;
+	return matched ? sum : null;
 }
 
 function niceStep(rawStep: number): number {
@@ -876,7 +886,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		id: string;
 		statCode: string;
 		overviewCode: string;
-		accountCode: string;
 		fallbackKey: "propertyTaxB" | "tradeTax" | "incomeTax" | "turnoverTax";
 		shadeRank: number;
 		lineStyle: "solid" | "dashed" | "dotted";
@@ -887,7 +896,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			id: "property_tax_b",
 			statCode: "property_tax_b_revenue",
 			overviewCode: "grundsteuer_b",
-			accountCode: "4012000",
 			fallbackKey: "propertyTaxB",
 			shadeRank: 0,
 			lineStyle: "solid",
@@ -897,7 +905,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			id: "trade_tax",
 			statCode: "trade_tax_revenue",
 			overviewCode: "gewerbesteuer",
-			accountCode: "4013000",
 			fallbackKey: "tradeTax",
 			shadeRank: 2,
 			lineStyle: "dashed",
@@ -907,7 +914,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			id: "income_tax",
 			statCode: "income_tax_share",
 			overviewCode: "einkommensteuer_anteil",
-			accountCode: "4021000",
 			fallbackKey: "incomeTax",
 			shadeRank: 4,
 			lineStyle: "solid",
@@ -917,7 +923,6 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			id: "turnover_tax",
 			statCode: "turnover_tax_share",
 			overviewCode: "umsatzsteuer_anteil",
-			accountCode: "4022000",
 			fallbackKey: "turnoverTax",
 			shadeRank: 1,
 			lineStyle: "dotted",
@@ -929,11 +934,14 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const resolvedTaxSpecs = TAX_SPECS.map((spec) => {
 		const statSeries = byCode.get(spec.statCode) ?? null;
 		const ovLine = overviewByCode.get(spec.overviewCode) ?? null;
+		const accountSelector = ovLine?.account ?? null;
 		const statMap = new Map((statSeries?.values ?? []).map((v) => [v.fiscal_year, v.value]));
 		const accMap = new Map<number, number>();
-		for (const [yr, acc] of accountsByYear.entries()) {
-			const val = extractAccountClosingAmount(acc, spec.accountCode);
-			if (val !== null) accMap.set(yr, val);
+		if (accountSelector) {
+			for (const [yr, acc] of accountsByYear.entries()) {
+				const val = extractAccountClosingAmount(acc, accountSelector);
+				if (val !== null) accMap.set(yr, val);
+			}
 		}
 		const ovResultMap = new Map<number, number>();
 		const ovPlanMap = new Map<number, number>();
@@ -1490,13 +1498,19 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const dlOv = splitOverview(districtLevyOvLine);
 	const tlOv = splitOverview(tradeLevyOvLine);
 
+	const kgAccountSelector = keyGrantsOvLine?.account ?? null;
+	const dlAccountSelector = districtLevyOvLine?.account ?? null;
 	const kgAccMap = new Map<number, number>();
 	const dlAccMap = new Map<number, number>();
 	for (const [yr, acc] of accountsByYear.entries()) {
-		const kg = extractAccountClosingAmount(acc, "4111000");
-		if (kg !== null) kgAccMap.set(yr, kg);
-		const dl = extractAccountClosingAmount(acc, "5372000");
-		if (dl !== null) dlAccMap.set(yr, dl);
+		if (kgAccountSelector) {
+			const kg = extractAccountClosingAmount(acc, kgAccountSelector);
+			if (kg !== null) kgAccMap.set(yr, kg);
+		}
+		if (dlAccountSelector) {
+			const dl = extractAccountClosingAmount(acc, dlAccountSelector);
+			if (dl !== null) dlAccMap.set(yr, dl);
+		}
 	}
 
 	const hasPerResidentQ4 = keyGrantsPerResMap.size > 0 || levyPerResMap.size > 0;
