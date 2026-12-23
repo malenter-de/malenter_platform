@@ -924,6 +924,27 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "income-client-aggregation",
             "const total = d3.sum(kind.accounts, (a) => a.amount_eur);\n",
         ),
+        # Review 4 L1: catch income-account summing across all web/*/src/** files and === "Kreisumlage".
+        (
+            "web/haushalt/src/lib/income-sums.ts",
+            "income-client-aggregation",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n",
+        ),
+        (
+            "web/haushalt/src/lib/questions.ts",
+            "income-client-aggregation",
+            "const total = kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n",
+        ),
+        (
+            "web/haushalt/src/views/IncomeKind.astro",
+            "income-client-aggregation",
+            "---\nconst total = kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            'const isLevy = a.label === "Kreisumlage";\n',
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(

@@ -1720,3 +1720,22 @@ def test_financial_subrows_35a_to_35c_and_general_finance_prefixes() -> None:
         assert sub.is_total is expected_total
         assert sub.plain_de != spec_35.plain_de
         assert sub.slug_en != spec_35.slug_en
+
+
+def test_financial_subrows_35d_to_35f_match_amt_member_municipalities_model_form() -> None:
+    """L4: sub-rows 35d..35f name member municipalities of an Amt, matching Muster 2."""
+    from budget_pdf.state_forms import FINANCIAL_SUBROW_SPECS, require_row_spec
+
+    expected = {
+        "35d": (False, "amtsangehörige Gemeinden", "member municipalities"),
+        "35e": (True, "amtsangehörige Gemeinden", "member municipalities"),
+        "35f": (False, "amtsangehörige Gemeinden", "member municipalities"),
+    }
+    for code, (is_total, de_phrase, en_phrase) in expected.items():
+        sub = require_row_spec("financial", 35, overall=True, item=code)
+        assert sub == FINANCIAL_SUBROW_SPECS[code]
+        assert sub.block == "third_party_funds"
+        assert sub.is_total is is_total
+        assert de_phrase in sub.plain_de
+        assert "durchlaufend" not in sub.plain_de.lower()
+        assert en_phrase in sub.plain_en.lower()

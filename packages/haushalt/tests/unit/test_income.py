@@ -3060,3 +3060,156 @@ def test_actual_column_cent_rounding_is_rounding_while_plan_column_is_mismatch(
     assert p2024["default"]["levies"]["interest"]["check"]["gap_eur"] == -1
     assert p2026["default"]["levies"]["interest"]["check"]["status"] == "mismatch"
     assert p2026["default"]["levies"]["interest"]["check"]["gap_eur"] == -1
+
+
+def test_plan_income_kind_positive_parts_sum_eur_includes_other_units_and_unallocated() -> None:
+    """M1: positive_parts_sum_eur sums central accounts, other_units and unallocated rest."""
+    units = (
+        UnitRow(2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None, True),
+        UnitRow(
+            2026,
+            "steuern-61100",
+            "Produktbudget",
+            "61100",
+            "6.1.1.00",
+            "Steuern und allgemeine Zuweisungen",
+            "gesamtbudget",
+        ),
+        UnitRow(
+            2026,
+            "kita-36500",
+            "Produktbudget",
+            "36500",
+            "3.6.5.00",
+            "Kindertageseinrichtungen",
+            "gesamtbudget",
+        ),
+    )
+    amounts = (
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="gesamtbudget",
+            position=1,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=1_000_000,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="gesamtbudget",
+            position=2,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=1_000_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="gesamtbudget",
+            position=3,
+            row_no=18,
+            label="Summe der Aufwendungen",
+            amount_eur=900_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="gesamtbudget",
+            position=4,
+            row_no=26,
+            label="Ergebnis",
+            amount_eur=100_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="steuern-61100",
+            position=1,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=100_000,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="steuern-61100",
+            position=2,
+            row_no=2,
+            item_no="4111000",
+            breakdown=True,
+            label="Schluesselzuweisung vom Land",
+            amount_eur=100_000,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="steuern-61100",
+            position=3,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=100_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="steuern-61100",
+            position=4,
+            row_no=26,
+            label="Ergebnis",
+            amount_eur=100_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="kita-36500",
+            position=1,
+            row_no=2,
+            label="Zuwendungen und allgemeine Umlagen",
+            amount_eur=850_000,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="kita-36500",
+            position=2,
+            row_no=10,
+            label="Summe der Ertraege",
+            amount_eur=850_000,
+            is_total=True,
+        ),
+        _amt(
+            fiscal_year=2026,
+            kind="plan",
+            column_no=1,
+            unit_slug="kita-36500",
+            position=3,
+            row_no=26,
+            label="Ergebnis",
+            amount_eur=850_000,
+            is_total=True,
+        ),
+    )
+    rel = PublishedRelease(release=_rel(), documents=(_doc(2026),), units=units, amounts=amounts)
+    rel = replace(rel, income_checks=compute_income_checks(rel))
+    payload = get_income(rel, ARS, 2026, require_stored_checks=True)
+    transfers = next(k for k in payload["default"]["kinds"] if k["slug_en"] == "transfers")
+    assert transfers["positive_netted_sum_eur"] == 100_000
+    assert transfers["unallocated_amount_eur"] == 50_000
+    assert transfers["positive_parts_sum_eur"] == 1_000_000

@@ -2647,3 +2647,114 @@ test("Review 3 M1: prepareAccountsIncomeKindView and prepareIncomeOverviewExplor
 	assert.equal(ov.segments[0].shareLabel, "69,2\u00a0%");
 	assert.equal(ov.segments[1].shareLabel, "30,8\u00a0%");
 });
+
+test("M1: prepareIncomeKindExplorer uses positive_parts_sum_eur including other_units so parts under 2 % stay in Übrige", () => {
+	const planKind = {
+		row: 2,
+		block: "ordinary_income",
+		label: "Zuwendungen und allgemeine Umlagen",
+		plain_de: "Zuweisungen & Zuschüsse",
+		plain_en: "Grants & transfers",
+		slug_de: "zuwendungen",
+		slug_en: "transfers",
+		amount_eur: 1_000_000,
+		plan_amount_eur: null,
+		has_drilldown: true,
+		breakdown_source: "plan_unit",
+		accounts: [
+			{
+				unit_slug: "steuern-61100",
+				unit_code: "6.1.1",
+				unit_name: "Steuern",
+				row: 2,
+				item: "4111000",
+				label: "Schlüsselzuweisung vom Land",
+				display_label: "Schlüsselzuweisung vom Land",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 100_000,
+				page: 12,
+				is_row_fallback: false,
+			},
+		],
+		other_units: [
+			{ unit_slug: "kita-36500", unit_code: "3.6.5", unit_name: "KiTa Groß", amount_eur: 840_000 },
+			{ unit_slug: "u-19k", unit_code: "2.1.1", unit_name: "Einheit 19k", amount_eur: 19_000 },
+			{ unit_slug: "u-17k", unit_code: "2.1.2", unit_name: "Einheit 17k", amount_eur: 17_000 },
+			{ unit_slug: "u-14k", unit_code: "2.1.3", unit_name: "Einheit 14k", amount_eur: 14_000 },
+			{ unit_slug: "u-10k", unit_code: "2.1.4", unit_name: "Einheit 10k", amount_eur: 10_000 },
+		],
+		unallocated_amount_eur: null,
+		check: {
+			status: "exact",
+			accounts_sum_eur: 100_000,
+			printed_row_eur: 100_000,
+			gap_eur: 0,
+			unreported_count: 0,
+		},
+		sources: [{ slug: "steuern-61100", code: "6.1.1", name: "Steuern", pages: [12] }],
+		tax_overview_source: null,
+		dropped_original_accounts: [],
+		all_dropped_original_accounts: [],
+		dropped_supplement_number: null,
+		netted_accounts: [
+			{
+				item: "4111000",
+				label: "Schlüsselzuweisung vom Land",
+				display_label: "Schlüsselzuweisung vom Land",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 100_000,
+				merged_items: ["4111000"],
+			},
+		],
+		course_accounts: [],
+		dropped_course_accounts: [],
+		cash_effect_dominance: null,
+		dropped_original_total_eur: null,
+		positive_netted_sum_eur: 100_000,
+		positive_parts_sum_eur: 1_000_000,
+	};
+	const incomeView = {
+		source_basis: "plan",
+		source_plan_year: 2026,
+		column_role: "plan",
+		is_accounts_only: false,
+		printed_total_eur: 1_000_000,
+		total_reported_eur: 1_000_000,
+		positive_kinds_sum_eur: 1_000_000,
+		kinds: [planKind],
+		drilldown_slugs_en: ["transfers"],
+		general_finance_unit_slugs: ["steuern-61100"],
+		levies: null,
+	};
+
+	const explorer = prepareIncomeKindExplorer({
+		kind: planKind,
+		kindLabel: "Zuweisungen & Zuschüsse",
+		incomeView,
+		locale: "de",
+		fiscalYear: 2026,
+		rootView: "default",
+		subpageView: "default",
+	});
+	assert.equal(
+		explorer.segments.length,
+		2,
+		`only parts >= 2 % of 1,000,000 EUR (840k and 100k) may get own segments, got ${explorer.segments.map((s) => `${s.label}=${s.amountExact}`).join(", ")}`,
+	);
+	for (const seg of explorer.segments) {
+		assert.ok(seg.share >= 0.02, `segment ${seg.label} has share ${seg.share} < 2 %`);
+	}
+	assert.ok(explorer.otherSliceGroup, "four parts under 2 % must fold into Übrige");
+	assert.equal(explorer.otherSliceGroup.count, 4);
+	assert.deepEqual(explorer.otherSliceGroup.values, [19_000, 17_000, 14_000, 10_000]);
+	assert.equal(
+		explorer.otherSliceGroup.values.reduce((a, b) => a + b, 0),
+		60_000,
+	);
+});
