@@ -40,6 +40,7 @@ import {
 	getOriginalPlan,
 	getPlan,
 	getPopulation,
+	getTaxOverview,
 	getUnit,
 	type LensTree,
 	listDocuments,
@@ -48,6 +49,7 @@ import {
 	type Plan,
 	type Population,
 	resolveMunicipality,
+	type TaxOverview,
 	type TopicConfig,
 	type UnitDetail,
 } from "./api/index.ts";
@@ -138,6 +140,7 @@ export interface CompactBriefInputs {
 	population: Population | null;
 	financeStats: FinanceStats | null;
 	topics: readonly TopicConfig[];
+	taxOverview?: TaxOverview | null;
 	maxChars?: number;
 }
 
@@ -727,7 +730,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 
 function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, t, dash, navYearsAsc, planByYear, fsModel } = ctx;
-	const { accountsByYear, snapshots, detailsByPlanYear } = ctx.inp;
+	const { accountsByYear, snapshots, detailsByPlanYear, taxOverview } = ctx.inp;
 	const lines: string[] = [];
 
 	// Most-asked figures first: (1) official tax assessment rates (Hebesätze),
@@ -789,20 +792,81 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: src.role };
 		const dKinds = extractIncomeKindsFromNode(snap.taskIndex.root, col);
-		const ddRows = dKinds ? new Set(collectDrilldownIncomeRows(dKinds, gf, dets, col)) : new Set<number>();
-		const tAcc = extractRowAccounts(gf.allUnits, dets, TAXES_INCOME_ROW, col);
-		const trAcc = extractRowAccounts(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
+		const ddRows = dKinds ? new Set(collectDrilldownIncomeRows(dKinds, gf, dets, col, taxOverview)) : new Set<number>();
+		const tAcc = extractRowAccounts(gf.allUnits, dets, TAXES_INCOME_ROW, col, taxOverview);
+		const trAcc = extractRowAccounts(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, taxOverview);
 		const levies = extractDistrictStateLevies(
 			gf.taxTransferUnits,
 			gf.financeUnits,
 			dets,
 			col,
 			getRootKindAmount(snap.taskIndex.root, TAXES_INCOME_ROW, col),
+			undefined,
+			taxOverview,
 		);
+		const tovMeta = tAcc.taxOverviewSource ?? trAcc.taxOverviewSource ?? levies?.transfers.taxOverviewSource;
+		if (tovMeta) {
+			const rowSums = (
+				[
+					[TAXES_INCOME_ROW, tAcc.rowLabel, tAcc.printedUnitsRowSum],
+					[TRANSFERS_INCOME_ROW, trAcc.rowLabel, trAcc.printedUnitsRowSum],
+					[
+						TRANSFER_EXPENSES_ROW,
+						levies?.transfers.rowLabel ?? (levies?.transfers.accounts[0] ? cb.sec5CatLevy : null),
+						levies?.transfers.printedUnitsRowSum,
+					],
+				] as const
+			)
+				.filter(([, , sum]) => sum !== null && sum !== undefined)
+				.map(([rn, lbl, sum]) =>
+					fill(cb.sec5RowSumEntry, {
+						label: lbl ?? String(rn),
+						row: rn,
+						amount: fmtEuro(sum as number, locale, dash),
+					}),
+				);
+			suppNotes.push(
+				rowSums.length
+					? fill(cb.sec5TaxOverviewRowSumsNote, {
+							year: fy.fiscal_year,
+							ordinal: formatOrdinal(tovMeta.supplement, locale),
+							sourcePlanYear: tovMeta.sourcePlanYear,
+							page: tovMeta.page,
+							rowSums: rowSums.join(", "),
+						})
+					: fill(t.income.taxOverviewSourceNote, {
+							year: fy.fiscal_year,
+							ordinal: formatOrdinal(tovMeta.supplement, locale),
+							sourcePlanYear: tovMeta.sourcePlanYear,
+							page: tovMeta.page,
+						}),
+			);
+		}
+
+		// When a partial preliminary-report overview covers some accounts of a row while
+		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
+		// alongside the in-force rounded column so non-overview grants are not lost to "–".
+		let partialOrigVals: Map<string, number> | null = null;
+		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
+				partialOrigVals = new Map<string, number>();
+				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
+				for (const l of rTr.accounts) addDet(partialOrigVals, "transfer", l.item, l.label, l.amount);
+				for (const l of rLev.accounts) addDet(partialOrigVals, "levy", l.item, l.label, l.amount);
+			}
+		}
 
 		const vals = new Map<string, number>();
 		for (const l of tAcc.accounts) if (l.item) addDet(vals, "tax", l.item, l.label, l.amount);
 		for (const l of trAcc.accounts) if (l.item) addDet(vals, "transfer", l.item, l.label, l.amount);
+		if (trAcc.taxOverviewSource && trAcc.rowFallbackEntries.length) {
+			for (const l of trAcc.rowFallbackEntries) {
+				if (l.amount > 0) addDet(vals, "transfer", "__remainder__", cb.sec5PartialRemainderRowLabel, l.amount);
+			}
+		}
 		for (const l of levies?.transfers.accounts ?? []) if (l.item) addDet(vals, "levy", l.item, l.label, l.amount);
 
 		let origFallback = false;
@@ -865,6 +929,13 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				if (hasTr) defTrY.push(fy.fiscal_year);
 				if (hasL) defLevY.push(fy.fiscal_year);
 			}
+		}
+		if (partialOrigVals?.size) {
+			dCols.push({
+				year: fy.fiscal_year,
+				header: fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year }),
+				values: partialOrigVals,
+			});
 		}
 		const hTpl = origFallback
 			? cb.sec5YearColOrigPlan
@@ -1177,7 +1248,7 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 
 function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, dash, navYears, planByYear } = ctx;
-	const { budget, snapshots, accountsByYear, detailsByPlanYear, topics } = ctx.inp;
+	const { budget, snapshots, accountsByYear, detailsByPlanYear, topics, taxOverview } = ctx.inp;
 	const missing = cb.notReported;
 	const taxesPath = briefTopicRoute(locale, "taxes");
 	const lines: string[] = [`## ${cb.sec8Heading}`, ""];
@@ -1191,6 +1262,7 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 			const topicYears = prepareTopicYears(topic, budget, snapshots, locale, "neutral", {
 				accountsByYear,
 				detailsByPlanYear,
+				taxOverview,
 			});
 			const droppedByYear = new Map<number, { row: number; label: string; amount: number }[]>();
 			const pageYears: number[] = [];
@@ -1206,7 +1278,15 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 				const dets = detailsByPlanYear.get(fy.best.plan_year);
 				const accParts =
 					isTopicItemsMode(topic) && dets?.size
-						? extractTopicAccountParts({ topic, resolved: res, taskIndex: idx, detailsBySlug: dets, col, locale })
+						? extractTopicAccountParts({
+								topic,
+								resolved: res,
+								taskIndex: idx,
+								detailsBySlug: dets,
+								col,
+								locale,
+								taxOverview,
+							})
 						: null;
 				if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
 					const rowSums =
@@ -1602,10 +1682,11 @@ export async function loadAndRenderCompactBriefs(
 ): Promise<CompactBriefFile[]> {
 	const selected = await resolveMunicipality();
 	const ars = selected.area.ars;
-	const [population, financeStats, topics] = await Promise.all([
+	const [population, financeStats, topics, taxOverview] = await Promise.all([
 		getPopulation(ars, selected.area.name),
 		getFinanceStats(ars, selected.area.name),
 		loadTopics(ars),
+		getTaxOverview(ars),
 	]);
 	const key = [
 		locale,
@@ -1617,6 +1698,7 @@ export async function loadAndRenderCompactBriefs(
 		population?.release.label ?? "",
 		financeStats?.release.label ?? "",
 		topics.map((tp) => tp.id).join(","),
+		taxOverview ? `to:${taxOverview.years.join(",")}` : "to:none",
 	].join("|");
 	const cached = briefCache.get(key);
 	if (cached) return cached;
@@ -1685,6 +1767,7 @@ export async function loadAndRenderCompactBriefs(
 			population,
 			financeStats,
 			topics,
+			taxOverview,
 			maxChars,
 		});
 	})().catch((err) => {

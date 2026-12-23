@@ -320,6 +320,13 @@ export const en: Copy = {
 		sumDetail: "(exact {exactAmount}; the rows add up to this total, shares are rounded).",
 		sumDetailRounding: "(exact {exactAmount}; the rounded rows differ from it by {diff}).",
 		sumDetailRowsDiffer: "(exact {exactAmount}; the listed rows add up to {rowsExact}).",
+		sumDetailRounded: "({exactAmount}, rounded to €1,000; shares are rounded).",
+		sumDetailPrintedWithRoundedParts:
+			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, listed rows sum to {partsExact}, shares are rounded).",
+		sumDetailPrintedWithRoundedPartsAndRemainder:
+			"(exact {exactAmount} per partial plan; itemised rows rounded to €1,000, remainder calculated, shares are rounded).",
+		sumDetailPrintedWithRoundedPartsEqual:
+			"(exact {exactAmount} per partial plan; individual items from preliminary report rounded to €1,000, shares are rounded).",
 		sumDetailUndistributed:
 			"(exact {rowsExact} across the listed rows; the parent level prints {nodeExact}, of which {diffExact} is not distributed across sub-units).",
 		sumDetailMismatch:
@@ -494,6 +501,12 @@ export const en: Copy = {
 		rowFallbackSubLabel: "Total in supplement",
 		rowFallbackWithUnitSubLabel: "Total in supplement · from: {unitName} ({code})",
 		rowFallbackWithUnitNameOnlySubLabel: "Total in supplement · from: {unitName}",
+		partialRemainderLabel: "Remaining items in this row (not itemised in supplement)",
+		partialRemainderSubLabel: "calculated remainder (row total minus rounded preliminary-report items)",
+		partialRemainderWithUnitSubLabel:
+			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName} ({code})",
+		partialRemainderWithUnitNameOnlySubLabel:
+			"calculated remainder (row total minus rounded preliminary-report items) · from: {unitName}",
 		droppedOriginalRegionLabel: "Original individual items for {kindName} ({year})",
 		droppedOriginalCsvLabel: "Download original individual items as CSV",
 		provenanceSingle: "From: {unit} ({pages}).",
@@ -519,6 +532,8 @@ export const en: Copy = {
 			"Actual. The {year} plan has no separate single-account page for this kind; updated plan figures appear in the table below, and the planned overview of all kinds:",
 		negativeAccountRingNote:
 			"The ring shows positive items; negative amounts (for example refunds) appear in the list and are included in the total.",
+		taxOverviewSourceNote:
+			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		ringOrdinaryIncomeNote:
 			"Display and shares show operating income (ordinary income) without interest income and internal charges.",
 		itemsCourseHeading: "Course over the years",
@@ -562,6 +577,8 @@ export const en: Copy = {
 			sourcePlanPrefix: "Source ({sourcePlanYear} budget plan, provisional):",
 			provisionalPlanNote:
 				"These figures come from the provisional result column of the {sourcePlanYear} budget plan, because the {year} annual accounts do not list individual items.",
+			taxOverviewSourceNote:
+				"Individual levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		},
 	},
 	accountsItems: {
@@ -910,8 +927,12 @@ export const en: Copy = {
 		subsidySentenceBalanced:
 			"Own income and running expenses balance out exactly in {year} (subsidy: €0, excluding internal charges).",
 		otherItemsLabel: "Other",
+		taxOverviewSourceNote:
+			"Individual taxes and levies for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000.",
 		otherItemsSubLabelOne: "1 other item",
 		otherItemsSubLabelMany: "{count} other items",
+		otherItemsSubLabelOneWithRemainder: "calculated remainder (not itemised in supplement)",
+		otherItemsSubLabelManyWithRemainder: "{count} other items (incl. calculated remainder)",
 		partCodePrefix: "Code {code}",
 		dirItemsOne: "1 item in plan",
 		dirItemsMany: "{count} items in plan",
@@ -921,6 +942,8 @@ export const en: Copy = {
 		itemsCourseTableSummary: "Show as table: individual items by year",
 		itemsCourseTableCaption:
 			"Individual items for “{topicName}” by fiscal year (exact amounts in euros, not adjusted for inflation).",
+		itemsCourseRoundedCaptionSuffix: " Exception: {years} from the preliminary report rounded to {precision}.",
+		itemsCourseRoundedShort: "rounded",
 		itemsCourseTableRegionLabel: "Multi-year table of individual items for {topicName}",
 		itemsCourseCsvLabel: "Download multi-year items as CSV",
 		itemsColPosition: "Item",
@@ -942,6 +965,8 @@ export const en: Copy = {
 		itemsPointMissing: "{year} not reported",
 		itemsDroppedYearNote:
 			"{year}: The {ordinal} supplementary budget no longer lists individual items separately; only the original plan's amounts are shown (never as a point of the line in force).",
+		itemsPartialDroppedYearNote:
+			"{year}: The {ordinal} supplementary budget's preliminary report lists only selected items (rounded to €1,000); the remaining items in this row are itemised in the original plan only (never as a point of the line in force).",
 		itemsSummaryEntry: "{year} ({basis}): {amount}",
 		yearsHeading: "Over the years",
 		yearsChartCaption: "Expenses for “{topicName}” by fiscal year (not adjusted for inflation)",
@@ -1584,6 +1609,8 @@ export const en: Copy = {
 				"units.csv": "Every budget unit in this release with its key, framework code, printed name and hierarchy.",
 				"documents.csv":
 					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts.",
+				"tax_overview.csv":
+					"Multi-year overview of taxes, key general financial grants and levies (section 6 (1) no. 1 GemHVO) from preliminary reports of all released plans and supplementary budgets, verified against annual accounts.",
 				"datapackage.json": "Frictionless Data package descriptor with column types and links to the CSV files.",
 				"manifest.json": "Machine-readable release metadata with timestamp, licence, file list and checksums.",
 				"LICENSE.txt": "Licence notice ({licence}) with a link to the licence text and attribution guidance.",
@@ -1603,6 +1630,8 @@ export const en: Copy = {
 				budget:
 					"Returns every released budget plan of this municipality with its documents, overall totals and fiscal-year mapping.",
 				documents: "Lists the official documents read, including publisher URLs, SHA-256 hashes and table counts.",
+				taxOverview:
+					"Returns the multi-year overview of taxes, key financial grants and levies from preliminary reports (section 6 (1) no. 1 GemHVO), verified against annual accounts.",
 				accounts:
 					"Returns one fiscal year's annual accounts with its columns, its result and financial statements by kind, and its cross-document checks.",
 				plan: "Returns a single budget plan (figures in force, including any supplementary budgets) with its columns, overall totals and available lenses.",
@@ -2056,6 +2085,7 @@ export const en: Copy = {
 		noticeDroppedItemsOnceSingle:
 			"The supplementary budget no longer lists the individual items separately and reports this total only.",
 		noticeItemDerivedSuffix: "calculated",
+		noticeItemTaxOverviewSuffix: "preliminary report, rounded to €1,000",
 		noticePageLink: "{docLabel}, page {page} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "All changes in the {ordinal} supplement {year}",
@@ -2207,6 +2237,8 @@ export const en: Copy = {
 		apiEntryLabel: "Frozen API entry point (`listBudgets`)",
 		apiBudgetLabel: "Municipality budget summary (`getBudget`)",
 		apiDocumentsLabel: "Official source documents, corrections and held-back tables (`listDocuments`)",
+		apiTaxOverviewLabel:
+			"Multi-year overview of taxes, key grants and levies from preliminary reports (`getTaxOverview`)",
 		apiAccountsLabel: "Annual accounts {year} by kind and cross-checks (`getAccounts`)",
 		apiAccountsMissingNote:
 			"Annual accounts (`getAccounts`): no annual accounts are included in this release yet (OpenAPI path pattern: `<prefix>/v1/budget/{ars}/accounts/<year>.json`).",
@@ -2231,6 +2263,10 @@ export const en: Copy = {
 			"Individual taxes (such as property tax or trade tax), district/state levies and loan interest appear as printed account lines (`statement: result`, `part: 2`) in the general-finance units (product-framework codes `6.1.1` and `6.1.2`), not in the lens tree. Locate the unit under `6.1.1` or `6.1.2` in {lensUrl} and fetch its unit JSON (example: {taxUnitUrl}).",
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
+		workedTaxOverviewAddendum:
+			"When a supplementary budget omits single tax or levy accounts from unit 6.1.1 (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force preliminary-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
+		workedTaxOverviewCsvAddendum:
+			"The full preliminary-report overview table is also available as CSV at {taxOverviewCsvUrl}.",
 		joinHeading: "Joining population ↔ budget (per-resident rule)",
 		joinRuleBody:
 			"Budget and population are separate datasets joined by the 12-digit regional key (`ars`) and reference date: for fiscal year Y, divide by the official resident count on 31 December of the year before (`(Y-1)-12-31`, the count the year began with). If no official count exists yet for that day, use the newest earlier official count and name its reference date; for non-binding financial planning years (`status: planning`), use the newest official count and mark it. Never use a later count or an estimate; a change in `PopulationFigure.basis` (for example 2011 census vs 2022 census) marks a break in the series.",
@@ -2501,6 +2537,9 @@ export const en: Copy = {
 			"Note on annual accounts ({years}): Annual accounts report income by kind only (table below); individual taxes, grants and levies for {years} come from the budget plan.",
 		sec5DetailsSupplementOriginalNote:
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
+		sec5TaxOverviewRowSumsNote:
+			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000. In-force row totals per supplement (exact): {rowSums}.",
+		sec5PartialRemainderRowLabel: "Remaining items in this row (calculated remainder)",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
 		sec5ColAccount: "Item",
 		sec5ColCategory: "Category",

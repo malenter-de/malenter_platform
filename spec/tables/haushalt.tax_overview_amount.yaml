@@ -1,0 +1,48 @@
+table: haushalt.tax_overview_amount
+description: >-
+  One cell of a loaded preliminary-report tax overview table (section 6 (1) no. 1
+  GemHVO): one canonical line and one fiscal-year column.
+primary_key: [table_id, line_code, column_pos]
+columns:
+  - name: table_id
+    type: integer
+    description: The loaded tax-overview table the amount belongs to.
+    references: haushalt.tax_overview_table.id
+  - name: position
+    type: smallint
+    description: Order of the line in the printed table, starting at 1.
+  - name: line_code
+    type: text
+    description: "Canonical identifier of the line (for example `grundsteuer_b`, `gewerbesteuer`, `kreisumlage`)."
+  - name: section
+    type: text
+    description: "Block of the table: `revenue` (taxes and grants), `levy` (levies paid out), or `balance` (net difference)."
+    codes: [revenue, levy, balance]
+  - name: is_total
+    type: boolean
+    description: Whether the line is a printed subtotal or balance row.
+  - name: label
+    type: text
+    description: The line's printed label, wrapped lines joined.
+  - name: column_pos
+    type: smallint
+    description: "1-based position of the fiscal-year column from left to right."
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the column stands for.
+  - name: printed_kind
+    type: text
+    nullable: true
+    description: "Mapped column kind from the printed head (`result` or `plan`), or null when unlabeled or misprinted."
+    codes: [result, plan]
+  - name: raw_kind
+    type: text
+    nullable: true
+    description: "Exact column head word printed above the year (for example `Ergebnis`, `Plan`), or null when unlabeled."
+  - name: footnote_marks
+    type: "text[]"
+    description: "Footnote markers attached to the column's year header (for example `{1)}`)."
+  - name: amount_eur
+    type: bigint
+    description: "The printed amount scaled into whole euros (printed TEUR times `unit_eur`)."
+    unit: EUR

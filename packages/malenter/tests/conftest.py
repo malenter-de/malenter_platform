@@ -102,6 +102,16 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ,
             "malenter_api": _NONE,
         },
+        "haushalt.tax_overview_amount": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
+        "haushalt.tax_overview_table": {
+            "malenter_loader": _READ_WRITE,
+            "malenter_release": _READ,
+            "malenter_api": _NONE,
+        },
         "haushalt.unit": {
             "malenter_loader": _READ_WRITE,
             "malenter_release": _READ,
@@ -172,6 +182,16 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _READ_WRITE,
             "malenter_api": _READ,
         },
+        "published.haushalt_tax_overview": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
+        "published.haushalt_tax_overview_correction": {
+            "malenter_loader": _NONE,
+            "malenter_release": _READ_WRITE,
+            "malenter_api": _READ,
+        },
     },
     sequences={
         "bevoelkerung.population_id_seq": {
@@ -215,6 +235,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_api": _NONE,
         },
         "haushalt.line_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
+        "haushalt.tax_overview_table_id_seq": {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,
             "malenter_api": _NONE,

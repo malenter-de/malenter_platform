@@ -191,6 +191,32 @@ management report) as well as memo (`Nachrichtlich:`) and footnote pages.
   `kind`, and `<name>.amounts.csv` writes cent amounts as decimal EUR strings
   (`-380378.34`).
 
+## Preliminary-report tax overview (§ 6 (1) no. 1 GemHVO)
+
+`budget_pdf.tax_overview` reads the five-year table of single taxes, key
+general grants and levies from the preliminary report (*Vorbericht*, "Übersicht
+über die Steuereinnahmen und wichtigsten Finanzzuweisungen sowie die Umlagen",
+in 1,000 EUR / TEUR), both standalone (`read_tax_overviews`) and during a
+single `read_tables` pass (`Reading.tax_overviews` and
+`Reading.tax_overview_unreadable`):
+
+- **Columns by headers:** columns are located by their fiscal-year and unit
+  (`in TEUR`) headers rather than by printed column numbers (which documents
+  occasionally misnumber as `1 3 4 5 6 6`). Known kind heads (`Ergebnis`,
+  `Ist`, `Plan`, `Ansatz`, `Soll`) are mapped to `result` / `plan`; unlabeled
+  columns keep `printed_kind = None`, and any unknown column head or unit is
+  recorded as a problem (`incomplete`, never guessed).
+- **Lines by canonical labels:** wrapped two- and three-line labels are joined
+  and matched strictly against the statutory line catalogue; any unknown or
+  duplicate line label is recorded as a problem. Numbered footnotes below the
+  table (such as cameral-budget notes on earlier columns) are captured verbatim.
+- **Sum checks (`check_tax_overview`):** every column checks `Summe der
+  allgemeinen Deckungsmittel`, `Summe der Umlagen`, and `Differenz` within
+  rounding of 1,000 EUR (1 TEUR) per component line.
+- **Unreadable scans:** a page carrying the § 6 Abs. 1 Nr. 1 heading without
+  readable table text (for example an embedded raster image) is recorded in
+  `unreadable_pages` / `tax_overview_unreadable`.
+
 ### Outlined pages and what is not read
 
 - **What an outlined page is:** some PDFs draw page text as filled vector

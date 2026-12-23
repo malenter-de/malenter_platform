@@ -29,6 +29,7 @@ import {
 	getAccounts,
 	getLens,
 	getPlan,
+	getTaxOverview,
 	type LensId,
 	type Node,
 	type NodeRef,
@@ -855,8 +856,11 @@ async function resolveEntryIncomeKindTarget(
 	if (!kindEntry) return null;
 	const gfUnits = findGeneralFinanceUnits(loaded.task);
 	if (gfUnits.allUnits.length > 0) {
-		const details = await loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits);
-		const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+		const [details, taxOverview] = await Promise.all([
+			loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits),
+			getTaxOverview(ars),
+		]);
+		const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
 		if (extracted.accounts.length > 0 || extracted.rowFallbackEntries.length > 0) {
 			return { label: resolveIncomeKindLabel(kindEntry, extracted, row, locale).label, fromAccounts: false };
 		}

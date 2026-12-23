@@ -11,6 +11,7 @@ import {
 	getBudget,
 	getLens,
 	getPlan,
+	getTaxOverview,
 	getUnit,
 	type LensId,
 	loadAreaEnglishNames,
@@ -252,6 +253,8 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		};
 	}[] = [];
 
+	const taxOverview = await getTaxOverview(budget.area.ars);
+
 	for (const entry of collectViewEntries(budget, view)) {
 		// On default view of an annual-accounts year whose accounts carry single-account
 		// items, build every income kind directly from the annual accounts (Req 1).
@@ -309,7 +312,7 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		const gfUnits = findGeneralFinanceUnits(index);
 		if (gfUnits.allUnits.length === 0) continue;
 		const details = await loadGeneralFinanceUnitDetails(budget.area.ars, entry.sourcePlanYear, gfUnits.allUnits);
-		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col);
+		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col, taxOverview);
 		// When default view reads annual accounts or omits the subpage, the /plan/ subpage is distinct content.
 		const isDistinct =
 			view === "plan"
@@ -319,7 +322,7 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		for (const row of rows) {
 			if (accountsRowSet.has(row)) continue;
 			const kindEntry = incomeKinds.items.find((k) => k.row === row);
-			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
+			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
 			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
 			const slug = incomeKindSlug(row, locale, resolved.label);
 			paths.push({

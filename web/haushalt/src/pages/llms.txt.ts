@@ -33,6 +33,7 @@ import {
 	getPopulation,
 	getPopulationReleaseFileList,
 	getReleaseFileList,
+	getTaxOverview,
 	type LensId,
 	listDocuments,
 	loadTopics,
@@ -69,17 +70,27 @@ function pickTaxSampleUnit(nodes: readonly Node[], fallback: Node | null): Node 
 export const GET: APIRoute = async ({ site }) => {
 	const selected = await resolveMunicipality();
 	const ars = selected.area.ars;
-	const [budget, docList, releaseFiles, population, populationFiles, financeStats, financeStatsFiles, topics] =
-		await Promise.all([
-			getBudget(ars),
-			listDocuments(ars),
-			getReleaseFileList(),
-			getPopulation(ars, selected.area.name),
-			getPopulationReleaseFileList(),
-			getFinanceStats(ars, selected.area.name),
-			getFinanceStatsReleaseFileList(),
-			loadTopics(ars),
-		]);
+	const [
+		budget,
+		docList,
+		releaseFiles,
+		taxOverview,
+		population,
+		populationFiles,
+		financeStats,
+		financeStatsFiles,
+		topics,
+	] = await Promise.all([
+		getBudget(ars),
+		listDocuments(ars),
+		getReleaseFileList(),
+		getTaxOverview(ars),
+		getPopulation(ars, selected.area.name),
+		getPopulationReleaseFileList(),
+		getFinanceStats(ars, selected.area.name),
+		getFinanceStatsReleaseFileList(),
+		loadTopics(ars),
+	]);
 	const t = copy.en.llms;
 
 	const abs = (pathname: string) => (site ? new URL(pathname, site).href : pathname);
@@ -107,6 +118,8 @@ export const GET: APIRoute = async ({ site }) => {
 	const apiRootUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget"));
 	const apiBudgetUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars));
 	const apiDocumentsUrl = frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "documents"));
+	const apiTaxOverviewUrl =
+		taxOverview !== null ? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "tax-overview")) : null;
 	const apiAccountsUrl =
 		sampleAccountsYear !== null
 			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "accounts", sampleAccountsYear))
@@ -243,6 +256,9 @@ export const GET: APIRoute = async ({ site }) => {
 	const amountsCsvUrl = releaseFiles.includes("amounts.csv")
 		? abs(datasetFileRoute(release.label, "amounts.csv"))
 		: null;
+	const taxOverviewCsvUrl = releaseFiles.includes("tax_overview.csv")
+		? abs(datasetFileRoute(release.label, "tax_overview.csv"))
+		: null;
 
 	const workedSection: string[] = [`## ${t.workedHeading}`, ""];
 	if (apiPlanUrl) {
@@ -272,6 +288,12 @@ export const GET: APIRoute = async ({ site }) => {
 	}
 	if (primaryLensUrl && taxUnitUrl) {
 		const taxParts = [fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl })];
+		if (apiTaxOverviewUrl) {
+			taxParts.push(fill(t.workedTaxOverviewAddendum, { taxOverviewUrl: apiTaxOverviewUrl }));
+		}
+		if (taxOverviewCsvUrl) {
+			taxParts.push(fill(t.workedTaxOverviewCsvAddendum, { taxOverviewCsvUrl }));
+		}
 		if (amountsCsvUrl) {
 			taxParts.push(fill(t.workedTaxCsvAddendum, { amountsCsvUrl }));
 		}
@@ -446,6 +468,7 @@ export const GET: APIRoute = async ({ site }) => {
 		`- ${t.apiEntryLabel}: ${apiRootUrl}`,
 		`- ${t.apiBudgetLabel}: ${apiBudgetUrl}`,
 		`- ${t.apiDocumentsLabel}: ${apiDocumentsUrl}`,
+		...(apiTaxOverviewUrl ? [`- ${t.apiTaxOverviewLabel}: ${apiTaxOverviewUrl}`] : []),
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
 			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),

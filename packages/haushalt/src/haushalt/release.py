@@ -12,6 +12,7 @@ using only the privileges of ``malenter_release``.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from collections.abc import Collection, Mapping, Sequence
@@ -41,6 +42,8 @@ from haushalt.instance import (
     InstanceConfigError,
     Refile,
     SupplementUnit,
+    TaxOverviewCell,
+    TaxOverviewColumn,
     load_corrections,
     load_instance,
     validate_corrections,
@@ -81,6 +84,16 @@ from haushalt.supplement import (
     SupplementOverallCell,
     SupplementTable,
     apply_supplements,
+)
+from haushalt.tax_overview import (
+    AccountsSingleAccount,
+    LoadedTaxOverviewAmount,
+    LoadedTaxOverviewTable,
+    ReleasedTaxOverviewRow,
+    TaxOverviewAccountsDiff,
+    TaxOverviewCorrectionRecord,
+    TaxOverviewUncomparedLine,
+    reconcile_tax_overviews,
 )
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
@@ -184,6 +197,25 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
     "held_back",
     "supplement",
     "source_date",
+)
+
+TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
+    "ars",
+    "line_code",
+    "section",
+    "is_total",
+    "label",
+    "fiscal_year",
+    "kind",
+    "amount_eur",
+    "precision_eur",
+    "source_kind",
+    "source_plan_year",
+    "source_supplement",
+    "document_sha256",
+    "page",
+    "selected",
+    "footnote",
 )
 
 
@@ -472,6 +504,13 @@ class ReleaseResult:
     out_dir: Path | None
     plans: tuple[PlanReleaseSummary, ...]
     accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
+    tax_overview_rows: int = 0
+    tax_overview_corrections: tuple[TaxOverviewCorrectionRecord, ...] = ()
+    tax_overview_accounts_diffs: tuple[TaxOverviewAccountsDiff, ...] = ()
+    tax_overview_skipped: tuple[tuple[int, int | None, int, str], ...] = ()
+    tax_overview_unapplied: tuple[str, ...] = ()
+    tax_overview_uncompared: tuple[TaxOverviewUncomparedLine, ...] = ()
+    tax_overview_classified_unlabeled: tuple[tuple[int, int | None, int, int, str], ...] = ()
 
 
 def compute_accounts_checks(
@@ -703,6 +742,9 @@ def _populate_release_dir(
     assigned: Sequence[AssignedCode] = (),
     supplements: Sequence[AppliedSupplement] = (),
     supplement_units: Sequence[AppliedSupplementUnit] = (),
+    tax_overview_rows: Sequence[Sequence[Any]] = (),
+    tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
+    tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     spec_tables_dir: Path | None = None,
 ) -> None:
     table_specs = _load_published_table_specs(spec_tables_dir)
@@ -711,6 +753,8 @@ def _populate_release_dir(
     write_csv(target_dir / "amounts.csv", AMOUNTS_COLUMNS, amounts_rows)
     write_csv(target_dir / "units.csv", UNITS_COLUMNS, units_rows)
     write_csv(target_dir / "documents.csv", DOCUMENTS_COLUMNS, documents_rows)
+    if tax_overview_rows:
+        write_csv(target_dir / "tax_overview.csv", TAX_OVERVIEW_COLUMNS, tax_overview_rows)
 
     write_amounts_parquet(
         target_dir / "amounts.parquet",
@@ -734,6 +778,11 @@ def _populate_release_dir(
         csv_resources.append(
             (resource_name, csv_filename, table_specs[resource_name], csv_bytes, csv_digest)
         )
+    if tax_overview_rows:
+        tables_dir = resolve_spec_tables_dir(spec_tables_dir)
+        tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
+        tax_bytes, tax_digest = file_digest_and_size(target_dir / "tax_overview.csv")
+        csv_resources.append(("tax_overview", "tax_overview.csv", tax_spec, tax_bytes, tax_digest))
 
     licence_title, licence_url = license_title_and_url(licence)
     datapackage = build_datapackage(
@@ -747,17 +796,17 @@ def _populate_release_dir(
     )
     write_datapackage(target_dir / "datapackage.json", datapackage)
 
-    file_entries = build_manifest_files(
-        target_dir,
-        (
-            "LICENSE.txt",
-            "amounts.csv",
-            "amounts.parquet",
-            "datapackage.json",
-            "documents.csv",
-            "units.csv",
-        ),
-    )
+    manifest_file_names = [
+        "LICENSE.txt",
+        "amounts.csv",
+        "amounts.parquet",
+        "datapackage.json",
+        "documents.csv",
+        "units.csv",
+    ]
+    if tax_overview_rows:
+        manifest_file_names.append("tax_overview.csv")
+    file_entries = build_manifest_files(target_dir, tuple(sorted(manifest_file_names)))
 
     ordered_held_back = sorted(
         held_back,
@@ -819,6 +868,14 @@ def _populate_release_dir(
         manifest_extra["supplement_units"] = [
             item.to_manifest_dict() for item in ordered_supplement_units
         ]
+    if tax_overview_corrections:
+        manifest_extra["tax_overview_corrections"] = [
+            item.to_manifest_dict() for item in tax_overview_corrections
+        ]
+    if tax_overview_accounts_diffs:
+        manifest_extra["tax_overview_accounts_diffs"] = [
+            item.to_manifest_dict() for item in tax_overview_accounts_diffs
+        ]
     write_manifest(
         target_dir / "manifest.json",
         dataset_id=DATASET_ID,
@@ -853,6 +910,9 @@ def _stage_release_files(
     assigned: Sequence[AssignedCode] = (),
     supplements: Sequence[AppliedSupplement] = (),
     supplement_units: Sequence[AppliedSupplementUnit] = (),
+    tax_overview_rows: Sequence[Sequence[Any]] = (),
+    tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
+    tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     spec_tables_dir: Path | None = None,
 ) -> tuple[Path, Path]:
     return stage_release_dir(
@@ -878,6 +938,9 @@ def _stage_release_files(
             assigned=assigned,
             supplements=supplements,
             supplement_units=supplement_units,
+            tax_overview_rows=tax_overview_rows,
+            tax_overview_corrections=tax_overview_corrections,
+            tax_overview_accounts_diffs=tax_overview_accounts_diffs,
             spec_tables_dir=spec_tables_dir,
         ),
     )
@@ -2864,6 +2927,198 @@ def _insert_accounts_checks(
     )
 
 
+def _fetch_load_tax_overviews(
+    cur: psycopg.Cursor[Any],
+    load_sources: Sequence[tuple[int, str, int, int | None, str, str]],
+) -> list[LoadedTaxOverviewTable]:
+    """Load tax-overview tables and cell amounts for the given passing loads."""
+    if not load_sources:
+        return []
+    load_ids = [item[0] for item in load_sources]
+    meta_by_load = {item[0]: item[1:] for item in load_sources}
+    table_rows = cur.execute(
+        """
+        SELECT id, load_id, page, unit_eur, check_status, check_notes, footnotes
+        FROM haushalt.tax_overview_table
+        WHERE load_id = ANY(%s)
+        ORDER BY load_id ASC, page ASC
+        """,
+        (load_ids,),
+    ).fetchall()
+    if not table_rows:
+        return []
+    table_ids = [int(r[0]) for r in table_rows]
+    amount_rows = cur.execute(
+        """
+        SELECT
+            table_id, position, line_code, section, is_total, label,
+            column_pos, fiscal_year, printed_kind, raw_kind, footnote_marks, amount_eur
+        FROM haushalt.tax_overview_amount
+        WHERE table_id = ANY(%s)
+        ORDER BY table_id ASC, position ASC, column_pos ASC
+        """,
+        (table_ids,),
+    ).fetchall()
+    amounts_by_table: dict[int, list[LoadedTaxOverviewAmount]] = {}
+    for ar in amount_rows:
+        amounts_by_table.setdefault(int(ar[0]), []).append(
+            LoadedTaxOverviewAmount(
+                position=int(ar[1]),
+                line_code=str(ar[2]),
+                section=str(ar[3]),
+                is_total=bool(ar[4]),
+                label=str(ar[5]),
+                column_pos=int(ar[6]),
+                fiscal_year=int(ar[7]),
+                printed_kind=None if ar[8] is None else str(ar[8]),
+                raw_kind=None if ar[9] is None else str(ar[9]),
+                footnote_marks=tuple(str(m) for m in (ar[10] or ())),
+                amount_eur=int(ar[11]),
+            )
+        )
+    result: list[LoadedTaxOverviewTable] = []
+    for tr in table_rows:
+        tid = int(tr[0])
+        lid = int(tr[1])
+        source_kind, source_plan_year, source_supplement, sha256, title = meta_by_load[lid]
+        raw_fn = tr[6]
+        footnotes = json.loads(raw_fn) if isinstance(raw_fn, str) and raw_fn.strip() else {}
+        result.append(
+            LoadedTaxOverviewTable(
+                source_kind=source_kind,
+                source_plan_year=source_plan_year,
+                source_supplement=source_supplement,
+                document_sha256=sha256,
+                document_title=title,
+                page=int(tr[2]),
+                unit_eur=int(tr[3]),
+                check_status=str(tr[4]),
+                check_notes=None if tr[5] is None else str(tr[5]),
+                footnotes=footnotes,
+                amounts=tuple(amounts_by_table.get(tid, ())),
+            )
+        )
+    return result
+
+
+def _fetch_accounts_single_accounts(
+    cur: psycopg.Cursor[Any],
+    accounts_loads: Sequence[tuple[int, int, str]],
+) -> dict[int, dict[str, AccountsSingleAccount]]:
+    """Load exact-cent actual single-account items from released annual accounts."""
+    if not accounts_loads:
+        return {}
+    load_ids = [item[0] for item in accounts_loads]
+    meta_by_load = {item[0]: (item[1], item[2]) for item in accounts_loads}
+    rows = cur.execute(
+        """
+        SELECT pt.load_id, l.item_no, a.amount_cents, a.amount_eur, l.page
+        FROM haushalt.plan_table pt
+        JOIN haushalt.line l ON l.table_id = pt.id
+        JOIN haushalt.amount a ON a.line_id = l.id
+        WHERE pt.load_id = ANY(%s)
+          AND pt.statement = 'result'
+          AND pt.check_status IN ('exact', 'rounding')
+          AND l.item_no IS NOT NULL
+          AND a.kind = 'result'
+          AND a.fiscal_year = (SELECT ld.plan_year FROM haushalt.load ld WHERE ld.id = pt.load_id)
+        ORDER BY pt.load_id ASC, pt.part ASC, l.position ASC
+        """,
+        (load_ids,),
+    ).fetchall()
+    by_year: dict[int, dict[str, AccountsSingleAccount]] = {}
+    for r in rows:
+        lid = int(r[0])
+        fy, sha256 = meta_by_load[lid]
+        item_no = str(r[1]).strip()
+        cents = int(r[2]) if r[2] is not None else int(r[3]) * 100
+        page = int(r[4])
+        by_year.setdefault(fy, {})[item_no] = AccountsSingleAccount(
+            fiscal_year=fy,
+            item_no=item_no,
+            amount_cents=cents,
+            document_sha256=sha256,
+            page=page,
+        )
+    return by_year
+
+
+def _insert_published_tax_overview(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    ars: str,
+    rows: Sequence[ReleasedTaxOverviewRow],
+    corrections: Sequence[TaxOverviewCorrectionRecord],
+) -> None:
+    if rows:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_tax_overview (
+                release_id, ars, line_code, section, is_total, label,
+                fiscal_year, kind, amount_eur, precision_eur, source_kind,
+                source_plan_year, source_supplement, document_sha256, page,
+                selected, footnote
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    r.ars,
+                    r.line_code,
+                    r.section,
+                    r.is_total,
+                    r.label,
+                    r.fiscal_year,
+                    r.kind,
+                    r.amount_eur,
+                    r.precision_eur,
+                    r.source_kind,
+                    r.source_plan_year,
+                    r.source_supplement,
+                    r.document_sha256,
+                    r.page,
+                    r.selected,
+                    r.footnote,
+                )
+                for r in rows
+            ],
+        )
+    if corrections:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_tax_overview_correction (
+                release_id, ars, position, kind, fiscal_year, source_plan_year,
+                source_supplement, document_sha256, page, printed_head,
+                resolved_kind, line_code, printed_eur, accounts_eur, note, note_en
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    pos,
+                    c.kind,
+                    c.fiscal_year,
+                    c.source_plan_year,
+                    c.source_supplement,
+                    c.document_sha256,
+                    c.page,
+                    c.printed_head,
+                    c.resolved_kind,
+                    c.line_code,
+                    c.printed_eur,
+                    c.accounts_eur,
+                    c.note,
+                    c.note_en,
+                )
+                for pos, c in enumerate(corrections, 1)
+            ],
+        )
+
+
 def _fetch_published_export_rows(
     cur: psycopg.Cursor[Any],
     release_id: int,
@@ -2967,6 +3222,12 @@ def release(
     amends = tuple(item for item in all_corrections if isinstance(item, Amend))
     assigns = tuple(item for item in all_corrections if isinstance(item, Assign))
     supplement_units = tuple(item for item in all_corrections if isinstance(item, SupplementUnit))
+    tax_overview_columns = tuple(
+        item for item in all_corrections if isinstance(item, TaxOverviewColumn)
+    )
+    tax_overview_cells = tuple(
+        item for item in all_corrections if isinstance(item, TaxOverviewCell)
+    )
 
     staging_dir: Path | None = None
     target_dir: Path | None = None
@@ -3049,10 +3310,90 @@ def release(
             )
             _insert_accounts_checks(cur, release_id=release_id, checks=accounts_checks)
 
+            supp_load_by_key = {
+                (s.plan_year, s.supplement, s.sha256): s.load_id for s in loaded_supplements
+            }
+            tax_load_sources: list[tuple[int, str, int, int | None, str, str]] = []
+            for item in passing:
+                if item.loaded.kind != "annual_accounts":
+                    tax_load_sources.append(
+                        (
+                            item.loaded.load_id,
+                            item.loaded.kind,
+                            item.loaded.plan_year,
+                            None,
+                            item.loaded.sha256,
+                            item.loaded.title,
+                        )
+                    )
+                for supp in item.summary.applied_supplements:
+                    supp_load_id = supp_load_by_key.get(
+                        (supp.plan_year, supp.supplement, supp.document_sha256)
+                    )
+                    if supp_load_id is not None:
+                        tax_load_sources.append(
+                            (
+                                supp_load_id,
+                                "supplementary_budget",
+                                supp.plan_year,
+                                supp.supplement,
+                                supp.document_sha256,
+                                supp.title,
+                            )
+                        )
+            loaded_tax_tables = _fetch_load_tax_overviews(cur, tax_load_sources)
+            accounts_single_items = (
+                _fetch_accounts_single_accounts(
+                    cur,
+                    [
+                        (item.loaded.load_id, item.loaded.plan_year, item.loaded.sha256)
+                        for item in passing
+                        if item.loaded.kind == "annual_accounts"
+                    ],
+                )
+                if loaded_tax_tables
+                else {}
+            )
+            tax_reconciled = reconcile_tax_overviews(
+                loaded_tax_tables,
+                accounts_by_year=accounts_single_items,
+                column_corrections=tax_overview_columns,
+                cell_corrections=tax_overview_cells,
+                ars=instance.area.ars,
+            )
+            _insert_published_tax_overview(
+                cur,
+                release_id=release_id,
+                ars=instance.area.ars,
+                rows=tax_reconciled.rows,
+                corrections=tax_reconciled.corrections,
+            )
+
             if out_dir is not None:
                 amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
                     cur, release_id
                 )
+                tax_overview_csv_rows = [
+                    (
+                        r.ars,
+                        r.line_code,
+                        r.section,
+                        r.is_total,
+                        r.label,
+                        r.fiscal_year,
+                        r.kind,
+                        r.amount_eur,
+                        r.precision_eur,
+                        r.source_kind,
+                        r.source_plan_year,
+                        r.source_supplement,
+                        r.document_sha256,
+                        r.page,
+                        r.selected,
+                        r.footnote,
+                    )
+                    for r in tax_reconciled.rows
+                ]
                 released_held_back = [
                     held for item in passing for held in item.summary.held_back_tables
                 ]
@@ -3093,6 +3434,9 @@ def release(
                     assigned=released_assigned,
                     supplements=released_supplements,
                     supplement_units=released_supplement_units,
+                    tax_overview_rows=tax_overview_csv_rows,
+                    tax_overview_corrections=tax_reconciled.corrections,
+                    tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
                     spec_tables_dir=spec_tables_dir,
                 )
     except Exception:
@@ -3120,6 +3464,13 @@ def release(
         out_dir=written_dir,
         plans=summaries,
         accounts_checks=accounts_checks,
+        tax_overview_rows=len(tax_reconciled.rows),
+        tax_overview_corrections=tax_reconciled.corrections,
+        tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
+        tax_overview_skipped=tax_reconciled.skipped_tables,
+        tax_overview_unapplied=tax_reconciled.unapplied_corrections,
+        tax_overview_uncompared=tax_reconciled.uncompared_lines,
+        tax_overview_classified_unlabeled=tax_reconciled.classified_unlabeled,
     )
 
 
@@ -3267,6 +3618,51 @@ def format_release_summary(result: ReleaseResult) -> str:
                 f"(plan - accounts): income {cmp_chk.income_diff_eur:+d} EUR, "
                 f"expenses {cmp_chk.expenses_diff_eur:+d} EUR, "
                 f"result {cmp_chk.result_diff_eur:+d} EUR"
+            )
+
+    if (
+        result.tax_overview_rows
+        or result.tax_overview_corrections
+        or result.tax_overview_accounts_diffs
+        or result.tax_overview_skipped
+        or result.tax_overview_unapplied
+        or result.tax_overview_uncompared
+        or result.tax_overview_classified_unlabeled
+    ):
+        lines.append(
+            f"tax overview (§ 6 Abs. 1 Nr. 1 GemHVO): {result.tax_overview_rows} rows released"
+        )
+        for corr in result.tax_overview_corrections:
+            supp_part = f" supp {corr.source_supplement}" if corr.source_supplement else ""
+            reason_part = f" [reason: {corr.reason}]" if corr.reason else ""
+            lines.append(
+                f"  - correction [{corr.kind}] plan {corr.source_plan_year}{supp_part} "
+                f"p.{corr.page} col {corr.fiscal_year}: {corr.note}{reason_part}"
+            )
+        for diff in result.tax_overview_accounts_diffs:
+            supp_part = f" supp {diff.source_supplement}" if diff.source_supplement else ""
+            action = "accounts won" if diff.overridden else "noted"
+            lines.append(
+                f"  - accounts diff ({action}) plan {diff.source_plan_year}{supp_part} "
+                f"p.{diff.page} {diff.fiscal_year} {diff.line_code} ({diff.account}): "
+                f"printed {diff.printed_eur} EUR vs accounts {diff.accounts_eur} EUR "
+                f"(diff {diff.diff_eur:+d} EUR)"
+            )
+        for py, sp, pg, reason in result.tax_overview_skipped:
+            supp_part = f" supp {sp}" if sp else ""
+            lines.append(f"  - skipped tax overview plan {py}{supp_part} p.{pg}: {reason}")
+        for unapplied in result.tax_overview_unapplied:
+            lines.append(f"  - unapplied correction (document not loaded): {unapplied}")
+        for uncmp in result.tax_overview_uncompared:
+            acct_part = f" ({uncmp.account})" if uncmp.account else ""
+            lines.append(
+                f"  - uncompared result line {uncmp.fiscal_year} {uncmp.line_code}{acct_part}: "
+                f"{uncmp.reason}"
+            )
+        for py, sp, pg, fy, kind in result.tax_overview_classified_unlabeled:
+            supp_part = f" supp {sp}" if sp else ""
+            lines.append(
+                f"  - unlabeled column classified plan {py}{supp_part} p.{pg} col {fy} -> {kind}"
             )
 
     return "\n".join(lines)

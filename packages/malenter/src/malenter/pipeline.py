@@ -49,11 +49,11 @@ _CATALOGUE_METADATA_FILES = frozenset({"manifest.yaml", "SHA256SUMS"})
 _ARCHIVE_PYTEST_PLUGIN = "malenter._archive_plugin"
 
 # Primary CSV files compared byte by byte per dataset:
-# (required_files, optional_when_present_in_either)
-_COMPARE_FILES: Mapping[DatasetId, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "haushalt": (("amounts.csv",), ("units.csv",)),
-    "bevoelkerung": (("population.csv",), ()),
-    "finanzstatistik": (("indicators.csv",), ()),
+# (required_files, optional_when_present_in_either, compare_when_present_in_baseline)
+_COMPARE_FILES: Mapping[DatasetId, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+    "haushalt": (("amounts.csv",), ("units.csv",), ("tax_overview.csv",)),
+    "bevoelkerung": (("population.csv",), (), ()),
+    "finanzstatistik": (("indicators.csv",), (), ()),
 }
 
 # Archive env variables exported by `just test-archive` -> candidate keys in instance.toml [archives].
@@ -1256,11 +1256,14 @@ def compare_releases(
             continue
         base_dir = baseline_dirs[dataset]
         curr_dir = current_dirs[dataset]
-        required_files, optional_files = _COMPARE_FILES[dataset]
+        required_files, optional_files, baseline_gated_files = _COMPARE_FILES[dataset]
         filenames: list[str] = list(required_files)
         for opt in optional_files:
             if (base_dir / opt).is_file() or (curr_dir / opt).is_file():
                 filenames.append(opt)
+        for gated in baseline_gated_files:
+            if (base_dir / gated).is_file():
+                filenames.append(gated)
 
         for filename in filenames:
             base_path = base_dir / filename

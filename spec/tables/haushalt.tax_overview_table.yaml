@@ -1,0 +1,33 @@
+table: haushalt.tax_overview_table
+description: >-
+  One preliminary-report overview table of taxes, key general grants and levies
+  (section 6 (1) no. 1 GemHVO) read from a budget plan or supplementary budget.
+primary_key: [id]
+unique: [[load_id, page]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: load_id
+    type: integer
+    description: The load it was read in.
+    references: haushalt.load.id
+  - name: page
+    type: integer
+    description: "The page of the document the table stands on, counted from 1."
+  - name: unit_eur
+    type: integer
+    description: "Monetary unit of the table's printed figures in euros (1000 for TEUR)."
+    unit: EUR
+  - name: check_status
+    type: text
+    description: What recomputing the table's printed totals found.
+    codes: [exact, rounding, failed, incomplete]
+  - name: check_notes
+    type: text
+    nullable: true
+    description: "Differences, problems and notes found while reading the table."
+  - name: footnotes
+    type: text
+    nullable: true
+    description: "JSON object mapping footnote markers (for example `1)`) to verbatim footnote text printed below the table."

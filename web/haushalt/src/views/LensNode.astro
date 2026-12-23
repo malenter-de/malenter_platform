@@ -51,6 +51,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
+	getTaxOverview,
 	type LensId,
 	loadAreaEnglishNames,
 	resolveMunicipality,
@@ -391,11 +392,13 @@ if (rootIncomeKinds) {
 	const drilldownRows = new Set<number>(accountsIncomeRows);
 	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
 		const gfUnits = findGeneralFinanceUnits(index);
-		const gfDetails =
+		const [gfDetails, taxOverview] = await Promise.all([
 			gfUnits.allUnits.length > 0
-				? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
-				: new Map();
-		for (const rowNo of collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column)) {
+				? loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
+				: Promise.resolve(new Map()),
+			getTaxOverview(selected.area.ars),
+		]);
+		for (const rowNo of collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview)) {
 			drilldownRows.add(rowNo);
 		}
 		if (gfUnits.allUnits.length > 0) {
@@ -408,6 +411,7 @@ if (rootIncomeKinds) {
 				ctx.column,
 				yearTaxes,
 				wholeBudgetInterest,
+				taxOverview,
 			);
 			const kreisumlage = findDistrictLevyAccount(levies);
 			if (kreisumlage && kreisumlage.amount > 0) {

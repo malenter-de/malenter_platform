@@ -26,6 +26,7 @@ from typing import Any
 import psycopg
 
 from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
+from budget_pdf.tax_overview import CATALOGUE_BY_CODE, CATALOGUE_ORDER
 from haushalt.kinds import (
     attach_kinds,
     form_kinds,
@@ -305,6 +306,49 @@ class SupplementOverallRow:
 
 
 @dataclass(frozen=True)
+class TaxOverviewRow:
+    """One row of ``published.haushalt_tax_overview``."""
+
+    ars: str
+    line_code: str
+    section: str
+    is_total: bool
+    label: str
+    fiscal_year: int
+    kind: str
+    amount_eur: int
+    precision_eur: int
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+    selected: bool
+    footnote: str | None = None
+
+
+@dataclass(frozen=True)
+class TaxOverviewCorrectionRow:
+    """One row of ``published.haushalt_tax_overview_correction``."""
+
+    ars: str
+    position: int
+    kind: str
+    fiscal_year: int
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+    printed_head: str | None
+    resolved_kind: str
+    line_code: str | None
+    printed_eur: int | None
+    accounts_eur: int | None
+    note: str
+    note_en: str | None = None
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -315,6 +359,8 @@ class PublishedRelease:
     accounts_checks: tuple[AccountsCheckRow, ...] = ()
     dropped_items: tuple[DroppedItemRow, ...] = ()
     supplement_overall: tuple[SupplementOverallRow, ...] = ()
+    tax_overview: tuple[TaxOverviewRow, ...] = ()
+    tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -485,6 +531,7 @@ def _load_release_scoped(
     dataset_id: str = DATASET_ID,
     include_units: bool = True,
     include_amounts: bool = True,
+    include_tax_overview: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     with connection.cursor() as cur:
@@ -798,6 +845,76 @@ def _load_release_scoped(
                 for r in check_rows
             )
 
+        tax_overview: tuple[TaxOverviewRow, ...] = ()
+        tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
+        if include_tax_overview:
+            to_rows = cur.execute(
+                """
+                SELECT ars, line_code, section, is_total, label, fiscal_year, kind,
+                       amount_eur, precision_eur, source_kind, source_plan_year,
+                       source_supplement, document_sha256, page, selected, footnote
+                FROM published.haushalt_tax_overview
+                WHERE release_id = %s
+                ORDER BY line_code ASC, fiscal_year ASC, selected DESC,
+                         source_plan_year DESC, source_supplement DESC NULLS LAST,
+                         document_sha256 ASC, page ASC, kind ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            tax_overview = tuple(
+                TaxOverviewRow(
+                    ars=str(r[0]).strip(),
+                    line_code=str(r[1]),
+                    section=str(r[2]),
+                    is_total=bool(r[3]),
+                    label=str(r[4]),
+                    fiscal_year=int(r[5]),
+                    kind=str(r[6]),
+                    amount_eur=int(r[7]),
+                    precision_eur=int(r[8]),
+                    source_kind=str(r[9]),
+                    source_plan_year=int(r[10]),
+                    source_supplement=None if r[11] is None else int(r[11]),
+                    document_sha256=str(r[12]).strip(),
+                    page=int(r[13]),
+                    selected=bool(r[14]),
+                    footnote=None if r[15] is None else str(r[15]),
+                )
+                for r in to_rows
+            )
+            toc_rows = cur.execute(
+                """
+                SELECT ars, position, kind, fiscal_year, source_plan_year,
+                       source_supplement, document_sha256, page, printed_head,
+                       resolved_kind, line_code, printed_eur, accounts_eur,
+                       note, note_en
+                FROM published.haushalt_tax_overview_correction
+                WHERE release_id = %s
+                ORDER BY position ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            tax_overview_corrections = tuple(
+                TaxOverviewCorrectionRow(
+                    ars=str(r[0]).strip(),
+                    position=int(r[1]),
+                    kind=str(r[2]),
+                    fiscal_year=int(r[3]),
+                    source_plan_year=int(r[4]),
+                    source_supplement=None if r[5] is None else int(r[5]),
+                    document_sha256=str(r[6]).strip(),
+                    page=int(r[7]),
+                    printed_head=None if r[8] is None else str(r[8]),
+                    resolved_kind=str(r[9]),
+                    line_code=None if r[10] is None else str(r[10]),
+                    printed_eur=None if r[11] is None else int(r[11]),
+                    accounts_eur=None if r[12] is None else int(r[12]),
+                    note=str(r[13]),
+                    note_en=None if r[14] is None else str(r[14]),
+                )
+                for r in toc_rows
+            )
+
     return PublishedRelease(
         release=release_obj,
         documents=documents,
@@ -806,6 +923,8 @@ def _load_release_scoped(
         accounts_checks=accounts_checks,
         dropped_items=dropped_items,
         supplement_overall=supplement_overall,
+        tax_overview=tax_overview,
+        tax_overview_corrections=tax_overview_corrections,
     )
 
 
@@ -838,6 +957,7 @@ def load_release(
         dataset_id=dataset_id,
         include_units=True,
         include_amounts=True,
+        include_tax_overview=True,
         plan_year=None,
     )
 
@@ -900,6 +1020,7 @@ def _resolve_release(
     *,
     include_units: bool = True,
     include_amounts: bool = True,
+    include_tax_overview: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     if isinstance(source, PublishedRelease):
@@ -909,6 +1030,7 @@ def _resolve_release(
         release=release,
         include_units=include_units,
         include_amounts=include_amounts,
+        include_tax_overview=include_tax_overview,
         plan_year=plan_year,
     )
 
@@ -3330,3 +3452,179 @@ def get_unit(
     if ctx.supplements:
         out["supplements"] = [_supplement_ref_dict(s) for s in ctx.supplements]
     return out
+
+
+def _tax_overview_observation_dict(row: TaxOverviewRow) -> dict[str, Any]:
+    return {
+        "amount_eur": row.amount_eur,
+        "kind": row.kind,
+        "precision_eur": row.precision_eur,
+        "source_kind": row.source_kind,
+        "source_plan_year": row.source_plan_year,
+        "supplement": row.source_supplement,
+        "document_sha256": row.document_sha256,
+        "page": row.page,
+        "footnote": row.footnote,
+    }
+
+
+def _tax_overview_other_sort_key(row: TaxOverviewRow) -> tuple[int, int, int, str, int, str]:
+    # Newest source document first; annual accounts alongside or above same-year plans.
+    kind_rank = 0 if row.source_kind == "annual_accounts" else 1
+    return (
+        -row.source_plan_year,
+        -(row.source_supplement or 0),
+        kind_rank,
+        row.document_sha256,
+        row.page,
+        row.kind,
+    )
+
+
+def _derive_tax_overview_breaks(rows: Sequence[TaxOverviewRow]) -> list[dict[str, Any]]:
+    """Derive structural accounting-basis breaks from column footnotes."""
+    cameral_years: set[int] = set()
+    # Map (document_sha256, page, footnote) -> (source_plan_year, source_supplement, set of years)
+    sources: dict[tuple[str, int, str], tuple[int, int | None, set[int]]] = {}
+    for row in rows:
+        if row.footnote is None or "kameral" not in row.footnote.lower():
+            continue
+        cameral_years.add(row.fiscal_year)
+        key = (row.document_sha256, row.page, row.footnote)
+        entry = sources.get(key)
+        if entry is None:
+            sources[key] = (row.source_plan_year, row.source_supplement, {row.fiscal_year})
+        else:
+            entry[2].add(row.fiscal_year)
+
+    if not cameral_years:
+        return []
+
+    fiscal_year = max(cameral_years) + 1
+    # Pick the source document covering the widest span of cameral years (tie-break earliest plan).
+    chosen_key = min(
+        sources,
+        key=lambda k: (
+            -len(sources[k][2]),
+            sources[k][0],
+            sources[k][1] or 0,
+            k[0],
+            k[1],
+        ),
+    )
+    chosen_sha, chosen_page, chosen_footnote = chosen_key
+    # German/English reader labels for the structural accounting-basis break
+    # (aligned with finanzstatistik SeriesBreak: fiscal_year, kind, text_de, text_en).
+    return [
+        {
+            "fiscal_year": fiscal_year,
+            "kind": "accounting_basis",
+            "text_de": (
+                f"Umstellung von Kameralistik auf Doppik "
+                f"(Zahlen vor {fiscal_year} aus dem kameralen Haushalt)."
+            ),
+            "text_en": (
+                f"Switch from cameral to double-entry accounting "
+                f"(figures before {fiscal_year} from cameral budgets)."
+            ),
+            "footnote": chosen_footnote,
+            "document_sha256": chosen_sha,
+            "page": chosen_page,
+        }
+    ]
+
+
+def get_tax_overview(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    *,
+    release: str = "latest",
+) -> dict[str, Any]:
+    """Answer ``getTaxOverview`` (``GET /v1/budget/{ars}/tax-overview``)."""
+    data = _resolve_release(
+        source,
+        release,
+        include_units=False,
+        include_amounts=False,
+        include_tax_overview=True,
+    )
+    _require_area(data, ars)
+
+    rows = [r for r in data.tax_overview if r.ars == ars]
+    by_line: dict[str, dict[int, list[TaxOverviewRow]]] = defaultdict(lambda: defaultdict(list))
+    all_years: set[int] = set()
+    for row in rows:
+        by_line[row.line_code][row.fiscal_year].append(row)
+        all_years.add(row.fiscal_year)
+
+    ordered_codes = sorted(
+        by_line,
+        key=lambda code: (CATALOGUE_ORDER.get(code, 10_000), code),
+    )
+    lines: list[dict[str, Any]] = []
+    for code in ordered_codes:
+        year_map = by_line[code]
+        spec = CATALOGUE_BY_CODE.get(code)
+        sample = next(iter(year_map.values()))[0]
+        values: list[dict[str, Any]] = []
+        for fy in sorted(year_map):
+            obs = year_map[fy]
+            selected_list = [r for r in obs if r.selected]
+            chosen = (
+                selected_list[0]
+                if selected_list
+                else sorted(obs, key=_tax_overview_other_sort_key)[0]
+            )
+            others = sorted(
+                (r for r in obs if r is not chosen),
+                key=_tax_overview_other_sort_key,
+            )
+            entry: dict[str, Any] = {
+                "fiscal_year": fy,
+                **_tax_overview_observation_dict(chosen),
+                "others": [_tax_overview_observation_dict(o) for o in others],
+            }
+            values.append(entry)
+        lines.append(
+            {
+                "code": code,
+                "section": spec.section if spec is not None else sample.section,
+                "total": spec.is_total if spec is not None else sample.is_total,
+                "label_de": spec.label_de if spec is not None else sample.label,
+                "label_en": spec.label_en if spec is not None else sample.label,
+                "budget_row": spec.budget_row if spec is not None else None,
+                "account": spec.account if spec is not None else None,
+                "values": values,
+            }
+        )
+
+    corrections = [
+        {
+            "kind": c.kind,
+            "fiscal_year": c.fiscal_year,
+            "source_plan_year": c.source_plan_year,
+            "supplement": c.source_supplement,
+            "document_sha256": c.document_sha256,
+            "page": c.page,
+            "printed_head": c.printed_head,
+            "resolved_kind": c.resolved_kind,
+            "line_code": c.line_code,
+            "printed_eur": c.printed_eur,
+            "accounts_eur": c.accounts_eur,
+            "note": c.note,
+            "note_en": c.note_en,
+        }
+        for c in sorted(
+            (c for c in data.tax_overview_corrections if c.ars == ars),
+            key=lambda c: c.position,
+        )
+    ]
+
+    return {
+        "release": _release_dict(data.release),
+        "area": _area_dict(data.release),
+        "years": sorted(all_years),
+        "lines": lines,
+        "breaks": _derive_tax_overview_breaks(rows),
+        "corrections": corrections,
+    }

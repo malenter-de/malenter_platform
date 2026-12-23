@@ -1694,3 +1694,27 @@ def test_compare_refuses_baseline_for_a_dataset_the_run_does_not_release(tmp_pat
     (folder / "population.csv").write_bytes(b"x\n")
     with pytest.raises(pipeline.CompareError, match="does not release"):
         pipeline.resolve_compare_targets([f"bevoelkerung={folder}"], ("haushalt",))
+
+
+def test_r2_l4_compare_releases_checks_tax_overview_csv_when_present_in_baseline(
+    tmp_path: Path,
+) -> None:
+    """R2 L4: compare_releases compares tax_overview.csv when baseline has it, and skips older baselines without it."""
+    base = tmp_path / "base"
+    curr = tmp_path / "curr"
+    base.mkdir()
+    curr.mkdir()
+    (base / "amounts.csv").write_bytes(b"a,b\n1,2\n")
+    (curr / "amounts.csv").write_bytes(b"a,b\n1,2\n")
+    (curr / "tax_overview.csv").write_bytes(b"ars,line_code\n990550028028,grundsteuer_b\n")
+
+    # Older baseline without tax_overview.csv stays comparable (no CompareError).
+    older_cmp = pipeline.compare_releases({"haushalt": base}, {"haushalt": curr})
+    assert all(c.identical for c in older_cmp)
+
+    # Once baseline carries tax_overview.csv, a byte difference in it MUST be reported.
+    (base / "tax_overview.csv").write_bytes(b"ars,line_code\n990550028028,gewerbesteuer\n")
+    with_tov = pipeline.compare_releases({"haushalt": base}, {"haushalt": curr})
+    tov_cmp = [c for c in with_tov if c.filename == "tax_overview.csv"]
+    assert len(tov_cmp) == 1
+    assert not tov_cmp[0].identical
