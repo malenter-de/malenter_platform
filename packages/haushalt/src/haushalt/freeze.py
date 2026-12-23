@@ -21,6 +21,7 @@ from typing import Any
 
 import psycopg
 
+from budget_pdf.state_forms import VALID_ROW_BLOCKS
 from haushalt.answers import (
     ACCOUNTS_UNIT_SLUG,
     AccountsItemsMismatch,
@@ -66,6 +67,69 @@ __all__ = [
     "load_contract_validator",
     "main",
 ]
+
+
+def _require_valid_block(value: object, *, address: str, context: str) -> None:
+    if not isinstance(value, str) or value not in VALID_ROW_BLOCKS:
+        msg = f"{address}: {context} is missing a valid statutory block (got {value!r})"
+        raise ValueError(msg)
+
+
+def _validate_document_correction_blocks(doc: Mapping[str, Any], *, address: str) -> None:
+    for idx, corr in enumerate(doc.get("corrections") or ()):
+        if corr.get("kind") == "amend" and corr.get("row") is not None:
+            _require_valid_block(
+                corr.get("block"),
+                address=address,
+                context=f"corrections[{idx}] (row {corr.get('row')})",
+            )
+
+
+def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) -> None:
+    """Ensure every kind, table line and amend correction carries a valid statutory block."""
+    for op_id, address, payload in answers:
+        if op_id in ("getLens", "getOriginalLens"):
+            for node in payload.get("nodes") or ():
+                node_id = node.get("id")
+                for field in ("kinds", "financial_kinds"):
+                    for entry in node.get(field) or ():
+                        _require_valid_block(
+                            entry.get("block"),
+                            address=address,
+                            context=f"node {node_id!r} {field} row {entry.get('row')}",
+                        )
+        elif op_id == "getAccounts":
+            for field in ("result", "financial"):
+                for entry in payload.get(field) or ():
+                    _require_valid_block(
+                        entry.get("block"),
+                        address=address,
+                        context=f"accounts {field} row {entry.get('row')}",
+                    )
+            if isinstance(payload.get("document"), Mapping):
+                _validate_document_correction_blocks(payload["document"], address=address)
+        elif op_id == "getUnit":
+            for table in payload.get("tables") or ():
+                stmt = table.get("statement")
+                for line in table.get("lines") or ():
+                    _require_valid_block(
+                        line.get("block"),
+                        address=address,
+                        context=f"table {stmt} line row {line.get('row')}",
+                    )
+            if isinstance(payload.get("document"), Mapping):
+                _validate_document_correction_blocks(payload["document"], address=address)
+        elif op_id in ("getPlan", "getOriginalPlan"):
+            if isinstance(payload.get("document"), Mapping):
+                _validate_document_correction_blocks(payload["document"], address=address)
+        elif op_id == "getBudget":
+            for plan in payload.get("plans") or ():
+                if isinstance(plan.get("document"), Mapping):
+                    _validate_document_correction_blocks(plan["document"], address=address)
+        elif op_id == "listDocuments":
+            for doc in payload.get("documents") or ():
+                if isinstance(doc, Mapping):
+                    _validate_document_correction_blocks(doc, address=address)
 
 
 def load_contract_validator(spec_path: Path = DEFAULT_SPEC_PATH) -> ContractValidator:
@@ -216,6 +280,7 @@ def freeze_release(
         product_areas=product_areas,
         warnings=found_warnings,
     )
+    _verify_answer_blocks(answers)
     written = write_frozen_answers(
         answers,
         out_dir,

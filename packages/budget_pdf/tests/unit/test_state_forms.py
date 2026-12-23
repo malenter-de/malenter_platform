@@ -698,3 +698,91 @@ def test_tax_overview_catalogue_and_proof_constants() -> None:
     )
     assert is_tax_overview_percent_line("Veränderungen Vorjahr in %")
     assert not is_tax_overview_percent_line("Gewerbesteuer")
+
+
+def test_row_specs_cover_every_form_and_align_plans_with_accounts() -> None:
+    import re
+
+    from budget_pdf.state_forms import (
+        FINANCIAL_ROW_SPECS,
+        OVERALL_RESULT_ROW_SPECS,
+        PARTIAL_RESULT_27_ROW_SPECS,
+        PARTIAL_RESULT_ROW_SPECS,
+        VALID_ROW_BLOCKS,
+        require_row_spec,
+        row_spec,
+    )
+
+    slug_re = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+    # Every form's rows are complete, have valid blocks, non-empty plain names, and valid slugs.
+    assert set(PARTIAL_RESULT_ROW_SPECS) == set(range(1, 27))
+    assert set(PARTIAL_RESULT_27_ROW_SPECS) == set(range(1, 28))
+    assert set(OVERALL_RESULT_ROW_SPECS) == set(range(1, 23))
+    assert set(FINANCIAL_ROW_SPECS) == set(range(1, 49))
+
+    for table in (
+        PARTIAL_RESULT_ROW_SPECS,
+        PARTIAL_RESULT_27_ROW_SPECS,
+        OVERALL_RESULT_ROW_SPECS,
+        FINANCIAL_ROW_SPECS,
+    ):
+        for r, spec in table.items():
+            assert spec.block in VALID_ROW_BLOCKS, f"row {r} invalid block {spec.block}"
+            assert spec.plain_de.strip()
+            assert spec.plain_en.strip()
+            assert slug_re.fullmatch(spec.slug_de), f"row {r} bad slug_de {spec.slug_de}"
+            assert slug_re.fullmatch(spec.slug_en), f"row {r} bad slug_en {spec.slug_en}"
+
+    # Totals agree with the statutory form entries.
+    assert {r for r, s in PARTIAL_RESULT_ROW_SPECS.items() if s.is_total} == set(
+        PARTIAL_RESULT_FORM.totals
+    )
+    assert {r for r, s in PARTIAL_RESULT_27_ROW_SPECS.items() if s.is_total} == set(
+        PARTIAL_RESULT_27_FORM.totals
+    )
+    assert {r for r, s in OVERALL_RESULT_ROW_SPECS.items() if s.is_total} == {
+        10,
+        17,
+        18,
+        21,
+        22,
+    }
+    assert {r for r, s in FINANCIAL_ROW_SPECS.items() if s.is_total} == set(
+        OVERALL_FINANCIAL_FORM.totals
+    )
+
+    # Plan (26-row and 27-row partial) and overall / annual accounts name the same economic kind alike.
+    for row_no in (*range(1, 10), *range(11, 17)):
+        assert row_spec("result", row_no) == row_spec("result", row_no, overall=True)
+        assert row_spec("result", row_no) == row_spec("result", row_no, extended=True)
+    # Financial income (partial 20, partial-27 21, overall/accounts 19)
+    assert (
+        row_spec("result", 20)
+        == row_spec("result", 21, extended=True)
+        == row_spec("result", 19, overall=True)
+    )
+    # Financial expenses (partial 21, partial-27 22, overall/accounts 20)
+    assert (
+        row_spec("result", 21)
+        == row_spec("result", 22, extended=True)
+        == row_spec("result", 20, overall=True)
+    )
+    # Overall/accounts closing rows 23..25
+    assert (
+        row_spec("result", 23, overall=True, label="Inanspruchnahme der Ausgleichsrücklage")
+        is not None
+    )
+    closing_24 = require_row_spec(
+        "result", 24, overall=True, label="Jahresergebnis unter Inanspruchnahme"
+    )
+    assert closing_24.block == "closing"
+    assert closing_24.is_total is True
+
+    # Unknown row without a statutory block returns None / raises ValueError.
+    assert row_spec("result", 99) is None
+    assert row_spec("financial", 99) is None
+    with pytest.raises(ValueError, match="No statutory block"):
+        require_row_spec("result", 99)
+    with pytest.raises(ValueError, match="No statutory block"):
+        require_row_spec("financial", 99)

@@ -14,13 +14,18 @@ from typing import Any, Literal, Protocol
 
 from budget_pdf.forms import (
     OVERALL_RESULT_BASE,
+    PARTIAL_RESULT_27,
     RULES,
     Rule,
 )
 from budget_pdf.state_forms import (
     FINANCING_ROW_LABELS,
     PARTIAL_FINANCIAL_FORM,
+    VALID_ROW_BLOCKS,
+    RowBlock,
     financing_row_for_account,
+    is_extended_partial_result,
+    require_row_spec,
 )
 
 Sign = Literal[1, -1]
@@ -84,11 +89,23 @@ class KindSpec:
         row: Row number in the model form.
         sign: Contribution to the form's last total (``1`` raises it, ``-1`` lowers it).
         feeds: First total row number this row is summed into.
+        block: Named statement block derived from :mod:`budget_pdf.state_forms`.
+        total: Whether the row is a statutory total or balance line (always False for kinds).
+        plain_de: Plain-language German display name.
+        plain_en: Plain-language English display name.
+        slug_de: Stable German URL path segment.
+        slug_en: Stable English URL path segment.
     """
 
     row: int
     sign: Sign
     feeds: int
+    block: RowBlock
+    total: bool
+    plain_de: str
+    plain_en: str
+    slug_de: str
+    slug_en: str
 
 
 @dataclass(frozen=True)
@@ -206,32 +223,47 @@ def form_kinds(
     rules: Sequence[Rule] | None = None,
     *,
     statement: Statement = "result",
+    overall: bool = False,
+    extended: bool = False,
 ) -> tuple[KindSpec, ...]:
-    """Derive every kind row's ``sign`` and ``feeds`` from a form's total rules.
+    """Derive every kind row's ``sign``, ``feeds`` and statutory semantics from a form's rules.
 
     Expands every top-level total rule (every total not referenced by another
     rule, such as row 26 of the result plan or rows 36 and 43 of the financial
     plan) recursively: a row subtracted once has ``sign = -1``, subtracted twice
     ``sign = 1``, and ``feeds`` is the total row whose rule directly adds or
-    subtracts the row. Total rows themselves and rows not named by any rule
-    (such as "of which" rows) are excluded.
+    subtracts the row. Each row's ``block``, ``total``, plain German/English
+    names and URL slugs are taken from :mod:`budget_pdf.state_forms`; a row
+    without a statutory block raises :class:`ValueError`. Total rows themselves
+    and rows not named by any rule (such as "of which" rows) are excluded.
 
     Args:
         rules: Sequence of form rules overriding ``budget_pdf.forms.RULES[statement]``.
         statement: Statement whose model form to read when ``rules`` is ``None``
             (``"result"`` or ``"financial"``).
+        overall: True for Muster 1/2 overall plans and §§ 45/46 annual accounts;
+            inferred when ``rules`` is ``OVERALL_RESULT_BASE``.
+        extended: True for the 27-row Muster 3 partial result variant; inferred
+            when ``rules`` is ``PARTIAL_RESULT_27``.
 
     Returns:
         Derived :class:`KindSpec` entries in the form's ascending row order.
 
     Raises:
         ValueError: If ``statement`` is unsupported, two rules define the same
-            total row, the rules contain a cycle, or a non-total row enters a
-            top-level total more than once.
+            total row, the rules contain a cycle, a non-total row enters a
+            top-level total more than once, or a row has no statutory block.
     """
+    valid_statement = _require_statement(statement)
+    is_overall = overall or (rules is OVERALL_RESULT_BASE)
+    is_extended = extended or (rules is PARTIAL_RESULT_27)
     if rules is None:
-        valid_statement = _require_statement(statement)
-        active_rules: tuple[Rule, ...] = RULES[valid_statement]
+        if valid_statement == "result" and is_overall:
+            active_rules: tuple[Rule, ...] = OVERALL_RESULT_BASE
+        elif valid_statement == "result" and is_extended:
+            active_rules = PARTIAL_RESULT_27
+        else:
+            active_rules = RULES[valid_statement]
     else:
         active_rules = tuple(rules)
     if not active_rules:
@@ -276,7 +308,23 @@ def form_kinds(
                 if term in derived:
                     msg = f"Non-total row {term} enters final total more than once"
                     raise ValueError(msg)
-                derived[term] = KindSpec(row=term, sign=next_sign, feeds=total_row)
+                meta = require_row_spec(
+                    valid_statement,
+                    term,
+                    overall=is_overall,
+                    extended=is_extended,
+                )
+                derived[term] = KindSpec(
+                    row=term,
+                    sign=next_sign,
+                    feeds=total_row,
+                    block=meta.block,
+                    total=meta.is_total,
+                    plain_de=meta.plain_de,
+                    plain_en=meta.plain_en,
+                    slug_de=meta.slug_de,
+                    slug_en=meta.slug_en,
+                )
 
         visiting.remove(total_row)
 
@@ -476,6 +524,12 @@ def _unit_kinds_from_specs(
             "label": label_by_row[spec.row],
             "sign": spec.sign,
             "feeds": spec.feeds,
+            "block": spec.block,
+            "total": spec.total,
+            "plain_de": spec.plain_de,
+            "plain_en": spec.plain_en,
+            "slug_de": spec.slug_de,
+            "slug_en": spec.slug_en,
             "amounts": [col_amounts.get(col_no) for col_no in col_nos],
         }
         col_replaced = replaced_by_row.get(spec.row)
@@ -514,9 +568,14 @@ def unit_kinds(
     first_rows = _select_first_statement_rows(unit_rows, valid_statement)
     if not first_rows:
         return []
+    extended = (
+        rules is None
+        and valid_statement == "result"
+        and is_extended_partial_result({r.row_no for r in first_rows if r.item_no is None})
+    )
     return _unit_kinds_from_specs(
         first_rows,
-        form_kinds(rules, statement=valid_statement),
+        form_kinds(rules, statement=valid_statement, extended=extended),
         include_commitment=(valid_statement == "financial"),
         supplemental=(
             supplemental_financing_rows(unit_rows) if valid_statement == "financial" else None
@@ -601,7 +660,7 @@ def _sum_kinds_by_key(
     if not target_columns:
         return []
 
-    meta_by_row: dict[int, tuple[int, int]] = {}
+    meta_by_row: dict[int, tuple[int, int, str, bool, str, str, str, str]] = {}
     label_counts: dict[int, Counter[str]] = defaultdict(Counter)
     values_by_row_col: dict[int, dict[ColumnKey, list[int]]] = defaultdict(
         lambda: defaultdict(list)
@@ -618,6 +677,15 @@ def _sum_kinds_by_key(
             row_no = int(entry["row"])
             sign = int(entry["sign"])
             feeds = int(entry["feeds"])
+            raw_block = entry.get("block")
+            if not isinstance(raw_block, str) or raw_block not in VALID_ROW_BLOCKS:
+                msg = f"Kind row {row_no} is missing a valid statutory block: {raw_block!r}"
+                raise ValueError(msg)
+            total = bool(entry.get("total", False))
+            plain_de = str(entry["plain_de"])
+            plain_en = str(entry["plain_en"])
+            slug_de = str(entry["slug_de"])
+            slug_en = str(entry["slug_en"])
             label = str(entry["label"])
             amounts = entry["amounts"]
             replaced_list = entry.get("replaced")
@@ -628,11 +696,11 @@ def _sum_kinds_by_key(
                 raise ValueError(msg)
 
             existing = meta_by_row.get(row_no)
-            pair = (sign, feeds)
+            meta_tuple = (sign, feeds, raw_block, total, plain_de, plain_en, slug_de, slug_en)
             if existing is None:
-                meta_by_row[row_no] = pair
-            elif existing != pair:
-                msg = f"Conflicting (sign, feeds) for row {row_no}: {existing} vs {pair}"
+                meta_by_row[row_no] = meta_tuple
+            elif existing != meta_tuple:
+                msg = f"Conflicting metadata for row {row_no}: {existing} vs {meta_tuple}"
                 raise ValueError(msg)
 
             label_counts[row_no][label] += 1
@@ -654,7 +722,7 @@ def _sum_kinds_by_key(
 
     aggregated: list[dict[str, Any]] = []
     for row_no in sorted(meta_by_row):
-        sign, feeds = meta_by_row[row_no]
+        sign, feeds, block, total, plain_de, plain_en, slug_de, slug_en = meta_by_row[row_no]
         label = min(
             label_counts[row_no].items(),
             key=lambda item: (-item[1], item[0]),
@@ -700,6 +768,12 @@ def _sum_kinds_by_key(
             "label": label,
             "sign": sign,
             "feeds": feeds,
+            "block": block,
+            "total": total,
+            "plain_de": plain_de,
+            "plain_en": plain_en,
+            "slug_de": slug_de,
+            "slug_en": slug_en,
             "amounts": amounts_out,
         }
         if any_replaced:
@@ -760,7 +834,7 @@ def attach_kinds(
     valid_statement = _require_statement(statement)
     specs = form_kinds(rules, statement=valid_statement)
     overall_specs = (
-        form_kinds(OVERALL_RESULT_BASE, statement="result")
+        form_kinds(OVERALL_RESULT_BASE, statement="result", overall=True)
         if valid_statement == "result" and rules is None and overall_levels
         else specs
     )

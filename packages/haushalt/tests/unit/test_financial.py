@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from budget_pdf.forms import RULES, Rule
+from budget_pdf.state_forms import require_row_spec
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -42,6 +43,7 @@ pytestmark = pytest.mark.unit
 def _without_held_back_tables(value: Any) -> Any:
     """The answer as it was before later additive keys."""
     if isinstance(value, dict):
+        is_kind = "feeds" in value and "row" in value
         return {
             k: _without_held_back_tables(v)
             for k, v in value.items()
@@ -53,7 +55,13 @@ def _without_held_back_tables(value: Any) -> Any:
                 "is_whole_budget",
                 "moved_to",
                 "building_for",
+                "block",
+                "plain_de",
+                "plain_en",
+                "slug_de",
+                "slug_en",
             )
+            and not (is_kind and k == "total")
         }
     if isinstance(value, list):
         return [_without_held_back_tables(v) for v in value]
@@ -647,15 +655,53 @@ def _assert_financial_kinds_identity(
             assert fig["repayment"] == expected_repayment
 
 
+def _fin_spec(row: int, sign: int, feeds: int) -> KindSpec:
+    meta = require_row_spec("financial", row)
+    return KindSpec(
+        row=row,
+        sign=sign,  # type: ignore[arg-type]
+        feeds=feeds,
+        block=meta.block,
+        total=meta.is_total,
+        plain_de=meta.plain_de,
+        plain_en=meta.plain_en,
+        slug_de=meta.slug_de,
+        slug_en=meta.slug_en,
+    )
+
+
+def _fin_kind_dict(
+    row: int,
+    label: str,
+    sign: int,
+    feeds: int,
+    amounts: list[int | None],
+) -> dict[str, Any]:
+    meta = require_row_spec("financial", row)
+    return {
+        "row": row,
+        "label": label,
+        "sign": sign,
+        "feeds": feeds,
+        "block": meta.block,
+        "total": meta.is_total,
+        "plain_de": meta.plain_de,
+        "plain_en": meta.plain_en,
+        "slug_de": meta.slug_de,
+        "slug_en": meta.slug_en,
+        "amounts": amounts,
+    }
+
+
 def test_form_kinds_derives_financial_form_including_optional_financing_block() -> None:
     specs = form_kinds(statement="financial")
     expected = (
-        *(KindSpec(row=r, sign=1, feeds=9) for r in range(1, 9)),
-        *(KindSpec(row=r, sign=-1, feeds=16) for r in range(10, 16)),
-        *(KindSpec(row=r, sign=1, feeds=26) for r in range(18, 26)),
-        *(KindSpec(row=r, sign=-1, feeds=34) for r in range(27, 34)),
-        *(KindSpec(row=r, sign=1, feeds=43) for r in (37, 38, 39)),
-        *(KindSpec(row=r, sign=-1, feeds=43) for r in (40, 41, 42)),
+        *(_fin_spec(r, 1, 9) for r in range(1, 9)),
+        *(_fin_spec(r, -1, 16) for r in range(10, 16)),
+        *(_fin_spec(r, 1, 26) for r in range(18, 26)),
+        *(_fin_spec(r, -1, 34) for r in range(27, 34)),
+        *(_fin_spec(r, 1, 43) for r in (37, 38, 39)),
+        *(_fin_spec(r, -1, 43) for r in (40, 41, 42)),
     )
     assert specs == expected
     assert len(specs) == 35
@@ -775,16 +821,10 @@ def test_unit_kinds_and_sum_kinds_serve_financial_statement_with_commitments(
 
     result = unit_kinds(rows, statement="financial")
     assert result == [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 9, "amounts": [50, None, None]},
-        {"row": 27, "label": "Grundstuecke", "sign": -1, "feeds": 34, "amounts": [200, 750, 300]},
-        {
-            "row": 37,
-            "label": "Kreditaufnahmen",
-            "sign": 1,
-            "feeds": 43,
-            "amounts": [5000, None, None],
-        },
-        {"row": 40, "label": "Tilgung", "sign": -1, "feeds": 43, "amounts": [1200, None, None]},
+        _fin_kind_dict(1, "Steuern", 1, 9, [50, None, None]),
+        _fin_kind_dict(27, "Grundstuecke", -1, 34, [200, 750, 300]),
+        _fin_kind_dict(37, "Kreditaufnahmen", 1, 43, [5000, None, None]),
+        _fin_kind_dict(40, "Tilgung", -1, 43, [1200, None, None]),
     ]
 
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -798,7 +838,7 @@ def test_unit_kinds_and_sum_kinds_serve_financial_statement_with_commitments(
         (2027, "planning"),
     ]
     cols_b: list[tuple[int | None, str]] = [(2026, "plan"), (2027, "planning")]
-    leaf_b = [{"row": 27, "label": "Grundstuecke", "sign": -1, "feeds": 34, "amounts": [100, 50]}]
+    leaf_b = [_fin_kind_dict(27, "Grundstuecke", -1, 34, [100, 50])]
     summed = sum_kinds([result, leaf_b], leaf_columns=[cols_a, cols_b], target_columns=cols_a)
     by_row = {entry["row"]: entry for entry in summed}
     assert by_row[27]["amounts"] == [300, 750, 350]
@@ -1056,8 +1096,8 @@ def test_attach_kinds_financial_is_pure_and_does_not_mutate_input_nodes() -> Non
     assert all("financial_kinds" not in n for n in nodes)
     assert result[0]["financial_kinds"] == result[1]["financial_kinds"]
     assert result[1]["financial_kinds"] == [
-        {"row": 1, "label": "Steuern", "sign": 1, "feeds": 9, "amounts": [50, None]},
-        {"row": 27, "label": "Grundstuecke", "sign": -1, "feeds": 34, "amounts": [20, 100]},
+        _fin_kind_dict(1, "Steuern", 1, 9, [50, None]),
+        _fin_kind_dict(27, "Grundstuecke", -1, 34, [20, 100]),
     ]
 
 
