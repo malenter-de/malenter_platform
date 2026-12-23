@@ -708,6 +708,17 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		`F5: tax accounts series should use neutral slot distinct from statistics, got ${taxAccSeries.map((s) => s.colorSlot).join(",")}`,
 	);
 	assert.ok(model.taxes.sharedYearDiffNote?.includes("2024"));
+	// F3: taxes shared-year difference note names computed per-series differences from the data, never hand-written "leicht"/"slightly"
+	assert.ok(
+		!/leicht|slightly/i.test(model.taxes.sharedYearDiffNote ?? ""),
+		`F3: taxes sharedYearDiffNote must not use hand-written "leicht"/"slightly": ${model.taxes.sharedYearDiffNote}`,
+	);
+	for (const expectedDiff of ["21.500", "15.700", "50.200", "12.100"]) {
+		assert.ok(
+			model.taxes.sharedYearDiffNote?.includes(expectedDiff),
+			`F3: DE taxes sharedYearDiffNote must name computed diff ${expectedDiff}, got: ${model.taxes.sharedYearDiffNote}`,
+		);
+	}
 	// L1: CSV and table source cells must never contain chart-styling wording ("gestrichelt", "hohl", "dashed", "hollow")
 	const taxesCsv = decodeDataCsv(model.taxes.csvHref);
 	assert.ok(
@@ -739,6 +750,16 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 		"Annual accounts",
 		"L1: EN accounts table source label must be 'Annual accounts'",
 	);
+	assert.ok(
+		!/slightly/i.test(modelEn.taxes.sharedYearDiffNote ?? ""),
+		`F3: EN taxes sharedYearDiffNote must not use hand-written "slightly": ${modelEn.taxes.sharedYearDiffNote}`,
+	);
+	for (const expectedDiff of ["21,500", "15,700", "50,200", "12,100"]) {
+		assert.ok(
+			modelEn.taxes.sharedYearDiffNote?.includes(expectedDiff),
+			`F3: EN taxes sharedYearDiffNote must name computed diff ${expectedDiff}, got: ${modelEn.taxes.sharedYearDiffNote}`,
+		);
+	}
 	// F4: German taxes sentence must not splice an article-less subject or " – Istaufkommen" into prose
 	assert.ok(
 		!/brachte\s+Gemeindeanteil/i.test(model.taxes.sentence),
@@ -767,6 +788,10 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	);
 	assert.ok(model.districtState.sentence.includes("2019"));
 	assert.ok(model.districtState.sharedYearDiffNote?.includes("2024"));
+	assert.ok(
+		/\d+\s*€/.test(model.districtState.sharedYearDiffNote ?? ""),
+		`F3: district-state sharedYearDiffNote must name computed EUR differences, got: ${model.districtState.sharedYearDiffNote}`,
+	);
 
 	// Why not further
 	assert.ok(model.whyNotFurther.body.includes("2019"));
@@ -1645,8 +1670,23 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 		`Director 1 & 5: real Malente debt chart carries 5 unique break notes (2010, 2013, 2016, 2019, 2022), got ${devModel.debt?.chart.breakNotes.length ?? 0}`,
 	);
 	assert.ok(devModel.taxes?.sharedYearDiffNote?.includes("2024"));
+	assert.ok(
+		!/leicht/i.test(devModel.taxes?.sharedYearDiffNote ?? ""),
+		`F3 (real Malente): taxes sharedYearDiffNote must not say "leicht": ${devModel.taxes?.sharedYearDiffNote}`,
+	);
+	for (const expectedDiff of ["21.143", "135.090", "106.356"]) {
+		assert.ok(
+			devModel.taxes?.sharedYearDiffNote?.includes(expectedDiff),
+			`F3 (real Malente): taxes sharedYearDiffNote must name computed 2024 diff ${expectedDiff}, got: ${devModel.taxes?.sharedYearDiffNote}`,
+		);
+	}
 	assert.ok(devModel.taxRates?.leadBreakSentence?.includes("425 auf 600 Prozent"));
 	assert.ok(devModel.districtState?.sharedYearDiffNote?.includes("2025"));
+	assert.ok(
+		devModel.districtState?.sharedYearDiffNote?.includes("380") &&
+			devModel.districtState?.sharedYearDiffNote?.includes("225"),
+		`F3 (real Malente): districtState sharedYearDiffNote must name computed 2025 diffs (380, 225), got: ${devModel.districtState?.sharedYearDiffNote}`,
+	);
 
 	// F6: on real Malente data, /haushalt-kompakt.txt & /en/budget-brief.txt stay <= 9,000 chars AND give
 	// an explanatory sentence (not bare years) for EVERY documented debt break year (2010, 2013, 2016, 2019, 2022, 2024).
