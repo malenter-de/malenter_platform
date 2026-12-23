@@ -493,13 +493,89 @@ test("Req 1 & 2: prepareQuestionsPageModel omits questions lacking instance data
 	}
 });
 
-test("F4: src/lib/questions.ts contains no hard-coded municipal 4-segment unit codes", async () => {
+test("F4 & R2-F5: src/lib/questions.ts contains no hard-coded municipal unit codes or 6-digit keys", async () => {
 	const src = await readFile(path.join(__dirname, "../src/lib/questions.ts"), "utf8");
 	const matches = src.match(/\b\d\.\d+\.\d+\.\d{2}\b/g) ?? [];
 	assert.deepEqual(
 		matches,
 		[],
 		`F4: questions.ts must not hardcode municipal unit codes, found: ${matches.join(", ")}`,
+	);
+	const keyMatches = src.match(/\b\d{6}\b/g) ?? [];
+	assert.deepEqual(
+		keyMatches,
+		[],
+		`R2-F5: questions.ts must not hardcode 6-digit unit keys, found: ${keyMatches.join(", ")}`,
+	);
+});
+
+test("R2-F3: Q11 prefers curated topics over single partial units so culture/sport are not under-counted", async () => {
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const plan2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	// Add a synthetic 1.2.6 fire unit and 2.7 culture unit, plus a curated fire topic ONLY (no culture topic).
+	const augmentedTask = structuredClone(task2026);
+	augmentedTask.nodes.push(
+		{
+			id: "unit-fire-syn",
+			kind: "unit",
+			code: "1.2.6",
+			label: "Freiwillige Feuerwehr",
+			parent: "group-1-2",
+			unit: { slug: "produktbudget-12601", code: "1.2.6", name: "Freiwillige Feuerwehr" },
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 900000, result: -900000 }],
+		},
+		{
+			id: "unit-lib-syn",
+			kind: "unit",
+			code: "2.7.2",
+			label: "Büchereien",
+			parent: "group-2-1",
+			unit: { slug: "produktbudget-27201", code: "2.7.2", name: "Büchereien" },
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 5000, result: -5000 }],
+		},
+	);
+	const taskIndex = indexLensTree(augmentedTask);
+	const fireTopic = {
+		id: "feuerwehr",
+		nameDe: "Feuerwehr",
+		nameEn: "Fire brigade",
+		descriptionDe: "Brandschutz",
+		descriptionEn: "Fire protection",
+		measure: "expenses",
+		codes: ["1.2.6"],
+		unitNames: [],
+		synonymsDe: [],
+		synonymsEn: [],
+	};
+	const modelDe = prepareQuestionsPageModel({
+		locale: "de",
+		budget,
+		documents,
+		featuredPlan: plan2026,
+		featuredTaskIndex: taskIndex,
+		featuredAccounts: null,
+		generalFinanceDetails: new Map(),
+		financeStats: null,
+		topics: [fireTopic],
+		taxOverview: null,
+		areasEn: null,
+		supplementedYear: null,
+	});
+	const q11De = modelDe.items.find((item) => item.id === "feuerwehr-strassen-sport-kultur");
+	assert.ok(q11De, "Q11 must be rendered when curated fire topic exists");
+	assert.match(q11De.figure, /Feuerwehr/, "Q11 must include the curated Feuerwehr topic");
+	assert.doesNotMatch(
+		q11De.figure,
+		/Büchereien/,
+		`R2-F3: Q11 must not present single unit Büchereien as whole culture when curated topics exist: "${q11De.figure}"`,
 	);
 });
 
@@ -582,7 +658,7 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 					`${qRoute}: intro must have 3–5 short sentences, got ${introSentences.length}`,
 				);
 				for (const s of introSentences) {
-					assert.ok(countWords(s) < 22, `${qRoute}: intro sentence too long (${countWords(s)} words): "${s}"`);
+					assert.ok(countWords(s) < 20, `${qRoute}: intro sentence too long (${countWords(s)} words): "${s}"`);
 				}
 
 				// Ask AI links at both top and bottom.
@@ -604,7 +680,8 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 				const itemsById = new Map();
 				for (const [, id, dataId, bodyHtml] of itemMatches) {
 					assert.equal(id, dataId, `${qRoute}: id and data-question-item must match`);
-					const figText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+					const figRawHtml = bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "";
+					const figText = stripTags(figRawHtml);
 					const ansText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-body[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
 					const links = [...bodyHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
 					assert.ok(figText.length > 0, `${qRoute}#${id}: missing figure/status line`);
@@ -613,24 +690,81 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 					for (const s of splitSentences(ansText)) {
 						assert.ok(countWords(s) < 20, `${qRoute}#${id}: sentence has ${countWords(s)} words (>= 20): "${s}"`);
 					}
-					itemsById.set(id, { figText, ansText, href: links[0][1] });
+					itemsById.set(id, { figRawHtml, figText, ansText, href: links[0][1] });
 				}
 
-				// F3 universal figure parity check: EVERY euro and percentage token in EVERY numeric
-				// answer's figure line must appear verbatim on that answer's linked destination page.
+				// R2-F1: Q10 must report the council unit resolved via unitSynonyms ("Gemeindevertretung" -> 1.1.1 = 3.0m)
+				// and link to its parent administration group (group-1-1, NOT area-1 which mixes in safety/fire 1.2).
+				const q10 = itemsById.get("verwaltung-personal");
+				assert.ok(q10, `${qRoute}: Q10 must be present`);
+				assert.match(
+					q10.href,
+					/\/group-1-1\/#bild$/,
+					`R2-F1 ${qRoute}#verwaltung-personal: must link to parent group-1-1 (without 1.2), got "${q10.href}"`,
+				);
+				assert.match(
+					q10.figText,
+					locale === "de" ? /Gremien und Verwaltung\s+3,0\s+Mio\.\s+€/ : /Gremien und Verwaltung\s+€3\.0\s+million/,
+					`R2-F1 ${qRoute}#verwaltung-personal: must include council unit amount, got "${q10.figText}"`,
+				);
+				if (locale === "en") {
+					assert.match(
+						q10.figRawHtml,
+						/<span\b[^>]*lang="de"[^>]*>Gremien und Verwaltung<\/span>/,
+						`R2-F3 ${qRoute}#verwaltung-personal: German unit name on EN page must carry lang="de"`,
+					);
+				}
+
+				// R2-F6: DE Q9 body must not say "Einnahmenseite" for expense amounts.
+				if (locale === "de") {
+					const q9 = itemsById.get("kreis-land-zinsen");
+					assert.ok(q9, `${qRoute}: Q9 must be present`);
+					assert.doesNotMatch(
+						q9.ansText,
+						/Einnahmenseite/i,
+						`R2-F6 ${qRoute}#kreis-land-zinsen: must not say "Einnahmenseite" for levies/interest`,
+					);
+				}
+
+				// F3 & R2-F2 universal figure + body parity check: EVERY euro and percentage token in BOTH
+				// figure AND body of EVERY numeric answer must appear verbatim on that answer's linked target page,
+				// plus Q7's project count must match the target page's rendered project rows.
 				for (const [id, item] of itemsById) {
 					if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
-					const tokens = extractFigureTokens(item.figText);
-					assert.ok(tokens.length > 0, `${qRoute}#${id}: expected at least one numeric token in "${item.figText}"`);
+					const figTokens = extractFigureTokens(item.figText);
+					const bodyTokens = extractFigureTokens(item.ansText);
+					assert.ok(figTokens.length > 0, `${qRoute}#${id}: expected at least one numeric token in "${item.figText}"`);
 					assert.ok(item.href.startsWith("/"), `${qRoute}#${id}: expected internal link, got "${item.href}"`);
 					const targetHtml = await readFile(routeToDistFile(distDir, item.href.split("#")[0]), "utf8");
 					const targetMainHtml = targetHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? targetHtml;
 					const targetText = stripTags(targetMainHtml);
-					for (const tok of tokens) {
+					for (const tok of figTokens) {
 						assert.ok(
 							hasExactNumericToken(targetText, tok),
-							`F3 ${qRoute}#${id}: token "${tok}" from figure "${item.figText}" not found on linked target ${item.href}`,
+							`F3 ${qRoute}#${id}: figure token "${tok}" from "${item.figText}" not found on ${item.href}`,
 						);
+					}
+					for (const tok of bodyTokens) {
+						assert.ok(
+							hasExactNumericToken(targetText, tok),
+							`R2-F2 ${qRoute}#${id}: body token "${tok}" from "${item.ansText}" not found on ${item.href}`,
+						);
+					}
+					if (id === "investitionen") {
+						const countMatch = item.figText.match(/(\d+)\s+(?:Vorhaben|projects)/i);
+						if (countMatch) {
+							const expectedCount = Number(countMatch[1]);
+							const unitLinks = new Set(
+								[...targetMainHtml.matchAll(/href="\/(?:en\/)?\d{4}\/(?:plan\/)?(?:einheit|unit)\/([^/"#]+)\//g)].map(
+									(m) => m[1],
+								),
+							);
+							assert.equal(
+								unitLinks.size,
+								expectedCount,
+								`R2-F2 ${qRoute}#investitionen: project count ${expectedCount} must match ${unitLinks.size} unit links on ${item.href}`,
+							);
+						}
 					}
 				}
 
@@ -684,8 +818,9 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 				for (const [, id, , bodyHtml] of cards) {
 					if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
 					const figText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+					const ansText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-body[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
 					const href = bodyHtml.match(/<a\b[^>]*href="([^"]+)"/i)?.[1] ?? "";
-					const tokens = extractFigureTokens(figText);
+					const tokens = [...extractFigureTokens(figText), ...extractFigureTokens(ansText)];
 					assert.ok(tokens.length > 0, `${qRoute}#${id}: expected numeric tokens in "${figText}"`);
 					const targetHtml = await readFile(routeToDistFile(suppDist, href.split("#")[0]), "utf8");
 					const targetMainHtml = targetHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? targetHtml;
@@ -693,12 +828,66 @@ note_en = "This task is delegated to an inter-municipal association in Musterkre
 					for (const tok of tokens) {
 						assert.ok(
 							hasExactNumericToken(targetText, tok),
-							`F3 (supplemented) ${qRoute}#${id}: token "${tok}" from "${figText}" not found on ${href}`,
+							`F3/R2-F2 (supplemented) ${qRoute}#${id}: token "${tok}" from "${figText} | ${ansText}" not found on ${href}`,
 						);
 					}
 				}
 			}
 		});
+
+		// Optional live-release parity check (runs when VERIFY_LIVE_API_DIR is set; zero municipal figures in test).
+		await t.test(
+			"R2-F2 (optional live release): figure + body + count parity when VERIFY_LIVE_API_DIR is set",
+			async (st) => {
+				const liveApiDir = process.env.VERIFY_LIVE_API_DIR?.trim();
+				if (!liveApiDir) {
+					st.skip("VERIFY_LIVE_API_DIR not set");
+					return;
+				}
+				const { distDir: liveDist } = buildSiteCached(liveApiDir, {
+					BEVOELKERUNG_API_DIR: process.env.VERIFY_LIVE_POP_DIR?.trim() || undefined,
+					FINANZSTATISTIK_API_DIR: process.env.VERIFY_LIVE_STATS_DIR?.trim() || undefined,
+				});
+				for (const locale of ["de", "en"]) {
+					const qRoute = routes.questions[locale];
+					const qHtml = await readFile(routeToDistFile(liveDist, qRoute), "utf8");
+					const listHtml = qHtml.match(/<ol\b[^>]*data-questions-list[^>]*>([\s\S]*?)<\/ol>/i)?.[1] ?? "";
+					const cards = [
+						...listHtml.matchAll(/<li\b[^>]*id="([^"]+)"[^>]*data-question-card="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi),
+					];
+					assert.ok(cards.length >= 10, `${qRoute}: expected >= 10 questions on live release`);
+					for (const [, id, , bodyHtml] of cards) {
+						if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
+						const figText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+						const ansText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-body[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+						const href = bodyHtml.match(/<a\b[^>]*href="([^"]+)"/i)?.[1] ?? "";
+						const tokens = [...extractFigureTokens(figText), ...extractFigureTokens(ansText)];
+						assert.ok(tokens.length > 0, `live ${qRoute}#${id}: expected numeric tokens in "${figText}"`);
+						const targetHtml = await readFile(routeToDistFile(liveDist, href.split("#")[0]), "utf8");
+						const targetMainHtml = targetHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? targetHtml;
+						const targetText = stripTags(targetMainHtml);
+						for (const tok of tokens) {
+							assert.ok(
+								hasExactNumericToken(targetText, tok),
+								`live R2-F2 ${qRoute}#${id}: token "${tok}" from "${figText} | ${ansText}" not found on ${href}`,
+							);
+						}
+						if (id === "investitionen") {
+							const countMatch = figText.match(/(\d+)\s+(?:Vorhaben|projects)/i);
+							if (countMatch) {
+								const expectedCount = Number(countMatch[1]);
+								const unitLinks = new Set(
+									[...targetMainHtml.matchAll(/href="\/(?:en\/)?\d{4}\/(?:plan\/)?(?:einheit|unit)\/([^/"#]+)\//g)].map(
+										(m) => m[1],
+									),
+								);
+								assert.equal(unitLinks.size, expectedCount, `live ${qRoute}#investitionen: project count mismatch`);
+							}
+						}
+					}
+				}
+			},
+		);
 
 		// --- Req 4: Discoverability across site ---
 		await t.test("Req 4: discoverability on home, /ki-fragen/, nav, footer, 404, llms.txt, sitemap", async () => {
