@@ -124,7 +124,7 @@ def test_d1_2023_leaf_financial_sums_equal_printed_overall_plan(
     [ev] = _evaluate_plans(
         cursor,  # type: ignore[arg-type]
         plans,
-        instance,
+        instance.for_plan_years({2023}),
         hold_backs,
         refiles,
         amends,
@@ -262,7 +262,7 @@ def test_d2_2020_internal_charges_match_printed_overall_result_plan(
     [ev] = _evaluate_plans(
         cursor,  # type: ignore[arg-type]
         plans,
-        instance,
+        instance.for_plan_years({2020}),
         hold_backs,
         refiles,
         amends,

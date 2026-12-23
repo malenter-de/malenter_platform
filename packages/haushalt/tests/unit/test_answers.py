@@ -632,7 +632,19 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             _held_back_tuples(sample_release),
             [],
             [
-                (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+                (
+                    u.plan_year,
+                    u.slug,
+                    u.level,
+                    u.key,
+                    u.code,
+                    u.name,
+                    u.parent_slug,
+                    u.is_whole_budget,
+                    u.moved_to_year,
+                    u.moved_to_key,
+                    u.building_for_slug,
+                )
                 for u in sample_release.units
             ],
             [
@@ -888,7 +900,19 @@ def test_live_connection_queries_skip_unneeded_tables_and_scope_amounts_by_plan_
         for d in sample_release.documents
     ]
     unit_rows = [
-        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
         for u in sample_release.units
     ]
     amount_rows_2026 = [
@@ -1036,7 +1060,19 @@ def test_scoped_connection_queries_match_in_memory_and_borrow_cross_year_group_n
         for d in sample_release.documents
     ]
     unit_rows = [
-        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
         for u in sample_release.units
     ]
 

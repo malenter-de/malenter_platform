@@ -98,7 +98,7 @@ columns:
     description: Plain-language English explanation for readers saying why the correction was made; null when none was provided.
   - name: unit_is_whole_budget
     type: boolean
-    description: "Whether the target unit represents the whole budget (an overall plan table or a level declared in root_levels)."
+    description: "Whether the target unit represents the whole budget (overall plan table, annual accounts, or a level declared in root_levels)."
   - name: printed_code
     type: text
     nullable: true

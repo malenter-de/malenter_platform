@@ -89,7 +89,7 @@ def test_older_plans_2020_and_2022_through_release_structure_check(
     evaluated = _evaluate_plans(
         cursor,  # type: ignore[arg-type]
         plans,
-        instance,
+        instance.for_plan_years(loaded_years),
         hold_backs,
         refiles,
         amends,

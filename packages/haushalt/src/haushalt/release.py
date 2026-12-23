@@ -2306,6 +2306,31 @@ def _evaluate_plans(
             )
         )
 
+    published_keys_by_year: dict[int, set[tuple[str, str]]] = {}
+    for ev in evaluated:
+        if ev.loaded.kind == "annual_accounts":
+            continue
+        keys = published_keys_by_year.setdefault(ev.loaded.plan_year, set())
+        for slug in ev.published_unit_slugs:
+            unit = ev.tree.units.get(slug)
+            if unit is not None and unit.key:
+                keys.add((unit.slug, unit.key))
+    for move_entry in instance.units.moved:
+        target_pairs = published_keys_by_year.get(move_entry.year)
+        if target_pairs is None:
+            continue
+        if not any(
+            key == move_entry.key
+            and (move_entry.year != move_entry.plan_year or slug != move_entry.slug)
+            for slug, key in target_pairs
+        ):
+            msg = (
+                "Unknown units.moved entry in instance.toml "
+                f"(destination key {move_entry.key!r} matches no released unit of plan "
+                f"{move_entry.year}): {move_entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+
     return evaluated
 
 

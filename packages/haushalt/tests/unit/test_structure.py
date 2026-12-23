@@ -1311,7 +1311,7 @@ def test_match_unit_moves_and_buildings_reject_unmatched_entries() -> None:
         UnitRef(2025, "Jahresabschluss", None, "jahresabschluss", 2, "annual_accounts"),
     )
 
-    good_move = MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440104")
+    good_move = MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440101")
     assert match_unit_moves(units, (good_move,)) == {0: good_move}
 
     missing_move = MovedUnit(plan_year=2026, slug="produktbudget-999999", year=2026, key="440104")

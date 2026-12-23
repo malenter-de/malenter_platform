@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from functools import cache
@@ -247,6 +247,14 @@ class UnitsConfig:
     moved: tuple[MovedUnit, ...] = ()
     buildings: tuple[BuildingUnit, ...] = ()
 
+    def for_plan_years(self, plan_years: Collection[int]) -> UnitsConfig:
+        """Return a copy restricted to unit-relation entries for ``plan_years``."""
+        year_set = set(plan_years)
+        return UnitsConfig(
+            moved=tuple(entry for entry in self.moved if entry.plan_year in year_set),
+            buildings=tuple(entry for entry in self.buildings if entry.plan_year in year_set),
+        )
+
 
 @dataclass(frozen=True)
 class PortalConfig:
@@ -275,6 +283,10 @@ class InstanceConfig:
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
     units: UnitsConfig = UnitsConfig()
+
+    def for_plan_years(self, plan_years: Collection[int]) -> InstanceConfig:
+        """Return a copy whose per-year unit relations are restricted to ``plan_years``."""
+        return replace(self, units=self.units.for_plan_years(plan_years))
 
 
 @dataclass(frozen=True)

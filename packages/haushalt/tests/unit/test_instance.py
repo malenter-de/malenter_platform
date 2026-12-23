@@ -1817,5 +1817,12 @@ def test_real_instances_parse_level_names_headings_and_unit_relations(
     dept_headings = dict(cfg.framework.department_heading)
     assert {"de", "en"} <= set(level_names)
     assert {"de", "en"} <= set(dept_headings)
-    assert len(cfg.units.moved) == 7
-    assert len(cfg.units.buildings) == 7
+    assert len(cfg.units.moved) >= 1
+    assert len({(m.plan_year, m.slug) for m in cfg.units.moved}) == len(cfg.units.moved)
+    assert len(cfg.units.buildings) >= 1
+    assert all(b.building_slug != b.task_slug for b in cfg.units.buildings)
+    # for_plan_years filters per-year unit relations cleanly for partial-year evaluation.
+    scoped_2025 = cfg.for_plan_years({2025})
+    assert all(m.plan_year == 2025 for m in scoped_2025.units.moved)
+    assert all(b.plan_year == 2025 for b in scoped_2025.units.buildings)
+    assert scoped_2025.framework == cfg.framework

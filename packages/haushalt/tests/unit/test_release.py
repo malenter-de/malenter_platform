@@ -2926,8 +2926,8 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
         ),
         "datapackage.json": (
-            16703,
-            "a5df30719e0d5ae9aef0e9f92ffbaa14ea96a89bda4c9f7af94fa13f18561843",
+            16711,
+            "bad5a09a12f8cdf37fb067ec5c334b84717fc2c66747472f6adfd2bc47a3c4da",
         ),
         "documents.csv": (
             526,
@@ -2935,7 +2935,7 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         "manifest.json": (
             1154,
-            "f7c6412163601aab4cca522106424d7f143147bea9d38678b935a8fa83e08f5a",
+            "1a3be6a4df409e0cff0ed7b8746fd2ca6d109e98762b544cac18cd351c40db15",
         ),
         "units.csv": (
             929,
@@ -5906,7 +5906,7 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
         framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
         units=UnitsConfig(
             moved=(
-                MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440104"),
+                MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440101"),
             ),
             buildings=(
                 BuildingUnit(
@@ -5936,13 +5936,15 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
     )
     assert len(evaluated) == 1
     ev = evaluated[0]
-    assert ev.moved_by_slug == {"produktbudget-120201": (2026, "440104")}
+    assert ev.moved_by_slug == {"produktbudget-120201": (2026, "440101")}
     assert ev.building_for_by_slug == {"produktbudget-430102": "produktbudget-440101"}
     assert ev.summary.refiled_tables[0].from_code == "1.1.1"
 
     class _InsertRecorder:
         def __init__(self) -> None:
+            self.unit_sql: str = ""
             self.unit_rows: list[tuple[Any, ...]] = []
+            self.correction_sql: str = ""
             self.correction_rows: list[tuple[Any, ...]] = []
 
         def execute(self, _q: str, _p: Any = None) -> None:
@@ -5950,8 +5952,10 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
 
         def executemany(self, query: str, params: Any) -> None:
             if "INSERT INTO published.haushalt_unit" in query:
+                self.unit_sql = query
                 self.unit_rows.extend(params)
             elif "INSERT INTO published.haushalt_correction" in query:
+                self.correction_sql = query
                 self.correction_rows.extend(params)
 
     rec = _InsertRecorder()
@@ -5962,28 +5966,61 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
         instance=instance,
         evaluated=ev,
     )
-    by_slug = {r[2]: r for r in rec.unit_rows}
-    assert by_slug["gesamtbudget"][8:] == (True, None, None, None)
-    assert by_slug["produktbudget-120201"][8:] == (False, 2026, "440104", None)
-    assert by_slug["produktbudget-430102"][8:] == (False, None, None, "produktbudget-440101")
-    assert by_slug["produktbudget-440101"][8:] == (False, None, None, None)
-    assert len(rec.correction_rows) == 1
-    assert rec.correction_rows[0][24] is False
-    assert rec.correction_rows[0][25] == "1.1.1"
 
-    # Unmatched moved unit aborts release naming the entry (Req 4).
+    # Map each inserted tuple against the actual SQL column names so swapping any two columns fails.
+    def _parse_insert_cols(sql: str) -> list[str]:
+        import re as _re
+
+        m = _re.search(r"INSERT INTO\s+[\w.]+\s*\(([^)]+)\)", sql, _re.DOTALL)
+        assert m is not None, f"Could not parse INSERT columns from {sql!r}"
+        return [c.strip() for c in m.group(1).split(",") if c.strip()]
+
+    unit_cols = _parse_insert_cols(rec.unit_sql)
+    units_by_slug = {
+        dict(zip(unit_cols, r, strict=True))["slug"]: dict(zip(unit_cols, r, strict=True))
+        for r in rec.unit_rows
+    }
+    assert units_by_slug["gesamtbudget"]["is_whole_budget"] is True
+    assert units_by_slug["gesamtbudget"]["moved_to_year"] is None
+    assert units_by_slug["produktbudget-120201"]["is_whole_budget"] is False
+    assert units_by_slug["produktbudget-120201"]["moved_to_year"] == 2026
+    assert units_by_slug["produktbudget-120201"]["moved_to_key"] == "440101"
+    assert units_by_slug["produktbudget-430102"]["building_for_slug"] == "produktbudget-440101"
+    assert units_by_slug["produktbudget-440101"]["building_for_slug"] is None
+
+    corr_cols = _parse_insert_cols(rec.correction_sql)
+    assert len(rec.correction_rows) == 1
+    corr_map = dict(zip(corr_cols, rec.correction_rows[0], strict=True))
+    assert corr_map["unit_is_whole_budget"] is False
+    assert corr_map["printed_code"] == "1.1.1"
+
+    # Unmatched moved unit slug aborts release naming the entry (Req 4).
     bad_move_instance = InstanceConfig(
         root=Path("/tmp/inst"),
         area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
         root_levels=("Gesamtbudget",),
         units=UnitsConfig(
             moved=(
-                MovedUnit(plan_year=2026, slug="produktbudget-missing", year=2026, key="440104"),
+                MovedUnit(plan_year=2026, slug="produktbudget-missing", year=2026, key="440101"),
             ),
         ),
     )
     with pytest.raises(InstanceConfigError, match="produktbudget-missing"):
         _evaluate_plans(_FakeEvalCursor(), [loaded], bad_move_instance, hold_backs=())  # type: ignore[arg-type]
+
+    # Unmatched moved destination key in a loaded plan year aborts release naming the key (M1).
+    bad_target_instance = InstanceConfig(
+        root=Path("/tmp/inst"),
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        units=UnitsConfig(
+            moved=(
+                MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="999999"),
+            ),
+        ),
+    )
+    with pytest.raises(InstanceConfigError, match="999999"):
+        _evaluate_plans(_FakeEvalCursor(), [loaded], bad_target_instance, hold_backs=())  # type: ignore[arg-type]
 
     # Unmatched building relation aborts release naming the entry (Req 4).
     bad_building_instance = InstanceConfig(

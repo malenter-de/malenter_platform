@@ -431,7 +431,7 @@ export interface components {
 				key: string | null;
 				/** @description Its name as printed. */
 				name: string;
-				/** @description True when the target unit represents the whole budget (the overall plan table or a level declared in `root_levels`); false otherwise. */
+				/** @description True when the target unit represents the whole budget (the overall plan table, annual accounts, or a level declared in `root_levels`); false otherwise. */
 				is_whole_budget?: boolean;
 			};
 			statement: components["schemas"]["Statement"];
@@ -506,7 +506,7 @@ export interface components {
 			code: string | null;
 			/** @description Its name as printed. */
 			name: string;
-			/** @description True when this unit represents the whole budget (the overall plan table or a level declared in `root_levels`); false otherwise. */
+			/** @description True when this unit represents the whole budget (the overall plan table, annual accounts, or a level declared in `root_levels`); false otherwise. */
 			is_whole_budget?: boolean;
 			/** @description Present when this unit was moved to another unit according to the instance's unit moves; null or absent otherwise. */
 			moved_to?: components["schemas"]["UnitMove"] | null;

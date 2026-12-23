@@ -32,7 +32,7 @@ columns:
     description: The unit directly above it; null at the top.
   - name: is_whole_budget
     type: boolean
-    description: "Whether this unit represents the whole budget (either an overall plan table or a level declared in root_levels)."
+    description: "Whether this unit represents the whole budget (overall plan table, annual accounts, or a level declared in root_levels)."
   - name: moved_to_year
     type: integer
     nullable: true

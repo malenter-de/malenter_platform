@@ -6,6 +6,7 @@ touching a database or the filesystem.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -44,6 +45,8 @@ _VERDICT_MISSING = re.compile(
 _MISSING_ROW_COL_PROBLEM = re.compile(r"^row (\d+): no amount in column \[([\d,\s]+)\]$")
 _MISSING_SUBROW_COL_PROBLEM = re.compile(r"^row (\d+[a-f]): no amount in column \[([\d,\s]+)\]$")
 _AMEND_COLUMN_KINDS = frozenset({"result", "plan", "commitment"})
+_PRINTED_MOVED_NOTE_RE = re.compile(r"\bab\s+(\d{4})\s*:\s*([A-Za-z0-9.-]+)", re.IGNORECASE)
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -727,12 +730,18 @@ def match_unit_moves(
 ) -> dict[int, MovedUnit]:
     """Match ``[[units.moved]]`` entries from ``instance.toml`` against loaded budget-plan units.
 
+    Validates both that ``slug`` matches a budget-plan unit of ``plan_year`` and,
+    whenever ``year`` is among the loaded budget plan years, that destination
+    ``key`` matches a budget-plan unit of ``year``. Also logs a warning when a
+    loaded budget-plan unit carries a printed ``ab YYYY: <key>`` note with no
+    matching ``[[units.moved]]`` entry.
+
     Raises:
         InstanceConfigError: If any entry matches no budget-plan unit of its
-            ``plan_year``, matches multiple units, or duplicates another entry.
+            ``plan_year``, matches multiple units, duplicates another entry, or
+            names a destination ``key`` missing from a loaded ``year`` plan.
     """
-    if not moves:
-        return {}
+    loaded_plan_years = {unit.plan_year for unit in units if unit.kind != "annual_accounts"}
 
     matched: dict[int, MovedUnit] = {}
     for entry in moves:
@@ -755,11 +764,40 @@ def match_unit_moves(
                 f"(matches multiple units of plan {entry.plan_year}): {entry.describe()}"
             )
             raise InstanceConfigError(msg)
+        if entry.year in loaded_plan_years:
+            has_target = any(
+                unit.kind != "annual_accounts"
+                and unit.plan_year == entry.year
+                and unit.key == entry.key
+                and (entry.year != entry.plan_year or unit.slug != entry.slug)
+                for unit in units
+            )
+            if not has_target:
+                msg = (
+                    "Unknown units.moved entry in instance.toml "
+                    f"(destination key {entry.key!r} matches no unit of plan {entry.year}): "
+                    f"{entry.describe()}"
+                )
+                raise InstanceConfigError(msg)
         unit_index = unit_indices[0]
         if unit_index in matched:
             msg = f"Duplicate units.moved entry in instance.toml: {entry.describe()}"
             raise InstanceConfigError(msg)
         matched[unit_index] = entry
+
+    for index, unit in enumerate(units):
+        if unit.kind == "annual_accounts" or index in matched:
+            continue
+        note_match = _PRINTED_MOVED_NOTE_RE.search(unit.name)
+        if note_match is not None:
+            logger.warning(
+                "Budget plan %d unit %r carries printed move note %r (%r) with no "
+                "[[units.moved]] entry in instance.toml",
+                unit.plan_year,
+                unit.slug,
+                note_match.group(0),
+                unit.name,
+            )
 
     return matched
 

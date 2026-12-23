@@ -832,8 +832,8 @@ components:
               type: boolean
               description: >-
                 True when the target unit represents the whole budget (the
-                overall plan table or a level declared in `root_levels`); false
-                otherwise.
+                overall plan table, annual accounts, or a level declared in
+                `root_levels`); false otherwise.
         statement: {$ref: "#/components/schemas/Statement"}
         part:
           type: integer
@@ -969,7 +969,8 @@ components:
           type: boolean
           description: >-
             True when this unit represents the whole budget (the overall plan
-            table or a level declared in `root_levels`); false otherwise.
+            table, annual accounts, or a level declared in `root_levels`);
+            false otherwise.
         moved_to:
           description: >-
             Present when this unit was moved to another unit according to the

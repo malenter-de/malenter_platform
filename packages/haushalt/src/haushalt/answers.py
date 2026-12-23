@@ -43,7 +43,7 @@ from haushalt.kinds import (
     resolve_statement_leaves,
     supplemental_financing_rows,
 )
-from haushalt.load import OVERALL_PLAN_UNIT
+from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
 from malenter.freeze import (
@@ -57,6 +57,7 @@ from malenter.freeze import (
 
 DATASET_ID = "haushalt"
 LENSES: tuple[str, ...] = ("task", "department")
+_DEFAULT_WHOLE_BUDGET_LEVELS = frozenset((OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level))
 
 ACCOUNTS_UNIT_SLUG = "jahresabschluss"
 _RESULT_ROW_FIELDS: tuple[tuple[str, int], ...] = PARTIAL_RESULT_FORM.summary_fields
@@ -588,8 +589,8 @@ def _load_release_scoped(
                     corrected_eur=None if c[19] is None else int(c[19]),
                     note=str(c[20]),
                     note_en=None if c[21] is None else str(c[21]),
-                    unit_is_whole_budget=bool(c[22]) if len(c) > 22 else False,
-                    printed_code=None if len(c) <= 23 or c[23] is None else str(c[23]),
+                    unit_is_whole_budget=bool(c[22]),
+                    printed_code=None if c[23] is None else str(c[23]),
                 )
             )
         documents = tuple(
@@ -632,10 +633,10 @@ def _load_release_scoped(
                     code=None if r[4] is None else str(r[4]),
                     name=str(r[5]),
                     parent_slug=None if r[6] is None else str(r[6]),
-                    is_whole_budget=bool(r[7]) if len(r) > 7 else False,
-                    moved_to_year=None if len(r) <= 8 or r[8] is None else int(r[8]),
-                    moved_to_key=None if len(r) <= 9 or r[9] is None else str(r[9]),
-                    building_for_slug=None if len(r) <= 10 or r[10] is None else str(r[10]),
+                    is_whole_budget=bool(r[7]),
+                    moved_to_year=None if r[8] is None else int(r[8]),
+                    moved_to_key=None if r[9] is None else str(r[9]),
+                    building_for_slug=None if r[10] is None else str(r[10]),
                 )
                 for r in unit_rows
             )
@@ -1044,7 +1045,7 @@ def _correction_dict(corr: CorrectionRow) -> dict[str, Any]:
             "key": corr.unit_key,
             "name": corr.unit_name,
             "is_whole_budget": corr.unit_is_whole_budget
-            or corr.unit_level == OVERALL_PLAN_UNIT.level,
+            or corr.unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS,
         },
         "statement": corr.statement,
         "part": corr.part,
@@ -1144,7 +1145,7 @@ def _unit_ref_dict(unit: UnitRow) -> dict[str, Any]:
         "key": unit.key,
         "code": unit.code,
         "name": unit.name,
-        "is_whole_budget": unit.is_whole_budget or unit.level == OVERALL_PLAN_UNIT.level,
+        "is_whole_budget": unit.is_whole_budget or unit.level in _DEFAULT_WHOLE_BUDGET_LEVELS,
     }
     if unit.moved_to_year is not None and unit.moved_to_key is not None:
         out["moved_to"] = {"year": unit.moved_to_year, "key": unit.moved_to_key}

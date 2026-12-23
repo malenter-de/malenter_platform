@@ -21,8 +21,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE published.haushalt_unit ADD COLUMN is_whole_budget boolean NOT NULL DEFAULT false",
     (
         "COMMENT ON COLUMN published.haushalt_unit.is_whole_budget IS "
-        "'Whether this unit represents the whole budget (either an overall plan table or a level "
-        "declared in root_levels).'"
+        "'Whether this unit represents the whole budget (overall plan table, annual accounts, or "
+        "a level declared in root_levels).'"
     ),
     "ALTER TABLE published.haushalt_unit ADD COLUMN moved_to_year integer",
     (
@@ -66,8 +66,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_correction.unit_is_whole_budget IS "
-        "'Whether the target unit represents the whole budget (an overall plan table or a level "
-        "declared in root_levels).'"
+        "'Whether the target unit represents the whole budget (overall plan table, annual "
+        "accounts, or a level declared in root_levels).'"
     ),
     """
     ALTER TABLE published.haushalt_correction

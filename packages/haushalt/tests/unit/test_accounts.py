@@ -561,7 +561,19 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                 self._rows = []
             elif "FROM published.haushalt_unit" in q:
                 self._rows = [
-                    (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+                    (
+                        u.plan_year,
+                        u.slug,
+                        u.level,
+                        u.key,
+                        u.code,
+                        u.name,
+                        u.parent_slug,
+                        u.is_whole_budget,
+                        u.moved_to_year,
+                        u.moved_to_key,
+                        u.building_for_slug,
+                    )
                     for u in combined.units
                 ]
             elif "FROM published.haushalt_amount" in q:

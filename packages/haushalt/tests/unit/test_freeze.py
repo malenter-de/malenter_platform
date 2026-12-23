@@ -272,7 +272,19 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         [],
         [
-            (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+            (
+                u.plan_year,
+                u.slug,
+                u.level,
+                u.key,
+                u.code,
+                u.name,
+                u.parent_slug,
+                u.is_whole_budget,
+                u.moved_to_year,
+                u.moved_to_key,
+                u.building_for_slug,
+            )
             for u in sample_release.units
         ],
         [
