@@ -1781,3 +1781,383 @@ test("R2 L1: AI brief /haushalt-steuern.txt preserves non-overview grants in 202
 		assert.match(briefEn, /Transferaufwendungen \(row 15\): €5,132,800/);
 	});
 });
+
+test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dropped", () => {
+	const origSha = "a".repeat(64);
+	const suppSha = "b".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const origDoc = {
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: suppSha,
+		pages: 200,
+		source_date: "2026-12-01",
+	};
+	const unitDetail = {
+		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [2_650_000],
+						replaced: [
+							{
+								amount_eur: 3_700_000,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4013000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gewerbesteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 2_000_000,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 1,
+						item: "4034000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Zweitwohnungssteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 1_700_000,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	const obs = (amountEur) => ({
+		fiscal_year: 2026,
+		amount_eur: amountEur,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "gewerbesteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				budget_row: 1,
+				account: "4013000",
+				values: [obs(2_650_000)],
+			},
+			{
+				code: "zweitwohnungssteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Zweitwohnungssteuer",
+				label_en: "Second-home tax",
+				budget_row: 1,
+				account: "4034000",
+				values: [obs(0)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	const known = resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]);
+	assert.equal(known.get("4034000")?.amountEur, 0, "printed 0 EUR tax must be present in accountsByCode");
+
+	const unitNotice = buildUnitTableSupplementNotice({
+		table: unitDetail.tables[0],
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		detail: unitDetail,
+		taxOverview,
+	});
+	assert.ok(unitNotice);
+	const unitLines = [...unitNotice.topChanges, ...unitNotice.allChanges].map((c) => c.formattedLine);
+	const secondHomeUnit = unitLines.find((line) => /Zweitwohnungssteuer/.test(line));
+	assert.ok(secondHomeUnit, "unit notice must report the cut to 0 EUR");
+	assert.doesNotMatch(secondHomeUnit, /nicht mehr einzeln ausgewiesen/);
+	assert.match(secondHomeUnit, /0 €/);
+
+	const acctNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1]),
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(acctNotice);
+	const acctLines = [...acctNotice.topChanges, ...acctNotice.allChanges].map((c) => c.formattedLine);
+	const secondHomeAcct = acctLines.find((line) => /Zweitwohnungssteuer/.test(line));
+	assert.ok(secondHomeAcct, "account-lines notice must report the cut to 0 EUR");
+	assert.doesNotMatch(secondHomeAcct, /nicht mehr einzeln ausgewiesen/);
+	assert.match(secondHomeAcct, /0 €/);
+});
+
+test("dropped item with original 0 EUR and no figure in force is not reported as a change", () => {
+	const origSha = "a".repeat(64);
+	const suppSha = "b".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const origDoc = {
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: suppSha,
+		pages: 200,
+		source_date: "2026-12-01",
+	};
+	const unitDetail = {
+		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 64,
+						amounts: [6_573_700],
+						replaced: [
+							{
+								amount_eur: 6_285_200,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Schlüsselzuweisungen",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 5_905_500,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4131000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Zuweisungen für übergemeindliche Aufgaben",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 110_000,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+					{
+						row: 2,
+						item: "4142000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Zuweisung Gemeinde Kreis",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{
+								amount_eur: 0,
+								document_sha256: origSha,
+								page: 584,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 64,
+							},
+						],
+					},
+				],
+			},
+		],
+	};
+	const obs = (amountEur) => ({
+		fiscal_year: 2026,
+		amount_eur: amountEur,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "schluesselzuweisungen_land",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs(6_059_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige allgemeine Finanzzuweisungen",
+				label_en: "Other general grants",
+				budget_row: 2,
+				account: null,
+				values: [obs(462_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	const acctNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([2]),
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(acctNotice);
+	const acctLines = [...acctNotice.topChanges, ...acctNotice.allChanges].map((c) => c.formattedLine);
+	assert.ok(acctLines.some((line) => /übergemeindliche Aufgaben/.test(line)));
+	assert.ok(
+		!acctLines.some((line) => /Zuweisung Gemeinde Kreis/.test(line)),
+		"original 0 EUR item with no figure in force must not appear in allChanges",
+	);
+
+	const unitNotice = buildUnitTableSupplementNotice({
+		table: unitDetail.tables[0],
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		detail: unitDetail,
+		taxOverview,
+	});
+	assert.ok(unitNotice);
+	const unitLines = [...unitNotice.topChanges, ...unitNotice.allChanges].map((c) => c.formattedLine);
+	assert.ok(
+		!unitLines.some((line) => /Zuweisung Gemeinde Kreis/.test(line)),
+		"original 0 EUR item with no figure in force must not appear in unit table notice",
+	);
+});
+
+test("AI taxes brief names the in-force column header when original and in-force columns stand side by side", async () => {
+	await withSupplemented2026Build(async (outDir) => {
+		const briefDe = await readFile(path.join(outDir, "haushalt-steuern.txt"), "utf8");
+		const briefEn = await readFile(path.join(outDir, "en/budget-taxes.txt"), "utf8");
+
+		// Both 2026 columns are present in the details table; the note must explicitly name
+		// the in-force column header ("2026 (Plan)" / "2026 (plan)") and distinguish it from
+		// the exact original-plan column ("2026 (Ursprungsplan)" / "2026 (orig. plan)").
+		assert.match(briefDe, /\|2026 \(Ursprungsplan\)\|2026 \(Plan\)/);
+		assert.match(briefDe, /Spalte „2026 \(Plan\)“[^\n]*gültig/i);
+		assert.match(briefDe, /„2026 \(Ursprungsplan\)“/);
+
+		assert.match(briefEn, /\|2026 \(orig\. plan\)\|2026 \(plan\)/);
+		assert.match(briefEn, /column “2026 \(plan\)”[^\n]*in force/i);
+		assert.match(briefEn, /“2026 \(orig\. plan\)”/);
+	});
+});
