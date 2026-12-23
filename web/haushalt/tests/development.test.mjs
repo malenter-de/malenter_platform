@@ -573,6 +573,31 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 	assert.ok(model.debt.nonPublicNote?.includes("2021"));
 	const debtCsv = decodeDataCsv(model.debt.csvHref);
 	assert.ok(debtCsv.includes("2021,,"), "2021 total debt cell must be empty in CSV, never 0");
+	// L3 (review 3): CSV headers contain no raw `_per_` unit codes, headers are unique, and break cells never double the year
+	const statsModelDe = prepareFinanceStatsPageModel(richStats, pop, "de");
+	for (const [label, href] of [
+		["dev debt", model.debt.csvHref],
+		["dev taxes", model.taxes.csvHref],
+		["dev taxRates", model.taxRates.csvHref],
+		["dev districtState", model.districtState.csvHref],
+		["stats debt", statsModelDe.debtChart.csvHref],
+		["stats all", statsModelDe.allTable.csvHref],
+	]) {
+		const decoded = decodeDataCsv(href);
+		const headerLine = decoded.split(/\r?\n/)[0] ?? "";
+		assert.ok(!headerLine.includes("_per_"), `L3 (${label}): CSV header must not contain raw '_per_': ${headerLine}`);
+		const cols = headerLine.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.trim());
+		assert.equal(new Set(cols).size, cols.length, `L3 (${label}): CSV headers must be unique: ${headerLine}`);
+		assert.ok(
+			!/\b(20\d{2}):\s*\1\b/.test(decoded),
+			`L3 (${label}): CSV break cell must not repeat year twice ("2025: 2025 ..."): ${decoded.slice(0, 400)}`,
+		);
+	}
+	const statsDebtHeader = decodeDataCsv(statsModelDe.debtChart.csvHref).split(/\r?\n/)[0] ?? "";
+	assert.ok(
+		statsDebtHeader.includes("Statistikamt") || statsDebtHeader.includes("Statistisches Amt"),
+		`L3: /statistik/ debt CSV second per-resident header must name its source: ${statsDebtHeader}`,
+	);
 
 	// Q2: Taxes
 	assert.ok(model.taxes);
