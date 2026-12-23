@@ -1997,3 +1997,110 @@ test("Review 2 F4: /statistik/ all-indicators table marks cells at documented br
 		`F4: break year 2016 yoy cell must carry break note, got: ${yoyRow.cellBreaks?.[idx2016]}`,
 	);
 });
+
+test("Review 2 F5: development model resolves account codes from tax-overview API including 4112000 key grants", async () => {
+	const richStats = await buildRichStatsFixture("999990000000", "Musterstadt");
+	const pop = JSON.parse(await readFile(popFixturePath, "utf8"));
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const taxOverview = buildSampleTaxOverview("999990000000", "Musterstadt");
+
+	// Remap overview lines to alternate / 4112000 account selectors (none of the old hardcoded 4012000/4111000/5372000).
+	const gbLine = taxOverview.lines.find((l) => l.code === "grundsteuer_b");
+	const kgLine = taxOverview.lines.find((l) => l.code === "schluesselzuweisungen");
+	const dlLine = taxOverview.lines.find((l) => l.code === "kreisumlage");
+	assert.ok(gbLine && kgLine && dlLine);
+	gbLine.account = "3012000";
+	kgLine.account = "4112000";
+	dlLine.account = "5379000";
+
+	const accounts2024 = {
+		release: budget.release,
+		area: budget.area,
+		fiscal_year: 2024,
+		document: budget.plans[0].document,
+		columns: [{ fiscal_year: 2024, role: "actual", label: "Ergebnis 2024" }],
+		result: [
+			{
+				row: 1,
+				label: "Steuern",
+				feeds: 10,
+				sign: 1,
+				amounts: [1920000],
+				items: [{ item: "3012000", label: "Grundsteuer B", amounts: [1920000], page: 10 }],
+			},
+			{
+				row: 2,
+				label: "Zuweisungen",
+				feeds: 10,
+				sign: 1,
+				amounts: [4500000],
+				items: [{ item: "4112000", label: "Schlüsselzuweisungen Zentrale Orte", amounts: [4500000], page: 11 }],
+			},
+			{
+				row: 15,
+				label: "Transferaufwendungen",
+				feeds: 18,
+				sign: 1,
+				amounts: [4400000],
+				items: [{ item: "5379000", label: "Kreisumlage", amounts: [4400000], page: 12 }],
+			},
+		],
+		financial: [],
+		checks: { plan_comparisons: [], previous_year: null },
+	};
+
+	const model = prepareDevelopmentPageModel({
+		financeStats: richStats,
+		population: pop,
+		budget,
+		taxOverview,
+		accountsByYear: new Map([[2024, accounts2024]]),
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "de",
+	});
+
+	const taxAccRow2024 = model.taxes?.tableRows.find((r) => r.year === 2024 && r.sourceKind === "accounts");
+	assert.equal(
+		taxAccRow2024?.values[0]?.state,
+		"value",
+		"F5: taxes accounts must resolve property tax B from taxOverview.account (3012000)",
+	);
+	const distRow2024 = model.districtState?.tableRows.find((r) => r.year === 2024);
+	assert.equal(
+		distRow2024?.keyGrantsAccounts.state,
+		"value",
+		"F5: district-state accounts must resolve 4112000 key grants from taxOverview.account",
+	);
+	assert.equal(
+		distRow2024?.keyGrantsAccounts.state === "value" ? distRow2024.keyGrantsAccounts.formatted.exact : null,
+		distRow2024?.keyGrantsOverview.state === "value" ? distRow2024.keyGrantsOverview.formatted.exact : null,
+		"F5: 4112000 accounts series must equal overview line in shared year 2024",
+	);
+	assert.equal(
+		distRow2024?.districtLevyAccounts.state,
+		"value",
+		"F5: district-state accounts must resolve district levy from taxOverview.account (5379000)",
+	);
+
+	// Also verify a prefix selector ("411") sums both 4111000 and 4112000 key grants in the shared year.
+	kgLine.account = "411";
+	accounts2024.result[1].items = [
+		{ item: "4111000", label: "Schlüsselzuweisungen Land", amounts: [4250000], page: 11 },
+		{ item: "4112000", label: "Schlüsselzuweisungen Zentrale Orte", amounts: [250000], page: 11 },
+	];
+	const modelPrefix = prepareDevelopmentPageModel({
+		financeStats: richStats,
+		population: pop,
+		budget,
+		taxOverview,
+		accountsByYear: new Map([[2024, accounts2024]]),
+		accountingSwitch: { doppikSinceYear: 2019, doppikSince: "2019-01-01", source: "instance.toml" },
+		locale: "de",
+	});
+	const distPrefix2024 = modelPrefix.districtState?.tableRows.find((r) => r.year === 2024);
+	assert.equal(
+		distPrefix2024?.keyGrantsAccounts.state === "value" ? distPrefix2024.keyGrantsAccounts.formatted.exact : null,
+		distPrefix2024?.keyGrantsOverview.state === "value" ? distPrefix2024.keyGrantsOverview.formatted.exact : null,
+		"F5: prefix selector '411' must sum 4111000 + 4112000 to match overview in 2024",
+	);
+});
