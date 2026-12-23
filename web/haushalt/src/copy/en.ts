@@ -1358,9 +1358,9 @@ export const en: Copy = {
 			"Key grants from the state and levies to the district per resident (Wegweiser Kommune) and in euros from the budget-plan overview (rounded to €1,000) and annual accounts (exact); not adjusted for inflation.",
 		q4ColKeyGrantsPerRes: "Key grants per res. (Wegweiser)",
 		q4ColLevyPerRes: "District/assoc. levy per res. (Wegweiser)",
-		q4ColKeyGrantsOverview: "Key grants (overview, €1,000)",
-		q4ColDistrictLevyOverview: "District levy (overview, €1,000)",
-		q4ColTradeLevyOverview: "Trade tax levy (overview, €1,000)",
+		q4ColKeyGrantsOverview: "Key grants (overview, EUR, rounded to 1,000)",
+		q4ColDistrictLevyOverview: "District levy (overview, EUR, rounded to 1,000)",
+		q4ColTradeLevyOverview: "Trade tax levy (overview, EUR, rounded to 1,000)",
 		q4ColKeyGrantsAccounts: "Key grants (annual accounts)",
 		q4ColDistrictLevyAccounts: "District levy (annual accounts)",
 		q4SentencePostBreak:

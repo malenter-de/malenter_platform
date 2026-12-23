@@ -1426,9 +1426,9 @@ export const de = {
 			"Schlüsselzuweisungen vom Land und Umlagen an den Kreis je Einwohnerin und Einwohner (Wegweiser Kommune) sowie in Euro laut Übersicht der Haushaltspläne (auf 1.000 € gerundet) und Jahresabschlüssen (genau); nicht preisbereinigt.",
 		q4ColKeyGrantsPerRes: "Schlüsselzuweisungen je Einw. (Wegweiser)",
 		q4ColLevyPerRes: "Kreis-/Amtsumlage je Einw. (Wegweiser)",
-		q4ColKeyGrantsOverview: "Schlüsselzuweisungen (Übersicht, T€)",
-		q4ColDistrictLevyOverview: "Kreisumlage (Übersicht, T€)",
-		q4ColTradeLevyOverview: "Gewerbesteuerumlage (Übersicht, T€)",
+		q4ColKeyGrantsOverview: "Schlüsselzuweisungen (Übersicht, EUR, gerundet auf 1.000)",
+		q4ColDistrictLevyOverview: "Kreisumlage (Übersicht, EUR, gerundet auf 1.000)",
+		q4ColTradeLevyOverview: "Gewerbesteuerumlage (Übersicht, EUR, gerundet auf 1.000)",
 		q4ColKeyGrantsAccounts: "Schlüsselzuweisungen (Jahresabschluss)",
 		q4ColDistrictLevyAccounts: "Kreisumlage (Jahresabschluss)",
 		q4SentencePostBreak:

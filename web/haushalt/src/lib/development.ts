@@ -2005,9 +2005,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			csvHeaders.push(`${dev.q4ColLevyPerRes} (${fsCopy.units.EUR_per_resident})`);
 		}
 		if (hasOverviewEurQ4) {
-			csvHeaders.push(`${dev.q4ColKeyGrantsOverview} (EUR)`);
-			csvHeaders.push(`${dev.q4ColDistrictLevyOverview} (EUR)`);
-			csvHeaders.push(`${dev.q4ColTradeLevyOverview} (EUR)`);
+			csvHeaders.push(dev.q4ColKeyGrantsOverview);
+			csvHeaders.push(dev.q4ColDistrictLevyOverview);
+			csvHeaders.push(dev.q4ColTradeLevyOverview);
 			csvHeaders.push(dev.colKind);
 		}
 		if (hasAccountsEurQ4) {
