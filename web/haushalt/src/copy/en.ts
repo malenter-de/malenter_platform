@@ -2539,6 +2539,8 @@ export const en: Copy = {
 			"Note on {year} supplement: The supplementary budget prints row sums only for {year} ({rowSums}); column “{colHeader}” therefore shows the individual accounts from the original {year} budget plan before the supplement (pages: {taxPath}, {transferPath}; in-force sums at {incomePath}, supplement comparison at {supplementPath}).",
 		sec5TaxOverviewRowSumsNote:
 			"Individual items for {year} from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear} (page {page}), rounded to €1,000. In-force row totals per supplement (exact): {rowSums}.",
+		sec5TaxOverviewTwoColsNote:
+			"For {year}, column “{inForceCol}” is in force (individual items from the preliminary report of the {ordinal} supplementary budget {sourcePlanYear}, page {page}, rounded to €1,000; calculated remainder exact); “{origCol}” shows the exact individual accounts of the original plan before the supplement. In-force row totals per supplement (exact): {rowSums}.",
 		sec5PartialRemainderRowLabel: "Remaining items in this row (calculated remainder)",
 		sec5RowSumEntry: "{label} (row {row}): {amount}",
 		sec5ColAccount: "Item",

@@ -805,6 +805,23 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 			taxOverview,
 		);
 		const tovMeta = tAcc.taxOverviewSource ?? trAcc.taxOverviewSource ?? levies?.transfers.taxOverviewSource;
+
+		// When a partial preliminary-report overview covers some accounts of a row while
+		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
+		// alongside the in-force rounded column so non-overview grants are not lost to "–".
+		let partialOrigVals: Map<string, number> | null = null;
+		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
+			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
+			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
+			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
+			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
+				partialOrigVals = new Map<string, number>();
+				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
+				for (const l of rTr.accounts) addDet(partialOrigVals, "transfer", l.item, l.label, l.amount);
+				for (const l of rLev.accounts) addDet(partialOrigVals, "levy", l.item, l.label, l.amount);
+			}
+		}
+
 		if (tovMeta) {
 			const rowSums = (
 				[
@@ -825,38 +842,36 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 						amount: fmtEuro(sum as number, locale, dash),
 					}),
 				);
+			const inForceColHeader = fill(src.role === "actual" ? cb.sec5YearColActual : cb.sec5YearColPlan, {
+				year: fy.fiscal_year,
+			});
+			const origColHeader = fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year });
 			suppNotes.push(
-				rowSums.length
-					? fill(cb.sec5TaxOverviewRowSumsNote, {
+				partialOrigVals?.size && rowSums.length
+					? fill(cb.sec5TaxOverviewTwoColsNote, {
 							year: fy.fiscal_year,
+							inForceCol: inForceColHeader,
+							origCol: origColHeader,
 							ordinal: formatOrdinal(tovMeta.supplement, locale),
 							sourcePlanYear: tovMeta.sourcePlanYear,
 							page: tovMeta.page,
 							rowSums: rowSums.join(", "),
 						})
-					: fill(t.income.taxOverviewSourceNote, {
-							year: fy.fiscal_year,
-							ordinal: formatOrdinal(tovMeta.supplement, locale),
-							sourcePlanYear: tovMeta.sourcePlanYear,
-							page: tovMeta.page,
-						}),
+					: rowSums.length
+						? fill(cb.sec5TaxOverviewRowSumsNote, {
+								year: fy.fiscal_year,
+								ordinal: formatOrdinal(tovMeta.supplement, locale),
+								sourcePlanYear: tovMeta.sourcePlanYear,
+								page: tovMeta.page,
+								rowSums: rowSums.join(", "),
+							})
+						: fill(t.income.taxOverviewSourceNote, {
+								year: fy.fiscal_year,
+								ordinal: formatOrdinal(tovMeta.supplement, locale),
+								sourcePlanYear: tovMeta.sourcePlanYear,
+								page: tovMeta.page,
+							}),
 			);
-		}
-
-		// When a partial preliminary-report overview covers some accounts of a row while
-		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
-		// alongside the in-force rounded column so non-overview grants are not lost to "–".
-		let partialOrigVals: Map<string, number> | null = null;
-		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col);
-			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
-				partialOrigVals = new Map<string, number>();
-				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
-				for (const l of rTr.accounts) addDet(partialOrigVals, "transfer", l.item, l.label, l.amount);
-				for (const l of rLev.accounts) addDet(partialOrigVals, "levy", l.item, l.label, l.amount);
-			}
 		}
 
 		const vals = new Map<string, number>();

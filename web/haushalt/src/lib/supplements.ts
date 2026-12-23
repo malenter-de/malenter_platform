@@ -1053,6 +1053,7 @@ export function buildUnitTableSupplementNotice(params: {
 				}
 			}
 			if (inForce === rep.amount_eur) continue;
+			if (inForce === null && rep.amount_eur === 0) continue;
 			if (
 				isTaxOverviewRounded &&
 				inForce !== null &&
@@ -1508,6 +1509,7 @@ export function buildAccountLinesSupplementNotice(params: {
 					}
 				}
 				if (inForce === rep.amount_eur) continue;
+				if (inForce === null && rep.amount_eur === 0) continue;
 				if (
 					isTaxOverviewRounded &&
 					inForce !== null &&

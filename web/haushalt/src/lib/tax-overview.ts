@@ -195,7 +195,7 @@ export function resolveAcceptedTaxOverviewRow(
 		if (options?.section && line.section !== options.section) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
 		const obs = findSupplementTaxOverviewObservation(val, targetPlanYear);
-		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+		if (!obs || obs.supplement === null) continue;
 		matching.push({ line, obs });
 	}
 	if (matching.length === 0) return null;
@@ -227,10 +227,12 @@ export function resolveAcceptedTaxOverviewRow(
 		});
 	}
 
+	const nonZeroLines = matching.filter((m) => m.obs.amount_eur !== 0);
+
 	return {
 		row,
 		rowLabel,
-		lines: matching,
+		lines: nonZeroLines,
 		accountsByCode,
 		accountsSum,
 		printedUnitsRowSum,
@@ -292,10 +294,10 @@ export function resolveTaxOverviewPartialRow(
 		if (options?.section && line.section !== options.section) continue;
 		const val = line.values.find((v) => v.fiscal_year === col.fiscalYear);
 		const obs = findSupplementTaxOverviewObservation(val, targetPlanYear);
-		if (!obs || obs.supplement === null || obs.amount_eur === 0) continue;
+		if (!obs || obs.supplement === null) continue;
 		if (maxSupp !== null && obs.supplement < maxSupp) continue;
 		if (!line.account) {
-			hasUnmappedOverviewLine = true;
+			if (obs.amount_eur !== 0) hasUnmappedOverviewLine = true;
 			continue;
 		}
 		if (!unitItemCodes.has(line.account.trim())) continue;
@@ -330,10 +332,12 @@ export function resolveTaxOverviewPartialRow(
 		});
 	}
 
+	const nonZeroLines = matching.filter((m) => m.obs.amount_eur !== 0);
+
 	return {
 		row,
 		rowLabel,
-		lines: matching,
+		lines: nonZeroLines,
 		accountsByCode,
 		matchedSum,
 		printedUnitsRowSum,

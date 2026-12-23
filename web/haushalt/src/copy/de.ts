@@ -2631,6 +2631,8 @@ export const de = {
 			"Hinweis zum Nachtrag {year}: Der Nachtragshaushalt nennt für {year} nur Zeilensummen ({rowSums}); die Spalte „{colHeader}“ zeigt daher die Einzelkonten des ursprünglichen Haushaltsplans {year} vor dem Nachtrag (Seiten: {taxPath}, {transferPath}; gültige Summen unter {incomePath}, Nachtragsvergleich unter {supplementPath}).",
 		sec5TaxOverviewRowSumsNote:
 			"Einzelne Posten für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet. Gültige Zeilensummen laut Nachtrag (exakt): {rowSums}.",
+		sec5TaxOverviewTwoColsNote:
+			"Für {year} ist die Spalte „{inForceCol}“ gültig (einzelne Posten laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear}, Seite {page}, auf 1.000 € gerundet; rechnerischer Rest exakt); „{origCol}“ zeigt die exakten Einzelkonten des ursprünglichen Plans vor dem Nachtrag. Gültige Zeilensummen laut Nachtrag (exakt): {rowSums}.",
 		sec5PartialRemainderRowLabel: "Übrige Posten dieser Zeile (rechnerischer Rest)",
 		sec5RowSumEntry: "{label} (Zeile {row}): {amount}",
 		sec5ColAccount: "Posten",

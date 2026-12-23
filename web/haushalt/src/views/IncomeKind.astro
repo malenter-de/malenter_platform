@@ -394,6 +394,7 @@ for (const fy of navigableYears) {
 					}
 					if (rowItemsAllDropped && line.item !== null && inForce === null) continue;
 					if (inForce === rep.amount_eur) continue;
+					if (inForce === null && rep.amount_eur === 0) continue;
 					if (
 						isTaxOverviewRounded &&
 						inForce !== null &&
