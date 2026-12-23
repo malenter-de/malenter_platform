@@ -876,7 +876,7 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			.find((l) => l.startsWith("|") && /Grundsteuer B/i.test(l) && /%/.test(l));
 		assert.ok(taxesRateBLine, "L1: missing Grundsteuer B rate row in haushalt-steuern.txt");
 		assert.ok(
-			!/2004[^|\n]*→[^|\n]*2026/.test(taxesRateBLine),
+			!/2004[^|;\n]*→[^|;\n]*2026/.test(taxesRateBLine),
 			`L1: Grundsteuer B rate row must not span across the 2025 break in one arrow: ${taxesRateBLine}`,
 		);
 		assert.ok(
@@ -1285,7 +1285,7 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 			.find((l) => l.startsWith("|") && /Grundsteuer B|Property tax B/i.test(l) && /%/.test(l));
 		assert.ok(rateBLine, `${locale}: L1 missing Property tax B rate row`);
 		assert.ok(
-			!/2004[^|\n]*→[^|\n]*2026/.test(rateBLine),
+			!/2004[^|;\n]*→[^|;\n]*2026/.test(rateBLine),
 			`${locale}: L1 Property tax B rate row must not span across 2025 break: ${rateBLine}`,
 		);
 	}
@@ -1341,7 +1341,7 @@ test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concis
 			.find((l) => l.startsWith("|") && /Grundsteuer B|Property tax B/i.test(l) && /%/.test(l));
 		assert.ok(rateBLine, `${locale}: L1 missing Property tax B rate row`);
 		assert.ok(
-			!/2004[^|\n]*→[^|\n]*2026/.test(rateBLine),
+			!/2004[^|;\n]*→[^|;\n]*2026/.test(rateBLine),
 			`${locale}: L1 rate row must split per side of 2025 break: ${rateBLine}`,
 		);
 	}

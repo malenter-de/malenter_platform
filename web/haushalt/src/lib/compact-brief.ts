@@ -634,6 +634,23 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		`### ${cb.sec6DebtHeading}`,
 		"",
 	);
+	const summarizeCompactBreak = (kind: string, rawText: string): string => {
+		const sb = cb.sec6BreakShort;
+		if (kind === "population_basis") {
+			const m = rawText.match(/(?:zensus|census)\s*(\d{4})|(\d{4})\s*census/i);
+			const yr = m?.[1] ?? m?.[2];
+			return yr ? fill(sb.censusYear, { year: yr }) : sb.populationBasis;
+		}
+		if (kind === "accounting_basis") return sb.accountingBasis;
+		if (kind === "source") return sb.sourceSwitch;
+		if (kind === "definition") {
+			if (/kassenführer|operating a shared cash office/i.test(rawText)) return sb.cashOfficeOperator;
+			if (/einheitskass|shared.*cash office/i.test(rawText)) return sb.sharedCashOffice;
+			if (/kassenkredit|liquiditätskredit|cash credit|liquidity credit/i.test(rawText)) return sb.cashCredits;
+			return sb.definition;
+		}
+		return sb.definition;
+	};
 	const flatLabel = (s: string) => s.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
 	const debtSeriesNames: Record<string, string> = {
 		debt_core_total: flatLabel(cb.sec6DebtColTotal),
@@ -642,12 +659,8 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 		debt_core_per_resident: flatLabel(cb.sec6DebtColPerResStat),
 	};
 	const debtCodes = new Set(Object.keys(debtSeriesNames));
-	const buildDebtBlock = (opts: {
-		maxRows: number | null;
-		compactBreaks?: boolean;
-		shortSources?: boolean;
-		compactIntro?: boolean;
-	}): string[] => {
+	// Never drop a single year of debt data: keep all rows and name breaks concisely in our own short words.
+	const buildDebtBlock = (opts: { shortSources?: boolean; compactIntro?: boolean }): string[] => {
 		if (!fsModel?.debtChart?.tableRows.length || !financeStats) {
 			return [cb.sec6NoDebtStatsNote, ""];
 		}
@@ -663,8 +676,6 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 				r.wegweiserPerResident ? clean(r.wegweiserPerResident.display) : dash,
 				r.statOfficePerResident ? clean(r.statOfficePerResident.display) : dash,
 			]);
-		const shownRows =
-			opts.maxRows !== null && allDebtRows.length > opts.maxRows ? allDebtRows.slice(-opts.maxRows) : allDebtRows;
 		const debtBreakGroups = new Map<string, { year: number; kind: string; text: string; series: string[] }>();
 		for (const ind of debtIndicators) {
 			const shortName = debtSeriesNames[ind.code] ?? (locale === "de" ? ind.label_de : ind.label_en);
@@ -675,13 +686,13 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 				if (brk.fiscal_year <= minY || brk.fiscal_year > maxY) continue;
 				const rawText = (locale === "de" ? brk.text_de : brk.text_en).trim();
 				if (!rawText) continue;
-				const txt = opts.compactBreaks ? (rawText.split(";")[0]?.trim() ?? rawText) : rawText;
-				const key = opts.compactBreaks ? `${brk.fiscal_year}:${brk.kind}` : `${brk.fiscal_year}:${brk.kind}:${txt}`;
+				const summary = summarizeCompactBreak(brk.kind, rawText);
+				const key = `${brk.fiscal_year}:${summary}`;
 				const existing = debtBreakGroups.get(key);
 				if (existing) {
 					if (!existing.series.includes(shortName)) existing.series.push(shortName);
 				} else {
-					debtBreakGroups.set(key, { year: brk.fiscal_year, kind: brk.kind, text: txt, series: [shortName] });
+					debtBreakGroups.set(key, { year: brk.fiscal_year, kind: brk.kind, text: summary, series: [shortName] });
 				}
 			}
 		}
@@ -692,10 +703,10 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 			groupedDebtBreaks.length > 0
 				? groupedDebtBreaks.map((bn) => `${bn.year} (${bn.series.join(", ")}): ${bn.text}`).join(" | ")
 				: fsModel.debtChart.tableBreakNotes
-						.map((bn) => {
-							const txt = opts.compactBreaks ? (bn.text.split(";")[0]?.trim() ?? bn.text) : bn.text;
-							return `${bn.year} (${cb.sec6DebtColPerResPrimary}): ${txt}`;
-						})
+						.map(
+							(bn) =>
+								`${bn.year} (${debtSeriesNames.wegweiser_debt_core_per_resident}): ${summarizeCompactBreak(bn.kind, bn.text)}`,
+						)
 						.join(" | ");
 		const srcList = (debtSources.length > 0 ? debtSources : financeStats.sources)
 			.map((s) => (opts.shortSources ? s.publisher : `${s.publisher} (${s.title})`))
@@ -713,7 +724,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 					cb.sec6DebtColPerResPrimary,
 					cb.sec6DebtColPerResStat,
 				],
-				shownRows,
+				allDebtRows,
 				dash,
 			),
 			"",
@@ -727,7 +738,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 	};
 
 	const debtInsertIdx = lines.length;
-	lines.push(...buildDebtBlock({ maxRows: null }));
+	lines.push(...buildDebtBlock({}));
 
 	lines.push(`## ${cb.sec12Heading}`, "");
 	const heldBackDocs = documents.filter((d) => d.held_back > 0);
@@ -808,21 +819,9 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 
 	const sec12Idx = lines.indexOf(`## ${cb.sec12Heading}`);
 	if (sec12Idx > debtInsertIdx) {
-		const attempts: {
-			maxRows: number;
-			compactBreaks?: boolean;
-			shortSources?: boolean;
-			compactIntro?: boolean;
-		}[] = [
-			{ maxRows: 8 },
-			{ maxRows: 6 },
-			{ maxRows: 6, shortSources: true },
-			{ maxRows: 5, shortSources: true, compactBreaks: true },
-			{ maxRows: 4, shortSources: true, compactBreaks: true },
-			{ maxRows: 4, shortSources: true, compactBreaks: true, compactIntro: true },
-			{ maxRows: 3, shortSources: true, compactBreaks: true, compactIntro: true },
-			{ maxRows: 2, shortSources: true, compactBreaks: true, compactIntro: true },
-			{ maxRows: 1, shortSources: true, compactBreaks: true, compactIntro: true },
+		const attempts: { shortSources?: boolean; compactIntro?: boolean }[] = [
+			{ shortSources: true },
+			{ shortSources: true, compactIntro: true },
 		];
 		for (const opts of attempts) {
 			const trimmedLines = [...lines.slice(0, debtInsertIdx), ...buildDebtBlock(opts), ...lines.slice(sec12Idx)];
@@ -862,13 +861,31 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	if (fsModel?.taxRatesChart?.series.length) {
 		const rateRows = fsModel.taxRatesChart.series
 			.map((s) => {
-				const pts = s.points.filter((p) => p.value !== null);
+				const pts = s.points.filter((p): p is typeof p & { value: number } => p.value !== null);
 				if (!pts.length) return null;
-				const [first, last] = [pts[0], pts[pts.length - 1]];
-				const val =
-					first.year === last.year
-						? `${last.year}: ${formatPercentValue(last.value as number, locale)}`
-						: `${first.year}: ${formatPercentValue(first.value as number, locale)} → ${last.year}: ${formatPercentValue(last.value as number, locale)}`;
+				const breakSet = new Set(s.breakYears ?? []);
+				const segments: (typeof pts)[] = [];
+				let cur: typeof pts = [];
+				for (const pt of pts) {
+					if (breakSet.has(pt.year) && cur.length > 0) {
+						segments.push(cur);
+						cur = [pt];
+					} else {
+						cur.push(pt);
+					}
+				}
+				if (cur.length > 0) segments.push(cur);
+				const val = segments
+					.map((seg) => {
+						const first = seg[0];
+						const last = seg[seg.length - 1];
+						const firstStr = formatPercentValue(first.value, locale);
+						const lastStr = formatPercentValue(last.value, locale);
+						if (first.year === last.year) return `${last.year}: ${lastStr}`;
+						if (first.value === last.value) return `${first.year}–${last.year}: ${lastStr}`;
+						return `${first.year}: ${firstStr} → ${last.year}: ${lastStr}`;
+					})
+					.join(" ; ");
 				return [s.label, clean(val)];
 			})
 			.filter((r): r is string[] => r !== null);

@@ -2750,6 +2750,16 @@ export const en: Copy = {
 		sec6DebtIntro:
 			"Separate dataset from external official sources (“–” = no value published); the two per-resident series differ slightly because the publishers use different population bases and rounding.",
 		sec6DebtBreaksNote: "Breaks (never compare values across a break): {breaks}",
+		sec6BreakShort: {
+			censusYear: "{year} census population basis",
+			populationBasis: "new population basis",
+			cashCredits: "cash credits included",
+			sharedCashOffice: "shared cash offices included",
+			cashOfficeOperator: "cash-office operator liabilities excluded",
+			definition: "changed definition",
+			accountingBasis: "switch cameral → double-entry",
+			sourceSwitch: "source switch",
+		},
 		sec6DebtColYear: "Year",
 		sec6DebtColTotal: "Total debt",
 		sec6DebtColNonPublic: "Non-public only",

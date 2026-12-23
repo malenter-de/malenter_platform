@@ -2843,6 +2843,16 @@ export const de = {
 		sec6DebtIntro:
 			"Getrennter Datensatz aus externen amtlichen Quellen („–“ = kein Wert veröffentlicht); die beiden Pro-Kopf-Reihen weichen leicht ab, weil die Herausgeber unterschiedliche Einwohnerbasen und Rundungen verwenden.",
 		sec6DebtBreaksNote: "Brüche (Werte davor und danach nicht vergleichen): {breaks}",
+		sec6BreakShort: {
+			censusYear: "Einwohnerbasis Zensus {year}",
+			populationBasis: "neue Einwohnerbasis",
+			cashCredits: "Kassenkredite zählen mit",
+			sharedCashOffice: "Einheitskassen zählen mit",
+			cashOfficeOperator: "Kassenführer-Verbindlichkeiten entfallen",
+			definition: "geänderte Abgrenzung",
+			accountingBasis: "Umstellung Kameralistik → Doppik",
+			sourceSwitch: "Quellenwechsel",
+		},
 		sec6DebtColYear: "Jahr",
 		sec6DebtColTotal: "Schulden gesamt",
 		sec6DebtColNonPublic: "Nur nicht-öff. Bereich",
