@@ -579,8 +579,10 @@ def test_get_tax_overview_contract_cameral_break_and_freeze(
     # Cameral break derived strictly from the 2020 plan footnote before 2019.
     assert len(payload["breaks"]) == 1
     brk = payload["breaks"][0]
-    assert brk["before_year"] == 2019
+    assert brk["fiscal_year"] == 2019
     assert brk["kind"] == "accounting_basis"
+    assert "kameral" in brk["text_de"].lower()
+    assert "cameral" in brk["text_en"].lower()
     assert brk["document_sha256"] == SHA_2020
     assert brk["page"] == 12
     assert "kameral" in brk["footnote"].lower()
@@ -824,7 +826,7 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
     assert to_json in written
     payload = json.loads(to_json.read_text(encoding="utf-8"))
     assert payload["years"] == [2018, 2026]
-    assert payload["breaks"][0]["before_year"] == 2019
+    assert payload["breaks"][0]["fiscal_year"] == 2019
 
 
 def test_f4_unloaded_or_held_back_document_does_not_abort_release() -> None:

@@ -359,7 +359,7 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
 
     # Cameral break before 2019 from plan 2020 footnote.
     assert len(payload["breaks"]) == 1
-    assert payload["breaks"][0]["before_year"] == 2019
+    assert payload["breaks"][0]["fiscal_year"] == 2019
     assert payload["breaks"][0]["kind"] == "accounting_basis"
 
     lines_by_code = {line["code"]: line for line in payload["lines"]}

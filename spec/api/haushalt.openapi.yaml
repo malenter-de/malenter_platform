@@ -1735,9 +1735,10 @@ components:
         corrections:
           type: array
           description: >-
-            Reviewed column-head corrections (`column_head`) and
-            annual-accounts overrides (`accounts_override`) applied during
-            this release.
+            Reviewed column-head corrections (`column_head`), applied
+            annual-accounts overrides (`accounts_override`), and reviewed
+            cell-discrepancy notes on superseded plans (`accounts_diff`)
+            recorded during this release.
           items: {$ref: "#/components/schemas/TaxOverviewCorrection"}
     TaxOverviewLine:
       type: object
@@ -1842,25 +1843,27 @@ components:
           items: {$ref: "#/components/schemas/TaxOverviewObservation"}
     SeriesBreak:
       type: object
-      description: A structural break in a multi-year time series before `before_year`.
+      description: >-
+        A structural break in a multi-year time series starting at `fiscal_year`
+        (matching the `SeriesBreak` shape of `finanzstatistik.openapi.yaml`).
       additionalProperties: false
-      required: [before_year, kind, label_de, label_en, footnote, document_sha256, page]
+      required: [fiscal_year, kind, text_de, text_en, footnote, document_sha256, page]
       properties:
-        before_year:
+        fiscal_year:
           type: integer
-          description: First fiscal year after the break (figures strictly before this year belong to the earlier basis).
+          description: First fiscal year reported on the new basis (figures strictly before this year belong to the earlier basis).
         kind:
           type: string
           enum: [accounting_basis]
           description: Kind of structural break (`accounting_basis` for cameral vs double-entry).
-        label_de: {type: string, description: Plain-language German description of the break.}
-        label_en: {type: string, description: Plain-language English description of the break.}
+        text_de: {type: string, description: One plain German sentence explaining the break.}
+        text_en: {type: string, description: One plain English sentence explaining the break.}
         footnote: {type: string, description: Verbatim footnote from the source document.}
         document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         page: {type: integer, minimum: 1}
     TaxOverviewCorrection:
       type: object
-      description: One applied column-head correction or annual-accounts override for the tax overview.
+      description: One applied column-head correction, annual-accounts override, or superseded-plan cell discrepancy note for the tax overview.
       additionalProperties: false
       required:
         - kind
@@ -1879,7 +1882,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [column_head, accounts_override]
+          enum: [column_head, accounts_override, accounts_diff]
         fiscal_year: {type: integer}
         source_plan_year: {type: integer}
         supplement:

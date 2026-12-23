@@ -3429,7 +3429,7 @@ def _derive_tax_overview_breaks(rows: Sequence[TaxOverviewRow]) -> list[dict[str
     if not cameral_years:
         return []
 
-    before_year = max(cameral_years) + 1
+    fiscal_year = max(cameral_years) + 1
     # Pick the source document covering the widest span of cameral years (tie-break earliest plan).
     chosen_key = min(
         sources,
@@ -3442,18 +3442,19 @@ def _derive_tax_overview_breaks(rows: Sequence[TaxOverviewRow]) -> list[dict[str
         ),
     )
     chosen_sha, chosen_page, chosen_footnote = chosen_key
-    # German/English reader labels for the structural accounting-basis break.
+    # German/English reader labels for the structural accounting-basis break
+    # (aligned with finanzstatistik SeriesBreak: fiscal_year, kind, text_de, text_en).
     return [
         {
-            "before_year": before_year,
+            "fiscal_year": fiscal_year,
             "kind": "accounting_basis",
-            "label_de": (
+            "text_de": (
                 f"Umstellung von Kameralistik auf Doppik "
-                f"(Zahlen vor {before_year} aus dem kameralen Haushalt)"
+                f"(Zahlen vor {fiscal_year} aus dem kameralen Haushalt)."
             ),
-            "label_en": (
+            "text_en": (
                 f"Switch from cameral to double-entry accounting "
-                f"(figures before {before_year} from cameral budgets)"
+                f"(figures before {fiscal_year} from cameral budgets)."
             ),
             "footnote": chosen_footnote,
             "document_sha256": chosen_sha,

@@ -18,8 +18,8 @@ columns:
     description: Deterministic 1-based order of the entry within the release.
   - name: kind
     type: text
-    description: "`column_head` for a reviewed `[[tax_overview_column]]` entry; `accounts_override` when annual accounts overrode a differing printed result."
-    codes: [column_head, accounts_override]
+    description: "`column_head` for a reviewed `[[tax_overview_column]]` entry; `accounts_override` when annual accounts overrode a differing printed result; `accounts_diff` for a reviewed cell discrepancy on a superseded plan where a newer plan took precedence."
+    codes: [column_head, accounts_override, accounts_diff]
   - name: fiscal_year
     type: integer
     description: Fiscal year of the affected column.
@@ -47,16 +47,16 @@ columns:
   - name: line_code
     type: text
     nullable: true
-    description: Affected canonical line code for an `accounts_override`; null for a whole-column correction.
+    description: Affected canonical line code for an `accounts_override` or `accounts_diff`; null for a whole-column correction.
   - name: printed_eur
     type: bigint
     nullable: true
-    description: Printed amount in whole euros for an `accounts_override`; null for a whole-column correction.
+    description: Printed amount in whole euros for an `accounts_override` or `accounts_diff`; null for a whole-column correction.
     unit: EUR
   - name: accounts_eur
     type: bigint
     nullable: true
-    description: Annual-accounts amount in whole euros for an `accounts_override`; null for a whole-column correction.
+    description: Annual-accounts amount in whole euros for an `accounts_override` or `accounts_diff`; null for a whole-column correction.
     unit: EUR
   - name: note
     type: text

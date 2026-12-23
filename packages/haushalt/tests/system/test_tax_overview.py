@@ -246,4 +246,4 @@ def test_tax_overview_end_to_end_load_release_and_freeze(
             "getTaxOverview", f"/v1/budget/{SYNTHETIC_ARS}/tax-overview", payload
         )
         assert payload["years"] == [2018, 2026]
-        assert payload["breaks"][0]["before_year"] == 2019
+        assert payload["breaks"][0]["fiscal_year"] == 2019

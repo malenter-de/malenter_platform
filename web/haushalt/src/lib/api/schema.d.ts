@@ -827,7 +827,7 @@ export interface components {
 			lines: components["schemas"]["TaxOverviewLine"][];
 			/** @description Structural series breaks (for example cameral to double-entry accounting). */
 			breaks: components["schemas"]["SeriesBreak"][];
-			/** @description Reviewed column-head corrections (`column_head`) and annual-accounts overrides (`accounts_override`) applied during this release. */
+			/** @description Reviewed column-head corrections (`column_head`), applied annual-accounts overrides (`accounts_override`), and reviewed cell-discrepancy notes on superseded plans (`accounts_diff`) recorded during this release. */
 			corrections: components["schemas"]["TaxOverviewCorrection"][];
 		};
 		TaxOverviewLine: {
@@ -892,28 +892,28 @@ export interface components {
 			/** @description All non-selected observations for this line and fiscal year, newest source first. */
 			others: components["schemas"]["TaxOverviewObservation"][];
 		};
-		/** @description A structural break in a multi-year time series before `before_year`. */
+		/** @description A structural break in a multi-year time series starting at `fiscal_year` (matching the `SeriesBreak` shape of `finanzstatistik.openapi.yaml`). */
 		SeriesBreak: {
-			/** @description First fiscal year after the break (figures strictly before this year belong to the earlier basis). */
-			before_year: number;
+			/** @description First fiscal year reported on the new basis (figures strictly before this year belong to the earlier basis). */
+			fiscal_year: number;
 			/**
 			 * @description Kind of structural break (`accounting_basis` for cameral vs double-entry).
 			 * @enum {string}
 			 */
 			kind: "accounting_basis";
-			/** @description Plain-language German description of the break. */
-			label_de: string;
-			/** @description Plain-language English description of the break. */
-			label_en: string;
+			/** @description One plain German sentence explaining the break. */
+			text_de: string;
+			/** @description One plain English sentence explaining the break. */
+			text_en: string;
 			/** @description Verbatim footnote from the source document. */
 			footnote: string;
 			document_sha256: string;
 			page: number;
 		};
-		/** @description One applied column-head correction or annual-accounts override for the tax overview. */
+		/** @description One applied column-head correction, annual-accounts override, or superseded-plan cell discrepancy note for the tax overview. */
 		TaxOverviewCorrection: {
 			/** @enum {string} */
-			kind: "column_head" | "accounts_override";
+			kind: "column_head" | "accounts_override" | "accounts_diff";
 			fiscal_year: number;
 			source_plan_year: number;
 			supplement: number | null;

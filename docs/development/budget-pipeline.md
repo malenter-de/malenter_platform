@@ -226,11 +226,12 @@ unlabeled column is classified and logged in the release summary:
 2. When annual accounts are released for `fiscal_year`, the column's single
    accounts are compared against annual accounts within 1,000 EUR rounding:
    zero discrepancies classify it as `"result"`; a column with 1–2 isolated
-   discrepancies (and fewer discrepancies than comparable lines, including
-   `plan_year - 1`) also classifies as `"result"` so each specific cell
-   discrepancy is flagged rather than hiding the whole column as a plan; more
-   than 2 discrepancies (or every comparable line differing) classify it as
-   `"plan"`. Any unlabeled column can also be classified explicitly via
+   discrepancies where at least half of comparable lines agree with annual
+   accounts (including `plan_year - 1`) also classifies as `"result"` so each
+   specific cell discrepancy is flagged rather than hiding the whole column as
+   a plan; more than 2 discrepancies, or strictly more than half of comparable
+   lines differing (for example 2 of 3), classify it as `"plan"`. Any
+   unlabeled column can also be classified explicitly via
    `[[tax_overview_column]]` with `printed_head = ""`.
 3. Without annual accounts for that year, a cameral-budget footnote or
    `fiscal_year <= plan_year - 2` classifies as `"result"`, otherwise `"plan"`.

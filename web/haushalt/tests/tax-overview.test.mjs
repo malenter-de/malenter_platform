@@ -150,10 +150,10 @@ function makeTaxOverviewPayload(release, area, suppSha) {
 		],
 		breaks: [
 			{
-				before_year: 2019,
+				fiscal_year: 2019,
 				kind: "accounting_basis",
-				label_de: "Umstellung von Kameralistik auf Doppik (Zahlen vor 2019 aus dem kameralen Haushalt)",
-				label_en: "Switch from cameral to double-entry accounting (figures before 2019 from cameral budgets)",
+				text_de: "Umstellung von Kameralistik auf Doppik (Zahlen vor 2019 aus dem kameralen Haushalt).",
+				text_en: "Switch from cameral to double-entry accounting (figures before 2019 from cameral budgets).",
 				footnote: "Zahlen gem. kameralistischem Haushalt",
 				document_sha256: "0000000000000000000000000000000000000000000000000000000000000001",
 				page: 12,

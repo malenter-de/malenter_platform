@@ -255,7 +255,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ars char(12) NOT NULL,
         position integer NOT NULL CONSTRAINT ck_pub_tax_overview_corr_pos CHECK (position >= 1),
         kind text NOT NULL CONSTRAINT ck_pub_tax_overview_corr_kind CHECK (
-            kind IN ('column_head', 'accounts_override')
+            kind IN ('column_head', 'accounts_override', 'accounts_diff')
         ),
         fiscal_year integer NOT NULL,
         source_plan_year integer NOT NULL,
@@ -297,7 +297,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.kind IS "
-        "'`column_head` for a reviewed `[[tax_overview_column]]` entry; `accounts_override` when annual accounts overrode a differing printed result.'"
+        "'`column_head` for a reviewed `[[tax_overview_column]]` entry; `accounts_override` when annual accounts overrode a differing printed result; `accounts_diff` for a reviewed cell discrepancy on a superseded plan where a newer plan took precedence.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.fiscal_year IS "
@@ -329,15 +329,15 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.line_code IS "
-        "'Affected canonical line code for an `accounts_override`; null for a whole-column correction.'"
+        "'Affected canonical line code for an `accounts_override` or `accounts_diff`; null for a whole-column correction.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.printed_eur IS "
-        "'Printed amount in whole euros for an `accounts_override`; null for a whole-column correction.'"
+        "'Printed amount in whole euros for an `accounts_override` or `accounts_diff`; null for a whole-column correction.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.accounts_eur IS "
-        "'Annual-accounts amount in whole euros for an `accounts_override`; null for a whole-column correction.'"
+        "'Annual-accounts amount in whole euros for an `accounts_override` or `accounts_diff`; null for a whole-column correction.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview_correction.note IS "

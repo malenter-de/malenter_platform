@@ -214,7 +214,7 @@ class TaxOverviewAccountsDiff:
 class TaxOverviewCorrectionRecord:
     """One visible column-head correction or annual-accounts override."""
 
-    kind: str  # "column_head" | "accounts_override"
+    kind: str  # "column_head" | "accounts_override" | "accounts_diff"
     fiscal_year: int
     source_plan_year: int
     source_supplement: int | None
@@ -580,6 +580,10 @@ def reconcile_tax_overviews(
 
     correction_records: list[TaxOverviewCorrectionRecord] = []
     accounts_diffs: list[TaxOverviewAccountsDiff] = []
+    # Map accounts_diffs index -> correction_records index for reviewed [[tax_overview_cell]]
+    # entries so only diffs where annual accounts actually took precedence are published as
+    # `accounts_override`, while superseded older-plan diffs keep `accounts_diff` (R2 L3).
+    cell_corr_record_by_diff_idx: dict[int, int] = {}
     skipped_tables: list[tuple[int, int | None, int, str]] = []
     uncompared_by_key: dict[tuple[int, str], TaxOverviewUncomparedLine] = {}
     classified_unlabeled: list[tuple[int, int | None, int, int, str]] = []
@@ -726,9 +730,10 @@ def reconcile_tax_overviews(
                                 f"annual accounts report {accounts_eur}"
                             )
                             raise CorrectionsError(msg)
+                        cell_corr_record_by_diff_idx[diff_idx] = len(correction_records)
                         correction_records.append(
                             TaxOverviewCorrectionRecord(
-                                kind="accounts_override",
+                                kind="accounts_diff",
                                 fiscal_year=fiscal_year,
                                 source_plan_year=tbl.source_plan_year,
                                 source_supplement=tbl.source_supplement,
@@ -855,6 +860,25 @@ def reconcile_tax_overviews(
                         diff_eur=old.diff_eur,
                         overridden=True,
                     )
+                    corr_idx = cell_corr_record_by_diff_idx.get(idx)
+                    if corr_idx is not None:
+                        rec_old = correction_records[corr_idx]
+                        correction_records[corr_idx] = TaxOverviewCorrectionRecord(
+                            kind="accounts_override",
+                            fiscal_year=rec_old.fiscal_year,
+                            source_plan_year=rec_old.source_plan_year,
+                            source_supplement=rec_old.source_supplement,
+                            document_sha256=rec_old.document_sha256,
+                            page=rec_old.page,
+                            printed_head=rec_old.printed_head,
+                            resolved_kind=rec_old.resolved_kind,
+                            line_code=rec_old.line_code,
+                            printed_eur=rec_old.printed_eur,
+                            accounts_eur=rec_old.accounts_eur,
+                            note=rec_old.note,
+                            note_en=rec_old.note_en,
+                            reason=rec_old.reason,
+                        )
                 for tbl_ref, cell_ref, accounts_eur, raw_head in auto_note_entries:
                     spec = CATALOGUE_BY_CODE[cell_ref.line_code]
                     supp_de = (

@@ -422,7 +422,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": ["column_head", "accounts_override"]
+            "enum": ["column_head", "accounts_override", "accounts_diff"]
           },
           "fiscal_year": {
             "type": "integer",
