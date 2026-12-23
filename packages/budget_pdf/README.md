@@ -40,8 +40,10 @@ department's plan. `breakdown` says whether the row is the sum of its
 items (`yes`) or the items merely follow a total row (`no`, for example
 when a detailed partial financial plan omits numbered rows 37 to 43 and
 prints the financing accounts `692xxxx`–`793xxxx` directly below row 36;
-`forms.FINANCING_ACCOUNT_GROUPS` maps those statutory Schleswig-Holstein
-account groups back to rows 37 to 42). When rows 37 to 43 are printed on
+`state_forms.FINANCING_ACCOUNT_GROUPS` maps those statutory Schleswig-Holstein
+account groups back to rows 37 to 42; all named model-form rows, closing-line
+roles, product-framework patterns and § 6 Abs. 1 Nr. 1 tax-overview catalogue
+entries live together in `src/budget_pdf/state_forms.py`). When rows 37 to 43 are printed on
 the page, they are read as normal rows with their items under them and
 checked by row 43's rule.
 
