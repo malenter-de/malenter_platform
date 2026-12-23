@@ -770,13 +770,13 @@ export interface components {
 			/** @description The row's label as the plan prints it, `Personalaufwendungen`. */
 			label: string;
 			/**
-			 * @description How the row enters the result (row 26 of the form): 1 for a row that raises it (income of every kind), -1 for a row that lowers it (expenses of every kind).
+			 * @description How the row enters the statement result: 1 for a row that raises it (income, inflows, or a global expense reduction), -1 for a row that lowers it (expenses or outflows).
 			 * @enum {integer}
 			 */
 			sign: 1 | -1;
 			/**
 			 * @deprecated
-			 * @description Deprecated: use `block` instead. The total row the form adds this row into first: 10 for ordinary income, 18 for ordinary expenses, 22 for the financial result (interest received and paid), 26 for internal charges between units. With `sign` it tells the four blocks of the result apart.
+			 * @description Deprecated: use `block` instead. The total row the form adds this row into first: in the 26-row partial result form 10 (ordinary income), 18 (ordinary expenses), 22 (financial result) and 26 (internal charges); in the 27-row partial result form 10, 19, 23 and 27; in the overall result form 10, 17 and 21; and in financial plans 9, 16, 26, 34 and 43.
 			 */
 			feeds: number;
 			/** @description Named block of the statement this row belongs to, derived from the state's model forms (`ordinary_income`, `ordinary_expenses`, `financial`, `internal`, `operating_in`, `operating_out`, `investing_in`, `investing_out`, `financing`). Plans and annual accounts use the same block for the same economic kind. Always present in answers frozen from this schema revision on. */

@@ -1629,6 +1629,7 @@ def test_is_whole_budget_node_uses_whole_budget_flag_for_root_level_unit() -> No
 
 def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
     sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
 ) -> None:
     """Review 1 M2: 27-row partial units get 27-row meaning in lens, unit tables, and corrections."""
     from haushalt.answers import CorrectionRow
@@ -1749,6 +1750,9 @@ def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
     budget_ans = get_budget(rel, ars)
     docs_ans = list_documents(rel, ars)
 
+    validator = load_contract_validator(haushalt_openapi_spec)
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", lens_ans)
+
     unit_lines = {ln["row"]: ln for ln in unit_ans["tables"][0]["lines"]}
     lens_node = next(n for n in lens_ans["nodes"] if n["unit"] and n["unit"]["slug"] == slug)
     lens_kinds = {k["row"]: k for k in lens_node["kinds"]}
@@ -1756,6 +1760,7 @@ def test_27_row_partial_unit_lens_and_corrections_agree_on_row_meaning(
     # Unit table and lens must agree on every non-total row in the 27-row form.
     assert unit_lines[20]["block"] == "ordinary_result"
     assert 20 not in lens_kinds
+    assert {k["feeds"] for k in lens_node["kinds"]} == {10, 19, 23, 27}
     for rno in (18, 21, 22, 25, 26):
         assert lens_kinds[rno]["block"] == unit_lines[rno]["block"]
         assert lens_kinds[rno]["slug_en"] == unit_lines[rno]["slug_en"]
