@@ -496,19 +496,141 @@ test("Req 1 & 2: prepareQuestionsPageModel omits questions lacking instance data
 	}
 });
 
-test("F4 & R2-F5: src/lib/questions.ts contains no hard-coded municipal unit codes or 6-digit keys", async () => {
+test("Req 7 (hh-questions-2): src/lib/questions.ts contains no framework codes, unit keys, or search words", async () => {
 	const src = await readFile(path.join(__dirname, "../src/lib/questions.ts"), "utf8");
-	const matches = src.match(/\b\d\.\d+\.\d+\.\d{2}\b/g) ?? [];
+	const dottedCodes = src.match(/["']\d+\.\d+(?:\.\d+)*["']/g) ?? [];
 	assert.deepEqual(
-		matches,
+		dottedCodes,
 		[],
-		`F4: questions.ts must not hardcode municipal unit codes, found: ${matches.join(", ")}`,
+		`Req 7: questions.ts must not hardcode product-framework codes, found: ${dottedCodes.join(", ")}`,
 	);
 	const keyMatches = src.match(/\b\d{6}\b/g) ?? [];
 	assert.deepEqual(
 		keyMatches,
 		[],
 		`R2-F5: questions.ts must not hardcode 6-digit unit keys, found: ${keyMatches.join(", ")}`,
+	);
+	for (const forbidden of [
+		"ADMIN_AREA_CODE",
+		"CHILDCARE_PREFIXES",
+		"SCHOOLS_PREFIXES",
+		"FIRE_PREFIXES",
+		"ROADS_PREFIXES",
+		"SPORT_PREFIXES",
+		"CULTURE_PREFIXES",
+		'"gemeindevertretung"',
+		'"council"',
+	]) {
+		assert.equal(
+			src.includes(forbidden),
+			false,
+			`Req 7: questions.ts must not hardcode ${forbidden}; configure targets in instance.toml [questions]`,
+		);
+	}
+});
+
+test("Req 7 (hh-questions-2): parseInstanceQuestions and validateQuestionsConfig validate [questions] entries loudly", async () => {
+	const instanceMod = await import("../src/lib/instance-config.ts");
+	const questionsMod = await import("../src/lib/questions.ts");
+	assert.equal(typeof instanceMod.parseInstanceQuestions, "function", "parseInstanceQuestions must be exported");
+	assert.equal(typeof questionsMod.validateQuestionsConfig, "function", "validateQuestionsConfig must be exported");
+
+	const validToml = `
+[questions]
+childcare = { topic = "kinder" }
+schools = { topic = "schulen" }
+administration = { codes = ["1.1"] }
+council = { codes = ["1.1.1"] }
+fire = { topic = "brand" }
+roads = { codes = ["5.4"] }
+sport = { codes = ["4.2"] }
+culture = { codes = ["2.1.7", "2.1.9"] }
+`;
+	const parsed = instanceMod.parseInstanceQuestions(validToml, "synthetic.toml");
+	assert.deepEqual(parsed.childcare, { topic: "kinder" });
+	assert.deepEqual(parsed.culture, { codes: ["2.1.7", "2.1.9"] });
+	assert.deepEqual(instanceMod.parseInstanceQuestions("[area]\nname = 'Test'\n"), {});
+
+	// Unknown key rejected with its name.
+	assert.throws(
+		() => instanceMod.parseInstanceQuestions('[questions]\nunknown_slot = { codes = ["1.1"] }\n', "synthetic.toml"),
+		/unknown_slot/,
+	);
+	// Both topic and codes rejected.
+	assert.throws(
+		() =>
+			instanceMod.parseInstanceQuestions(
+				'[questions]\nfire = { topic = "brand", codes = ["1.2"] }\n',
+				"synthetic.toml",
+			),
+		/fire/,
+	);
+	// Neither topic nor codes rejected.
+	assert.throws(() => instanceMod.parseInstanceQuestions("[questions]\nsport = {}\n", "synthetic.toml"), /sport/);
+	// Empty codes array rejected.
+	assert.throws(
+		() => instanceMod.parseInstanceQuestions("[questions]\nculture = { codes = [] }\n", "synthetic.toml"),
+		/culture/,
+	);
+
+	const fakeTree = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{ id: "root", kind: "root", label: "Gesamthaushalt", parent: null, figures: [] },
+			{ id: "group-1-1", kind: "group", code: "1.1", label: "Steuerung", parent: "root", figures: [] },
+			{
+				id: "unit-1",
+				kind: "unit",
+				code: "1.1.1",
+				label: "Gremien",
+				parent: "group-1-1",
+				unit: { slug: "u-1", code: "1.1.1", name: "Gremien" },
+				figures: [],
+			},
+			{
+				id: "unit-2",
+				kind: "unit",
+				code: "2.1.7",
+				label: "Bücherei",
+				parent: "root",
+				unit: { slug: "u-2", code: "2.1.7", name: "Bücherei" },
+				figures: [],
+			},
+		],
+	};
+	const trees = new Map([[2026, indexLensTree(fakeTree)]]);
+	const topics = [
+		{
+			id: "kinder",
+			nameDe: "Kinder",
+			nameEn: "Childcare",
+			descriptionDe: "",
+			descriptionEn: "",
+			measure: "expenses",
+			synonymsDe: [],
+			synonymsEn: [],
+			codes: ["1.1.1"],
+			unitNames: [],
+		},
+	];
+	assert.doesNotThrow(() =>
+		questionsMod.validateQuestionsConfig(
+			{ childcare: { topic: "kinder" }, administration: { codes: ["1.1"] }, culture: { codes: ["2.1.7"] } },
+			topics,
+			trees,
+		),
+	);
+	// Unmatched topic id ends build with its name.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ schools: { topic: "missing-topic" } }, topics, trees),
+		/schools.*missing-topic|missing-topic.*schools/,
+	);
+	// Unmatched code ends build with its name.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["9.9.9"] } }, topics, trees),
+		/sport.*9\.9\.9|9\.9\.9.*sport/,
 	);
 });
 
