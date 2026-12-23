@@ -28,6 +28,7 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	developmentRoute,
 	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
@@ -45,6 +46,7 @@ import {
 	type AnnualAccounts,
 	getAccounts,
 	getBudget,
+	getFinanceStats,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -132,12 +134,17 @@ const ts = t.totalsStrip;
 const dataLang = locale === "en" ? "de" : undefined;
 
 const selected = await resolveMunicipality();
-const [budget, population, topics, taxOverview] = await Promise.all([
+const [budget, population, topics, taxOverview, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	loadTopics(selected.area.ars),
 	getTaxOverview(selected.area.ars),
+	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
+const financeStatsYears = financeStats
+	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
+	: [];
+const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const topic = topics.find((item) => item.id === topicId);
 if (!topic) {
 	throw new Error(`Topic "${topicId}" is not configured for ARS ${selected.area.ars}.`);
@@ -773,6 +780,15 @@ const showBestBasisCol =
 					<a class="topic-cross-link" href={prominentCrossLink.href}>
 						{prominentCrossLink.label}
 						<span aria-hidden="true"> →</span>
+					</a>
+				</p>
+			)}
+
+			{financeStats && financeStatsFirstYear !== null && topic.linkDevelopment === true && (
+				<p class="topic-hero-note" data-topic-development-link>
+					{fill(t.development.crossLinkFromTopic, { firstYear: financeStatsFirstYear })}{" "}
+					<a class="topic-cross-link" href={developmentRoute(locale)}>
+						{t.nav.development}
 					</a>
 				</p>
 			)}

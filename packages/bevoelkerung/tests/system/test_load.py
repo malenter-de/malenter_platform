@@ -520,3 +520,116 @@ def test_load_timeline_csv_verifies_workbook_overlap_and_rolls_back_on_mismatch(
             """
         ).fetchall()
     assert revised_rows == [(date(2015, 12, 31), 995), (date(2022, 12, 31), 1025)]
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_load_corrected_workbook_after_timeline_end_and_missing_incoming_year(
+    database_url: str,
+    tmp_path: Path,
+    musterstadt_dir: Path,
+    build_workbook: Any,
+    build_timeline_csv: Any,
+) -> None:
+    """L1 & L2 end-to-end: year after timeline CSV end updates cleanly; --verify-timeline rejects missing incoming year."""
+    from bevoelkerung.load import LoadError
+    from bevoelkerung.reader import read_timeline_csv
+
+    db.upgrade(database_url, "head")
+    pop_toml = musterstadt_dir / "sources" / "population.toml"
+    pop_toml.write_text(
+        pop_toml.read_text(encoding="utf-8")
+        + '"2026-12-31" = "https://stats.example.invalid/pop_2026.xlsx"\n',
+        encoding="utf-8",
+    )
+    instance = load_instance(musterstadt_dir)
+    wb_source = load_source(musterstadt_dir, "population")
+    hist_source = load_source(musterstadt_dir, "population_history")
+
+    wb_2021 = build_workbook(
+        tmp_path / "pop_2021.xlsx",
+        quarter_label="4. Quartal 2021",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2011",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2021 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 490, 510, 1000)],
+    )
+    wb_2022 = build_workbook(
+        tmp_path / "pop_2022.xlsx",
+        quarter_label="4. Quartal 2022",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2022 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 495, 525, 1020)],
+    )
+    wb_2025 = build_workbook(
+        tmp_path / "pop_2025.xlsx",
+        quarter_label="4. Quartal 2025",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2025 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 500, 550, 1050)],
+    )
+    wb_2026 = build_workbook(
+        tmp_path / "pop_2026.xlsx",
+        quarter_label="4. Quartal 2026",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2026 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 510, 550, 1060)],
+    )
+    wb_2026_korr = build_workbook(
+        tmp_path / "pop_2026_korr.xlsx",
+        quarter_label="4. Quartal 2026",
+        basis_line="Ergebnisse der Fortschreibung auf Basis des Zensus 2022",
+        table_title="Tabelle 1: Bevölkerung am 31. Dezember 2026 nach Gemeinden und Kreisen",
+        rows=[("99055028", "Musterstadt", 515, 555, 1070)],
+    )
+    csv_2025 = build_timeline_csv(
+        tmp_path / "770_2025",
+        area_name="Musterstadt",
+        # A timeline without a gap; the workbooks prove 2021, 2022 and 2025.
+        rows=[
+            *((year, [145, 55, 45, 220, 250, 275], 990) for year in range(2015, 2021)),
+            (2021, [150, 60, 40, 215, 250, 285], 1000),
+            *((year, [145, 55, 45, 220, 255, 300], 1020) for year in range(2022, 2025)),
+            (2025, [140, 60, 45, 225, 260, 320], 1050),
+        ],
+    )
+    # Remove 2026 from population.toml temporarily so the 2000-2025 CSV can be loaded first.
+    pop_toml_2025 = pop_toml.read_text(encoding="utf-8").replace(
+        '"2026-12-31" = "https://stats.example.invalid/pop_2026.xlsx"\n', ""
+    )
+    pop_toml.write_text(pop_toml_2025, encoding="utf-8")
+    wb_source_2025 = load_source(musterstadt_dir, "population")
+    with psycopg.connect(database_url) as conn:
+        load_files(
+            conn,
+            [wb_2021, wb_2022, wb_2025],
+            instance=instance,
+            source=wb_source_2025,
+            fetched_at="2026-12-22",
+        )
+        load_files(conn, [csv_2025], instance=instance, source=hist_source, fetched_at="2026-12-22")
+
+    # Now add 2026 workbook (year after the 2015-2025 timeline CSV), then correct 2026 (L1).
+    pop_toml.write_text(
+        pop_toml_2025 + '"2026-12-31" = "https://stats.example.invalid/pop_2026.xlsx"\n',
+        encoding="utf-8",
+    )
+    wb_source = load_source(musterstadt_dir, "population")
+    with psycopg.connect(database_url) as conn:
+        load_files(conn, [wb_2026], instance=instance, source=wb_source, fetched_at="2027-06-20")
+        # L2: --verify-timeline fails when the CSV lacks 2026.
+        with pytest.raises(LoadError, match=r"2026-12-31"):
+            load_files(
+                conn,
+                [wb_2026_korr],
+                instance=instance,
+                source=wb_source,
+                fetched_at="2027-07-01",
+                verify_timeline=read_timeline_csv(csv_2025),
+                verify_timeline_name="770_2025",
+            )
+        # L1: without --verify-timeline, corrected 2026 updates cleanly because 2026 > 2025.
+        updated = load_files(
+            conn, [wb_2026_korr], instance=instance, source=wb_source, fetched_at="2027-07-01"
+        )
+        assert updated[0].action == "updated"
+        assert updated[0].residents == 1070

@@ -7,6 +7,7 @@ import type { APIRoute } from "astro";
 import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
+	developmentRoute,
 	directoryRoute,
 	financeStatsDatasetFileRoute,
 	financeStatsFrozenApiPrefixRoute,
@@ -43,6 +44,7 @@ import {
 } from "../lib/api/index.ts";
 import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
+import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
@@ -356,6 +358,15 @@ export const GET: APIRoute = async ({ site }) => {
 		const fsOpenApiUrl = abs(openApiRoutes.finanzstatistik);
 		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats"));
 		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats", ars));
+		const fsBreakLines = groupDocumentedSeriesBreaks(financeStats, taxOverview, "en").map(
+			(brk) =>
+				`- ${fill(t.financeStatsBreakLine, {
+					year: brk.year,
+					kind: brk.kind,
+					series: brk.series.join("; "),
+					text: brk.text,
+				})}`,
+		);
 		financeStatsSection.push(
 			`## ${t.financeStatsHeading}`,
 			"",
@@ -371,10 +382,13 @@ export const GET: APIRoute = async ({ site }) => {
 				: []),
 			`- ${t.financeStatsPageDeLabel}: ${abs(statisticsRoute("de"))}`,
 			`- ${t.financeStatsPageEnLabel}: ${abs(statisticsRoute("en"))}`,
+			`- ${t.developmentPageDeLabel}: ${abs(developmentRoute("de"))}`,
+			`- ${t.developmentPageEnLabel}: ${abs(developmentRoute("en"))}`,
 			`- ${t.financeStatsApiPrefixLabel}: \`${fsApiPrefix}\``,
 			`- ${t.financeStatsOpenApiLabel}: ${fsOpenApiUrl}`,
 			`- ${t.financeStatsApiAreasLabel}: ${fsApiAreasUrl}`,
 			`- ${t.financeStatsApiAreaLabel}: ${fsApiAreaUrl}`,
+			...(fsBreakLines.length > 0 ? ["", `### ${t.financeStatsBreaksHeading}`, "", ...fsBreakLines] : []),
 			...(fsSourceLines.length > 0 ? ["", `### ${t.financeStatsSourcesHeading}`, "", ...fsSourceLines] : []),
 			...(fsFileLines.length > 0 ? ["", `### ${t.financeStatsFilesHeading}`, "", ...fsFileLines] : []),
 			"",

@@ -21,6 +21,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
+	developmentRoute,
 	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
@@ -37,6 +38,7 @@ import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "../l
 import {
 	getAccounts,
 	getBudget,
+	getFinanceStats,
 	getLens,
 	getPlan,
 	getPopulation,
@@ -100,11 +102,16 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, taxOverview] = await Promise.all([
+const [budget, population, taxOverview, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getTaxOverview(selected.area.ars),
+	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
+const financeStatsYears = financeStats
+	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
+	: [];
+const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
@@ -542,6 +549,15 @@ const plannedIncomeHref = incomeRoute(locale, fiscalYear, "plan");
 				label={t.directory.linkLabel}
 				href={directoryRoute(locale, fiscalYear)}
 			/>
+
+			{financeStats && financeStatsFirstYear !== null && (
+				<p class="income-note" data-income-development-link>
+					{fill(t.development.crossLinkFromIncome, { firstYear: financeStatsFirstYear })}{" "}
+					<a class="income-plan-link" href={developmentRoute(locale)}>
+						{t.nav.development}
+					</a>
+				</p>
+			)}
 
 			{overviewTruncatedLabelNote && (
 				<p class="income-note" data-truncated-label-note>

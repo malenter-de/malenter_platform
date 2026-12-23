@@ -15,6 +15,7 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	datasetFileRoute,
+	developmentRoute,
 	documentAnchorId,
 	financeStatsDatasetFileRoute,
 	financeStatsFrozenApiUrl,
@@ -50,7 +51,7 @@ import {
 import { hasAccountsResult } from "../lib/budget.ts";
 import { loadPlanSnapshots } from "../lib/compare.ts";
 import { collectCorrectionGlossaryIds, formatCorrectionLine, getDocumentCorrections } from "../lib/corrections.ts";
-import { buildFinanceStatsSourceFiles } from "../lib/finance-stats.ts";
+import { buildFinanceStatsSourceFiles, groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import {
 	formatDate,
 	formatInteger,
@@ -422,6 +423,7 @@ const extraDatasetsJsonLd = [...populationJsonLd, ...financeStatsJsonLd];
 const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
 	: [];
+const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const financeStatsCoverageText =
 	financeStats && financeStatsYears.length > 0
 		? fill(t.pages.data.financeStats.coverageRange, {
@@ -430,6 +432,12 @@ const financeStatsCoverageText =
 				count: financeStats.indicators.length,
 			})
 		: null;
+
+const documentedSeriesBreaks = groupDocumentedSeriesBreaks(financeStats, taxOverview, locale).map((brk) => ({
+	series: brk.series.join("; "),
+	year: brk.year,
+	text: brk.text,
+}));
 
 const financeStatsApiEndpoints = financeStats
 	? [
@@ -1147,7 +1155,17 @@ if (supplementedPlanYears.length > 0) {
 						<h2 id="finance-stats-release-heading" class="display-md">
 							{t.pages.data.financeStats.heading}
 						</h2>
-						<p class="checks-lead">{t.pages.data.financeStats.lead}</p>
+						<p class="checks-lead">
+							{t.pages.data.financeStats.lead}
+							{financeStatsFirstYear !== null && (
+								<>
+									{" "}
+									<a class="source-doc-link" href={developmentRoute(locale)} data-data-development-link>
+										{fill(t.pages.data.financeStats.developmentPageLink, { firstYear: financeStatsFirstYear })}
+									</a>
+								</>
+							)}
+						</p>
 						<dl class="meta-grid arbo-surface">
 							<div>
 								<dt>{t.pages.data.releaseLabel}</dt>
@@ -1170,6 +1188,24 @@ if (supplementedPlanYears.length > 0) {
 								</div>
 							)}
 						</dl>
+
+						{documentedSeriesBreaks.length > 0 && (
+							<div class="doc-card arbo-surface" data-data-series-breaks>
+								<h3 class="sub-heading">{t.pages.data.financeStats.breaksHeading}</h3>
+								<p class="dataset-desc">{t.pages.data.financeStats.breaksIntro}</p>
+								<ul class="doc-held-back-list">
+									{documentedSeriesBreaks.map((brk) => (
+										<li data-data-break-year={brk.year}>
+											{fill(t.pages.data.financeStats.breaksSeriesLabel, {
+												series: brk.series,
+												year: brk.year,
+												text: brk.text,
+											})}
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 
 						<h3 class="sub-heading">{t.pages.data.financeStats.sourcesHeading}</h3>
 						<p class="docs-leaving-note">{t.source.leavingNotice}</p>

@@ -121,6 +121,9 @@ This runs `uv run --locked python -m bevoelkerung load ...`:
        --verify-timeline /path/to/2000-2025/770 \
        /path/to/corrected_2023.xlsx
      ```
+     A workbook for a year after the last one the loaded CSV covers needs no
+     such proof and loads without the option. A CSV passed with it must hold the
+     workbook's year; without that year the load fails.
      If the updated CSV also revised historical years (before the workbook
      years), load the updated CSV afterwards with
      `just population-load --instance instances/<name> --source population_history ...`

@@ -16,7 +16,8 @@ municipality.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -72,6 +73,7 @@ __all__ = [
 ]
 
 DOCUMENT_KIND = "population"
+_TIMELINE_RANGE_RE = re.compile(r"\((\d{4})-(\d{4})\)\s*$")
 
 
 @dataclass(frozen=True)
@@ -359,15 +361,32 @@ def _resolve_required_workbook_dates(
     return wb_source.id, frozenset(wb_source.files)
 
 
+def _parse_timeline_end_year(title: str | None) -> int | None:
+    """Return the end year from a timeline document title suffix ``(YYYY-YYYY)``, or None."""
+    if not title:
+        return None
+    match = _TIMELINE_RANGE_RE.search(title.strip())
+    if match is None:
+        return None
+    return int(match.group(2))
+
+
 def _query_other_loaded_sources(
     cur: psycopg.Cursor[Any],
     *,
     area_id: int,
     source_id: str,
-) -> tuple[str, ...]:
+) -> dict[str, int | None]:
+    """Return ``{source_id: max_covered_year | None}`` for other loaded population sources.
+
+    When every loaded document of another source carries a ``(YYYY-YYYY)`` range
+    suffix in ``core.document.title`` (as ``timeline_csv`` loads write), its
+    ``max_covered_year`` is the latest end year. Otherwise ``None`` means the
+    source's coverage end is unknown (fail-safe: covers every year).
+    """
     rows = cur.execute(
         """
-        SELECT DISTINCT d.source_id
+        SELECT DISTINCT d.source_id, d.title
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
         WHERE p.area_id = %s AND d.source_id <> %s
@@ -375,7 +394,16 @@ def _query_other_loaded_sources(
         """,
         (area_id, source_id),
     ).fetchall()
-    return tuple(str(row[0]).strip() for row in rows)
+    coverage: dict[str, int | None] = {}
+    for row in rows:
+        sid = str(row[0]).strip()
+        end_year = _parse_timeline_end_year(None if row[1] is None else str(row[1]))
+        if sid not in coverage:
+            coverage[sid] = end_year
+        else:
+            prev = coverage[sid]
+            coverage[sid] = None if prev is None or end_year is None else max(prev, end_year)
+    return coverage
 
 
 def _resolve_timeline_area_name(
@@ -467,8 +495,9 @@ def _verify_stored_rows_against_timeline(
     timeline: PopulationTimeline,
     skip_dates: frozenset[date],
 ) -> None:
-    """Verify every other stored workbook row agrees with the supplied verification timeline."""
+    """Verify stored workbook rows within the timeline span agree with the verification CSV."""
     by_date = {fig.reference_date: fig for fig in timeline.figures}
+    timeline_max_date = max(by_date)
     stored_rows = cur.execute(
         """
         SELECT p.reference_date, p.residents, p.basis
@@ -481,6 +510,8 @@ def _verify_stored_rows_against_timeline(
     ).fetchall()
     for ref_date, residents, basis in stored_rows:
         if ref_date in skip_dates:
+            continue
+        if ref_date > timeline_max_date:
             continue
         tl_fig = by_date.get(ref_date)
         if tl_fig is None:
@@ -509,7 +540,7 @@ def _upsert_population(
     prepared: _PreparedLoad,
     fetched_at: datetime,
     doc_cache: dict[str, int],
-    other_loaded_sources: tuple[str, ...] = (),
+    other_loaded_sources: Mapping[str, int | None] | None = None,
     verified_timeline_dates: frozenset[date] = frozenset(),
 ) -> PopulationLoadResult:
     def _resolve_doc_id() -> int:
@@ -600,12 +631,17 @@ def _upsert_population(
                 basis=prepared.basis,
                 action="unchanged",
             )
+        covering_other_sources = tuple(
+            sid
+            for sid, max_year in (other_loaded_sources or {}).items()
+            if max_year is None or prepared.reference_date.year <= max_year
+        )
         if (
-            other_loaded_sources
+            covering_other_sources
             and (existing_residents != prepared.residents or existing_basis != prepared.basis)
             and prepared.reference_date not in verified_timeline_dates
         ):
-            others = ", ".join(repr(sid) for sid in other_loaded_sources)
+            others = ", ".join(repr(sid) for sid in covering_other_sources)
             msg = (
                 f"Cannot change {prepared.reference_date.isoformat()} from "
                 f"{existing_residents} residents ({existing_basis!r}) to "
@@ -902,11 +938,11 @@ def load_prepared(
         other_sources = (
             _query_other_loaded_sources(cur, area_id=area_id, source_id=source_id)
             if source.format == "workbook"
-            else ()
+            else {}
         )
         verified_timeline_dates: frozenset[date] = frozenset()
         if verify_timeline is not None:
-            expected_area = _resolve_timeline_area_name(instance, source, other_sources)
+            expected_area = _resolve_timeline_area_name(instance, source, tuple(other_sources))
             workbooks = [item.workbook for item in prepared_items if item.workbook is not None]
             verified_timeline_dates = frozenset(
                 verify_overlap(
@@ -917,6 +953,15 @@ def load_prepared(
                     timeline_filename=verify_timeline_name,
                 )
             )
+            missing_incoming = sorted(batch_dates - verified_timeline_dates)
+            if missing_incoming:
+                listed = ", ".join(d.isoformat() for d in missing_incoming)
+                tl_label = verify_timeline_name or verify_timeline.source_name or "<timeline>"
+                msg = (
+                    f"Verification timeline CSV ({tl_label}) does not cover incoming workbook "
+                    f"reference date(s): {listed}"
+                )
+                raise LoadError(msg)
             _verify_stored_rows_against_timeline(
                 cur,
                 area_id=area_id,

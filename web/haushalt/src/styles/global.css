@@ -352,6 +352,7 @@ h4 {
 	[data-basis-switch],
 	[data-table-jump-nav],
 	[data-compare-jump],
+	[data-dev-jump-nav],
 	.flow-tip,
 	.csv-bar,
 	.trail-mobile {
@@ -371,6 +372,7 @@ h4 {
 			.table-wrap,
 			.table-scroll,
 			.stats-table-wrap,
+			.dev-table-wrap,
 			.years-table-wrap,
 			.compare-table-wrap,
 			.flow-table-wrap,
@@ -379,6 +381,10 @@ h4 {
 		overflow: visible;
 		max-width: none;
 		border: 0;
+	}
+
+	main .chart-scroll svg {
+		min-width: 0;
 	}
 
 	.budget-table th,

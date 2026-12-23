@@ -15,6 +15,7 @@ import YearsOverviewChart from "../components/YearsOverviewChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	developmentRoute,
 	directoryRoute,
 	glossaryAnchor,
 	type GlossaryTermId,
@@ -72,6 +73,10 @@ const trend = prepareTrendPage(budget, snapshots, nodeId, locale, population, ac
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";
+const financeStatsYears = financeStats
+	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
+	: [];
+const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
 const trendInvestments = isRoot ? prepareTrendInvestments(budget, snapshots, locale) : null;
 
 const trendSuppEntries: MultiYearSupplementEntry[] = [];
@@ -384,6 +389,15 @@ const distributionLink = {
 							) : null,
 						)}
 			</h1>
+
+			{isRoot && financeStats && financeStatsFirstYear !== null && (
+				<p class="trend-dev-banner arbo-surface" data-trend-development-link>
+					<span>{fill(t.development.crossLinkFromTrend, { firstYear: financeStatsFirstYear })}</span>{" "}
+					<a class="trend-stats-link" href={developmentRoute(locale)}>
+						{t.nav.development}
+					</a>
+				</p>
+			)}
 
 			{leadTemplate && (
 				<p class="lead tnum" data-trend-lead>
@@ -1039,6 +1053,19 @@ const distributionLink = {
 	gap: 0.25rem 0.5rem;
 	font-size: 0.9rem;
 	color: var(--muted);
+}
+
+.trend-dev-banner {
+	margin: 0;
+	padding: 0.65rem 0.95rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	font-size: 0.94rem;
+	line-height: 1.5;
+	color: var(--ink);
+	max-width: 72ch;
 }
 
 .trend-stats-link {
