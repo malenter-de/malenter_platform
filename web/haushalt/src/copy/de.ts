@@ -1449,9 +1449,9 @@ export const de = {
 		q4IncomeLinkLabel: "Einnahmen und Umlagen {year}",
 		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",
 		whyNotBody:
-			"Einzelne Aufgaben wie Feuerwehr, Kitas oder Schulen liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt, und ältere Haushaltspläne wurden nie online veröffentlicht.",
+			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor: Zum {date} hat die Gemeinde ihre Buchführung von der Kameralistik auf die Doppik umgestellt, und ältere Haushaltspläne wurden nie online veröffentlicht.",
 		whyNotBodyFallback:
-			"Einzelne Aufgaben wie Feuerwehr, Kitas oder Schulen liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
+			"Einzelne Aufgaben wie Feuerwehr oder Kitas liegen erst ab {year} vor, weil ältere Haushaltspläne nicht nach einheitlicher Doppik-Systematik online veröffentlicht wurden.",
 		whyNotTrendLink: "Über die Jahre (Aufgaben ab {year})",
 		whyNotStatsLink: "Amtliche Statistik (alle Kennzahlen)",
 		crossLinkFromTrend:

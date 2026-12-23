@@ -1380,9 +1380,9 @@ export const en: Copy = {
 		q4IncomeLinkLabel: "Income and levies {year}",
 		whyNotHeading: "Why don't individual tasks go back further?",
 		whyNotBody:
-			"Individual tasks such as fire brigade, day care or schools exist from {year} only: the municipality switched its bookkeeping from cameral to double-entry accounting on {date}, and older budget plans were never published online.",
+			"Individual tasks such as fire brigade or day care exist from {year} only: the municipality switched its bookkeeping from cameral to double-entry accounting on {date}, and older budget plans were never published online.",
 		whyNotBodyFallback:
-			"Individual tasks such as fire brigade, day care or schools exist from {year} only, because older budget plans were never published online under double-entry accounting.",
+			"Individual tasks such as fire brigade or day care exist from {year} only, because older budget plans were never published online under double-entry accounting.",
 		whyNotTrendLink: "Over the years (tasks since {year})",
 		whyNotStatsLink: "Official statistics (all indicators)",
 		crossLinkFromTrend: "Debt, taxes, tax rates, and district and state flows back to {firstYear} with marked breaks:",
