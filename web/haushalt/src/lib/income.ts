@@ -6,8 +6,8 @@
 // - Req 1: units are located strictly by product-framework code under 6.1.1
 //   (taxes & general transfers) and 6.1.2 (general financial management),
 //   never by unit name or key.
-// - Req 3: transfer expense accounts (row 15) in 6.1.1 / 6.1.2 with share of
-//   the year's taxes (row 1), plus interest (row 21) of 6.1.2.
+// - Req 3: transfer expense accounts in 6.1.1 / 6.1.2 with share of
+//   the year's taxes, plus interest paid of 6.1.2.
 // - Req 4: follows the active column (actual or plan); null cells are never
 //   turned into 0 EUR.
 // - Req 5: every amount comes from a printed line; accounts sum is checked
@@ -925,9 +925,9 @@ export interface ExtractedLevyBlock {
 	unitRowGap: number | null;
 	unreportedCount: number;
 	sources: AccountUnitSource[];
-	/** True when interest came from a printed row-21 summary line (no sub-accounts printed). */
+	/** True when interest came from a printed interest-paid summary line (no sub-accounts printed). */
 	fromRowLineOnly?: boolean;
-	/** True when interest includes the whole budget (row 21 of root); false when finance-unit only. */
+	/** True when interest includes the whole budget (interest paid of root); false when finance-unit only. */
 	wholeBudgetIncluded?: boolean;
 	/** Set when levies come from a supplementary budget's preliminary-report tax overview (rounded to 1,000 EUR). */
 	taxOverviewSource?: TaxOverviewFallbackMeta;
@@ -1936,7 +1936,7 @@ export function prepareDistrictStateLeviesView(params: {
 		};
 	};
 
-	// Merge provenance sources across row 15 and row 21, preserving unit order and deduplicating pages.
+	// Merge provenance sources across transfer expenses and interest paid, preserving unit order and deduplicating pages.
 	const bySlug = new Map<string, { code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }>();
 	for (const src of [...levies.transfers.sources, ...levies.interest.sources]) {
 		const existing = bySlug.get(src.slug);

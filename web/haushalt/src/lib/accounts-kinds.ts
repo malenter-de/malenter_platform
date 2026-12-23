@@ -381,7 +381,8 @@ export function preparePlanKindsModel(
 
 	// Internal charges amounts stand exclusively in Explain's bridge table (hh-web-order Req 2).
 	// When the plan carries non-zero internal charges, the bottom line of this statement sums
-	// the rows shown (operating + financial) so the table reconciles without repeating feeds-26.
+	// the rows shown (operating + financial) so the table reconciles without repeating the
+	// internal-charges block.
 	const hasNonZeroInternal = internalRaw.some((row) => {
 		const val = colIdx < row.amounts.length ? (row.amounts[colIdx] ?? null) : null;
 		return val !== null && val !== 0;

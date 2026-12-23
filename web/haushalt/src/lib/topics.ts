@@ -731,7 +731,7 @@ export function buildTopicYearsSupplementEntries(params: {
 				continue;
 			}
 
-			// Fallback when root has no row-21 kind: aggregate leaf units' interest paid.
+			// Fallback when root has no interest-paid kind: aggregate leaf units' interest paid.
 			let inForceSum = 0;
 			let origSum = 0;
 			let anyChanged = false;

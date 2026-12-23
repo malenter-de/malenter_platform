@@ -331,9 +331,9 @@ export function computeComposition(
 			omittedZeroCount += 1;
 			continue;
 		}
-		// In the 27-row partial form, row 18 (global expense reduction) belongs to
-		// `ordinary_expenses` with sign === 1 because it lowers expenses; subtract
-		// it from the expense total instead of listing it as a spending category.
+		// A kind in `ordinary_expenses` with sign === 1 (e.g. a global expense
+		// reduction) lowers expenses; subtract it from the expense total instead of
+		// listing it as a spending category.
 		if (kind.sign === 1) {
 			expenseReductions += raw;
 			continue;

@@ -740,8 +740,9 @@ export type AccountsFlowExtractionResult =
 	| { ok: false; reason: FlowUnavailableReason };
 
 /**
- * Extract and reconcile ordinary income-by-kind (feeds 10, sign 1) and ordinary
- * expenses-by-kind (feeds 17, sign -1) from an annual accounts document.
+ * Extract and reconcile ordinary income-by-kind (block "ordinary_income", sign 1)
+ * and ordinary expenses-by-kind (block "ordinary_expenses", sign -1) from an
+ * annual accounts document.
  * Rounded whole-euro cells may drift from exact-cent printed totals by at most
  * floor((nonNullCount + 1) / 2); larger discrepancies withhold the diagram.
  */

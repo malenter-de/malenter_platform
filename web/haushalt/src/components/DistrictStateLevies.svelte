@@ -1,8 +1,8 @@
 <script lang="ts">
 // Short section on the income page ("Was an Kreis und Land geht" / "What goes
 // to the district and the state", hh-web-taxes Requirement 3 + 2026-12-18 layout
-// fit): transfer expense accounts (row 15) in units 6.1.1 / 6.1.2 with amount
-// and share of the year's taxes (row 1), plus interest (row 21) of 6.1.2.
+// fit): transfer expense accounts in units 6.1.1 / 6.1.2 with amount
+// and share of the year's taxes, plus interest paid of 6.1.2.
 // Pure presentation component: imports no catalogue, locale module or formatter.
 import type { PreparedDistrictStateLevies } from "../lib/income.ts";
 
