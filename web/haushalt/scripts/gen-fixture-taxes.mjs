@@ -19,6 +19,234 @@ const dstApiDir = path.join(dstRoot, "api");
 
 const ARS = "999990000000";
 
+const RESULT_ROW_META = {
+	1: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Steuern",
+		plain_en: "Taxes",
+		slug_de: "steuern",
+		slug_en: "taxes",
+	},
+	2: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Zuweisungen und Zuschüsse",
+		plain_en: "Grants and allocations",
+		slug_de: "zuwendungen",
+		slug_en: "transfers",
+	},
+	3: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Sonstige Übertragungen",
+		plain_en: "Other transfers",
+		slug_de: "sonstige-uebertragungen",
+		slug_en: "other-transfers",
+	},
+	4: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Gebühren und Beiträge",
+		plain_en: "Fees and contributions",
+		slug_de: "gebuehren-und-beitraege",
+		slug_en: "fees-and-contributions",
+	},
+	5: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Mieten und Verkäufe",
+		plain_en: "Rents and sales",
+		slug_de: "mieten-und-verkaeufe",
+		slug_en: "rents-and-sales",
+	},
+	6: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Erstattungen",
+		plain_en: "Reimbursements",
+		slug_de: "erstattungen",
+		slug_en: "reimbursements",
+	},
+	7: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Sonstiges",
+		plain_en: "Other income",
+		slug_de: "sonstiges",
+		slug_en: "other-income",
+	},
+	8: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Selbst erstellte Anlagen",
+		plain_en: "Self-constructed assets",
+		slug_de: "selbst-erstellte-anlagen",
+		slug_en: "self-constructed-assets",
+	},
+	9: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Bestandsveränderungen",
+		plain_en: "Inventory changes",
+		slug_de: "bestandsveraenderungen",
+		slug_en: "inventory-changes",
+	},
+	10: {
+		block: "ordinary_income",
+		total: true,
+		plain_de: "Laufende Einnahmen",
+		plain_en: "Operating income",
+		slug_de: "laufende-einnahmen",
+		slug_en: "operating-income",
+	},
+	11: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Personal",
+		plain_en: "Staff",
+		slug_de: "personal",
+		slug_en: "staff",
+	},
+	12: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Versorgung",
+		plain_en: "Pensions",
+		slug_de: "versorgung",
+		slug_en: "pensions",
+	},
+	13: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Sach- und Dienstleistungen",
+		plain_en: "Goods and services",
+		slug_de: "sach-und-dienstleistungen",
+		slug_en: "goods-and-services",
+	},
+	14: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Abschreibungen",
+		plain_en: "Depreciation",
+		slug_de: "abschreibungen",
+		slug_en: "depreciation",
+	},
+	15: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Zuschüsse und Umlagen",
+		plain_en: "Grants and levies",
+		slug_de: "zuschuesse-und-umlagen",
+		slug_en: "grants-and-levies",
+	},
+	16: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Sonstiges",
+		plain_en: "Other expenses",
+		slug_de: "sonstiges",
+		slug_en: "other-expenses",
+	},
+	18: {
+		block: "ordinary_expenses",
+		total: true,
+		plain_de: "Laufende Ausgaben",
+		plain_en: "Operating expenses",
+		slug_de: "laufende-ausgaben",
+		slug_en: "operating-expenses",
+	},
+	19: {
+		block: "ordinary_result",
+		total: true,
+		plain_de: "Ordentliches Ergebnis",
+		plain_en: "Operating balance",
+		slug_de: "ordentliches-ergebnis",
+		slug_en: "operating-balance",
+	},
+	20: {
+		block: "financial",
+		total: false,
+		plain_de: "Zinserträge",
+		plain_en: "Interest received",
+		slug_de: "zinsertraege",
+		slug_en: "interest-received",
+	},
+	21: {
+		block: "financial",
+		total: false,
+		plain_de: "Zinsen",
+		plain_en: "Interest paid",
+		slug_de: "zinsen",
+		slug_en: "interest-paid",
+	},
+	22: {
+		block: "financial",
+		total: true,
+		plain_de: "Finanzergebnis",
+		plain_en: "Financial result",
+		slug_de: "finanzergebnis",
+		slug_en: "financial-result",
+	},
+	23: {
+		block: "result_before_internal",
+		total: true,
+		plain_de: "Ergebnis vor internen Verrechnungen",
+		plain_en: "Result before internal charges",
+		slug_de: "ergebnis-vor-internen-verrechnungen",
+		slug_en: "result-before-internal-charges",
+	},
+	24: {
+		block: "internal",
+		total: false,
+		plain_de: "Verrechnungen innerhalb der Verwaltung (erhalten)",
+		plain_en: "Internal charges between units (received)",
+		slug_de: "interne-verrechnungen-erhalten",
+		slug_en: "internal-charges-received",
+	},
+	25: {
+		block: "internal",
+		total: false,
+		plain_de: "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+		plain_en: "Internal charges between units (charged)",
+		slug_de: "interne-verrechnungen-gezahlt",
+		slug_en: "internal-charges-charged",
+	},
+	26: {
+		block: "result",
+		total: true,
+		plain_de: "Ergebnis",
+		plain_en: "Result",
+		slug_de: "ergebnis",
+		slug_en: "result",
+	},
+};
+
+function enrichTree(tree) {
+	return {
+		...tree,
+		nodes: tree.nodes.map((node) => ({
+			...node,
+			...(node.kinds ? { kinds: node.kinds.map((k) => ({ ...k, ...(RESULT_ROW_META[k.row] ?? {}) })) } : {}),
+		})),
+	};
+}
+
+function enrichUnit(unit) {
+	return {
+		...unit,
+		tables: unit.tables.map((tbl) => ({
+			...tbl,
+			lines: tbl.lines.map((line) => {
+				const meta = tbl.statement === "result" ? RESULT_ROW_META[line.row] : undefined;
+				if (!meta) return line;
+				const { total: _ignored, ...rest } = meta;
+				return { ...line, ...rest };
+			}),
+		})),
+	};
+}
+
 await rm(dstRoot, { recursive: true, force: true });
 await cp(srcRoot, dstRoot, { recursive: true });
 
@@ -213,7 +441,7 @@ task2026.nodes.push(
 		kinds: kinds61200_2026,
 	},
 );
-await writeFile(task2026Path, `${JSON.stringify(task2026, null, "\t")}\n`, "utf8");
+await writeFile(task2026Path, `${JSON.stringify(enrichTree(task2026), null, "\t")}\n`, "utf8");
 
 // Update 2026 department lens similarly.
 const dept2026Path = path.join(dstApiDir, `v1/budget/${ARS}/plans/2026/lenses/department.json`);
@@ -241,7 +469,7 @@ dept2026.nodes.push(
 		kinds: kinds61200_2026,
 	},
 );
-await writeFile(dept2026Path, `${JSON.stringify(dept2026, null, "\t")}\n`, "utf8");
+await writeFile(dept2026Path, `${JSON.stringify(enrichTree(dept2026), null, "\t")}\n`, "utf8");
 
 // Remove obsolete 90001 unit file in 2026 and write 61100 + 61200 with detailed account lines.
 const units2026Dir = path.join(dstApiDir, `v1/budget/${ARS}/plans/2026/units`);
@@ -646,12 +874,12 @@ const unit61200_2026 = {
 
 await writeFile(
 	path.join(units2026Dir, "produktbudget-61100.json"),
-	`${JSON.stringify(unit61100_2026, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61100_2026), null, "\t")}\n`,
 	"utf8",
 );
 await writeFile(
 	path.join(units2026Dir, "produktbudget-61200.json"),
-	`${JSON.stringify(unit61200_2026, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61200_2026), null, "\t")}\n`,
 	"utf8",
 );
 
@@ -873,8 +1101,8 @@ dept2025.nodes.push(
 	},
 );
 
-await writeFile(task2025Path, `${JSON.stringify(task2025, null, "\t")}\n`, "utf8");
-await writeFile(dept2025Path, `${JSON.stringify(dept2025, null, "\t")}\n`, "utf8");
+await writeFile(task2025Path, `${JSON.stringify(enrichTree(task2025), null, "\t")}\n`, "utf8");
+await writeFile(dept2025Path, `${JSON.stringify(enrichTree(dept2025), null, "\t")}\n`, "utf8");
 
 const units2025Dir = path.join(dstApiDir, `v1/budget/${ARS}/plans/2025/units`);
 await mkdir(units2025Dir, { recursive: true });
@@ -1170,11 +1398,11 @@ const unit61200_2025 = {
 
 await writeFile(
 	path.join(units2025Dir, "produktbudget-61100.json"),
-	`${JSON.stringify(unit61100_2025, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61100_2025), null, "\t")}\n`,
 	"utf8",
 );
 await writeFile(
 	path.join(units2025Dir, "produktbudget-61200.json"),
-	`${JSON.stringify(unit61200_2025, null, "\t")}\n`,
+	`${JSON.stringify(enrichUnit(unit61200_2025), null, "\t")}\n`,
 	"utf8",
 );

@@ -1,7 +1,7 @@
 ---
 // "/{year}/einnahmen/{kind}/": income-kind account drill-down page in German (default/best view),
 // plus minimal noindex redirect stubs from legacy `zeile-{row}` slugs to the readable slug.
-import { incomeKindRoute, type YearViewMode } from "../../../i18n/routes.ts";
+import { incomeKindRoute, type KindRouteRef, type YearViewMode } from "../../../i18n/routes.ts";
 import { renderRedirectResponse } from "../../../lib/redirect.ts";
 import { getIncomeKindPaths } from "../../../lib/static-paths.ts";
 import IncomeKind from "../../../views/IncomeKind.astro";
@@ -11,18 +11,19 @@ export const getStaticPaths = () => getIncomeKindPaths("de", "default");
 interface Props {
 	fiscalYear: number;
 	row: number;
+	kindRef: KindRouteRef;
 	kindLabel: string;
 	kindLabelLang?: string;
 	isLegacySlug: boolean;
 	canonicalView: YearViewMode;
 }
 
-const { fiscalYear, row, kindLabel, kindLabelLang, isLegacySlug } = Astro.props;
+const { fiscalYear, row, kindRef, kindLabel, kindLabelLang, isLegacySlug } = Astro.props;
 if (isLegacySlug) {
 	return renderRedirectResponse({
 		locale: "de",
 		fiscalYear,
-		target: incomeKindRoute("de", fiscalYear, row, "default", kindLabel),
+		target: incomeKindRoute("de", fiscalYear, kindRef, "default"),
 		linkLabel: `${kindLabel} (${fiscalYear})`,
 		linkLabelLang: kindLabelLang,
 	});

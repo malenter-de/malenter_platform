@@ -43,6 +43,7 @@ import {
 import { formatPages } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -1134,6 +1135,7 @@ test("Req 6 (synthetic actual-vs-supplemented-plan): annual accounts for 2026 ex
 		budget.years = computeFiscalYears(budget.plans, accMap);
 		await writeFile(budgetPath, JSON.stringify(budget, null, "\t"), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		// On / and /en/, the ACTUAL card's plan-comparison lines must specifically name the supplemented 2026 plan
@@ -1217,6 +1219,7 @@ test("F2 (null line page on income-kind and items-topic views): provenance and s
 			"utf8",
 		);
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
 
 		for (const [route, expectedText] of [
@@ -1362,6 +1365,7 @@ test("Req 6 (computed whole-budget total): keeps 'berechnet' / 'calculated' and 
 			await writeFile(lensPath, JSON.stringify(lensDoc, null, "\t"), "utf8");
 		}
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		for (const [route, expectedWord] of [
@@ -1473,6 +1477,7 @@ test("Req 11 (supplement page sources & whole-budget unit rows): links supplemen
 			"utf8",
 		);
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir);
 
 		for (const [route, suppPageRe, origPageRe, origNoPageLabel] of [
@@ -1958,6 +1963,7 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 		};
 		await writeFile(budgetPath, JSON.stringify(budgetDoc, null, "\t"), "utf8");
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir, { BEVOELKERUNG_API_DIR: popFixtureApiRoot });
 
 		// A. /2025/nachtrag/ and /en/2025/supplement/ exist and explain the financial-only supplement cleanly.

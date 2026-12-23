@@ -3,7 +3,13 @@
 // answers solely through src/lib/api/ and Budget.years.
 
 import type { Locale } from "../i18n/locales.ts";
-import { expenseKindSlug, incomeKindSlug, legacyIncomeKindSlugs, type YearViewMode } from "../i18n/routes.ts";
+import {
+	expenseKindSlug,
+	incomeKindSlug,
+	type KindRouteRef,
+	legacyIncomeKindSlugs,
+	type YearViewMode,
+} from "../i18n/routes.ts";
 import { collectAccountsDrilldownRows, resolveAccountsKindLabels } from "./accounts-items.ts";
 import {
 	type FiscalYear,
@@ -244,6 +250,7 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		props: {
 			fiscalYear: number;
 			row: number;
+			kindRef: KindRouteRef;
 			kindLabel: string;
 			kindLabelLang?: string;
 			view: YearViewMode;
@@ -265,13 +272,15 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 			for (const row of accountsRows) {
 				accountsRowSet.add(row);
 				const rowObj = accounts.result.find((r) => r.row === row);
-				const resolved = resolveAccountsKindLabels(row, rowObj?.label ?? "", "income", locale);
-				const slug = incomeKindSlug(row, locale, resolved.plainLabel);
+				if (!rowObj) continue;
+				const resolved = resolveAccountsKindLabels(rowObj, "income", locale);
+				const slug = incomeKindSlug(rowObj, locale);
 				paths.push({
 					params: { year: String(entry.fiscalYear), kind: slug },
 					props: {
 						fiscalYear: entry.fiscalYear,
 						row,
+						kindRef: rowObj,
 						kindLabel: resolved.plainLabel,
 						kindLabelLang: resolved.plainLabelLang,
 						view: entry.view,
@@ -280,13 +289,14 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 						canonicalView: "default",
 					},
 				});
-				for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+				for (const legacySlug of legacyIncomeKindSlugs(rowObj, locale)) {
 					if (legacySlug === slug) continue;
 					paths.push({
 						params: { year: String(entry.fiscalYear), kind: legacySlug },
 						props: {
 							fiscalYear: entry.fiscalYear,
 							row,
+							kindRef: rowObj,
 							kindLabel: resolved.plainLabel,
 							kindLabelLang: resolved.plainLabelLang,
 							view: entry.view,
@@ -324,12 +334,14 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 			const kindEntry = incomeKinds.items.find((k) => k.row === row);
 			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
 			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
-			const slug = incomeKindSlug(row, locale, resolved.label);
+			const kindRef: KindRouteRef = kindEntry ?? { row, label: resolved.label };
+			const slug = incomeKindSlug(kindRef, locale);
 			paths.push({
 				params: { year: String(entry.fiscalYear), kind: slug },
 				props: {
 					fiscalYear: entry.fiscalYear,
 					row,
+					kindRef,
 					kindLabel: resolved.label,
 					kindLabelLang: resolved.labelLang,
 					view: entry.view,
@@ -340,13 +352,14 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 			});
 			// Keep retired `zeile-{row}` / `row-{row}` and previously published slugs as minimal noindex
 			// redirect stubs pointing to the current canonical slug whenever that row has a drill-down page.
-			for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+			for (const legacySlug of legacyIncomeKindSlugs(kindRef, locale)) {
 				if (legacySlug === slug) continue;
 				paths.push({
 					params: { year: String(entry.fiscalYear), kind: legacySlug },
 					props: {
 						fiscalYear: entry.fiscalYear,
 						row,
+						kindRef,
 						kindLabel: resolved.label,
 						kindLabelLang: resolved.labelLang,
 						view: entry.view,
@@ -381,8 +394,9 @@ export async function getExpenseKindPaths(locale: Locale) {
 		const expenseRows = collectAccountsDrilldownRows(accounts, "expenses");
 		for (const row of expenseRows) {
 			const rowObj = accounts.result.find((r) => r.row === row);
-			const resolved = resolveAccountsKindLabels(row, rowObj?.label ?? "", "expenses", locale);
-			const slug = expenseKindSlug(row, locale, resolved.plainLabel);
+			if (!rowObj) continue;
+			const resolved = resolveAccountsKindLabels(rowObj, "expenses", locale);
+			const slug = expenseKindSlug(rowObj, locale);
 			paths.push({
 				params: { year: String(entry.fiscalYear), kind: slug },
 				props: {

@@ -31,7 +31,6 @@ import { questionIds, routes } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { buildDataGaps, DATA_GAP_IDS } from "../src/lib/data-gaps.ts";
 import { validateUnitSynonymsAgainstTrees } from "../src/lib/directory.ts";
-import { FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../src/lib/explain.ts";
 import { buildBarYTicks, deduplicateAxisTicks, isSeriesAllZero } from "../src/lib/finance-stats.ts";
 import {
 	parseInstanceOutsideCoreBudgetNotes,
@@ -279,8 +278,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Pure rounding <= 4 EUR with both internal and financial explicitly zero -> null
 	const zeroNonOrdinary = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+		{ row: 24, block: "internal", sign: -1, amounts: [0] },
+		{ row: 21, block: "financial", sign: -1, amounts: [0] },
 	];
 	assert.equal(
 		buildResultBridgeLine({
@@ -296,8 +295,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Internal only (financial explicitly 0) -> mentions internal, NOT interest
 	const internalOnly = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [14000] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+		{ row: 24, block: "internal", sign: -1, amounts: [14000] },
+		{ row: 21, block: "financial", sign: -1, amounts: [0] },
 	];
 	const bIntDe = buildResultBridgeLine({
 		income: 100000,
@@ -314,8 +313,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Interest only (internal explicitly 0) -> mentions interest, NOT internal
 	const interestOnly = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [25000] },
+		{ row: 24, block: "internal", sign: -1, amounts: [0] },
+		{ row: 21, block: "financial", sign: -1, amounts: [25000] },
 	];
 	const bFinEn = buildResultBridgeLine({
 		income: 100000,
@@ -331,8 +330,8 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 
 	// Both non-zero -> mentions both
 	const bothKinds = [
-		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [10000] },
-		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [5000] },
+		{ row: 24, block: "internal", sign: -1, amounts: [10000] },
+		{ row: 21, block: "financial", sign: -1, amounts: [5000] },
 	];
 	const bBothDe = buildResultBridgeLine({
 		income: 100000,
@@ -363,7 +362,7 @@ test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal
 			income: 100000,
 			expenses: 90000,
 			result: 9999,
-			kinds: [{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] }],
+			kinds: [{ row: 24, block: "internal", sign: -1, amounts: [0] }],
 			colIdx: 0,
 			locale: "de",
 		}),

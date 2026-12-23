@@ -45,6 +45,7 @@ import {
 } from "../src/lib/topics.ts";
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir, enrichNode, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -596,6 +597,7 @@ test("Req 1, 2, 4, 6 (real build): supplement notices match page measure, forbid
 	try {
 		const { synthApi, topicsFile } = await buildSupplementNoticesFixture(tmpRoot);
 		const distDir = path.join(tmpRoot, "dist");
+		await enrichApiDir(synthApi);
 		buildSiteToOutDir(synthApi, distDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsFile,
@@ -973,6 +975,7 @@ unit_names = []
 			"utf8",
 		);
 		const noLeviesDist = path.join(tmpRoot, "dist-no-levies");
+		await enrichApiDir(noLeviesApi);
 		buildSiteToOutDir(noLeviesApi, noLeviesDist, {
 			HAUSHALT_TOPICS_FILE: topicsFile,
 		});
@@ -1541,6 +1544,7 @@ items = ["5372000", "5373000"]
 		);
 
 		const distDir = path.join(tmpRoot, "dist");
+		await enrichApiDir(synthApi);
 		buildSiteToOutDir(synthApi, distDir, { HAUSHALT_TOPICS_FILE: topicsFile });
 
 		// Lone item cut to 0: headline is 0 EUR (never "nicht ausgewiesen"), notices show 0 EUR instead of 2,100,000 EUR.
@@ -1666,7 +1670,8 @@ test("review_1 L7 (unit): extractNodeFinancialInterest and extractNodeInterestPa
 			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
 		},
 	];
-	for (const node of shapes) {
+	for (const rawNode of shapes) {
+		const node = enrichNode(rawNode);
 		const pagePaid = extractNodeFinancialInterest(node, col).paid;
 		const noticePaid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
 		assert.equal(
@@ -1715,7 +1720,7 @@ test("a row the unit prints in its overview and again in its account table is on
 		lines: [line(page, "Steuern", 1, 13_624_100, 13_553_300), line(page, "Zuwendungen", 2, 6_573_700, 6_285_200)],
 	});
 	const notice = buildAccountLinesSupplementNotice({
-		details: new Map([["u", { tables: [table(1, false, 582), table(2, true, 584)] }]]),
+		details: new Map([["u", enrichUnitDetail({ tables: [table(1, false, 582), table(2, true, 584)] })]]),
 		unitSlugs: ["u"],
 		col: { fiscalYear: 2026, role: "plan" },
 		planYear: 2026,

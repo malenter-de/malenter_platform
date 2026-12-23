@@ -67,11 +67,11 @@ import {
 	extractWholeBudgetInterest,
 	findDistrictLevyAccount,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
-	TAXES_INCOME_ROW,
+	getRootKindAmountBySlug,
 } from "./income.ts";
 import type { AreaEnglishNames, UnitSynonymConfig } from "./instance-config.ts";
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
+import { findKindBySlugEn, KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -457,7 +457,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				? extractFlowData(featuredTaskIndex, featuredCol)
 				: null;
 	const flowTaxesItem = flowResult?.ok
-		? (flowResult.data.leftItems.find((item) => item.row === TAXES_INCOME_ROW) ?? null)
+		? findKindBySlugEn(flowResult.data.leftItems, KIND_SLUG_TAXES, "ordinary_income")
 		: null;
 	if (flowResult?.ok && flowTaxesItem && flowTaxesItem.amount > 0 && flowResult.data.sideTotal > 0) {
 		const share = formatShare(flowTaxesItem.amount / flowResult.data.sideTotal, locale);
@@ -489,7 +489,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				: featuredTaskIndex
 					? extractIncomeKindsFromNode(featuredTaskIndex.root, featuredCol)
 					: null;
-		const taxesKind = incomeKinds?.items.find((item) => item.row === TAXES_INCOME_ROW) ?? null;
+		const taxesKind = findKindBySlugEn(incomeKinds?.items, KIND_SLUG_TAXES, "ordinary_income");
 		const totalIncome = incomeKinds ? (incomeKinds.printedTotal ?? incomeKinds.totalReported) : null;
 		if (taxesKind && taxesKind.amount !== null && taxesKind.amount > 0 && totalIncome !== null && totalIncome > 0) {
 			const share = formatShare(taxesKind.amount / totalIncome, locale);
@@ -830,7 +830,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	// --- Q9: Money flowing to district, state and banks (levies & interest) ---
 	if (featuredTaskIndex) {
 		const gfUnits = findGeneralFinanceUnits(featuredTaskIndex);
-		const yearTaxes = getRootKindAmount(featuredTaskIndex.root, TAXES_INCOME_ROW, featuredCol);
+		const yearTaxes = getRootKindAmountBySlug(featuredTaskIndex.root, KIND_SLUG_TAXES, featuredCol, "ordinary_income");
 		const wholeInterest = extractWholeBudgetInterest(featuredTaskIndex, gfUnits.financeUnits, featuredCol);
 		const levies =
 			gfUnits.allUnits.length > 0

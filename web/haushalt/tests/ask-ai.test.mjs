@@ -45,6 +45,7 @@ import { formatEuroExact, formatPercentValue } from "../src/lib/format.ts";
 import { codeMatchesPattern } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
+import { enrichAccountsPayload, enrichApiDir, enrichLensTree, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -666,7 +667,7 @@ function createRealSizeBriefInputs() {
 			});
 		}
 
-		return { release, area, plan_year: py, lens: "task", nodes };
+		return enrichLensTree({ release, area, plan_year: py, lens: "task", nodes });
 	};
 
 	const makeGfUnitDetail = (py) => {
@@ -737,7 +738,7 @@ function createRealSizeBriefInputs() {
 			makeItemLine(15, "5372000", "Kreisumlage", 4_381_193, 4_611_700, 4_842_400, 4_842_400),
 			makeItemLine(15, "5341000", "Gewerbesteuerumlage", 152_280, 195_000, 185_000, 185_000),
 		];
-		return {
+		return enrichUnitDetail({
 			release,
 			area,
 			plan_year: py,
@@ -749,7 +750,7 @@ function createRealSizeBriefInputs() {
 				name: "Steuern, allgemeine Zuweisungen und allgemeine Umlagen",
 			},
 			tables: [{ statement: "result", detailed: true, pages: [584], columns: cols, lines }],
-		};
+		});
 	};
 
 	const documents = [];
@@ -826,77 +827,80 @@ function createRealSizeBriefInputs() {
 		documents.push(doc);
 		const inc = 24_500_000 + (ay - 2019) * 1_100_000;
 		const exp = inc - 450_000;
-		accountsByYear.set(ay, {
-			release,
-			area,
-			fiscal_year: ay,
-			document: doc,
-			columns: [{ column: 1, kind: "actual", role: "actual", fiscal_year: ay }],
-			totals: { income: inc, expenses: exp, result: inc - exp },
-			financial: {
-				operating_in: inc,
-				operating_out: exp,
-				operating: inc - exp,
-				investing_in: 0,
-				investing_out: 2_500_000,
-				investing: -2_500_000,
-				financing_balance: -2_050_000,
-				borrowing: 1_000_000 + (ay % 3) * 1_000_000,
-				repayment: 900_000 + (ay - 2019) * 60_000,
-			},
-			result: [
-				{
-					row: 1,
-					feeds: 10,
-					sign: 1,
-					label: "Steuern und ähnliche Abgaben",
-					amounts: [10_500_000 + (ay - 2019) * 500_000],
+		accountsByYear.set(
+			ay,
+			enrichAccountsPayload({
+				release,
+				area,
+				fiscal_year: ay,
+				document: doc,
+				columns: [{ column: 1, kind: "actual", role: "actual", fiscal_year: ay }],
+				totals: { income: inc, expenses: exp, result: inc - exp },
+				financial: {
+					operating_in: inc,
+					operating_out: exp,
+					operating: inc - exp,
+					investing_in: 0,
+					investing_out: 2_500_000,
+					investing: -2_500_000,
+					financing_balance: -2_050_000,
+					borrowing: 1_000_000 + (ay % 3) * 1_000_000,
+					repayment: 900_000 + (ay - 2019) * 60_000,
 				},
-				{
-					row: 2,
-					feeds: 10,
-					sign: 1,
-					label: "Zuwendungen und allgemeine Umlagen",
-					amounts: [5_500_000 + (ay - 2019) * 200_000],
-				},
-				{
-					row: 4,
-					feeds: 10,
-					sign: 1,
-					label: "öffentlich-rechtliche Leistungsentgelte",
-					amounts: [1_300_000 + (ay - 2019) * 120_000],
-				},
-				{
-					row: 5,
-					feeds: 10,
-					sign: 1,
-					label: "privatrechtliche Leistungsentgelte",
-					amounts: [3_000_000 + (ay - 2019) * 100_000],
-				},
-				{
-					row: 6,
-					feeds: 10,
-					sign: 1,
-					label: "Kostenerstattungen und Kostenumlagen",
-					amounts: [300_000 + (ay - 2019) * 15_000],
-				},
-				{ row: 7, feeds: 10, sign: 1, label: "sonstige Erträge", amounts: [1_100_000 + (ay - 2019) * 50_000] },
-				{
-					row: 19,
-					feeds: 21,
-					sign: 1,
-					label: "Zinsen und sonstige Finanzerträge",
-					amounts: [40_000 + (ay - 2019) * 12_000],
-				},
-				{
-					row: 20,
-					feeds: 21,
-					sign: -1,
-					label: "Zinsen und sonstige Finanzaufwendungen",
-					amounts: [150_000 + (ay - 2019) * 35_000],
-				},
-			],
-		});
+				result: [
+					{
+						row: 1,
+						feeds: 10,
+						sign: 1,
+						label: "Steuern und ähnliche Abgaben",
+						amounts: [10_500_000 + (ay - 2019) * 500_000],
+					},
+					{
+						row: 2,
+						feeds: 10,
+						sign: 1,
+						label: "Zuwendungen und allgemeine Umlagen",
+						amounts: [5_500_000 + (ay - 2019) * 200_000],
+					},
+					{
+						row: 4,
+						feeds: 10,
+						sign: 1,
+						label: "öffentlich-rechtliche Leistungsentgelte",
+						amounts: [1_300_000 + (ay - 2019) * 120_000],
+					},
+					{
+						row: 5,
+						feeds: 10,
+						sign: 1,
+						label: "privatrechtliche Leistungsentgelte",
+						amounts: [3_000_000 + (ay - 2019) * 100_000],
+					},
+					{
+						row: 6,
+						feeds: 10,
+						sign: 1,
+						label: "Kostenerstattungen und Kostenumlagen",
+						amounts: [300_000 + (ay - 2019) * 15_000],
+					},
+					{ row: 7, feeds: 10, sign: 1, label: "sonstige Erträge", amounts: [1_100_000 + (ay - 2019) * 50_000] },
+					{
+						row: 19,
+						feeds: 21,
+						sign: 1,
+						label: "Zinsen und sonstige Finanzerträge",
+						amounts: [40_000 + (ay - 2019) * 12_000],
+					},
+					{
+						row: 20,
+						feeds: 21,
+						sign: -1,
+						label: "Zinsen und sonstige Finanzaufwendungen",
+						amounts: [150_000 + (ay - 2019) * 35_000],
+					},
+				],
+			}),
+		);
 	}
 
 	const years = [];
@@ -1933,6 +1937,7 @@ test("Build split fixture (F6, Reqs 2 & 7): Astro build with split units emits -
 		);
 
 		const distSplit = path.join(tmpBase, "dist-split");
+		await enrichApiDir(splitApi);
 		buildSiteToOutDir(splitApi, distSplit);
 
 		// 1. Both numbered split chunks AND the stable base index file must exist in dist/ for DE and EN.

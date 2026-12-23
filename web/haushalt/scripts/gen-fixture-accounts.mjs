@@ -598,11 +598,185 @@ await writeFile(
 	"utf8",
 );
 
+const ACCOUNTS_RESULT_META = {
+	1: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Steuern",
+		plain_en: "Taxes",
+		slug_de: "steuern",
+		slug_en: "taxes",
+	},
+	2: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Zuweisungen und Zuschüsse",
+		plain_en: "Grants and allocations",
+		slug_de: "zuwendungen",
+		slug_en: "transfers",
+	},
+	3: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Sonstige Übertragungen",
+		plain_en: "Other transfers",
+		slug_de: "sonstige-uebertragungen",
+		slug_en: "other-transfers",
+	},
+	4: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Gebühren und Beiträge",
+		plain_en: "Fees and contributions",
+		slug_de: "gebuehren-und-beitraege",
+		slug_en: "fees-and-contributions",
+	},
+	5: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Mieten und Verkäufe",
+		plain_en: "Rents and sales",
+		slug_de: "mieten-und-verkaeufe",
+		slug_en: "rents-and-sales",
+	},
+	6: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Erstattungen",
+		plain_en: "Reimbursements",
+		slug_de: "erstattungen",
+		slug_en: "reimbursements",
+	},
+	7: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Sonstiges",
+		plain_en: "Other income",
+		slug_de: "sonstiges",
+		slug_en: "other-income",
+	},
+	8: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Selbst erstellte Anlagen",
+		plain_en: "Self-constructed assets",
+		slug_de: "selbst-erstellte-anlagen",
+		slug_en: "self-constructed-assets",
+	},
+	9: {
+		block: "ordinary_income",
+		total: false,
+		plain_de: "Bestandsveränderungen",
+		plain_en: "Inventory changes",
+		slug_de: "bestandsveraenderungen",
+		slug_en: "inventory-changes",
+	},
+	11: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Personal",
+		plain_en: "Staff",
+		slug_de: "personal",
+		slug_en: "staff",
+	},
+	12: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Versorgung",
+		plain_en: "Pensions",
+		slug_de: "versorgung",
+		slug_en: "pensions",
+	},
+	13: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Sach- und Dienstleistungen",
+		plain_en: "Goods and services",
+		slug_de: "sach-und-dienstleistungen",
+		slug_en: "goods-and-services",
+	},
+	14: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Abschreibungen",
+		plain_en: "Depreciation",
+		slug_de: "abschreibungen",
+		slug_en: "depreciation",
+	},
+	15: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Zuschüsse und Umlagen",
+		plain_en: "Grants and levies",
+		slug_de: "zuschuesse-und-umlagen",
+		slug_en: "grants-and-levies",
+	},
+	16: {
+		block: "ordinary_expenses",
+		total: false,
+		plain_de: "Sonstiges",
+		plain_en: "Other expenses",
+		slug_de: "sonstiges",
+		slug_en: "other-expenses",
+	},
+	19: {
+		block: "financial",
+		total: false,
+		plain_de: "Zinserträge",
+		plain_en: "Interest received",
+		slug_de: "zinsertraege",
+		slug_en: "interest-received",
+	},
+	20: {
+		block: "financial",
+		total: false,
+		plain_de: "Zinsen",
+		plain_en: "Interest paid",
+		slug_de: "zinsen",
+		slug_en: "interest-paid",
+	},
+};
+
+const ACCOUNTS_FINANCIAL_META = {
+	1: {
+		block: "operating_in",
+		total: false,
+		plain_de: "Steuern",
+		plain_en: "Taxes",
+		slug_de: "steuern",
+		slug_en: "taxes",
+	},
+	10: {
+		block: "operating_out",
+		total: false,
+		plain_de: "Personal",
+		plain_en: "Staff",
+		slug_de: "personal",
+		slug_en: "staff",
+	},
+};
+
+function enrichAccountsPayload(payload) {
+	return {
+		...payload,
+		result: payload.result.map((entry) => ({ ...entry, ...ACCOUNTS_RESULT_META[entry.row] })),
+		financial: payload.financial.map((entry) => ({ ...entry, ...ACCOUNTS_FINANCIAL_META[entry.row] })),
+	};
+}
+
 // Write getAccounts answers.
 const accountsDir = path.join(dstApiDir, `v1/budget/${ARS}/accounts`);
 await mkdir(accountsDir, { recursive: true });
-await writeFile(path.join(accountsDir, "2024.json"), `${JSON.stringify(ACCOUNTS_2024, null, "\t")}\n`, "utf8");
-await writeFile(path.join(accountsDir, "2025.json"), `${JSON.stringify(ACCOUNTS_2025, null, "\t")}\n`, "utf8");
+await writeFile(
+	path.join(accountsDir, "2024.json"),
+	`${JSON.stringify(enrichAccountsPayload(ACCOUNTS_2024), null, "\t")}\n`,
+	"utf8",
+);
+await writeFile(
+	path.join(accountsDir, "2025.json"),
+	`${JSON.stringify(enrichAccountsPayload(ACCOUNTS_2025), null, "\t")}\n`,
+	"utf8",
+);
 
 // Write manifest.json beside api/.
 await writeFile(

@@ -80,13 +80,14 @@ import {
 	extractIncomeKindsFromNode,
 	extractWholeBudgetInterest,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
+	getRootKindAmountBySlug,
+	getRootKindBySlug,
 	loadGeneralFinanceUnitDetails,
-	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildTopicContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
@@ -537,7 +538,7 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 	// ONLY when /{year}/einnahmen/ actually renders the section with its anchor.
 	if (rootIncomeKinds && gfUnits.allUnits.length > 0 && !(ctx.isAccountsOnlyActual && rootIncomeView === "default")) {
 		const gfDetails = await loadAllGfDetails();
-		const yearTaxes = getRootKindAmount(taskIndex.root, TAXES_INCOME_ROW, ctx.column);
+		const yearTaxes = getRootKindAmountBySlug(taskIndex.root, KIND_SLUG_TAXES, ctx.column, "ordinary_income");
 		const wholeInterest = extractWholeBudgetInterest(taskIndex, gfUnits.financeUnits, ctx.column);
 		const levies = extractDistrictStateLevies(
 			gfUnits.taxTransferUnits,
@@ -559,10 +560,11 @@ if (isInterestTopic || (isItemsTopic && !isIncomeTopic)) {
 } else if (isItemsTopic && isIncomeTopic && rootIncomeKinds && gfUnits.allUnits.length > 0) {
 	const gfDetails = await loadAllGfDetails();
 	const drilldownRows = collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview);
-	if (drilldownRows.includes(TAXES_INCOME_ROW)) {
+	const taxesKind = getRootKindBySlug(taskIndex.root, KIND_SLUG_TAXES, "ordinary_income");
+	if (taxesKind && drilldownRows.includes(taxesKind.row)) {
 		const taxTargetView = ctx.isAccountsOnlyActual ? "plan" : incomeKindView;
 		prominentCrossLink = {
-			href: incomeKindRoute(locale, fiscalYear, TAXES_INCOME_ROW, taxTargetView),
+			href: incomeKindRoute(locale, fiscalYear, taxesKind, taxTargetView),
 			label: fill(tp.taxesDetailLinkLabel, { year: fiscalYear }),
 			kind: "taxes",
 		};

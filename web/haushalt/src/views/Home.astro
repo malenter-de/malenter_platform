@@ -37,7 +37,6 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { ACCOUNTS_FEEDS_FINANCIAL } from "../lib/accounts-kinds.ts";
 import {
 	getAccounts,
 	getBudget,
@@ -71,7 +70,7 @@ import {
 	nodeResultCorrections,
 	overallResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
-import { extractInternalCharges, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../lib/explain.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { selectNewestDebtPerResident } from "../lib/finance-stats.ts";
 import {
 	formatDate,
@@ -84,6 +83,7 @@ import {
 } from "../lib/format.ts";
 import { planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
@@ -218,7 +218,7 @@ const buildCardRemainder = (
 			let hasFinancialRows = false;
 			let completeFinancial = true;
 			for (const kind of accountsPayload.result) {
-				if (kind.feeds !== ACCOUNTS_FEEDS_FINANCIAL) continue;
+				if (requireRowBlock(kind, `accounts ${accountsPayload.fiscal_year} row ${kind.row}`) !== "financial") continue;
 				hasFinancialRows = true;
 				const val = closingIdx < kind.amounts.length ? (kind.amounts[closingIdx] ?? null) : null;
 				if (val === null) completeFinancial = false;
@@ -237,10 +237,11 @@ const buildCardRemainder = (
 			let completeInternal = true;
 			for (const kind of rootNode.kinds) {
 				const val = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-				if (kind.feeds === FEEDS_FINANCIAL) {
+				const block = requireRowBlock(kind, `root kind row ${kind.row}`);
+				if (block === "financial") {
 					if (val === null) completeFinancial = false;
 					else financialSum += kind.sign * val;
-				} else if (kind.feeds === FEEDS_INTERNAL) {
+				} else if (block === "internal") {
 					if (val === null) completeInternal = false;
 					else internalSum += kind.sign * val;
 				}

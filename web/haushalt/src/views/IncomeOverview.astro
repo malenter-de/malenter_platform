@@ -70,15 +70,15 @@ import {
 	extractIncomeKindsFromNode,
 	extractWholeBudgetInterest,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
+	getRootKindAmountBySlug,
 	type IncomeOverviewRowPreview,
 	loadGeneralFinanceUnitDetails,
 	prepareDistrictStateLeviesView,
 	prepareIncomeOverviewExplorer,
-	TAXES_INCOME_ROW,
 } from "../lib/income.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
+import { findKindBySlugEn, KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildAccountLinesSupplementNotice,
 	buildKindsSupplementNotice,
@@ -182,7 +182,7 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 		const plannedRows = plannedKinds
 			? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol, taxOverview)
 			: [];
-		const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
+		const plannedTaxes = getRootKindAmountBySlug(plannedIndex.root, KIND_SLUG_TAXES, plannedCol, "ordinary_income");
 		const plannedLevies =
 			plannedGf.allUnits.length > 0
 				? extractDistrictStateLevies(
@@ -222,8 +222,8 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 		// Keep levy numerator and tax denominator on the exact same plan column basis
 		// (never divide provisional plan levies by annual-accounts taxes).
 		const yearTaxes =
-			getRootKindAmount(index.root, TAXES_INCOME_ROW, ctx.column) ??
-			incomeKinds.items.find((k) => k.row === TAXES_INCOME_ROW)?.amount ??
+			getRootKindAmountBySlug(index.root, KIND_SLUG_TAXES, ctx.column, "ordinary_income") ??
+			findKindBySlugEn(incomeKinds.items, KIND_SLUG_TAXES, "ordinary_income")?.amount ??
 			null;
 		const wholeInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
 		const levies = extractDistrictStateLevies(
@@ -245,17 +245,20 @@ if (ctx.isAccountsOnlyActual && view === "default") {
 				provisionalSourcePlanYear: useAccountsAtHero ? sourcePlanYear : null,
 			});
 			if (!heroIsActual && plan.supplements?.length) {
-				leviesSupplementNotice = buildAccountLinesSupplementNotice({
-					details,
-					unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
-					rowFilter: new Set([15, 21]),
-					col: ctx.column,
-					planYear: sourcePlanYear,
-					originalDoc: plan.document,
-					supplements: plan.supplements,
-					locale,
-					taxOverview,
-				});
+				const levyRows = new Set([levies.transfers.row, levies.interest.row].filter((r) => r > 0));
+				if (levyRows.size > 0) {
+					leviesSupplementNotice = buildAccountLinesSupplementNotice({
+						details,
+						unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
+						rowFilter: levyRows,
+						col: ctx.column,
+						planYear: sourcePlanYear,
+						originalDoc: plan.document,
+						supplements: plan.supplements,
+						locale,
+						taxOverview,
+					});
+				}
 			}
 		}
 	}
@@ -332,7 +335,7 @@ const incomeKindsSuppNotice =
 				originalDoc: plan.document,
 				supplements: plan.supplements,
 				locale,
-				feedsFilter: new Set([10]),
+				blocksFilter: new Set(["ordinary_income"]),
 			})
 		: null;
 const incomeEntrySuppNotice = incomeKindsSuppNotice ?? incomeHeroSuppNotice;

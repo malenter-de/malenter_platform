@@ -8,13 +8,9 @@
 // No text, no formatting, no catalogue, no filesystem or network access:
 // numbers, signs, rounding decisions, and structural keys only.
 
-import type { KindFigures, Node, ResultFigures } from "./api/index.ts";
+import type { KindFigures, Node, ResultFigures, RowBlock } from "./api/index.ts";
 import type { ColumnRef } from "./budget.ts";
-
-export const FEEDS_ORDINARY_INCOME = 10;
-export const FEEDS_ORDINARY_EXPENSES = 18;
-export const FEEDS_FINANCIAL = 22;
-export const FEEDS_INTERNAL = 26;
+import { requireRowBlock } from "./row-blocks.ts";
 
 /** Strict upper bounds for calling an expense change "nearly unchanged". */
 export const FLAT_CHANGE_EUR_THRESHOLD = 1_000;
@@ -37,6 +33,8 @@ export type PercentDisplay = { kind: "exact"; fraction: number } | { kind: "belo
 export interface CompositionItem {
 	row: number;
 	printedLabel: string;
+	plainDe?: string | null;
+	plainEn?: string | null;
 	amount: number;
 	/** Exact signed fraction of totalExpenses; null when totalExpenses === 0. */
 	share: number | null;
@@ -75,6 +73,8 @@ export type CoverageStatus =
 export interface CoverageItem {
 	row: number;
 	printedLabel: string;
+	plainDe?: string | null;
+	plainEn?: string | null;
 	amount: number;
 	shareOfIncome: number | null;
 	shareOfExpenses: number | null;
@@ -86,6 +86,8 @@ export interface CoverageEntry {
 	kind: CoverageEntryKind;
 	row: number | null;
 	printedLabel: string | null;
+	plainDe?: string | null;
+	plainEn?: string | null;
 	/** Signed euro contribution; for non-root nodes with result <= 0, entries sum to expenses. */
 	amount: number;
 }
@@ -93,9 +95,9 @@ export interface CoverageEntry {
 export interface Coverage {
 	isRoot: boolean;
 	status: CoverageStatus;
-	/** Relation of ordinary income (row 10) to ordinary expenses (row 18) alone. */
+	/** Relation of ordinary income to ordinary expenses alone. */
 	ordinaryStatus: OrdinaryCoverageStatus;
-	/** Sign of the overall result (row 26), including financial result and internal charges. */
+	/** Sign of the overall result, including financial result and internal charges. */
 	resultStatus: BalanceStatus;
 	planYear: number;
 	income: number;
@@ -126,6 +128,8 @@ export type ChangeDirection = "up" | "down" | "flat";
 export interface KindChangeItem {
 	row: number;
 	printedLabel: string;
+	plainDe?: string | null;
+	plainEn?: string | null;
 	previousAmount: number;
 	planAmount: number;
 	delta: number;
@@ -225,10 +229,10 @@ function kindAmountAt(kind: KindFigures, index: number): number | null {
 	return kind.amounts[index] ?? null;
 }
 
-function sumKindsRaw(kinds: readonly KindFigures[], feeds: number, index: number): number {
+function sumKindsRaw(kinds: readonly KindFigures[], block: RowBlock, index: number): number {
 	let total = 0;
 	for (const kind of kinds) {
-		if (kind.feeds !== feeds) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== block) continue;
 		const amt = kindAmountAt(kind, index);
 		if (amt !== null) {
 			total += amt;
@@ -237,10 +241,10 @@ function sumKindsRaw(kinds: readonly KindFigures[], feeds: number, index: number
 	return total;
 }
 
-function sumKindsSigned(kinds: readonly KindFigures[], feeds: number, index: number): number {
+function sumKindsSigned(kinds: readonly KindFigures[], block: RowBlock, index: number): number {
 	let total = 0;
 	for (const kind of kinds) {
-		if (kind.feeds !== feeds) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== block) continue;
 		const amt = kindAmountAt(kind, index);
 		if (amt !== null) {
 			total += kind.sign * amt;
@@ -249,10 +253,10 @@ function sumKindsSigned(kinds: readonly KindFigures[], feeds: number, index: num
 	return total;
 }
 
-function sumKindsBySign(kinds: readonly KindFigures[], feeds: number, sign: 1 | -1, index: number): number {
+function sumKindsBySign(kinds: readonly KindFigures[], block: RowBlock, sign: 1 | -1, index: number): number {
 	let total = 0;
 	for (const kind of kinds) {
-		if (kind.feeds !== feeds || kind.sign !== sign) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== block || kind.sign !== sign) continue;
 		const amt = kindAmountAt(kind, index);
 		if (amt !== null) {
 			total += amt;
@@ -317,12 +321,18 @@ export function computeComposition(
 	planYear: number,
 	nodeExpensesOverride?: number | null,
 ): Composition {
-	const nonZero: { row: number; printedLabel: string; amount: number }[] = [];
+	const nonZero: {
+		row: number;
+		printedLabel: string;
+		plainDe: string | null;
+		plainEn: string | null;
+		amount: number;
+	}[] = [];
 	let omittedZeroCount = 0;
 	let omittedUnprintedCount = 0;
 
 	for (const kind of kinds) {
-		if (kind.feeds !== FEEDS_ORDINARY_EXPENSES) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_expenses") continue;
 		const raw = kindAmountAt(kind, planIndex);
 		if (raw === null) {
 			omittedUnprintedCount += 1;
@@ -335,6 +345,8 @@ export function computeComposition(
 		nonZero.push({
 			row: kind.row,
 			printedLabel: kind.label,
+			plainDe: kind.plain_de ?? null,
+			plainEn: kind.plain_en ?? null,
 			amount: raw,
 		});
 	}
@@ -372,25 +384,25 @@ export function computeBridge(
 	planIndex: number,
 	planFigure: ResultFigures,
 ): ResultBridge {
-	const countKinds = (feeds: number) => {
+	const countKinds = (block: RowBlock) => {
 		let printed = 0;
 		let unprinted = 0;
 		for (const kind of kinds) {
-			if (kind.feeds !== feeds) continue;
+			if (requireRowBlock(kind, `kind row ${kind.row}`) !== block) continue;
 			if (kindAmountAt(kind, planIndex) === null) unprinted += 1;
 			else printed += 1;
 		}
 		return { printed, unprinted };
 	};
-	const incCounts = countKinds(FEEDS_ORDINARY_INCOME);
-	const expCounts = countKinds(FEEDS_ORDINARY_EXPENSES);
-	const finCounts = countKinds(FEEDS_FINANCIAL);
-	const intCounts = countKinds(FEEDS_INTERNAL);
+	const incCounts = countKinds("ordinary_income");
+	const expCounts = countKinds("ordinary_expenses");
+	const finCounts = countKinds("financial");
+	const intCounts = countKinds("internal");
 
-	const kindsIncome = sumKindsRaw(kinds, FEEDS_ORDINARY_INCOME, planIndex);
-	const kindsExpenses = sumKindsRaw(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
-	const kindsIncomeSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_INCOME, planIndex);
-	const kindsExpensesSigned = sumKindsSigned(kinds, FEEDS_ORDINARY_EXPENSES, planIndex);
+	const kindsIncome = sumKindsRaw(kinds, "ordinary_income", planIndex);
+	const kindsExpenses = sumKindsRaw(kinds, "ordinary_expenses", planIndex);
+	const kindsIncomeSigned = sumKindsSigned(kinds, "ordinary_income", planIndex);
+	const kindsExpensesSigned = sumKindsSigned(kinds, "ordinary_expenses", planIndex);
 
 	// Align ordinary income/expenses to the printed figure only when all feeding rows
 	// are printed and the gap lies within cent-to-euro rounding bounds (<= N rows).
@@ -411,13 +423,13 @@ export function computeBridge(
 	const ordinaryExpensesSigned = alignExpenses ? -(planFigure.expenses as number) : kindsExpensesSigned;
 	const ordinaryBalance = ordinaryIncomeSigned + ordinaryExpensesSigned;
 
-	const interestReceived = sumKindsBySign(kinds, FEEDS_FINANCIAL, 1, planIndex);
-	const interestPaid = sumKindsBySign(kinds, FEEDS_FINANCIAL, -1, planIndex);
-	const financialResult = sumKindsSigned(kinds, FEEDS_FINANCIAL, planIndex);
+	const interestReceived = sumKindsBySign(kinds, "financial", 1, planIndex);
+	const interestPaid = sumKindsBySign(kinds, "financial", -1, planIndex);
+	const financialResult = sumKindsSigned(kinds, "financial", planIndex);
 
-	const internalReceived = sumKindsBySign(kinds, FEEDS_INTERNAL, 1, planIndex);
-	const internalCharged = sumKindsBySign(kinds, FEEDS_INTERNAL, -1, planIndex);
-	const internalResult = sumKindsSigned(kinds, FEEDS_INTERNAL, planIndex);
+	const internalReceived = sumKindsBySign(kinds, "internal", 1, planIndex);
+	const internalCharged = sumKindsBySign(kinds, "internal", -1, planIndex);
+	const internalResult = sumKindsSigned(kinds, "internal", planIndex);
 
 	const computedResult = ordinaryBalance + financialResult + internalResult;
 	const result = planFigure.result ?? computedResult;
@@ -472,12 +484,14 @@ export function computeCoverage(
 
 	const rawIncomeItems: CoverageItem[] = [];
 	for (const kind of kinds) {
-		if (kind.feeds !== FEEDS_ORDINARY_INCOME) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_income") continue;
 		const amount = kindAmountAt(kind, planIndex) ?? 0;
 		if (amount === 0) continue;
 		rawIncomeItems.push({
 			row: kind.row,
 			printedLabel: kind.label,
+			plainDe: kind.plain_de ?? null,
+			plainEn: kind.plain_en ?? null,
 			amount,
 			shareOfIncome: income !== 0 ? amount / income : null,
 			shareOfExpenses: expenses > 0 ? amount / expenses : null,
@@ -517,6 +531,8 @@ export function computeCoverage(
 		kind: "income",
 		row: item.row,
 		printedLabel: item.printedLabel,
+		plainDe: item.plainDe ?? null,
+		plainEn: item.plainEn ?? null,
 		amount: item.amount,
 	}));
 	if (financialResult !== 0) {
@@ -602,10 +618,10 @@ export function computeChange(
 	const percentDisplay = roundPercentDisplay(delta, previousExpenses);
 	const direction = classifyChangeDirection(delta, percentChange);
 
-	// Kind contributions to ordinary expenses (feeds === 18).
+	// Kind contributions to ordinary expenses.
 	const allMovers: KindChangeItem[] = [];
 	for (const kind of kinds) {
-		if (kind.feeds !== FEEDS_ORDINARY_EXPENSES) continue;
+		if (requireRowBlock(kind, `kind row ${kind.row}`) !== "ordinary_expenses") continue;
 		const previousAmount = kindAmountAt(kind, prevIndex) ?? 0;
 		const planAmount = kindAmountAt(kind, targetIndex) ?? 0;
 		const kindDelta = planAmount - previousAmount;
@@ -613,6 +629,8 @@ export function computeChange(
 		allMovers.push({
 			row: kind.row,
 			printedLabel: kind.label,
+			plainDe: kind.plain_de ?? null,
+			plainEn: kind.plain_en ?? null,
 			previousAmount,
 			planAmount,
 			delta: kindDelta,
@@ -731,17 +749,17 @@ export function computeChange(
 }
 
 export interface InternalCharges {
-	/** Sum of rows with feeds === 26 and sign === -1 (charged internally by other areas); null where the plan prints no such row. */
+	/** Sum of rows with block === "internal" and sign === -1 (charged internally by other areas); null where the plan prints no such row. */
 	chargedInternally: number | null;
-	/** Sum of rows with feeds === 26 and sign === 1 (charged to other areas); null where the plan prints no such row. */
+	/** Sum of rows with block === "internal" and sign === 1 (charged to other areas); null where the plan prints no such row. */
 	chargedToOthers: number | null;
 }
 
 /**
- * Extract internal charges (`feeds === 26`) for a node in the requested column
+ * Extract internal charges (`block === "internal"`) for a node in the requested column
  * (defaults to the plan's own `plan` column).
  * Returns null when the node carries no `kinds`, has no matching column figure,
- * or has no `feeds === 26` rows with a printed amount in that column.
+ * or has no internal rows with a printed amount in that column.
  */
 export function extractInternalCharges(node: Node | null | undefined, col?: ColumnRef): InternalCharges | null {
 	if (!node) return null;
@@ -753,15 +771,17 @@ export function extractInternalCharges(node: Node | null | undefined, col?: Colu
 		: node.figures.findIndex((fig) => fig.role === "plan");
 	if (targetIndex === -1) return null;
 
-	const internalRows = kinds.filter((k) => k.feeds === FEEDS_INTERNAL && kindAmountAt(k, targetIndex) !== null);
+	const internalRows = kinds.filter(
+		(k) => requireRowBlock(k, `kind row ${k.row}`) === "internal" && kindAmountAt(k, targetIndex) !== null,
+	);
 	if (internalRows.length === 0) return null;
 
 	// A side the plan prints no row for is not reported, never nought.
 	const chargedInternally = internalRows.some((k) => k.sign === -1)
-		? sumKindsBySign(internalRows, FEEDS_INTERNAL, -1, targetIndex)
+		? sumKindsBySign(internalRows, "internal", -1, targetIndex)
 		: null;
 	const chargedToOthers = internalRows.some((k) => k.sign === 1)
-		? sumKindsBySign(internalRows, FEEDS_INTERNAL, 1, targetIndex)
+		? sumKindsBySign(internalRows, "internal", 1, targetIndex)
 		: null;
 
 	return { chargedInternally, chargedToOthers };

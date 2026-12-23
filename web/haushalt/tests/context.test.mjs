@@ -22,6 +22,7 @@ import { resolvePageBasisForHref } from "../src/lib/budget.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -944,6 +945,7 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 			});
 		}
 		await createSyntheticApi(api25, specs25);
+		await enrichApiDir(api25);
 		runAstroBuild(api25, out25);
 
 		// 2) 2 navigable years: 2025..2026 (plan)
@@ -958,6 +960,7 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				],
 			},
 		]);
+		await enrichApiDir(api2);
 		runAstroBuild(api2, out2);
 
 		// 3) Gap fixture: 2021 (actual), 2024 (actual), 2026 (plan) — no 2023 and no 2025!
@@ -976,6 +979,7 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				columns: [{ fiscalYear: 2021, role: "actual" }],
 			},
 		]);
+		await enrichApiDir(apiGap);
 		runAstroBuild(apiGap, outGap);
 
 		for (const [locale, route2026, expectedDecades] of [
@@ -1055,6 +1059,7 @@ test("Requirements 2 & 4: 25-year fixture groups by decade and matches 2-year he
 				],
 			},
 		]);
+		await enrichApiDir(apiDept);
 		runAstroBuild(apiDept, outDept);
 
 		for (const [route, expectedPrev2023, expectedPlanFallbackHref, expectedBasisNote] of [

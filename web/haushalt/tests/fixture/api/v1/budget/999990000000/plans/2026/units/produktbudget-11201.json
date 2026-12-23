@@ -45,7 +45,9 @@
 				"column_kind": null,
 				"printed_eur": null,
 				"corrected_eur": null,
-				"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen."
+				"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+				"block": null,
+				"total": null
 			},
 			{
 				"kind": "amend",
@@ -68,7 +70,9 @@
 				"column_kind": "plan",
 				"printed_eur": -300,
 				"corrected_eur": 0,
-				"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR."
+				"note": "In Zeile 24 steht versehentlich -300 EUR; die gedruckte Summe ergibt sich nur mit 0 EUR.",
+				"block": "internal",
+				"total": false
 			},
 			{
 				"kind": "amend",
@@ -91,7 +95,9 @@
 				"column_kind": "commitment",
 				"printed_eur": 500000,
 				"corrected_eur": 50000,
-				"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR."
+				"note": "In der Spalte der Verpflichtungsermächtigungen steht versehentlich 500.000 EUR statt 50.000 EUR; die Summe der Investitionen bestätigt 50.000 EUR.",
+				"block": "investing_in",
+				"total": true
 			},
 			{
 				"kind": "amend",
@@ -114,7 +120,9 @@
 				"column_kind": "plan",
 				"printed_eur": null,
 				"corrected_eur": 300000,
-				"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR."
+				"note": "Im Druck fehlt der Betrag für Position 4311000; Zeile 4 (400.000 EUR) abzüglich Position 4312000 (100.000 EUR) ergibt 300.000 EUR.",
+				"block": "ordinary_income",
+				"total": false
 			}
 		]
 	},
@@ -219,7 +227,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 24,
-					"amounts": [400000, 400000, 400000, 400000]
+					"amounts": [400000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 18,
@@ -229,7 +242,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 24,
-					"amounts": [1400000, 1500000, 1500000, 1600000]
+					"amounts": [1400000, 1500000, 1500000, 1600000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -239,7 +257,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 24,
-					"amounts": [-1000000, -1100000, -1100000, -1200000]
+					"amounts": [-1000000, -1100000, -1100000, -1200000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		},
@@ -284,7 +307,12 @@
 					"groups": ["43"],
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"page": 25,
-					"amounts": [400000, 400000, 400000, 400000]
+					"amounts": [400000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 4,
@@ -294,7 +322,12 @@
 					"groups": ["43"],
 					"label": "Verwaltungsgebühren Meldewesen",
 					"page": 25,
-					"amounts": [300000, 300000, 300000, 300000]
+					"amounts": [300000, 300000, 300000, 300000],
+					"block": "ordinary_income",
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 4,
@@ -304,7 +337,12 @@
 					"groups": ["43"],
 					"label": "Kostenerstattungen Wahlen",
 					"page": 25,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 10,
@@ -314,7 +352,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 25,
-					"amounts": [400000, 400000, 400000, 400000]
+					"amounts": [400000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 11,
@@ -324,7 +367,12 @@
 					"groups": ["50"],
 					"label": "Personalaufwendungen",
 					"page": 26,
-					"amounts": [1000000, 1100000, 1100000, 1150000]
+					"amounts": [1000000, 1100000, 1100000, 1150000],
+					"block": "ordinary_expenses",
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 11,
@@ -334,7 +382,12 @@
 					"groups": ["50"],
 					"label": "Dienstbezüge und Entgelte",
 					"page": 26,
-					"amounts": [800000, 880000, 880000, 920000]
+					"amounts": [800000, 880000, 880000, 920000],
+					"block": "ordinary_expenses",
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 11,
@@ -344,7 +397,12 @@
 					"groups": ["50"],
 					"label": "Beiträge zur Sozialversicherung",
 					"page": 26,
-					"amounts": [200000, 220000, 220000, 230000]
+					"amounts": [200000, 220000, 220000, 230000],
+					"block": "ordinary_expenses",
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 13,
@@ -354,7 +412,12 @@
 					"groups": ["52"],
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"page": 26,
-					"amounts": [400000, 400000, 400000, 450000]
+					"amounts": [400000, 400000, 400000, 450000],
+					"block": "ordinary_expenses",
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 15,
@@ -364,7 +427,12 @@
 					"groups": ["53"],
 					"label": "Transferaufwendungen",
 					"page": 26,
-					"amounts": [null, null, null, null]
+					"amounts": [null, null, null, null],
+					"block": "ordinary_expenses",
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 18,
@@ -374,7 +442,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 26,
-					"amounts": [1400000, 1500000, 1500000, 1600000]
+					"amounts": [1400000, 1500000, 1500000, 1600000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -384,7 +457,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 26,
-					"amounts": [-1000000, -1100000, -1100000, -1200000]
+					"amounts": [-1000000, -1100000, -1100000, -1200000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

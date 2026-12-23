@@ -13,6 +13,7 @@ import { en } from "../src/copy/en.ts";
 import { extractInternalCharges } from "../src/lib/explain.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichKind } from "./helpers/row-meta.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -45,9 +46,15 @@ describe("extractInternalCharges helper (Requirement 14)", () => {
 			unit: null,
 			figures: baseFigures,
 			kinds: [
-				{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] },
-				{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [150] },
-				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [50] },
+				enrichKind({ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] }),
+				enrichKind({ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [150] }),
+				enrichKind({
+					row: 25,
+					label: "Aufwendungen aus internen Leistungsbeziehungen",
+					sign: -1,
+					feeds: 26,
+					amounts: [50],
+				}),
 			],
 		};
 		assert.deepEqual(extractInternalCharges(node, { fiscalYear: 2026, role: "plan" }), {
@@ -70,14 +77,20 @@ describe("extractInternalCharges helper (Requirement 14)", () => {
 
 		const noFeeds26 = {
 			...noKinds,
-			kinds: [{ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] }],
+			kinds: [enrichKind({ row: 11, label: "Personalaufwendungen", sign: -1, feeds: 18, amounts: [2000] })],
 		};
 		assert.equal(extractInternalCharges(noFeeds26, { fiscalYear: 2026, role: "plan" }), null);
 
 		const nullFeeds26 = {
 			...noKinds,
 			kinds: [
-				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [null] },
+				enrichKind({
+					row: 25,
+					label: "Aufwendungen aus internen Leistungsbeziehungen",
+					sign: -1,
+					feeds: 26,
+					amounts: [null],
+				}),
 			],
 		};
 		assert.equal(extractInternalCharges(nullFeeds26, { fiscalYear: 2026, role: "plan" }), null);
@@ -93,8 +106,14 @@ describe("extractInternalCharges helper (Requirement 14)", () => {
 			unit: null,
 			figures: baseFigures,
 			kinds: [
-				{ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [0] },
-				{ row: 25, label: "Aufwendungen aus internen Leistungsbeziehungen", sign: -1, feeds: 26, amounts: [0] },
+				enrichKind({ row: 24, label: "Erträge aus internen Leistungsbeziehungen", sign: 1, feeds: 26, amounts: [0] }),
+				enrichKind({
+					row: 25,
+					label: "Aufwendungen aus internen Leistungsbeziehungen",
+					sign: -1,
+					feeds: 26,
+					amounts: [0],
+				}),
 			],
 		};
 		assert.deepEqual(extractInternalCharges(zeroFeeds26, { fiscalYear: 2026, role: "plan" }), {

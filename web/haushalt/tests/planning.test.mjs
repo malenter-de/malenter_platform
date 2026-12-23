@@ -36,6 +36,7 @@ import {
 import { getColumnFinancial, resolveRootFinancial } from "../src/lib/investments.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -563,6 +564,7 @@ test("Requirements 1–4, Layout Fit, Review-B, Method & Concept Doc on enriched
 
 	try {
 		await createPlanningFixture(apiDir);
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, distDir, popFixtureApiRoot);
 
 		// --- Req 1 + Review-B: Overview (/ and /en/) ---

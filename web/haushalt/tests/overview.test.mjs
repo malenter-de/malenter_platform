@@ -23,6 +23,7 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { routes } from "../src/i18n/routes.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -806,6 +807,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 				],
 			},
 		]);
+		await enrichApiDir(api2);
 		runAstroBuild(api2, out2);
 
 		for (const route of ["/", "/en/"]) {
@@ -860,6 +862,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 				columns: [{ fiscalYear: 2021, role: "actual", expenses: 8_000_000 }],
 			},
 		]);
+		await enrichApiDir(apiGap);
 		runAstroBuild(apiGap, outGap);
 
 		for (const [locale, route] of [
@@ -937,6 +940,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 			});
 		}
 		await createSyntheticApi(api11, specs11);
+		await enrichApiDir(api11);
 		runAstroBuild(api11, out11);
 
 		for (const [locale, route] of [
@@ -971,6 +975,7 @@ test("Requirements 1, 3, 4, 5, 9, 10: synthetic fixtures verify <3 years, missin
 		const budgetData = JSON.parse(await readFile(budgetPath, "utf8"));
 		budgetData.years = budgetData.years.filter((y) => y.status !== "plan");
 		await writeFile(budgetPath, JSON.stringify(budgetData, null, 2), "utf8");
+		await enrichApiDir(apiNoPlan);
 		runAstroBuild(apiNoPlan, outNoPlan);
 
 		for (const route of ["/", "/en/"]) {

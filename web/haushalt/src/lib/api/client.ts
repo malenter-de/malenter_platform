@@ -5,6 +5,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { validateDocumentCorrections, validateKindEntries, validateTableLines } from "../row-blocks.ts";
 import {
 	assertArs,
 	formatAvailableAreas,
@@ -162,13 +163,21 @@ export async function resolveMunicipality(): Promise<SelectedMunicipality> {
 /** Read one municipality's released plans, newest first. */
 export async function getBudget(ars: string): Promise<Budget> {
 	assertArs(ars);
-	return readFrozenJson<Budget>(`/v1/budget/${ars}`);
+	const raw = await readFrozenJson<Budget>(`/v1/budget/${ars}`);
+	for (const plan of raw.plans) {
+		validateDocumentCorrections(plan.document.corrections, `/v1/budget/${ars} plan ${plan.plan_year}`);
+	}
+	return raw;
 }
 
 /** List the official documents for a municipality, newest plan first. */
 export async function listDocuments(ars: string): Promise<DocumentList> {
 	assertArs(ars);
-	return readFrozenJson<DocumentList>(`/v1/budget/${ars}/documents`);
+	const raw = await readFrozenJson<DocumentList>(`/v1/budget/${ars}/documents`);
+	for (const doc of raw.documents) {
+		validateDocumentCorrections(doc.corrections, `/v1/budget/${ars}/documents (${doc.kind} ${doc.plan_year})`);
+	}
+	return raw;
 }
 
 /**
@@ -201,7 +210,11 @@ export async function getTaxOverview(ars: string): Promise<TaxOverview | null> {
 export async function getAccounts(ars: string, fiscalYear: number): Promise<AnnualAccounts> {
 	assertArs(ars);
 	assertPlanYear(fiscalYear);
-	const raw = await readFrozenJson<AnnualAccounts>(`/v1/budget/${ars}/accounts/${fiscalYear}`);
+	const opPath = `/v1/budget/${ars}/accounts/${fiscalYear}`;
+	const raw = await readFrozenJson<AnnualAccounts>(opPath);
+	validateKindEntries(raw.result, `${opPath} result`);
+	validateKindEntries(raw.financial, `${opPath} financial`);
+	validateDocumentCorrections(raw.document.corrections, opPath);
 	// Older frozen releases omit `items` on AnnualAccounts rows; default missing arrays to []
 	// so builds against older releases keep working without page changes.
 	return {
@@ -215,14 +228,28 @@ export async function getAccounts(ars: string, fiscalYear: number): Promise<Annu
 export async function getPlan(ars: string, planYear: number): Promise<Plan> {
 	assertArs(ars);
 	assertPlanYear(planYear);
-	return readFrozenJson<Plan>(`/v1/budget/${ars}/plans/${planYear}`);
+	const opPath = `/v1/budget/${ars}/plans/${planYear}`;
+	const raw = await readFrozenJson<Plan>(opPath);
+	validateDocumentCorrections(raw.document.corrections, opPath);
+	return raw;
 }
 
 /** Read one budget plan as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
 export async function getOriginalPlan(ars: string, planYear: number): Promise<Plan> {
 	assertArs(ars);
 	assertPlanYear(planYear);
-	return readFrozenJson<Plan>(`/v1/budget/${ars}/plans/${planYear}/original`);
+	const opPath = `/v1/budget/${ars}/plans/${planYear}/original`;
+	const raw = await readFrozenJson<Plan>(opPath);
+	validateDocumentCorrections(raw.document.corrections, opPath);
+	return raw;
+}
+
+function validateLensTree(tree: LensTree, opPath: string): LensTree {
+	for (const node of tree.nodes) {
+		validateKindEntries(node.kinds, `${opPath} node ${node.id} kinds`);
+		validateKindEntries(node.financial_kinds, `${opPath} node ${node.id} financial_kinds`);
+	}
+	return tree;
 }
 
 /** Read a plan's node tree under one lens (`task` or `department`). */
@@ -230,7 +257,8 @@ export async function getLens(ars: string, planYear: number, lens: LensId): Prom
 	assertArs(ars);
 	assertPlanYear(planYear);
 	assertLens(lens);
-	return readFrozenJson<LensTree>(`/v1/budget/${ars}/plans/${planYear}/lenses/${lens}`);
+	const opPath = `/v1/budget/${ars}/plans/${planYear}/lenses/${lens}`;
+	return validateLensTree(await readFrozenJson<LensTree>(opPath), opPath);
 }
 
 /** Read a plan's node tree as first decided, before any supplementary budget (`x-frozen: when-supplemented`). */
@@ -238,7 +266,8 @@ export async function getOriginalLens(ars: string, planYear: number, lens: LensI
 	assertArs(ars);
 	assertPlanYear(planYear);
 	assertLens(lens);
-	return readFrozenJson<LensTree>(`/v1/budget/${ars}/plans/${planYear}/original/lenses/${lens}`);
+	const opPath = `/v1/budget/${ars}/plans/${planYear}/original/lenses/${lens}`;
+	return validateLensTree(await readFrozenJson<LensTree>(opPath), opPath);
 }
 
 /** Read one budget unit with its trails, children and line-by-line tables. */
@@ -246,7 +275,11 @@ export async function getUnit(ars: string, planYear: number, slug: string): Prom
 	assertArs(ars);
 	assertPlanYear(planYear);
 	assertSlug(slug);
-	return readFrozenJson<UnitDetail>(`/v1/budget/${ars}/plans/${planYear}/units/${slug}`);
+	const opPath = `/v1/budget/${ars}/plans/${planYear}/units/${slug}`;
+	const raw = await readFrozenJson<UnitDetail>(opPath);
+	validateTableLines(raw.tables, opPath);
+	validateDocumentCorrections(raw.document.corrections, opPath);
+	return raw;
 }
 
 /** Return a mtime+size fingerprint for a plan's frozen JSON files, or null if any cannot be stat'd. */

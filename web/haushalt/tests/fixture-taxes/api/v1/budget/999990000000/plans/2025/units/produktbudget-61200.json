@@ -119,7 +119,12 @@
 					"groups": ["45"],
 					"label": "Sonstige ordentliche Erträge",
 					"page": 90,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
 				},
 				{
 					"row": 10,
@@ -129,7 +134,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 90,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 16,
@@ -139,7 +149,12 @@
 					"groups": ["54"],
 					"label": "Sonstige ordentliche Aufwendungen",
 					"page": 90,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_expenses",
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 18,
@@ -149,7 +164,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 90,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 20,
@@ -159,7 +179,12 @@
 					"groups": ["46"],
 					"label": "Finanzerträge",
 					"page": 90,
-					"amounts": [30000, 35000, 35000, 35000]
+					"amounts": [30000, 35000, 35000, 35000],
+					"block": "financial",
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
 				},
 				{
 					"row": 21,
@@ -169,7 +194,12 @@
 					"groups": ["55"],
 					"label": "Zinsen und sonstige Finanzaufwendungen",
 					"page": 90,
-					"amounts": [30000, 35000, 35000, 35000]
+					"amounts": [30000, 35000, 35000, 35000],
+					"block": "financial",
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				},
 				{
 					"row": 21,
@@ -179,7 +209,12 @@
 					"groups": ["55"],
 					"label": "Zinsen an Kreditinstitute",
 					"page": 90,
-					"amounts": [null, 35000, 35000, 35000]
+					"amounts": [null, 35000, 35000, 35000],
+					"block": "financial",
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				},
 				{
 					"row": 26,
@@ -189,7 +224,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 90,
-					"amounts": [0, 0, 0, 0]
+					"amounts": [0, 0, 0, 0],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

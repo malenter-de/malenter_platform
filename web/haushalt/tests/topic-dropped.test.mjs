@@ -44,6 +44,7 @@ import {
 import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir, enrichLensTree, enrichLine, enrichUnitDetail } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -105,16 +106,23 @@ function mutateUnit61100ForSupplement(detail61100, taskTree) {
 
 	// Add an unmatched 0 EUR item line in row 15 (dropped by supplement) to verify zero items do not break full-row match.
 	const row15Idx = table.lines.findIndex((l) => l.row === 15 && l.item === "5373000");
-	table.lines.splice(row15Idx + 1, 0, {
-		row: 15,
-		item: "5318000",
-		breakdown: true,
-		total: false,
-		groups: ["53"],
-		label: "Zuschüsse an übrige Bereiche",
-		page: 96,
-		amounts: [0, 0, 0, 0],
-	});
+	table.lines.splice(
+		row15Idx + 1,
+		0,
+		enrichLine(
+			{
+				row: 15,
+				item: "5318000",
+				breakdown: true,
+				total: false,
+				groups: ["53"],
+				label: "Zuschüsse an übrige Bereiche",
+				page: 96,
+				amounts: [0, 0, 0, 0],
+			},
+			"result",
+		),
+	);
 
 	for (const line of table.lines) {
 		if (![1, 2, 10, 15, 18, 26].includes(line.row)) continue;
@@ -473,35 +481,37 @@ measure = "interest"
 codes = ["6.1.2"]
 unit_names = []
 `)[0];
-	const intTree = indexLensTree({
-		lens: "task",
-		plan_year: 2026,
-		nodes: [
-			{
-				id: "root",
-				parent: null,
-				kind: "root",
-				label: "Gesamthaushalt",
-				code: null,
-				unit: null,
-				figures: [
-					{
-						fiscal_year: 2026,
-						role: "plan",
-						income: 100,
-						expenses: 100,
-						result: 0,
-						transfers: 0,
-						cash_in: null,
-						cash_out: null,
-						cash_balance: null,
-						held_back: 0,
-					},
-				],
-				kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [50_000] }],
-			},
-		],
-	});
+	const intTree = indexLensTree(
+		enrichLensTree({
+			lens: "task",
+			plan_year: 2026,
+			nodes: [
+				{
+					id: "root",
+					parent: null,
+					kind: "root",
+					label: "Gesamthaushalt",
+					code: null,
+					unit: null,
+					figures: [
+						{
+							fiscal_year: 2026,
+							role: "plan",
+							income: 100,
+							expenses: 100,
+							result: 0,
+							transfers: 0,
+							cash_in: null,
+							cash_out: null,
+							cash_balance: null,
+							held_back: 0,
+						},
+					],
+					kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [50_000] }],
+				},
+			],
+		}),
+	);
 	const resInt = resolveTopicParts(intTopic, intTree, col);
 	assert.equal(resInt.totalExpenses, 50_000);
 	assert.equal(resInt.totalIncome, null, "absent interest income must stay null, never 0");
@@ -762,6 +772,7 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 		const topicsFile = path.join(synthRoot, "topics.toml");
 		await writeFile(topicsFile, SAMPLE_TOPICS_TOML.trim(), "utf8");
 
+		await enrichApiDir(synthApi);
 		buildSiteToOutDir(synthApi, distDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsFile,
@@ -1293,7 +1304,7 @@ test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes 
 	};
 
 	const notice = buildAccountLinesSupplementNotice({
-		details: new Map([["produktbudget-61100", detail]]),
+		details: new Map([["produktbudget-61100", enrichUnitDetail(detail)]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1]),
 		col: { fiscalYear: 2026, role: "plan" },
@@ -1451,6 +1462,7 @@ items = ["4099001", "4099002"]
 			"utf8",
 		);
 
+		await enrichApiDir(synthApi);
 		const res = buildSiteToOutDir(synthApi, distDir, { HAUSHALT_TOPICS_FILE: topicsFile }, { allowFailure: true });
 		assert.notEqual(res.status, 0, "astro build must fail when a topic prints 0 EUR while the unit total is non-zero");
 		const combined = `${res.stdout}\n${res.stderr}`;
@@ -1698,6 +1710,7 @@ test("multi-supplement Topic.astro items-course notice names supplement 2 that m
 		const topicsFile = path.join(tmpRoot, "topics.toml");
 		await writeFile(topicsFile, SAMPLE_TOPICS_TOML.trim(), "utf8");
 
+		await enrichApiDir(synthApi);
 		buildSiteToOutDir(synthApi, distDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
 			HAUSHALT_TOPICS_FILE: topicsFile,

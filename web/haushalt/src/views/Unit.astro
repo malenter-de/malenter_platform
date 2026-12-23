@@ -74,7 +74,7 @@ import {
 	unitResultCorrectionsForColumn,
 	unitTableCorrections,
 } from "../lib/corrections.ts";
-import { extractInternalCharges, FEEDS_ORDINARY_EXPENSES } from "../lib/explain.ts";
+import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
@@ -82,6 +82,7 @@ import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
+import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
 	buildKindsSupplementNotice,
 	buildResultTotalsSupplementNotice,
@@ -279,7 +280,7 @@ const unitPictureSupplementNotice =
 				originalDoc: detail.document,
 				supplements: unitSupplements,
 				locale,
-				feedsFilter: new Set([FEEDS_ORDINARY_EXPENSES]),
+				blocksFilter: new Set(["ordinary_expenses"]),
 			})
 		: null;
 const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;
@@ -503,7 +504,7 @@ const unitOfficialUrl =
 
 const rawInternalCharges = extractInternalCharges(unitNode, ctx.column);
 const hasInternalTableLine = detail.tables.some((tbl) =>
-	tbl.lines.some((line) => /interne[n]?\s+leistungsbeziehungen/i.test(line.label)),
+	tbl.lines.some((line) => requireRowBlock(line, `unit ${slug} row ${line.row}`) === "internal"),
 );
 
 const unitHeroTermIds: GlossaryTermId[] = [

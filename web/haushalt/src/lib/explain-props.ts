@@ -20,18 +20,10 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { glossaryAnchor, routes, type YearViewMode } from "../i18n/routes.ts";
-import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_FINANCIAL, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import {
-	explainNode,
-	extractInternalCharges,
-	FEEDS_FINANCIAL,
-	FEEDS_ORDINARY_EXPENSES,
-	FEEDS_ORDINARY_INCOME,
-	type PercentDisplay,
-} from "./explain.ts";
+import { explainNode, extractInternalCharges, type PercentDisplay } from "./explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -41,6 +33,7 @@ import {
 	formatSignedShareChange,
 } from "./format.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
+import { requireRowBlock, rowPlainName } from "./row-blocks.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -109,7 +102,8 @@ function renderSegments(
 }
 
 function resolveKindDisplay(
-	row: number,
+	plainDe: string | null | undefined,
+	plainEn: string | null | undefined,
 	printedLabel: string,
 	locale: Locale,
 	includePrintedBeside: boolean,
@@ -120,7 +114,7 @@ function resolveKindDisplay(
 	printedLabelLang?: string;
 } {
 	const dataLang = locale === "de" ? undefined : "de";
-	const known = copy[locale].explain.kinds[String(row)];
+	const known = rowPlainName({ plain_de: plainDe, plain_en: plainEn }, locale);
 	if (!known) {
 		return {
 			everydayName: printedLabel,
@@ -177,7 +171,7 @@ export function prepareExplainProps(
 		? []
 		: data.composition.items.map((item) => {
 				shownExpenseRows.add(item.row);
-				const names = resolveKindDisplay(item.row, item.printedLabel, locale, true);
+				const names = resolveKindDisplay(item.plainDe, item.plainEn, item.printedLabel, locale, true);
 				return {
 					...names,
 					amount: unsignedAmount(item.amount, locale),
@@ -301,7 +295,7 @@ export function prepareExplainProps(
 	const coverageItems: ExplainCoverageItem[] = cov.entries.map((entry) => {
 		if (entry.kind === "income" && entry.row !== null && entry.printedLabel !== null) {
 			return {
-				...resolveKindDisplay(entry.row, entry.printedLabel, locale, true),
+				...resolveKindDisplay(entry.plainDe, entry.plainEn, entry.printedLabel, locale, true),
 				amount: unsignedAmount(entry.amount, locale),
 				isGeneralFunds: false,
 			};
@@ -382,7 +376,7 @@ export function prepareExplainProps(
 		});
 
 		const kindMovers: ExplainKindMover[] = chg.kindMovers.map((mover) => ({
-			...resolveKindDisplay(mover.row, mover.printedLabel, locale, !shownExpenseRows.has(mover.row)),
+			...resolveKindDisplay(mover.plainDe, mover.plainEn, mover.printedLabel, locale, !shownExpenseRows.has(mover.row)),
 			amount: signedAmount(mover.delta, locale),
 			isOther: false,
 		}));
@@ -685,9 +679,8 @@ export function prepareExplainProps(
 
 /**
  * Build ExplainProps for a year's root page from released annual accounts
- * (`getAccounts.result` + `AccountsSummary.totals`), mapping the overall
- * accounts form rows (feeds 10 / 17 / 21, financial rows 19–20) to the shared
- * result-plan explanation model.
+ * (`getAccounts.result` + `AccountsSummary.totals`) using the shared block
+ * metadata directly, without renumbering rows.
  */
 export function prepareAccountsExplainProps(
 	accounts: AnnualAccounts,
@@ -718,13 +711,14 @@ export function prepareAccountsExplainProps(
 		for (const kind of accounts.result) {
 			const amt = prevIdx < kind.amounts.length ? (kind.amounts[prevIdx] ?? null) : null;
 			if (amt === null) continue;
-			if (kind.feeds === ACCOUNTS_FEEDS_INCOME) {
+			const block = requireRowBlock(kind, `accounts ${accounts.fiscal_year} row ${kind.row}`);
+			if (block === "ordinary_income") {
 				prevIncome += amt;
 				hasPrevIncome = true;
-			} else if (kind.feeds === ACCOUNTS_FEEDS_EXPENSES) {
+			} else if (block === "ordinary_expenses") {
 				prevExpenses += amt;
 				hasPrevExpenses = true;
-			} else if (kind.feeds === ACCOUNTS_FEEDS_FINANCIAL) {
+			} else if (block === "financial") {
 				prevFin += kind.sign * amt;
 			}
 		}
@@ -749,26 +743,10 @@ export function prepareAccountsExplainProps(
 	});
 	colIndices.push(closingIdx);
 
-	const mappedKinds: KindFigures[] = accounts.result.map((kind) => {
-		let mappedFeeds = kind.feeds;
-		let mappedRow = kind.row;
-		if (kind.feeds === ACCOUNTS_FEEDS_INCOME) {
-			mappedFeeds = FEEDS_ORDINARY_INCOME;
-		} else if (kind.feeds === ACCOUNTS_FEEDS_EXPENSES) {
-			mappedFeeds = FEEDS_ORDINARY_EXPENSES;
-		} else if (kind.feeds === ACCOUNTS_FEEDS_FINANCIAL) {
-			mappedFeeds = FEEDS_FINANCIAL;
-			if (kind.row === 19) mappedRow = 20;
-			else if (kind.row === 20) mappedRow = 21;
-		}
-		return {
-			row: mappedRow,
-			label: kind.label,
-			sign: kind.sign,
-			feeds: mappedFeeds,
-			amounts: colIndices.map((idx) => (idx < kind.amounts.length ? (kind.amounts[idx] ?? null) : null)),
-		};
-	});
+	const slicedKinds: KindFigures[] = accounts.result.map(({ items: _items, ...kind }) => ({
+		...kind,
+		amounts: colIndices.map((idx) => (idx < kind.amounts.length ? (kind.amounts[idx] ?? null) : null)),
+	}));
 
 	const syntheticRoot: Node = {
 		id: "root",
@@ -778,7 +756,7 @@ export function prepareAccountsExplainProps(
 		code: null,
 		unit: null,
 		figures,
-		kinds: mappedKinds,
+		kinds: slicedKinds,
 	};
 
 	const props = prepareExplainProps(

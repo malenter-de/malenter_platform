@@ -29,6 +29,7 @@ import {
 	incomeKindAlternates,
 	incomeKindRoute,
 	incomeRoute,
+	type KindRouteRef,
 	routes,
 	unitRoute,
 	urlHost,
@@ -144,6 +145,7 @@ const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 let kindLabel: string;
 let kindLabelLang: string | undefined;
 let officialLabel: string | undefined;
+let kindRouteRef: KindRouteRef;
 let explorer: ReturnType<typeof prepareIncomeKindExplorer>;
 let accountsTableModel: ReturnType<typeof prepareAccountsItemsTableModel> | null = null;
 let dominanceNote: string | null = null;
@@ -164,6 +166,7 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 	kindLabel = accountsBreakdown.plainLabel;
 	kindLabelLang = accountsBreakdown.plainLabelLang;
 	officialLabel = accountsBreakdown.officialLabel;
+	kindRouteRef = accountsBreakdown.kindRef;
 	dominanceNote = accountsBreakdown.dominance?.line ?? null;
 	headlineAmount = accountsBreakdown.rowActual ?? accountsBreakdown.itemsActualSum;
 	const accountsDrilldown = new Set(collectAccountsDrilldownRows(currentAccounts, "income"));
@@ -214,6 +217,7 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 	kindLabel = resolvedLabels.label;
 	kindLabelLang = resolvedLabels.labelLang;
 	officialLabel = resolvedLabels.printedLabel;
+	kindRouteRef = kindEntry ?? { row, label: kindLabel };
 	const wholeRowAmount = getRootKindAmount(index.root, row, ctx.column);
 	const effectiveCentralSum =
 		extracted.taxOverviewSource && extracted.printedUnitsRowSum !== null
@@ -223,6 +227,7 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 
 	droppedOriginalTable = prepareIncomeDroppedOriginalTable({
 		row,
+		kindRef: kindRouteRef,
 		kindLabel,
 		extracted,
 		fiscalYear,
@@ -338,6 +343,7 @@ const mode: FigureMode = isActual ? "actual" : "planned";
 
 const itemsCourse = prepareIncomeKindItemsCourse({
 	row,
+	kindRef: kindRouteRef,
 	kindLabel,
 	fiscalYear,
 	budget,
@@ -440,15 +446,14 @@ const { planHeader, basisControl } = await buildIncomeContext(
 	selected.area.ars,
 	budget,
 	ctx,
-	row,
+	kindRouteRef,
 	locale,
-	kindLabel,
 	useAccountsMode,
 );
 
 const expensesHref = yearRoute(locale, fiscalYear, rootView);
 const incomeOverviewHref = incomeRoute(locale, fiscalYear, rootView);
-const currentHref = incomeKindRoute(locale, fiscalYear, row, ctx.view, kindLabel);
+const currentHref = incomeKindRoute(locale, fiscalYear, kindRouteRef, ctx.view);
 
 const trailSteps: TrailStep[] = [
 	{ label: t.nav.home, href: routes.home[locale] },
@@ -484,7 +489,7 @@ controlBarGroups.push({
 });
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
 
-const alternates = incomeKindAlternates(fiscalYear, row, ctx.view, kindLabel);
+const alternates = incomeKindAlternates(fiscalYear, kindRouteRef, ctx.view);
 const shortBasis = shortBasisWord(isActual, locale);
 const pageTitle = buildDistinctTitle(
 	kindLabel,

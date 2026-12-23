@@ -46,6 +46,7 @@ import {
 } from "../src/lib/income.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichLine, PARTIAL_RESULT_META } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -110,13 +111,15 @@ test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, ac
 	assert.equal(incomeRoute("de", 2024, "plan"), "/2024/plan/einnahmen/");
 	assert.equal(incomeRoute("en", 2024, "plan"), "/en/2024/plan/income/");
 	assert.deepEqual(incomeAlternates(2026), { de: "/2026/einnahmen/", en: "/en/2026/income/" });
-	assert.equal(incomeKindSlug(1, "de"), "steuern");
-	assert.equal(incomeKindSlug(1, "en"), "taxes");
-	assert.equal(incomeKindSlug(2, "de"), "zuwendungen");
-	assert.equal(incomeKindSlug(2, "en"), "transfers");
-	assert.equal(incomeKindRoute("de", 2026, 1), "/2026/einnahmen/steuern/");
-	assert.equal(incomeKindRoute("en", 2026, 1), "/en/2026/income/taxes/");
-	assert.deepEqual(incomeKindAlternates(2026, 1), {
+	const taxesRef = { row: 1, ...PARTIAL_RESULT_META[1] };
+	const transfersRef = { row: 2, ...PARTIAL_RESULT_META[2] };
+	assert.equal(incomeKindSlug(taxesRef, "de"), "steuern");
+	assert.equal(incomeKindSlug(taxesRef, "en"), "taxes");
+	assert.equal(incomeKindSlug(transfersRef, "de"), "zuwendungen");
+	assert.equal(incomeKindSlug(transfersRef, "en"), "transfers");
+	assert.equal(incomeKindRoute("de", 2026, taxesRef), "/2026/einnahmen/steuern/");
+	assert.equal(incomeKindRoute("en", 2026, taxesRef), "/en/2026/income/taxes/");
+	assert.deepEqual(incomeKindAlternates(2026, taxesRef), {
 		de: "/2026/einnahmen/steuern/",
 		en: "/en/2026/income/taxes/",
 	});
@@ -957,11 +960,14 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		label: "Income kind 9",
 		labelLang: undefined,
 	});
-	assert.deepEqual(resolveIncomeKindLabel({ label: "Steuern" }, { rowLabel: null }, 1, "en"), {
-		label: "Taxes",
-		labelLang: undefined,
-		printedLabel: "Steuern",
-	});
+	assert.deepEqual(
+		resolveIncomeKindLabel({ label: "Steuern", plain_de: "Steuern", plain_en: "Taxes" }, { rowLabel: null }, 1, "en"),
+		{
+			label: "Taxes",
+			labelLang: undefined,
+			printedLabel: "Steuern",
+		},
+	);
 
 	// Finding 2 + hh-web-polish Req 2 & Req 3:
 	// 1) Every caption key across de.ts & en.ts uses everyday words (no unbracketed Aufwendungen/Erträge).
@@ -1060,11 +1066,12 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 });
 
 test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no zeile- in canonical addresses, legacy zeile-7 redirect stub < 3 KB", async () => {
-	// Unit checks: every row 1..9 has a unique readable slug, stable across years, with no zeile-/row-.
+	// Unit checks: every ordinary-income kind from the API has a unique readable slug, stable across years, with no zeile-/row-.
 	for (const locale of ["de", "en"]) {
 		const seen = new Set();
 		for (let row = 1; row <= 9; row++) {
-			const slug = incomeKindSlug(row, locale);
+			const ref = { row, ...PARTIAL_RESULT_META[row] };
+			const slug = incomeKindSlug(ref, locale);
 			assert.match(
 				slug,
 				/^[a-z0-9]+(?:-[a-z0-9]+)*$/,
@@ -1073,19 +1080,22 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 			assert.doesNotMatch(slug, /^(?:zeile|row)-/, `${locale} row ${row}: slug must not use row numbers`);
 			assert.equal(seen.has(slug), false, `${locale} row ${row}: slug "${slug}" must be unique`);
 			seen.add(slug);
-			const anchor = incomeKindAnchorId(row, locale);
+			const anchor = incomeKindAnchorId(ref, locale);
 			assert.doesNotMatch(anchor, /(?:zeile|row)-/, `${locale} row ${row}: anchor id must not use row numbers`);
 		}
 	}
-	assert.equal(incomeKindSlug(7, "de"), "sonstiges");
-	assert.equal(incomeKindSlug(7, "en"), "other-income");
-	assert.equal(legacyIncomeKindSlug(7, "de"), "zeile-7");
-	assert.equal(legacyIncomeKindSlug(7, "en"), "row-7");
-	assert.equal(legacyIncomeKindSlug(1, "de"), null);
-	assert.equal(legacyIncomeKindSlug(2, "en"), null);
+	const row7Ref = { row: 7, ...PARTIAL_RESULT_META[7] };
+	const row1Ref = { row: 1, ...PARTIAL_RESULT_META[1] };
+	const row2Ref = { row: 2, ...PARTIAL_RESULT_META[2] };
+	assert.equal(incomeKindSlug(row7Ref, "de"), "sonstiges");
+	assert.equal(incomeKindSlug(row7Ref, "en"), "other-income");
+	assert.equal(legacyIncomeKindSlug(row7Ref, "de"), "zeile-7");
+	assert.equal(legacyIncomeKindSlug(row7Ref, "en"), "row-7");
+	assert.equal(legacyIncomeKindSlug(row1Ref, "de"), null);
+	assert.equal(legacyIncomeKindSlug(row2Ref, "en"), null);
 	assert.equal(slugifyIncomeKindLabel("Sonstige ordentliche Erträge"), "sonstige-ordentliche-ertraege");
 	assert.equal(slugifyIncomeKindLabel("Gebühren & Beiträge (netto)"), "gebuehren-beitraege");
-	assert.equal(incomeKindSlug(99, "de", "Sonderabgaben"), "sonderabgaben");
+	assert.equal(incomeKindSlug({ row: 99, label: "Sonderabgaben" }, "de"), "sonderabgaben");
 
 	// Built-site check on synthetic fixture with a row-7 ("Sonstige ordentliche Erträge") account in 6.1.1.
 	const astroCache = path.join(pkgRoot, ".astro");
@@ -1099,7 +1109,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
 		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
 		unitJson.tables[0].lines.push(
-			{
+			enrichLine({
 				row: 7,
 				item: null,
 				breakdown: null,
@@ -1108,8 +1118,8 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 				label: "Sonstige ordentliche Erträge",
 				page: 96,
 				amounts: [85_000, 90_000, 120_000, 120_000],
-			},
-			{
+			}),
+			enrichLine({
 				row: 7,
 				item: "4591000",
 				breakdown: true,
@@ -1118,7 +1128,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 				label: "Erstattungen aus Vorjahren",
 				page: 96,
 				amounts: [85_000, 90_000, 120_000, 120_000],
-			},
+			}),
 		);
 		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
 
@@ -1186,16 +1196,16 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 });
 
 test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for rows >= 3 and incomeKindRoute agrees with static paths for custom rows", async () => {
-	// L5: incomeKindRoute must accept and use the label so custom rows (>= 10) never produce broken links.
+	// L5: incomeKindRoute must accept and use the label so custom rows never produce broken links.
 	assert.equal(
-		incomeKindRoute("de", 2026, 99, "default", "Sonderabgaben"),
+		incomeKindRoute("de", 2026, { row: 99, label: "Sonderabgaben" }, "default"),
 		"/2026/einnahmen/sonderabgaben/",
-		"L5: incomeKindRoute must derive slug from label for rows outside 1..9",
+		"L5: incomeKindRoute must derive slug from label for custom rows",
 	);
 	assert.equal(
-		incomeKindRoute("en", 2026, 99, "default", "Special levies"),
+		incomeKindRoute("en", 2026, { row: 99, label: "Special levies" }, "default"),
 		"/en/2026/income/special-levies/",
-		"L5: EN incomeKindRoute must derive slug from label for rows outside 1..9",
+		"L5: EN incomeKindRoute must derive slug from label for custom rows",
 	);
 
 	// M1: synthetic build with row 4 ("Öffentlich-rechtliche Leistungsentgelte") and row 7 ("Sonstige ordentliche Erträge")
@@ -1212,7 +1222,7 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 		const unitPath = path.join(apiCopy, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
 		const unitJson = JSON.parse(await readFile(unitPath, "utf8"));
 		unitJson.tables[0].lines.push(
-			{
+			enrichLine({
 				row: 4,
 				item: null,
 				breakdown: null,
@@ -1221,8 +1231,8 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 				label: "Öffentlich-rechtliche Leistungsentgelte",
 				page: 96,
 				amounts: [200_000, 210_000, 220_000, 220_000],
-			},
-			{
+			}),
+			enrichLine({
 				row: 4,
 				item: "4311000",
 				breakdown: true,
@@ -1231,8 +1241,8 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 				label: "Verwaltungsgebühren",
 				page: 96,
 				amounts: [200_000, 210_000, 220_000, 220_000],
-			},
-			{
+			}),
+			enrichLine({
 				row: 7,
 				item: null,
 				breakdown: null,
@@ -1241,8 +1251,8 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 				label: "Sonstige ordentliche Erträge",
 				page: 96,
 				amounts: [85_000, 90_000, 120_000, 120_000],
-			},
-			{
+			}),
+			enrichLine({
 				row: 7,
 				item: "4591000",
 				breakdown: true,
@@ -1251,7 +1261,7 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 				label: "Erstattungen aus Vorjahren",
 				page: 96,
 				amounts: [85_000, 90_000, 120_000, 120_000],
-			},
+			}),
 		);
 		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
 

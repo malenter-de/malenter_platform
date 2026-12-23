@@ -54,98 +54,182 @@
 					"label": "Steuern und ähnliche Abgaben",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [9100000, 9500000, 9800000, 10100000]
+					"amounts": [9100000, 9500000, 9800000, 10100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Steuern",
+					"plain_en": "Taxes",
+					"slug_de": "steuern",
+					"slug_en": "taxes"
 				},
 				{
 					"row": 2,
 					"label": "Zuwendungen und allgemeine Umlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [4200000, 4400000, 4600000, 4750000]
+					"amounts": [4200000, 4400000, 4600000, 4750000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Zuweisungen und Zuschüsse",
+					"plain_en": "Grants and allocations",
+					"slug_de": "zuwendungen",
+					"slug_en": "transfers"
 				},
 				{
 					"row": 4,
 					"label": "Öffentlich-rechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [1000000, 1000000, 1000000, 1050000]
+					"amounts": [1000000, 1000000, 1000000, 1050000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Gebühren und Beiträge",
+					"plain_en": "Fees and contributions",
+					"slug_de": "gebuehren-und-beitraege",
+					"slug_en": "fees-and-contributions"
 				},
 				{
 					"row": 5,
 					"label": "Privatrechtliche Leistungsentgelte",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [460000, 400000, 400000, 400000]
+					"amounts": [460000, 400000, 400000, 400000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Mieten und Verkäufe",
+					"plain_en": "Rents and sales",
+					"slug_de": "mieten-und-verkaeufe",
+					"slug_en": "rents-and-sales"
 				},
 				{
 					"row": 6,
 					"label": "Kostenerstattungen und Kostenumlagen",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [300000, 300000, 300000, 300000]
+					"amounts": [300000, 300000, 300000, 300000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Erstattungen",
+					"plain_en": "Reimbursements",
+					"slug_de": "erstattungen",
+					"slug_en": "reimbursements"
 				},
 				{
 					"row": 7,
 					"label": "Sonstige ordentliche Erträge",
 					"sign": 1,
 					"feeds": 10,
-					"amounts": [100000, 100000, 100000, 100000]
+					"amounts": [100000, 100000, 100000, 100000],
+					"block": "ordinary_income",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other income",
+					"slug_de": "sonstiges",
+					"slug_en": "other-income"
 				},
 				{
 					"row": 11,
 					"label": "Personalaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [7200000, 7500000, 7900000, 8200000]
+					"amounts": [7200000, 7500000, 7900000, 8200000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Personal",
+					"plain_en": "Staff",
+					"slug_de": "personal",
+					"slug_en": "staff"
 				},
 				{
 					"row": 12,
 					"label": "Versorgungsaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [80000, 85000, 90000, 95000]
+					"amounts": [80000, 85000, 90000, 95000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Versorgung",
+					"plain_en": "Pensions",
+					"slug_de": "versorgung",
+					"slug_en": "pensions"
 				},
 				{
 					"row": 13,
 					"label": "Aufwendungen für Sach- und Dienstleistungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [4100000, 4250000, 4400000, 4550000]
+					"amounts": [4100000, 4250000, 4400000, 4550000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sach- und Dienstleistungen",
+					"plain_en": "Goods and services",
+					"slug_de": "sach-und-dienstleistungen",
+					"slug_en": "goods-and-services"
 				},
 				{
 					"row": 14,
 					"label": "Bilanzielle Abschreibungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [900000, 950000, 1000000, 1025000]
+					"amounts": [900000, 950000, 1000000, 1025000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Abschreibungen",
+					"plain_en": "Depreciation",
+					"slug_de": "abschreibungen",
+					"slug_en": "depreciation"
 				},
 				{
 					"row": 15,
 					"label": "Transferaufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [2120000, 2215000, 2310000, 2380000]
+					"amounts": [2120000, 2215000, 2310000, 2380000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Zuschüsse und Umlagen",
+					"plain_en": "Grants and levies",
+					"slug_de": "zuschuesse-und-umlagen",
+					"slug_en": "grants-and-levies"
 				},
 				{
 					"row": 16,
 					"label": "Sonstige ordentliche Aufwendungen",
 					"sign": -1,
 					"feeds": 18,
-					"amounts": [300000, 300000, 300000, 300000]
+					"amounts": [300000, 300000, 300000, 300000],
+					"block": "ordinary_expenses",
+					"total": false,
+					"plain_de": "Sonstiges",
+					"plain_en": "Other expenses",
+					"slug_de": "sonstiges",
+					"slug_en": "other-expenses"
 				},
 				{
 					"row": 20,
 					"label": "Finanzerträge",
 					"sign": 1,
 					"feeds": 22,
-					"amounts": [30000, 35000, 35000, 35000]
+					"amounts": [30000, 35000, 35000, 35000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinserträge",
+					"plain_en": "Interest received",
+					"slug_de": "zinsertraege",
+					"slug_en": "interest-received"
 				},
 				{
 					"row": 21,
 					"label": "Zinsen und sonstige Finanzaufwendungen",
 					"sign": -1,
 					"feeds": 22,
-					"amounts": [30000, 35000, 35000, 35000]
+					"amounts": [30000, 35000, 35000, 35000],
+					"block": "financial",
+					"total": false,
+					"plain_de": "Zinsen",
+					"plain_en": "Interest paid",
+					"slug_de": "zinsen",
+					"slug_en": "interest-paid"
 				}
 			]
 		},

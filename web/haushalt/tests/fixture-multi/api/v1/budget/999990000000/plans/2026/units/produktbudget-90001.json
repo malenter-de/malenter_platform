@@ -29,13 +29,33 @@
 	},
 	"trails": {
 		"task": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unassigned", "kind": "unassigned", "label": "Ohne Zuordnung" },
-			{ "id": "unit-produktbudget-90001", "kind": "unit", "label": "Allgemeine Finanzwirtschaft" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unassigned",
+				"kind": "unassigned",
+				"label": "Ohne Zuordnung"
+			},
+			{
+				"id": "unit-produktbudget-90001",
+				"kind": "unit",
+				"label": "Allgemeine Finanzwirtschaft"
+			}
 		],
 		"department": [
-			{ "id": "root", "kind": "root", "label": "Gesamthaushalt" },
-			{ "id": "unit-produktbudget-90001", "kind": "unit", "label": "Allgemeine Finanzwirtschaft" }
+			{
+				"id": "root",
+				"kind": "root",
+				"label": "Gesamthaushalt"
+			},
+			{
+				"id": "unit-produktbudget-90001",
+				"kind": "unit",
+				"label": "Allgemeine Finanzwirtschaft"
+			}
 		]
 	},
 	"children": [],
@@ -47,9 +67,24 @@
 			"pages": [98],
 			"check": "exact",
 			"columns": [
-				{ "column": 1, "kind": "result", "role": "actual", "fiscal_year": 2024 },
-				{ "column": 2, "kind": "plan", "role": "previous_plan", "fiscal_year": 2025 },
-				{ "column": 3, "kind": "plan", "role": "plan", "fiscal_year": 2026 }
+				{
+					"column": 1,
+					"kind": "result",
+					"role": "actual",
+					"fiscal_year": 2024
+				},
+				{
+					"column": 2,
+					"kind": "plan",
+					"role": "previous_plan",
+					"fiscal_year": 2025
+				},
+				{
+					"column": 3,
+					"kind": "plan",
+					"role": "plan",
+					"fiscal_year": 2026
+				}
 			],
 			"lines": [
 				{
@@ -60,7 +95,12 @@
 					"groups": [],
 					"label": "Summe der Erträge",
 					"page": 98,
-					"amounts": [16000000, 16500000, 17100000]
+					"amounts": [16000000, 16500000, 17100000],
+					"block": "ordinary_income",
+					"plain_de": "Laufende Einnahmen",
+					"plain_en": "Operating income",
+					"slug_de": "laufende-einnahmen",
+					"slug_en": "operating-income"
 				},
 				{
 					"row": 18,
@@ -70,7 +110,12 @@
 					"groups": [],
 					"label": "Summe der Aufwendungen",
 					"page": 98,
-					"amounts": [2800000, 2900000, 3000000]
+					"amounts": [2800000, 2900000, 3000000],
+					"block": "ordinary_expenses",
+					"plain_de": "Laufende Ausgaben",
+					"plain_en": "Operating expenses",
+					"slug_de": "laufende-ausgaben",
+					"slug_en": "operating-expenses"
 				},
 				{
 					"row": 26,
@@ -80,7 +125,12 @@
 					"groups": [],
 					"label": "Ergebnis",
 					"page": 98,
-					"amounts": [13200000, 13600000, 14100000]
+					"amounts": [13200000, 13600000, 14100000],
+					"block": "result",
+					"plain_de": "Ergebnis",
+					"plain_en": "Result",
+					"slug_de": "ergebnis",
+					"slug_en": "result"
 				}
 			]
 		}

@@ -20,7 +20,6 @@ import {
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
 import { formatChartAccountLabel } from "./accounts-chart.ts";
-import { ACCOUNTS_FEEDS_FINANCIAL } from "./accounts-kinds.ts";
 import type {
 	AnnualAccounts,
 	Budget,
@@ -48,7 +47,6 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, INCOME_SLOT, incomeColour, MAX_SHADED_SEGMENTS, nodeColour, shadeForRank } from "./colours.ts";
 import type { PlanSnapshot } from "./compare.ts";
-import { FEEDS_FINANCIAL, FEEDS_ORDINARY_EXPENSES, FEEDS_ORDINARY_INCOME } from "./explain.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -65,6 +63,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
+import { requireRowBlock } from "./row-blocks.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import {
@@ -168,7 +167,7 @@ export function isTopicItemsMode(topic: TopicConfig): boolean {
 	return Boolean(topic.items && topic.items.length > 0);
 }
 
-/** Extract gross interest paid (sign -1) and interest income (sign +1) from a node's `feeds === 22` rows in `col`. */
+/** Extract gross interest paid (sign -1) and interest income (sign +1) from a node's `financial` block rows in `col`. */
 export function extractNodeFinancialInterest(
 	node: Node | null | undefined,
 	col: ColumnRef,
@@ -176,13 +175,13 @@ export function extractNodeFinancialInterest(
 	if (!node?.kinds || node.kinds.length === 0) return { paid: null, received: null };
 	const colIdx = getColumnFigureIndex(node.figures, col);
 	if (colIdx === -1) return { paid: null, received: null };
-	// Single source of truth for gross interest paid (`feeds === 22`, `sign === -1`),
+	// Single source of truth for gross interest paid (`block === "financial"`, `sign === -1`),
 	// shared with supplement notices so page figures and notices can never drift apart.
 	const paid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
 	let receivedSum = 0;
 	let hasReceived = false;
 	for (const kind of node.kinds) {
-		if (kind.feeds !== FEEDS_FINANCIAL || kind.sign !== 1) continue;
+		if (requireRowBlock(kind, `node kind row ${kind.row}`) !== "financial" || kind.sign !== 1) continue;
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) continue;
 		receivedSum += amt;
@@ -194,7 +193,7 @@ export function extractNodeFinancialInterest(
 	};
 }
 
-/** Extract gross interest paid and interest income from released annual accounts (`feeds === 21`). */
+/** Extract gross interest paid and interest income from released annual accounts (`block === "financial"`). */
 export function extractAccountsInterest(accounts: AnnualAccounts | null | undefined): {
 	paid: number | null;
 	received: number | null;
@@ -207,7 +206,7 @@ export function extractAccountsInterest(accounts: AnnualAccounts | null | undefi
 	let receivedSum = 0;
 	let hasReceived = false;
 	for (const kind of accounts.result) {
-		if (kind.feeds !== ACCOUNTS_FEEDS_FINANCIAL) continue;
+		if (requireRowBlock(kind, `accounts ${accounts.fiscal_year} row ${kind.row}`) !== "financial") continue;
 		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
 		if (amt === null) continue;
 		if (kind.sign === -1) {
@@ -454,7 +453,7 @@ export function collectTopicMatchedNodes(
 /**
  * Resolve one curated topic against a plan's task lens for a specific column.
  * - For `measure === "interest"`: reads whole-budget gross interest paid and
- *   interest income from `root.kinds` (`feeds === 22`) and lists every leaf
+ *   interest income from `root.kinds` (`block === "financial"`) and lists every leaf
  *   unit that pays interest > 0 (never showing a 0 € unit). Missing interest
  *   income yields `result: null` both at the root and on every unit row (L4).
  * - For `"expenses"` / `"income"`: delegates unit selection to
@@ -943,22 +942,22 @@ export interface ResolvedTopicAccounts {
 	hasCalculatedRemainder?: boolean;
 }
 
-function isRowForTopicMeasure(row: number, measure: TopicConfig["measure"], node?: Node): boolean {
-	if (node?.kinds && node.kinds.length > 0) {
-		const targetFeeds = measure === "income" ? FEEDS_ORDINARY_INCOME : FEEDS_ORDINARY_EXPENSES;
-		const matchingKind = node.kinds.find((k) => k.row === row);
-		if (matchingKind) return matchingKind.feeds === targetFeeds;
-	}
-	return measure === "income" ? row >= 1 && row <= 9 : row >= 11 && row <= 17;
+function isLineForTopicMeasure(line: Table["lines"][number], measure: TopicConfig["measure"]): boolean {
+	const block = requireRowBlock(line, `result table line row ${line.row}`);
+	return measure === "income" ? block === "ordinary_income" : block === "ordinary_expenses";
 }
 
-function pickDetailedTablesByRow(detail: UnitDetail, measure: TopicConfig["measure"], node?: Node): Map<number, Table> {
+function pickDetailedTablesByRow(
+	detail: UnitDetail,
+	measure: TopicConfig["measure"],
+	_node?: Node,
+): Map<number, Table> {
 	const resultTables = detail.tables.filter((tbl) => tbl.statement === "result");
 	const byRow = new Map<number, Table>();
 	for (const tbl of resultTables) {
 		for (const line of tbl.lines) {
 			if (line.item === null || line.breakdown === false) continue;
-			if (!isRowForTopicMeasure(line.row, measure, node)) continue;
+			if (!isLineForTopicMeasure(line, measure)) continue;
 			const existing = byRow.get(line.row);
 			if (!existing || (tbl.detailed && !existing.detailed)) {
 				byRow.set(line.row, tbl);
@@ -995,7 +994,7 @@ function findRowHeaderForCol(
 
 /**
  * Collect the set of result-statement form rows belonging to `measure` across the
- * leaf units of a resolved topic (derived from `node.kinds` feeds, never hard-coded).
+ * leaf units of a resolved topic (derived from each line's API `block`, never hard-coded).
  */
 export function collectTopicMeasureRows(
 	detailsBySlug: ReadonlyMap<string, UnitDetail>,
@@ -1012,7 +1011,7 @@ export function collectTopicMeasureRows(
 		for (const tbl of detail.tables) {
 			if (tbl.statement !== "result") continue;
 			for (const line of tbl.lines) {
-				if (isRowForTopicMeasure(line.row, measure, unitNode)) {
+				if (isLineForTopicMeasure(line, measure)) {
 					rows.add(line.row);
 				}
 			}

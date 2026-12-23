@@ -19,6 +19,7 @@ import {
 	incomeKindRoute,
 	incomeRoute,
 	investmentsRoute,
+	type KindRouteRef,
 	routes,
 	statisticsRoute,
 	supplementRoute,
@@ -85,14 +86,19 @@ import {
 	extractIncomeKindsFromNode,
 	extractRowAccounts,
 	findGeneralFinanceUnits,
-	getRootKindAmount,
+	getRootKindAmountBySlug,
+	getRootKindBySlug,
 	loadGeneralFinanceUnitDetails,
-	TAXES_INCOME_ROW,
-	TRANSFER_EXPENSES_ROW,
 } from "./income.ts";
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
+import {
+	findResultRowNumberInDetails,
+	KIND_SLUG_TAXES,
+	KIND_SLUG_TRANSFER_EXPENSES,
+	KIND_SLUG_TRANSFERS,
+} from "./row-blocks.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
@@ -117,7 +123,6 @@ export const MAX_BRIEF_HEAD_CHARS = 900;
 /** Maximum number of changed units listed per supplementary budget. */
 export const MAX_SUPPLEMENT_CHANGED_UNITS = 10;
 
-const TRANSFERS_INCOME_ROW = 2;
 const SENTINEL_YEAR = 9999;
 const SENTINEL_SLUG = "__UNIT_SLUG__";
 
@@ -959,8 +964,25 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const defTaxY: number[] = [];
 	const defTrY: number[] = [];
 	const defLevY: number[] = [];
+	let taxKindRouteRef: KindRouteRef | null = null;
+	let transferKindRouteRef: KindRouteRef | null = null;
 	const planPathLines: string[] = [];
 	const suppNotes: string[] = [];
+
+	const emptyRowExtract = (rowNo: number) => ({
+		row: rowNo,
+		rowLabel: null as string | null,
+		accounts: [] as ReturnType<typeof extractRowAccounts>["accounts"],
+		rowFallbackEntries: [] as ReturnType<typeof extractRowAccounts>["rowFallbackEntries"],
+		droppedOriginalAccounts: [] as ReturnType<typeof extractRowAccounts>["droppedOriginalAccounts"],
+		droppedSupplementNumber: null as number | null,
+		accountsSum: null as number | null,
+		printedUnitsRowSum: null as number | null,
+		unitRowGap: null as number | null,
+		unreportedCount: 0,
+		sources: [] as ReturnType<typeof extractRowAccounts>["sources"],
+		taxOverviewSource: undefined as ReturnType<typeof extractRowAccounts>["taxOverviewSource"],
+	});
 
 	const addDet = (vals: Map<string, number>, cat: Cat, item: string, label: string, amt: number) => {
 		const nl =
@@ -988,14 +1010,30 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: src.role };
 		const dKinds = extractIncomeKindsFromNode(snap.taskIndex.root, col);
 		const ddRows = dKinds ? new Set(collectDrilldownIncomeRows(dKinds, gf, dets, col, taxOverview)) : new Set<number>();
-		const tAcc = extractRowAccounts(gf.allUnits, dets, TAXES_INCOME_ROW, col, taxOverview);
-		const trAcc = extractRowAccounts(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, taxOverview);
+		const taxesKind = getRootKindBySlug(snap.taskIndex.root, KIND_SLUG_TAXES, "ordinary_income");
+		const transfersKind = getRootKindBySlug(snap.taskIndex.root, KIND_SLUG_TRANSFERS, "ordinary_income");
+		if (taxesKind) taxKindRouteRef = taxesKind;
+		if (transfersKind) transferKindRouteRef = transfersKind;
+		const taxesRow = taxesKind?.row ?? findResultRowNumberInDetails(dets.values(), KIND_SLUG_TAXES, "ordinary_income");
+		const transfersRow =
+			transfersKind?.row ?? findResultRowNumberInDetails(dets.values(), KIND_SLUG_TRANSFERS, "ordinary_income");
+		const transferExpRow = findResultRowNumberInDetails(
+			dets.values(),
+			KIND_SLUG_TRANSFER_EXPENSES,
+			"ordinary_expenses",
+		);
+		const tAcc =
+			taxesRow !== null ? extractRowAccounts(gf.allUnits, dets, taxesRow, col, taxOverview) : emptyRowExtract(0);
+		const trAcc =
+			transfersRow !== null
+				? extractRowAccounts(gf.allUnits, dets, transfersRow, col, taxOverview)
+				: emptyRowExtract(0);
 		const levies = extractDistrictStateLevies(
 			gf.taxTransferUnits,
 			gf.financeUnits,
 			dets,
 			col,
-			getRootKindAmount(snap.taskIndex.root, TAXES_INCOME_ROW, col),
+			getRootKindAmountBySlug(snap.taskIndex.root, KIND_SLUG_TAXES, col, "ordinary_income"),
 			undefined,
 			taxOverview,
 		);
@@ -1006,9 +1044,18 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		// alongside the in-force rounded column so non-overview grants are not lost to "–".
 		let partialOrigVals: Map<string, number> | null = null;
 		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col, locale);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, locale);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col, locale);
+			const rTax =
+				taxesRow !== null
+					? extractReplacedRow(gf.allUnits, dets, taxesRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
+			const rTr =
+				transfersRow !== null
+					? extractReplacedRow(gf.allUnits, dets, transfersRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
+			const rLev =
+				transferExpRow !== null
+					? extractReplacedRow(gf.allUnits, dets, transferExpRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
 			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
 				partialOrigVals = new Map<string, number>();
 				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
@@ -1020,20 +1067,20 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (tovMeta) {
 			const rowSums = (
 				[
-					[TAXES_INCOME_ROW, tAcc.rowLabel, tAcc.printedUnitsRowSum],
-					[TRANSFERS_INCOME_ROW, trAcc.rowLabel, trAcc.printedUnitsRowSum],
+					[taxesRow, tAcc.rowLabel, tAcc.printedUnitsRowSum],
+					[transfersRow, trAcc.rowLabel, trAcc.printedUnitsRowSum],
 					[
-						TRANSFER_EXPENSES_ROW,
+						transferExpRow,
 						levies?.transfers.rowLabel ?? (levies?.transfers.accounts[0] ? cb.sec5CatLevy : null),
 						levies?.transfers.printedUnitsRowSum,
 					],
 				] as const
 			)
-				.filter(([, , sum]) => sum !== null && sum !== undefined)
+				.filter(([rn, , sum]) => rn !== null && sum !== null && sum !== undefined)
 				.map(([rn, lbl, sum]) =>
 					fill(cb.sec5RowSumEntry, {
 						label: lbl ?? String(rn),
-						row: rn,
+						row: rn as number,
 						amount: fmtEuro(sum as number, locale, dash),
 					}),
 				);
@@ -1081,9 +1128,18 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 		let origFallback = false;
 		if (!vals.size) {
-			const rTax = extractReplacedRow(gf.allUnits, dets, TAXES_INCOME_ROW, col, locale);
-			const rTr = extractReplacedRow(gf.allUnits, dets, TRANSFERS_INCOME_ROW, col, locale);
-			const rLev = extractReplacedRow(gf.allUnits, dets, TRANSFER_EXPENSES_ROW, col, locale);
+			const rTax =
+				taxesRow !== null
+					? extractReplacedRow(gf.allUnits, dets, taxesRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
+			const rTr =
+				transfersRow !== null
+					? extractReplacedRow(gf.allUnits, dets, transfersRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
+			const rLev =
+				transferExpRow !== null
+					? extractReplacedRow(gf.allUnits, dets, transferExpRow, col, locale)
+					: { accounts: [], inForceRowSum: null, rowLabel: null };
 			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
 				origFallback = true;
 				for (const l of rTax.accounts) addDet(vals, "tax", l.item, l.label, l.amount);
@@ -1091,16 +1147,16 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 				for (const l of rLev.accounts) addDet(vals, "levy", l.item, l.label, l.amount);
 				const sums = (
 					[
-						[TAXES_INCOME_ROW, rTax],
-						[TRANSFERS_INCOME_ROW, rTr],
-						[TRANSFER_EXPENSES_ROW, rLev],
+						[taxesRow, rTax],
+						[transfersRow, rTr],
+						[transferExpRow, rLev],
 					] as const
 				)
-					.filter(([, r]) => r.inForceRowSum !== null && r.rowLabel)
+					.filter(([rn, r]) => rn !== null && r.inForceRowSum !== null && r.rowLabel)
 					.map(([rn, r]) =>
 						fill(cb.sec5RowSumEntry, {
 							label: r.rowLabel as string,
-							row: rn,
+							row: rn as number,
 							amount: fmtEuro(r.inForceRowSum, locale, dash),
 						}),
 					);
@@ -1110,8 +1166,12 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 							year: fy.fiscal_year,
 							rowSums: sums.join(", "),
 							colHeader: fill(cb.sec5YearColOrigPlan, { year: fy.fiscal_year }),
-							taxPath: incomeKindRoute(locale, fy.fiscal_year, TAXES_INCOME_ROW, "default"),
-							transferPath: incomeKindRoute(locale, fy.fiscal_year, TRANSFERS_INCOME_ROW, "default"),
+							taxPath: taxesKind
+								? incomeKindRoute(locale, fy.fiscal_year, taxesKind, "default")
+								: incomeRoute(locale, fy.fiscal_year, "default"),
+							transferPath: transfersKind
+								? incomeKindRoute(locale, fy.fiscal_year, transfersKind, "default")
+								: incomeRoute(locale, fy.fiscal_year, "default"),
 							incomePath: incomeRoute(locale, fy.fiscal_year, "default"),
 							supplementPath: supplementRoute(locale, fy.fiscal_year),
 						}),
@@ -1122,14 +1182,14 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (!vals.size) continue;
 
 		if (!origFallback) {
-			const hasT = ddRows.has(TAXES_INCOME_ROW);
-			const hasTr = ddRows.has(TRANSFERS_INCOME_ROW);
+			const hasT = taxesRow !== null && ddRows.has(taxesRow);
+			const hasTr = transfersRow !== null && ddRows.has(transfersRow);
 			const hasL = Boolean(levies?.transfers.accounts.some((l) => l.amount !== 0));
 			if (accOnly) {
 				accOnlyYears.push(fy.fiscal_year);
 				const ps = [
-					...(hasT ? [incomeKindRoute(locale, fy.fiscal_year, TAXES_INCOME_ROW, "plan")] : []),
-					...(hasTr ? [incomeKindRoute(locale, fy.fiscal_year, TRANSFERS_INCOME_ROW, "plan")] : []),
+					...(hasT && taxesKind ? [incomeKindRoute(locale, fy.fiscal_year, taxesKind, "plan")] : []),
+					...(hasTr && transfersKind ? [incomeKindRoute(locale, fy.fiscal_year, transfersKind, "plan")] : []),
 					...(hasL ? [`${incomeRoute(locale, fy.fiscal_year, "plan")}#${t.income.levies.sectionId}`] : []),
 				];
 				if (ps.length)
@@ -1164,18 +1224,18 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	if (dCols.length && metas.length) {
 		const yPat = (p: string) => p.replace(String(SENTINEL_YEAR), cb.yearPlaceholder);
 		const segs = [
-			...(defTaxY.length
+			...(defTaxY.length && taxKindRouteRef
 				? [
 						fill(cb.sec5DetailsPathTax, {
-							pattern: yPat(incomeKindRoute(locale, SENTINEL_YEAR, TAXES_INCOME_ROW, "default")),
+							pattern: yPat(incomeKindRoute(locale, SENTINEL_YEAR, taxKindRouteRef, "default")),
 							years: formatYearRanges(defTaxY),
 						}),
 					]
 				: []),
-			...(defTrY.length
+			...(defTrY.length && transferKindRouteRef
 				? [
 						fill(cb.sec5DetailsPathTransfer, {
-							pattern: yPat(incomeKindRoute(locale, SENTINEL_YEAR, TRANSFERS_INCOME_ROW, "default")),
+							pattern: yPat(incomeKindRoute(locale, SENTINEL_YEAR, transferKindRouteRef, "default")),
 							years: formatYearRanges(defTrY),
 						}),
 					]
