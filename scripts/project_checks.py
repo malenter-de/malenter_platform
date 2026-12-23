@@ -399,11 +399,12 @@ def check_portal_domain() -> None:
 
 
 _FORM_ROW_MAX = 48
+_SUBROW_CODE_RE = re.compile(r"^([1-9]\d?)[a-f]$")
 _SQL_ROW_NO_LITERAL_RE = re.compile(
     r"\brow_no\s*(?:=|!=|<>|<|>|<=|>=|\bIN\b|\bNOT\s+IN\b|\bBETWEEN\b)\s*\(?\s*\d",
     re.IGNORECASE,
 )
-_ROW_IDENT_RE = re.compile(r"^(?:row|rows|row_no|rn|prn|rno|.*_row|.*_row_no|.*_rn)$")
+_ROW_IDENT_RE = re.compile(r"^(?:row|rows|row_no|rn|prn|rno|number|subrow|.*_row|.*_row_no|.*_rn)$")
 _ROW_CONST_NAME_RE = re.compile(
     r"(?:^|_)(?:row|rows|total|totals|outflow|outflows|financing|summable|"
     r"statute_terms|overview_columns|negated|reserve|last_row|of_which|whole_only)(?:$|_)",
@@ -428,13 +429,42 @@ def _is_form_row_int(value: object, *, min_value: int = 1) -> bool:
     return min_value <= value <= _FORM_ROW_MAX
 
 
-def _is_form_row_str(value: object) -> bool:
-    return isinstance(value, str) and value.isdigit() and 1 <= int(value) <= _FORM_ROW_MAX
+def _is_subrow_code_str(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    match = _SUBROW_CODE_RE.fullmatch(value)
+    return match is not None and 1 <= int(match.group(1)) <= _FORM_ROW_MAX
+
+
+def _is_form_row_str(value: object, *, min_value: int = 1) -> bool:
+    if _is_subrow_code_str(value):
+        return True
+    return isinstance(value, str) and value.isdigit() and min_value <= int(value) <= _FORM_ROW_MAX
+
+
+def _contains_subrow_literal(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant):
+        return _is_subrow_code_str(node.value)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return any(_contains_subrow_literal(elt) for elt in node.elts)
+    if isinstance(node, ast.IfExp):
+        return _contains_subrow_literal(node.body) or _contains_subrow_literal(node.orelse)
+    if isinstance(node, ast.Call):
+        fn_name = node.func.id if isinstance(node.func, ast.Name) else None
+        if fn_name in _ROW_CONTAINER_CALLS:
+            return any(_contains_subrow_literal(arg) for arg in node.args)
+    return False
 
 
 def _contains_form_row_literal(node: ast.AST, *, min_value: int = 1) -> bool:
     if isinstance(node, ast.Constant):
-        return _is_form_row_int(node.value, min_value=min_value) or _is_form_row_str(node.value)
+        return _is_form_row_int(node.value, min_value=min_value) or _is_form_row_str(
+            node.value, min_value=1
+        )
+    if isinstance(node, ast.IfExp):
+        return _contains_form_row_literal(
+            node.body, min_value=min_value
+        ) or _contains_form_row_literal(node.orelse, min_value=min_value)
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
         return any(_contains_form_row_literal(elt, min_value=1) for elt in node.elts)
     if isinstance(node, ast.Dict):
@@ -474,7 +504,20 @@ def _is_row_expr(node: ast.AST) -> bool:
     if isinstance(node, ast.Name):
         return _ROW_IDENT_RE.fullmatch(node.id) is not None
     if isinstance(node, ast.Attribute):
-        return _ROW_IDENT_RE.fullmatch(node.attr) is not None
+        if _ROW_IDENT_RE.fullmatch(node.attr) is not None:
+            return True
+        return node.attr == "code" and _is_row_expr(node.value)
+    return False
+
+
+def _is_bare_row_key_expr(node: ast.AST) -> bool:
+    """Return whether ``node`` is a scalar form-row literal or conditional over form-row literals."""
+    if isinstance(node, ast.Constant):
+        return _is_form_row_int(node.value, min_value=1) or _is_form_row_str(
+            node.value, min_value=1
+        )
+    if isinstance(node, ast.IfExp):
+        return _is_bare_row_key_expr(node.body) or _is_bare_row_key_expr(node.orelse)
     return False
 
 
@@ -521,7 +564,11 @@ def find_form_row_violations(
                     left = node.left
                     for op, comp in zip(node.ops, node.comparators, strict=True):
                         min_val = 1 if isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)) else 2
-                        if (
+                        if _contains_subrow_literal(left) or _contains_subrow_literal(comp):
+                            file_hits.append(
+                                (node.lineno, f"sub-row comparison ({ast.unparse(node)})")
+                            )
+                        elif (
                             _is_row_expr(left)
                             and _contains_form_row_literal(comp, min_value=min_val)
                         ) or (
@@ -535,11 +582,7 @@ def find_form_row_violations(
                             isinstance(op, (ast.In, ast.NotIn))
                             and isinstance(left, ast.Tuple)
                             and left.elts
-                            and isinstance(left.elts[0], ast.Constant)
-                            and (
-                                _is_form_row_int(left.elts[0].value, min_value=1)
-                                or _is_form_row_str(left.elts[0].value)
-                            )
+                            and _is_bare_row_key_expr(left.elts[0])
                         ):
                             file_hits.append(
                                 (node.lineno, f"row-number tuple membership ({ast.unparse(node)})")
@@ -559,6 +602,17 @@ def find_form_row_violations(
                                 file_hits.append(
                                     (node.lineno, f"row-number constant/list {name!r}")
                                 )
+                elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+                    # Flag bare sequences/sets holding form-row string literals ("9".."48"
+                    # or sub-rows like "35c") even outside named constants; keep short
+                    # column-header tokens like ["1", "2"] allowed.
+                    if any(
+                        isinstance(elt, ast.Constant) and _is_form_row_str(elt.value, min_value=9)
+                        for elt in node.elts
+                    ):
+                        file_hits.append(
+                            (node.lineno, f"row-number string literal list ({ast.unparse(node)})")
+                        )
                 elif isinstance(node, ast.For):
                     if _is_row_expr(node.target) and _contains_form_row_literal(
                         node.iter, min_value=1
@@ -585,26 +639,66 @@ def find_form_row_violations(
                     and node.func.attr == "get"
                     and node.args
                 ):
-                    rname = _node_ident_name(node.func.value)
-                    if (
+                    key_arg = node.args[0]
+                    recv = node.func.value
+                    rname = _node_ident_name(recv)
+                    if isinstance(recv, ast.Dict) and any(
+                        key is not None and _contains_form_row_literal(key, min_value=1)
+                        for key in recv.keys
+                    ):
+                        file_hits.append(
+                            (node.lineno, f"row-number dict-literal lookup ({ast.unparse(node)})")
+                        )
+                    elif (
+                        isinstance(key_arg, ast.Tuple)
+                        and key_arg.elts
+                        and _is_bare_row_key_expr(key_arg.elts[0])
+                    ):
+                        file_hits.append(
+                            (node.lineno, f"row-number tuple lookup ({ast.unparse(node)})")
+                        )
+                    elif (
                         rname
                         and _ROW_MAP_NAME_RE.search(rname)
-                        and _contains_form_row_literal(node.args[0], min_value=1)
+                        and _contains_form_row_literal(key_arg, min_value=1)
                     ):
                         file_hits.append((node.lineno, f"row-number lookup ({ast.unparse(node)})"))
                 elif isinstance(node, ast.Subscript):
-                    rname = _node_ident_name(node.value)
-                    if rname and _ROW_MAP_NAME_RE.search(rname):
-                        sl = node.slice
-                        if (
-                            isinstance(sl, ast.Constant) and _is_form_row_int(sl.value, min_value=2)
-                        ) or (
-                            isinstance(sl, ast.Tuple)
-                            and _contains_form_row_literal(sl, min_value=1)
-                        ):
-                            file_hits.append(
-                                (node.lineno, f"row-number subscript ({ast.unparse(node)})")
+                    recv = node.value
+                    rname = _node_ident_name(recv)
+                    sl = node.slice
+                    if isinstance(recv, ast.Dict) and any(
+                        key is not None and _contains_form_row_literal(key, min_value=1)
+                        for key in recv.keys
+                    ):
+                        file_hits.append(
+                            (
+                                node.lineno,
+                                f"row-number dict-literal subscript ({ast.unparse(node)})",
                             )
+                        )
+                    elif (
+                        rname != "Literal"
+                        and isinstance(sl, ast.Tuple)
+                        and sl.elts
+                        and _is_bare_row_key_expr(sl.elts[0])
+                    ) or (
+                        rname
+                        and _ROW_MAP_NAME_RE.search(rname)
+                        and (
+                            (
+                                isinstance(sl, ast.Constant)
+                                and _is_form_row_int(sl.value, min_value=2)
+                            )
+                            or (
+                                isinstance(sl, ast.Tuple)
+                                and _contains_form_row_literal(sl, min_value=1)
+                            )
+                        )
+                    ):
+                        file_hits.append(
+                            (node.lineno, f"row-number subscript ({ast.unparse(node)})")
+                        )
 
             if not file_hits:
                 continue
