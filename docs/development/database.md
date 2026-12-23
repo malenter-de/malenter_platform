@@ -156,7 +156,7 @@ repeatable `--archive <key>=<dir>`.
 loader, no publishing:
 
 1. `just db-migrate` (applies all migrations to `MALENTER_DATABASE_URL`).
-2. `just register` (registers every `[datasets.<id>]` entry in `core.dataset`).
+2. `just budget-register` (registers every `[datasets.<id>]` entry in `core.dataset`).
 3. Every declared `budget-load`, `population-load` and `finance-stats-load`
    step in `(source.order, document.order)` order (plans before their
    supplements, population workbooks before the historical timeline CSV).
@@ -165,18 +165,20 @@ loader, no publishing:
    `finance-stats-release` and `finance-stats-freeze` for `finanzstatistik`.
 
 If any step exits non-zero — or if `budget-release` leaves any loaded plan
-unreleased — `just pipeline` stops immediately, prints the document's name (for
-load steps) and the single `just ...` command that repeats that step. Warnings
-emitted on `stderr` by succeeding steps are forwarded to `stderr`. It never
-creates a GitHub release or uploads anything.
+unreleased or holds back a supplementary budget — `just pipeline` stops
+immediately, prints the document's name (for load steps) and the single
+`just ...` command that repeats that step. Warnings emitted on `stderr` by
+succeeding steps are forwarded to `stderr`. It never creates a GitHub release
+or uploads anything.
 
 ### Verifying byte-for-byte identity (`--compare`)
 
-Pass `--compare <release folder>` to compare the newly written `amounts.csv`
-(and `units.csv`), `population.csv` and `indicators.csv` byte by byte against
-an earlier release folder (either a release root containing
-`<dataset>/<label>/` for every active dataset, or explicit
-`<dataset>=<folder>` arguments to compare specific releases):
+Pass `--compare <release folder>` (repeatable) to compare the newly written
+`amounts.csv` (and `units.csv`), `population.csv` and `indicators.csv` byte by
+byte against an earlier release — either a release root containing
+`<dataset>/<label>/` for every active dataset, one or more single-dataset
+release folders (e.g. `_workspace/release/haushalt/<label>`), or explicit
+`<dataset>=<folder>` arguments:
 
 ```sh
 just pipeline \
@@ -336,8 +338,13 @@ just test-archive
 `just test-archive` sets `BUDGET_PDF_ARCHIVE`, `POPULATION_ARCHIVE`,
 `POPULATION_HISTORY_ARCHIVE` and `FINANZSTATISTIK_ARCHIVE` from `[archives]`,
 fails immediately (red, never a skip) if any archive folder is missing, and
-dynamically selects every test under `packages/` requesting an archive fixture.
-The PostgreSQL-backed archive tests skip when `MALENTER_TEST_DATABASE_URL` is
-unset; export `MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run
-them as well. Pass `--instance instances/<name>` when a checkout holds multiple
-instances, or forward pytest arguments after `--`.
+dynamically selects every test under `packages/` requesting one of the four
+archive fixtures (`archive`, `population_archive`,
+`population_history_archive`, `finanzstatistik_archive` in
+`malenter._archive_plugin.ARCHIVE_FIXTURES`). A new dataset that adds another
+archive fixture registers its name in `ARCHIVE_FIXTURES` and its environment
+variable in `malenter.pipeline.TEST_ARCHIVE_ENV_KEYS`. The PostgreSQL-backed
+archive tests skip when `MALENTER_TEST_DATABASE_URL` is unset; export
+`MALENTER_TEST_DATABASE_URL` (pointing at a superuser URL) to run them as well.
+Pass `--instance instances/<name>` when a checkout holds multiple instances, or
+forward pytest arguments after `--`.

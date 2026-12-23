@@ -36,6 +36,8 @@ _RELEASE_PLAN_COUNTS_RE = re.compile(
     r"^release\s+\S+\s+\(id\s+\d+\):\s+(\d+)\s+of\s+(\d+)\s+plan\(s\)\s+released",
     re.MULTILINE,
 )
+_HELD_BACK_SUPPLEMENTS_RE = re.compile(r"^\s*supplements held back:", re.MULTILINE | re.IGNORECASE)
+_PLAN_NOT_RELEASED_RE = re.compile(r"\[not released\b", re.IGNORECASE)
 _VERSION_DIR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(\d+)$")
 _LABEL_PLACEHOLDER = "<label>"
 _CATALOGUE_METADATA_FILES = frozenset({"manifest.yaml", "SHA256SUMS"})
@@ -340,6 +342,15 @@ def resolve_archives(
                     continue
                 resolved[key] = new_root / rel
     if overrides:
+        unknown = sorted(key for key in overrides if key not in resolved)
+        if unknown:
+            valid = ", ".join(sorted(resolved))
+            listed = ", ".join(unknown)
+            msg = (
+                f"Unknown --archive key(s): {listed} "
+                f"(declared in instance.toml [archives]: {valid})"
+            )
+            raise PipelineConfigError(msg)
         for key, path in overrides.items():
             resolved[key] = path.expanduser()
     return resolved
@@ -822,8 +833,8 @@ def build_steps(
         PipelineStep(
             name="register",
             kind="register",
-            command=(py, "-m", "malenter.register", "--instance", inst_str),
-            repeat_command=("just", "register", "--instance", inst_str),
+            command=(py, "-m", "haushalt.register", "--instance", inst_str),
+            repeat_command=("just", "budget-register", "--instance", inst_str),
         ),
     ]
 
@@ -1121,7 +1132,7 @@ def _resolve_baseline_dir_for_dataset(
         if excluded is not None and child.resolve() == excluded:
             continue
         sort_key = _version_sort_key(child.name)
-        if sort_key is not None:
+        if sort_key is not None and all((child / fname).is_file() for fname in required_files):
             candidates.append((sort_key, child))
     if not candidates:
         return None
@@ -1129,9 +1140,21 @@ def _resolve_baseline_dir_for_dataset(
     return candidates[-1][1]
 
 
-def parse_compare_specs(items: Sequence[str]) -> tuple[Path | None, dict[DatasetId, Path]]:
-    """Parse ``--compare`` arguments (a release folder root or ``dataset=folder`` pairs)."""
-    root: Path | None = None
+def _matching_single_dataset(folder: Path) -> DatasetId | None:
+    """Return the unique dataset whose required CSV files sit directly in ``folder``, or None."""
+    matched = [
+        dataset
+        for dataset in SUPPORTED_DATASETS
+        if all((folder / fname).is_file() for fname in _COMPARE_FILES[dataset][0])
+    ]
+    if len(matched) == 1:
+        return matched[0]
+    return None
+
+
+def parse_compare_specs(items: Sequence[str]) -> tuple[tuple[Path, ...], dict[DatasetId, Path]]:
+    """Parse ``--compare`` arguments (release folders/roots or ``dataset=folder`` pairs)."""
+    roots: list[Path] = []
     per_dataset: dict[DatasetId, Path] = {}
     for item in items:
         if "=" in item:
@@ -1143,10 +1166,13 @@ def parse_compare_specs(items: Sequence[str]) -> tuple[Path | None, dict[Dataset
                 msg = f"Invalid --compare value {item!r}: expected <dir> or ({allowed})=<dir>"
                 raise CompareError(msg)
             ds_key: DatasetId = key  # type: ignore[assignment]
+            if ds_key in per_dataset:
+                msg = f"Duplicate --compare baseline for dataset {ds_key!r}"
+                raise CompareError(msg)
             per_dataset[ds_key] = Path(raw_path).expanduser()
         else:
-            root = Path(item).expanduser()
-    return root, per_dataset
+            roots.append(Path(item).expanduser())
+    return tuple(roots), per_dataset
 
 
 def resolve_compare_targets(
@@ -1156,35 +1182,68 @@ def resolve_compare_targets(
     current_release_dirs: Mapping[DatasetId, Path] | None = None,
 ) -> dict[DatasetId, Path]:
     """Resolve and validate baseline release folders for every compared dataset."""
-    root, explicit = parse_compare_specs(compare_items)
+    roots, explicit = parse_compare_specs(compare_items)
     for ds_key, path in explicit.items():
         if not path.is_dir():
             msg = f"Comparison baseline folder for {ds_key!r} does not exist: {path}"
             raise CompareError(msg)
-    if root is not None and not root.is_dir():
-        msg = f"Comparison release folder does not exist: {root}"
-        raise CompareError(msg)
+        for fname in _COMPARE_FILES[ds_key][0]:
+            if not (path / fname).is_file():
+                msg = (
+                    f"Comparison baseline folder for {ds_key!r} is missing required file "
+                    f"{fname!r}: {path}"
+                )
+                raise CompareError(msg)
+
+    direct: dict[DatasetId, Path] = {}
+    release_roots: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            msg = f"Comparison release folder does not exist: {root}"
+            raise CompareError(msg)
+        single_ds = _matching_single_dataset(root)
+        if single_ds is not None:
+            if single_ds in explicit or single_ds in direct:
+                msg = f"Duplicate --compare baseline for dataset {single_ds!r}: {root}"
+                raise CompareError(msg)
+            direct[single_ds] = root
+        else:
+            release_roots.append(root)
 
     targets: dict[DatasetId, Path] = {}
-    missing_for_root: list[DatasetId] = []
+    missing_for_roots: list[DatasetId] = []
     for dataset in datasets:
         if dataset in explicit:
             targets[dataset] = explicit[dataset]
             continue
-        if root is None:
+        if dataset in direct:
+            targets[dataset] = direct[dataset]
+            continue
+        if not release_roots:
             continue
         exclude = current_release_dirs.get(dataset) if current_release_dirs else None
-        resolved = _resolve_baseline_dir_for_dataset(root, dataset, exclude_dir=exclude)
-        if resolved is not None:
-            targets[dataset] = resolved
+        resolved_hits = [
+            hit
+            for root in release_roots
+            if (hit := _resolve_baseline_dir_for_dataset(root, dataset, exclude_dir=exclude))
+            is not None
+        ]
+        if len(resolved_hits) > 1:
+            joined_hits = ", ".join(str(p) for p in resolved_hits)
+            msg = f"Duplicate --compare baseline for dataset {dataset!r}: {joined_hits}"
+            raise CompareError(msg)
+        if len(resolved_hits) == 1:
+            targets[dataset] = resolved_hits[0]
         else:
-            missing_for_root.append(dataset)
+            missing_for_roots.append(dataset)
 
-    if root is not None and missing_for_root:
-        missing_list = ", ".join(missing_for_root)
+    if release_roots and missing_for_roots:
+        missing_list = ", ".join(missing_for_roots)
+        roots_list = ", ".join(str(r) for r in release_roots)
         msg = (
-            f"Comparison release folder {root} has no baseline for dataset(s): "
-            f"{missing_list} (pass explicit <dataset>=<folder> arguments to compare a subset)"
+            f"Comparison release folder {roots_list} has no baseline for dataset(s): "
+            f"{missing_list} (pass explicit <dataset>=<folder> or single-dataset release "
+            "folders to compare a subset)"
         )
         raise CompareError(msg)
 
@@ -1350,23 +1409,36 @@ def _check_out_dir_conflicts(
 
 
 def _check_complete_budget_release(step: PipelineStep, result: CommandResult) -> None:
-    """Fail if ``haushalt.release`` exited 0 while leaving one or more loaded plans unreleased."""
+    """Fail if ``haushalt.release`` left plans unreleased, held back supplements, or changed format."""
     if step.kind != "release" or step.dataset != "haushalt":
         return
-    match = _RELEASE_PLAN_COUNTS_RE.search(result.stdout)
-    if match is None:
-        return
-    released_count = int(match.group(1))
-    total_count = int(match.group(2))
-    if released_count < total_count:
-        detail = (
-            f"Budget release left {total_count - released_count} plan(s) unreleased "
-            f"({released_count} of {total_count} plan(s) released)."
-        )
+
+    def _fail(detail: str) -> None:
         stderr = f"{result.stderr.rstrip()}\n{detail}".strip() if result.stderr.strip() else detail
         raise PipelineFailure(
             step,
             CommandResult(returncode=1, stdout=result.stdout, stderr=stderr),
+        )
+
+    if _HELD_BACK_SUPPLEMENTS_RE.search(result.stdout):
+        _fail("Budget release held back one or more supplementary budgets.")
+
+    if _PLAN_NOT_RELEASED_RE.search(result.stdout):
+        _fail("Budget release reported one or more plans as not released.")
+
+    match = _RELEASE_PLAN_COUNTS_RE.search(result.stdout)
+    if match is None:
+        _fail(
+            "Budget release output did not match expected '<N> of <M> plan(s) released' summary; "
+            "refusing to assume all plans were released."
+        )
+    assert match is not None
+    released_count = int(match.group(1))
+    total_count = int(match.group(2))
+    if total_count == 0 or released_count < total_count:
+        _fail(
+            f"Budget release left {total_count - released_count} plan(s) unreleased "
+            f"({released_count} of {total_count} plan(s) released)."
         )
 
 
@@ -1424,6 +1496,7 @@ def run_pipeline(
         print(
             format_plan(steps, sources, compare_targets=compare_targets or None),
             file=out,
+            flush=True,
         )
         return PipelineRunResult(
             steps=steps,
@@ -1454,14 +1527,14 @@ def run_pipeline(
         if step.kind == "release" and step.dataset is not None:
             before_dirs = _list_subdirs(out_dir / step.dataset)
 
-        print(f"[{idx}/{total}] {step.name}", file=out)
+        print(f"[{idx}/{total}] {step.name}", file=out, flush=True)
         result = exec_fn(step)
         if result.stdout.strip():
-            print(result.stdout.rstrip(), file=out)
+            print(result.stdout.rstrip(), file=out, flush=True)
         if result.returncode != 0:
             raise PipelineFailure(step, result)
         if result.stderr.strip():
-            print(result.stderr.rstrip(), file=err)
+            print(result.stderr.rstrip(), file=err, flush=True)
         _check_complete_budget_release(step, result)
 
         executed.append(step)
@@ -1478,7 +1551,7 @@ def run_pipeline(
             current_release_dirs=release_dirs,
         )
         comparisons = compare_releases(resolved_baselines, release_dirs)
-        print(format_comparisons(comparisons), file=out)
+        print(format_comparisons(comparisons), file=out, flush=True)
 
     return PipelineRunResult(
         steps=steps,

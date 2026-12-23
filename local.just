@@ -33,12 +33,6 @@ pipeline *args:
 test-archive *args:
     uv run --locked python -m malenter test-archive "$@"
 
-# Register or update every [datasets.<id>] entry in core.dataset from instance.toml (reads MALENTER_DATABASE_URL as the database owner)
-[group('data')]
-[positional-arguments]
-register *args:
-    uv run --locked python -m malenter.register "$@"
-
 # === Sources ===
 
 # Ask every source for new, changed or withdrawn documents; writes nothing

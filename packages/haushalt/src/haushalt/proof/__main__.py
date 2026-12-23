@@ -18,14 +18,18 @@ from haushalt.proof.report import markdown, summary
 from haushalt.proof.run import ProofError, run_proof
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the proof for one release folder and print the verdict."""
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m haushalt.proof", description=__doc__)
     parser.add_argument("--release", type=Path, required=True, help="release folder to check")
     parser.add_argument("--archive", type=Path, required=True, help="folder of the archived PDFs")
     parser.add_argument("--instance", type=Path, required=True, help="instances/<name>")
     parser.add_argument("--report", type=Path, help="write the tables to this Markdown file")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the proof for one release folder and print the verdict."""
+    args = _build_parser().parse_args(argv)
     try:
         outcome = run_proof(args.release, args.archive, load_instance(args.instance), args.instance)
     except (

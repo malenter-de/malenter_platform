@@ -1,9 +1,11 @@
-"""Pytest plugin selecting every test that requests an archive fixture.
+"""Pytest plugin selecting tests that request one of the declared archive fixtures.
 
 Loaded via ``pytest -p malenter._archive_plugin packages`` by
 ``just test-archive`` so no fixed list of test files lives in code and every
-archive-reading test (including PostgreSQL-backed archive tests and any new
-archive test added later) is discovered automatically.
+test requesting a fixture in :data:`ARCHIVE_FIXTURES` (including
+PostgreSQL-backed archive tests) is discovered dynamically. A new dataset that
+introduces another archive fixture adds its name to :data:`ARCHIVE_FIXTURES`
+and its environment variable to :data:`malenter.pipeline.TEST_ARCHIVE_ENV_KEYS`.
 """
 
 from __future__ import annotations

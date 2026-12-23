@@ -8,9 +8,12 @@ document absent from archive, archived document absent from list), byte-by-byte
 
 from __future__ import annotations
 
+import ast
 import importlib
 import io
 import json
+import re
+import shlex
 import tomllib
 from dataclasses import dataclass
 from datetime import datetime
@@ -326,10 +329,11 @@ def _make_standin_runner(
             rel_dir.mkdir(parents=True, exist_ok=True)
             for fname, content in release_files[step.dataset].items():
                 (rel_dir / fname).write_bytes(content)
-            return pipeline.CommandResult(
-                returncode=0,
-                stdout=f"release {label} (id 1): ok -> {rel_dir}\n",
-            )
+            if step.dataset == "haushalt":
+                summary_line = f"release {label} (id 1): 4 of 4 plan(s) released -> {rel_dir}\n"
+            else:
+                summary_line = f"release {label} (id 1): ok -> {rel_dir}\n"
+            return pipeline.CommandResult(returncode=0, stdout=summary_line)
         return pipeline.CommandResult(returncode=0, stdout=f"ok: {step.name}\n")
 
     return recorded, runner
@@ -864,12 +868,37 @@ def test_m2_test_archive_selects_every_archive_fixture_test_dynamically(tmp_path
     plugin_idx = captured_cmd.index("-p")
     plugin_mod = importlib.import_module(captured_cmd[plugin_idx + 1])
 
-    archive_fixtures = {
-        "archive",
-        "population_archive",
-        "population_history_archive",
-        "finanzstatistik_archive",
-    }
+    # Every archive fixture defined in packages/*/tests/**/conftest.py (referencing any env var
+    # in TEST_ARCHIVE_ENV_KEYS) must match ARCHIVE_FIXTURES exactly so renaming one fails loudly.
+    env_var_names = {env_name for env_name, _ in pipeline.TEST_ARCHIVE_ENV_KEYS}
+    discovered_conftest_fixtures: set[str] = set()
+    for conftest_path in sorted((REPO_ROOT / "packages").rglob("tests/**/conftest.py")):
+        tree = ast.parse(conftest_path.read_text(encoding="utf-8"))
+        const_map: dict[str, str] = {}
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        const_map[target.id] = node.value.value
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and any(
+                "fixture" in ast.unparse(dec) for dec in node.decorator_list
+            ):
+                strings = {
+                    sub.value
+                    for sub in ast.walk(node)
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+                }
+                names = {sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name)}
+                referenced = strings | {const_map[nm] for nm in names if nm in const_map}
+                if referenced & env_var_names:
+                    discovered_conftest_fixtures.add(node.name)
+
+    assert discovered_conftest_fixtures == plugin_mod.ARCHIVE_FIXTURES
 
     class _FakeItem:
         def __init__(self, nodeid: str, fixturenames: list[str]) -> None:
@@ -904,7 +933,6 @@ def test_m2_test_archive_selects_every_archive_fixture_test_dynamically(tmp_path
         "pkg/test_e.py::test_fs",
     ]
     assert len(cfg.deselected) == 1
-    assert archive_fixtures
 
 
 def test_m3_pipeline_forwards_stderr_warnings_of_successful_steps(tmp_path: Path) -> None:
@@ -1028,8 +1056,8 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
 
     # Assert exact module and arguments for every kind of step (kills module/flag/date mutants).
     assert by_name["db-migrate"].command[1:] == ("-m", "malenter", "db", "upgrade")
-    assert by_name["register"].command[1:] == ("-m", "malenter.register", "--instance", inst)
-    assert by_name["register"].repeat_command == ("just", "register", "--instance", inst)
+    assert by_name["register"].command[1:] == ("-m", "haushalt.register", "--instance", inst)
+    assert by_name["register"].repeat_command == ("just", "budget-register", "--instance", inst)
     assert by_name["load:budget_documents:plan_2024.pdf"].command[1:] == (
         "-m",
         "haushalt",
@@ -1149,40 +1177,44 @@ def test_m6_and_l3_built_commands_exact_args_real_parsers_and_repeat_parity(
         str(setup.out_dir / "finanzstatistik" / "2026-12-23.2" / "api"),
     )
 
-    # Every built command parses cleanly with the real CLI parser of its target module,
-    # and every repeat_command maps to the exact same module and arguments.
-    recipe_to_module = {
-        "db-migrate": ("malenter", "db", "upgrade"),
-        "register": ("malenter.register",),
-        "budget-load": ("haushalt", "load"),
-        "budget-release": ("haushalt.release",),
-        "budget-freeze": ("haushalt.freeze",),
-        "budget-proof": ("haushalt.proof",),
-        "population-load": ("bevoelkerung", "load"),
-        "population-release": ("bevoelkerung", "release"),
-        "population-freeze": ("bevoelkerung", "freeze"),
-        "finance-stats-load": ("finanzstatistik", "load"),
-        "finance-stats-release": ("finanzstatistik", "release"),
-        "finance-stats-freeze": ("finanzstatistik", "freeze"),
-    }
+    # Parse local.just on disk so every repeat_command recipe is verified against the real file,
+    # and parse EVERY built command with the real CLI parser of its target module (no silent skips).
+    recipe_to_module: dict[str, tuple[str, ...]] = {}
+    current_recipe: str | None = None
+    for line in (REPO_ROOT / "local.just").read_text(encoding="utf-8").splitlines():
+        header = re.match(r"^([a-z0-9][a-z0-9-]*)(?:\s+\*args)?:\s*$", line)
+        if header is not None:
+            current_recipe = header.group(1)
+            continue
+        if current_recipe is not None and line.startswith("    "):
+            tokens = shlex.split(line.strip())
+            if "-m" in tokens:
+                mod_idx = tokens.index("-m")
+                cmd_tail = [tok for tok in tokens[mod_idx + 1 :] if tok != "$@"]
+                recipe_to_module[current_recipe] = tuple(cmd_tail)
+            current_recipe = None
+        elif line and not line.startswith(" "):
+            current_recipe = None
+
     parser_modules = {
         "malenter": "malenter.__main__",
-        "malenter.register": "malenter.register",
         "haushalt": "haushalt.__main__",
+        "haushalt.register": "haushalt.register",
         "haushalt.release": "haushalt.release",
         "haushalt.freeze": "haushalt.freeze",
+        "haushalt.proof": "haushalt.proof.__main__",
         "bevoelkerung": "bevoelkerung.__main__",
         "finanzstatistik": "finanzstatistik.__main__",
     }
     for step in recorded:
         assert step.repeat_command[0] == "just"
         recipe = step.repeat_command[1]
-        assert recipe in recipe_to_module
+        assert recipe in recipe_to_module, f"recipe {recipe!r} missing from local.just"
         assert (*recipe_to_module[recipe], *step.repeat_command[2:]) == step.command[2:]
         mod_name = step.command[2]
-        if mod_name in parser_modules:
-            mod = importlib.import_module(parser_modules[mod_name])
-            mod._build_parser().parse_args(list(step.command[3:]))
+        assert mod_name in parser_modules, f"no CLI parser configured for {mod_name!r}"
+        mod = importlib.import_module(parser_modules[mod_name])
+        mod._build_parser().parse_args(list(step.command[3:]))
 
 
 def test_l4_pipeline_stops_when_budget_release_leaves_any_plan_unreleased(tmp_path: Path) -> None:
@@ -1328,6 +1360,19 @@ def test_r2_l1_compare_accepts_multiple_bare_release_folders_and_single_folder(
     )
     assert result_single.comparisons_passed
     assert {c.dataset for c in result_single.comparisons} == {"haushalt"}
+
+    # Two bare single-dataset folders for the same dataset are rejected rather than overwriting.
+    hh_rel2 = base_root / "haushalt" / "2026-12-21.1"
+    hh_rel2.mkdir(parents=True)
+    (hh_rel2 / "amounts.csv").write_bytes(b"ars,plan_year,amount_eur\n990550028028,2024,100\n")
+    with pytest.raises(pipeline.CompareError, match="Duplicate"):
+        pipeline.run_pipeline(
+            setup.instance_dir,
+            out_dir=tmp_path / "out_dup",
+            plan_only=True,
+            compare_items=[str(hh_rel), str(hh_rel2)],
+            stream=io.StringIO(),
+        )
 
 
 def test_r2_l2_compare_refuses_explicit_dataset_folder_missing_csv_before_loading(
@@ -1516,3 +1561,110 @@ def test_r2_l6_proof_module_exposes_cli_parser_for_pipeline_commands(tmp_path: P
     assert hasattr(proof_mod, "_build_parser")
     parsed = proof_mod._build_parser().parse_args(list(proof_step.command[3:]))
     assert parsed.release == setup.out_dir / "haushalt" / "2026-12-23.2"
+
+
+def test_r2_l6_cli_exits_one_on_compare_mismatch_and_reports_exact_byte_offset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L6: CLI exits 1 on --compare mismatch and prints the exact 0-based byte offset."""
+    setup = _build_synthetic_instance(tmp_path)
+    base_dir = tmp_path / "baseline"
+    hh_dir = base_dir / "haushalt" / "2026-12-22.1"
+    hh_dir.mkdir(parents=True)
+    baseline_bytes = b"ars,plan_year,amount_eur\n990550028028,2024,100\n990550028028,2025,200\n"
+    current_bytes = b"ars,plan_year,amount_eur\n990550028028,2024,100\n990550028028,2025,201\n"
+    expected_offset = baseline_bytes.index(b"200") + 2
+    assert baseline_bytes[:expected_offset] == current_bytes[:expected_offset]
+    assert baseline_bytes[expected_offset] != current_bytes[expected_offset]
+
+    (hh_dir / "amounts.csv").write_bytes(baseline_bytes)
+    (hh_dir / "units.csv").write_bytes(b"plan_year,slug\n2024,gesamtbudget\n")
+
+    diff = pipeline.first_byte_difference(baseline_bytes, current_bytes)
+    assert diff is not None
+    assert diff.byte_offset == expected_offset
+    assert diff.line_no == 3
+
+    _, runner = _make_standin_runner(
+        setup.out_dir,
+        payloads={
+            "haushalt": {
+                "amounts.csv": current_bytes,
+                "units.csv": b"plan_year,slug\n2024,gesamtbudget\n",
+            },
+            "bevoelkerung": {
+                "population.csv": b"ars,reference_date,residents\n990550028028,2024-12-31,1000\n",
+            },
+            "finanzstatistik": {
+                "indicators.csv": b"ars,fiscal_year,indicator,value\n990550028028,2024,debt_core_total,500.00\n",
+            },
+        },
+    )
+    monkeypatch.setenv("MALENTER_DATABASE_URL", "postgresql://test:test@127.0.0.1:5433/test")
+    monkeypatch.setattr(pipeline, "subprocess_runner", runner)
+
+    exit_code = malenter_cli.main(
+        [
+            "pipeline",
+            "--instance",
+            str(setup.instance_dir),
+            "--out",
+            str(setup.out_dir),
+            "--released-by",
+            "Test Operator",
+            "--compare",
+            str(hh_dir),
+        ]
+    )
+    assert exit_code == 1
+    out = capsys.readouterr().out
+    assert f"DIFFERS at line 3, byte {expected_offset}" in out
+
+
+def test_r2_l6_compare_root_selects_newest_release_with_numeric_counter_order(
+    tmp_path: Path,
+) -> None:
+    """L6: compare root selects the newest version numerically (.10 > .9, not oldest or lex)."""
+    setup = _build_synthetic_instance(tmp_path)
+    base_root = tmp_path / "earlier"
+    stale_hh = b"ars,plan_year,amount_eur\n990550028028,2024,999\n"
+    fresh_hh = b"ars,plan_year,amount_eur\n990550028028,2024,100\n"
+    units = b"plan_year,slug\n2024,gesamtbudget\n"
+
+    for label, content in (
+        ("2026-12-21.1", stale_hh),
+        ("2026-12-22.9", stale_hh),
+        ("2026-12-22.10", fresh_hh),
+    ):
+        d = base_root / "haushalt" / label
+        d.mkdir(parents=True)
+        (d / "amounts.csv").write_bytes(content)
+        (d / "units.csv").write_bytes(units)
+
+    pop_dir = base_root / "bevoelkerung" / "2026-12-22.1"
+    pop_dir.mkdir(parents=True)
+    (pop_dir / "population.csv").write_bytes(
+        b"ars,reference_date,residents\n990550028028,2024-12-31,1000\n"
+    )
+    fs_dir = base_root / "finanzstatistik" / "2026-12-22.1"
+    fs_dir.mkdir(parents=True)
+    (fs_dir / "indicators.csv").write_bytes(
+        b"ars,fiscal_year,indicator,value\n990550028028,2024,debt_core_total,500.00\n"
+    )
+
+    _, runner = _make_standin_runner(setup.out_dir)
+    result = pipeline.run_pipeline(
+        setup.instance_dir,
+        out_dir=setup.out_dir,
+        released_by="Test Operator",
+        compare_items=[str(base_root)],
+        runner=runner,
+        stream=io.StringIO(),
+    )
+    assert result.comparisons_passed
+    hh_cmp = next(
+        c for c in result.comparisons if c.dataset == "haushalt" and c.filename == "amounts.csv"
+    )
+    assert hh_cmp.baseline_path == base_root / "haushalt" / "2026-12-22.10" / "amounts.csv"
