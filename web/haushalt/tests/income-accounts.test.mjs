@@ -7,7 +7,7 @@
 //   and whole-budget figure agreement between overview and kind pages across every year.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -932,39 +932,53 @@ source_en = "2020 budget plan, preliminary report"
 		assert.ok(glJson.terms.some((item) => item.id === "doppik"));
 		assert.ok(glJson.terms.some((item) => item.id === "kameralistik"));
 
-		// 4. Whole-budget invariant: for EVERY built year and view, every income-kind page's figure equals the overview's figure.
-		let checkedPairs = 0;
-		for (const year of [2023, 2024, 2025, 2026]) {
-			for (const prefix of [`/${year}/einnahmen/`, `/${year}/plan/einnahmen/`]) {
-				let ovHtml;
-				try {
-					ovHtml = await readFile(routeToFile(distDir, prefix), "utf8");
-				} catch {
-					continue;
-				}
-				if (/http-equiv="refresh"/i.test(ovHtml)) continue;
-				for (const m of ovHtml.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)) {
-					const block = m[1];
-					const hrefM = block.match(/href="([^"]+\/einnahmen\/([^/"#]+)\/[^"]*)"/i);
-					const amtM = block.match(/class="bar-amount[^"]*"[^>]*title="([^"]+)"/i);
-					if (!hrefM || !amtM) continue;
-					const ovAmt = parseExactEuro(amtM[1]);
-					const kindHtml = await readFile(routeToFile(distDir, `${prefix}${hrefM[2]}/`), "utf8");
-					if (/http-equiv="refresh"/i.test(kindHtml)) continue;
-					const kindAmt = extractRingCentreExact(kindHtml);
-					assert.equal(
-						kindAmt,
-						ovAmt,
-						`${prefix}${hrefM[2]}/ centre figure (${kindAmt}) must equal overview figure (${ovAmt})`,
-					);
-					assert.doesNotMatch(kindHtml, /Der gesamte Haushalt weist hier/);
-					checkedPairs += 1;
+		// 4. Whole-budget invariant: discover EVERY built income overview route (DE & EN, default & plan)
+		// from distDir (no hard-coded year list or silent skips) and verify every kind page matches to the euro.
+		async function findOverviewRoutes(dir, base = dir) {
+			const found = [];
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) {
+					found.push(...(await findOverviewRoutes(full, base)));
+				} else if (entry.isFile() && entry.name === "index.html") {
+					const rel = path.relative(base, full).split(path.sep).join("/");
+					if (/^(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income)\/index\.html$/.test(rel)) {
+						found.push(`/${rel.replace(/index\.html$/, "")}`);
+					}
 				}
 			}
+			return found.sort();
 		}
-		assert.ok(checkedPairs >= 8, `expected >= 8 overview<->kind pairs checked, got ${checkedPairs}`);
+		const builtOverviewRoutes = await findOverviewRoutes(distDir);
+		assert.ok(
+			builtOverviewRoutes.length >= 6,
+			`expected >= 6 built income overview routes, got ${builtOverviewRoutes.length}`,
+		);
+		let checkedPairs = 0;
+		for (const prefix of builtOverviewRoutes) {
+			const ovHtml = await readFile(routeToFile(distDir, prefix), "utf8");
+			if (/http-equiv="refresh"/i.test(ovHtml)) continue;
+			for (const m of ovHtml.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)) {
+				const block = m[1];
+				const hrefM = block.match(/href="([^"]+\/(?:einnahmen|income)\/([^/"#]+)\/[^"]*)"/i);
+				const amtM = block.match(/class="bar-amount[^"]*"[^>]*title="([^"]+)"/i);
+				if (!hrefM || !amtM) continue;
+				const ovAmt = parseExactEuro(amtM[1]);
+				const kindHtml = await readFile(routeToFile(distDir, `${prefix}${hrefM[2]}/`), "utf8");
+				if (/http-equiv="refresh"/i.test(kindHtml)) continue;
+				const kindAmt = extractRingCentreExact(kindHtml);
+				assert.equal(
+					kindAmt,
+					ovAmt,
+					`${prefix}${hrefM[2]}/ centre figure (${kindAmt}) must equal overview figure (${ovAmt})`,
+				);
+				assert.doesNotMatch(kindHtml, /Der gesamte Haushalt weist hier/);
+				checkedPairs += 1;
+			}
+		}
+		assert.ok(checkedPairs >= 16, `expected >= 16 DE+EN overview<->kind pairs checked, got ${checkedPairs}`);
 
-		// 5. Live Chromium CDP verification (Req 3 zero ring ellipses at 320/375/768/1280 px, Req 8 keyboard/a11y/print/overflow).
+		// 5. Live Chromium CDP verification (zero ring ellipses at 320/375/768/1280 px, keyboard/a11y/print/overflow).
 		const chromeBin = findHeadlessChrome();
 		if (!chromeBin) {
 			t.skip("Headless Chromium not available");
@@ -982,6 +996,7 @@ source_en = "2020 budget plan, preliminary report"
 			];
 
 			for (const route of [...overviewRoutes, ...detailRoutes]) {
+				const isOverview = overviewRoutes.includes(route);
 				for (const width of [320, 375, 768, 1280]) {
 					await browser.setViewport(width, 812);
 					await browser.goto(`${srv.origin}${route}`);
@@ -1019,7 +1034,11 @@ source_en = "2020 budget plan, preliminary report"
 						`${route} @ ${width}px must not overflow horizontally (${check.sw} > ${check.cw})`,
 					);
 					// No SVG ring label or visible ring-centre / parent label may end in an ellipsis from 320 px up.
-					assert.ok(check.svgLabels.length >= 2, `${route} @ ${width}px must render ring labels`);
+					const minLabels = isOverview ? 4 : 2;
+					assert.ok(
+						check.svgLabels.length >= minLabels,
+						`${route} @ ${width}px must render >= ${minLabels} ring labels (got ${check.svgLabels.length})`,
+					);
 					for (const lbl of check.svgLabels) {
 						assert.equal(
 							lbl.includes("…") || lbl.endsWith("..."),

@@ -1927,7 +1927,7 @@ export const en: Copy = {
 				},
 				{
 					id: "doppik",
-					term: "Doppik (accrual accounting)",
+					term: "Accrual accounting",
 					germanTerm: "Doppik",
 					short:
 						"Accounting that records not only cash coming in and going out, but also wear of assets and future obligations such as pensions, and keeps a balance sheet.",
@@ -1936,7 +1936,7 @@ export const en: Copy = {
 				},
 				{
 					id: "kameralistik",
-					term: "Kameralistik (cash accounting)",
+					term: "Cash accounting",
 					germanTerm: "Kameralistik",
 					short: "Accounting that records money coming in and going out during a year.",
 					definition:
