@@ -353,6 +353,175 @@ test("overview top-accounts preview keeps individual account amounts instead of 
 	);
 });
 
+test("account correction pairs are netted for dominance, overview preview, ring, and list while the table keeps every printed row", () => {
+	const makeYearAccounts = (fiscalYear, row, rowLabel, rowActual, items) => ({
+		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		fiscal_year: fiscalYear,
+		document: {
+			plan_year: fiscalYear,
+			kind: "annual_accounts",
+			title: `JA ${fiscalYear}`,
+			official_url: `https://example.invalid/ja${fiscalYear}.pdf`,
+			sha256: "a".repeat(64),
+			pages: 20,
+			tables: 2,
+			held_back: 0,
+			fetched_at: "2026-01-01T00:00:00Z",
+		},
+		columns: [
+			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: fiscalYear },
+			{ column: 3, kind: "result", role: "actual", fiscal_year: fiscalYear },
+		],
+		result: [{ row, label: rowLabel, sign: 1, feeds: 10, amounts: [rowActual, rowActual], items }],
+		financial: [],
+		checks: { previous_year: null, plan_comparisons: [] },
+	});
+
+	// 1. 2022 kind 7 shape: 4581000/4581001 and 4573000/4573001 offset to 0 -> net non-cash 767,049 of 1,325,459 EUR (57.9 %).
+	const acc2022Row7 = makeYearAccounts(2022, 7, "Sonstige Erträge", 1_325_459, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [319_392, 319_392] },
+		{ item: "4561000", label: "Bußgelder", page: 13, amounts: [111_000, 111_000] },
+		{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [128_018, 128_018] },
+		{
+			item: "4573000",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+			page: 13,
+			amounts: [104_445, 104_445],
+		},
+		{
+			item: "4573001",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur",
+			page: 13,
+			amounts: [-104_445, -104_445],
+		},
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [1_586_393, 1_586_393] },
+		{
+			item: "4581001",
+			label: "Erträge aus Zuschreibungen EÖB Korrektur",
+			page: 13,
+			amounts: [-1_586_393, -1_586_393],
+		},
+		{
+			item: "4582110",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+			page: 13,
+			amounts: [518_185, 518_185],
+		},
+		{
+			item: "4582120",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
+			page: 13,
+			amounts: [177_821, 177_821],
+		},
+		{
+			item: "4582200",
+			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+			page: 13,
+			amounts: [71_043, 71_043],
+		},
+	]);
+	const bd2022 = extractAccountsKindBreakdown(acc2022Row7, 7, "income", "de");
+	assert.ok(bd2022);
+	assert.ok(bd2022.dominance, "2022 kind 7 (57.9 % net non-cash) must carry a dominance line");
+	assert.equal(bd2022.dominance.nonCashAmount, 767_049);
+	assert.match(bd2022.dominance.line, /Davon 767\s*Tsd\.\s*€ ohne Geldfluss/);
+	assert.doesNotMatch(bd2022.dominance.line, /reine Buchungsposten/i);
+	assert.ok(
+		bd2022.topLine && !bd2022.topLine.includes("Zuschreibungen"),
+		`zero-netted 4581000 must not appear in preview: "${bd2022.topLine}"`,
+	);
+
+	const exp2022 = prepareAccountsKindExplorer({
+		accounts: acc2022Row7,
+		breakdown: bd2022,
+		drilldownRows: new Set([7]),
+		locale: "de",
+	});
+	for (const row of exp2022.rows) {
+		assert.ok(row.share <= 1, `explorer list row "${row.label}" share ${row.share} must not exceed 100 %`);
+		assert.ok(!row.label.includes("Zuschreibungen"), `zero-netted pair must not remain in explorer list`);
+	}
+	for (const seg of exp2022.segments) {
+		assert.ok(seg.share <= 1, `ring segment "${seg.label}" share ${seg.share} must not exceed 100 %`);
+	}
+	const tbl2022 = prepareAccountsItemsTableModel(bd2022, 2022, "de");
+	const tbl2022Codes = tbl2022.rows.map((r) => r.item);
+	for (const code of ["4581000", "4581001", "4573000", "4573001"]) {
+		assert.ok(tbl2022Codes.includes(code), `printed table must still keep row ${code}`);
+	}
+
+	// 2. 2019 kind 7 shape: 4581000/4581001 offset to 0 -> net non-cash 503,302 of 1,199,456 EUR (42.0 %) -> NO dominance line.
+	const acc2019Row7 = makeYearAccounts(2019, 7, "Sonstige Erträge", 1_199_456, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [696_154, 696_154] },
+		{
+			item: "4573000",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+			page: 13,
+			amounts: [33_601, 33_601],
+		},
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [174_094, 174_094] },
+		{
+			item: "4581001",
+			label: "Erträge aus Zuschreibungen EÖB Korrektur",
+			page: 13,
+			amounts: [-174_094, -174_094],
+		},
+		{
+			item: "4582110",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+			page: 13,
+			amounts: [440_876, 440_876],
+		},
+		{
+			item: "4582200",
+			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+			page: 13,
+			amounts: [28_801, 28_801],
+		},
+		{
+			item: "4583100",
+			label: "Erträge aus der Auflösung von Einzelwertberichtigungen",
+			page: 13,
+			amounts: [24, 24],
+		},
+	]);
+	const bd2019Row7 = extractAccountsKindBreakdown(acc2019Row7, 7, "income", "de");
+	assert.ok(bd2019Row7);
+	assert.equal(bd2019Row7.dominance, null, "2019 kind 7 (42.0 % net non-cash) must emit no dominance line");
+
+	// 3. 2019 kind 2 shape: 4162000 (+1,397,964) + 4162001 (-1,229,102 EÖB Korrektur) net to 168,862 -> not in top 3.
+	const acc2019Row2 = makeYearAccounts(2019, 2, "Zuwendungen und allgemeine Umlagen", 5_530_427, [
+		{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [3_998_268, 3_998_268] },
+		{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [292_252, 292_252] },
+		{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [291_237, 291_237] },
+		{ item: "4162000", label: "Erträge aus der Auflösung von Zuweisungen", page: 11, amounts: [1_397_964, 1_397_964] },
+		{
+			item: "4162001",
+			label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
+			page: 11,
+			amounts: [-1_229_102, -1_229_102],
+		},
+	]);
+	const bd2019Row2 = extractAccountsKindBreakdown(acc2019Row2, 2, "income", "de");
+	assert.ok(bd2019Row2?.topLine);
+	assert.ok(
+		!bd2019Row2.topLine.includes("Auflösung von Zuweisungen"),
+		`netted 168,862 EUR pair must not appear in top 3 preview: "${bd2019Row2.topLine}"`,
+	);
+	const exp2019Row2 = prepareAccountsKindExplorer({
+		accounts: acc2019Row2,
+		breakdown: bd2019Row2,
+		drilldownRows: new Set([2]),
+		locale: "de",
+	});
+	const netted4162 = exp2019Row2.rows.find((r) => r.label.includes("Auflösung von Zuweisungen"));
+	assert.ok(netted4162, "netted 4162000+4162001 row must appear in explorer list");
+	assert.equal(parseExactEuro(netted4162.amountExact), 168_862, "explorer list must show netted amount 168,862 EUR");
+	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
+	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
+});
+
 test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
@@ -433,6 +602,18 @@ source_en = "2020 budget plan, preliminary report"
 			{ item: "4488000", label: "Erstattungen von übrigen Bereichen", page: 12, amounts: [50_000, 50_000, 50_000, 0] },
 		]);
 		setItems(7, [
+			{
+				item: "4581000",
+				label: "Erträge aus Zuschreibungen",
+				page: 13,
+				amounts: [200_000, 200_000, 200_000, 0],
+			},
+			{
+				item: "4581001",
+				label: "Erträge aus Zuschreibungen EÖB Korrektur",
+				page: 13,
+				amounts: [-200_000, -200_000, -200_000, 0],
+			},
 			{
 				item: "4582110",
 				label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
@@ -572,6 +753,23 @@ source_en = "2020 budget plan, preliminary report"
 		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
 		assert.ok(row7De.includes("Eigene Sonderposition Unbekannt"), "unknown account label must stay as printed");
 		assert.ok(row7De.includes("Auflösung von Rückstellungen"), "4582110 must carry non-cash note");
+		assert.match(row7De, /Davon 65\s*Tsd\.\s*€ ohne Geldfluss/, "netted dominance note must show 65 Tsd. €");
+		assert.doesNotMatch(row7De, /reine Buchungsposten/i, "cash-mixed kind must never say reine Buchungsposten");
+		assert.doesNotMatch(row7De, /200,0\s*%|200\s*%/, "offsetting pair must never produce a > 100 % share");
+		assert.ok(
+			row7De.includes("4581000") && row7De.includes("4581001"),
+			"printed table must keep both 4581000 and 4581001 rows",
+		);
+		const ov2025De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
+		assert.doesNotMatch(
+			ov2025De,
+			/reine Buchungsposten/i,
+			"overview must not mark cash-mixed kind as reine Buchungsposten",
+		);
+		assert.ok(
+			!ov2025De.includes("Erträge aus Zuschreibungen 200"),
+			"overview preview must not lead with zero-netted 4581000 pair",
+		);
 
 		// 2. Req 6: annual-accounts expense kinds linked from /2025/ (flow + AccountsKinds) and open cleanly.
 		const year2025De = await readFile(routeToFile(distDir, "/2025/"), "utf8");
