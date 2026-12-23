@@ -1032,13 +1032,232 @@ test("hh-questions-2 Req 3 (Q2): planned borrowing and repayment by investments 
 			`${locale}: repayment > borrowing must not say new debt is added: "${moreRepay.body}"`,
 		);
 
-		// Case 3: borrowing === repayment -> must NOT say new debt is added
+		// Case 3: borrowing === repayment -> positive assertion (balance out) and never "neue dazu"
 		const { q2: equalLoans } = runWithLoans(0, 0, locale);
 		assert.ok(equalLoans);
+		assert.match(
+			equalLoans.body,
+			locale === "de" ? /gleichen sich aus/i : /balance out/i,
+			`${locale}: equal loans must state borrowing and repayment balance out: "${equalLoans.body}"`,
+		);
 		assert.doesNotMatch(
 			equalLoans.body,
 			locale === "de" ? /neue Schulden dazu/i : /new debt is being added/i,
 			`${locale}: equal loans must not say new debt is added: "${equalLoans.body}"`,
+		);
+
+		// Review 1 F4: borrowing-only and repayment-only paths.
+		const { q2: borrowOnly } = runWithLoans(300000, null, locale);
+		assert.ok(
+			borrowOnly?.body.includes(formatEuroShort(300000, locale)),
+			`${locale}: borrowing-only must show borrowing`,
+		);
+		assert.match(borrowOnly.body, locale === "de" ? /nicht ausgewiesen/i : /not reported/i);
+
+		const { q2: repayOnly } = runWithLoans(null, 250000, locale);
+		assert.ok(
+			repayOnly?.body.includes(formatEuroShort(250000, locale)),
+			`${locale}: repayment-only must show repayment`,
+		);
+		assert.match(repayOnly.body, locale === "de" ? /nicht ausgewiesen/i : /not reported/i);
+
+		// Review 1 F4: actual featured year must NOT say "geplant" / "planned".
+		const actualBudget = structuredClone(budget);
+		actualBudget.years = actualBudget.years.filter((y) => y.fiscal_year === 2024);
+		actualBudget.years[0].status = "actual";
+		actualBudget.years[0].best.role = "actual";
+		actualBudget.years[0].accounts = {
+			fiscal_year: 2024,
+			sha256: "0".repeat(64),
+			totals: { fiscal_year: 2024, role: "actual", income: 19000000, expenses: 18400000, result: 600000 },
+			financial: {
+				fiscal_year: 2024,
+				role: "actual",
+				operating_in: 19000000,
+				operating_out: 18400000,
+				operating: 600000,
+				investing_in: 100000,
+				investing_out: 250000,
+				investing: -150000,
+				balance: 450000,
+				borrowing: 400000,
+				repayment: 150000,
+			},
+		};
+		const actualModel = prepareQuestionsPageModel({
+			locale,
+			budget: actualBudget,
+			documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: indexLensTree(task2026),
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats,
+			topics: [],
+			questionsConfig: {},
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		});
+		const q2Actual = actualModel.items.find((it) => it.id === "schulden");
+		assert.ok(q2Actual, `${locale}: Q2 actual must exist`);
+		assert.doesNotMatch(
+			q2Actual.body,
+			locale === "de" ? /\bgeplant\b/i : /\bplanned\b/i,
+			`Review 1 F4 (${locale}): actual featured year must not say planned: "${q2Actual.body}"`,
+		);
+		assert.ok(q2Actual.body.includes(formatEuroShort(400000, locale)));
+		assert.ok(q2Actual.body.includes(formatEuroShort(150000, locale)));
+	}
+});
+
+test("Review 1 F2 (Q10): [questions].administration and .council honour { topic } targets instead of silently ignoring them", async () => {
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const plan2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const taskIndex = indexLensTree(task2026);
+	const adminTopic = {
+		id: "verwaltung-thema",
+		nameDe: "Verwaltungsthema",
+		nameEn: "Administration topic",
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		codes: ["1.1.2"],
+		unitNames: [],
+		synonymsDe: [],
+		synonymsEn: [],
+	};
+	const col = { fiscalYear: 2026, role: "plan" };
+	const expectedAdminTotal = resolvedTopicTotal(resolveTopicParts(adminTopic, taskIndex, col));
+
+	for (const locale of ["de", "en"]) {
+		const model = prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: taskIndex,
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats: null,
+			topics: [adminTopic],
+			questionsConfig: {
+				administration: { topic: "verwaltung-thema" },
+				council: { codes: ["1.1.1"] },
+			},
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		});
+		const q10 = model.items.find((it) => it.id === "verwaltung-personal");
+		assert.ok(q10, `${locale}: Q10 must exist`);
+		const expectedName = locale === "de" ? "Verwaltungsthema" : "Administration topic";
+		assert.ok(
+			q10.figure.includes(expectedName),
+			`Review 1 F2 (${locale}): Q10 must honour administration { topic }, got "${q10.figure}"`,
+		);
+		assert.ok(
+			q10.figure.includes(formatEuroShort(expectedAdminTotal, locale)),
+			`Review 1 F2 (${locale}): Q10 must use topic total ${formatEuroShort(expectedAdminTotal, locale)}, got "${q10.figure}"`,
+		);
+		assert.equal(q10.links[0]?.href, topicRoute(locale, 2026, "verwaltung-thema"));
+	}
+});
+
+test("Review 1 F3 (Q6): omits subsidy in headline and body when income is null or covers expenses; matches topic definition when positive", async () => {
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const plan2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+
+	const runQ6 = (incomeVal, locale) => {
+		const aug = structuredClone(task2026);
+		aug.nodes.push({
+			id: "unit-kita-f3",
+			kind: "unit",
+			code: "3.6.5",
+			label: "Kita",
+			parent: "root",
+			unit: { slug: "produktbudget-36501", code: "3.6.5", name: "Kita" },
+			figures: [
+				{
+					fiscal_year: 2026,
+					role: "plan",
+					income: incomeVal,
+					expenses: 1000000,
+					result: incomeVal === null ? null : incomeVal - 1000000,
+				},
+			],
+		});
+		const topic = {
+			id: "kinder",
+			nameDe: "Kinderbetreuung",
+			nameEn: "Childcare",
+			descriptionDe: "",
+			descriptionEn: "",
+			measure: "expenses",
+			codes: ["3.6.5"],
+			unitNames: [],
+			synonymsDe: [],
+			synonymsEn: [],
+		};
+		return prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents,
+			featuredPlan: plan2026,
+			featuredTaskIndex: indexLensTree(aug),
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats: null,
+			topics: [topic],
+			questionsConfig: { childcare: { topic: "kinder" } },
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		}).items.find((it) => it.id === "kitas-schulen");
+	};
+
+	for (const locale of ["de", "en"]) {
+		// Unreported income (null) -> no "Zuschuss" / "subsidy" in headline OR body
+		const noIncome = runQ6(null, locale);
+		assert.ok(noIncome);
+		assert.doesNotMatch(
+			`${noIncome.figure} ${noIncome.body}`,
+			/Zuschuss|subsidy/i,
+			`Review 1 F3 (${locale}): null income must not mention subsidy: "${noIncome.figure} | ${noIncome.body}"`,
+		);
+
+		// Income > expenses (negative subsidy) -> no "Zuschuss" / "subsidy" in headline OR body
+		const surplus = runQ6(1400000, locale);
+		assert.ok(surplus);
+		assert.doesNotMatch(
+			`${surplus.figure} ${surplus.body}`,
+			/Zuschuss|subsidy/i,
+			`Review 1 F3 (${locale}): negative subsidy must not mention subsidy: "${surplus.figure} | ${surplus.body}"`,
+		);
+
+		// Positive subsidy -> matches topic page definition (excluding internal charges)
+		const pos = runQ6(600000, locale);
+		assert.ok(pos);
+		assert.match(
+			pos.body,
+			locale === "de" ? /ohne interne Verrechnungen/i : /excluding internal charges/i,
+			`Review 1 F3 (${locale}): positive subsidy body should match topic definition: "${pos.body}"`,
 		);
 	}
 });
@@ -1141,7 +1360,9 @@ test("hh-questions-2 Req 5 (Q8): names last property-tax rate change with year &
 		assert.ok(norm(q8Rise.body).includes(locale === "de" ? "420 %" : "420%"), `${locale}: must name new rate`);
 		assert.match(q8Rise.body, locale === "de" ? /Gründe/i : /reasons/i);
 
-		// Case 2: Change AT a documented break (2024: 420 -> [break 2025] 2025: 550 -> 2026: 550)
+		// Case 2 (Review 1 F1): Change AT a documented break (2024: 420 -> [break 2025] 2025: 550 -> 2026: 550)
+		// Break rule: NEVER compare across the break; question carries no direction word ("steigt"/"rising"),
+		// and body states "seit 2025" / "since 2025" with the post-break rate only (never naming pre-break 420).
 		const breakStats = structuredClone(baseStats);
 		const propB = breakStats.indicators.find((i) => i.code === "hebesatz_grundsteuer_b");
 		propB.values.push({ fiscal_year: 2025, value: 550 }, { fiscal_year: 2026, value: 550 });
@@ -1155,9 +1376,18 @@ test("hh-questions-2 Req 5 (Q8): names last property-tax rate change with year &
 		];
 		const q8Break = runQ8(breakStats, locale);
 		assert.ok(q8Break);
-		assert.ok(q8Break.body.includes("2025"), `${locale}: must name break change year 2025: "${q8Break.body}"`);
-		assert.ok(norm(q8Break.body).includes(locale === "de" ? "420 %" : "420%"), `${locale}: must name pre-change rate`);
-		assert.ok(norm(q8Break.body).includes(locale === "de" ? "550 %" : "550%"), `${locale}: must name post-change rate`);
+		assert.doesNotMatch(
+			q8Break.question,
+			locale === "de" ? /steigt/i : /rising/i,
+			`Review 1 F1 (${locale}): break-year change must not use 'steigt'/'rising' in question: "${q8Break.question}"`,
+		);
+		assert.ok(q8Break.body.includes("2025"), `${locale}: must name break year 2025: "${q8Break.body}"`);
+		assert.ok(norm(q8Break.body).includes(locale === "de" ? "550 %" : "550%"), `${locale}: must name post-break rate`);
+		assert.doesNotMatch(
+			q8Break.body,
+			/420/,
+			`Review 1 F1 (${locale}): must not compare pre-break rate 420 across break: "${q8Break.body}"`,
+		);
 		assert.match(q8Break.body, locale === "de" ? /Bruch/i : /break/i, `${locale}: must mark series break`);
 		assert.doesNotMatch(q8Break.body, /[+−-]\d/, `${locale}: must not compute a delta/percentage across break`);
 
@@ -1189,11 +1419,53 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 	const task2026 = JSON.parse(
 		await readFile(path.join(defaultFixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
+	const augTask = structuredClone(task2026);
+	augTask.nodes.push(
+		{
+			id: "unit-kita-parity",
+			kind: "unit",
+			code: "3.6.5",
+			label: "Kita",
+			parent: "root",
+			unit: { slug: "produktbudget-36501", code: "3.6.5", name: "Kita" },
+			figures: [{ fiscal_year: 2026, role: "plan", income: 700000, expenses: 1100000, result: -400000 }],
+		},
+		{
+			id: "unit-roads-parity",
+			kind: "unit",
+			code: "5.4.1",
+			label: "Gemeindestraßen",
+			parent: "root",
+			unit: { slug: "produktbudget-54101", code: "5.4.1", name: "Gemeindestraßen" },
+			figures: [{ fiscal_year: 2026, role: "plan", income: 100000, expenses: 650000, result: -550000 }],
+		},
+		{
+			id: "unit-sport-parity",
+			kind: "unit",
+			code: "4.2.1",
+			label: "Sportförderung",
+			parent: "root",
+			unit: { slug: "produktbudget-42101", code: "4.2.1", name: "Sportförderung" },
+			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 95000, result: -95000 }],
+		},
+	);
 	const financeStats = JSON.parse(
 		await readFile(path.join(statsFixtureApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
 	);
-	const taskIndex = indexLensTree(task2026);
+	const taskIndex = indexLensTree(augTask);
 	const col = { fiscalYear: 2026, role: "plan" };
+	const childcareTopic = {
+		id: "kinderbetreuung",
+		nameDe: "Kinderbetreuung",
+		nameEn: "Childcare",
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		codes: ["3.6.5"],
+		unitNames: [],
+		synonymsDe: [],
+		synonymsEn: [],
+	};
 	const fireTopic = {
 		id: "feuerwehr",
 		nameDe: "Feuerwehr",
@@ -1202,6 +1474,18 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		descriptionEn: "",
 		measure: "expenses",
 		codes: ["1.2.1"],
+		unitNames: [],
+		synonymsDe: [],
+		synonymsEn: [],
+	};
+	const roadsTopic = {
+		id: "strassen",
+		nameDe: "Straßen",
+		nameEn: "Roads",
+		descriptionDe: "",
+		descriptionEn: "",
+		measure: "expenses",
+		codes: ["5.4.1"],
 		unitNames: [],
 		synonymsDe: [],
 		synonymsEn: [],
@@ -1219,10 +1503,13 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		synonymsEn: [],
 	};
 	const questionsConfig = {
+		childcare: { topic: "kinderbetreuung" },
 		schools: { topic: "schulen" },
 		administration: { codes: ["1.1"] },
 		council: { codes: ["1.1.1"] },
 		fire: { topic: "feuerwehr" },
+		roads: { topic: "strassen" },
+		sport: { codes: ["4.2.1"] },
 		culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
 	};
 
@@ -1247,13 +1534,23 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			featuredAccounts: null,
 			generalFinanceDetails: new Map(),
 			financeStats,
-			topics: [fireTopic, schoolsTopic],
+			topics: [childcareTopic, fireTopic, roadsTopic, schoolsTopic],
 			questionsConfig,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
 		});
 		const byId = new Map(model.items.map((it) => [it.id, it]));
+
+		// Review 1 F5: pin exact link count per question id (2 on Q6 with 2 topics; strictly 1 on every other question).
+		for (const item of model.items) {
+			const expectedLinks = item.id === "kitas-schulen" ? 2 : 1;
+			assert.equal(
+				item.links.length,
+				expectedLinks,
+				`Review 1 F5 (${locale} ${item.id}): expected ${expectedLinks} link(s), got ${item.links.length}`,
+			);
+		}
 
 		// Req 6: Q14 says "nur die Gemeinde" / "the municipality" with no municipality name in body.
 		const q14 = byId.get("fehler-mitreden");
@@ -1325,9 +1622,12 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		}
 		assert.ok(q5?.body.includes(formatEuroShort(getColumnExpensesOrNull(taskIndex.root, col), locale)));
 
-		// Q6 vs resolveTopicParts + resolvedTopicTotal
+		// Q6 vs resolveTopicParts + resolvedTopicTotal (Review 1 F6: both childcare AND schools)
 		const q6 = byId.get("kitas-schulen");
+		const resChildcare = resolveTopicParts(childcareTopic, taskIndex, col);
 		const resSchools = resolveTopicParts(schoolsTopic, taskIndex, col);
+		assert.ok(q6?.figure.includes(formatEuroShort(resolvedTopicTotal(resChildcare), locale)));
+		assert.ok(q6?.figure.includes(formatEuroShort(resChildcare.totalSubsidy, locale)));
 		assert.ok(q6?.figure.includes(formatEuroShort(resolvedTopicTotal(resSchools), locale)));
 		assert.ok(q6?.figure.includes(formatEuroShort(resSchools.totalSubsidy, locale)));
 
@@ -1374,10 +1674,46 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			),
 		);
 
-		// Q11 vs resolveTopicParts + resolvedTopicTotal
+		// Q11 vs resolveTopicParts + resolvedTopicTotal (Review 1 F6: all 4 slots fire, roads, sport, culture)
 		const q11 = byId.get("feuerwehr-strassen-sport-kultur");
 		const resFire = resolveTopicParts(fireTopic, taskIndex, col);
+		const resRoads = resolveTopicParts(roadsTopic, taskIndex, col);
+		const resSport = resolveTopicParts(
+			{
+				id: "sport",
+				nameDe: "Sport",
+				nameEn: "Sport",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: questionsConfig.sport.codes,
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+			taskIndex,
+			col,
+		);
+		const resCulture = resolveTopicParts(
+			{
+				id: "culture",
+				nameDe: "Kultur",
+				nameEn: "Culture",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: questionsConfig.culture.codes,
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+			taskIndex,
+			col,
+		);
 		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resFire), locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resRoads), locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resSport), locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resCulture), locale)));
 	}
 
 	// Q9 vs extractDistrictStateLevies on fixture-taxes (which has 6.1.1 & 6.1.2)
@@ -1573,7 +1909,8 @@ culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 						extractFigureTokens(figText).length <= 4,
 						`${qRoute}#${id}: headline must have <= 4 figures: "${figText}"`,
 					);
-					assert.ok(links.length >= 1 && links.length <= 2, `${qRoute}#${id}: expected 1–2 links, got ${links.length}`);
+					// Review 1 F5: pin exact link count per question id (only Q6 carries one link per topic; this fixture has 1 Q6 slot).
+					assert.equal(links.length, 1, `Review 1 F5 ${qRoute}#${id}: expected exactly 1 link, got ${links.length}`);
 					const bodySentences = splitSentences(ansText);
 					assert.ok(
 						bodySentences.length >= 1 && bodySentences.length <= 2,
@@ -1773,7 +2110,12 @@ culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 						for (const s of bodySentences) {
 							assert.ok(countWords(s) < 20, `live ${qRoute}#${id}: sentence >= 20 words: "${s}"`);
 						}
-						assert.ok(links.length >= 1 && links.length <= 2, `live ${qRoute}#${id}: expected 1–2 links`);
+						const expectedLiveLinks = id === "kitas-schulen" ? 2 : 1;
+						assert.equal(
+							links.length,
+							expectedLiveLinks,
+							`live Review 1 F5 ${qRoute}#${id}: expected ${expectedLiveLinks} link(s), got ${links.length}`,
+						);
 						if (NON_NUMERIC_QUESTION_IDS.has(id)) continue;
 						assert.ok(
 							extractFigureTokens(figText).length > 0,
