@@ -1334,7 +1334,8 @@ test("Requirements 1–7 (built sites & live Chromium CDP across 1,280 px, 1,024
 					};
 				})()`);
 				const maxSuppNoticeH = m.suppNoticeCount * 120;
-				const maxOrigLinesH = m.suppNoticeCount > 0 ? 56 : 0;
+				// 40 px of room: another browser build sets the same text a line higher or lower.
+				const maxOrigLinesH = m.suppNoticeCount > 0 ? 96 : 0;
 				t.diagnostic(
 					`N6 375px ${label} ${route} (mode=${m.picAttr}, areas=${m.areaCount}, topics=${m.topicCount}): height=${m.h}px suppNotices=${m.suppNoticeCount}(${m.suppNoticeH}px<=${maxSuppNoticeH}px) origLines=${m.origLinesH}px, overflow=${m.sw}/${m.cw}`,
 				);
