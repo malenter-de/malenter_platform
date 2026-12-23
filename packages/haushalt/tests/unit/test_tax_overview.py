@@ -1260,3 +1260,191 @@ note_en = "Typo."
         )
     )
     assert "Verified against JA 2022 single accounts." in summary
+
+
+def test_r3_m1_unlabeled_prior_year_column_with_single_exception_is_result() -> None:
+    """R3 M1: an unlabeled plan_year - 1 column matching 11 of 12 accounts is a result with 1 diff."""
+    line_specs: list[tuple[str, str, str, str, int, int]] = [
+        ("grundsteuer_a", "revenue", "Grundsteuer A", "4011000", 100, 10_000_000),
+        ("grundsteuer_b", "revenue", "Grundsteuer B", "4012000", 1800, 180_000_000),
+        ("gewerbesteuer", "revenue", "Gewerbesteuer", "4013000", 1710, 170_981_900),
+        ("einkommensteuer_anteil", "revenue", "Einkommensteuer", "4021000", 4200, 420_000_000),
+        ("umsatzsteuer_anteil", "revenue", "Umsatzsteuer", "4022000", 590, 59_000_000),
+        ("vergnuegungssteuer", "revenue", "Vergnügungssteuer", "4031000", 150, 15_000_000),
+        ("hundesteuer", "revenue", "Hundesteuer", "4032000", 109, 10_900_000),
+        ("zweitwohnungssteuer", "revenue", "Zweitwohnungssteuer", "4034000", 315, 31_453_500),
+        ("schluesselzuweisungen", "revenue", "Schlüsselzuweisungen", "4111000", 4300, 430_000_000),
+        ("familienleistungsausgleich", "revenue", "§ 32 FAG", "4051000", 390, 39_000_000),
+        ("kreisumlage", "levy", "Kreisumlage", "5372000", 4070, 407_000_000),
+        # The single differing line: printed 275 TEUR vs annual accounts 263,597 EUR.
+        ("gewerbesteuerumlage", "levy", "Gewerbesteuerumlage", "5341000", 275, 26_359_700),
+    ]
+    plan_2020 = _make_loaded_table(
+        source_plan_year=2020,
+        sha=SHA_2020,
+        page=12,
+        columns=[(2019, None, None, ())],
+        rows=[(code, sec, False, lbl, {2019: teur}) for code, sec, lbl, _, teur, _ in line_specs],
+    )
+    accts_2019 = {
+        2019: {
+            acct: AccountsSingleAccount(2019, acct, cents, SHA_JA24, 5)
+            for _, _, _, acct, _, cents in line_specs
+        }
+    }
+    rec = reconcile_tax_overviews(
+        [plan_2020], accounts_by_year=accts_2019, column_corrections=(), ars=ARS
+    )
+    assert (2020, None, 12, 2019, "result") in rec.classified_unlabeled
+    assert len(rec.accounts_diffs) == 1
+    assert rec.accounts_diffs[0].line_code == "gewerbesteuerumlage"
+    assert rec.accounts_diffs[0].printed_eur == 275_000
+    assert rec.accounts_diffs[0].accounts_eur == 263_597
+
+
+def test_r3_m1_unlabeled_column_can_be_targeted_in_corrections(tmp_path: Path) -> None:
+    """R3 M1: [[tax_overview_column]] with printed_head = '' targets an unlabeled column."""
+    import tomllib
+
+    unlabeled_toml = """
+[[tax_overview_column]]
+plan_year = 2020
+page = 12
+fiscal_year = 2019
+printed_head = ""
+corrected_kind = "result"
+reason = "Matches 2019 annual accounts on 11 of 12 lines."
+note = "Spalte 2019 im Vorbericht 2020 enthält Ergebnisse."
+note_en = "Column 2019 in the 2020 preliminary report holds actual results."
+"""
+    parsed = parse_corrections(
+        tomllib.loads(unlabeled_toml),
+        tmp_path / "corrections.toml",
+        portal_languages=("de", "en"),
+    )
+    assert len(parsed) == 1
+    corr = parsed[0]
+    assert isinstance(corr, TaxOverviewColumn)
+    assert corr.printed_head is None
+
+    plan_2020 = _make_loaded_table(
+        source_plan_year=2020,
+        sha=SHA_2020,
+        page=12,
+        columns=[(2019, None, None, ())],
+        rows=[("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1800})],
+    )
+    rec = reconcile_tax_overviews(
+        [plan_2020], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+    )
+    assert len(rec.corrections) == 1
+    assert rec.corrections[0].printed_head is None
+    assert rec.corrections[0].resolved_kind == "result"
+    assert rec.rows[0].kind == "result"
+
+
+def test_r3_m2_malente_2019_trade_tax_levy_notes_state_only_proven_facts() -> None:
+    """R3 M2: 2019 trade tax levy entries in corrections.toml never claim 275 was a plan figure."""
+    from haushalt.instance import TaxOverviewCell, load_corrections, load_instance
+
+    instance_dir = Path(__file__).resolve().parents[4] / "instances" / "malente"
+    instance = load_instance(instance_dir)
+    all_corrs = load_corrections(instance_dir, instance=instance)
+    levy_cells = [
+        c
+        for c in all_corrs
+        if isinstance(c, TaxOverviewCell)
+        and c.fiscal_year == 2019
+        and c.line_code == "gewerbesteuerumlage"
+    ]
+    # Both Plan 2020 p. 12 (M1) and Plan 2021 p. 15 print 275 TEUR for 2019.
+    assert {(c.plan_year, c.page) for c in levy_cells} == {(2020, 12), (2021, 15)}
+    for entry in levy_cells:
+        assert entry.printed_eur == 275_000
+        assert entry.accounts_eur == 263_597
+        combined = f"{entry.reason}\n{entry.note}\n{entry.note_en or ''}".lower()
+        assert "planwert" not in combined
+        assert "planned €275" not in combined
+        assert "2020 plan figure" not in combined
+        assert "275" in combined
+        assert "263.597" in entry.note or "263 597" in entry.note
+        assert "264" in combined
+
+
+def test_r3_l1_reviewed_head_typo_with_harmless_rounding_still_releases() -> None:
+    """R3 L1: a table with a reviewed head typo AND a 1 TEUR rounding difference is still released."""
+    plan_2025 = _make_loaded_table(
+        source_plan_year=2025,
+        sha=SHA_2025,
+        page=28,
+        check_status="incomplete",
+        check_notes=(
+            "unknown column head 'Ergebinis' for year 2022; "
+            "line summe_allgemeine_deckungsmittel (2022): printed 2801 TEUR, computed 2800 TEUR"
+        ),
+        columns=[(2022, None, "Ergebinis", ()), (2025, "plan", "Plan", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2022: 1800, 2025: 2400}),
+            ("gewerbesteuer", "revenue", False, "Gewerbesteuer", {2022: 1000, 2025: 2000}),
+            (
+                "summe_allgemeine_deckungsmittel",
+                "revenue",
+                True,
+                "Summe der allgemeinen Deckungsmittel",
+                {2022: 2801, 2025: 4400},
+            ),
+            ("kreisumlage", "levy", False, "Kreisumlage", {2022: 1000, 2025: 1500}),
+            ("summe_umlagen", "levy", True, "Summe der Umlagen", {2022: 1000, 2025: 1500}),
+            ("differenz", "balance", True, "Differenz", {2022: 1801, 2025: 2900}),
+        ],
+    )
+    corr = TaxOverviewColumn(
+        plan_year=2025,
+        supplement=None,
+        page=28,
+        fiscal_year=2022,
+        printed_head="Ergebinis",
+        corrected_kind="result",
+        reason="Verified against JA 2022.",
+        note="Tippfehler.",
+        note_en="Typo.",
+    )
+    rec = reconcile_tax_overviews(
+        [plan_2025], accounts_by_year={}, column_corrections=(corr,), ars=ARS
+    )
+    assert rec.skipped_tables == ()
+    assert any(
+        r.line_code == "grundsteuer_b" and r.fiscal_year == 2022 and r.kind == "result"
+        for r in rec.rows
+    )
+
+
+def test_r3_l3_validate_corrections_names_tax_overview_cell_section(tmp_path: Path) -> None:
+    """R3 L3: validate_corrections reports tax_overview_cell[0].note_en, not tax_overview_column."""
+    from haushalt.instance import (
+        AreaConfig,
+        InstanceConfig,
+        PortalConfig,
+        TaxOverviewCell,
+        validate_corrections,
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(level="municipality", ars=ARS, name="Musterdorf"),
+        root_levels=("Gesamthaushalt",),
+        portal=PortalConfig(languages=("de", "en")),
+    )
+    cell = TaxOverviewCell(
+        plan_year=2021,
+        page=15,
+        fiscal_year=2019,
+        line_code="gewerbesteuerumlage",
+        printed_eur=275_000,
+        accounts_eur=263_597,
+        reason="Printed 275 TEUR vs 263,597 EUR.",
+        note="Hinweis.",
+        note_en=None,
+    )
+    with pytest.raises(CorrectionsError, match=r"tax_overview_cell\[0\]\.note_en"):
+        validate_corrections((cell,), inst)

@@ -239,15 +239,48 @@ def test_archive_tax_overview_reconciles_all_plans_accounts_and_supplement() -> 
         u.line_code == "schluesselzuweisungen_15_fag" and u.fiscal_year == 2019
         for u in rec.uncompared_lines
     )
-    assert len(rec.classified_unlabeled) > 0
+    # R3 M1: assert the exact resolved kind of every unlabeled column across plans 2020–2024.
+    expected_unlabeled = {
+        (2020, None, 12, 2016): "result",
+        (2020, None, 12, 2017): "result",
+        (2020, None, 12, 2018): "result",
+        (2020, None, 12, 2019): "result",
+        (2020, None, 12, 2020): "plan",
+        (2021, None, 15, 2017): "result",
+        (2021, None, 15, 2018): "result",
+        (2021, None, 15, 2019): "result",
+        (2021, None, 15, 2020): "plan",
+        (2021, None, 15, 2021): "plan",
+        (2023, None, 24, 2019): "result",
+        (2023, None, 24, 2020): "result",
+        (2023, None, 24, 2021): "result",
+        (2023, None, 24, 2022): "plan",
+        (2023, None, 24, 2023): "plan",
+        (2024, None, 22, 2020): "result",
+        (2024, None, 22, 2021): "result",
+        (2024, None, 22, 2022): "plan",
+        (2024, None, 22, 2023): "plan",
+        (2024, None, 22, 2024): "plan",
+    }
+    actual_unlabeled = {
+        (py, supp, page, fy): kind for py, supp, page, fy, kind in rec.classified_unlabeled
+    }
+    assert actual_unlabeled == expected_unlabeled
     # 1st supplement 2026 col 2024 printed "Ergebnis" diffs are reported (overridden=False since
-    # corrections.toml reclassifies it as plan), and Plan 2021 col 2019 gewerbesteuerumlage is
-    # superseded by Plan 2023 (so no diff forces an accounts override).
+    # corrections.toml reclassifies it as plan), and both Plan 2020 col 2019 and Plan 2021 col 2019
+    # gewerbesteuerumlage (275 TEUR vs 263,597 EUR) are listed and superseded by Plan 2023 (264 TEUR).
     assert not any(d.overridden for d in rec.accounts_diffs)
     assert any(
         d.source_plan_year == 2026
         and d.source_supplement == 1
         and d.line_code == "gewerbesteuer"
+        and not d.overridden
+        for d in rec.accounts_diffs
+    )
+    assert any(
+        d.source_plan_year == 2020
+        and d.fiscal_year == 2019
+        and d.line_code == "gewerbesteuerumlage"
         and not d.overridden
         for d in rec.accounts_diffs
     )
