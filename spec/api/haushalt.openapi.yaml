@@ -2294,9 +2294,12 @@ components:
       description: >-
         Outcome of the release's comparison between the sum of reported account
         lines and the printed row total: `exact` (gap is 0), `rounding`
-        (difference within rounding tolerance, e.g. preliminary-report TEUR
-        precision or cent-to-euro accounts rounding), `mismatch` (difference
-        beyond rounding), or `unverified` (either sum missing).
+        (difference within rounding tolerance: preliminary-report TEUR
+        precision, or half-euro-per-account cent-to-euro rounding on any
+        `actual` column in annual accounts or budget plans; `plan` columns
+        without tax-overview rounding stay `mismatch`), `mismatch` (difference
+        beyond rounding), or `unverified` (either sum missing or row-only
+        fallback without single accounts).
     IncomeRowCheck:
       type: object
       description: >-
@@ -2683,6 +2686,13 @@ components:
           description: >-
             For annual-accounts kinds carrying an updated-plan column, the sum
             of updated-plan amounts across `accounts` in whole euros.
+        positive_netted_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of positive `amount_eur` values across `netted_accounts` in
+            whole euros, or null when no netted account is positive. Used as
+            the ring/list denominator when unpaired negative accounts remain so
+            positive shares align with the ring and never exceed 100 %.
     LevyAccount:
       type: object
       description: >-
@@ -2847,6 +2857,13 @@ components:
             kept in `planned` rather than mixed into `default`).
         printed_total_eur: {type: [integer, "null"]}
         total_reported_eur: {type: [integer, "null"]}
+        positive_kinds_sum_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of positive `amount_eur` values across `kinds` in whole euros,
+            or null when no kind is positive. Used as the overview ring/list
+            denominator so positive shares align with the ring and never exceed
+            100 %.
         kinds:
           type: array
           items: {$ref: "#/components/schemas/IncomeKind"}
@@ -2884,6 +2901,15 @@ components:
             general-finance plan view for that actual column (`source_basis:
             "plan"`, `column_role: "actual"`), keeping single-scope
             general-finance tables comparable across accounts and plan years.
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeView"}
+            - {type: "null"}
+        original_plan:
+          description: >-
+            When the active budget plan for this fiscal year carries an applied
+            supplementary budget, the income view of the plan as first decided
+            before the supplement (kinds, exact original single accounts, and
+            levies), or null when no supplement applies.
           oneOf:
             - {$ref: "#/components/schemas/IncomeView"}
             - {type: "null"}

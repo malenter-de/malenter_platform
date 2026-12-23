@@ -1082,7 +1082,7 @@ export interface components {
 			note_en: string | null;
 		};
 		/**
-		 * @description Outcome of the release's comparison between the sum of reported account lines and the printed row total: `exact` (gap is 0), `rounding` (difference within rounding tolerance, e.g. preliminary-report TEUR precision or cent-to-euro accounts rounding), `mismatch` (difference beyond rounding), or `unverified` (either sum missing).
+		 * @description Outcome of the release's comparison between the sum of reported account lines and the printed row total: `exact` (gap is 0), `rounding` (difference within rounding tolerance: preliminary-report TEUR precision, or half-euro-per-account cent-to-euro rounding on any `actual` column in annual accounts or budget plans; `plan` columns without tax-overview rounding stay `mismatch`), `mismatch` (difference beyond rounding), or `unverified` (either sum missing or row-only fallback without single accounts).
 		 * @enum {string}
 		 */
 		IncomeRowCheckStatus: "exact" | "rounding" | "mismatch" | "unverified";
@@ -1242,6 +1242,8 @@ export interface components {
 			updated_plan_row_eur?: number | null;
 			/** @description For annual-accounts kinds carrying an updated-plan column, the sum of updated-plan amounts across `accounts` in whole euros. */
 			updated_plan_accounts_sum_eur?: number | null;
+			/** @description Sum of positive `amount_eur` values across `netted_accounts` in whole euros, or null when no netted account is positive. Used as the ring/list denominator when unpaired negative accounts remain so positive shares align with the ring and never exceed 100 %. */
+			positive_netted_sum_eur?: number | null;
 		};
 		/** @description One transfer-levy or interest-paid account (or synthetic other-units interest residual) under "paid on to district and state". */
 		LevyAccount: {
@@ -1304,6 +1306,8 @@ export interface components {
 			is_accounts_only: boolean;
 			printed_total_eur: number | null;
 			total_reported_eur: number | null;
+			/** @description Sum of positive `amount_eur` values across `kinds` in whole euros, or null when no kind is positive. Used as the overview ring/list denominator so positive shares align with the ring and never exceed 100 %. */
+			positive_kinds_sum_eur?: number | null;
 			kinds: components["schemas"]["IncomeKind"][];
 			drilldown_slugs_en: string[];
 			general_finance_unit_slugs: string[];
@@ -1318,6 +1322,8 @@ export interface components {
 			planned: components["schemas"]["IncomeView"] | null;
 			/** @description When `default.source_basis` is `accounts` and a released budget plan also prints an `actual` column for this fiscal year, the general-finance plan view for that actual column (`source_basis: "plan"`, `column_role: "actual"`), keeping single-scope general-finance tables comparable across accounts and plan years. */
 			plan_actual?: components["schemas"]["IncomeView"] | null;
+			/** @description When the active budget plan for this fiscal year carries an applied supplementary budget, the income view of the plan as first decided before the supplement (kinds, exact original single accounts, and levies), or null when no supplement applies. */
+			original_plan?: components["schemas"]["IncomeView"] | null;
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {

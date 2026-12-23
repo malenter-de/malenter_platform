@@ -18,8 +18,8 @@ columns:
     description: The fiscal year the income check belongs to.
   - name: view_basis
     type: text
-    description: "Which income view was checked: `default` or `planned`."
-    codes: [default, planned]
+    description: "Which income view was checked: `default`, `planned`, `plan_actual`, or `original_plan`."
+    codes: [default, planned, plan_actual, original_plan]
   - name: section
     type: text
     description: "Which section of the income answer was checked: `income_kind`, `transfers`, or `interest`."

@@ -24,7 +24,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ars char(12) NOT NULL,
         fiscal_year integer NOT NULL,
         view_basis text NOT NULL CONSTRAINT ck_pub_income_check_basis CHECK (
-            view_basis IN ('default', 'planned')
+            view_basis IN ('default', 'planned', 'plan_actual', 'original_plan')
         ),
         section text NOT NULL CONSTRAINT ck_pub_income_check_section CHECK (
             section IN ('income_kind', 'transfers', 'interest')
@@ -65,7 +65,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_income_check.view_basis IS "
-        "'Which income view was checked: `default` or `planned`.'"
+        "'Which income view was checked: `default`, `planned`, `plan_actual`, or `original_plan`.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_income_check.section IS "
