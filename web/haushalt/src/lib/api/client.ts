@@ -5,7 +5,18 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import {
+	assertArs,
+	formatAvailableAreas,
+	orderReleaseFileList,
+	parseReleaseManifestFiles,
+	type ReleaseManifestFile,
+	readFrozenJsonAt,
+	resolveRequiredApiDir,
+} from "./frozen.ts";
 import type { components, operations } from "./schema";
+
+export type { ReleaseManifestFile };
 
 export type AccountsChecks = components["schemas"]["AccountsChecks"];
 export type AccountsItem = components["schemas"]["AccountsItem"];
@@ -54,25 +65,12 @@ export interface SelectedMunicipality {
 	plan_years: number[];
 }
 
-const ARS_PATTERN = /^[0-9]{12}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ALLOWED_LENSES: ReadonlySet<string> = new Set<LensId>(["task", "department"]);
 
 /** Resolve the active frozen-API directory from HAUSHALT_API_DIR. */
 export function resolveApiDir(): string {
-	const raw = process.env.HAUSHALT_API_DIR;
-	if (!raw || raw.trim() === "") {
-		throw new Error(
-			"Environment variable HAUSHALT_API_DIR is not set; point it at the directory of frozen API answers.",
-		);
-	}
-	return path.resolve(raw.trim());
-}
-
-function assertArs(ars: string): void {
-	if (!ARS_PATTERN.test(ars)) {
-		throw new Error(`Invalid ARS "${ars}": expected a 12-digit regional key.`);
-	}
+	return resolveRequiredApiDir("HAUSHALT_API_DIR");
 }
 
 function assertPlanYear(planYear: number): void {
@@ -94,22 +92,7 @@ function assertSlug(slug: string): void {
 }
 
 async function readFrozenJson<T>(operationPath: string): Promise<T> {
-	const apiDir = resolveApiDir();
-	const relativeFile = `${operationPath.replace(/^\/+/, "")}.json`;
-	const filePath = path.join(apiDir, relativeFile);
-	let content: string;
-	try {
-		content = await readFile(filePath, "utf8");
-	} catch (error) {
-		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
-			cause: error,
-		});
-	}
-	try {
-		return JSON.parse(content) as T;
-	} catch (error) {
-		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
-	}
+	return readFrozenJsonAt<T>(resolveApiDir(), operationPath, { envVar: "HAUSHALT_API_DIR" });
 }
 
 /** List every municipality with a released budget and its plan years. */
@@ -118,7 +101,7 @@ export async function listBudgets(): Promise<BudgetList> {
 }
 
 function formatAvailableMunicipalities(budgetList: BudgetList): string {
-	return budgetList.budgets.map((entry) => `${entry.area.ars} (${entry.area.name})`).join(", ");
+	return formatAvailableAreas(budgetList.budgets.map((entry) => entry.area));
 }
 
 /**
@@ -251,12 +234,6 @@ export async function fingerprintPlanFiles(
 	return parts.join("|");
 }
 
-export interface ReleaseManifestFile {
-	path: string;
-	bytes?: number;
-	sha256?: string;
-}
-
 export interface ReleaseManifestAssigned {
 	plan_year: number;
 	unit: {
@@ -306,19 +283,9 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 	} catch {
 		return null;
 	}
-	if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { files?: unknown }).files)) {
+	const files = parseReleaseManifestFiles(parsed);
+	if (!files) {
 		return null;
-	}
-	const files: ReleaseManifestFile[] = [];
-	for (const entry of (parsed as { files: unknown[] }).files) {
-		if (typeof entry === "object" && entry !== null && typeof (entry as { path?: unknown }).path === "string") {
-			const item = entry as { path: string; bytes?: unknown; sha256?: unknown };
-			files.push({
-				path: item.path,
-				bytes: typeof item.bytes === "number" ? item.bytes : undefined,
-				sha256: typeof item.sha256 === "string" ? item.sha256 : undefined,
-			});
-		}
 	}
 	const assigned: ReleaseManifestAssigned[] = [];
 	const rawAssigned = (parsed as { assigned?: unknown }).assigned;
@@ -390,18 +357,7 @@ const RELEASE_FILE_ORDER = [
  * when no manifest is present.
  */
 export async function getReleaseFileList(): Promise<string[]> {
-	const manifest = await readReleaseManifest();
-	if (!manifest) return [];
-	return [...new Set([...manifest.files.map((f) => f.path).filter((p) => !p.includes("/")), "manifest.json"])].sort(
-		(a, b) => {
-			const ia = RELEASE_FILE_ORDER.indexOf(a);
-			const ib = RELEASE_FILE_ORDER.indexOf(b);
-			if (ia !== -1 && ib !== -1) return ia - ib;
-			if (ia !== -1) return -1;
-			if (ib !== -1) return 1;
-			return a.localeCompare(b);
-		},
-	);
+	return orderReleaseFileList(await readReleaseManifest(), RELEASE_FILE_ORDER);
 }
 
 export type OpenApiDataset = "haushalt" | "bevoelkerung" | "finanzstatistik";
