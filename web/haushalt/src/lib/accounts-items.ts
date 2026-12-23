@@ -749,8 +749,10 @@ export function prepareExpenseKindItemsCourse(params: {
 	fiscalYear: number;
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
 	locale: Locale;
+	/** Suppress the course-level cut-off label note when already rendered in the breakdown above. */
+	suppressTruncatedLabelNote?: boolean;
 }): PreparedItemsCourse {
-	const { row, kindLabel, fiscalYear, accountsByYear, locale } = params;
+	const { row, kindLabel, fiscalYear, accountsByYear, locale, suppressTruncatedLabelNote = false } = params;
 	const t = copy[locale];
 	const ek = t.expenseKind;
 
@@ -762,6 +764,7 @@ export function prepareExpenseKindItemsCourse(params: {
 			itemCode: string;
 			label: string;
 			labelLang?: string;
+			isTruncatedInPlan: boolean;
 			hasNonEmptyLabel: boolean;
 			labelYear: number;
 			latestAmount: number;
@@ -794,6 +797,7 @@ export function prepareExpenseKindItemsCourse(params: {
 					itemCode: it.item,
 					label: it.label,
 					labelLang: it.labelLang,
+					isTruncatedInPlan: it.isTruncatedInPlan,
 					hasNonEmptyLabel: incomingHasLabel,
 					labelYear: yr,
 					latestAmount: yearMap.get(yr) ?? it.actual,
@@ -807,6 +811,7 @@ export function prepareExpenseKindItemsCourse(params: {
 					itemCode: it.item,
 					label: useIncomingLabel ? it.label : existing.label,
 					labelLang: useIncomingLabel ? it.labelLang : existing.labelLang,
+					isTruncatedInPlan: useIncomingLabel ? it.isTruncatedInPlan : existing.isTruncatedInPlan,
 					hasNonEmptyLabel: existing.hasNonEmptyLabel || incomingHasLabel,
 					labelYear: useIncomingLabel ? yr : existing.labelYear,
 					latestAmount: yr >= existing.latestYear ? (yearMap.get(yr) ?? it.actual) : existing.latestAmount,
@@ -829,6 +834,7 @@ export function prepareExpenseKindItemsCourse(params: {
 				itemCode: meta.itemCode,
 				label: meta.label,
 				labelLang: meta.labelLang,
+				isTruncatedInPlan: meta.isTruncatedInPlan,
 				colorSlot: "neutral",
 				colorShade: shadeForRank(idx),
 				amountsByYear: ym,
@@ -849,5 +855,6 @@ export function prepareExpenseKindItemsCourse(params: {
 			"-verlauf.csv",
 		),
 		csvLabel: ek.itemsCourseCsvLabel,
+		includeTruncatedLabelNote: !suppressTruncatedLabelNote,
 	});
 }

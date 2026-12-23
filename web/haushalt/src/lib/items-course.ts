@@ -26,6 +26,8 @@ export interface RawItemCourseSeries {
 	itemCode: string | null;
 	label: string;
 	labelLang?: string;
+	/** True when the winning course label was printed cut off in the plan (marked with "…"). */
+	isTruncatedInPlan?: boolean;
 	isOtherGroup?: boolean;
 	colorSlot: ChartSlot;
 	colorShade?: ShadeStep;
@@ -86,6 +88,8 @@ export interface PreparedItemsCourse {
 	lead: string;
 	/** Plain-language note naming any year whose single accounts were dropped by a supplement. */
 	droppedYearsNote: string | null;
+	/** Plain-language note explaining trailing "…" on labels cut off in the source plan (when not already shown above). */
+	truncatedLabelNote: string | null;
 	tableSummary: string;
 	tableCaption: string;
 	tableRegionLabel: string;
@@ -189,6 +193,8 @@ export function prepareItemsCourseModel(params: {
 	csvFileName: string;
 	years: readonly RawItemCourseYear[];
 	series: readonly RawItemCourseSeries[];
+	/** Set false when the page already renders `data-truncated-label-note` above the course section. */
+	includeTruncatedLabelNote?: boolean;
 }): PreparedItemsCourse {
 	const {
 		locale,
@@ -201,6 +207,7 @@ export function prepareItemsCourseModel(params: {
 		csvFileName,
 		years: rawYears,
 		series: rawSeries,
+		includeTruncatedLabelNote = true,
 	} = params;
 	const t = copy[locale];
 	const tp = t.topics;
@@ -245,95 +252,99 @@ export function prepareItemsCourseModel(params: {
 	const hasAnyPlanning = years.some((y) => y.basis === "planning");
 	const showAccountCol = rawSeries.some((s) => Boolean(s.itemCode));
 
-	const items: ItemsCourseSeriesView[] = rawSeries
-		.filter((s) => years.some((y) => s.amountsByYear.get(y.year) != null))
-		.map((s) => {
-			const cells: ItemsCourseCellView[] = years.map((y) => {
-				const raw = s.amountsByYear.get(y.year) ?? null;
-				return {
-					year: y.year,
-					basis: y.basis,
-					amount: raw,
-					amountShort: raw !== null ? formatEuroShort(raw, locale) : null,
-					amountExact: raw !== null ? formatEuroExact(raw, locale) : null,
-				};
-			});
+	const activeSeries = rawSeries.filter((s) => years.some((y) => s.amountsByYear.get(y.year) != null));
+	const truncatedLabelNote =
+		includeTruncatedLabelNote && activeSeries.some((s) => s.isTruncatedInPlan === true)
+			? t.accountsItems.truncatedInPlanNote
+			: null;
 
-			// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (in force),
-			// plus any supplement-dropped original year clearly marked as original.
-			const reportedInForceCells = cells.filter(
-				(c) => c.basis !== "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
-			);
-			const reportedOriginalCells = cells.filter(
-				(c) => c.basis === "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
-			);
-			const earliest = reportedInForceCells[0] ?? null;
-			const latestActual = [...reportedInForceCells].reverse().find((c) => c.basis === "actual") ?? null;
-			const latestPlan = [...reportedInForceCells].reverse().find((c) => c.basis === "plan") ?? null;
-			const latestAny = reportedInForceCells[reportedInForceCells.length - 1] ?? null;
-
-			const pickedYears = new Set<number>();
-			const summaryEntries: ItemsCourseSummaryEntry[] = [];
-			const pushCell = (cell: ItemsCourseCellView | null) => {
-				if (!cell || pickedYears.has(cell.year) || !cell.amountShort || !cell.amountExact) return;
-				pickedYears.add(cell.year);
-				summaryEntries.push({
-					year: cell.year,
-					basis: cell.basis,
-					label: `${cell.year} (${basisLabelFor(cell.basis)})`,
-					amountShort: cell.amountShort,
-					amountExact: cell.amountExact,
-					...(cell.basis === "original" ? { isOriginal: true } : {}),
-				});
-			};
-			pushCell(earliest);
-			pushCell(latestActual);
-			pushCell(latestPlan);
-			if (summaryEntries.length < 2 && latestAny) {
-				pushCell(latestAny);
-			}
-			for (const origCell of reportedOriginalCells) {
-				pushCell(origCell);
-			}
-			summaryEntries.sort((a, b) => a.year - b.year);
-
-			const spark = buildSparkGeometry(sortedYears, s.amountsByYear);
-			// Keep the line-in-force alt text strictly to in-force years, naming any
-			// supplement-dropped original year in a separate trailing sentence.
-			const inForcePointTexts = cells
-				.filter((c) => c.basis !== "original")
-				.map((c) => {
-					if (c.amountShort === null) {
-						return fill(tp.itemsPointMissing, { year: c.year });
-					}
-					const tpl =
-						c.basis === "actual" ? tp.itemsPointActual : c.basis === "plan" ? tp.itemsPointPlan : tp.itemsPointPlanning;
-					return fill(tpl, { year: c.year, amount: c.amountShort });
-				});
-			const originalPointTexts = cells
-				.filter((c) => c.basis === "original" && c.amountShort !== null)
-				.map((c) => fill(tp.itemsPointOriginal, { year: c.year, amount: c.amountShort ?? "" }));
-			const baseAlt = fill(tp.itemsSparkAlt, { label: s.label, points: inForcePointTexts.join(", ") });
-			const sparkAlt =
-				originalPointTexts.length > 0
-					? `${baseAlt} ${fill(tp.itemsSparkAltOriginalSuffix, { points: originalPointTexts.join(", ") })}`
-					: baseAlt;
-
+	const items: ItemsCourseSeriesView[] = activeSeries.map((s) => {
+		const cells: ItemsCourseCellView[] = years.map((y) => {
+			const raw = s.amountsByYear.get(y.year) ?? null;
 			return {
-				id: s.id,
-				itemCode: s.itemCode,
-				label: s.label,
-				labelLang: s.labelLang,
-				isOtherGroup: s.isOtherGroup === true,
-				colorSlot: s.colorSlot,
-				colorShade: s.colorShade,
-				summaryEntries,
-				cells,
-				sparkPaths: spark.paths,
-				sparkPoints: spark.points,
-				sparkAlt,
+				year: y.year,
+				basis: y.basis,
+				amount: raw,
+				amountShort: raw !== null ? formatEuroShort(raw, locale) : null,
+				amountExact: raw !== null ? formatEuroExact(raw, locale) : null,
 			};
 		});
+
+		// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (in force),
+		// plus any supplement-dropped original year clearly marked as original.
+		const reportedInForceCells = cells.filter(
+			(c) => c.basis !== "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
+		);
+		const reportedOriginalCells = cells.filter(
+			(c) => c.basis === "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
+		);
+		const earliest = reportedInForceCells[0] ?? null;
+		const latestActual = [...reportedInForceCells].reverse().find((c) => c.basis === "actual") ?? null;
+		const latestPlan = [...reportedInForceCells].reverse().find((c) => c.basis === "plan") ?? null;
+		const latestAny = reportedInForceCells[reportedInForceCells.length - 1] ?? null;
+
+		const pickedYears = new Set<number>();
+		const summaryEntries: ItemsCourseSummaryEntry[] = [];
+		const pushCell = (cell: ItemsCourseCellView | null) => {
+			if (!cell || pickedYears.has(cell.year) || !cell.amountShort || !cell.amountExact) return;
+			pickedYears.add(cell.year);
+			summaryEntries.push({
+				year: cell.year,
+				basis: cell.basis,
+				label: `${cell.year} (${basisLabelFor(cell.basis)})`,
+				amountShort: cell.amountShort,
+				amountExact: cell.amountExact,
+				...(cell.basis === "original" ? { isOriginal: true } : {}),
+			});
+		};
+		pushCell(earliest);
+		pushCell(latestActual);
+		pushCell(latestPlan);
+		if (summaryEntries.length < 2 && latestAny) {
+			pushCell(latestAny);
+		}
+		for (const origCell of reportedOriginalCells) {
+			pushCell(origCell);
+		}
+		summaryEntries.sort((a, b) => a.year - b.year);
+
+		const spark = buildSparkGeometry(sortedYears, s.amountsByYear);
+		// Keep the line-in-force alt text strictly to in-force years, naming any
+		// supplement-dropped original year in a separate trailing sentence.
+		const inForcePointTexts = cells
+			.filter((c) => c.basis !== "original")
+			.map((c) => {
+				if (c.amountShort === null) {
+					return fill(tp.itemsPointMissing, { year: c.year });
+				}
+				const tpl =
+					c.basis === "actual" ? tp.itemsPointActual : c.basis === "plan" ? tp.itemsPointPlan : tp.itemsPointPlanning;
+				return fill(tpl, { year: c.year, amount: c.amountShort });
+			});
+		const originalPointTexts = cells
+			.filter((c) => c.basis === "original" && c.amountShort !== null)
+			.map((c) => fill(tp.itemsPointOriginal, { year: c.year, amount: c.amountShort ?? "" }));
+		const baseAlt = fill(tp.itemsSparkAlt, { label: s.label, points: inForcePointTexts.join(", ") });
+		const sparkAlt =
+			originalPointTexts.length > 0
+				? `${baseAlt} ${fill(tp.itemsSparkAltOriginalSuffix, { points: originalPointTexts.join(", ") })}`
+				: baseAlt;
+
+		return {
+			id: s.id,
+			itemCode: s.itemCode,
+			label: s.label,
+			labelLang: s.labelLang,
+			isOtherGroup: s.isOtherGroup === true,
+			colorSlot: s.colorSlot,
+			colorShade: s.colorShade,
+			summaryEntries,
+			cells,
+			sparkPaths: spark.paths,
+			sparkPoints: spark.points,
+			sparkAlt,
+		};
+	});
 
 	const show = years.length >= 2 && items.length >= 1;
 
@@ -361,6 +372,7 @@ export function prepareItemsCourseModel(params: {
 		heading,
 		lead,
 		droppedYearsNote,
+		truncatedLabelNote,
 		tableSummary,
 		tableCaption,
 		tableRegionLabel,

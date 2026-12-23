@@ -1712,8 +1712,20 @@ export function prepareIncomeKindItemsCourse(params: {
 	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
 	accountsByYear?: ReadonlyMap<number, AnnualAccounts>;
 	locale: Locale;
+	/** Suppress the course-level cut-off label note when already rendered in the breakdown above. */
+	suppressTruncatedLabelNote?: boolean;
 }): PreparedItemsCourse {
-	const { row, kindLabel, fiscalYear, budget, snapshots, detailsByPlanYear, accountsByYear, locale } = params;
+	const {
+		row,
+		kindLabel,
+		fiscalYear,
+		budget,
+		snapshots,
+		detailsByPlanYear,
+		accountsByYear,
+		locale,
+		suppressTruncatedLabelNote = false,
+	} = params;
 	const t = copy[locale];
 	const inc = t.income;
 	const dataLang = locale === "de" ? undefined : "de";
@@ -1729,6 +1741,7 @@ export function prepareIncomeKindItemsCourse(params: {
 			itemCode: string | null;
 			label: string;
 			labelLang?: string;
+			isTruncatedInPlan: boolean;
 			hasNonEmptyLabel: boolean;
 			labelYear: number;
 			latestAmount: number;
@@ -1759,6 +1772,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		label: string;
 		labelLang?: string;
 		isUnnamed: boolean;
+		isTruncatedInPlan: boolean;
 		amount: number;
 	}
 
@@ -1770,6 +1784,7 @@ export function prepareIncomeKindItemsCourse(params: {
 				label: fmt.label,
 				labelLang: fmt.labelLang,
 				isUnnamed: fmt.isUnnamed,
+				isTruncatedInPlan: fmt.isTruncatedInPlan,
 				amount: a.amount,
 			};
 		});
@@ -1782,6 +1797,7 @@ export function prepareIncomeKindItemsCourse(params: {
 				label: fmt.label,
 				labelLang: fmt.labelLang,
 				isUnnamed: fmt.isUnnamed,
+				isTruncatedInPlan: fmt.isTruncatedInPlan,
 				amount: a.originalAmount,
 			};
 		});
@@ -1828,6 +1844,7 @@ export function prepareIncomeKindItemsCourse(params: {
 							label: it.label,
 							labelLang: it.labelLang,
 							isUnnamed: it.isUnnamed,
+							isTruncatedInPlan: it.isTruncatedInPlan,
 							amount: it.actual as number,
 						})),
 					basis: "actual",
@@ -1884,6 +1901,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		label: string,
 		labelLang: string | undefined,
 		isUnnamed: boolean,
+		isTruncatedInPlan: boolean,
 		year: number,
 		amount: number,
 	) => {
@@ -1904,6 +1922,7 @@ export function prepareIncomeKindItemsCourse(params: {
 				itemCode: item || null,
 				label: cleanLabel,
 				labelLang: labelLang ?? dataLang,
+				isTruncatedInPlan,
 				hasNonEmptyLabel: incomingHasLabel,
 				labelYear: year,
 				latestAmount: yearMap.get(year) ?? amount,
@@ -1918,6 +1937,7 @@ export function prepareIncomeKindItemsCourse(params: {
 			itemCode: item || existing.itemCode || null,
 			label: useIncomingLabel ? cleanLabel : existing.label,
 			labelLang: useIncomingLabel ? (labelLang ?? dataLang) : existing.labelLang,
+			isTruncatedInPlan: useIncomingLabel ? isTruncatedInPlan : existing.isTruncatedInPlan,
 			hasNonEmptyLabel: existing.hasNonEmptyLabel || incomingHasLabel,
 			labelYear: useIncomingLabel ? year : existing.labelYear,
 			latestAmount: year >= existing.latestYear ? (yearMap.get(year) ?? amount) : existing.latestAmount,
@@ -1938,7 +1958,15 @@ export function prepareIncomeKindItemsCourse(params: {
 		});
 
 		for (const acc of entries) {
-			recordAccountAmount(acc.item, acc.label, acc.labelLang, acc.isUnnamed, fy.fiscal_year, acc.amount);
+			recordAccountAmount(
+				acc.item,
+				acc.label,
+				acc.labelLang,
+				acc.isUnnamed,
+				acc.isTruncatedInPlan,
+				fy.fiscal_year,
+				acc.amount,
+			);
 		}
 	}
 
@@ -1962,6 +1990,7 @@ export function prepareIncomeKindItemsCourse(params: {
 			itemCode: meta.itemCode,
 			label: meta.label,
 			labelLang: meta.labelLang,
+			isTruncatedInPlan: meta.isTruncatedInPlan,
 			colorSlot: c.slot,
 			colorShade: c.shade,
 			amountsByYear: ym,
@@ -1979,6 +2008,7 @@ export function prepareIncomeKindItemsCourse(params: {
 		csvFileName: incomeKindYearsCsvFileName(locale, row, kindLabel),
 		years: rawYears,
 		series,
+		includeTruncatedLabelNote: !suppressTruncatedLabelNote,
 	});
 }
 

@@ -313,6 +313,7 @@ const itemsCourse = prepareIncomeKindItemsCourse({
 	detailsByPlanYear: gfDetailsByPlanYear,
 	accountsByYear,
 	locale,
+	suppressTruncatedLabelNote: Boolean(accountsTableModel?.truncatedLabelNote || planTruncatedLabelNote),
 });
 
 const incomeKindSourceSupplements = !useAccountsMode

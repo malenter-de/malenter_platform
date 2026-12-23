@@ -94,6 +94,7 @@ const itemsCourse = prepareExpenseKindItemsCourse({
 	fiscalYear,
 	accountsByYear,
 	locale,
+	suppressTruncatedLabelNote: Boolean(tableModel.truncatedLabelNote),
 });
 const planHeader = await buildExpenseKindContext(selected.area.ars, budget, ctx, row, kindLabel, locale);
 
