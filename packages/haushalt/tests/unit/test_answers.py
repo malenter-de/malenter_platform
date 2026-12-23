@@ -673,11 +673,13 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
             ],
             [],
             [],
+            [],
+            [],
         ]
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 8
+    assert len(executed_sql) == 9
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -865,7 +867,7 @@ def test_build_frozen_answers_reuses_plan_context_once_per_plan_year(
     monkeypatch.setattr(answers_mod, "_build_plan_context", counting_build)
     answers = build_frozen_answers(sample_release)
 
-    assert len(answers) == 20
+    assert len(answers) == 25
     assert sorted(calls) == [2025, 2026]
 
 
@@ -1227,8 +1229,8 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
     )
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview
-    # + 1 getPlan + 2 getLens + 300 getUnit = 307
-    assert len(answers) == 7 + unit_count
+    # + 1 getPlan + 2 getLens + 300 getUnit + 4 getIncome (2024..2027) = 311
+    assert len(answers) == 11 + unit_count
     plan_payload = next(payload for op, _addr, payload in answers if op == "getPlan")
     plan_2026 = next(t for t in plan_payload["totals"] if t["fiscal_year"] == 2026)
     assert plan_2026 == {

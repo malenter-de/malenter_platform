@@ -60,6 +60,11 @@ def _without_held_back_tables(value: Any) -> Any:
                 "plain_en",
                 "slug_de",
                 "slug_en",
+                "display_label",
+                "label_truncated",
+                "cash_effect",
+                "cash_effect_code",
+                "chart_source",
             )
             and not (is_kind and k == "total")
         }
@@ -1113,11 +1118,12 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
 
     actual_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
-    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel}
+    income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
+    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel} | income_rels
 
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel == tax_overview_rel:
+        if rel == tax_overview_rel or rel in income_rels:
             continue
         # Documents later gained held_back_tables; every other key must still match.
         raw_bytes = _encode(_without_held_back_tables(json.loads(path.read_bytes())))

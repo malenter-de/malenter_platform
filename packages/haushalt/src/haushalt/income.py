@@ -1,0 +1,1983 @@
+"""Compute read-API income answers and release-time row-sum checks for ``haushalt``.
+
+Pure functions over an in-memory :class:`haushalt.answers.PublishedRelease`:
+- Locates general-finance units under the state product framework
+  (``6.1.1`` and ``6.1.2`` from :mod:`budget_pdf.state_forms`).
+- Extracts single accounts per unit by ``(block, slug_en)`` independently in
+  each unit (never applying a row number found in one unit to another unit's
+  26- or 27-row form; Review 3 L1).
+- Annotates every account with written-out labels, 50-character truncation
+  flags, and non-cash / internal-charge marks from
+  :mod:`budget_pdf.account_chart`.
+- Identifies the district levy strictly by statutory account number
+  (Kontenart ``5372`` via :func:`budget_pdf.account_chart.is_district_levy_account`),
+  never by words in a printed label.
+- Resolves supplementary-budget dropped items and preliminary-report tax
+  overview fallbacks (§ 6 Abs. 1 Nr. 1 GemHVO).
+- Computes the accounts-sum versus printed-row comparison stored in
+  ``published.haushalt_income_check`` during :func:`haushalt.release.release`
+  and returns those check results in every :func:`build_income_answer` payload.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from budget_pdf.account_chart import (
+    format_account_label,
+    is_district_levy_account,
+)
+from budget_pdf.state_forms import (
+    GENERAL_FINANCE_MANAGEMENT_PREFIX,
+    GENERAL_FINANCE_TAX_TRANSFER_PREFIX,
+    is_code_under_prefix,
+)
+
+if TYPE_CHECKING:
+    from haushalt.answers import IncomeCheckRow, PublishedRelease
+
+KIND_SLUG_TAXES = "taxes"
+KIND_SLUG_OTHER_INCOME = "other-income"
+KIND_SLUG_TRANSFER_EXPENSES = "grants-and-levies"
+KIND_SLUG_INTEREST_PAID = "interest-paid"
+
+_OTHER_UNITS_SENTINEL_SLUG = "__other-units__"
+
+
+@dataclass(frozen=True)
+class GeneralFinanceUnits:
+    """Matched general-finance units under VV-Produktrahmen SH 6.1.1 and 6.1.2."""
+
+    tax_transfer_units: tuple[Mapping[str, Any], ...]
+    finance_units: tuple[Mapping[str, Any], ...]
+    all_units: tuple[Mapping[str, Any], ...]
+
+
+def _select_preferred_prefix_units(
+    children_by_parent: Mapping[str, Sequence[Mapping[str, Any]]],
+    matched: Sequence[Mapping[str, Any]],
+) -> tuple[Mapping[str, Any], ...]:
+    if len(matched) <= 1:
+        return tuple(matched)
+    matched_ids = {str(node["id"]) for node in matched}
+
+    def _has_matched_descendant(node_id: str) -> bool:
+        for child in children_by_parent.get(node_id, ()):
+            cid = str(child["id"])
+            if cid in matched_ids or _has_matched_descendant(cid):
+                return True
+        return False
+
+    return tuple(node for node in matched if not _has_matched_descendant(str(node["id"])))
+
+
+def find_general_finance_units(nodes: Sequence[Mapping[str, Any]]) -> GeneralFinanceUnits:
+    """Locate general-finance units under 6.1.1 (taxes/transfers) and 6.1.2 (finance)."""
+    children_by_parent: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for node in nodes:
+        parent = node.get("parent")
+        if parent is not None:
+            children_by_parent[str(parent)].append(node)
+
+    raw_tax_transfer: list[Mapping[str, Any]] = []
+    raw_finance: list[Mapping[str, Any]] = []
+    for node in nodes:
+        if node.get("kind") != "unit" or not isinstance(node.get("unit"), Mapping):
+            continue
+        unit = node["unit"]
+        code = unit.get("code") or node.get("code")
+        code_str = str(code) if code is not None else None
+        if is_code_under_prefix(code_str, GENERAL_FINANCE_TAX_TRANSFER_PREFIX):
+            raw_tax_transfer.append(node)
+        elif is_code_under_prefix(code_str, GENERAL_FINANCE_MANAGEMENT_PREFIX):
+            raw_finance.append(node)
+
+    tax_transfer = _select_preferred_prefix_units(children_by_parent, raw_tax_transfer)
+    finance = _select_preferred_prefix_units(children_by_parent, raw_finance)
+    seen: set[str] = set()
+    all_units: list[Mapping[str, Any]] = []
+    for unit in (*tax_transfer, *finance):
+        uid = str(unit["id"])
+        if uid not in seen:
+            seen.add(uid)
+            all_units.append(unit)
+    return GeneralFinanceUnits(
+        tax_transfer_units=tax_transfer,
+        finance_units=finance,
+        all_units=tuple(all_units),
+    )
+
+
+def _find_col_index(columns: Sequence[Mapping[str, Any]], fiscal_year: int, role: str) -> int:
+    for idx, col in enumerate(columns):
+        if col.get("fiscal_year") == fiscal_year and col.get("role") == role:
+            return idx
+    return -1
+
+
+def _find_figure_index(figures: Sequence[Mapping[str, Any]], fiscal_year: int, role: str) -> int:
+    for idx, fig in enumerate(figures):
+        if fig.get("fiscal_year") == fiscal_year and fig.get("role") == role:
+            return idx
+    return -1
+
+
+def _find_kind_by_slug(
+    kinds: Sequence[Mapping[str, Any]] | None,
+    slug_en: str,
+    block: str | None = None,
+) -> Mapping[str, Any] | None:
+    if not kinds:
+        return None
+    for kind in kinds:
+        if kind.get("slug_en") == slug_en and (block is None or kind.get("block") == block):
+            return kind
+    return None
+
+
+def _get_node_kind_amount(
+    node: Mapping[str, Any],
+    slug_en: str,
+    block: str,
+    fiscal_year: int,
+    role: str,
+) -> int | None:
+    col_idx = _find_figure_index(node.get("figures") or (), fiscal_year, role)
+    if col_idx == -1:
+        return None
+    kind = _find_kind_by_slug(node.get("kinds"), slug_en, block)
+    if kind is None:
+        return None
+    amounts = kind.get("amounts") or ()
+    if col_idx >= len(amounts) or amounts[col_idx] is None:
+        return None
+    return int(amounts[col_idx])
+
+
+def _get_node_interest_paid(
+    node: Mapping[str, Any],
+    fiscal_year: int,
+    role: str,
+) -> int | None:
+    col_idx = _find_figure_index(node.get("figures") or (), fiscal_year, role)
+    if col_idx == -1:
+        return None
+    kinds = node.get("kinds") or ()
+    match = _find_kind_by_slug(kinds, KIND_SLUG_INTEREST_PAID, "financial")
+    if match is None:
+        match = next(
+            (k for k in kinds if k.get("block") == "financial" and k.get("sign") == -1),
+            None,
+        )
+    if match is None:
+        return None
+    amounts = match.get("amounts") or ()
+    if col_idx >= len(amounts) or amounts[col_idx] is None:
+        return None
+    return int(amounts[col_idx])
+
+
+def _pick_unit_result_table_for_slug(
+    detail: Mapping[str, Any],
+    target_block: str,
+    target_slug_en: str,
+) -> tuple[Mapping[str, Any], int] | None:
+    """Find THIS unit's preferred result table and row number for ``(target_block, target_slug_en)``.
+
+    Resolves the form row independently per unit so mixed 26-row and 27-row
+    units never bleed row numbers across units (Review 3 L1).
+    """
+    result_tables = [t for t in detail.get("tables") or () if t.get("statement") == "result"]
+    # Priority 1: table with breakdown item lines matching (block, slug_en).
+    for tbl in result_tables:
+        for line in tbl.get("lines") or ():
+            if (
+                line.get("block") == target_block
+                and line.get("slug_en") == target_slug_en
+                and line.get("item") is not None
+                and line.get("breakdown") is not False
+            ):
+                return tbl, int(line["row"])
+    # Priority 2: detailed table containing any line matching (block, slug_en).
+    for tbl in result_tables:
+        if not tbl.get("detailed"):
+            continue
+        for line in tbl.get("lines") or ():
+            if line.get("block") == target_block and line.get("slug_en") == target_slug_en:
+                return tbl, int(line["row"])
+    # Priority 3: any result table containing (block, slug_en).
+    for tbl in result_tables:
+        for line in tbl.get("lines") or ():
+            if line.get("block") == target_block and line.get("slug_en") == target_slug_en:
+                return tbl, int(line["row"])
+    return None
+
+
+def _find_unit_row_header(
+    detail: Mapping[str, Any],
+    preferred_table: Mapping[str, Any],
+    row_no: int,
+    fiscal_year: int,
+    role: str,
+) -> tuple[Mapping[str, Any], Mapping[str, Any], int] | None:
+    result_tables = [
+        preferred_table,
+        *(
+            t
+            for t in detail.get("tables") or ()
+            if t is not preferred_table and t.get("statement") == "result"
+        ),
+    ]
+    fallback: tuple[Mapping[str, Any], Mapping[str, Any], int] | None = None
+    for tbl in result_tables:
+        col_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
+        if col_idx == -1:
+            continue
+        for line in tbl.get("lines") or ():
+            if line.get("row") == row_no and line.get("item") is None:
+                amounts = line.get("amounts") or ()
+                if col_idx < len(amounts) and amounts[col_idx] is not None:
+                    return line, tbl, col_idx
+                if fallback is None:
+                    fallback = (line, tbl, col_idx)
+    return fallback
+
+
+def _find_supplement_tax_overview_obs(
+    val: Mapping[str, Any] | None,
+    target_plan_year: int,
+) -> Mapping[str, Any] | None:
+    if val is None:
+        return None
+    best: Mapping[str, Any] | None = None
+    candidates: list[Mapping[str, Any]] = [val, *(val.get("others") or ())]
+    for obs in candidates:
+        if (
+            obs.get("source_kind") != "supplementary_budget"
+            or obs.get("supplement") is None
+            or obs.get("kind") != "plan"
+            or obs.get("source_plan_year") != target_plan_year
+            or obs.get("document_sha256") is None
+            or obs.get("page") is None
+        ):
+            continue
+        if best is None or int(obs["supplement"]) > int(best["supplement"]):
+            best = obs
+    return best
+
+
+def _resolve_unit_account_label(
+    unit_details: Sequence[tuple[Mapping[str, Any], int]],
+    account_code: str | None,
+    fallback_label: str,
+) -> str:
+    code = (account_code or "").strip()
+    if not code:
+        return fallback_label
+    for detail, row_no in unit_details:
+        for tbl in detail.get("tables") or ():
+            if tbl.get("statement") != "result":
+                continue
+            for line in tbl.get("lines") or ():
+                if line.get("row") != row_no:
+                    continue
+                item = line.get("item")
+                if item is None or str(item).strip() != code:
+                    continue
+                lbl = str(line.get("label") or "").strip()
+                if lbl:
+                    return lbl
+    return fallback_label
+
+
+def _sum_printed_unit_row_total(
+    unit_rows: Sequence[tuple[Mapping[str, Any], Mapping[str, Any], int]],
+    fiscal_year: int,
+    role: str,
+) -> tuple[int | None, str | None, list[int]]:
+    row_label: str | None = None
+    printed_sum = 0
+    has_printed = False
+    pages: set[int] = set()
+    for detail, preferred_tbl, row_no in unit_rows:
+        hdr = _find_unit_row_header(detail, preferred_tbl, row_no, fiscal_year, role)
+        if hdr is None:
+            continue
+        hdr_line, _, hdr_col_idx = hdr
+        if row_label is None:
+            row_label = str(hdr_line.get("label") or "")
+        amounts = hdr_line.get("amounts") or ()
+        if hdr_col_idx < len(amounts) and amounts[hdr_col_idx] is not None:
+            has_printed = True
+            printed_sum += int(amounts[hdr_col_idx])
+            page = hdr_line.get("page")
+            if isinstance(page, int) and page > 0:
+                pages.add(page)
+    return (printed_sum if has_printed else None), row_label, sorted(pages)
+
+
+def _max_row_replaced_supplement(
+    unit_rows: Sequence[tuple[Mapping[str, Any], Mapping[str, Any], int]],
+    fiscal_year: int,
+    role: str,
+) -> int | None:
+    max_supp: int | None = None
+    for detail, _, row_no in unit_rows:
+        for tbl in detail.get("tables") or ():
+            if tbl.get("statement") != "result":
+                continue
+            col_idx = _find_col_index(tbl.get("columns") or (), fiscal_year, role)
+            if col_idx == -1:
+                continue
+            for line in tbl.get("lines") or ():
+                if line.get("row") != row_no:
+                    continue
+                replaced = line.get("replaced") or ()
+                rep = replaced[col_idx] if col_idx < len(replaced) else None
+                if isinstance(rep, Mapping) and rep.get("supplement") is not None:
+                    s_num = int(rep["supplement"])
+                    if max_supp is None or s_num > max_supp:
+                        max_supp = s_num
+    return max_supp
+
+
+def _make_account_dict(
+    *,
+    unit_slug: str | None,
+    unit_code: str | None,
+    unit_name: str | None,
+    row: int,
+    item: str,
+    label: str,
+    amount_eur: int,
+    page: int,
+    is_row_fallback: bool = False,
+    updated_plan_eur: int | None = None,
+    diff_eur: int | None = None,
+) -> dict[str, Any]:
+    fmt = format_account_label(item or None, label)
+    out: dict[str, Any] = {
+        "unit_slug": unit_slug,
+        "unit_code": unit_code,
+        "unit_name": unit_name,
+        "row": row,
+        "item": item,
+        "label": label,
+        "display_label": fmt.display_label,
+        "label_truncated": fmt.label_truncated,
+        "cash_effect": fmt.cash_effect,
+        "cash_effect_code": fmt.cash_effect_code,
+        "chart_source": fmt.chart_source,
+        "amount_eur": amount_eur,
+        "page": page,
+        "is_row_fallback": is_row_fallback,
+    }
+    if updated_plan_eur is not None:
+        out["updated_plan_eur"] = updated_plan_eur
+    if diff_eur is not None:
+        out["diff_eur"] = diff_eur
+    return out
+
+
+def _make_dropped_dict(
+    *,
+    unit_slug: str,
+    unit_code: str | None,
+    unit_name: str,
+    row: int,
+    item: str,
+    label: str,
+    original_amount_eur: int,
+    page: int | None,
+) -> dict[str, Any]:
+    fmt = format_account_label(item or None, label)
+    return {
+        "unit_slug": unit_slug,
+        "unit_code": unit_code,
+        "unit_name": unit_name,
+        "row": row,
+        "item": item,
+        "label": label,
+        "display_label": fmt.display_label,
+        "label_truncated": fmt.label_truncated,
+        "cash_effect": fmt.cash_effect,
+        "cash_effect_code": fmt.cash_effect_code,
+        "chart_source": fmt.chart_source,
+        "original_amount_eur": original_amount_eur,
+        "page": page if (isinstance(page, int) and page >= 1) else None,
+    }
+
+
+def _compute_row_check(
+    *,
+    accounts_sum_eur: int | None,
+    printed_row_eur: int | None,
+    unreported_count: int,
+    non_fallback_count: int,
+    tax_overview_source: Mapping[str, Any] | None,
+    is_annual_accounts: bool = False,
+) -> dict[str, Any]:
+    if accounts_sum_eur is None or printed_row_eur is None:
+        return {
+            "status": "unverified",
+            "accounts_sum_eur": accounts_sum_eur,
+            "printed_row_eur": printed_row_eur,
+            "gap_eur": None,
+            "unreported_count": unreported_count,
+        }
+    gap = printed_row_eur - accounts_sum_eur
+    if gap == 0:
+        status = "exact"
+    elif (
+        tax_overview_source is not None
+        and abs(gap) <= non_fallback_count * int(tax_overview_source["precision_eur"])
+    ) or (is_annual_accounts and abs(gap) * 2 <= max(1, non_fallback_count)):
+        status = "rounding"
+    else:
+        status = "mismatch"
+    return {
+        "status": status,
+        "accounts_sum_eur": accounts_sum_eur,
+        "printed_row_eur": printed_row_eur,
+        "gap_eur": gap,
+        "unreported_count": unreported_count,
+    }
+
+
+def _apply_stored_check(
+    computed: dict[str, Any],
+    stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+    key: tuple[int, str, str, str],
+) -> dict[str, Any]:
+    stored = stored_checks.get(key)
+    if stored is None:
+        return computed
+    return {
+        "status": stored.status,
+        "accounts_sum_eur": stored.accounts_sum_eur,
+        "printed_row_eur": stored.printed_row_eur,
+        "gap_eur": stored.gap_eur,
+        "unreported_count": stored.unreported_count,
+    }
+
+
+@dataclass(frozen=True)
+class _ExtractedUnitBlock:
+    row: int | None
+    row_label: str | None
+    accounts: tuple[dict[str, Any], ...]
+    dropped_original_accounts: tuple[dict[str, Any], ...]
+    all_dropped_original_accounts: tuple[dict[str, Any], ...]
+    dropped_supplement_number: int | None
+    breakdown_source: str
+    check: dict[str, Any]
+    sources: tuple[dict[str, Any], ...]
+    tax_overview_source: dict[str, Any] | None
+
+
+def _try_tax_overview_fallback(
+    *,
+    tax_overview: Mapping[str, Any] | None,
+    unit_nodes: Sequence[Mapping[str, Any]],
+    matched_unit_rows: Sequence[tuple[Mapping[str, Any], Mapping[str, Any], int]],
+    fiscal_year: int,
+    role: str,
+    plan_year: int,
+    dropped_original_accounts: Sequence[dict[str, Any]],
+    dropped_supplement_number: int | None,
+    existing_row_label: str | None,
+) -> _ExtractedUnitBlock | None:
+    if tax_overview is None or role != "plan" or not matched_unit_rows:
+        return None
+    budget_rows = {row_no for _, _, row_no in matched_unit_rows}
+    if len(budget_rows) != 1:
+        return None
+    row_no = next(iter(budget_rows))
+    max_supp = _max_row_replaced_supplement(matched_unit_rows, fiscal_year, role)
+
+    first_unit = unit_nodes[0] if unit_nodes else None
+    first_detail = matched_unit_rows[0][0]
+    first_unit_meta = first_detail.get("unit") or {}
+    first_slug = str(first_unit_meta.get("slug") or "")
+    first_code_raw = first_unit_meta.get("code") or (first_unit.get("code") if first_unit else None)
+    first_code = None if first_code_raw is None else str(first_code_raw)
+    first_name = str(first_unit_meta.get("name") or (first_unit.get("label") if first_unit else ""))
+    details_with_rows = [(d, r) for d, _, r in matched_unit_rows]
+
+    printed_row_sum, printed_label, unit_pages = _sum_printed_unit_row_total(
+        matched_unit_rows, fiscal_year, role
+    )
+
+    # 1. Try full-row acceptance (e.g. taxes, levies).
+    matching_full: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
+    for line in tax_overview.get("lines") or ():
+        if line.get("total") or line.get("budget_row") != row_no:
+            continue
+        val = next(
+            (v for v in line.get("values") or () if v.get("fiscal_year") == fiscal_year),
+            None,
+        )
+        obs = _find_supplement_tax_overview_obs(val, plan_year)
+        if obs is not None:
+            matching_full.append((line, obs))
+
+    if matching_full and not (
+        max_supp is not None and any(int(obs["supplement"]) < max_supp for _, obs in matching_full)
+    ):
+        first_obs = matching_full[0][1]
+        precision_eur = int(first_obs["precision_eur"])
+        full_sum = sum(int(obs["amount_eur"]) for _, obs in matching_full)
+        if (
+            printed_row_sum is not None
+            and abs(printed_row_sum - full_sum) <= len(matching_full) * precision_eur
+        ):
+            tov_meta: dict[str, Any] = {
+                "supplement": int(first_obs["supplement"]),
+                "source_plan_year": int(first_obs["source_plan_year"]),
+                "page": int(first_obs["page"]),
+                "precision_eur": precision_eur,
+                "document_sha256": str(first_obs["document_sha256"]),
+            }
+            non_zero_accounts = [
+                _make_account_dict(
+                    unit_slug=first_slug,
+                    unit_code=first_code,
+                    unit_name=first_name,
+                    row=row_no,
+                    item=str(line.get("account") or ""),
+                    label=_resolve_unit_account_label(
+                        details_with_rows, line.get("account"), str(line.get("label_de") or "")
+                    ),
+                    amount_eur=int(obs["amount_eur"]),
+                    page=int(obs["page"]),
+                )
+                for line, obs in matching_full
+                if int(obs["amount_eur"]) != 0
+            ]
+            non_zero_accounts.sort(
+                key=lambda a: (-int(a["amount_eur"]), str(a["label"]).casefold())
+            )
+            sources = (
+                (
+                    {
+                        "slug": first_slug,
+                        "code": first_code,
+                        "name": first_name,
+                        "pages": unit_pages,
+                    },
+                )
+                if first_slug
+                else ()
+            )
+            check = _compute_row_check(
+                accounts_sum_eur=full_sum,
+                printed_row_eur=printed_row_sum,
+                unreported_count=0,
+                non_fallback_count=len(matching_full),
+                tax_overview_source=tov_meta,
+            )
+            return _ExtractedUnitBlock(
+                row=row_no,
+                row_label=printed_label or existing_row_label,
+                accounts=tuple(non_zero_accounts),
+                dropped_original_accounts=(),
+                all_dropped_original_accounts=(),
+                dropped_supplement_number=None,
+                breakdown_source="tax_overview",
+                check=check,
+                sources=sources,
+                tax_overview_source=tov_meta,
+            )
+
+    # 2. Try partial-row acceptance (e.g. key grants + unmapped catch-all remainder).
+    unit_item_codes: set[str] = set()
+    for detail, _, rno in matched_unit_rows:
+        for tbl in detail.get("tables") or ():
+            if tbl.get("statement") != "result":
+                continue
+            if _find_col_index(tbl.get("columns") or (), fiscal_year, role) == -1:
+                continue
+            for line in tbl.get("lines") or ():
+                if (
+                    line.get("row") == rno
+                    and line.get("item") is not None
+                    and line.get("breakdown") is not False
+                ):
+                    code = str(line["item"]).strip()
+                    if code:
+                        unit_item_codes.add(code)
+    if not unit_item_codes or printed_row_sum is None:
+        return None
+
+    has_unmapped = False
+    matching_partial: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
+    for line in tax_overview.get("lines") or ():
+        if line.get("total") or line.get("budget_row") != row_no:
+            continue
+        val = next(
+            (v for v in line.get("values") or () if v.get("fiscal_year") == fiscal_year),
+            None,
+        )
+        obs = _find_supplement_tax_overview_obs(val, plan_year)
+        if obs is None:
+            continue
+        if max_supp is not None and int(obs["supplement"]) < max_supp:
+            continue
+        acct = line.get("account")
+        if not acct:
+            if int(obs["amount_eur"]) != 0:
+                has_unmapped = True
+            continue
+        if str(acct).strip() not in unit_item_codes:
+            continue
+        matching_partial.append((line, obs))
+
+    if not has_unmapped or not matching_partial:
+        return None
+
+    first_obs = matching_partial[0][1]
+    precision_eur = int(first_obs["precision_eur"])
+    matched_sum = sum(int(obs["amount_eur"]) for _, obs in matching_partial)
+    if matched_sum > printed_row_sum + len(matching_partial) * precision_eur:
+        return None
+
+    raw_remainder = printed_row_sum - matched_sum
+    remainder_amount = raw_remainder if raw_remainder > len(matching_partial) * precision_eur else 0
+    matched_codes = {
+        str(line["account"]).strip() for line, _ in matching_partial if line.get("account")
+    }
+    tov_meta = {
+        "supplement": int(first_obs["supplement"]),
+        "source_plan_year": int(first_obs["source_plan_year"]),
+        "page": int(first_obs["page"]),
+        "precision_eur": precision_eur,
+        "document_sha256": str(first_obs["document_sha256"]),
+    }
+    partial_accounts = [
+        _make_account_dict(
+            unit_slug=first_slug,
+            unit_code=first_code,
+            unit_name=first_name,
+            row=row_no,
+            item=str(line.get("account") or ""),
+            label=_resolve_unit_account_label(
+                details_with_rows, line.get("account"), str(line.get("label_de") or "")
+            ),
+            amount_eur=int(obs["amount_eur"]),
+            page=int(obs["page"]),
+        )
+        for line, obs in matching_partial
+        if int(obs["amount_eur"]) != 0
+    ]
+    partial_accounts.sort(key=lambda a: (-int(a["amount_eur"]), str(a["label"]).casefold()))
+    if remainder_amount > 0:
+        partial_accounts.append(
+            _make_account_dict(
+                unit_slug=first_slug,
+                unit_code=first_code,
+                unit_name=first_name,
+                row=row_no,
+                item="",
+                label=printed_label or "",
+                amount_eur=remainder_amount,
+                page=unit_pages[0] if unit_pages else 0,
+                is_row_fallback=True,
+            )
+        )
+    all_dropped_sorted = sorted(
+        dropped_original_accounts,
+        key=lambda a: (-int(a["original_amount_eur"]), str(a["item"]).casefold()),
+    )
+    remaining_dropped = [
+        a for a in all_dropped_sorted if str(a["item"]).strip() not in matched_codes
+    ]
+    partial_sum = sum(int(a["amount_eur"]) for a in partial_accounts) if partial_accounts else None
+    sources = (
+        (
+            {
+                "slug": first_slug,
+                "code": first_code,
+                "name": first_name,
+                "pages": unit_pages,
+            },
+        )
+        if first_slug
+        else ()
+    )
+    check = _compute_row_check(
+        accounts_sum_eur=partial_sum,
+        printed_row_eur=printed_row_sum,
+        unreported_count=0,
+        non_fallback_count=sum(1 for a in partial_accounts if not a["is_row_fallback"]),
+        tax_overview_source=tov_meta,
+    )
+    return _ExtractedUnitBlock(
+        row=row_no,
+        row_label=printed_label or existing_row_label,
+        accounts=tuple(partial_accounts),
+        dropped_original_accounts=tuple(remaining_dropped),
+        all_dropped_original_accounts=tuple(all_dropped_sorted),
+        dropped_supplement_number=dropped_supplement_number,
+        breakdown_source="tax_overview",
+        check=check,
+        sources=sources,
+        tax_overview_source=tov_meta,
+    )
+
+
+def _extract_unit_block_accounts(
+    *,
+    units: Sequence[Mapping[str, Any]],
+    details_by_slug: Mapping[str, Mapping[str, Any]],
+    target_block: str,
+    target_slug_en: str,
+    fiscal_year: int,
+    role: str,
+    plan_year: int,
+    tax_overview: Mapping[str, Any] | None = None,
+) -> _ExtractedUnitBlock:
+    """Extract account lines matching ``(target_block, target_slug_en)`` per unit (L1-safe)."""
+    accounts: list[dict[str, Any]] = []
+    row_fallbacks: list[dict[str, Any]] = []
+    dropped_original: list[dict[str, Any]] = []
+    sources: list[dict[str, Any]] = []
+    printed_row_values: list[int] = []
+    all_have_printed_row = True
+    unreported_count = 0
+    dropped_supp_num: int | None = None
+    row_label: str | None = None
+    representative_row: int | None = None
+    matched_unit_rows: list[tuple[Mapping[str, Any], Mapping[str, Any], int]] = []
+
+    for unit_node in units:
+        unit_obj = unit_node.get("unit")
+        if not isinstance(unit_obj, Mapping):
+            continue
+        slug = str(unit_obj.get("slug") or "")
+        if not slug:
+            continue
+        detail = details_by_slug.get(slug)
+        if detail is None:
+            continue
+
+        picked = _pick_unit_result_table_for_slug(detail, target_block, target_slug_en)
+        if picked is None:
+            continue
+        table, unit_row = picked
+        if representative_row is None:
+            representative_row = unit_row
+        matched_unit_rows.append((detail, table, unit_row))
+
+        col_idx = _find_col_index(table.get("columns") or (), fiscal_year, role)
+        if col_idx == -1:
+            continue
+
+        item_lines = [
+            line
+            for line in table.get("lines") or ()
+            if line.get("row") == unit_row
+            and line.get("item") is not None
+            and line.get("breakdown") is not False
+        ]
+        if not item_lines:
+            continue
+
+        row_hdr = _find_unit_row_header(detail, table, unit_row, fiscal_year, role)
+        row_hdr_line = row_hdr[0] if row_hdr is not None else None
+        if row_hdr_line is not None and row_label is None:
+            row_label = str(row_hdr_line.get("label") or "")
+
+        unit_meta = detail.get("unit") or {}
+        u_slug = str(unit_meta.get("slug") or slug)
+        u_code_raw = unit_meta.get("code") or unit_node.get("code")
+        u_code = None if u_code_raw is None else str(u_code_raw)
+        u_name = str(unit_meta.get("name") or unit_node.get("label") or "")
+
+        has_any_reported = any(
+            col_idx < len(line.get("amounts") or ()) and (line["amounts"][col_idx] is not None)
+            for line in item_lines
+        )
+
+        if not has_any_reported:
+            dropped_lines = [
+                line
+                for line in item_lines
+                if col_idx < len(line.get("replaced") or ())
+                and (line["replaced"][col_idx] is not None)
+            ]
+            if not dropped_lines:
+                unreported_count += len(item_lines)
+                continue
+
+            row_in_force: int | None = None
+            row_rep: Mapping[str, Any] | None = None
+            if row_hdr is not None:
+                hdr_line, _, hdr_col_idx = row_hdr
+                hdr_amounts = hdr_line.get("amounts") or ()
+                if hdr_col_idx < len(hdr_amounts) and hdr_amounts[hdr_col_idx] is not None:
+                    row_in_force = int(hdr_amounts[hdr_col_idx])
+                hdr_replaced = hdr_line.get("replaced") or ()
+                if hdr_col_idx < len(hdr_replaced):
+                    row_rep = hdr_replaced[hdr_col_idx]
+            row_original = (
+                int(row_rep["amount_eur"])
+                if isinstance(row_rep, Mapping) and row_rep.get("amount_eur") is not None
+                else row_in_force
+            )
+
+            orig_non_zero: list[dict[str, Any]] = []
+            row_supp_num = (
+                int(row_rep["supplement"])
+                if isinstance(row_rep, Mapping) and row_rep.get("supplement") is not None
+                else None
+            )
+            for line in item_lines:
+                rep_list = line.get("replaced") or ()
+                rep = rep_list[col_idx] if col_idx < len(rep_list) else None
+                if isinstance(rep, Mapping) and rep.get("supplement") is not None:
+                    s_num = int(rep["supplement"])
+                    if row_supp_num is None or s_num > row_supp_num:
+                        row_supp_num = s_num
+                orig_amt = (
+                    int(rep["amount_eur"])
+                    if isinstance(rep, Mapping) and rep.get("amount_eur") is not None
+                    else None
+                )
+                if orig_amt is not None and orig_amt != 0:
+                    rep_page = rep.get("page") if isinstance(rep, Mapping) else None
+                    line_page = rep_page if rep_page is not None else line.get("page")
+                    orig_non_zero.append(
+                        _make_dropped_dict(
+                            unit_slug=u_slug,
+                            unit_code=u_code,
+                            unit_name=u_name,
+                            row=unit_row,
+                            item=str(line.get("item") or ""),
+                            label=str(line.get("label") or ""),
+                            original_amount_eur=orig_amt,
+                            page=int(line_page) if isinstance(line_page, int) else None,
+                        )
+                    )
+
+            orig_sum = sum(int(x["original_amount_eur"]) for x in orig_non_zero)
+            covers_in_full = (
+                bool(orig_non_zero)
+                and row_original is not None
+                and orig_sum == row_original
+                and row_in_force is not None
+            )
+            if covers_in_full and row_hdr_line is not None and row_in_force is not None:
+                if row_supp_num is not None and (
+                    dropped_supp_num is None or row_supp_num > dropped_supp_num
+                ):
+                    dropped_supp_num = row_supp_num
+                hdr_page_raw = row_hdr_line.get("page")
+                hdr_page = int(hdr_page_raw) if isinstance(hdr_page_raw, int) else 0
+                row_fallbacks.append(
+                    _make_account_dict(
+                        unit_slug=u_slug,
+                        unit_code=u_code,
+                        unit_name=u_name,
+                        row=unit_row,
+                        item="",
+                        label=str(row_hdr_line.get("label") or ""),
+                        amount_eur=row_in_force,
+                        page=hdr_page,
+                        is_row_fallback=True,
+                    )
+                )
+                dropped_original.extend(orig_non_zero)
+                printed_row_values.append(row_in_force)
+                src_entry: dict[str, Any] = {
+                    "slug": u_slug,
+                    "code": u_code,
+                    "name": u_name,
+                    "pages": [hdr_page] if hdr_page > 0 else [],
+                }
+                if hdr_page_raw is None:
+                    src_entry["has_null_page"] = True
+                sources.append(src_entry)
+            continue
+
+        unit_pages: set[int] = set()
+        unit_has_reported = False
+        unit_has_null_page = False
+        for line in item_lines:
+            amounts = line.get("amounts") or ()
+            amt = amounts[col_idx] if col_idx < len(amounts) else None
+            if amt is None:
+                unreported_count += 1
+                continue
+            unit_has_reported = True
+            page_raw = line.get("page")
+            if page_raw is None:
+                unit_has_null_page = True
+                line_page = 0
+            else:
+                line_page = int(page_raw)
+                if line_page > 0:
+                    unit_pages.add(line_page)
+            accounts.append(
+                _make_account_dict(
+                    unit_slug=u_slug,
+                    unit_code=u_code,
+                    unit_name=u_name,
+                    row=unit_row,
+                    item=str(line.get("item") or ""),
+                    label=str(line.get("label") or ""),
+                    amount_eur=int(amt),
+                    page=line_page,
+                )
+            )
+
+        if unit_has_reported:
+            unit_row_amt: int | None = None
+            if row_hdr is not None:
+                hdr_line, _, hdr_col_idx = row_hdr
+                hdr_amounts = hdr_line.get("amounts") or ()
+                if hdr_col_idx < len(hdr_amounts) and hdr_amounts[hdr_col_idx] is not None:
+                    unit_row_amt = int(hdr_amounts[hdr_col_idx])
+            if unit_row_amt is not None:
+                printed_row_values.append(unit_row_amt)
+            else:
+                all_have_printed_row = False
+            src_entry = {
+                "slug": u_slug,
+                "code": u_code,
+                "name": u_name,
+                "pages": sorted(unit_pages),
+            }
+            if unit_has_null_page:
+                src_entry["has_null_page"] = True
+            sources.append(src_entry)
+
+    accounts.sort(key=lambda a: (-int(a["amount_eur"]), str(a["item"]).casefold()))
+    if not accounts and tax_overview is not None:
+        tov_result = _try_tax_overview_fallback(
+            tax_overview=tax_overview,
+            unit_nodes=units,
+            matched_unit_rows=matched_unit_rows,
+            fiscal_year=fiscal_year,
+            role=role,
+            plan_year=plan_year,
+            dropped_original_accounts=dropped_original,
+            dropped_supplement_number=dropped_supp_num,
+            existing_row_label=row_label,
+        )
+        if tov_result is not None:
+            return tov_result
+
+    row_fallbacks.sort(key=lambda a: (-int(a["amount_eur"]), str(a["unit_slug"]).casefold()))
+    dropped_original.sort(key=lambda a: (-int(a["original_amount_eur"]), str(a["item"]).casefold()))
+    effective = [*accounts, *row_fallbacks]
+    accounts_sum = sum(int(a["amount_eur"]) for a in effective) if effective else None
+    printed_sum = sum(printed_row_values) if (printed_row_values and all_have_printed_row) else None
+    breakdown_source = (
+        "unit_accounts" if accounts else ("row_fallback" if row_fallbacks else "none")
+    )
+    check = _compute_row_check(
+        accounts_sum_eur=accounts_sum,
+        printed_row_eur=printed_sum,
+        unreported_count=unreported_count,
+        non_fallback_count=len(accounts),
+        tax_overview_source=None,
+    )
+    return _ExtractedUnitBlock(
+        row=representative_row,
+        row_label=row_label,
+        accounts=tuple(effective),
+        dropped_original_accounts=tuple(dropped_original),
+        all_dropped_original_accounts=tuple(dropped_original),
+        dropped_supplement_number=dropped_supp_num,
+        breakdown_source=breakdown_source,
+        check=check,
+        sources=tuple(sources),
+        tax_overview_source=None,
+    )
+
+
+def _extract_other_contributing_units(
+    nodes: Sequence[Mapping[str, Any]],
+    exclude_units: Sequence[Mapping[str, Any]],
+    slug_en: str,
+    fiscal_year: int,
+    role: str,
+) -> list[dict[str, Any]]:
+    children_by_parent: dict[str, list[str]] = defaultdict(list)
+    for node in nodes:
+        parent = node.get("parent")
+        if parent is not None:
+            children_by_parent[str(parent)].append(str(node["id"]))
+    exclude_ids = {str(u["id"]) for u in exclude_units}
+    entries: list[dict[str, Any]] = []
+    for node in nodes:
+        if node.get("kind") != "unit" or not isinstance(node.get("unit"), Mapping):
+            continue
+        nid = str(node["id"])
+        if nid in exclude_ids or children_by_parent.get(nid):
+            continue
+        amt = _get_node_kind_amount(node, slug_en, "ordinary_income", fiscal_year, role)
+        if amt is None or amt == 0:
+            continue
+        unit = node["unit"]
+        code_raw = unit.get("code") or node.get("code")
+        entries.append(
+            {
+                "unit_slug": str(unit["slug"]),
+                "unit_code": None if code_raw is None else str(code_raw),
+                "unit_name": str(unit["name"]),
+                "amount_eur": amt,
+            }
+        )
+    entries.sort(key=lambda e: (-int(e["amount_eur"]), str(e["unit_name"]).casefold()))
+    return entries
+
+
+def _extract_whole_budget_interest(
+    nodes: Sequence[Mapping[str, Any]],
+    root: Mapping[str, Any],
+    finance_units: Sequence[Mapping[str, Any]],
+    fiscal_year: int,
+    role: str,
+) -> tuple[int, list[tuple[str, int]]] | None:
+    root_interest = _get_node_interest_paid(root, fiscal_year, role)
+    if root_interest is None or root_interest <= 0:
+        return None
+    children_by_parent: dict[str, list[str]] = defaultdict(list)
+    for node in nodes:
+        parent = node.get("parent")
+        if parent is not None:
+            children_by_parent[str(parent)].append(str(node["id"]))
+    finance_ids = {str(u["id"]) for u in finance_units}
+    other_units: list[tuple[str, int]] = []
+    for node in nodes:
+        if node.get("kind") != "unit":
+            continue
+        nid = str(node["id"])
+        if nid in finance_ids or children_by_parent.get(nid):
+            continue
+        amt = _get_node_interest_paid(node, fiscal_year, role)
+        if amt is not None and amt > 0:
+            other_units.append((str(node.get("label") or ""), amt))
+    other_units.sort(key=lambda pair: (-pair[1], pair[0].casefold()))
+    return root_interest, other_units
+
+
+def _to_levy_account(
+    acc: Mapping[str, Any],
+    year_taxes_eur: int | None,
+) -> dict[str, Any]:
+    amt = int(acc["amount_eur"])
+    share = amt / year_taxes_eur if (year_taxes_eur is not None and year_taxes_eur > 0) else None
+    item = str(acc.get("item") or "")
+    return {
+        "unit_slug": str(acc.get("unit_slug") or ""),
+        "unit_code": acc.get("unit_code"),
+        "unit_name": str(acc.get("unit_name") or ""),
+        "row": int(acc["row"]),
+        "item": item,
+        "label": str(acc["label"]),
+        "display_label": acc["display_label"],
+        "label_truncated": bool(acc["label_truncated"]),
+        "cash_effect": acc["cash_effect"],
+        "cash_effect_code": acc["cash_effect_code"],
+        "chart_source": acc["chart_source"],
+        "amount_eur": amt,
+        "share_of_taxes": share,
+        "is_district_levy": is_district_levy_account(item),
+        "page": int(acc["page"]),
+        "is_other_units_summary": False,
+    }
+
+
+def _build_district_state_levies(
+    *,
+    gf_units: GeneralFinanceUnits,
+    details_by_slug: Mapping[str, Mapping[str, Any]],
+    nodes: Sequence[Mapping[str, Any]],
+    root: Mapping[str, Any],
+    fiscal_year: int,
+    role: str,
+    plan_year: int,
+    year_taxes_eur: int | None,
+    provisional_source_plan_year: int | None,
+    tax_overview: Mapping[str, Any] | None,
+    view_basis: str,
+    stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+) -> dict[str, Any] | None:
+    if not gf_units.all_units:
+        return None
+
+    raw_transfers = _extract_unit_block_accounts(
+        units=gf_units.all_units,
+        details_by_slug=details_by_slug,
+        target_block="ordinary_expenses",
+        target_slug_en=KIND_SLUG_TRANSFER_EXPENSES,
+        fiscal_year=fiscal_year,
+        role=role,
+        plan_year=plan_year,
+        tax_overview=tax_overview,
+    )
+    transfer_accounts = [_to_levy_account(a, year_taxes_eur) for a in raw_transfers.accounts]
+    transfer_check = _apply_stored_check(
+        raw_transfers.check,
+        stored_checks,
+        (fiscal_year, view_basis, "transfers", KIND_SLUG_TRANSFER_EXPENSES),
+    )
+    transfer_total = (
+        transfer_check["printed_row_eur"]
+        if raw_transfers.tax_overview_source is not None
+        and transfer_check["printed_row_eur"] is not None
+        else transfer_check["accounts_sum_eur"]
+    )
+    transfers_block: dict[str, Any] = {
+        "row": raw_transfers.row,
+        "row_label": raw_transfers.row_label,
+        "block": "ordinary_expenses",
+        "slug_en": KIND_SLUG_TRANSFER_EXPENSES,
+        "accounts": transfer_accounts,
+        "total_eur": transfer_total,
+        "check": transfer_check,
+        "sources": list(raw_transfers.sources),
+        "from_row_line_only": False,
+        "whole_budget_included": None,
+        "tax_overview_source": raw_transfers.tax_overview_source,
+    }
+
+    raw_interest = _extract_unit_block_accounts(
+        units=gf_units.finance_units,
+        details_by_slug=details_by_slug,
+        target_block="financial",
+        target_slug_en=KIND_SLUG_INTEREST_PAID,
+        fiscal_year=fiscal_year,
+        role=role,
+        plan_year=plan_year,
+        tax_overview=None,
+    )
+    interest_accounts = [_to_levy_account(a, year_taxes_eur) for a in raw_interest.accounts]
+    interest_check = raw_interest.check
+    interest_sources = list(raw_interest.sources)
+    interest_row = raw_interest.row
+    interest_row_label = raw_interest.row_label
+    from_row_line_only = False
+
+    # Fallback when 6.1.2 prints interest paid as a single row without sub-accounts.
+    if (
+        not interest_accounts
+        and int(raw_interest.check["unreported_count"]) == 0
+        and gf_units.finance_units
+    ):
+        row_only_entries: list[dict[str, Any]] = []
+        row_only_sources: list[dict[str, Any]] = []
+        for unit_node in gf_units.finance_units:
+            unit_obj = unit_node.get("unit")
+            if not isinstance(unit_obj, Mapping):
+                continue
+            slug = str(unit_obj.get("slug") or "")
+            detail = details_by_slug.get(slug)
+            if detail is None:
+                continue
+            picked = _pick_unit_result_table_for_slug(detail, "financial", KIND_SLUG_INTEREST_PAID)
+            if picked is None:
+                continue
+            table, unit_row = picked
+            col_idx = _find_col_index(table.get("columns") or (), fiscal_year, role)
+            if col_idx == -1:
+                continue
+            row_line = next(
+                (
+                    ln
+                    for ln in table.get("lines") or ()
+                    if ln.get("row") == unit_row and ln.get("item") is None
+                ),
+                None,
+            )
+            if row_line is None:
+                continue
+            amounts = row_line.get("amounts") or ()
+            if col_idx >= len(amounts) or amounts[col_idx] is None:
+                continue
+            amt = int(amounts[col_idx])
+            if amt == 0:
+                continue
+            if interest_row is None:
+                interest_row = unit_row
+            if interest_row_label is None:
+                interest_row_label = str(row_line.get("label") or "")
+            unit_meta = detail.get("unit") or {}
+            u_slug = str(unit_meta.get("slug") or slug)
+            u_code_raw = unit_meta.get("code") or unit_node.get("code")
+            u_code = None if u_code_raw is None else str(u_code_raw)
+            u_name = str(unit_meta.get("name") or unit_node.get("label") or "")
+            page_raw = row_line.get("page")
+            row_page = int(page_raw) if isinstance(page_raw, int) else 0
+            acc_dict = _make_account_dict(
+                unit_slug=u_slug,
+                unit_code=u_code,
+                unit_name=u_name,
+                row=unit_row,
+                item="",
+                label=str(row_line.get("label") or ""),
+                amount_eur=amt,
+                page=row_page,
+            )
+            row_only_entries.append(_to_levy_account(acc_dict, year_taxes_eur))
+            src_e: dict[str, Any] = {
+                "slug": u_slug,
+                "code": u_code,
+                "name": u_name,
+                "pages": [row_page] if row_page > 0 else [],
+            }
+            if page_raw is None:
+                src_e["has_null_page"] = True
+            row_only_sources.append(src_e)
+        if row_only_entries:
+            row_only_entries.sort(key=lambda a: -int(a["amount_eur"]))
+            row_only_sum = sum(int(a["amount_eur"]) for a in row_only_entries)
+            interest_accounts = row_only_entries
+            interest_sources = row_only_sources
+            interest_check = {
+                "status": "exact",
+                "accounts_sum_eur": row_only_sum,
+                "printed_row_eur": row_only_sum,
+                "gap_eur": 0,
+                "unreported_count": 0,
+            }
+            from_row_line_only = True
+
+    interest_check = _apply_stored_check(
+        interest_check,
+        stored_checks,
+        (fiscal_year, view_basis, "interest", KIND_SLUG_INTEREST_PAID),
+    )
+    interest_total: int | None = interest_check["accounts_sum_eur"]
+    whole_budget_included: bool | None = None
+    whole_interest = _extract_whole_budget_interest(
+        nodes, root, gf_units.finance_units, fiscal_year, role
+    )
+    if interest_accounts and interest_total is not None and whole_interest is not None:
+        whole_total, other_units = whole_interest
+        diff = whole_total - interest_total
+        if diff > 0:
+            other_sum = sum(amt for _, amt in other_units)
+            other_matches_diff = bool(other_units) and abs(other_sum - diff) <= max(
+                1, len(other_units)
+            )
+            share_diff = (
+                diff / year_taxes_eur
+                if (year_taxes_eur is not None and year_taxes_eur > 0)
+                else None
+            )
+            summary_entry: dict[str, Any] = {
+                "unit_slug": _OTHER_UNITS_SENTINEL_SLUG,
+                "unit_code": None,
+                "unit_name": "",
+                "row": interest_row or 0,
+                "item": "",
+                "label": "",
+                "display_label": None,
+                "label_truncated": False,
+                "cash_effect": None,
+                "cash_effect_code": None,
+                "chart_source": None,
+                "amount_eur": diff,
+                "share_of_taxes": share_diff,
+                "is_district_levy": False,
+                "page": 0,
+                "is_other_units_summary": True,
+                "other_unit_count": len(other_units) if other_matches_diff else 0,
+            }
+            if other_matches_diff and len(other_units) == 1:
+                summary_entry["other_unit_single_name"] = other_units[0][0]
+            interest_accounts.append(summary_entry)
+            interest_total = whole_total
+            whole_budget_included = True
+        elif diff == 0 and interest_total > 0:
+            whole_budget_included = True
+    elif interest_accounts:
+        whole_budget_included = False
+
+    interest_block: dict[str, Any] = {
+        "row": interest_row,
+        "row_label": interest_row_label,
+        "block": "financial",
+        "slug_en": KIND_SLUG_INTEREST_PAID,
+        "accounts": interest_accounts,
+        "total_eur": interest_total,
+        "check": interest_check,
+        "sources": interest_sources,
+        "from_row_line_only": from_row_line_only,
+        "whole_budget_included": whole_budget_included,
+        "tax_overview_source": None,
+    }
+
+    if not transfer_accounts and not interest_accounts:
+        return None
+
+    district_levy = next((acc for acc in transfer_accounts if acc["is_district_levy"]), None)
+    return {
+        "year_taxes_eur": year_taxes_eur,
+        "transfers": transfers_block,
+        "interest": interest_block,
+        "district_levy": district_levy,
+        "provisional_source_plan_year": provisional_source_plan_year,
+    }
+
+
+def _sort_income_kinds(raw_kinds: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    positive = [k for k in raw_kinds if k["amount_eur"] is not None and int(k["amount_eur"]) > 0]
+    negative = [k for k in raw_kinds if k["amount_eur"] is not None and int(k["amount_eur"]) < 0]
+    zeros = [k for k in raw_kinds if k["amount_eur"] is not None and int(k["amount_eur"]) == 0]
+    unreported = [k for k in raw_kinds if k["amount_eur"] is None]
+
+    positive.sort(
+        key=lambda k: (
+            1 if k["slug_en"] == KIND_SLUG_OTHER_INCOME else 0,
+            -int(k["amount_eur"]),
+            int(k["row"]),
+        )
+    )
+    negative.sort(key=lambda k: (int(k["amount_eur"]), int(k["row"])))
+    zeros.sort(key=lambda k: int(k["row"]))
+    unreported.sort(key=lambda k: int(k["row"]))
+    return [*positive, *negative, *zeros, *unreported]
+
+
+def _build_plan_income_view(
+    *,
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    plan_year: int,
+    role: str,
+    view_basis: str,
+    tax_overview: Mapping[str, Any] | None,
+    stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+    product_areas: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    from haushalt.answers import get_lens, get_unit
+
+    tree = get_lens(data, ars, plan_year, "task", product_areas=product_areas)
+    nodes = tree["nodes"]
+    root = next(n for n in nodes if n["kind"] == "root")
+    col_idx = _find_figure_index(root.get("figures") or (), fiscal_year, role)
+
+    gf_units = find_general_finance_units(nodes)
+    gf_slugs = [
+        str(u["unit"]["slug"])
+        for u in gf_units.all_units
+        if isinstance(u.get("unit"), Mapping) and u["unit"].get("slug")
+    ]
+    details_by_slug: dict[str, dict[str, Any]] = {
+        slug: get_unit(data, ars, plan_year, slug, product_areas=product_areas) for slug in gf_slugs
+    }
+
+    root_kinds = [
+        k
+        for k in (root.get("kinds") or ())
+        if k.get("block") == "ordinary_income" and k.get("sign") == 1
+    ]
+    root_kinds.sort(key=lambda k: int(k["row"]))
+
+    printed_total = (
+        root["figures"][col_idx].get("income")
+        if col_idx != -1 and col_idx < len(root.get("figures") or ())
+        else None
+    )
+
+    built_kinds: list[dict[str, Any]] = []
+    reported_amounts: list[int] = []
+    for k in root_kinds:
+        amounts = k.get("amounts") or ()
+        amt = (
+            int(amounts[col_idx])
+            if col_idx != -1 and col_idx < len(amounts) and amounts[col_idx] is not None
+            else None
+        )
+        if amt is not None:
+            reported_amounts.append(amt)
+
+        slug_en = str(k["slug_en"])
+        extracted = _extract_unit_block_accounts(
+            units=gf_units.all_units,
+            details_by_slug=details_by_slug,
+            target_block="ordinary_income",
+            target_slug_en=slug_en,
+            fiscal_year=fiscal_year,
+            role=role,
+            plan_year=plan_year,
+            tax_overview=tax_overview,
+        )
+        other_units = _extract_other_contributing_units(
+            nodes, gf_units.all_units, slug_en, fiscal_year, role
+        )
+        other_units_sum = sum(int(u["amount_eur"]) for u in other_units)
+        check = _apply_stored_check(
+            extracted.check,
+            stored_checks,
+            (fiscal_year, view_basis, "income_kind", slug_en),
+        )
+        central_sum = (
+            int(check["printed_row_eur"])
+            if extracted.tax_overview_source is not None and check["printed_row_eur"] is not None
+            else int(check["accounts_sum_eur"] or 0)
+        )
+        expected_allocated = central_sum + other_units_sum
+        unallocated = (
+            amt - expected_allocated if (amt is not None and amt > expected_allocated) else None
+        )
+        has_drilldown = amt is not None and amt > 0 and len(extracted.accounts) > 0
+
+        built_kinds.append(
+            {
+                "row": int(k["row"]),
+                "label": str(k["label"]),
+                "sign": int(k["sign"]),
+                "block": str(k["block"]),
+                "total": bool(k["total"]),
+                "plain_de": str(k["plain_de"]),
+                "plain_en": str(k["plain_en"]),
+                "slug_de": str(k["slug_de"]),
+                "slug_en": slug_en,
+                "amount_eur": amt,
+                "has_drilldown": has_drilldown,
+                "breakdown_source": extracted.breakdown_source,
+                "accounts": list(extracted.accounts),
+                "other_units": other_units,
+                "other_units_sum_eur": other_units_sum,
+                "unallocated_amount_eur": unallocated,
+                "dropped_original_accounts": list(extracted.dropped_original_accounts),
+                "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
+                "dropped_supplement_number": extracted.dropped_supplement_number,
+                "check": check,
+                "sources": list(extracted.sources),
+                "tax_overview_source": extracted.tax_overview_source,
+            }
+        )
+
+    sorted_kinds = _sort_income_kinds(built_kinds)
+    year_taxes = _get_node_kind_amount(root, KIND_SLUG_TAXES, "ordinary_income", fiscal_year, role)
+    levies = _build_district_state_levies(
+        gf_units=gf_units,
+        details_by_slug=details_by_slug,
+        nodes=nodes,
+        root=root,
+        fiscal_year=fiscal_year,
+        role=role,
+        plan_year=plan_year,
+        year_taxes_eur=year_taxes,
+        provisional_source_plan_year=None,
+        tax_overview=tax_overview,
+        view_basis=view_basis,
+        stored_checks=stored_checks,
+    )
+    drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
+    return {
+        "source_basis": "plan",
+        "source_plan_year": plan_year,
+        "column_role": role,
+        "is_accounts_only": False,
+        "printed_total_eur": None if printed_total is None else int(printed_total),
+        "total_reported_eur": sum(reported_amounts) if reported_amounts else None,
+        "kinds": sorted_kinds,
+        "drilldown_slugs_en": drilldown_slugs,
+        "general_finance_unit_slugs": gf_slugs,
+        "levies": levies,
+    }
+
+
+def _build_accounts_income_view(
+    *,
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    accounts_payload: Mapping[str, Any],
+    accounts_summary: Mapping[str, Any] | None,
+    plan_actual_year: int | None,
+    tax_overview: Mapping[str, Any] | None,
+    stored_checks: Mapping[tuple[int, str, str, str], IncomeCheckRow],
+    product_areas: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    from haushalt.answers import get_lens, get_unit
+
+    columns = accounts_payload.get("columns") or ()
+    actual_idx = _find_col_index(columns, fiscal_year, "actual")
+    updated_plan_idx = _find_col_index(columns, fiscal_year, "updated_plan")
+    is_accounts_only = plan_actual_year is None
+
+    # Optional plan-actual companion when a later plan also prints an actual column.
+    plan_nodes: Sequence[Mapping[str, Any]] = ()
+    plan_root: Mapping[str, Any] | None = None
+    gf_units = GeneralFinanceUnits((), (), ())
+    gf_slugs: list[str] = []
+    details_by_slug: dict[str, dict[str, Any]] = {}
+    if plan_actual_year is not None:
+        tree = get_lens(data, ars, plan_actual_year, "task", product_areas=product_areas)
+        plan_nodes = tree["nodes"]
+        plan_root = next(n for n in plan_nodes if n["kind"] == "root")
+        gf_units = find_general_finance_units(plan_nodes)
+        gf_slugs = [
+            str(u["unit"]["slug"])
+            for u in gf_units.all_units
+            if isinstance(u.get("unit"), Mapping) and u["unit"].get("slug")
+        ]
+        details_by_slug = {
+            slug: get_unit(data, ars, plan_actual_year, slug, product_areas=product_areas)
+            for slug in gf_slugs
+        }
+
+    acc_kinds = [
+        k
+        for k in (accounts_payload.get("result") or ())
+        if k.get("block") == "ordinary_income" and k.get("sign") == 1
+    ]
+    acc_kinds.sort(key=lambda k: int(k["row"]))
+
+    totals_obj = accounts_summary.get("totals") if isinstance(accounts_summary, Mapping) else None
+    printed_total = totals_obj.get("income") if isinstance(totals_obj, Mapping) else None
+
+    built_kinds: list[dict[str, Any]] = []
+    reported_amounts: list[int] = []
+    for k in acc_kinds:
+        amounts = k.get("amounts") or ()
+        amt = (
+            int(amounts[actual_idx])
+            if actual_idx != -1 and actual_idx < len(amounts) and amounts[actual_idx] is not None
+            else None
+        )
+        if amt is not None:
+            reported_amounts.append(amt)
+
+        slug_en = str(k["slug_en"])
+        acc_items_raw = k.get("items") or ()
+        plan_row_amt = (
+            _get_node_kind_amount(plan_root, slug_en, "ordinary_income", fiscal_year, "actual")
+            if plan_root is not None
+            else None
+        )
+
+        if acc_items_raw:
+            acc_accounts: list[dict[str, Any]] = []
+            unreported = 0
+            for it in acc_items_raw:
+                it_amts = it.get("amounts") or ()
+                it_actual = (
+                    int(it_amts[actual_idx])
+                    if actual_idx != -1
+                    and actual_idx < len(it_amts)
+                    and it_amts[actual_idx] is not None
+                    else None
+                )
+                it_plan = (
+                    int(it_amts[updated_plan_idx])
+                    if updated_plan_idx != -1
+                    and updated_plan_idx < len(it_amts)
+                    and it_amts[updated_plan_idx] is not None
+                    else None
+                )
+                if it_actual is None:
+                    unreported += 1
+                    continue
+                it_diff = (it_actual - it_plan) if it_plan is not None else None
+                acc_accounts.append(
+                    _make_account_dict(
+                        unit_slug=None,
+                        unit_code=None,
+                        unit_name=None,
+                        row=int(k["row"]),
+                        item=str(it["item"]),
+                        label=str(it["label"]),
+                        amount_eur=it_actual,
+                        page=int(it["page"]),
+                        updated_plan_eur=it_plan,
+                        diff_eur=it_diff,
+                    )
+                )
+            acc_accounts.sort(
+                key=lambda a: (
+                    -int(a["amount_eur"]),
+                    -(
+                        int(a["updated_plan_eur"])
+                        if a.get("updated_plan_eur") is not None
+                        else -(10**18)
+                    ),
+                    str(a["item"]).casefold(),
+                )
+            )
+            acc_sum = sum(int(a["amount_eur"]) for a in acc_accounts) if acc_accounts else None
+            check = _apply_stored_check(
+                _compute_row_check(
+                    accounts_sum_eur=acc_sum,
+                    printed_row_eur=amt,
+                    unreported_count=unreported,
+                    non_fallback_count=len(acc_accounts),
+                    tax_overview_source=None,
+                    is_annual_accounts=True,
+                ),
+                stored_checks,
+                (fiscal_year, "default", "income_kind", slug_en),
+            )
+            has_nonzero_item = any(int(a["amount_eur"]) != 0 for a in acc_accounts)
+            has_drilldown = bool(acc_accounts) and (
+                (amt is not None and amt != 0) or has_nonzero_item
+            )
+            entry: dict[str, Any] = {
+                "row": int(k["row"]),
+                "label": str(k["label"]),
+                "sign": int(k["sign"]),
+                "block": str(k["block"]),
+                "total": bool(k["total"]),
+                "plain_de": str(k["plain_de"]),
+                "plain_en": str(k["plain_en"]),
+                "slug_de": str(k["slug_de"]),
+                "slug_en": slug_en,
+                "amount_eur": amt,
+                "has_drilldown": has_drilldown,
+                "breakdown_source": "accounts",
+                "accounts": acc_accounts,
+                "other_units": [],
+                "other_units_sum_eur": 0,
+                "unallocated_amount_eur": None,
+                "dropped_original_accounts": [],
+                "all_dropped_original_accounts": [],
+                "dropped_supplement_number": None,
+                "check": check,
+                "sources": [],
+                "tax_overview_source": None,
+            }
+            if plan_row_amt is not None:
+                entry["plan_amount_eur"] = plan_row_amt
+            built_kinds.append(entry)
+            continue
+
+        if plan_actual_year is not None and plan_root is not None:
+            extracted = _extract_unit_block_accounts(
+                units=gf_units.all_units,
+                details_by_slug=details_by_slug,
+                target_block="ordinary_income",
+                target_slug_en=slug_en,
+                fiscal_year=fiscal_year,
+                role="actual",
+                plan_year=plan_actual_year,
+                tax_overview=tax_overview,
+            )
+            other_units = _extract_other_contributing_units(
+                plan_nodes, gf_units.all_units, slug_en, fiscal_year, "actual"
+            )
+            other_units_sum = sum(int(u["amount_eur"]) for u in other_units)
+            check = _apply_stored_check(
+                extracted.check,
+                stored_checks,
+                (fiscal_year, "default", "income_kind", slug_en),
+            )
+            base_whole = plan_row_amt if plan_row_amt is not None else amt
+            central_sum = int(check["accounts_sum_eur"] or 0)
+            expected_allocated = central_sum + other_units_sum
+            unallocated = (
+                base_whole - expected_allocated
+                if (base_whole is not None and base_whole > expected_allocated)
+                else None
+            )
+            has_drilldown = amt is not None and amt > 0 and len(extracted.accounts) > 0
+            entry = {
+                "row": int(k["row"]),
+                "label": str(k["label"]),
+                "sign": int(k["sign"]),
+                "block": str(k["block"]),
+                "total": bool(k["total"]),
+                "plain_de": str(k["plain_de"]),
+                "plain_en": str(k["plain_en"]),
+                "slug_de": str(k["slug_de"]),
+                "slug_en": slug_en,
+                "amount_eur": amt,
+                "has_drilldown": has_drilldown,
+                "breakdown_source": extracted.breakdown_source,
+                "accounts": list(extracted.accounts),
+                "other_units": other_units,
+                "other_units_sum_eur": other_units_sum,
+                "unallocated_amount_eur": unallocated,
+                "dropped_original_accounts": list(extracted.dropped_original_accounts),
+                "all_dropped_original_accounts": list(extracted.all_dropped_original_accounts),
+                "dropped_supplement_number": extracted.dropped_supplement_number,
+                "check": check,
+                "sources": list(extracted.sources),
+                "tax_overview_source": extracted.tax_overview_source,
+            }
+            if plan_row_amt is not None:
+                entry["plan_amount_eur"] = plan_row_amt
+            built_kinds.append(entry)
+            continue
+
+        empty_check = _apply_stored_check(
+            {
+                "status": "unverified",
+                "accounts_sum_eur": None,
+                "printed_row_eur": amt,
+                "gap_eur": None,
+                "unreported_count": 0,
+            },
+            stored_checks,
+            (fiscal_year, "default", "income_kind", slug_en),
+        )
+        built_kinds.append(
+            {
+                "row": int(k["row"]),
+                "label": str(k["label"]),
+                "sign": int(k["sign"]),
+                "block": str(k["block"]),
+                "total": bool(k["total"]),
+                "plain_de": str(k["plain_de"]),
+                "plain_en": str(k["plain_en"]),
+                "slug_de": str(k["slug_de"]),
+                "slug_en": slug_en,
+                "amount_eur": amt,
+                "has_drilldown": False,
+                "breakdown_source": "none",
+                "accounts": [],
+                "other_units": [],
+                "other_units_sum_eur": 0,
+                "unallocated_amount_eur": None,
+                "dropped_original_accounts": [],
+                "all_dropped_original_accounts": [],
+                "dropped_supplement_number": None,
+                "check": empty_check,
+                "sources": [],
+                "tax_overview_source": None,
+            }
+        )
+
+    sorted_kinds = _sort_income_kinds(built_kinds)
+    levies: dict[str, Any] | None = None
+    if plan_actual_year is not None and plan_root is not None:
+        year_taxes = _get_node_kind_amount(
+            plan_root, KIND_SLUG_TAXES, "ordinary_income", fiscal_year, "actual"
+        )
+        if year_taxes is None:
+            tax_entry = next((k for k in sorted_kinds if k["slug_en"] == KIND_SLUG_TAXES), None)
+            year_taxes = tax_entry["amount_eur"] if tax_entry is not None else None
+        levies = _build_district_state_levies(
+            gf_units=gf_units,
+            details_by_slug=details_by_slug,
+            nodes=plan_nodes,
+            root=plan_root,
+            fiscal_year=fiscal_year,
+            role="actual",
+            plan_year=plan_actual_year,
+            year_taxes_eur=year_taxes,
+            provisional_source_plan_year=plan_actual_year,
+            tax_overview=tax_overview,
+            view_basis="default",
+            stored_checks=stored_checks,
+        )
+
+    drilldown_slugs = [k["slug_en"] for k in sorted_kinds if k["has_drilldown"]]
+    return {
+        "source_basis": "accounts",
+        "source_plan_year": plan_actual_year,
+        "column_role": "actual",
+        "is_accounts_only": is_accounts_only,
+        "printed_total_eur": None if printed_total is None else int(printed_total),
+        "total_reported_eur": sum(reported_amounts) if reported_amounts else None,
+        "kinds": sorted_kinds,
+        "drilldown_slugs_en": drilldown_slugs,
+        "general_finance_unit_slugs": gf_slugs,
+        "levies": levies,
+    }
+
+
+def available_income_years(data: PublishedRelease, ars: str) -> tuple[int, ...]:
+    """Return all fiscal years for which ``getIncome`` is defined, ascending."""
+    from haushalt.answers import get_budget
+
+    budget = get_budget(data, ars)
+    years = {int(fy["fiscal_year"]) for fy in budget.get("years") or ()}
+    for doc in data.documents:
+        if doc.kind == "annual_accounts":
+            years.add(doc.plan_year)
+    return tuple(sorted(years))
+
+
+def build_income_answer(
+    data: PublishedRelease,
+    ars: str,
+    fiscal_year: int,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    use_stored_checks: bool = True,
+) -> dict[str, Any]:
+    """Build the ``Income`` payload for ``GET /v1/budget/{ars}/income/{fiscal_year}``."""
+    from haushalt.answers import (
+        _area_dict,
+        _release_dict,
+        get_accounts,
+        get_budget,
+        get_tax_overview,
+    )
+    from malenter.freeze import ProblemError
+
+    budget = get_budget(data, ars)
+    fy_by_year = {int(fy["fiscal_year"]): fy for fy in budget.get("years") or ()}
+    acc_years = {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"}
+    all_years = sorted(set(fy_by_year) | acc_years)
+    if fiscal_year not in all_years:
+        raise ProblemError(
+            code="unknown_income_year",
+            title="Unknown income fiscal year",
+            detail=f"Fiscal year {fiscal_year} is not present in this release.",
+            allowed=tuple(str(y) for y in all_years),
+            status=404,
+        )
+
+    tax_overview = get_tax_overview(data, ars) if data.tax_overview else None
+    stored_checks: dict[tuple[int, str, str, str], IncomeCheckRow] = {}
+    if use_stored_checks:
+        for row in data.income_checks:
+            if row.ars == ars and row.fiscal_year == fiscal_year:
+                stored_checks[(row.fiscal_year, row.view_basis, row.section, row.slug_en)] = row
+
+    fy_entry = fy_by_year.get(fiscal_year)
+    acc_summary = fy_entry.get("accounts") if fy_entry is not None else None
+    has_acc_result = fiscal_year in acc_years and (
+        fy_entry is None
+        or (
+            isinstance(acc_summary, Mapping)
+            and isinstance(acc_summary.get("totals"), Mapping)
+            and any(
+                acc_summary["totals"].get(k) is not None for k in ("income", "expenses", "result")
+            )
+        )
+    )
+
+    if has_acc_result:
+        accounts_payload = get_accounts(data, ars, fiscal_year)
+        best_obj = fy_entry.get("best") if fy_entry is not None else None
+        plan_actual_year = (
+            int(best_obj["plan_year"])
+            if isinstance(best_obj, Mapping) and best_obj.get("role") == "actual"
+            else None
+        )
+        default_view = _build_accounts_income_view(
+            data=data,
+            ars=ars,
+            fiscal_year=fiscal_year,
+            accounts_payload=accounts_payload,
+            accounts_summary=acc_summary,
+            plan_actual_year=plan_actual_year,
+            tax_overview=tax_overview,
+            stored_checks=stored_checks,
+            product_areas=product_areas,
+        )
+    else:
+        assert fy_entry is not None
+        best_obj = fy_entry["best"]
+        default_view = _build_plan_income_view(
+            data=data,
+            ars=ars,
+            fiscal_year=fiscal_year,
+            plan_year=int(best_obj["plan_year"]),
+            role=str(best_obj["role"]),
+            view_basis="default",
+            tax_overview=tax_overview,
+            stored_checks=stored_checks,
+            product_areas=product_areas,
+        )
+
+    planned_view: dict[str, Any] | None = None
+    planned_obj = fy_entry.get("planned") if fy_entry is not None else None
+    if isinstance(planned_obj, Mapping):
+        p_year = int(planned_obj["plan_year"])
+        p_role = str(planned_obj["role"])
+        same_as_default = (
+            default_view["source_basis"] == "plan"
+            and default_view["source_plan_year"] == p_year
+            and default_view["column_role"] == p_role
+        )
+        if not same_as_default:
+            planned_view = _build_plan_income_view(
+                data=data,
+                ars=ars,
+                fiscal_year=fiscal_year,
+                plan_year=p_year,
+                role=p_role,
+                view_basis="planned",
+                tax_overview=tax_overview,
+                stored_checks=stored_checks,
+                product_areas=product_areas,
+            )
+
+    return {
+        "release": _release_dict(data.release),
+        "area": _area_dict(data.release),
+        "fiscal_year": fiscal_year,
+        "default": default_view,
+        "planned": planned_view,
+    }
+
+
+def compute_income_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> tuple[IncomeCheckRow, ...]:
+    """Compute every ``published.haushalt_income_check`` row for ``data`` during release."""
+    from haushalt.answers import IncomeCheckRow
+
+    ars = data.release.ars
+    rows: list[IncomeCheckRow] = []
+
+    def _collect_view(fiscal_year: int, view_basis: str, view: Mapping[str, Any]) -> None:
+        for kind in view.get("kinds") or ():
+            chk = kind["check"]
+            rows.append(
+                IncomeCheckRow(
+                    ars=ars,
+                    fiscal_year=fiscal_year,
+                    view_basis=view_basis,
+                    section="income_kind",
+                    slug_en=str(kind["slug_en"]),
+                    status=str(chk["status"]),
+                    accounts_sum_eur=chk["accounts_sum_eur"],
+                    printed_row_eur=chk["printed_row_eur"],
+                    gap_eur=chk["gap_eur"],
+                    unreported_count=int(chk["unreported_count"]),
+                )
+            )
+        levies = view.get("levies")
+        if isinstance(levies, Mapping):
+            for section in ("transfers", "interest"):
+                blk = levies.get(section)
+                if not isinstance(blk, Mapping):
+                    continue
+                chk = blk["check"]
+                rows.append(
+                    IncomeCheckRow(
+                        ars=ars,
+                        fiscal_year=fiscal_year,
+                        view_basis=view_basis,
+                        section=section,
+                        slug_en=str(blk["slug_en"]),
+                        status=str(chk["status"]),
+                        accounts_sum_eur=chk["accounts_sum_eur"],
+                        printed_row_eur=chk["printed_row_eur"],
+                        gap_eur=chk["gap_eur"],
+                        unreported_count=int(chk["unreported_count"]),
+                    )
+                )
+
+    for fy in available_income_years(data, ars):
+        answer = build_income_answer(
+            data,
+            ars,
+            fy,
+            product_areas=product_areas,
+            use_stored_checks=False,
+        )
+        _collect_view(fy, "default", answer["default"])
+        if answer["planned"] is not None:
+            _collect_view(fy, "planned", answer["planned"])
+
+    rows.sort(key=lambda r: (r.fiscal_year, r.view_basis, r.section, r.slug_en))
+    return tuple(rows)

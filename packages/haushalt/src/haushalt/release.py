@@ -30,6 +30,17 @@ from budget_pdf.state_forms import (
     PARTIAL_RESULT_FORM,
     all_result_summary_rows,
 )
+from haushalt.answers import (
+    AmountRow,
+    DocumentRow,
+    DroppedItemRow,
+    IncomeCheckRow,
+    PublishedRelease,
+    SupplementOverallRow,
+    TaxOverviewCorrectionRow,
+    TaxOverviewRow,
+    UnitRow,
+)
 from haushalt.export import (
     PUBLISHED_TABLES,
     TableSpec,
@@ -39,6 +50,7 @@ from haushalt.export import (
     write_amounts_parquet,
     write_datapackage,
 )
+from haushalt.income import compute_income_checks
 from haushalt.instance import (
     Amend,
     Assign,
@@ -522,6 +534,7 @@ class ReleaseResult:
     out_dir: Path | None
     plans: tuple[PlanReleaseSummary, ...]
     accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
+    income_checks: tuple[IncomeCheckRow, ...] = ()
     tax_overview_rows: int = 0
     tax_overview_corrections: tuple[TaxOverviewCorrectionRecord, ...] = ()
     tax_overview_accounts_diffs: tuple[TaxOverviewAccountsDiff, ...] = ()
@@ -3106,6 +3119,265 @@ def _insert_accounts_checks(
     )
 
 
+def _build_snapshot_for_income_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    label: str,
+    released_at: datetime,
+    licence: str,
+    ars: str,
+    area_name: str,
+    note: str | None,
+    amounts_rows: Sequence[Sequence[Any]],
+    units_rows: Sequence[Sequence[Any]],
+    documents_rows: Sequence[Sequence[Any]],
+    tax_rows: Sequence[Any],
+    tax_corrections: Sequence[Any],
+) -> PublishedRelease | None:
+    if not documents_rows or not amounts_rows:
+        return None
+    from malenter.freeze import ReleaseRow
+
+    has_supplements = any(len(r) > 9 and r[9] is not None for r in documents_rows)
+    dropped_rows_raw = (
+        cur.execute(
+            """
+            SELECT ars, plan_year, statement, unit_slug, part, position, row_no,
+                   item_no, breakdown, is_total, account_groups, label, column_no,
+                   kind, fiscal_year, amount_eur, check_status, document_sha256, page,
+                   supplement, supplement_document_sha256, supplement_page
+            FROM published.haushalt_dropped_item
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, unit_slug, part, position, column_no
+            """,
+            (release_id,),
+        ).fetchall()
+        if has_supplements
+        else []
+    )
+    supp_overall_raw = (
+        cur.execute(
+            """
+            SELECT ars, plan_year, statement, supplement, row_no, column_no, kind,
+                   fiscal_year, amount_eur, document_sha256, page
+            FROM published.haushalt_supplement_overall
+            WHERE release_id = %s
+            ORDER BY plan_year, statement, supplement, row_no, column_no
+            """,
+            (release_id,),
+        ).fetchall()
+        if has_supplements
+        else []
+    )
+
+    release_row = ReleaseRow(
+        release_id=release_id,
+        dataset_id=DATASET_ID,
+        label=label,
+        released_at=released_at,
+        licence=licence,
+        ars=ars,
+        area_name=area_name,
+        note=note,
+    )
+    documents = tuple(
+        DocumentRow(
+            plan_year=int(r[0]),
+            kind=str(r[1]),
+            title=str(r[2]),
+            official_url=str(r[3]),
+            sha256=str(r[4]).strip(),
+            pages=int(r[5]),
+            fetched_at=r[6],
+            tables=int(r[7]),
+            held_back=int(r[8]),
+            supplement=None if len(r) <= 9 or r[9] is None else int(r[9]),
+            source_date=None if len(r) <= 10 else r[10],
+        )
+        for r in documents_rows
+    )
+    units = tuple(
+        UnitRow(
+            plan_year=int(r[0]),
+            slug=str(r[1]),
+            level=str(r[2]),
+            key=None if r[3] is None else str(r[3]),
+            code=None if r[4] is None else str(r[4]),
+            name=str(r[5]),
+            parent_slug=None if r[6] is None else str(r[6]),
+            is_whole_budget=bool(r[7]) if len(r) > 7 else False,
+            moved_to_year=None if len(r) <= 8 or r[8] is None else int(r[8]),
+            moved_to_key=None if len(r) <= 9 or r[9] is None else str(r[9]),
+            building_for_slug=None if len(r) <= 10 or r[10] is None else str(r[10]),
+        )
+        for r in units_rows
+    )
+    amounts = tuple(
+        AmountRow(
+            ars=str(r[0]).strip(),
+            plan_year=int(r[1]),
+            statement=str(r[2]),
+            unit_slug=str(r[3]),
+            part=int(r[4]),
+            position=int(r[5]),
+            row_no=int(r[6]),
+            item_no=None if r[7] is None else str(r[7]),
+            breakdown=None if r[8] is None else bool(r[8]),
+            is_total=bool(r[9]),
+            account_groups=tuple(str(g) for g in (r[10] or ())),
+            label=str(r[11]),
+            column_no=int(r[12]),
+            kind=str(r[13]),
+            fiscal_year=None if r[14] is None else int(r[14]),
+            amount_eur=int(r[15]),
+            check_status=str(r[16]),
+            document_sha256=str(r[17]).strip(),
+            page=None if r[18] is None else int(r[18]),
+            supplement=None if len(r) <= 19 or r[19] is None else int(r[19]),
+            replaced_amount_eur=None if len(r) <= 20 or r[20] is None else int(r[20]),
+            replaced_document_sha256=(
+                None if len(r) <= 21 or r[21] is None else str(r[21]).strip()
+            ),
+            replaced_page=None if len(r) <= 22 or r[22] is None else int(r[22]),
+            supplement_derived=None if len(r) <= 23 or r[23] is None else str(r[23]),
+        )
+        for r in amounts_rows
+    )
+    dropped_items = tuple(
+        DroppedItemRow(
+            ars=str(r[0]).strip(),
+            plan_year=int(r[1]),
+            statement=str(r[2]),
+            unit_slug=str(r[3]),
+            part=int(r[4]),
+            position=int(r[5]),
+            row_no=int(r[6]),
+            item_no=str(r[7]),
+            breakdown=None if r[8] is None else bool(r[8]),
+            is_total=bool(r[9]),
+            account_groups=tuple(str(g) for g in (r[10] or ())),
+            label=str(r[11]),
+            column_no=int(r[12]),
+            kind=str(r[13]),
+            fiscal_year=None if r[14] is None else int(r[14]),
+            amount_eur=int(r[15]),
+            check_status=str(r[16]),
+            document_sha256=str(r[17]).strip(),
+            page=int(r[18]),
+            supplement=int(r[19]),
+            supplement_document_sha256=str(r[20]).strip(),
+            supplement_page=None if r[21] is None else int(r[21]),
+        )
+        for r in dropped_rows_raw
+        if len(r) >= 22
+    )
+    supplement_overall = tuple(
+        SupplementOverallRow(
+            ars=str(r[0]).strip(),
+            plan_year=int(r[1]),
+            statement=str(r[2]),
+            supplement=int(r[3]),
+            row_no=int(r[4]),
+            column_no=int(r[5]),
+            kind=str(r[6]),
+            fiscal_year=None if r[7] is None else int(r[7]),
+            amount_eur=int(r[8]),
+            document_sha256=str(r[9]).strip(),
+            page=int(r[10]),
+        )
+        for r in supp_overall_raw
+        if len(r) >= 11
+    )
+    tax_overview = tuple(
+        TaxOverviewRow(
+            ars=r.ars,
+            line_code=r.line_code,
+            section=r.section,
+            is_total=r.is_total,
+            label=r.label,
+            fiscal_year=r.fiscal_year,
+            kind=r.kind,
+            amount_eur=r.amount_eur,
+            precision_eur=r.precision_eur,
+            source_kind=r.source_kind,
+            source_plan_year=r.source_plan_year,
+            source_supplement=r.source_supplement,
+            document_sha256=r.document_sha256,
+            page=r.page,
+            selected=r.selected,
+            footnote=r.footnote,
+            calculated_sources=r.calculated_sources,
+        )
+        for r in tax_rows
+    )
+    tax_overview_corrections = tuple(
+        TaxOverviewCorrectionRow(
+            ars=ars,
+            position=pos,
+            kind=c.kind,
+            fiscal_year=c.fiscal_year,
+            source_plan_year=c.source_plan_year,
+            source_supplement=c.source_supplement,
+            document_sha256=c.document_sha256,
+            page=c.page,
+            printed_head=c.printed_head,
+            resolved_kind=c.resolved_kind,
+            line_code=c.line_code,
+            printed_eur=c.printed_eur,
+            accounts_eur=c.accounts_eur,
+            note=c.note,
+            note_en=c.note_en,
+        )
+        for pos, c in enumerate(tax_corrections, 1)
+    )
+    return PublishedRelease(
+        release=release_row,
+        documents=documents,
+        units=units,
+        amounts=amounts,
+        dropped_items=dropped_items,
+        supplement_overall=supplement_overall,
+        tax_overview=tax_overview,
+        tax_overview_corrections=tax_overview_corrections,
+    )
+
+
+def _insert_income_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[IncomeCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_income_check (
+            release_id, ars, fiscal_year, view_basis, section, slug_en,
+            status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (
+                release_id,
+                chk.ars,
+                chk.fiscal_year,
+                chk.view_basis,
+                chk.section,
+                chk.slug_en,
+                chk.status,
+                chk.accounts_sum_eur,
+                chk.printed_row_eur,
+                chk.gap_eur,
+                chk.unreported_count,
+            )
+            for chk in checks
+        ],
+    )
+
+
 def _fetch_load_tax_overviews(
     cur: psycopg.Cursor[Any],
     load_sources: Sequence[tuple[int, str, int, int | None, str, str]],
@@ -3550,11 +3822,26 @@ def release(
                 rows=tax_reconciled.rows,
                 corrections=tax_reconciled.corrections,
             )
+            amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(cur, release_id)
+            snapshot = _build_snapshot_for_income_checks(
+                cur,
+                release_id=release_id,
+                label=label,
+                released_at=timestamp,
+                licence=licence,
+                ars=instance.area.ars,
+                area_name=area_name,
+                note=note,
+                amounts_rows=amounts_rows,
+                units_rows=units_rows,
+                documents_rows=documents_rows,
+                tax_rows=tax_reconciled.rows,
+                tax_corrections=tax_reconciled.corrections,
+            )
+            income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
+            _insert_income_checks(cur, release_id=release_id, checks=income_checks)
 
             if out_dir is not None:
-                amounts_rows, units_rows, documents_rows = _fetch_published_export_rows(
-                    cur, release_id
-                )
                 tax_overview_csv_rows = [
                     (
                         r.ars,
@@ -3648,6 +3935,7 @@ def release(
         out_dir=written_dir,
         plans=summaries,
         accounts_checks=accounts_checks,
+        income_checks=income_checks,
         tax_overview_rows=len(tax_reconciled.rows),
         tax_overview_corrections=tax_reconciled.corrections,
         tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
