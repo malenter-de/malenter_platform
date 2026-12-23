@@ -1456,6 +1456,7 @@ def test_proof_cli_exit_codes_0_1_2(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     inst = tmp_path / "inst"
     inst.mkdir()
     (inst / "instance.toml").write_text(
+        'root_levels = ["Gesamtbudget"]\n\n'
         '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
         '[project]\nname = "muster.de"\n',
         encoding="utf-8",
@@ -1571,6 +1572,7 @@ def test_supplemented_release_without_api_raises_proof_error_and_exits_2(
     inst_dir = tmp_path / "inst"
     inst_dir.mkdir()
     (inst_dir / "instance.toml").write_text(
+        'root_levels = ["Gesamtbudget"]\n\n'
         '[area]\nars = "010550028028"\nname = "Musterstadt"\nlevel = "municipality"\n'
         '[project]\nname = "muster.de"\n',
         encoding="utf-8",
