@@ -168,6 +168,41 @@ const layout = $derived.by(() => {
 			};
 		});
 
+		// Stagger colliding standalone plan markers in the same year horizontally so glyphs never merge (F5).
+		const planByYear = new Map<number, { pt: { x: number; y: number } }[]>();
+		for (const s of renderedSeries) {
+			for (const pt of s.plottedPoints) {
+				if (!pt.isPlan) continue;
+				const bucket = planByYear.get(pt.year) ?? [];
+				bucket.push({ pt });
+				planByYear.set(pt.year, bucket);
+			}
+		}
+		for (const entries of planByYear.values()) {
+			entries.sort((a, b) => a.pt.y - b.pt.y);
+			let cluster: { pt: { x: number; y: number } }[] = [];
+			const flushCluster = () => {
+				if (cluster.length >= 2) {
+					const step = 14;
+					const start = -((cluster.length - 1) * step) / 2;
+					cluster.forEach((item, idx) => {
+						item.pt.x = Math.round((item.pt.x + start + idx * step) * 10) / 10;
+					});
+				}
+				cluster = [];
+			};
+			for (const entry of entries) {
+				const prev = cluster[cluster.length - 1];
+				if (prev && Math.abs(entry.pt.y - prev.pt.y) < 16) {
+					cluster.push(entry);
+				} else {
+					flushCluster();
+					cluster.push(entry);
+				}
+			}
+			flushCluster();
+		}
+
 		const titleY = cursorY + 14;
 		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
 		return {
@@ -199,6 +234,7 @@ const layout = $derived.by(() => {
 	for (const panel of model.panels) {
 		for (const s of panel.series) {
 			if (s.seriesKind === "plan") continue;
+			if (s.seriesKind === "accounts" && model.hasAccountsSeries) continue;
 			if (seenLegend.has(s.label)) continue;
 			seenLegend.add(s.label);
 			legendSeries.push({
@@ -228,7 +264,18 @@ const descId = $derived(`${idPrefix}-desc`);
 		<span class="chart-legend" data-history-chart-legend>
 			{#each layout.legendSeries as s (s.id)}
 				<span class={`leg-item slot-${s.colorSlot} shade-${s.colorShade}`} data-history-legend={s.id}>
-					<span class={`leg-line is-${s.lineStyle} is-${s.seriesKind}`} aria-hidden="true"></span>
+					<svg class="leg-swatch" viewBox="0 0 24 12" width="24" height="12" aria-hidden="true">
+						<line x1="1" x2="23" y1="6" y2="6" class={`leg-svg-line is-${s.lineStyle}`} />
+						{#if s.markerShape === "square"}
+							<rect class={`history-marker is-${s.seriesKind}`} x="9" y="3" width="6" height="6" />
+						{:else if s.markerShape === "diamond"}
+							<polygon class={`history-marker is-${s.seriesKind}`} points="12,1.8 16.2,6 12,10.2 7.8,6" />
+						{:else if s.markerShape === "triangle"}
+							<polygon class={`history-marker is-${s.seriesKind}`} points="12,1.8 16,9.4 8,9.4" />
+						{:else}
+							<circle class={`history-marker is-${s.seriesKind}`} cx="12" cy="6" r="3.2" />
+						{/if}
+					</svg>
 					{s.label}
 				</span>
 			{/each}
@@ -401,28 +448,34 @@ const descId = $derived(`${idPrefix}-desc`);
 	gap: 0.38rem;
 }
 
-.leg-line {
+.leg-swatch {
 	display: inline-block;
-	width: 1.2rem;
-	height: 0;
-	border-top: 2.5px solid var(--hh-color);
+	width: 1.5rem;
+	height: 0.75rem;
+	flex: none;
+	overflow: visible;
 }
 
-.leg-line.is-dashed {
-	border-top-style: dashed;
+.leg-svg-line {
+	stroke: var(--hh-color);
+	stroke-width: 2.25;
 }
 
-.leg-line.is-dotted {
-	border-top-style: dotted;
+.leg-svg-line.is-dashed {
+	stroke-dasharray: 5 3;
+}
+
+.leg-svg-line.is-dotted {
+	stroke-dasharray: 2 3;
 }
 
 .leg-accounts-dot {
 	display: inline-block;
-	width: 0.58rem;
-	height: 0.58rem;
+	width: 0.65rem;
+	height: 0.65rem;
 	border-radius: 50%;
 	background: var(--surface);
-	border: 2px solid var(--ink);
+	border: 2px solid var(--hh-whole);
 }
 
 .leg-plan-dot {
@@ -446,7 +499,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	overflow-x: auto;
 }
 
-.history-chart :global(svg) {
+.chart-scroll :global(svg) {
 	display: block;
 	width: 100%;
 	min-width: 38rem;

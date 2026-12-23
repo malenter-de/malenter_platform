@@ -50,7 +50,7 @@ import { fill } from "./text.ts";
 /** Shared SVG geometry constants so every chart on `/entwicklung/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 760;
 export const SHARED_PAD_LEFT = 76;
-export const SHARED_PAD_RIGHT = 24;
+export const SHARED_PAD_RIGHT = 36;
 
 export type HistorySeriesKind = "stat" | "stat-alt" | "accounts" | "overview-result" | "plan";
 
@@ -885,6 +885,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		accountCode: string;
 		fallbackKey: "propertyTaxB" | "tradeTax" | "incomeTax" | "turnoverTax";
 		shadeRank: number;
+		lineStyle: "solid" | "dashed" | "dotted";
 		markerShape: "circle" | "square" | "diamond" | "triangle";
 	}
 	const TAX_SPECS: readonly TaxSpec[] = [
@@ -895,6 +896,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			accountCode: "4012000",
 			fallbackKey: "propertyTaxB",
 			shadeRank: 0,
+			lineStyle: "solid",
 			markerShape: "circle",
 		},
 		{
@@ -903,7 +905,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			overviewCode: "gewerbesteuer",
 			accountCode: "4013000",
 			fallbackKey: "tradeTax",
-			shadeRank: 1,
+			shadeRank: 2,
+			lineStyle: "dashed",
 			markerShape: "square",
 		},
 		{
@@ -912,7 +915,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			overviewCode: "einkommensteuer_anteil",
 			accountCode: "4021000",
 			fallbackKey: "incomeTax",
-			shadeRank: 2,
+			shadeRank: 4,
+			lineStyle: "solid",
 			markerShape: "diamond",
 		},
 		{
@@ -921,7 +925,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			overviewCode: "umsatzsteuer_anteil",
 			accountCode: "4022000",
 			fallbackKey: "turnoverTax",
-			shadeRank: 3,
+			shadeRank: 1,
+			lineStyle: "dotted",
 			markerShape: "triangle",
 		},
 	];
@@ -1005,7 +1010,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					unitLabel: fsCopy.units.EUR,
 					colorSlot: color.slot,
 					colorShade: shade,
-					lineStyle: "solid",
+					lineStyle: item.spec.lineStyle,
 					markerShape: item.spec.markerShape,
 					seriesKind: "stat",
 					connectLine: true,
@@ -1038,7 +1043,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				});
 			}
 
-			// 2. Annual accounts series (SECOND, differently marked dashed + hollow series; NEVER joined to stat!).
+			// 2. Annual accounts series (SECOND, differently marked dashed + hollow neutral series; NEVER joined to stat!).
 			if (item.accMap.size > 0) {
 				hasAccountsSeries = true;
 				for (const v of item.accMap.values()) allTaxEurVals.push(v);
@@ -1046,8 +1051,8 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 					id: `${item.spec.id}-accounts`,
 					label: `${item.label} (${dev.kindAccounts})`,
 					unitLabel: fsCopy.units.EUR,
-					colorSlot: color.slot,
-					colorShade: shade,
+					colorSlot: "neutral",
+					colorShade: shadeForRank(item.spec.shadeRank),
 					lineStyle: "dashed",
 					markerShape: item.spec.markerShape,
 					seriesKind: "accounts",

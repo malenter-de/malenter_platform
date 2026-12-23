@@ -1351,7 +1351,7 @@ export const de = {
 		breakLegend: "Bruch (neue Zählweise)",
 		sourceSwitchLegend: "Quellenwechsel",
 		planLegend: "Ansatz (Haushaltsplan, nicht Ist)",
-		accountsLegend: "Jahresabschluss (genau)",
+		accountsLegend: "Jahresabschluss (gestrichelt, hohl)",
 		overviewResultLegend: "Haushaltsplan-Übersicht (Ergebnis, auf 1.000 € gerundet)",
 		overviewPlanLegend: "Haushaltsplan-Übersicht (Ansatz, auf 1.000 € gerundet)",
 		statSourceLegend: "Amtliche Statistik",

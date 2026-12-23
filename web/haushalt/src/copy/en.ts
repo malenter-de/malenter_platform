@@ -1282,7 +1282,7 @@ export const en: Copy = {
 		breakLegend: "Break (new basis)",
 		sourceSwitchLegend: "Source switch",
 		planLegend: "Plan (budget plan, not actual)",
-		accountsLegend: "Annual accounts (exact)",
+		accountsLegend: "Annual accounts (dashed, hollow)",
 		overviewResultLegend: "Budget plan overview (result, rounded to €1,000)",
 		overviewPlanLegend: "Budget plan overview (plan, rounded to €1,000)",
 		statSourceLegend: "Official statistics",
