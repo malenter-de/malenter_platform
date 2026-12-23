@@ -539,6 +539,62 @@ export function mergeBreakNotes(lists: readonly (readonly ResolvedSeriesBreak[])
 	return out.sort((a, b) => a.year - b.year || a.kind.localeCompare(b.kind));
 }
 
+/** One documented series break grouped across all indicators that carry the exact same break text. */
+export interface GroupedDocumentedBreak {
+	year: number;
+	kind: string;
+	text: string;
+	series: string[];
+}
+
+/**
+ * Group every documented break across `financeStats` indicators (and optional
+ * `taxOverview` breaks) by `(year, kind, text)` while collecting **all**
+ * affected series labels so no break is misattributed to only the first series.
+ */
+export function groupDocumentedSeriesBreaks(
+	financeStats: FinanceStats | null | undefined,
+	taxOverview:
+		| { breaks?: readonly { fiscal_year: number; kind: string; text_de: string; text_en: string }[] }
+		| null
+		| undefined,
+	locale: Locale,
+): GroupedDocumentedBreak[] {
+	const byKey = new Map<string, GroupedDocumentedBreak>();
+	const addEntry = (year: number, kind: string, text: string, seriesName: string) => {
+		const trimmed = text.trim();
+		if (!trimmed) return;
+		const key = `${year}:${kind}:${trimmed}`;
+		const existing = byKey.get(key);
+		if (existing) {
+			if (!existing.series.includes(seriesName)) {
+				existing.series.push(seriesName);
+			}
+		} else {
+			byKey.set(key, { year, kind, text: trimmed, series: [seriesName] });
+		}
+	};
+
+	if (financeStats) {
+		for (const ind of financeStats.indicators) {
+			const label = locale === "de" ? ind.label_de : ind.label_en;
+			for (const brk of ind.breaks ?? []) {
+				addEntry(brk.fiscal_year, brk.kind, locale === "de" ? brk.text_de : brk.text_en, label);
+			}
+		}
+	}
+	if (taxOverview?.breaks?.length) {
+		const overviewSeries = copy[locale].development.overviewResultLegend;
+		for (const brk of taxOverview.breaks) {
+			addEntry(brk.fiscal_year, brk.kind, locale === "de" ? brk.text_de : brk.text_en, overviewSeries);
+		}
+	}
+
+	return [...byKey.values()].sort(
+		(a, b) => a.year - b.year || a.kind.localeCompare(b.kind) || (a.series[0] ?? "").localeCompare(b.series[0] ?? ""),
+	);
+}
+
 /**
  * Resolve chart break markers for one series: prefers documented `series.breaks`
  * verbatim from the API payload and falls back to `detectFinanceStatsCensusBreaks`

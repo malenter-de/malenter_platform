@@ -1126,8 +1126,8 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 		for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 			assert.match(
 				breakLine,
-				new RegExp(`\\b${yr}:\\s*[^|\\n]{20,}`),
-				`${locale}: F6 break year ${yr} must be followed by explanatory text, got: ${breakLine}`,
+				new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
+				`${locale}: F6/M1 break year ${yr} must name affected series and explanatory text, got: ${breakLine}`,
 			);
 		}
 	}
@@ -1180,8 +1180,8 @@ test("F6 (synthetic): compact overview brief keeps explanatory text for every de
 	for (const yr of [2010, 2013, 2016, 2019, 2022, 2024]) {
 		assert.match(
 			breakLine,
-			new RegExp(`\\b${yr}:\\s*[^|\\n]{20,}`),
-			`F6: break year ${yr} lost its text under trimming: ${breakLine}`,
+			new RegExp(`\\b${yr}\\s*\\([^)]+\\):\\s*[^|\\n]{20,}`),
+			`F6/M1: break year ${yr} lost its series or text under trimming: ${breakLine}`,
 		);
 	}
 });

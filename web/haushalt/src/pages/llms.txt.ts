@@ -44,6 +44,7 @@ import {
 } from "../lib/api/index.ts";
 import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
+import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
@@ -357,40 +358,15 @@ export const GET: APIRoute = async ({ site }) => {
 		const fsOpenApiUrl = abs(openApiRoutes.finanzstatistik);
 		const fsApiAreasUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats"));
 		const fsApiAreaUrl = financeStatsFrozenApiUrl(site, fsLabel, joinPath("v1", "finance-stats", ars));
-		const fsBreakLines: string[] = [];
-		const seenFsBreaks = new Set<string>();
-		for (const ind of financeStats.indicators) {
-			for (const brk of ind.breaks ?? []) {
-				const text = brk.text_en.trim();
-				const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
-				if (seenFsBreaks.has(key)) continue;
-				seenFsBreaks.add(key);
-				fsBreakLines.push(
-					`- ${fill(t.financeStatsBreakLine, {
-						year: brk.fiscal_year,
-						kind: brk.kind,
-						series: ind.label_en,
-						text,
-					})}`,
-				);
-			}
-		}
-		if (taxOverview?.breaks?.length) {
-			for (const brk of taxOverview.breaks) {
-				const text = brk.text_en.trim();
-				const key = `${brk.fiscal_year}:${brk.kind}:${text}`;
-				if (seenFsBreaks.has(key)) continue;
-				seenFsBreaks.add(key);
-				fsBreakLines.push(
-					`- ${fill(t.financeStatsBreakLine, {
-						year: brk.fiscal_year,
-						kind: brk.kind,
-						series: copy.en.development.overviewResultLegend,
-						text,
-					})}`,
-				);
-			}
-		}
+		const fsBreakLines = groupDocumentedSeriesBreaks(financeStats, taxOverview, "en").map(
+			(brk) =>
+				`- ${fill(t.financeStatsBreakLine, {
+					year: brk.year,
+					kind: brk.kind,
+					series: brk.series.join("; "),
+					text: brk.text,
+				})}`,
+		);
 		financeStatsSection.push(
 			`## ${t.financeStatsHeading}`,
 			"",
