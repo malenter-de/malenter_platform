@@ -65,6 +65,7 @@ import {
 	type RawItemCourseYear,
 } from "./items-course.ts";
 import { buildSearchHaystack, normalizeSearchText } from "./search.ts";
+import { sumSentence } from "./sum-sentence.ts";
 import {
 	buildAccountLinesSupplementNotice,
 	buildChildrenSupplementNotice,
@@ -2043,7 +2044,14 @@ export function prepareTopicExplorer(
 		centreLabel: fill(centreTpl, { year: fiscalYear }),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
-		sumSummaryDetail: fill(exp.sumDetail, { exactAmount: exactTotal }),
+		sumSummaryDetail:
+			primaryTotal !== null
+				? sumSentence(
+						explorerParts.map((part) => topicPartMeasure(part, measure) ?? 0),
+						primaryTotal,
+						locale,
+					)
+				: fill(exp.sumDetail, { exactAmount: exactTotal }),
 		rows,
 		segments,
 		otherNote,
@@ -2220,20 +2228,22 @@ export function prepareTopicAccountExplorer(params: {
 		}),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
-		sumSummaryDetail: accounts.taxOverviewSource
-			? accounts.totalIsExactPrinted && accounts.totalAmount !== null
-				? accounts.listedEntriesSum !== null &&
-					accounts.listedEntriesSum !== undefined &&
-					accounts.listedEntriesSum !== accounts.totalAmount
-					? fill(exp.sumDetailPrintedWithRoundedParts, {
-							exactAmount: exactTotal,
-							partsExact: formatEuroExact(accounts.listedEntriesSum, locale),
-						})
-					: accounts.hasCalculatedRemainder
-						? fill(exp.sumDetailPrintedWithRoundedPartsAndRemainder, { exactAmount: exactTotal })
-						: fill(exp.sumDetailPrintedWithRoundedPartsEqual, { exactAmount: exactTotal })
-				: fill(exp.sumDetailRounded, { exactAmount: exactTotal })
-			: fill(exp.sumDetail, { exactAmount: exactTotal }),
+		sumSummaryDetail:
+			accounts.totalAmount !== null
+				? sumSentence(
+						accounts.entries.map((entry) => entry.amount),
+						accounts.totalAmount,
+						locale,
+						accounts.taxOverviewSource
+							? {
+									roundedParts: {
+										totalIsExactPrinted: Boolean(accounts.totalIsExactPrinted),
+										hasCalculatedRemainder: Boolean(accounts.hasCalculatedRemainder),
+									},
+								}
+							: undefined,
+					)
+				: fill(exp.sumDetail, { exactAmount: exactTotal }),
 		rows,
 		segments,
 		otherNote,

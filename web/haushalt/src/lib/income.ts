@@ -1645,22 +1645,20 @@ export function prepareIncomeKindExplorer(params: {
 	const shortAmount = displayTotal !== null ? formatAmtShort(displayTotal) : t.lensView.notReported;
 	const exactAmount = displayTotal !== null ? formatAmtExact(displayTotal) : t.lensView.notReported;
 
-	const sumSummaryDetail = extracted.taxOverviewSource
-		? (hasExactPrintedOverviewTotal || wholeRowAmount !== null) && displayTotal !== null
-			? combinedSum !== null && combinedSum !== displayTotal
-				? fill(t.explorer.sumDetailPrintedWithRoundedParts, {
-						exactAmount,
-						partsExact: formatAmtExact(combinedSum),
-					})
-				: hasCalculatedRemainder
-					? fill(t.explorer.sumDetailPrintedWithRoundedPartsAndRemainder, { exactAmount })
-					: fill(t.explorer.sumDetailPrintedWithRoundedPartsEqual, { exactAmount })
-			: fill(t.explorer.sumDetailRounded, { exactAmount })
-		: displayTotal !== null
+	const sumSummaryDetail =
+		displayTotal !== null
 			? sumSentence(
 					parts.map((p) => p.amount),
 					displayTotal,
 					locale,
+					extracted.taxOverviewSource
+						? {
+								roundedParts: {
+									totalIsExactPrinted: hasExactPrintedOverviewTotal || wholeRowAmount !== null,
+									hasCalculatedRemainder,
+								},
+							}
+						: undefined,
 				)
 			: fill(t.explorer.sumDetail, { exactAmount });
 

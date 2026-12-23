@@ -1475,6 +1475,26 @@ test("R1 F3: 2026 exact printed totals stay unchanged from main on topic and inc
 		assert.ok(courseIdx > 0, "expected items-course table on /2026/einnahmen/zuwendungen/");
 		const courseSection = stripTags(transfersHtml.slice(courseIdx, courseIdx + 6000));
 		assert.match(courseSection, /4121000[\s\S]*300\.000 €/);
+
+		// One place, one figure: /2026/einnahmen/zuwendungen/ replaces "Summe laut Nachtrag" with
+		// key grants 4111000 & 4112000 plus one named residual while keeping other contributing
+		// units in the same ring/list and rendering a single explorer and single course.
+		const transfersDe = stripTags(transfersHtml);
+		assert.doesNotMatch(transfersDe, /Summe laut Nachtrag/);
+		assert.match(transfersDe, /6\.059\.000 €/);
+		assert.match(transfersDe, /283\.000 €/);
+		assert.match(transfersDe, /231\.700 €/);
+		assert.match(transfersDe, /Zusammen:\s*8,0 Mio\. €\s*\(genau 7\.973\.700 €/);
+		assert.equal(
+			(transfersHtml.match(/data-items-course-table/g) ?? []).length,
+			1,
+			"expected exactly one items-course table on /2026/einnahmen/zuwendungen/",
+		);
+		assert.match(
+			transfersHtml,
+			/\/2026\/einheit\/produktbudget-21101\//,
+			"other contributing units must remain linked in the same list",
+		);
 	});
 });
 
