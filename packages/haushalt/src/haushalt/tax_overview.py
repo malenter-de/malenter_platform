@@ -411,11 +411,11 @@ def _classify_unlabeled_column(
         if checked > 0:
             if not diffs:
                 return "result"
-            # A column whose lines agree with annual accounts except for at most 2
-            # isolated exceptions (and fewer diffs than checked lines) is a result
-            # column so each specific discrepancy is flagged rather than hiding the
-            # whole column as a plan (also when fiscal_year == source_plan_year - 1).
-            if len(diffs) > 2 or len(diffs) >= checked:
+            # A column whose lines agree with annual accounts on at least half
+            # of compared items with at most 2 isolated exceptions is a result column
+            # so each specific discrepancy is flagged rather than hiding the whole
+            # column as a plan (also when fiscal_year == source_plan_year - 1).
+            if len(diffs) > 2 or len(diffs) * 2 > checked:
                 return "plan"
             return "result"
     if footnote_text and "kameral" in footnote_text.lower():
