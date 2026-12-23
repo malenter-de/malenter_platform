@@ -777,8 +777,9 @@ test("prepareDevelopmentPageModel builds aligned 4-question model with gaps, bre
 // ---------------------------------------------------------------------------
 
 test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statistik/, cross-links, machine outputs, alignment, 320px, dark, print & axe-core", async () => {
-	const tmpBase = await mkdtemp(path.join(repoRoot, "_workspace", "dev-test-"));
-	await mkdir(tmpBase, { recursive: true });
+	const wsRoot = path.join(repoRoot, "_workspace");
+	await mkdir(wsRoot, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(wsRoot, "dev-test-"));
 	const budgetApiDir = path.join(tmpBase, "haushalt-api");
 	const statsApiDir = path.join(tmpBase, "finanzstatistik-api");
 	const distFull = path.join(tmpBase, "dist-full");
