@@ -48,6 +48,7 @@ import {
 	getUnit,
 	loadAreaEnglishNames,
 	loadLevelConfig,
+	loadOutsideCoreBudgetNotes,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -77,6 +78,7 @@ import { extractInternalCharges, FEEDS_ORDINARY_EXPENSES } from "../lib/explain.
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
 import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
+import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
 import { buildUnitContext } from "../lib/plan-header.ts";
@@ -93,6 +95,7 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
 import {
 	buildCsvHeaders,
+	buildResultBridgeLine,
 	buildTermNotes,
 	buildTotalsStripItems,
 	buildUnitEyebrow,
@@ -117,10 +120,11 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, areasEn, levelConfig] = await Promise.all([
+const [budget, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
 	getBudget(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadLevelConfig(selected.area.ars),
+	loadOutsideCoreBudgetNotes(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
@@ -291,6 +295,15 @@ const unitChartSupplementNotice =
 		: null;
 const unitSourceSupplementItems = buildSourceSupplementItems(unitSupplements, sourcePlanYear, locale);
 
+const unitResultBridge = buildResultBridgeLine({
+	income: activeIncome,
+	expenses: activeExpenses,
+	result: activeResult,
+	kinds: unitNode?.kinds,
+	colIdx: unitActiveColIdx,
+	locale,
+});
+
 const totalsStrip = buildTotalsStripItems({
 	income: activeIncome,
 	expenses: activeExpenses,
@@ -298,10 +311,16 @@ const totalsStrip = buildTotalsStripItems({
 	fiscalYear,
 	isActual: unitIsActual,
 	locale,
+	resultBridge: unitResultBridge,
 	termTracker: heroTermTracker,
 	supplementNumber: !unitIsActual ? (activeFig?.replaced?.supplement ?? latestUnitSupplement?.number ?? null) : null,
 	replaced: !unitIsActual ? (activeFig?.replaced ?? null) : null,
 });
+const outsideCoreBudgetNote =
+	activeExpenses === 0 ? resolveOutsideCoreBudgetNote(detail.unit, outsideCoreNotes, locale) : null;
+const outsideCoreBudgetNoteSegments = outsideCoreBudgetNote
+	? annotateTextWithTerms(outsideCoreBudgetNote, heroTermTracker)
+	: undefined;
 const assignedCodeNoteText = assignedCode
 	? fill(t.unitView.assignedCodeNote, { planYear: sourcePlanYear, code: assignedCode.code })
 	: null;
@@ -655,6 +674,16 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 			) : (
 				<p class="no-result-note">
 					{noResultPlanNoteSegments ? <TermText segments={noResultPlanNoteSegments} /> : t.unitView.noResultPlanNote}
+				</p>
+			)}
+
+			{outsideCoreBudgetNote && (
+				<p class="outside-core-note" data-outside-core-budget-note>
+					{outsideCoreBudgetNoteSegments ? (
+						<TermText segments={outsideCoreBudgetNoteSegments} />
+					) : (
+						outsideCoreBudgetNote
+					)}
 				</p>
 			)}
 
@@ -1094,6 +1123,18 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 	font-size: 0.84rem;
 	font-weight: 600;
 	color: var(--area-text);
+}
+
+.outside-core-note {
+	margin: 0;
+	padding: 0.55rem 0.85rem;
+	border-left: 3px solid var(--arbo-border-strong);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	background: var(--surface-2);
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--ink);
+	max-width: 68ch;
 }
 
 .share-sentence,

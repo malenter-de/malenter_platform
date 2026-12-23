@@ -548,7 +548,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 			}
 		}
 
-		// Confirm we walked every non-redirect fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary/askAi x2 + 404.html = 11,
+		// Confirm we walked every non-redirect fiscal-year/view HTML page (all built HTML minus overview/data/method/glossary/askAi/questions x2 + 404.html = 13,
 		// minus redirect stubs [retired task-root + duplicate /plan/ + /verlauf/ & /en/trend/], and minus /verlauf/aufgabe/ & /en/trend/task/ pages).
 		let redirectCount = 0;
 		for (const rel of allHtml) {
@@ -563,7 +563,7 @@ test("Requirements 2, 4, 5, 6, 7, 8, 9, 10, 11: full built-site verification of 
 		assert.equal(supplementCount, 2, "Expected 2026 supplement pages in both DE and EN");
 		assert.equal(
 			checkedPages,
-			allHtml.length - 11 - redirectCount - trendCount - supplementCount,
+			allHtml.length - 13 - redirectCount - trendCount - supplementCount,
 			"Must have walked every non-redirect fiscal-year/view HTML page",
 		);
 

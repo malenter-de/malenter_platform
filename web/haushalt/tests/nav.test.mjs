@@ -408,7 +408,9 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 			assert.ok(mainNavMatch, `${label}: missing main <nav class="nav-links">`);
 			const mainNavLinks = parseAnchors(mainNavMatch[1]);
 			const expectedMainNav =
-				locale === "de" ? ["Start", "Aufgaben A–Z", "Über die Jahre"] : ["Home", "Tasks A–Z", "Over the years"];
+				locale === "de"
+					? ["Start", "Aufgaben A–Z", "Über die Jahre", "Häufige Fragen"]
+					: ["Home", "Tasks A–Z", "Over the years", "Common questions"];
 			assert.deepEqual(
 				mainNavLinks.map((a) => a.text),
 				expectedMainNav,
@@ -501,6 +503,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Haushalt verstehen",
 								links: [
 									{ text: "Start", href: expectedHomeHref },
+									{ text: "Häufige Fragen", href: routes.questions.de },
 									{ text: "KI fragen", href: routes.askAi.de },
 									{ text: "Aufgaben A–Z", href: expectedDirectoryHref },
 									{ text: "Über die Jahre", href: trendRoute("de") },
@@ -538,6 +541,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 								heading: "Understanding the budget",
 								links: [
 									{ text: "Home", href: expectedHomeHref },
+									{ text: "Common questions", href: routes.questions.en },
 									{ text: "Ask AI", href: routes.askAi.en },
 									{ text: "Tasks A–Z", href: expectedDirectoryHref },
 									{ text: "Over the years", href: trendRoute("en") },

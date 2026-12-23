@@ -171,6 +171,125 @@ function requirePortalLocalizedUrls(
 	};
 }
 
+export interface UnitSynonymConfig {
+	readonly codes: readonly string[];
+	readonly unitNames: readonly string[];
+	readonly termsDe: readonly string[];
+	readonly termsEn: readonly string[];
+}
+
+export interface OutsideCoreBudgetNoteConfig {
+	readonly codes: readonly string[];
+	readonly unitKeys: readonly string[];
+	readonly noteDe: string;
+	readonly noteEn: string;
+}
+
+function parseOptionalStringArray(table: Record<string, unknown>, key: string, context: string): string[] {
+	const value = table[key];
+	if (value === undefined) return [];
+	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+		throw new Error(`${context}: expected array of strings for "${key}".`);
+	}
+	return (value as string[]).map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * Parse optional `[[unit_synonyms]]` entries from an `instance.toml` file.
+ * Each entry binds everyday German and English search words to product-framework
+ * codes and/or unit-name substrings, validated against released plan trees at
+ * build time.
+ */
+export function parseInstanceUnitSynonyms(raw: string, sourceLabel = "instance.toml"): UnitSynonymConfig[] {
+	const doc = parseToml(raw);
+	const rawList = doc.unit_synonyms;
+	if (rawList === undefined) return [];
+	if (!Array.isArray(rawList)) {
+		throw new Error(`${sourceLabel}: expected "unit_synonyms" to be an array of tables ([[unit_synonyms]]).`);
+	}
+	const out: UnitSynonymConfig[] = [];
+	rawList.forEach((entry, idx) => {
+		const ctx = `${sourceLabel}: unit_synonyms[${idx}]`;
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+			throw new Error(`${ctx} must be a TOML table.`);
+		}
+		const rec = entry as Record<string, unknown>;
+		const codes = parseOptionalStringArray(rec, "codes", ctx);
+		const unitNames = parseOptionalStringArray(rec, "unit_names", ctx);
+		const termsDe = parseOptionalStringArray(rec, "terms_de", ctx);
+		const termsEn = parseOptionalStringArray(rec, "terms_en", ctx);
+		if (codes.length === 0 && unitNames.length === 0) {
+			throw new Error(`${ctx}: must specify at least one code or unit_name.`);
+		}
+		if (termsDe.length === 0 && termsEn.length === 0) {
+			throw new Error(`${ctx}: must specify at least one term in terms_de or terms_en.`);
+		}
+		out.push({ codes, unitNames, termsDe, termsEn });
+	});
+	return out;
+}
+
+/**
+ * Parse optional `[[outside_core_budget]]` entries from an `instance.toml` file.
+ * Each entry explains in one documented sentence why a 0 € unit's task lies
+ * outside the core budget.
+ */
+export function parseInstanceOutsideCoreBudgetNotes(
+	raw: string,
+	sourceLabel = "instance.toml",
+): OutsideCoreBudgetNoteConfig[] {
+	const doc = parseToml(raw);
+	const rawList = doc.outside_core_budget;
+	if (rawList === undefined) return [];
+	if (!Array.isArray(rawList)) {
+		throw new Error(
+			`${sourceLabel}: expected "outside_core_budget" to be an array of tables ([[outside_core_budget]]).`,
+		);
+	}
+	const out: OutsideCoreBudgetNoteConfig[] = [];
+	rawList.forEach((entry, idx) => {
+		const ctx = `${sourceLabel}: outside_core_budget[${idx}]`;
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+			throw new Error(`${ctx} must be a TOML table.`);
+		}
+		const rec = entry as Record<string, unknown>;
+		const codes = parseOptionalStringArray(rec, "codes", ctx);
+		const unitKeys = parseOptionalStringArray(rec, "unit_keys", ctx);
+		const noteDe = typeof rec.note_de === "string" ? rec.note_de.trim() : "";
+		const noteEn = typeof rec.note_en === "string" ? rec.note_en.trim() : "";
+		if (codes.length === 0 && unitKeys.length === 0) {
+			throw new Error(`${ctx}: must specify at least one code or unit_key.`);
+		}
+		if (!noteDe || !noteEn) {
+			throw new Error(`${ctx}: requires both non-empty note_de and note_en.`);
+		}
+		out.push({ codes, unitKeys, noteDe, noteEn });
+	});
+	return out;
+}
+
+/**
+ * Resolve the configured outside-core-budget note for a unit whose running
+ * expenses in the active column are 0 €. Matches exact product-framework code
+ * or unit key; returns null when no entry matches.
+ */
+export function resolveOutsideCoreBudgetNote(
+	unit: { code?: string | null; key?: string | null },
+	notes: readonly OutsideCoreBudgetNoteConfig[],
+	locale: "de" | "en",
+): string | null {
+	const code = unit.code?.trim() ?? "";
+	const key = unit.key?.trim() ?? "";
+	for (const entry of notes) {
+		const codeHit = code.length > 0 && entry.codes.includes(code);
+		const keyHit = key.length > 0 && entry.unitKeys.includes(key);
+		if (codeHit || keyHit) {
+			return locale === "de" ? entry.noteDe : entry.noteEn;
+		}
+	}
+	return null;
+}
+
 /**
  * Parse and strictly validate the `[portal]` section of an `instance.toml` file.
  * Any missing or malformed entry throws an Error naming the exact field path

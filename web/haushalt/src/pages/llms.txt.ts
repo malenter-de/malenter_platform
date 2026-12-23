@@ -200,6 +200,8 @@ export const GET: APIRoute = async ({ site }) => {
 	const askAiDeUrl = abs(routes.askAi.de);
 	const askAiEnUrl = abs(routes.askAi.en);
 	const openApiUrl = abs(openApiRoutes.haushalt);
+	const questionsDeUrl = abs(routes.questions.de);
+	const questionsEnUrl = abs(routes.questions.en);
 	const glossaryDeUrl = abs(routes.glossary.de);
 	const glossaryEnUrl = abs(routes.glossary.en);
 	const glossaryJsonUrl = abs(machineJsonRoutes.glossary);
@@ -452,6 +454,8 @@ export const GET: APIRoute = async ({ site }) => {
 		"",
 		`## ${t.portalHeading}`,
 		"",
+		`- ${t.questionsDeLabel}: ${questionsDeUrl}`,
+		`- ${t.questionsEnLabel}: ${questionsEnUrl}`,
 		`- ${t.glossaryDeLabel}: ${glossaryDeUrl}`,
 		`- ${t.glossaryEnLabel}: ${glossaryEnUrl}`,
 		`- ${t.glossaryJsonLabel}: ${glossaryJsonUrl}`,

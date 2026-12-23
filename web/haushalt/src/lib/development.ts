@@ -34,6 +34,7 @@ import {
 	buildCombinedTaxRates,
 	buildFinanceStatsSourceFiles,
 	type ChartYTick,
+	deduplicateAxisTicks,
 	detectFinanceStatsCensusBreaks,
 	extractSeriesBreaks,
 	type FinanceStatsSourceCard,
@@ -375,7 +376,7 @@ function buildZeroBaselineTicks(
 				: formatEuroExact(Math.round(val), locale);
 		ticks.push({ value: val, label });
 	}
-	return ticks;
+	return deduplicateAxisTicks(ticks);
 }
 
 function buildHistoryCell(

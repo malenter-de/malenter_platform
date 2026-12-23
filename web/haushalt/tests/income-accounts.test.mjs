@@ -1676,8 +1676,10 @@ en = "https://malenter.de/en/#budget"
 				);
 				assert.deepEqual(
 					navLabels,
-					locale === "de" ? ["Start", "Aufgaben A–Z", "Über die Jahre"] : ["Home", "Tasks A–Z", "Over the years"],
-					`${route} (${locale}): header main nav must hold the exact 3 entries`,
+					locale === "de"
+						? ["Start", "Aufgaben A–Z", "Über die Jahre", "Häufige Fragen"]
+						: ["Home", "Tasks A–Z", "Over the years", "Common questions"],
+					`${route} (${locale}): header main nav must hold the exact 4 entries`,
 				);
 				assert.match(headerHtml, /class="[^"]*plan-years/, `${route}: header must include year choice`);
 				const trailHtml = pageHtml.match(/<nav\b[^>]*class="[^"]*trail[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";

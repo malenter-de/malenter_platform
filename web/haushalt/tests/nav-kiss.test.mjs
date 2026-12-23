@@ -148,8 +148,8 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 		// AC 1 & AC 2 & AC 11: Main nav, phone menu, excluded links, no
 		// data-nav-compact, and <link rel="alternate" type="text/plain">
 		// ------------------------------------------------------------------
-		await t.test("AC 1, 2, 11: identical 3-entry main nav & phone menu, clean header/menu, alternate text link", () => {
-			assert.equal("questions" in routes, false, "/fragen/ must not exist before package hh-questions");
+		await t.test("AC 1, 2, 11: identical 4-entry main nav & phone menu, clean header/menu, alternate text link", () => {
+			assert.equal("questions" in routes, true, "/fragen/ must exist after package hh-questions");
 			const forbiddenInHeader = [
 				"/ki-fragen/",
 				"/en/ask-ai/",
@@ -165,7 +165,9 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 
 			for (const { rel, html, locale } of contentHtml) {
 				const expectedEntries =
-					locale === "de" ? ["Start", "Aufgaben A–Z", "Über die Jahre"] : ["Home", "Tasks A–Z", "Over the years"];
+					locale === "de"
+						? ["Start", "Aufgaben A–Z", "Über die Jahre", "Häufige Fragen"]
+						: ["Home", "Tasks A–Z", "Over the years", "Common questions"];
 				const expectedMainNavLabel = locale === "de" ? "Hauptmenü" : "Main";
 				const expectedPhoneNavLabel = locale === "de" ? "Seitenmenü" : "Site menu";
 
@@ -248,6 +250,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						{ route: "/daten/", name: "Quellen und Daten", inNav: false, in404: true, checkH1: true },
 						{ route: "/2026/verzeichnis/", name: "Aufgaben A–Z", inNav: true, in404: true, checkH1: true },
 						{ route: "/verlauf/aufgabe/", name: "Über die Jahre", inNav: true, in404: true, checkH1: false },
+						{ route: "/fragen/", name: "Häufige Fragen", inNav: true, in404: true, checkH1: true },
 						// AskAi.astro is untouched per brief #5 (owned by hh-ask-short); check trail/footer/404.
 						{ route: "/ki-fragen/", name: "KI fragen", inNav: false, in404: true, checkH1: false },
 					],
@@ -258,6 +261,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						{ route: "/en/data/", name: "Sources and data", inNav: false, in404: false, checkH1: true },
 						{ route: "/en/2026/index/", name: "Tasks A–Z", inNav: true, in404: false, checkH1: true },
 						{ route: "/en/trend/task/", name: "Over the years", inNav: true, in404: false, checkH1: false },
+						{ route: "/en/questions/", name: "Common questions", inNav: true, in404: false, checkH1: true },
 						{ route: "/en/ask-ai/", name: "Ask AI", inNav: false, in404: false, checkH1: false },
 					],
 				};
@@ -584,39 +588,26 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 		browser = await launchCdpBrowser(chromeBin);
 
 		// AC 3: 1280 px and 1120 px (70 rem) single-line <= 72 px, uniform font size, 0 overflow,
-		// tested on / and longest-status year (2025) + 2 neighbor years (2024), DE & EN, including trial 4th entry.
+		// tested on / and longest-status year (2025) + 2 neighbor years (2024), DE & EN, with all 4 real entries.
 		await t.test(
 			"AC 3 (Chromium 1280px & 1120px): one-line header <= 72 px, uniform font size, zero overflow",
 			async () => {
 				for (const vw of [1280, DESKTOP_BREAKPOINT_PX]) {
 					await browser.setViewport(vw, 900);
-					for (const [route, trial4th] of [
-						["/", "Häufige Fragen"],
-						["/en/", "Common questions"],
-						["/2025/", "Häufige Fragen"],
-						["/en/2025/", "Common questions"],
-						["/2024/", "Häufige Fragen"],
-						["/en/2024/", "Common questions"],
-					]) {
+					for (const route of ["/", "/en/", "/2025/", "/en/2025/", "/2024/", "/en/2024/"]) {
 						await browser.goto(`${srvAccounts.origin}${route}`);
 						const m = await browser.eval(`(() => {
 						const nav = document.querySelector("nav.nav-links");
-						const linksBefore = [...nav.querySelectorAll("a")];
-						const fontSizesBefore = [...new Set(linksBefore.map((a) => getComputedStyle(a).fontSize))];
-						const tpl = linksBefore.find((a) => !a.hasAttribute("aria-current")) ?? linksBefore[0];
-						const trial = tpl.cloneNode(true);
-						trial.href = "#trial";
-						trial.removeAttribute("aria-current");
-						trial.textContent = ${JSON.stringify(trial4th)};
-						nav.appendChild(trial);
 						const links = [...nav.querySelectorAll("a")];
+						const fontSizes = [...new Set(links.map((a) => getComputedStyle(a).fontSize))];
 						const tops = links.map((a) => Math.round(a.getBoundingClientRect().top));
 						const hdr = document.querySelector("header.site-nav");
 						return {
 							navVisible: getComputedStyle(nav).display !== "none",
+							linkCount: links.length,
 							headerH: Math.round(hdr.getBoundingClientRect().height),
 							spread: Math.max(...tops) - Math.min(...tops),
-							fontSizesBefore,
+							fontSizes,
 							overflow: document.documentElement.scrollWidth > window.innerWidth,
 						};
 					})()`);
@@ -625,13 +616,10 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 							true,
 							`${vw}px ${route}: desktop nav must be visible at >= ${DESKTOP_BREAKPOINT_PX}px`,
 						);
+						assert.equal(m.linkCount, 4, `${vw}px ${route}: expected 4 desktop nav links, got ${m.linkCount}`);
 						assert.ok(m.headerH <= 72, `${vw}px ${route}: header height ${m.headerH}px > 72px`);
 						assert.ok(m.spread <= 2, `${vw}px ${route}: nav links wrapped (spread=${m.spread}px)`);
-						assert.equal(
-							m.fontSizesBefore.length,
-							1,
-							`${vw}px ${route}: nav font sizes must be uniform, got ${m.fontSizesBefore}`,
-						);
+						assert.equal(m.fontSizes.length, 1, `${vw}px ${route}: nav font sizes must be uniform, got ${m.fontSizes}`);
 						assert.equal(m.overflow, false, `${vw}px ${route}: horizontal overflow`);
 					}
 				}
@@ -687,7 +675,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 						assert.equal(m.rows, 2, `${vw}px ${route}: header must have 2 rows, got ${m.rows}`);
 						assert.ok(m.menuH >= 44, `${vw}px ${route}: Menü target ${m.menuH}px < 44px`);
 						assert.ok(m.langH >= 44, `${vw}px ${route}: language target ${m.langH}px < 44px`);
-						assert.equal(m.menuLinks.length, 3, `${vw}px ${route}: expected 3 menu links, got ${m.menuLinks}`);
+						assert.equal(m.menuLinks.length, 4, `${vw}px ${route}: expected 4 menu links, got ${m.menuLinks}`);
 						assert.ok(
 							m.moreAria.length > 0 && !m.moreAria.includes("↓"),
 							`${vw}px ${route}: more-pages aria-label must omit arrow: "${m.moreAria}"`,

@@ -99,10 +99,19 @@ export type {
 	AreaEnglishNames,
 	LevelConfig,
 	LevelPlainNames,
+	OutsideCoreBudgetNoteConfig,
 	PortalConfig,
 	PortalLocalizedLinks,
+	UnitSynonymConfig,
 } from "./instance.ts";
-export { loadAccountingSwitch, loadAreaEnglishNames, loadLevelConfig, loadPortalConfigSync } from "./instance.ts";
+export {
+	loadAccountingSwitch,
+	loadAreaEnglishNames,
+	loadLevelConfig,
+	loadOutsideCoreBudgetNotes,
+	loadPortalConfigSync,
+	loadUnitSynonyms,
+} from "./instance.ts";
 export type {
 	Population,
 	PopulationArea,

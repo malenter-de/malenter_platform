@@ -177,6 +177,8 @@ export const en: Copy = {
 			"{municipality} since {firstYear}: debt, taxes, tax rates, and district and state flows as long series with marked breaks.",
 		askAiDescription:
 			"Ask questions about the {municipality} budget with ChatGPT, Gemini or Claude: copy one text, paste it into your own AI app, and ask in your own words.",
+		questionsDescription:
+			"Common questions about the {municipality} budget: short answers with current figures, direct links and clear portal limits.",
 		compactBriefTitle: "Budget {municipality}: {title} (plain text)",
 		notFoundTitle: "Page not found",
 		notFoundDescription: "The requested page does not exist in this budget portal.",
@@ -820,7 +822,9 @@ export const en: Copy = {
 		searchHint: "Filters by name, product code and everyday words.",
 		searchClear: "Clear search",
 		askAiBesidePrompt: "Rather ask?",
-		searchEmptyAskPrefix: "Nothing found? Try",
+		searchEmptyAskPrefix: "Nothing found? Continue to:",
+		questionsHeading: "Common questions",
+		questionsKind: "Common question",
 		searchStatusAll: "Showing all {count} entries.",
 		searchStatusNone: "No matches for “{query}”.",
 		searchStatusOne: "1 match for “{query}”.",
@@ -1204,6 +1208,7 @@ export const en: Copy = {
 		indicatorChartSentence: "{label} from {firstYear} to {lastYear} ({unit}, not adjusted for inflation).",
 		indicatorChartAltPrefix: "Bar chart of {label} ({firstYear} to {lastYear}, not adjusted for inflation):",
 		indicatorLatestTag: "Latest {year}: {amount}",
+		zeroSeriesSentence: "{label} ({firstYear}–{lastYear}): {zero} in every reported year ({source}).",
 		taxRatesSectionHeading: "Local tax assessment rates ({firstYear}–{lastYear})",
 		taxRatesChartCaption: "Local tax assessment rates over time ({firstYear}–{lastYear})",
 		taxRatesChartSentence:
@@ -1568,6 +1573,8 @@ export const en: Copy = {
 			"Product areas and product groups sort tasks by the state framework. Select an entry to explore deeper into the budget.",
 		areasYearLink: "View the full {year} budget",
 		topicsHeading: "Frequently searched",
+		questionsPrompt: "Answers to the most common questions:",
+		questionsLink: "Common questions",
 		trendLinkPrefix: "As a table and by task:",
 		trendLink: "Over the years",
 		sourceLinePrefix: "Source:",
@@ -1586,6 +1593,10 @@ export const en: Copy = {
 		resultSurplus: "Surplus",
 		resultDeficit: "Deficit",
 		resultBalanced: "Balanced",
+		bridgeInternal: "plus internal charges: {amount}",
+		bridgeInterest: "plus interest: {amount}",
+		bridgeBoth: "plus internal charges and interest: {amount}",
+		bridgeOther: "plus other items: {amount}",
 	},
 	lensView: {
 		lensControlLabel: "Group by",
@@ -2364,6 +2375,8 @@ export const en: Copy = {
 		fiscalYearsLabel: "Fiscal years in dataset",
 		fiscalYearItem: "{year} ({status})",
 		portalHeading: "Portal pages and machine-readable catalogues",
+		questionsDeLabel: "Common questions (German)",
+		questionsEnLabel: "Common questions (English)",
 		glossaryDeLabel: "Glossary (German)",
 		glossaryEnLabel: "Glossary (English)",
 		glossaryJsonLabel: "Machine-readable glossary (German & English, JSON)",
@@ -2466,6 +2479,8 @@ export const en: Copy = {
 	askAi: {
 		heading: "Ask with ChatGPT, Gemini or Claude",
 		lead: "Ask questions about the budget of {municipality} in your own words – using the free version of your everyday AI app, with no extra sign-up or installation.",
+		questionsLinkIntro: "Short answers with figures are also available directly here:",
+		questionsLinkLabel: "Common questions",
 		step1Heading: "1. Copy the text",
 		step1Intro:
 			"This short text gives your AI app the addresses of the budget files and asks it to open only the one or two that fit and answer strictly from them.",
@@ -2842,5 +2857,194 @@ export const en: Copy = {
 		slugPlaceholder: "<slug>",
 		notReported: "not reported",
 		dash: "–",
+	},
+	dataGaps: {
+		documentsLinkLabel: "Original documents under Sources and data",
+		comparisonLinkLabel: "{name} ({host})",
+		items: {
+			reserves: {
+				title: "Reserves and balance sheet",
+				sentence: "Reserves, equity and cash balances are not in this portal; they stand in the closing balance sheet.",
+			},
+			staffPlan: {
+				title: "Staff plan",
+				sentence: "This portal does not hold the staff plan; it stands in the original budget plan.",
+			},
+			municipalWorks: {
+				title: "Municipal utilities and separate enterprises",
+				sentence: "Municipal companies and utilities sit outside the core budget and keep separate accounts.",
+			},
+			comparison: {
+				title: "Comparison with other municipalities",
+				sentenceWithSource:
+					"Figures for other municipalities are not in this portal; comparisons are available on Wegweiser Kommune.",
+				sentenceNoSource:
+					"Figures for other municipalities are not in this portal; comparisons are available on official statistics portals.",
+			},
+			reasons: {
+				title: "Reasons for changes",
+				sentence:
+					"This portal does not state reasons for changes; explanations stand in the preliminary report of the original documents.",
+			},
+		},
+	},
+	questions: {
+		heading: "Common questions",
+		eyebrow: "At a glance",
+		introSentences: [
+			"A budget plan sets out how much money the municipality expects to receive and spend.",
+			"Day-to-day running costs stand in the result plan, such as childcare, staff and roads.",
+			"Buildings, investments and loans stand separately in the financial plan.",
+			"A plan shows planned amounts, while annual accounts show what was actually spent.",
+		],
+		topAskAiPrompt: "Want to ask your own question?",
+		bottomAskAiPrompt: "Did not find your question?",
+		askAiLinkLabel: "Ask AI",
+		notInPortalLabel: "Not held in this portal",
+		independentLabel: "Independent portal, not an official site",
+		statusPlanned: "planned",
+		statusActual: "actual",
+		statusPlanWithSupplement: "planned, incl. {ordinal} supplement",
+		statusStatsActual: "actual, official statistics",
+		statusTaxRatesBylaw: "budget bylaw",
+		statusTaxRatesStats: "official statistics",
+		q1: {
+			question: "What is a municipal budget – and what does “deficit” mean?",
+			figure: "{year} ({status}): {result} {word}",
+			bodyDeficit:
+				"A deficit means running expenses exceed running income. That covers day-to-day operations, not total debt.",
+			bodySurplus:
+				"A surplus means running income exceeds running expenses. That covers day-to-day operations, not total debt.",
+			bodyBalanced:
+				"Balanced means running income and expenses match. That covers day-to-day operations, not total debt.",
+			linkLabel: "View {year} budget",
+		},
+		q2: {
+			question: "How high is {municipality}'s debt – and is new debt being added?",
+			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
+			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
+			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} new loans",
+			bodyDebtWithNewLoans:
+				"New loans are planned for {planYear}; exact amounts stand in the financial plan. The long series shows the trend.",
+			bodyDebtNoNewLoans: "No new loans are planned for {planYear}. The long series shows the trend.",
+			bodyDebtOnly: "This shows core-budget debt according to official statistics. The long series shows the trend.",
+			bodyLoansOnly:
+				"New loans and repayments stand in the financial plan. Official debt figures are not included here yet.",
+			linkDevelopment: "Debt under Long-term development",
+			linkInvestments: "Investments and loans {year}",
+		},
+		q3: {
+			question: "Where does my tax euro go?",
+			figureFlow: "{year} ({status}): {amount} taxes ({share} of the budget)",
+			figureIncome: "{year} ({status}): {amount} taxes ({share} of running income)",
+			body: "Taxes are not tied to one single task. They enter general funds and help pay for all tasks.",
+			linkFlow: "Money flow in the {year} budget",
+			linkIncome: "Income {year}",
+		},
+		q4: {
+			question: "Why is there a supplementary budget – and what changed?",
+			figureResult: "{ordinal} supplement {year}: result {after} instead of {before}",
+			figureInvestments: "{ordinal} supplement {year}: investments {after} instead of {before}",
+			bodyWithInvestments: "Planned investments changed from {beforeInv} to {afterInv}. {reasonsGap}",
+			bodyResultOnly: "The municipality adjusted its running plan during the year. {reasonsGap}",
+			linkLabel: "{ordinal} supplementary budget {year}",
+		},
+		q5: {
+			question: "What does {municipality} spend the most money on?",
+			figure: "{year} ({status}): {topList}",
+			body: "Running expenses total {total} overall. The year overview lists every area.",
+			linkLabel: "All tasks {year}",
+		},
+		q6: {
+			question: "How much do childcare and schools cost – and how much does {municipality} subsidise?",
+			figureTopic: "{year} ({status}): {name} {exp} (subsidy {sub})",
+			figureTask: "{year} ({status}): {name} {exp}",
+			bodyWithOther:
+				"Own income covers {inc} of costs; {municipality} pays the rest. You can also look up {otherName} in the portal.",
+			bodySingle: "Own income covers {inc} of costs. {municipality} pays the rest.",
+			linkTopic: "Topic {name} {year}",
+			linkTask: "{name} {year}",
+		},
+		q7: {
+			question: "Which building projects and investments are planned?",
+			figureWithCount: "{year} ({status}): {amount} for {count} projects",
+			figureNoCount: "{year} ({status}): {amount}",
+			bodySimple:
+				"Investments stand in the financial plan, separate from running costs. The overview lists every project.",
+			linkLabel: "Investments and loans {year}",
+		},
+		q8: {
+			question: "Why is property tax rising – where are the current tax rates?",
+			figureTwo: "{year} ({source}): {labelA} {rateA}, {labelB} {rateB}",
+			figureOne: "{year} ({source}): {labelA} {rateA}",
+			body: "The long-term series show how local tax rates developed. This portal does not state reasons for rate changes.",
+			linkLabel: "Tax rates under Long-term development",
+		},
+		q9: {
+			question: "How much money goes to the district, the state and banks?",
+			figureBoth: "{year} ({status}): {levyLabel} {levy}, loan interest {interest}",
+			figureLevyOnly: "{year} ({status}): {levyLabel} {levy}",
+			figureInterestOnly: "{year} ({status}): loan interest {interest}",
+			levyLabelDistrict: "district levy",
+			levyLabelAll: "levies to district and state",
+			bodyIncome:
+				"The municipality pays levies to district and state plus loan interest. All amounts stand on the income page.",
+			bodyDevelopment: "The municipality pays levies to district and state. All payments appear over time.",
+			linkDevelopment: "District and state under Long-term development",
+			linkIncome: "Levies and interest {year}",
+		},
+		q10: {
+			question: "What do administration, staff and the local council cost?",
+			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}",
+			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
+			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} of expenses)",
+			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
+			bodyGroupWithCouncil: "Every office in this group stands on the detail page. {staffGap}",
+			bodyCouncilUnit: "The detail page lists income and expenses for this unit. {staffGap}",
+			bodyAreaWithChildren: "Its largest parts are {children}. {staffGap}",
+			bodyAreaFallback: "{staffGap}",
+			linkGroup: "{groupLabel} {year}",
+			linkArea: "{areaName} {year}",
+			linkYear: "{year} budget",
+		},
+		q11: {
+			question: "How much does {municipality} spend on fire brigade, roads, sport and culture?",
+			figure: "{year} ({status}): {parts}",
+			partItem: "{label} {amount}",
+			bodyWithTopics: "Further tasks such as sport and culture appear as separate entries in Tasks A–Z.",
+			bodyAllEntries:
+				"All tasks, sports facilities and cultural services appear in the directory. You can look up every single task there.",
+			linkLabel: "Tasks A–Z",
+		},
+		q12: {
+			question: "How much in reserves does {municipality} have – and where are the municipal utilities?",
+			body: "{reservesGap} {worksGap}",
+		},
+		q13: {
+			question: "Is {municipality} better or worse off financially than other municipalities?",
+			bodyWithStats: "{comparisonGap} {municipality}'s own series stand on the statistics page.",
+			bodyNoStats: "{comparisonGap}",
+			linkStats: "Official statistics",
+			linkMethod: "Method",
+		},
+		q14: {
+			question: "Can I report a mistake or have a say on the budget?",
+			body: "You can report mistakes in this portal directly to the project. Formal budget objections must go to {municipality}.",
+		},
+		searchShortcuts: {
+			debt: ["debt", "debts", "loans", "borrowing", "repayment", "credit"],
+			reserves: [
+				"reserves",
+				"balance sheet",
+				"equity",
+				"municipal works",
+				"utilities",
+				"municipal enterprise",
+				"utility company",
+			],
+			taxRates: ["tax rate", "tax rates", "assessment rate", "property tax reform", "municipal tax rate"],
+			staffPlan: ["staff plan", "headcount", "employees", "positions"],
+			comparison: ["comparison", "other municipalities", "state average", "district average", "benchmark"],
+		},
 	},
 };

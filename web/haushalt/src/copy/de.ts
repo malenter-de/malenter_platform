@@ -226,6 +226,8 @@ export const de = {
 			"{municipality} seit {firstYear}: Schulden, Steuern, Steuersätze sowie Kreis und Land als lange Zeitreihen mit markierten Brüchen.",
 		askAiDescription:
 			"Den Haushalt von {municipality} mit ChatGPT, Gemini oder Claude fragen: Text kopieren, in die eigene KI-App einfügen und Fragen in eigenen Worten stellen.",
+		questionsDescription:
+			"Häufige Fragen zum Haushalt von {municipality}: kurze Antworten mit aktuellen Zahlen, direktem Link und klaren Grenzen des Portals.",
 		compactBriefTitle: "Haushalt {municipality}: {title} (Textdatei)",
 		notFoundTitle: "Seite nicht gefunden",
 		notFoundDescription: "Die angeforderte Seite gibt es im Haushaltsportal nicht.",
@@ -893,7 +895,9 @@ export const de = {
 		searchHint: "Filtert nach Name, Produktschlüssel und Alltagswörtern.",
 		searchClear: "Suche leeren",
 		askAiBesidePrompt: "Lieber fragen?",
-		searchEmptyAskPrefix: "Nichts gefunden? Probieren Sie",
+		searchEmptyAskPrefix: "Nichts gefunden? Weiter zu:",
+		questionsHeading: "Häufige Fragen",
+		questionsKind: "Häufige Frage",
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",
 		searchStatusOne: "1 Treffer für „{query}“.",
@@ -1280,6 +1284,7 @@ export const de = {
 		indicatorChartSentence: "{label} von {firstYear} bis {lastYear} ({unit}, nicht preisbereinigt).",
 		indicatorChartAltPrefix: "Säulendiagramm {label} ({firstYear} bis {lastYear}, nicht preisbereinigt):",
 		indicatorLatestTag: "Zuletzt {year}: {amount}",
+		zeroSeriesSentence: "{label} ({firstYear}–{lastYear}): in allen ausgewiesenen Jahren {zero} ({source}).",
 		taxRatesSectionHeading: "Steuersätze (Hebesätze, {firstYear}–{lastYear})",
 		taxRatesChartCaption: "Hebesätze im Zeitverlauf ({firstYear}–{lastYear})",
 		taxRatesChartSentence:
@@ -1646,6 +1651,8 @@ export const de = {
 			"Produktbereiche und Produktgruppen ordnen die Aufgaben nach der Vorgabe des Landes. Wählen Sie einen Eintrag, um tiefer in den Haushalt zu gehen.",
 		areasYearLink: "Das ganze Jahr {year} ansehen",
 		topicsHeading: "Häufig gesucht",
+		questionsPrompt: "Antworten auf die wichtigsten Fragen:",
+		questionsLink: "Häufige Fragen",
 		trendLinkPrefix: "Als Tabelle und nach Aufgaben:",
 		trendLink: "Über die Jahre",
 		sourceLinePrefix: "Quelle:",
@@ -1664,6 +1671,10 @@ export const de = {
 		resultSurplus: "Überschuss",
 		resultDeficit: "Fehlbetrag",
 		resultBalanced: "ausgeglichen",
+		bridgeInternal: "dazu interne Verrechnungen: {amount}",
+		bridgeInterest: "dazu Zinsen: {amount}",
+		bridgeBoth: "dazu interne Verrechnungen und Zinsen: {amount}",
+		bridgeOther: "dazu weitere Posten: {amount}",
 	},
 	lensView: {
 		lensControlLabel: "Gliederung wählen",
@@ -2464,6 +2475,8 @@ export const de = {
 		fiscalYearsLabel: "Haushaltsjahre im Datensatz",
 		fiscalYearItem: "{year} ({status})",
 		portalHeading: "Portalseiten und maschinenlesbare Verzeichnisse",
+		questionsDeLabel: "Häufige Fragen (Deutsch)",
+		questionsEnLabel: "Häufige Fragen (Englisch)",
 		glossaryDeLabel: "Glossar (Deutsch)",
 		glossaryEnLabel: "Glossar (Englisch)",
 		glossaryJsonLabel: "Maschinenlesbares Glossar (Deutsch & Englisch, JSON)",
@@ -2564,6 +2577,8 @@ export const de = {
 	askAi: {
 		heading: "Mit ChatGPT, Gemini oder Claude fragen",
 		lead: "Stellen Sie Fragen zum Haushalt von {municipality} in eigenen Worten – mit der kostenlosen Version Ihrer KI-App, ohne zusätzliche Anmeldung und ohne Installation.",
+		questionsLinkIntro: "Kurze Antworten mit Zahlen gibt es auch direkt hier:",
+		questionsLinkLabel: "Häufige Fragen",
 		step1Heading: "1. Text kopieren",
 		step1Intro:
 			"Dieser kurze Text nennt Ihrer KI-App die Adressen der Haushaltsdateien und bittet sie, nur die ein oder zwei passenden zu öffnen und ausschließlich daraus zu antworten.",
@@ -2947,6 +2962,198 @@ export const de = {
 		slugPlaceholder: "<Slug>",
 		notReported: "nicht ausgewiesen",
 		dash: "–",
+	},
+	dataGaps: {
+		documentsLinkLabel: "Originaldokumente unter Quellen und Daten",
+		comparisonLinkLabel: "{name} ({host})",
+		items: {
+			reserves: {
+				title: "Rücklagen und Bilanz",
+				sentence:
+					"Rücklagen, Eigenkapital und Kontostand fehlen im Portal; sie stehen in der Bilanz im Jahresabschluss.",
+			},
+			staffPlan: {
+				title: "Stellenplan",
+				sentence: "Den Stellenplan zeigt das Portal nicht; er steht im Original-Haushaltsplan.",
+			},
+			municipalWorks: {
+				title: "Gemeindewerke und ausgegliederte Betriebe",
+				sentence: "Ausgegliederte Betriebe wie Gemeindewerke stehen nicht im Kernhaushalt; sie rechnen getrennt ab.",
+			},
+			comparison: {
+				title: "Vergleich mit anderen Gemeinden",
+				sentenceWithSource:
+					"Vergleichswerte anderer Gemeinden fehlen im Portal; Vergleiche bietet der Wegweiser Kommune.",
+				sentenceNoSource:
+					"Vergleichswerte anderer Gemeinden fehlen im Portal; Vergleiche bieten amtliche Statistikportale.",
+			},
+			reasons: {
+				title: "Gründe für Änderungen",
+				sentence: "Gründe für Änderungen nennt das Portal nicht; sie stehen im Vorbericht der Originaldokumente.",
+			},
+		},
+	},
+	questions: {
+		heading: "Häufige Fragen",
+		eyebrow: "Kurz erklärt",
+		introSentences: [
+			"Ein Haushaltsplan legt fest, wie viel Geld die Gemeinde einnehmen und ausgeben will.",
+			"Der laufende Betrieb steht im Ergebnisplan, etwa für Kitas, Personal und Straßen.",
+			"Bauten, Investitionen und Kredite stehen getrennt davon im Finanzplan.",
+			"Ein Plan zeigt geplante Beträge, ein Jahresabschluss die tatsächlich ausgegebenen.",
+		],
+		topAskAiPrompt: "Eigene Frage stellen?",
+		bottomAskAiPrompt: "Ihre Frage war nicht dabei?",
+		askAiLinkLabel: "KI fragen",
+		notInPortalLabel: "Nicht im Portal enthalten",
+		independentLabel: "Unabhängiges Portal, keine offizielle Stelle",
+		statusPlanned: "geplant",
+		statusActual: "tatsächlich",
+		statusPlanWithSupplement: "geplant, inkl. {ordinal} Nachtrag",
+		statusStatsActual: "tatsächlich, amtliche Statistik",
+		statusTaxRatesBylaw: "Haushaltssatzung",
+		statusTaxRatesStats: "amtliche Statistik",
+		q1: {
+			question: "Was ist ein kommunaler Haushalt – und was bedeutet „Fehlbetrag“?",
+			figure: "{year} ({status}): {result} {word}",
+			bodyDeficit:
+				"Ein Fehlbetrag bedeutet: Die laufenden Ausgaben übersteigen die laufenden Einnahmen. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+			bodySurplus:
+				"Ein Überschuss bedeutet: Die laufenden Einnahmen übersteigen die laufenden Ausgaben. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+			bodyBalanced:
+				"Ausgeglichen bedeutet: Laufende Einnahmen und Ausgaben decken sich. Das betrifft den laufenden Betrieb, nicht die gesamten Schulden.",
+			linkLabel: "Haushalt {year} ansehen",
+		},
+		q2: {
+			question: "Wie hoch sind die Schulden von {municipality} – und kommen neue dazu?",
+			figureWithTotal: "{debtYear} ({statsStatus}): {total} ({perResident})",
+			figurePerResidentOnly: "{debtYear} ({statsStatus}): {perResident}",
+			figureLoansOnly: "{planYear} ({planStatus}): {borrowing} neue Kredite",
+			bodyDebtWithNewLoans:
+				"Für {planYear} sind neue Kredite geplant; die Beträge stehen im Finanzplan. Die lange Reihe zeigt den Verlauf.",
+			bodyDebtNoNewLoans: "Für {planYear} sind keine neuen Kredite geplant. Die lange Reihe zeigt den Verlauf.",
+			bodyDebtOnly:
+				"Der Wert zeigt die Schulden im Kernhaushalt laut amtlicher Statistik. Die lange Reihe zeigt den Verlauf.",
+			bodyLoansOnly:
+				"Neue Kredite und Tilgungen stehen im Finanzplan. Ein amtlicher Schuldenstand ist hier noch nicht enthalten.",
+			linkDevelopment: "Schulden unter Langfristige Entwicklung",
+			linkInvestments: "Investitionen und Kredite {year}",
+		},
+		q3: {
+			question: "Was passiert mit meinem Steuer-Euro?",
+			figureFlow: "{year} ({status}): {amount} Steuern ({share} des Haushalts)",
+			figureIncome: "{year} ({status}): {amount} Steuern ({share} der laufenden Einnahmen)",
+			body: "Steuern sind nicht an eine einzelne Aufgabe gebunden. Sie fließen in allgemeine Mittel und finanzieren alle Aufgaben mit.",
+			linkFlow: "Geldfluss im Haushalt {year}",
+			linkIncome: "Einnahmen {year}",
+		},
+		q4: {
+			question: "Warum gibt es einen Nachtragshaushalt – und was hat sich geändert?",
+			figureResult: "{ordinal} Nachtrag {year}: Ergebnis {after} statt {before}",
+			figureInvestments: "{ordinal} Nachtrag {year}: Investitionen {after} statt {before}",
+			bodyWithInvestments: "Die geplanten Investitionen änderten sich von {beforeInv} auf {afterInv}. {reasonsGap}",
+			bodyResultOnly: "Die Gemeinde hat den laufenden Plan im Jahresverlauf angepasst. {reasonsGap}",
+			linkLabel: "{ordinal} Nachtragshaushalt {year}",
+		},
+		q5: {
+			question: "Wofür gibt {municipality} das meiste Geld aus?",
+			figure: "{year} ({status}): {topList}",
+			body: "Die laufenden Ausgaben liegen insgesamt bei {total}. Die Jahresübersicht zeigt alle Bereiche im Überblick.",
+			linkLabel: "Alle Aufgaben {year}",
+		},
+		q6: {
+			question: "Was kosten Kitas und Schulen – und wie viel schießt {municipality} zu?",
+			figureTopic: "{year} ({status}): {name} {exp} (Zuschuss {sub})",
+			figureTask: "{year} ({status}): {name} {exp}",
+			bodyWithOther:
+				"Eigene Einnahmen decken {inc} der Kosten; den Rest trägt {municipality}. Auch für {otherName} gibt es eigene Zahlen im Portal.",
+			bodySingle: "Eigene Einnahmen decken {inc} der Kosten. Den Rest trägt {municipality}.",
+			linkTopic: "Thema {name} {year}",
+			linkTask: "{name} {year}",
+		},
+		q7: {
+			question: "Welche Bauprojekte und Investitionen sind geplant?",
+			figureWithCount: "{year} ({status}): {amount} für {count} Vorhaben",
+			figureNoCount: "{year} ({status}): {amount}",
+			bodySimple:
+				"Investitionen stehen im Finanzplan, getrennt vom laufenden Betrieb. Die Übersicht zeigt alle einzelnen Vorhaben.",
+			linkLabel: "Investitionen und Kredite {year}",
+		},
+		q8: {
+			question: "Warum steigt die Grundsteuer – wo stehen die aktuellen Hebesätze?",
+			figureTwo: "{year} ({source}): {labelA} {rateA}, {labelB} {rateB}",
+			figureOne: "{year} ({source}): {labelA} {rateA}",
+			body: "Die Entwicklung der Hebesätze steht in den langen Zeitreihen. Gründe für Änderungen der Sätze nennt das Portal nicht.",
+			linkLabel: "Steuersätze unter Langfristige Entwicklung",
+		},
+		q9: {
+			question: "Wie viel Geld fließt an Kreis, Land und Banken?",
+			figureBoth: "{year} ({status}): {levyLabel} {levy}, Kreditzinsen {interest}",
+			figureLevyOnly: "{year} ({status}): {levyLabel} {levy}",
+			figureInterestOnly: "{year} ({status}): Kreditzinsen {interest}",
+			levyLabelDistrict: "Kreisumlage",
+			levyLabelAll: "Umlagen an Kreis und Land",
+			bodyIncome:
+				"Die Gemeinde zahlt Umlagen an Kreis und Land sowie Zinsen für Kredite. Alle Beträge stehen auf der Seite Einnahmen.",
+			bodyDevelopment: "Die Gemeinde zahlt Umlagen an Kreis und Land. Alle Zahlungen stehen im Verlauf nach Jahren.",
+			linkDevelopment: "Kreis und Land unter Langfristige Entwicklung",
+			linkIncome: "Abgaben und Zinsen {year}",
+		},
+		q10: {
+			question: "Was kosten Verwaltung, Personal und Gemeindevertretung?",
+			figureGroupWithCouncil: "{year} ({status}): {groupLabel} {groupAmount}, davon {councilLabel} {councilAmount}",
+			figureCouncilUnit: "{year} ({status}): {councilLabel} {councilAmount}",
+			figureArea: "{year} ({status}): {adminLabel} {admin} ({share} der Ausgaben)",
+			figureAreaNoShare: "{year} ({status}): {adminLabel} {admin}",
+			bodyGroupWithCouncil: "Alle einzelnen Ämter dieser Gruppe stehen auf der Detailseite. {staffGap}",
+			bodyCouncilUnit: "Die Detailseite zeigt Einnahmen und Ausgaben dieser Einheit. {staffGap}",
+			bodyAreaWithChildren: "Größte Teile darin sind {children}. {staffGap}",
+			bodyAreaFallback: "{staffGap}",
+			linkGroup: "{groupLabel} {year}",
+			linkArea: "{areaName} {year}",
+			linkYear: "Haushalt {year}",
+		},
+		q11: {
+			question: "Was gibt {municipality} für Feuerwehr, Straßen, Sport und Kultur aus?",
+			figure: "{year} ({status}): {parts}",
+			partItem: "{label} {amount}",
+			bodyWithTopics: "Weitere Aufgaben wie Sport und Kultur stehen als einzelne Einträge im Verzeichnis Aufgaben A–Z.",
+			bodyAllEntries:
+				"Alle Aufgaben, Sportstätten und Kultureinrichtungen stehen nach Stichworten im Verzeichnis. Dort finden Sie die einzelnen Haushaltsposten.",
+			linkLabel: "Aufgaben A–Z",
+		},
+		q12: {
+			question: "Wie viele Rücklagen hat {municipality} – und wo stehen die Gemeindewerke?",
+			body: "{reservesGap} {worksGap}",
+		},
+		q13: {
+			question: "Steht {municipality} finanziell besser oder schlechter da als andere Gemeinden?",
+			bodyWithStats: "{comparisonGap} Die eigenen Reihen von {municipality} stehen auf der Statistikseite.",
+			bodyNoStats: "{comparisonGap}",
+			linkStats: "Amtliche Statistik",
+			linkMethod: "Methode",
+		},
+		q14: {
+			question: "Kann ich Fehler melden oder zum Haushalt mitreden?",
+			body: "Fehler im Portal können Sie direkt beim Projekt melden. Formelle Einwendungen zum Haushalt nimmt nur {municipality} entgegen.",
+		},
+		searchShortcuts: {
+			debt: ["Schulden", "Verschuldung", "Kredite", "Kredit", "Tilgung", "Schuldenstand"],
+			reserves: [
+				"Rücklage",
+				"Rücklagen",
+				"Bilanz",
+				"Eigenkapital",
+				"Kontostand",
+				"Gemeindewerke",
+				"Eigenbetrieb",
+				"Eigenbetriebe",
+				"Beteiligungen",
+			],
+			taxRates: ["Hebesatz", "Hebesätze", "Grundsteuerreform", "Steuersatz", "Steuersätze"],
+			staffPlan: ["Stellenplan", "Vollzeitstellen", "Mitarbeiter", "Mitarbeiterinnen"],
+			comparison: ["Gemeindevergleich", "Landesdurchschnitt", "Kreisdurchschnitt", "Nachbargemeinden"],
+		},
 	},
 };
 

@@ -1,0 +1,335 @@
+---
+// Shared static "Häufige Fragen" / "Common questions" page rendered at
+// `/fragen/` (de) and `/en/questions/` (en). No client-side script, no FAQPage
+// schema markup, no search/filter/chart, no fold-in-fold, no source block per
+// answer: short intro (<= 5 sentences), Ask AI link at top and bottom, and the
+// ordered questions with live build-time figures, 1–2 plain sentences and 1 link.
+import TermNotes from "../components/TermNotes.astro";
+import Trail from "../components/Trail.astro";
+import { copy } from "../copy/index.ts";
+import type { Locale } from "../i18n/locales.ts";
+import { type GlossaryTermId, routes } from "../i18n/routes.ts";
+import Layout from "../layouts/Layout.astro";
+import {
+	type FiscalYear,
+	getAccounts,
+	getBudget,
+	getFinanceStats,
+	getLens,
+	getPlan,
+	getTaxOverview,
+	listDocuments,
+	loadAreaEnglishNames,
+	loadTopics,
+	loadUnitSynonyms,
+	resolveMunicipality,
+} from "../lib/api/index.ts";
+import { hasAccountsResult, indexLensTree, selectOverviewHighlights } from "../lib/budget.ts";
+import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
+import { prepareQuestionsPageModel } from "../lib/questions.ts";
+import { fill } from "../lib/text.ts";
+import { buildTermNotes } from "../lib/view-helpers.ts";
+
+interface Props {
+	locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = copy[locale];
+const qCopy = t.questions;
+
+const selected = await resolveMunicipality();
+const ars = selected.area.ars;
+const [budget, docList, financeStats, topics, unitSynonyms, taxOverview, areasEn] = await Promise.all([
+	getBudget(ars),
+	listDocuments(ars),
+	getFinanceStats(ars, selected.area.name),
+	loadTopics(ars),
+	loadUnitSynonyms(ars),
+	getTaxOverview(ars),
+	loadAreaEnglishNames(ars),
+]);
+
+const { featuredYear } = selectOverviewHighlights(budget);
+const featuredPlanYear = featuredYear.best.plan_year;
+const [featuredPlan, featuredAccounts] = await Promise.all([
+	getPlan(ars, featuredPlanYear),
+	hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
+]);
+const [featuredTaskTree, featuredDeptTree] = await Promise.all([
+	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),
+	featuredPlan.lenses.includes("department") ? getLens(ars, featuredPlanYear, "department") : Promise.resolve(null),
+]);
+const featuredTaskIndex = featuredTaskTree ? indexLensTree(featuredTaskTree) : null;
+const featuredDeptIndex = featuredDeptTree ? indexLensTree(featuredDeptTree) : null;
+
+const gfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
+const generalFinanceDetails =
+	gfUnits && gfUnits.allUnits.length > 0
+		? await loadGeneralFinanceUnitDetails(ars, featuredPlanYear, gfUnits.allUnits)
+		: new Map();
+
+// Locate newest supplemented navigable plan year if different from featuredYear.
+let supplementedYear: {
+	fiscalYear: FiscalYear;
+	plan: Awaited<ReturnType<typeof getPlan>>;
+	taskIndex: ReturnType<typeof indexLensTree> | null;
+} | null = null;
+if ((featuredPlan.supplements?.length ?? 0) > 0) {
+	supplementedYear = { fiscalYear: featuredYear, plan: featuredPlan, taskIndex: featuredTaskIndex };
+} else {
+	const suppPlanSummary = [...budget.plans]
+		.filter((p) => (p.supplements?.length ?? 0) > 0)
+		.sort((a, b) => b.plan_year - a.plan_year)[0];
+	const suppFy = suppPlanSummary
+		? (budget.years ?? []).find((y) => y.fiscal_year === suppPlanSummary.plan_year && y.status === "plan")
+		: undefined;
+	if (suppFy) {
+		const sPlan = await getPlan(ars, suppFy.best.plan_year);
+		const sTree = sPlan.lenses.includes("task") ? await getLens(ars, suppFy.best.plan_year, "task") : null;
+		supplementedYear = {
+			fiscalYear: suppFy,
+			plan: sPlan,
+			taskIndex: sTree ? indexLensTree(sTree) : null,
+		};
+	}
+}
+
+const model = prepareQuestionsPageModel({
+	locale,
+	budget,
+	documents: docList.documents,
+	featuredPlan,
+	featuredTaskIndex,
+	featuredDeptIndex,
+	featuredAccounts,
+	generalFinanceDetails,
+	financeStats,
+	topics,
+	unitSynonyms,
+	taxOverview,
+	areasEn,
+	supplementedYear,
+});
+
+const trail = [
+	{ label: t.nav.home, href: routes.home[locale] },
+	{ label: qCopy.heading, href: routes.questions[locale] },
+];
+
+const termIds: GlossaryTermId[] = [
+	"haushaltsplan",
+	"ertraege",
+	"aufwendungen",
+	"ergebnis",
+	"ergebnisplan",
+	"finanzplan",
+	"finanzplanung",
+	"fehlbetrag-ueberschuss",
+	"schulden-kredite",
+	"investition",
+	"hebesatz",
+	"umlage",
+	"kernhaushalt",
+];
+if (model.items.some((item) => item.id === "nachtrag")) {
+	termIds.push("nachtragshaushalt");
+}
+const termNotes = buildTermNotes(termIds, locale);
+---
+
+<Layout
+	locale={locale}
+	page="questions"
+	title={qCopy.heading}
+	description={fill(t.meta.questionsDescription, { municipality: model.municipality })}
+	municipality={model.municipality}
+	release={selected.release}
+>
+	<div class="questions-page" data-questions-page>
+		<Trail items={trail} ariaLabel={t.ui.breadcrumb} />
+		<p class="eyebrow mono">{qCopy.eyebrow}</p>
+		<h1>{qCopy.heading}</h1>
+
+		<div class="questions-intro" data-questions-intro>
+			<p>{model.introSentences.join(" ")}</p>
+		</div>
+
+		<p class="ask-ai-way" data-questions-ask-ai-top>
+			<span>{qCopy.topAskAiPrompt}</span>{" "}
+			<a class="ask-ai-pill" href={routes.askAi[locale]}>
+				{qCopy.askAiLinkLabel}
+			</a>
+		</p>
+
+		<ol class="questions-list" data-questions-list>
+			{model.items.map((item) => (
+				<li id={item.id} class="question-card arbo-surface" data-question-card={item.id}>
+					<h2 class="question-title">{item.question}</h2>
+					<p class="question-figure tnum" title={item.figureTitle} data-question-figure>
+						{item.figureRuns
+							? item.figureRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))
+							: item.figure}
+					</p>
+					<p class="question-body" data-question-body>
+						{item.body}
+					</p>
+					<p class="question-link-row">
+						<a
+							class="question-link"
+							href={item.link.href}
+							rel={item.link.external ? "noopener noreferrer external" : undefined}
+							data-question-link
+						>
+							{item.link.label}
+						</a>
+					</p>
+				</li>
+			))}
+		</ol>
+
+		<p class="ask-ai-way ask-ai-way-bottom" data-questions-ask-ai-bottom>
+			<span>{qCopy.bottomAskAiPrompt}</span>{" "}
+			<a class="ask-ai-pill" href={routes.askAi[locale]}>
+				{qCopy.askAiLinkLabel}
+			</a>
+		</p>
+
+		<TermNotes heading={t.ui.termsHeading} items={termNotes} />
+	</div>
+</Layout>
+
+<style>
+.questions-page {
+	display: grid;
+	gap: 1.35rem;
+}
+
+.eyebrow {
+	margin: 0;
+	font-size: 0.8rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--area-text);
+}
+
+.questions-page > h1 {
+	margin: 0;
+}
+
+.questions-intro {
+	max-width: 68ch;
+	color: var(--ink);
+	font-size: 1.02rem;
+	line-height: 1.6;
+}
+
+.questions-intro p {
+	margin: 0;
+}
+
+.ask-ai-way {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 0.65rem;
+	font-size: 0.94rem;
+	color: var(--muted);
+}
+
+.ask-ai-way-bottom {
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.ask-ai-pill {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0.2rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font-size: 0.9rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.ask-ai-pill:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.questions-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 1rem;
+}
+
+.question-card {
+	display: grid;
+	gap: 0.45rem;
+	padding: 1rem 1.15rem;
+	scroll-margin-top: 5.5rem;
+}
+
+.question-title {
+	margin: 0;
+	font-size: clamp(1.06rem, 1.8vw, 1.2rem);
+	font-weight: 650;
+	line-height: 1.3;
+	letter-spacing: -0.015em;
+	color: var(--ink);
+}
+
+.question-figure {
+	margin: 0;
+	font-size: 0.98rem;
+	font-weight: 640;
+	line-height: 1.4;
+	color: var(--area-text);
+}
+
+.question-body {
+	margin: 0;
+	max-width: 68ch;
+	font-size: 0.96rem;
+	line-height: 1.55;
+	color: var(--ink);
+}
+
+.question-link-row {
+	margin: 0.1rem 0 0;
+}
+
+.question-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	padding-block: 0.2rem;
+	color: var(--blue);
+	font-size: 0.92rem;
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.question-link:hover {
+	color: var(--blue-hover);
+}
+
+@media print {
+	.ask-ai-way {
+		display: none;
+	}
+
+	.question-card {
+		break-inside: avoid;
+	}
+}
+</style>

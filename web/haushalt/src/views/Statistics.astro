@@ -162,7 +162,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 			</div>
 		</section>
 
-		{(model.debtChart || model.euroDebt) && (
+		{(model.debtChart || model.debtZeroNote || model.euroDebt) && (
 			<section class="section rule-top" aria-labelledby="stats-debt-heading" data-stats-debt-section>
 				<div class="wrap section-stack">
 					<h2 id="stats-debt-heading" class="display-md">
@@ -170,6 +170,11 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 					</h2>
 
 					<div class="debt-grid">
+						{model.debtZeroNote && (
+							<p class="zero-indicator-note" data-zero-indicator={model.debtZeroNote.code}>
+								{model.debtZeroNote.sentence}
+							</p>
+						)}
 						{model.debtChart && (
 							<div class="debt-main">
 								<YearsOverviewChart
@@ -442,7 +447,7 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 			</section>
 		)}
 
-		{model.indicatorCharts.length > 0 && (
+		{(model.indicatorCharts.length > 0 || model.zeroIndicators.length > 0) && (
 			<section class="section rule-top" aria-labelledby="stats-indicators-heading" data-stats-indicators-section>
 				<div class="wrap section-stack">
 					<h2 id="stats-indicators-heading" class="display-md">
@@ -453,26 +458,38 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 					</h2>
 					<p class="section-lead">{fs.indicatorsSectionLead}</p>
 
-					<div class="indicators-grid">
-						{model.indicatorCharts.map((chart) => (
-							<div class="indicator-card" data-indicator-card={chart.code}>
-								<YearsOverviewChart
-									idPrefix={`stats-ind-${chart.code}-${locale}`}
-									captionTitle={chart.label}
-									description={chart.sentence}
-									altSentence={chart.altSentence}
-									legendActual={chart.latestTag}
-									censusBreaks={chart.censusBreaks}
-									breakNotes={chart.breakNotes}
-									legendCensusBreak={chart.breakNotes.length > 0 ? fs.breakLegendLabel : fs.censusBreakLegend}
-									yTicks={chart.yTicks}
-									compact={true}
-									colorSlot={chart.colorSlot}
-									slots={chart.slots}
-								/>
-							</div>
-						))}
-					</div>
+					{model.indicatorCharts.length > 0 && (
+						<div class="indicators-grid">
+							{model.indicatorCharts.map((chart) => (
+								<div class="indicator-card" data-indicator-card={chart.code}>
+									<YearsOverviewChart
+										idPrefix={`stats-ind-${chart.code}-${locale}`}
+										captionTitle={chart.label}
+										description={chart.sentence}
+										altSentence={chart.altSentence}
+										legendActual={chart.latestTag}
+										censusBreaks={chart.censusBreaks}
+										breakNotes={chart.breakNotes}
+										legendCensusBreak={chart.breakNotes.length > 0 ? fs.breakLegendLabel : fs.censusBreakLegend}
+										yTicks={chart.yTicks}
+										compact={true}
+										colorSlot={chart.colorSlot}
+										slots={chart.slots}
+									/>
+								</div>
+							))}
+						</div>
+					)}
+
+					{model.zeroIndicators.length > 0 && (
+						<ul class="zero-indicators-list" data-zero-indicators>
+							{model.zeroIndicators.map((item) => (
+								<li class="zero-indicator-note" data-zero-indicator={item.code}>
+									{item.sentence}
+								</li>
+							))}
+						</ul>
+					)}
 				</div>
 			</section>
 		)}
@@ -796,6 +813,26 @@ const primaryApiUrl = financeStatsFrozenApiUrl(Astro.site, stats.release.label, 
 
 [data-stats-page] .census-note {
 	font-size: 0.86rem;
+}
+
+[data-stats-page] .zero-indicators-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.45rem;
+}
+
+[data-stats-page] .zero-indicator-note {
+	margin: 0;
+	padding: 0.55rem 0.85rem;
+	border-left: 3px solid var(--arbo-border-strong);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	background: var(--surface-2);
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--ink);
+	max-width: 72ch;
 }
 
 [data-stats-page] .sources-strip {

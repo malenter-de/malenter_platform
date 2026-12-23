@@ -22,12 +22,14 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
-import type { AreaEnglishNames, LevelPlainNames } from "./instance-config.ts";
+import type { AreaEnglishNames, LevelPlainNames, UnitSynonymConfig } from "./instance-config.ts";
+import type { DirectoryQuestionShortcut } from "./questions.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	buildDeptTrailBySlug,
 	buildTopicSearchText,
+	codeMatchesPattern,
 	extractTopicAccountParts,
 	isMovedZeroUnit,
 	isTopicItemsMode,
@@ -156,9 +158,66 @@ export interface DirectoryAreaLegendItem {
 export interface PreparedDirectory {
 	totalCount: number;
 	topics: DirectoryTopicEntry[];
+	questions: DirectoryQuestionShortcut[];
 	alphaLinks: DirectoryAlphaLink[];
 	groups: DirectoryLetterGroup[];
 	areaLegend: DirectoryAreaLegendItem[];
+}
+
+/**
+ * Validate every `[[unit_synonyms]]` selector in `instance.toml` against the
+ * released plan lens trees so no synonym silently points at a missing code or
+ * unit name. Throws naming the unmatched selector on failure.
+ */
+export function validateUnitSynonymsAgainstTrees(
+	unitSynonyms: readonly UnitSynonymConfig[],
+	treesByYear: ReadonlyMap<number, LensIndex>,
+): void {
+	if (unitSynonyms.length === 0 || treesByYear.size === 0) return;
+	const allNodes: Node[] = [];
+	for (const index of treesByYear.values()) {
+		for (const node of index.byId.values()) {
+			if (node.kind !== "root") allNodes.push(node);
+		}
+	}
+	for (let idx = 0; idx < unitSynonyms.length; idx++) {
+		const entry = unitSynonyms[idx];
+		for (const code of entry.codes) {
+			const hit = allNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, code));
+			if (!hit) {
+				throw new Error(
+					`unit_synonyms[${idx}] in instance.toml references code "${code}" which matched no node in any released plan.`,
+				);
+			}
+		}
+		for (const pattern of entry.unitNames) {
+			const needle = pattern.toLowerCase();
+			const hit = allNodes.some((n) => n.kind === "unit" && n.label.toLowerCase().includes(needle));
+			if (!hit) {
+				throw new Error(
+					`unit_synonyms[${idx}] in instance.toml references unit_name "${pattern}" which matched no unit in any released plan.`,
+				);
+			}
+		}
+	}
+}
+
+function collectUnitSynonymTerms(
+	entry: { nodeKind: Node["kind"]; code?: string; label: string },
+	unitSynonyms: readonly UnitSynonymConfig[],
+): string[] {
+	if (unitSynonyms.length === 0) return [];
+	const terms: string[] = [];
+	const lowLabel = entry.label.toLowerCase();
+	for (const rule of unitSynonyms) {
+		const codeHit = Boolean(entry.code) && rule.codes.some((pattern) => codeMatchesPattern(entry.code, pattern));
+		const nameHit =
+			entry.nodeKind === "unit" && rule.unitNames.some((pattern) => lowLabel.includes(pattern.toLowerCase()));
+		if (codeHit || nameHit) {
+			terms.push(...rule.termsDe, ...rule.termsEn);
+		}
+	}
+	return terms;
 }
 
 /** Map a display label to its A–Z index bucket (folding German umlauts Ä→A, Ö→O, Ü→U; non-letters → "0–9"). */
@@ -233,6 +292,8 @@ export function prepareDirectory(params: {
 	fiscalYear: number;
 	locale: Locale;
 	topics?: readonly TopicConfig[];
+	unitSynonyms?: readonly UnitSynonymConfig[];
+	questionShortcuts?: readonly DirectoryQuestionShortcut[];
 	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
 	areasEn?: AreaEnglishNames | null;
 	levelNames?: LevelPlainNames | null;
@@ -245,6 +306,8 @@ export function prepareDirectory(params: {
 		fiscalYear,
 		locale,
 		topics = [],
+		unitSynonyms = [],
+		questionShortcuts = [],
 		unitDetailsBySlug,
 		areasEn,
 		levelNames,
@@ -641,6 +704,7 @@ export function prepareDirectory(params: {
 			}
 			const letter = directoryLetterFor(entry.label, dirCopy.alphaGroupOther);
 			const topicSynonyms = [...(synonymsByNodeId.get(entry.nodeId) ?? [])];
+			const instanceSynonyms = collectUnitSynonymTerms(entry, unitSynonyms);
 			const searchText = buildSearchHaystack([
 				entry.label,
 				entry.note,
@@ -655,6 +719,7 @@ export function prepareDirectory(params: {
 				entry.moved?.targetKey,
 				entry.moved?.targetLabel,
 				...topicSynonyms,
+				...instanceSynonyms,
 			]);
 			return {
 				id: entry.id,
@@ -757,6 +822,7 @@ export function prepareDirectory(params: {
 	return {
 		totalCount: entries.length,
 		topics: topicEntries,
+		questions: [...questionShortcuts],
 		alphaLinks,
 		groups,
 		areaLegend,

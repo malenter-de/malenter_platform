@@ -1307,8 +1307,8 @@ unit_names = []
 							);
 							assert.equal(
 								hdr.linkCount,
-								requireSingleRow ? 3 : 0,
-								`${vpW}px ${route}: expected ${requireSingleRow ? 3 : 0} visible desktop links`,
+								requireSingleRow ? 4 : 0,
+								`${vpW}px ${route}: expected ${requireSingleRow ? 4 : 0} visible desktop links`,
 							);
 							assert.ok(hdr.sw <= hdr.vw, `${vpW}px ${route}: horizontal overflow ${hdr.sw} > ${hdr.vw}`);
 							assert.ok(

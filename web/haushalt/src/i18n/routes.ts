@@ -10,11 +10,37 @@ import type { Locale } from "./locales.ts";
 
 export const routes = {
 	home: { de: "/", en: "/en/" },
+	questions: { de: "/fragen/", en: "/en/questions/" },
 	data: { de: "/daten/", en: "/en/data/" },
 	method: { de: "/methode/", en: "/en/method/" },
 	glossary: { de: "/glossar/", en: "/en/glossary/" },
 	askAi: { de: "/ki-fragen/", en: "/en/ask-ai/" },
 } as const satisfies Record<string, Record<Locale, string>>;
+
+/** Stable anchor ids for the 14 questions on /fragen/ and /en/questions/. */
+export const questionIds = [
+	"haushalt-fehlbetrag",
+	"schulden",
+	"steuer-euro",
+	"nachtrag",
+	"groesste-ausgaben",
+	"kitas-schulen",
+	"investitionen",
+	"grundsteuer-hebesaetze",
+	"kreis-land-zinsen",
+	"verwaltung-personal",
+	"feuerwehr-strassen-sport-kultur",
+	"ruecklagen-gemeindewerke",
+	"gemeindevergleich",
+	"fehler-mitreden",
+] as const;
+
+export type QuestionId = (typeof questionIds)[number];
+
+/** Address of a specific question anchor on /fragen/ or /en/questions/. */
+export function questionAnchor(locale: Locale, id: QuestionId): string {
+	return `${routes.questions[locale]}#${id}`;
+}
 
 /** Topic identifiers for the split plain-text budget briefs. */
 export type BriefTopicId =

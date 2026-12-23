@@ -125,15 +125,15 @@ const directoryYear =
 	resolvedPlanHeader.decadeGroups[0]?.items[0]?.year ??
 	null;
 const directoryHref = directoryYear !== null ? directoryRoute(locale, directoryYear) : null;
-const questionsHref = (routes as Record<string, Record<Locale, string>>).questions?.[locale] ?? null;
+const questionsHref = routes.questions[locale];
 
 // Main navigation, identical on every page and in the mobile menu:
-// Start · Aufgaben A–Z · Über die Jahre (· Häufige Fragen once /fragen/ exists).
+// Start · Aufgaben A–Z · Über die Jahre · Häufige Fragen.
 const navItems: { key: NavKey; href: string; label: string }[] = [
 	{ key: "home", href: homeHref, label: t.nav.home },
 	...(directoryHref ? [{ key: "directory" as const, href: directoryHref, label: t.nav.directory }] : []),
 	{ key: "trend", href: trendRoute(locale), label: t.nav.trend },
-	...(questionsHref ? [{ key: "questions" as const, href: questionsHref, label: t.nav.questions }] : []),
+	{ key: "questions", href: questionsHref, label: t.nav.questions },
 ];
 
 const phoneMenuItems: { key: NavKey; href: string; label: string }[] = navItems;
