@@ -483,16 +483,16 @@ function normalizedMatterLabel(label: string): string {
 }
 
 /**
- * Net an account together with its correction / offsetting sub-account into one
+ * Net an account together with its explicitly marked correction account into one
  * matter by a general rule on account numbers and labels (never by a fixed list
  * of municipal account numbers):
- * 1. An item whose label ends with a correction marker (`EÖB Korrektur`,
- *    `Eröffnungsbilanz-Korrektur`, `Korrektur`, `Berichtigung`, `Storno`) is
- *    netted into the base account in the same 4-digit `Kontenart` whose label
- *    matches the stripped base label (preferring the longest shared digit prefix).
- * 2. A negative sub-account (`amount < 0`, >= 6 digits) sharing its `n-1`-digit
- *    stem and exact normalized label with a positive base account is netted into
- *    that base account. Positive accounts with identical labels stay separate.
+ * - An item whose label ends with a correction marker (`EÖB Korrektur`,
+ *   `Eröffnungsbilanz-Korrektur`, `Korrektur`, `Berichtigung`, `Storno`) is
+ *   netted into the base account in the same 4-digit `Kontenart` whose label
+ *   matches the stripped base label (preferring the longest shared digit prefix).
+ * - Accounts without an explicit correction marker (even when sharing a label
+ *   and numeric stem, e.g. a separate refund sub-account) stay separate so no
+ *   unprinted netted sum is invented.
  */
 export function netAccountCorrectionPairs<T extends NettableAccountItem>(items: readonly T[]): NettedAccountEntry<T>[] {
 	const entries: NettedAccountEntry<T>[] = items.map((it) => ({
@@ -502,7 +502,6 @@ export function netAccountCorrectionPairs<T extends NettableAccountItem>(items: 
 	}));
 	const consumed = new Set<number>();
 
-	// Pass 1: explicit correction label matching a base account in the same 4-digit Kontenart.
 	for (let j = 0; j < entries.length; j += 1) {
 		if (consumed.has(j)) continue;
 		const corr = entries[j];
@@ -535,38 +534,6 @@ export function netAccountCorrectionPairs<T extends NettableAccountItem>(items: 
 		if (bestIdx !== -1) {
 			entries[bestIdx].amount = (entries[bestIdx].amount ?? 0) + corr.amount;
 			entries[bestIdx].mergedItems.push(corrCode);
-			consumed.add(j);
-		}
-	}
-
-	// Pass 2: negative sub-account sharing the n-1 digit stem and identical label with a positive base account.
-	for (let j = 0; j < entries.length; j += 1) {
-		if (consumed.has(j)) continue;
-		const neg = entries[j];
-		if (neg.amount === null || neg.amount >= 0) continue;
-		const negCode = neg.base.item.trim();
-		if (!/^\d{6,}$/.test(negCode)) continue;
-		const negLabel = normalizedMatterLabel(neg.base.label);
-		if (!negLabel) continue;
-		const stem = negCode.slice(0, -1);
-
-		let bestIdx = -1;
-		let bestAmt = Number.NEGATIVE_INFINITY;
-		for (let i = 0; i < entries.length; i += 1) {
-			if (i === j || consumed.has(i)) continue;
-			const cand = entries[i];
-			if (cand.amount === null || cand.amount <= 0) continue;
-			const candCode = cand.base.item.trim();
-			if (candCode.length !== negCode.length || candCode.slice(0, -1) !== stem) continue;
-			if (normalizedMatterLabel(cand.base.label) !== negLabel) continue;
-			if (cand.amount > bestAmt) {
-				bestAmt = cand.amount;
-				bestIdx = i;
-			}
-		}
-		if (bestIdx !== -1) {
-			entries[bestIdx].amount = (entries[bestIdx].amount ?? 0) + neg.amount;
-			entries[bestIdx].mergedItems.push(negCode);
 			consumed.add(j);
 		}
 	}
