@@ -82,9 +82,10 @@ export interface FlowExtractedData {
 
 export type FlowExtractionResult = { ok: true; data: FlowExtractedData } | { ok: false; reason: FlowUnavailableReason };
 
-/** Whether an income kind row is a catch-all other-income line ("sonstige/übrige (ordentliche) Erträge", "other (ordinary) income"). */
-export function isOtherIncomeKind(item: { label: string }): boolean {
-	return /^(?:(?:sonstige|übrige|uebrige)(?:\s+ordentliche)?\s+ertr[äa]ge|other(?:\s+ordinary)?\s+income)\b/i.test(
+/** Whether an income kind row is a catch-all other-income line ("sonstige/übrige (ordentliche) Erträge", "Sonstiges", "other (ordinary) income"). */
+export function isOtherIncomeKind(item: { row?: number; label: string }): boolean {
+	if (item.row === 7) return true;
+	return /^(?:sonstiges|(?:sonstige|übrige|uebrige)(?:\s+ordentliche)?\s+ertr[äa]ge|other(?:\s+ordinary)?\s+income)\b/i.test(
 		item.label.trim(),
 	);
 }
@@ -860,6 +861,7 @@ export function prepareAccountsFlowModel(
 	summary: AccountsSummary,
 	locale: Locale,
 	incomeBandHrefs?: ReadonlyMap<number, string>,
+	expenseBandHrefs?: ReadonlyMap<number, string>,
 ): PreparedFlowSection {
 	const t = copy[locale];
 	const fl = t.flow;
@@ -973,6 +975,7 @@ export function prepareAccountsFlowModel(
 				amountExact,
 				share: shareLabel,
 			}),
+			href: expenseBandHrefs?.get(item.row),
 			colorSlot: "neutral",
 		};
 	});

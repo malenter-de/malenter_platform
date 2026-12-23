@@ -1,0 +1,16 @@
+---
+// "/{year}/ausgaben/{kind}/": annual-accounts expense-kind breakdown page in German (Req 6).
+import { getExpenseKindPaths } from "../../../lib/static-paths.ts";
+import ExpenseKind from "../../../views/ExpenseKind.astro";
+
+export const getStaticPaths = () => getExpenseKindPaths("de");
+
+interface Props {
+	fiscalYear: number;
+	row: number;
+}
+
+const { fiscalYear, row } = Astro.props;
+---
+
+<ExpenseKind locale="de" fiscalYear={fiscalYear} row={row} />

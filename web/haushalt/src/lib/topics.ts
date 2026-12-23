@@ -64,6 +64,7 @@ import {
 	type DroppedOriginalItemRowView,
 	type DroppedOriginalItemsTableModel,
 	extractNodeInterestPaidSupplement,
+	getLatestSupplement,
 	type MultiYearSupplementEntry,
 	type SupplementNoticeData,
 } from "./supplements.ts";
@@ -386,14 +387,107 @@ export function resolvedTopicTotal(resolved: ResolvedTopic): number | null {
 	return resolved.topic.measure === "income" ? resolved.totalIncome : resolved.totalExpenses;
 }
 
+export interface TopicMatchedNodes {
+	/** Deduplicated nodes matching `topic` in `col` (including units cut to 0 € by a supplement). */
+	keptNodes: Node[];
+	/** Every matched node id and its descendant unit ids (used for directory synonym tagging). */
+	coveredNodeIds: Set<string>;
+}
+
+/**
+ * Single shared selector deciding which nodes of `taskIndex` belong to `topic`
+ * in `col`, used by both the topic ring (`resolveTopicParts`) and its
+ * supplement notice (hh-supp-notices review L2).
+ *
+ * Applies `isMovedZeroUnit` filtering and ancestor-dominance deduplication so
+ * matching both a group and its child units never double-counts. Does NOT drop
+ * units whose expenses were cut to 0 € (callers that build the ring filter 0 €
+ * placeholders afterwards while supplement notices still see the cut unit).
+ */
+export function collectTopicMatchedNodes(
+	topic: TopicConfig,
+	taskIndex: LensIndex | null,
+	col: ColumnRef,
+): TopicMatchedNodes {
+	if (!taskIndex) return { keptNodes: [], coveredNodeIds: new Set() };
+	const measure = topic.measure ?? "expenses";
+
+	if (measure === "interest") {
+		const keptNodes: Node[] = [];
+		const coveredNodeIds = new Set<string>();
+		for (const node of taskIndex.byId.values()) {
+			if (node.kind === "root") continue;
+			const nodeCode = node.code ?? node.unit?.code ?? null;
+			if (topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat))) {
+				coveredNodeIds.add(node.id);
+			}
+			if (node.kind !== "unit") continue;
+			if ((taskIndex.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
+			const unitInt = extractNodeFinancialInterest(node, col);
+			if (unitInt.paid === null || unitInt.paid <= 0) continue;
+			coveredNodeIds.add(node.id);
+			keptNodes.push(node);
+		}
+		return { keptNodes, coveredNodeIds };
+	}
+
+	const matchedIds = new Set<string>();
+	for (const node of taskIndex.byId.values()) {
+		if (node.kind === "root") continue;
+		const nodeExpenses = getColumnExpensesOrNull(node, col);
+		if (isMovedZeroUnit(node, nodeExpenses)) continue;
+
+		const nodeCode = node.code ?? node.unit?.code ?? null;
+		const byCode = topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat));
+		const byName = !byCode && topic.unitNames.some((pat) => unitNameMatchesPattern(node, pat));
+		if (byCode || byName) {
+			matchedIds.add(node.id);
+		}
+	}
+
+	if (matchedIds.size === 0) return { keptNodes: [], coveredNodeIds: new Set() };
+
+	// Ancestor-dominance: drop any matched node whose ancestor is also matched.
+	const keptNodes: Node[] = [];
+	for (const id of matchedIds) {
+		const node = taskIndex.byId.get(id);
+		if (!node) continue;
+		let ancestorId = node.parent;
+		let shadowed = false;
+		while (ancestorId !== null) {
+			if (matchedIds.has(ancestorId)) {
+				shadowed = true;
+				break;
+			}
+			ancestorId = taskIndex.byId.get(ancestorId)?.parent ?? null;
+		}
+		if (!shadowed) {
+			keptNodes.push(node);
+		}
+	}
+
+	const coveredNodeIds = new Set<string>();
+	const walkDescendants = (nodeId: string) => {
+		coveredNodeIds.add(nodeId);
+		for (const child of taskIndex.childrenByParent.get(nodeId) ?? []) {
+			walkDescendants(child.id);
+		}
+	};
+	for (const node of keptNodes) {
+		walkDescendants(node.id);
+	}
+
+	return { keptNodes, coveredNodeIds };
+}
+
 /**
  * Resolve one curated topic against a plan's task lens for a specific column.
  * - For `measure === "interest"`: reads whole-budget gross interest paid and
  *   interest income from `root.kinds` (`feeds === 22`) and lists every leaf
- *   unit that pays interest > 0 (never showing a 0 € unit).
- * - For `"expenses"` / `"income"`: applies ancestor-dominance deduplication so
- *   matching both a group and its child units never double-counts, and skips
- *   moved 0 € forwarding shells.
+ *   unit that pays interest > 0 (never showing a 0 € unit). Missing interest
+ *   income yields `result: null` both at the root and on every unit row (L4).
+ * - For `"expenses"` / `"income"`: delegates unit selection to
+ *   `collectTopicMatchedNodes` (L2) and drops 0 € placeholder units.
  */
 export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | null, col: ColumnRef): ResolvedTopic {
 	const empty: ResolvedTopic = {
@@ -409,35 +503,27 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 	if (!taskIndex) return empty;
 
 	const measure = topic.measure ?? "expenses";
+	const { keptNodes, coveredNodeIds } = collectTopicMatchedNodes(topic, taskIndex, col);
 
 	if (measure === "interest") {
 		const rootInterest = extractNodeFinancialInterest(taskIndex.root, col);
-		const payingParts: ResolvedTopicPart[] = [];
-		const coveredNodeIds = new Set<string>();
-
-		for (const node of taskIndex.byId.values()) {
-			if (node.kind === "root") continue;
+		const payingParts: ResolvedTopicPart[] = keptNodes.map((node) => {
 			const nodeCode = node.code ?? node.unit?.code ?? null;
-			if (topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat))) {
-				coveredNodeIds.add(node.id);
-			}
-			if (node.kind !== "unit") continue;
-			if ((taskIndex.childrenByParent.get(node.id)?.length ?? 0) > 0) continue;
 			const unitInt = extractNodeFinancialInterest(node, col);
-			if (unitInt.paid === null || unitInt.paid <= 0) continue;
 			const trail = getTrail(taskIndex, node.id);
 			const areaNode = trail.find((step) => step.kind === "area");
-			coveredNodeIds.add(node.id);
-			payingParts.push({
+			const paid = unitInt.paid ?? 0;
+			return {
 				node,
 				code: nodeCode,
 				areaLabel: areaNode ? normalizePrintedLabel(areaNode.label) : null,
 				areaSlot: nodeColour(taskIndex, node.id).slot,
 				income: unitInt.received,
 				expenses: unitInt.paid,
-				result: unitInt.received !== null ? unitInt.received - unitInt.paid : -unitInt.paid,
-			});
-		}
+				// L4: absent interest income is treated the same in unit rows and root headline (null, never 0).
+				result: unitInt.received !== null ? unitInt.received - paid : null,
+			};
+		});
 
 		payingParts.sort((a, b) => {
 			const av = a.expenses ?? 0;
@@ -466,52 +552,7 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 		};
 	}
 
-	const matchedIds = new Set<string>();
-	for (const node of taskIndex.byId.values()) {
-		if (node.kind === "root") continue;
-		const nodeExpenses = getColumnExpensesOrNull(node, col);
-		if (isMovedZeroUnit(node, nodeExpenses)) continue;
-
-		const nodeCode = node.code ?? node.unit?.code ?? null;
-		const byCode = topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat));
-		const byName = !byCode && topic.unitNames.some((pat) => unitNameMatchesPattern(node, pat));
-		if (byCode || byName) {
-			matchedIds.add(node.id);
-		}
-	}
-
-	if (matchedIds.size === 0) return empty;
-
-	// Ancestor-dominance: drop any matched node whose ancestor is also matched.
-	const keptNodes: Node[] = [];
-	for (const id of matchedIds) {
-		const node = taskIndex.byId.get(id);
-		if (!node) continue;
-		let ancestorId = node.parent;
-		let shadowed = false;
-		while (ancestorId !== null) {
-			if (matchedIds.has(ancestorId)) {
-				shadowed = true;
-				break;
-			}
-			ancestorId = taskIndex.byId.get(ancestorId)?.parent ?? null;
-		}
-		if (!shadowed) {
-			keptNodes.push(node);
-		}
-	}
-
-	// Collect all covered node ids (kept nodes + their descendants) for directory synonym tagging.
-	const coveredNodeIds = new Set<string>();
-	const walkDescendants = (nodeId: string) => {
-		coveredNodeIds.add(nodeId);
-		for (const child of taskIndex.childrenByParent.get(nodeId) ?? []) {
-			walkDescendants(child.id);
-		}
-	};
-	for (const node of keptNodes) {
-		walkDescendants(node.id);
-	}
+	if (keptNodes.length === 0) return empty;
 
 	const parts: ResolvedTopicPart[] = keptNodes
 		.map((node) => {
@@ -578,49 +619,6 @@ export function resolveTopicParts(topic: TopicConfig, taskIndex: LensIndex | nul
 		colorSlot,
 		coveredNodeIds,
 	};
-}
-
-/**
- * Collect ancestor-deduplicated nodes matched by a non-interest topic's `codes`
- * and `unitNames` (skipping moved 0 € forwarding shells, but keeping units
- * whose amount was changed to 0 by a supplement so notices can report them).
- */
-export function collectTopicMatchedNodes(topic: TopicConfig, taskIndex: LensIndex, col: ColumnRef): Node[] {
-	const matchedIds = new Set<string>();
-	for (const node of taskIndex.byId.values()) {
-		if (node.kind === "root") continue;
-		const nodeExpenses = getColumnExpensesOrNull(node, col);
-		if (isMovedZeroUnit(node, nodeExpenses)) continue;
-
-		const nodeCode = node.code ?? node.unit?.code ?? null;
-		const byCode = topic.codes.some((pat) => codeMatchesPattern(nodeCode, pat));
-		const byName = !byCode && topic.unitNames.some((pat) => unitNameMatchesPattern(node, pat));
-		if (byCode || byName) {
-			matchedIds.add(node.id);
-		}
-	}
-
-	if (matchedIds.size === 0) return [];
-
-	// Ancestor-dominance: drop any matched node whose ancestor is also matched.
-	const keptNodes: Node[] = [];
-	for (const id of matchedIds) {
-		const node = taskIndex.byId.get(id);
-		if (!node) continue;
-		let ancestorId = node.parent;
-		let shadowed = false;
-		while (ancestorId !== null) {
-			if (matchedIds.has(ancestorId)) {
-				shadowed = true;
-				break;
-			}
-			ancestorId = taskIndex.byId.get(ancestorId)?.parent ?? null;
-		}
-		if (!shadowed) {
-			keptNodes.push(node);
-		}
-	}
-	return keptNodes;
 }
 
 /**
@@ -702,7 +700,7 @@ export function buildTopicPartsSupplementNotice(params: {
 	}
 
 	return buildChildrenSupplementNotice({
-		children: collectTopicMatchedNodes(topic, taskIndex, col),
+		children: collectTopicMatchedNodes(topic, taskIndex, col).keptNodes,
 		col,
 		planYear,
 		originalDoc,
@@ -784,7 +782,7 @@ export function buildTopicYearsSupplementEntries(params: {
 					planYear: fy.best.plan_year,
 					originalDoc: snap.document,
 					supplements: snap.supplements,
-					supplementNumber: suppNum || snap.supplements[0].number,
+					supplementNumber: suppNum || getLatestSupplement(snap.supplements)?.number || snap.supplements[0].number,
 					inForce: inForceSum,
 					original: origSum,
 					derived: anyDerived,
@@ -818,7 +816,11 @@ export function buildTopicYearsSupplementEntries(params: {
 							planYear: fy.best.plan_year,
 							originalDoc: snap.document,
 							supplements: snap.supplements,
-							supplementNumber: ap.droppedSupplementNumber ?? snap.supplements[0].number,
+							supplementNumber:
+								ap.changedSupplementNumber ??
+								ap.droppedSupplementNumber ??
+								getLatestSupplement(snap.supplements)?.number ??
+								snap.supplements[0].number,
 							inForce: ap.totalAmount,
 							original: ap.originalTotalAmount,
 						});
@@ -833,7 +835,7 @@ export function buildTopicYearsSupplementEntries(params: {
 		let origSum = 0;
 		let suppNum = 0;
 		let anyDerived = false;
-		for (const node of collectTopicMatchedNodes(topic, snap.taskIndex, col)) {
+		for (const node of collectTopicMatchedNodes(topic, snap.taskIndex, col).keptNodes) {
 			const fig = node.figures.find((f) => f.fiscal_year === col.fiscalYear && f.role === col.role);
 			if (!fig) continue;
 			const curVal = isIncome ? fig.income : fig.expenses;
@@ -852,7 +854,7 @@ export function buildTopicYearsSupplementEntries(params: {
 				planYear: fy.best.plan_year,
 				originalDoc: snap.document,
 				supplements: snap.supplements,
-				supplementNumber: suppNum || snap.supplements[0].number,
+				supplementNumber: suppNum || getLatestSupplement(snap.supplements)?.number || snap.supplements[0].number,
 				inForce: inForceSum,
 				original: origSum,
 				derived: anyDerived,
@@ -949,6 +951,8 @@ export interface ResolvedTopicAccounts {
 	droppedOriginalItems: TopicDroppedOriginalItem[];
 	/** Highest supplement number that dropped items, if any. */
 	droppedSupplementNumber: number | null;
+	/** Highest supplement number that changed (or dropped) a matched item or fallback row (L3). */
+	changedSupplementNumber: number | null;
 	/** Distinct row numbers covered by this topic (used to scope SupplementNotice). */
 	coveredRows: number[];
 	sources: AccountUnitSource[];
@@ -1052,6 +1056,7 @@ export function extractTopicAccountParts(params: {
 	let hasAnyDetailedLine = false;
 	let hasPartialDroppedRow = false;
 	let droppedSupplementNumber: number | null = null;
+	let changedSupplementNumber: number | null = null;
 	let unreportedCount = 0;
 	let itemsOriginalSum = 0;
 	let itemsHadReplaced = false;
@@ -1157,6 +1162,9 @@ export function extractTopicAccountParts(params: {
 				if (rowSuppNum !== null && (droppedSupplementNumber === null || rowSuppNum > droppedSupplementNumber)) {
 					droppedSupplementNumber = rowSuppNum;
 				}
+				if (rowSuppNum !== null && (changedSupplementNumber === null || rowSuppNum > changedSupplementNumber)) {
+					changedSupplementNumber = rowSuppNum;
+				}
 				droppedOriginalItems.push(...rowDroppedTopicItems);
 				touchSource(detail, unitNode, rowHeader?.line.page ?? null);
 
@@ -1226,6 +1234,12 @@ export function extractTopicAccountParts(params: {
 							) {
 								droppedSupplementNumber = rep.supplement;
 							}
+							if (
+								changedSupplementNumber === null ||
+								(rep.supplement !== null && rep.supplement > changedSupplementNumber)
+							) {
+								changedSupplementNumber = rep.supplement;
+							}
 							touchSource(detail, unitNode, line.page);
 							if (matchedZero) {
 								const cleanLabel = normalizeAccountLabel(line.label);
@@ -1258,7 +1272,15 @@ export function extractTopicAccountParts(params: {
 				const matched = patterns.some((pat) => itemMatchesPattern(line, pat));
 				if (matched) {
 					coveredRowsSet.add(rowNo);
-					if (rep) itemsHadReplaced = true;
+					if (rep) {
+						itemsHadReplaced = true;
+						if (
+							rep.amount_eur !== amt &&
+							(changedSupplementNumber === null || rep.supplement > changedSupplementNumber)
+						) {
+							changedSupplementNumber = rep.supplement;
+						}
+					}
 					itemsOriginalSum += origAmt;
 					const cleanLabel = normalizeAccountLabel(line.label);
 					const itemCode = line.item?.trim() ?? "";
@@ -1290,7 +1312,15 @@ export function extractTopicAccountParts(params: {
 					}
 				} else if (topic.itemsGroupRest) {
 					coveredRowsSet.add(rowNo);
-					if (rep) itemsHadReplaced = true;
+					if (rep) {
+						itemsHadReplaced = true;
+						if (
+							rep.amount_eur !== amt &&
+							(changedSupplementNumber === null || rep.supplement > changedSupplementNumber)
+						) {
+							changedSupplementNumber = rep.supplement;
+						}
+					}
 					itemsOriginalSum += origAmt;
 					const linePage = line.page ?? 0;
 					touchSource(detail, unitNode, line.page);
@@ -1325,6 +1355,7 @@ export function extractTopicAccountParts(params: {
 			originalTotalAmount: sumAmounts(droppedOriginalItems.map((item) => item.originalAmount)),
 			droppedOriginalItems,
 			droppedSupplementNumber,
+			changedSupplementNumber,
 			coveredRows,
 			sources,
 			unreportedCount,
@@ -1370,6 +1401,7 @@ export function extractTopicAccountParts(params: {
 				cutToZeroItems,
 				droppedOriginalItems,
 				droppedSupplementNumber,
+				changedSupplementNumber,
 				coveredRows,
 				sources,
 				unreportedCount,
@@ -1382,6 +1414,7 @@ export function extractTopicAccountParts(params: {
 			originalTotalAmount: null,
 			droppedOriginalItems,
 			droppedSupplementNumber,
+			changedSupplementNumber,
 			coveredRows,
 			sources,
 			unreportedCount,
@@ -1406,6 +1439,7 @@ export function extractTopicAccountParts(params: {
 		...(cutToZeroItems.length > 0 ? { cutToZeroItems } : {}),
 		droppedOriginalItems,
 		droppedSupplementNumber,
+		changedSupplementNumber,
 		coveredRows,
 		sources,
 		unreportedCount,

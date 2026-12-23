@@ -1,10 +1,13 @@
 ---
-// Shared view for income-kind account drill-down pages:
+// Shared view for income-kind drill-down pages:
 // /{year}/einnahmen/{kind}/, /{year}/plan/einnahmen/{kind}/ and /en/ equivalents.
-// Shows printed accounts below `row` from units under 6.1.1 / 6.1.2 in
-// LevelExplorer (shades of --hh-income, outer context ring, back-link up),
-// with unit provenance, PDF pages, unit-row gap note (Req 5), and whole-budget
-// difference note when other units also book the same income kind.
+// - For years with released annual accounts carrying single-account `items`,
+//   renders every account from the annual accounts (result, updated plan,
+//   difference, PDF page, chart-of-accounts cash-effect marks, CSV download).
+// - For plan years (and `/plan/` views), shows the whole budget's amount as
+//   its figure and lists where it comes from: central-unit accounts (6.1.1 /
+//   6.1.2) plus all other contributing leaf units, adding up to the printed total.
+import AccountsItemsTable from "../components/AccountsItemsTable.svelte";
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.astro";
@@ -18,6 +21,7 @@ import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
+	dataDocumentRoute,
 	directoryRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
@@ -31,7 +35,21 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { getAccounts, getBudget, getLens, getPlan, resolveMunicipality } from "../lib/api/index.ts";
+import {
+	collectAccountsDrilldownRows,
+	extractAccountsKindBreakdown,
+	prepareAccountsItemsTableModel,
+	prepareAccountsKindExplorer,
+} from "../lib/accounts-items.ts";
+import {
+	type AnnualAccounts,
+	getAccounts,
+	getBudget,
+	getLens,
+	getPlan,
+	resolveMunicipality,
+	type UnitDetail,
+} from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
 	canonicalYearView,
@@ -48,6 +66,7 @@ import {
 	collectDrilldownIncomeRows,
 	extractIncomeKindsFromAccounts,
 	extractIncomeKindsFromNode,
+	extractOtherContributingUnits,
 	extractRowAccounts,
 	findGeneralFinanceUnits,
 	getRootKindAmount,
@@ -87,37 +106,198 @@ const budget = await getBudget(selected.area.ars);
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree, snapshots] = await Promise.all([
+const navigableYears = getNavigableYears(budget);
+const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
+
+const [plan, tree, snapshots, loadedAccountsPairs] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
 	loadPlanSnapshots(selected.area.ars, budget),
+	Promise.all(
+		accountsYears.map(async (fy) => [fy.fiscal_year, await getAccounts(selected.area.ars, fy.fiscal_year)] as const),
+	),
 ]);
+const accountsByYear = new Map<number, AnnualAccounts>(loadedAccountsPairs);
 const index = indexLensTree(tree);
 
-const parentIncomeKinds = extractIncomeKindsFromNode(index.root, ctx.column);
-if (!parentIncomeKinds) {
-	throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
-}
-const gfUnits = findGeneralFinanceUnits(index);
-const [details, gfDetailsByPlanYear] = await Promise.all([
-	loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits),
-	loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots),
-]);
-const extracted = extractRowAccounts(gfUnits.allUnits, details, row, ctx.column);
-if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0) {
-	throw new Error(`No reported account lines for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`);
+const currentAccounts = view === "default" && ctx.hasAccounts ? (accountsByYear.get(fiscalYear) ?? null) : null;
+const accountsBreakdown =
+	currentAccounts !== null ? extractAccountsKindBreakdown(currentAccounts, row, "income", locale) : null;
+const useAccountsMode = currentAccounts !== null && accountsBreakdown !== null;
+
+const gfDetailsByPlanYear = await loadGeneralFinanceDetailsByPlanYear(selected.area.ars, snapshots);
+
+const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
+const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
+
+let kindLabel: string;
+let kindLabelLang: string | undefined;
+let officialLabel: string | undefined;
+let explorer: ReturnType<typeof prepareIncomeKindExplorer>;
+let accountsTableModel: ReturnType<typeof prepareAccountsItemsTableModel> | null = null;
+let dominanceNote: string | null = null;
+let droppedOriginalTable: ReturnType<typeof prepareIncomeDroppedOriginalTable> = null;
+let incomeKindSuppNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
+let accountsPlanDiffNote: string | null = null;
+let unitGapNote: string | null = null;
+let unreportedNote: string | null = null;
+let unitProvenanceLinks: { label: string; labelLang?: string; href: string; pagesText: string }[] = [];
+let allPages: number[] = [];
+let hasAnyNullPage = false;
+let primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+let headlineAmount: number | null = null;
+
+if (useAccountsMode && currentAccounts && accountsBreakdown) {
+	kindLabel = accountsBreakdown.plainLabel;
+	kindLabelLang = accountsBreakdown.plainLabelLang;
+	officialLabel = accountsBreakdown.officialLabel;
+	dominanceNote = accountsBreakdown.dominance?.line ?? null;
+	headlineAmount = accountsBreakdown.rowActual ?? accountsBreakdown.itemsActualSum;
+	const accountsDrilldown = new Set(collectAccountsDrilldownRows(currentAccounts, "income"));
+	explorer = prepareAccountsKindExplorer({
+		accounts: currentAccounts,
+		breakdown: accountsBreakdown,
+		drilldownRows: accountsDrilldown,
+		locale,
+	});
+	accountsTableModel = prepareAccountsItemsTableModel(accountsBreakdown, fiscalYear, locale);
+	allPages = accountsBreakdown.pages;
+	primaryApiPath = `/v1/budget/${currentAccounts.area.ars}/accounts/${fiscalYear}`;
+} else {
+	const parentIncomeKinds = extractIncomeKindsFromNode(index.root, ctx.column);
+	if (!parentIncomeKinds) {
+		throw new Error(`No ordinary income kinds found for ${fiscalYear} (${view}) in plan ${sourcePlanYear}.`);
+	}
+	const gfUnits = findGeneralFinanceUnits(index);
+	const details =
+		gfUnits.allUnits.length > 0
+			? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
+			: new Map<string, UnitDetail>();
+	const extracted =
+		gfUnits.allUnits.length > 0
+			? extractRowAccounts(gfUnits.allUnits, details, row, ctx.column)
+			: {
+					row,
+					rowLabel: null,
+					accounts: [],
+					rowFallbackEntries: [],
+					droppedOriginalAccounts: [],
+					droppedSupplementNumber: null,
+					accountsSum: null,
+					printedUnitsRowSum: null,
+					unitRowGap: null,
+					unreportedCount: 0,
+					sources: [],
+				};
+	const otherUnits = extractOtherContributingUnits(index, gfUnits.allUnits, row, ctx.column);
+	if (extracted.accounts.length === 0 && extracted.rowFallbackEntries.length === 0 && otherUnits.length === 0) {
+		throw new Error(
+			`No reported account lines or units for row ${row} in ${fiscalYear} (${view}, plan ${sourcePlanYear}).`,
+		);
+	}
+
+	const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
+	const resolvedLabels = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
+	kindLabel = resolvedLabels.label;
+	kindLabelLang = resolvedLabels.labelLang;
+	officialLabel = resolvedLabels.printedLabel;
+	const wholeRowAmount = getRootKindAmount(index.root, row, ctx.column);
+	headlineAmount = wholeRowAmount ?? extracted.accountsSum;
+
+	droppedOriginalTable = prepareIncomeDroppedOriginalTable({
+		row,
+		kindLabel,
+		extracted,
+		fiscalYear,
+		locale,
+	});
+	const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
+	if (currentAccounts) {
+		for (const accRow of collectAccountsDrilldownRows(currentAccounts, "income")) {
+			drilldownRows.add(accRow);
+		}
+	}
+
+	if (!ctx.isPartsActual && plan.supplements?.length && gfUnits.allUnits.length > 0) {
+		incomeKindSuppNotice = buildAccountLinesSupplementNotice({
+			details,
+			unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
+			rowFilter: new Set([row]),
+			col: ctx.column,
+			planYear: sourcePlanYear,
+			originalDoc: plan.document,
+			supplements: plan.supplements,
+			locale,
+		});
+	}
+
+	explorer = prepareIncomeKindExplorer({
+		row,
+		kindLabel,
+		kindLabelLang,
+		extracted,
+		wholeRowAmount,
+		otherUnits,
+		parentIncomeKinds,
+		drilldownRows,
+		locale,
+		fiscalYear,
+		rootView,
+		subpageView: incomeKindView,
+	});
+
+	if (ctx.hasAccounts && ctx.entry.accounts && ctx.isPartsActual && wholeRowAmount !== null) {
+		const acc = accountsByYear.get(fiscalYear) ?? (await getAccounts(selected.area.ars, fiscalYear));
+		const accKinds = extractIncomeKindsFromAccounts(acc, ctx.entry.accounts.totals.income);
+		const accRowAmt = accKinds?.items.find((k) => k.row === row)?.amount ?? null;
+		if (accRowAmt !== null && accRowAmt !== wholeRowAmount) {
+			accountsPlanDiffNote = fill(inc.accountsPlanDiffNote, {
+				sourcePlanYear,
+				year: fiscalYear,
+				planExact: formatEuroExact(wholeRowAmount, locale),
+				accountsExact: formatEuroExact(accRowAmt, locale),
+				diffExact: formatEuroExact(Math.abs(accRowAmt - wholeRowAmount), locale),
+			});
+		}
+	}
+
+	if (
+		extracted.accountsSum !== null &&
+		extracted.unitRowGap !== null &&
+		extracted.unitRowGap !== 0 &&
+		extracted.printedUnitsRowSum !== null
+	) {
+		unitGapNote = fill(inc.unitGapNote, {
+			row,
+			accountsExact: formatEuroExact(extracted.accountsSum, locale),
+			unitRowExact: formatEuroExact(extracted.printedUnitsRowSum, locale),
+			gapExact: formatEuroExact(Math.abs(extracted.unitRowGap), locale),
+		});
+	}
+
+	if (extracted.unreportedCount > 0) {
+		unreportedNote = fill(extracted.unreportedCount === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {
+			count: extracted.unreportedCount,
+		});
+	}
+
+	unitProvenanceLinks = extracted.sources.map((src) => ({
+		label: src.code ? `${src.code} ${src.name}` : src.name,
+		labelLang: dataLang,
+		href: `${unitRoute(locale, fiscalYear, src.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`,
+		pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
+	}));
+	allPages = [...new Set(extracted.sources.flatMap((s) => s.pages))].sort((a, b) => a - b);
+	hasAnyNullPage = extracted.sources.some((s) => s.hasNullPage);
+	const primaryUnitSlug = extracted.sources[0]?.slug ?? "";
+	primaryApiPath = primaryUnitSlug
+		? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
+		: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
 }
 
-const kindEntry = parentIncomeKinds.items.find((k) => k.row === row);
-const { label: kindLabel, labelLang: kindLabelLang } = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
-const droppedOriginalTable = prepareIncomeDroppedOriginalTable({
-	row,
-	kindLabel,
-	extracted,
-	fiscalYear,
-	locale,
-});
-const drilldownRows = new Set(collectDrilldownIncomeRows(parentIncomeKinds, gfUnits, details, ctx.column));
+const isActual = useAccountsMode || ctx.isPartsActual;
+const mode: FigureMode = isActual ? "actual" : "planned";
+
 const itemsCourse = prepareIncomeKindItemsCourse({
 	row,
 	kindLabel,
@@ -125,31 +305,15 @@ const itemsCourse = prepareIncomeKindItemsCourse({
 	budget,
 	snapshots,
 	detailsByPlanYear: gfDetailsByPlanYear,
+	accountsByYear,
 	locale,
 });
 
-const isActual = ctx.isPartsActual;
-const mode: FigureMode = isActual ? "actual" : "planned";
-
-const rootView = canonicalYearView(ctx.entry, ctx.view, "root");
-const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
-
-const incomeKindSuppNotice =
-	!isActual && plan.supplements?.length
-		? buildAccountLinesSupplementNotice({
-				details,
-				unitSlugs: gfUnits.allUnits.map((u) => u.unit?.slug ?? "").filter(Boolean),
-				rowFilter: new Set([row]),
-				col: ctx.column,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
-				locale,
-			})
-		: null;
-const incomeKindSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
+const incomeKindSourceSupplements = !useAccountsMode
+	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
+	: [];
 const incomeKindYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const fy of getNavigableYears(budget)) {
+for (const fy of navigableYears) {
 	if (hasAccountsResult(fy) || hasPlanActualColumn(fy) || fy.best.role !== "plan") continue;
 	const planYear = fy.best.plan_year;
 	const snap = snapshots.get(planYear);
@@ -193,87 +357,15 @@ for (const fy of getNavigableYears(budget)) {
 }
 const incomeKindYearsSuppNotice = buildMultiYearSupplementNotice(incomeKindYearsSuppEntries, locale);
 
-const explorer = prepareIncomeKindExplorer({
+const { planHeader, basisControl } = await buildIncomeContext(
+	selected.area.ars,
+	budget,
+	ctx,
 	row,
-	kindLabel,
-	kindLabelLang,
-	extracted,
-	parentIncomeKinds,
-	drilldownRows,
 	locale,
-	fiscalYear,
-	rootView,
-	subpageView: incomeKindView,
-});
-
-const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, row, locale, kindLabel);
-
-// Check whether released annual accounts report a different whole-budget row
-// amount than the plan's actual column for the same year (e.g. provisional vs final).
-let accountsPlanDiffNote: string | null = null;
-const wholeRowAmount = getRootKindAmount(index.root, row, ctx.column);
-if (ctx.hasAccounts && ctx.entry.accounts && isActual && wholeRowAmount !== null) {
-	const accounts = await getAccounts(selected.area.ars, fiscalYear);
-	const accKinds = extractIncomeKindsFromAccounts(accounts, ctx.entry.accounts.totals.income);
-	const accRowAmt = accKinds?.items.find((k) => k.row === row)?.amount ?? null;
-	if (accRowAmt !== null && accRowAmt !== wholeRowAmount) {
-		accountsPlanDiffNote = fill(inc.accountsPlanDiffNote, {
-			sourcePlanYear,
-			year: fiscalYear,
-			planExact: formatEuroExact(wholeRowAmount, locale),
-			accountsExact: formatEuroExact(accRowAmt, locale),
-			diffExact: formatEuroExact(Math.abs(accRowAmt - wholeRowAmount), locale),
-		});
-	}
-}
-
-// Req 5 exactness notes:
-// 1. Unit row gap (when sum of printed accounts differs from unit's printed row total).
-const unitGapNote =
-	extracted.accountsSum !== null &&
-	extracted.unitRowGap !== null &&
-	extracted.unitRowGap !== 0 &&
-	extracted.printedUnitsRowSum !== null
-		? fill(inc.unitGapNote, {
-				row,
-				accountsExact: formatEuroExact(extracted.accountsSum, locale),
-				unitRowExact: formatEuroExact(extracted.printedUnitsRowSum, locale),
-				gapExact: formatEuroExact(Math.abs(extracted.unitRowGap), locale),
-			})
-		: null;
-
-// 2. Whole-budget row difference when other units also book this income kind.
-let otherUnitsNote: string | null = null;
-if (wholeRowAmount !== null && extracted.accountsSum !== null && wholeRowAmount !== extracted.accountsSum) {
-	const diff = wholeRowAmount - extracted.accountsSum;
-	otherUnitsNote = fill(diff > 0 ? inc.otherUnitsMoreNote : inc.otherUnitsDiffNote, {
-		row,
-		wholeExact: formatEuroExact(wholeRowAmount, locale),
-		diffExact: formatEuroExact(Math.abs(diff), locale),
-	});
-}
-
-// 3. Unreported accounts in this column (Req 4: null cells never shown as 0 EUR).
-const unreportedNote =
-	extracted.unreportedCount > 0
-		? fill(extracted.unreportedCount === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {
-				count: extracted.unreportedCount,
-			})
-		: null;
-
-const unitProvenanceLinks = extracted.sources.map((src) => ({
-	label: src.code ? `${src.code} ${src.name}` : src.name,
-	labelLang: dataLang,
-	href: `${unitRoute(locale, fiscalYear, src.slug, ctx.subpageView)}#${PICTURE_ANCHOR}`,
-	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
-}));
-
-const allPages = [...new Set(extracted.sources.flatMap((s) => s.pages))].sort((a, b) => a - b);
-const hasAnyNullPage = extracted.sources.some((s) => s.hasNullPage);
-const primaryUnitSlug = extracted.sources[0]?.slug ?? "";
-const primaryApiPath = primaryUnitSlug
-	? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
-	: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+	kindLabel,
+	useAccountsMode,
+);
 
 const expensesHref = yearRoute(locale, fiscalYear, rootView);
 const incomeOverviewHref = incomeRoute(locale, fiscalYear, rootView);
@@ -323,13 +415,15 @@ const description = fill(inc.metaDescriptionKind[mode], {
 	kindName: kindLabel,
 	year: fiscalYear,
 	municipality: plan.area.name,
-	amount: extracted.accountsSum !== null ? formatEuroShort(extracted.accountsSum, locale) : t.lensView.notReported,
+	amount: headlineAmount !== null ? formatEuroShort(headlineAmount, locale) : t.lensView.notReported,
 });
 
-const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
-	sourcePlanYear,
-	year: fiscalYear,
-});
+const sourceColumnText = useAccountsMode
+	? fill(t.source.accountsSourceLine, { year: fiscalYear })
+	: fill(t.source.sourceColumn[ctx.column.role], {
+			sourcePlanYear,
+			year: fiscalYear,
+		});
 
 const termIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -337,10 +431,11 @@ const termIds: GlossaryTermId[] = [
 	"ertraege",
 	"teilplan",
 	"produkt",
+	"interne-leistungsbeziehungen",
 	"ist-ergebnis",
 	"ansatz",
 ];
-if ((plan.supplements?.length ?? 0) > 0) {
+if (!useAccountsMode && (plan.supplements?.length ?? 0) > 0) {
 	termIds.push("nachtragshaushalt");
 }
 const allTermNotes = buildTermNotes(termIds, locale);
@@ -353,9 +448,13 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	title={pageTitle}
 	description={description}
 	municipality={plan.area.name}
-	release={plan.release}
+	release={useAccountsMode && currentAccounts ? currentAccounts.release : plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={frozenApiUrl(
+		Astro.site,
+		useAccountsMode && currentAccounts ? currentAccounts.release.label : plan.release.label,
+		primaryApiPath,
+	)}
 >
 	<section class="section hero" data-level-head data-income-kind={String(row)}>
 		<div class="wrap hero-stack">
@@ -384,6 +483,22 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				)}
 			</h1>
 
+			{officialLabel && (
+				<p class="official-name" data-official-kind-label>
+					{tokenize(inc.officialNameLine).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "official" ? (
+							dataLang ? (
+								<span lang={dataLang}>{officialLabel}</span>
+							) : (
+								officialLabel
+							)
+						) : null,
+					)}
+				</p>
+			)}
+
 			<ControlBar
 				ariaLabel={t.ui.controlBarLabel}
 				groups={controlBarGroups}
@@ -410,6 +525,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				)}
 			</h2>
 
+			{dominanceNote && (
+				<p class="income-note income-dominance-note" data-cash-effect-dominance>
+					{dominanceNote}
+				</p>
+			)}
+
 			{accountsPlanDiffNote && (
 				<p class="income-note" data-accounts-plan-diff-note>
 					{accountsPlanDiffNote}
@@ -428,6 +549,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				centreAmountExact={explorer.centreAmountExact}
 				centreLabel={explorer.centreLabel}
 				centreLabelLang={explorer.centreLabelLang}
+				centreCompactLabel={explorer.centreCompactLabel}
+				maxSvgWidth={explorer.maxSvgWidth}
 				parentHref={explorer.parentHref}
 				parentLabel={explorer.parentLabel}
 				parentLabelLang={explorer.parentLabelLang}
@@ -456,12 +579,6 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				</p>
 			)}
 
-			{otherUnitsNote && (
-				<p class="income-note" data-income-other-units-note>
-					{otherUnitsNote}
-				</p>
-			)}
-
 			{unreportedNote && (
 				<p class="income-note" data-income-unreported-note>
 					{unreportedNote}
@@ -485,6 +602,14 @@ const allTermNotes = buildTermNotes(termIds, locale);
 		</div>
 	</section>
 
+	{accountsTableModel && (
+		<section class="section rule-top" data-accounts-items-section>
+			<div class="wrap section-stack">
+				<AccountsItemsTable model={accountsTableModel} />
+			</div>
+		</section>
+	)}
+
 	{itemsCourse.show && (
 		<section
 			id="verlauf"
@@ -506,27 +631,53 @@ const allTermNotes = buildTermNotes(termIds, locale);
 
 	<section class="section rule-top" data-source-section>
 		<div class="wrap section-stack">
-			<SourceNotice
-				heading={t.source.heading}
-				documentTitle={plan.document.title}
-				documentTitleLang={dataLang}
-				pagesText={allPages.length > 0
-					? formatPages(allPages, locale)
-					: hasAnyNullPage
-						? t.supplements.derivedFromProducts
-						: fill(t.source.pagesTotal, { pages: plan.document.pages })}
-				columnText={sourceColumnText}
-				supplements={incomeKindSourceSupplements}
-				actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
-				officialUrl={plan.document.official_url}
-				linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
-				leavingNotice={t.source.leavingNotice}
-				methodHref={routes.method[locale]}
-				methodLabel={t.source.methodLinkLabel}
-				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-				apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-			/>
+			{useAccountsMode && currentAccounts ? (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={currentAccounts.document.title}
+					documentTitleLang={dataLang}
+					documentEntryHref={dataDocumentRoute(locale, currentAccounts.document.sha256)}
+					documentEntryLabel={fill(t.source.fromAccounts, { year: fiscalYear })}
+					pagesText={
+						allPages.length > 0
+							? formatPages(allPages, locale)
+							: fill(t.source.pagesTotal, { pages: currentAccounts.document.pages })
+					}
+					columnText={sourceColumnText}
+					officialUrl={currentAccounts.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(currentAccounts.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, currentAccounts.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, currentAccounts.release.label, primaryApiPath)}
+				/>
+			) : (
+				<SourceNotice
+					heading={t.source.heading}
+					documentTitle={plan.document.title}
+					documentTitleLang={dataLang}
+					pagesText={
+						allPages.length > 0
+							? formatPages(allPages, locale)
+							: hasAnyNullPage
+								? t.supplements.derivedFromProducts
+								: fill(t.source.pagesTotal, { pages: plan.document.pages })
+					}
+					columnText={sourceColumnText}
+					supplements={incomeKindSourceSupplements}
+					actualCaveat={isActual ? fill(t.source.actualCaveat, { sourcePlanYear }) : undefined}
+					officialUrl={plan.document.official_url}
+					linkLabel={fill(t.source.linkLabel, { host: urlHost(plan.document.official_url) })}
+					leavingNotice={t.source.leavingNotice}
+					methodHref={routes.method[locale]}
+					methodLabel={t.source.methodLinkLabel}
+					apiLabel={t.source.apiLabel}
+					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				/>
+			)}
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
 		</div>
 	</section>
@@ -555,6 +706,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	color: var(--area-text);
 }
 
+.official-name {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
 .income-note {
 	margin: 0;
 	font-size: 0.94rem;
@@ -562,6 +719,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	max-width: 70ch;
 }
 
+.income-dominance-note,
 .income-gap-note {
 	color: var(--ink);
 	font-weight: 540;

@@ -1,0 +1,1085 @@
+// End-to-end unit, built-site, and live Chromium CDP tests for hh-income-web:
+// - Requirements 1–8: annual-accounts income & expense kind drill-downs,
+//   at-a-glance overview previews, plain-first / official-second kind names
+//   with zero ring-label ellipses from 320 px up, state chart-of-accounts
+//   non-cash/internal-charge markings & label expansions, unnamed 2020 accounts,
+//   Doppik/Kameralistik glossary entries & 2019 switchover note, a11y/print/CSV,
+//   and whole-budget figure agreement between overview and kind pages across every year.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { copy } from "../src/copy/index.ts";
+import {
+	expenseKindRoute,
+	incomeKindRoute,
+	plainExpenseKindCompactLabel,
+	plainExpenseKindLabel,
+	plainIncomeKindCompactLabel,
+	plainIncomeKindLabel,
+} from "../src/i18n/routes.ts";
+import {
+	ACCOUNT_CHART_ENTRIES,
+	formatChartAccountLabel,
+	lookupAccountChart,
+	netAccountCorrectionPairs,
+	summarizeCashEffectDominance,
+} from "../src/lib/accounts-chart.ts";
+import {
+	extractAccountsKindBreakdown,
+	formatTopAccountsPreview,
+	prepareAccountsItemsTableModel,
+	prepareAccountsKindExplorer,
+} from "../src/lib/accounts-items.ts";
+import { parseInstanceAccounting } from "../src/lib/instance-config.ts";
+import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(__dirname, "..");
+const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+const popApiRoot = path.join(pkgRoot, "tests/fixture/population/api");
+
+function parseExactEuro(text) {
+	const cleaned = text.replaceAll("\u2212", "-").replace(/[^0-9-]/g, "");
+	return cleaned === "" ? null : Number.parseInt(cleaned, 10);
+}
+
+function routeToFile(distDir, route) {
+	const rel = route.replace(/^\/+/, "");
+	return path.join(distDir, rel, "index.html");
+}
+
+function extractRingCentreExact(html) {
+	const m = html.match(/<span\b[^>]*class="rc-amt[^"]*"[^>]*title="([^"]+)"/i);
+	return m ? parseExactEuro(m[1]) : null;
+}
+
+test("state chart-of-accounts table marks group titles as unchecked against the PDF, drops statutory section numbers, and expands only unambiguous abbreviations", async () => {
+	// docs/research/sources-2026-12.md names the PDF file, though the PDF itself is not in the repository.
+	const researchSources = await readFile(path.resolve(pkgRoot, "../../docs/research/sources-2026-12.md"), "utf8");
+	assert.ok(
+		researchSources.includes("02_Kontenrahmen_2023_S-H.pdf"),
+		"docs/research/sources-2026-12.md must name 02_Kontenrahmen_2023_S-H.pdf",
+	);
+
+	// Every chart entry has a numeric prefix, names the PDF while explicitly stating that group titles
+	// have not been checked against it, carries no statutory § numbers, and never names a municipality.
+	assert.ok(ACCOUNT_CHART_ENTRIES.length >= 20, "chart table must cover non-cash, internal and abbreviated accounts");
+	for (const entry of ACCOUNT_CHART_ENTRIES) {
+		assert.match(entry.prefix, /^\d{2,7}$/, `prefix "${entry.prefix}" must be numeric`);
+		assert.ok(
+			entry.source.includes("02_Kontenrahmen_2023_S-H.pdf"),
+			`entry ${entry.prefix} source must name 02_Kontenrahmen_2023_S-H.pdf`,
+		);
+		assert.match(
+			entry.source,
+			/nicht am Dokument geprüft/,
+			`entry ${entry.prefix} source must state that its group title is not checked against the PDF`,
+		);
+		assert.doesNotMatch(
+			entry.source,
+			/\b(?:verified|tracked)\b/i,
+			`entry ${entry.prefix} source must not claim to be verified or tracked`,
+		);
+		const prefixHead = entry.prefix.slice(0, Math.min(4, entry.prefix.length));
+		assert.match(
+			entry.source,
+			new RegExp(`(?:Kontengruppe|Kontenart)\\s+${prefixHead}`),
+			`entry ${entry.prefix} source must name its matching Kontengruppe/Kontenart ${prefixHead}`,
+		);
+		assert.doesNotMatch(
+			entry.source,
+			/§\s*\d+/,
+			`entry ${entry.prefix} source must not cite § numbers absent from repository documents`,
+		);
+		assert.doesNotMatch(entry.source, /Malente|Musterstadt/i, `entry ${entry.prefix} must never name a municipality`);
+	}
+
+	// Internal rent and non-cash classifications.
+	assert.equal(lookupAccountChart("4411009", "de").cashEffect, "internal");
+	assert.match(lookupAccountChart("4411009", "de").cashEffectNote ?? "", /Miete der Verwaltung an sich selbst/);
+	assert.equal(lookupAccountChart("5231009", "en").cashEffect, "internal");
+	for (const code of [
+		"4162001",
+		"4371000",
+		"4573000",
+		"4581000",
+		"4582110",
+		"4583100",
+		"5051000",
+		"5471001",
+		"5711001",
+	]) {
+		assert.equal(lookupAccountChart(code, "de").cashEffect, "non_cash", `account ${code} must be marked non_cash`);
+		assert.ok(lookupAccountChart(code, "de").cashEffectNote, `account ${code} must carry DE note`);
+		assert.ok(lookupAccountChart(code, "en").cashEffectNote, `account ${code} must carry EN note`);
+	}
+	assert.equal(lookupAccountChart("4021000", "de").cashEffect, null, "regular tax account must not be flagged");
+
+	// 50-character printed cuts whose missing endings cannot be verified from a checked-in chart PDF stay as printed.
+	for (const [code, printed] of [
+		["4482000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
+		["4484000", "Erträge aus Kostenerstattungen u. Kostenumlagen vo"],
+		["4146000", "Zuweisungen u. Zuschüsse für lfd. Zwecke von sonst"],
+		["4148000", "Zuweisungen u. Zuschüsse für lfd. Zwecke von übrig"],
+		["4541000", "Erträge aus der Veräußer. von Gru.stücken u. Gebäu"],
+		["4565000", "Verzinsung von Steuernachforderungen u. Steuererst"],
+		["5516000", "Zinsaufwendungen an sonstigen öffentlichen Sonderr"],
+	]) {
+		const res = formatChartAccountLabel(code, printed, "de");
+		assert.equal(res.wasExpanded, false, `50-char cut ${code} must stay as printed until chart PDF is checked in`);
+		assert.equal(res.label, printed, `50-char cut ${code} must not guess missing wording`);
+	}
+
+	// Unambiguous abbreviations expand cleanly; unknown labels stay verbatim.
+	const exp4485 = formatChartAccountLabel("4485000", "Erstattung Verb. Unternehmen (KV)", "de");
+	assert.equal(exp4485.wasExpanded, true);
+	assert.equal(exp4485.label, "Erstattung verbundener Unternehmen (KV)");
+
+	const exp4582 = formatChartAccountLabel(
+		"4582000",
+		"Erträge aus der Aufl. o. Herabs. v. Verb. für im HJ empf. Lief.u. Leist.",
+		"de",
+	);
+	assert.equal(exp4582.wasExpanded, true);
+	assert.match(exp4582.label, /Auflösung oder Herabsetzung von Verbindlichkeiten/);
+
+	// EÖB Korrektur (opening-balance correction) is written out on its chart-of-accounts entries.
+	for (const [code, printed] of [
+		["4161001", "Erträge aus der Auflösung von Zuschüssen EÖB Korrektur"],
+		["4573001", "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur"],
+		["4581001", "Erträge aus Zuschreibungen EÖB Korrektur"],
+		["5471001", "Wertveränderungen bei Sachanlagen EÖB Korrektur"],
+		["5498001", "Aufw. aus der Zuführung zu Sonderposten EÖB Korrektur"],
+		["5711001", "Abschreibungen Sachanlagen EÖB Korrektur"],
+	]) {
+		const expanded = formatChartAccountLabel(code, printed, "de");
+		assert.equal(expanded.wasExpanded, true, `${code} must expand EÖB Korrektur`);
+		assert.ok(
+			expanded.label.includes("Eröffnungsbilanz-Korrektur"),
+			`${code} must write out Eröffnungsbilanz-Korrektur (got "${expanded.label}")`,
+		);
+		assert.doesNotMatch(expanded.label, /\bEÖB\b/, `${code} must not leave bare EÖB`);
+	}
+
+	const unknown = formatChartAccountLabel("4599999", "Sonderposten Eigenbezeichnung XYZ", "de");
+	assert.equal(unknown.wasExpanded, false);
+	assert.equal(unknown.label, "Sonderposten Eigenbezeichnung XYZ");
+
+	// Empty 2020 labels -> plain fallback, never empty string.
+	const emptyDe = formatChartAccountLabel("4162001", "", "de");
+	assert.equal(emptyDe.isUnnamed, true);
+	assert.equal(emptyDe.label, "Konto 4162001 (im Plan ohne Namen)");
+	const emptyEn = formatChartAccountLabel("4162001", "", "en");
+	assert.equal(emptyEn.isUnnamed, true);
+	assert.equal(emptyEn.label, "Account 4162001 (unnamed in plan)");
+	assert.equal(emptyEn.labelLang, undefined);
+
+	// Dominance summary fires strictly above 50 %.
+	const internalDom = summarizeCashEffectDominance({
+		items: [
+			{ item: "4411009", amount: 1_839_941 },
+			{ item: "4411000", amount: 174_802 },
+		],
+		rowTotal: 2_014_743,
+		side: "income",
+		locale: "de",
+	});
+	assert.equal(internalDom?.kind, "internal");
+	assert.match(internalDom?.line ?? "", /interne Verrechnung/);
+
+	const nonCashDom = summarizeCashEffectDominance({
+		items: [
+			{ item: "4582110", amount: 596_660 },
+			{ item: "4581000", amount: 299_614 },
+			{ item: "4511000", amount: 400_000 },
+		],
+		rowTotal: 1_536_538,
+		side: "income",
+		locale: "de",
+	});
+	assert.equal(nonCashDom?.kind, "non_cash");
+	assert.match(nonCashDom?.line ?? "", /ohne Geldfluss/);
+	assert.doesNotMatch(nonCashDom?.line ?? "", /Sonderposten/i, "must not name Sonderposten when none occur");
+
+	// Non-cash dominance line names only the account categories actually present in the kind (e.g. 4711000 own work, 57* depreciation).
+	const ownWorkDe = summarizeCashEffectDominance({
+		items: [{ item: "4711000", amount: 24_716 }],
+		rowTotal: 24_716,
+		side: "income",
+		locale: "de",
+	});
+	assert.equal(ownWorkDe?.kind, "non_cash");
+	assert.match(ownWorkDe?.line ?? "", /aktivierte Eigenleistungen/i);
+	assert.doesNotMatch(
+		ownWorkDe?.line ?? "",
+		/Rückstellungen|Sonderposten|Zuschreibungen/i,
+		"4711000-only kind must not mention Rückstellungen, Sonderposten, or Zuschreibungen",
+	);
+	const ownWorkEn = summarizeCashEffectDominance({
+		items: [{ item: "4711000", amount: 24_716 }],
+		rowTotal: 24_716,
+		side: "income",
+		locale: "en",
+	});
+	assert.match(ownWorkEn?.line ?? "", /capitalised own work/i);
+	assert.doesNotMatch(ownWorkEn?.line ?? "", /provisions|special items|write-ups/i);
+
+	const depDe = summarizeCashEffectDominance({
+		items: [{ item: "5711000", amount: 1_334_212 }],
+		rowTotal: 1_334_212,
+		side: "expenses",
+		locale: "de",
+	});
+	assert.match(depDe?.line ?? "", /Abschreibungen/i);
+	assert.doesNotMatch(depDe?.line ?? "", /Rückstellungen/i, "depreciation-only kind must not mention Rückstellungen");
+
+	const noDom = summarizeCashEffectDominance({
+		items: [
+			{ item: "4111000", amount: 5_000_000 },
+			{ item: "4162001", amount: 200_000 },
+		],
+		rowTotal: 5_200_000,
+		side: "income",
+		locale: "de",
+	});
+	assert.equal(noDom, null);
+
+	// Req 7: [accounting] parser + neutral glossary entries.
+	const parsed = parseInstanceAccounting(`
+[area]
+ars = "999990000000"
+[accounting]
+doppik_since = "2019-01-01"
+source_de = "Haushaltsplan 2020, Vorbericht"
+source_en = "2020 budget plan, preliminary report"
+`);
+	assert.deepEqual(parsed, {
+		doppikSince: "2019-01-01",
+		doppikSinceYear: 2019,
+		sourceDe: "Haushaltsplan 2020, Vorbericht",
+		sourceEn: "2020 budget plan, preliminary report",
+	});
+	assert.equal(parseInstanceAccounting('[area]\nars = "999990000000"\n'), null);
+
+	for (const locale of ["de", "en"]) {
+		const terms = copy[locale].pages.glossary.terms;
+		const doppik = terms.find((e) => e.id === "doppik");
+		const kam = terms.find((e) => e.id === "kameralistik");
+		assert.ok(doppik && kam, `${locale}: doppik and kameralistik must exist in glossary`);
+		assert.doesNotMatch(`${doppik.definition} ${kam.definition}`, /\bbesser|better|überlegen|superior\b/i);
+	}
+});
+
+test("cent-rounding never claims exact addition, states rounding once, and names the differing column(s)", () => {
+	const makeAccounts = (rowActual, rowPlan, items) => ({
+		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		fiscal_year: 2025,
+		document: {
+			plan_year: 2025,
+			kind: "annual_accounts",
+			title: "JA 2025",
+			official_url: "https://example.invalid/ja2025.pdf",
+			sha256: "a".repeat(64),
+			pages: 20,
+			tables: 2,
+			held_back: 0,
+			fetched_at: "2026-01-01T00:00:00Z",
+		},
+		columns: [
+			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: 2025 },
+			{ column: 3, kind: "result", role: "actual", fiscal_year: 2025 },
+		],
+		result: [
+			{
+				row: 4,
+				label: "Öffentlich-rechtliche Leistungsentgelte",
+				sign: 1,
+				feeds: 10,
+				amounts: [rowPlan, rowActual],
+				items,
+			},
+		],
+		financial: [],
+		checks: { previous_year: null, plan_comparisons: [] },
+	});
+
+	// Case 1: actual differs by +2 EUR, updated plan is exact -> never claim exact addition, name Ergebnis 2025 / Result 2025.
+	const accActualDiff = makeAccounts(1_000, 900, [
+		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
+		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [400, 398] },
+	]);
+	for (const locale of ["de", "en"]) {
+		const bd = extractAccountsKindBreakdown(accActualDiff, 4, "income", locale);
+		assert.ok(bd);
+		const exp = prepareAccountsKindExplorer({
+			accounts: accActualDiff,
+			breakdown: bd,
+			drilldownRows: new Set([4]),
+			locale,
+		});
+		const tbl = prepareAccountsItemsTableModel(bd, 2025, locale);
+		assert.doesNotMatch(
+			exp.sumSummaryDetail,
+			/ergeben zusammen diesen Betrag|add up to this total/i,
+			`(${locale}): must not claim exact addition when actual items differ by 2 EUR`,
+		);
+		assert.doesNotMatch(
+			exp.sumSummaryDetail,
+			/gerundet|rundung|rounded|rounding/i,
+			`(${locale}): explorer summary must not repeat rounding when table carries rounding note`,
+		);
+		assert.doesNotMatch(
+			tbl.caption,
+			/gerundet|rundung|rounded|rounding/i,
+			`(${locale}): table caption must not repeat rounding`,
+		);
+		assert.ok(tbl.roundingNote, `(${locale}): table must carry single rounding note`);
+		assert.match(
+			tbl.roundingNote,
+			locale === "de" ? /Ergebnis 2025/ : /Result 2025/,
+			`(${locale}): rounding note must name actual column`,
+		);
+		assert.doesNotMatch(
+			tbl.roundingNote,
+			locale === "de" ? /Fortgeschr\. Plan 2025/ : /Updated plan 2025/,
+			`(${locale}): rounding note must not blame exact updated-plan column`,
+		);
+	}
+
+	// Case 2: actual is exact (0 EUR diff), updated plan differs by 1 EUR -> name updated-plan column, not actual.
+	const accPlanDiff = makeAccounts(1_000, 900, [
+		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
+		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [399, 400] },
+	]);
+	const bdPlanDe = extractAccountsKindBreakdown(accPlanDiff, 4, "income", "de");
+	const tblPlanDe = prepareAccountsItemsTableModel(bdPlanDe, 2025, "de");
+	assert.match(
+		tblPlanDe.roundingNote ?? "",
+		/Fortgeschr\. Plan 2025/,
+		"plan-only diff must name Fortgeschr. Plan 2025",
+	);
+
+	// Case 3: both columns differ -> name both columns explicitly (never bare "2 € / 1 €").
+	const accBothDiff = makeAccounts(1_000, 900, [
+		{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [500, 600] },
+		{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [399, 398] },
+	]);
+	const bdBothDe = extractAccountsKindBreakdown(accBothDiff, 4, "income", "de");
+	const tblBothDe = prepareAccountsItemsTableModel(bdBothDe, 2025, "de");
+	assert.match(tblBothDe.roundingNote ?? "", /Ergebnis 2025/, "both-diff note must name Ergebnis 2025");
+	assert.match(
+		tblBothDe.roundingNote ?? "",
+		/Fortgeschr\. Plan 2025/,
+		"both-diff note must name Fortgeschr. Plan 2025",
+	);
+	assert.doesNotMatch(tblBothDe.roundingNote ?? "", /\s\/\s/, "must not join diffs with bare slash");
+});
+
+test("overview top-accounts preview keeps individual account amounts instead of summing equal-labelled rows", () => {
+	const preview = formatTopAccountsPreview(
+		[
+			{ label: "Mieterträge aus verwaltungsinterner Vermietung", amount: 1_839_941 },
+			{ label: "Mieten und Pachten", amount: 165_567 },
+			{ label: "Mieten und Pachten", amount: 8_400 },
+			{ label: "Mieten und Pachten", amount: 660 },
+			{ label: "Sonstige Leistungsentgelte", amount: 150 },
+		],
+		"de",
+		3,
+	);
+	assert.ok(preview, "preview must be non-empty");
+	assert.ok(
+		preview.includes("Mieten und Pachten 166\u00a0Tsd.\u00a0€"),
+		`preview must show the largest individual account row (166 Tsd. €), got "${preview}"`,
+	);
+	assert.ok(
+		!preview.includes("175"),
+		`preview must not sum distinct accounts into an unprinted 175 Tsd. € figure, got "${preview}"`,
+	);
+});
+
+test("account correction pairs are netted for dominance, overview preview, ring, and list while the table keeps every printed row", () => {
+	const makeYearAccounts = (fiscalYear, row, rowLabel, rowActual, items) => ({
+		release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		fiscal_year: fiscalYear,
+		document: {
+			plan_year: fiscalYear,
+			kind: "annual_accounts",
+			title: `JA ${fiscalYear}`,
+			official_url: `https://example.invalid/ja${fiscalYear}.pdf`,
+			sha256: "a".repeat(64),
+			pages: 20,
+			tables: 2,
+			held_back: 0,
+			fetched_at: "2026-01-01T00:00:00Z",
+		},
+		columns: [
+			{ column: 2, kind: "plan", role: "updated_plan", fiscal_year: fiscalYear },
+			{ column: 3, kind: "result", role: "actual", fiscal_year: fiscalYear },
+		],
+		result: [{ row, label: rowLabel, sign: 1, feeds: 10, amounts: [rowActual, rowActual], items }],
+		financial: [],
+		checks: { previous_year: null, plan_comparisons: [] },
+	});
+
+	// 1. 2022 kind 7 shape: 4581000/4581001 and 4573000/4573001 offset to 0 -> net non-cash 767,049 of 1,325,459 EUR (57.9 %).
+	const acc2022Row7 = makeYearAccounts(2022, 7, "Sonstige Erträge", 1_325_459, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [319_392, 319_392] },
+		{ item: "4561000", label: "Bußgelder", page: 13, amounts: [111_000, 111_000] },
+		{ item: "4592000", label: "Sonstige privatrechtliche Erträge", page: 13, amounts: [128_018, 128_018] },
+		{
+			item: "4573000",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+			page: 13,
+			amounts: [104_445, 104_445],
+		},
+		{
+			item: "4573001",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten EÖB Korrektur",
+			page: 13,
+			amounts: [-104_445, -104_445],
+		},
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [1_586_393, 1_586_393] },
+		{
+			item: "4581001",
+			label: "Erträge aus Zuschreibungen EÖB Korrektur",
+			page: 13,
+			amounts: [-1_586_393, -1_586_393],
+		},
+		{
+			item: "4582110",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+			page: 13,
+			amounts: [518_185, 518_185],
+		},
+		{
+			item: "4582120",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Beihilferückstellung",
+			page: 13,
+			amounts: [177_821, 177_821],
+		},
+		{
+			item: "4582200",
+			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+			page: 13,
+			amounts: [71_043, 71_043],
+		},
+	]);
+	const bd2022 = extractAccountsKindBreakdown(acc2022Row7, 7, "income", "de");
+	assert.ok(bd2022);
+	assert.ok(bd2022.dominance, "2022 kind 7 (57.9 % net non-cash) must carry a dominance line");
+	assert.equal(bd2022.dominance.nonCashAmount, 767_049);
+	assert.match(bd2022.dominance.line, /Davon 767\s*Tsd\.\s*€ ohne Geldfluss/);
+	assert.doesNotMatch(bd2022.dominance.line, /reine Buchungsposten/i);
+	assert.ok(
+		bd2022.topPreviewLine && !bd2022.topPreviewLine.includes("Zuschreibungen"),
+		`zero-netted 4581000 must not appear in preview: "${bd2022.topPreviewLine}"`,
+	);
+
+	const exp2022 = prepareAccountsKindExplorer({
+		accounts: acc2022Row7,
+		breakdown: bd2022,
+		drilldownRows: new Set([7]),
+		locale: "de",
+	});
+	for (const row of exp2022.rows) {
+		assert.ok(row.share <= 1, `explorer list row "${row.label}" share ${row.share} must not exceed 100 %`);
+		assert.ok(!row.label.includes("Zuschreibungen"), `zero-netted pair must not remain in explorer list`);
+	}
+	for (const seg of exp2022.segments) {
+		assert.ok(seg.share <= 1, `ring segment "${seg.label}" share ${seg.share} must not exceed 100 %`);
+	}
+	const tbl2022 = prepareAccountsItemsTableModel(bd2022, 2022, "de");
+	const tbl2022Codes = tbl2022.rows.map((r) => r.item);
+	for (const code of ["4581000", "4581001", "4573000", "4573001"]) {
+		assert.ok(tbl2022Codes.includes(code), `printed table must still keep row ${code}`);
+	}
+
+	// 2. 2019 kind 7 shape: 4581000/4581001 offset to 0 -> net non-cash 503,302 of 1,199,456 EUR (42.0 %) -> NO dominance line.
+	const acc2019Row7 = makeYearAccounts(2019, 7, "Sonstige Erträge", 1_199_456, [
+		{ item: "4511000", label: "Konzessionsabgaben", page: 13, amounts: [696_154, 696_154] },
+		{
+			item: "4573000",
+			label: "Erträge aus der Auflösung von sonstigen Sonderposten",
+			page: 13,
+			amounts: [33_601, 33_601],
+		},
+		{ item: "4581000", label: "Erträge aus Zuschreibungen", page: 13, amounts: [174_094, 174_094] },
+		{
+			item: "4581001",
+			label: "Erträge aus Zuschreibungen EÖB Korrektur",
+			page: 13,
+			amounts: [-174_094, -174_094],
+		},
+		{
+			item: "4582110",
+			label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+			page: 13,
+			amounts: [440_876, 440_876],
+		},
+		{
+			item: "4582200",
+			label: "Erträge aus der Auflösung oder Herabsetzung der ATZ",
+			page: 13,
+			amounts: [28_801, 28_801],
+		},
+		{
+			item: "4583100",
+			label: "Erträge aus der Auflösung von Einzelwertberichtigungen",
+			page: 13,
+			amounts: [24, 24],
+		},
+	]);
+	const bd2019Row7 = extractAccountsKindBreakdown(acc2019Row7, 7, "income", "de");
+	assert.ok(bd2019Row7);
+	assert.equal(bd2019Row7.dominance, null, "2019 kind 7 (42.0 % net non-cash) must emit no dominance line");
+
+	// 3. 2019 kind 2 shape: 4162000 (+1,397,964) + 4162001 (-1,229,102 EÖB Korrektur) net to 168,862 -> not in top 3.
+	const acc2019Row2 = makeYearAccounts(2019, 2, "Zuwendungen und allgemeine Umlagen", 5_530_427, [
+		{ item: "4111000", label: "Schlüsselzuweisung vom Land", page: 11, amounts: [3_998_268, 3_998_268] },
+		{ item: "4131000", label: "Zuweisungen für übergemeindliche Aufgaben", page: 11, amounts: [292_252, 292_252] },
+		{ item: "4141000", label: "Zuweisung Land", page: 11, amounts: [291_237, 291_237] },
+		{ item: "4162000", label: "Erträge aus der Auflösung von Zuweisungen", page: 11, amounts: [1_397_964, 1_397_964] },
+		{
+			item: "4162001",
+			label: "Erträge aus der Auflösung von Zuweisungen EÖB Korrektur",
+			page: 11,
+			amounts: [-1_229_102, -1_229_102],
+		},
+	]);
+	const bd2019Row2 = extractAccountsKindBreakdown(acc2019Row2, 2, "income", "de");
+	assert.ok(bd2019Row2?.topPreviewLine);
+	assert.ok(
+		!bd2019Row2.topPreviewLine.includes("Auflösung von Zuweisungen"),
+		`netted 168,862 EUR pair must not appear in top 3 preview: "${bd2019Row2.topPreviewLine}"`,
+	);
+	const exp2019Row2 = prepareAccountsKindExplorer({
+		accounts: acc2019Row2,
+		breakdown: bd2019Row2,
+		drilldownRows: new Set([2]),
+		locale: "de",
+	});
+	const netted4162 = exp2019Row2.rows.find((r) => r.label.includes("Auflösung von Zuweisungen"));
+	assert.ok(netted4162, "netted 4162000+4162001 row must appear in explorer list");
+	assert.equal(parseExactEuro(netted4162.amountExact), 168_862, "explorer list must show netted amount 168,862 EUR");
+	const tbl2019Row2 = prepareAccountsItemsTableModel(bd2019Row2, 2019, "de");
+	assert.ok(tbl2019Row2.rows.some((r) => r.item === "4162000") && tbl2019Row2.rows.some((r) => r.item === "4162001"));
+
+	// 4. Two same-label accounts WITHOUT an explicit correction marker (e.g. 4361100 +572,382 and 4361101 -4,556)
+	// must NOT be netted into an unprinted amount (567,826).
+	const unlabelledPair = netAccountCorrectionPairs([
+		{ item: "4361100", label: "Zweckgebundene Abgaben", amount: 572_382 },
+		{ item: "4361101", label: "Zweckgebundene Abgaben", amount: -4_556 },
+	]);
+	assert.equal(
+		unlabelledPair.length,
+		2,
+		"accounts without a correction marker must stay separate instead of inventing an unprinted netted sum",
+	);
+	assert.equal(unlabelledPair[0].amount, 572_382);
+	assert.equal(unlabelledPair[1].amount, -4_556);
+});
+
+test("compact ring-centre kind labels are strict contractions of the full title, never different words", () => {
+	const isStrictContraction = (full, compact) => {
+		const normFull = full.trim().toLowerCase();
+		const normCompact = compact.trim().toLowerCase();
+		// Either exact same characters with hyphenation added (e.g. "Bestands-veränderungen"),
+		// or a clean leading prefix of the full title.
+		if (normCompact.replaceAll("-", "") === normFull.replaceAll("-", "")) return true;
+		return normFull.startsWith(normCompact);
+	};
+
+	for (const locale of ["de", "en"]) {
+		for (let row = 1; row <= 9; row += 1) {
+			const full = plainIncomeKindLabel(row, locale);
+			const compact = plainIncomeKindCompactLabel(row, locale);
+			if (compact !== undefined) {
+				assert.ok(full, `income row ${row} (${locale}) with compact "${compact}" must have a full label`);
+				assert.equal(
+					isStrictContraction(full, compact),
+					true,
+					`income row ${row} (${locale}) compact "${compact}" must be a contraction of "${full}"`,
+				);
+			}
+		}
+		for (let row = 11; row <= 16; row += 1) {
+			const full = plainExpenseKindLabel(row, locale);
+			const compact = plainExpenseKindCompactLabel(row, locale);
+			if (compact !== undefined) {
+				assert.ok(full, `expense row ${row} (${locale}) with compact "${compact}" must have a full label`);
+				assert.equal(
+					isStrictContraction(full, compact),
+					true,
+					`expense row ${row} (${locale}) compact "${compact}" must be a contraction of "${full}"`,
+				);
+			}
+		}
+	}
+});
+
+test("annual-accounts income/expense kind pages, Doppik glossary, whole-budget totals, and live Chromium 320–1280 px checks", async (t) => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-income-accounts-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(taxesApiRoot, apiDir, { recursive: true });
+
+		// Add sibling instance.toml with [accounting] so Req 7 switchover line renders without hardcoding.
+		await writeFile(
+			path.join(tmpBase, "instance.toml"),
+			`[area]
+ars = "999990000000"
+name = "Musterstadt"
+
+[accounting]
+doppik_since = "2019-01-01"
+source_de = "Haushaltsplan 2020, Vorbericht"
+source_en = "2020 budget plan, preliminary report"
+`,
+			"utf8",
+		);
+
+		// Enrich accounts/2025.json with rich income (rows 1, 2, 4, 5, 6, 7) and expense (rows 11–16) items
+		// covering: internal rent (4411009 & 5231009), non-cash (4582110, 4573000, 5711001), empty labels
+		// (4162001 & 5711001), 50-char truncation (4482000), unknown label, and +2 EUR cent-rounding diff on row 4.
+		const acc2025Path = path.join(apiDir, "v1/budget/999990000000/accounts/2025.json");
+		const acc2025 = JSON.parse(await readFile(acc2025Path, "utf8"));
+		const setItems = (rowNum, items) => {
+			const row = acc2025.result.find((r) => r.row === rowNum);
+			assert.ok(row, `row ${rowNum} must exist in accounts/2025.json`);
+			row.items = items;
+		};
+		setItems(2, [
+			{
+				item: "4111000",
+				label: "Schlüsselzuweisungen vom Land",
+				page: 11,
+				amounts: [4_800_000, 4_100_000, 4_350_000, 0],
+			},
+			{ item: "4162001", label: "", page: 11, amounts: [790_000, 500_000, 600_000, 0] },
+		]);
+		// Row 4 total = 1,120,000; items sum = 1,119,998 -> +2 EUR cent-rounding diff (within 0.5/item? 4 items -> max 2 EUR!).
+		setItems(4, [
+			{ item: "4321000", label: "Benutzungsgebühren", page: 12, amounts: [700_000, 720_000, 739_998, 0] },
+			{
+				item: "4311300",
+				label: "Verwaltungsgebühren Bürgerbüro insbesondere P.-Ausweise",
+				page: 12,
+				amounts: [180_000, 180_000, 180_000, 0],
+			},
+			{ item: "4361000", label: "Zweckgebundene Abgaben", page: 12, amounts: [120_000, 120_000, 120_000, 0] },
+			{
+				item: "4371000",
+				label: "Auflösung von Sonderposten aus Beiträgen",
+				page: 12,
+				amounts: [80_000, 80_000, 80_000, 0],
+			},
+		]);
+		setItems(5, [
+			{
+				item: "4411009",
+				label: "Mieterträge aus verwaltungsinterner Vermietung",
+				page: 12,
+				amounts: [380_000, 390_000, 370_000, 0],
+			},
+			{ item: "4411000", label: "Mieten und Pachten", page: 12, amounts: [50_000, 50_000, 50_000, 0] },
+		]);
+		setItems(6, [
+			{
+				item: "4482000",
+				label: "Erträge aus Kostenerstattungen u. Kostenumlagen vo",
+				page: 12,
+				amounts: [250_000, 260_000, 260_000, 0],
+			},
+			{ item: "4488000", label: "Erstattungen von übrigen Bereichen", page: 12, amounts: [50_000, 50_000, 50_000, 0] },
+		]);
+		setItems(7, [
+			{
+				item: "4581000",
+				label: "Erträge aus Zuschreibungen",
+				page: 13,
+				amounts: [200_000, 200_000, 200_000, 0],
+			},
+			{
+				item: "4581001",
+				label: "Erträge aus Zuschreibungen EÖB Korrektur",
+				page: 13,
+				amounts: [-200_000, -200_000, -200_000, 0],
+			},
+			{
+				item: "4582110",
+				label: "Erträge aus der Auflösung oder Herabsetzung der Pensionsrückstellung",
+				page: 13,
+				amounts: [60_000, 60_000, 65_000, 0],
+			},
+			{ item: "4599999", label: "Eigene Sonderposition Unbekannt", page: 13, amounts: [40_000, 40_000, 35_000, 0] },
+		]);
+		setItems(11, [
+			{
+				item: "5012000",
+				label: "Dienstaufwendungen Arbeitnehmer",
+				page: 14,
+				amounts: [8_000_000, 7_000_000, 7_600_000, 0],
+			},
+			{
+				item: "5051000",
+				label: "Zuführungen zu Pensionsrückstellungen",
+				page: 14,
+				amounts: [1_120_045, 900_000, 1_000_000, 0],
+			},
+		]);
+		setItems(13, [
+			{
+				item: "5231009",
+				label: "Mietaufwand aus verwaltungsinterner Anmietung",
+				page: 15,
+				amounts: [3_000_000, 2_700_000, 2_900_000, 0],
+			},
+			{
+				item: "5241000",
+				label: "Bewirtschaftung der Grundstücke und baulichen Anlagen",
+				page: 15,
+				amounts: [2_040_000, 1_900_000, 2_000_000, 0],
+			},
+		]);
+		setItems(14, [{ item: "5711001", label: "", page: 15, amounts: [1_120_000, 1_050_000, 1_080_000, 0] }]);
+		await writeFile(acc2025Path, JSON.stringify(acc2025, null, "\t"), "utf8");
+
+		buildSiteToOutDir(apiDir, distDir, popApiRoot);
+
+		// 1. Req 1, 2, 3, 4, 5 on 2025 annual accounts (DE & EN).
+		const ov25De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
+		const ov25En = await readFile(routeToFile(distDir, "/en/2025/income/"), "utf8");
+
+		// Req 3: plain names first, official terms beside/below.
+		for (const plain of [
+			"Steuern",
+			"Zuweisungen und Zuschüsse",
+			"Gebühren und Beiträge",
+			"Mieten und Verkäufe",
+			"Erstattungen",
+			"Sonstiges",
+		]) {
+			assert.ok(ov25De.includes(plain), `/2025/einnahmen/ must show plain label "${plain}"`);
+		}
+		assert.ok(ov25De.includes("Privatrechtliche Leistungsentgelte"), "official label must stand beside plain label");
+
+		// Req 2: overview list carries top-account previews and links to every kind.
+		assert.ok(ov25De.includes("Gemeindeanteil Einkommenssteuer"), "row 1 overview preview lists top tax account");
+		assert.ok(ov25De.includes("Schlüsselzuweisungen vom Land"), "row 2 overview preview lists top grant account");
+		for (const row of [1, 2, 4, 5, 6, 7]) {
+			const hrefDe = `${incomeKindRoute("de", 2025, row)}#bild`;
+			const hrefEn = `${incomeKindRoute("en", 2025, row)}#bild`;
+			assert.ok(ov25De.includes(`href="${hrefDe}"`), `/2025/einnahmen/ must link to ${hrefDe}`);
+			assert.ok(ov25En.includes(`href="${hrefEn}"`), `/en/2025/income/ must link to ${hrefEn}`);
+		}
+
+		// Req 4: overview carries dominance notes for internal rent (row 5) and non-cash (row 7).
+		assert.match(ov25De, /data-cash-effect-note[^>]*>[^<]*interne Verrechnung/i);
+		assert.match(ov25De, /data-cash-effect-note[^>]*>[^<]*ohne Geldfluss/i);
+		assert.match(ov25En, /data-cash-effect-note[^>]*>[^<]*internal charges/i);
+		assert.match(ov25En, /data-cash-effect-note[^>]*>[^<]*non-cash/i);
+
+		// Req 1, 4, 5, 8 on individual 2025 income-kind pages.
+		const row2De = await readFile(routeToFile(distDir, "/2025/einnahmen/zuwendungen/"), "utf8");
+		const row2En = await readFile(routeToFile(distDir, "/en/2025/income/transfers/"), "utf8");
+		assert.ok(
+			row2De.includes("Konto 4162001 (im Plan ohne Namen)"),
+			"empty 4162001 label must show plain German fallback",
+		);
+		assert.ok(
+			row2En.includes("Account 4162001 (unnamed in plan)"),
+			"empty 4162001 label must show plain English fallback",
+		);
+		assert.match(row2De, /data-accounts-items-table/, "must render AccountsItemsTable");
+		assert.match(row2De, /S\.\s*11/, "must show PDF page number");
+		assert.match(row2De, /Fortgeschr\.\s*Plan\s*2025/, "must show updated plan column");
+		assert.match(row2De, /Abweichung/, "must show difference column");
+
+		// Row 4: cent-rounding note appears strictly once, never falsely claims exact addition, names Ergebnis 2025,
+		// and CSV decodes with UTF-8 BOM and ASCII minus.
+		const row4De = await readFile(routeToFile(distDir, "/2025/einnahmen/gebuehren-und-beitraege/"), "utf8");
+		const roundingMatches = [...row4De.matchAll(/data-rounding-diff-note/g)];
+		assert.equal(roundingMatches.length, 1, "rounding note must appear strictly once on cent-rounded table");
+		const row4MainText = (row4De.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "")
+			.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+			.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+			.replace(/<[^>]+>/g, " ");
+		assert.doesNotMatch(
+			row4MainText,
+			/die Zeilen ergeben zusammen diesen Betrag/i,
+			"cent-rounded page must not claim rows add up to the printed total",
+		);
+		const roundingSentences = row4MainText
+			.split(/(?<=[.!?])\s+|\s{2,}/)
+			.map((s) => s.trim())
+			.filter((s) => /\b(?:rundung|gerundet)/i.test(s));
+		assert.equal(
+			roundingSentences.length,
+			1,
+			`rounding must be stated once on cent-rounded page, found ${roundingSentences.length}: ${JSON.stringify(roundingSentences)}`,
+		);
+		assert.match(
+			row4De,
+			/data-rounding-diff-note[^>]*>[^<]*Ergebnis 2025/,
+			"rounding note on row 4 must name Ergebnis 2025",
+		);
+		assert.ok(row4De.includes("Personalausweise"), "4311300 P.-Ausweise must be expanded");
+		const csvMatch = row4De.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*download="([^"]+)"/i);
+		assert.ok(csvMatch, "accounts items table must provide CSV data-URI download");
+		const decodedCsv = decodeURIComponent(csvMatch[1].replace(/^data:text\/csv;charset=utf-8,/, ""));
+		assert.ok(decodedCsv.startsWith("\uFEFF"), "CSV must start with UTF-8 BOM");
+		assert.ok(decodedCsv.includes("4321000"), "CSV must include account 4321000");
+		assert.ok(decodedCsv.includes("1120000"), "CSV must include printed row total");
+		assert.doesNotMatch(decodedCsv, /\u2212/, "CSV must use ASCII minus, never typographic minus");
+
+		// Row 5 & Row 6 & Row 7: internal rent note, unverified 50-char cut left as printed, unknown label kept verbatim,
+		// and no contradictory "keine eigenen Zahlen" basis note when the table itself shows Fortgeschr. Plan 2025.
+		const row5De = await readFile(routeToFile(distDir, "/2025/einnahmen/mieten-und-verkaeufe/"), "utf8");
+		assert.ok(row5De.includes("4411009") && row5De.includes("Miete der Verwaltung an sich selbst"));
+		assert.doesNotMatch(
+			row5De,
+			/keine eigenen Zahlen/i,
+			"/2025/einnahmen/mieten-und-verkaeufe/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
+		);
+		const row6De = await readFile(routeToFile(distDir, "/2025/einnahmen/erstattungen/"), "utf8");
+		assert.doesNotMatch(
+			row6De,
+			/keine eigenen Zahlen/i,
+			"/2025/einnahmen/erstattungen/ carries Fortgeschr. Plan 2025 in its table and must not say the plan has no figures",
+		);
+		assert.ok(
+			row6De.includes("Erträge aus Kostenerstattungen u. Kostenumlagen vo"),
+			"unverified 50-character cut 4482000 label must stay as printed",
+		);
+		assert.ok(!row6De.includes("von Gemeinden und Gemeindeverbänden"), "4482000 must not guess an unverified payer");
+		const row7De = await readFile(routeToFile(distDir, "/2025/einnahmen/sonstiges/"), "utf8");
+		assert.ok(row7De.includes("Eigene Sonderposition Unbekannt"), "unknown account label must stay as printed");
+		assert.ok(row7De.includes("Auflösung von Rückstellungen"), "4582110 must carry non-cash note");
+		assert.match(row7De, /Davon 65\s*Tsd\.\s*€ ohne Geldfluss/, "netted dominance note must show 65 Tsd. €");
+		assert.doesNotMatch(row7De, /reine Buchungsposten/i, "cash-mixed kind must never say reine Buchungsposten");
+		assert.doesNotMatch(row7De, /200,0\s*%|200\s*%/, "offsetting pair must never produce a > 100 % share");
+		assert.ok(
+			row7De.includes("4581000") && row7De.includes("4581001"),
+			"printed table must keep both 4581000 and 4581001 rows",
+		);
+		const ov2025De = await readFile(routeToFile(distDir, "/2025/einnahmen/"), "utf8");
+		assert.doesNotMatch(
+			ov2025De,
+			/reine Buchungsposten/i,
+			"overview must not mark cash-mixed kind as reine Buchungsposten",
+		);
+		assert.ok(
+			!ov2025De.includes("Erträge aus Zuschreibungen 200"),
+			"overview preview must not lead with zero-netted 4581000 pair",
+		);
+
+		// 2. Req 6: annual-accounts expense kinds linked from /2025/ (flow + AccountsKinds) and open cleanly.
+		const year2025De = await readFile(routeToFile(distDir, "/2025/"), "utf8");
+		const year2025En = await readFile(routeToFile(distDir, "/en/2025/"), "utf8");
+		for (const row of [11, 13, 14]) {
+			const expDe = `${expenseKindRoute("de", 2025, row)}#bild`;
+			const expEn = `${expenseKindRoute("en", 2025, row)}#bild`;
+			assert.ok(year2025De.includes(`href="${expDe}"`), `/2025/ must link to ${expDe}`);
+			assert.ok(year2025En.includes(`href="${expEn}"`), `/en/2025/ must link to ${expEn}`);
+		}
+		const exp13De = await readFile(routeToFile(distDir, expenseKindRoute("de", 2025, 13)), "utf8");
+		assert.ok(exp13De.includes("5231009") && exp13De.includes("Miete der Verwaltung an sich selbst"));
+		assert.match(exp13De, /data-accounts-items-table/);
+		const exp14De = await readFile(routeToFile(distDir, expenseKindRoute("de", 2025, 14)), "utf8");
+		assert.ok(
+			exp14De.includes("Konto 5711001 (im Plan ohne Namen)"),
+			"empty expense account 5711001 must show fallback",
+		);
+		assert.equal(extractRingCentreExact(exp13De), 4_900_000);
+
+		// 3. Req 7: glossary entries + 2019 switchover note on / and /verlauf/aufgabe/ (DE & EN).
+		for (const [glRoute, homeRoute, trendRoute] of [
+			["/glossar/", "/", "/verlauf/aufgabe/"],
+			["/en/glossary/", "/en/", "/en/trend/task/"],
+		]) {
+			const glHtml = await readFile(routeToFile(distDir, glRoute), "utf8");
+			assert.ok(
+				glHtml.includes('id="doppik"') && glHtml.includes('id="kameralistik"'),
+				`${glRoute} must hold both ids`,
+			);
+			const homeHtml = await readFile(routeToFile(distDir, homeRoute), "utf8");
+			const trendHtml = await readFile(routeToFile(distDir, trendRoute), "utf8");
+			for (const [label, html] of [
+				[homeRoute, homeHtml],
+				[trendRoute, trendHtml],
+			]) {
+				assert.match(html, /data-accounting-switch-note/, `${label} must render accounting switchover note`);
+				assert.ok(html.includes("2019"), `${label} switchover note must name 2019`);
+				assert.ok(
+					html.includes("#kameralistik") && html.includes("#doppik"),
+					`${label} must link both terms to glossary`,
+				);
+			}
+		}
+		const glJson = JSON.parse(await readFile(path.join(distDir, "glossar.json"), "utf8"));
+		assert.ok(glJson.terms.some((item) => item.id === "doppik"));
+		assert.ok(glJson.terms.some((item) => item.id === "kameralistik"));
+
+		// 4. Whole-budget invariant: discover EVERY built income overview route (DE & EN, default & plan)
+		// from distDir (no hard-coded year list or silent skips) and verify every kind page matches to the euro.
+		async function findOverviewRoutes(dir, base = dir) {
+			const found = [];
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) {
+					found.push(...(await findOverviewRoutes(full, base)));
+				} else if (entry.isFile() && entry.name === "index.html") {
+					const rel = path.relative(base, full).split(path.sep).join("/");
+					if (/^(?:en\/)?\d{4}\/(?:plan\/)?(?:einnahmen|income)\/index\.html$/.test(rel)) {
+						found.push(`/${rel.replace(/index\.html$/, "")}`);
+					}
+				}
+			}
+			return found.sort();
+		}
+		const builtOverviewRoutes = await findOverviewRoutes(distDir);
+		assert.ok(
+			builtOverviewRoutes.length >= 6,
+			`expected >= 6 built income overview routes, got ${builtOverviewRoutes.length}`,
+		);
+		let checkedPairs = 0;
+		for (const prefix of builtOverviewRoutes) {
+			const ovHtml = await readFile(routeToFile(distDir, prefix), "utf8");
+			if (/http-equiv="refresh"/i.test(ovHtml)) continue;
+			for (const m of ovHtml.matchAll(/<li\b[^>]*data-seg="[^"]*"[^>]*>([\s\S]*?)<\/li>/gi)) {
+				const block = m[1];
+				const hrefM = block.match(/href="([^"]+\/(?:einnahmen|income)\/([^/"#]+)\/[^"]*)"/i);
+				const amtM = block.match(/class="bar-amount[^"]*"[^>]*title="([^"]+)"/i);
+				if (!hrefM || !amtM) continue;
+				const ovAmt = parseExactEuro(amtM[1]);
+				const kindHtml = await readFile(routeToFile(distDir, `${prefix}${hrefM[2]}/`), "utf8");
+				if (/http-equiv="refresh"/i.test(kindHtml)) continue;
+				const kindAmt = extractRingCentreExact(kindHtml);
+				assert.equal(
+					kindAmt,
+					ovAmt,
+					`${prefix}${hrefM[2]}/ centre figure (${kindAmt}) must equal overview figure (${ovAmt})`,
+				);
+				assert.doesNotMatch(kindHtml, /Der gesamte Haushalt weist hier/);
+				checkedPairs += 1;
+			}
+		}
+		assert.ok(checkedPairs >= 16, `expected >= 16 DE+EN overview<->kind pairs checked, got ${checkedPairs}`);
+
+		// 5. Live Chromium CDP verification (zero ring ellipses at 320/375/768/1280 px, keyboard/a11y/print/overflow).
+		const chromeBin = findHeadlessChrome();
+		if (!chromeBin) {
+			t.skip("Headless Chromium not available");
+			return;
+		}
+		const srv = await startDistServer(distDir);
+		const browser = await launchCdpBrowser(chromeBin);
+		try {
+			const overviewRoutes = ["/2025/einnahmen/", "/en/2025/income/", "/2026/einnahmen/", "/en/2026/income/"];
+			const detailRoutes = [
+				"/2025/einnahmen/steuern/",
+				"/2025/einnahmen/mieten-und-verkaeufe/",
+				"/2025/ausgaben/sach-und-dienstleistungen/",
+				"/2026/einnahmen/zuwendungen/",
+			];
+
+			for (const route of [...overviewRoutes, ...detailRoutes]) {
+				const isOverview = overviewRoutes.includes(route);
+				for (const width of [320, 375, 768, 1280]) {
+					await browser.setViewport(width, 812);
+					await browser.goto(`${srv.origin}${route}`);
+					const check = await browser.eval(`(() => {
+						const sw = document.documentElement.scrollWidth;
+						const cw = document.documentElement.clientWidth;
+						const svgLabels = [];
+						for (const el of document.querySelectorAll("svg text.ring-label")) {
+							const txt = (el.textContent || "").replace(/\\s+/g, " ").trim();
+							if (txt) svgLabels.push(txt);
+						}
+						const centreTexts = [];
+						const centre = document.querySelector(".ring-centre");
+						if (centre) {
+							const walker = document.createTreeWalker(centre, NodeFilter.SHOW_TEXT);
+							let node;
+							while ((node = walker.nextNode())) {
+								const parentEl = node.parentElement;
+								if (!parentEl || parentEl.closest(".sr-only")) continue;
+								const rect = parentEl.getBoundingClientRect();
+								if (rect.width <= 0 || rect.height <= 0) continue;
+								if (getComputedStyle(parentEl).display === "none") continue;
+								const txt = (node.nodeValue || "").replace(/\\s+/g, " ").trim();
+								if (txt) centreTexts.push({ cls: parentEl.closest("a") ? "parent" : "centre", txt });
+							}
+						}
+						const tableWraps = [...document.querySelectorAll(".table-wrap")].map((el) => ({
+							tabindex: el.getAttribute("tabindex"),
+							ariaLabel: el.getAttribute("aria-label"),
+						}));
+						return { sw, cw, svgLabels, centreTexts, tableWraps };
+					})()`);
+					assert.ok(
+						check.sw <= check.cw,
+						`${route} @ ${width}px must not overflow horizontally (${check.sw} > ${check.cw})`,
+					);
+					// No SVG ring label or visible ring-centre / parent label may end in an ellipsis from 320 px up.
+					const minLabels = isOverview ? 4 : 2;
+					assert.ok(
+						check.svgLabels.length >= minLabels,
+						`${route} @ ${width}px must render >= ${minLabels} ring labels (got ${check.svgLabels.length})`,
+					);
+					for (const lbl of check.svgLabels) {
+						assert.equal(
+							lbl.includes("…") || lbl.endsWith("..."),
+							false,
+							`${route} @ ${width}px SVG ring label "${lbl}" must not end in an ellipsis`,
+						);
+					}
+					assert.ok(check.centreTexts.length >= 2, `${route} @ ${width}px must render visible ring-centre text`);
+					for (const c of check.centreTexts) {
+						assert.equal(
+							c.txt.includes("…") || c.txt.endsWith("..."),
+							false,
+							`${route} @ ${width}px ring ${c.cls} label "${c.txt}" must not end in an ellipsis`,
+						);
+					}
+					for (const wrap of check.tableWraps) {
+						assert.equal(wrap.tabindex, "0", `${route}: .table-wrap must be keyboard-focusable (tabindex="0")`);
+						assert.ok(wrap.ariaLabel && wrap.ariaLabel.length > 0, `${route}: .table-wrap needs accessible aria-label`);
+					}
+				}
+			}
+
+			// Verify print media CSS hides .csv-bar and disables overflow clipping on .table-wrap (Req 8).
+			await browser.setViewport(1280, 812);
+			await browser.goto(`${srv.origin}/2025/einnahmen/mieten-und-verkaeufe/`);
+			await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+			const printState = await browser.eval(`(() => {
+				const csvBar = document.querySelector(".csv-bar");
+				const wrap = document.querySelector("[data-accounts-items-table] .table-wrap");
+				return {
+					csvDisplay: csvBar ? getComputedStyle(csvBar).display : null,
+					wrapOverflowX: wrap ? getComputedStyle(wrap).overflowX : null,
+				};
+			})()`);
+			assert.equal(printState.csvDisplay, "none", "Req 8: .csv-bar must be hidden in print media");
+			assert.equal(printState.wrapOverflowX, "visible", "Req 8: .table-wrap must un-scroll in print media");
+		} finally {
+			await browser.close();
+			await srv.close();
+		}
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});

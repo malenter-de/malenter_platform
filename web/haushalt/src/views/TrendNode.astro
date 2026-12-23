@@ -28,11 +28,13 @@ import {
 	getBudget,
 	getFinanceStats,
 	getPopulation,
+	loadAccountingSwitch,
 	loadAreaEnglishNames,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, isAccountsOnlyActual } from "../lib/budget.ts";
 import { loadAccountsDocuments, loadPlanSnapshots, prepareTrendPage } from "../lib/compare.ts";
+import { formatDate } from "../lib/format.ts";
 import { getColumnFinancial, prepareTrendInvestments, resolveRootFinancial } from "../lib/investments.ts";
 import { buildDistinctTitle, formatNodeIdentifier } from "../lib/page-meta.ts";
 import { buildTrendPlanHeader } from "../lib/plan-header.ts";
@@ -54,11 +56,12 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, areasEn] = await Promise.all([
+const [budget, population, financeStats, areasEn, accountingSwitch] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
+	loadAccountingSwitch(selected.area.ars),
 ]);
 const [snapshots, accountsDocsByYear] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
@@ -253,6 +256,17 @@ const planningSummarySegments = trend.planningSummarySentence
 const planningNoteSegments = trend.hasAnyPlanning
 	? annotateTextWithTerms(ov.planningNote, yearsTermTracker)
 	: undefined;
+const trendAccountingSwitchText =
+	isRoot && accountingSwitch
+		? fill(ov.accountingSwitchNote, {
+				year: accountingSwitch.doppikSinceYear,
+				date: formatDate(accountingSwitch.doppikSince, locale),
+				source: locale === "de" ? accountingSwitch.sourceDe : accountingSwitch.sourceEn,
+			})
+		: null;
+const trendAccountingSwitchSegments = trendAccountingSwitchText
+	? annotateTextWithTerms(trendAccountingSwitchText, yearsTermTracker)
+	: undefined;
 const planningPopLegendSegments = trend.planningPopLegend
 	? annotateTextWithTerms(trend.planningPopLegend, yearsTermTracker)
 	: undefined;
@@ -284,6 +298,9 @@ if (trend.hasAnyPlanning) {
 }
 if (isRoot) {
 	trendTermIds.push("ergebnisplan", "finanzplan");
+	if (accountingSwitch !== null) {
+		trendTermIds.push("kameralistik", "doppik");
+	}
 }
 if (trend.hasPerCapita) {
 	trendTermIds.push("einwohner-amtlich");
@@ -480,6 +497,16 @@ const distributionLink = {
 					<a class="planning-glossary-link" href={glossaryAnchor(locale, "finanzplanung")}>
 						{fill(t.ui.glossaryTermLink, { term: ov.planningGlossaryTerm })}
 					</a>
+				</p>
+			)}
+
+			{trendAccountingSwitchText && (
+				<p class="planning-note" data-accounting-switch-note>
+					{trendAccountingSwitchSegments ? (
+						<TermText segments={trendAccountingSwitchSegments} />
+					) : (
+						trendAccountingSwitchText
+					)}
 				</p>
 			)}
 

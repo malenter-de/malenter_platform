@@ -84,6 +84,11 @@ export const incomePathSegment = {
 	en: "income",
 } as const satisfies Record<Locale, string>;
 
+export const expensesPathSegment = {
+	de: "ausgaben",
+	en: "expenses",
+} as const satisfies Record<Locale, string>;
+
 export const investmentsPathSegment = {
 	de: "investitionen",
 	en: "investments",
@@ -139,6 +144,8 @@ export const glossaryTermIds = [
 	"schulden-kredite",
 	"investition",
 	"zuweisung",
+	"doppik",
+	"kameralistik",
 ] as const;
 
 export type GlossaryTermId = (typeof glossaryTermIds)[number];
@@ -220,15 +227,109 @@ const FIXED_INCOME_KIND_SLUGS: Record<number, Record<Locale, string>> = {
 	2: { de: "zuwendungen", en: "transfers" },
 };
 
-/** Plain-language display title for an ordinary income kind row >= 3, derived from
- * the explain copy catalogue (parentheticals stripped, initial capitalised). */
+/** Plain-language display titles for ordinary income kinds (rows 1–9), used first in ring, list and headings (Req 3). */
+const PLAIN_INCOME_KIND_LABELS: Record<number, Record<Locale, string>> = {
+	1: { de: "Steuern", en: "Taxes" },
+	2: { de: "Zuweisungen und Zuschüsse", en: "Grants and allocations" },
+	3: { de: "Sonstige Übertragungen", en: "Other transfers" },
+	4: { de: "Gebühren und Beiträge", en: "Fees and contributions" },
+	5: { de: "Mieten und Verkäufe", en: "Rents and sales" },
+	6: { de: "Erstattungen", en: "Reimbursements" },
+	7: { de: "Sonstiges", en: "Other income" },
+	8: { de: "Selbst erstellte Anlagen", en: "Self-constructed assets" },
+	9: { de: "Bestandsveränderungen", en: "Inventory changes" },
+};
+
+/** Plain-language display titles for ordinary expense kinds (rows 11–16) from annual accounts (Req 6). */
+const PLAIN_EXPENSE_KIND_LABELS: Record<number, Record<Locale, string>> = {
+	11: { de: "Personal", en: "Staff" },
+	12: { de: "Versorgung", en: "Pensions" },
+	13: { de: "Sach- und Dienstleistungen", en: "Goods and services" },
+	14: { de: "Abschreibungen", en: "Depreciation" },
+	15: { de: "Zuschüsse und Umlagen", en: "Grants and levies" },
+	16: { de: "Sonstiges", en: "Other expenses" },
+};
+
+/**
+ * Strict contractions / hyphenations of plain income-kind titles for narrow 320 px ring centres.
+ * Only used when the full title cannot fit even at base ring width (540): all other kinds fit in
+ * full once wide equatorial side labels demote to ranked number keys with the adjacent list.
+ */
+const PLAIN_INCOME_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {
+	9: { de: "Bestands-veränderungen", en: "Inventory changes" },
+};
+
+/** All plain expense-kind titles fit in full at base ring width (540), so no substitute compact labels are used. */
+const PLAIN_EXPENSE_KIND_COMPACT_LABELS: Partial<Record<number, Record<Locale, string>>> = {};
+
+/** Optional complete short label for narrow income-kind ring centres (< 448 px). */
+export function plainIncomeKindCompactLabel(row: number, locale: Locale): string | undefined {
+	return PLAIN_INCOME_KIND_COMPACT_LABELS[row]?.[locale];
+}
+
+/** Optional complete short label for narrow expense-kind ring centres (< 448 px). */
+export function plainExpenseKindCompactLabel(row: number, locale: Locale): string | undefined {
+	return PLAIN_EXPENSE_KIND_COMPACT_LABELS[row]?.[locale];
+}
+
+/** Plain-language display title for an ordinary income kind row (1–9). */
 export function plainIncomeKindLabel(row: number, locale: Locale): string | null {
-	if (row < 3 || row > 9) return null;
+	const mapped = PLAIN_INCOME_KIND_LABELS[row]?.[locale];
+	if (mapped) return mapped;
+	if (row < 1 || row > 9) return null;
 	const raw = (locale === "de" ? explainDe.kinds : explainEn.kinds)[String(row)];
 	if (!raw) return null;
 	const stripped = raw.replace(/\s*\([^)]*\)\s*/g, " ").trim();
 	if (!stripped) return null;
 	return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
+/** Plain-language display title for an ordinary expense kind row (11–16). */
+export function plainExpenseKindLabel(row: number, locale: Locale): string | null {
+	return PLAIN_EXPENSE_KIND_LABELS[row]?.[locale] ?? null;
+}
+
+/** Localized readable URL slug for an annual-accounts expense-kind drill-down page. */
+export function expenseKindSlug(row: number, locale: Locale, label?: string): string {
+	const sourceLabel = plainExpenseKindLabel(row, locale) ?? label;
+	if (sourceLabel) {
+		const slug = slugifyIncomeKindLabel(sourceLabel);
+		if (slug) return slug;
+	}
+	return locale === "de" ? `ausgabenart-${row}` : `expense-kind-${row}`;
+}
+
+/** Address of an annual-accounts expense-kind drill-down page: /{year}/ausgaben/{slug}/ or /en/{year}/expenses/{slug}/. */
+export function expenseKindRoute(locale: Locale, fiscalYear: number, row: number, label?: string): string {
+	return `${yearPrefix(locale, fiscalYear, "default")}/${expensesPathSegment[locale]}/${expenseKindSlug(row, locale, label)}/`;
+}
+
+/** Alternate addresses in all locales for an annual-accounts expense-kind drill-down page. */
+export function expenseKindAlternates(fiscalYear: number, row: number, label?: string): Record<Locale, string> {
+	return {
+		de: expenseKindRoute("de", fiscalYear, row, label),
+		en: expenseKindRoute("en", fiscalYear, row, label),
+	};
+}
+
+/** File name for an annual-accounts income-kind or expense-kind breakdown CSV download. */
+export function accountsKindItemsCsvFileName(
+	locale: Locale,
+	fiscalYear: number,
+	side: "income" | "expenses",
+	row: number,
+	label?: string,
+): string {
+	if (side === "income") {
+		const slug = incomeKindSlug(row, locale, label);
+		return locale === "de"
+			? `jahresabschluss-${fiscalYear}-einnahmen-${slug}.csv`
+			: `annual-accounts-${fiscalYear}-income-${slug}.csv`;
+	}
+	const slug = expenseKindSlug(row, locale, label);
+	return locale === "de"
+		? `jahresabschluss-${fiscalYear}-ausgaben-${slug}.csv`
+		: `annual-accounts-${fiscalYear}-expenses-${slug}.csv`;
 }
 
 /** Derive a stable, URL-safe ASCII slug from an income-kind label (e.g. "sonstige Erträge" -> "sonstige-ertraege"). */
@@ -251,6 +352,25 @@ export function slugifyIncomeKindLabel(label: string): string {
 export function legacyIncomeKindSlug(row: number, locale: Locale): string | null {
 	if (row === 1 || row === 2) return null;
 	return locale === "de" ? `zeile-${row}` : `row-${row}`;
+}
+
+/** Previously published income-kind slugs replaced by plain everyday names; emitted as < 3 KB noindex redirects. */
+const RETIRED_INCOME_KIND_SLUGS: Partial<Record<number, Partial<Record<Locale, readonly string[]>>>> = {
+	5: { de: ["entgelte"], en: ["charges"] },
+	6: { de: ["kostenerstattungen"], en: ["cost-reimbursements"] },
+	7: { de: ["sonstige-ertraege"] },
+	9: { en: ["changes-in-inventory"] },
+};
+
+/** All retired/legacy slugs for an income-kind row that must emit noindex redirect stubs to the canonical slug. */
+export function legacyIncomeKindSlugs(row: number, locale: Locale): string[] {
+	const slugs: string[] = [];
+	const rowSlug = legacyIncomeKindSlug(row, locale);
+	if (rowSlug) slugs.push(rowSlug);
+	for (const retired of RETIRED_INCOME_KIND_SLUGS[row]?.[locale] ?? []) {
+		if (!slugs.includes(retired)) slugs.push(retired);
+	}
+	return slugs;
 }
 
 /** Localized readable URL slug for an income-kind drill-down page, derived from the

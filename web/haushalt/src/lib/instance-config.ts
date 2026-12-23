@@ -66,3 +66,41 @@ export function resolveAreaEnglishName(
 	const translated = areasEn[code]?.trim();
 	return translated ? translated : null;
 }
+
+export interface AccountingSwitchConfig {
+	/** ISO date (`YYYY-MM-DD`) when the municipality switched from Kameralistik to Doppik. */
+	doppikSince: string;
+	/** Four-digit year extracted from `doppikSince`. */
+	doppikSinceYear: number;
+	sourceDe: string;
+	sourceEn: string;
+}
+
+/** Extract optional `[accounting]` switchover metadata from an `instance.toml` file. */
+export function parseInstanceAccounting(raw: string): AccountingSwitchConfig | null {
+	const doc = parseToml(raw);
+	const accounting = doc.accounting;
+	if (typeof accounting !== "object" || accounting === null || Array.isArray(accounting)) {
+		return null;
+	}
+	const rec = accounting as Record<string, unknown>;
+	const rawDate = rec.doppik_since;
+	let doppikSince: string | null = null;
+	if (typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())) {
+		doppikSince = rawDate.trim();
+	} else if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+		doppikSince = rawDate.toISOString().slice(0, 10);
+	}
+	if (!doppikSince) return null;
+	const year = Number.parseInt(doppikSince.slice(0, 4), 10);
+	if (!Number.isFinite(year)) return null;
+	const sourceDe = typeof rec.source_de === "string" ? rec.source_de.trim() : "";
+	const sourceEn = typeof rec.source_en === "string" ? rec.source_en.trim() : "";
+	if (!sourceDe || !sourceEn) return null;
+	return {
+		doppikSince,
+		doppikSinceYear: year,
+		sourceDe,
+		sourceEn,
+	};
+}

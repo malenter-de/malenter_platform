@@ -35,6 +35,7 @@ import { buildTopicsJson } from "../src/lib/machine-data.ts";
 import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
+	collectTopicMatchedNodes,
 	extractTopicAccountParts,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
@@ -1458,6 +1459,268 @@ items = ["4099001", "4099002"]
 			/Topic "zero-sum-topic" \(2026, (?:de|en)\) would print 0 EUR as its headline while the unit's own total is 17000000 EUR\./,
 			`expected build-time guard error message in build output, got:\n${combined.slice(-1500)}`,
 		);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("shared topic unit matcher, multi-supplement changedSupplementNumber, and consistent missing interest income", async () => {
+	// collectTopicMatchedNodes equals resolveTopicParts.parts (plus any 0 EUR placeholder units cut by a supplement).
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const taskIndex = indexLensTree(task2026);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const schoolsTopic = parseTopicsToml(`
+[[topics]]
+id = "schulen"
+name_de = "Schulen"
+name_en = "Schools"
+measure = "expenses"
+codes = ["2.1"]
+unit_names = []
+`)[0];
+	const matched = collectTopicMatchedNodes(schoolsTopic, taskIndex, col);
+	const resolved = resolveTopicParts(schoolsTopic, taskIndex, col);
+	const nonZeroMatchedIds = matched.keptNodes
+		.filter((n) => {
+			const fig = n.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
+			return !(fig?.expenses === 0 && (fig.income === null || fig.income === 0));
+		})
+		.map((n) => n.id)
+		.sort();
+	assert.deepEqual(
+		nonZeroMatchedIds,
+		resolved.parts.map((p) => p.node.id).sort(),
+		"collectTopicMatchedNodes (minus 0 EUR placeholders) must match resolveTopicParts.parts identically",
+	);
+
+	// Items topic with two supplements where supplement 2 changed an item without dropping it ->
+	// changedSupplementNumber must be 2 (never falling back to supplement 1).
+	const detail61100 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
+	);
+	const tbl = detail61100.tables.find((t) => t.statement === "result" && t.detailed);
+	const colIdx = tbl.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+	const grundsteuerB = tbl.lines.find((l) => l.row === 1 && l.item === "4012000");
+	assert.ok(grundsteuerB);
+	grundsteuerB.replaced = tbl.columns.map((_, i) =>
+		i === colIdx
+			? {
+					supplement: 2,
+					amount_eur: grundsteuerB.amounts[colIdx] - 100_000,
+					page: grundsteuerB.page,
+					supplement_page: 12,
+					derived: false,
+				}
+			: null,
+	);
+	const taxTopic = parseTopicsToml(`
+[[topics]]
+id = "steuern"
+name_de = "Steuern"
+name_en = "Taxes"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["401", "402", "403"]
+`)[0];
+	const resTax = resolveTopicParts(taxTopic, taskIndex, col);
+	const accTax = extractTopicAccountParts({
+		topic: taxTopic,
+		resolved: resTax,
+		taskIndex,
+		detailsBySlug: new Map([["produktbudget-61100", detail61100]]),
+		col,
+		locale: "de",
+	});
+	assert.ok(accTax);
+	assert.equal(accTax.droppedSupplementNumber, null, "item was amended, not dropped");
+	assert.equal(
+		accTax.changedSupplementNumber,
+		2,
+		"items course notice must name supplement 2 that made the change, not supplement 1",
+	);
+
+	// Interest topic with NO +1 interest-income kind -> BOTH root headline and unit rows yield income=null, result=null.
+	const interestTree = structuredClone(task2026);
+	const rootNode = interestTree.nodes.find((n) => n.kind === "root");
+	const finUnit = interestTree.nodes.find((n) => n.unit?.slug === "produktbudget-61200");
+	assert.ok(rootNode && finUnit);
+	rootNode.kinds = (rootNode.kinds ?? []).filter((k) => !(k.feeds === 22 && k.sign === 1));
+	finUnit.kinds = (finUnit.kinds ?? []).filter((k) => !(k.feeds === 22 && k.sign === 1));
+	if (!rootNode.kinds.some((k) => k.feeds === 22 && k.sign === -1)) {
+		rootNode.kinds.push({
+			row: 21,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 22,
+			amounts: [300_000, 320_000, 350_000, 350_000],
+		});
+	}
+	if (!finUnit.kinds.some((k) => k.feeds === 22 && k.sign === -1)) {
+		finUnit.kinds.push({
+			row: 21,
+			label: "Zinsen und sonstige Finanzaufwendungen",
+			sign: -1,
+			feeds: 22,
+			amounts: [300_000, 320_000, 350_000, 350_000],
+		});
+	}
+	const interestTopic = parseTopicsToml(`
+[[topics]]
+id = "zinsen"
+name_de = "Zinsen"
+name_en = "Interest"
+measure = "interest"
+codes = ["6.1.2"]
+unit_names = []
+`)[0];
+	const resInterest = resolveTopicParts(interestTopic, indexLensTree(interestTree), col);
+	assert.equal(resInterest.totalIncome, null, "root interest income must be null when absent");
+	assert.equal(resInterest.totalResult, null, "root net interest must be null when income is absent");
+	assert.ok(resInterest.parts.length >= 1, "expected at least one interest-paying unit");
+	for (const part of resInterest.parts) {
+		assert.equal(part.income, null, "unit interest income must be null when absent");
+		assert.equal(
+			part.result,
+			null,
+			"unit net interest must be null when interest income is absent, matching root headline",
+		);
+	}
+});
+
+test("multi-supplement Topic.astro items-course notice names supplement 2 that made the change (built site)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(astroCache, "test-l3-two-supps-"));
+	const synthApi = path.join(tmpRoot, "api");
+	const distDir = path.join(tmpRoot, "dist");
+
+	try {
+		await cp(taxesApiRoot, synthApi, { recursive: true });
+
+		const budgetListPath = path.join(synthApi, "v1/budget.json");
+		const budgetPath = path.join(synthApi, "v1/budget/999990000000.json");
+		const plan2026Path = path.join(synthApi, "v1/budget/999990000000/plans/2026.json");
+		const task2026Path = path.join(synthApi, "v1/budget/999990000000/plans/2026/lenses/task.json");
+		const unit61100Path = path.join(synthApi, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json");
+		const docsPath = path.join(synthApi, "v1/budget/999990000000/documents.json");
+
+		const budgetData = JSON.parse(await readFile(budgetPath, "utf8"));
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const task2026 = JSON.parse(await readFile(task2026Path, "utf8"));
+		const detail61100 = JSON.parse(await readFile(unit61100Path, "utf8"));
+		const docsData = JSON.parse(await readFile(docsPath, "utf8"));
+
+		const supp1Sha = "1".repeat(64);
+		const supp2Sha = "2".repeat(64);
+		const supp1 = {
+			number: 1,
+			title: "1. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			official_url: "https://example.invalid/musterstadt/nachtrag1-2026.pdf",
+			sha256: supp1Sha,
+			pages: 10,
+			source_date: "2026-04-10",
+		};
+		const supp2 = {
+			number: 2,
+			title: "2. Nachtragshaushalt 2026 der Stadt Musterstadt",
+			official_url: "https://example.invalid/musterstadt/nachtrag2-2026.pdf",
+			sha256: supp2Sha,
+			pages: 12,
+			source_date: "2026-09-15",
+		};
+
+		// Supplement 2 amends Grundsteuer B (4012000) by +100,000 EUR without dropping items.
+		const tbl = detail61100.tables.find((t) => t.statement === "result" && t.detailed);
+		const colIdx = tbl.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+		const grundsteuerB = tbl.lines.find((l) => l.row === 1 && l.item === "4012000");
+		const row1Line = tbl.lines.find((l) => l.row === 1 && l.item === null);
+		assert.ok(grundsteuerB && row1Line);
+		const origAmt = grundsteuerB.amounts[colIdx];
+		grundsteuerB.amounts[colIdx] = origAmt + 100_000;
+		grundsteuerB.replaced = tbl.columns.map((_, i) =>
+			i === colIdx
+				? {
+						supplement: 2,
+						amount_eur: origAmt,
+						page: grundsteuerB.page,
+						supplement_page: 7,
+						derived: false,
+					}
+				: null,
+		);
+		const origRow1 = row1Line.amounts[colIdx];
+		row1Line.amounts[colIdx] = origRow1 + 100_000;
+		row1Line.replaced = tbl.columns.map((_, i) =>
+			i === colIdx
+				? {
+						supplement: 2,
+						amount_eur: origRow1,
+						page: row1Line.page,
+						supplement_page: 7,
+						derived: false,
+					}
+				: null,
+		);
+
+		plan2026.supplements = [supp1, supp2];
+		const bPlan = budgetData.plans.find((p) => p.plan_year === 2026);
+		bPlan.supplements = [supp1, supp2];
+		for (const s of [supp1, supp2]) {
+			docsData.documents.push({
+				plan_year: 2026,
+				kind: "supplementary_budget",
+				title: s.title,
+				official_url: s.official_url,
+				sha256: s.sha256,
+				pages: s.pages,
+				fetched_at: "2026-09-16T08:00:00Z",
+				tables: 1,
+				held_back: 0,
+				held_back_tables: [],
+				supplement: s.number,
+				source_date: s.source_date,
+			});
+		}
+
+		await writeFile(budgetPath, JSON.stringify(budgetData, null, "\t"));
+		if (await fileExists(budgetListPath)) {
+			const listData = JSON.parse(await readFile(budgetListPath, "utf8"));
+			await writeFile(budgetListPath, JSON.stringify(listData, null, "\t"));
+		}
+		await writeFile(plan2026Path, JSON.stringify(plan2026, null, "\t"));
+		await writeFile(task2026Path, JSON.stringify(task2026, null, "\t"));
+		await writeFile(unit61100Path, JSON.stringify(detail61100, null, "\t"));
+		await writeFile(docsPath, JSON.stringify(docsData, null, "\t"));
+
+		const topicsFile = path.join(tmpRoot, "topics.toml");
+		await writeFile(topicsFile, SAMPLE_TOPICS_TOML.trim(), "utf8");
+
+		buildSiteToOutDir(synthApi, distDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsFile,
+		});
+
+		for (const [route, expectedSupp, wrongSupp] of [
+			["/2026/themen/steuern/", "2. Nachtrag", "1. Nachtrag"],
+			["/en/2026/topics/steuern/", "2nd supplement", "1st supplement"],
+		]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			const yearsNotice =
+				html.match(/<div\b[^>]*data-supplement-scope="topic-years"[^>]*>([\s\S]*?)<\/div>/i)?.[0] ?? "";
+			assert.ok(yearsNotice.length > 0, `${route}: expected topic-years supplement notice`);
+			assert.ok(
+				yearsNotice.includes(expectedSupp),
+				`${route}: topic-years notice must name "${expectedSupp}", got: ${yearsNotice}`,
+			);
+			assert.equal(
+				yearsNotice.includes(wrongSupp),
+				false,
+				`${route}: topic-years notice must not blame "${wrongSupp}"`,
+			);
+		}
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

@@ -10,10 +10,16 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { type AreaEnglishNames, parseInstanceAreaNamesEn, parseInstanceArs } from "../instance-config.ts";
+import {
+	type AccountingSwitchConfig,
+	type AreaEnglishNames,
+	parseInstanceAccounting,
+	parseInstanceAreaNamesEn,
+	parseInstanceArs,
+} from "../instance-config.ts";
 import { resolveApiDir } from "./client.ts";
 
-export type { AreaEnglishNames };
+export type { AccountingSwitchConfig, AreaEnglishNames };
 
 export interface LoadInstanceOptions {
 	cwd?: string;
@@ -177,5 +183,35 @@ export async function loadAreaEnglishNames(
 	const parsed = parseInstanceAreaNamesEn(raw);
 	cachedKey = cacheKey;
 	cachedAreasEn = parsed;
+	return parsed;
+}
+
+let cachedAccountingKey: string | null = null;
+let cachedAccountingValue: AccountingSwitchConfig | null = null;
+
+/**
+ * Load optional `[accounting]` switchover metadata (Kameralistik -> Doppik)
+ * from the active municipality's `instance.toml`. Returns `null` when absent.
+ */
+export async function loadAccountingSwitch(
+	ars: string,
+	opts: LoadInstanceOptions = {},
+): Promise<AccountingSwitchConfig | null> {
+	const filePath = await resolveInstanceFilePath(ars, opts);
+	if (!filePath) return null;
+	let info: { mtimeMs: number; size: number };
+	try {
+		info = await stat(filePath);
+	} catch {
+		return null;
+	}
+	const cacheKey = `${ars}|${filePath}|${info.mtimeMs}|${info.size}`;
+	if (cachedAccountingKey === cacheKey) {
+		return cachedAccountingValue;
+	}
+	const raw = await readFile(filePath, "utf8");
+	const parsed = parseInstanceAccounting(raw);
+	cachedAccountingKey = cacheKey;
+	cachedAccountingValue = parsed;
 	return parsed;
 }

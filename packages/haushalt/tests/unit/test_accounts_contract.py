@@ -231,6 +231,15 @@ def test_accounts_kind_figures_and_items_contract_rules(
     with pytest.raises(ContractValidationError):
         validator.validate("getAccounts", address, missing_fin_items)
 
+    # AccountsItem allows an empty label ("") when the document prints an account without a name.
+    empty_label = copy.deepcopy(payload)
+    res_rows_el = empty_label["result"]
+    assert isinstance(res_rows_el, list) and isinstance(res_rows_el[0], dict)
+    items_el = res_rows_el[0]["items"]
+    assert isinstance(items_el, list) and isinstance(items_el[0], dict)
+    items_el[0]["label"] = ""
+    validator.validate("getAccounts", address, empty_label)
+
     # AccountsItem requires item, label, page (>= 1) and amounts, and forbids extra fields.
     bad_page = copy.deepcopy(payload)
     res_rows_p = bad_page["result"]

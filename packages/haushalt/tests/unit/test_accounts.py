@@ -1326,3 +1326,302 @@ def test_get_accounts_guards_null_row_cell_non_breakdown_items_and_held_back_det
         hb["statement"] == "result" and hb["part"] == 2
         for hb in acc_hb["document"]["held_back_tables"]
     )
+
+
+def test_freeze_reports_uncarried_row_items_and_extra_part_items(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L1: breakdown items under an uncarried row or in a part other than the chosen one are reported by freeze."""
+    from haushalt.answers import AccountsItemsMismatch
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+
+    # Case 1: breakdown item under an uncarried row (row 10 is a total row, not carried in result kinds).
+    uncarried_item = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (2, 10, "4999000", "Unerwartetes Summenkonto", 76, [(6, "result", 2025, 250)]),
+        ],
+    )
+    out_uncarried = tmp_path / "uncarried"
+    warnings_uncarried: list[AccountsItemsMismatch] = []
+    freeze_release(
+        replace(combined, amounts=(*combined.amounts, *uncarried_item)),
+        out_uncarried,
+        spec_path=haushalt_openapi_spec,
+        warnings=warnings_uncarried,
+    )
+    err_uncarried = capsys.readouterr().err
+    assert any(
+        w.row == 10 and w.column == 6 and w.items_sum == 250 and w.reason is not None
+        for w in warnings_uncarried
+    ), f"Expected uncarried-row warning, got {warnings_uncarried}"
+    assert "warning:" in err_uncarried and "row 10" in err_uncarried
+
+    # Case 2: valid breakdown items in part=2 alongside extra breakdown items in part=3.
+    part2_valid = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [
+                    (4, "result", 2024, 950),
+                    (5, "plan", 2025, 1100),
+                    (6, "result", 2025, 1050),
+                    (8, "carryover", 2026, 0),
+                ],
+            ),
+        ],
+    )
+    part3_extra = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=3,
+        entries=[
+            (2, 1, "4099000", "Doppelter Teil", 85, [(6, "result", 2025, 1050)]),
+        ],
+    )
+    out_extra = tmp_path / "extra_part"
+    warnings_extra: list[AccountsItemsMismatch] = []
+    freeze_release(
+        replace(combined, amounts=(*combined.amounts, *part2_valid, *part3_extra)),
+        out_extra,
+        spec_path=haushalt_openapi_spec,
+        warnings=warnings_extra,
+    )
+    err_extra = capsys.readouterr().err
+    assert any(
+        w.row == 1
+        and w.column == 6
+        and w.reason is not None
+        and "part 3" in w.reason
+        and "part 2" in w.reason
+        for w in warnings_extra
+    ), f"Expected extra-part warning, got {warnings_extra}"
+    assert "part 3" in err_extra and "part 2" in err_extra
+    # Part 2's valid items still attach to row 1.
+    frozen_extra = json.loads(
+        (out_extra / f"v1/budget/{ars}/accounts/2025.json").read_text(encoding="utf-8")
+    )
+    row1 = next(r for r in frozen_extra["result"] if r["row"] == 1)
+    assert [it["item"] for it in row1["items"]] == ["4012000"]
+
+
+def test_get_accounts_pins_half_euro_tolerance_non_null_count_and_financial_items(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Pin exact 0.5 EUR/item boundary, non-null item counting only, and financial statement items."""
+    from haushalt.answers import AccountsItemsMismatch, get_accounts
+
+    ars = sample_release.release.ars
+    combined = _release_with_accounts(sample_release)
+    sha_2025 = "e" * 64
+    sha_2024 = "d" * 64
+    validator = load_contract_validator(haushalt_openapi_spec)
+
+    # (a) Exact boundary: 2 items in row 1 summing to 1051 vs row 1050 (diff +1 == 0.5 * 2 -> PASSES)
+    #     and 2 items in row 11 summing to 849 vs row 850 (diff -1 == -0.5 * 2 -> PASSES).
+    exact_boundary = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [(4, "result", 2024, 450), (5, "plan", 2025, 500), (6, "result", 2025, 501)],
+            ),
+            (
+                3,
+                1,
+                "4021000",
+                "Einkommensteuer",
+                74,
+                [(4, "result", 2024, 500), (5, "plan", 2025, 600), (6, "result", 2025, 550)],
+            ),
+            (
+                10,
+                11,
+                "5011000",
+                "Beamte",
+                78,
+                [
+                    (4, "result", 2024, 300),
+                    (5, "plan", 2025, 400),
+                    (6, "result", 2025, 349),
+                    (8, "carryover", 2026, 5),
+                ],
+            ),
+            (
+                11,
+                11,
+                "5012000",
+                "Arbeitnehmer",
+                78,
+                [
+                    (4, "result", 2024, 500),
+                    (5, "plan", 2025, 500),
+                    (6, "result", 2025, 500),
+                    (8, "carryover", 2026, 10),
+                ],
+            ),
+        ],
+    )
+    mismatches_ok: list[AccountsItemsMismatch] = []
+    acc_ok = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *exact_boundary)),
+        ars,
+        2025,
+        mismatches=mismatches_ok,
+    )
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2025", acc_ok)
+    assert mismatches_ok == []
+    assert len(next(r for r in acc_ok["result"] if r["row"] == 1)["items"]) == 2
+    assert len(next(r for r in acc_ok["result"] if r["row"] == 11)["items"]) == 2
+
+    # (b) Only items with a non-null amount in that column count toward tolerance:
+    #     4 items in row 1, but 2 of them have None in actual 2025 (only reported in 2024/plan),
+    #     leaving 2 non-null items summing to 1052 vs 1050 (diff +2 > 0.5 * 2 = 1.0 -> FAILS,
+    #     even though 0.5 * 4 = 2.0 would falsely pass if null items were counted).
+    sparse_items = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [(4, "result", 2024, 450), (5, "plan", 2025, 500), (6, "result", 2025, 502)],
+            ),
+            (
+                3,
+                1,
+                "4021000",
+                "Einkommensteuer",
+                74,
+                [(4, "result", 2024, 500), (5, "plan", 2025, 600), (6, "result", 2025, 550)],
+            ),
+            (4, 1, "4031000", "Nur Vorjahr A", 74, [(4, "result", 2024, 0)]),
+            (5, 1, "4032000", "Nur Vorjahr B", 74, [(4, "result", 2024, 0)]),
+        ],
+    )
+    mismatches_sparse: list[AccountsItemsMismatch] = []
+    acc_sparse = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *sparse_items)),
+        ars,
+        2025,
+        mismatches=mismatches_sparse,
+    )
+    assert next(r for r in acc_sparse["result"] if r["row"] == 1)["items"] == []
+    assert len(mismatches_sparse) == 1
+    assert (
+        mismatches_sparse[0].row,
+        mismatches_sparse[0].column,
+        mismatches_sparse[0].item_count,
+        mismatches_sparse[0].difference,
+    ) == (1, 6, 2, 2)
+
+    # (c) Financial statement items (2024 financial row 1 has [940, 1080, 1040, None]):
+    #     valid financial items attach cleanly and validate against the OpenAPI contract.
+    fin_items = _accounts_item_rows(
+        ars,
+        2024,
+        sha_2024,
+        statement="financial",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "6012000",
+                "Einzahlungen Grundsteuer B",
+                90,
+                [(4, "result", 2023, 400), (5, "plan", 2024, 480), (6, "result", 2024, 440)],
+            ),
+            (
+                3,
+                1,
+                "6021000",
+                "Einzahlungen Einkommensteuer",
+                90,
+                [(4, "result", 2023, 540), (5, "plan", 2024, 600), (6, "result", 2024, 600)],
+            ),
+        ],
+    )
+    mismatches_fin: list[AccountsItemsMismatch] = []
+    acc_fin = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *fin_items)),
+        ars,
+        2024,
+        mismatches=mismatches_fin,
+    )
+    validator.validate("getAccounts", f"/v1/budget/{ars}/accounts/2024", acc_fin)
+    assert mismatches_fin == []
+    fin_row1 = next(r for r in acc_fin["financial"] if r["row"] == 1)
+    assert [it["item"] for it in fin_row1["items"]] == ["6012000", "6021000"]
+    assert fin_row1["items"][0]["amounts"] == [400, 480, 440, None]
+
+    # (d) Nearest failing boundary above count/2: 1 non-null item with diff = +1 EUR
+    #     (|1| * 2 = 2 > 1 -> FAILS, pinning the strict half-euro-per-item bound).
+    one_item_over = _accounts_item_rows(
+        ars,
+        2025,
+        sha_2025,
+        statement="result",
+        part=2,
+        entries=[
+            (
+                2,
+                1,
+                "4012000",
+                "Grundsteuer B",
+                74,
+                [(4, "result", 2024, 950), (5, "plan", 2025, 1100), (6, "result", 2025, 1051)],
+            ),
+        ],
+    )
+    mismatches_over: list[AccountsItemsMismatch] = []
+    acc_over = get_accounts(
+        replace(combined, amounts=(*combined.amounts, *one_item_over)),
+        ars,
+        2025,
+        mismatches=mismatches_over,
+    )
+    assert next(r for r in acc_over["result"] if r["row"] == 1)["items"] == []
+    assert len(mismatches_over) == 1
+    assert (
+        mismatches_over[0].row,
+        mismatches_over[0].column,
+        mismatches_over[0].item_count,
+        mismatches_over[0].difference,
+    ) == (1, 6, 1, 1)

@@ -7,6 +7,7 @@
 import type { Locale } from "../i18n/locales.ts";
 import {
 	directoryRoute,
+	expensesPathSegment,
 	incomeRoute,
 	investmentsRoute,
 	lensRoute,
@@ -212,9 +213,14 @@ export function resolvePageBasis(entry: FiscalYear, view: YearViewMode, isRoot: 
 }
 
 /** Resolve the exact display basis of an income page (income root vs kind account drill-down). */
-export function resolveIncomePageBasis(entry: FiscalYear, view: YearViewMode, isIncomeRoot: boolean): PageBasis {
+export function resolveIncomePageBasis(
+	entry: FiscalYear,
+	view: YearViewMode,
+	isIncomeRoot: boolean,
+	fromAccounts = false,
+): PageBasis {
 	if (view === "plan" || entry.status !== "actual") return "plan";
-	if (isIncomeRoot) {
+	if (isIncomeRoot || fromAccounts) {
 		if (hasAccountsResult(entry)) return "actual";
 		return "actual-provisional";
 	}
@@ -250,7 +256,12 @@ export function resolveInvestmentsPageBasis(entry: FiscalYear, view: YearViewMod
 }
 
 /** Resolve the exact display basis of a linked internal `href` for `entry`. */
-export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale: Locale): PageBasis {
+export function resolvePageBasisForHref(
+	entry: FiscalYear,
+	href: string,
+	locale: Locale,
+	accountsKindFromAccounts = false,
+): PageBasis {
 	const cleanHref = href.split("#")[0];
 	const defaultRoot = yearRoute(locale, entry.fiscal_year, "default");
 	const planRoot = yearRoute(locale, entry.fiscal_year, "plan");
@@ -258,6 +269,7 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const planDeptRoot = lensRoute(locale, entry.fiscal_year, "department", undefined, "plan");
 	const defaultIncomeRoot = incomeRoute(locale, entry.fiscal_year, "default");
 	const planIncomeRoot = incomeRoute(locale, entry.fiscal_year, "plan");
+	const defaultExpensesPrefix = `${defaultRoot}${expensesPathSegment[locale]}/`;
 	const defaultInvestments = investmentsRoute(locale, entry.fiscal_year, "default");
 	const planInvestments = investmentsRoute(locale, entry.fiscal_year, "plan");
 	const defaultDirectory = directoryRoute(locale, entry.fiscal_year);
@@ -267,6 +279,9 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 	const viewMode: YearViewMode = isPlan ? "plan" : "default";
 	if (cleanHref === defaultSupplement) {
 		return "plan";
+	}
+	if (cleanHref.startsWith(defaultExpensesPrefix)) {
+		return "actual";
 	}
 	if (cleanHref === defaultDirectory || cleanHref.startsWith(defaultTopicsPrefix)) {
 		return resolvePageBasis(entry, "default", false, true);
@@ -278,7 +293,7 @@ export function resolvePageBasisForHref(entry: FiscalYear, href: string, locale:
 		return resolveIncomePageBasis(entry, viewMode, true);
 	}
 	if (cleanHref.startsWith(defaultIncomeRoot) || cleanHref.startsWith(planIncomeRoot)) {
-		return resolveIncomePageBasis(entry, viewMode, false);
+		return resolveIncomePageBasis(entry, viewMode, false, !isPlan && accountsKindFromAccounts);
 	}
 	const isTaskRoot = cleanHref === defaultRoot || cleanHref === planRoot;
 	const isDeptRoot = cleanHref === defaultDeptRoot || cleanHref === planDeptRoot;

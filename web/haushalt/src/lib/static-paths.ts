@@ -3,7 +3,8 @@
 // answers solely through src/lib/api/ and Budget.years.
 
 import type { Locale } from "../i18n/locales.ts";
-import { incomeKindSlug, legacyIncomeKindSlug, type YearViewMode } from "../i18n/routes.ts";
+import { expenseKindSlug, incomeKindSlug, legacyIncomeKindSlugs, type YearViewMode } from "../i18n/routes.ts";
+import { collectAccountsDrilldownRows, resolveAccountsKindLabels } from "./accounts-items.ts";
 import {
 	type FiscalYear,
 	getAccounts,
@@ -252,8 +253,50 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 	}[] = [];
 
 	for (const entry of collectViewEntries(budget, view)) {
+		// On default view of an annual-accounts year whose accounts carry single-account
+		// items, build every income kind directly from the annual accounts (Req 1).
+		const accountsRowSet = new Set<number>();
+		if (view === "default" && hasAccountsResult(entry.fy) && entry.fy.accounts) {
+			const accounts = await getAccounts(budget.area.ars, entry.fiscalYear);
+			const accountsRows = collectAccountsDrilldownRows(accounts, "income");
+			for (const row of accountsRows) {
+				accountsRowSet.add(row);
+				const rowObj = accounts.result.find((r) => r.row === row);
+				const resolved = resolveAccountsKindLabels(row, rowObj?.label ?? "", "income", locale);
+				const slug = incomeKindSlug(row, locale, resolved.plainLabel);
+				paths.push({
+					params: { year: String(entry.fiscalYear), kind: slug },
+					props: {
+						fiscalYear: entry.fiscalYear,
+						row,
+						kindLabel: resolved.plainLabel,
+						kindLabelLang: resolved.plainLabelLang,
+						view: entry.view,
+						isDistinct: true,
+						isLegacySlug: false,
+						canonicalView: "default",
+					},
+				});
+				for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+					if (legacySlug === slug) continue;
+					paths.push({
+						params: { year: String(entry.fiscalYear), kind: legacySlug },
+						props: {
+							fiscalYear: entry.fiscalYear,
+							row,
+							kindLabel: resolved.plainLabel,
+							kindLabelLang: resolved.plainLabelLang,
+							view: entry.view,
+							isDistinct: false,
+							isLegacySlug: true,
+							canonicalView: "default",
+						},
+					});
+				}
+			}
+		}
 		// On accounts-only actual years, no plan actual column exists for default view —
-		// never pass off planned accounts as actual (Req 4).
+		// never pass off planned accounts as actual for rows missing from annual accounts.
 		if (view === "default" && isAccountsOnlyActual(entry.fy)) continue;
 		const plan = await getPlan(budget.area.ars, entry.sourcePlanYear);
 		if (!plan.lenses.includes("task")) continue;
@@ -267,10 +310,14 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 		if (gfUnits.allUnits.length === 0) continue;
 		const details = await loadGeneralFinanceUnitDetails(budget.area.ars, entry.sourcePlanYear, gfUnits.allUnits);
 		const rows = collectDrilldownIncomeRows(incomeKinds, gfUnits, details, col);
-		// When default view omits the subpage (accounts-only year), the /plan/ subpage is distinct content.
-		const isDistinct = view === "plan" ? isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy) : true;
+		// When default view reads annual accounts or omits the subpage, the /plan/ subpage is distinct content.
+		const isDistinct =
+			view === "plan"
+				? hasAccountsResult(entry.fy) || isAccountsOnlyActual(entry.fy) || hasDistinctPlanSubpages(entry.fy)
+				: true;
 		const canonicalView: YearViewMode = isDistinct ? view : "default";
 		for (const row of rows) {
+			if (accountsRowSet.has(row)) continue;
 			const kindEntry = incomeKinds.items.find((k) => k.row === row);
 			const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col);
 			const resolved = resolveIncomeKindLabel(kindEntry, extracted, row, locale);
@@ -288,10 +335,10 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 					canonicalView,
 				},
 			});
-			// Keep the retired `zeile-{row}` / `row-{row}` address as a minimal noindex redirect stub
-			// pointing to the new readable slug whenever that row has a drill-down page.
-			const legacySlug = legacyIncomeKindSlug(row, locale);
-			if (legacySlug && legacySlug !== slug) {
+			// Keep retired `zeile-{row}` / `row-{row}` and previously published slugs as minimal noindex
+			// redirect stubs pointing to the current canonical slug whenever that row has a drill-down page.
+			for (const legacySlug of legacyIncomeKindSlugs(row, locale)) {
+				if (legacySlug === slug) continue;
 				paths.push({
 					params: { year: String(entry.fiscalYear), kind: legacySlug },
 					props: {
@@ -306,6 +353,42 @@ export async function getIncomeKindPaths(locale: Locale, view: YearViewMode = "d
 					},
 				});
 			}
+		}
+	}
+	return paths;
+}
+
+/** Static paths for annual-accounts expense-kind drill-down pages: /{year}/ausgaben/{kind}/ and /en/{year}/expenses/{kind}/. */
+export async function getExpenseKindPaths(locale: Locale) {
+	const selected = await resolveMunicipality();
+	const budget = await getBudget(selected.area.ars);
+	const paths: {
+		params: { year: string; kind: string };
+		props: {
+			fiscalYear: number;
+			row: number;
+			kindLabel: string;
+			kindLabelLang?: string;
+		};
+	}[] = [];
+
+	for (const entry of collectViewEntries(budget, "default")) {
+		if (!hasAccountsResult(entry.fy) || !entry.fy.accounts) continue;
+		const accounts = await getAccounts(budget.area.ars, entry.fiscalYear);
+		const expenseRows = collectAccountsDrilldownRows(accounts, "expenses");
+		for (const row of expenseRows) {
+			const rowObj = accounts.result.find((r) => r.row === row);
+			const resolved = resolveAccountsKindLabels(row, rowObj?.label ?? "", "expenses", locale);
+			const slug = expenseKindSlug(row, locale, resolved.plainLabel);
+			paths.push({
+				params: { year: String(entry.fiscalYear), kind: slug },
+				props: {
+					fiscalYear: entry.fiscalYear,
+					row,
+					kindLabel: resolved.plainLabel,
+					kindLabelLang: resolved.plainLabelLang,
+				},
+			});
 		}
 	}
 	return paths;

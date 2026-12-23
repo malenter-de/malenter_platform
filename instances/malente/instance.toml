@@ -37,6 +37,13 @@ name = "malenter.de"
 # Languages the static reading portal publishes for this instance.
 languages = ["de", "en"]
 
+[accounting]
+# The date the municipality switched from Kameralistik (cash accounting) to
+# Doppik (accrual accounting). Earlier years are not directly comparable.
+doppik_since = "2019-01-01"
+source_de = "Haushaltsplan 2020, Vorbericht"
+source_en = "2020 budget plan, preliminary report"
+
 [datasets.haushalt]
 # The dataset's entry in core.dataset, written by `python -m haushalt.register`.
 # German, because the portal shows it to its readers.

@@ -33,6 +33,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
+import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "../lib/accounts-items.ts";
 import { getAccounts, getBudget, getLens, getPlan, getPopulation, resolveMunicipality } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
@@ -52,6 +53,7 @@ import {
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
+	buildPlanIncomeOverviewPreviews,
 	collectDrilldownIncomeRows,
 	extractDistrictStateLevies,
 	extractIncomeKindsFromAccounts,
@@ -59,6 +61,7 @@ import {
 	extractWholeBudgetInterest,
 	findGeneralFinanceUnits,
 	getRootKindAmount,
+	type IncomeOverviewRowPreview,
 	loadGeneralFinanceUnitDetails,
 	prepareDistrictStateLeviesView,
 	prepareIncomeOverviewExplorer,
@@ -124,45 +127,78 @@ const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 // accounts or planned levies as actual; instead point to the planned income view
 // if the year's plan holds account lines or levies.
 let drilldownRows = new Set<number>();
+const rowPreviews = new Map<number, IncomeOverviewRowPreview>();
 let leviesView: ReturnType<typeof prepareDistrictStateLeviesView> | null = null;
 let leviesSupplementNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
 let showAccountsOnlyPlanLink = false;
 
+const accountsDrilldownRows = useAccountsAtHero && accounts ? collectAccountsDrilldownRows(accounts, "income") : [];
+const hasAccountsItems = accountsDrilldownRows.length > 0;
+
+if (hasAccountsItems && accounts) {
+	drilldownRows = new Set(accountsDrilldownRows);
+	for (const rowNo of accountsDrilldownRows) {
+		const bd = extractAccountsKindBreakdown(accounts, rowNo, "income", locale);
+		if (!bd) continue;
+		rowPreviews.set(rowNo, {
+			topLine: bd.topPreviewLine ?? undefined,
+			topLineLang: bd.topPreviewLang,
+			dominanceNote: bd.dominance?.line,
+		});
+	}
+}
+
 if (ctx.isAccountsOnlyActual && view === "default") {
-	if (ctx.entry.planned) {
+	if (!hasAccountsItems && ctx.entry.planned) {
 		const plannedTree =
 			ctx.entry.planned.plan_year === sourcePlanYear
 				? tree
 				: await getLens(selected.area.ars, ctx.entry.planned.plan_year, "task");
 		const plannedIndex = ctx.entry.planned.plan_year === sourcePlanYear ? index : indexLensTree(plannedTree);
 		const plannedGf = findGeneralFinanceUnits(plannedIndex);
-		if (plannedGf.allUnits.length > 0) {
-			const plannedCol = { fiscalYear, role: ctx.entry.planned.role };
-			const plannedKinds = extractIncomeKindsFromNode(plannedIndex.root, plannedCol);
-			const plannedDetails = await loadGeneralFinanceUnitDetails(
-				selected.area.ars,
-				ctx.entry.planned.plan_year,
-				plannedGf.allUnits,
-			);
-			const plannedRows = plannedKinds
-				? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol)
-				: [];
-			const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
-			const plannedLevies = extractDistrictStateLevies(
-				plannedGf.taxTransferUnits,
-				plannedGf.financeUnits,
-				plannedDetails,
-				plannedCol,
-				plannedTaxes,
-			);
-			showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
-		}
+		const plannedCol = { fiscalYear, role: ctx.entry.planned.role };
+		const plannedKinds = extractIncomeKindsFromNode(plannedIndex.root, plannedCol);
+		const plannedDetails =
+			plannedGf.allUnits.length > 0
+				? await loadGeneralFinanceUnitDetails(selected.area.ars, ctx.entry.planned.plan_year, plannedGf.allUnits)
+				: new Map();
+		const plannedRows = plannedKinds
+			? collectDrilldownIncomeRows(plannedKinds, plannedGf, plannedDetails, plannedCol)
+			: [];
+		const plannedTaxes = getRootKindAmount(plannedIndex.root, TAXES_INCOME_ROW, plannedCol);
+		const plannedLevies =
+			plannedGf.allUnits.length > 0
+				? extractDistrictStateLevies(
+						plannedGf.taxTransferUnits,
+						plannedGf.financeUnits,
+						plannedDetails,
+						plannedCol,
+						plannedTaxes,
+					)
+				: null;
+		showAccountsOnlyPlanLink = plannedRows.length > 0 || plannedLevies !== null;
 	}
 } else {
 	const gfUnits = findGeneralFinanceUnits(index);
+	const details =
+		gfUnits.allUnits.length > 0
+			? await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
+			: new Map();
+	for (const rowNo of collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column)) {
+		drilldownRows.add(rowNo);
+	}
+	const planPreviews = buildPlanIncomeOverviewPreviews({
+		incomeKinds,
+		index,
+		generalFinanceUnits: gfUnits,
+		detailsBySlug: details,
+		col: ctx.column,
+		locale,
+	});
+	for (const [rowNo, preview] of planPreviews) {
+		if (!rowPreviews.has(rowNo)) rowPreviews.set(rowNo, preview);
+	}
 	if (gfUnits.allUnits.length > 0) {
-		const details = await loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits);
-		drilldownRows = new Set(collectDrilldownIncomeRows(incomeKinds, gfUnits, details, ctx.column));
 		// Keep levy numerator and tax denominator on the exact same plan column basis
 		// (never divide provisional plan levies by annual-accounts taxes).
 		const yearTaxes =
@@ -210,6 +246,7 @@ const explorer = prepareIncomeOverviewExplorer({
 	fiscalYear,
 	isActual: heroIsActual,
 	subpageView: incomeKindView,
+	rowPreviews,
 });
 
 const { planHeader, basisControl } = await buildIncomeContext(selected.area.ars, budget, ctx, null, locale);
