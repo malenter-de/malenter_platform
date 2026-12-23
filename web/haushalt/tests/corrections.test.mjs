@@ -11,6 +11,7 @@
 // - CSS overflow safety at 375 px width.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -2370,6 +2371,93 @@ test("whole-budget printed-vs-units notices (built fixture): D6 appears on plan 
 			brkMatch[1],
 			/data-correction-data-link/,
 			"/2024/: breakdown whole-budget-only notice must not link to /daten/ (M2)",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("review_1 M3: portal build fails naming unit.is_whole_budget when frozen corrections omit the field", async () => {
+	const legacyCorrection = {
+		kind: "amend",
+		unit: { slug: "gesamthaushalt", level: "Gesamthaushalt", key: null, name: "Gesamthaushalt" },
+		statement: "result",
+		part: 1,
+		page: 85,
+		printed_unit: null,
+		row: 10,
+		item: null,
+		label: "Summe der ordentlichen Erträge",
+		column: 6,
+		fiscal_year: 2024,
+		column_kind: "plan",
+		printed_eur: 27_211_900,
+		corrected_eur: 27_161_900,
+		note: "Alte Antwort ohne is_whole_budget.",
+	};
+	assert.throws(
+		() => isOverallBudgetCorrection(legacyCorrection),
+		/is_whole_budget/,
+		"isOverallBudgetCorrection must throw naming is_whole_budget instead of silently dropping notices",
+	);
+
+	// Build-level proof: astro build on answers whose corrections omit unit.is_whole_budget must exit non-zero.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m3-legacy-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		// Strip unit.is_whole_budget from every correction across the copied API tree.
+		const stripFlag = async (dir) => {
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				const full = path.join(dir, entry.name);
+				if (entry.isDirectory()) {
+					await stripFlag(full);
+				} else if (entry.name.endsWith(".json")) {
+					const raw = await readFile(full, "utf8");
+					if (!raw.includes('"corrections"')) continue;
+					const data = JSON.parse(raw);
+					const scrub = (obj) => {
+						if (!obj || typeof obj !== "object") return;
+						if (Array.isArray(obj)) {
+							for (const item of obj) scrub(item);
+							return;
+						}
+						if (Array.isArray(obj.corrections)) {
+							for (const c of obj.corrections) {
+								if (c?.unit && "is_whole_budget" in c.unit) {
+									delete c.unit.is_whole_budget;
+								}
+							}
+						}
+						for (const val of Object.values(obj)) scrub(val);
+					};
+					scrub(data);
+					await writeFile(full, JSON.stringify(data, null, 2), "utf8");
+				}
+			}
+		};
+		await stripFlag(apiDir);
+
+		const res = spawnSync(path.join(pkgRoot, "node_modules/.bin/astro"), ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiDir,
+				HAUSHALT_INSTANCE_FILE: path.join(tmpBase, "instance.toml"),
+			},
+		});
+		assert.notEqual(res.status, 0, "astro build must fail when frozen corrections lack unit.is_whole_budget");
+		assert.match(
+			`${res.stdout}\n${res.stderr}`,
+			/is_whole_budget/,
+			"failed build output must name the missing is_whole_budget field",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

@@ -561,3 +561,66 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
     assert any(
         "stale ALLOWED_UNIT_HEURISTICS_EXCEPTIONS" in v and "gone.ts" in v for v in violations
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "rel_path", "snippet"),
+    [
+        (
+            "moved_regex_charclass",
+            "web/haushalt/src/lib/topics.ts",
+            r"const RE = /\bab ([0-9]{4}): (\S+)/;" + "\n",
+        ),
+        (
+            "building_includes",
+            "web/haushalt/src/lib/topics.ts",
+            'export const isBldg = (label: string) => label.includes("Gebäude");\n',
+        ),
+        (
+            "building_regex_umlaut",
+            "web/haushalt/src/lib/topics.ts",
+            "const BLDG = /gebäude|immobilie/i;\n",
+        ),
+        (
+            "whole_budget_yoda_compare",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const isWhole = (u: { level: string }) => "Gesamthaushalt" === u.level;\n',
+        ),
+        (
+            "whole_budget_set",
+            "web/haushalt/src/lib/corrections.ts",
+            'const WHOLE = new Set(["Gesamthaushalt"]);\n',
+        ),
+        (
+            "compound_level_word",
+            "web/haushalt/src/lib/corrections.ts",
+            'export const isSb = (level: string) => level === "Sachbereichs- / Sonderbudget";\n',
+        ),
+        (
+            "renamed_plain_level_map_in_lib",
+            "web/haushalt/src/lib/view-helpers.ts",
+            'const LABELS = { Produktbudget: "Produkt", Budgetgruppe: "Bereich" };\n',
+        ),
+        (
+            "renamed_plain_level_map_in_copy",
+            "web/haushalt/src/copy/de.ts",
+            'export const de = { unitView: { kinds: { Produktbudget: "Produkt", Budgetgruppe: "Bereich" } } };\n',
+        ),
+    ],
+)
+def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
+    tmp_path: Path,
+    name: str,
+    rel_path: str,
+    snippet: str,
+) -> None:
+    """Review 1 L1: gate must catch re-implementations of the removed patterns, not only old names."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_unit_heuristics_violations(tmp_path, allowed_exceptions={})
+    assert any(rel_path in v for v in violations), (
+        f"expected Unit Heuristics violation for {name} in {rel_path}, got {violations}"
+    )

@@ -1337,3 +1337,54 @@ def test_match_unit_moves_and_buildings_reject_unmatched_entries() -> None:
     with pytest.raises(InstanceConfigError) as exc_b2:
         match_unit_buildings(units, (missing_task,))
     assert missing_task.describe() in str(exc_b2.value)
+
+
+def test_match_unit_moves_rejects_unmatched_destination_key_in_loaded_year() -> None:
+    """Review 1 M1: destination key in a loaded plan year must match a unit of that year."""
+    from haushalt.instance import InstanceConfigError, MovedUnit
+    from haushalt.structure import match_unit_moves
+
+    units = (
+        UnitRef(2026, "Produktbudget", "120103", "produktbudget-120103", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "530101", "produktbudget-530101", 1, "budget_plan"),
+    )
+
+    # Wrong destination key "530110" in loaded plan year 2026 must abort naming the entry.
+    bad_target = MovedUnit(plan_year=2026, slug="produktbudget-120103", year=2026, key="530110")
+    with pytest.raises(InstanceConfigError) as exc_info:
+        match_unit_moves(units, (bad_target,))
+    assert "530110" in str(exc_info.value)
+    assert bad_target.describe() in str(exc_info.value)
+
+    # A move into a future year not among loaded plans cannot be checked yet and stays allowed.
+    future_move = MovedUnit(plan_year=2026, slug="produktbudget-120103", year=2027, key="999999")
+    assert match_unit_moves(units, (future_move,)) == {0: future_move}
+
+
+def test_match_unit_moves_warns_on_unconfigured_printed_moved_note(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Review 1 L5: a printed 'ab YYYY: <key>' unit name without a [[units.moved]] entry warns."""
+    import logging
+
+    from haushalt.structure import match_unit_moves
+
+    units = (
+        UnitRef(
+            2027,
+            "Produktbudget",
+            "120201",
+            "produktbudget-120201",
+            1,
+            "budget_plan",
+            name="Strandbad am Dieksee ab 2027: 440104",
+        ),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="haushalt.structure"):
+        assert match_unit_moves(units, ()) == {}
+
+    assert any(
+        "produktbudget-120201" in rec.message and "ab 2027: 440104" in rec.message
+        for rec in caplog.records
+    )

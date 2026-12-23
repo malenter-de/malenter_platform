@@ -1437,3 +1437,123 @@ def test_answers_emit_moved_to_building_for_is_whole_budget_and_printed_code(
     assert corrs[0]["printed_unit"]["code"] == "1.1.1"
     assert corrs[0]["unit"]["is_whole_budget"] is False
     assert corrs[1]["unit"]["is_whole_budget"] is True
+
+
+def test_accounts_unit_and_correction_flagged_whole_budget_consistently() -> None:
+    """Review 1 L3: Jahresabschluss counts as whole budget in answers.py too, matching release.py."""
+    from haushalt.answers import CorrectionRow, UnitRow, _correction_dict, _unit_ref_dict
+    from haushalt.load import ACCOUNTS_UNIT
+
+    acc_unit = UnitRow(
+        plan_year=2025,
+        slug="jahresabschluss",
+        level=ACCOUNTS_UNIT.level,
+        key=None,
+        code=None,
+        name=ACCOUNTS_UNIT.name,
+        parent_slug=None,
+        is_whole_budget=False,
+    )
+    assert _unit_ref_dict(acc_unit)["is_whole_budget"] is True
+
+    acc_corr = CorrectionRow(
+        kind="amend",
+        unit_slug="jahresabschluss",
+        unit_level=ACCOUNTS_UNIT.level,
+        unit_key=None,
+        unit_name=ACCOUNTS_UNIT.name,
+        statement="result",
+        part=1,
+        page=4,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=1,
+        item_no=None,
+        label="Steuern",
+        column_no=3,
+        fiscal_year=2025,
+        column_kind="result",
+        printed_eur=100,
+        corrected_eur=200,
+        note="Korrektur Jahresabschluss.",
+        unit_is_whole_budget=False,
+    )
+    assert _correction_dict(acc_corr)["unit"]["is_whole_budget"] is True
+
+
+def test_load_release_scoped_fails_loudly_on_truncated_unit_or_correction_rows(
+    sample_release: PublishedRelease,
+) -> None:
+    """Review 1 L6: missing columns in a SELECT row must raise instead of defaulting silently."""
+    from haushalt.answers import _load_release_scoped
+
+    rel = sample_release.release
+    rel_row = (
+        rel.release_id,
+        rel.dataset_id,
+        rel.label,
+        rel.released_at,
+        rel.licence,
+        rel.ars,
+        rel.area_name,
+        rel.note,
+    )
+    doc = sample_release.documents[0]
+    doc_rows = [
+        (
+            doc.plan_year,
+            doc.kind,
+            doc.title,
+            doc.official_url,
+            doc.sha256,
+            doc.pages,
+            doc.fetched_at,
+            doc.tables,
+            doc.held_back,
+            doc.supplement,
+            doc.source_date,
+        )
+    ]
+
+    class _ShortUnitCursor:
+        def __init__(self) -> None:
+            self._one: Any = None
+            self._all: Any = []
+
+        def __enter__(self) -> _ShortUnitCursor:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def execute(self, query: str, _params: tuple[Any, ...] = ()) -> _ShortUnitCursor:
+            compact = " ".join(query.split())
+            if "FROM published.release" in compact:
+                self._one = rel_row
+            elif "FROM published.haushalt_document" in compact:
+                self._all = doc_rows
+            elif "FROM published.haushalt_unit" in compact:
+                # Truncated 7-column unit row (missing migration 0018 columns).
+                u = sample_release.units[0]
+                self._all = [(u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)]
+            else:
+                self._all = []
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+        def fetchall(self) -> Any:
+            return self._all
+
+    class _ShortUnitConn:
+        def cursor(self) -> _ShortUnitCursor:
+            return _ShortUnitCursor()
+
+    with pytest.raises(IndexError):
+        _load_release_scoped(
+            _ShortUnitConn(),  # type: ignore[arg-type]
+            include_units=True,
+            include_amounts=False,
+        )
