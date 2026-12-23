@@ -233,7 +233,15 @@ def find_shared_mechanics_violations(
             for peer_pkg, peer_rel, peer_line, _peer_len, peer_dump in seen:
                 if peer_pkg == pkg:
                     continue
-                sim = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False).ratio()
+                matcher = difflib.SequenceMatcher(None, dump, peer_dump, autojunk=False)
+                # Two cheap upper bounds first: ratio() is quadratic, and most
+                # pairs of one name differ too much to need it.
+                if (
+                    min(matcher.real_quick_ratio(), matcher.quick_ratio())
+                    < _AST_SIMILARITY_THRESHOLD
+                ):
+                    continue
+                sim = matcher.ratio()
                 if sim > best_sim:
                     best_sim = sim
                     best_peer = f"{peer_rel}:{peer_line}"
