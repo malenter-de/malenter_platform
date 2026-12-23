@@ -383,13 +383,11 @@ def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> No
         ),
         (
             "subrow_code_compare",
-            "def f(subrow: object) -> bool:\n"
-            '    return getattr(subrow, "code", "") == "35c"\n',
+            'def f(subrow: object) -> bool:\n    return getattr(subrow, "code", "") == "35c"\n',
         ),
         (
             "subrow_attr_compare",
-            "def f(subrow: object) -> bool:\n"
-            '    return subrow.code == "35c"\n',
+            'def f(subrow: object) -> bool:\n    return subrow.code == "35c"\n',
         ),
     ],
 )
