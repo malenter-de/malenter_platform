@@ -1183,7 +1183,7 @@ export function prepareIncomeKindExplorer(params: {
 	for (const acc of [...extracted.accounts, ...(extracted.rowFallbackEntries ?? [])]) {
 		const isRowFallback = acc.item === "";
 		const formatted = isRowFallback
-			? { label: acc.label, labelLang: dataLang }
+			? { label: acc.label, labelLang: dataLang, isTruncatedInPlan: false }
 			: formatChartAccountLabel(acc.item, acc.label, locale);
 		const chart = !isRowFallback && acc.item ? lookupAccountChart(acc.item, locale) : null;
 		const subLabel = isRowFallback
@@ -1197,13 +1197,17 @@ export function prepareIncomeKindExplorer(params: {
 					? fill(inc.accountWithUnitSubLabel, { item: acc.item, unitName: acc.unitName, code: acc.unitCode })
 					: fill(inc.accountWithUnitNameOnlySubLabel, { item: acc.item, unitName: acc.unitName })
 				: fill(inc.accountSubLabel, { item: acc.item });
+		const noteParts = [
+			chart?.cashEffectNote ?? null,
+			formatted.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null,
+		].filter((part): part is string => Boolean(part));
 		parts.push({
 			id: `acc-${acc.unitSlug}-${acc.item || `row-${acc.row}`}`,
 			label: formatted.label,
 			labelLang: formatted.labelLang,
 			amount: acc.amount,
 			subLabel,
-			note: chart?.cashEffectNote ?? undefined,
+			note: noteParts.length > 0 ? noteParts.join(" · ") : undefined,
 		});
 	}
 

@@ -47,6 +47,8 @@ export interface AccountChartEntry {
 	cashEffectNoteKey?: AccountCashEffectNoteKey;
 	/** Unambiguous printed abbreviations to write out for this account prefix. */
 	labelExpansions?: readonly AccountLabelExpansion[];
+	/** Matches a label printed cut off at the 50-character field limit (marked with "…", never guessed). */
+	truncatedLabelPattern?: RegExp;
 }
 
 const CHART_DOC = "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf — Gruppentitel nicht am Dokument geprüft)";
@@ -64,6 +66,16 @@ const EOB_CORRECTION_EXPANSION: AccountLabelExpansion = {
  */
 export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	// --- Income: grants and allocations (41xx) ---
+	{
+		prefix: "4146",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4146 (Zuweisungen und Zuschüsse für laufende Zwecke, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bvon sonst$/,
+	},
+	{
+		prefix: "4148",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4148 (Zuweisungen und Zuschüsse für laufende Zwecke, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bvon übrig$/,
+	},
 	{
 		prefix: "416",
 		source: `${CHART_DOC}: Kontenklasse 4, Kontengruppe 416 (Erträge aus der Auflösung von Sonderposten aus Zuwendungen — nicht zahlungswirksam)`,
@@ -98,6 +110,16 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 		cashEffectNoteKey: "internalRentIncome",
 	},
 	{
+		prefix: "4482",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4482 (Erträge aus Kostenerstattungen und Kostenumlagen, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bKostenumlagen vo$/,
+	},
+	{
+		prefix: "4484",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4484 (Erträge aus Kostenerstattungen und Kostenumlagen, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bKostenumlagen vo$/,
+	},
+	{
 		prefix: "4485",
 		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4485 (Erstattungen verbundener Unternehmen)`,
 		labelExpansions: [
@@ -109,6 +131,11 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 	},
 
 	// --- Income: other ordinary income (45xx) ---
+	{
+		prefix: "4541",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4541 (Erträge aus der Veräußerung von Grundstücken und Gebäuden, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bu\.\s*Gebäu$/,
+	},
 	{
 		prefix: "4542",
 		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4542 (Erträge aus der Veräußerung von beweglichen Sachen)`,
@@ -138,6 +165,11 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 				replacement: "Erträge aus der Veräußerung von Finanzanlagen",
 			},
 		],
+	},
+	{
+		prefix: "4565",
+		source: `${CHART_DOC}: Kontenklasse 4, Kontenart 4565 (Verzinsung von Steuernachforderungen und Steuererstattungen, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /\bu\.\s*Steuererst$/,
 	},
 	{
 		prefix: "457",
@@ -336,6 +368,13 @@ export const ACCOUNT_CHART_ENTRIES: readonly AccountChartEntry[] = [
 		],
 	},
 
+	// --- Expenses: financial interest (55xx) ---
+	{
+		prefix: "5516",
+		source: `${CHART_DOC}: Kontenklasse 5, Kontenart 5516 (Zinsaufwendungen an sonstige öffentliche Sonderrechnungen, im Plan bei 50 Zeichen abgeschnitten)`,
+		truncatedLabelPattern: /(?:^|\s)öffentlichen Sonderr$/,
+	},
+
 	// --- Expenses: depreciation & amortisation (57xx) ---
 	{
 		prefix: "57",
@@ -403,13 +442,17 @@ export interface FormattedAccountLabel {
 	labelLang?: string;
 	isUnnamed: boolean;
 	wasExpanded: boolean;
+	/** True when the printed label was cut off in the original document and ends with "…". */
+	isTruncatedInPlan: boolean;
 }
 
 /**
  * Format an account's display label using `ACCOUNT_CHART_ENTRIES`:
  * - Empty printed labels become `"Konto {item} (im Plan ohne Namen)"` (DE) or
  *   `"Account {item} (unnamed in plan)"` (EN), never a blank row.
- * - Known abbreviated or cut printed labels are written out from the table.
+ * - Known unambiguous abbreviations are written out from the table.
+ * - Labels printed cut off at the 50-character field limit end with `"…"`
+ *   without completing missing words by guess (`isTruncatedInPlan: true`).
  * - Unknown accounts and unabbreviated labels stay as printed (with spacing normalized).
  */
 export function formatChartAccountLabel(itemCode: string, printedLabel: string, locale: Locale): FormattedAccountLabel {
@@ -423,6 +466,7 @@ export function formatChartAccountLabel(itemCode: string, printedLabel: string, 
 			labelLang: undefined,
 			isUnnamed: true,
 			wasExpanded: false,
+			isTruncatedInPlan: false,
 		};
 	}
 
@@ -430,21 +474,30 @@ export function formatChartAccountLabel(itemCode: string, printedLabel: string, 
 	const matches = matchingChartEntries(code);
 	let current = trimmed;
 	let wasExpanded = false;
+	let isTruncatedInPlan = false;
 	for (const entry of matches) {
-		if (!entry.labelExpansions) continue;
-		for (const exp of entry.labelExpansions) {
-			if (exp.match.test(current)) {
-				current = current.replace(exp.match, exp.replacement).trim();
-				wasExpanded = true;
+		if (entry.labelExpansions) {
+			for (const exp of entry.labelExpansions) {
+				if (exp.match.test(current)) {
+					current = current.replace(exp.match, exp.replacement).trim();
+					wasExpanded = true;
+				}
 			}
+		}
+		if (!isTruncatedInPlan && entry.truncatedLabelPattern?.test(current)) {
+			isTruncatedInPlan = true;
 		}
 	}
 
+	const normalized = normalizePrintedLabel(current);
+	const finalLabel = isTruncatedInPlan && !normalized.endsWith("…") ? `${normalized}…` : normalized;
+
 	return {
-		label: normalizePrintedLabel(current),
+		label: finalLabel,
 		labelLang: dataLang,
 		isUnnamed: false,
 		wasExpanded,
+		isTruncatedInPlan,
 	};
 }
 

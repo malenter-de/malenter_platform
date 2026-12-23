@@ -640,6 +640,8 @@ export const de = {
 		totalLabel: "Summe laut Jahresabschluss",
 		explorerSumExactNoRounding: "(genau {exactAmount}; die Zeilen ergeben zusammen diesen Betrag).",
 		explorerSumExactOnly: "(genau {exactAmount}).",
+		truncatedInPlanRowNote: "im Plan an dieser Stelle abgeschnitten",
+		truncatedInPlanNote: "Bezeichnungen mit „…“ sind im Plan an dieser Stelle abgeschnitten und werden nicht ergänzt.",
 		roundingNoteActual:
 			"Rundungsdifferenz in „{col}“: Durch Cent-Rundung weichen die Einzelposten um {diff} von der gedruckten Summe ab (Anteile sind gerundet).",
 		roundingNotePlan:

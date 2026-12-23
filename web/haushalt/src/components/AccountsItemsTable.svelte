@@ -47,6 +47,11 @@ const { model }: Props = $props();
 									{row.cashEffectNote}
 								</span>
 							{/if}
+							{#if row.truncatedNote}
+								<span class="ai-cash-note" data-truncated-label-mark>
+									{row.truncatedNote}
+								</span>
+							{/if}
 						</th>
 						<td class="num" data-col="actual">
 							{#if row.actualExact !== null}
@@ -116,6 +121,10 @@ const { model }: Props = $props();
 
 	{#if model.roundingNote}
 		<p class="ai-rounding-note" data-rounding-diff-note>{model.roundingNote}</p>
+	{/if}
+
+	{#if model.truncatedLabelNote}
+		<p class="ai-rounding-note" data-truncated-label-note>{model.truncatedLabelNote}</p>
 	{/if}
 
 	<p class="csv-bar ai-csv-row">

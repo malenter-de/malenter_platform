@@ -35,6 +35,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
+import { formatChartAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	collectAccountsDrilldownRows,
 	extractAccountsKindBreakdown,
@@ -141,6 +142,7 @@ let incomeKindSuppNotice: ReturnType<typeof buildAccountLinesSupplementNotice> =
 let accountsPlanDiffNote: string | null = null;
 let unitGapNote: string | null = null;
 let unreportedNote: string | null = null;
+let planTruncatedLabelNote: string | null = null;
 let unitProvenanceLinks: { label: string; labelLang?: string; href: string; pagesText: string }[] = [];
 let allPages: number[] = [];
 let hasAnyNullPage = false;
@@ -279,6 +281,10 @@ if (useAccountsMode && currentAccounts && accountsBreakdown) {
 		unreportedNote = fill(extracted.unreportedCount === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {
 			count: extracted.unreportedCount,
 		});
+	}
+
+	if (extracted.accounts.some((acc) => formatChartAccountLabel(acc.item, acc.label, locale).isTruncatedInPlan)) {
+		planTruncatedLabelNote = t.accountsItems.truncatedInPlanNote;
 	}
 
 	unitProvenanceLinks = extracted.sources.map((src) => ({
@@ -581,6 +587,12 @@ const allTermNotes = buildTermNotes(termIds, locale);
 			{unreportedNote && (
 				<p class="income-note" data-income-unreported-note>
 					{unreportedNote}
+				</p>
+			)}
+
+			{planTruncatedLabelNote && (
+				<p class="income-note" data-truncated-label-note>
+					{planTruncatedLabelNote}
 				</p>
 			)}
 

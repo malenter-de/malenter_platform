@@ -56,6 +56,7 @@ export interface AccountsBreakdownItem {
 	label: string;
 	labelLang?: string;
 	isUnnamed: boolean;
+	isTruncatedInPlan: boolean;
 	cashEffect: AccountCashEffect | null;
 	cashEffectNote: string | null;
 	actual: number | null;
@@ -101,6 +102,7 @@ export interface AccountsItemsTableRowView {
 	labelLang?: string;
 	cashEffect: AccountCashEffect | null;
 	cashEffectNote: string | null;
+	truncatedNote: string | null;
 	actualExact: string | null;
 	updatedPlanExact: string | null;
 	diffExact: string | null;
@@ -127,6 +129,7 @@ export interface PreparedAccountsItemsTable {
 	totalDiffExact: string | null;
 	notReportedLabel: string;
 	roundingNote: string | null;
+	truncatedLabelNote: string | null;
 	csvHref: string;
 	csvFileName: string;
 	csvLabel: string;
@@ -251,6 +254,7 @@ export function extractAccountsKindBreakdown(
 			label: formatted.label,
 			labelLang: formatted.labelLang,
 			isUnnamed: formatted.isUnnamed,
+			isTruncatedInPlan: formatted.isTruncatedInPlan,
 			cashEffect: chart.cashEffect,
 			cashEffectNote: chart.cashEffectNote,
 			actual,
@@ -358,6 +362,7 @@ export function prepareAccountsItemsTableModel(
 		labelLang: it.labelLang,
 		cashEffect: it.cashEffect,
 		cashEffectNote: it.cashEffectNote,
+		truncatedNote: it.isTruncatedInPlan ? ai.truncatedInPlanRowNote : null,
 		actualExact: formatAmt(it.actual),
 		updatedPlanExact: formatAmt(it.updatedPlan),
 		diffExact: formatSigned(it.diff),
@@ -449,6 +454,7 @@ export function prepareAccountsItemsTableModel(
 		totalDiffExact: formatSigned(breakdown.rowDiff),
 		notReportedLabel: notReported,
 		roundingNote,
+		truncatedLabelNote: breakdown.items.some((it) => it.isTruncatedInPlan) ? ai.truncatedInPlanNote : null,
 		csvHref: tableCsvDataHref(csvText),
 		csvFileName: accountsKindItemsCsvFileName(locale, fiscalYear, breakdown.side, breakdown.row, breakdown.plainLabel),
 		csvLabel: ai.csvLabel,
@@ -531,6 +537,10 @@ export function prepareAccountsKindExplorer(params: {
 		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
 		const subLabel = `${acctPrefix} · ${pageSuffix}`;
 
+		const noteParts = [it.cashEffectNote, it.isTruncatedInPlan ? t.accountsItems.truncatedInPlanRowNote : null].filter(
+			(part): part is string => Boolean(part),
+		);
+
 		return {
 			id: `acc-${breakdown.row}-${it.item}-${idx}`,
 			label: it.label,
@@ -544,7 +554,7 @@ export function prepareAccountsKindExplorer(params: {
 			segmentKey,
 			href: undefined,
 			subLabel,
-			note: it.cashEffectNote ?? undefined,
+			note: noteParts.length > 0 ? noteParts.join(" · ") : undefined,
 			ringSubLabel: segmentKey === "other" ? t.explorer.otherRowTag : undefined,
 			reported: true,
 		};

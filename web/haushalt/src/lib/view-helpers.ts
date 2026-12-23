@@ -749,7 +749,7 @@ export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string
 	const MAX_LINES = 2;
 	const MAX_TOTAL_CHARS = 34;
 	const fitsWithoutEllipsis = (text: string): boolean => {
-		if (text.length > MAX_TOTAL_CHARS) return false;
+		if (text.length > MAX_TOTAL_CHARS || text.includes("…")) return false;
 		const words = text.split(/\s+/).filter(Boolean);
 		if (words.length === 0) return false;
 		let lines = 1;
