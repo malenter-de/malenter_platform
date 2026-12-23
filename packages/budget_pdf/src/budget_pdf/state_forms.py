@@ -40,10 +40,8 @@ class PartialResultForm:
     of_which_discretionary: int
     global_expense_reduction: int | None
     expenses: int
-    operating_result: int
     financial_income: int
     financial_expenses: int
-    financial_result: int
     result_before_internal: int
     internal_income: int
     internal_expenses: int
@@ -77,10 +75,8 @@ class OverallResultForm:
     income: int
     personnel_expenses: int
     expenses: int
-    operating_result: int
     financial_income: int
     financial_expenses: int
-    financial_result: int
     result: int
     closing_start_row: int
     extended_closing_last_row: int
@@ -167,13 +163,6 @@ class FinancialForm:
         return (self.cash_opening, self.cash_other_out, self.cash_other_in)
 
     @property
-    def cash_rows(self) -> tuple[int, ...]:
-        """Return all cash rows below the financing balance (rows 44 to 48)."""
-        if self.cash_change is None or self.cash_closing is None:
-            return ()
-        return (self.cash_change, *self.cash_carry_rows, self.cash_closing)
-
-    @property
     def summary_fields(self) -> tuple[tuple[str, int], ...]:
         """Return ``(field_name, row_no)`` pairs for financial summary figures."""
         return (
@@ -234,10 +223,8 @@ PARTIAL_RESULT_FORM = PartialResultForm(
     of_which_discretionary=17,
     global_expense_reduction=None,
     expenses=18,
-    operating_result=19,
     financial_income=20,
     financial_expenses=21,
-    financial_result=22,
     result_before_internal=23,
     internal_income=24,
     internal_expenses=25,
@@ -258,10 +245,8 @@ PARTIAL_RESULT_27_FORM = PartialResultForm(
     of_which_discretionary=17,
     global_expense_reduction=18,
     expenses=19,
-    operating_result=20,
     financial_income=21,
     financial_expenses=22,
-    financial_result=23,
     result_before_internal=24,
     internal_income=25,
     internal_expenses=26,
@@ -278,10 +263,8 @@ OVERALL_RESULT_FORM = OverallResultForm(
     income=10,
     personnel_expenses=11,
     expenses=17,
-    operating_result=18,
     financial_income=19,
     financial_expenses=20,
-    financial_result=21,
     result=22,
     closing_start_row=23,
     extended_closing_last_row=25,
@@ -306,10 +289,8 @@ ACCOUNTS_RESULT_FORM = OverallResultForm(
     income=10,
     personnel_expenses=11,
     expenses=17,
-    operating_result=18,
     financial_income=19,
     financial_expenses=20,
-    financial_result=21,
     result=22,
     closing_start_row=23,
     extended_closing_last_row=25,
