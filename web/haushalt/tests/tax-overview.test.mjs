@@ -19,9 +19,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
 import { getTaxOverview } from "../src/lib/api/index.ts";
 import { extractRowAccounts } from "../src/lib/income.ts";
-import { buildAccountLinesSupplementNotice, buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
+import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
+import {
+	buildAccountLinesSupplementNotice,
+	buildMultiYearSupplementNotice,
+	buildUnitTableSupplementNotice,
+} from "../src/lib/supplements.ts";
 import { resolveTaxOverviewKnownAccountsForRow } from "../src/lib/tax-overview.ts";
 import { extractTopicAccountParts } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -2160,4 +2166,581 @@ test("AI taxes brief names the in-force column header when original and in-force
 		assert.match(briefEn, /column “2026 \(plan\)”[^\n]*in force/i);
 		assert.match(briefEn, /“2026 \(orig\. plan\)”/);
 	});
+});
+
+test("review_1 F2: topic supplement notice keeps exact printed row-total changes when preliminary report fills dropped rows", () => {
+	const origSha = "orig-f2-sha";
+	const suppSha = "supp-f2-sha";
+	const col = { fiscalYear: 2026, role: "plan" };
+	const origDoc = {
+		kind: "budget_plan",
+		plan_year: 2026,
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: origSha,
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: suppSha,
+		pages: 200,
+		source_date: "2026-12-01",
+	};
+	const rep = (amountEur, origPage) => ({
+		amount_eur: amountEur,
+		document_sha256: origSha,
+		page: origPage,
+		supplement: 1,
+		supplement_document_sha256: suppSha,
+		supplement_page: 64,
+	});
+	const unitDetail = {
+		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [13_624_100],
+						replaced: [rep(13_553_300, 582)],
+					},
+					{
+						row: 1,
+						item: "4013000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gewerbesteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [rep(2_000_000, 584)],
+					},
+					{
+						row: 1,
+						item: "4021000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gemeindeanteil Einkommenssteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [rep(11_553_300, 584)],
+					},
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 64,
+						amounts: [6_573_700],
+						replaced: [rep(6_285_200, 582)],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Schlüsselzuweisung vom Land",
+						page: 64,
+						amounts: [null],
+						replaced: [rep(5_905_500, 584)],
+					},
+					{
+						row: 15,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["53"],
+						label: "Transferaufwendungen",
+						page: 64,
+						amounts: [5_132_800],
+						replaced: [rep(5_027_400, 582)],
+					},
+					{
+						row: 15,
+						item: "5372000",
+						breakdown: true,
+						total: false,
+						groups: ["53"],
+						label: "Kreisumlage",
+						page: 64,
+						amounts: [null],
+						replaced: [rep(4_842_400, 584)],
+					},
+					{
+						row: 15,
+						item: "5341000",
+						breakdown: true,
+						total: false,
+						groups: ["53"],
+						label: "Gewerbesteuerumlage",
+						page: 64,
+						amounts: [null],
+						replaced: [rep(185_000, 584)],
+					},
+				],
+			},
+		],
+	};
+	const obs = (amountEur) => ({
+		fiscal_year: 2026,
+		amount_eur: amountEur,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "gewerbesteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gewerbesteuer",
+				label_en: "Trade tax",
+				budget_row: 1,
+				account: "4013000",
+				values: [obs(2_650_000)],
+			},
+			{
+				code: "einkommensteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gemeindeanteil an der Einkommensteuer",
+				label_en: "Income tax share",
+				budget_row: 1,
+				account: "4021000",
+				values: [obs(10_974_000)],
+			},
+			{
+				code: "schluesselzuweisungen_land",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen (§§ 6–14 FAG)",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs(6_059_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige allgemeine Finanzzuweisungen",
+				label_en: "Other grants",
+				budget_row: 2,
+				account: null,
+				values: [obs(515_000)],
+			},
+			{
+				code: "kreisumlage",
+				section: "levy",
+				total: false,
+				label_de: "Kreisumlage",
+				label_en: "District levy",
+				budget_row: 15,
+				account: "5372000",
+				values: [obs(4_888_000)],
+			},
+			{
+				code: "gewerbesteuerumlage",
+				section: "levy",
+				total: false,
+				label_de: "Gewerbesteuerumlage",
+				label_en: "Trade tax levy",
+				budget_row: 15,
+				account: "5341000",
+				values: [obs(245_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+
+	// Full-row topic (like `steuern`, where itemFilter matches every item in rows 1 & 2)
+	const taxesNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1, 2]),
+		itemFilter: () => true,
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(taxesNotice);
+	const taxesLines = [...taxesNotice.topChanges, ...taxesNotice.allChanges].map((c) =>
+		c.formattedLine.replaceAll("\u00a0", " "),
+	);
+	assert.ok(
+		taxesLines.some((l) => /Steuern und ähnliche Abgaben: 13\.624\.100 € statt 13\.553\.300 € \(\+70\.800 €\)/.test(l)),
+		`expected row-1 exact total change in topic notice, got: ${JSON.stringify(taxesLines)}`,
+	);
+	assert.ok(
+		taxesLines.some((l) =>
+			/Zuwendungen und allgemeine Umlagen: 6\.573\.700 € statt 6\.285\.200 € \(\+288\.500 €\)/.test(l),
+		),
+		`expected row-2 exact total change in topic notice, got: ${JSON.stringify(taxesLines)}`,
+	);
+
+	// Full-row levy topic (like `kreisumlage`, where itemFilter matches both accounts of row 15)
+	const leviesNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([15]),
+		itemFilter: (line) => line.label.includes("umlage"),
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(leviesNotice);
+	const leviesLines = [...leviesNotice.topChanges, ...leviesNotice.allChanges].map((c) =>
+		c.formattedLine.replaceAll("\u00a0", " "),
+	);
+	assert.ok(
+		leviesLines.some((l) => /Transferaufwendungen: 5\.132\.800 € statt 5\.027\.400 € \(\+105\.400 €\)/.test(l)),
+		`expected row-15 exact total change in levies topic notice, got: ${JSON.stringify(leviesLines)}`,
+	);
+
+	// Partial-row topic (matching only 4013000 in row 1) must NOT include row 1's whole-row total.
+	const singleItemNotice = buildAccountLinesSupplementNotice({
+		details: new Map([["produktbudget-61100", unitDetail]]),
+		unitSlugs: ["produktbudget-61100"],
+		rowFilter: new Set([1]),
+		itemFilter: (line) => line.item === "4013000",
+		col,
+		planYear: 2026,
+		originalDoc: origDoc,
+		supplements: [suppRef],
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(singleItemNotice);
+	const singleLines = [...singleItemNotice.topChanges, ...singleItemNotice.allChanges].map((c) => c.formattedLine);
+	assert.ok(!singleLines.some((l) => /Steuern und ähnliche Abgaben/.test(l)));
+});
+
+test("review_1 L1: preliminary-report accounts use the unit's printed account name consistently", () => {
+	const origSha = "orig-l1-sha";
+	const suppSha = "supp-l1-sha";
+	const col = { fiscalYear: 2026, role: "plan" };
+	const unitNode = {
+		id: "unit-611",
+		kind: "unit",
+		code: "6.1.1.00",
+		label: "Steuern",
+		unit: { key: "61100", slug: "produktbudget-61100", name: "Steuern", code: "6.1.1.00" },
+		figures: [{ fiscal_year: 2026, role: "plan", income: 20_197_800, expenses: 0, result: 20_197_800 }],
+	};
+	const unitDetail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [6_623_100],
+						replaced: [
+							{ amount_eur: 6_546_800, document_sha256: origSha, page: 582, supplement: 1, supplement_page: 64 },
+						],
+					},
+					{
+						row: 1,
+						item: "4021000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gemeindeanteil Einkommenssteuer",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{ amount_eur: 5_923_700, document_sha256: origSha, page: 584, supplement: 1, supplement_page: 64 },
+						],
+					},
+					{
+						row: 1,
+						item: "4051000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Leistungen nach dem Familienleistungsausgleich",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{ amount_eur: 623_100, document_sha256: origSha, page: 584, supplement: 1, supplement_page: 64 },
+						],
+					},
+					{
+						row: 2,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["41"],
+						label: "Zuwendungen und allgemeine Umlagen",
+						page: 64,
+						amounts: [6_573_700],
+						replaced: [
+							{ amount_eur: 6_285_200, document_sha256: origSha, page: 582, supplement: 1, supplement_page: 64 },
+						],
+					},
+					{
+						row: 2,
+						item: "4111000",
+						breakdown: true,
+						total: false,
+						groups: ["41"],
+						label: "Schlüsselzuweisung vom Land",
+						page: 64,
+						amounts: [null],
+						replaced: [
+							{ amount_eur: 5_905_500, document_sha256: origSha, page: 584, supplement: 1, supplement_page: 64 },
+						],
+					},
+				],
+			},
+		],
+	};
+	const obs = (amountEur) => ({
+		fiscal_year: 2026,
+		amount_eur: amountEur,
+		kind: "plan",
+		precision_eur: 1000,
+		source_kind: "supplementary_budget",
+		source_plan_year: 2026,
+		supplement: 1,
+		document_sha256: suppSha,
+		page: 12,
+		footnote: null,
+		others: [],
+	});
+	const taxOverview = {
+		years: [2026],
+		lines: [
+			{
+				code: "einkommensteuer",
+				section: "revenue",
+				total: false,
+				label_de: "Gemeindeanteil an der Einkommensteuer",
+				label_en: "Income tax share",
+				budget_row: 1,
+				account: "4021000",
+				values: [obs(6_000_000)],
+			},
+			{
+				code: "familienleistungsausgleich",
+				section: "revenue",
+				total: false,
+				label_de: "Zuweisungen nach § 32 FAG (Familienleistungsausgleich)",
+				label_en: "Family benefit compensation",
+				budget_row: 1,
+				account: "4051000",
+				values: [obs(623_000)],
+			},
+			{
+				code: "schluesselzuweisungen_land",
+				section: "revenue",
+				total: false,
+				label_de: "Schlüsselzuweisungen (§§ 6–14 FAG)",
+				label_en: "Key grants",
+				budget_row: 2,
+				account: "4111000",
+				values: [obs(6_059_000)],
+			},
+			{
+				code: "sonstige_finanzzuweisungen",
+				section: "revenue",
+				total: false,
+				label_de: "Sonstige allgemeine Finanzzuweisungen",
+				label_en: "Other general grants",
+				budget_row: 2,
+				account: null,
+				values: [obs(515_000)],
+			},
+		],
+		breaks: [],
+		corrections: [],
+	};
+	const details = new Map([["produktbudget-61100", unitDetail]]);
+
+	const row1 = extractRowAccounts([unitNode], details, 1, col, taxOverview);
+	assert.equal(row1.accounts.find((a) => a.item === "4021000")?.label, "Gemeindeanteil Einkommenssteuer");
+	assert.equal(
+		row1.accounts.find((a) => a.item === "4051000")?.label,
+		"Leistungen nach dem Familienleistungsausgleich",
+	);
+
+	const row2 = extractRowAccounts([unitNode], details, 2, col, taxOverview);
+	assert.equal(row2.accounts.find((a) => a.item === "4111000")?.label, "Schlüsselzuweisung vom Land");
+
+	const taskIndex = {
+		root: unitNode,
+		byId: new Map([["unit-611", unitNode]]),
+		childrenByParent: new Map(),
+		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
+	};
+	const topicAccounts = extractTopicAccountParts({
+		topic: {
+			id: "steuern",
+			name_de: "Steuern",
+			codes: ["6.1.1"],
+			measure: "income",
+			items: ["4021000", "4111000"],
+			itemsGroupRest: true,
+		},
+		resolved: { parts: [{ node: unitNode, code: "6.1.1.00", areaSlot: "slot-1" }] },
+		taskIndex,
+		detailsBySlug: details,
+		col,
+		locale: "de",
+		taxOverview,
+	});
+	assert.ok(topicAccounts);
+	assert.equal(topicAccounts.entries.find((e) => e.itemCode === "4021000")?.label, "Gemeindeanteil Einkommenssteuer");
+	assert.equal(topicAccounts.entries.find((e) => e.itemCode === "4111000")?.label, "Schlüsselzuweisung vom Land");
+});
+
+test("review_1 L2: multi-year and account supplement notices preserve original-plan page citations across two pages", () => {
+	const origDoc = {
+		kind: "budget_plan",
+		plan_year: 2026,
+		title: "Haushaltsplan 2026",
+		official_url: "https://example.invalid/plan-2026.pdf",
+		sha256: "orig-l2-sha",
+		pages: 600,
+	};
+	const suppRef = {
+		number: 1,
+		title: "1. Nachtragshaushalt 2026",
+		official_url: "https://example.invalid/nachtrag-2026.pdf",
+		sha256: "supp-l2-sha",
+		pages: 200,
+		source_date: "2026-12-01",
+	};
+	const entries = [
+		{
+			fiscalYear: 2026,
+			planYear: 2026,
+			originalDoc: origDoc,
+			supplements: [suppRef],
+			supplementNumber: 1,
+			inForce: 6_573_700,
+			original: 6_285_200,
+			label: "Zuwendungen und allgemeine Umlagen",
+			supplementPage: 64,
+			originalPage: 582,
+		},
+		{
+			fiscalYear: 2026,
+			planYear: 2026,
+			originalDoc: origDoc,
+			supplements: [suppRef],
+			supplementNumber: 1,
+			inForce: 6_059_000,
+			original: 5_905_500,
+			label: "Schlüsselzuweisung vom Land",
+			isTaxOverviewRounded: true,
+			supplementPage: 64,
+			originalPage: 584,
+		},
+	];
+	const deNotice = buildMultiYearSupplementNotice(entries, "de");
+	assert.ok(deNotice);
+	const origLinkDe = deNotice.links.find((l) => l.kind === "original-doc");
+	assert.ok(origLinkDe);
+	assert.equal(origLinkDe.href, "https://example.invalid/plan-2026.pdf#page=582");
+	assert.match(origLinkDe.compactLabel ?? "", /Plan, S\. 582, 584 \(example\.invalid\)/);
+	assert.match(origLinkDe.label, /Seiten 582, 584/);
+
+	const enNotice = buildMultiYearSupplementNotice(entries, "en");
+	assert.ok(enNotice);
+	const origLinkEn = enNotice.links.find((l) => l.kind === "original-doc");
+	assert.ok(origLinkEn);
+	assert.equal(origLinkEn.href, "https://example.invalid/plan-2026.pdf#page=582");
+	assert.match(origLinkEn.compactLabel ?? "", /Plan, pp\. 582, 584 \(example\.invalid\)/);
+	assert.match(origLinkEn.label, /pages 582, 584/);
+});
+
+test("review_1 L3: course summary line keeps the latest exact pre-supplement plan point beside a rounded supplement plan", () => {
+	const model = prepareItemsCourseModel({
+		locale: "de",
+		heading: "Entwicklung über die Jahre",
+		lead: "Verlauf",
+		tableSummary: "Tabelle",
+		tableCaption: "Verlauf",
+		tableRegionLabel: "Verlauf",
+		csvLabel: "CSV",
+		csvFileName: "course.csv",
+		years: [
+			{ year: 2019, basis: "plan" },
+			{ year: 2024, basis: "actual" },
+			{ year: 2025, basis: "plan" },
+			{ year: 2026, basis: "plan", isCurrentYear: true, precisionEur: 1000 },
+		],
+		series: [
+			{
+				id: "kreisumlage",
+				itemCode: "5372000",
+				label: "Kreisumlage",
+				colorSlot: "slot-1",
+				amountsByYear: new Map([
+					[2019, 3_500_000],
+					[2024, 4_200_000],
+					[2025, 4_611_700],
+					[2026, 4_888_000],
+				]),
+			},
+		],
+	});
+	assert.equal(model.items.length, 1);
+	const yearsInSummary = model.items[0].summaryEntries.map((e) => e.year);
+	assert.deepEqual(
+		yearsInSummary,
+		[2019, 2024, 2025, 2026],
+		`expected 2025 exact plan point to stay in summary line, got ${JSON.stringify(yearsInSummary)}`,
+	);
+});
+
+test("review_1 L4: tax-overview AI copy names no unit number", () => {
+	assert.doesNotMatch(copy.de.llms.workedTaxOverviewAddendum, /\b\d+\.\d+\.\d+\b/);
+	assert.doesNotMatch(copy.en.llms.workedTaxOverviewAddendum, /\b\d+\.\d+\.\d+\b/);
 });
