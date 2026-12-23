@@ -603,36 +603,39 @@ def _node_ident_name(node: ast.AST) -> str | None:
 
 _WEB_ROW_1_TO_48 = r"(?:[1-9]|[1-3]\d|4[0-8])"
 _WEB_ROW_2_TO_48 = r"(?:[2-9]|[1-3]\d|4[0-8])"
-_WEB_ROW_ACCESS = r"(?:(?:\?\.|\.)(?:row|rowNo|row_no)|\b(?:row|rowNo|row_no))"
-_WEB_ROW_TARGET = r"(?:[A-Za-z_$][\w$]*(?:\?\.|\.))?(?:row|rowNo|row_no)\b"
+_WEB_ROW_IDENT = r"(?:row|rowNo|row_no|[a-z][A-Za-z0-9]*Row(?:No|Num|Number)?)"
+_WEB_ROW_ACCESS = rf"(?:(?:\?\.|\.)(?:row|rowNo|row_no)|\b{_WEB_ROW_IDENT})"
+_WEB_ROW_TARGET = rf"(?:[A-Za-z_$][\w$]*(?:\?\.|\.))?{_WEB_ROW_IDENT}\b"
+
+# Intentional web Form Rows exceptions, keyed by (repo-relative path, rule name)
+# -> reason. Stale entries fail the gate so this list may only shrink.
+ALLOWED_WEB_FORM_ROW_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "web/haushalt/src/lib/corrections.ts",
+        "internal-charges-label-regex",
+    ): "CORRECTION_GLOSSARY_PATTERNS scans free-text German correction notes to link glossary terms, never classifies table rows",
+}
 
 # Patterns forbidden under web/*/src/** so model-form row numbers, feeds
 # constants, row-keyed maps, and printed-label row regexes stay in the API
 # (backed by budget_pdf.state_forms) and never return to the portal.
-# Each tuple is (rule name, regex, skip_in_copy, skip_in_terms).
-_WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...] = (
+_WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "feeds-const",
         re.compile(r"\b(?:ACCOUNTS_)?FEEDS_[A-Z0-9_]+\b"),
-        False,
-        False,
     ),
     (
         "feeds-property",
         re.compile(
-            rf"(?:(?:\?\.|\.)feeds\b|\bfeedsFilter\b|\bfeeds\s*(?:===?|!==?)\s*{_WEB_ROW_1_TO_48}\b)"
+            rf"(?:(?:\?\.|\.)feeds\b|\[\s*[\"'`]feeds[\"'`]\s*\]|\bfeedsFilter\b|\bfeeds\s*(?:===?|!==?)\s*{_WEB_ROW_1_TO_48}\b)"
         ),
-        False,
-        False,
     ),
     (
         "form-row-const",
         re.compile(
-            rf"\b[A-Z][A-Z0-9_]*_ROWS?\b\s*(?::[^=]+)?=\s*"
+            rf"(?:\b[A-Z][A-Z0-9_]*_ROWS?\b|\b(?:const|let|var)\s+[a-z][A-Za-z0-9]*Row(?:s|No|Num|Number)?\b)\s*(?::[^=]+)?=\s*"
             rf"(?:{_WEB_ROW_1_TO_48}\b|new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b|\[\s*{_WEB_ROW_1_TO_48}\b)"
         ),
-        False,
-        False,
     ),
     (
         "row-number-comparison",
@@ -642,8 +645,6 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...]
             rf"|{_WEB_ROW_ACCESS}\s*(?:<=|>=|<|>)\s*{_WEB_ROW_2_TO_48}\b"
             rf"|\b{_WEB_ROW_2_TO_48}\s*(?:<=|>=|<|>)\s*{_WEB_ROW_TARGET})"
         ),
-        False,
-        False,
     ),
     (
         "row-literal-set-or-array",
@@ -652,8 +653,12 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...]
             rf"|new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b[^\]]*\]\s*\)\s*\.has\s*\([^)]*{_WEB_ROW_ACCESS}"
             rf"|\[\s*{_WEB_ROW_1_TO_48}(?:\s*,\s*{_WEB_ROW_1_TO_48})*\s*\]\s*\.includes\s*\([^)]*{_WEB_ROW_ACCESS})"
         ),
-        False,
-        False,
+    ),
+    (
+        "row-literal-call-arg",
+        re.compile(
+            rf"\b[a-z][A-Za-z0-9]*(?:Kind(?!sBySign)|Row)[A-Za-z0-9]*\s*\([^)\n]*(?:\(|,)\s*{_WEB_ROW_1_TO_48}\s*(?:,|\))"
+        ),
     ),
     (
         "row-keyed-kind-symbol",
@@ -661,14 +666,14 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...]
             r"\b(?:FIXED_INCOME_KIND_SLUGS|PLAIN_INCOME_KIND_LABELS|PLAIN_EXPENSE_KIND_LABELS|"
             r"plainIncomeKindLabel|plainExpenseKindLabel)\b"
         ),
-        False,
-        False,
     ),
     (
         "other-income-label-regex",
-        re.compile(r"(?:sonstige|übrige)[^\n]*ertr(?:\[äa\]|\[aä\]|ä|a)ge", re.IGNORECASE),
-        True,
-        True,
+        re.compile(
+            r"(?:/[^/\n]*|\bnew\s+RegExp\s*\([^\n]*|\.(?:includes|indexOf|startsWith|endsWith)\s*\([^\n]*)"
+            r"(?:sonstige|übrige)[^\n]*ertr(?:\[äa\]|\[aä\]|ä|a)ge",
+            re.IGNORECASE,
+        ),
     ),
     (
         "internal-charges-label-regex",
@@ -677,12 +682,9 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ...]
             r"interne(?:\[n\]\?|\[n\]|n\?|n)?(?:\s|\\s[+*]?)+leistungsbeziehungen",
             re.IGNORECASE,
         ),
-        True,
-        True,
     ),
 )
 
-_WEB_GLOSSARY_INTERNAL_TUPLE_RE = re.compile(r'\[\s*"interne-leistungsbeziehungen"\s*,')
 _WEB_ROW_SWITCH_RE = re.compile(
     rf"\bswitch\s*\([^)]*{_WEB_ROW_ACCESS}[^)]*\)\s*\{{[^}}]*\bcase\s+{_WEB_ROW_1_TO_48}\s*:",
     re.DOTALL,
@@ -693,12 +695,22 @@ _WEB_ROW_KEYED_MAP_RE = re.compile(
     rf"|(?:Record|Partial<\s*Record)\s*<\s*number\b[^>]*>)\s*=\s*\{{[\s\S]{{0,400}}?"
     rf'(?:["\']?{_WEB_ROW_1_TO_48}["\']?\s*:)',
 )
+_WEB_NUMERIC_SET_DECL_RE = re.compile(
+    rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*"
+    rf"(?:new\s+Set\s*\(\s*\[\s*{_WEB_ROW_1_TO_48}\b[^\]]*\]\s*\)|\[\s*{_WEB_ROW_1_TO_48}(?:\s*,\s*{_WEB_ROW_1_TO_48})*\s*\])"
+)
+_WEB_NUMERIC_OBJ_DECL_RE = re.compile(
+    rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*\{{\s*"
+    rf'(?:["\']?{_WEB_ROW_1_TO_48}["\']?\s*:)'
+)
 
 
 def _scan_web_form_row_violations(
     root: Path,
     allowed_files: Mapping[str, str],
     matched_allowlist: set[str],
+    allowed_web_exceptions: Mapping[tuple[str, str], str],
+    matched_web_allowlist: set[tuple[str, str]],
 ) -> list[str]:
     """Scan ``web/*/src/**`` for hardcoded model-form row numbers, feeds and label regexes."""
     violations: list[str] = []
@@ -709,38 +721,44 @@ def _scan_web_form_row_violations(
             continue
         rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
-        is_copy_file = "/src/copy/" in rel_path
         is_explain_copy_file = "/src/copy/explain-" in rel_path
-        is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
 
         file_hits: list[tuple[int, str]] = []
         for lineno, line in enumerate(code_text.splitlines(), start=1):
-            for rule_name, pattern, skip_in_copy, skip_in_terms in _WEB_FORM_ROW_LINE_PATTERNS:
-                if is_copy_file and skip_in_copy:
-                    continue
-                if is_glossary_terms_file and skip_in_terms:
-                    continue
-                if (
-                    rule_name == "internal-charges-label-regex"
-                    and _WEB_GLOSSARY_INTERNAL_TUPLE_RE.search(line) is not None
-                ):
-                    continue
+            for rule_name, pattern in _WEB_FORM_ROW_LINE_PATTERNS:
                 if pattern.search(line) is not None:
-                    file_hits.append((lineno, f"web {rule_name}"))
+                    file_hits.append((lineno, rule_name))
+
+        # Track file-local Set/Array literals of row numbers 1..48 used with .has(row)/.includes(row).
+        numeric_set_names = {m.group(1) for m in _WEB_NUMERIC_SET_DECL_RE.finditer(code_text)}
+        for name in sorted(numeric_set_names):
+            use_re = re.compile(
+                rf"\b{re.escape(name)}\s*\.\s*(?:has|includes)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
+            )
+            for match in use_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-literal-set-or-array"))
+
+        # Track file-local object literals with numeric row keys 1..48 indexed by a row variable.
+        numeric_obj_names = {m.group(1) for m in _WEB_NUMERIC_OBJ_DECL_RE.finditer(code_text)}
+        for name in sorted(numeric_obj_names):
+            use_re = re.compile(rf"\b{re.escape(name)}\s*\[\s*(?:String\s*\()?\s*{_WEB_ROW_TARGET}")
+            for match in use_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-keyed-kind-map"))
 
         for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
             lineno = code_text.count("\n", 0, match.start()) + 1
-            file_hits.append((lineno, "web row-number-switch"))
+            file_hits.append((lineno, "row-number-switch"))
 
         if is_explain_copy_file:
             for match in _WEB_EXPLAIN_KINDS_MAP_RE.finditer(code_text):
                 lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "web explain-row-kinds-map"))
+                file_hits.append((lineno, "explain-row-kinds-map"))
 
-        if not is_copy_file:
-            for match in _WEB_ROW_KEYED_MAP_RE.finditer(code_text):
-                lineno = code_text.count("\n", 0, match.start()) + 1
-                file_hits.append((lineno, "web row-keyed-kind-map"))
+        for match in _WEB_ROW_KEYED_MAP_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, match.start()) + 1
+            file_hits.append((lineno, "row-keyed-kind-map"))
 
         if not file_hits:
             continue
@@ -748,12 +766,16 @@ def _scan_web_form_row_violations(
             matched_allowlist.add(rel_path)
             continue
         seen_hits: set[tuple[int, str]] = set()
-        for lineno, detail in sorted(file_hits):
-            if (lineno, detail) in seen_hits:
+        for lineno, rule_name in sorted(file_hits):
+            allow_key = (rel_path, rule_name)
+            if allow_key in allowed_web_exceptions:
+                matched_web_allowlist.add(allow_key)
                 continue
-            seen_hits.add((lineno, detail))
+            if (lineno, rule_name) in seen_hits:
+                continue
+            seen_hits.add((lineno, rule_name))
             violations.append(
-                f"{rel_path}:{lineno}: {detail}; read row blocks, totals, plain names and "
+                f"{rel_path}:{lineno}: web {rule_name}; read row blocks, totals, plain names and "
                 "slugs from the API"
             )
     return violations
@@ -799,6 +821,7 @@ def find_form_row_violations(
     root: Path = PROJECT_ROOT,
     *,
     allowed_files: Mapping[str, str] = ALLOWED_FORM_ROW_EXCEPTIONS,
+    allowed_web_exceptions: Mapping[tuple[str, str], str] = ALLOWED_WEB_FORM_ROW_EXCEPTIONS,
 ) -> list[str]:
     """Return every hardcoded model-form row violation under backend and web sources.
 
@@ -807,15 +830,20 @@ def find_form_row_violations(
     and reach the portal via the read API's ``block``, ``total``, plain names
     and slugs. Neither ``packages/haushalt/src`` nor ``web/*/src/**`` may
     hardcode model-form row numbers, ``FEEDS_*`` constants, row-keyed maps, or
-    printed-label row regexes unless justified in ``allowed_files``. Stale
-    allowlist entries fail the gate so the list may only shrink.
+    printed-label row regexes unless justified in ``allowed_files`` or
+    ``allowed_web_exceptions``. Stale allowlist entries fail the gate so both
+    lists may only shrink.
     """
     violations: list[str] = []
     for rel_path, reason in allowed_files.items():
         if not reason.strip():
             violations.append(f"ALLOWED_FORM_ROW_EXCEPTIONS[{rel_path!r}] has an empty reason")
+    for key, reason in allowed_web_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_WEB_FORM_ROW_EXCEPTIONS[{key!r}] has an empty reason")
 
     matched_allowlist: set[str] = set()
+    matched_web_allowlist: set[tuple[str, str]] = set()
     haushalt_src = root / "packages" / "haushalt" / "src"
     if haushalt_src.is_dir():
         for py_file in sorted(haushalt_src.rglob("*.py")):
@@ -1031,13 +1059,26 @@ def find_form_row_violations(
                     "budget_pdf.state_forms"
                 )
 
-    violations.extend(_scan_web_form_row_violations(root, allowed_files, matched_allowlist))
+    violations.extend(
+        _scan_web_form_row_violations(
+            root,
+            allowed_files,
+            matched_allowlist,
+            allowed_web_exceptions,
+            matched_web_allowlist,
+        )
+    )
     violations.extend(_check_web_row_meta_sync(root))
 
     for stale_path in sorted(set(allowed_files) - matched_allowlist):
         violations.append(
             f"stale ALLOWED_FORM_ROW_EXCEPTIONS entry {stale_path!r} — "
             "remove it so the list only shrinks"
+        )
+    for stale_key in sorted(set(allowed_web_exceptions) - matched_web_allowlist):
+        violations.append(
+            f"stale ALLOWED_WEB_FORM_ROW_EXCEPTIONS entry {stale_key[0]} "
+            f"({stale_key[1]!r}) — remove it so the list only shrinks"
         )
 
     return violations

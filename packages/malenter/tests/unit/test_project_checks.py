@@ -332,7 +332,7 @@ def test_form_rows_stage_allows_positivity_checks_tuple_indexing_and_state_forms
         encoding="utf-8",
     )
 
-    assert mod.find_form_row_violations(tmp_path, allowed_files={}) == []
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={}) == []
 
 
 def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
@@ -609,7 +609,7 @@ def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(snippet, encoding="utf-8")
 
-    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={}, allowed_web_exceptions={})
     assert any(rel_path in v and expected_rule in v for v in violations), (
         f"expected {expected_rule} violation for {name} in {rel_path}, got {violations}"
     )
