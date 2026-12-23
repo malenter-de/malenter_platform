@@ -2176,6 +2176,7 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.hero :global([data-correction-compact] .correction-trend-list) {
+		grid-template-columns: minmax(0, 1fr);
 		padding-inline-start: 0;
 		list-style: none;
 		gap: 0.16rem;
@@ -2189,7 +2190,7 @@ const hasHomePerCapita = Boolean(
 	.hero :global([data-correction-compact] a),
 	.areas-section :global([data-correction-summary] a),
 	.years-section :global([data-correction-compact] a) {
-		padding-block: 0.15rem;
+		padding-block: 0.3rem;
 	}
 
 	.areas-section :global(.explorer-grid) {
