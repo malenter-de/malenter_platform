@@ -78,7 +78,11 @@ import {
 	type MultiYearSupplementEntry,
 	type SupplementNoticeData,
 } from "./supplements.ts";
-import { resolveAcceptedTaxOverviewRow, resolveTaxOverviewPartialRow } from "./tax-overview.ts";
+import {
+	resolveAcceptedTaxOverviewRow,
+	resolveTaxOverviewPartialRow,
+	resolveUnitAccountLabel,
+} from "./tax-overview.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -1241,9 +1245,10 @@ export function extractTopicAccountParts(params: {
 						const unitPage = accepted.unitRowPages[0] ?? 0;
 						const allRowLinesIncluded =
 							Boolean(topic.itemsGroupRest) ||
-							accepted.lines.every(({ line }) =>
-								patterns.some((pat) => itemMatchesPattern({ item: line.account || null, label: line.label_de }, pat)),
-							);
+							accepted.lines.every(({ line }) => {
+								const lbl = resolveUnitAccountLabel(leafDetails, rowNo, line.account, line.label_de);
+								return patterns.some((pat) => itemMatchesPattern({ item: line.account || null, label: lbl }, pat));
+							});
 						if (allRowLinesIncluded) {
 							exactPrintedRowDiffs.set(rowNo, accepted.printedUnitsRowSum - accepted.accountsSum);
 						} else {
@@ -1252,7 +1257,7 @@ export function extractTopicAccountParts(params: {
 						for (const { line, obs } of accepted.lines) {
 							recordAccountLine({
 								itemCode: line.account ?? "",
-								label: line.label_de,
+								label: resolveUnitAccountLabel(leafDetails, rowNo, line.account, line.label_de),
 								amount: obs.amount_eur,
 								originalAmount: obs.amount_eur,
 								rowNo,
@@ -1270,11 +1275,13 @@ export function extractTopicAccountParts(params: {
 						? resolveTaxOverviewPartialRow(taxOverview, rowNo, col, leafDetails, { section: targetSection })
 						: null;
 				if (partial) {
-					const matchedOverviewLines = partial.lines.filter(
-						({ line }) =>
+					const matchedOverviewLines = partial.lines.filter(({ line }) => {
+						const lbl = resolveUnitAccountLabel(leafDetails, rowNo, line.account, line.label_de);
+						return (
 							topic.itemsGroupRest ||
-							patterns.some((pat) => itemMatchesPattern({ item: line.account || null, label: line.label_de }, pat)),
-					);
+							patterns.some((pat) => itemMatchesPattern({ item: line.account || null, label: lbl }, pat))
+						);
+					});
 					if (matchedOverviewLines.length > 0) {
 						let rowSuppNum: number | null = partial.meta.supplement;
 						for (const line of itemLines) {
@@ -1306,7 +1313,7 @@ export function extractTopicAccountParts(params: {
 							for (const { line, obs } of partial.lines) {
 								recordAccountLine({
 									itemCode: line.account ?? "",
-									label: line.label_de,
+									label: resolveUnitAccountLabel(leafDetails, rowNo, line.account, line.label_de),
 									amount: obs.amount_eur,
 									originalAmount: obs.amount_eur,
 									rowNo,

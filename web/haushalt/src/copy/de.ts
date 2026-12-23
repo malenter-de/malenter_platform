@@ -2178,12 +2178,14 @@ export const de = {
 		noticeItemDerivedSuffix: "berechnet",
 		noticeItemTaxOverviewSuffix: "laut Vorbericht, auf 1.000 € gerundet",
 		noticePageLink: "{docLabel}, Seite {page} ({host})",
+		noticePagesLink: "{docLabel}, Seiten {pages} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "Alle Änderungen im {ordinal} Nachtrag {year}",
 		noticeSupplementPageLinkCompact: "Änderungen {year}",
 		noticeSupplementDocLinkCompact: "Nachtrag",
 		noticeOriginalDocLinkCompact: "Plan",
 		noticeCompactDocPageLink: "{label}, S. {page} ({host})",
+		noticeCompactDocPagesLink: "{label}, S. {pages} ({host})",
 		noticeCompactMore: "(+{count} weitere)",
 		noticeCompactItemShort: "{label} {inForce} statt {original}",
 		noticeCompactItemExact: "{label} {inForce} statt {original} ({diff})",
@@ -2355,7 +2357,7 @@ export const de = {
 		workedTaxCsvAddendum:
 			"Für mehrjährige Kontenabfragen über alle Pläne hinweg filtern Sie {amountsCsvUrl} nach Kontonummer (`item`) oder Zeile (`row`).",
 		workedTaxOverviewAddendum:
-			"Wenn ein Nachtragshaushalt einzelne Steuer- oder Umlagekonten in Einheit 6.1.1 auslässt (Zellen sind dort `null`), liefert {taxOverviewUrl} (`getTaxOverview`) die geltenden Einzelwerte aus dem Vorbericht nach § 6 Abs. 1 Nr. 1 GemHVO (auf 1.000 € gerundet) sowie die Mehrjahresreihe.",
+			"Wenn ein Nachtragshaushalt einzelne Steuer- oder Umlagekonten im Teilplan der allgemeinen Finanzwirtschaft auslässt (Zellen sind dort `null`), liefert {taxOverviewUrl} (`getTaxOverview`) die geltenden Einzelwerte aus dem Vorbericht nach § 6 Abs. 1 Nr. 1 GemHVO (auf 1.000 € gerundet) sowie die Mehrjahresreihe.",
 		workedTaxOverviewCsvAddendum: "Die vollständige Vorberichts-Übersicht als CSV steht unter {taxOverviewCsvUrl}.",
 		joinHeading: "Verknüpfung Bevölkerung ↔ Haushalt (Pro-Kopf-Regel)",
 		joinRuleBody:

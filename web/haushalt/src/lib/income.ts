@@ -75,7 +75,11 @@ import {
 	type DroppedOriginalItemsTableModel,
 	formatPagesOrDerived,
 } from "./supplements.ts";
-import { resolveAcceptedTaxOverviewRow, resolveTaxOverviewPartialRow } from "./tax-overview.ts";
+import {
+	resolveAcceptedTaxOverviewRow,
+	resolveTaxOverviewPartialRow,
+	resolveUnitAccountLabel,
+} from "./tax-overview.ts";
 import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
 import {
 	assignEllipsisFreeRingLabels,
@@ -417,7 +421,7 @@ export function extractTaxOverviewRowAccounts(
 			unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
 			row,
 			item: line.account ?? "",
-			label: line.label_de,
+			label: resolveUnitAccountLabel(unitDetails, row, line.account, line.label_de),
 			amount: obs.amount_eur,
 			page: obs.page,
 		}))
@@ -650,7 +654,7 @@ export function extractRowAccounts(
 					unitName: firstDetail?.unit.name ?? firstUnit?.label ?? "",
 					row,
 					item: line.account ?? "",
-					label: line.label_de,
+					label: resolveUnitAccountLabel(unitDetails, row, line.account, line.label_de),
 					amount: obs.amount_eur,
 					page: obs.page,
 				}))

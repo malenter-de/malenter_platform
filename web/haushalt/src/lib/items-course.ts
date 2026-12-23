@@ -309,8 +309,14 @@ export function prepareItemsCourseModel(params: {
 			};
 		});
 
-		// Build concise plain-language highlights per item: earliest reported, newest actual, newest plan (in force),
-		// plus any supplement-dropped original year clearly marked as original.
+		// Build concise plain-language highlights per item: earliest reported, newest actual,
+		// newest exact plan (so a pre-supplement exact plan point like 2025 stays visible beside
+		// a rounded preliminary-report supplement year), newest plan (in force), plus any
+		// supplement-dropped original year clearly marked as original.
+		const yearRoundedByYear = new Map<number, boolean>();
+		for (const y of years) {
+			if (y.basis !== "original") yearRoundedByYear.set(y.year, y.isRounded);
+		}
 		const reportedInForceCells = cells.filter(
 			(c) => c.basis !== "original" && c.amount !== null && c.amountShort !== null && c.amountExact !== null,
 		);
@@ -319,6 +325,8 @@ export function prepareItemsCourseModel(params: {
 		);
 		const earliest = reportedInForceCells[0] ?? null;
 		const latestActual = [...reportedInForceCells].reverse().find((c) => c.basis === "actual") ?? null;
+		const latestExactPlan =
+			[...reportedInForceCells].reverse().find((c) => c.basis === "plan" && !yearRoundedByYear.get(c.year)) ?? null;
 		const latestPlan = [...reportedInForceCells].reverse().find((c) => c.basis === "plan") ?? null;
 		const latestAny = reportedInForceCells[reportedInForceCells.length - 1] ?? null;
 
@@ -338,6 +346,7 @@ export function prepareItemsCourseModel(params: {
 		};
 		pushCell(earliest);
 		pushCell(latestActual);
+		pushCell(latestExactPlan);
 		pushCell(latestPlan);
 		if (summaryEntries.length < 2 && latestAny) {
 			pushCell(latestAny);

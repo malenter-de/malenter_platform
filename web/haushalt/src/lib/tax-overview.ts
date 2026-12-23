@@ -412,3 +412,30 @@ export function resolveTaxOverviewKnownAccountsForRow(
 export function isWithinTaxOverviewPrecision(inForceEur: number, originalEur: number, precisionEur: number): boolean {
 	return Math.abs(inForceEur - originalEur) <= precisionEur;
 }
+
+/**
+ * Look up the unit's own non-empty printed account label for `(row, accountCode)`
+ * so preliminary-report figures use the exact same account name in the ring,
+ * ranked list, supplement notice, and multi-year course (and match prior years),
+ * falling back to `fallbackLabel` only when the unit table has no label.
+ */
+export function resolveUnitAccountLabel(
+	unitDetails: readonly UnitDetail[],
+	row: number,
+	accountCode: string | null | undefined,
+	fallbackLabel: string,
+): string {
+	const code = accountCode?.trim() ?? "";
+	if (!code) return fallbackLabel;
+	for (const detail of unitDetails) {
+		for (const table of detail.tables) {
+			if (table.statement !== "result") continue;
+			for (const line of table.lines) {
+				if (line.row !== row || line.item?.trim() !== code) continue;
+				const trimmed = line.label.trim();
+				if (trimmed.length > 0) return trimmed;
+			}
+		}
+	}
+	return fallbackLabel;
+}

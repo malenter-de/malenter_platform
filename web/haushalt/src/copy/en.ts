@@ -2087,12 +2087,14 @@ export const en: Copy = {
 		noticeItemDerivedSuffix: "calculated",
 		noticeItemTaxOverviewSuffix: "preliminary report, rounded to €1,000",
 		noticePageLink: "{docLabel}, page {page} ({host})",
+		noticePagesLink: "{docLabel}, pages {pages} ({host})",
 		noticeDocLink: "{docLabel} ({host})",
 		noticeSupplementPageLink: "All changes in the {ordinal} supplement {year}",
 		noticeSupplementPageLinkCompact: "Changes {year}",
 		noticeSupplementDocLinkCompact: "Supplement",
 		noticeOriginalDocLinkCompact: "Plan",
 		noticeCompactDocPageLink: "{label}, p. {page} ({host})",
+		noticeCompactDocPagesLink: "{label}, pp. {pages} ({host})",
 		noticeCompactMore: "(+{count} more)",
 		noticeCompactItemShort: "{label} {inForce} instead of {original}",
 		noticeCompactItemExact: "{label} {inForce} instead of {original} ({diff})",
@@ -2264,7 +2266,7 @@ export const en: Copy = {
 		workedTaxCsvAddendum:
 			"For multi-year account queries across all plans, filter {amountsCsvUrl} by account number (`item`) or form row (`row`).",
 		workedTaxOverviewAddendum:
-			"When a supplementary budget omits single tax or levy accounts from unit 6.1.1 (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force preliminary-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
+			"When a supplementary budget omits single tax or levy accounts from the general-finance partial plan (leaving those cells `null`), fetch {taxOverviewUrl} (`getTaxOverview`) for the in-force preliminary-report breakdown under § 6 (1) no. 1 GemHVO (rounded to €1,000) and the full multi-year series.",
 		workedTaxOverviewCsvAddendum:
 			"The full preliminary-report overview table is also available as CSV at {taxOverviewCsvUrl}.",
 		joinHeading: "Joining population ↔ budget (per-resident rule)",
