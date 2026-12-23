@@ -54,8 +54,12 @@ const [featuredPlan, featuredAccounts] = await Promise.all([
 	getPlan(ars, featuredPlanYear),
 	hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
 ]);
-const featuredTaskTree = featuredPlan.lenses.includes("task") ? await getLens(ars, featuredPlanYear, "task") : null;
+const [featuredTaskTree, featuredDeptTree] = await Promise.all([
+	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),
+	featuredPlan.lenses.includes("department") ? getLens(ars, featuredPlanYear, "department") : Promise.resolve(null),
+]);
 const featuredTaskIndex = featuredTaskTree ? indexLensTree(featuredTaskTree) : null;
+const featuredDeptIndex = featuredDeptTree ? indexLensTree(featuredDeptTree) : null;
 
 const gfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
 const generalFinanceDetails =
@@ -95,6 +99,7 @@ const model = prepareQuestionsPageModel({
 	documents: docList.documents,
 	featuredPlan,
 	featuredTaskIndex,
+	featuredDeptIndex,
 	featuredAccounts,
 	generalFinanceDetails,
 	financeStats,
