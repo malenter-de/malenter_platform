@@ -72,6 +72,34 @@ def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_
     assert any("sha256_file" in v and "packages/malenter" in v for v in violations)
 
 
+def test_shared_mechanics_stage_goes_red_on_copy_from_malenter(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    core_dir = tmp_path / "packages/malenter/src/malenter"
+    app_dir = tmp_path / "packages/alpha/src/alpha"
+    core_dir.mkdir(parents=True)
+    app_dir.mkdir(parents=True)
+
+    shared_fn = (
+        "def ensure_custom_entity(values: list[int]) -> int:\n"
+        "    total = 0\n"
+        "    for item in values:\n"
+        "        total += item + 1\n"
+        "    return total\n"
+    )
+    (core_dir / "shared.py").write_text(shared_fn, encoding="utf-8")
+    (app_dir / "shared.py").write_text(shared_fn, encoding="utf-8")
+
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={},
+        allowed_web_exceptions={},
+    )
+    assert any(
+        "packages/alpha/src/alpha/shared.py" in v and "ensure_custom_entity" in v
+        for v in violations
+    )
+
+
 def test_shared_mechanics_stage_goes_red_on_web_api_duplication(tmp_path: Path) -> None:
     mod = _load_project_checks()
     api_dir = tmp_path / "web/portal/src/lib/api"
