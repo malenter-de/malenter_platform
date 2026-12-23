@@ -869,7 +869,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "moved-unit-label-regex",
         re.compile(
-            r"(?:\\b|/)ab(?:\s|\\s[+*]?)+\(?(?:\\d\{4\}|\[0-9\]\{4\}|20\\d\{2\}|20\[0-9\]\{2\})",
+            r"(?:\\{1,2}b|/)ab(?:\s|\\{1,2}s[+*]?)+\(?(?:\\{1,2}d(?:\{4\}|\+)|\[0-9\](?:\{4\}|\+)|20\\{1,2}d\{2\}|20\[0-9\]\{2\})",
             re.IGNORECASE,
         ),
         False,
@@ -895,7 +895,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "central-property-code-heuristic",
         re.compile(
-            r"""\^1\\\.1\\\.1|startsWith\(\s*["']1\.1\.1["']\s*\)|(?:===?|!==?)\s*["']1\.1\.1["']|["']1\.1\.1["']\s*(?:===?|!==?)""",
+            r"""(?:\^1\\\.1\\\.1|["'`]1\.1\.1\.?["'`])""",
         ),
         True,
         False,
@@ -903,21 +903,21 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "whole-budget-string-check",
         re.compile(
-            r"""["'](?:Gesamthaushalt|gesamthaushalt|Gesamtbudget|gesamtbudget)["']""",
+            r"""["'`/]\^?(?:Gesamthaushalt|gesamthaushalt|Gesamtbudget|gesamtbudget)\$?["'`/]""",
         ),
         True,
         False,
     ),
     (
         "framework-code-reconstructor",
-        re.compile(r"\bformatFrameworkKeyAsCode\b"),
-        False,
+        re.compile(r"(?:\bformatFrameworkKeyAsCode\b|\$\{[^}]+\[0\]\}\.\$\{[^}]+\[1\]\})"),
+        True,
         False,
     ),
     (
         "level-word-literal-or-map",
         re.compile(
-            r"""(?:["'][^"']*(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)[^"']*["']|\b(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)\s*:)""",
+            r"""(?:["'`][^"'`]*(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)[^"'`]*["'`]|\b(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich|Sonderbudget)\s*:)""",
         ),
         True,
         True,
@@ -925,7 +925,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "level-word-code-dispatch",
         re.compile(
-            r"""(?:(?:===?|!==?|\bcase\s+)\s*["'](?:Produktbereich|Produktgruppe|Produkt)["']|["'](?:Produktbereich|Produktgruppe|Produkt)["']\s*(?:===?|!==?)|\b(?:Produktbereich|Produktgruppe|Produkt)\s*:)""",
+            r"""(?:(?:===?|!==?|\bcase\s+)\s*["'`](?:Produktbereich|Produktgruppe|Produkt)["'`]|["'`](?:Produktbereich|Produktgruppe|Produkt)["'`]\s*(?:===?|!==?)|(?:["'`])?\b(?:Produktbereich|Produktgruppe|Produkt)(?:["'`])?\s*:)""",
         ),
         True,
         True,
@@ -933,7 +933,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "copy-level-plain-names",
         re.compile(
-            r"(?:\blevelPlainNames\b|\b(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)\s*:)"
+            r"""(?:\blevelPlainNames\b|["']?(?:Produktbudget|Budgetgruppe|Teilhaushalt|Sachbereich)["']?\s*:|(?i:Welcher\s+Sachbereich\s+verantwortet))""",
         ),
         False,
         False,
