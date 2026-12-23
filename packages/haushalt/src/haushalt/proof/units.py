@@ -11,9 +11,16 @@ import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from budget_pdf.state_forms import (
+    FRAMEWORK_HEADING_CODE_PATTERN,
+    OUTFLOW_ACCOUNT_CLASS,
+    PARTIAL_FINANCIAL_FORM,
+    PROOF_PARTIAL_OUTFLOW_ROWS,
+    PROOF_PARTIAL_TOTAL_ROWS,
+    financing_group_and_sign,
+)
 from haushalt.instance import Amend, Assign, HoldBack
 from haushalt.proof.leaves import (
-    FINANCING_GROUPS,
     amend_applies,
     amend_name,
     has_of_which,
@@ -25,20 +32,12 @@ from haushalt.proof.release import COMMITMENT, Release, Statement, Unit, account
 from haushalt.proof.text import euros
 
 CHECK = "unit tables"
-# A code of the product framework as a heading prints it: "1.1.1", "1.1.1.20".
-_CODE = re.compile(r"(?<![\d.,])[1-9]\.\d(?:\.\d{1,2}){0,2}(?=\.?(?![\d,.]))")
-# The totals some partial plans print without their row number.
-_TOTALS = {
-    "result": {"10", "18", "19", "22", "23", "26"},
-    "financial": {"9", "16", "17", "26", "34", "35", "36", "43", "44", "48"},
-}
-# Rows of a partial plan that hold what goes out, printed negative by some plans.
-_OUTFLOWS = {
-    "result": {str(row) for row in (*range(11, 19), 21, 25)},
-    "financial": {str(row) for row in (*range(10, 17), *range(27, 35), 40, 41, 42)},
-}
-_OUTFLOW_ACCOUNTS = {"result": "5", "financial": "7"}
-_FINANCING_ROWS = {"37", "38", "39", "40", "41", "42", "43"}
+_CODE = FRAMEWORK_HEADING_CODE_PATTERN
+_TOTALS = PROOF_PARTIAL_TOTAL_ROWS
+_OUTFLOWS = PROOF_PARTIAL_OUTFLOW_ROWS
+_OUTFLOW_ACCOUNTS = OUTFLOW_ACCOUNT_CLASS
+_FINANCING_ROWS = frozenset(str(r) for r in PARTIAL_FINANCIAL_FORM.financing_rows)
+_FINANCING_BALANCE_KEY = str(PARTIAL_FINANCIAL_FORM.financing_balance)
 
 # (year, statement) -> (unit, overall row) pairs a unit's page does not confirm
 Unconfirmed = dict[tuple[int, str], set[tuple[str, str]]]
@@ -626,14 +625,15 @@ def _euros(line: Figures) -> Figures:
 
 
 def _account_sum(row: str, texts: Sequence[UnitPage | None]) -> list[Figures]:
-    """Return rows 37 to 43 as the account lines of these pages add up to them."""
+    """Return financing rows as the account lines of these pages add up to them."""
     total: Figures = {}
     for text in texts:
         for account, lines in (text.rows if text else {}).items():
-            if len(account) != 7 or account[:3] not in FINANCING_GROUPS:
+            group_info = financing_group_and_sign(account)
+            if group_info is None:
                 continue
-            group, sign = FINANCING_GROUPS[account[:3]]
-            factor = 1 if group == row else sign if row == "43" else 0
+            group_key, sign = str(group_info[0]), group_info[1]
+            factor = 1 if group_key == row else sign if row == _FINANCING_BALANCE_KEY else 0
             for line in lines if factor else []:
                 for column, cents in line.items():
                     total[column] = total.get(column, 0) + factor * euros(cents)

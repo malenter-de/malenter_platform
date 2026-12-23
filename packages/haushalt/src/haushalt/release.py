@@ -23,6 +23,12 @@ from typing import Any
 
 import psycopg
 
+from budget_pdf.state_forms import (
+    ACCOUNTS_RESULT_FORM,
+    OVERALL_RESULT_FORM,
+    PARTIAL_RESULT_FORM,
+    all_result_summary_rows,
+)
 from haushalt.export import (
     PUBLISHED_TABLES,
     TableSpec,
@@ -1193,17 +1199,12 @@ def _table_has_cents(cur: psycopg.Cursor[Any], table_id: int) -> bool:
 
 
 def _pack_result_totals(by_row: Mapping[int, int], *, overall: bool = False) -> ResultTotals:
-    """Pack result summary rows for overall Muster 1 (10, 17, 22) or partial (10, 18, 26)."""
-    if overall:
-        return ResultTotals(
-            income=by_row.get(10, 0),
-            expenses=by_row.get(17, 0),
-            result=by_row.get(22, 0),
-        )
+    """Pack result summary rows for overall (Muster 1) or partial (Muster 3) statements."""
+    form = OVERALL_RESULT_FORM if overall else PARTIAL_RESULT_FORM
     return ResultTotals(
-        income=by_row.get(10, 0),
-        expenses=by_row.get(18, 0),
-        result=by_row.get(26, 0),
+        income=by_row.get(form.income, 0),
+        expenses=by_row.get(form.expenses, 0),
+        result=by_row.get(form.result, 0),
     )
 
 
@@ -1222,10 +1223,10 @@ def _fetch_result_figures(
         JOIN haushalt.amount a ON a.line_id = l.id
         WHERE l.table_id = ANY(%s)
           AND l.item_no IS NULL
-          AND l.row_no IN (10, 17, 18, 22, 26)
+          AND l.row_no = ANY(%s)
         ORDER BY l.table_id ASC, a.column_no ASC, l.row_no ASC
         """,
-        (list(table_ids),),
+        (list(table_ids), list(all_result_summary_rows())),
     ).fetchall()
 
     raw_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {
@@ -1252,7 +1253,7 @@ def _fetch_accounts_result_figures(
     cur: psycopg.Cursor[Any],
     table_ids: Sequence[int],
 ) -> tuple[dict[int, dict[ColumnKey, ResultTotals]], dict[int, dict[ColumnKey, ResultTotals]]]:
-    """Fetch annual accounts result totals (rows 10, 17, 22) in whole euros and exact cents."""
+    """Fetch annual accounts result totals in whole euros and exact cents."""
     if not table_ids:
         return {}, {}
     rows = cur.execute(
@@ -1262,10 +1263,10 @@ def _fetch_accounts_result_figures(
         JOIN haushalt.amount a ON a.line_id = l.id
         WHERE l.table_id = ANY(%s)
           AND l.item_no IS NULL
-          AND l.row_no IN (10, 17, 22)
+          AND l.row_no = ANY(%s)
         ORDER BY l.table_id ASC, a.column_no ASC, l.row_no ASC
         """,
-        (list(table_ids),),
+        (list(table_ids), list(ACCOUNTS_RESULT_FORM.summary_rows)),
     ).fetchall()
 
     eur_by_table: dict[int, dict[ColumnKey, dict[int, int]]] = {tid: {} for tid in table_ids}
@@ -1285,9 +1286,9 @@ def _fetch_accounts_result_figures(
         return {
             table_id: {
                 col: ResultTotals(
-                    income=by_row.get(10, 0),
-                    expenses=by_row.get(17, 0),
-                    result=by_row.get(22, 0),
+                    income=by_row.get(ACCOUNTS_RESULT_FORM.income, 0),
+                    expenses=by_row.get(ACCOUNTS_RESULT_FORM.expenses, 0),
+                    result=by_row.get(ACCOUNTS_RESULT_FORM.result, 0),
                 )
                 for col, by_row in cols.items()
             }
@@ -1415,7 +1416,9 @@ def _result_figures_from_lines(
     overall: bool,
 ) -> dict[ColumnKey, ResultTotals]:
     """Pack result summary rows from in-memory amended table lines."""
-    summary_rows = {10, 17, 22} if overall else {10, 18, 26}
+    summary_rows = frozenset(
+        OVERALL_RESULT_FORM.summary_rows if overall else PARTIAL_RESULT_FORM.summary_rows
+    )
     by_col: dict[ColumnKey, dict[int, int]] = {}
     for line in lines:
         if line.item_no is not None or line.row_no not in summary_rows:

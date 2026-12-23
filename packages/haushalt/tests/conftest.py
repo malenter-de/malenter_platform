@@ -691,11 +691,12 @@ class MappedLoadCursor:
                 for row in self._table_line_join_rows.get(tid, ()):
                     out.append(row if has_supp_part else row[:14])
             self._rows = out
-        elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+        elif "l.row_no = ANY(%s)" in sql:
             tids = [int(tid) for tid in params[0]]
+            row_nos = {int(r) for r in params[1]}
             out = []
             for tid in tids:
-                out.extend(self._figure_rows.get(tid, ()))
+                out.extend(row for row in self._figure_rows.get(tid, ()) if row[1] in row_nos)
             self._rows = out
         else:
             msg = f"Unexpected query in MappedLoadCursor: {sql}"

@@ -44,6 +44,7 @@ from typing import Any
 import jsonschema
 import pytest
 
+from budget_pdf.state_forms import overall_result_closing_role
 from haushalt.answers import (
     AmountRow,
     DocumentRow,
@@ -57,7 +58,6 @@ from haushalt.instance import SupplementUnit, load_corrections, load_instance
 from haushalt.load import MappedReading, map_reading, read_pdf
 from haushalt.release import release
 from haushalt.structure import ResultTotals
-from haushalt.supplement import _overall_result_closing_role
 from malenter.freeze import ReleaseRow
 
 pytestmark = pytest.mark.integration
@@ -277,11 +277,12 @@ class _InMemoryReleaseDB:
                         for row in db._lines.get(tid, ()):
                             out.append(row if has_supp_part else row[:14])
                     db._rows = out
-                elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                elif "l.row_no = ANY(%s)" in sql:
                     tids = [int(tid) for tid in params[0]]
+                    row_nos = {int(r) for r in params[1]}
                     out = []
                     for tid in tids:
-                        out.extend(db._figures.get(tid, ()))
+                        out.extend(row for row in db._figures.get(tid, ()) if row[1] in row_nos)
                     db._rows = out
                 elif "FROM core.release" in sql and "SELECT label" in sql:
                     db._rows = []
@@ -802,7 +803,9 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
             ov_res_in_force_1_22[rn] = r
         else:
             groups = tuple(g for g in r["account_groups"].split("|") if g)
-            role = _overall_result_closing_role(rn, r["label"], groups, has_row_25=ges_res_has_25)
+            role = overall_result_closing_role(
+                rn, r["label"], groups, has_extended_closing=ges_res_has_25
+            )
             assert role is not None, r
             ov_res_in_force_closing[role] = r
     for r in all_csv_rows:
@@ -838,8 +841,8 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
                 if ln.row_no <= 22:
                     assert int(ov_res_in_force_1_22[ln.row_no]["amount_eur"]) == new_cell.amount_eur
                 else:
-                    role = _overall_result_closing_role(
-                        ln.row_no, ln.label, ln.account_groups, has_row_25=supp_has_25
+                    role = overall_result_closing_role(
+                        ln.row_no, ln.label, ln.account_groups, has_extended_closing=supp_has_25
                     )
                     assert role is not None, ln
                     assert int(ov_res_in_force_closing[role]["amount_eur"]) == new_cell.amount_eur

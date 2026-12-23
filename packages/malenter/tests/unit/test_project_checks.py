@@ -254,3 +254,193 @@ def test_portal_domain_stage_scans_checkout_under_dist_parent(tmp_path: Path) ->
         f"expected violation under dist/checkout parent, got {violations}"
     )
     assert not any("web/haushalt/src/dist/built.ts" in v for v in violations)
+
+
+def test_form_rows_stage_passes_on_repository() -> None:
+    mod = _load_project_checks()
+    assert mod.find_form_row_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Form Rows" in stage_names
+    assert "Form Rows" in mod.STAGE_INPUTS
+    assert set(mod.ALLOWED_FORM_ROW_EXCEPTIONS) == set()
+
+
+def test_form_rows_stage_goes_red_on_comparisons_lists_lookups_and_sql(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    src_dir = tmp_path / "packages/haushalt/src/haushalt"
+    src_dir.mkdir(parents=True)
+
+    (src_dir / "bad_compare.py").write_text(
+        "def f(row_no: int, row: str) -> bool:\n"
+        "    return row_no == 36 or row_no <= 22 or row == '43'\n",
+        encoding="utf-8",
+    )
+    (src_dir / "bad_const.py").write_text(
+        "RESULT_TOTAL_ROWS = (10, 18, 26)\n"
+        "_FINANCING_ROWS = frozenset({37, 38, 39})\n"
+        "_SUMMABLE = {'result': {str(r) for r in range(1, 23)}}\n",
+        encoding="utf-8",
+    )
+    (src_dir / "bad_sql.py").write_text(
+        'QUERY = "SELECT row_no FROM haushalt.line WHERE l.row_no IN (10, 17, 22)"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "bad_lookup.py").write_text(
+        "def g(by_row: dict[int, int], cash_vals: dict[tuple[int, str], int], k: str) -> int:\n"
+        "    if (44, k) in cash_vals:\n"
+        "        return cash_vals[(44, k)]\n"
+        "    return sum(by_row.get(rn, 0) for rn in range(37, 43)) + by_row.get(10, 0)\n",
+        encoding="utf-8",
+    )
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    assert any("bad_compare.py" in v and "row-number comparison" in v for v in violations)
+    assert any("bad_const.py" in v and "RESULT_TOTAL_ROWS" in v for v in violations)
+    assert any("bad_const.py" in v and "_FINANCING_ROWS" in v for v in violations)
+    assert any("bad_const.py" in v and "_SUMMABLE" in v for v in violations)
+    assert any("bad_sql.py" in v and "SQL row_no literal" in v for v in violations)
+    assert any("bad_lookup.py" in v and "tuple membership" in v for v in violations)
+    assert any("bad_lookup.py" in v and "row-number subscript" in v for v in violations)
+    assert any("bad_lookup.py" in v and "row-number comprehension" in v for v in violations)
+    assert any("bad_lookup.py" in v and "row-number lookup" in v for v in violations)
+
+
+def test_form_rows_stage_allows_positivity_checks_tuple_indexing_and_state_forms(
+    tmp_path: Path,
+) -> None:
+    mod = _load_project_checks()
+    src_dir = tmp_path / "packages/haushalt/src/haushalt"
+    src_dir.mkdir(parents=True)
+    state_dir = tmp_path / "packages/budget_pdf/src/budget_pdf"
+    state_dir.mkdir(parents=True)
+
+    # Generic positivity validation, DB tuple indexing and length checks stay allowed.
+    (src_dir / "clean.py").write_text(
+        "def ok(row_no: int, rows: list[tuple[int, int]]) -> int:\n"
+        "    if row_no <= 0 or row_no < 1:\n"
+        "        raise ValueError('must be positive')\n"
+        "    total = 0\n"
+        "    for row in rows:\n"
+        "        if len(rows) > 2:\n"
+        "            total += int(row[0]) + int(row[1])\n"
+        "    return total\n",
+        encoding="utf-8",
+    )
+    # State forms live outside packages/haushalt/src and are never flagged.
+    (state_dir / "state_forms.py").write_text(
+        "RESULT_TOTAL_ROWS = (10, 18, 26)\n",
+        encoding="utf-8",
+    )
+
+    assert mod.find_form_row_violations(tmp_path, allowed_files={}) == []
+
+
+def test_form_rows_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    violations = mod.find_form_row_violations(
+        tmp_path,
+        allowed_files={"packages/haushalt/src/haushalt/gone.py": "stale reason"},
+    )
+    assert any("stale ALLOWED_FORM_ROW_EXCEPTIONS" in v and "gone.py" in v for v in violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [
+        (
+            "number_compare",
+            "def f(number: int) -> bool:\n    return number < 17 or number == 24 or 17 < number < 24\n",
+        ),
+        (
+            "summary_rows_ifexp",
+            "def f(overall: bool) -> set[int]:\n"
+            "    summary_rows = {10, 17, 22} if overall else {10, 18, 26}\n"
+            "    return summary_rows\n",
+        ),
+        (
+            "exp_row_ifexp",
+            "def f(is_27: bool) -> int:\n    exp_row = 19 if is_27 else 18\n    return exp_row\n",
+        ),
+        (
+            "generic_map_tuple_get",
+            "def f(m: dict[tuple[int, str], int], ckey: str) -> int:\n"
+            "    return m.get((36, ckey), 0)\n",
+        ),
+        (
+            "generic_map_ifexp_tuple_get",
+            "def f(m: dict[tuple[int, str], int], is_27: bool, ckey: str) -> int:\n"
+            "    return m.get((27 if is_27 else 26, ckey), 0)\n",
+        ),
+        (
+            "dict_literal_get",
+            "def f(row_no: int) -> str | None:\n"
+            '    return {23: "reserve_drawdown", 24: "result_after_reserve"}.get(row_no)\n',
+        ),
+        (
+            "bare_row_string_list_and_tuple",
+            "def f(group: tuple[str, int], sign: int) -> tuple[list[str], tuple[str, int]]:\n"
+            '    return [group[0], "43"], ("43", sign)\n',
+        ),
+        (
+            "subrow_code_compare",
+            'def f(subrow: object) -> bool:\n    return getattr(subrow, "code", "") == "35c"\n',
+        ),
+        (
+            "subrow_attr_compare",
+            'def f(subrow: object) -> bool:\n    return subrow.code == "35c"\n',
+        ),
+        (
+            "int_cast_row_compare",
+            "def f(row: str) -> bool:\n    return int(row) == 36\n",
+        ),
+        (
+            "int_cast_subscript_row_no_compare",
+            'def f(line: dict[str, str]) -> bool:\n    return int(line["row_no"]) == 36\n',
+        ),
+        (
+            "neutral_const_tuple_membership",
+            "SUMS = (10, 18, 26)\n\ndef f(ln: object) -> bool:\n    return ln.row_no in SUMS\n",
+        ),
+        (
+            "neutral_const_scalar_compare",
+            "INCOME = 10\n\ndef f(ln: object) -> bool:\n    return ln.row_no == INCOME\n",
+        ),
+        (
+            "keyword_row_no_literal",
+            "def f(g: object) -> object:\n    return g(row_no=36)\n",
+        ),
+        (
+            "match_row_no_case",
+            "def f(row_no: int) -> bool:\n"
+            "    match row_no:\n"
+            "        case 36:\n"
+            "            return True\n"
+            "        case _:\n"
+            "            return False\n",
+        ),
+        (
+            "row_second_in_tuple_key",
+            "def f(pages: dict[tuple[str, int], int]) -> int:\n"
+            '    return pages.get(("financial", 36), 1)\n',
+        ),
+        (
+            "sql_any_array_literal",
+            'SQL = "SELECT amount FROM t WHERE row_no = ANY(ARRAY[10, 17])"\n',
+        ),
+    ],
+)
+def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
+    tmp_path: Path,
+    name: str,
+    snippet: str,
+) -> None:
+    mod = _load_project_checks()
+    src_dir = tmp_path / "packages/haushalt/src/haushalt"
+    src_dir.mkdir(parents=True)
+    target = src_dir / f"{name}.py"
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    assert any(f"{name}.py" in v for v in violations), (
+        f"expected Form Rows violation for {name}, got {violations}"
+    )

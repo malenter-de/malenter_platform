@@ -3654,16 +3654,19 @@ def test_release_applies_amends_before_checks_and_records_in_db_and_manifest(
                         )
                     )
                 self._all = out
-            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+            elif "l.row_no = ANY(%s)" in q:
                 tids = set(params[0])
+                row_nos = set(params[1])
                 out = []
                 if 101 in tids:
                     out.extend(
-                        [
+                        row
+                        for row in [
                             (101, 10, "plan", 2020, 36000),
                             (101, 18, "plan", 2020, 21400),
                             (101, 26, "plan", 2020, 14300),
                         ]
+                        if row[1] in row_nos
                     )
                 self._all = out
             elif q.startswith("SELECT label FROM core.release"):
@@ -3877,16 +3880,19 @@ def test_release_uses_amended_parent_summary_totals_in_structure_check(
                     row25=215700,
                     row26=-6997200,
                 )
-            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+            elif "l.row_no = ANY(%s)" in q:
                 tids = set(params[0])
+                row_nos = set(params[1])
                 out: list[tuple[Any, ...]] = []
                 if 102 in tids:
                     out.extend(
-                        [
+                        row
+                        for row in [
                             (102, 10, "plan", 2022, 4120600),
                             (102, 18, "plan", 2022, 10902100),
                             (102, 26, "plan", 2022, -7001200),
                         ]
+                        if row[1] in row_nos
                     )
                 self._all = out
             return self
@@ -4014,17 +4020,20 @@ def test_release_applies_assign_writes_unit_code_and_records_manifest(
                     (102, 2, "result", 1, "exact", None, [51]),
                     (103, 3, "result", 1, "failed", "row 26 column 6: mismatch", [52]),
                 ]
-            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+            elif "l.row_no = ANY(%s)" in q:
                 tids = set(params[0])
+                row_nos = set(params[1])
                 out: list[tuple[Any, ...]] = []
                 for tid in (101, 102):
                     if tid in tids:
                         out.extend(
-                            [
+                            row
+                            for row in [
                                 (tid, 10, "plan", 2026, 50_000),
                                 (tid, 18, "plan", 2026, 900_000),
                                 (tid, 26, "plan", 2026, -850_000),
                             ]
+                            if row[1] in row_nos
                         )
                 self._all = out
             elif q.startswith("SELECT label FROM core.release"):
@@ -4346,32 +4355,39 @@ def test_release_assign_preserves_printed_group_label_and_rejects_conflicting_3p
                     ]
                 else:
                     self._all = [(201, 3, "result", 1, "exact", None, [30])]
-            elif "l.row_no IN (10, 17, 18, 22, 26)" in q:
+            elif "l.row_no = ANY(%s)" in q:
                 tids = set(params[0])
+                row_nos = set(params[1])
                 out: list[tuple[Any, ...]] = []
                 if 101 in tids:
                     out.extend(
-                        [
+                        row
+                        for row in [
                             (101, 10, "plan", 2024, 0),
                             (101, 18, "plan", 2024, 0),
                             (101, 26, "plan", 2024, 0),
                         ]
+                        if row[1] in row_nos
                     )
                 if 102 in tids:
                     out.extend(
-                        [
+                        row
+                        for row in [
                             (102, 10, "plan", 2024, 1000),
                             (102, 18, "plan", 2024, 5000),
                             (102, 26, "plan", 2024, -4000),
                         ]
+                        if row[1] in row_nos
                     )
                 if 201 in tids:
                     out.extend(
-                        [
+                        row
+                        for row in [
                             (201, 10, "plan", 2026, 1200),
                             (201, 18, "plan", 2026, 6000),
                             (201, 26, "plan", 2026, -4800),
                         ]
+                        if row[1] in row_nos
                     )
                 self._all = out
             return self
@@ -4607,13 +4623,18 @@ def test_release_assign_follows_task_lens_leaf_rule_with_financial_only_child(
                     (101, 1, "result", 1, "exact", None, [40]),
                     (102, 2, "financial", 1, "exact", None, [41]),
                 ]
-            elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+            elif "l.row_no = ANY(%s)" in sql:
                 tids = set(params[0])
+                row_nos = set(params[1])
                 self._rows = (
                     [
-                        (101, 10, "plan", 2024, 1_000),
-                        (101, 18, "plan", 2024, 5_000),
-                        (101, 26, "plan", 2024, -4_000),
+                        row
+                        for row in [
+                            (101, 10, "plan", 2024, 1_000),
+                            (101, 18, "plan", 2024, 5_000),
+                            (101, 26, "plan", 2024, -4_000),
+                        ]
+                        if row[1] in row_nos
                     ]
                     if 101 in tids
                     else []

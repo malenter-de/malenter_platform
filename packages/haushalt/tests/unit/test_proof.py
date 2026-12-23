@@ -411,7 +411,14 @@ def test_the_proof_reads_the_documents_without_budget_pdf() -> None:
     }
 
     assert imported
-    assert not {name for name in imported if name.startswith(("budget_pdf", "haushalt.load"))}
+    # Only the pure statutory form catalogue (`budget_pdf.state_forms`) is shared;
+    # no PDF reader module of `budget_pdf` and nothing from `haushalt.load` may be imported.
+    forbidden = {
+        name
+        for name in imported
+        if name.startswith(("budget_pdf", "haushalt.load")) and name != "budget_pdf.state_forms"
+    }
+    assert not forbidden
 
 
 # --- the statute's figures ------------------------------------------------

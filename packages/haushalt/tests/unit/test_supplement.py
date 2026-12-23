@@ -416,11 +416,12 @@ class _FakeReleaseDB:
                         for row in db._lines.get(tid, ()):
                             out.append(row if has_supp_part else row[:14])
                     db._rows = out
-                elif "l.row_no IN (10, 17, 18, 22, 26)" in sql:
+                elif "l.row_no = ANY(%s)" in sql:
                     tids = [int(tid) for tid in params[0]]
+                    row_nos = {int(r) for r in params[1]}
                     out = []
                     for tid in tids:
-                        out.extend(db._figures.get(tid, ()))
+                        out.extend(row for row in db._figures.get(tid, ()) if row[1] in row_nos)
                     db._rows = out
                 elif (
                     "FROM haushalt.tax_overview" in sql

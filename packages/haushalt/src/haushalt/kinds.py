@@ -13,10 +13,13 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from budget_pdf.forms import (
-    FINANCING_ROW_LABELS,
     OVERALL_RESULT_BASE,
     RULES,
     Rule,
+)
+from budget_pdf.state_forms import (
+    FINANCING_ROW_LABELS,
+    PARTIAL_FINANCIAL_FORM,
     financing_row_for_account,
 )
 
@@ -317,10 +320,10 @@ def supplemental_financing_rows(
        returns those missing cells keyed by ``(kind, fiscal_year)``.
     2. Otherwise, if any part lists six-to-eight-digit statutory financing account
        items directly below row 36 (``row_no == 36``, ``breakdown is False``,
-       account group in ``budget_pdf.forms.FINANCING_ACCOUNT_GROUPS``), sums those
+       account group in ``budget_pdf.state_forms.FINANCING_ACCOUNT_GROUPS``), sums those
        items per mapped row (37..42) and ``(kind, fiscal_year)`` from the first
        such part for columns not already explicit on part 1, labelled with
-       ``budget_pdf.forms.FINANCING_ROW_LABELS``.
+       ``budget_pdf.state_forms.FINANCING_ROW_LABELS``.
     """
     by_part: dict[int, list[AmountLike]] = defaultdict(list)
     for row in unit_rows:
@@ -361,7 +364,11 @@ def supplemental_financing_rows(
     for part in parts:
         summed: dict[int, dict[tuple[str, int | None], int]] = defaultdict(lambda: defaultdict(int))
         for row in by_part[part]:
-            if row.row_no != 36 or row.item_no is None or row.breakdown is not False:
+            if (
+                row.row_no != PARTIAL_FINANCIAL_FORM.balance
+                or row.item_no is None
+                or row.breakdown is not False
+            ):
                 continue
             mapped_row = financing_row_for_account(row.item_no)
             if mapped_row is None:

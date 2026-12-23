@@ -535,7 +535,14 @@ answers are frozen in Step 4), **before the release is published** to the
 portal build. No release goes out until the proof exits `0`.
 
 The proof compares every released total against the printed documents using a
-second reader of its own (`pdftotext` from poppler, never `budget_pdf`).
+second PDF reader of its own (`pdftotext` from poppler, never `budget_pdf`'s
+reader modules or `haushalt.load`). The tax overview reader, the release and the
+proof do share the static statutory model-form table in
+[packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+so a wrong row number in that table would not be caught by the proof alone and
+is pinned by unit tests instead. The plan reader keeps its reading rules in
+`forms.py` beside it; `test_state_forms.py` compares the totals and outflow rows
+of both.
 
 ```sh
 just budget-proof \
@@ -656,7 +663,8 @@ order, keeping commitment columns with `fiscal_year: null` and
 form, with `amounts` in the order of `financial`).
 
 Each field of `FinancialFigures` corresponds to one row of the financial model
-form ([packages/budget_pdf/src/budget_pdf/forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
+form ([packages/budget_pdf/src/budget_pdf/state_forms.py](../../packages/budget_pdf/src/budget_pdf/state_forms.py),
+beside [forms.py](../../packages/budget_pdf/src/budget_pdf/forms.py)):
 
 | Field | Row | Meaning |
 |---|---|---|

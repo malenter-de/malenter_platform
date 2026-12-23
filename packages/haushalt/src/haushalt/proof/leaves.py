@@ -5,22 +5,17 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from budget_pdf.state_forms import (
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_FORM,
+    financing_group_and_sign,
+    partial_to_overall_result_row_key,
+)
 from haushalt.instance import Amend
 from haushalt.proof.printed import Period
 from haushalt.proof.release import Release, Statement, Value, account_of
 
-# The newer partial result plan ends on row 26, one past the older form's last.
-_OF_WHICH_LAST_ROW = 26
-# A unit without rows 37 to 42 lists its loans as account lines below row 36:
-# the row an account group belongs to, and its sign in the financing balance.
-FINANCING_GROUPS = {
-    "692": ("37", 1),
-    "695": ("38", 1),
-    "693": ("39", 1),
-    "792": ("40", -1),
-    "795": ("41", -1),
-    "793": ("42", -1),
-}
+_FINANCING_BALANCE_KEY = str(PARTIAL_FINANCIAL_FORM.financing_balance)
 
 # row -> period -> (as the plan decided it, in force)
 Rows = dict[str, dict[Period, tuple[int, int]]]
@@ -33,7 +28,9 @@ def has_of_which(statement: str, tables: Iterable[Statement]) -> bool:
     number says which form a year's plans use.
     """
     return statement == "result" and any(
-        row.isdigit() and int(row) >= _OF_WHICH_LAST_ROW for table in tables for row in table.rows
+        row.isdigit() and int(row) >= PARTIAL_RESULT_FORM.last_row
+        for table in tables
+        for row in table.rows
     )
 
 
@@ -45,24 +42,17 @@ def leaf_row(row: str, of_which: bool) -> str | None:
     """
     if not row.isdigit():
         return None
-    number = int(row)
-    if not of_which or number < 17:
-        return row
-    if number == 24:
-        return "internal_in"
-    if number == 25:
-        return "internal_out"
-    if 17 < number < 24:
-        return str(number - 1)
-    return None
+    return partial_to_overall_result_row_key(int(row), has_of_which=of_which)
 
 
 def overall_rows(row: str, of_which: bool) -> list[str]:
     """Return the overall plan's rows a partial plan's row or account line feeds."""
     account = account_of(row)
+    group = financing_group_and_sign(account)
+    if group is not None:
+        return [str(group[0]), _FINANCING_BALANCE_KEY]
     if len(account) == 7:
-        group = FINANCING_GROUPS.get(account[:3])
-        return [group[0], "43"] if group else []
+        return []
     name = leaf_row(row, of_which)
     return [name] if name else []
 
@@ -132,13 +122,16 @@ def _add_financing_lines(rows: Rows, parts: Mapping[int, Statement]) -> None:
     for _, table in sorted(parts.items(), reverse=True):
         for row, cells in table.rows.items():
             account = account_of(row)
-            if len(account) == 7 and account[:3] in FINANCING_GROUPS:
+            if financing_group_and_sign(account) is not None:
                 lines[account] = {table.periods[column]: value for column, value in cells.items()}
     found: Rows = {}
     for account, cells in lines.items():
-        row, sign = FINANCING_GROUPS[account[:3]]
+        group = financing_group_and_sign(account)
+        if group is None:
+            continue
+        row_key, sign = str(group[0]), group[1]
         for period, value in cells.items():
-            for target, factor in ((row, 1), ("43", sign)):
+            for target, factor in ((row_key, 1), (_FINANCING_BALANCE_KEY, sign)):
                 original, in_force = found.setdefault(target, {}).get(period, (0, 0))
                 found[target][period] = (
                     original + factor * value.original,

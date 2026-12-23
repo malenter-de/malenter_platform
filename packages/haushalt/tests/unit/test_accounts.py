@@ -345,9 +345,20 @@ def test_budget_documents_and_plan_isolation_with_annual_accounts(
         "expenses": 900,
         "result": 170,
     }
-    # Financial repayment is normalised from negative -45 to positive +45.
-    assert y2024["accounts"]["financial"]["repayment"] == 45
-    assert y2024["accounts"]["financial"]["balance"] == 125
+    # Financial summary maps every statutory § 46 row (and normalises repayment -45 -> +45).
+    assert y2024["accounts"]["financial"] == {
+        "fiscal_year": 2024,
+        "role": "actual",
+        "operating_in": 1040,
+        "operating_out": 840,
+        "operating": 200,
+        "investing_in": 55,
+        "investing_out": 130,
+        "investing": -75,
+        "balance": 125,
+        "borrowing": 60,
+        "repayment": 45,
+    }
 
     y2025 = by_year[2025]
     assert y2025["status"] == "actual"

@@ -9,12 +9,11 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from budget_pdf.state_forms import proof_result_closing_key
+
 ACCOUNTS_KIND = "annual_accounts"
 SUPPLEMENT_KIND = "supplementary_budget"
 COMMITMENT = "commitment"
-# The result rows below the annual result are named by what they are: a
-# supplement inserts one and renumbers the rest.
-_RESERVE_ROW = 23
 _SUB_ROW = re.compile(r"\d{1,2}[a-f]")
 
 
@@ -155,14 +154,7 @@ class Release:
 
 def result_row_key(row_no: int, label: str) -> str:
     """Return the key of a result-statement row, by role below the annual result."""
-    if row_no >= _RESERVE_ROW:
-        if label.startswith("Jahresergebnis unter"):
-            return "after_reserve"
-        if label.startswith("Inanspruchnahme"):
-            return "reserve_use"
-        if "Minderaufw" in label:
-            return "global_cut"
-    return str(row_no)
+    return proof_result_closing_key(row_no, label)
 
 
 def _row_key(statement: str, line: Mapping[str, str]) -> str:

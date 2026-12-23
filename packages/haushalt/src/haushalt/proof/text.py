@@ -1,6 +1,9 @@
 """Text of a PDF's pages and the German numbers in it, read with ``pdftotext``.
 
-Nothing in this package imports ``budget_pdf``: the proof checks its result.
+Nothing in this package imports the ``budget_pdf`` reader modules or
+``haushalt.load``: only the statutory form catalogue
+(:mod:`budget_pdf.state_forms`) is shared, and the proof reads every PDF
+independently with ``pdftotext``.
 """
 
 from __future__ import annotations

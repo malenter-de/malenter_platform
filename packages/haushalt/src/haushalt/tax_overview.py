@@ -25,9 +25,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from budget_pdf.plans import Reading
-from budget_pdf.tax_overview import (
+from budget_pdf.state_forms import (
     CATALOGUE_BY_CODE,
     CATALOGUE_ORDER,
+    TAX_OVERVIEW_FORM,
+)
+from budget_pdf.tax_overview import (
     TaxOverviewTable,
     check_tax_overview,
 )
@@ -359,11 +362,11 @@ def _is_rounding_finding_note(table: LoadedTaxOverviewTable, note: str) -> bool:
     line_code, fy_str, printed_str, computed_str = match.groups()
     fiscal_year = int(fy_str)
     diff = abs(int(printed_str) - int(computed_str))
-    if line_code == "differenz":
+    if line_code == TAX_OVERVIEW_FORM.balance_code:
         return diff <= 1
-    if line_code == "summe_allgemeine_deckungsmittel":
+    if line_code == TAX_OVERVIEW_FORM.revenue_total_code:
         section = "revenue"
-    elif line_code == "summe_umlagen":
+    elif line_code == TAX_OVERVIEW_FORM.levy_total_code:
         section = "levy"
     else:
         return False
@@ -1049,10 +1052,10 @@ def reconcile_tax_overviews(
         total_codes_recomputed: set[tuple[int, str]] = set()
         for fy, sections in overridden_sections_by_year.items():
             if "revenue" in sections:
-                total_codes_recomputed.add((fy, "summe_allgemeine_deckungsmittel"))
+                total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.revenue_total_code))
             if "levy" in sections:
-                total_codes_recomputed.add((fy, "summe_umlagen"))
-            total_codes_recomputed.add((fy, "differenz"))
+                total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.levy_total_code))
+            total_codes_recomputed.add((fy, TAX_OVERVIEW_FORM.balance_code))
 
         existing_total_by_key: dict[tuple[int, str], ReleasedTaxOverviewRow] = {}
         for r in released_rows:
@@ -1089,8 +1092,8 @@ def reconcile_tax_overviews(
 
         for fy, sections in sorted(overridden_sections_by_year.items()):
             for sec, total_code in (
-                ("revenue", "summe_allgemeine_deckungsmittel"),
-                ("levy", "summe_umlagen"),
+                ("revenue", TAX_OVERVIEW_FORM.revenue_total_code),
+                ("levy", TAX_OVERVIEW_FORM.levy_total_code),
             ):
                 if sec in sections and (fy, total_code) in existing_total_by_key:
                     recomputed_sum = selected_non_total_sums[(fy, sec)]
@@ -1118,14 +1121,14 @@ def reconcile_tax_overviews(
                             calculated_sources=sec_sources,
                         )
                     )
-            if (fy, "differenz") in existing_total_by_key:
+            if (fy, TAX_OVERVIEW_FORM.balance_code) in existing_total_by_key:
                 rev_tot = selected_section_total.get(
                     (fy, "revenue"), selected_non_total_sums.get((fy, "revenue"), 0)
                 )
                 lev_tot = selected_section_total.get(
                     (fy, "levy"), selected_non_total_sums.get((fy, "levy"), 0)
                 )
-                orig = existing_total_by_key[(fy, "differenz")]
+                orig = existing_total_by_key[(fy, TAX_OVERVIEW_FORM.balance_code)]
                 diff_sources = _sorted_source_refs(
                     selected_sources_by_year_section[(fy, "revenue")]
                     | selected_sources_by_year_section[(fy, "levy")]
