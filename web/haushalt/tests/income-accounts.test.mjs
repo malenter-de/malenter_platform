@@ -150,6 +150,11 @@ test("state chart-of-accounts table marks group titles as unchecked against the 
 		assert.equal(itemless.isTruncatedInPlan, true, `itemless 50-char cut (${code}) must be flagged isTruncatedInPlan`);
 		assert.equal(itemless.label, `${printed}…`, `itemless 50-char cut (${code}) must end with "…"`);
 	}
+	// Review 2 L4: short itemless labels that merely end in one of the suffixes (far below the
+	// 50-character field limit) must not be falsely flagged as truncated.
+	const shortItemless = formatChartAccountLabel("", "Beiträge von sonst", "de");
+	assert.equal(shortItemless.isTruncatedInPlan, false, "short itemless label must not be falsely flagged truncated");
+	assert.equal(shortItemless.label, "Beiträge von sonst", "short itemless label must not gain an unwanted ellipsis");
 	const full4482 = formatChartAccountLabel(
 		"4482000",
 		"Erträge aus Kostenerstattungen u. Kostenumlagen von Gemeinden",
