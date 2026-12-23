@@ -765,6 +765,36 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							}
 						}
 
+						// Check legibility at 320px (F2): chart SVGs scroll inside .chart-scroll rather than shrinking to specks
+						if (width === 320 && (route === "/entwicklung/" || route === "/statistik/")) {
+							const legibility = await browser.eval(`(() => {
+								const svgs = [...document.querySelectorAll('[data-aligned-year-svg]')];
+								return svgs.map((svg, idx) => {
+									const vbW = svg.viewBox?.baseVal?.width || 760;
+									const rectW = svg.getBoundingClientRect().width;
+									const scale = rectW / vbW;
+									const labels = [
+										...svg.querySelectorAll('.year-tick, .history-break-label, .step-break-label, .history-gap-label'),
+									];
+									let minPx = Infinity;
+									for (const el of labels) {
+										const fs = Number.parseFloat(getComputedStyle(el).fontSize) || 0;
+										const rendered = fs * scale;
+										if (rendered < minPx) minPx = rendered;
+									}
+									return { idx, rectW: Math.round(rectW), scale, labelCount: labels.length, minPx };
+								});
+							})()`);
+							assert.ok(legibility.length >= 1, `${route} at 320px: expected aligned chart SVGs`);
+							for (const c of legibility) {
+								assert.ok(c.labelCount > 0, `${route} chart ${c.idx}: expected SVG text labels`);
+								assert.ok(
+									c.minPx >= 8,
+									`${route} chart ${c.idx} at 320px: rendered SVG label size ${c.minPx.toFixed(1)}px < 8px (svg width=${c.rectW}px)`,
+								);
+							}
+						}
+
 						// Run axe-core in light and dark themes at 320px and 1280px
 						if (axeSource && (width === 320 || width === 1280)) {
 							for (const theme of ["light", "arbo-dark"]) {
