@@ -755,3 +755,271 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 	assert.equal(topicParts.entries[0].amount, 2_470_000);
 	assert.equal(topicParts.taxOverviewSource?.supplement, 1);
 });
+
+test("R3 M3 & L5: key grants from preliminary report appear on income, topic, unit and AI brief pages without 'genau' on rounded sums", async () => {
+	const tmpRoot = await mkdtemp(path.join(tmpdir(), "hh-tax-overview-r3-m3-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	const topicsPath = path.join(tmpRoot, "topics.toml");
+	const ars = "999990000000";
+	const suppSha = "f".repeat(64);
+
+	try {
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+		const arsDir = path.join(apiDir, "v1/budget", ars);
+		const plan2026Path = path.join(arsDir, "plans/2026.json");
+		const unit611Path = path.join(arsDir, "plans/2026/units/produktbudget-61100.json");
+		const plan2026 = JSON.parse(await readFile(plan2026Path, "utf8"));
+		const unit611 = JSON.parse(await readFile(unit611Path, "utf8"));
+
+		const suppRef = {
+			number: 1,
+			title: "1. Nachtragshaushalt 2026",
+			official_url: "https://example.invalid/musterstadt/nachtrag-2026.pdf",
+			sha256: suppSha,
+			pages: 200,
+			source_date: "2026-12-01",
+		};
+		plan2026.supplements = [suppRef];
+		unit611.supplements = [suppRef];
+
+		for (const table of unit611.tables) {
+			if (table.statement !== "result") continue;
+			const colIdx = table.columns.findIndex((c) => c.fiscal_year === 2026 && c.role === "plan");
+			if (colIdx === -1) continue;
+			const setReplaced = (line, newAmt) => {
+				const orig = line.amounts[colIdx];
+				line.amounts[colIdx] = newAmt;
+				line.replaced = line.amounts.map((_, i) =>
+					i === colIdx
+						? {
+								amount_eur: orig,
+								document_sha256: plan2026.document.sha256,
+								page: line.page,
+								supplement: 1,
+								supplement_document_sha256: suppSha,
+								supplement_page: 25,
+							}
+						: null,
+				);
+			};
+			for (const line of table.lines) {
+				if (line.row === 1 && line.item === null) setReplaced(line, 13_624_100);
+				else if (line.row === 2 && line.item === null) setReplaced(line, 6_573_700);
+				else if (line.row === 10 && line.item === null) setReplaced(line, 20_197_800);
+				else if (line.row === 15 && line.item === null) setReplaced(line, 5_132_800);
+				else if ((line.row === 1 || line.row === 2 || line.row === 15) && line.item !== null) setReplaced(line, null);
+			}
+		}
+
+		await writeFile(plan2026Path, JSON.stringify(plan2026, null, "\t"), "utf8");
+		await writeFile(unit611Path, JSON.stringify(unit611, null, "\t"), "utf8");
+		await writeFile(
+			path.join(arsDir, "tax-overview.json"),
+			JSON.stringify(makeTaxOverviewPayload(plan2026.release, plan2026.area, suppSha), null, "\t"),
+			"utf8",
+		);
+		await writeFile(
+			topicsPath,
+			`
+[[topics]]
+id = "steuern"
+name_de = "Steuern und Zuweisungen"
+name_en = "Taxes and grants"
+measure = "income"
+codes = ["6.1.1"]
+unit_names = []
+items = ["4012000", "4013000", "4021000", "4022000", "411"]
+items_group_rest = true
+
+[[topics]]
+id = "kreisumlage"
+name_de = "Kreisumlage und andere Umlagen"
+name_en = "District levy and other levies"
+measure = "expenses"
+codes = ["6.1.1"]
+unit_names = []
+items = ["Umlage"]
+`,
+			"utf8",
+		);
+
+		buildSiteToOutDir(apiDir, outDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			HAUSHALT_TOPICS_FILE: topicsPath,
+		});
+
+		// M3: no page claims Schlüsselzuweisungen (4111000) is not itemised in the supplement.
+		const topicTaxesDe = stripTags(await readFile(path.join(outDir, "2026/themen/steuern/index.html"), "utf8"));
+		const unitDe = stripTags(await readFile(path.join(outDir, "2026/einheit/produktbudget-61100/index.html"), "utf8"));
+		const unitEn = stripTags(await readFile(path.join(outDir, "en/2026/unit/produktbudget-61100/index.html"), "utf8"));
+		const transfersDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/zuwendungen/index.html"), "utf8"));
+		const transfersEn = stripTags(await readFile(path.join(outDir, "en/2026/income/transfers/index.html"), "utf8"));
+
+		assert.doesNotMatch(topicTaxesDe, /Schlüsselzuweisungen:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(unitDe, /Schlüsselzuweisungen:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+		assert.doesNotMatch(unitEn, /Schlüsselzuweisungen:\s*no longer broken down separately/);
+		assert.doesNotMatch(transfersDe, /Schlüsselzuweisungen:\s*im Nachtrag nicht mehr einzeln ausgewiesen/);
+
+		// M3 + 2026-12-23: /2026/einnahmen/zuwendungen/ shows the printed key grants (6,059,000 EUR)
+		// from the preliminary report instead of only "Summe laut Nachtrag".
+		assert.match(transfersDe, /Schlüsselzuweisungen/);
+		assert.match(transfersDe, /6\.059\.000 €/);
+		assert.match(transfersDe, /laut Vorbericht des 1\. Nachtrags 2026 \(Seite 12\), auf 1\.000 € gerundet/);
+		assert.match(transfersEn, /€6,059,000/);
+
+		// Topic "steuern" also shows Schlüsselzuweisungen (6,059,000 EUR) and preserves the 20,197,700 EUR total.
+		assert.match(topicTaxesDe, /6\.059\.000 €/);
+		assert.match(topicTaxesDe, /20\.197\.700 €/);
+
+		// AI brief file /haushalt-steuern.txt shows the 2026 preliminary-report single taxes, grants and levies.
+		const briefTaxesDe = await readFile(path.join(outDir, "haushalt-steuern.txt"), "utf8");
+		assert.match(briefTaxesDe, /2\.470\.000 €/);
+		assert.match(briefTaxesDe, /2\.650\.000 €/);
+		assert.match(briefTaxesDe, /6\.059\.000 €/);
+		assert.match(briefTaxesDe, /4\.888\.000 €/);
+
+		// L5: rounded preliminary-report sums must NOT be labelled "genau" / "exact".
+		const taxesDe = stripTags(await readFile(path.join(outDir, "2026/einnahmen/steuern/index.html"), "utf8"));
+		const taxesEn = stripTags(await readFile(path.join(outDir, "en/2026/income/taxes/index.html"), "utf8"));
+		const topicLeviesDe = stripTags(await readFile(path.join(outDir, "2026/themen/kreisumlage/index.html"), "utf8"));
+		assert.doesNotMatch(taxesDe, /genau 13\.624\.000 €/);
+		assert.doesNotMatch(taxesEn, /exact €13,624,000/);
+		assert.doesNotMatch(topicLeviesDe, /genau 5\.133\.000 €/);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("R3 M4: later supplement result for 2026 never overrides or hides supplement 2026 plan figures", () => {
+	const supp2026Sha = "e".repeat(64);
+	const supp2027Sha = "c".repeat(64);
+	const col = { fiscalYear: 2026, role: "plan" };
+	const unitNode = {
+		id: "unit-produktbudget-61100",
+		kind: "unit",
+		label: "Steuern, allgemeine Zuweisungen und Umlagen",
+		code: "6.1.1.00",
+		unit: {
+			slug: "produktbudget-61100",
+			level: "Produktbudget",
+			key: "61100",
+			code: "6.1.1.00",
+			name: "Steuern, allgemeine Zuweisungen und Umlagen",
+		},
+		parent_id: "group-6-1",
+		children: [],
+		figures: [],
+	};
+	const unitDetail = {
+		unit: unitNode.unit,
+		tables: [
+			{
+				statement: "result",
+				part: 2,
+				detailed: true,
+				pages: [64],
+				check: "exact",
+				columns: [{ column: 1, kind: "plan", role: "plan", fiscal_year: 2026 }],
+				lines: [
+					{
+						row: 1,
+						item: null,
+						breakdown: null,
+						total: false,
+						groups: ["40"],
+						label: "Steuern und ähnliche Abgaben",
+						page: 64,
+						amounts: [2_650_100],
+					},
+					{
+						row: 1,
+						item: "4013000",
+						breakdown: true,
+						total: false,
+						groups: ["40"],
+						label: "Gewerbesteuer",
+						page: 64,
+						amounts: [null],
+					},
+				],
+			},
+		],
+	};
+	const detailsBySlug = new Map([["produktbudget-61100", unitDetail]]);
+
+	for (const supp2027ResultEur of [2_900_000, 2_651_000]) {
+		const taxOverview = {
+			years: [2026],
+			lines: [
+				{
+					code: "gewerbesteuer",
+					section: "revenue",
+					total: false,
+					label_de: "Gewerbesteuer",
+					label_en: "Trade tax",
+					budget_row: 1,
+					account: "4013000",
+					values: [
+						{
+							fiscal_year: 2026,
+							amount_eur: supp2027ResultEur,
+							kind: "result",
+							precision_eur: 1000,
+							source_kind: "supplementary_budget",
+							source_plan_year: 2027,
+							supplement: 1,
+							document_sha256: supp2027Sha,
+							page: 14,
+							footnote: null,
+							others: [
+								{
+									amount_eur: 2_650_000,
+									kind: "plan",
+									precision_eur: 1000,
+									source_kind: "supplementary_budget",
+									source_plan_year: 2026,
+									supplement: 1,
+									document_sha256: supp2026Sha,
+									page: 12,
+									footnote: null,
+								},
+							],
+						},
+					],
+				},
+			],
+			breaks: [],
+			corrections: [],
+		};
+
+		const row1 = extractRowAccounts([unitNode], detailsBySlug, 1, col, taxOverview);
+		assert.equal(row1.accounts.length, 1, `case supp2027=${supp2027ResultEur}: must keep 2026 plan account`);
+		assert.equal(row1.accounts[0].amount, 2_650_000);
+		assert.equal(row1.taxOverviewSource?.sourcePlanYear, 2026);
+		assert.equal(row1.taxOverviewSource?.page, 12);
+	}
+});
+
+test("R3 L6: older release without tax-overview.json omits dead links in /daten/ and /llms.txt", async () => {
+	const tmpRoot = await mkdtemp(path.join(tmpdir(), "hh-tax-overview-r3-l6-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	try {
+		await cp(fixtureTaxesApiRoot, apiDir, { recursive: true });
+		await rm(path.join(apiDir, "v1/budget/999990000000/tax-overview.json"));
+
+		buildSiteToOutDir(apiDir, outDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+		});
+
+		const dataDe = await readFile(path.join(outDir, "daten/index.html"), "utf8");
+		const dataEn = await readFile(path.join(outDir, "en/data/index.html"), "utf8");
+		const llmsTxt = await readFile(path.join(outDir, "llms.txt"), "utf8");
+		assert.doesNotMatch(dataDe, /tax-overview\.json/);
+		assert.doesNotMatch(dataEn, /tax-overview\.json/);
+		assert.doesNotMatch(llmsTxt, /tax-overview\.json/);
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
