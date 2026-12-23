@@ -1297,3 +1297,43 @@ def test_match_assigns_resolves_and_validates_strictly() -> None:
         match_assigns(units, (bad_area,))
     assert "unknown product area" in str(exc_area.value)
     assert bad_area.describe() in str(exc_area.value)
+
+
+def test_match_unit_moves_and_buildings_reject_unmatched_entries() -> None:
+    """``match_unit_moves`` and ``match_unit_buildings`` fail naming any unmatched entry (Req 4)."""
+    from haushalt.instance import BuildingUnit, InstanceConfigError, MovedUnit
+    from haushalt.structure import match_unit_buildings, match_unit_moves
+
+    units = (
+        UnitRef(2026, "Produktbudget", "120201", "produktbudget-120201", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "430102", "produktbudget-430102", 1, "budget_plan"),
+        UnitRef(2026, "Produktbudget", "440101", "produktbudget-440101", 1, "budget_plan"),
+        UnitRef(2025, "Jahresabschluss", None, "jahresabschluss", 2, "annual_accounts"),
+    )
+
+    good_move = MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440104")
+    assert match_unit_moves(units, (good_move,)) == {0: good_move}
+
+    missing_move = MovedUnit(plan_year=2026, slug="produktbudget-999999", year=2026, key="440104")
+    with pytest.raises(InstanceConfigError) as exc_move:
+        match_unit_moves(units, (missing_move,))
+    assert missing_move.describe() in str(exc_move.value)
+
+    good_bldg = BuildingUnit(
+        plan_year=2026, building_slug="produktbudget-430102", task_slug="produktbudget-440101"
+    )
+    assert match_unit_buildings(units, (good_bldg,)) == {1: good_bldg}
+
+    missing_bldg = BuildingUnit(
+        plan_year=2026, building_slug="produktbudget-missing", task_slug="produktbudget-440101"
+    )
+    with pytest.raises(InstanceConfigError) as exc_b1:
+        match_unit_buildings(units, (missing_bldg,))
+    assert missing_bldg.describe() in str(exc_b1.value)
+
+    missing_task = BuildingUnit(
+        plan_year=2026, building_slug="produktbudget-430102", task_slug="produktbudget-missing"
+    )
+    with pytest.raises(InstanceConfigError) as exc_b2:
+        match_unit_buildings(units, (missing_task,))
+    assert missing_task.describe() in str(exc_b2.value)

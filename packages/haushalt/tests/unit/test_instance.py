@@ -1699,3 +1699,123 @@ def test_supplement_unit_unamended_rows_parsing_and_validation(tmp_path: Path) -
         with pytest.raises(CorrectionsError) as exc_info:
             load_corrections(tmp_path)
         assert f"field '{expected}'" in str(exc_info.value)
+
+
+def test_load_instance_parses_level_names_department_heading_and_unit_relations(
+    tmp_path: Path,
+) -> None:
+    """``load_instance`` parses and validates level names, department headings and unit relations."""
+    (tmp_path / "instance.toml").write_text(
+        """
+root_levels = ["Gesamtbudget"]
+
+[area]
+ars = "999990000000"
+name = "Musterstadt"
+level = "municipality"
+
+[framework]
+key_levels = ["Produktgruppe", "Produkt"]
+
+[framework.level_names.de]
+Produktbudget = "Produkt"
+Sachbereich = "Sachbereich"
+
+[framework.level_names.en]
+Produktbudget = "Product"
+Sachbereich = "Department"
+
+[framework.department_heading.de]
+actual = "Welcher Sachbereich verantwortete {year} wie viel?"
+planned = "Welcher Sachbereich verantwortet {year} wie viel?"
+
+[framework.department_heading.en]
+actual = "Which department was responsible for how much in {year}?"
+planned = "Which department is responsible for how much in {year}?"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120201"
+year = 2026
+key = "440104"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430102"
+task_slug = "produktbudget-440101"
+""",
+        encoding="utf-8",
+    )
+    cfg = load_instance(tmp_path)
+    assert dict(dict(cfg.framework.level_names)["de"]) == {
+        "Produktbudget": "Produkt",
+        "Sachbereich": "Sachbereich",
+    }
+    assert dict(dict(cfg.framework.department_heading)["en"])["planned"] == (
+        "Which department is responsible for how much in {year}?"
+    )
+    assert len(cfg.units.moved) == 1
+    assert cfg.units.moved[0].slug == "produktbudget-120201"
+    assert cfg.units.moved[0].year == 2026
+    assert cfg.units.moved[0].key == "440104"
+    assert len(cfg.units.buildings) == 1
+    assert cfg.units.buildings[0].building_slug == "produktbudget-430102"
+    assert cfg.units.buildings[0].task_slug == "produktbudget-440101"
+
+
+def test_load_instance_rejects_malformed_level_names_and_unit_relations(tmp_path: Path) -> None:
+    """Malformed level names, headings, moved units or building relations fail with field names."""
+    base = (
+        'root_levels = ["Gesamtbudget"]\n'
+        '[area]\nars = "999990000000"\nname = "Musterstadt"\nlevel = "municipality"\n'
+    )
+    cases = (
+        (
+            '[framework.department_heading.de]\nactual = "No year placeholder"\nplanned = "x {year}"\n',
+            "framework.department_heading.de.actual",
+        ),
+        (
+            '[framework.level_names.DE]\nProdukt = "Produkt"\n',
+            "framework.level_names.DE",
+        ),
+        (
+            '[[units.moved]]\nplan_year = 2026\nslug = "BAD SLUG"\nyear = 2026\nkey = "440104"\n',
+            "units.moved[0].slug",
+        ),
+        (
+            '[[units.moved]]\nplan_year = 2026\nslug = "u-1"\nyear = 1800\nkey = "440104"\n',
+            "units.moved[0].year",
+        ),
+        (
+            '[[units.moved]]\nplan_year = 2026\nslug = "u-1"\nyear = 2026\nkey = "1"\n'
+            '[[units.moved]]\nplan_year = 2026\nslug = "u-1"\nyear = 2026\nkey = "2"\n',
+            "units.moved[1]",
+        ),
+        (
+            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-1"\n',
+            "units.buildings[0]",
+        ),
+        (
+            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-2"\n'
+            '[[units.buildings]]\nplan_year = 2026\nbuilding_slug = "u-1"\ntask_slug = "u-3"\n',
+            "units.buildings[1]",
+        ),
+    )
+    for extra, expected_field in cases:
+        (tmp_path / "instance.toml").write_text(base + extra, encoding="utf-8")
+        with pytest.raises(InstanceConfigError) as exc_info:
+            load_instance(tmp_path)
+        assert f"field '{expected_field}'" in str(exc_info.value)
+
+
+def test_real_instances_parse_level_names_headings_and_unit_relations(
+    instance_with_corrections: Path,
+) -> None:
+    """The checked-in instance.toml declares level names, department headings and unit relations."""
+    cfg = load_instance(instance_with_corrections)
+    level_names = dict(cfg.framework.level_names)
+    dept_headings = dict(cfg.framework.department_heading)
+    assert {"de", "en"} <= set(level_names)
+    assert {"de", "en"} <= set(dept_headings)
+    assert len(cfg.units.moved) == 7
+    assert len(cfg.units.buildings) == 7

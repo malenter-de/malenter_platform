@@ -1332,3 +1332,108 @@ def test_task_lens_uses_state_forms_product_framework_group_depth(
     assert "group-1-1" in by_id
     assert "group-1-1-1" not in by_id
     assert by_id["produktbudget-11110"]["parent"] == "group-1-1"
+
+
+def test_answers_emit_moved_to_building_for_is_whole_budget_and_printed_code(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Frozen API answers surface moved_to, building_for, is_whole_budget and printed_unit.code."""
+    from haushalt.answers import CorrectionRow
+
+    validator = load_contract_validator(haushalt_openapi_spec)
+    ars = sample_release.release.ars
+    updated_units = tuple(
+        replace(u, moved_to_year=2026, moved_to_key="11120")
+        if u.plan_year == 2026 and u.slug == "produktbudget-11110"
+        else replace(u, building_for_slug="produktbudget-55101")
+        if u.plan_year == 2026 and u.slug == "produktbudget-12101"
+        else replace(u, is_whole_budget=True)
+        if u.plan_year == 2026 and u.slug == "budgetgruppe-100"
+        else u
+        for u in sample_release.units
+    )
+    refile_corr = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktgruppe",
+        printed_key="111",
+        printed_name="Verwaltung",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+    )
+    overall_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="gesamthaushalt",
+        unit_level="Gesamthaushalt",
+        unit_key=None,
+        unit_name="Gesamthaushalt",
+        statement="result",
+        part=1,
+        page=12,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=1,
+        item_no=None,
+        label="Steuern",
+        column_no=3,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=100,
+        corrected_eur=200,
+        note="Gesamtplan korrigiert.",
+        unit_is_whole_budget=True,
+    )
+    updated_docs = (
+        replace(sample_release.documents[0], corrections=(refile_corr, overall_amend)),
+        *sample_release.documents[1:],
+    )
+    enriched = replace(sample_release, units=updated_units, documents=updated_docs)
+
+    task_tree = get_lens(enriched, ars, 2026, "task")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/task", task_tree)
+    task_by_id = {n["id"]: n for n in task_tree["nodes"]}
+    assert task_by_id["root"]["is_whole_budget"] is True
+    assert task_by_id["area-1"]["is_whole_budget"] is False
+    assert task_by_id["produktbudget-11110"]["unit"]["moved_to"] == {
+        "year": 2026,
+        "key": "11120",
+    }
+    assert task_by_id["produktbudget-12101"]["unit"]["building_for"] == "produktbudget-55101"
+    assert "moved_to" not in task_by_id["produktbudget-55101"]["unit"]
+    assert "building_for" not in task_by_id["produktbudget-55101"]["unit"]
+
+    dept_tree = get_lens(enriched, ars, 2026, "department")
+    validator.validate("getLens", f"/v1/budget/{ars}/plans/2026/lenses/department", dept_tree)
+    dept_by_id = {n["id"]: n for n in dept_tree["nodes"]}
+    assert dept_by_id["budgetgruppe-100"]["is_whole_budget"] is True
+    assert dept_by_id["budgetgruppe-100"]["unit"]["is_whole_budget"] is True
+
+    unit_detail = get_unit(enriched, ars, 2026, "produktbudget-11110")
+    validator.validate(
+        "getUnit", f"/v1/budget/{ars}/plans/2026/units/produktbudget-11110", unit_detail
+    )
+    assert unit_detail["unit"]["moved_to"] == {"year": 2026, "key": "11120"}
+
+    docs_payload = list_documents(enriched, ars)
+    validator.validate("listDocuments", f"/v1/budget/{ars}/documents", docs_payload)
+    corrs = docs_payload["documents"][0]["corrections"]
+    assert corrs[0]["printed_unit"]["code"] == "1.1.1"
+    assert corrs[0]["unit"]["is_whole_budget"] is False
+    assert corrs[1]["unit"]["is_whole_budget"] is True

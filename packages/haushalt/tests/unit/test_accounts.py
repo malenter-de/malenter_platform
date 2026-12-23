@@ -447,9 +447,13 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
 
 
 def _without_corrections(value: Any) -> Any:
-    """Strip ``Document.corrections`` added after the pre-accounts baseline."""
+    """Strip additive keys added after the pre-accounts baseline."""
     if isinstance(value, dict):
-        return {k: _without_corrections(v) for k, v in value.items() if k != "corrections"}
+        return {
+            k: _without_corrections(v)
+            for k, v in value.items()
+            if k not in ("corrections", "is_whole_budget", "moved_to", "building_for")
+        }
     if isinstance(value, list):
         return [_without_corrections(v) for v in value]
     return value

@@ -56,7 +56,12 @@ from malenter.register import (
 )
 
 PORTAL_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)*$")
+UNIT_SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ALLOWED_CORRECTION_STATEMENTS = frozenset({"result", "financial"})
+_DEPARTMENT_HEADING_FIELDS = frozenset({"actual", "planned"})
+_UNITS_FIELDS = frozenset({"moved", "buildings"})
+_UNIT_MOVE_FIELDS = frozenset({"plan_year", "slug", "year", "key"})
+_UNIT_BUILDING_FIELDS = frozenset({"plan_year", "building_slug", "task_slug"})
 _PORTAL_LOCALIZED_URL_FIELDS = frozenset(
     {"project", "imprint", "privacy", "accessibility", "feedback"}
 )
@@ -156,9 +161,11 @@ __all__ = [
     "FRAMEWORK_CODE_PATTERN",
     "PORTAL_LANGUAGE_PATTERN",
     "SPDX_LICENCE_PATTERN",
+    "UNIT_SLUG_PATTERN",
     "Amend",
     "AreaConfig",
     "Assign",
+    "BuildingUnit",
     "Correction",
     "CorrectionsError",
     "DatasetConfig",
@@ -167,6 +174,7 @@ __all__ = [
     "HoldBack",
     "InstanceConfig",
     "InstanceConfigError",
+    "MovedUnit",
     "PortalConfig",
     "Refile",
     "SourceConfig",
@@ -174,6 +182,7 @@ __all__ = [
     "SupplementUnit",
     "TaxOverviewCell",
     "TaxOverviewColumn",
+    "UnitsConfig",
     "framework_area_codes",
     "load_corrections",
     "load_instance",
@@ -197,6 +206,46 @@ class FrameworkConfig:
 
     key_levels: tuple[str, ...] = ()
     areas_en: tuple[tuple[str, str], ...] = ()
+    level_names: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    department_heading: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+
+
+@dataclass(frozen=True)
+class MovedUnit:
+    """One ``[[units.moved]]`` forwarding entry from ``instance.toml``."""
+
+    plan_year: int
+    slug: str
+    year: int
+    key: str
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error output."""
+        return f"plan_year={self.plan_year}, slug={self.slug!r}, moved_to={self.year}:{self.key!r}"
+
+
+@dataclass(frozen=True)
+class BuildingUnit:
+    """One ``[[units.buildings]]`` relation entry from ``instance.toml``."""
+
+    plan_year: int
+    building_slug: str
+    task_slug: str
+
+    def describe(self) -> str:
+        """Return a concise human-readable identifier for error output."""
+        return (
+            f"plan_year={self.plan_year}, building_slug={self.building_slug!r}, "
+            f"task_slug={self.task_slug!r}"
+        )
+
+
+@dataclass(frozen=True)
+class UnitsConfig:
+    """Validated optional ``[units]`` section of ``instance.toml``."""
+
+    moved: tuple[MovedUnit, ...] = ()
+    buildings: tuple[BuildingUnit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -225,6 +274,7 @@ class InstanceConfig:
     project_name: str | None = None
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
+    units: UnitsConfig = UnitsConfig()
 
 
 @dataclass(frozen=True)
@@ -652,6 +702,8 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
 
     key_levels: tuple[str, ...] = ()
     areas_en: tuple[tuple[str, str], ...] = ()
+    level_names: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    department_heading: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
     framework_root_levels: tuple[str, ...] | None = None
     if "framework" in raw:
         framework_raw = raw["framework"]
@@ -686,6 +738,87 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                     )
                 parsed_areas_en.append((area_code, label_raw.strip()))
             areas_en = tuple(sorted(parsed_areas_en, key=lambda pair: int(pair[0])))
+        if "level_names" in framework_raw:
+            level_names_raw = framework_raw["level_names"]
+            if not isinstance(level_names_raw, Mapping) or not level_names_raw:
+                raise _field_error(path, "framework.level_names", "must be a non-empty table")
+            parsed_level_names: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+            for lang_key, mapping_raw in sorted(level_names_raw.items()):
+                if not isinstance(lang_key, str) or not PORTAL_LANGUAGE_PATTERN.fullmatch(lang_key):
+                    raise _field_error(
+                        path,
+                        f"framework.level_names.{lang_key}",
+                        "key must be a lowercase language code (e.g. 'de', 'en')",
+                    )
+                if not isinstance(mapping_raw, Mapping) or not mapping_raw:
+                    raise _field_error(
+                        path,
+                        f"framework.level_names.{lang_key}",
+                        "must be a non-empty table",
+                    )
+                lang_entries: list[tuple[str, str]] = []
+                for printed_level, plain_raw in sorted(mapping_raw.items()):
+                    if not isinstance(printed_level, str) or not printed_level.strip():
+                        raise _field_error(
+                            path,
+                            f"framework.level_names.{lang_key}",
+                            "level key must be a non-empty string",
+                        )
+                    if not isinstance(plain_raw, str) or not plain_raw.strip():
+                        raise _field_error(
+                            path,
+                            f"framework.level_names.{lang_key}.{printed_level}",
+                            "must be a non-empty string",
+                        )
+                    lang_entries.append((printed_level.strip(), plain_raw.strip()))
+                parsed_level_names.append((lang_key, tuple(lang_entries)))
+            level_names = tuple(parsed_level_names)
+        if "department_heading" in framework_raw:
+            dept_heading_raw = framework_raw["department_heading"]
+            if not isinstance(dept_heading_raw, Mapping) or not dept_heading_raw:
+                raise _field_error(
+                    path, "framework.department_heading", "must be a non-empty table"
+                )
+            parsed_dept_headings: list[tuple[str, tuple[tuple[str, str], ...]]] = []
+            for lang_key, modes_raw in sorted(dept_heading_raw.items()):
+                if not isinstance(lang_key, str) or not PORTAL_LANGUAGE_PATTERN.fullmatch(lang_key):
+                    raise _field_error(
+                        path,
+                        f"framework.department_heading.{lang_key}",
+                        "key must be a lowercase language code (e.g. 'de', 'en')",
+                    )
+                if not isinstance(modes_raw, Mapping):
+                    raise _field_error(
+                        path,
+                        f"framework.department_heading.{lang_key}",
+                        "must be a table with 'actual' and 'planned'",
+                    )
+                unknown_modes = sorted(set(modes_raw) - _DEPARTMENT_HEADING_FIELDS)
+                if unknown_modes:
+                    raise _field_error(
+                        path,
+                        f"framework.department_heading.{lang_key}.{unknown_modes[0]}",
+                        "is unknown (allowed: actual, planned)",
+                    )
+                mode_entries: list[tuple[str, str]] = []
+                for mode_key in ("actual", "planned"):
+                    val = modes_raw.get(mode_key)
+                    if not isinstance(val, str) or not val.strip():
+                        raise _field_error(
+                            path,
+                            f"framework.department_heading.{lang_key}.{mode_key}",
+                            "must be a non-empty string",
+                        )
+                    cleaned_heading = val.strip()
+                    if "{year}" not in cleaned_heading:
+                        raise _field_error(
+                            path,
+                            f"framework.department_heading.{lang_key}.{mode_key}",
+                            "must contain the {year} placeholder",
+                        )
+                    mode_entries.append((mode_key, cleaned_heading))
+                parsed_dept_headings.append((lang_key, tuple(mode_entries)))
+            department_heading = tuple(parsed_dept_headings)
 
     top_root_levels = _optional_str_list(raw, "root_levels", path, "root_levels")
     if top_root_levels is not None and framework_root_levels is not None:
@@ -783,12 +916,126 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                 pairs.append((lang_key, cleaned))
             portal_localized[key] = tuple(sorted(pairs))
 
+    moved_units: list[MovedUnit] = []
+    building_units: list[BuildingUnit] = []
+    if "units" in raw:
+        units_raw = raw["units"]
+        if not isinstance(units_raw, Mapping):
+            raise _field_error(path, "units", "must be a table")
+        unknown_units = sorted(set(units_raw) - _UNITS_FIELDS)
+        if unknown_units:
+            allowed_units = ", ".join(sorted(_UNITS_FIELDS))
+            raise _field_error(
+                path,
+                f"units.{unknown_units[0]}",
+                f"is unknown (allowed: {allowed_units})",
+            )
+        if "moved" in units_raw:
+            moved_raw = units_raw["moved"]
+            if not isinstance(moved_raw, list):
+                raise _field_error(path, "units.moved", "must be an array of tables")
+            seen_moved: set[tuple[int, str]] = set()
+            for idx, item in enumerate(moved_raw):
+                prefix = f"units.moved[{idx}]"
+                if not isinstance(item, Mapping):
+                    raise _field_error(path, prefix, "must be a table")
+                unknown_m = sorted(set(item) - _UNIT_MOVE_FIELDS)
+                if unknown_m:
+                    allowed_m = ", ".join(sorted(_UNIT_MOVE_FIELDS))
+                    raise _field_error(
+                        path, f"{prefix}.{unknown_m[0]}", f"is unknown (allowed: {allowed_m})"
+                    )
+                plan_year = item.get("plan_year")
+                if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                    raise _field_error(path, f"{prefix}.plan_year", "must be a positive integer")
+                slug = _require_non_empty_str(item, "slug", path, f"{prefix}.slug")
+                if not UNIT_SLUG_PATTERN.fullmatch(slug):
+                    raise _field_error(
+                        path, f"{prefix}.slug", f"must be a valid unit slug, got {slug!r}"
+                    )
+                year = item.get("year")
+                if isinstance(year, bool) or not isinstance(year, int) or year < 1900:
+                    raise _field_error(
+                        path, f"{prefix}.year", "must be an integer fiscal year >= 1900"
+                    )
+                key = _require_non_empty_str(item, "key", path, f"{prefix}.key")
+                pair = (plan_year, slug)
+                if pair in seen_moved:
+                    raise _field_error(
+                        path,
+                        prefix,
+                        f"duplicates moved entry for plan_year={plan_year}, slug={slug!r}",
+                    )
+                seen_moved.add(pair)
+                moved_units.append(MovedUnit(plan_year=plan_year, slug=slug, year=year, key=key))
+        if "buildings" in units_raw:
+            buildings_raw = units_raw["buildings"]
+            if not isinstance(buildings_raw, list):
+                raise _field_error(path, "units.buildings", "must be an array of tables")
+            seen_buildings: set[tuple[int, str]] = set()
+            for idx, item in enumerate(buildings_raw):
+                prefix = f"units.buildings[{idx}]"
+                if not isinstance(item, Mapping):
+                    raise _field_error(path, prefix, "must be a table")
+                unknown_b = sorted(set(item) - _UNIT_BUILDING_FIELDS)
+                if unknown_b:
+                    allowed_b = ", ".join(sorted(_UNIT_BUILDING_FIELDS))
+                    raise _field_error(
+                        path, f"{prefix}.{unknown_b[0]}", f"is unknown (allowed: {allowed_b})"
+                    )
+                plan_year = item.get("plan_year")
+                if isinstance(plan_year, bool) or not isinstance(plan_year, int) or plan_year <= 0:
+                    raise _field_error(path, f"{prefix}.plan_year", "must be a positive integer")
+                building_slug = _require_non_empty_str(
+                    item, "building_slug", path, f"{prefix}.building_slug"
+                )
+                if not UNIT_SLUG_PATTERN.fullmatch(building_slug):
+                    raise _field_error(
+                        path,
+                        f"{prefix}.building_slug",
+                        f"must be a valid unit slug, got {building_slug!r}",
+                    )
+                task_slug = _require_non_empty_str(item, "task_slug", path, f"{prefix}.task_slug")
+                if not UNIT_SLUG_PATTERN.fullmatch(task_slug):
+                    raise _field_error(
+                        path,
+                        f"{prefix}.task_slug",
+                        f"must be a valid unit slug, got {task_slug!r}",
+                    )
+                if building_slug == task_slug:
+                    raise _field_error(
+                        path,
+                        prefix,
+                        f"building_slug and task_slug must differ (both are {building_slug!r})",
+                    )
+                pair = (plan_year, building_slug)
+                if pair in seen_buildings:
+                    raise _field_error(
+                        path,
+                        prefix,
+                        f"duplicates building entry for plan_year={plan_year}, "
+                        f"building_slug={building_slug!r}",
+                    )
+                seen_buildings.add(pair)
+                building_units.append(
+                    BuildingUnit(
+                        plan_year=plan_year,
+                        building_slug=building_slug,
+                        task_slug=task_slug,
+                    )
+                )
+
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
 
     return InstanceConfig(
         root=instance_dir,
         area=area,
-        framework=FrameworkConfig(key_levels=key_levels, areas_en=areas_en),
+        framework=FrameworkConfig(
+            key_levels=key_levels,
+            areas_en=areas_en,
+            level_names=level_names,
+            department_heading=department_heading,
+        ),
         root_levels=root_levels,
         project_name=project_name,
         datasets=datasets,
@@ -803,6 +1050,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             accessibility=portal_localized["accessibility"],
             feedback=portal_localized["feedback"],
         ),
+        units=UnitsConfig(moved=tuple(moved_units), buildings=tuple(building_units)),
     )
 
 

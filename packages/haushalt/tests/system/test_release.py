@@ -2391,3 +2391,94 @@ def test_archived_2025_supplementary_budget_in_postgres(
     assert u_9002["replaced"]["borrowing"] == 4_759_800
     assert u_9002["replaced"]["derived"] is True
     assert u_9002["replaced"]["supplement_page"] is None
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_release_persists_unit_relations_and_rejects_unmatched_instance_entry(
+    database_url: str,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+) -> None:
+    """DB round-trip: migration 0018 columns flow from instance.toml to published.* and frozen API; unmatched entry aborts release."""
+    from dataclasses import replace as dc_replace
+
+    from haushalt.freeze import freeze_release
+    from haushalt.instance import BuildingUnit, InstanceConfigError, MovedUnit, UnitsConfig
+
+    db.upgrade(database_url, "head")
+    instance_dir = _create_test_instance(tmp_path / "instance")
+    base_instance = load_instance(instance_dir)
+    source = load_source(instance_dir, "budget_documents")
+
+    with psycopg.connect(database_url) as conn:
+        _seed_dataset(conn)
+        conn.commit()
+        conn.execute("SET ROLE malenter_loader")
+        conn.commit()
+        load_reading(
+            conn,
+            _build_valid_plan_reading(2026),
+            instance=base_instance,
+            source=source,
+            plan_year=2026,
+            filename="Haushaltsplan_2026.pdf",
+            sha256="c" * 64,
+            file_bytes=2000,
+            fetched_at="2026-12-16",
+        )
+
+    # First verify an unmatched [[units.moved]] entry aborts release naming the entry.
+    bad_instance = dc_replace(
+        base_instance,
+        units=UnitsConfig(
+            moved=(MovedUnit(plan_year=2026, slug="produktbudget-missing", year=2026, key="11101"),)
+        ),
+    )
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        with pytest.raises(InstanceConfigError, match="produktbudget-missing"):
+            release(conn, bad_instance, out_dir=tmp_path / "rel_bad", released_by="system-test")
+
+    # Now release with valid moved + building entries and verify DB + frozen API round-trip.
+    with psycopg.connect(database_url) as conn:
+        slugs = [
+            row[0]
+            for row in conn.execute(
+                "SELECT slug FROM haushalt.unit WHERE level <> 'Gesamtbudget' ORDER BY slug"
+            ).fetchall()
+        ]
+    assert len(slugs) >= 2
+    good_instance = dc_replace(
+        base_instance,
+        units=UnitsConfig(
+            moved=(MovedUnit(plan_year=2026, slug=slugs[0], year=2026, key="99999"),),
+            buildings=(BuildingUnit(plan_year=2026, building_slug=slugs[0], task_slug=slugs[1]),),
+        ),
+    )
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_release")
+        conn.commit()
+        res = release(
+            conn,
+            good_instance,
+            out_dir=tmp_path / "rel_good",
+            released_by="system-test",
+            released_at=datetime(2026, 12, 23, 12, 0, tzinfo=UTC),
+        )
+    assert res.released is True
+
+    api_dir = tmp_path / "api_good"
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET ROLE malenter_api")
+        conn.commit()
+        freeze_release(conn, api_dir, release="latest", spec_path=haushalt_openapi_spec)
+
+    ars = good_instance.area.ars
+    unit_json = json.loads(
+        (api_dir / f"v1/budget/{ars}/plans/2026/units/{slugs[0]}.json").read_text("utf-8")
+    )
+    assert unit_json["unit"]["moved_to"] == {"year": 2026, "key": "99999"}
+    assert unit_json["unit"]["building_for"] == slugs[1]
+    assert unit_json["unit"]["is_whole_budget"] is False

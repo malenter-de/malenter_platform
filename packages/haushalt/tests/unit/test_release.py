@@ -115,8 +115,32 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         ),
     ]
     units_rows = [
-        (2026, "gesamtbudget", "Gesamtbudget", None, None, "Gesamthaushalt", None),
-        (2026, "produktgruppe-111", "Produktgruppe", "111", "1.1.1", "Verwaltung", "gesamtbudget"),
+        (
+            2026,
+            "gesamtbudget",
+            "Gesamtbudget",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            True,
+            None,
+            None,
+            None,
+        ),
+        (
+            2026,
+            "produktgruppe-111",
+            "Produktgruppe",
+            "111",
+            "1.1.1",
+            "Verwaltung",
+            "gesamtbudget",
+            False,
+            None,
+            None,
+            None,
+        ),
     ]
     documents_rows = [
         (
@@ -215,7 +239,19 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
     with (release_dir / "units.csv").open("r", encoding="utf-8", newline="") as fh:
         parsed_units = list(csv.reader(fh))
     assert tuple(parsed_units[0]) == UNITS_COLUMNS
-    assert parsed_units[1] == ["2026", "gesamtbudget", "Gesamtbudget", "", "", "Gesamthaushalt", ""]
+    assert parsed_units[1] == [
+        "2026",
+        "gesamtbudget",
+        "Gesamtbudget",
+        "",
+        "",
+        "Gesamthaushalt",
+        "",
+        "true",
+        "",
+        "",
+        "",
+    ]
     assert parsed_units[2] == [
         "2026",
         "produktgruppe-111",
@@ -224,6 +260,10 @@ def test_write_release_files_formats_csv_license_and_manifest_hashes(tmp_path: P
         "1.1.1",
         "Verwaltung",
         "gesamtbudget",
+        "false",
+        "",
+        "",
+        "",
     ]
 
     with (release_dir / "documents.csv").open("r", encoding="utf-8", newline="") as fh:
@@ -1817,7 +1857,19 @@ def _sample_release_export_rows(
         for a in sample_release.amounts
     ]
     units_rows = [
-        (u.plan_year, u.slug, u.level, u.key, u.code, u.name, u.parent_slug)
+        (
+            u.plan_year,
+            u.slug,
+            u.level,
+            u.key,
+            u.code,
+            u.name,
+            u.parent_slug,
+            u.is_whole_budget,
+            u.moved_to_year,
+            u.moved_to_key,
+            u.building_for_slug,
+        )
         for u in sample_release.units
     ]
     documents_rows = [
@@ -2263,10 +2315,6 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
             903,
             "d89f13e695d2e98eec6a445cb663042029858e225e90ea30a0c39015e738535c",
         ),
-        "units.csv": (
-            778,
-            "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
-        ),
     }
 
     release_dir = _write_sample_release(tmp_path, sample_release)
@@ -2288,6 +2336,20 @@ def test_existing_release_files_stay_byte_identical_to_pre_change_checksums(
         for row in rows:
             writer.writerow(row[:-count])
         return rows, buf.getvalue().encode("utf-8")
+
+    unit_rows_csv, stripped_units = _strip_trailing_csv_columns(release_dir / "units.csv", 4)
+    assert tuple(unit_rows_csv[0][-4:]) == (
+        "is_whole_budget",
+        "moved_to_year",
+        "moved_to_key",
+        "building_for_slug",
+    )
+    assert all(row[-4:] == ["false", "", "", ""] for row in unit_rows_csv[1:])
+    assert len(stripped_units) == 778
+    assert (
+        hashlib.sha256(stripped_units).hexdigest()
+        == "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d"
+    )
 
     amount_rows, stripped_amounts = _strip_trailing_csv_columns(release_dir / "amounts.csv", 5)
     assert tuple(amount_rows[0][-5:]) == (
@@ -2864,8 +2926,8 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             "868f00b93caaf92c2d388c14078943fd96120a8763bdd31a23963d9f89ffaa43",
         ),
         "datapackage.json": (
-            15411,
-            "a31bdfc86d418dff94adf7af8e5aaab9718850b09699ab970f6a7138583d7433",
+            16703,
+            "a5df30719e0d5ae9aef0e9f92ffbaa14ea96a89bda4c9f7af94fa13f18561843",
         ),
         "documents.csv": (
             526,
@@ -2873,11 +2935,11 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
         ),
         "manifest.json": (
             1154,
-            "9fd978eb9069413bf23c595c01b557b554f5a1e3e46521c1d7b46f55d81cdca1",
+            "f7c6412163601aab4cca522106424d7f143147bea9d38678b935a8fa83e08f5a",
         ),
         "units.csv": (
-            778,
-            "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
+            929,
+            "eb9bed7da09937fd3ee92080dd110440e4721181d6c7c69406934b7cbfceaff1",
         ),
     }
     for name, (expected_len, expected_sha) in expected_current_pins.items():
@@ -2899,6 +2961,12 @@ def test_plan_only_release_keeps_five_data_files_identical_and_scopes_metadata_d
             2,
             499,
             "894cf423a3cd1bc7d2b38fd34135d0db5762eb4f8231746a3d2ae9ac98ec482a",
+        ),
+        (
+            "units.csv",
+            4,
+            778,
+            "d8770e5095c3f63180c8dcf74f1af3ab88673484750d5b3d882309e5f5c73a4d",
         ),
     ):
         with (current_dir / name).open("r", encoding="utf-8", newline="") as fh:
@@ -5720,3 +5788,217 @@ def test_evaluate_and_insert_published_plan_carries_note_en_for_all_four_kinds(
     assert [r["note_en"] for r in manifest["refiled"]] == [ref.note_en]
     assert [a["note_en"] for a in manifest["amended"]] == [am.note_en]
     assert [g["note_en"] for g in manifest["assigned"]] == [asgn.note_en]
+
+
+def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_code() -> None:
+    """``_evaluate_plans`` and ``_insert_published_plan`` persist moves, buildings, whole-budget flags and refile printed_code."""
+    from haushalt.instance import (
+        AreaConfig,
+        BuildingUnit,
+        FrameworkConfig,
+        InstanceConfig,
+        InstanceConfigError,
+        MovedUnit,
+        Refile,
+        UnitsConfig,
+    )
+    from haushalt.release import _evaluate_plans, _insert_published_plan, _LoadedPlan
+
+    loaded = _LoadedPlan(
+        load_id=10,
+        document_id=1,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Haushaltsplan 2026",
+        official_url="https://example.invalid/plan-2026.pdf",
+        sha256="a" * 64,
+        pages=100,
+        fetched_at=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+    )
+    units_rows = [
+        (1, "gesamtbudget", "Gesamtbudget", None, None, "Gesamtbudget", None),
+        (2, "produktbudget-430102", "Produktbudget", "430102", "1.1.1.72", "Baubetriebshof", 1),
+        (3, "produktbudget-440101", "Produktbudget", "440101", "5.7.3.50", "Baubetriebshof", 1),
+        (
+            4,
+            "produktbudget-120201",
+            "Produktbudget",
+            "120201",
+            "4.2.4.90",
+            "Strandbad am Dieksee ab 2026: 440104",
+            1,
+        ),
+        (5, "produktgruppe-111", "Produktgruppe", "111", None, "Steuerung", 1),
+    ]
+    tables_rows = [
+        (101, 1, "result", 1, "exact", None, [1]),
+        (102, 2, "result", 1, "exact", None, [2]),
+        (103, 3, "result", 1, "exact", None, [3]),
+        (104, 4, "result", 1, "exact", None, [4]),
+        (
+            105,
+            5,
+            "result",
+            1,
+            "incomplete",
+            "page 5: duplicate result table for Steuerung (already on page 2)",
+            [5],
+        ),
+    ]
+    figures_by_table = {
+        101: [
+            (10, 1, "plan", 2026, 100),
+            (18, 1, "plan", 2026, 200),
+            (26, 1, "plan", 2026, -100),
+        ],
+        102: [
+            (10, 1, "plan", 2026, 20),
+            (18, 1, "plan", 2026, 50),
+            (26, 1, "plan", 2026, -30),
+        ],
+        103: [
+            (10, 1, "plan", 2026, 80),
+            (18, 1, "plan", 2026, 150),
+            (26, 1, "plan", 2026, -70),
+        ],
+        104: [
+            (10, 1, "plan", 2026, 0),
+            (18, 1, "plan", 2026, 0),
+            (26, 1, "plan", 2026, 0),
+        ],
+        105: [
+            (10, 1, "plan", 2026, 0),
+            (18, 1, "plan", 2026, 0),
+            (26, 1, "plan", 2026, 0),
+        ],
+    }
+
+    class _FakeEvalCursor:
+        def __init__(self) -> None:
+            self._rows: list[Any] = []
+
+        def execute(self, query: str, params: Any = None) -> _FakeEvalCursor:
+            q = " ".join(query.split())
+            if "FROM haushalt.unit" in q:
+                self._rows = list(units_rows)
+            elif "FROM haushalt.plan_table" in q:
+                self._rows = list(tables_rows)
+            elif ("FROM haushalt.amount" in q and "a.plan_table_id" in q) or (
+                "FROM haushalt.line" in q and "row_no IN" in q
+            ):
+                tid = params[0]
+                self._rows = list(figures_by_table.get(tid, []))
+            else:
+                self._rows = []
+            return self
+
+        def fetchall(self) -> list[Any]:
+            return self._rows
+
+        def fetchone(self) -> Any:
+            return self._rows[0] if self._rows else None
+
+    instance = InstanceConfig(
+        root=Path("/tmp/inst"),
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        framework=FrameworkConfig(key_levels=("Produktgruppe", "Produkt")),
+        units=UnitsConfig(
+            moved=(
+                MovedUnit(plan_year=2026, slug="produktbudget-120201", year=2026, key="440104"),
+            ),
+            buildings=(
+                BuildingUnit(
+                    plan_year=2026,
+                    building_slug="produktbudget-430102",
+                    task_slug="produktbudget-440101",
+                ),
+            ),
+        ),
+    )
+    refile = Refile(
+        plan_year=2026,
+        page=5,
+        statement="result",
+        level="Produktbudget",
+        key="120201",
+        reason="wrong heading",
+        note="Falscher Kopf.",
+    )
+
+    evaluated = _evaluate_plans(
+        _FakeEvalCursor(),  # type: ignore[arg-type]
+        [loaded],
+        instance,
+        hold_backs=(),
+        refiles=(refile,),
+    )
+    assert len(evaluated) == 1
+    ev = evaluated[0]
+    assert ev.moved_by_slug == {"produktbudget-120201": (2026, "440104")}
+    assert ev.building_for_by_slug == {"produktbudget-430102": "produktbudget-440101"}
+    assert ev.summary.refiled_tables[0].from_code == "1.1.1"
+
+    class _InsertRecorder:
+        def __init__(self) -> None:
+            self.unit_rows: list[tuple[Any, ...]] = []
+            self.correction_rows: list[tuple[Any, ...]] = []
+
+        def execute(self, _q: str, _p: Any = None) -> None:
+            return None
+
+        def executemany(self, query: str, params: Any) -> None:
+            if "INSERT INTO published.haushalt_unit" in query:
+                self.unit_rows.extend(params)
+            elif "INSERT INTO published.haushalt_correction" in query:
+                self.correction_rows.extend(params)
+
+    rec = _InsertRecorder()
+    _insert_published_plan(
+        rec,  # type: ignore[arg-type]
+        release_id=3,
+        ars=instance.area.ars,
+        instance=instance,
+        evaluated=ev,
+    )
+    by_slug = {r[2]: r for r in rec.unit_rows}
+    assert by_slug["gesamtbudget"][8:] == (True, None, None, None)
+    assert by_slug["produktbudget-120201"][8:] == (False, 2026, "440104", None)
+    assert by_slug["produktbudget-430102"][8:] == (False, None, None, "produktbudget-440101")
+    assert by_slug["produktbudget-440101"][8:] == (False, None, None, None)
+    assert len(rec.correction_rows) == 1
+    assert rec.correction_rows[0][24] is False
+    assert rec.correction_rows[0][25] == "1.1.1"
+
+    # Unmatched moved unit aborts release naming the entry (Req 4).
+    bad_move_instance = InstanceConfig(
+        root=Path("/tmp/inst"),
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        units=UnitsConfig(
+            moved=(
+                MovedUnit(plan_year=2026, slug="produktbudget-missing", year=2026, key="440104"),
+            ),
+        ),
+    )
+    with pytest.raises(InstanceConfigError, match="produktbudget-missing"):
+        _evaluate_plans(_FakeEvalCursor(), [loaded], bad_move_instance, hold_backs=())  # type: ignore[arg-type]
+
+    # Unmatched building relation aborts release naming the entry (Req 4).
+    bad_building_instance = InstanceConfig(
+        root=Path("/tmp/inst"),
+        area=AreaConfig(ars="999990000000", name="Musterstadt", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        units=UnitsConfig(
+            buildings=(
+                BuildingUnit(
+                    plan_year=2026,
+                    building_slug="produktbudget-430102",
+                    task_slug="produktbudget-ghost",
+                ),
+            ),
+        ),
+    )
+    with pytest.raises(InstanceConfigError, match="produktbudget-ghost"):
+        _evaluate_plans(_FakeEvalCursor(), [loaded], bad_building_instance, hold_backs=())  # type: ignore[arg-type]

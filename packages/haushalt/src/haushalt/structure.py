@@ -21,8 +21,11 @@ from budget_pdf.state_forms import (
 from haushalt.instance import (
     Amend,
     Assign,
+    BuildingUnit,
     CorrectionsError,
     HoldBack,
+    InstanceConfigError,
+    MovedUnit,
     Refile,
     framework_area_codes,
 )
@@ -714,6 +717,116 @@ def match_assigns(
                 raise CorrectionsError(msg)
 
         matched[unit_index] = entry
+
+    return matched
+
+
+def match_unit_moves(
+    units: Sequence[UnitRef],
+    moves: Sequence[MovedUnit],
+) -> dict[int, MovedUnit]:
+    """Match ``[[units.moved]]`` entries from ``instance.toml`` against loaded budget-plan units.
+
+    Raises:
+        InstanceConfigError: If any entry matches no budget-plan unit of its
+            ``plan_year``, matches multiple units, or duplicates another entry.
+    """
+    if not moves:
+        return {}
+
+    matched: dict[int, MovedUnit] = {}
+    for entry in moves:
+        unit_indices = [
+            index
+            for index, unit in enumerate(units)
+            if unit.kind != "annual_accounts"
+            and unit.plan_year == entry.plan_year
+            and unit.slug == entry.slug
+        ]
+        if not unit_indices:
+            msg = (
+                "Unknown units.moved entry in instance.toml "
+                f"(matches no unit of plan {entry.plan_year}): {entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        if len(unit_indices) > 1:
+            msg = (
+                "Ambiguous units.moved entry in instance.toml "
+                f"(matches multiple units of plan {entry.plan_year}): {entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        unit_index = unit_indices[0]
+        if unit_index in matched:
+            msg = f"Duplicate units.moved entry in instance.toml: {entry.describe()}"
+            raise InstanceConfigError(msg)
+        matched[unit_index] = entry
+
+    return matched
+
+
+def match_unit_buildings(
+    units: Sequence[UnitRef],
+    buildings: Sequence[BuildingUnit],
+) -> dict[int, BuildingUnit]:
+    """Match ``[[units.buildings]]`` entries from ``instance.toml`` against loaded budget-plan units.
+
+    Both ``building_slug`` and ``task_slug`` must match a budget-plan unit of
+    ``plan_year`` and differ from each other.
+
+    Raises:
+        InstanceConfigError: If either slug matches no budget-plan unit of its
+            ``plan_year``, both slugs are identical, or two entries target the
+            same building unit.
+    """
+    if not buildings:
+        return {}
+
+    matched: dict[int, BuildingUnit] = {}
+    for entry in buildings:
+        if entry.building_slug == entry.task_slug:
+            msg = (
+                "Invalid units.buildings entry in instance.toml "
+                f"(building_slug and task_slug must differ): {entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        building_indices = [
+            index
+            for index, unit in enumerate(units)
+            if unit.kind != "annual_accounts"
+            and unit.plan_year == entry.plan_year
+            and unit.slug == entry.building_slug
+        ]
+        if not building_indices:
+            msg = (
+                "Unknown units.buildings entry in instance.toml "
+                f"(building_slug matches no unit of plan {entry.plan_year}): {entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        if len(building_indices) > 1:
+            msg = (
+                "Ambiguous units.buildings entry in instance.toml "
+                f"(building_slug matches multiple units of plan {entry.plan_year}): "
+                f"{entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        task_indices = [
+            index
+            for index, unit in enumerate(units)
+            if unit.kind != "annual_accounts"
+            and unit.plan_year == entry.plan_year
+            and unit.slug == entry.task_slug
+        ]
+        if not task_indices:
+            msg = (
+                "Unknown units.buildings entry in instance.toml "
+                f"(task_slug matches no unit of plan {entry.plan_year}): {entry.describe()}"
+            )
+            raise InstanceConfigError(msg)
+        building_index = building_indices[0]
+        if building_index in matched:
+            msg = f"Duplicate units.buildings entry in instance.toml: {entry.describe()}"
+            raise InstanceConfigError(msg)
+        matched[building_index] = entry
 
     return matched
 

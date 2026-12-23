@@ -54,7 +54,7 @@ from haushalt.instance import (
     load_instance,
     validate_corrections,
 )
-from haushalt.load import OVERALL_PLAN_UNIT
+from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.structure import (
     ColumnKey,
     PlanTree,
@@ -73,6 +73,8 @@ from haushalt.structure import (
     match_assigns,
     match_hold_backs,
     match_refiles,
+    match_unit_buildings,
+    match_unit_moves,
     plan_totals,
     resolve_refiled_check_status,
 )
@@ -190,6 +192,10 @@ UNITS_COLUMNS: tuple[str, ...] = (
     "code",
     "name",
     "parent_slug",
+    "is_whole_budget",
+    "moved_to_year",
+    "moved_to_key",
+    "building_for_slug",
 )
 
 DOCUMENTS_COLUMNS: tuple[str, ...] = (
@@ -327,6 +333,7 @@ class RefiledTable:
     note: str
     part: int = 1
     note_en: str | None = None
+    from_code: str | None = None
 
     def to_manifest_dict(self) -> dict[str, Any]:
         """Serialise this applied refile entry for ``manifest.json``."""
@@ -655,6 +662,8 @@ class _EvaluatedPlan:
     accounts_cents_totals: Mapping[ColumnKey, ResultTotals] | None = None
     table_overrides: Mapping[int, _TableOverride] = field(default_factory=dict)
     assigned_codes_by_slug: Mapping[str, str] = field(default_factory=dict)
+    moved_by_slug: Mapping[str, tuple[int, str]] = field(default_factory=dict)
+    building_for_by_slug: Mapping[str, str] = field(default_factory=dict)
     supplemented_tables: tuple[PlanTableState, ...] | None = None
     dropped_item_cells: tuple[DroppedItemCell, ...] = ()
     supplement_overall_cells: tuple[SupplementOverallCell, ...] = ()
@@ -1640,14 +1649,17 @@ def _evaluate_plans(
                 )
             )
 
-    # Validates every refile and assign entry against all loaded tables and units;
-    # raises CorrectionsError if invalid.
+    # Validates every refile, assign, moved-unit and building-relation entry
+    # against all loaded tables and units; raises CorrectionsError /
+    # InstanceConfigError if invalid or unmatched.
     matched_refiles = match_refiles(all_raw_refs, all_unit_refs, refiles)
     matched_assigns = match_assigns(
         all_unit_refs,
         assigns,
         key_levels=instance.framework.key_levels,
     )
+    matched_moves = match_unit_moves(all_unit_refs, instance.units.moved)
+    matched_buildings = match_unit_buildings(all_unit_refs, instance.units.buildings)
 
     # Apply refiles to tables before amends, hold-back matching and structure checks.
     effective_tables_by_load: dict[int, list[_LoadedTable]] = {}
@@ -1717,6 +1729,12 @@ def _evaluate_plans(
                         note=refile_entry.note,
                         part=table.part,
                         note_en=refile_entry.note_en,
+                        from_code=derive_framework_code(
+                            level=from_unit.level,
+                            key=from_unit.key,
+                            printed_code=from_unit.code,
+                            key_levels=instance.framework.key_levels,
+                        ),
                     ),
                 )
             )
@@ -1781,6 +1799,7 @@ def _evaluate_plans(
                     note=rec.note,
                     part=reparted_by_id[tid].part,
                     note_en=rec.note_en,
+                    from_code=rec.from_code,
                 )
                 for tid, rec in refiled_drafts
             ]
@@ -2089,6 +2108,38 @@ def _evaluate_plans(
             )
         assigned_records.sort(key=lambda item: item.unit_slug)
 
+        moved_by_slug: dict[str, tuple[int, str]] = {}
+        building_for_by_slug: dict[str, str] = {}
+        for unit in units:
+            ref_idx = unit_ref_index_by_load_slug[(plan.load_id, unit.slug)]
+            move_entry = matched_moves.get(ref_idx)
+            if move_entry is not None:
+                if unit.slug not in published_slugs:
+                    msg = (
+                        "Unknown units.moved entry in instance.toml "
+                        f"(unit {unit.slug!r} has no released tables in plan {plan.plan_year}): "
+                        f"{move_entry.describe()}"
+                    )
+                    raise InstanceConfigError(msg)
+                moved_by_slug[unit.slug] = (move_entry.year, move_entry.key)
+            building_entry = matched_buildings.get(ref_idx)
+            if building_entry is not None:
+                if unit.slug not in published_slugs:
+                    msg = (
+                        "Unknown units.buildings entry in instance.toml "
+                        f"(building_slug {unit.slug!r} has no released tables in plan "
+                        f"{plan.plan_year}): {building_entry.describe()}"
+                    )
+                    raise InstanceConfigError(msg)
+                if building_entry.task_slug not in published_slugs:
+                    msg = (
+                        "Unknown units.buildings entry in instance.toml "
+                        f"(task_slug {building_entry.task_slug!r} has no released tables in plan "
+                        f"{plan.plan_year}): {building_entry.describe()}"
+                    )
+                    raise InstanceConfigError(msg)
+                building_for_by_slug[unit.slug] = building_entry.task_slug
+
         has_loaded_overall_result = any(
             unit_by_id[table.unit_id].level == OVERALL_PLAN_UNIT.level
             and table.statement == "result"
@@ -2247,6 +2298,8 @@ def _evaluate_plans(
                 accounts_cents_totals=accounts_cents,
                 table_overrides=table_overrides_by_load[plan.load_id],
                 assigned_codes_by_slug=assigned_by_slug,
+                moved_by_slug=moved_by_slug,
+                building_for_by_slug=building_for_by_slug,
                 supplemented_tables=supplemented_tables,
                 dropped_item_cells=dropped_item_cells,
                 supplement_overall_cells=supplement_overall_cells,
@@ -2388,6 +2441,9 @@ def _insert_published_plan(
             item.column,
         ),
     )
+    whole_budget_levels = frozenset(
+        (OVERALL_PLAN_UNIT.level, ACCOUNTS_UNIT.level, *instance.root_levels)
+    )
     corr_position = 0
     for ref in ordered_refiles:
         corr_position += 1
@@ -2417,6 +2473,8 @@ def _insert_published_plan(
                 None,
                 ref.note,
                 ref.note_en,
+                ref.to_level in whole_budget_levels,
+                ref.from_code,
             )
         )
     for am in ordered_amends:
@@ -2447,6 +2505,8 @@ def _insert_published_plan(
                 am.corrected,
                 am.note,
                 am.note_en,
+                am.unit_level in whole_budget_levels,
+                None,
             )
         )
     if correction_rows:
@@ -2458,7 +2518,8 @@ def _insert_published_plan(
                 statement, part, page,
                 printed_level, printed_key, printed_name,
                 row_no, item_no, label, column_no, fiscal_year, column_kind,
-                printed_eur, corrected_eur, note, note_en
+                printed_eur, corrected_eur, note, note_en,
+                unit_is_whole_budget, printed_code
             )
             VALUES (
                 %s, %s, %s, %s,
@@ -2466,32 +2527,41 @@ def _insert_published_plan(
                 %s, %s, %s,
                 %s, %s, %s,
                 %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s
+                %s, %s, %s, %s,
+                %s, %s
             )
             """,
             correction_rows,
         )
 
-    unit_rows = [
-        (
-            release_id,
-            loaded.plan_year,
-            unit.slug,
-            unit.level,
-            unit.key,
-            resolve_unit_code(unit, instance, evaluated.assigned_codes_by_slug),
-            unit.name,
-            evaluated.tree.parent[unit.slug],
+    unit_rows = []
+    for unit in evaluated.tree.units.values():
+        if unit.slug not in evaluated.published_unit_slugs:
+            continue
+        moved = evaluated.moved_by_slug.get(unit.slug)
+        unit_rows.append(
+            (
+                release_id,
+                loaded.plan_year,
+                unit.slug,
+                unit.level,
+                unit.key,
+                resolve_unit_code(unit, instance, evaluated.assigned_codes_by_slug),
+                unit.name,
+                evaluated.tree.parent[unit.slug],
+                unit.level in whole_budget_levels,
+                None if moved is None else moved[0],
+                None if moved is None else moved[1],
+                evaluated.building_for_by_slug.get(unit.slug),
+            )
         )
-        for unit in evaluated.tree.units.values()
-        if unit.slug in evaluated.published_unit_slugs
-    ]
     if unit_rows:
         cur.executemany(
             """
             INSERT INTO published.haushalt_unit
-                (release_id, plan_year, slug, level, key, code, name, parent_slug)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (release_id, plan_year, slug, level, key, code, name, parent_slug,
+                 is_whole_budget, moved_to_year, moved_to_key, building_for_slug)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             unit_rows,
         )
@@ -3148,7 +3218,8 @@ def _fetch_published_export_rows(
 
     units = cur.execute(
         """
-        SELECT plan_year, slug, level, key, code, name, parent_slug
+        SELECT plan_year, slug, level, key, code, name, parent_slug,
+               is_whole_budget, moved_to_year, moved_to_key, building_for_slug
         FROM published.haushalt_unit
         WHERE release_id = %s
         ORDER BY plan_year, slug

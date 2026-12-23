@@ -4,3 +4,32 @@ root_levels = ["Gesamtbudget"]
 ars = "999990000000"
 name = "Musterstadt"
 level = "municipality"
+
+[framework]
+key_levels = ["Produktgruppe", "Produkt"]
+
+[framework.level_names.de]
+Produktbudget = "Produkt"
+Produkt = "Produkt"
+Produktgruppe = "Produktgruppe"
+Produktbereich = "Produktbereich"
+Budgetgruppe = "Bereich"
+Teilhaushalt = "Teilhaushalt"
+Sachbereich = "Sachbereich"
+
+[framework.level_names.en]
+Produktbudget = "Product"
+Produkt = "Product"
+Produktgruppe = "Product group"
+Produktbereich = "Product area"
+Budgetgruppe = "Department"
+Teilhaushalt = "Partial budget"
+Sachbereich = "Department"
+
+[framework.department_heading.de]
+actual = "Welcher Sachbereich verantwortete {year} wie viel?"
+planned = "Welcher Sachbereich verantwortet {year} wie viel?"
+
+[framework.department_heading.en]
+actual = "Which department was responsible for how much in {year}?"
+planned = "Which department is responsible for how much in {year}?"

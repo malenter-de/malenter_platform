@@ -18,6 +18,37 @@ level = "municipality"
 # ("Produktgruppe 111"): there the key is the code.
 key_levels = ["Produktgruppe", "Produkt"]
 
+[framework.level_names.de]
+# Plain-language German names for the budget plan's printed unit levels.
+Produktbudget = "Produkt"
+Produkt = "Produkt"
+Produktgruppe = "Produktgruppe"
+Produktbereich = "Produktbereich"
+Budgetgruppe = "Bereich"
+Teilhaushalt = "Teilhaushalt"
+Sachbereich = "Sachbereich"
+
+[framework.level_names.en]
+# Plain-language English names for the budget plan's printed unit levels.
+Produktbudget = "Product"
+Produkt = "Product"
+Produktgruppe = "Product group"
+Produktbereich = "Product area"
+Budgetgruppe = "Department"
+Teilhaushalt = "Partial budget"
+Sachbereich = "Department"
+
+[framework.department_heading.de]
+# Department-lens root headings in German (uses this municipality's top-level
+# organisational term "Sachbereich").
+actual = "Welcher Sachbereich verantwortete {year} wie viel?"
+planned = "Welcher Sachbereich verantwortet {year} wie viel?"
+
+[framework.department_heading.en]
+# Department-lens root headings in English.
+actual = "Which department was responsible for how much in {year}?"
+planned = "Which department is responsible for how much in {year}?"
+
 [framework.areas_en]
 # English names of the state's six municipal product areas shown with the
 # German original in brackets on English pages; everything below stays German
@@ -28,6 +59,90 @@ key_levels = ["Produktgruppe", "Produkt"]
 "4" = "Health and sport"
 "5" = "Shaping the environment"
 "6" = "Central finance"
+
+# Units that moved to another key in a budget plan (from the printed forwarding
+# note in the unit's name). Every entry is checked against the released plan of
+# its plan_year; an unmatched entry aborts the release.
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120103"
+year = 2026
+key = "530101"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120201"
+year = 2026
+key = "440104"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120301"
+year = 2026
+key = "410304"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120401"
+year = 2026
+key = "440102"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-120402"
+year = 2026
+key = "440103"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-210901"
+year = 2026
+key = "332002"
+
+[[units.moved]]
+plan_year = 2026
+slug = "produktbudget-310701"
+year = 2026
+key = "332001"
+
+# Building units paired with the operating task unit whose building they hold
+# (same printed name, separate central-property unit). Every entry is checked
+# against the released plan of its plan_year; an unmatched entry aborts the
+# release.
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430102"
+task_slug = "produktbudget-440101"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430116"
+task_slug = "produktbudget-331902"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430117"
+task_slug = "produktbudget-331903"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430118"
+task_slug = "produktbudget-331904"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430119"
+task_slug = "produktbudget-331905"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430120"
+task_slug = "produktbudget-440104"
+
+[[units.buildings]]
+plan_year = 2026
+building_slug = "produktbudget-430125"
+task_slug = "produktbudget-331906"
 
 [project]
 # The name a release's LICENSE.txt asks to be credited.
