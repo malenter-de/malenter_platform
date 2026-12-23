@@ -1204,10 +1204,12 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const allPlanYears = resolvedTaxSpecs.flatMap((r) => [...r.ovPlanMap.keys()]);
 		const newestPlanYear = allPlanYears.length > 0 ? Math.max(...allPlanYears) : null;
 
+		const proseTaxLabel = (label: string): string => label.split(/\s+[–—-]\s+/)[0]?.trim() || label;
+
 		let sentence = "";
 		if (newestStatYear !== null) {
 			const ranked = resolvedTaxSpecs
-				.map((r) => ({ label: r.label, val: r.statMap.get(newestStatYear) ?? null }))
+				.map((r) => ({ label: proseTaxLabel(r.label), val: r.statMap.get(newestStatYear) ?? null }))
 				.filter((e): e is { label: string; val: number } => e.val !== null)
 				.sort((a, b) => b.val - a.val);
 			if (ranked.length >= 3) {
@@ -1226,7 +1228,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			const accParts = resolvedTaxSpecs
 				.map((r) => {
 					const val = r.accMap.get(newestAccYear);
-					return val !== undefined ? `${r.label} ${formatEuroShort(val, locale)}` : null;
+					return val !== undefined ? `${proseTaxLabel(r.label)} ${formatEuroShort(val, locale)}` : null;
 				})
 				.filter((s): s is string => s !== null);
 			if (accParts.length > 0) {
@@ -1240,7 +1242,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			const planParts = resolvedTaxSpecs
 				.map((r) => {
 					const val = r.ovPlanMap.get(newestPlanYear);
-					return val !== undefined ? `${r.label} ${formatEuroShort(val, locale)}` : null;
+					return val !== undefined ? `${proseTaxLabel(r.label)} ${formatEuroShort(val, locale)}` : null;
 				})
 				.filter((s): s is string => s !== null);
 			if (planParts.length > 0) {

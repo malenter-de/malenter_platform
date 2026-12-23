@@ -1402,7 +1402,7 @@ export const de = {
 			"Steuereinnahmen in Euro laut amtlicher Statistik, Jahresabschlüssen (genau) und Vorberichts-Übersicht der Haushaltspläne (auf 1.000 € gerundet; nicht preisbereinigt).",
 		q2SharedTaxesLabel: "Einkommen- und Umsatzsteueranteil zusammen (bis {year})",
 		q2SentenceCombined:
-			"In der amtlichen Statistik brachte {topLabel} {statYear} mit {topAmount} am meisten ein, gefolgt von {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}); alle Beträge nicht preisbereinigt.",
+			"Laut amtlicher Statistik {statYear} (nicht preisbereinigt) lagen die größten Steuereinnahmen bei: {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}).",
 		q2SentenceAccountsTail: " Die Jahresabschlüsse führen die Reihen bis {accYear} fort: {accSummary}.",
 		q2SentencePlanTail: " Für {planYear} plant der Haushaltsplan (Ansatz, gerundet auf 1.000 €): {planSummary}.",
 		q2SharedYearDiffIntro:

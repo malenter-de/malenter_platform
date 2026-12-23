@@ -1333,7 +1333,7 @@ export const en: Copy = {
 			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan preliminary-report overviews (rounded to €1,000; not adjusted for inflation).",
 		q2SharedTaxesLabel: "Income and turnover tax shares combined (up to {year})",
 		q2SentenceCombined:
-			"In official statistics for {statYear}, {topLabel} brought in the most at {topAmount}, followed by {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}); all amounts not adjusted for inflation.",
+			"In official statistics for {statYear} (not adjusted for inflation), the largest tax revenues were: {topLabel} ({topAmount}), {secondLabel} ({secondAmount}), and {thirdLabel} ({thirdAmount}).",
 		q2SentenceAccountsTail: " Annual accounts carry the series on to {accYear}: {accSummary}.",
 		q2SentencePlanTail: " For {planYear}, the budget plan estimates (rounded to €1,000): {planSummary}.",
 		q2SharedYearDiffIntro:
