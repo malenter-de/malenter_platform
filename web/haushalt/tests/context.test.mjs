@@ -715,8 +715,8 @@ test("Requirements 1, 2, 3, 4, 5, 6, 7, 8, 9: fixture build satisfies all contex
 
 		assert.equal(
 			nonYearPageCount,
-			23,
-			"Expected 23 pages outside /{year}/ (/, /daten/, /methode/, /glossar/, /ki-fragen/ + 6 trend pages x2 + 404.html)",
+			25,
+			"Expected 25 pages outside /{year}/ (/, /daten/, /methode/, /glossar/, /ki-fragen/, /fragen/ + 6 trend pages x2 + 404.html)",
 		);
 		assert.ok(yearPageCount >= 100, `Expected year pages built, got ${yearPageCount}`);
 

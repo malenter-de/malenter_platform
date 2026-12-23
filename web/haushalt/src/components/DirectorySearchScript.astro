@@ -22,6 +22,8 @@ const inlineScript = `(() => {
 	const skipAlpha = document.querySelector("[data-directory-skip-alpha]");
 	const topicsSection = document.querySelector("[data-directory-topics]");
 	const topicRows = [...document.querySelectorAll("[data-directory-topic-row]")];
+	const questionsSection = document.querySelector("[data-directory-questions]");
+	const questionRows = [...document.querySelectorAll("[data-directory-question-row]")];
 	const groups = [...document.querySelectorAll("[data-dir-group]")];
 	const rows = [...document.querySelectorAll("[data-directory-row]")];
 	const totalEntries = rows.length;
@@ -39,6 +41,7 @@ const inlineScript = `(() => {
 	const countMany = box.dataset.countMany || "{count}";
 	const formatGroupCount = (n) => (n === 1 ? countOne : fillTpl(countMany, { count: n }));
 	const topicsCountEl = topicsSection ? topicsSection.querySelector("[data-directory-group-count]") : null;
+	const questionsCountEl = questionsSection ? questionsSection.querySelector("[data-directory-group-count]") : null;
 
 	const applyFilter = (rawQuery, announce) => {
 		const trimmed = String(rawQuery || "").trim();
@@ -60,6 +63,20 @@ const inlineScript = `(() => {
 			topicsSection.hidden = isFiltering && visibleTopics === 0;
 			if (topicsCountEl) {
 				topicsCountEl.textContent = formatGroupCount(isFiltering ? visibleTopics : topicRows.length);
+			}
+		}
+
+		let visibleQuestions = 0;
+		for (const row of questionRows) {
+			const hay = row.dataset.search || "";
+			const show = isFiltering && matcher.matchesSearchQuery(hay, trimmed);
+			row.hidden = !show;
+			if (show) visibleQuestions += 1;
+		}
+		if (questionsSection) {
+			questionsSection.hidden = !isFiltering || visibleQuestions === 0;
+			if (questionsCountEl) {
+				questionsCountEl.textContent = formatGroupCount(visibleQuestions);
 			}
 		}
 
@@ -100,7 +117,7 @@ const inlineScript = `(() => {
 			if (emptyAskEl) emptyAskEl.hidden = true;
 			return;
 		}
-		const totalHits = visibleTopics + visibleRows;
+		const totalHits = visibleTopics + visibleQuestions + visibleRows;
 		if (emptyAskEl) emptyAskEl.hidden = totalHits !== 0;
 		if (totalHits === 0) {
 			statusEl.textContent = fillTpl(statusNone, { query: trimmed });

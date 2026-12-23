@@ -136,6 +136,7 @@ import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts
 import { fill, tokenize } from "../lib/text.ts";
 import {
 	buildLensTrail,
+	buildResultBridgeLine,
 	buildTermNotes,
 	buildTotalsStripItems,
 	collectRoleGlossaryIds,
@@ -299,6 +300,17 @@ const sourceSupplementItems = !useAccountsAtHero
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
 
+const resultBridge = !isRoot
+	? buildResultBridgeLine({
+			income: nodeIncome,
+			expenses: nodeExpenses,
+			result: nodeResult,
+			kinds: currentNode.kinds,
+			colIdx: currentColIdx,
+			locale,
+		})
+	: null;
+
 const totalsStrip = buildTotalsStripItems({
 	income: nodeIncome,
 	expenses: nodeExpenses,
@@ -309,6 +321,7 @@ const totalsStrip = buildTotalsStripItems({
 	incomePerCapita,
 	expensesPerCapita,
 	resultPerCapita,
+	resultBridge,
 	termTracker: heroTermTracker,
 	supplementNumber: heroSupplementNumber,
 	replaced: !useAccountsAtHero && !heroIsActual ? (nodeFigures?.replaced ?? null) : null,

@@ -20,25 +20,32 @@ import {
 	frozenApiUrl,
 	type GlossaryTermId,
 	routes,
+	statisticsRoute,
 	urlHost,
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
+	getAccounts,
 	getBudget,
+	getFinanceStats,
 	getLens,
 	getPlan,
 	getTaxOverview,
 	getUnit,
+	listDocuments,
 	loadAreaEnglishNames,
 	loadTopics,
+	loadUnitSynonyms,
 	resolveMunicipality,
 	type UnitDetail,
 } from "../lib/api/index.ts";
-import { indexLensTree, resolveYearContext } from "../lib/budget.ts";
-import { prepareDirectory } from "../lib/directory.ts";
+import { hasAccountsResult, indexLensTree, resolveYearContext, selectOverviewHighlights } from "../lib/budget.ts";
+import { prepareDirectory, validateUnitSynonymsAgainstTrees } from "../lib/directory.ts";
+import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
 import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
+import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../lib/questions.ts";
 import {
 	buildDirectorySupplementNotice,
 	buildSourceSupplementItems,
@@ -58,11 +65,14 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics, areasEn, taxOverview] = await Promise.all([
+const [budget, topics, areasEn, taxOverview, unitSynonyms, financeStats, docList] = await Promise.all([
 	getBudget(selected.area.ars),
 	loadTopics(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	getTaxOverview(selected.area.ars),
+	loadUnitSynonyms(selected.area.ars),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	listDocuments(selected.area.ars),
 ]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
@@ -75,6 +85,51 @@ const [taskTree, deptTree] = await Promise.all([
 
 const taskIndex = taskTree ? indexLensTree(taskTree) : null;
 const deptIndex = deptTree ? indexLensTree(deptTree) : null;
+
+if (unitSynonyms.length > 0) {
+	const treesByYear = new Map<number, ReturnType<typeof indexLensTree>>();
+	if (taskIndex) treesByYear.set(sourcePlanYear, taskIndex);
+	for (const p of budget.plans) {
+		if (treesByYear.has(p.plan_year)) continue;
+		const pDetail = await getPlan(selected.area.ars, p.plan_year);
+		if (pDetail.lenses.includes("task")) {
+			treesByYear.set(p.plan_year, indexLensTree(await getLens(selected.area.ars, p.plan_year, "task")));
+		}
+	}
+	validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
+}
+
+const { featuredYear } = selectOverviewHighlights(budget);
+const featuredPlan =
+	featuredYear.best.plan_year === sourcePlanYear ? plan : await getPlan(selected.area.ars, featuredYear.best.plan_year);
+const featuredTaskIndex =
+	featuredYear.best.plan_year === sourcePlanYear
+		? taskIndex
+		: featuredPlan.lenses.includes("task")
+			? indexLensTree(await getLens(selected.area.ars, featuredYear.best.plan_year, "task"))
+			: null;
+const featuredAccounts = hasAccountsResult(featuredYear)
+	? await getAccounts(selected.area.ars, featuredYear.fiscal_year)
+	: null;
+const featuredGfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
+const featuredGfDetails =
+	featuredGfUnits && featuredGfUnits.allUnits.length > 0
+		? await loadGeneralFinanceUnitDetails(selected.area.ars, featuredYear.best.plan_year, featuredGfUnits.allUnits)
+		: new Map();
+const questionsModel = prepareQuestionsPageModel({
+	locale,
+	budget,
+	documents: docList.documents,
+	featuredPlan,
+	featuredTaskIndex,
+	featuredAccounts,
+	generalFinanceDetails: featuredGfDetails,
+	financeStats,
+	topics,
+	taxOverview,
+	areasEn,
+});
+const questionShortcuts = buildDirectoryQuestionShortcuts(questionsModel, locale);
 
 const unitDetailsBySlug = new Map<string, UnitDetail>();
 if (taskIndex && topics.some((tp) => isTopicItemsMode(tp))) {
@@ -122,6 +177,8 @@ const directory = prepareDirectory({
 	fiscalYear,
 	locale,
 	topics,
+	unitSynonyms,
+	questionShortcuts,
 	unitDetailsBySlug,
 	areasEn,
 	taxOverview,
@@ -238,7 +295,18 @@ const termNotes = buildTermNotes(termIds, locale);
 					<p id="dir-search-hint" class="dir-search-hint">{dirCopy.searchHint}</p>
 					<p class="dir-search-status" role="status" aria-live="polite" aria-atomic="true" data-directory-status></p>
 					<p class="dir-search-empty-ask" data-directory-empty-ask hidden>
-						{dirCopy.searchEmptyAskPrefix}{" "}
+						<span>{dirCopy.searchEmptyAskPrefix}</span>{" "}
+						<a class="dir-ask-ai-link" href={routes.questions[locale]} data-directory-empty-questions-link>
+							{t.nav.questions}
+						</a>
+						{financeStats && (
+							<a class="dir-ask-ai-link" href={statisticsRoute(locale)} data-directory-empty-stats-link>
+								{t.nav.statistics}
+							</a>
+						)}
+						<a class="dir-ask-ai-link" href={routes.glossary[locale]} data-directory-empty-glossary-link>
+							{t.nav.glossary}
+						</a>
 						<a class="dir-ask-ai-link" href={routes.askAi[locale]} data-directory-empty-ask-link>
 							{t.nav.askAi}
 						</a>
@@ -353,6 +421,49 @@ const termNotes = buildTermNotes(termIds, locale);
 										<span class="dir-amount-missing">{topic.notReportedLabel}</span>
 									)}
 								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+
+			{directory.questions.length > 0 && (
+				<section
+					id="dir-questions"
+					class="dir-group dir-questions-section"
+					aria-labelledby="dir-questions-heading"
+					data-directory-questions
+					hidden
+				>
+					<div class="dir-group-head">
+						<h2 id="dir-questions-heading" class="dir-topics-title display-md">
+							{dirCopy.questionsHeading}
+						</h2>
+						<span class="dir-group-count" data-directory-group-count>
+							{directory.questions.length === 1
+								? dirCopy.listCountOne
+								: fill(dirCopy.listCountMany, { count: directory.questions.length })}
+						</span>
+					</div>
+
+					<ul class="dir-list">
+						{directory.questions.map((item) => (
+							<li
+								class="dir-row dir-question-row"
+								data-directory-question-row={item.id}
+								data-search={item.searchText}
+								data-slot="neutral"
+								hidden
+							>
+								<span class="dir-swatch slot-neutral" aria-hidden="true"></span>
+								<div class="dir-main">
+									<a class="dir-question-link" href={item.href} data-directory-question-link>
+										{item.question}
+									</a>
+									<p class="dir-topic-desc">{item.figure}</p>
+								</div>
+								<span class="dir-kind">{dirCopy.questionsKind}</span>
+								<span class="dir-amount" aria-hidden="true"></span>
 							</li>
 						))}
 					</ul>
@@ -779,7 +890,7 @@ const termNotes = buildTermNotes(termIds, locale);
 	background: var(--surface-2);
 }
 
-.dir-row:has(.dir-link:focus-visible) {
+.dir-row:has(.dir-link:focus-visible, .dir-question-link:focus-visible) {
 	outline: var(--arbo-focus-width) solid var(--focus);
 	outline-offset: -2px;
 	border-radius: var(--radius);
@@ -799,7 +910,8 @@ const termNotes = buildTermNotes(termIds, locale);
 	gap: 0.15rem 0.45rem;
 }
 
-.dir-link {
+.dir-link,
+.dir-question-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
@@ -810,13 +922,15 @@ const termNotes = buildTermNotes(termIds, locale);
 	overflow-wrap: anywhere;
 }
 
-.dir-link::after {
+.dir-link::after,
+.dir-question-link::after {
 	content: "";
 	position: absolute;
 	inset: 0;
 }
 
-.dir-link:hover {
+.dir-link:hover,
+.dir-question-link:hover {
 	color: var(--blue-hover);
 }
 

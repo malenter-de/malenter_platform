@@ -17,6 +17,12 @@ import { resolveAreaEnglishName } from "./instance-config.ts";
 import type { TermTextSegment } from "./terms.ts";
 import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
 
+export interface ResultBridgeLine {
+	amount: number;
+	shortText: string;
+	exactText: string;
+}
+
 export interface TotalsStripItem {
 	kind: "income" | "expenses" | "result";
 	label: string;
@@ -38,6 +44,8 @@ export interface TotalsStripItem {
 		roundedLabel: string;
 		exactLabel: string;
 	} | null;
+	/** Quiet bridging line below the result when income minus expenses differs from result (M4). */
+	bridge?: ResultBridgeLine | null;
 	/** Marks the headline expenses figure for automated checks. */
 	isHeadline?: boolean;
 }
@@ -77,6 +85,7 @@ import type {
 	Correction,
 	Document,
 	FiscalYear,
+	KindFigures,
 	LensId,
 	Node,
 	NodeKind,
@@ -115,7 +124,7 @@ import {
 	getDocumentCorrections,
 	nodeResultTotalCorrections,
 } from "./corrections.ts";
-import { explainNode } from "./explain.ts";
+import { explainNode, FEEDS_FINANCIAL, FEEDS_INTERNAL } from "./explain.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -145,6 +154,90 @@ export interface TotalsStripModel {
 	items: TotalsStripItem[];
 }
 
+/**
+ * Build the quiet bridging line below the result total on area, group and unit
+ * pages whenever `income - expenses` differs from the printed `result` (M4).
+ * Names only the non-ordinary parts (internal charges, interest) that the plan
+ * actually prints as non-zero. Returns null when the result matches
+ * `income - expenses` (or differs only by tiny rounding with zero printed
+ * non-ordinary rows).
+ */
+export function buildResultBridgeLine(params: {
+	income: number | null;
+	expenses: number | null;
+	result: number | null;
+	kinds?: readonly KindFigures[] | null;
+	colIdx: number;
+	locale: Locale;
+}): ResultBridgeLine | null {
+	const { income, expenses, result, kinds, colIdx, locale } = params;
+	if (income === null || expenses === null || result === null) return null;
+	const diff = result - (income - expenses);
+	if (diff === 0) return null;
+
+	const ts = copy[locale].totalsStrip;
+	let internalSum = 0;
+	let financialSum = 0;
+	let hasInternalRow = false;
+	let hasFinancialRow = false;
+	let completeInternal = true;
+	let completeFinancial = true;
+
+	if (kinds && kinds.length > 0 && colIdx >= 0) {
+		for (const kind of kinds) {
+			const val = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+			if (kind.feeds === FEEDS_INTERNAL) {
+				hasInternalRow = true;
+				if (val === null) completeInternal = false;
+				else internalSum += kind.sign * val;
+			} else if (kind.feeds === FEEDS_FINANCIAL) {
+				hasFinancialRow = true;
+				if (val === null) completeFinancial = false;
+				else financialSum += kind.sign * val;
+			}
+		}
+	} else {
+		completeInternal = false;
+		completeFinancial = false;
+	}
+
+	// Pure rounding difference with all non-ordinary rows printed as zero: no bridging line.
+	if (
+		hasInternalRow &&
+		hasFinancialRow &&
+		completeInternal &&
+		completeFinancial &&
+		internalSum === 0 &&
+		financialSum === 0 &&
+		Math.abs(diff) <= 4
+	) {
+		return null;
+	}
+
+	let tpl: string;
+	if (internalSum !== 0 && financialSum === 0 && (!hasFinancialRow || completeFinancial)) {
+		tpl = ts.bridgeInternal;
+	} else if (financialSum !== 0 && internalSum === 0 && (!hasInternalRow || completeInternal)) {
+		tpl = ts.bridgeInterest;
+	} else if (internalSum !== 0 && financialSum !== 0) {
+		tpl = ts.bridgeBoth;
+	} else if (internalSum !== 0) {
+		tpl = ts.bridgeInternal;
+	} else if (financialSum !== 0) {
+		tpl = ts.bridgeInterest;
+	} else if (hasInternalRow && hasFinancialRow && completeInternal && completeFinancial) {
+		tpl = ts.bridgeOther;
+	} else {
+		tpl = ts.bridgeBoth;
+	}
+
+	return {
+		amount: diff,
+		shortText: fill(tpl, { amount: formatSignedChange(diff, locale) }),
+		exactText: fill(tpl, { amount: formatSignedChangeExact(diff, locale) }),
+	};
+}
+
 /** Build the three totals-strip items (income, expenses, result with year, basis, word and optional per-resident line). */
 export function buildTotalsStripItems(params: {
 	income: number | null;
@@ -156,6 +249,7 @@ export function buildTotalsStripItems(params: {
 	incomePerCapita?: PerCapitaAmount | null;
 	expensesPerCapita?: PerCapitaAmount | null;
 	resultPerCapita?: PerCapitaAmount | null;
+	resultBridge?: ResultBridgeLine | null;
 	termTracker?: SectionTermTracker;
 	/** Applied supplement number when the active plan carries a supplementary budget (for "inkl. 1. Nachtrag"). */
 	supplementNumber?: number | null;
@@ -172,6 +266,7 @@ export function buildTotalsStripItems(params: {
 		incomePerCapita,
 		expensesPerCapita,
 		resultPerCapita,
+		resultBridge,
 		termTracker,
 		supplementNumber,
 		replaced,
@@ -250,6 +345,7 @@ export function buildTotalsStripItems(params: {
 				perCapita: resultPerCapita
 					? { roundedLabel: resultPerCapita.roundedLabel, exactLabel: resultPerCapita.exactLabel }
 					: null,
+				bridge: resultBridge ?? null,
 			},
 		],
 	};

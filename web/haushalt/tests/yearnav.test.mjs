@@ -361,8 +361,8 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 
 		// --- Req 8 (updated for hh-nav-kiss): Desktop header links & identical phone <details> "Menü" ---
 		for (const [route, expectedNav, menuWord] of [
-			["/", ["Start", "Aufgaben A–Z", "Über die Jahre"], "Menü"],
-			["/en/", ["Home", "Tasks A–Z", "Over the years"], "Menu"],
+			["/", ["Start", "Aufgaben A–Z", "Über die Jahre", "Häufige Fragen"], "Menü"],
+			["/en/", ["Home", "Tasks A–Z", "Over the years", "Common questions"], "Menu"],
 		]) {
 			const html = await readFile(routeToDistFile(distFixture, route), "utf8");
 			const navLinksHtml = html.match(/<nav\b[^>]*class="nav-links[^"]*"[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? "";
@@ -400,6 +400,7 @@ test("Requirements 1–10 (built fixture & accounts fixture): year menu, status 
 			"Start",
 			"Aufgaben A–Z",
 			"Über die Jahre",
+			"Häufige Fragen",
 			"KI fragen",
 			"Glossar",
 			"Quellen und Daten",

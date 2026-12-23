@@ -14,6 +14,7 @@ import {
 	listDocuments,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
+import { buildDataGaps } from "../lib/data-gaps.ts";
 import { buildFinanceStatsMethodBody } from "../lib/finance-stats.ts";
 import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
 import { buildPerCapitaMethodBody } from "../lib/population.ts";
@@ -72,6 +73,11 @@ const accountsDocs = docList.documents.filter((doc) => doc.kind === "annual_acco
 const accountsPayloads = await Promise.all(accountsDocs.map((doc) => getAccounts(selected.area.ars, doc.plan_year)));
 const hasAccounts = accountsPayloads.length > 0;
 const hasPopulation = population !== null;
+const dataGaps = buildDataGaps({
+	documents: docList.documents,
+	financeStats,
+	locale,
+});
 
 const methodSections = (() => {
 	let baseSections = t.pages.method.sections;
@@ -204,6 +210,27 @@ const methodTrail = [
 			<section class="method-item" data-method-section={section.id}>
 				<h2 class="display-md">{section.heading}</h2>
 				<p>{section.body}</p>
+				{section.id === "missing" && dataGaps.length > 0 && (
+					<ul class="held-back-list data-gaps-list" data-data-gaps-list>
+						{dataGaps.map((gap) => (
+							<li data-data-gap={gap.id}>
+								<strong>{gap.title}:</strong> {gap.sentence}
+								{gap.link && (
+									<>
+										{" "}
+										<a
+											class="method-supp-link"
+											href={gap.link.href}
+											rel={gap.link.external ? "noopener noreferrer external" : undefined}
+										>
+											{gap.link.label}
+										</a>
+									</>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
 				{section.id === "supplements" && supplementPageLinks.length > 0 && (
 					<>
 						<p>{t.pages.method.supplementsSection.linksLead}</p>

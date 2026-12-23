@@ -287,6 +287,16 @@ export interface AllIndicatorsTableModel {
 	csvFileName: string;
 }
 
+/** One sentence for a key indicator whose reported values are all zero (M3: no chart). */
+export interface ZeroIndicatorNoteModel {
+	code: string;
+	label: string;
+	firstYear: number;
+	lastYear: number;
+	sentence: string;
+	sourcePublisher: string;
+}
+
 /** Complete build-time model for `/statistik/` and `/en/statistics/`. */
 export interface FinanceStatsPageModel {
 	firstYear: number;
@@ -297,8 +307,10 @@ export interface FinanceStatsPageModel {
 	yearsDesc: readonly number[];
 	sources: readonly FinanceStatsSourceCard[];
 	debtChart: DebtChartModel | null;
+	debtZeroNote: ZeroIndicatorNoteModel | null;
 	euroDebt: EuroDebtPanelModel | null;
 	indicatorCharts: readonly SmallIndicatorChartModel[];
+	zeroIndicators: readonly ZeroIndicatorNoteModel[];
 	taxRatesChart: TaxRatesChartModel | null;
 	allTable: AllIndicatorsTableModel;
 }
@@ -978,10 +990,40 @@ function niceCeil(maxVal: number): number {
 	return Math.round(nice * mag * 100) / 100;
 }
 
-function buildBarYTicks(values: readonly number[], unit: FinanceIndicatorUnit, locale: Locale): ChartYTick[] {
+/** Return true when an indicator has at least one reported value and every value is 0. */
+export function isSeriesAllZero(series: Pick<FinanceIndicatorSeries, "values">): boolean {
+	return series.values.length > 0 && series.values.every((v) => v.value === 0);
+}
+
+/**
+ * Remove any axis tick whose formatted label duplicates an earlier tick so a
+ * chart axis never prints two identical labels (such as "0 € / 1 € / 1 €").
+ * Keeps the baseline (0) and the outermost tick when a middle tick collides.
+ */
+export function deduplicateAxisTicks(ticks: readonly ChartYTick[]): ChartYTick[] {
+	if (ticks.length <= 1) return [...ticks];
+	const kept: ChartYTick[] = [];
+	const seen = new Set<string>();
+	for (let i = 0; i < ticks.length; i++) {
+		const tick = ticks[i];
+		const isLast = i === ticks.length - 1;
+		if (!seen.has(tick.label)) {
+			seen.add(tick.label);
+			kept.push(tick);
+		} else if (isLast && kept.length > 0 && kept[kept.length - 1].value !== 0) {
+			kept[kept.length - 1] = tick;
+		}
+	}
+	return kept;
+}
+
+export function buildBarYTicks(values: readonly number[], unit: FinanceIndicatorUnit, locale: Locale): ChartYTick[] {
 	const maxPos = Math.max(0, ...values);
 	const minNeg = Math.min(0, ...values);
-	const top = niceCeil(maxPos);
+	let top = niceCeil(maxPos);
+	if (unit === "EUR_per_resident" && maxPos > 0 && top < 2) {
+		top = 2;
+	}
 	const ticks: number[] = [];
 	if (minNeg < 0) {
 		ticks.push(-niceCeil(Math.abs(minNeg)));
@@ -990,10 +1032,12 @@ function buildBarYTicks(values: readonly number[], unit: FinanceIndicatorUnit, l
 	if (top > 0) {
 		ticks.push(Math.round((top / 2) * 100) / 100, top);
 	}
-	return ticks.map((v) => ({
-		value: v,
-		label: formatStatValue(v, unit, locale, { shortEur: true }).display,
-	}));
+	return deduplicateAxisTicks(
+		ticks.map((v) => ({
+			value: v,
+			label: formatStatValue(v, unit, locale, { shortEur: true }).display,
+		})),
+	);
 }
 
 function buildRateYTicks(values: readonly number[], locale: Locale): ChartYTick[] {
@@ -1001,10 +1045,12 @@ function buildRateYTicks(values: readonly number[], locale: Locale): ChartYTick[
 	const maxVal = Math.max(...values);
 	const hi = Math.max(100, Math.ceil((maxVal + 20) / 100) * 100);
 	const mid = Math.round(hi / 2);
-	return [0, mid, hi].map((v) => ({
-		value: v,
-		label: formatPercentValue(v, locale),
-	}));
+	return deduplicateAxisTicks(
+		[0, mid, hi].map((v) => ({
+			value: v,
+			label: formatPercentValue(v, locale),
+		})),
+	);
 }
 
 function escapeCsvCell(value: string): string {
@@ -1269,7 +1315,28 @@ export function prepareFinanceStatsPageModel(
 		),
 	);
 	let debtChart: DebtChartModel | null = null;
-	if (primaryDebtSeries && debtSpan.yearsAsc.length > 0) {
+	let debtZeroNote: ZeroIndicatorNoteModel | null = null;
+	if (primaryDebtSeries && debtSpan.yearsAsc.length > 0 && isSeriesAllZero(primaryDebtSeries)) {
+		const label = seriesLabel(primaryDebtSeries, locale);
+		const src = sourcesByKey.get(primaryDebtSeries.source_key);
+		const sourcePublisher = src?.publisher ?? primaryDebtSeries.source_key;
+		const seriesFirst = Math.min(...primaryDebtSeries.values.map((v) => v.fiscal_year));
+		const seriesLast = Math.max(...primaryDebtSeries.values.map((v) => v.fiscal_year));
+		debtZeroNote = {
+			code: primaryDebtSeries.code,
+			label,
+			firstYear: seriesFirst,
+			lastYear: seriesLast,
+			sentence: fill(fsCopy.zeroSeriesSentence, {
+				label,
+				firstYear: seriesFirst,
+				lastYear: seriesLast,
+				zero: formatStatValue(0, primaryDebtSeries.unit, locale).display,
+				source: sourcePublisher,
+			}),
+			sourcePublisher,
+		};
+	} else if (primaryDebtSeries && debtSpan.yearsAsc.length > 0) {
 		const label = seriesLabel(primaryDebtSeries, locale);
 		const unitLabel = fsCopy.units[primaryDebtSeries.unit];
 		const slots = buildSeriesBarSlots(primaryDebtSeries, debtSpan.yearsAsc, locale);
@@ -1470,14 +1537,36 @@ export function prepareFinanceStatsPageModel(
 		}
 	}
 
-	// --- Section (b): Seven small per-resident indicator bar charts ---
+	// --- Section (b): Key per-resident indicators (M3: zero-throughout series become one sentence, no chart) ---
 	const keyIndicatorSeriesList = KEY_INDICATOR_CODES.map((code) => byCode.get(code)).filter(
 		(s): s is FinanceIndicatorSeries => s !== undefined && s.values.length > 0,
 	);
 	const keyIndicatorsSpan = collectSeriesYearSpan(keyIndicatorSeriesList);
 	const indicatorCharts: SmallIndicatorChartModel[] = [];
+	const zeroIndicators: ZeroIndicatorNoteModel[] = [];
 	for (const series of keyIndicatorSeriesList) {
 		const label = seriesLabel(series, locale);
+		const src = sourcesByKey.get(series.source_key);
+		const sourcePublisher = src?.publisher ?? series.source_key;
+		if (isSeriesAllZero(series)) {
+			const seriesFirst = Math.min(...series.values.map((v) => v.fiscal_year));
+			const seriesLast = Math.max(...series.values.map((v) => v.fiscal_year));
+			zeroIndicators.push({
+				code: series.code,
+				label,
+				firstYear: seriesFirst,
+				lastYear: seriesLast,
+				sentence: fill(fsCopy.zeroSeriesSentence, {
+					label,
+					firstYear: seriesFirst,
+					lastYear: seriesLast,
+					zero: formatStatValue(0, series.unit, locale).display,
+					source: sourcePublisher,
+				}),
+				sourcePublisher,
+			});
+			continue;
+		}
 		const unitLabel = fsCopy.units[series.unit];
 		const slots = buildSeriesBarSlots(series, keyIndicatorsSpan.yearsAsc, locale);
 		const presentValues = series.values.map((v) => v.value);
@@ -1485,7 +1574,6 @@ export function prepareFinanceStatsPageModel(
 		const censusBreaks = resolvedBreaks.marks;
 		const latest = series.values[series.values.length - 1];
 		const latestFmt = formatStatValue(latest.value, series.unit, locale);
-		const src = sourcesByKey.get(series.source_key);
 
 		const firstPt = series.values[0];
 		const firstFmt = formatStatValue(firstPt.value, series.unit, locale);
@@ -1511,7 +1599,7 @@ export function prepareFinanceStatsPageModel(
 			latestDisplay: latestFmt.display,
 			latestExact: latestFmt.exact,
 			latestTag: fill(fsCopy.indicatorLatestTag, { year: latest.fiscal_year, amount: latestFmt.display }),
-			sourcePublisher: src?.publisher ?? "",
+			sourcePublisher,
 		});
 	}
 
@@ -1583,8 +1671,10 @@ export function prepareFinanceStatsPageModel(
 		yearsDesc,
 		sources,
 		debtChart,
+		debtZeroNote,
 		euroDebt,
 		indicatorCharts,
+		zeroIndicators,
 		taxRatesChart,
 		allTable: {
 			yearsAsc,

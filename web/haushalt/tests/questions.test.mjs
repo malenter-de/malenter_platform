@@ -1,0 +1,892 @@
+// Tests for the hh-questions package:
+// - Req 1 & 2: Static /fragen/ and /en/questions/ pages (no client-side script,
+//   no FAQPage markup, intro <= 5 short sentences, ordered questions, figure
+//   first + 1–2 short sentences < 20 words + 1 link, computed by the same
+//   helpers as target pages with figure parity verified against built target
+//   pages, no figure/year/unit code in copy, omitted when data absent).
+// - Req 3: Honest no (5 gaps) from one single source shared by /fragen/ and
+//   /methode/ ("Was noch fehlt").
+// - Req 4: Discoverability in main nav (4th entry), footer, start page after
+//   "Häufig gesucht" and below "KI fragen", empty directory search, /ki-fragen/
+//   back-link, top/bottom of /fragen/, /404.html, and /llms.txt.
+// - Req 5: Directory search with validated instance unit synonyms, non-unit
+//   everyday words leading to /fragen/#<anchor>, and expanded zero-hit links.
+// - Req 6 (M4): Quiet bridging line below result on area/group/unit pages where
+//   income - expenses differs from printed result, naming only non-zero parts.
+// - Req 7 (M3): Zero-throughout series on /statistik/ rendered as one plain
+//   sentence (no chart, row kept in full table) + zero duplicate axis tick
+//   labels on /statistik/ and /entwicklung/.
+// - Req 8: Proven outside-core-budget note on 0 EUR unit pages only.
+// - Live Chromium CDP + axe-core at 375 px & 1,280 px, light & dark, print.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { copy } from "../src/copy/index.ts";
+import { questionIds, routes } from "../src/i18n/routes.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { buildDataGaps, DATA_GAP_IDS } from "../src/lib/data-gaps.ts";
+import { validateUnitSynonymsAgainstTrees } from "../src/lib/directory.ts";
+import { FEEDS_FINANCIAL, FEEDS_INTERNAL } from "../src/lib/explain.ts";
+import { buildBarYTicks, deduplicateAxisTicks, isSeriesAllZero } from "../src/lib/finance-stats.ts";
+import {
+	parseInstanceOutsideCoreBudgetNotes,
+	parseInstanceUnitSynonyms,
+	resolveOutsideCoreBudgetNote,
+} from "../src/lib/instance-config.ts";
+import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../src/lib/questions.ts";
+import { buildResultBridgeLine } from "../src/lib/view-helpers.ts";
+import { loadAxeCoreSource } from "./helpers/axe.mjs";
+import { buildSiteCached } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const taxesFixtureDir = path.join(__dirname, "fixture-taxes");
+const taxesApiRoot = path.join(taxesFixtureDir, "api");
+const popFixtureApiRoot = path.join(__dirname, "fixture/population/api");
+const statsFixtureApiRoot = path.join(__dirname, "fixture/finanzstatistik/api");
+
+function routeToDistFile(distDir, route) {
+	if (route === "/" || route === "") return path.join(distDir, "index.html");
+	if (route.endsWith(".html") || route.endsWith(".txt") || route.endsWith(".xml")) {
+		return path.join(distDir, route.replace(/^\/+/, ""));
+	}
+	return path.join(distDir, route.replace(/^\/+/, ""), "index.html");
+}
+
+function stripTags(html) {
+	return html
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&nbsp;/g, "\u00a0")
+		.replace(/&amp;/g, "&")
+		.replace(/&ndash;/g, "–")
+		.replace(/&#x2013;/g, "–")
+		.replace(/&minus;/g, "−")
+		.replace(/&#x2212;/g, "−")
+		.replace(/&euro;/g, "€")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&#39;/g, "'")
+		.replace(/&quot;/g, '"')
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function splitSentences(text) {
+	return text
+		.replace(/\b(Mio|Mrd|Tsd|bzw|ca|z\.\s*B)\./g, "$1\u0000")
+		.replace(/(\d+)\.\s+(?=\d|[A-Za-zÄÖÜäöüß])/g, "$1\u0000 ")
+		.split(/(?<=[.!?])\s+/)
+		.map((s) => s.replaceAll("\u0000", ".").trim())
+		.filter(Boolean);
+}
+
+function countWords(sentence) {
+	return sentence
+		.replace(/[.,;:!?()"„“‚‘–—/]/g, " ")
+		.split(/\s+/)
+		.filter((w) => w.length > 0 && w !== "-" && w !== "·").length;
+}
+
+function collectStrings(obj, prefix = "", out = []) {
+	if (typeof obj === "string") {
+		out.push({ key: prefix, value: obj });
+	} else if (Array.isArray(obj)) {
+		for (let i = 0; i < obj.length; i += 1) {
+			collectStrings(obj[i], `${prefix}[${i}]`, out);
+		}
+	} else if (obj && typeof obj === "object") {
+		for (const [k, v] of Object.entries(obj)) {
+			collectStrings(v, prefix ? `${prefix}.${k}` : k, out);
+		}
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------------------
+// 1. Pure unit tests: data gaps, synonyms, outside-core-budget, M4, M3, copy
+// ---------------------------------------------------------------------------
+
+test("Req 3 & copy hygiene: data gaps share one source, sentences stay under 20 words, copy holds no figures/years/codes", () => {
+	for (const locale of ["de", "en"]) {
+		const gaps = buildDataGaps({
+			documents: [],
+			financeStats: {
+				release: { label: "2026-01-01.1", released_at: "2026-01-01", licence: "DL-DE-BY-2.0" },
+				sources: [
+					{
+						key: "wegweiser_finances",
+						title: "Wegweiser Kommune – Finanzen",
+						publisher: "Muster-Stiftung",
+						address: "https://example.invalid/wegweiser",
+						licence: "CC0-1.0",
+					},
+				],
+				area: { ars: "999990000000", name: "Musterstadt" },
+				indicators: [],
+			},
+			locale,
+		});
+
+		assert.deepEqual(
+			gaps.map((g) => g.id),
+			[...DATA_GAP_IDS],
+			`${locale}: buildDataGaps must emit the 5 canonical honest-no gaps in order`,
+		);
+		for (const gap of gaps) {
+			const sentences = splitSentences(gap.sentence);
+			assert.ok(sentences.length >= 1 && sentences.length <= 2, `${locale} ${gap.id}: 1–2 sentences`);
+			for (const s of sentences) {
+				assert.ok(countWords(s) < 20, `${locale} ${gap.id}: sentence has ${countWords(s)} words (>= 20): "${s}"`);
+			}
+			if (gap.link) {
+				assert.ok(gap.link.href.length > 0, `${locale} ${gap.id}: link href required`);
+				assert.ok(gap.link.label.length > 0, `${locale} ${gap.id}: link label required`);
+			}
+		}
+		const cmpGap = gaps.find((g) => g.id === "municipality-comparison");
+		assert.equal(cmpGap?.link.href, "https://example.invalid/wegweiser");
+		assert.equal(cmpGap?.link.external, true);
+
+		// Copy hygiene: no hardcoded 4-digit year, euro figure, or dotted unit code in questions / dataGaps copy.
+		const strings = [
+			...collectStrings(copy[locale].questions, `${locale}.questions`),
+			...collectStrings(copy[locale].dataGaps, `${locale}.dataGaps`),
+		];
+		for (const { key, value } of strings) {
+			assert.doesNotMatch(value, /\b20\d{2}\b/, `${key} must not hardcode a fiscal year: "${value}"`);
+			assert.doesNotMatch(value, /\d+\s*(?:€|EUR|Mio\.|Tsd\.)/, `${key} must not hardcode a euro amount: "${value}"`);
+			assert.doesNotMatch(value, /\b\d\.\d\.\d(?:\.\d{2})?\b/, `${key} must not hardcode a unit code: "${value}"`);
+			assert.doesNotMatch(value, /\b\d{6}\b/, `${key} must not hardcode a 6-digit product code: "${value}"`);
+		}
+	}
+});
+
+test("Req 5 & Req 8: unit_synonyms validation and outside_core_budget parsing/resolution", () => {
+	const toml = `
+[[unit_synonyms]]
+codes = ["1.1.1"]
+terms_de = ["Bürgermeister", "Gemeindevertretung"]
+terms_en = ["mayor", "council"]
+
+[[unit_synonyms]]
+unit_names = ["Brandschutz und Rettung"]
+terms_de = ["Feuerwehr"]
+
+[[outside_core_budget]]
+codes = ["1.1.2.2"]
+note_de = "Die Aufgabe liegt seit 2010 beim Zweckverband Musterkreis (Haushaltsplan 2026, S. 42)."
+note_en = "This task has rested with Zweckverband Musterkreis since 2010 (Budget plan 2026, p. 42)."
+`;
+	const synonyms = parseInstanceUnitSynonyms(toml);
+	assert.equal(synonyms.length, 2);
+	assert.deepEqual(synonyms[0].termsDe, ["Bürgermeister", "Gemeindevertretung"]);
+
+	const fakeTree = {
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plan_year: 2026,
+		lens: "task",
+		nodes: [
+			{ id: "root", kind: "root", label: "Gesamthaushalt", parent: null, figures: [] },
+			{
+				id: "unit-a",
+				kind: "unit",
+				code: "1.1.1",
+				label: "Gremien und Verwaltung",
+				parent: "root",
+				unit: { slug: "produktbudget-11101", code: "1.1.1", name: "Gremien und Verwaltung" },
+				figures: [],
+			},
+			{
+				id: "unit-b",
+				kind: "unit",
+				code: "1.2.1",
+				label: "Brandschutz und Rettung",
+				parent: "root",
+				unit: { slug: "produktbudget-12101", code: "1.2.1", name: "Brandschutz und Rettung" },
+				figures: [],
+			},
+		],
+	};
+	const idx = indexLensTree(fakeTree);
+	assert.doesNotThrow(() => validateUnitSynonymsAgainstTrees(synonyms, [idx]));
+
+	// Dead target must fail loudly at build time.
+	const deadSynonym = parseInstanceUnitSynonyms(`
+[[unit_synonyms]]
+codes = ["9.9.9.99"]
+terms_de = ["Geisteramt"]
+`);
+	assert.throws(() => validateUnitSynonymsAgainstTrees(deadSynonym, [idx]), /9\.9\.9\.99/);
+
+	// outside_core_budget parsing and resolution
+	const notes = parseInstanceOutsideCoreBudgetNotes(toml);
+	assert.equal(notes.length, 1);
+	const matchedDe = resolveOutsideCoreBudgetNote({ code: "1.1.2.2", key: "11203" }, notes, "de");
+	assert.ok(matchedDe?.includes("Haushaltsplan 2026, S. 42"));
+	const matchedEn = resolveOutsideCoreBudgetNote({ code: "1.1.2.2", key: "11203" }, notes, "en");
+	assert.ok(matchedEn?.includes("Budget plan 2026, p. 42"));
+	assert.equal(resolveOutsideCoreBudgetNote({ code: "1.1.1", key: "11101" }, notes, "de"), null);
+
+	// Missing note_en must throw during parsing.
+	assert.throws(
+		() =>
+			parseInstanceOutsideCoreBudgetNotes(`
+[[outside_core_budget]]
+codes = ["1.1.2.2"]
+note_de = "Ohne englische Fassung."
+`),
+		/note_en/,
+	);
+});
+
+test("Req 6 (M4): buildResultBridgeLine handles equal totals, rounding, internal-only, interest-only, and both", () => {
+	// Equal totals -> null
+	assert.equal(
+		buildResultBridgeLine({ income: 100000, expenses: 300000, result: -200000, kinds: [], colIdx: 0, locale: "de" }),
+		null,
+	);
+
+	// Pure rounding <= 4 EUR with both internal and financial explicitly zero -> null
+	const zeroNonOrdinary = [
+		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
+		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+	];
+	assert.equal(
+		buildResultBridgeLine({
+			income: 100000,
+			expenses: 300000,
+			result: -200002,
+			kinds: zeroNonOrdinary,
+			colIdx: 0,
+			locale: "de",
+		}),
+		null,
+	);
+
+	// Internal only (financial explicitly 0) -> mentions internal, NOT interest
+	const internalOnly = [
+		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [14000] },
+		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [0] },
+	];
+	const bIntDe = buildResultBridgeLine({
+		income: 100000,
+		expenses: 300000,
+		result: -214000,
+		kinds: internalOnly,
+		colIdx: 0,
+		locale: "de",
+	});
+	assert.ok(bIntDe);
+	assert.match(bIntDe.shortText, /interne Verrechnungen/i);
+	assert.doesNotMatch(bIntDe.shortText, /Zinsen/i);
+	assert.equal(bIntDe.amount, -14000);
+
+	// Interest only (internal explicitly 0) -> mentions interest, NOT internal
+	const interestOnly = [
+		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [0] },
+		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [25000] },
+	];
+	const bFinEn = buildResultBridgeLine({
+		income: 100000,
+		expenses: 300000,
+		result: -225000,
+		kinds: interestOnly,
+		colIdx: 0,
+		locale: "en",
+	});
+	assert.ok(bFinEn);
+	assert.match(bFinEn.shortText, /interest/i);
+	assert.doesNotMatch(bFinEn.shortText, /internal/i);
+
+	// Both non-zero -> mentions both
+	const bothKinds = [
+		{ row: 24, feeds: FEEDS_INTERNAL, sign: -1, amounts: [10000] },
+		{ row: 19, feeds: FEEDS_FINANCIAL, sign: -1, amounts: [5000] },
+	];
+	const bBothDe = buildResultBridgeLine({
+		income: 100000,
+		expenses: 300000,
+		result: -215000,
+		kinds: bothKinds,
+		colIdx: 0,
+		locale: "de",
+	});
+	assert.ok(bBothDe);
+	assert.match(bBothDe.shortText, /interne Verrechnungen und Zinsen/i);
+});
+
+test("Req 7 (M3): isSeriesAllZero, buildBarYTicks, and deduplicateAxisTicks prevent zero-charts and duplicate labels", () => {
+	assert.equal(
+		isSeriesAllZero({
+			values: [
+				{ fiscal_year: 2021, value: 0 },
+				{ fiscal_year: 2022, value: 0 },
+				{ fiscal_year: 2023, value: 0 },
+			],
+		}),
+		true,
+	);
+	assert.equal(isSeriesAllZero({ values: [] }), false);
+	assert.equal(
+		isSeriesAllZero({
+			values: [
+				{ fiscal_year: 2021, value: 0 },
+				{ fiscal_year: 2022, value: 1 },
+			],
+		}),
+		false,
+	);
+
+	// Never emit duplicate formatted labels even on tiny/zero ranges.
+	for (const values of [[0], [0, 0.2], [0, 0.5], [0, 1], [0, 2], [0, 3], [0, 5], [0, 10], [0, 1000]]) {
+		const ticks = buildBarYTicks(values, "EUR_per_resident", "de");
+		const labels = ticks.map((t) => t.label);
+		assert.equal(
+			new Set(labels).size,
+			labels.length,
+			`Duplicate tick labels for values=${values.join(",")}: ${labels.join(", ")}`,
+		);
+	}
+
+	const deduped = deduplicateAxisTicks([
+		{ value: 0, label: "0 €" },
+		{ value: 0.2, label: "0 €" },
+		{ value: 0.8, label: "1 €" },
+		{ value: 1.0, label: "1 €" },
+	]);
+	assert.deepEqual(
+		deduped.map((t) => t.label),
+		["0 €", "1 €"],
+	);
+});
+
+test("Req 1 & 2: prepareQuestionsPageModel omits questions lacking instance data and keeps every sentence < 20 words", async () => {
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const plan2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const task2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const taskIndex = indexLensTree(task2026);
+
+	for (const locale of ["de", "en"]) {
+		// Without financeStats and without supplements -> Q4 (nachtrag) and Q8 (grundsteuer-hebesaetze) must be omitted.
+		const minimal = prepareQuestionsPageModel({
+			locale,
+			budget,
+			documents,
+			featuredPlan: { ...plan2026, supplements: [] },
+			featuredTaskIndex: taskIndex,
+			featuredAccounts: null,
+			generalFinanceDetails: new Map(),
+			financeStats: null,
+			topics: [],
+			taxOverview: null,
+			areasEn: null,
+			supplementedYear: null,
+		});
+		const ids = minimal.items.map((item) => item.id);
+		assert.equal(ids.includes("nachtrag"), false, `${locale}: Q4 must be omitted when no supplement exists`);
+		assert.equal(ids.includes("grundsteuer-hebesaetze"), false, `${locale}: Q8 must be omitted without tax rates`);
+		assert.ok(minimal.introSentences.length >= 3 && minimal.introSentences.length <= 5);
+		for (const item of minimal.items) {
+			for (const s of splitSentences(item.body)) {
+				assert.ok(countWords(s) < 20, `${locale} ${item.id}: "${s}" has ${countWords(s)} words (>= 20)`);
+			}
+		}
+
+		// Directory shortcuts only reference questions actually present in model.
+		const shortcuts = buildDirectoryQuestionShortcuts(minimal, locale);
+		for (const sc of shortcuts) {
+			assert.ok(ids.includes(sc.id), `${locale}: shortcut ${sc.id} must match a rendered question`);
+		}
+	}
+});
+
+// ---------------------------------------------------------------------------
+// 2. Full built-site & Chromium CDP verification on synthetic fixture
+// ---------------------------------------------------------------------------
+
+test("Requirements 1–8: built synthetic fixture, figure parity, M3, M4, Req 8, directory search, Chromium + axe-core", async (t) => {
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "hh-questions-test-"));
+	try {
+		// Clone synthetic fixture-taxes + finance-stats and add:
+		//  - all-zero indicator (social_benefits_per_resident = 0 throughout)
+		//  - synthetic instance.toml with [[unit_synonyms]] and [[outside_core_budget]] for 0-EUR unit 1.1.2.2
+		const apiDir = path.join(tmpRoot, "haushalt-api");
+		const statsDir = path.join(tmpRoot, "stats-api");
+		await mkdir(apiDir, { recursive: true });
+		await mkdir(statsDir, { recursive: true });
+		await cp(taxesApiRoot, apiDir, { recursive: true });
+		await cp(statsFixtureApiRoot, statsDir, { recursive: true });
+
+		// Make social_benefits_per_resident strictly 0 across all years in the synthetic finance-stats copy.
+		const statsJsonPath = path.join(statsDir, "v1/finance-stats/999990000000.json");
+		const statsJson = JSON.parse(await readFile(statsJsonPath, "utf8"));
+		const socialInd = statsJson.indicators.find((ind) => ind.code === "social_benefits_per_resident");
+		assert.ok(socialInd, "Synthetic finance-stats fixture must contain social_benefits_per_resident");
+		for (const pt of socialInd.values) {
+			pt.value = 0;
+		}
+		await writeFile(statsJsonPath, JSON.stringify(statsJson, null, 2), "utf8");
+
+		// Copy fixture-taxes instance.toml and append synthetic [[unit_synonyms]] and [[outside_core_budget]].
+		const instancePath = path.join(tmpRoot, "instance.toml");
+		const baseInstanceToml = await readFile(path.join(taxesFixtureDir, "instance.toml"), "utf8");
+		const syntheticInstanceToml = `${baseInstanceToml}
+
+[[unit_synonyms]]
+codes = ["1.1.1"]
+terms_de = ["Bürgermeister", "Politik", "Gemeindevertretung"]
+terms_en = ["mayor", "politics", "council"]
+
+[[unit_synonyms]]
+codes = ["2.1.9"]
+terms_de = ["Verein", "Vereine"]
+terms_en = ["club", "clubs"]
+
+[[outside_core_budget]]
+codes = ["1.1.2.2"]
+note_de = "Diese Aufgabe ist im Musterkreis an einen Zweckverband übertragen (Haushaltsplan 2026, S. 42)."
+note_en = "This task is delegated to an inter-municipal association in Musterkreis (Budget plan 2026, p. 42)."
+`;
+		await writeFile(instancePath, syntheticInstanceToml, "utf8");
+
+		const { distDir } = buildSiteCached(apiDir, {
+			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
+			FINANZSTATISTIK_API_DIR: statsDir,
+			HAUSHALT_INSTANCE_FILE: instancePath,
+		});
+
+		// --- Req 1, 2, 3, 4: Static /fragen/ and /en/questions/ ---
+		await t.test("Req 1, 2, 3: static Q&A pages, intro, anchors, word counts, figure parity, shared gaps", async () => {
+			for (const locale of ["de", "en"]) {
+				const qRoute = routes.questions[locale];
+				const qHtml = await readFile(routeToDistFile(distDir, qRoute), "utf8");
+
+				// No client-side script inside <main>, no FAQPage markup, no fold-in-fold inside answers, no search/chart in <main>.
+				const mainHtml = qHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
+				assert.ok(mainHtml.length > 0, `${qRoute}: missing <main>`);
+				assert.doesNotMatch(mainHtml, /<script\b/i, `${qRoute}: must carry no script inside <main>`);
+				assert.doesNotMatch(qHtml, /FAQPage/i, `${qRoute}: must carry no FAQPage structured data`);
+				const listHtml = mainHtml.match(/<ol\b[^>]*data-questions-list[^>]*>([\s\S]*?)<\/ol>/i)?.[1] ?? "";
+				assert.ok(listHtml.length > 0, `${qRoute}: missing <ol data-questions-list>`);
+				assert.doesNotMatch(listHtml, /<details\b/i, `${qRoute}: must carry no fold-in-fold <details> inside answers`);
+				assert.doesNotMatch(mainHtml, /<input\b|<svg\b/i, `${qRoute}: must carry no search input or chart`);
+
+				// Intro <= 5 short sentences.
+				const introHtml = mainHtml.match(/<div\b[^>]*data-questions-intro[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "";
+				const introSentences = splitSentences(stripTags(introHtml));
+				assert.ok(
+					introSentences.length >= 3 && introSentences.length <= 5,
+					`${qRoute}: intro must have 3–5 short sentences, got ${introSentences.length}`,
+				);
+				for (const s of introSentences) {
+					assert.ok(countWords(s) < 22, `${qRoute}: intro sentence too long (${countWords(s)} words): "${s}"`);
+				}
+
+				// Ask AI links at both top and bottom.
+				assert.match(mainHtml, /data-questions-ask-ai-top/, `${qRoute}: missing top Ask AI link`);
+				assert.match(mainHtml, /data-questions-ask-ai-bottom/, `${qRoute}: missing bottom Ask AI link`);
+
+				// Extract all rendered Q&A items in order.
+				const itemMatches = [
+					...listHtml.matchAll(/<li\b[^>]*id="([^"]+)"[^>]*data-question-card="([^"]+)"[^>]*>([\s\S]*?)<\/li>/gi),
+				];
+				assert.ok(itemMatches.length >= 10, `${qRoute}: expected >= 10 rendered questions, got ${itemMatches.length}`);
+
+				// Canonical order check against questionIds.
+				const renderedIds = itemMatches.map((m) => m[1]);
+				const canonicalOrder = questionIds.filter((id) => renderedIds.includes(id));
+				assert.deepEqual(renderedIds, canonicalOrder, `${qRoute}: questions must follow canonical report order`);
+
+				// Every item: figure + 1–2 short sentences (< 20 words each) + exactly 1 link.
+				const itemsById = new Map();
+				for (const [, id, dataId, bodyHtml] of itemMatches) {
+					assert.equal(id, dataId, `${qRoute}: id and data-question-item must match`);
+					const figText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-figure[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+					const ansText = stripTags(bodyHtml.match(/<p\b[^>]*data-question-body[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "");
+					const links = [...bodyHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
+					assert.ok(figText.length > 0, `${qRoute}#${id}: missing figure/status line`);
+					assert.ok(ansText.length > 0, `${qRoute}#${id}: missing body text`);
+					assert.equal(links.length, 1, `${qRoute}#${id}: must have exactly 1 link, got ${links.length}`);
+					for (const s of splitSentences(ansText)) {
+						assert.ok(countWords(s) < 20, `${qRoute}#${id}: sentence has ${countWords(s)} words (>= 20): "${s}"`);
+					}
+					itemsById.set(id, { figText, ansText, href: links[0][1] });
+				}
+
+				// Figure parity check: compare key rendered figures on /fragen/ against their actual target pages.
+				const euroPatternSigned =
+					/(?:[+−-]€[\d.,\s\u00a0]*(?:thousand|million|billion)?|[+−-]\d[\d.,\s\u00a0]*(?:Mio\.|Mrd\.|Tsd\.)?\s*€)/;
+				const euroPattern =
+					/(?:€[\d.,\s\u00a0]*(?:thousand|million|billion)?|\d[\d.,\s\u00a0]*(?:Mio\.|Mrd\.|Tsd\.)?\s*€)/;
+
+				// Q1 (budget result) vs /2026/ (or /en/2026/)
+				const q1 = itemsById.get("haushalt-fehlbetrag");
+				assert.ok(q1, `${qRoute}: Q1 must be present`);
+				const q1TargetHtml = await readFile(routeToDistFile(distDir, q1.href.split("#")[0]), "utf8");
+				const q1Amount = q1.figText.match(euroPatternSigned)?.[0]?.trim();
+				assert.ok(q1Amount, `${qRoute}#haushalt-fehlbetrag: expected signed euro figure in "${q1.figText}"`);
+				assert.ok(
+					stripTags(q1TargetHtml).includes(q1Amount),
+					`${qRoute}#haushalt-fehlbetrag: target ${q1.href} must render the same figure "${q1Amount}"`,
+				);
+
+				// Q2 (debt per resident) vs /entwicklung/ (or /en/development/)
+				const q2 = itemsById.get("schulden");
+				assert.ok(q2, `${qRoute}: Q2 must be present`);
+				const q2TargetHtml = await readFile(routeToDistFile(distDir, q2.href.split("#")[0]), "utf8");
+				const q2Total = q2.figText.match(euroPattern)?.[0]?.trim();
+				assert.ok(q2Total, `${qRoute}#schulden: expected euro figure in "${q2.figText}"`);
+				assert.ok(
+					stripTags(q2TargetHtml).includes(q2Total),
+					`${qRoute}#schulden: target ${q2.href} must render the same debt figure "${q2Total}"`,
+				);
+
+				// Q7 (investments) vs /2026/investitionen/ (or /en/2026/investments/)
+				const q7 = itemsById.get("investitionen");
+				if (q7) {
+					const q7TargetHtml = await readFile(routeToDistFile(distDir, q7.href.split("#")[0]), "utf8");
+					const q7Amt = q7.figText.match(euroPattern)?.[0]?.trim();
+					assert.ok(q7Amt, `${qRoute}#investitionen: expected euro figure in "${q7.figText}"`);
+					assert.ok(
+						stripTags(q7TargetHtml).includes(q7Amt),
+						`${qRoute}#investitionen: target ${q7.href} must render the same amount "${q7Amt}"`,
+					);
+				}
+
+				// Q8 (tax assessment rates) vs /entwicklung/ (or /en/development/)
+				const q8 = itemsById.get("grundsteuer-hebesaetze");
+				assert.ok(q8, `${qRoute}: Q8 must be present with synthetic finance-stats`);
+				const q8TargetHtml = await readFile(routeToDistFile(distDir, q8.href.split("#")[0]), "utf8");
+				const q8Rate = q8.figText.match(/\d+\s*%/)?.[0];
+				assert.ok(q8Rate, `${qRoute}#grundsteuer-hebesaetze: expected rate % in "${q8.figText}"`);
+				assert.ok(
+					stripTags(q8TargetHtml).includes(q8Rate),
+					`${qRoute}#grundsteuer-hebesaetze: target ${q8.href} must render the same rate "${q8Rate}"`,
+				);
+
+				// Req 3: single source of truth — /methode/ ("Was noch fehlt") uses exact same gap sentences as /fragen/.
+				const methodHtml = await readFile(routeToDistFile(distDir, routes.method[locale]), "utf8");
+				const missingSec =
+					methodHtml.match(/<section\b[^>]*data-method-section="missing"[^>]*>([\s\S]*?)<\/section>/i)?.[1] ?? "";
+				assert.ok(missingSec.length > 0, `${routes.method[locale]}: missing [data-method-section="missing"]`);
+				const missingPlain = stripTags(missingSec);
+				const qPlain = stripTags(mainHtml);
+				const hasSupplementQuestion = itemsById.has("nachtrag");
+				for (const gapId of DATA_GAP_IDS) {
+					assert.match(
+						missingSec,
+						new RegExp(`data-data-gap="${gapId}"`),
+						`${routes.method[locale]}: missing gap ${gapId}`,
+					);
+					if (gapId === "reasons-for-changes" && !hasSupplementQuestion) continue;
+					const gapItemHtml = missingSec.match(
+						new RegExp(`<li\\b[^>]*data-data-gap="${gapId}"[^>]*>([\\s\\S]*?)<\\/li>`, "i"),
+					)?.[1];
+					assert.ok(gapItemHtml);
+					// Extract the sentence text (excluding the <strong> title and link) in /methode/ and verify it appears verbatim in /fragen/.
+					const beforeLink = stripTags(
+						gapItemHtml.replace(/<strong\b[\s\S]*?<\/strong>/gi, "").replace(/<a\b[\s\S]*?<\/a>/gi, ""),
+					);
+					assert.ok(
+						qPlain.includes(beforeLink),
+						`${qRoute}: must share exact gap sentence from /methode/ for ${gapId}: "${beforeLink}" (method had: "${missingPlain}")`,
+					);
+				}
+			}
+		});
+
+		// --- Req 4: Discoverability across site ---
+		await t.test("Req 4: discoverability on home, /ki-fragen/, nav, footer, 404, llms.txt, sitemap", async () => {
+			for (const locale of ["de", "en"]) {
+				const homeHtml = await readFile(routeToDistFile(distDir, routes.home[locale]), "utf8");
+				const topicsIdx = homeHtml.indexOf("data-home-topics");
+				const askIdx = homeHtml.indexOf("data-home-ask-ai");
+				const qIdx = homeHtml.indexOf("data-home-questions-link-row");
+				assert.ok(askIdx > 0 && qIdx > 0, `${locale} home: missing Ask AI or Questions link`);
+				assert.ok(qIdx > askIdx, `${locale} home: Questions link must stand below Ask AI`);
+				if (topicsIdx > 0) {
+					assert.ok(qIdx > topicsIdx, `${locale} home: Questions link must stand after Häufig gesucht`);
+				}
+
+				const askAiHtml = await readFile(routeToDistFile(distDir, routes.askAi[locale]), "utf8");
+				assert.match(askAiHtml, /data-ask-ai-questions-link/, `${locale} /ki-fragen/: missing back-link to questions`);
+				assert.ok(
+					askAiHtml.includes(`href="${routes.questions[locale]}"`),
+					`${locale} /ki-fragen/: back-link must point to ${routes.questions[locale]}`,
+				);
+			}
+
+			const llmsTxt = await readFile(path.join(distDir, "llms.txt"), "utf8");
+			assert.ok(llmsTxt.includes("/fragen/"), "llms.txt must list /fragen/");
+			assert.ok(llmsTxt.includes("/en/questions/"), "llms.txt must list /en/questions/");
+
+			const sitemapXml = await readFile(path.join(distDir, "sitemap.xml"), "utf8");
+			assert.ok(sitemapXml.includes("/fragen/"), "sitemap.xml must include /fragen/");
+			assert.ok(sitemapXml.includes("/en/questions/"), "sitemap.xml must include /en/questions/");
+		});
+
+		// --- Req 6 (M4), Req 7 (M3), Req 8: Built HTML checks ---
+		await t.test(
+			"Req 6 (M4), Req 7 (M3), Req 8: bridging line, zero-series on /statistik/, outside-core-budget note",
+			async () => {
+				// Req 6 (M4): unit-produktbudget-21101 has inc=600k, exp=3000k, res=-2440k (diff = -40k) -> bridge shown.
+				// unit-produktbudget-11101 has inc=600k, exp=3000k, res=-2400k (diff = 0) -> no bridge.
+				const bridgedDe = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-21101/"), "utf8");
+				assert.match(bridgedDe, /data-result-bridge/, "Unit with result != income - expenses must render bridge line");
+				const bridgedEn = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-21101/"), "utf8");
+				assert.match(
+					bridgedEn,
+					/data-result-bridge/,
+					"EN unit with result != income - expenses must render bridge line",
+				);
+
+				const cleanDe = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11101/"), "utf8");
+				assert.doesNotMatch(
+					cleanDe,
+					/data-result-bridge/,
+					"Unit with result === income - expenses must not render bridge",
+				);
+
+				// Req 7 (M3): social_benefits_per_resident (all zero) renders sentence + table row, no chart; no duplicate ticks.
+				for (const route of ["/statistik/", "/en/statistics/"]) {
+					const statsHtml = await readFile(routeToDistFile(distDir, route), "utf8");
+					assert.match(
+						statsHtml,
+						/data-zero-indicator="social_benefits_per_resident"/,
+						`${route}: all-zero indicator must render [data-zero-indicator] plain sentence`,
+					);
+					assert.doesNotMatch(
+						statsHtml,
+						/data-indicator-card="social_benefits_per_resident"/,
+						`${route}: all-zero indicator must NOT render a chart`,
+					);
+					// Table still keeps its row.
+					assert.match(
+						statsHtml,
+						/<table[\s\S]*?(?:Soziale Leistungen|Social transfer benefits)/i,
+						`${route}: full comparison table must still hold the all-zero indicator row`,
+					);
+				}
+
+				// Zero duplicate y-axis tick labels within any axis panel across every SVG on /statistik/ and /entwicklung/.
+				for (const route of ["/statistik/", "/en/statistics/", "/entwicklung/", "/en/development/"]) {
+					const html = await readFile(routeToDistFile(distDir, route), "utf8");
+					const svgs = [...html.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/gi)];
+					assert.ok(svgs.length > 0, `${route}: expected SVGs`);
+					for (let i = 0; i < svgs.length; i += 1) {
+						const panels = [[]];
+						let prevY = null;
+						for (const m of svgs[i][1].matchAll(
+							/<text\b([^>]*class="[^"]*(?:y-tick|chart-y|axis-tick)[^"]*"[^>]*)>([^<]+)<\/text>/gi,
+						)) {
+							const y = Number.parseFloat(m[1].match(/\by="([^"]+)"/)?.[1] ?? "0");
+							// A single panel renders ticks top-down or bottom-up monotonically; a large jump in y starts a new panel.
+							if (prevY !== null && y > prevY + 20) {
+								panels.push([]);
+							}
+							panels[panels.length - 1].push(m[2].trim());
+							prevY = y;
+						}
+						for (let p = 0; p < panels.length; p += 1) {
+							const tickLabels = panels[p];
+							assert.equal(
+								new Set(tickLabels).size,
+								tickLabels.length,
+								`${route} SVG #${i} panel #${p}: duplicate y-axis ticks: ${tickLabels.join(", ")}`,
+							);
+						}
+					}
+				}
+
+				// Req 8: 0 EUR unit 1.1.2.2 (produktbudget-11203) shows outside-core-budget note with doc & page; non-zero does not.
+				const zeroUnitDe = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11203/"), "utf8");
+				assert.match(zeroUnitDe, /data-outside-core-budget-note/, "0 EUR unit must render outside-core-budget note");
+				assert.ok(zeroUnitDe.includes("Haushaltsplan 2026") && zeroUnitDe.includes("42"));
+
+				const zeroUnitEn = await readFile(routeToDistFile(distDir, "/en/2026/unit/produktbudget-11203/"), "utf8");
+				assert.match(zeroUnitEn, /data-outside-core-budget-note/, "EN 0 EUR unit must render outside-core-budget note");
+				assert.ok(zeroUnitEn.includes("Haushaltsplan 2026") && zeroUnitEn.includes("42"));
+
+				assert.doesNotMatch(
+					cleanDe,
+					/data-outside-core-budget-note/,
+					"Non-zero unit must never render outside-core-budget note",
+				);
+			},
+		);
+
+		// --- Live Chromium CDP: Req 5 search interaction, 375 & 1280 px, light & dark, print, axe-core ---
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const srv = await startDistServer(distDir);
+			const browser = await launchCdpBrowser(chromeBin);
+			const axe = await loadAxeCoreSource();
+			try {
+				await t.test(
+					"Req 5 (Chromium): unit synonyms, non-unit question shortcuts, and zero-hit fallback links",
+					async () => {
+						await browser.setViewport(1280, 900);
+						await browser.goto(`${srv.origin}/2026/verzeichnis/`);
+
+						const runSearch = async (query) =>
+							browser.eval(`(() => {
+							const input = document.querySelector("[data-directory-search-input]");
+							input.value = ${JSON.stringify(query)};
+							input.dispatchEvent(new Event("input", { bubbles: true }));
+							const visibleRows = [...document.querySelectorAll("[data-directory-row]")].filter((el) => !el.hidden);
+							const visibleQuestions = [...document.querySelectorAll("[data-directory-question-row]")].filter((el) => !el.hidden);
+							const emptyBox = document.querySelector("[data-directory-empty-ask]");
+							return {
+								rowLinks: visibleRows.map((el) => el.querySelector("a")?.getAttribute("href") ?? ""),
+								questionLinks: visibleQuestions.map((el) => el.querySelector("a")?.getAttribute("href") ?? ""),
+								emptyVisible: emptyBox ? !emptyBox.hidden : false,
+								emptyHrefs: emptyBox && !emptyBox.hidden
+									? [...emptyBox.querySelectorAll("a")].map((a) => a.getAttribute("href"))
+									: [],
+							};
+						})()`);
+
+						// Unit synonyms from synthetic instance.toml
+						const bm = await runSearch("Bürgermeister");
+						assert.ok(
+							bm.rowLinks.some((h) => h.includes("produktbudget-11101")),
+							`Expected Bürgermeister synonym to match produktbudget-11101, got ${JSON.stringify(bm)}`,
+						);
+						const verein = await runSearch("Verein");
+						assert.ok(
+							verein.rowLinks.some((h) => h.includes("produktbudget-21109")),
+							`Expected Verein synonym to match produktbudget-21109, got ${JSON.stringify(verein)}`,
+						);
+
+						// Non-unit everyday words lead to /fragen/#<anchor>
+						for (const [word, expectedAnchor] of [
+							["Schulden", "/fragen/#schulden"],
+							["Rücklage", "/fragen/#ruecklagen-gemeindewerke"],
+							["Hebesatz", "/fragen/#grundsteuer-hebesaetze"],
+							["Gemeindewerke", "/fragen/#ruecklagen-gemeindewerke"],
+							["Eigenbetrieb", "/fragen/#ruecklagen-gemeindewerke"],
+						]) {
+							const res = await runSearch(word);
+							assert.ok(
+								res.questionLinks.includes(expectedAnchor),
+								`Expected "${word}" to surface ${expectedAnchor}, got ${JSON.stringify(res)}`,
+							);
+							assert.equal(res.emptyVisible, false, `"${word}" must not show empty state`);
+						}
+
+						// Zero-hit search shows questions, statistics, glossary, and Ask AI links
+						const empty = await runSearch("xyzzy-kein-treffer");
+						assert.equal(empty.emptyVisible, true, "Zero-hit search must reveal empty-state links");
+						for (const expected of ["/fragen/", "/statistik/", "/glossar/", "/ki-fragen/"]) {
+							assert.ok(
+								empty.emptyHrefs.includes(expected),
+								`Empty state must link to ${expected}, got ${JSON.stringify(empty.emptyHrefs)}`,
+							);
+						}
+					},
+				);
+
+				await t.test(
+					"Chromium + axe-core: 375px & 1280px, light & dark, print, zero overflow and zero a11y violations",
+					async (st) => {
+						const routesToCheck = [
+							"/fragen/",
+							"/en/questions/",
+							"/methode/",
+							"/statistik/",
+							"/2026/verzeichnis/",
+							"/2026/einheit/produktbudget-21101/",
+							"/2026/einheit/produktbudget-11203/",
+						];
+						for (const vw of [1280, 375]) {
+							await browser.setViewport(vw, 900);
+							for (const route of routesToCheck) {
+								await browser.goto(`${srv.origin}${route}`);
+								for (const theme of ["light", "dark"]) {
+									await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)};`);
+									const layout = await browser.eval(`(() => ({
+										sw: document.documentElement.scrollWidth,
+										vw: window.innerWidth,
+									}))()`);
+									assert.ok(
+										layout.sw <= layout.vw,
+										`${vw}px ${theme} ${route}: horizontal overflow ${layout.sw} > ${layout.vw}`,
+									);
+
+									if (axe) {
+										await browser.eval(`(() => {
+											if (!window.axe) {
+												const s = document.createElement("script");
+												s.textContent = ${JSON.stringify(axe.source)};
+												document.head.appendChild(s);
+											}
+										})()`);
+										const violations = await browser.eval(`(async () => {
+											const res = await window.axe.run(document, {
+												runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] },
+											});
+											return res.violations.map((v) => ({
+												id: v.id,
+												impact: v.impact,
+												nodes: v.nodes.slice(0, 3).map((n) => n.html.slice(0, 140)),
+											}));
+										})()`);
+										assert.deepEqual(
+											violations,
+											[],
+											`${vw}px ${theme} ${route}: axe violations: ${JSON.stringify(violations)}`,
+										);
+									}
+								}
+							}
+						}
+						if (!axe) {
+							st.diagnostic("axe-core bundle not installed; skipped axe assertions");
+						}
+
+						// @media print check on /fragen/ and /en/questions/
+						await browser.setViewport(1280, 900);
+						await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+						try {
+							for (const route of ["/fragen/", "/en/questions/"]) {
+								await browser.goto(`${srv.origin}${route}`);
+								const printState = await browser.eval(`(() => ({
+									items: document.querySelectorAll("[data-question-card]").length,
+									visibleItems: [...document.querySelectorAll("[data-question-card]")].filter(
+										(el) => getComputedStyle(el).display !== "none"
+									).length,
+									sw: document.documentElement.scrollWidth,
+									vw: window.innerWidth,
+								}))()`);
+								assert.ok(
+									printState.items >= 10 && printState.visibleItems === printState.items,
+									`${route}: print items`,
+								);
+								assert.ok(printState.sw <= printState.vw, `${route} print: horizontal overflow`);
+							}
+						} finally {
+							await browser.send("Emulation.setEmulatedMedia", { media: "" });
+						}
+					},
+				);
+			} finally {
+				await browser.close();
+				await srv.close();
+			}
+		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});

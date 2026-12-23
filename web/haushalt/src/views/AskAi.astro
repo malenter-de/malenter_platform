@@ -86,6 +86,12 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 		<Trail items={askAiTrail} ariaLabel={t.ui.breadcrumb} />
 		<h1>{ai.heading}</h1>
 		<p class="lead">{fill(ai.lead, { municipality })}</p>
+		<p class="ask-questions-back" data-ask-ai-questions-link>
+			<span>{ai.questionsLinkIntro}</span>{" "}
+			<a class="ask-questions-link" href={routes.questions[locale]}>
+				{ai.questionsLinkLabel}
+			</a>
+		</p>
 
 		<section class="ask-step" aria-labelledby="step-1-heading" data-ask-step="1">
 			<h2 id="step-1-heading">{ai.step1Heading}</h2>
@@ -244,6 +250,26 @@ const resolvedGroups = ai.questionGroups.map((group) => ({
 
 .ask-ai > h1 {
 	margin: 0;
+}
+
+.ask-questions-back {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+}
+
+.ask-questions-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.ask-questions-link:hover {
+	color: var(--blue-hover);
 }
 
 .ask-step {
