@@ -176,16 +176,23 @@ const layout = $derived.by(() => {
 			? sourceTransition.year
 			: null;
 
+	const visibleBreakNotes = breakNotes
+		.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim())
+		.map((n, idx) => ({ num: idx + 1, year: n.year, text: n.text }));
+	const visibleNumByYear = new Map<number, number>();
+	for (const n of visibleBreakNotes) {
+		if (!visibleNumByYear.has(n.year)) visibleNumByYear.set(n.year, n.num);
+	}
+
 	const breakLines = breaks
 		.filter((b) => b.year > minYear && b.year <= maxYear)
-		.map((b, idx) => {
+		.map((b) => {
 			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
 			const anchor = x > width - PAD_RIGHT - 64 ? "end" : "middle";
 			const labelX = anchor === "end" ? Math.min(x + 4, width - PAD_RIGHT) : x;
-			return { year: b.year, num: idx + 1, label: b.label, x, labelX, anchor };
+			const num = visibleNumByYear.get(b.year) ?? null;
+			return { year: b.year, num, label: b.label, x, labelX, anchor };
 		});
-
-	const visibleBreakNotes = breakNotes.filter((n) => !omitLeadBreakText || n.text.trim() !== omitLeadBreakText.trim());
 
 	const sourceLine =
 		sourceYear !== null && sourceTransition && !breakLines.some((b) => b.year === sourceYear)
@@ -270,9 +277,21 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="step-break-marker" data-series-break-line={brk.year}>
 					<line x1={brk.x} x2={brk.x} y1={PAD_TOP - 8} y2={HEIGHT - PAD_BOTTOM + 4} class="step-break-line" />
-					<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor} data-break-badge={brk.num}>
-						{brk.label}
-					</text>
+					{#if brk.num !== null}
+						<text
+							class="step-break-label tnum"
+							x={brk.labelX}
+							y={22}
+							text-anchor={brk.anchor}
+							data-break-badge={brk.num}
+						>
+							{brk.num}
+						</text>
+					{:else}
+						<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor} data-decision-mark={brk.year}>
+							{brk.label}
+						</text>
+					{/if}
 				</g>
 			{/each}
 
@@ -345,8 +364,9 @@ const descId = $derived(`${idPrefix}-desc`);
 
 	{#if layout.visibleBreakNotes.length > 0}
 		<ol class="step-break-notes" data-chart-break-notes>
-			{#each layout.visibleBreakNotes as note, idx (`${note.year}-${note.text}`)}
-				<li data-break-note-num={idx + 1} data-break-note-year={note.year}>
+			{#each layout.visibleBreakNotes as note (`${note.num}-${note.year}-${note.text}`)}
+				<li data-break-note-num={note.num} data-break-note-year={note.year}>
+					<span class="break-num-badge tnum" aria-hidden="true">{note.num}</span>
 					<strong class="tnum">{note.year}:</strong>{" "}{note.text}
 				</li>
 			{/each}
@@ -517,13 +537,29 @@ const descId = $derived(`${idPrefix}-desc`);
 
 .step-break-notes {
 	margin: 0.65rem 0 0;
-	padding-inline-start: 1.15rem;
+	padding-inline-start: 0;
+	list-style: none;
 	display: grid;
 	gap: 0.25rem;
 	font-size: 0.84rem;
 	line-height: 1.45;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.break-num-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.25em;
+	height: 1.25em;
+	margin-inline-end: 0.35rem;
+	padding: 0 0.25em;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	font-size: 0.78em;
+	font-weight: 650;
+	color: var(--ink);
 }
 
 .step-break-notes strong {
