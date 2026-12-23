@@ -613,6 +613,31 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
             "row-label-regex",
             "export const isInt = (line: { label: string }) => /^zinsen/i.test(line.label);\n",
         ),
+        # Review 3 L6: string-method label matches (.includes / .startsWith), row enums, and numeric Map lookups.
+        (
+            "l6_label_includes_zinsen",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            'export const isInt = (line: { label: string }) => line.label.toLowerCase().includes("zinsen");\n',
+        ),
+        (
+            "l6_label_starts_with_steuern",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            'export const isTax = (kind: { label: string }) => kind.label.startsWith("Steuern");\n',
+        ),
+        (
+            "l6_form_row_enum",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "enum FormRow { Taxes = 1, Interest = 21 }\n",
+        ),
+        (
+            "l6_numeric_row_map_get",
+            "web/haushalt/src/lib/income.ts",
+            "row-keyed-kind-map",
+            'const SLUGS = new Map([[1, "steuern"]]);\nexport const f = (k: { row: number }) => SLUGS.get(k.row);\n',
+        ),
     ],
 )
 def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
@@ -780,6 +805,47 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "copy-department-root-heading",
             'export const de = { lenses: { department: { name: "Amt", rootHeading: { planned: "Wer?" } } } };\n',
         ),
+        # hh-income-api: no 6.1.1/6.1.2 product codes, no Kreisumlage label match, no chart table in web/.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "general-finance-product-code",
+            'export const TAX_TRANSFER_CODE_PREFIX = "6.1.1";\n',
+        ),
+        (
+            "web/haushalt/src/pages/llms.txt.ts",
+            "general-finance-product-code",
+            'const example = findUnit("6.1.1");\n',
+        ),
+        (
+            "web/haushalt/src/copy/de.ts",
+            "general-finance-product-code",
+            'export const de = { note: "Steuern stehen unter 6.1.1 und 6.1.2." };\n',
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            "export const isDistrict = (a: { label: string }) => /kreisumlage/i.test(a.label);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            'export const isDistrict = (a: { label: string }) => a.label.toLowerCase().includes("kreisumlage");\n',
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            'export const ACCOUNT_CHART_ENTRIES = { "4581": { fullLabelDe: "Zuschreibungen" } };\n',
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function lookupAccountChart(item: string) { return item; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            'const CHART_REF = "02_Kontenrahmen";\n',
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
@@ -810,13 +876,15 @@ def test_unit_heuristics_stage_allows_clean_api_reads_and_copy_prose(tmp_path: P
         "// Comment mentioning Gesamthaushalt and ab 2026: 440104 is ignored.\n"
         "export const isMoved = (u: { moved_to?: { year: number; key: string } | null }) => Boolean(u.moved_to);\n"
         "export const isBldg = (u: { building_for?: string | null }) => Boolean(u.building_for);\n"
-        "export const isWhole = (u: { is_whole_budget?: boolean }) => u.is_whole_budget === true;\n",
+        "export const isWhole = (u: { is_whole_budget?: boolean }) => u.is_whole_budget === true;\n"
+        'export const ov = (m: Map<string, number>) => m.get("kreisumlage") ?? null;\n',
         encoding="utf-8",
     )
     (copy_dir / "de.ts").write_text(
         "export const de = {\n"
         '  lenses: { task: { rootHeading: { planned: "Welche Aufgaben?" } }, department: { name: "Nach Zuständigkeit" } },\n'
         '  glossary: { term: "Produktbereich und Produktgruppe" },\n'
+        '  levy: "Kreisumlage an den Kreis",\n'
         "};\n",
         encoding="utf-8",
     )
