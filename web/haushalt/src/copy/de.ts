@@ -1304,6 +1304,8 @@ export const de = {
 		breakShortMark: "neue Zählweise",
 		breakSourceMark: "neue Quelle",
 		breakLegendLabel: "Bruch in der Zeitreihe (neue Zählweise)",
+		taxRatesBreakShortMark: "Bruch",
+		taxRatesBreakLegendLabel: "Bruch in der Reihe",
 		sourceChangeLegendLabel: "Quellenwechsel ({source})",
 		breaksHeading: "Brüche in dieser Zeitreihe",
 		breaksColHeader: "Bruch / Hinweis",

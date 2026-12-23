@@ -160,22 +160,30 @@ const layout = $derived.by(() => {
 		};
 	});
 
+	const sourceYear =
+		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
+			? sourceTransition.year
+			: null;
+
 	const breakLines = breaks
 		.filter((b) => b.year > minYear && b.year <= maxYear)
-		.map((b) => ({
-			year: b.year,
-			label: b.label,
-			x: Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10,
-		}));
+		.map((b) => {
+			const x = Math.round(((xScale(b.year - 1) + xScale(b.year)) / 2) * 10) / 10;
+			const coincidesWithSource = sourceYear === b.year && sourceTransition !== null;
+			const label = coincidesWithSource ? `${b.label} · ${sourceTransition.label}` : b.label;
+			const anchor = x > width - PAD_RIGHT - 72 ? "end" : "middle";
+			const labelX = anchor === "end" ? Math.min(x + 4, width - PAD_RIGHT) : x;
+			return { year: b.year, label, x, labelX, anchor };
+		});
 
 	const sourceLine =
-		sourceTransition && sourceTransition.year > minYear && sourceTransition.year <= maxYear
-			? {
-					year: sourceTransition.year,
-					label: sourceTransition.label,
-					x: Math.round(((xScale(sourceTransition.year - 1) + xScale(sourceTransition.year)) / 2) * 10) / 10,
-					coincidesWithBreak: breakLines.some((b) => b.year === sourceTransition.year),
-				}
+		sourceYear !== null && sourceTransition && !breakLines.some((b) => b.year === sourceYear)
+			? (() => {
+					const x = Math.round(((xScale(sourceYear - 1) + xScale(sourceYear)) / 2) * 10) / 10;
+					const anchor = x > width - PAD_RIGHT - 54 ? "end" : "middle";
+					const labelX = anchor === "end" ? Math.min(x + 4, width - PAD_RIGHT) : x;
+					return { year: sourceYear, label: sourceTransition.label, x, labelX, anchor };
+				})()
 			: null;
 
 	return { width, height: HEIGHT, xTicks, gridTicks, renderedSeries, breakLines, sourceLine };
@@ -240,28 +248,22 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.breakLines as brk (brk.year)}
 				<g class="step-break-marker" data-series-break-line={brk.year}>
 					<line x1={brk.x} x2={brk.x} y1={PAD_TOP - 8} y2={HEIGHT - PAD_BOTTOM + 4} class="step-break-line" />
-					<text class="step-break-label" x={brk.x} y={13} text-anchor="middle">{brk.label}</text>
+					<text class="step-break-label" x={brk.labelX} y={14} text-anchor={brk.anchor}>{brk.label}</text>
 				</g>
 			{/each}
 
 			{#if layout.sourceLine}
 				<g class="step-source-marker" data-source-transition-line={layout.sourceLine.year}>
 					<line
-						x1={layout.sourceLine.coincidesWithBreak ? layout.sourceLine.x + 2.5 : layout.sourceLine.x}
-						x2={layout.sourceLine.coincidesWithBreak ? layout.sourceLine.x + 2.5 : layout.sourceLine.x}
+						x1={layout.sourceLine.x}
+						x2={layout.sourceLine.x}
 						y1={PAD_TOP - 8}
 						y2={HEIGHT - PAD_BOTTOM + 4}
 						class="step-source-line"
 					/>
-					{#if !layout.sourceLine.coincidesWithBreak}
-						<text class="step-source-label" x={layout.sourceLine.x} y={13} text-anchor="middle">
-							{layout.sourceLine.label}
-						</text>
-					{:else}
-						<text class="step-source-label" x={layout.sourceLine.x} y={24} text-anchor="middle">
-							{layout.sourceLine.label}
-						</text>
-					{/if}
+					<text class="step-source-label" x={layout.sourceLine.labelX} y={14} text-anchor={layout.sourceLine.anchor}>
+						{layout.sourceLine.label}
+					</text>
 				</g>
 			{/if}
 

@@ -722,7 +722,10 @@ export function buildCombinedTaxRates(
 		const pairBreaks = [
 			...extractSeriesBreaks(statSeries, locale, { minYear: ownSpan.firstYear, maxYear: ownSpan.lastYear }),
 			...extractSeriesBreaks(bylawSeries, locale, { minYear: ownSpan.firstYear, maxYear: ownSpan.lastYear }),
-		];
+		].map((b) => ({
+			...b,
+			label: b.kind === "source" ? fsCopy.breakSourceMark : fsCopy.taxRatesBreakShortMark,
+		}));
 		allBreaks.push(...pairBreaks);
 		const seriesBreakYears = [...new Set(pairBreaks.map((b) => b.year))].sort((a, b) => a - b);
 

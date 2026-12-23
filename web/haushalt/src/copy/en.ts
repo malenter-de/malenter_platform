@@ -1235,6 +1235,8 @@ export const en: Copy = {
 		breakShortMark: "new basis",
 		breakSourceMark: "new source",
 		breakLegendLabel: "Break in the time series (new basis)",
+		taxRatesBreakShortMark: "break",
+		taxRatesBreakLegendLabel: "Series break",
 		sourceChangeLegendLabel: "Source switch ({source})",
 		breaksHeading: "Breaks in this time series",
 		breaksColHeader: "Break / note",
