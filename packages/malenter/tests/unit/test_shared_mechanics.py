@@ -534,3 +534,18 @@ def test_dataset_cli_parses_subcommands_and_handles_errors(
     )
     assert rc == 1
     assert "MALENTER_DATABASE_URL" in capsys.readouterr().err
+
+
+def test_iso_date_pattern_is_defined_once_in_malenter() -> None:
+    import ast
+
+    core_src = Path(__file__).resolve().parents[2] / "src" / "malenter"
+    definers: list[str] = []
+    for py_file in sorted(core_src.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "ISO_DATE_PATTERN" for t in node.targets
+            ):
+                definers.append(py_file.name)
+    assert definers == ["instance.py"]

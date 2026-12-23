@@ -151,3 +151,25 @@ def test_shared_mechanics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path
     )
     assert any("stale ALLOWED_PY_DUPLICATES" in v and "gone" in v for v in violations)
     assert any("stale ALLOWED_WEB_API_EXCEPTIONS" in v and "readFile" in v for v in violations)
+
+
+def test_shared_mechanics_allowlists_cannot_grow_past_pinned_keys() -> None:
+    """Pin the maximum allowed exception keys so both allowlists may only shrink."""
+    mod = _load_project_checks()
+    pinned_py = {
+        ("packages/haushalt/src/haushalt/release.py", "_populate_release_dir"),
+        ("packages/haushalt/src/haushalt/release.py", "_stage_release_files"),
+        ("packages/finanzstatistik/src/finanzstatistik/release.py", "write_release_files"),
+        ("packages/finanzstatistik/src/finanzstatistik/release.py", "format_release_summary"),
+        ("packages/finanzstatistik/src/finanzstatistik/debt_reader.py", "_norm_cell"),
+        ("packages/finanzstatistik/src/finanzstatistik/debt_reader.py", "_cell_at"),
+        ("packages/finanzstatistik/src/finanzstatistik/realsteuer_reader.py", "_cell_at"),
+    }
+    pinned_web = {
+        ("web/haushalt/src/lib/api/client.ts", "JSON.parse"),
+        ("web/haushalt/src/lib/api/client.ts", "readFile"),
+        ("web/haushalt/src/lib/api/finance-stats.ts", "readFile"),
+        ("web/haushalt/src/lib/api/topics.ts", "readFile"),
+    }
+    assert set(mod.ALLOWED_PY_DUPLICATES) <= pinned_py
+    assert set(mod.ALLOWED_WEB_API_EXCEPTIONS) <= pinned_web
