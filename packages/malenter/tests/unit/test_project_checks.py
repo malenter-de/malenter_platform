@@ -600,6 +600,19 @@ def test_form_rows_stage_allows_clean_web_block_and_slug_reads(tmp_path: Path) -
     assert "web/*/src/**" in mod.STAGE_INPUTS["Form Rows"]
 
 
+def test_form_rows_stage_goes_red_when_row_meta_json_drifts(tmp_path: Path) -> None:
+    """Review 1 M1: Form Rows gate fails if web/haushalt/tests/helpers/row-meta.json drifts from state_forms."""
+    meta_path = tmp_path / "web/haushalt/tests/helpers/row-meta.json"
+    meta_path.parent.mkdir(parents=True)
+    meta_path.write_text('{"partial_result": {"1": {"slug_de": "wrong"}}}\n', encoding="utf-8")
+
+    mod = _load_project_checks()
+    violations = mod.find_form_row_violations(tmp_path, allowed_files={})
+    assert any("row-meta.json" in v for v in violations), (
+        f"expected row-meta.json drift violation, got {violations}"
+    )
+
+
 def test_unit_heuristics_stage_passes_on_repository() -> None:
     mod = _load_project_checks()
     assert mod.find_unit_heuristics_violations(REPO_ROOT) == []

@@ -827,3 +827,823 @@ def test_row_spec_classifies_financial_closing_cash_credit_labels() -> None:
         "financial", 47, overall=True, label="Sonstige haushaltsunwirksame Einzahlungen"
     )
     assert std_47.plain_de == "Sonstige haushaltsunwirksame Einzahlungen"
+
+
+def test_row_specs_pin_literal_blocks_plain_names_and_slugs() -> None:
+    """Review 1 M1: pin every literal block, total, plain name and live URL slug in state_forms."""
+    from budget_pdf.state_forms import (
+        CLOSING_ROLE_ROW_SPECS,
+        FINANCIAL_CASH_CREDIT_CLOSING_SPECS,
+        FINANCIAL_ROW_SPECS,
+        OVERALL_RESULT_ROW_SPECS,
+        PARTIAL_RESULT_27_ROW_SPECS,
+        PARTIAL_RESULT_ROW_SPECS,
+    )
+
+    def _as_tuples(mapping: dict[object, object] | object) -> dict[object, tuple[object, ...]]:
+        return {
+            k: (s.block, s.is_total, s.plain_de, s.plain_en, s.slug_de, s.slug_en)
+            for k, s in mapping.items()  # type: ignore[union-attr]
+        }
+
+    expected_common_result_1_16 = {
+        1: ("ordinary_income", False, "Steuern", "Taxes", "steuern", "taxes"),
+        2: (
+            "ordinary_income",
+            False,
+            "Zuweisungen und Zuschüsse",
+            "Grants and allocations",
+            "zuwendungen",
+            "transfers",
+        ),
+        3: (
+            "ordinary_income",
+            False,
+            "Sonstige Übertragungen",
+            "Other transfers",
+            "sonstige-uebertragungen",
+            "other-transfers",
+        ),
+        4: (
+            "ordinary_income",
+            False,
+            "Gebühren und Beiträge",
+            "Fees and contributions",
+            "gebuehren-und-beitraege",
+            "fees-and-contributions",
+        ),
+        5: (
+            "ordinary_income",
+            False,
+            "Mieten und Verkäufe",
+            "Rents and sales",
+            "mieten-und-verkaeufe",
+            "rents-and-sales",
+        ),
+        6: (
+            "ordinary_income",
+            False,
+            "Erstattungen",
+            "Reimbursements",
+            "erstattungen",
+            "reimbursements",
+        ),
+        7: ("ordinary_income", False, "Sonstiges", "Other income", "sonstiges", "other-income"),
+        8: (
+            "ordinary_income",
+            False,
+            "Selbst erstellte Anlagen",
+            "Self-constructed assets",
+            "selbst-erstellte-anlagen",
+            "self-constructed-assets",
+        ),
+        9: (
+            "ordinary_income",
+            False,
+            "Bestandsveränderungen",
+            "Inventory changes",
+            "bestandsveraenderungen",
+            "inventory-changes",
+        ),
+        10: (
+            "ordinary_income",
+            True,
+            "Laufende Einnahmen",
+            "Operating income",
+            "laufende-einnahmen",
+            "operating-income",
+        ),
+        11: ("ordinary_expenses", False, "Personal", "Staff", "personal", "staff"),
+        12: ("ordinary_expenses", False, "Versorgung", "Pensions", "versorgung", "pensions"),
+        13: (
+            "ordinary_expenses",
+            False,
+            "Sach- und Dienstleistungen",
+            "Goods and services",
+            "sach-und-dienstleistungen",
+            "goods-and-services",
+        ),
+        14: (
+            "ordinary_expenses",
+            False,
+            "Abschreibungen",
+            "Depreciation",
+            "abschreibungen",
+            "depreciation",
+        ),
+        15: (
+            "ordinary_expenses",
+            False,
+            "Zuschüsse und Umlagen",
+            "Grants and levies",
+            "zuschuesse-und-umlagen",
+            "grants-and-levies",
+        ),
+        16: (
+            "ordinary_expenses",
+            False,
+            "Sonstiges",
+            "Other expenses",
+            "sonstiges",
+            "other-expenses",
+        ),
+    }
+
+    assert _as_tuples(PARTIAL_RESULT_ROW_SPECS) == {
+        **expected_common_result_1_16,
+        17: (
+            "ordinary_expenses",
+            False,
+            "Davon Verfügungsmittel",
+            "Of which discretionary funds",
+            "verfuegungsmittel",
+            "discretionary-funds",
+        ),
+        18: (
+            "ordinary_expenses",
+            True,
+            "Laufende Ausgaben",
+            "Operating expenses",
+            "laufende-ausgaben",
+            "operating-expenses",
+        ),
+        19: (
+            "ordinary_result",
+            True,
+            "Ordentliches Ergebnis",
+            "Operating balance",
+            "ordentliches-ergebnis",
+            "operating-balance",
+        ),
+        20: (
+            "financial",
+            False,
+            "Zinserträge",
+            "Interest received",
+            "zinsertraege",
+            "interest-received",
+        ),
+        21: ("financial", False, "Zinsen", "Interest paid", "zinsen", "interest-paid"),
+        22: (
+            "financial",
+            True,
+            "Finanzergebnis",
+            "Financial result",
+            "finanzergebnis",
+            "financial-result",
+        ),
+        23: (
+            "result_before_internal",
+            True,
+            "Ergebnis vor internen Verrechnungen",
+            "Result before internal charges",
+            "ergebnis-vor-internen-verrechnungen",
+            "result-before-internal-charges",
+        ),
+        24: (
+            "internal",
+            False,
+            "Verrechnungen innerhalb der Verwaltung (erhalten)",
+            "Internal charges between units (received)",
+            "interne-verrechnungen-erhalten",
+            "internal-charges-received",
+        ),
+        25: (
+            "internal",
+            False,
+            "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+            "Internal charges between units (charged)",
+            "interne-verrechnungen-gezahlt",
+            "internal-charges-charged",
+        ),
+        26: ("result", True, "Ergebnis", "Result", "ergebnis", "result"),
+    }
+
+    assert _as_tuples(PARTIAL_RESULT_27_ROW_SPECS) == {
+        **expected_common_result_1_16,
+        17: (
+            "ordinary_expenses",
+            False,
+            "Davon Verfügungsmittel",
+            "Of which discretionary funds",
+            "verfuegungsmittel",
+            "discretionary-funds",
+        ),
+        18: (
+            "ordinary_expenses",
+            False,
+            "Globale Minderaufwendungen",
+            "Global expense reduction",
+            "globale-minderaufwendungen",
+            "global-expense-reduction",
+        ),
+        19: (
+            "ordinary_expenses",
+            True,
+            "Laufende Ausgaben",
+            "Operating expenses",
+            "laufende-ausgaben",
+            "operating-expenses",
+        ),
+        20: (
+            "ordinary_result",
+            True,
+            "Ordentliches Ergebnis",
+            "Operating balance",
+            "ordentliches-ergebnis",
+            "operating-balance",
+        ),
+        21: (
+            "financial",
+            False,
+            "Zinserträge",
+            "Interest received",
+            "zinsertraege",
+            "interest-received",
+        ),
+        22: ("financial", False, "Zinsen", "Interest paid", "zinsen", "interest-paid"),
+        23: (
+            "financial",
+            True,
+            "Finanzergebnis",
+            "Financial result",
+            "finanzergebnis",
+            "financial-result",
+        ),
+        24: (
+            "result_before_internal",
+            True,
+            "Ergebnis vor internen Verrechnungen",
+            "Result before internal charges",
+            "ergebnis-vor-internen-verrechnungen",
+            "result-before-internal-charges",
+        ),
+        25: (
+            "internal",
+            False,
+            "Verrechnungen innerhalb der Verwaltung (erhalten)",
+            "Internal charges between units (received)",
+            "interne-verrechnungen-erhalten",
+            "internal-charges-received",
+        ),
+        26: (
+            "internal",
+            False,
+            "Verrechnungen innerhalb der Verwaltung (gezahlt)",
+            "Internal charges between units (charged)",
+            "interne-verrechnungen-gezahlt",
+            "internal-charges-charged",
+        ),
+        27: ("result", True, "Ergebnis", "Result", "ergebnis", "result"),
+    }
+
+    assert _as_tuples(OVERALL_RESULT_ROW_SPECS) == {
+        **expected_common_result_1_16,
+        17: (
+            "ordinary_expenses",
+            True,
+            "Laufende Ausgaben",
+            "Operating expenses",
+            "laufende-ausgaben",
+            "operating-expenses",
+        ),
+        18: (
+            "ordinary_result",
+            True,
+            "Ordentliches Ergebnis",
+            "Operating balance",
+            "ordentliches-ergebnis",
+            "operating-balance",
+        ),
+        19: (
+            "financial",
+            False,
+            "Zinserträge",
+            "Interest received",
+            "zinsertraege",
+            "interest-received",
+        ),
+        20: ("financial", False, "Zinsen", "Interest paid", "zinsen", "interest-paid"),
+        21: (
+            "financial",
+            True,
+            "Finanzergebnis",
+            "Financial result",
+            "finanzergebnis",
+            "financial-result",
+        ),
+        22: ("result", True, "Ergebnis", "Result", "ergebnis", "result"),
+    }
+
+    assert _as_tuples(CLOSING_ROLE_ROW_SPECS) == {
+        "global_expense_reduction": (
+            "closing",
+            False,
+            "Globale Minderaufwendungen",
+            "Global expense reduction",
+            "globale-minderaufwendungen",
+            "global-expense-reduction",
+        ),
+        "reserve_drawdown": (
+            "closing",
+            False,
+            "Inanspruchnahme der Ausgleichsrücklage",
+            "Drawdown from equalisation reserve",
+            "ausgleichsruecklage",
+            "equalisation-reserve",
+        ),
+        "result_after_reserve": (
+            "closing",
+            True,
+            "Jahresergebnis nach Ausgleichsrücklage",
+            "Annual result after reserve",
+            "ergebnis-nach-ausgleichsruecklage",
+            "result-after-reserve",
+        ),
+    }
+
+    assert _as_tuples(FINANCIAL_ROW_SPECS) == {
+        1: ("operating_in", False, "Steuern", "Taxes", "steuern", "taxes"),
+        2: (
+            "operating_in",
+            False,
+            "Zuweisungen und Zuschüsse",
+            "Grants and allocations",
+            "zuwendungen",
+            "transfers",
+        ),
+        3: (
+            "operating_in",
+            False,
+            "Sonstige Transfereinzahlungen",
+            "Other transfer inflows",
+            "sonstige-transfereinzahlungen",
+            "other-transfer-inflows",
+        ),
+        4: (
+            "operating_in",
+            False,
+            "Gebühren und Beiträge",
+            "Fees and contributions",
+            "gebuehren-und-beitraege",
+            "fees-and-contributions",
+        ),
+        5: (
+            "operating_in",
+            False,
+            "Mieten und Verkäufe",
+            "Rents and sales",
+            "mieten-und-verkaeufe",
+            "rents-and-sales",
+        ),
+        6: (
+            "operating_in",
+            False,
+            "Erstattungen",
+            "Reimbursements",
+            "erstattungen",
+            "reimbursements",
+        ),
+        7: (
+            "operating_in",
+            False,
+            "Sonstige Einzahlungen",
+            "Other operating inflows",
+            "sonstige-einzahlungen",
+            "other-operating-inflows",
+        ),
+        8: (
+            "operating_in",
+            False,
+            "Zinserträge (Einzahlungen)",
+            "Interest received (cash)",
+            "zinseinzahlungen",
+            "interest-inflows",
+        ),
+        9: (
+            "operating_in",
+            True,
+            "Einzahlungen laufender Betrieb",
+            "Operating inflows",
+            "einzahlungen-laufender-betrieb",
+            "operating-inflows",
+        ),
+        10: ("operating_out", False, "Personal", "Staff", "personal", "staff"),
+        11: ("operating_out", False, "Versorgung", "Pensions", "versorgung", "pensions"),
+        12: (
+            "operating_out",
+            False,
+            "Sach- und Dienstleistungen",
+            "Goods and services",
+            "sach-und-dienstleistungen",
+            "goods-and-services",
+        ),
+        13: (
+            "operating_out",
+            False,
+            "Zinsen (Auszahlungen)",
+            "Interest paid (cash)",
+            "zinsauszahlungen",
+            "interest-outflows",
+        ),
+        14: (
+            "operating_out",
+            False,
+            "Zuschüsse und Umlagen",
+            "Grants and levies",
+            "zuschuesse-und-umlagen",
+            "grants-and-levies",
+        ),
+        15: (
+            "operating_out",
+            False,
+            "Sonstige Auszahlungen",
+            "Other operating outflows",
+            "sonstige-auszahlungen",
+            "other-operating-outflows",
+        ),
+        16: (
+            "operating_out",
+            True,
+            "Auszahlungen laufender Betrieb",
+            "Operating outflows",
+            "auszahlungen-laufender-betrieb",
+            "operating-outflows",
+        ),
+        17: (
+            "operating",
+            True,
+            "Saldo laufender Betrieb",
+            "Operating cash balance",
+            "saldo-laufender-betrieb",
+            "operating-balance",
+        ),
+        18: (
+            "investing_in",
+            False,
+            "Investitionszuschüsse (erhalten)",
+            "Investment grants received",
+            "investitionszuschuesse-erhalten",
+            "investment-grants-received",
+        ),
+        19: (
+            "investing_in",
+            False,
+            "Verkauf von Grundstücken und Gebäuden",
+            "Sale of land and buildings",
+            "verkauf-grundstuecke-gebaeude",
+            "sale-of-land-and-buildings",
+        ),
+        20: (
+            "investing_in",
+            False,
+            "Verkauf von beweglichem Vermögen",
+            "Sale of movable assets",
+            "verkauf-bewegliches-vermoegen",
+            "sale-of-movable-assets",
+        ),
+        21: (
+            "investing_in",
+            False,
+            "Verkauf von Finanzanlagen",
+            "Sale of financial assets",
+            "verkauf-finanzanlagen",
+            "sale-of-financial-assets",
+        ),
+        22: (
+            "investing_in",
+            False,
+            "Abwicklung von Baumaßnahmen",
+            "Settlement of construction projects",
+            "abwicklung-baumassnahmen",
+            "construction-settlement",
+        ),
+        23: (
+            "investing_in",
+            False,
+            "Rückflüsse aus Ausleihungen",
+            "Loan repayments received",
+            "rueckfluesse-ausleihungen",
+            "loan-repayments-received",
+        ),
+        24: (
+            "investing_in",
+            False,
+            "Beiträge für Investitionen",
+            "Investment contributions",
+            "investitionsbeitraege",
+            "investment-contributions",
+        ),
+        25: (
+            "investing_in",
+            False,
+            "Sonstige Investitionseinzahlungen",
+            "Other investment inflows",
+            "sonstige-investitionseinzahlungen",
+            "other-investment-inflows",
+        ),
+        26: (
+            "investing_in",
+            True,
+            "Einzahlungen für Investitionen",
+            "Investment inflows",
+            "einzahlungen-investitionen",
+            "investment-inflows",
+        ),
+        27: (
+            "investing_out",
+            False,
+            "Investitionszuschüsse (gezahlt)",
+            "Investment grants paid",
+            "investitionszuschuesse-gezahlt",
+            "investment-grants-paid",
+        ),
+        28: (
+            "investing_out",
+            False,
+            "Kauf von Grundstücken und Gebäuden",
+            "Purchase of land and buildings",
+            "kauf-grundstuecke-gebaeude",
+            "purchase-of-land-and-buildings",
+        ),
+        29: (
+            "investing_out",
+            False,
+            "Kauf von beweglichem Vermögen",
+            "Purchase of movable assets",
+            "kauf-bewegliches-vermoegen",
+            "purchase-of-movable-assets",
+        ),
+        30: (
+            "investing_out",
+            False,
+            "Kauf von Finanzanlagen",
+            "Purchase of financial assets",
+            "kauf-finanzanlagen",
+            "purchase-of-financial-assets",
+        ),
+        31: (
+            "investing_out",
+            False,
+            "Baumaßnahmen",
+            "Construction works",
+            "baumassnahmen",
+            "construction-works",
+        ),
+        32: (
+            "investing_out",
+            False,
+            "Gewährung von Ausleihungen",
+            "Loans granted for investments",
+            "gewaehrung-ausleihungen",
+            "investment-loans-granted",
+        ),
+        33: (
+            "investing_out",
+            False,
+            "Sonstige Investitionsauszahlungen",
+            "Other investment outflows",
+            "sonstige-investitionsauszahlungen",
+            "other-investment-outflows",
+        ),
+        34: (
+            "investing_out",
+            True,
+            "Auszahlungen für Investitionen",
+            "Investment outflows",
+            "auszahlungen-investitionen",
+            "investment-outflows",
+        ),
+        35: (
+            "investing",
+            True,
+            "Saldo Investitionen",
+            "Investing cash balance",
+            "saldo-investitionen",
+            "investing-balance",
+        ),
+        36: (
+            "balance",
+            True,
+            "Finanzmittelüberschuss/-fehlbetrag",
+            "Cash surplus or shortfall",
+            "finanzmittelsaldo-vor-finanzierung",
+            "cash-surplus-or-shortfall",
+        ),
+        37: (
+            "financing",
+            False,
+            "Kreditaufnahmen für Investitionen",
+            "Borrowing for investments",
+            "kreditaufnahmen",
+            "borrowing",
+        ),
+        38: (
+            "financing",
+            False,
+            "Rückflüsse aus Geldanlagen",
+            "Returns from cash loans",
+            "rueckfluesse-geldanlagen",
+            "cash-loan-returns",
+        ),
+        39: (
+            "financing",
+            False,
+            "Aufnahme von Kassenkrediten",
+            "Short-term cash credits taken",
+            "kassenkredite-aufnahme",
+            "cash-credits-taken",
+        ),
+        40: (
+            "financing",
+            False,
+            "Tilgung von Investitionskrediten",
+            "Repayment of investment loans",
+            "tilgung",
+            "repayment",
+        ),
+        41: (
+            "financing",
+            False,
+            "Anlage liquider Mittel (Darlehen)",
+            "Cash loans granted",
+            "geldanlagen-darlehen",
+            "cash-loans-granted",
+        ),
+        42: (
+            "financing",
+            False,
+            "Tilgung von Kassenkrediten",
+            "Repayment of cash credits",
+            "kassenkredite-tilgung",
+            "cash-credits-repaid",
+        ),
+        43: (
+            "financing",
+            True,
+            "Saldo Finanzierung",
+            "Financing balance",
+            "saldo-finanzierung",
+            "financing-balance",
+        ),
+        44: (
+            "cash",
+            True,
+            "Veränderung der Zahlungsmittel",
+            "Change in cash",
+            "veraenderung-zahlungsmittel",
+            "change-in-cash",
+        ),
+        45: (
+            "cash",
+            False,
+            "Anfangsbestand Zahlungsmittel",
+            "Opening cash balance",
+            "anfangsbestand-zahlungsmittel",
+            "opening-cash",
+        ),
+        46: (
+            "cash",
+            False,
+            "Sonstige haushaltsunwirksame Auszahlungen",
+            "Other non-budgetary outflows",
+            "sonstige-haushaltsunwirksame-auszahlungen",
+            "other-non-budgetary-outflows",
+        ),
+        47: (
+            "cash",
+            False,
+            "Sonstige haushaltsunwirksame Einzahlungen",
+            "Other non-budgetary inflows",
+            "sonstige-haushaltsunwirksame-einzahlungen",
+            "other-non-budgetary-inflows",
+        ),
+        48: (
+            "cash",
+            True,
+            "Endbestand Zahlungsmittel",
+            "Closing cash balance",
+            "endbestand-zahlungsmittel",
+            "closing-cash",
+        ),
+    }
+
+    assert _as_tuples(FINANCIAL_CASH_CREDIT_CLOSING_SPECS) == {
+        "opening_cash_credits": (
+            "cash",
+            False,
+            "Anfangsbestand Kassenkredite",
+            "Opening cash-credit balance",
+            "anfangsbestand-kassenkredite",
+            "opening-cash-credits",
+        ),
+        "closing_cash_credits": (
+            "cash",
+            False,
+            "Endbestand Kassenkredite",
+            "Closing cash-credit balance",
+            "endbestand-kassenkredite",
+            "closing-cash-credits",
+        ),
+    }
+
+
+def test_web_row_meta_json_and_fixtures_match_state_forms() -> None:
+    """Review 1 M1: web tests and fixture generators share one generated row-meta.json synced with state_forms."""
+    import json
+    from pathlib import Path
+
+    from budget_pdf.state_forms import (
+        FINANCIAL_ROW_SPECS,
+        OVERALL_RESULT_ROW_SPECS,
+        PARTIAL_RESULT_27_ROW_SPECS,
+        PARTIAL_RESULT_ROW_SPECS,
+        require_row_spec,
+    )
+
+    repo_root = Path(__file__).resolve().parents[4]
+    meta_json_path = repo_root / "web/haushalt/tests/helpers/row-meta.json"
+    assert meta_json_path.is_file(), "row-meta.json must be generated from budget_pdf.state_forms"
+
+    def _dump(specs: object) -> dict[str, dict[str, object]]:
+        return {
+            str(r): {
+                "block": s.block,
+                "total": s.is_total,
+                "plain_de": s.plain_de,
+                "plain_en": s.plain_en,
+                "slug_de": s.slug_de,
+                "slug_en": s.slug_en,
+            }
+            for r, s in sorted(specs.items())  # type: ignore[union-attr]
+        }
+
+    expected_json = {
+        "partial_result": _dump(PARTIAL_RESULT_ROW_SPECS),
+        "partial_result_27": _dump(PARTIAL_RESULT_27_ROW_SPECS),
+        "overall_result": _dump(OVERALL_RESULT_ROW_SPECS),
+        "financial": _dump(FINANCIAL_ROW_SPECS),
+    }
+    assert json.loads(meta_json_path.read_text(encoding="utf-8")) == expected_json
+
+    # Neither row-meta.mjs nor the fixture generators may duplicate inline row-metadata tables.
+    row_meta_mjs = (repo_root / "web/haushalt/tests/helpers/row-meta.mjs").read_text(
+        encoding="utf-8"
+    )
+    assert "row-meta.json" in row_meta_mjs
+    for script_rel, banned in (
+        ("web/haushalt/scripts/gen-fixture-accounts.mjs", "ACCOUNTS_RESULT_META"),
+        ("web/haushalt/scripts/gen-fixture-accounts.mjs", "ACCOUNTS_FINANCIAL_META"),
+        ("web/haushalt/scripts/gen-fixture-taxes.mjs", "RESULT_ROW_META"),
+    ):
+        text = (repo_root / script_rel).read_text(encoding="utf-8")
+        assert banned not in text, (
+            f"{script_rel} must read row-meta.mjs instead of defining {banned}"
+        )
+
+    # Every checked-in web fixture JSON agrees with state_forms on block, total, plain_* and slug_*.
+    for fix_api in sorted((repo_root / "web/haushalt/tests").glob("fixture*/api")):
+        for jf in sorted(fix_api.rglob("*.json")):
+            data = json.loads(jf.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                continue
+            if isinstance(data.get("result"), list) and isinstance(data.get("columns"), list):
+                for entry in data["result"]:
+                    spec = require_row_spec("result", entry["row"], overall=True)
+                    assert entry["block"] == spec.block, f"{jf} result row {entry['row']}"
+                    assert entry["total"] == spec.is_total
+                    assert entry["plain_de"] == spec.plain_de
+                    assert entry["plain_en"] == spec.plain_en
+                    assert entry["slug_de"] == spec.slug_de
+                    assert entry["slug_en"] == spec.slug_en
+                for entry in data.get("financial") or ():
+                    spec = require_row_spec("financial", entry["row"], overall=True)
+                    assert entry["block"] == spec.block, f"{jf} financial row {entry['row']}"
+                    assert entry["total"] == spec.is_total
+                    assert entry["plain_de"] == spec.plain_de
+                    assert entry["plain_en"] == spec.plain_en
+                    assert entry["slug_de"] == spec.slug_de
+                    assert entry["slug_en"] == spec.slug_en
+            for node in data.get("nodes") or ():
+                for stmt, key in (("result", "kinds"), ("financial", "financial_kinds")):
+                    for entry in node.get(key) or ():
+                        spec = require_row_spec(stmt, entry["row"])
+                        assert entry["block"] == spec.block, f"{jf} {key} row {entry['row']}"
+                        assert entry["total"] == spec.is_total
+                        assert entry["plain_de"] == spec.plain_de
+                        assert entry["plain_en"] == spec.plain_en
+                        assert entry["slug_de"] == spec.slug_de
+                        assert entry["slug_en"] == spec.slug_en
+            if isinstance(data.get("tables"), list) and isinstance(data.get("unit"), dict):
+                is_overall = bool(data["unit"].get("is_whole_budget"))
+                for tbl in data["tables"]:
+                    stmt = tbl["statement"]
+                    for line in tbl.get("lines") or ():
+                        spec = require_row_spec(
+                            stmt, line["row"], overall=is_overall, label=line.get("label", "")
+                        )
+                        assert line["block"] == spec.block, f"{jf} {stmt} row {line['row']}"
+                        assert line["plain_de"] == spec.plain_de
+                        assert line["plain_en"] == spec.plain_en
+                        assert line["slug_de"] == spec.slug_de
+                        assert line["slug_en"] == spec.slug_en
