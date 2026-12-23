@@ -124,6 +124,24 @@ def test_shared_mechanics_stage_goes_red_on_web_api_duplication(tmp_path: Path) 
     assert any("dataset.ts" in v and "formatAreaLabel" in v for v in violations)
 
 
+def test_shared_mechanics_stage_checks_topics_and_index_ts(tmp_path: Path) -> None:
+    mod = _load_project_checks()
+    api_dir = tmp_path / "web/portal/src/lib/api"
+    api_dir.mkdir(parents=True)
+    (api_dir / "frozen.ts").write_text("export const ARS_PATTERN = /^[0-9]{12}$/;\n", "utf-8")
+    snippet = "function assertArs(ars: string): void { if (!ars) throw new Error(); }\n"
+    (api_dir / "topics.ts").write_text(snippet, "utf-8")
+    (api_dir / "index.ts").write_text(snippet, "utf-8")
+
+    violations = mod.find_shared_mechanics_violations(
+        tmp_path,
+        allowed_py_duplicates={},
+        allowed_web_exceptions={},
+    )
+    assert any("topics.ts" in v and "assertArs" in v for v in violations)
+    assert any("index.ts" in v and "assertArs" in v for v in violations)
+
+
 def test_shared_mechanics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path) -> None:
     mod = _load_project_checks()
     violations = mod.find_shared_mechanics_violations(
