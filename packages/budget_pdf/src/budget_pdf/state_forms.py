@@ -83,7 +83,6 @@ class OverallResultForm:
     financial_result: int
     result: int
     closing_start_row: int
-    closing_last_row: int
     extended_closing_last_row: int
     summable_rows: tuple[int, ...]
     outflow_rows: tuple[int, ...]
@@ -206,14 +205,10 @@ class TaxOverviewLineSpec:
 
 @dataclass(frozen=True)
 class TaxOverviewForm:
-    """Statutory layout and word catalogue of the § 6 (1) no. 1 GemHVO tax overview."""
+    """Statutory layout of the § 6 (1) no. 1 GemHVO tax overview."""
 
     name: str
     source: str
-    lines: tuple[TaxOverviewLineSpec, ...]
-    column_head_kinds: Mapping[str, str]
-    header_ignored_words: frozenset[str]
-    percent_line_prefixes: tuple[str, ...]
     revenue_total_code: str
     levy_total_code: str
     balance_code: str
@@ -289,7 +284,6 @@ OVERALL_RESULT_FORM = OverallResultForm(
     financial_result=21,
     result=22,
     closing_start_row=23,
-    closing_last_row=24,
     extended_closing_last_row=25,
     summable_rows=tuple(range(1, 23)),
     outflow_rows=(11, 12, 13, 14, 15, 16, 17, 20),
@@ -318,7 +312,6 @@ ACCOUNTS_RESULT_FORM = OverallResultForm(
     financial_result=21,
     result=22,
     closing_start_row=23,
-    closing_last_row=24,
     extended_closing_last_row=25,
     summable_rows=tuple(range(1, 23)),
     outflow_rows=(11, 12, 13, 14, 15, 16, 17, 20),
@@ -592,13 +585,6 @@ def partial_result_form(*, extended: bool = False) -> PartialResultForm:
 def is_extended_partial_result(row_nos: Collection[int]) -> bool:
     """Return whether a partial result table uses the 27-row variant (with row 18)."""
     return PARTIAL_RESULT_27_FORM.last_row in row_nos
-
-
-def result_summary_rows(*, overall: bool = False, extended: bool = False) -> tuple[int, int, int]:
-    """Return ``(income, expenses, result)`` row numbers for a result statement."""
-    if overall:
-        return OVERALL_RESULT_FORM.summary_rows
-    return partial_result_form(extended=extended).summary_rows
 
 
 def all_result_summary_rows() -> tuple[int, ...]:
@@ -1248,10 +1234,6 @@ TAX_OVERVIEW_FORM = TaxOverviewForm(
         "(Übersicht über die Steuereinnahmen und wichtigsten Finanzzuweisungen "
         "sowie die Umlagen)"
     ),
-    lines=TAX_OVERVIEW_CATALOGUE,
-    column_head_kinds=COLUMN_HEAD_KINDS,
-    header_ignored_words=TAX_OVERVIEW_HEADER_IGNORED_WORDS,
-    percent_line_prefixes=TAX_OVERVIEW_PERCENT_LINE_PREFIXES,
     revenue_total_code="summe_allgemeine_deckungsmittel",
     levy_total_code="summe_umlagen",
     balance_code="differenz",

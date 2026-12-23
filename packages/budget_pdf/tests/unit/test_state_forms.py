@@ -58,7 +58,6 @@ from budget_pdf.state_forms import (
     partial_to_overall_result_kind_row,
     partial_to_overall_result_row_key,
     proof_result_closing_key,
-    result_summary_rows,
 )
 
 pytestmark = pytest.mark.unit
@@ -94,9 +93,10 @@ def test_form_totals_align_with_budget_pdf_forms_rules() -> None:
 
 
 def test_summary_and_negated_row_helpers() -> None:
-    assert result_summary_rows() == (10, 18, 26)
-    assert result_summary_rows(extended=True) == (10, 19, 27)
-    assert result_summary_rows(overall=True) == (10, 17, 22)
+    assert PARTIAL_RESULT_FORM.summary_rows == (10, 18, 26)
+    assert PARTIAL_RESULT_27_FORM.summary_rows == (10, 19, 27)
+    assert OVERALL_RESULT_FORM.summary_rows == (10, 17, 22)
+    assert ACCOUNTS_RESULT_FORM.summary_rows == (10, 17, 22)
     assert all_result_summary_rows() == (10, 17, 18, 22, 26)
     assert partial_result_form(extended=False) is PARTIAL_RESULT_FORM
     assert partial_result_form(extended=True) is PARTIAL_RESULT_27_FORM
