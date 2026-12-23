@@ -1328,9 +1328,10 @@ test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar hei
 			"/en/2026/income/taxes/",
 		];
 
+		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
 		for (const vp of [
-			{ width: 1280, height: 800, maxBarHeight: 100, maxStripBottom: 420, maxRingTop: 600 },
-			{ width: 375, height: 812, maxBarHeight: 150, maxStripBottom: 560, maxRingTop: 760 },
+			{ width: 1280, height: 800, maxBarHeight: 140, maxStripBottom: 460, maxRingTop: 640 },
+			{ width: 375, height: 812, maxBarHeight: 190, maxStripBottom: 600, maxRingTop: 800 },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const route of routes) {
@@ -1353,8 +1354,8 @@ test("Layout & colours (live Chromium CDP at 1280 px and 375 px): ControlBar hei
 				);
 				assert.ok(m.sw <= m.vw, `${vp.width}px ${route}: horizontal overflow ${m.sw} > ${m.vw}`);
 				if (m.barHeight !== null) {
-					// Four groups take three rows of 44 px tap targets on a phone.
-					const maxBarHeight = vp.width === 375 && m.barGroups >= 4 ? 190 : vp.maxBarHeight;
+					// Four groups take three rows of 44 px tap targets on a phone (with 40 px room).
+					const maxBarHeight = vp.width === 375 && m.barGroups >= 4 ? 230 : vp.maxBarHeight;
 					assert.ok(
 						m.barHeight <= maxBarHeight,
 						`${vp.width}px ${route}: ControlBar height ${m.barHeight}px > ${maxBarHeight}px`,

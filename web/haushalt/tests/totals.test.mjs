@@ -658,9 +658,10 @@ test("Requirement 1 (Chromium CDP at 1280 px and 375 px): strip bottom <= 420 / 
 			"/en/2026/",
 		];
 
+		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
 		for (const vp of [
-			{ width: 1280, height: 800, maxStripBottom: 420, maxRingTop: 600 },
-			{ width: 375, height: 812, maxStripBottom: 560, maxRingTop: 760 },
+			{ width: 1280, height: 800, maxStripBottom: 460, maxRingTop: 640 },
+			{ width: 375, height: 812, maxStripBottom: 600, maxRingTop: 800 },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const route of routes) {

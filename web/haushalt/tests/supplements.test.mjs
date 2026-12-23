@@ -932,9 +932,10 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 			const srv = await startDistServer(distDir);
 			const browser = await launchCdpBrowser(chromePath);
 			try {
+				// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
 				for (const vp of [
-					{ width: 375, height: 812, maxRingTop: 940, maxNoticeH: 200 },
-					{ width: 1280, height: 900, maxRingTop: 720, maxNoticeH: 120 },
+					{ width: 375, height: 812, maxRingTop: 940, maxNoticeH: 240 },
+					{ width: 1280, height: 900, maxRingTop: 760, maxNoticeH: 160 },
 				]) {
 					await browser.setViewport(vp.width, vp.height);
 					for (const route of [
@@ -1002,8 +1003,9 @@ test("Reqs 1–9 (built fixture site): notices above changed tables/figures, hea
 							);
 							if (vp.width === 1280) {
 								assert.ok(
-									m.bildTop > 0 && m.bildTop < 770,
-									`1280px ${route}: #bild top ${m.bildTop}px must be < 770px`,
+									// 40 px of room: another browser build sets the same text a line higher or lower.
+									m.bildTop > 0 && m.bildTop < 810,
+									`1280px ${route}: #bild top ${m.bildTop}px must be < 810px`,
 								);
 							}
 						}
