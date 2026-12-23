@@ -1184,6 +1184,22 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 							}
 						}
 
+						// F7: break-column cells on non-break rows must never say "nicht erhoben" / "not collected" / "kein Wert" / "no value"
+						if (width === 1280) {
+							const breakCells = await browser.eval(
+								`[...document.querySelectorAll('td.break-col')].map((td) => td.textContent?.trim() ?? '')`,
+							);
+							assert.ok(breakCells.length > 0, `${route}: expected break-column cells in tables`);
+							const badBreakCells = breakCells.filter((txt) =>
+								/nicht erhoben|not collected|kein Wert|no value/i.test(txt),
+							);
+							assert.deepEqual(
+								badBreakCells,
+								[],
+								`${route}: F7 break-column cells must not say "nicht erhoben"/"not collected"/"no value", found ${badBreakCells.length} e.g. "${badBreakCells[0] ?? ""}"`,
+							);
+						}
+
 						// F7: structural DOM checks on /entwicklung/ and /en/development/ (sections, SVG roles, interrupted paths, standalone plan markers, lead-break order, gap cell, CSV parity)
 						if (width === 1280 && (route === "/entwicklung/" || route === "/en/development/")) {
 							const domCheck = await browser.eval(`(() => {
