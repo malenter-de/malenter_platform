@@ -24,7 +24,7 @@ export interface AcceptedTaxOverviewAccountMatch {
 export interface AcceptedTaxOverviewRow {
 	row: number;
 	rowLabel: string | null;
-	lines: { line: TaxOverviewLine; obs: TaxOverviewObservation }[];
+	lines: { line: TaxOverviewLine; obs: SupplementTaxOverviewObservation }[];
 	accountsByCode: Map<string, AcceptedTaxOverviewAccountMatch>;
 	accountsSum: number;
 	printedUnitsRowSum: number;
@@ -42,7 +42,7 @@ export interface AcceptedTaxOverviewPartialRow {
 	row: number;
 	rowLabel: string | null;
 	/** Account-mapped overview lines (`line.account !== null`) whose accounts appear in `details`. */
-	lines: { line: TaxOverviewLine; obs: TaxOverviewObservation }[];
+	lines: { line: TaxOverviewLine; obs: SupplementTaxOverviewObservation }[];
 	accountsByCode: Map<string, AcceptedTaxOverviewAccountMatch>;
 	matchedSum: number;
 	printedUnitsRowSum: number;
@@ -67,6 +67,13 @@ function pickRowResultTable(detail: UnitDetail, row: number): Table | null {
 	return resultTables.find((t) => t.lines.some((l) => l.row === row)) ?? null;
 }
 
+export type SupplementTaxOverviewObservation = TaxOverviewObservation & {
+	source_kind: "supplementary_budget";
+	supplement: number;
+	document_sha256: string;
+	page: number;
+};
+
 /**
  * Find the newest `supplementary_budget` plan observation for `targetPlanYear`
  * in a `TaxOverviewYearValue`, checking the selected top-level observation and
@@ -77,21 +84,30 @@ function pickRowResultTable(detail: UnitDetail, row: number): Table | null {
 export function findSupplementTaxOverviewObservation(
 	val: TaxOverviewYearValue | undefined,
 	targetPlanYear?: number,
-): TaxOverviewObservation | null {
+): SupplementTaxOverviewObservation | null {
 	if (!val) return null;
 	const expectedPlanYear = targetPlanYear ?? val.fiscal_year;
-	let best: TaxOverviewObservation | null = null;
+	let best: SupplementTaxOverviewObservation | null = null;
 	const consider = (obs: TaxOverviewObservation) => {
 		if (
 			obs.source_kind !== "supplementary_budget" ||
 			obs.supplement === null ||
 			obs.kind !== "plan" ||
-			obs.source_plan_year !== expectedPlanYear
+			obs.source_plan_year !== expectedPlanYear ||
+			obs.document_sha256 === null ||
+			obs.page === null
 		) {
 			return;
 		}
-		if (!best || (obs.supplement ?? 0) > (best.supplement ?? 0)) {
-			best = obs;
+		const narrowed: SupplementTaxOverviewObservation = {
+			...obs,
+			source_kind: "supplementary_budget",
+			supplement: obs.supplement,
+			document_sha256: obs.document_sha256,
+			page: obs.page,
+		};
+		if (!best || narrowed.supplement > best.supplement) {
+			best = narrowed;
 		}
 	};
 	consider(val);
@@ -189,7 +205,7 @@ export function resolveAcceptedTaxOverviewRow(
 	if (!taxOverview || col.role !== "plan") return null;
 
 	const targetPlanYear = options?.planYear ?? col.fiscalYear;
-	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
+	const matching: { line: TaxOverviewLine; obs: SupplementTaxOverviewObservation }[] = [];
 	for (const line of taxOverview.lines) {
 		if (line.total || line.budget_row !== row) continue;
 		if (options?.section && line.section !== options.section) continue;
@@ -288,7 +304,7 @@ export function resolveTaxOverviewPartialRow(
 	// this row and supplement, AND the overview comes from the newest supplement that
 	// changed the row — never turning a stale or misread tax/levy row into a remainder.
 	let hasUnmappedOverviewLine = false;
-	const matching: { line: TaxOverviewLine; obs: TaxOverviewObservation }[] = [];
+	const matching: { line: TaxOverviewLine; obs: SupplementTaxOverviewObservation }[] = [];
 	for (const line of taxOverview.lines) {
 		if (line.total || line.budget_row !== row) continue;
 		if (options?.section && line.section !== options.section) continue;

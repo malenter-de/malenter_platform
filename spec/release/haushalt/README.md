@@ -172,7 +172,10 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     supplementary budgets, plus any annual-accounts single-account override
     (`precision_eur = 1`, `source_kind = annual_accounts`) where a printed
     result column differed from released annual accounts by more than
-    1,000 EUR rounding. Exactly one row per `(line_code, fiscal_year)` carries
+    1,000 EUR rounding, and any section subtotal or balance recomputed after
+    such an override (`precision_eur = 1`, `source_kind = calculated`,
+    `document_sha256` and `page` null, citing every contributing source in
+    `calculated_sources` / `sources`). Exactly one row per `(line_code, fiscal_year)` carries
     `selected = true` (newest verified result, else newest plan/supplement);
     every other observation stays with `selected = false`.
   - Applied `[[tax_overview_column]]` corrections and annual-accounts

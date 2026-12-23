@@ -256,6 +256,51 @@ class TaxOverviewCorrectionRecord:
 
 
 @dataclass(frozen=True)
+class TaxOverviewSourceRef:
+    """One printed source document and page contributing to a calculated total."""
+
+    source_kind: str
+    source_plan_year: int
+    source_supplement: int | None
+    document_sha256: str
+    page: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise for JSON storage and read-API answers."""
+        return {
+            "source_kind": self.source_kind,
+            "source_plan_year": self.source_plan_year,
+            "supplement": self.source_supplement,
+            "document_sha256": self.document_sha256,
+            "page": self.page,
+        }
+
+
+def serialize_calculated_sources(sources: Sequence[TaxOverviewSourceRef]) -> str | None:
+    """Serialise ``calculated_sources`` to deterministic JSON, or ``None`` when empty."""
+    if not sources:
+        return None
+    return json.dumps([s.to_dict() for s in sources], ensure_ascii=False, separators=(",", ":"))
+
+
+def parse_calculated_sources(raw: str | None) -> tuple[TaxOverviewSourceRef, ...]:
+    """Parse ``calculated_sources`` JSON from ``published.haushalt_tax_overview``."""
+    if not raw:
+        return ()
+    parsed = json.loads(raw)
+    return tuple(
+        TaxOverviewSourceRef(
+            source_kind=str(item["source_kind"]),
+            source_plan_year=int(item["source_plan_year"]),
+            source_supplement=(None if item.get("supplement") is None else int(item["supplement"])),
+            document_sha256=str(item["document_sha256"]).strip(),
+            page=int(item["page"]),
+        )
+        for item in parsed
+    )
+
+
+@dataclass(frozen=True)
 class ReleasedTaxOverviewRow:
     """One row for ``published.haushalt_tax_overview``."""
 
@@ -271,10 +316,11 @@ class ReleasedTaxOverviewRow:
     source_kind: str
     source_plan_year: int
     source_supplement: int | None
-    document_sha256: str
-    page: int
+    document_sha256: str | None
+    page: int | None
     selected: bool
     footnote: str | None
+    calculated_sources: tuple[TaxOverviewSourceRef, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -429,12 +475,12 @@ def _source_recency_key(
     source_plan_year: int,
     source_supplement: int | None,
     source_kind: str,
-    document_sha256: str,
+    document_sha256: str | None,
 ) -> tuple[int, int, int, str]:
     kind_rank = {"budget_plan": 1, "supplementary_budget": 2, "annual_accounts": 0}.get(
         source_kind, 0
     )
-    return (source_plan_year, source_supplement or 0, kind_rank, document_sha256)
+    return (source_plan_year, source_supplement or 0, kind_rank, document_sha256 or "")
 
 
 def reconcile_tax_overviews(
@@ -956,22 +1002,47 @@ def reconcile_tax_overviews(
                 )
             )
 
-    # M4: whenever annual accounts overrode one or more non-total lines in a fiscal year,
+    # M4 & L4: whenever annual accounts overrode one or more non-total lines in a fiscal year,
     # recompute the affected section totals (summe_allgemeine_deckungsmittel / summe_umlagen)
     # and balance (differenz) from the selected non-total lines so selected totals stay
     # self-consistent while keeping the original misprinted totals with selected=False.
+    # Recomputed totals are marked as source_kind="calculated" (document_sha256=None, page=None)
+    # and cite every distinct source document and page contributing to them.
     overridden_sections_by_year: dict[int, set[str]] = defaultdict(set)
-    acct_source_by_year: dict[int, tuple[str, int]] = {}
     selected_non_total_sums: dict[tuple[int, str], int] = defaultdict(int)
+    selected_sources_by_year_section: dict[tuple[int, str], set[TaxOverviewSourceRef]] = (
+        defaultdict(set)
+    )
     for r in released_rows:
         if not r.selected or r.is_total:
             continue
         selected_non_total_sums[(r.fiscal_year, r.section)] += r.amount_eur
+        if r.document_sha256 is not None and r.page is not None:
+            selected_sources_by_year_section[(r.fiscal_year, r.section)].add(
+                TaxOverviewSourceRef(
+                    source_kind=r.source_kind,
+                    source_plan_year=r.source_plan_year,
+                    source_supplement=r.source_supplement,
+                    document_sha256=r.document_sha256,
+                    page=r.page,
+                )
+            )
         if r.source_kind == "annual_accounts":
             overridden_sections_by_year[r.fiscal_year].add(r.section)
-            prev_src = acct_source_by_year.get(r.fiscal_year)
-            if prev_src is None or r.page < prev_src[1]:
-                acct_source_by_year[r.fiscal_year] = (r.document_sha256, r.page)
+
+    def _sorted_source_refs(refs: set[TaxOverviewSourceRef]) -> tuple[TaxOverviewSourceRef, ...]:
+        return tuple(
+            sorted(
+                refs,
+                key=lambda s: (
+                    s.source_kind,
+                    s.source_plan_year,
+                    s.source_supplement or 0,
+                    s.document_sha256,
+                    s.page,
+                ),
+            )
+        )
 
     if overridden_sections_by_year:
         updated_rows: list[ReleasedTaxOverviewRow] = []
@@ -1005,6 +1076,7 @@ def reconcile_tax_overviews(
                         page=r.page,
                         selected=False,
                         footnote=r.footnote,
+                        calculated_sources=r.calculated_sources,
                     )
                 )
             else:
@@ -1016,7 +1088,6 @@ def reconcile_tax_overviews(
                 selected_section_total[(r.fiscal_year, r.section)] = r.amount_eur
 
         for fy, sections in sorted(overridden_sections_by_year.items()):
-            acct_sha, acct_page = acct_source_by_year[fy]
             for sec, total_code in (
                 ("revenue", "summe_allgemeine_deckungsmittel"),
                 ("levy", "summe_umlagen"),
@@ -1025,6 +1096,7 @@ def reconcile_tax_overviews(
                     recomputed_sum = selected_non_total_sums[(fy, sec)]
                     selected_section_total[(fy, sec)] = recomputed_sum
                     orig = existing_total_by_key[(fy, total_code)]
+                    sec_sources = _sorted_source_refs(selected_sources_by_year_section[(fy, sec)])
                     updated_rows.append(
                         ReleasedTaxOverviewRow(
                             ars=orig.ars,
@@ -1036,13 +1108,14 @@ def reconcile_tax_overviews(
                             kind="result",
                             amount_eur=recomputed_sum,
                             precision_eur=1,
-                            source_kind="annual_accounts",
+                            source_kind="calculated",
                             source_plan_year=fy,
                             source_supplement=None,
-                            document_sha256=acct_sha,
-                            page=acct_page,
+                            document_sha256=None,
+                            page=None,
                             selected=True,
                             footnote=None,
+                            calculated_sources=sec_sources,
                         )
                     )
             if (fy, "differenz") in existing_total_by_key:
@@ -1053,6 +1126,10 @@ def reconcile_tax_overviews(
                     (fy, "levy"), selected_non_total_sums.get((fy, "levy"), 0)
                 )
                 orig = existing_total_by_key[(fy, "differenz")]
+                diff_sources = _sorted_source_refs(
+                    selected_sources_by_year_section[(fy, "revenue")]
+                    | selected_sources_by_year_section[(fy, "levy")]
+                )
                 updated_rows.append(
                     ReleasedTaxOverviewRow(
                         ars=orig.ars,
@@ -1064,13 +1141,14 @@ def reconcile_tax_overviews(
                         kind="result",
                         amount_eur=rev_tot - lev_tot,
                         precision_eur=1,
-                        source_kind="annual_accounts",
+                        source_kind="calculated",
                         source_plan_year=fy,
                         source_supplement=None,
-                        document_sha256=acct_sha,
-                        page=acct_page,
+                        document_sha256=None,
+                        page=None,
                         selected=True,
                         footnote=None,
+                        calculated_sources=diff_sources,
                     )
                 )
         released_rows = updated_rows
@@ -1083,8 +1161,8 @@ def reconcile_tax_overviews(
             not r.selected,
             -r.source_plan_year,
             -(r.source_supplement or 0),
-            r.document_sha256,
-            r.page,
+            r.document_sha256 or "",
+            r.page or 0,
             r.kind,
         )
     )

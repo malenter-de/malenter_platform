@@ -247,7 +247,11 @@ beyond 1,000 EUR rounding does the annual accounts figure take precedence
 (`precision_eur = 1`, `source_kind = "annual_accounts"`), with the difference
 printed in the release summary, written to
 `manifest.json["tax_overview_accounts_diffs"]`, and recorded in
-`published.haushalt_tax_overview_correction`. After applying migration `0017`
+`published.haushalt_tax_overview_correction`; any section subtotal or balance
+row recomputed after such an override is published with
+`source_kind = "calculated"`, `document_sha256 = null`, `page = null`, and
+every contributing source document and page listed in `calculated_sources`
+(`sources` in `getTaxOverview`). After applying migration `0017`
 to an existing database, reload existing budget plans and supplementary
 budgets with `haushalt.load` so `haushalt.tax_overview_table` is populated;
 any `[[tax_overview_column]]` or `[[tax_overview_cell]]` entry targeting an

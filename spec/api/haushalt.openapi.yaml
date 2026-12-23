@@ -1764,6 +1764,25 @@ components:
           type: array
           description: One canonical entry per fiscal year, ascending, with all non-selected observations in `others`.
           items: {$ref: "#/components/schemas/TaxOverviewYearValue"}
+    TaxOverviewSourceRef:
+      type: object
+      additionalProperties: false
+      required:
+        - source_kind
+        - source_plan_year
+        - supplement
+        - document_sha256
+        - page
+      properties:
+        source_kind:
+          type: string
+          enum: [budget_plan, supplementary_budget, annual_accounts]
+        source_plan_year: {type: integer}
+        supplement:
+          type: [integer, "null"]
+          minimum: 1
+        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        page: {type: integer, minimum: 1}
     TaxOverviewObservation:
       type: object
       additionalProperties: false
@@ -1788,20 +1807,30 @@ components:
         precision_eur:
           type: integer
           enum: [1, 1000]
-          description: Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides).
+          description: Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides or recomputed totals).
         source_kind:
           type: string
-          enum: [budget_plan, supplementary_budget, annual_accounts]
+          enum: [budget_plan, supplementary_budget, annual_accounts, calculated]
         source_plan_year: {type: integer}
         supplement:
           type: [integer, "null"]
           minimum: 1
           description: Supplement number when `source_kind` is `supplementary_budget`; null otherwise.
-        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
-        page: {type: integer, minimum: 1}
+        document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the source document, or null when `source_kind` is `calculated`.
+        page:
+          type: [integer, "null"]
+          minimum: 1
+          description: Page of the source document (1-based), or null when `source_kind` is `calculated`.
         footnote:
           type: [string, "null"]
           description: Verbatim footnote attached to this column, or null.
+        sources:
+          type: array
+          description: Contributing printed source documents and pages when `source_kind` is `calculated`.
+          items: {$ref: "#/components/schemas/TaxOverviewSourceRef"}
     TaxOverviewYearValue:
       type: object
       additionalProperties: false
@@ -1830,14 +1859,22 @@ components:
           enum: [1, 1000]
         source_kind:
           type: string
-          enum: [budget_plan, supplementary_budget, annual_accounts]
+          enum: [budget_plan, supplementary_budget, annual_accounts, calculated]
         source_plan_year: {type: integer}
         supplement:
           type: [integer, "null"]
           minimum: 1
-        document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
-        page: {type: integer, minimum: 1}
+        document_sha256:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{64}$"
+        page:
+          type: [integer, "null"]
+          minimum: 1
         footnote: {type: [string, "null"]}
+        sources:
+          type: array
+          description: Contributing printed source documents and pages when `source_kind` is `calculated`.
+          items: {$ref: "#/components/schemas/TaxOverviewSourceRef"}
         others:
           type: array
           description: All non-selected observations for this line and fiscal year, newest source first.

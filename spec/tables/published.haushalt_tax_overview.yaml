@@ -4,8 +4,9 @@ description: >-
   (section 6 (1) no. 1 GemHVO). Holds the canonical selected figure per line
   and fiscal year (`selected = true`: newest verified result, else newest plan,
   with released annual accounts winning where a printed result differs beyond
-  rounding) alongside all other kept observations (`selected = false`).
-primary_key: [release_id, ars, line_code, fiscal_year, document_sha256, page, kind]
+  rounding and recomputed totals marked `calculated` with their contributing
+  sources) alongside all other kept observations (`selected = false`).
+primary_key: [release_id, ars, position]
 columns:
   - name: release_id
     type: integer
@@ -14,6 +15,9 @@ columns:
   - name: ars
     type: char(12)
     description: "The municipality's regional key."
+  - name: position
+    type: integer
+    description: Deterministic 1-based order of the observation within the release.
   - name: line_code
     type: text
     description: "Canonical identifier of the line (for example `grundsteuer_b`, `gewerbesteuer`, `kreisumlage`)."
@@ -40,25 +44,27 @@ columns:
     unit: EUR
   - name: precision_eur
     type: integer
-    description: "Rounding precision of `amount_eur` in euros (1000 for TEUR tables; 1 when overridden from exact annual accounts)."
+    description: "Rounding precision of `amount_eur` in euros (1000 for TEUR tables; 1 when overridden from exact annual accounts or recomputed)."
     unit: EUR
   - name: source_kind
     type: text
-    description: "Kind of source document (`budget_plan`, `supplementary_budget`, or `annual_accounts`)."
-    codes: [budget_plan, supplementary_budget, annual_accounts]
+    description: "Kind of source (`budget_plan`, `supplementary_budget`, `annual_accounts`, or `calculated` for totals recomputed after an annual-accounts override)."
+    codes: [budget_plan, supplementary_budget, annual_accounts, calculated]
   - name: source_plan_year
     type: integer
-    description: "Budget year of the source plan/supplement, or closing year of annual accounts."
+    description: "Budget year of the source plan/supplement, or closing year of annual accounts / recomputed total."
   - name: source_supplement
     type: smallint
     nullable: true
     description: "Supplement number when `source_kind` is `supplementary_budget`; null otherwise."
   - name: document_sha256
     type: char(64)
-    description: "SHA-256 of the source document, as in `published.haushalt_document`."
+    nullable: true
+    description: "SHA-256 of the source document, as in `published.haushalt_document`; null when `source_kind` is `calculated`."
   - name: page
     type: integer
-    description: "The page of the source document where the figure stands, counted from 1."
+    nullable: true
+    description: "The page of the source document where the figure stands, counted from 1; null when `source_kind` is `calculated`."
   - name: selected
     type: boolean
     description: "True for the single canonical chosen figure per `(line_code, fiscal_year)`; false for kept historical or superseded observations."
@@ -66,3 +72,7 @@ columns:
     type: text
     nullable: true
     description: "Resolved verbatim footnote text attached to this column (for example cameral-budget note); null when none."
+  - name: calculated_sources
+    type: text
+    nullable: true
+    description: "JSON array of contributing source references (`source_kind`, `source_plan_year`, `supplement`, `document_sha256`, `page`) when `source_kind` is `calculated`; null for printed figures."

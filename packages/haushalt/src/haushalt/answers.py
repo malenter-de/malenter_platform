@@ -34,6 +34,7 @@ from haushalt.kinds import (
     supplemental_financing_rows,
 )
 from haushalt.load import OVERALL_PLAN_UNIT
+from haushalt.tax_overview import TaxOverviewSourceRef, parse_calculated_sources
 from haushalt.years import fiscal_years
 from malenter.freeze import (
     ProblemError,
@@ -321,10 +322,11 @@ class TaxOverviewRow:
     source_kind: str
     source_plan_year: int
     source_supplement: int | None
-    document_sha256: str
-    page: int
+    document_sha256: str | None
+    page: int | None
     selected: bool
     footnote: str | None = None
+    calculated_sources: tuple[TaxOverviewSourceRef, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -852,12 +854,11 @@ def _load_release_scoped(
                 """
                 SELECT ars, line_code, section, is_total, label, fiscal_year, kind,
                        amount_eur, precision_eur, source_kind, source_plan_year,
-                       source_supplement, document_sha256, page, selected, footnote
+                       source_supplement, document_sha256, page, selected, footnote,
+                       calculated_sources
                 FROM published.haushalt_tax_overview
                 WHERE release_id = %s
-                ORDER BY line_code ASC, fiscal_year ASC, selected DESC,
-                         source_plan_year DESC, source_supplement DESC NULLS LAST,
-                         document_sha256 ASC, page ASC, kind ASC
+                ORDER BY position ASC
                 """,
                 (release_obj.release_id,),
             ).fetchall()
@@ -875,10 +876,15 @@ def _load_release_scoped(
                     source_kind=str(r[9]),
                     source_plan_year=int(r[10]),
                     source_supplement=None if r[11] is None else int(r[11]),
-                    document_sha256=str(r[12]).strip(),
-                    page=int(r[13]),
+                    document_sha256=None if r[12] is None else str(r[12]).strip(),
+                    page=None if r[13] is None else int(r[13]),
                     selected=bool(r[14]),
                     footnote=None if r[15] is None else str(r[15]),
+                    calculated_sources=(
+                        parse_calculated_sources(None if r[16] is None else str(r[16]))
+                        if len(r) > 16
+                        else ()
+                    ),
                 )
                 for r in to_rows
             )
@@ -3455,7 +3461,7 @@ def get_unit(
 
 
 def _tax_overview_observation_dict(row: TaxOverviewRow) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "amount_eur": row.amount_eur,
         "kind": row.kind,
         "precision_eur": row.precision_eur,
@@ -3466,17 +3472,20 @@ def _tax_overview_observation_dict(row: TaxOverviewRow) -> dict[str, Any]:
         "page": row.page,
         "footnote": row.footnote,
     }
+    if row.calculated_sources:
+        out["sources"] = [s.to_dict() for s in row.calculated_sources]
+    return out
 
 
 def _tax_overview_other_sort_key(row: TaxOverviewRow) -> tuple[int, int, int, str, int, str]:
-    # Newest source document first; annual accounts alongside or above same-year plans.
-    kind_rank = 0 if row.source_kind == "annual_accounts" else 1
+    # Newest source document first; calculated / annual accounts alongside or above same-year plans.
+    kind_rank = 0 if row.source_kind in ("calculated", "annual_accounts") else 1
     return (
         -row.source_plan_year,
         -(row.source_supplement or 0),
         kind_rank,
-        row.document_sha256,
-        row.page,
+        row.document_sha256 or "",
+        row.page or 0,
         row.kind,
     )
 
@@ -3487,7 +3496,12 @@ def _derive_tax_overview_breaks(rows: Sequence[TaxOverviewRow]) -> list[dict[str
     # Map (document_sha256, page, footnote) -> (source_plan_year, source_supplement, set of years)
     sources: dict[tuple[str, int, str], tuple[int, int | None, set[int]]] = {}
     for row in rows:
-        if row.footnote is None or "kameral" not in row.footnote.lower():
+        if (
+            row.footnote is None
+            or "kameral" not in row.footnote.lower()
+            or row.document_sha256 is None
+            or row.page is None
+        ):
             continue
         cameral_years.add(row.fiscal_year)
         key = (row.document_sha256, row.page, row.footnote)

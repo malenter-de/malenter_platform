@@ -147,6 +147,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     CREATE TABLE published.haushalt_tax_overview (
         release_id integer NOT NULL REFERENCES core.release (id),
         ars char(12) NOT NULL,
+        position integer NOT NULL CONSTRAINT ck_pub_tax_overview_pos CHECK (position >= 1),
         line_code text NOT NULL,
         section text NOT NULL CONSTRAINT ck_pub_tax_overview_section CHECK (
             section IN ('revenue', 'levy', 'balance')
@@ -162,17 +163,32 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
             precision_eur >= 1
         ),
         source_kind text NOT NULL CONSTRAINT ck_pub_tax_overview_source_kind CHECK (
-            source_kind IN ('budget_plan', 'supplementary_budget', 'annual_accounts')
+            source_kind IN ('budget_plan', 'supplementary_budget', 'annual_accounts', 'calculated')
         ),
         source_plan_year integer NOT NULL,
         source_supplement smallint CONSTRAINT ck_pub_tax_overview_supplement CHECK (
             source_supplement IS NULL OR source_supplement >= 1
         ),
-        document_sha256 char(64) NOT NULL,
-        page integer NOT NULL CONSTRAINT ck_pub_tax_overview_page CHECK (page >= 1),
+        document_sha256 char(64),
+        page integer CONSTRAINT ck_pub_tax_overview_page CHECK (page IS NULL OR page >= 1),
         selected boolean NOT NULL,
         footnote text,
-        PRIMARY KEY (release_id, ars, line_code, fiscal_year, document_sha256, page, kind)
+        calculated_sources text,
+        CONSTRAINT ck_pub_tax_overview_source_doc CHECK (
+            (
+                source_kind = 'calculated'
+                AND document_sha256 IS NULL
+                AND page IS NULL
+                AND calculated_sources IS NOT NULL
+            )
+            OR (
+                source_kind <> 'calculated'
+                AND document_sha256 IS NOT NULL
+                AND page IS NOT NULL
+                AND calculated_sources IS NULL
+            )
+        ),
+        PRIMARY KEY (release_id, ars, position)
     )
     """,
     (
@@ -181,7 +197,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "(section 6 (1) no. 1 GemHVO). Holds the canonical selected figure per line "
         "and fiscal year (`selected = true`: newest verified result, else newest plan, "
         "with released annual accounts winning where a printed result differs beyond "
-        "rounding) alongside all other kept observations (`selected = false`).'"
+        "rounding and recomputed totals marked `calculated` with their contributing sources) "
+        "alongside all other kept observations (`selected = false`).'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.release_id IS "
@@ -190,6 +207,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.ars IS "
         "'The municipality''s regional key.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_tax_overview.position IS "
+        "'Deterministic 1-based order of the observation within the release.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.line_code IS "
@@ -218,15 +239,15 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.precision_eur IS "
-        "'Rounding precision of `amount_eur` in euros (1000 for TEUR tables; 1 when overridden from exact annual accounts).'"
+        "'Rounding precision of `amount_eur` in euros (1000 for TEUR tables; 1 when overridden from exact annual accounts or recomputed).'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.source_kind IS "
-        "'Kind of source document (`budget_plan`, `supplementary_budget`, or `annual_accounts`).'"
+        "'Kind of source (`budget_plan`, `supplementary_budget`, `annual_accounts`, or `calculated` for totals recomputed after an annual-accounts override).'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.source_plan_year IS "
-        "'Budget year of the source plan/supplement, or closing year of annual accounts.'"
+        "'Budget year of the source plan/supplement, or closing year of annual accounts / recomputed total.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.source_supplement IS "
@@ -234,11 +255,11 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.document_sha256 IS "
-        "'SHA-256 of the source document, as in `published.haushalt_document`.'"
+        "'SHA-256 of the source document, as in `published.haushalt_document`; null when `source_kind` is `calculated`.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.page IS "
-        "'The page of the source document where the figure stands, counted from 1.'"
+        "'The page of the source document where the figure stands, counted from 1; null when `source_kind` is `calculated`.'"
     ),
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.selected IS "
@@ -248,6 +269,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN published.haushalt_tax_overview.footnote IS "
         "'Resolved verbatim footnote text attached to this column (for example cameral-budget note); null when none.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_tax_overview.calculated_sources IS "
+        "'JSON array of contributing source references (`source_kind`, `source_plan_year`, `supplement`, `document_sha256`, `page`) when `source_kind` is `calculated`; null for printed figures.'"
     ),
     """
     CREATE TABLE published.haushalt_tax_overview_correction (

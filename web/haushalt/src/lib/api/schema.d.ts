@@ -851,6 +851,14 @@ export interface components {
 			/** @description One canonical entry per fiscal year, ascending, with all non-selected observations in `others`. */
 			values: components["schemas"]["TaxOverviewYearValue"][];
 		};
+		TaxOverviewSourceRef: {
+			/** @enum {string} */
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_plan_year: number;
+			supplement: number | null;
+			document_sha256: string;
+			page: number;
+		};
 		TaxOverviewObservation: {
 			/** @description Figure in whole euros (a multiple of `precision_eur`). */
 			amount_eur: number;
@@ -860,19 +868,23 @@ export interface components {
 			 */
 			kind: "result" | "plan";
 			/**
-			 * @description Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides).
+			 * @description Rounding precision in euros (`1000` for TEUR preliminary-report tables, `1` for annual-accounts overrides or recomputed totals).
 			 * @enum {integer}
 			 */
 			precision_eur: 1 | 1000;
 			/** @enum {string} */
-			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts" | "calculated";
 			source_plan_year: number;
 			/** @description Supplement number when `source_kind` is `supplementary_budget`; null otherwise. */
 			supplement: number | null;
-			document_sha256: string;
-			page: number;
+			/** @description SHA-256 of the source document, or null when `source_kind` is `calculated`. */
+			document_sha256: string | null;
+			/** @description Page of the source document (1-based), or null when `source_kind` is `calculated`. */
+			page: number | null;
 			/** @description Verbatim footnote attached to this column, or null. */
 			footnote: string | null;
+			/** @description Contributing printed source documents and pages when `source_kind` is `calculated`. */
+			sources?: components["schemas"]["TaxOverviewSourceRef"][];
 		};
 		TaxOverviewYearValue: {
 			fiscal_year: number;
@@ -883,12 +895,14 @@ export interface components {
 			/** @enum {integer} */
 			precision_eur: 1 | 1000;
 			/** @enum {string} */
-			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts";
+			source_kind: "budget_plan" | "supplementary_budget" | "annual_accounts" | "calculated";
 			source_plan_year: number;
 			supplement: number | null;
-			document_sha256: string;
-			page: number;
+			document_sha256: string | null;
+			page: number | null;
 			footnote: string | null;
+			/** @description Contributing printed source documents and pages when `source_kind` is `calculated`. */
+			sources?: components["schemas"]["TaxOverviewSourceRef"][];
 			/** @description All non-selected observations for this line and fiscal year, newest source first. */
 			others: components["schemas"]["TaxOverviewObservation"][];
 		};

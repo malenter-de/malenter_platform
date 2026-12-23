@@ -94,6 +94,7 @@ from haushalt.tax_overview import (
     TaxOverviewCorrectionRecord,
     TaxOverviewUncomparedLine,
     reconcile_tax_overviews,
+    serialize_calculated_sources,
 )
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
@@ -201,6 +202,7 @@ DOCUMENTS_COLUMNS: tuple[str, ...] = (
 
 TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
     "ars",
+    "position",
     "line_code",
     "section",
     "is_total",
@@ -216,6 +218,7 @@ TAX_OVERVIEW_COLUMNS: tuple[str, ...] = (
     "page",
     "selected",
     "footnote",
+    "calculated_sources",
 )
 
 
@@ -3055,17 +3058,18 @@ def _insert_published_tax_overview(
         cur.executemany(
             """
             INSERT INTO published.haushalt_tax_overview (
-                release_id, ars, line_code, section, is_total, label,
+                release_id, ars, position, line_code, section, is_total, label,
                 fiscal_year, kind, amount_eur, precision_eur, source_kind,
                 source_plan_year, source_supplement, document_sha256, page,
-                selected, footnote
+                selected, footnote, calculated_sources
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
                     release_id,
                     r.ars,
+                    pos,
                     r.line_code,
                     r.section,
                     r.is_total,
@@ -3081,8 +3085,9 @@ def _insert_published_tax_overview(
                     r.page,
                     r.selected,
                     r.footnote,
+                    serialize_calculated_sources(r.calculated_sources),
                 )
-                for r in rows
+                for pos, r in enumerate(rows, 1)
             ],
         )
     if corrections:
@@ -3376,6 +3381,7 @@ def release(
                 tax_overview_csv_rows = [
                     (
                         r.ars,
+                        pos,
                         r.line_code,
                         r.section,
                         r.is_total,
@@ -3391,8 +3397,9 @@ def release(
                         r.page,
                         r.selected,
                         r.footnote,
+                        serialize_calculated_sources(r.calculated_sources),
                     )
-                    for r in tax_reconciled.rows
+                    for pos, r in enumerate(tax_reconciled.rows, 1)
                 ]
                 released_held_back = [
                     held for item in passing for held in item.summary.held_back_tables

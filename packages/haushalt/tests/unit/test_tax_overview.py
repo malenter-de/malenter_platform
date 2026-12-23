@@ -782,21 +782,21 @@ def test_f3_system_test_builder_validates_and_non_empty_sql_roundtrips(
         tax_overview=tuple(
             TaxOverviewRow(
                 ars=str(r[1]),
-                line_code=str(r[2]),
-                section=str(r[3]),
-                is_total=bool(r[4]),
-                label=str(r[5]),
-                fiscal_year=int(r[6]),  # type: ignore[arg-type]
-                kind=str(r[7]),
-                amount_eur=int(r[8]),  # type: ignore[arg-type]
-                precision_eur=int(r[9]),  # type: ignore[arg-type]
-                source_kind=str(r[10]),
-                source_plan_year=int(r[11]),  # type: ignore[arg-type]
-                source_supplement=None if r[12] is None else int(r[12]),  # type: ignore[arg-type]
-                document_sha256=str(r[13]),
-                page=int(r[14]),  # type: ignore[arg-type]
-                selected=bool(r[15]),
-                footnote=None if r[16] is None else str(r[16]),
+                line_code=str(r[3]),
+                section=str(r[4]),
+                is_total=bool(r[5]),
+                label=str(r[6]),
+                fiscal_year=int(r[7]),  # type: ignore[arg-type]
+                kind=str(r[8]),
+                amount_eur=int(r[9]),  # type: ignore[arg-type]
+                precision_eur=int(r[10]),  # type: ignore[arg-type]
+                source_kind=str(r[11]),
+                source_plan_year=int(r[12]),  # type: ignore[arg-type]
+                source_supplement=None if r[13] is None else int(r[13]),  # type: ignore[arg-type]
+                document_sha256=None if r[14] is None else str(r[14]),
+                page=None if r[15] is None else int(r[15]),  # type: ignore[arg-type]
+                selected=bool(r[16]),
+                footnote=None if r[17] is None else str(r[17]),
             )
             for r in cur.pub_rows
         ),
