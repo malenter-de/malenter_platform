@@ -24,6 +24,7 @@ import {
 	type CashEffectDominanceSummary,
 	formatChartAccountLabel,
 	lookupAccountChart,
+	netAccountCorrectionPairs,
 	summarizeCashEffectDominance,
 } from "./accounts-chart.ts";
 import { ACCOUNTS_FEEDS_EXPENSES, ACCOUNTS_FEEDS_INCOME } from "./accounts-kinds.ts";
@@ -65,6 +66,11 @@ export interface AccountsBreakdownItem {
 	page: number;
 }
 
+export interface AccountsNettedBreakdownItem extends AccountsBreakdownItem {
+	/** Printed account codes combined into this matter (single element when not paired with a correction). */
+	mergedItems: string[];
+}
+
 export interface ExtractedAccountsKindBreakdown {
 	side: AccountsKindSide;
 	row: number;
@@ -72,7 +78,10 @@ export interface ExtractedAccountsKindBreakdown {
 	plainLabel: string;
 	plainLabelLang?: string;
 	officialLabel?: string;
+	/** Every printed account row verbatim (used by the exact table and CSV download). */
 	items: AccountsBreakdownItem[];
+	/** Per-matter items with correction pairs netted (used by dominance, overview preview, ring, and ranked list). */
+	nettedItems: AccountsNettedBreakdownItem[];
 	rowActual: number | null;
 	rowUpdatedPlan: number | null;
 	rowDiff: number | null;
@@ -272,14 +281,32 @@ export function extractAccountsKindBreakdown(
 
 	const hasUpdatedPlan =
 		updatedPlanIdx !== -1 && (rowUpdatedPlan !== null || items.some((it) => it.updatedPlan !== null));
+
+	// Net correction pairs per matter for dominance, overview preview, ring, and ranked list
+	// while keeping `items` untouched so the printed table and CSV preserve every printed row.
+	const nettedItems: AccountsNettedBreakdownItem[] = netAccountCorrectionPairs(
+		items.map((it) => ({ ...it, amount: it.actual })),
+	)
+		.map((entry) => ({
+			...entry.base,
+			actual: entry.amount,
+			mergedItems: entry.mergedItems,
+		}))
+		.sort((a, b) => {
+			const av = a.actual ?? Number.NEGATIVE_INFINITY;
+			const bv = b.actual ?? Number.NEGATIVE_INFINITY;
+			if (bv !== av) return bv - av;
+			return a.item.localeCompare(b.item, "de-DE");
+		});
+
 	const dominance = summarizeCashEffectDominance({
-		items: items.map((it) => ({ item: it.item, amount: it.actual })),
+		items: items.map((it) => ({ item: it.item, label: it.label, amount: it.actual })),
 		rowTotal: rowActual,
 		side,
 		locale,
 	});
 	const topPreviewLine = formatTopAccountsPreview(
-		items
+		nettedItems
 			.filter((it) => it.actual !== null && it.actual > 0)
 			.map((it) => ({ label: it.label, amount: it.actual as number })),
 		locale,
@@ -295,6 +322,7 @@ export function extractAccountsKindBreakdown(
 		plainLabelLang,
 		officialLabel,
 		items,
+		nettedItems,
 		rowActual,
 		rowUpdatedPlan,
 		rowDiff,
@@ -446,10 +474,12 @@ export function prepareAccountsKindExplorer(params: {
 	const fiscalYear = accounts.fiscal_year;
 	const isIncome = breakdown.side === "income";
 
-	// Keep accounts with non-zero actual amount in the ranked explorer list (zero-only actual rows stay in the full table).
-	const activeItems = breakdown.items.filter((it) => it.actual !== null && it.actual !== 0);
+	// Keep per-matter netted items with non-zero actual amount in the ranked explorer list and ring
+	// (zero-netted correction pairs and zero-only rows stay in the exact printed table below).
+	const activeItems = breakdown.nettedItems.filter((it) => it.actual !== null && it.actual !== 0);
 	const positiveItems = activeItems.filter((it) => (it.actual ?? 0) > 0);
 	const positiveTotal = sumAmounts(positiveItems.map((it) => it.actual as number)) ?? 0;
+	const hasNegative = activeItems.some((it) => (it.actual ?? 0) < 0);
 
 	const headCount = countIndividualByAmounts(
 		positiveItems.map((it) => it.actual as number),
@@ -464,7 +494,12 @@ export function prepareAccountsKindExplorer(params: {
 	const formatPct = (fraction: number) => formatShare(fraction, locale).replaceAll("-", TYPO_MINUS);
 
 	const totalDisplay = breakdown.rowActual ?? breakdown.itemsActualSum;
-	const shareDenom = totalDisplay !== null && totalDisplay > 0 ? totalDisplay : positiveTotal;
+	// When an unpaired negative account remains, divide shares by positiveTotal (at least totalDisplay)
+	// so ring and list shares stay aligned with the positive slices and never exceed 100 %.
+	const shareDenom =
+		hasNegative || totalDisplay === null || totalDisplay <= 0
+			? Math.max(positiveTotal, totalDisplay ?? 0)
+			: totalDisplay;
 
 	const slotForIndex = (idx: number): { slot: ChartSlot; shade?: ShadeStep } => {
 		if (isIncome) return incomeColour(idx);
@@ -475,7 +510,7 @@ export function prepareAccountsKindExplorer(params: {
 	const rows: ExplorerRow[] = activeItems.map((it, idx) => {
 		const amt = it.actual as number;
 		const isPositive = amt > 0;
-		const share = isPositive && shareDenom > 0 ? amt / shareDenom : 0;
+		const share = isPositive && shareDenom > 0 ? Math.min(1, amt / shareDenom) : 0;
 		let colorSlot: ChartSlot | undefined;
 		let colorShade: ShadeStep | undefined;
 		let segmentKey = "negative";
@@ -493,7 +528,8 @@ export function prepareAccountsKindExplorer(params: {
 			}
 			segmentKey = inOther ? "other" : String(posIdx);
 		}
-		const acctPrefix = fill(t.income.accountSubLabel, { item: it.item });
+		const itemCodeDisplay = it.mergedItems.length > 1 ? it.mergedItems.join(" + ") : it.item;
+		const acctPrefix = fill(t.income.accountSubLabel, { item: itemCodeDisplay });
 		const pageSuffix = fill(t.accountsItems.pagePrefix, { page: it.page });
 		const subLabel = `${acctPrefix} · ${pageSuffix}`;
 
@@ -503,7 +539,7 @@ export function prepareAccountsKindExplorer(params: {
 			labelLang: it.labelLang,
 			amountShort: formatAmtShort(amt),
 			amountExact: formatAmtExact(amt),
-			shareLabel: shareDenom > 0 ? formatPct(amt / shareDenom) : "–",
+			shareLabel: shareDenom > 0 ? formatPct(amt > 0 ? Math.min(1, amt / shareDenom) : amt / shareDenom) : "–",
 			share,
 			colorSlot,
 			colorShade,
@@ -659,7 +695,6 @@ export function prepareAccountsKindExplorer(params: {
 		}
 	}
 
-	const hasNegative = activeItems.some((it) => (it.actual ?? 0) < 0);
 	const shortAmount = totalDisplay !== null ? formatAmtShort(totalDisplay) : t.lensView.notReported;
 	const exactAmount = totalDisplay !== null ? formatAmtExact(totalDisplay) : t.lensView.notReported;
 	const hasAnyTableRoundingDiff =

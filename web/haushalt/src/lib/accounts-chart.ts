@@ -453,13 +453,134 @@ export interface CashEffectDominanceSummary {
 	line: string;
 }
 
+const CORRECTION_LABEL_SUFFIX_RE =
+	/\s*(?:[–—-]\s*)?(?:EÖB[\s-]+Korrektur|Eröffnungsbilanz[\s-]+Korrektur|Korrektur|Berichtigung|Storno)\s*$/i;
+
+export interface NettableAccountItem {
+	item: string;
+	label: string;
+	amount: number | null;
+}
+
+export interface NettedAccountEntry<T extends NettableAccountItem> {
+	/** Representative (base) item carrying the netted amount. */
+	base: T;
+	/** Netted amount across the base account and any paired correction accounts. */
+	amount: number | null;
+	/** Account numbers folded into this matter (single element when unmerged). */
+	mergedItems: string[];
+}
+
+function commonPrefixLength(a: string, b: string): number {
+	const len = Math.min(a.length, b.length);
+	let i = 0;
+	while (i < len && a[i] === b[i]) i += 1;
+	return i;
+}
+
+function normalizedMatterLabel(label: string): string {
+	return normalizePrintedLabel(label).trim().toLowerCase();
+}
+
+/**
+ * Net an account together with its correction / offsetting sub-account into one
+ * matter by a general rule on account numbers and labels (never by a fixed list
+ * of municipal account numbers):
+ * 1. An item whose label ends with a correction marker (`EÖB Korrektur`,
+ *    `Eröffnungsbilanz-Korrektur`, `Korrektur`, `Berichtigung`, `Storno`) is
+ *    netted into the base account in the same 4-digit `Kontenart` whose label
+ *    matches the stripped base label (preferring the longest shared digit prefix).
+ * 2. A negative sub-account (`amount < 0`, >= 6 digits) sharing its `n-1`-digit
+ *    stem and exact normalized label with a positive base account is netted into
+ *    that base account. Positive accounts with identical labels stay separate.
+ */
+export function netAccountCorrectionPairs<T extends NettableAccountItem>(items: readonly T[]): NettedAccountEntry<T>[] {
+	const entries: NettedAccountEntry<T>[] = items.map((it) => ({
+		base: it,
+		amount: it.amount,
+		mergedItems: [it.item],
+	}));
+	const consumed = new Set<number>();
+
+	// Pass 1: explicit correction label matching a base account in the same 4-digit Kontenart.
+	for (let j = 0; j < entries.length; j += 1) {
+		if (consumed.has(j)) continue;
+		const corr = entries[j];
+		if (corr.amount === null) continue;
+		const corrCode = corr.base.item.trim();
+		if (!/^\d{4,}$/.test(corrCode)) continue;
+		const corrLabel = corr.base.label.trim();
+		if (!CORRECTION_LABEL_SUFFIX_RE.test(corrLabel)) continue;
+		const strippedBase = normalizedMatterLabel(corrLabel.replace(CORRECTION_LABEL_SUFFIX_RE, ""));
+		if (!strippedBase) continue;
+		const kontenart = corrCode.slice(0, 4);
+
+		let bestIdx = -1;
+		let bestPrefix = -1;
+		for (let i = 0; i < entries.length; i += 1) {
+			if (i === j || consumed.has(i)) continue;
+			const cand = entries[i];
+			if (cand.amount === null) continue;
+			const candCode = cand.base.item.trim();
+			if (!/^\d{4,}$/.test(candCode) || candCode.slice(0, 4) !== kontenart) continue;
+			const candLabel = cand.base.label.trim();
+			if (CORRECTION_LABEL_SUFFIX_RE.test(candLabel)) continue;
+			if (normalizedMatterLabel(candLabel) !== strippedBase) continue;
+			const prefLen = commonPrefixLength(candCode, corrCode);
+			if (prefLen > bestPrefix) {
+				bestPrefix = prefLen;
+				bestIdx = i;
+			}
+		}
+		if (bestIdx !== -1) {
+			entries[bestIdx].amount = (entries[bestIdx].amount ?? 0) + corr.amount;
+			entries[bestIdx].mergedItems.push(corrCode);
+			consumed.add(j);
+		}
+	}
+
+	// Pass 2: negative sub-account sharing the n-1 digit stem and identical label with a positive base account.
+	for (let j = 0; j < entries.length; j += 1) {
+		if (consumed.has(j)) continue;
+		const neg = entries[j];
+		if (neg.amount === null || neg.amount >= 0) continue;
+		const negCode = neg.base.item.trim();
+		if (!/^\d{6,}$/.test(negCode)) continue;
+		const negLabel = normalizedMatterLabel(neg.base.label);
+		if (!negLabel) continue;
+		const stem = negCode.slice(0, -1);
+
+		let bestIdx = -1;
+		let bestAmt = Number.NEGATIVE_INFINITY;
+		for (let i = 0; i < entries.length; i += 1) {
+			if (i === j || consumed.has(i)) continue;
+			const cand = entries[i];
+			if (cand.amount === null || cand.amount <= 0) continue;
+			const candCode = cand.base.item.trim();
+			if (candCode.length !== negCode.length || candCode.slice(0, -1) !== stem) continue;
+			if (normalizedMatterLabel(cand.base.label) !== negLabel) continue;
+			if (cand.amount > bestAmt) {
+				bestAmt = cand.amount;
+				bestIdx = i;
+			}
+		}
+		if (bestIdx !== -1) {
+			entries[bestIdx].amount = (entries[bestIdx].amount ?? 0) + neg.amount;
+			entries[bestIdx].mergedItems.push(negCode);
+			consumed.add(j);
+		}
+	}
+
+	return entries.filter((_, idx) => !consumed.has(idx));
+}
+
 /**
  * Check whether internal charges or non-cash accounts make up more than half
- * of a kind's total (`> 50 %`) and return a one-line plain-language explanation
- * for the overview and kind page (Req 4).
+ * of a kind's total (`> 50 %`) using signed/netted per-matter amounts, and
+ * return a one-line plain-language explanation for the overview and kind page.
  */
 export function summarizeCashEffectDominance(params: {
-	items: readonly { item: string; amount: number | null }[];
+	items: readonly { item: string; label?: string; amount: number | null }[];
 	rowTotal: number | null;
 	side: "income" | "expenses";
 	locale: Locale;
@@ -467,18 +588,27 @@ export function summarizeCashEffectDominance(params: {
 	const { items, rowTotal, side, locale } = params;
 	if (rowTotal === null || rowTotal <= 0 || items.length === 0) return null;
 
-	let internalAmount = 0;
-	let nonCashAmount = 0;
-	for (const entry of items) {
-		if (entry.amount === null || entry.amount <= 0) continue;
-		const info = lookupAccountChart(entry.item, locale);
+	const netted = netAccountCorrectionPairs(
+		items.map((it) => ({ item: it.item, label: it.label ?? "", amount: it.amount })),
+	);
+
+	let internalSigned = 0;
+	let nonCashSigned = 0;
+	let hasCashItem = false;
+	for (const entry of netted) {
+		if (entry.amount === null || entry.amount === 0) continue;
+		const info = lookupAccountChart(entry.base.item, locale);
 		if (info.cashEffect === "internal") {
-			internalAmount += entry.amount;
+			internalSigned += entry.amount;
 		} else if (info.cashEffect === "non_cash") {
-			nonCashAmount += entry.amount;
+			nonCashSigned += entry.amount;
+		} else {
+			hasCashItem = true;
 		}
 	}
 
+	const internalAmount = Math.max(0, internalSigned);
+	const nonCashAmount = Math.max(0, nonCashSigned);
 	const totalAffectedAmount = internalAmount + nonCashAmount;
 	if (totalAffectedAmount <= rowTotal * 0.5) return null;
 
@@ -493,7 +623,7 @@ export function summarizeCashEffectDominance(params: {
 
 	if (nonCashAmount > rowTotal * 0.5) {
 		const amount = fmt(nonCashAmount);
-		const isAll = nonCashAmount >= rowTotal - items.length;
+		const isAll = !hasCashItem && nonCashAmount >= rowTotal - netted.length;
 		const template =
 			side === "income"
 				? isAll

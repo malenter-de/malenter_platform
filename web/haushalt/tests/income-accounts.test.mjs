@@ -428,8 +428,8 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 	assert.match(bd2022.dominance.line, /Davon 767\s*Tsd\.\s*€ ohne Geldfluss/);
 	assert.doesNotMatch(bd2022.dominance.line, /reine Buchungsposten/i);
 	assert.ok(
-		bd2022.topLine && !bd2022.topLine.includes("Zuschreibungen"),
-		`zero-netted 4581000 must not appear in preview: "${bd2022.topLine}"`,
+		bd2022.topPreviewLine && !bd2022.topPreviewLine.includes("Zuschreibungen"),
+		`zero-netted 4581000 must not appear in preview: "${bd2022.topPreviewLine}"`,
 	);
 
 	const exp2022 = prepareAccountsKindExplorer({
@@ -504,10 +504,10 @@ test("account correction pairs are netted for dominance, overview preview, ring,
 		},
 	]);
 	const bd2019Row2 = extractAccountsKindBreakdown(acc2019Row2, 2, "income", "de");
-	assert.ok(bd2019Row2?.topLine);
+	assert.ok(bd2019Row2?.topPreviewLine);
 	assert.ok(
-		!bd2019Row2.topLine.includes("Auflösung von Zuweisungen"),
-		`netted 168,862 EUR pair must not appear in top 3 preview: "${bd2019Row2.topLine}"`,
+		!bd2019Row2.topPreviewLine.includes("Auflösung von Zuweisungen"),
+		`netted 168,862 EUR pair must not appear in top 3 preview: "${bd2019Row2.topPreviewLine}"`,
 	);
 	const exp2019Row2 = prepareAccountsKindExplorer({
 		accounts: acc2019Row2,
