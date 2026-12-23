@@ -784,7 +784,7 @@ const showBestBasisCol =
 				</p>
 			)}
 
-			{financeStats && financeStatsFirstYear !== null && (isIncomeTopic || /steuer|tax|umlag|lev/i.test(topic.id)) && (
+			{financeStats && financeStatsFirstYear !== null && topic.linkDevelopment === true && (
 				<p class="topic-hero-note" data-topic-development-link>
 					{fill(t.development.crossLinkFromTopic, { firstYear: financeStatsFirstYear })}{" "}
 					<a class="topic-cross-link" href={developmentRoute(locale)}>

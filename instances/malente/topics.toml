@@ -167,6 +167,7 @@ name_en = "Taxes and grants"
 description_de = "Grundsteuer, Gewerbesteuer, Anteile an Einkommen- und Umsatzsteuer sowie allgemeine Zuweisungen."
 description_en = "Property tax, trade tax, shared income and VAT revenue, and general grants."
 measure = "income"
+link_development = true
 synonyms_de = [
     "Grundsteuer",
     "Grundsteuer A",
@@ -210,6 +211,7 @@ name_en = "District levy and other levies"
 description_de = "Kreisumlage, Gewerbesteuerumlage und weitere allgemeine Umlagen aus den laufenden Ausgaben."
 description_en = "District levy, trade tax levy and other general levies paid from running expenses."
 measure = "expenses"
+link_development = true
 synonyms_de = [
     "Kreisumlage",
     "Amtsumlage",

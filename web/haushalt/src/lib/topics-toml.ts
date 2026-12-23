@@ -23,6 +23,8 @@ export interface TopicConfig {
 	itemsGroupRest?: boolean;
 	/** Whether the topic is eligible for the start-page "Häufig gesucht" / "Frequently searched" row (defaults to true; capped at 8). */
 	featured?: boolean;
+	/** When true, the topic page shows a cross-link to the long-term `/entwicklung/` (`/en/development/`) page. */
+	linkDevelopment?: boolean;
 }
 
 function asString(value: unknown, field: string, topicId: string): string {
@@ -96,6 +98,7 @@ export function parseTopicsToml(raw: string): TopicConfig[] {
 		const items = asStringList(rec.items, "items", id);
 		const itemsGroupRest = asOptionalBoolean(rec.items_group_rest, "items_group_rest", id, false);
 		const featured = asOptionalBoolean(rec.featured, "featured", id, true);
+		const linkDevelopment = asOptionalBoolean(rec.link_development, "link_development", id, false);
 		if (measure !== "interest" && codes.length === 0 && unitNames.length === 0) {
 			throw new Error(`Topic "${id}" in topics.toml must specify at least one code or unit_name.`);
 		}
@@ -114,6 +117,7 @@ export function parseTopicsToml(raw: string): TopicConfig[] {
 			...(items.length > 0 ? { items } : {}),
 			...(itemsGroupRest ? { itemsGroupRest: true } : {}),
 			...(featured === false ? { featured: false } : {}),
+			...(linkDevelopment ? { linkDevelopment: true } : {}),
 		});
 	}
 	return topics;
