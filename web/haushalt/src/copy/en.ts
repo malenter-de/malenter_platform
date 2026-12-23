@@ -508,6 +508,8 @@ export const en: Copy = {
 			"The individual items rest on the provisional result according to budget plan {sourcePlanYear} ({planExact}); the {year} annual accounts report {accountsExact} for this income kind (difference: {diffExact}).",
 		basisNoteAccountsOnly:
 			"The individual items come from the budget plan; the {year} annual accounts break income down by kind only.",
+		basisNoteAccountsKindNoPlanSubpage:
+			"Actual. The {year} plan has no separate single-account page for this kind; updated plan figures appear in the table below, and the planned overview of all kinds:",
 		negativeAccountRingNote:
 			"The ring shows positive items; negative amounts (for example refunds) appear in the list and are included in the total.",
 		ringOrdinaryIncomeNote:

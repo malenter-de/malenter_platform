@@ -983,6 +983,27 @@ export async function buildIncomeContext(
 						textAfter: ".",
 					},
 				};
+			} else if (fromAccounts && ctx.view === "default") {
+				// Annual-accounts kind page carries the updated plan column in its own table even when the
+				// budget plan has no separate single-account drill-down page for this kind.
+				const hasPlanOverview = await entryHasIncomePage(ars, cache, ctx.entry, otherRootView);
+				const fallbackHref = hasPlanOverview
+					? incomeRoute(locale, ctx.fiscalYear, otherRootView)
+					: yearRoute(locale, ctx.fiscalYear, otherRootView);
+				return {
+					planHeader: assemblePlanHeader(ctx.fiscalYear, ctx.view, currentBasis, items, planningItems, locale),
+					basisControl: {
+						kind: "note",
+						reason: "fallback",
+						textBefore: `${fill(t.income.basisNoteAccountsKindNoPlanSubpage, { year: ctx.fiscalYear })} `,
+						link: {
+							href: fallbackHref,
+							label: hasPlanOverview ? t.income.breadcrumb : t.nav.home,
+							suffix: fill(t.ui.basisNoteFallbackSuffix, { status: t.ui.yearStatusPlanned }),
+						},
+						textAfter: ".",
+					},
+				};
 			} else if (await entryHasIncomePage(ars, cache, ctx.entry, otherRootView)) {
 				otherTarget = {
 					href: incomeRoute(locale, ctx.fiscalYear, otherRootView),

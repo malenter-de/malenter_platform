@@ -559,6 +559,8 @@ export const de = {
 			"Die einzelnen Posten beruhen auf dem vorläufigen Ergebnis laut Haushaltsplan {sourcePlanYear} ({planExact}); der Jahresabschluss {year} weist für diese Einnahmenart {accountsExact} aus (Differenz: {diffExact}).",
 		basisNoteAccountsOnly:
 			"Die einzelnen Posten stammen aus dem Haushaltsplan; der Jahresabschluss {year} schlüsselt nur nach Einnahmenarten auf.",
+		basisNoteAccountsKindNoPlanSubpage:
+			"Tatsächlich. Der Plan {year} hat für diese Art keine eigene Einzelkonten-Seite; den fortgeschriebenen Plan zeigt die Tabelle unten, die Plan-Übersicht aller Arten:",
 		negativeAccountRingNote:
 			"Der Ring zeigt die positiven Posten; negative Beträge (zum Beispiel Erstattungen) stehen in der Liste und sind in der Summe enthalten.",
 		ringOrdinaryIncomeNote:
