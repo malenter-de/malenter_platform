@@ -1306,3 +1306,32 @@ def test_get_lens_department_reads_overall_gesamthaushalt_figures_and_kinds(
     assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 10) == 1000
     assert sum(k["amounts"][0] for k in overall_kinds if k["feeds"] == 18) == 700
     assert sum(k["sign"] * k["amounts"][0] for k in overall_kinds) == 250
+
+
+def test_task_lens_uses_state_forms_product_framework_group_depth(
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Task-lens grouping follows ``PRODUCT_FRAMEWORK.group_part_count`` via ``state_forms``."""
+    from budget_pdf import state_forms
+    from haushalt import answers as answers_mod
+
+    assert not hasattr(answers_mod, "_parse_framework_code")
+    parser = getattr(state_forms, "parse_framework_code", None)
+    assert callable(parser)
+    assert parser("1.1.1.20") == ("1", "1.1.1")
+    assert parser("1.2") == ("1", None)
+
+    monkeypatch.setattr(
+        state_forms,
+        "PRODUCT_FRAMEWORK",
+        replace(state_forms.PRODUCT_FRAMEWORK, group_part_count=2),
+    )
+    assert parser("1.1.1.20") == ("1", "1.1")
+    assert parser("1.2") == ("1", "1.2")
+
+    tree = get_lens(sample_release, sample_release.release.ars, 2026, "task")
+    by_id = {node["id"]: node for node in tree["nodes"]}
+    assert "group-1-1" in by_id
+    assert "group-1-1-1" not in by_id
+    assert by_id["produktbudget-11110"]["parent"] == "group-1-1"
