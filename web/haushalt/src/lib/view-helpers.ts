@@ -1086,16 +1086,9 @@ export function prepareLevelExplorer(
 	const levelTotal = grouped.totalExpenses;
 	const exactAmount = allUnreported ? t.lensView.notReported : formatEuroExact(levelTotal, locale);
 	const shortAmount = allUnreported ? t.lensView.notReported : formatEuroShort(levelTotal, locale);
-	const diff = nodeExpenses - levelTotal;
 	const sumSummaryDetail = allUnreported
 		? ""
-		: nodeExpenses > 0 && diff !== 0
-			? fill(diff > 0 ? t.explorer.sumDetailUndistributed : t.explorer.sumDetailMismatch, {
-					rowsExact: exactAmount,
-					nodeExact: formatEuroExact(nodeExpenses, locale),
-					diffExact: formatEuroExact(Math.abs(diff), locale),
-				})
-			: fill(t.explorer.sumDetail, { exactAmount });
+		: sumSentence([levelTotal], levelTotal, locale, { parentNodeTotal: nodeExpenses });
 
 	const hasBasisSplit = isRoot && !isActual && splitActualTotal !== null && splitActualTotal !== undefined;
 	const centreSecondary: RingCentreSecondary | null = hasBasisSplit

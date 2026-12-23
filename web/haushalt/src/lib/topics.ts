@@ -2044,14 +2044,11 @@ export function prepareTopicExplorer(
 		centreLabel: fill(centreTpl, { year: fiscalYear }),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
-		sumSummaryDetail:
-			primaryTotal !== null
-				? sumSentence(
-						explorerParts.map((part) => topicPartMeasure(part, measure) ?? 0),
-						primaryTotal,
-						locale,
-					)
-				: fill(exp.sumDetail, { exactAmount: exactTotal }),
+		sumSummaryDetail: sumSentence(
+			explorerParts.map((part) => topicPartMeasure(part, measure) ?? 0),
+			primaryTotal,
+			locale,
+		),
 		rows,
 		segments,
 		otherNote,
@@ -2228,22 +2225,19 @@ export function prepareTopicAccountExplorer(params: {
 		}),
 		sumSummaryPrefix: exp.sumPrefix,
 		sumSummaryAmount: shortTotal,
-		sumSummaryDetail:
-			accounts.totalAmount !== null
-				? sumSentence(
-						accounts.entries.map((entry) => entry.amount),
-						accounts.totalAmount,
-						locale,
-						accounts.taxOverviewSource
-							? {
-									roundedParts: {
-										totalIsExactPrinted: Boolean(accounts.totalIsExactPrinted),
-										hasCalculatedRemainder: Boolean(accounts.hasCalculatedRemainder),
-									},
-								}
-							: undefined,
-					)
-				: fill(exp.sumDetail, { exactAmount: exactTotal }),
+		sumSummaryDetail: sumSentence(
+			accounts.entries.map((entry) => entry.amount),
+			accounts.totalAmount,
+			locale,
+			accounts.taxOverviewSource
+				? {
+						roundedParts: {
+							totalIsExactPrinted: Boolean(accounts.totalIsExactPrinted),
+							hasCalculatedRemainder: Boolean(accounts.hasCalculatedRemainder),
+						},
+					}
+				: undefined,
+		),
 		rows,
 		segments,
 		otherNote,

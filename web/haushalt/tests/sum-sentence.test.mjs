@@ -57,11 +57,11 @@ test("sumSentence covers parent-node, accounts-table and unreported totals", () 
 
 	assert.match(
 		sumSentence([1_000_000], 1_000_000, "de", { parentNodeTotal: 1_250_000 }),
-		/Summe der Teilbereiche 1\.000\.000 €.*250\.000 €.*1\.250\.000 €/,
+		/genau 1\.000\.000 € in den aufgeführten Zeilen.*1\.250\.000 €.*250\.000 €/,
 	);
 	assert.match(
 		sumSentence([1_300_000], 1_300_000, "en", { parentNodeTotal: 1_250_000 }),
-		/sum of sub-areas €1,300,000.*€50,000.*€1,250,000/,
+		/exact €1,300,000 across the listed rows.*€1,250,000.*difference €50,000/,
 	);
 	assert.match(
 		sumSentence([1_000_000], 1_000_000, "de", { parentNodeTotal: 1_000_000 }),

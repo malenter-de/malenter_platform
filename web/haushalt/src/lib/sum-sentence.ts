@@ -14,22 +14,41 @@ export interface SumSentenceOptions {
 		/** True when a calculated remainder row fills the gap between rounded rows and the printed total. */
 		hasCalculatedRemainder?: boolean;
 	};
+	/**
+	 * Set on hierarchy/lens node explorers where the listed child rows (`rowsTotal`)
+	 * are compared against the parent node's own printed total (`parentNodeTotal`),
+	 * e.g. when part of a group's budget stays undistributed at the parent level.
+	 */
+	parentNodeTotal?: number;
+	/**
+	 * Set on annual-accounts kind explorers that render a detailed accounts table
+	 * below the picture explaining any 1 € rounding gap once.
+	 */
+	accountsTable?: {
+		roundingDiffActual: number;
+		hasAnyTableRoundingDiff: boolean;
+	};
 }
 
 /**
- * The words after "Zusammen" under a picture: whether the listed rows add up
- * to the total the document prints. Accounts are rounded line by line to whole
- * euros, so exact-plan rows may miss the printed total by up to one euro each;
- * more than that is no rounding, and both sums are named. For preliminary-report
- * rows rounded to 1,000 €, never claims "exact" on a rounded sum and names the
- * listed sum whenever it differs from the exact partial-plan total.
+ * The single place formatting the words after "Zusammen" under a picture:
+ * whether the listed rows add up to the total the document prints.
+ * - Unreported totals (`total === null`) produce no sum claim (`""`).
+ * - Preliminary-report rows rounded to 1,000 € never claim "exact" on a rounded
+ *   sum and name the listed sum whenever it differs from the exact partial-plan total.
+ * - Parent-node explorers compare the child rows' sum against `parentNodeTotal`.
+ * - Annual-accounts kind explorers defer rounding-gap wording to the table below.
+ * - Otherwise accounts are rounded line by line to whole euros, so exact-plan
+ *   rows may miss the printed total by up to one euro each; more than that is
+ *   no rounding, and both sums are named.
  */
 export function sumSentence(
 	rowAmounts: readonly number[],
-	total: number,
+	total: number | null,
 	locale: Locale,
 	options?: SumSentenceOptions,
 ): string {
+	if (total === null) return "";
 	const t = copy[locale].explorer;
 	const rowsTotal = rowAmounts.reduce((sum, amount) => sum + amount, 0);
 	const exactAmount = formatEuroExact(total, locale);
@@ -49,6 +68,30 @@ export function sumSentence(
 			return fill(t.sumDetailPrintedWithRoundedPartsAndRemainder, { exactAmount });
 		}
 		return fill(t.sumDetailPrintedWithRoundedPartsEqual, { exactAmount });
+	}
+
+	if (options?.parentNodeTotal !== undefined) {
+		const nodeTotal = options.parentNodeTotal;
+		const diff = nodeTotal - rowsTotal;
+		if (nodeTotal > 0 && diff !== 0) {
+			return fill(diff > 0 ? t.sumDetailUndistributed : t.sumDetailMismatch, {
+				rowsExact: exactAmount,
+				nodeExact: formatEuroExact(nodeTotal, locale),
+				diffExact: formatEuroExact(Math.abs(diff), locale),
+			});
+		}
+		return fill(t.sumDetail, { exactAmount });
+	}
+
+	if (options?.accountsTable) {
+		const { roundingDiffActual, hasAnyTableRoundingDiff } = options.accountsTable;
+		if (roundingDiffActual !== 0) {
+			return fill(copy[locale].accountsItems.explorerSumExactOnly, { exactAmount });
+		}
+		if (hasAnyTableRoundingDiff) {
+			return fill(copy[locale].accountsItems.explorerSumExactNoRounding, { exactAmount });
+		}
+		return fill(t.sumDetail, { exactAmount });
 	}
 
 	const diff = Math.abs(total - rowsTotal);

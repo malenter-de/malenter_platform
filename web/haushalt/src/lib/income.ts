@@ -1319,14 +1319,11 @@ export function prepareIncomeOverviewExplorer(params: {
 		pictureBarsLabel: t.explorer.pictureBars,
 		sumSummaryPrefix: t.explorer.sumPrefix,
 		sumSummaryAmount: shortAmount,
-		sumSummaryDetail:
-			totalDisplay !== null
-				? sumSentence(
-						incomeKinds.items.map((item) => item.amount ?? 0),
-						totalDisplay,
-						locale,
-					)
-				: fill(t.explorer.sumDetail, { exactAmount }),
+		sumSummaryDetail: sumSentence(
+			incomeKinds.items.map((item) => item.amount ?? 0),
+			totalDisplay,
+			locale,
+		),
 		expensesBasisSummary: t.explorer.ringBasisSummary,
 	};
 }
@@ -1645,22 +1642,19 @@ export function prepareIncomeKindExplorer(params: {
 	const shortAmount = displayTotal !== null ? formatAmtShort(displayTotal) : t.lensView.notReported;
 	const exactAmount = displayTotal !== null ? formatAmtExact(displayTotal) : t.lensView.notReported;
 
-	const sumSummaryDetail =
-		displayTotal !== null
-			? sumSentence(
-					parts.map((p) => p.amount),
-					displayTotal,
-					locale,
-					extracted.taxOverviewSource
-						? {
-								roundedParts: {
-									totalIsExactPrinted: hasExactPrintedOverviewTotal || wholeRowAmount !== null,
-									hasCalculatedRemainder,
-								},
-							}
-						: undefined,
-				)
-			: fill(t.explorer.sumDetail, { exactAmount });
+	const sumSummaryDetail = sumSentence(
+		parts.map((p) => p.amount),
+		displayTotal,
+		locale,
+		extracted.taxOverviewSource
+			? {
+					roundedParts: {
+						totalIsExactPrinted: hasExactPrintedOverviewTotal || wholeRowAmount !== null,
+						hasCalculatedRemainder,
+					},
+				}
+			: undefined,
+	);
 
 	return {
 		rows,
