@@ -443,6 +443,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 	const fsCopy = t.financeStats;
 
 	resolveLicence(financeStats.release.licence);
+	const municipality = financeStats.area.name;
 	const byCode = new Map(financeStats.indicators.map((ind) => [ind.code, ind]));
 	const sourcesByKey = new Map(financeStats.sources.map((s) => [s.key, s]));
 	const overviewByCode = new Map((taxOverview?.lines ?? []).map((line) => [line.code, line]));
@@ -725,8 +726,9 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				: null;
 
 		// Computed sentence strictly within unbroken tail after last break (NEVER across a break).
-		const primaryForSentence = debtTotal && totalMap.size > 0 ? debtTotal : debtWegweiser;
-		const primaryBreaks = primaryForSentence === debtTotal ? totalBreaks : wegBreaks;
+		// Director 7: at most 2 sentences, at most 3 amounts, newest year first, calm resident tone.
+		const primaryForSentence = debtTotal && totalMap.size > 0 ? debtTotal : (drawnPerRes?.series ?? null);
+		const primaryBreaks = primaryForSentence === debtTotal ? totalBreaks : (drawnPerRes?.breaks ?? []);
 		const primaryUnit = primaryForSentence?.unit === "EUR" ? "EUR" : "EUR_per_resident";
 		const tail = primaryForSentence
 			? computeUnbrokenTail(
@@ -735,56 +737,43 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 				)
 			: { from: null, to: null, breakYear: null, hasSpan: false };
 
+		const perResAtToYear =
+			tail.to && primaryForSentence === debtTotal && drawnPerRes ? drawnPerRes.map.get(tail.to.year) : undefined;
+		const perResDisplay =
+			perResAtToYear !== undefined ? formatStatValue(perResAtToYear, "EUR_per_resident", locale).display : null;
+
 		let sentence = "";
 		if (tail.from && tail.to && tail.hasSpan) {
 			const fromAmt = formatStatValue(tail.from.value, primaryUnit, locale, {
 				shortEur: primaryUnit === "EUR",
 			}).display;
 			const toAmt = formatStatValue(tail.to.value, primaryUnit, locale, { shortEur: primaryUnit === "EUR" }).display;
-			if (tail.breakYear !== null) {
-				const tpl =
-					tail.to.value > tail.from.value
-						? dev.q1SentenceBreakTail
-						: tail.to.value < tail.from.value
-							? dev.q1SentenceBreakTailFall
-							: dev.q1SentenceBreakTailFlat;
-				sentence = fill(tpl, {
-					breakYear: tail.breakYear,
-					fromYear: tail.from.year,
-					toYear: tail.to.year,
-					fromAmount: fromAmt,
-					toAmount: toAmt,
-				});
-			} else {
-				const tpl =
-					tail.to.value > tail.from.value
-						? dev.q1SentenceNoBreakRise
-						: tail.to.value < tail.from.value
-							? dev.q1SentenceNoBreakFall
-							: dev.q1SentenceNoBreakFlat;
-				sentence = fill(tpl, {
-					fromYear: tail.from.year,
-					toYear: tail.to.year,
-					fromAmount: fromAmt,
-					toAmount: toAmt,
-				});
-			}
+			sentence = perResDisplay
+				? fill(dev.q1SentenceWithPerRes, {
+						municipality,
+						toYear: tail.to.year,
+						toAmount: toAmt,
+						perResAmount: perResDisplay,
+						fromYear: tail.from.year,
+						fromAmount: fromAmt,
+					})
+				: fill(dev.q1SentenceSpanOnly, {
+						municipality,
+						toYear: tail.to.year,
+						toAmount: toAmt,
+						fromYear: tail.from.year,
+						fromAmount: fromAmt,
+					});
 		} else if (tail.to) {
 			const toAmt = formatStatValue(tail.to.value, primaryUnit, locale, { shortEur: primaryUnit === "EUR" }).display;
-			sentence = fill(dev.q1SentenceLatestOnly, { toYear: tail.to.year, toAmount: toAmt });
-		}
-		if (totalGaps.length > 0) {
-			sentence += fill(dev.q1SentenceMissingAddendum, { years: totalGaps.join(", ") });
-		}
-		if (debtWegweiser && wegMap.size > 0 && primaryForSentence !== debtWegweiser) {
-			const newestWegYear = Math.max(...wegMap.keys());
-			const newestWegVal = wegMap.get(newestWegYear);
-			if (newestWegVal !== undefined) {
-				sentence += fill(dev.q1SentencePerResidentAddendum, {
-					year: newestWegYear,
-					amount: formatStatValue(newestWegVal, "EUR_per_resident", locale).display,
-				});
-			}
+			sentence = perResDisplay
+				? fill(dev.q1SentenceLatestWithPerRes, {
+						municipality,
+						toYear: tail.to.year,
+						toAmount: toAmt,
+						perResAmount: perResDisplay,
+					})
+				: fill(dev.q1SentenceLatestOnly, { municipality, toYear: tail.to.year, toAmount: toAmt });
 		}
 
 		// Table + CSV spanning only years with any debt data.
@@ -1146,7 +1135,7 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			taxBreaksByYear.set(bn.year, arr);
 		}
 
-		// Shared-year difference between state statistics and annual accounts.
+		// Shared-year difference between state statistics and annual accounts (one short sentence inside table fold).
 		let sharedYearDiffNote: string | null = null;
 		const overlapCandidates = new Set<number>();
 		for (const item of resolvedTaxSpecs) {
@@ -1156,29 +1145,10 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		}
 		if (overlapCandidates.size > 0) {
 			const sharedYear = Math.max(...overlapCandidates);
-			const diffItems: string[] = [];
-			for (const item of resolvedTaxSpecs) {
-				const sv = item.statMap.get(sharedYear);
-				const av = item.accMap.get(sharedYear);
-				if (sv === undefined || av === undefined) continue;
-				diffItems.push(
-					fill(dev.q2SharedYearDiffItem, {
-						label: item.label,
-						statVal: formatEuroExact(sv, locale),
-						accVal: formatEuroExact(av, locale),
-						diff: formatEuroExact(Math.abs(sv - av), locale),
-					}),
-				);
-			}
-			if (diffItems.length > 0) {
-				sharedYearDiffNote = fill(dev.q2SharedYearDiffIntro, {
-					year: sharedYear,
-					items: diffItems.join("; "),
-				});
-			}
+			sharedYearDiffNote = fill(dev.q2SharedYearDiffShort, { year: sharedYear });
 		}
 
-		// Computed sentence (single newest year per source — NEVER across a break).
+		// Computed sentence (Director 7: newest actual year first, <= 2 sentences, <= 3 amounts, short everyday names).
 		const allStatYears = resolvedTaxSpecs.flatMap((r) => [...r.statMap.keys()]);
 		const newestStatYear = allStatYears.length > 0 ? Math.max(...allStatYears) : null;
 		const allAccYears = resolvedTaxSpecs.flatMap((r) => [...r.accMap.keys()]);
@@ -1186,52 +1156,40 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 		const allPlanYears = resolvedTaxSpecs.flatMap((r) => [...r.ovPlanMap.keys()]);
 		const newestPlanYear = allPlanYears.length > 0 ? Math.max(...allPlanYears) : null;
 
-		const proseTaxLabel = (label: string): string => label.split(/\s+[–—-]\s+/)[0]?.trim() || label;
+		const rankedFromAcc =
+			newestAccYear !== null
+				? resolvedTaxSpecs
+						.map((r) => ({ label: dev.fallbackLabels[r.spec.fallbackKey], val: r.accMap.get(newestAccYear) ?? null }))
+						.filter((e): e is { label: string; val: number } => e.val !== null)
+						.sort((a, b) => b.val - a.val)
+				: [];
+		const rankedFromStat =
+			newestStatYear !== null
+				? resolvedTaxSpecs
+						.map((r) => ({ label: dev.fallbackLabels[r.spec.fallbackKey], val: r.statMap.get(newestStatYear) ?? null }))
+						.filter((e): e is { label: string; val: number } => e.val !== null)
+						.sort((a, b) => b.val - a.val)
+				: [];
+		const useAccForSentence =
+			newestAccYear !== null &&
+			rankedFromAcc.length >= 3 &&
+			(newestStatYear === null || newestAccYear >= newestStatYear);
+		const sentenceYear = useAccForSentence ? newestAccYear : newestStatYear;
+		const sentenceRanked = useAccForSentence ? rankedFromAcc : rankedFromStat;
 
 		let sentence = "";
-		if (newestStatYear !== null) {
-			const ranked = resolvedTaxSpecs
-				.map((r) => ({ label: proseTaxLabel(r.label), val: r.statMap.get(newestStatYear) ?? null }))
-				.filter((e): e is { label: string; val: number } => e.val !== null)
-				.sort((a, b) => b.val - a.val);
-			if (ranked.length >= 3) {
-				sentence = fill(dev.q2SentenceCombined, {
-					statYear: newestStatYear,
-					topLabel: ranked[0].label,
-					topAmount: formatEuroShort(ranked[0].val, locale),
-					secondLabel: ranked[1].label,
-					secondAmount: formatEuroShort(ranked[1].val, locale),
-					thirdLabel: ranked[2].label,
-					thirdAmount: formatEuroShort(ranked[2].val, locale),
-				});
-			}
-		}
-		if (newestAccYear !== null) {
-			const accParts = resolvedTaxSpecs
-				.map((r) => {
-					const val = r.accMap.get(newestAccYear);
-					return val !== undefined ? `${proseTaxLabel(r.label)} ${formatEuroShort(val, locale)}` : null;
-				})
-				.filter((s): s is string => s !== null);
-			if (accParts.length > 0) {
-				sentence += fill(dev.q2SentenceAccountsTail, {
-					accYear: newestAccYear,
-					accSummary: accParts.join(", "),
-				});
-			}
-		}
-		if (newestPlanYear !== null) {
-			const planParts = resolvedTaxSpecs
-				.map((r) => {
-					const val = r.ovPlanMap.get(newestPlanYear);
-					return val !== undefined ? `${proseTaxLabel(r.label)} ${formatEuroShort(val, locale)}` : null;
-				})
-				.filter((s): s is string => s !== null);
-			if (planParts.length > 0) {
-				sentence += fill(dev.q2SentencePlanTail, {
-					planYear: newestPlanYear,
-					planSummary: planParts.join(", "),
-				});
+		if (sentenceYear !== null && sentenceRanked.length >= 3) {
+			sentence = fill(dev.q2SentenceCombined, {
+				year: sentenceYear,
+				topLabel: sentenceRanked[0].label,
+				topAmount: formatEuroShort(sentenceRanked[0].val, locale),
+				secondLabel: sentenceRanked[1].label,
+				secondAmount: formatEuroShort(sentenceRanked[1].val, locale),
+				thirdLabel: sentenceRanked[2].label,
+				thirdAmount: formatEuroShort(sentenceRanked[2].val, locale),
+			});
+			if (newestPlanYear !== null && newestPlanYear > sentenceYear) {
+				sentence += fill(dev.q2SentencePlanHint, { planYear: newestPlanYear });
 			}
 		}
 		sentence = sentence.trim();
@@ -1899,94 +1857,45 @@ export function prepareDevelopmentPageModel(input: PrepareDevelopmentInput): Dev
 			});
 		}
 
-		// Shared-year difference between overview (rounded to 1,000 EUR) and exact annual accounts.
+		// Shared-year difference between overview (rounded to 1,000 EUR) and exact annual accounts (short sentence inside table fold).
 		let sharedYearDiffNote: string | null = null;
 		const q4SharedYears = [...kgOv.res.keys()]
 			.filter((yr) => kgAccMap.has(yr) && dlOv.res.has(yr) && dlAccMap.has(yr))
 			.sort((a, b) => b - a);
 		if (q4SharedYears.length > 0) {
-			const yr = q4SharedYears[0];
-			const kgOvVal = kgOv.res.get(yr);
-			const dlOvVal = dlOv.res.get(yr);
-			const kgAccVal = kgAccMap.get(yr);
-			const dlAccVal = dlAccMap.get(yr);
-			if (kgOvVal !== undefined && dlOvVal !== undefined && kgAccVal !== undefined && dlAccVal !== undefined) {
-				const kgLbl = keyGrantsOvLine ? taxOverviewLabel(keyGrantsOvLine, locale) : dev.fallbackLabels.keyGrants;
-				const dlLbl = districtLevyOvLine
-					? taxOverviewLabel(districtLevyOvLine, locale)
-					: dev.fallbackLabels.districtLevy;
-				sharedYearDiffNote = fill(dev.q4SharedYearDiff, {
-					year: yr,
-					overviewSummary: `${kgLbl} ${formatEuroExact(kgOvVal, locale)}, ${dlLbl} ${formatEuroExact(dlOvVal, locale)}`,
-					accountsSummary: `${kgLbl} ${formatEuroExact(kgAccVal, locale)}, ${dlLbl} ${formatEuroExact(dlAccVal, locale)}`,
-				});
-			}
+			sharedYearDiffNote = fill(dev.q4SharedYearDiff, { year: q4SharedYears[0] });
 		}
 
-		// Computed sentence strictly inside the unbroken post-2019 Doppik span (NEVER across 2019 break).
+		// Computed sentence strictly inside the unbroken post-break span (Director 7: <= 2 sentences, <= 3 amounts, newest year first).
 		const ovBreakYears = overviewBreaks.map((b) => b.year);
+		const kgCombined = new Map([...kgOv.res.entries(), ...kgAccMap.entries()]);
+		const dlCombined = new Map([...dlOv.res.entries(), ...dlAccMap.entries()]);
 		const kgTail = computeUnbrokenTail(
-			[...kgOv.res.entries()].map(([year, value]) => ({ year, value })),
+			[...kgCombined.entries()].map(([year, value]) => ({ year, value })),
 			ovBreakYears,
 		);
 		const dlTail = computeUnbrokenTail(
-			[...dlOv.res.entries()].map(([year, value]) => ({ year, value })),
+			[...dlCombined.entries()].map(([year, value]) => ({ year, value })),
 			ovBreakYears,
 		);
 
 		let sentence = "";
-		if (
-			kgTail.from &&
-			kgTail.to &&
-			dlTail.from &&
-			dlTail.to &&
-			kgTail.hasSpan &&
-			kgTail.from.year === dlTail.from.year &&
-			kgTail.to.year === dlTail.to.year &&
-			kgTail.breakYear !== null
-		) {
+		if (kgTail.from && kgTail.to && dlTail.to && kgTail.hasSpan && kgTail.to.year === dlTail.to.year) {
 			sentence = fill(dev.q4SentencePostBreak, {
-				breakYear: kgTail.breakYear,
+				municipality,
 				fromYear: kgTail.from.year,
 				toYear: kgTail.to.year,
 				grantsFrom: formatEuroShort(kgTail.from.value, locale),
 				grantsTo: formatEuroShort(kgTail.to.value, locale),
-				levyFrom: formatEuroShort(dlTail.from.value, locale),
 				levyTo: formatEuroShort(dlTail.to.value, locale),
 			});
 		} else if (kgTail.to && dlTail.to) {
 			sentence = fill(dev.q4SentenceLatestOnly, {
+				municipality,
 				toYear: kgTail.to.year,
 				grantsTo: formatEuroShort(kgTail.to.value, locale),
 				levyTo: formatEuroShort(dlTail.to.value, locale),
 			});
-		}
-		if (kgOv.plan.size > 0 && dlOv.plan.size > 0) {
-			const planYear = Math.max(...kgOv.plan.keys());
-			const gp = kgOv.plan.get(planYear);
-			const dp = dlOv.plan.get(planYear);
-			if (gp !== undefined && dp !== undefined) {
-				sentence += fill(dev.q4SentencePlanAddendum, {
-					planYear,
-					grantsPlan: formatEuroShort(gp, locale),
-					levyPlan: formatEuroShort(dp, locale),
-				});
-			}
-		}
-		if (keyGrantsPerResMap.size > 0 && levyPerResMap.size > 0) {
-			const prYears = [...keyGrantsPerResMap.keys()].filter((y) => levyPerResMap.has(y)).sort((a, b) => b - a);
-			if (prYears.length > 0) {
-				const yr = prYears[0];
-				const kgPr = keyGrantsPerResMap.get(yr);
-				const lvPr = levyPerResMap.get(yr);
-				if (kgPr !== undefined && lvPr !== undefined) {
-					sentence += fill(dev.q4SentencePerResAddendum, {
-						year: yr,
-						grantsPerRes: formatStatValue(kgPr, "EUR_per_resident", locale).display,
-						levyPerRes: formatStatValue(lvPr, "EUR_per_resident", locale).display,
-					});
-				}
-			}
 		}
 		sentence = sentence.trim();
 

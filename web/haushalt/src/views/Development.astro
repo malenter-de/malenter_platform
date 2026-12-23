@@ -211,23 +211,22 @@ const termNotes = buildTermNotes(devTermIds, locale);
 						/>
 					</div>
 
-					{model.debt.sharedYearDiffNote && (
-						<p class="series-diff-note" data-shared-year-diff="debt">
-							{model.debt.sharedYearDiffNote}
-						</p>
-					)}
-					{model.debt.nonPublicNote && (
-						<p class="series-diff-note" data-debt-non-public-note>
-							{model.debt.nonPublicNote}
-						</p>
-					)}
-
 					<details class="dev-table-details arbo-surface" data-dev-table="debt">
 						<summary class="dev-table-summary">{fill(dev.tableSummary, { title: model.debt.tableTitle })}</summary>
 						<div class="dev-table-body">
 							<p class="table-caption" aria-hidden="true">
 								{model.debt.tableCaption}
 							</p>
+							{model.debt.sharedYearDiffNote && (
+								<p class="series-diff-note" data-shared-year-diff="debt">
+									{model.debt.sharedYearDiffNote}
+								</p>
+							)}
+							{model.debt.nonPublicNote && (
+								<p class="series-diff-note" data-debt-non-public-note>
+									{model.debt.nonPublicNote}
+								</p>
+							)}
 							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 							<section class="dev-table-wrap" tabindex="0" aria-label={model.debt.tableRegionLabel}>
 								<table class="dev-table tnum">
@@ -384,12 +383,6 @@ const termNotes = buildTermNotes(devTermIds, locale);
 						/>
 					</div>
 
-					{model.taxes.sharedYearDiffNote && (
-						<p class="series-diff-note" data-shared-year-diff="taxes">
-							{model.taxes.sharedYearDiffNote}
-						</p>
-					)}
-
 					{(model.taxes.incomeTaxesHref || model.taxes.incomeOverviewHref) && model.taxes.incomeLinkYear && (
 						<p class="cross-link-row" data-dev-taxes-income-links>
 							{fill(dev.q2IncomeLinkIntro, { budgetFirstYear: model.taxes.budgetFirstYear })}{" "}
@@ -413,6 +406,11 @@ const termNotes = buildTermNotes(devTermIds, locale);
 							<p class="table-caption" aria-hidden="true">
 								{model.taxes.tableCaption}
 							</p>
+							{model.taxes.sharedYearDiffNote && (
+								<p class="series-diff-note" data-shared-year-diff="taxes">
+									{model.taxes.sharedYearDiffNote}
+								</p>
+							)}
 							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 							<section class="dev-table-wrap" tabindex="0" aria-label={model.taxes.tableRegionLabel}>
 								<table class="dev-table tnum">
@@ -560,6 +558,11 @@ const termNotes = buildTermNotes(devTermIds, locale);
 							<p class="table-caption" aria-hidden="true">
 								{model.taxRates.tableCaption}
 							</p>
+							{model.taxRates.chart.sourceTransition && (
+								<p class="series-diff-note" data-source-transition-note>
+									{model.taxRates.chart.sourceTransition.note}
+								</p>
+							)}
 							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 							<section class="dev-table-wrap" tabindex="0" aria-label={model.taxRates.tableRegionLabel}>
 								<table class="dev-table tnum">
@@ -659,12 +662,6 @@ const termNotes = buildTermNotes(devTermIds, locale);
 						/>
 					</div>
 
-					{model.districtState.sharedYearDiffNote && (
-						<p class="series-diff-note" data-shared-year-diff="district-state">
-							{model.districtState.sharedYearDiffNote}
-						</p>
-					)}
-
 					{model.districtState.incomeLeviesHref && model.districtState.incomeLinkYear && (
 						<p class="cross-link-row" data-dev-district-income-link>
 							{dev.q4IncomeLinkIntro}{" "}
@@ -682,6 +679,11 @@ const termNotes = buildTermNotes(devTermIds, locale);
 							<p class="table-caption" aria-hidden="true">
 								{model.districtState.tableCaption}
 							</p>
+							{model.districtState.sharedYearDiffNote && (
+								<p class="series-diff-note" data-shared-year-diff="district-state">
+									{model.districtState.sharedYearDiffNote}
+								</p>
+							)}
 							<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll region for narrow viewports (WCAG 2.1.1) -->
 							<section class="dev-table-wrap" tabindex="0" aria-label={model.districtState.tableRegionLabel}>
 								<table class="dev-table tnum">

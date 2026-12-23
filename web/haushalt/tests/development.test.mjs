@@ -1310,8 +1310,8 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 									!forbiddenRe.test(pc.text),
 									`${route} ${pc.id}: Director 7 forbids jargon above chart: "${pc.text}"`,
 								);
-								// Count sentences (protecting "Mio." / "Tsd." abbreviations)
-								const stripped = pc.text.replace(/\b(?:Mio|Tsd)\./g, "X");
+								// Count sentences (protecting "Mio." / "Tsd." abbreviations and German thousands dots like "1.803")
+								const stripped = pc.text.replace(/\b(?:Mio|Tsd)\./g, "X").replace(/(?<=\d)\.(?=\d)/g, "");
 								const sentences = stripped
 									.split(/[.!?]+/)
 									.map((s) => s.trim())

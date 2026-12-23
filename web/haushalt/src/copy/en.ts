@@ -1299,47 +1299,36 @@ export const en: Copy = {
 		kindBylaw: "Budget bylaw",
 		kindAccounts: "Annual accounts",
 		q1Heading: "How have the debts developed?",
-		q1ChartTitle: "Core budget debt ({firstYear}–{lastYear})",
+		q1ChartTitle: "Debt ({firstYear}–{lastYear})",
 		q1PanelTotal: "Total",
 		q1PanelPerResident: "Per resident",
 		q1TableTitle: "Core budget debt by year",
 		q1TableRegion: "Table of core budget debt by year",
 		q1TableCaption:
 			"Core budget debt by year in euros and per resident (not adjusted for inflation; missing years are marked as “missing”, never 0).",
-		q1SentenceBreakTail:
-			"Since the last break in {breakYear}, core budget debt rose from {fromAmount} ({fromYear}) to {toAmount} ({toYear}, not adjusted for inflation).",
-		q1SentenceBreakTailFall:
-			"Since the last break in {breakYear}, core budget debt fell from {fromAmount} ({fromYear}) to {toAmount} ({toYear}, not adjusted for inflation).",
-		q1SentenceBreakTailFlat:
-			"Since the last break in {breakYear}, core budget debt stayed unchanged at {toAmount} ({fromYear} to {toYear}, not adjusted for inflation).",
-		q1SentenceNoBreakRise:
-			"From {fromYear} to {toYear}, core budget debt rose from {fromAmount} to {toAmount} (not adjusted for inflation).",
-		q1SentenceNoBreakFall:
-			"From {fromYear} to {toYear}, core budget debt fell from {fromAmount} to {toAmount} (not adjusted for inflation).",
-		q1SentenceNoBreakFlat:
-			"From {fromYear} to {toYear}, core budget debt stayed at {toAmount} (not adjusted for inflation).",
-		q1SentenceLatestOnly:
-			"In the latest year {toYear}, core budget debt stood at {toAmount} (not adjusted for inflation).",
-		q1SentenceMissingAddendum: " For {years}, the total figure is missing (no value published).",
-		q1SentencePerResidentAddendum: " Per resident, Wegweiser Kommune reports {amount} for {year}.",
+		q1SentenceWithPerRes:
+			"At the end of {toYear}, {municipality} had {toAmount} in debt, or {perResAmount} per resident. In {fromYear}, it was {fromAmount}.",
+		q1SentenceSpanOnly:
+			"At the end of {toYear}, {municipality} had {toAmount} in debt. In {fromYear}, it was {fromAmount}.",
+		q1SentenceLatestWithPerRes:
+			"At the end of {toYear}, {municipality} had {toAmount} in debt, or {perResAmount} per resident.",
+		q1SentenceLatestOnly: "At the end of {toYear}, {municipality} had {toAmount} in debt.",
 		q1SharedYearDiff:
-			"Difference in the shared year {year}: {seriesA} reports {valA}, {seriesB} reports {valB} (difference {diff} due to different population bases and rounding).",
+			"In the shared year {year}, {seriesA} ({valA}) and {seriesB} ({valB}) differ by {diff} due to different population bases and rounding.",
 		q1NonPublicNote:
-			"For {years}, the statistical office reports debt to the non-public sector only ({details}), not total core budget debt.",
+			"For {years}, the statistical office reports debt to the non-public sector only ({details}), not total debt.",
 		q2Heading: "How much do the taxes bring in?",
-		q2ChartTitle: "Main tax revenues in euros ({firstYear}–{lastYear})",
+		q2ChartTitle: "Main taxes in euros ({firstYear}–{lastYear})",
 		q2TableTitle: "Tax revenues by year and source",
 		q2TableRegion: "Table of tax revenues by year and source",
 		q2TableCaption:
 			"Tax revenues in euros from official statistics, annual accounts (exact) and budget-plan preliminary-report overviews (rounded to €1,000; not adjusted for inflation).",
 		q2SharedTaxesLabel: "Income and turnover tax shares combined (up to {year})",
 		q2SentenceCombined:
-			"In official statistics for {statYear} (not adjusted for inflation), the largest tax revenues were: {topLabel} ({topAmount}), {secondLabel} ({secondAmount}), and {thirdLabel} ({thirdAmount}).",
-		q2SentenceAccountsTail: " Annual accounts carry the series on to {accYear}: {accSummary}.",
-		q2SentencePlanTail: " For {planYear}, the budget plan estimates (rounded to €1,000): {planSummary}.",
-		q2SharedYearDiffIntro:
-			"Difference between official statistics and annual accounts in the shared year {year} (cash-basis statistics vs accrual accounts): {items}.",
-		q2SharedYearDiffItem: "{label}: {statVal} (statistics) vs {accVal} (annual accounts, difference {diff})",
+			"In {year}, {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) and {thirdLabel} ({thirdAmount}) brought in the most.",
+		q2SentencePlanHint: " For {planYear}, planned values appear as open markers in the chart.",
+		q2SharedYearDiffShort:
+			"In the shared year {year}, official statistics and annual accounts differ slightly because cash-basis and accrual accounting record receipts differently.",
 		q2IncomeLinkIntro: "Single accounts and the course since {budgetFirstYear} live on the income pages:",
 		q2IncomeLinkTaxes: "Taxes in the {year} budget",
 		q2IncomeLinkOverview: "All income {year}",
@@ -1368,15 +1357,11 @@ export const en: Copy = {
 		q4ColKeyGrantsAccounts: "Key grants (annual accounts)",
 		q4ColDistrictLevyAccounts: "District levy (annual accounts)",
 		q4SentencePostBreak:
-			"Since the switch to double-entry accounting ({breakYear}), state key grants in actual results rose from {grantsFrom} ({fromYear}) to {grantsTo} ({toYear}), while the district levy rose from {levyFrom} to {levyTo} (not adjusted for inflation).",
+			"In {toYear}, {municipality} received {grantsTo} from the state and paid {levyTo} to the district. In {fromYear}, key grants stood at {grantsFrom}.",
 		q4SentenceLatestOnly:
-			"In the latest actual year {toYear}, the municipality received {grantsTo} in key grants from the state and paid {levyTo} in district levy (not adjusted for inflation).",
-		q4SentencePlanAddendum:
-			" For {planYear}, the budget plan estimates {grantsPlan} in key grants and {levyPlan} for the district levy.",
-		q4SentencePerResAddendum:
-			" Per resident, Wegweiser Kommune reports {grantsPerRes} in key grants and {levyPerRes} in district/association levy for {year}.",
+			"In {toYear}, {municipality} received {grantsTo} from the state and paid {levyTo} to the district.",
 		q4SharedYearDiff:
-			"Difference in the shared year {year}: the budget-plan overview rounds to €1,000 ({overviewSummary}), whereas the annual accounts report the exact amount ({accountsSummary}).",
+			"In the shared year {year}, the budget-plan overview rounds to €1,000, whereas the annual accounts report the exact amount.",
 		q4IncomeLinkIntro: "Current levies and grants in the running budget appear under:",
 		q4IncomeLinkLabel: "Income and levies {year}",
 		whyNotHeading: "Why don't individual tasks go back further?",

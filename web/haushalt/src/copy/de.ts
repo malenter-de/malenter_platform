@@ -1368,47 +1368,35 @@ export const de = {
 		kindBylaw: "Haushaltssatzung",
 		kindAccounts: "Jahresabschluss",
 		q1Heading: "Wie haben sich die Schulden entwickelt?",
-		q1ChartTitle: "Verschuldung im Kernhaushalt ({firstYear}–{lastYear})",
+		q1ChartTitle: "Schulden ({firstYear}–{lastYear})",
 		q1PanelTotal: "Gesamt",
 		q1PanelPerResident: "Je Einwohner/in",
 		q1TableTitle: "Schulden im Kernhaushalt nach Jahren",
 		q1TableRegion: "Tabelle der Verschuldung im Kernhaushalt nach Jahren",
 		q1TableCaption:
 			"Verschuldung im Kernhaushalt je Jahr in Euro und je Einwohnerin und Einwohner (nicht preisbereinigt; fehlende Jahre sind als „fehlt“ markiert, nie als 0).",
-		q1SentenceBreakTail:
-			"Seit dem letzten Bruch {breakYear} stieg die Verschuldung im Kernhaushalt von {fromAmount} ({fromYear}) auf {toAmount} ({toYear}, nicht preisbereinigt).",
-		q1SentenceBreakTailFall:
-			"Seit dem letzten Bruch {breakYear} sank die Verschuldung im Kernhaushalt von {fromAmount} ({fromYear}) auf {toAmount} ({toYear}, nicht preisbereinigt).",
-		q1SentenceBreakTailFlat:
-			"Seit dem letzten Bruch {breakYear} blieb die Verschuldung im Kernhaushalt unverändert bei {toAmount} ({fromYear} bis {toYear}, nicht preisbereinigt).",
-		q1SentenceNoBreakRise:
-			"Von {fromYear} bis {toYear} stieg die Verschuldung im Kernhaushalt von {fromAmount} auf {toAmount} (nicht preisbereinigt).",
-		q1SentenceNoBreakFall:
-			"Von {fromYear} bis {toYear} sank die Verschuldung im Kernhaushalt von {fromAmount} auf {toAmount} (nicht preisbereinigt).",
-		q1SentenceNoBreakFlat:
-			"Von {fromYear} bis {toYear} blieb die Verschuldung im Kernhaushalt bei {toAmount} (nicht preisbereinigt).",
-		q1SentenceLatestOnly:
-			"Im jüngsten Jahr {toYear} lag die Verschuldung im Kernhaushalt bei {toAmount} (nicht preisbereinigt).",
-		q1SentenceMissingAddendum: " Für {years} fehlt der Gesamtwert (kein Wert veröffentlicht).",
-		q1SentencePerResidentAddendum: " Je Einwohnerin und Einwohner weist der Wegweiser Kommune für {year} {amount} aus.",
+		q1SentenceWithPerRes:
+			"Ende {toYear} hatte {municipality} {toAmount} Schulden, das sind {perResAmount} je Einwohnerin und Einwohner. {fromYear} waren es {fromAmount}.",
+		q1SentenceSpanOnly: "Ende {toYear} hatte {municipality} {toAmount} Schulden. {fromYear} waren es {fromAmount}.",
+		q1SentenceLatestWithPerRes:
+			"Ende {toYear} hatte {municipality} {toAmount} Schulden, das sind {perResAmount} je Einwohnerin und Einwohner.",
+		q1SentenceLatestOnly: "Ende {toYear} hatte {municipality} {toAmount} Schulden.",
 		q1SharedYearDiff:
-			"Unterschied im gemeinsamen Jahr {year}: {seriesA} nennt {valA}, {seriesB} nennt {valB} (Abweichung {diff} wegen unterschiedlicher Einwohnerbasis und Rundung).",
+			"Im gemeinsamen Jahr {year} weichen {seriesA} ({valA}) und {seriesB} ({valB}) um {diff} ab, weil beide unterschiedliche Einwohnerbasen und Rundungen nutzen.",
 		q1NonPublicNote:
-			"Für {years} weist das Statistische Amt nur Schulden beim nicht-öffentlichen Bereich aus ({details}), nicht die gesamte Verschuldung im Kernhaushalt.",
+			"Für {years} weist das Statistische Amt nur Schulden beim nicht-öffentlichen Bereich aus ({details}), nicht die gesamte Verschuldung.",
 		q2Heading: "Wie viel bringen die Steuern ein?",
-		q2ChartTitle: "Wichtigste Steuereinnahmen in Euro ({firstYear}–{lastYear})",
+		q2ChartTitle: "Wichtigste Steuern in Euro ({firstYear}–{lastYear})",
 		q2TableTitle: "Steuereinnahmen nach Jahren und Quellen",
 		q2TableRegion: "Tabelle der Steuereinnahmen nach Jahren und Quellen",
 		q2TableCaption:
 			"Steuereinnahmen in Euro laut amtlicher Statistik, Jahresabschlüssen (genau) und Vorberichts-Übersicht der Haushaltspläne (auf 1.000 € gerundet; nicht preisbereinigt).",
 		q2SharedTaxesLabel: "Einkommen- und Umsatzsteueranteil zusammen (bis {year})",
 		q2SentenceCombined:
-			"Laut amtlicher Statistik {statYear} (nicht preisbereinigt) lagen die größten Steuereinnahmen bei: {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}).",
-		q2SentenceAccountsTail: " Die Jahresabschlüsse führen die Reihen bis {accYear} fort: {accSummary}.",
-		q2SentencePlanTail: " Für {planYear} plant der Haushaltsplan (Ansatz, gerundet auf 1.000 €): {planSummary}.",
-		q2SharedYearDiffIntro:
-			"Abweichung zwischen amtlicher Statistik und Jahresabschluss im gemeinsamen Jahr {year} (unterschiedliche Abgrenzung von Kassen- und Ergebnisrechnung): {items}.",
-		q2SharedYearDiffItem: "{label}: {statVal} (Statistik) gegenüber {accVal} (Jahresabschluss, Differenz {diff})",
+			"{year} brachten {topLabel} ({topAmount}), {secondLabel} ({secondAmount}) und {thirdLabel} ({thirdAmount}) am meisten ein.",
+		q2SentencePlanHint: " Für {planYear} stehen die geplanten Werte als offene Punkte im Diagramm.",
+		q2SharedYearDiffShort:
+			"Im gemeinsamen Jahr {year} weichen amtliche Statistik und Jahresabschluss leicht ab, weil Kassen- und Ergebnisrechnung unterschiedlich abgrenzen.",
 		q2IncomeLinkIntro: "Einzelkonten und Verlauf seit {budgetFirstYear} stehen auf den Einnahmeseiten:",
 		q2IncomeLinkTaxes: "Steuern im Haushalt {year}",
 		q2IncomeLinkOverview: "Alle Einnahmen {year}",
@@ -1437,15 +1425,10 @@ export const de = {
 		q4ColKeyGrantsAccounts: "Schlüsselzuweisungen (Jahresabschluss)",
 		q4ColDistrictLevyAccounts: "Kreisumlage (Jahresabschluss)",
 		q4SentencePostBreak:
-			"Seit der Umstellung auf die Doppik ({breakYear}) bewegten sich die Schlüsselzuweisungen vom Land in den Ergebnissen von {grantsFrom} ({fromYear}) auf {grantsTo} ({toYear}) und die Kreisumlage von {levyFrom} auf {levyTo} (nicht preisbereinigt).",
-		q4SentenceLatestOnly:
-			"Im jüngsten Ergebnisjahr {toYear} flossen {grantsTo} an Schlüsselzuweisungen vom Land und {levyTo} an Kreisumlage an den Kreis (nicht preisbereinigt).",
-		q4SentencePlanAddendum:
-			" Für {planYear} stehen als Ansatz (Plan) {grantsPlan} Schlüsselzuweisungen und {levyPlan} Kreisumlage.",
-		q4SentencePerResAddendum:
-			" Je Einwohnerin und Einwohner weist der Wegweiser Kommune für {year} {grantsPerRes} Schlüsselzuweisungen und {levyPerRes} Kreis-/Amtsumlage aus.",
+			"{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis. {fromYear} lagen die Schlüsselzuweisungen bei {grantsFrom}.",
+		q4SentenceLatestOnly: "{toYear} bekam {municipality} {grantsTo} vom Land und zahlte {levyTo} an den Kreis.",
 		q4SharedYearDiff:
-			"Unterschied im gemeinsamen Jahr {year}: Die Übersicht im Haushaltsplan rundet auf 1.000 € ({overviewSummary}), der Jahresabschluss nennt den genauen Betrag ({accountsSummary}).",
+			"Im gemeinsamen Jahr {year} rundet die Haushaltsplan-Übersicht auf 1.000 €, der Jahresabschluss nennt den genauen Betrag.",
 		q4IncomeLinkIntro: "Die aktuellen Umlagen und Zuweisungen im laufenden Haushalt stehen unter:",
 		q4IncomeLinkLabel: "Einnahmen und Umlagen {year}",
 		whyNotHeading: "Warum gehen einzelne Aufgaben nicht weiter zurück?",
