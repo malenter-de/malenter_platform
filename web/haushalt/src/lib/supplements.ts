@@ -1016,8 +1016,8 @@ export function buildUnitTableSupplementNotice(params: {
 						? ` (${col.fiscal_year})`
 						: "";
 			const formattedLine =
-				line.item !== null
-					? formatChartAccountLabel(line.item, line.label, locale)
+				line.item !== null || line.label.trim().length > 0
+					? formatChartAccountLabel(line.item ?? "", line.label, locale)
 					: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 			const baseLabel = formattedLine.label;
 			const label = `${baseLabel}${colTag}`;
@@ -1429,8 +1429,8 @@ export function buildAccountLinesSupplementNotice(params: {
 				seenKey.add(key);
 				recordRep(rep);
 				const formattedLine =
-					line.item !== null
-						? formatChartAccountLabel(line.item, line.label, locale)
+					line.item !== null || line.label.trim().length > 0
+						? formatChartAccountLabel(line.item ?? "", line.label, locale)
 						: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 				changes.push(
 					makeChangeItem({

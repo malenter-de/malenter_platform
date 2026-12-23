@@ -69,7 +69,7 @@ import {
 	type MultiYearSupplementEntry,
 	type SupplementNoticeData,
 } from "./supplements.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -1137,9 +1137,9 @@ export function extractTopicAccountParts(params: {
 							topicNonZeroOrigCount += 1;
 							const itemCode = line.item?.trim() ?? "";
 							const formatted =
-								itemCode && line.label.trim().length > 0
+								line.label.trim().length > 0
 									? formatChartAccountLabel(itemCode, line.label, locale)
-									: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+									: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 							const cleanLabel = formatted.label;
 							rowDroppedTopicItems.push({
 								id: `orig-${detail.unit.slug}-${rowNo}-${itemCode || normalizeSearchText(cleanLabel)}`,
@@ -1249,9 +1249,9 @@ export function extractTopicAccountParts(params: {
 							if (matchedZero) {
 								const itemCode = line.item?.trim() ?? "";
 								const formatted =
-									itemCode && line.label.trim().length > 0
+									line.label.trim().length > 0
 										? formatChartAccountLabel(itemCode, line.label, locale)
-										: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+										: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 								const cleanLabel = formatted.label;
 								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 								if (!cutToZeroByKey.has(key)) {
@@ -1293,9 +1293,9 @@ export function extractTopicAccountParts(params: {
 					itemsOriginalSum += origAmt;
 					const itemCode = line.item?.trim() ?? "";
 					const formatted =
-						itemCode && line.label.trim().length > 0
+						line.label.trim().length > 0
 							? formatChartAccountLabel(itemCode, line.label, locale)
-							: { label: normalizeAccountLabel(line.label), labelLang: dataLang };
+							: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 					const cleanLabel = formatted.label;
 					const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 					const linePage = line.page ?? 0;

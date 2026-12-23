@@ -67,7 +67,7 @@ import {
 	type DroppedOriginalItemsTableModel,
 	formatPagesOrDerived,
 } from "./supplements.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	assignEllipsisFreeRingLabels,
 	assignRingShortLabels,
@@ -1577,9 +1577,10 @@ export function prepareDistrictStateLeviesView(params: {
 						taxShareLabel: formatShareCell(acc.shareOfTaxes),
 					};
 				}
-				const formatted = acc.item
-					? formatChartAccountLabel(acc.item, acc.label, locale)
-					: { label: normalizeAccountLabel(acc.label), labelLang: dataLang };
+				const formatted =
+					acc.item || acc.label.trim().length > 0
+						? formatChartAccountLabel(acc.item, acc.label, locale)
+						: { label: normalizePrintedLabel(acc.label), labelLang: dataLang };
 				return {
 					id: `${block.row}-${acc.unitSlug}-${acc.item || "row"}`,
 					item: acc.item,
@@ -1927,7 +1928,10 @@ export function prepareIncomeKindItemsCourse(params: {
 		year: number,
 		amount: number,
 	) => {
-		const cleanLabel = normalizeAccountLabel(label);
+		const cleanLabel =
+			!isUnnamed && label.trim().length > 0
+				? formatChartAccountLabel(item, label, locale).label
+				: normalizePrintedLabel(label);
 		const key = item ? `item:${item}` : `lbl:${normalizeSearchText(cleanLabel)}`;
 		let yearMap = amountsByKey.get(key);
 		if (!yearMap) {
@@ -2051,9 +2055,10 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	const showNumberCol = extracted.droppedOriginalAccounts.some((a) => a.item.length > 0);
 
 	const rows: DroppedOriginalItemRowView[] = extracted.droppedOriginalAccounts.map((acc) => {
-		const formatted = acc.item
-			? formatChartAccountLabel(acc.item, acc.label, locale)
-			: { label: normalizeAccountLabel(acc.label), labelLang: dataLang };
+		const formatted =
+			acc.item || acc.label.trim().length > 0
+				? formatChartAccountLabel(acc.item, acc.label, locale)
+				: { label: normalizePrintedLabel(acc.label), labelLang: dataLang };
 		return {
 			id: `orig-${acc.unitSlug}-${acc.item || acc.row}`,
 			itemCode: acc.item,
@@ -2072,9 +2077,10 @@ export function prepareIncomeDroppedOriginalTable(params: {
 	const csvLines = [
 		csvHeader.map(escapeCsvCell).join(","),
 		...extracted.droppedOriginalAccounts.map((acc) => {
-			const formattedLabel = acc.item
-				? formatChartAccountLabel(acc.item, acc.label, locale).label
-				: normalizeAccountLabel(acc.label);
+			const formattedLabel =
+				acc.item || acc.label.trim().length > 0
+					? formatChartAccountLabel(acc.item, acc.label, locale).label
+					: normalizePrintedLabel(acc.label);
 			return [formattedLabel, ...(showNumberCol ? [acc.item] : []), String(acc.originalAmount)]
 				.map(escapeCsvCell)
 				.join(",");

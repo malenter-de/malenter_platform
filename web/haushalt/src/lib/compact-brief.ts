@@ -91,7 +91,7 @@ import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
-import { fill, normalizeAccountLabel, normalizePrintedLabel } from "./text.ts";
+import { fill, normalizePrintedLabel } from "./text.ts";
 import {
 	collectTopicLeafUnits,
 	extractAccountsInterest,
@@ -381,7 +381,10 @@ function extractReplacedRow(
 			const rep = l.replaced?.[ci];
 			if (!rep || typeof rep.amount_eur !== "number") continue;
 			const item = l.item.trim();
-			const label = item ? formatChartAccountLabel(item, l.label, locale).label : normalizeAccountLabel(l.label);
+			const label =
+				item || l.label.trim().length > 0
+					? formatChartAccountLabel(item, l.label, locale).label
+					: normalizePrintedLabel(l.label);
 			const key = item || label;
 			const cur = byItem.get(key);
 			if (cur) cur.amount += rep.amount_eur;
@@ -770,7 +773,10 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const suppNotes: string[] = [];
 
 	const addDet = (vals: Map<string, number>, cat: Cat, item: string, label: string, amt: number) => {
-		const nl = item ? formatChartAccountLabel(item, label, locale).label : normalizeAccountLabel(label);
+		const nl =
+			item || label.trim().length > 0
+				? formatChartAccountLabel(item, label, locale).label
+				: normalizePrintedLabel(label);
 		const key = `${cat}:${item || nl}`;
 		vals.set(key, (vals.get(key) ?? 0) + amt);
 		const ex = dMeta.get(key);

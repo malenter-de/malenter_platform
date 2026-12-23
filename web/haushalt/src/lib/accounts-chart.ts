@@ -406,6 +406,10 @@ export interface ResolvedAccountChartInfo {
 	source: string | null;
 }
 
+const TRUNCATED_LABEL_PATTERNS: readonly RegExp[] = ACCOUNT_CHART_ENTRIES.flatMap((entry) =>
+	entry.truncatedLabelPattern ? [entry.truncatedLabelPattern] : [],
+);
+
 function matchingChartEntries(itemCode: string): AccountChartEntry[] {
 	const clean = itemCode.trim();
 	if (!clean) return [];
@@ -487,6 +491,11 @@ export function formatChartAccountLabel(itemCode: string, printedLabel: string, 
 		if (!isTruncatedInPlan && entry.truncatedLabelPattern?.test(current)) {
 			isTruncatedInPlan = true;
 		}
+	}
+	// Rows without an account number (item: null) still get the same "…" marking
+	// when their printed label matches one of the 50-character cut-offs.
+	if (!isTruncatedInPlan && !code) {
+		isTruncatedInPlan = TRUNCATED_LABEL_PATTERNS.some((pattern) => pattern.test(current));
 	}
 
 	const normalized = normalizePrintedLabel(current);

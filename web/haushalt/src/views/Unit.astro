@@ -391,6 +391,8 @@ const preparedTables = detail.tables.map((table) => {
 				amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 			};
 		}
+		const itemlessFormatted = line.label.trim().length > 0 ? formatChartAccountLabel("", line.label, locale) : null;
+		if (itemlessFormatted?.isTruncatedInPlan) hasTruncatedLabel = true;
 		return {
 			row: line.row,
 			item: line.item,
@@ -398,7 +400,7 @@ const preparedTables = detail.tables.map((table) => {
 			page: line.page ?? undefined,
 			isTotal: line.total,
 			groups: line.groups,
-			label: line.label,
+			label: itemlessFormatted?.isTruncatedInPlan ? itemlessFormatted.label : line.label,
 			labelLang: dataLang,
 			amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 		};
