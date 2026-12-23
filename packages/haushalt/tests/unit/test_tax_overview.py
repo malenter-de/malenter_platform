@@ -1583,3 +1583,146 @@ def test_r2_l3_superseded_cell_correction_is_not_accounts_override() -> None:
     assert len(cell_records) == 1
     assert cell_records[0].kind != "accounts_override"
     assert cell_records[0].kind == "accounts_diff"
+
+
+def test_recomputed_total_from_multiple_sources_is_marked_calculated_and_cites_sources() -> None:
+    """L4: a total recomputed after an accounts override is marked calculated and cites every source."""
+    from datetime import UTC, datetime
+
+    import jsonschema
+    import yaml
+
+    from haushalt.answers import (
+        PublishedRelease,
+        ReleaseRow,
+        TaxOverviewRow,
+        get_tax_overview,
+    )
+
+    sha_2021 = "6" * 64
+    sha_ja19 = "8" * 64
+    plan_2021 = _make_loaded_table(
+        source_plan_year=2021,
+        sha=sha_2021,
+        page=15,
+        columns=[(2019, "result", "Ergebnis", ())],
+        rows=[
+            ("grundsteuer_b", "revenue", False, "Grundsteuer B", {2019: 1828}),
+            (
+                "summe_allgemeine_deckungsmittel",
+                "revenue",
+                True,
+                "Summe der allgemeinen Deckungsmittel",
+                {2019: 1828},
+            ),
+            ("kreisumlage", "levy", False, "Kreisumlage", {2019: 4043}),
+            ("gewerbesteuerumlage", "levy", False, "Gewerbesteuerumlage", {2019: 275}),
+            ("summe_umlagen", "levy", True, "Summe der Umlagen", {2019: 4318}),
+            (
+                "differenz",
+                "balance",
+                True,
+                "Differenz (Verbleib bei der Gemeinde)",
+                {2019: -2490},
+            ),
+        ],
+    )
+    accounts_2019 = {
+        2019: {
+            "4012000": AccountsSingleAccount(2019, "4012000", 182_781_708, sha_ja19, 98),
+            "5372000": AccountsSingleAccount(2019, "5372000", 404_300_000, sha_ja19, 99),
+            "5341000": AccountsSingleAccount(2019, "5341000", 26_359_700, sha_ja19, 100),
+        }
+    }
+    rec = reconcile_tax_overviews(
+        [plan_2021], accounts_by_year=accounts_2019, column_corrections=(), ars=ARS
+    )
+    selected_2019 = {r.line_code: r for r in rec.rows if r.fiscal_year == 2019 and r.selected}
+    levy_total = selected_2019["summe_umlagen"]
+    assert levy_total.amount_eur == 4_306_597
+    assert levy_total.source_kind == "calculated"
+    assert levy_total.document_sha256 is None
+    assert levy_total.page is None
+    levy_sources = {
+        (s.source_kind, s.source_plan_year, s.document_sha256, s.page)
+        for s in levy_total.calculated_sources
+    }
+    assert levy_sources == {
+        ("annual_accounts", 2019, sha_ja19, 100),
+        ("budget_plan", 2021, sha_2021, 15),
+    }
+
+    diff_total = selected_2019["differenz"]
+    assert diff_total.amount_eur == 1_828_000 - 4_306_597
+    assert diff_total.source_kind == "calculated"
+    assert diff_total.document_sha256 is None
+    assert diff_total.page is None
+    diff_sources = {
+        (s.source_kind, s.source_plan_year, s.document_sha256, s.page)
+        for s in diff_total.calculated_sources
+    }
+    assert diff_sources == {
+        ("annual_accounts", 2019, sha_ja19, 100),
+        ("budget_plan", 2021, sha_2021, 15),
+    }
+
+    # Verify serialized read-API answer validates against OpenAPI schema and cites sources.
+    release = PublishedRelease(
+        release=ReleaseRow(
+            release_id=1,
+            dataset_id="haushalt",
+            label="2026-12-23.1",
+            released_at=datetime(2026, 12, 23, tzinfo=UTC),
+            licence="CC-BY-4.0",
+            ars=ARS,
+            area_name="Musterstadt",
+            note=None,
+        ),
+        documents=(),
+        units=(),
+        amounts=(),
+        tax_overview=tuple(
+            TaxOverviewRow(
+                ars=r.ars,
+                line_code=r.line_code,
+                section=r.section,
+                is_total=r.is_total,
+                label=r.label,
+                fiscal_year=r.fiscal_year,
+                kind=r.kind,
+                amount_eur=r.amount_eur,
+                precision_eur=r.precision_eur,
+                source_kind=r.source_kind,
+                source_plan_year=r.source_plan_year,
+                source_supplement=r.source_supplement,
+                document_sha256=r.document_sha256,
+                page=r.page,
+                selected=r.selected,
+                footnote=r.footnote,
+                calculated_sources=r.calculated_sources,
+            )
+            for r in rec.rows
+        ),
+    )
+    payload = get_tax_overview(release, ARS)
+    repo_root = Path(__file__).resolve().parents[4]
+    spec = yaml.safe_load(
+        (repo_root / "spec/api/haushalt.openapi.yaml").read_text(encoding="utf-8")
+    )
+    schema = {
+        "$ref": "#/components/schemas/TaxOverview",
+        "components": spec["components"],
+    }
+    jsonschema.validate(payload, schema)
+    umlagen_line = next(line for line in payload["lines"] if line["code"] == "summe_umlagen")
+    val_2019 = umlagen_line["values"][0]
+    assert val_2019["source_kind"] == "calculated"
+    assert val_2019["document_sha256"] is None
+    assert val_2019["page"] is None
+    assert {
+        (s["source_kind"], s["source_plan_year"], s["document_sha256"], s["page"])
+        for s in val_2019["sources"]
+    } == {
+        ("annual_accounts", 2019, sha_ja19, 100),
+        ("budget_plan", 2021, sha_2021, 15),
+    }
