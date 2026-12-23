@@ -8,6 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compactBriefRoutes, routes } from "../src/i18n/routes.ts";
+import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -795,58 +796,62 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 			},
 		);
 
-		// AC 8: Every number page has #quelle, jump link in first screen at 375px, and original + /methode/ + /daten/ inside #quelle.
+		// AC 8: EVERY built non-redirect page with #quelle across distFull & distTaxes has a jump link
+		// inside the first screen (bottom <= 812) at 375x812, and original + /methode/ + /daten/ inside #quelle.
 		await t.test(
-			"AC 8 (Chromium 375px): #quelle, first-screen jump link, and original + method + data links inside #quelle",
+			"AC 8 (Chromium 375px): every #quelle page puts its jump link in the first screen with original + method + data inside #quelle",
 			async () => {
 				await browser.setViewport(375, 812);
-				const numberRoutes = [
-					[srvFull.origin, "/", "de"],
-					[srvFull.origin, "/en/", "en"],
-					[srvFull.origin, "/2026/", "de"],
-					[srvFull.origin, "/en/2026/", "en"],
-					[srvFull.origin, "/2026/aufgabe/area-1/", "de"],
-					[srvFull.origin, "/2026/einheit/produktbudget-11101/", "de"],
-					[srvFull.origin, "/2024/einheit/produktbudget-21109/", "de"],
-					[srvFull.origin, "/en/2024/unit/produktbudget-21109/", "en"],
-					[srvTaxes.origin, "/2026/einnahmen/", "de"],
-					[srvTaxes.origin, "/en/2026/income/", "en"],
-					[srvTaxes.origin, "/2026/einnahmen/steuern/", "de"],
-					[srvTaxes.origin, "/en/2026/income/taxes/", "en"],
-					[srvTaxes.origin, "/2026/investitionen/", "de"],
-					[srvTaxes.origin, "/en/2026/investments/", "en"],
-					[srvFull.origin, "/2026/nachtrag/", "de"],
-					[srvFull.origin, "/2026/verzeichnis/", "de"],
-					[srvFull.origin, "/verlauf/aufgabe/", "de"],
-					[srvFull.origin, "/statistik/", "de"],
-					[srvFull.origin, "/en/statistics/", "en"],
-					[srvTaxes.origin, "/2026/themen/kreisumlage/", "de"],
-				];
-				for (const [origin, route, locale] of numberRoutes) {
-					await browser.goto(`${origin}${route}`);
-					const expectedMethod = routes.method[locale];
-					const expectedData = routes.data[locale];
-					const m = await browser.eval(`(() => {
-					const jump = document.querySelector('a[href="#quelle"]');
-					const quelle = document.getElementById("quelle");
-					const qLinks = quelle ? [...quelle.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")) : [];
-					return {
-						hasQuelle: Boolean(quelle),
-						jumpBottom: jump ? Math.round(jump.getBoundingClientRect().bottom + window.scrollY) : null,
-						hasExternal: qLinks.some((h) => /^https?:\\/\\//i.test(h)),
-						hasMethod: qLinks.includes(${JSON.stringify(expectedMethod)}),
-						hasData: qLinks.includes(${JSON.stringify(expectedData)}),
-					};
-				})()`);
-					assert.equal(m.hasQuelle, true, `${route}: missing #quelle element`);
-					assert.ok(
-						m.jumpBottom !== null && m.jumpBottom <= 812,
-						`${route}: link to #quelle must sit in first screen at 375x812 (bottom=${m.jumpBottom})`,
-					);
-					assert.equal(m.hasExternal, true, `${route}: #quelle must link to an external original document`);
-					assert.equal(m.hasMethod, true, `${route}: #quelle must link to ${expectedMethod}`);
-					assert.equal(m.hasData, true, `${route}: #quelle must link to ${expectedData}`);
+				const distRelToRoute = (rel) => {
+					if (rel === "index.html") return "/";
+					if (rel.endsWith("/index.html")) return `/${rel.slice(0, -"index.html".length)}`;
+					return `/${rel}`;
+				};
+				const checked = [];
+				const failures = [];
+				for (const [buildLabel, buildDir, origin] of [
+					["full", distFull, srvFull.origin],
+					["taxes", distTaxes, srvTaxes.origin],
+				]) {
+					for (const rel of await collectHtmlFiles(buildDir)) {
+						const html = await readFile(path.join(buildDir, rel), "utf8");
+						if (/<meta\b[^>]*http-equiv="refresh"/i.test(html)) continue;
+						if (!/\bid="quelle"/i.test(html)) continue;
+						const route = distRelToRoute(rel);
+						const locale = rel.startsWith("en/") ? "en" : "de";
+						const expectedMethod = routes.method[locale];
+						const expectedData = routes.data[locale];
+						await browser.goto(`${origin}${route}`);
+						const m = await browser.eval(`(() => {
+							const jump = document.querySelector('a[href="#quelle"]');
+							const quelle = document.getElementById("quelle");
+							const qLinks = quelle ? [...quelle.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")) : [];
+							return {
+								hasQuelle: Boolean(quelle),
+								jumpBottom: jump ? Math.round(jump.getBoundingClientRect().bottom + window.scrollY) : null,
+								hasExternal: qLinks.some((h) => /^https?:\\/\\//i.test(h)),
+								hasMethod: qLinks.includes(${JSON.stringify(expectedMethod)}),
+								hasData: qLinks.includes(${JSON.stringify(expectedData)}),
+								overflow: document.documentElement.scrollWidth > window.innerWidth,
+							};
+						})()`);
+						checked.push(`${buildLabel}:${route}`);
+						if (!m.hasQuelle) failures.push(`${buildLabel}:${route}: missing #quelle`);
+						else if (m.jumpBottom === null || m.jumpBottom > 812) {
+							failures.push(`${buildLabel}:${route}: jump bottom=${m.jumpBottom}px > 812px`);
+						}
+						if (!m.hasExternal) failures.push(`${buildLabel}:${route}: #quelle missing external original link`);
+						if (!m.hasMethod) failures.push(`${buildLabel}:${route}: #quelle missing ${expectedMethod}`);
+						if (!m.hasData) failures.push(`${buildLabel}:${route}: #quelle missing ${expectedData}`);
+						if (m.overflow) failures.push(`${buildLabel}:${route}: horizontal overflow at 375px`);
+					}
 				}
+				assert.ok(checked.length >= 400, `Expected >= 400 #quelle pages checked, got ${checked.length}`);
+				assert.deepEqual(
+					failures,
+					[],
+					`AC 8 failures across ${checked.length} #quelle pages (${failures.length} bad): ${failures.slice(0, 10).join("; ")}`,
+				);
 			},
 		);
 
@@ -930,5 +935,31 @@ test("Review 1 Finding 3 (unit): axe-core resolver fails loudly on explicit miss
 		resolveAxeCorePath({ env: {}, fallbackPaths: [] }),
 		null,
 		"without axe-core and without REQUIRE_AXE/AXE_CORE_PATH, resolver returns null so caller skips explicitly",
+	);
+});
+
+test("Review 2 Finding 4 (unit): ambiguous German 'Zuwendung(en)' does not trigger incoming 'Zuweisung' glossary popover", () => {
+	const trackerOutgoing = createSectionTermTracker("de", "r2-f4-out");
+	const outgoingSegments = annotateTextWithTerms(
+		"Die Gemeinde zahlt Zuwendungen an Vereine und eine Zuwendung an den Sportclub.",
+		trackerOutgoing,
+	);
+	const outgoingTerms = outgoingSegments.filter((s) => s.kind === "term").map((s) => s.term.termId);
+	assert.equal(
+		outgoingTerms.includes("zuweisung"),
+		false,
+		`Outgoing/ambiguous "Zuwendung(en)" must not map to incoming "zuweisung", got: ${JSON.stringify(outgoingTerms)}`,
+	);
+
+	const trackerIncoming = createSectionTermTracker("de", "r2-f4-in");
+	const incomingSegments = annotateTextWithTerms(
+		"Das Land zahlt Schlüsselzuweisungen und weitere Zuweisungen an die Gemeinde.",
+		trackerIncoming,
+	);
+	const incomingTerms = incomingSegments.filter((s) => s.kind === "term").map((s) => s.term.termId);
+	assert.equal(
+		incomingTerms.includes("zuweisung"),
+		true,
+		`"Schlüsselzuweisungen"/"Zuweisungen" must still trigger "zuweisung"`,
 	);
 });
