@@ -1073,6 +1073,16 @@ def _extended_result_tables(data: PublishedRelease) -> frozenset[tuple[int, str,
     return frozenset(detected | data.extended_result_tables)
 
 
+def _table_uses_overall_form(unit_level: str) -> bool:
+    """Return whether tables of ``unit_level`` use the Muster 1/2 overall model form.
+
+    Instance ``root_levels`` (such as ``Gesamtbudget``) set ``is_whole_budget``
+    but print partial 26/27-row tables, so form selection checks only the
+    statutory overall levels (``Gesamthaushalt``, ``Jahresabschluss``).
+    """
+    return unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
+
+
 def _correction_dict(
     corr: CorrectionRow,
     *,
@@ -1082,7 +1092,7 @@ def _correction_dict(
     corr_block: str | None = None
     corr_total: bool | None = None
     if corr.kind == "amend" and corr.row_no is not None:
-        is_overall = corr.unit_is_whole_budget or corr.unit_level in _DEFAULT_WHOLE_BUDGET_LEVELS
+        is_overall = _table_uses_overall_form(corr.unit_level)
         if corr.statement == "result" and not is_overall:
             if plan_year is not None and (plan_year, corr.unit_slug, corr.part) in extended_tables:
                 is_extended = True
@@ -3568,7 +3578,7 @@ def get_unit(
             unit_amounts,
             plan_year,
             unit_dropped_items,
-            overall=unit.level in _DEFAULT_WHOLE_BUDGET_LEVELS,
+            overall=_table_uses_overall_form(unit.level),
         ),
     }
     if ctx.supplements:
