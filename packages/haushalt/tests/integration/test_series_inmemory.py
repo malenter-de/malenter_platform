@@ -11,6 +11,7 @@ from haushalt.freeze import freeze_release
 from haushalt.instance import AreaConfig, DatasetConfig, InstanceConfig
 from haushalt.load import MappedAmount, MappedLine, MappedReading, MappedTable, MappedUnit
 from haushalt.release import format_release_summary, release
+from malenter.freeze import ProblemError
 
 from .test_supplement_2026 import _InMemoryReleaseDB
 
@@ -211,6 +212,7 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
     assert f"v1/budget/{inst.area.ars}/comparisons/2026.json" in rels
     assert f"v1/budget/{inst.area.ars}/flow/2026.json" in rels
     assert f"v1/budget/{inst.area.ars}/investments/2026.json" in rels
+    assert f"v1/budget/{inst.area.ars}/caveats.json" in rels
 
     # Removing published.haushalt_flow_check rows aborts freeze with re-release/re-freeze sentence.
     saved_flow = list(db.published_flow_checks)
@@ -240,11 +242,20 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
 
     # Removing published.haushalt_supplement_check rows also aborts freeze.
     db.published_result_checks.extend(saved_res)
+    saved_supp = list(db.published_supplement_checks)
     db.published_supplement_checks.clear()
     pub_no_supp = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
         freeze_release(pub_no_supp, tmp_path / "api_no_supp")
     assert not (tmp_path / "api_no_supp").exists()
+
+    # Removing published.haushalt_caveat_check rows also aborts freeze.
+    db.published_supplement_checks.extend(saved_supp)
+    db.published_caveat_checks.clear()
+    pub_no_cav = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    with pytest.raises(ProblemError, match=r"published\.haushalt_caveat_check"):
+        freeze_release(pub_no_cav, tmp_path / "api_no_cav")
+    assert not (tmp_path / "api_no_cav").exists()
 
 
 def test_release_and_summary_record_whole_budget_result_and_financial_diffs(

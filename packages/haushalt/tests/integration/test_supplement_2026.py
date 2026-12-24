@@ -47,6 +47,7 @@ import pytest
 from budget_pdf.state_forms import overall_result_closing_role
 from haushalt.answers import (
     AmountRow,
+    CaveatCheckRow,
     DocumentRow,
     DroppedItemRow,
     FlowCheckRow,
@@ -127,6 +128,7 @@ class _InMemoryReleaseDB:
         self.published_investment_checks: list[tuple[Any, ...]] = []
         self.published_result_checks: list[tuple[Any, ...]] = []
         self.published_supplement_checks: list[tuple[Any, ...]] = []
+        self.published_caveat_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -413,6 +415,8 @@ class _InMemoryReleaseDB:
                     db.published_result_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_supplement_check" in sql:
                     db.published_supplement_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_caveat_check" in sql:
+                    db.published_caveat_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -629,6 +633,29 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_supplement_checks
         )
+        caveat_checks = tuple(
+            CaveatCheckRow(
+                ars=str(r[1]),
+                sha256=str(r[2]),
+                doc_kind=str(r[3]),
+                plan_year=int(r[4]),
+                status=str(r[5]),
+                total_corrections_count=int(r[6]),
+                group_count=int(r[7]),
+                root_result_affected_count=int(r[8]),
+                root_result_short_changed_count=int(r[9]),
+                root_financial_affected_count=int(r[10]),
+                root_financial_short_changed_count=int(r[11]),
+                unused_row_corrections_count=int(r[12]),
+                held_back_result_count=int(r[13]),
+                held_back_financial_count=int(r[14]),
+                confirmed_complete_columns=tuple(
+                    dict(c)
+                    for c in (json.loads(r[15]) if isinstance(r[15], str) else (r[15] or ()))
+                ),
+            )
+            for r in self.published_caveat_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -680,6 +707,7 @@ class _InMemoryReleaseDB:
             investment_checks=investment_checks,
             result_checks=result_checks,
             supplement_checks=supplement_checks,
+            caveat_checks=caveat_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),
