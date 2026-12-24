@@ -1356,11 +1356,13 @@ _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
 # subsidies, code-matched sums, and financial-block interest sums stay in
 # packages/haushalt/src/haushalt/topics.py instead of reappearing under new names.
 _TOPICS_CLIENT_AGGREGATION_RE = re.compile(
-    r"(?:\.(?:parts|years|entries)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:parts|years|entries)\b[\s\S]{0,160}?\+="
-    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur)\b"
+    r"(?:\b(?:parts|years|entries|dropped_original_items)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:parts|years|entries|dropped_original_items)\b[\s\S]{0,160}?\+="
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur|original_amount_eur)\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+\{[^}]*\b(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur|original_amount_eur)\b[^}]*\}\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+="
     r"|\.(?:amount_eur|expenses_eur)(?:\s*\?\?\s*0)?\s*\)?\s*-\s*\(?[A-Za-z_$][\w$]*(?:\?\.)?\.(?:own_income_eur|income_eur)\b"
-    r"|\.codes\s*(?:\?\.)?\s*\.(?:some|includes|every)\s*\([\s\S]{0,200}?(?:\.reduce\s*\(|\+=)"
+    r"|\bcodes\s*(?:\?\.)?\s*\.(?:some|includes|every)\s*\([\s\S]{0,200}?(?:\.reduce\s*\(|\+=)"
+    r"|\bnodes\s*(?:\?\.)?\s*\.filter\s*\([\s\S]{0,200}?\bcode\b[\s\S]{0,120}?\)\s*\.reduce\s*\("
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:kinds|result)\b[\s\S]{0,240}?[\"']financial[\"'][\s\S]{0,240}?\.sign\s*===?\s*-?1[\s\S]{0,160}?\+=)",
 )
 
