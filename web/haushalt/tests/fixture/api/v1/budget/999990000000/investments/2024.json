@@ -1,0 +1,76 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2024,
+	"default": {
+		"source_kind": "plan",
+		"source_plan_year": 2026,
+		"column_role": "actual",
+		"is_actual": true,
+		"is_accounts_fallback": false,
+		"is_provisional_plan": true,
+		"figures": {
+			"fiscal_year": 2024,
+			"role": "actual",
+			"operating_in": 19000000,
+			"operating_out": 18400000,
+			"operating": 600000,
+			"investing_in": 100000,
+			"investing_out": 250000,
+			"investing": -150000,
+			"balance": 450000,
+			"borrowing": 150000,
+			"repayment": 50000
+		},
+		"has_units_breakdown": true,
+		"units": [
+			{
+				"id": "unit-produktbudget-11101",
+				"slug": "produktbudget-11101",
+				"label": "Gremien und Verwaltung",
+				"area_id": "area-1",
+				"area_code": "1",
+				"area_label": "Innere Verwaltung",
+				"amount_eur": 250000,
+				"is_undistributed": false,
+				"share": 1.0
+			}
+		],
+		"display_sum_eur": 250000,
+		"check": {
+			"status": "exact",
+			"units_sum_eur": 250000,
+			"root_total_eur": 250000,
+			"undistributed_eur": null,
+			"gap_eur": 0,
+			"unit_count": 1
+		}
+	},
+	"planned": {
+		"source_kind": "plan",
+		"source_plan_year": 2025,
+		"column_role": "previous_plan",
+		"is_actual": false,
+		"is_accounts_fallback": false,
+		"is_provisional_plan": false,
+		"figures": null,
+		"has_units_breakdown": true,
+		"units": [],
+		"display_sum_eur": 0,
+		"check": {
+			"status": "unverified",
+			"units_sum_eur": 0,
+			"root_total_eur": null,
+			"undistributed_eur": null,
+			"gap_eur": null,
+			"unit_count": 0
+		}
+	}
+}

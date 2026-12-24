@@ -1,0 +1,202 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2025,
+	"default": {
+		"source_kind": "accounts",
+		"source_plan_year": 2025,
+		"column_role": "actual",
+		"available": true,
+		"check": {
+			"status": "ok",
+			"root_income_eur": 17100000,
+			"income_sum_eur": 17100000,
+			"income_gap_eur": 0,
+			"income_tolerance_eur": 3,
+			"root_expenses_eur": 17450000,
+			"expenses_sum_eur": 17450000,
+			"expenses_gap_eur": 0,
+			"expenses_tolerance_eur": 3
+		},
+		"root_income_eur": 17100000,
+		"root_expenses_eur": 17450000,
+		"root_result_eur": -360000,
+		"income_sum_eur": 17100000,
+		"expenses_sum_eur": 17450000,
+		"side_total_eur": 17450000,
+		"shortfall_eur": 350000,
+		"surplus_eur": 0,
+		"left_items": [
+			{
+				"row": 1,
+				"label": "Steuern und ähnliche Abgaben",
+				"block": "ordinary_income",
+				"plain_de": "Steuern",
+				"plain_en": "Taxes",
+				"slug_de": "steuern",
+				"slug_en": "taxes",
+				"amount_eur": 10200000
+			},
+			{
+				"row": 2,
+				"label": "Zuwendungen und allgemeine Umlagen",
+				"block": "ordinary_income",
+				"plain_de": "Zuweisungen und Zuschüsse",
+				"plain_en": "Grants and allocations",
+				"slug_de": "zuwendungen",
+				"slug_en": "transfers",
+				"amount_eur": 4950000
+			},
+			{
+				"row": 4,
+				"label": "Öffentlich-rechtliche Leistungsentgelte",
+				"block": "ordinary_income",
+				"plain_de": "Gebühren und Beiträge",
+				"plain_en": "Fees and contributions",
+				"slug_de": "gebuehren-und-beitraege",
+				"slug_en": "fees-and-contributions",
+				"amount_eur": 1120000
+			},
+			{
+				"row": 5,
+				"label": "Privatrechtliche Leistungsentgelte",
+				"block": "ordinary_income",
+				"plain_de": "Mieten und Verkäufe",
+				"plain_en": "Rents and sales",
+				"slug_de": "mieten-und-verkaeufe",
+				"slug_en": "rents-and-sales",
+				"amount_eur": 420000
+			},
+			{
+				"row": 6,
+				"label": "Kostenerstattungen und Kostenumlagen",
+				"block": "ordinary_income",
+				"plain_de": "Erstattungen",
+				"plain_en": "Reimbursements",
+				"slug_de": "erstattungen",
+				"slug_en": "reimbursements",
+				"amount_eur": 310000
+			},
+			{
+				"row": 7,
+				"label": "Sonstige ordentliche Erträge",
+				"block": "ordinary_income",
+				"plain_de": "Sonstiges",
+				"plain_en": "Other income",
+				"slug_de": "sonstiges",
+				"slug_en": "other-income",
+				"amount_eur": 100000
+			}
+		],
+		"zero_income_items": [],
+		"unreported_income_items": [],
+		"right_areas": [],
+		"zero_areas": [],
+		"unreported_areas": [],
+		"right_expense_kinds": [
+			{
+				"row": 11,
+				"label": "Personalaufwendungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Personal",
+				"plain_en": "Staff",
+				"slug_de": "personal",
+				"slug_en": "staff",
+				"amount_eur": 8600000
+			},
+			{
+				"row": 13,
+				"label": "Aufwendungen für Sach- und Dienstleistungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Sach- und Dienstleistungen",
+				"plain_en": "Goods and services",
+				"slug_de": "sach-und-dienstleistungen",
+				"slug_en": "goods-and-services",
+				"amount_eur": 4900000
+			},
+			{
+				"row": 15,
+				"label": "Transferaufwendungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Zuschüsse und Umlagen",
+				"plain_en": "Grants and levies",
+				"slug_de": "zuschuesse-und-umlagen",
+				"slug_en": "grants-and-levies",
+				"amount_eur": 2450000
+			},
+			{
+				"row": 14,
+				"label": "Bilanzielle Abschreibungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Abschreibungen",
+				"plain_en": "Depreciation",
+				"slug_de": "abschreibungen",
+				"slug_en": "depreciation",
+				"amount_eur": 1080000
+			},
+			{
+				"row": 16,
+				"label": "Sonstige ordentliche Aufwendungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Sonstiges",
+				"plain_en": "Other expenses",
+				"slug_de": "sonstiges",
+				"slug_en": "other-expenses",
+				"amount_eur": 310000
+			},
+			{
+				"row": 12,
+				"label": "Versorgungsaufwendungen",
+				"block": "ordinary_expenses",
+				"plain_de": "Versorgung",
+				"plain_en": "Pensions",
+				"slug_de": "versorgung",
+				"slug_en": "pensions",
+				"amount_eur": 110000
+			}
+		],
+		"zero_expense_kinds": [],
+		"unreported_expense_kinds": []
+	},
+	"planned": {
+		"source_kind": "plan",
+		"source_plan_year": 2025,
+		"column_role": "plan",
+		"available": false,
+		"check": {
+			"status": "no_kinds",
+			"root_income_eur": 16200000,
+			"income_sum_eur": null,
+			"income_gap_eur": null,
+			"income_tolerance_eur": 0,
+			"root_expenses_eur": 16000000,
+			"expenses_sum_eur": null,
+			"expenses_gap_eur": null,
+			"expenses_tolerance_eur": 0
+		},
+		"root_income_eur": 16200000,
+		"root_expenses_eur": 16000000,
+		"root_result_eur": null,
+		"income_sum_eur": null,
+		"expenses_sum_eur": null,
+		"side_total_eur": null,
+		"shortfall_eur": null,
+		"surplus_eur": null,
+		"left_items": [],
+		"zero_income_items": [],
+		"unreported_income_items": [],
+		"right_areas": [],
+		"zero_areas": [],
+		"unreported_areas": [],
+		"right_expense_kinds": [],
+		"zero_expense_kinds": [],
+		"unreported_expense_kinds": []
+	}
+}

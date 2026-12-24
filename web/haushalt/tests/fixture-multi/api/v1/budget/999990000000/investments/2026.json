@@ -1,0 +1,33 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"fiscal_year": 2026,
+	"default": {
+		"source_kind": "plan",
+		"source_plan_year": 2026,
+		"column_role": "plan",
+		"is_actual": false,
+		"is_accounts_fallback": false,
+		"is_provisional_plan": false,
+		"figures": null,
+		"has_units_breakdown": true,
+		"units": [],
+		"display_sum_eur": 0,
+		"check": {
+			"status": "unverified",
+			"units_sum_eur": 0,
+			"root_total_eur": null,
+			"undistributed_eur": null,
+			"gap_eur": null,
+			"unit_count": 0
+		}
+	},
+	"planned": null
+}

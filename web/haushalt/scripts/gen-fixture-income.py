@@ -27,6 +27,12 @@ from haushalt.instance import (
     parse_questions_table,
     parse_topics_toml,
 )
+from haushalt.series import (
+    build_comparisons_answer_from_loaders,
+    build_flow_answer_from_loaders,
+    build_investments_answer_from_loaders,
+    build_series_answer_from_loaders,
+)
 from haushalt.topics import build_topics_answer_from_loaders
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -313,11 +319,19 @@ def enrich_api_dir(
             raw_inst = tomllib.loads(resolved_instance_path.read_text(encoding="utf-8"))
             question_slots = parse_questions_table(raw_inst, resolved_instance_path)
         task_trees: dict[int, dict[str, Any]] = {}
+        dept_trees: dict[int, dict[str, Any]] = {}
+        plans_by_year: dict[int, dict[str, Any]] = {}
         for plan_entry in budget.get("plans") or ():
             py = int(plan_entry["plan_year"])
+            plan_file = ars_dir / "plans" / f"{py}.json"
+            if plan_file.is_file():
+                plans_by_year[py] = _read_json(plan_file)
             tree = _load_task_lens(py)
             if tree is not None:
                 task_trees[py] = tree
+            dept_path = ars_dir / "plans" / str(py) / "lenses/department.json"
+            if dept_path.is_file():
+                dept_trees[py] = _read_json(dept_path)
         topics_answer = build_topics_answer_from_loaders(
             release=release,
             area=area,
@@ -332,6 +346,74 @@ def enrich_api_dir(
         if validator is not None:
             validator.validate("getTopics", f"/v1/budget/{ars}/topics", topics_answer)
         _write_json(ars_dir / "topics.json", topics_answer)
+
+        # 4. Generate series.json, comparisons/{y}.json, flow/{y}.json, investments/{y}.json.
+        accounts_docs_by_year: dict[int, dict[str, Any]] = {
+            fy_y: dict(acc["document"])
+            for fy_y, acc in acc_by_year.items()
+            if isinstance(acc.get("document"), dict)
+        }
+        series_answer = build_series_answer_from_loaders(
+            release=release,
+            area=area,
+            budget=budget,
+            plans_by_year=plans_by_year,
+            task_trees_by_plan_year=task_trees,
+            accounts_docs_by_year=accounts_docs_by_year,
+        )
+        if validator is not None:
+            validator.validate("getSeries", f"/v1/budget/{ars}/series", series_answer)
+        _write_json(ars_dir / "series.json", series_answer)
+
+        navigable_years = sorted(
+            fy for fy, entry in fy_by_year.items() if entry.get("status") in ("actual", "plan")
+        )
+        for fy in navigable_years:
+            fy_entry = fy_by_year[fy]
+            comp_answer = build_comparisons_answer_from_loaders(
+                release=release,
+                area=area,
+                fiscal_year=fy,
+                budget=budget,
+                plans_by_year=plans_by_year,
+                task_trees_by_plan_year=task_trees,
+                dept_trees_by_plan_year=dept_trees,
+                accounts_docs_by_year=accounts_docs_by_year,
+            )
+            if validator is not None:
+                validator.validate(
+                    "getComparisons", f"/v1/budget/{ars}/comparisons/{fy}", comp_answer
+                )
+            _write_json(ars_dir / "comparisons" / f"{fy}.json", comp_answer)
+
+            flow_answer = build_flow_answer_from_loaders(
+                release=release,
+                area=area,
+                fiscal_year=fy,
+                fy_entry=fy_entry,
+                accounts_payload=acc_by_year.get(fy),
+                load_task_lens=_load_task_lens,
+                stored_checks={},
+                require_stored_checks=False,
+            )
+            if validator is not None:
+                validator.validate("getFlow", f"/v1/budget/{ars}/flow/{fy}", flow_answer)
+            _write_json(ars_dir / "flow" / f"{fy}.json", flow_answer)
+
+            inv_answer = build_investments_answer_from_loaders(
+                release=release,
+                area=area,
+                fiscal_year=fy,
+                fy_entry=fy_entry,
+                load_task_lens=_load_task_lens,
+                stored_checks={},
+                require_stored_checks=False,
+            )
+            if validator is not None:
+                validator.validate(
+                    "getInvestments", f"/v1/budget/{ars}/investments/{fy}", inv_answer
+                )
+            _write_json(ars_dir / "investments" / f"{fy}.json", inv_answer)
 
 
 def main(argv: list[str] | None = None) -> int:
