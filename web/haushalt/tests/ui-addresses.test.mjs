@@ -19,6 +19,8 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
 import { findTopicBacklinks } from "../src/lib/topics.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached } from "./helpers/build.mjs";
@@ -377,8 +379,13 @@ codes = ["1.2.1"]
 		);
 		assert.match(
 			backlink11101,
-			/\bmit\b/i,
-			`DE unit 11101 backlink must explain difference with "mit ...": ${backlink11101}`,
+			/\(umfasst „Steuerung und Service“ und „Brandschutz und Rettung“: 7,0\sMio\.\s€\)/,
+			`DE unit 11101 backlink must say what the topic covers: ${backlink11101}`,
+		);
+		assert.match(
+			unit11101En.match(/<span class="topic-backlink-reason[^>]*>[\s\S]*?<\/li>/)?.[0] ?? "",
+			/covers “<span lang="de"[^>]*>Steuerung und Service<\/span>” and “<span lang="de"/,
+			"EN unit 11101: printed German names carry lang=de",
 		);
 
 		// Req 4: Topic page 2024 has BOTH actual_eur and planned_eur -> side-by-side plan & result block!
@@ -1039,7 +1046,140 @@ test("Review 1 F8 (strict getTopics membership & structured building_for): no de
 	});
 	assert.equal(linked.length, 1);
 	assert.ok(
-		linked[0].reason.includes("Strandbad (Gebäude)"),
-		`F8: structured building_for === unitSlug must qualify building part without label comparison, got: ${linked[0].reason}`,
+		linked[0].reason.startsWith("(mit Gebäuden: "),
+		`F8: structured building_for must name the building part without label comparison, got: ${linked[0].reason}`,
 	);
+});
+
+const backlinkTopic = (measure, year) => ({
+	id: "t",
+	name_de: "Feuerwehr",
+	name_en: "Fire brigade",
+	description_de: "",
+	description_en: "",
+	measure,
+	featured: false,
+	link_development: false,
+	codes: ["1.2.6"],
+	unit_names: [],
+	items: [],
+	items_group_rest: false,
+	synonyms_de: [],
+	synonyms_en: [],
+	years: [{ fiscal_year: 2026, has_page: true, amount_eur: null, actual_eur: null, planned_eur: null, ...year }],
+});
+const topicPart = (id, label, expenses, building = null) => ({
+	id,
+	kind: id.startsWith("group") ? "group" : "unit",
+	code: null,
+	label,
+	unit_slug: id.startsWith("group") ? null : id.replace("unit-", ""),
+	building_for: building,
+	expenses_eur: expenses,
+	income_eur: 0,
+});
+
+test("Review 2 F1 (unit): the reason never adds the page's own group to the page, and says buildings where buildings are added", () => {
+	const node = (id, parent, kind, slug = null) => ({
+		id,
+		parent,
+		kind,
+		label: id,
+		code: null,
+		unit: slug ? { slug } : null,
+		figures: [],
+	});
+	const taskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			node("root", null, "root"),
+			node("group-126", "root", "group"),
+			node("unit-fire", "group-126", "unit", "fire"),
+			node("group-111", "root", "group"),
+			node("unit-b1", "group-111", "unit", "b1"),
+		],
+	});
+	const reasonOf = (pageExpenses, parts, planned) =>
+		findTopicBacklinks({
+			topics: [
+				backlinkTopic("expenses", {
+					planned_eur: planned,
+					parts,
+					covered_node_ids: ["group-126", "unit-fire", ...parts.map((p) => p.id)],
+					leaf_unit_slugs: ["fire"],
+				}),
+			],
+			fiscalYear: 2026,
+			locale: "de",
+			isActual: false,
+			pageExpenses,
+			pageIncome: null,
+			unitSlug: "fire",
+			unitTaskNodeId: "unit-fire",
+			taskIndex,
+		})[0].reason;
+	const group = topicPart("group-126", "Brandschutz", 900_000);
+	const buildings = ["b1", "b2", "b3"].map((id) => topicPart(`unit-${id}`, `Haus ${id}`, 50_000, "fire"));
+
+	for (const n of [1, 2, 3]) {
+		assert.match(
+			reasonOf(900_000, [group, ...buildings.slice(0, n)], 900_000 + n * 50_000),
+			/^\(mit Gebäuden: /,
+			`${n} building(s) beside the unit's own group`,
+		);
+	}
+	assert.match(reasonOf(300_000, [group], 900_000), /^\(umfasst „Brandschutz“: 900/, "the unit is a part of its group");
+	assert.match(
+		reasonOf(300_000, [group, ...buildings], 1_050_000),
+		/^\(umfasst „Brandschutz“ und Gebäude: 1,1/,
+		"group and buildings",
+	);
+	assert.match(
+		reasonOf(300_000, [group, topicPart("unit-x", "X", 1), topicPart("unit-y", "Y", 1)], 900_002),
+		/^\(umfasst „Brandschutz“ und weitere Teile: /,
+		"group and more than one other part",
+	);
+});
+
+test("Review 2 F5 (unit): on the other basis the reason names both the basis and why the amount differs", () => {
+	const reasonOf = (topic) =>
+		findTopicBacklinks({
+			topics: [topic],
+			fiscalYear: 2026,
+			locale: "de",
+			isActual: false,
+			pageExpenses: 1,
+			pageIncome: null,
+			unitSlug: "fire",
+		})[0].reason;
+	const base = { actual_eur: 190_000, covered_node_ids: [], leaf_unit_slugs: ["fire"] };
+	assert.equal(
+		reasonOf(backlinkTopic("interest", { ...base, parts: [topicPart("unit-fire", "A", 1)] })),
+		"(Kreditzinsen im gesamten Haushalt: tatsächlich 190\u00a0Tsd.\u00a0€)",
+	);
+	assert.equal(
+		reasonOf(
+			backlinkTopic("expenses", { ...base, parts: [topicPart("unit-fire", "A", 1), topicPart("unit-b1", "B", 2)] }),
+		),
+		"(mit „B“: tatsächlich 190\u00a0Tsd.\u00a0€)",
+	);
+});
+
+test("Review 2 F2 & F6 (built pages): no lead-in sentence without a list, and no claim that amounts exist only for the whole municipality", async () => {
+	const { distDir } = buildSiteCached(fixtureApiRoot, {
+		BEVOELKERUNG_API_DIR: fixturePopApi,
+		FINANZSTATISTIK_API_DIR: fixtureStatsApi,
+	});
+	for (const [rel, intro] of [
+		["2026/einheit/produktbudget-11201/index.html", /folgenden Teilpläne aus:/],
+		["en/2026/unit/produktbudget-11201/index.html", /following sub-units below this unit:/],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		assert.ok(html.includes("data-unit-parts-section"), `${rel}: parts section expected`);
+		assert.doesNotMatch(stripTags(html), intro, `${rel}: the sentence announces a list that stands above it`);
+	}
+	for (const locale of ["de", "en"]) {
+		assert.doesNotMatch(copy[locale].topics.noVillageNote, /gesamte Gemeinde|as a whole/);
+	}
 });
