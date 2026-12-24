@@ -783,3 +783,93 @@ span.other-swatch {
 	background-image: repeating-linear-gradient(-45deg, var(--hh-other-stripe) 0 1.5px, transparent 1.5px 4.5px);
 	box-shadow: inset 0 0 0 1px var(--hh-other-stripe);
 }
+
+/* Shared Windows High Contrast / forced-colours block across all portal charts:
+   SVG lettering adopts system CanvasText / LinkText, while swatches and chart
+   areas preserve their meaningful colour and gain a crisp CanvasText edge. */
+@media (forced-colors: active) {
+	#main svg text,
+	#main svg tspan {
+		fill: CanvasText;
+	}
+
+	#main svg .ring-label {
+		stroke: Canvas;
+	}
+
+	#main svg a text,
+	#main svg a tspan,
+	#main svg .flow-lbl-link,
+	#main svg .flow-lbl-link tspan,
+	#main svg .mob-lbl-link,
+	#main svg .mob-lbl-link tspan,
+	#main svg .mob-key-link,
+	#main svg .mob-key-link tspan,
+	#main svg .year-col-link .year-tick,
+	#main svg .narrow-year-link .year-tick {
+		fill: LinkText;
+	}
+
+	#main
+		svg
+		:is(.axis-line, .zero-line, .flow-leader, .ring-leader, .break-line, .step-line, .spark-line, .series-line) {
+		stroke: CanvasText;
+	}
+
+	#main svg .grid-line {
+		stroke: GrayText;
+	}
+
+	#main
+		:is(
+			.leg-swatch,
+			.bar-mark,
+			.other-swatch,
+			.dir-swatch,
+			.item-swatch,
+			.leg-dot,
+			.leg-accounts-dot,
+			.leg-plan-dot,
+			.leg-hollow,
+			.bar-dots,
+			.bar-stripes,
+			.leg-expense-tasks
+		) {
+		forced-color-adjust: none;
+		outline: 1px solid CanvasText;
+		outline-offset: -1px;
+	}
+
+	#main
+		svg
+		:is(
+			.ring-seg,
+			.ring-hl,
+			.ring-rest,
+			.bar-fill,
+			.year-bar,
+			.iy-bar,
+			.inv-bar,
+			.bar-inc,
+			.bar-exp,
+			.flow-ribbon,
+			.flow-bar,
+			.flow-middle-bar,
+			.flow-middle-box,
+			.flow-middle-surplus,
+			.step-dot
+		) {
+		forced-color-adjust: none;
+		stroke: CanvasText;
+		stroke-width: 1px;
+	}
+
+	#main svg :is(.is-plan, .is-planning, .flow-band.is-active .flow-ribbon, .flow-band.is-active .flow-bar) {
+		stroke-width: 2px;
+	}
+
+	#main .bar-track-wrap,
+	#main .flow-tip {
+		border-color: CanvasText;
+	}
+}

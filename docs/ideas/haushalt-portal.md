@@ -700,6 +700,11 @@ first screen is simple, and nothing is hidden behind it.
        tokens* (`--hh-held-back` from warning, `--hh-corrected` from info
        in light theme and distinct in dark theme from every chart slot by
        at least 15 points of lightness or 60° of hue).
+    8. *Forced colours (`@media (forced-colors: active)`) live in one shared
+       block in `chart-colours.css`*: chart lettering adopts `CanvasText`
+       (`LinkText` for linked SVG labels), while legend swatches and chart
+       areas keep their colour (`forced-color-adjust: none`) and gain a
+       crisp `CanvasText` edge.
 
 ## Three ways through one budget
 
