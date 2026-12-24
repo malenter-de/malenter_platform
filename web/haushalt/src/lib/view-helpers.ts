@@ -1684,7 +1684,7 @@ export function formatHeldBackDetail(
 	heldBackSummary?: DocumentHeldBackSummary | null,
 ): string {
 	const t = copy[locale].overview;
-	if (doc && heldBackSummary && heldBackSummary.tables.length > 0 && heldBackSummary.result_count > 0) {
+	if (doc && heldBackSummary && heldBackSummary.tables.length > 0) {
 		const docLabel = formatDocumentKindYear(doc.kind, doc.plan_year, locale);
 		return fill(t.heldBackDetailDoc, {
 			docLabel,
@@ -1703,7 +1703,7 @@ export function formatSourceHeldBackNote(
 ): string | undefined {
 	if (heldBackCount <= 0) return undefined;
 	const src = copy[locale].source;
-	if (doc && heldBackSummary && heldBackSummary.tables.length > 0 && heldBackSummary.result_count > 0) {
+	if (doc && heldBackSummary && heldBackSummary.tables.length > 0) {
 		const detail = formatHeldBackCount(heldBackSummary, heldBackSummary.total_count, locale);
 		return fill(heldBackSummary.total_count === 1 ? src.heldBackDocOne : src.heldBackDocMany, { detail });
 	}
