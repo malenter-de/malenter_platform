@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from budget_pdf.state_forms import (
     OVERALL_RESULT_FORM,
     PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_27_FORM,
     PARTIAL_RESULT_FORM,
     financing_row_for_account,
 )
@@ -281,7 +282,15 @@ def _build_comparison_row(
 
 
 _OVERALL_RESULT_ROW_BY_KEY: dict[str, int] = dict(OVERALL_RESULT_FORM.summary_fields)
-_PARTIAL_RESULT_ROW_BY_KEY: dict[str, int] = dict(PARTIAL_RESULT_FORM.summary_fields)
+_OVERALL_RESULT_KEY_BY_ROW: dict[int, str] = {
+    row: key for key, row in OVERALL_RESULT_FORM.summary_fields
+}
+_PARTIAL_RESULT_KEY_BY_ROW: dict[int, str] = {
+    row: key for key, row in PARTIAL_RESULT_FORM.summary_fields
+}
+_PARTIAL_RESULT_27_KEY_BY_ROW: dict[int, str] = {
+    row: key for key, row in PARTIAL_RESULT_27_FORM.summary_fields
+}
 _FINANCIAL_ROW_BY_KEY: dict[str, int] = dict(PARTIAL_FINANCIAL_FORM.summary_fields)
 _FINANCIAL_KEY_BY_ROW: dict[int, str] = {row: key for key, row in _FINANCIAL_ROW_BY_KEY.items()}
 
@@ -295,13 +304,6 @@ def _extract_unit_metric_pages(
     """Extract per-metric ``(original_page, supplement_page)`` from all tables of a unit detail."""
     if not isinstance(detail, Mapping):
         return {}
-    result_key_by_row: dict[int, str] = {}
-    for key, row_no in (
-        (*PARTIAL_RESULT_FORM.summary_fields, *OVERALL_RESULT_FORM.summary_fields)
-        if is_whole_budget
-        else (*OVERALL_RESULT_FORM.summary_fields, *PARTIAL_RESULT_FORM.summary_fields)
-    ):
-        result_key_by_row[row_no] = key
 
     orig_pages_by_key: dict[str, list[int]] = {}
     supp_pages_by_key: dict[str, list[int]] = {}
@@ -309,6 +311,7 @@ def _extract_unit_metric_pages(
     for tbl in detail.get("tables") or ():
         stmt = str(tbl.get("statement") or "")
         cols = list(tbl.get("columns") or ())
+        lines = list(tbl.get("lines") or ())
         plan_col_idx: int | None = None
         comm_col_idx: int | None = None
         for idx, col in enumerate(cols):
@@ -319,7 +322,22 @@ def _extract_unit_metric_pages(
             elif role == "commitment" and fy is None and comm_col_idx is None:
                 comm_col_idx = idx
 
-        for ln in tbl.get("lines") or ():
+        result_key_by_row: Mapping[int, str]
+        if stmt == "result":
+            if is_whole_budget:
+                result_key_by_row = _OVERALL_RESULT_KEY_BY_ROW
+            else:
+                is_partial_27 = any(
+                    int(ln["row"]) == PARTIAL_RESULT_27_FORM.last_row and ln.get("item") is None
+                    for ln in lines
+                )
+                result_key_by_row = (
+                    _PARTIAL_RESULT_27_KEY_BY_ROW if is_partial_27 else _PARTIAL_RESULT_KEY_BY_ROW
+                )
+        else:
+            result_key_by_row = {}
+
+        for ln in lines:
             row_no = int(ln["row"])
             raw_item = ln.get("item")
             item_str = None if raw_item is None else str(raw_item).strip()
@@ -1206,10 +1224,7 @@ def _compute_plan_supplement_summary(
             candidate_rows: tuple[int, ...] = ()
             if statement == "result":
                 if key in _OVERALL_RESULT_ROW_BY_KEY:
-                    candidate_rows = (
-                        _OVERALL_RESULT_ROW_BY_KEY[key],
-                        _PARTIAL_RESULT_ROW_BY_KEY[key],
-                    )
+                    candidate_rows = (_OVERALL_RESULT_ROW_BY_KEY[key],)
             elif statement == "financial":
                 if key == "commitment":
                     candidate_rows = (PARTIAL_FINANCIAL_FORM.investing_out,)
