@@ -1,8 +1,7 @@
-// Single instance-files loader (filesystem & env boundary inside src/lib/api/).
-// One resolver locates and reads `instance.toml` (and its sibling `topics.toml`)
-// for the active municipality from:
-// 1. HAUSHALT_INSTANCE_FILE / HAUSHALT_TOPICS_FILE (explicit override),
-// 2. sibling `instance.toml` / `topics.toml` beside HAUSHALT_API_DIR (fixtures), or
+// Single instance-file loader (filesystem & env boundary inside src/lib/api/).
+// One resolver locates and reads `instance.toml` for the active municipality from:
+// 1. HAUSHALT_INSTANCE_FILE (explicit override),
+// 2. sibling `instance.toml` beside HAUSHALT_API_DIR (fixtures), or
 // 3. `instances/<dir>/instance.toml` matching `[area].ars`, searching upwards
 //    from `cwd` and from this package's own location.
 // Names no municipality statically and never silently substitutes a foreign
@@ -162,8 +161,9 @@ function listInstancesInDirSync(instancesDir: string): InstanceCandidate[] {
 /**
  * Single resolver locating the active municipality's `instance.toml` (and its
  * directory). Every loader in this module — portal config, English area names,
- * accounting switchover, and topics — resolves through this function with the
- * same precedence and ARS-matching rules:
+ * accounting switchover, unit synonyms, outside-core notes, questions config,
+ * and level names — resolves through this function with the same precedence
+ * and ARS-matching rules:
  * 1. `HAUSHALT_INSTANCE_FILE` (explicit override; refused when `ars` is given
  *    and disagrees with `[area].ars`).
  * 2. Sibling `instance.toml` beside `HAUSHALT_API_DIR` when its `[area].ars`
@@ -269,69 +269,6 @@ function resolveInstanceLocationSync(
 		return { filePath: candidates[0].filePath, dir: candidates[0].dir, explicit: false };
 	}
 	return null;
-}
-
-/**
- * Locate and read the active municipality's `topics.toml` through the single
- * instance-file resolver. Returns `null` when no topics file is configured.
- */
-export async function readInstanceTopicsFile(
-	ars: string,
-	opts: LoadInstanceOptions = {},
-): Promise<LoadedInstanceText | null> {
-	const explicit = process.env.HAUSHALT_TOPICS_FILE?.trim();
-	let filePath: string | null = null;
-	if (explicit) {
-		filePath = path.resolve(explicit);
-	} else {
-		// 1. Sibling `topics.toml` beside HAUSHALT_API_DIR (self-contained fixtures).
-		const apiDir = resolveOptionalApiDir("HAUSHALT_API_DIR");
-		if (apiDir) {
-			const besideApi = path.join(path.dirname(apiDir), "topics.toml");
-			try {
-				if (statSync(besideApi).isFile()) filePath = besideApi;
-			} catch {
-				// fall through to unified instance directory lookup
-			}
-		}
-
-		// 2. Ask the single instance resolver for the municipality's directory and read its `topics.toml`.
-		if (!filePath) {
-			const resolved = resolveInstanceLocationSync(ars, {
-				...opts,
-				checkExplicitOverride: false,
-				warnContext: {
-					caller: "loadTopics",
-					envVar: "HAUSHALT_TOPICS_FILE",
-					effect: "so curated topics are not silently omitted",
-				},
-			});
-			if (!resolved) return null;
-			const candidate = path.join(resolved.dir, "topics.toml");
-			try {
-				if (statSync(candidate).isFile()) filePath = candidate;
-			} catch {
-				return null;
-			}
-		}
-	}
-
-	if (!filePath) return null;
-	let info: { mtimeMs: number; size: number };
-	try {
-		info = statSync(filePath);
-	} catch (error) {
-		if (explicit) {
-			throw new Error(`HAUSHALT_TOPICS_FILE="${filePath}" could not be read.`, { cause: error });
-		}
-		return null;
-	}
-	const raw = readFileSync(filePath, "utf8");
-	return {
-		filePath,
-		cacheKey: `${filePath}|${info.mtimeMs}|${info.size}`,
-		raw,
-	};
 }
 
 let cachedKey: string | null = null;

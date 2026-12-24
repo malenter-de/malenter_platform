@@ -18,7 +18,6 @@
 //    Directory A–Z and Overview entries.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -27,23 +26,20 @@ import vm from "node:vm";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { topicAlternates, topicRoute } from "../src/i18n/routes.ts";
-import { loadTopics } from "../src/lib/api/topics.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { prepareDirectory } from "../src/lib/directory.ts";
+import { isMovedZeroUnit, prepareDirectory } from "../src/lib/directory.ts";
+import { codeMatchesPattern } from "../src/lib/instance-config.ts";
 import { buildSearchHaystack, matchesSearchQuery, normalizeSearchText } from "../src/lib/search.ts";
-import * as topicsMod from "../src/lib/topics.ts";
 import {
 	buildTopicSearchText,
-	codeMatchesPattern,
-	isMovedZeroUnit,
+	findTopicYear,
 	prepareHomeTopics,
 	prepareTopicExplorer,
 	prepareTopicYears,
-	resolveTopicParts,
 } from "../src/lib/topics.ts";
-import { extractInstanceArs, parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { buildSyntheticTopicsList, validateSyntheticTopics } from "./helpers/topics.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -103,8 +99,40 @@ function makeFigures(fiscalYear, role, expenses, income = 0) {
 	];
 }
 
+function makeEmptyBudget(years = [2026], ars = "999990000000") {
+	return {
+		release: { label: "test", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars, name: "Musterstadt" },
+		plans: years.map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/plan.pdf",
+				sha256: `0000${py}`,
+				pages: 100,
+				fetched_at: "2026-01-15T00:00:00Z",
+				tables: 10,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			units: 1,
+			totals: [],
+		})),
+		years: years.map((fy) => ({
+			fiscal_year: fy,
+			status: "plan",
+			best: { role: "plan", plan_year: fy, kind: "plan", totals: makeFigures(fy, "plan", 0)[0] },
+			planned: { role: "plan", plan_year: fy, kind: "plan", totals: makeFigures(fy, "plan", 0)[0] },
+			accounts: null,
+			other: [],
+		})),
+	};
+}
+
 // ---------------------------------------------------------------------------
-// 1. Unit tests: search normalization, TOML parser, real Malente topics.toml
+// 1. Unit tests: search normalization, real Malente topics.toml via backend
 // ---------------------------------------------------------------------------
 
 test("Req 1 (unit): case- and accent-insensitive search normalization and multi-token matching", () => {
@@ -128,12 +156,12 @@ test("Req 1 (unit): case- and accent-insensitive search normalization and multi-
 	assert.equal(matchesSearchQuery(roadsHay, "5.4.1"), true);
 });
 
-test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all 9 curated topics in DE and EN", async () => {
-	const instToml = await readFile(path.join(repoRoot, "instances/malente/instance.toml"), "utf8");
-	assert.equal(extractInstanceArs(instToml), "010550028028");
-
+test("Req 2 (unit): instances/malente/topics.toml parses cleanly via backend and carries all 9 curated topics in DE and EN", async () => {
 	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
-	const topics = parseTopicsToml(topicsToml);
+	const topics = buildSyntheticTopicsList({
+		topicsToml,
+		budget: makeEmptyBudget([], "010550028028"),
+	}).topics;
 	assert.equal(topics.length, 9);
 
 	const byId = new Map(topics.map((tp) => [tp.id, tp]));
@@ -150,9 +178,9 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 	]) {
 		const tp = byId.get(id);
 		assert.ok(tp, `Missing topic "${id}" in instances/malente/topics.toml`);
-		assert.ok(tp.nameDe.length > 0 && tp.nameEn.length > 0, `Topic "${id}" must have DE and EN names`);
-		assert.ok(tp.synonymsDe.length >= 3 && tp.synonymsEn.length >= 3, `Topic "${id}" must carry DE and EN synonyms`);
-		assert.ok(tp.codes.length > 0 || tp.unitNames.length > 0, `Topic "${id}" must specify codes or unit_names`);
+		assert.ok(tp.name_de.length > 0 && tp.name_en.length > 0, `Topic "${id}" must have DE and EN names`);
+		assert.ok(tp.synonyms_de.length >= 3 && tp.synonyms_en.length >= 3, `Topic "${id}" must carry DE and EN synonyms`);
+		assert.ok(tp.codes.length > 0 || tp.unit_names.length > 0, `Topic "${id}" must specify codes or unit_names`);
 	}
 
 	// hh-web-topics2: steuern uses measure="income" (6.1.1 + items + items_group_rest),
@@ -160,7 +188,7 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 	assert.equal(byId.get("steuern")?.measure, "income");
 	assert.deepEqual(byId.get("steuern")?.codes, ["6.1.1"]);
 	assert.ok((byId.get("steuern")?.items?.length ?? 0) >= 6);
-	assert.equal(byId.get("steuern")?.itemsGroupRest, true);
+	assert.equal(byId.get("steuern")?.items_group_rest, true);
 	assert.equal(byId.get("kreisumlage")?.measure, "expenses");
 	assert.deepEqual(byId.get("kreisumlage")?.codes, ["6.1.1"]);
 	assert.deepEqual(byId.get("kreisumlage")?.items, ["Umlage"]);
@@ -182,15 +210,6 @@ test("Req 2 (unit): instances/malente/topics.toml parses cleanly and carries all
 		de: "/2026/themen/feuerwehr/",
 		en: "/en/2026/topics/feuerwehr/",
 	});
-
-	// Strict parser rejects malformed configs.
-	assert.throws(() => parseTopicsToml(`[[topics]]\nid = "Bad Slug"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\n`));
-	assert.throws(() =>
-		parseTopicsToml(
-			`[[topics]]\nid = "dup"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\n[[topics]]\nid = "dup"\nname_de = "C"\nname_en = "D"\ncodes = ["2"]\n`,
-		),
-	);
-	assert.throws(() => parseTopicsToml(`[[topics]]\nid = "empty"\nname_de = "A"\nname_en = "B"\n`));
 });
 
 // ---------------------------------------------------------------------------
@@ -333,53 +352,60 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 		],
 	});
 
-	const fwTopic = {
+	const fwConfig = {
 		id: "feuerwehr",
-		nameDe: "Feuerwehr",
-		nameEn: "Fire brigade",
-		synonymsDe: ["Feuerwehr", "Brandschutz", "Gerätehaus"],
-		synonymsEn: ["fire brigade", "fire station"],
+		name_de: "Feuerwehr",
+		name_en: "Fire brigade",
+		synonyms_de: ["Feuerwehr", "Brandschutz", "Gerätehaus"],
+		synonyms_en: ["fire brigade", "fire station"],
 		codes: ["1.2.6"],
-		unitNames: ["Feuerwehr"],
+		unit_names: ["Feuerwehr"],
 	};
-	const col = { fiscalYear: 2026, role: "plan" };
-	const resolved = resolveTopicParts(fwTopic, taskIndex, col);
+	const swimConfig = {
+		id: "baden",
+		name_de: "Baden und Schwimmen",
+		name_en: "Swimming and bathing",
+		synonyms_de: ["Schwimmbad", "Freibad", "Bäder"],
+		synonyms_en: ["swimming pool", "lido"],
+		codes: ["4.2.4.90", "1.1.1.93"],
+		unit_names: ["Strandbad"],
+	};
+	const singleList = buildSyntheticTopicsList({
+		topicConfigs: [fwConfig, swimConfig],
+		budget: makeEmptyBudget([2026]),
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+	}).topics;
+	const [fwTopic, swimTopic] = singleList;
+	const fw2026 = findTopicYear(fwTopic, 2026);
+	assert.ok(fw2026);
 
 	// Ancestor-dominance keeps group-1-2-6 + unit-430110 (drops child unit-810101 -> no double-counting!).
 	assert.deepEqual(
-		resolved.parts.map((p) => p.node.id),
+		fw2026.parts.map((p) => p.id),
 		["group-1-2-6", "unit-430110"],
 	);
-	const sumParts = resolved.parts.reduce((acc, p) => acc + (p.expenses ?? 0), 0);
-	assert.equal(resolved.totalExpenses, 1_100_100);
-	assert.equal(resolved.totalExpenses, sumParts, "Topic total must equal exact sum of its parts");
-	assert.equal(resolved.totalIncome, 45_000);
-	assert.equal(resolved.totalResult, -1_055_100);
+	const sumParts = fw2026.parts.reduce((acc, p) => acc + (p.expenses_eur ?? 0), 0);
+	assert.equal(fw2026.amount_eur, 1_100_100);
+	assert.equal(fw2026.amount_eur, sumParts, "Topic total must equal exact sum of its parts");
+	assert.equal(fw2026.own_income_eur, 45_000);
+	assert.equal(fw2026.subsidy_eur, 1_055_100);
 
 	// Synonyms match both DE and EN terms, case- and accent-insensitively.
-	const searchText = buildTopicSearchText(resolved);
+	const searchText = buildTopicSearchText(fwTopic, fw2026);
 	assert.equal(matchesSearchQuery(searchText, "Feuerwehr"), true);
 	assert.equal(matchesSearchQuery(searchText, "geratehaus"), true);
 	assert.equal(matchesSearchQuery(searchText, "fire station"), true);
 	assert.equal(matchesSearchQuery(searchText, "1.2.6"), true);
 
 	// Swimming topic skips moved 0 € shell unit-120201 and keeps both real units (building + operating).
-	const swimTopic = {
-		id: "baden",
-		nameDe: "Baden und Schwimmen",
-		nameEn: "Swimming and bathing",
-		synonymsDe: ["Schwimmbad", "Freibad", "Bäder"],
-		synonymsEn: ["swimming pool", "lido"],
-		codes: ["4.2.4.90", "1.1.1.93"],
-		unitNames: ["Strandbad"],
-	};
-	const swimResolved = resolveTopicParts(swimTopic, taskIndex, col);
+	const swim2026 = findTopicYear(swimTopic, 2026);
+	assert.ok(swim2026);
 	assert.deepEqual(
-		swimResolved.parts.map((p) => p.node.id),
+		swim2026.parts.map((p) => p.id),
 		["unit-440104", "unit-430120"],
 	);
-	assert.equal(swimResolved.totalExpenses, 149_800);
-	const swimExplorer = prepareTopicExplorer(swimResolved, taskIndex, 2026, "de", false);
+	assert.equal(swim2026.amount_eur, 149_800);
+	const swimExplorer = prepareTopicExplorer(swimTopic, swim2026, taskIndex, 2026, "de", false);
 	assert.equal(swimExplorer.rows.length, 2);
 	// Colliding "Strandbad am Dieksee" rows inside the topic carry distinguishing subLabels.
 	assert.ok(
@@ -392,7 +418,7 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 	);
 
 	// Home topics list only returns topics with matching parts.
-	const homeLinks = prepareHomeTopics([fwTopic, swimTopic], taskIndex, col, 2026, "de");
+	const homeLinks = prepareHomeTopics([fwTopic, swimTopic], 2026, "de");
 	assert.deepEqual(
 		homeLinks.map((l) => l.href),
 		["/2026/themen/feuerwehr/", "/2026/themen/baden/"],
@@ -510,12 +536,16 @@ test("Req 2 (unit): fixture topic total equals exact sum of parts without double
 			return node;
 		}),
 	});
-	const snapshots = new Map([
-		[2024, { planYear: 2024, heldBack: 0, document: {}, taskIndex: taskIndex2024, departmentIndex: null }],
-		[2025, { planYear: 2025, heldBack: 0, document: {}, taskIndex: taskIndex2025, departmentIndex: null }],
-		[2026, { planYear: 2026, heldBack: 0, document: {}, taskIndex: taskIndex2026WithActual, departmentIndex: null }],
-	]);
-	const yearsModel = prepareTopicYears(fwTopic, multiBudget, snapshots, "de", "1");
+	const multiFw = buildSyntheticTopicsList({
+		topicConfigs: [fwConfig],
+		budget: multiBudget,
+		taskTreesByPlanYear: new Map([
+			[2024, taskIndex2024],
+			[2025, taskIndex2025],
+			[2026, taskIndex2026WithActual],
+		]),
+	}).topics[0];
+	const yearsModel = prepareTopicYears(multiFw, "de", "1");
 	assert.equal(yearsModel.show, true);
 	assert.equal(yearsModel.rows.length, 3);
 	assert.equal(yearsModel.rows[0].year, 2024);
@@ -1582,7 +1612,6 @@ test("Req 4: docs/ideas/haushalt-portal.md views table documents Topics and upda
 
 test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synthetic fixture tree with zero accidental substring matches", async () => {
 	const topicsToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
-	const topics = parseTopicsToml(topicsToml);
 
 	// Synthetic task-lens fixture modelling Malente's topic structure plus decoy
 	// units that must NOT be matched by substring accidents. (Real framework codes
@@ -2079,6 +2108,14 @@ test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synt
 	});
 
 	const allAuditNodes = [...malente2026.byId.values(), ...malente2023.byId.values()];
+	const topics = buildSyntheticTopicsList({
+		topicsToml,
+		budget: makeEmptyBudget([2026, 2023], "010550028028"),
+		taskTreesByPlanYear: new Map([
+			[2026, malente2026],
+			[2023, malente2023],
+		]),
+	}).topics;
 	const byId = new Map(topics.map((tp) => [tp.id, tp]));
 
 	// Every configured code and unit_name must match >= 1 confirmed node across the audit trees (no dead/unverified entries).
@@ -2087,101 +2124,40 @@ test("review_1 F1: real instances/malente/topics.toml resolves cleanly on a synt
 			const matched = allAuditNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, codePattern));
 			assert.ok(matched, `Topic "${tp.id}" code "${codePattern}" matched no confirmed Malente node`);
 		}
-		for (const namePattern of tp.unitNames) {
-			const singleTopic = { ...tp, codes: [], unitNames: [namePattern] };
-			const res = resolveTopicParts(singleTopic, malente2026, { fiscalYear: 2026, role: "plan" });
-			assert.ok(res.parts.length >= 1, `Topic "${tp.id}" unit_name "${namePattern}" matched no confirmed Malente unit`);
+		for (const namePattern of tp.unit_names) {
+			const singleTopic = buildSyntheticTopicsList({
+				topicConfigs: [{ ...tp, codes: [], unit_names: [namePattern] }],
+				budget: makeEmptyBudget([2026], "010550028028"),
+				taskTreesByPlanYear: new Map([[2026, malente2026]]),
+			}).topics[0];
+			assert.ok(
+				(findTopicYear(singleTopic, 2026)?.parts.length ?? 0) >= 1,
+				`Topic "${tp.id}" unit_name "${namePattern}" matched no confirmed Malente unit`,
+			);
 		}
 	}
 
 	// Exact audit sums (ux-audit.md Q4, Q5, Q13, Q14, Q15, Q16):
-	const col2026 = { fiscalYear: 2026, role: "plan" };
-	assert.equal(resolveTopicParts(byId.get("feuerwehr"), malente2026, col2026).totalExpenses, 937_900 + 162_200);
+	assert.equal(findTopicYear(byId.get("feuerwehr"), 2026)?.amount_eur, 937_900 + 162_200);
 	assert.equal(
-		resolveTopicParts(byId.get("kinderbetreuung"), malente2026, col2026).totalExpenses,
+		findTopicYear(byId.get("kinderbetreuung"), 2026)?.amount_eur,
 		6_716_600 + 166_300 + 44_600,
 		"kinderbetreuung must sum 3.6.5 + KiTa buildings without matching Mikita-Kulturprojekt",
 	);
 	assert.equal(
-		resolveTopicParts(byId.get("baden-und-schwimmen"), malente2026, col2026).totalExpenses,
+		findTopicYear(byId.get("baden-und-schwimmen"), 2026)?.amount_eur,
 		109_800 + 66_400 + 40_000 + 6_300,
 		"baden-und-schwimmen must sum bathing units only, excluding Sportplätze and moved 0 € shell",
 	);
+	assert.equal(findTopicYear(byId.get("schulen"), 2026)?.amount_eur, 3_429_000 + 480_200 + 186_900 + 124_300);
 	assert.equal(
-		resolveTopicParts(byId.get("schulen"), malente2026, col2026).totalExpenses,
-		3_429_000 + 480_200 + 186_900 + 124_300,
-	);
-	assert.equal(
-		resolveTopicParts(byId.get("tourismus-und-kur"), malente2026, col2026).totalExpenses,
+		findTopicYear(byId.get("tourismus-und-kur"), 2026)?.amount_eur,
 		366_000 + 664_900 + 401_000,
 		"tourismus-und-kur must equal ux-audit.md Q16 sum (1,431,900 €) without matching Allgemeine Tourismusstatistik",
 	);
-	assert.equal(resolveTopicParts(byId.get("strassen"), malente2026, col2026).totalExpenses, 1_081_400 + 12_900);
-	assert.equal(resolveTopicParts(byId.get("steuern"), malente2026, col2026).totalIncome, 20_000_000);
-	assert.equal(resolveTopicParts(byId.get("kreisumlage"), malente2026, col2026).totalExpenses, 4_842_400);
-});
-
-test("review_1 F2: topics-toml parser supports valid TOML 1.0 multiline strings, \\U escapes, dotted keys and inline tables", () => {
-	// Dotted key form in instance.toml
-	assert.equal(extractInstanceArs(`area.ars = "010550028028"\narea.name = 'Malente'\n`), "010550028028");
-
-	// Valid TOML 1.0 topics file with multiline literal/basic strings, \U escape, inline table, dotted keys
-	const validToml = `
-[[topics]]
-id = 'feuerwehr'
-name_de = """
-Feuerwehr \\u0026 \\
-Brandschutz"""
-name_en = '''
-Fire brigade'''
-description_de = "Brandschutz \\U0001F692 und Hilfe"
-description_en = 'Fire protection & rescue'
-synonyms_de = [
-  'Feuerwehr', # inline comment
-  "Brandschutz",
-]
-synonyms_en = ["fire brigade", "fire station"]
-codes = ["1.2.6"]
-unit_names = []
-meta = { verified = true, note = "from plan 2026" }
-`;
-	const parsed = parseTopicsToml(validToml);
-	assert.equal(parsed.length, 1);
-	assert.equal(parsed[0].id, "feuerwehr");
-	assert.equal(parsed[0].nameDe, "Feuerwehr & Brandschutz");
-	assert.equal(parsed[0].nameEn, "Fire brigade");
-	assert.equal(parsed[0].descriptionDe, "Brandschutz \u{1F692} und Hilfe");
-	assert.deepEqual(parsed[0].synonymsDe, ["Feuerwehr", "Brandschutz"]);
-});
-
-test("review_1 F3: loadTopics finds instances/ when cwd is outside repo and warns when instances/ is unreachable", async () => {
-	const prevTopics = process.env.HAUSHALT_TOPICS_FILE;
-	const prevApi = process.env.HAUSHALT_API_DIR;
-	delete process.env.HAUSHALT_TOPICS_FILE;
-	delete process.env.HAUSHALT_API_DIR;
-	try {
-		// 1. Even with cwd outside the repo, default module-relative lookup still locates instances/malente/topics.toml.
-		const foundOutsideCwd = await loadTopics("010550028028", { cwd: "/tmp" });
-		assert.equal(foundOutsideCwd.length, 9, "loadTopics must locate instances/ relative to package even from /tmp");
-
-		// 2. When instances/ genuinely cannot be found anywhere, loadTopics warns explicitly instead of vanishing silently.
-		const warnings = [];
-		const missing = await loadTopics("010550028028", {
-			cwd: "/tmp",
-			searchModuleDir: false,
-			warn: (msg) => warnings.push(msg),
-		});
-		assert.deepEqual(missing, []);
-		assert.ok(
-			warnings.some((w) => w.includes("instances/") && w.includes("HAUSHALT_TOPICS_FILE")),
-			`Expected warning naming instances/ and HAUSHALT_TOPICS_FILE, got: ${JSON.stringify(warnings)}`,
-		);
-	} finally {
-		if (prevTopics === undefined) delete process.env.HAUSHALT_TOPICS_FILE;
-		else process.env.HAUSHALT_TOPICS_FILE = prevTopics;
-		if (prevApi === undefined) delete process.env.HAUSHALT_API_DIR;
-		else process.env.HAUSHALT_API_DIR = prevApi;
-	}
+	assert.equal(findTopicYear(byId.get("strassen"), 2026)?.amount_eur, 1_081_400 + 12_900);
+	assert.equal(findTopicYear(byId.get("steuern"), 2026)?.amount_eur, 20_000_000);
+	assert.equal(findTopicYear(byId.get("kreisumlage"), 2026)?.amount_eur, 4_842_400);
 });
 
 test("review_1 F4: search.ts and DirectorySearchScript inline client share one matcher and agree on all (haystack, query) pairs", async () => {
@@ -2468,19 +2444,26 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 	assert.equal(bauBldg?.disambiguator?.context, "Zentrale Verwaltung");
 
 	// Same rule in prepareTopicExplorer when department lens is supplied.
-	const topic = {
-		id: "dienste",
-		nameDe: "Dienste",
-		nameEn: "Services",
-		descriptionDe: "",
-		descriptionEn: "",
-		synonymsDe: [],
-		synonymsEn: [],
-		codes: ["1.1.1.10", "3.1.1.00"],
-		unitNames: [],
-	};
-	const resolved = resolveTopicParts(topic, taskIndex, { fiscalYear: 2026, role: "plan" });
-	const explorer = prepareTopicExplorer(resolved, taskIndex, 2026, "de", false);
+	const topic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "dienste",
+				name_de: "Dienste",
+				name_en: "Services",
+				description_de: "",
+				description_en: "",
+				synonyms_de: [],
+				synonyms_en: [],
+				codes: ["1.1.1.10", "3.1.1.00"],
+				unit_names: [],
+			},
+		],
+		budget: makeEmptyBudget([2026]),
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+	}).topics[0];
+	const y2026 = findTopicYear(topic, 2026);
+	assert.ok(y2026);
+	const explorer = prepareTopicExplorer(topic, y2026, taskIndex, 2026, "de", false);
 	const row11101 = explorer.rows.find((r) => r.id === "unit-11101");
 	assert.ok(
 		row11101 && !row11101.label.includes("Gebäude"),
@@ -2490,93 +2473,11 @@ test("review_1 F5: non-building 1.1.1 twin under Hauptamt does NOT get Gebäude 
 });
 
 // ---------------------------------------------------------------------------
-// 7. Review 2 reproducing tests (L2, L3; M1 & L4 live in built-site CDP test)
-// ---------------------------------------------------------------------------
-
-test("review_2 L2: loadTopics warns when instances/ exists but no instance.toml matches the requested ARS", async () => {
-	const prevTopics = process.env.HAUSHALT_TOPICS_FILE;
-	const prevApi = process.env.HAUSHALT_API_DIR;
-	delete process.env.HAUSHALT_TOPICS_FILE;
-	delete process.env.HAUSHALT_API_DIR;
-	try {
-		const warnings = [];
-		const result = await loadTopics("999", {
-			cwd: repoRoot,
-			warn: (msg) => warnings.push(msg),
-		});
-		assert.deepEqual(result, []);
-		assert.ok(
-			warnings.some((w) => w.includes("999") && w.includes("instances") && w.includes("HAUSHALT_TOPICS_FILE")),
-			`Expected warning naming unmatched ARS "999", instances dir, and HAUSHALT_TOPICS_FILE; got: ${JSON.stringify(warnings)}`,
-		);
-	} finally {
-		if (prevTopics === undefined) delete process.env.HAUSHALT_TOPICS_FILE;
-		else process.env.HAUSHALT_TOPICS_FILE = prevTopics;
-		if (prevApi === undefined) delete process.env.HAUSHALT_API_DIR;
-		else process.env.HAUSHALT_API_DIR = prevApi;
-	}
-});
-
-test("review_2 L3: parseTopicsToml agrees with Python tomllib on instances/malente/topics.toml and rejects invalid TOML scalars", async () => {
-	const realTomlPath = path.join(repoRoot, "instances/malente/topics.toml");
-	const raw = await readFile(realTomlPath, "utf8");
-	const tsTopics = parseTopicsToml(raw);
-
-	// 1. Differential parity check against Python 3 stdlib tomllib on the real topics.toml.
-	const pyRes = spawnSync(
-		"python3",
-		[
-			"-c",
-			`import json, pathlib, sys, tomllib; d = tomllib.loads(pathlib.Path(sys.argv[1]).read_text("utf-8")); print(json.dumps(d["topics"]))`,
-			realTomlPath,
-		],
-		{ encoding: "utf8" },
-	);
-	assert.equal(pyRes.status, 0, `python3 tomllib check failed: ${pyRes.stderr}`);
-	const pyTopics = JSON.parse(pyRes.stdout);
-	assert.equal(tsTopics.length, pyTopics.length);
-	for (let i = 0; i < pyTopics.length; i++) {
-		const p = pyTopics[i];
-		const t = tsTopics[i];
-		assert.equal(t.id, p.id);
-		assert.equal(t.nameDe, p.name_de);
-		assert.equal(t.nameEn, p.name_en);
-		assert.equal(t.descriptionDe, p.description_de);
-		assert.equal(t.descriptionEn, p.description_en);
-		assert.deepEqual(t.synonymsDe, p.synonyms_de);
-		assert.deepEqual(t.synonymsEn, p.synonyms_en);
-		assert.deepEqual(t.codes, p.codes);
-		assert.deepEqual(t.unitNames, p.unit_names);
-	}
-
-	// 2. Corpus of invalid TOML inputs that Python tomllib rejects must also be rejected by parseTopicsToml.
-	const invalidCorpus = [
-		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\nenabled = tru\n`,
-		`[[topics]]\nid = bareword\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\n`,
-		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\ncount = 12abc\n`,
-		`[[topics]]\nid = "x"\nname_de = "A"\nname_en = "B"\ncodes = ["1"]\nbad = "\\q"\n`,
-		`[[topics]]\nid = "x"\nname_de = "unterminated\nname_en = "B"\ncodes = ["1"]\n`,
-		`[[topics]]\nid = "x"\nname_de = "A"\nname_de = "Dup"\nname_en = "B"\ncodes = ["1"]\n`,
-	];
-	for (const sample of invalidCorpus) {
-		const pyInvalid = spawnSync("python3", ["-c", `import sys, tomllib; tomllib.loads(sys.stdin.read())`], {
-			input: sample,
-			encoding: "utf8",
-		});
-		assert.notEqual(pyInvalid.status, 0, `Sanity: Python tomllib must reject sample:\n${sample}`);
-		assert.throws(
-			() => parseTopicsToml(sample),
-			`parseTopicsToml must reject invalid TOML sample rejected by tomllib:\n${sample}`,
-		);
-	}
-});
-
-// ---------------------------------------------------------------------------
 // 8. Review 3 reproducing tests (M1, M2, digraph 2-char probe; L2 is in CDP test)
 // ---------------------------------------------------------------------------
 
 test("review_3 M1: income fixture topic uses income for ring centre, rows, year course and CSV header", () => {
-	const parsed = parseTopicsToml(`
+	const steuernToml = `
 [[topics]]
 id = "steuern"
 name_de = "Steuern und Zuweisungen"
@@ -2588,18 +2489,20 @@ synonyms_de = ["Steuern", "Grundsteuer", "Gewerbesteuer"]
 synonyms_en = ["taxes", "property tax", "trade tax"]
 codes = ["6.1.1"]
 unit_names = []
-`);
-	assert.equal(parsed[0].measure, "income");
+`;
 	assert.throws(
 		() =>
-			parseTopicsToml(`
+			buildSyntheticTopicsList({
+				topicsToml: `
 [[topics]]
 id = "bad"
 name_de = "A"
 name_en = "B"
 measure = "profit"
 codes = ["6.1.1"]
-`),
+`,
+				budget: makeEmptyBudget([2026]),
+			}),
 		/measure/i,
 	);
 
@@ -2639,19 +2542,6 @@ codes = ["6.1.1"]
 			},
 		],
 	});
-	const resolved = resolveTopicParts(parsed[0], task2026, { fiscalYear: 2026, role: "plan" });
-	assert.equal(resolved.totalIncome, 20_000_000);
-	assert.equal(resolved.totalExpenses, 4_000_000);
-
-	const exDe = prepareTopicExplorer(resolved, task2026, 2026, "de", false);
-	assert.equal(exDe.centreAmountExact, "20.000.000\u00a0€");
-	assert.equal(exDe.rows[0].amountExact, "20.000.000\u00a0€");
-	assert.match(exDe.centreLabel, /Einnahmen/i);
-
-	const exEn = prepareTopicExplorer(resolved, task2026, 2026, "en", false);
-	assert.equal(exEn.centreAmountExact, "€20,000,000");
-	assert.match(exEn.centreLabel, /Income/i);
-
 	const budget = {
 		area: { ars: "999990000000", name: "Musterstadt" },
 		release: { label: "test", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
@@ -2675,11 +2565,29 @@ codes = ["6.1.1"]
 			},
 		],
 	};
-	const snapshots = new Map([
-		[2025, { planYear: 2025, heldBack: 0, columns: [], taskIndex: task2026 }],
-		[2026, { planYear: 2026, heldBack: 0, columns: [], taskIndex: task2026 }],
-	]);
-	const yearsDe = prepareTopicYears(parsed[0], budget, snapshots, "de", resolved.colorSlot);
+	const steuern = buildSyntheticTopicsList({
+		topicsToml: steuernToml,
+		budget,
+		taskTreesByPlanYear: new Map([
+			[2025, task2026],
+			[2026, task2026],
+		]),
+	}).topics[0];
+	assert.equal(steuern.measure, "income");
+	const y2026 = findTopicYear(steuern, 2026);
+	assert.ok(y2026);
+	assert.equal(y2026.amount_eur, 20_000_000);
+
+	const exDe = prepareTopicExplorer(steuern, y2026, task2026, 2026, "de", false);
+	assert.equal(exDe.centreAmountExact, "20.000.000\u00a0€");
+	assert.equal(exDe.rows[0].amountExact, "20.000.000\u00a0€");
+	assert.match(exDe.centreLabel, /Einnahmen/i);
+
+	const exEn = prepareTopicExplorer(steuern, y2026, task2026, 2026, "en", false);
+	assert.equal(exEn.centreAmountExact, "€20,000,000");
+	assert.match(exEn.centreLabel, /Income/i);
+
+	const yearsDe = prepareTopicYears(steuern, "de", "income");
 	assert.equal(yearsDe.show, true);
 	assert.equal(yearsDe.rows[0].plannedAmount, 19_000_000);
 	assert.equal(yearsDe.rows[1].plannedAmount, 20_000_000);
@@ -2687,17 +2595,12 @@ codes = ["6.1.1"]
 	assert.match(csvDe, /Einnahmen/, `DE income CSV header must name Einnahmen:\n${csvDe}`);
 	assert.ok(csvDe.includes("2026,,20000000"), `DE income CSV must carry 20000000:\n${csvDe}`);
 
-	const yearsEn = prepareTopicYears(parsed[0], budget, snapshots, "en", resolved.colorSlot);
+	const yearsEn = prepareTopicYears(steuern, "en", "income");
 	const csvEn = decodeURIComponent(yearsEn.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
 	assert.match(csvEn, /Income/, `EN income CSV header must name Income:\n${csvEn}`);
 });
 
-test("review_3 M2: build-time topic validator passes live codes/unit_names and fails naming topic and dead entry", () => {
-	assert.equal(
-		typeof topicsMod.validateTopicsAgainstTrees,
-		"function",
-		"topics.ts must export validateTopicsAgainstTrees",
-	);
+test("review_3 M2: release-time topic validator passes live codes/unit_names and fails naming topic and dead entry", () => {
 	const tree = indexLensTree({
 		lens: "task",
 		plan_year: 2026,
@@ -2749,27 +2652,27 @@ test("review_3 M2: build-time topic validator passes live codes/unit_names and f
 	const trees = new Map([[2026, tree]]);
 	const liveTopic = {
 		id: "feuerwehr",
-		nameDe: "Feuerwehr",
-		nameEn: "Fire brigade",
-		descriptionDe: "",
-		descriptionEn: "",
+		name_de: "Feuerwehr",
+		name_en: "Fire brigade",
+		description_de: "",
+		description_en: "",
 		measure: "expenses",
-		synonymsDe: [],
-		synonymsEn: [],
+		synonyms_de: [],
+		synonyms_en: [],
 		codes: ["1.2.6"],
-		unitNames: ["Gebäude Feuerwehren"],
+		unit_names: ["Gebäude Feuerwehren"],
 	};
-	assert.doesNotThrow(() => topicsMod.validateTopicsAgainstTrees([liveTopic], trees));
+	assert.doesNotThrow(() => validateSyntheticTopics({ topicConfigs: [liveTopic], taskTreesByPlanYear: trees }));
 
 	const deadCodeTopic = { ...liveTopic, id: "ghost-code", codes: ["1.2.6", "9.9.9"] };
 	assert.throws(
-		() => topicsMod.validateTopicsAgainstTrees([deadCodeTopic], trees),
+		() => validateSyntheticTopics({ topicConfigs: [deadCodeTopic], taskTreesByPlanYear: trees }),
 		(err) => err instanceof Error && err.message.includes("ghost-code") && err.message.includes("9.9.9"),
 	);
 
-	const deadNameTopic = { ...liveTopic, id: "ghost-name", unitNames: ["Nichtexistent"] };
+	const deadNameTopic = { ...liveTopic, id: "ghost-name", unit_names: ["Nichtexistent"] };
 	assert.throws(
-		() => topicsMod.validateTopicsAgainstTrees([deadNameTopic], trees),
+		() => validateSyntheticTopics({ topicConfigs: [deadNameTopic], taskTreesByPlanYear: trees }),
 		(err) => err instanceof Error && err.message.includes("ghost-name") && err.message.includes("Nichtexistent"),
 	);
 });
@@ -2852,18 +2755,24 @@ test("review_1_r4 L2: part-specific topic synonym ('Sporthalle') matches topic &
 		],
 	});
 
-	const schulenTopic = {
-		id: "schulen",
-		nameDe: "Schulen",
-		nameEn: "Schools",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		synonymsDe: ["Schule", "Schulen", "Sporthalle", "Schulbus"],
-		synonymsEn: ["school", "schools", "gym"],
-		codes: ["2.1"],
-		unitNames: [],
-	};
+	const schulenTopic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "schulen",
+				name_de: "Schulen",
+				name_en: "Schools",
+				description_de: "",
+				description_en: "",
+				measure: "expenses",
+				synonyms_de: ["Schule", "Schulen", "Sporthalle", "Schulbus"],
+				synonyms_en: ["school", "schools", "gym"],
+				codes: ["2.1"],
+				unit_names: [],
+			},
+		],
+		budget: makeEmptyBudget([2026]),
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+	}).topics[0];
 
 	const dir = prepareDirectory({
 		taskIndex,

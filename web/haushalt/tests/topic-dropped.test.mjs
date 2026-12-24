@@ -27,16 +27,14 @@ import { buildTopicsJson } from "../src/lib/machine-data.ts";
 import { buildAccountLinesSupplementNotice, droppedRowsSentence } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
-	collectTopicMatchedNodes,
-	extractTopicAccountParts,
+	findTopicYear,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
-	resolveTopicParts,
 } from "../src/lib/topics.ts";
-import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichLensTree, enrichLine, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -258,89 +256,78 @@ items = ["4012000"]
 
 test("Req 1 & 2 (unit): supplement dropping all items of a row uses in-force row totals for full-row topics and null for partial-row topics, never 0 EUR", async () => {
 	const { taskIndex, detail61100, detailsBySlug } = await buildDroppedItemsFixture();
+	const budgetBase = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const budget2026Only = {
+		...budgetBase,
+		plans: budgetBase.plans.filter((p) => p.plan_year === 2026),
+		years: budgetBase.years.filter((y) => y.fiscal_year === 2026),
+	};
 	const col = { fiscalYear: 2026, role: "plan" };
-	const [steuernTopic, kreisTopic, partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
 
 	// Empty-set sum helper never returns 0.
 	assert.equal(sumAmounts([]), null);
 	assert.equal(sumAmounts([0]), 0);
 	assert.equal(sumAmounts([10, 20]), 30);
 
-	// Full-row income topic (rows 1 + 2): 12,500,000 + 5,000,000 = 17,500,000 EUR (not 0!).
-	const resolvedSteuern = resolveTopicParts(steuernTopic, taskIndex, col);
-	const accSteuern = extractTopicAccountParts({
-		topic: steuernTopic,
-		resolved: resolvedSteuern,
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
+	const topicsList2026 = buildSyntheticTopicsList({
+		topicsToml: SAMPLE_TOPICS_TOML,
+		budget: budget2026Only,
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+		detailsByPlanYear: new Map([[2026, detailsBySlug]]),
 	});
+	const [steuernTopic, kreisTopic, partialTopic] = topicsList2026.topics;
+
+	// Full-row income topic (rows 1 + 2): 12,500,000 + 5,000,000 = 17,500,000 EUR (not 0!).
+	const accSteuern = findTopicYear(steuernTopic, 2026)?.accounts;
 	assert.ok(accSteuern, "steuern must resolve to row-level fallback when supplement dropped items");
 	assert.equal(accSteuern.mode, "rows-fallback");
 	assert.equal(
-		accSteuern.totalAmount,
+		accSteuern.total_eur,
 		17_500_000,
 		"full-row steuern topic must use in-force row totals (17,500,000 EUR), never 0 EUR",
 	);
-	assert.equal(accSteuern.originalTotalAmount, 17_000_000);
+	assert.equal(accSteuern.original_total_eur, 17_000_000);
 	assert.deepEqual(
-		accSteuern.entries.map((e) => [e.row, e.label, e.amount]),
+		accSteuern.entries.map((e) => [e.row, e.label, e.amount_eur]),
 		[
 			[1, "Steuern und ähnliche Abgaben", 12_500_000],
 			[2, "Zuwendungen und allgemeine Umlagen", 5_000_000],
 		],
 	);
-	assert.equal(accSteuern.droppedOriginalItems.length, 12, "all 12 non-zero original items preserved");
+	assert.equal(accSteuern.dropped_original_items.length, 12, "all 12 non-zero original items preserved");
 
 	// Full-row expense topic (row 15, ignoring the unmatched 0 EUR item): 2,850,000 EUR (not 0!).
-	const resolvedKreis = resolveTopicParts(kreisTopic, taskIndex, col);
-	const accKreis = extractTopicAccountParts({
-		topic: kreisTopic,
-		resolved: resolvedKreis,
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
-	});
+	const accKreis = findTopicYear(kreisTopic, 2026)?.accounts;
 	assert.ok(accKreis, "kreisumlage must resolve to row-level fallback when supplement dropped items");
 	assert.equal(accKreis.mode, "rows-fallback");
 	assert.equal(
-		accKreis.totalAmount,
+		accKreis.total_eur,
 		2_850_000,
 		"full-row kreisumlage topic must use in-force row 15 total (2,850,000 EUR), never 0 EUR",
 	);
-	assert.equal(accKreis.originalTotalAmount, 2_710_000);
+	assert.equal(accKreis.original_total_eur, 2_710_000);
 	assert.equal(
-		accKreis.droppedOriginalItems.length,
+		accKreis.dropped_original_items.length,
 		3,
 		"only the 3 non-zero levy items preserved (0 EUR item omitted)",
 	);
 
 	// Partial-row topic (only Grundsteuer B out of row 1): must have NO figure (null), never 0 EUR!
-	const resolvedPartial = resolveTopicParts(partialTopic, taskIndex, col);
-	const accPartial = extractTopicAccountParts({
-		topic: partialTopic,
-		resolved: resolvedPartial,
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
-	});
+	const accPartial = findTopicYear(partialTopic, 2026)?.accounts;
 	assert.ok(accPartial, "partial-row topic must report partial-dropped state with original amounts");
 	assert.equal(accPartial.mode, "partial-dropped");
 	assert.equal(
-		accPartial.totalAmount,
+		accPartial.total_eur,
 		null,
 		"partial-row topic whose items were dropped by a supplement must have null total, never 0 EUR",
 	);
 	assert.equal(accPartial.entries.length, 0);
-	assert.equal(accPartial.droppedOriginalItems.length, 1);
-	assert.equal(accPartial.droppedOriginalItems[0].itemCode, "4012000");
-	assert.equal(accPartial.droppedOriginalItems[0].originalAmount, 2_400_000);
+	assert.equal(accPartial.dropped_original_items.length, 1);
+	assert.equal(accPartial.dropped_original_items[0].item, "4012000");
+	assert.equal(accPartial.dropped_original_items[0].original_amount_eur, 2_400_000);
 
 	// Mixed multi-row topic (all of row 1 via 401/402/403 + only part of row 2 via 4111000): must be partial-dropped (null)!
-	const mixedPartialTopic = parseTopicsToml(`
+	const mixedPartialToml = `
 [[topics]]
 id = "mixed-partial"
 name_de = "Steuern und Schlüsselzuweisungen"
@@ -349,22 +336,21 @@ measure = "income"
 codes = ["6.1.1"]
 unit_names = []
 items = ["401", "402", "403", "4111000"]
-`)[0];
-	const accMixed = extractTopicAccountParts({
-		topic: mixedPartialTopic,
-		resolved: resolveTopicParts(mixedPartialTopic, taskIndex, col),
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
-	});
+`;
+	const mixedTopic = buildSyntheticTopicsList({
+		topicsToml: mixedPartialToml,
+		budget: budget2026Only,
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+		detailsByPlanYear: new Map([[2026, detailsBySlug]]),
+	}).topics[0];
+	const accMixed = findTopicYear(mixedTopic, 2026)?.accounts;
 	assert.ok(accMixed);
 	assert.equal(
 		accMixed.mode,
 		"partial-dropped",
 		"a topic covering row 1 in full but row 2 only partly must be partial-dropped",
 	);
-	assert.equal(accMixed.totalAmount, null, "partial multi-row topic must have null total, never 0 or partial sum");
+	assert.equal(accMixed.total_eur, null, "partial multi-row topic must have null total, never 0 or partial sum");
 
 	// Non-supplement unreported column (2023 actual in plan 2025): absent returns null, never 0!
 	const task2025 = indexLensTree(
@@ -383,21 +369,24 @@ items = ["401", "402", "403", "4111000"]
 		"absent 2023 actual items must have accounts_sum_eur === null, never 0",
 	);
 	assert.equal(row1_2023.accounts.length, 0);
-	const resSteuern2023 = resolveTopicParts(steuernTopic, task2025, { fiscalYear: 2023, role: "actual" });
-	const accSteuern2023 = extractTopicAccountParts({
-		topic: steuernTopic,
-		resolved: resSteuern2023,
-		taskIndex: task2025,
-		detailsBySlug: new Map([["produktbudget-61100", detail61100_2025]]),
-		col: { fiscalYear: 2023, role: "actual" },
-		locale: "de",
-	});
+	const budget2023Only = {
+		...budgetBase,
+		plans: budgetBase.plans.filter((p) => p.plan_year === 2025),
+		years: budgetBase.years.filter((y) => y.fiscal_year === 2023),
+	};
+	const steuern2023 = buildSyntheticTopicsList({
+		topicsToml: SAMPLE_TOPICS_TOML,
+		budget: budget2023Only,
+		taskTreesByPlanYear: new Map([[2025, task2025]]),
+		detailsByPlanYear: new Map([[2025, new Map([["produktbudget-61100", detail61100_2025]])]]),
+	}).topics[0];
+	const accSteuern2023 = findTopicYear(steuern2023, 2023)?.accounts;
 	assert.ok(
 		accSteuern2023,
 		"non-supplement unreported column on detailed table must return unreported sentinel, not null (which falls back to unit total)",
 	);
 	assert.equal(accSteuern2023.mode, "unreported");
-	assert.equal(accSteuern2023.totalAmount, null, "absent 2023 actual items must have totalAmount === null, never 0");
+	assert.equal(accSteuern2023.total_eur, null, "absent 2023 actual items must have total_eur === null, never 0");
 	assert.equal(accSteuern2023.entries.length, 0);
 
 	// SupplementNotice for dropped account lines emits ONE notice with row-level changes + ONE droppedItemsNote (not 12x).
@@ -434,10 +423,16 @@ items = ["401", "402", "403", "4111000"]
 test("Req 2 & 5 (unit): absent is never 0 in interest, items-course, directory, topic years, machine-data, and headline guard", async () => {
 	const { taskIndex, detailsBySlug } = await buildDroppedItemsFixture();
 	const col = { fiscalYear: 2026, role: "plan" };
-	const [steuernTopic, kreisTopic, partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const task2025 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+	);
+	const detail2025 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
+	);
 
-	// Interest topic with absent interest income row keeps totalIncome = null and totalResult = null (never 0).
-	const intTopic = parseTopicsToml(`
+	// Interest topic with absent interest income row keeps interest_income_eur = null and net_interest_eur = null (never 0).
+	const intToml = `
 [[topics]]
 id = "zinsen"
 name_de = "Zinsen"
@@ -445,7 +440,7 @@ name_en = "Interest"
 measure = "interest"
 codes = ["6.1.2"]
 unit_names = []
-`)[0];
+`;
 	const intTree = indexLensTree(
 		enrichLensTree({
 			lens: "task",
@@ -477,10 +472,20 @@ unit_names = []
 			],
 		}),
 	);
-	const resInt = resolveTopicParts(intTopic, intTree, col);
-	assert.equal(resInt.totalExpenses, 50_000);
-	assert.equal(resInt.totalIncome, null, "absent interest income must stay null, never 0");
-	assert.equal(resInt.totalResult, null, "net interest with absent interest income must stay null");
+	const intBudget = {
+		...budget,
+		plans: budget.plans.filter((p) => p.plan_year === 2026),
+		years: budget.years.filter((y) => y.fiscal_year === 2026),
+	};
+	const intTopic = buildSyntheticTopicsList({
+		topicsToml: intToml,
+		budget: intBudget,
+		taskTreesByPlanYear: new Map([[2026, intTree]]),
+	}).topics[0];
+	const int2026 = findTopicYear(intTopic, 2026);
+	assert.equal(int2026?.interest_paid_eur, 50_000);
+	assert.equal(int2026?.interest_income_eur, null, "absent interest income must stay null, never 0");
+	assert.equal(int2026?.net_interest_eur, null, "net interest with absent interest income must stay null");
 
 	// items-course.ts: missing/null year stays null in cells and empty in CSV (never 0).
 	const course = prepareItemsCourseModel({
@@ -514,6 +519,22 @@ unit_names = []
 	const csv = decodeURIComponent(course.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
 	assert.match(csv, /Grundsteuer B,4012000,2150000,\r?\n?$/);
 
+	const fy2026 = budget.years.find((y) => y.fiscal_year === 2026);
+	fy2026.best.supplement = 1;
+	const topicsList = buildSyntheticTopicsList({
+		topicsToml: SAMPLE_TOPICS_TOML,
+		budget,
+		taskTreesByPlanYear: new Map([
+			[2025, task2025],
+			[2026, taskIndex],
+		]),
+		detailsByPlanYear: new Map([
+			[2025, new Map([["produktbudget-61100", detail2025]])],
+			[2026, detailsBySlug],
+		]),
+	});
+	const [steuernTopic, kreisTopic, partialTopic] = topicsList.topics;
+
 	// Directory: full-row topics carry in-force totals + searchable dropped original labels; partial-dropped carries null.
 	const dir = prepareDirectory({
 		taskIndex,
@@ -522,7 +543,6 @@ unit_names = []
 		fiscalYear: 2026,
 		locale: "de",
 		topics: [steuernTopic, kreisTopic, partialTopic],
-		unitDetailsBySlug: detailsBySlug,
 	});
 	const dirSteuern = dir.topics.find((tp) => tp.id === "steuern");
 	const dirKreis = dir.topics.find((tp) => tp.id === "kreisumlage");
@@ -537,26 +557,7 @@ unit_names = []
 	assert.equal(dirPartial?.partsLabel, "im Nachtrag nicht einzeln");
 
 	// Multi-year course: partial-row dropped topic leaves 2026 missing (not 0 and not unit 6.1.1's 17.5M!).
-	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
-	const task2025 = indexLensTree(
-		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
-	);
-	const detail2025 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
-	);
-	const snapshots = new Map([
-		[
-			2025,
-			{ planYear: 2025, heldBack: 0, document: budget.plans[1].document, taskIndex: task2025, departmentIndex: null },
-		],
-		[2026, { planYear: 2026, heldBack: 0, document: budget.plans[0].document, taskIndex, departmentIndex: null }],
-	]);
-	const detailsByPlanYear = new Map([
-		[2025, new Map([["produktbudget-61100", detail2025]])],
-		[2026, detailsBySlug],
-	]);
-
-	const steuernYears = prepareTopicYears(steuernTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const steuernYears = prepareTopicYears(steuernTopic, "de", "8");
 	const steuern2026 = steuernYears.rows.find((r) => r.year === 2026);
 	assert.equal(steuern2026?.plannedAmount, 17_500_000);
 	assert.equal(
@@ -565,26 +566,14 @@ unit_names = []
 		"switching items -> rows fallback must not flag composition change",
 	);
 
-	const partialYears = prepareTopicYears(partialTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const partialYears = prepareTopicYears(partialTopic, "de", "8");
 	const partial2026 = partialYears.rows.find((r) => r.year === 2026);
 	assert.equal(partial2026?.isMissing, true, "partial-dropped 2026 must be marked missing in topic course");
 	assert.equal(partial2026?.plannedAmount, null, "partial-dropped 2026 must never show 0 or whole unit total");
 	assert.match(partial2026?.missingReason ?? "", /Nachtragshaushalt 2026/);
 
 	// machine-data.ts: buildTopicsJson lists all three topics with valid URLs and supplement: 1.
-	const fy2026 = budget.years.find((y) => y.fiscal_year === 2026);
-	fy2026.best.supplement = 1;
-	const themenDoc = buildTopicsJson(
-		budget.release,
-		budget.area,
-		[steuernTopic, kreisTopic, partialTopic],
-		budget,
-		new Map([
-			[2025, task2025],
-			[2026, taskIndex],
-		]),
-		new URL("https://haushalt.malenter.de"),
-	);
+	const themenDoc = buildTopicsJson(topicsList, new URL("https://haushalt.malenter.de"));
 	for (const id of ["steuern", "kreisumlage", "grundsteuer-b"]) {
 		const entry = themenDoc.topics.find((tp) => tp.id === id);
 		const page2026 = entry?.pages.find((p) => p.fiscal_year === 2026);
@@ -1045,8 +1034,8 @@ test("Reqs 2–6 (built fixture-taxes with supplement dropping 6.1.1 items + Chr
 });
 
 test("review_1 F1: unreported or unmatched items on a detailed table never fall back to the whole unit total", async () => {
-	const [steuernTopic, , partialTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
-	const unmatchedTopic = parseTopicsToml(`
+	const unmatchedToml = `
+${SAMPLE_TOPICS_TOML}
 [[topics]]
 id = "unmatched-item"
 name_de = "Unmatched"
@@ -1055,7 +1044,7 @@ measure = "income"
 codes = ["6.1.1"]
 unit_names = []
 items = ["9999999"]
-`)[0];
+`;
 
 	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const task2025 = indexLensTree(
@@ -1070,26 +1059,39 @@ items = ["9999999"]
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
 	);
 	const details2025 = new Map([["produktbudget-61100", detail61100_2025]]);
+	const task2026 = indexLensTree(
+		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
+	);
+	const detail61100_2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
+	);
+	const topicsList = buildSyntheticTopicsList({
+		topicsToml: unmatchedToml,
+		budget,
+		taskTreesByPlanYear: new Map([
+			[2025, task2025],
+			[2026, task2026],
+		]),
+		detailsByPlanYear: new Map([
+			[2025, details2025],
+			[2026, new Map([["produktbudget-61100", detail61100_2026]])],
+		]),
+	});
+	const steuernTopic = topicsList.topics.find((tp) => tp.id === "steuern");
+	const partialTopic = topicsList.topics.find((tp) => tp.id === "grundsteuer-b");
+	const unmatchedTopic = topicsList.topics.find((tp) => tp.id === "unmatched-item");
 	const col2023 = { fiscalYear: 2023, role: "actual" };
 
 	// 1. Unit check: 2023 actual unreported items (steuern & grundsteuer-b) and unmatched item on reported 2025 plan.
-	for (const [topic, col] of [
-		[steuernTopic, col2023],
-		[partialTopic, col2023],
-		[unmatchedTopic, { fiscalYear: 2025, role: "plan" }],
+	for (const [topic, fy] of [
+		[steuernTopic, 2023],
+		[partialTopic, 2023],
+		[unmatchedTopic, 2025],
 	]) {
-		const res = resolveTopicParts(topic, task2025, col);
-		const acc = extractTopicAccountParts({
-			topic,
-			resolved: res,
-			taskIndex: task2025,
-			detailsBySlug: details2025,
-			col,
-			locale: "de",
-		});
+		const acc = findTopicYear(topic, fy)?.accounts;
 		assert.ok(acc, `${topic.id}: must not return null when detailed table exists`);
 		assert.equal(acc.mode, "unreported", `${topic.id}: mode must be "unreported"`);
-		assert.equal(acc.totalAmount, null, `${topic.id}: totalAmount must be null, never 0 or unit total`);
+		assert.equal(acc.total_eur, null, `${topic.id}: total_eur must be null, never 0 or unit total`);
 		assert.equal(acc.entries.length, 0);
 	}
 
@@ -1101,7 +1103,6 @@ items = ["9999999"]
 		fiscalYear: 2023,
 		locale: "de",
 		topics: [steuernTopic, partialTopic],
-		unitDetailsBySlug: details2025,
 	});
 	for (const id of ["steuern", "grundsteuer-b"]) {
 		const entry = dir2023.topics.find((tp) => tp.id === id);
@@ -1111,39 +1112,7 @@ items = ["9999999"]
 	}
 
 	// 3. Multi-year course check: 2023 actual (unreported items) must NOT take the 13,000,000 EUR unit total for grundsteuer-b.
-	const task2026 = indexLensTree(
-		JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8")),
-	);
-	const detail61100_2026 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
-	);
-	const snapshots = new Map([
-		[
-			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: budget.plans.find((p) => p.plan_year === 2026)?.document ?? null,
-				taskIndex: task2026,
-				departmentIndex: null,
-			},
-		],
-		[
-			2025,
-			{
-				planYear: 2025,
-				heldBack: 0,
-				document: budget.plans.find((p) => p.plan_year === 2025)?.document ?? null,
-				taskIndex: task2025,
-				departmentIndex: null,
-			},
-		],
-	]);
-	const detailsByPlanYear = new Map([
-		[2026, new Map([["produktbudget-61100", detail61100_2026]])],
-		[2025, details2025],
-	]);
-	const partialYears = prepareTopicYears(partialTopic, budget, snapshots, "de", "8", { detailsByPlanYear });
+	const partialYears = prepareTopicYears(partialTopic, "de", "8");
 	const row2023 = partialYears.rows.find((r) => r.year === 2023);
 	assert.notEqual(
 		row2023?.actualAmount,
@@ -1303,7 +1272,6 @@ test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes 
 });
 
 test("review_1 F4 + hh-supp-notices L1 (unit): prepareTopicItemsCourse names a rows-fallback year as original, never as a point in force or row pseudo-item", async () => {
-	const [steuernTopic] = parseTopicsToml(SAMPLE_TOPICS_TOML);
 	const { taskIndex: task2026, detail61100: detail2026 } = await buildDroppedItemsFixture();
 	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
 	const task2025 = indexLensTree(
@@ -1312,39 +1280,22 @@ test("review_1 F4 + hh-supp-notices L1 (unit): prepareTopicItemsCourse names a r
 	const detail2025 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
 	);
-	const snapshots = new Map([
-		[
-			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: detail2026.document,
-				taskIndex: task2026,
-				departmentIndex: null,
-			},
-		],
-		[
-			2025,
-			{
-				planYear: 2025,
-				heldBack: 0,
-				document: detail2025.document,
-				taskIndex: task2025,
-				departmentIndex: null,
-			},
-		],
-	]);
-	const detailsByPlanYear = new Map([
-		[2026, new Map([["produktbudget-61100", detail2026]])],
-		[2025, new Map([["produktbudget-61100", detail2025]])],
-	]);
+	const steuernTopic = buildSyntheticTopicsList({
+		topicsToml: SAMPLE_TOPICS_TOML,
+		budget,
+		taskTreesByPlanYear: new Map([
+			[2026, task2026],
+			[2025, task2025],
+		]),
+		detailsByPlanYear: new Map([
+			[2026, new Map([["produktbudget-61100", detail2026]])],
+			[2025, new Map([["produktbudget-61100", detail2025]])],
+		]),
+	}).topics[0];
 
 	const course = prepareTopicItemsCourse({
 		topic: steuernTopic,
 		fiscalYear: 2026,
-		budget,
-		snapshots,
-		detailsByPlanYear,
 		baseColorSlot: "8",
 		locale: "de",
 	});
@@ -1441,39 +1392,20 @@ items = ["4099001", "4099002"]
 	}
 });
 
-test("shared topic unit matcher, multi-supplement changedSupplementNumber, and consistent missing interest income", async () => {
-	// collectTopicMatchedNodes equals resolveTopicParts.parts (plus any 0 EUR placeholder units cut by a supplement).
+test("multi-supplement changed_supplement_number and consistent missing interest income (backend -> topics.json)", async () => {
+	const budgetBase = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const budget2026Only = {
+		...budgetBase,
+		plans: budgetBase.plans.filter((p) => p.plan_year === 2026),
+		years: budgetBase.years.filter((y) => y.fiscal_year === 2026),
+	};
 	const task2026 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
 	const taskIndex = indexLensTree(task2026);
-	const col = { fiscalYear: 2026, role: "plan" };
-	const schoolsTopic = parseTopicsToml(`
-[[topics]]
-id = "schulen"
-name_de = "Schulen"
-name_en = "Schools"
-measure = "expenses"
-codes = ["2.1"]
-unit_names = []
-`)[0];
-	const matched = collectTopicMatchedNodes(schoolsTopic, taskIndex, col);
-	const resolved = resolveTopicParts(schoolsTopic, taskIndex, col);
-	const nonZeroMatchedIds = matched.keptNodes
-		.filter((n) => {
-			const fig = n.figures.find((f) => f.fiscal_year === 2026 && f.role === "plan");
-			return !(fig?.expenses === 0 && (fig.income === null || fig.income === 0));
-		})
-		.map((n) => n.id)
-		.sort();
-	assert.deepEqual(
-		nonZeroMatchedIds,
-		resolved.parts.map((p) => p.node.id).sort(),
-		"collectTopicMatchedNodes (minus 0 EUR placeholders) must match resolveTopicParts.parts identically",
-	);
 
 	// Items topic with two supplements where supplement 2 changed an item without dropping it ->
-	// changedSupplementNumber must be 2 (never falling back to supplement 1).
+	// changed_supplement_number must be 2 (never falling back to supplement 1).
 	const detail61100 = JSON.parse(
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
 	);
@@ -1492,7 +1424,7 @@ unit_names = []
 				}
 			: null,
 	);
-	const taxTopic = parseTopicsToml(`
+	const taxToml = `
 [[topics]]
 id = "steuern"
 name_de = "Steuern"
@@ -1501,20 +1433,18 @@ measure = "income"
 codes = ["6.1.1"]
 unit_names = []
 items = ["401", "402", "403"]
-`)[0];
-	const resTax = resolveTopicParts(taxTopic, taskIndex, col);
-	const accTax = extractTopicAccountParts({
-		topic: taxTopic,
-		resolved: resTax,
-		taskIndex,
-		detailsBySlug: new Map([["produktbudget-61100", detail61100]]),
-		col,
-		locale: "de",
-	});
+`;
+	const taxTopic = buildSyntheticTopicsList({
+		topicsToml: taxToml,
+		budget: budget2026Only,
+		taskTreesByPlanYear: new Map([[2026, taskIndex]]),
+		detailsByPlanYear: new Map([[2026, new Map([["produktbudget-61100", detail61100]])]]),
+	}).topics[0];
+	const accTax = findTopicYear(taxTopic, 2026)?.accounts;
 	assert.ok(accTax);
-	assert.equal(accTax.droppedSupplementNumber, null, "item was amended, not dropped");
+	assert.equal(accTax.dropped_supplement_number, null, "item was amended, not dropped");
 	assert.equal(
-		accTax.changedSupplementNumber,
+		accTax.changed_supplement_number,
 		2,
 		"items course notice must name supplement 2 that made the change, not supplement 1",
 	);
@@ -1544,7 +1474,7 @@ items = ["401", "402", "403"]
 			amounts: [300_000, 320_000, 350_000, 350_000],
 		});
 	}
-	const interestTopic = parseTopicsToml(`
+	const interestToml = `
 [[topics]]
 id = "zinsen"
 name_de = "Zinsen"
@@ -1552,15 +1482,20 @@ name_en = "Interest"
 measure = "interest"
 codes = ["6.1.2"]
 unit_names = []
-`)[0];
-	const resInterest = resolveTopicParts(interestTopic, indexLensTree(interestTree), col);
-	assert.equal(resInterest.totalIncome, null, "root interest income must be null when absent");
-	assert.equal(resInterest.totalResult, null, "root net interest must be null when income is absent");
-	assert.ok(resInterest.parts.length >= 1, "expected at least one interest-paying unit");
-	for (const part of resInterest.parts) {
-		assert.equal(part.income, null, "unit interest income must be null when absent");
+`;
+	const interestTopic = buildSyntheticTopicsList({
+		topicsToml: interestToml,
+		budget: budget2026Only,
+		taskTreesByPlanYear: new Map([[2026, indexLensTree(interestTree)]]),
+	}).topics[0];
+	const int2026 = findTopicYear(interestTopic, 2026);
+	assert.equal(int2026?.interest_income_eur, null, "root interest income must be null when absent");
+	assert.equal(int2026?.net_interest_eur, null, "root net interest must be null when income is absent");
+	assert.ok((int2026?.parts.length ?? 0) >= 1, "expected at least one interest-paying unit");
+	for (const part of int2026.parts) {
+		assert.equal(part.income_eur, null, "unit interest income must be null when absent");
 		assert.equal(
-			part.result,
+			part.result_eur,
 			null,
 			"unit net interest must be null when interest income is absent, matching root headline",
 		);

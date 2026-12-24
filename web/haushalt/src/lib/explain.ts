@@ -349,8 +349,6 @@ export function computeComposition(
 		});
 	}
 
-	const positiveItems = nonZero.filter((item) => item.amount > 0);
-	const grossExpenses = positiveItems.reduce((sum, item) => sum + item.amount, 0);
 	const totalExpenses = nonZero.reduce((sum, item) => sum + item.amount, 0);
 	const nodeExpenses = nodeExpensesOverride ?? totalExpenses;
 	const roundingDiff = nodeExpenses - totalExpenses;
@@ -359,22 +357,12 @@ export function computeComposition(
 		omittedUnprintedCount === 0 && roundingDiff !== 0 && Math.abs(roundingDiff) <= Math.max(1, printedExpenseRows);
 	nonZero.sort((a, b) => b.amount - a.amount || a.row - b.row);
 
-	const shareBase = grossExpenses > 0 ? grossExpenses : totalExpenses;
-	const positiveSorted = nonZero.filter((item) => item.amount > 0);
-	const roundedPositiveShares = shareBase > 0 ? roundCompositionShares(positiveSorted, shareBase) : [];
-	let posIdx = 0;
-	const items: CompositionItem[] = nonZero.map((item) => {
-		if (item.amount <= 0) {
-			return { ...item, share: null, shareRounded: null };
-		}
-		const idx = posIdx;
-		posIdx += 1;
-		return {
-			...item,
-			share: shareBase > 0 ? item.amount / shareBase : null,
-			shareRounded: shareBase > 0 ? (roundedPositiveShares[idx] ?? null) : null,
-		};
-	});
+	const roundedShares = totalExpenses > 0 ? roundCompositionShares(nonZero, totalExpenses) : [];
+	const items: CompositionItem[] = nonZero.map((item, idx) => ({
+		...item,
+		share: totalExpenses > 0 ? item.amount / totalExpenses : null,
+		shareRounded: totalExpenses > 0 ? (roundedShares[idx] ?? null) : null,
+	}));
 
 	return {
 		planYear,

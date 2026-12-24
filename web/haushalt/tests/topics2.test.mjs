@@ -25,20 +25,18 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { prepareIncomeKindItemsCourse } from "../src/lib/income.ts";
-import * as topicsLib from "../src/lib/topics.ts";
 import {
-	extractTopicAccountParts,
+	findTopicYear,
 	MAX_HOME_TOPICS,
 	prepareHomeTopics,
 	prepareTopicExplorer,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
-	resolveTopicParts,
 } from "../src/lib/topics.ts";
-import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList, validateSyntheticTopics } from "./helpers/topics.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -76,7 +74,7 @@ function makeFigures(fiscalYear, role, expenses, income = 0) {
 // ---------------------------------------------------------------------------
 
 test("Req 3 & 4 (unit): fixture topic with part-set change gets marker, named difference, core series, subsidy & missing-year reason", () => {
-	const topic = parseTopicsToml(`
+	const topicsToml = `
 [[topics]]
 id = "feuerwehr"
 name_de = "Feuerwehr"
@@ -84,7 +82,7 @@ name_en = "Fire brigade"
 measure = "expenses"
 codes = ["1.2.6", "1.2.8"]
 unit_names = ["Gebäude Feuerwehren"]
-`)[0];
+`;
 
 	const tree2023 = indexLensTree({
 		lens: "task",
@@ -277,38 +275,21 @@ unit_names = ["Gebäude Feuerwehren"]
 		],
 	};
 
-	const snapshots = new Map([
-		[
-			2023,
-			{ planYear: 2023, heldBack: 0, document: budget.plans[3].document, taskIndex: tree2023, departmentIndex: null },
-		],
-		[
-			2024,
-			{ planYear: 2024, heldBack: 0, document: budget.plans[2].document, taskIndex: tree2024, departmentIndex: null },
-		],
-		[
-			2025,
-			{
-				planYear: 2025,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: tree2025Empty,
-				departmentIndex: null,
-			},
-		],
-		[
-			2026,
-			{ planYear: 2026, heldBack: 0, document: budget.plans[0].document, taskIndex: tree2026, departmentIndex: null },
-		],
+	const taskTreesByPlanYear = new Map([
+		[2023, tree2023],
+		[2024, tree2024],
+		[2025, tree2025Empty],
+		[2026, tree2026],
 	]);
+	const topic = buildSyntheticTopicsList({ topicsToml, budget, taskTreesByPlanYear }).topics[0];
 
 	// Verify own income & subsidy (= expenses - income) on 2026 resolved topic.
-	const res2026 = resolveTopicParts(topic, tree2026, { fiscalYear: 2026, role: "plan" });
-	assert.equal(res2026.totalExpenses, 1_000_000);
-	assert.equal(res2026.totalIncome, 80_000);
-	assert.equal(res2026.totalSubsidy, 920_000, "Zuschuss must equal expenses − income (920,000)");
+	const y2026 = findTopicYear(topic, 2026);
+	assert.equal(y2026?.amount_eur, 1_000_000);
+	assert.equal(y2026?.own_income_eur, 80_000);
+	assert.equal(y2026?.subsidy_eur, 920_000, "Zuschuss must equal expenses − income (920,000)");
 
-	const yearsDe = prepareTopicYears(topic, budget, snapshots, "de", "1");
+	const yearsDe = prepareTopicYears(topic, "de", "1");
 	assert.equal(yearsDe.show, true);
 	assert.equal(yearsDe.showOwnIncomeAndSubsidy, true);
 	assert.equal(yearsDe.rows.length, 4, "Must include explicit row for missing interior year 2025");
@@ -357,7 +338,7 @@ unit_names = ["Gebäude Feuerwehren"]
 	assert.ok(decodedCsv.includes("2025,"));
 
 	// English parity check.
-	const yearsEn = prepareTopicYears(topic, budget, snapshots, "en", "1");
+	const yearsEn = prepareTopicYears(topic, "en", "1");
 	assert.ok(yearsEn.slots.find((s) => s.year === 2026)?.compositionText?.includes("different composition"));
 	assert.ok(yearsEn.rows.find((r) => r.year === 2026)?.compositionDiffText?.includes("added: Gebäude Feuerwehren"));
 	assert.ok(yearsEn.rows.find((r) => r.year === 2024)?.compositionDiffText?.includes("missing: Katastrophenschutz"));
@@ -375,7 +356,6 @@ codes = ["1.1"]
 ${i === 1 ? "featured = false" : ""}
 `,
 	).join("\n");
-	const topics = parseTopicsToml(toml);
 	const tree = indexLensTree({
 		lens: "task",
 		plan_year: 2026,
@@ -400,7 +380,43 @@ ${i === 1 ? "featured = false" : ""}
 			},
 		],
 	});
-	const home = prepareHomeTopics(topics, tree, { fiscalYear: 2026, role: "plan" }, 2026, "de");
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "P",
+					official_url: "https://example.invalid/p.pdf",
+					sha256: "0001",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 1,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 100)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 100)[0] },
+			},
+		],
+	};
+	const topics = buildSyntheticTopicsList({
+		topicsToml: toml,
+		budget,
+		taskTreesByPlanYear: new Map([[2026, tree]]),
+	}).topics;
+	const home = prepareHomeTopics(topics, 2026, "de");
 	assert.equal(home.length, MAX_HOME_TOPICS);
 	assert.equal(home.length, 8);
 	assert.ok(!home.some((h) => h.id === "topic-2"), "featured=false topic must be excluded from start-page row");
@@ -840,12 +856,8 @@ unit_names = []
 // 3. Regression tests for review_1 findings F1–F6
 // ---------------------------------------------------------------------------
 
-test("F1 (unit): real Malente topics.toml matches Einkommenssteuer (double s) and Schlüsselzuweisung (singular), keeps Sonstige < 50%, and build validator rejects dead items selectors", async () => {
+test("F1 (unit): real Malente topics.toml matches Einkommenssteuer (double s) and Schlüsselzuweisung (singular), keeps Sonstige < 50%, and release validator rejects dead items selectors", async () => {
 	const realToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
-	const realTopics = parseTopicsToml(realToml);
-	const steuernTopic = realTopics.find((tp) => tp.id === "steuern");
-	const kreisTopic = realTopics.find((tp) => tp.id === "kreisumlage");
-	assert.ok(steuernTopic && kreisTopic, "real topics.toml must define steuern and kreisumlage");
 
 	const realTaskIndex = indexLensTree({
 		lens: "task",
@@ -948,58 +960,92 @@ test("F1 (unit): real Malente topics.toml matches Einkommenssteuer (double s) an
 		],
 	};
 
-	const col = { fiscalYear: 2026, role: "plan" };
 	const detailsBySlug = new Map([["produktbudget-900101", enrichUnitDetail(unit900101Detail)]]);
-	const resolvedSteuern = resolveTopicParts(steuernTopic, realTaskIndex, col);
-	const extracted = extractTopicAccountParts({
-		topic: steuernTopic,
-		resolved: resolvedSteuern,
-		taskIndex: realTaskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
+	const budget2026 = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "010550028028", name: "Malente" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "P",
+					official_url: "https://example.invalid/p.pdf",
+					sha256: "0001",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 1,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 5_028_400, 19_838_500)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 5_028_400, 19_838_500)[0] },
+			},
+		],
+	};
+	const realTopicsList = buildSyntheticTopicsList({
+		topicsToml: realToml,
+		budget: budget2026,
+		taskTreesByPlanYear: new Map([[2026, realTaskIndex]]),
+		detailsByPlanYear: new Map([[2026, detailsBySlug]]),
 	});
+	const steuernTopic = realTopicsList.topics.find((tp) => tp.id === "steuern");
+	const kreisTopic = realTopicsList.topics.find((tp) => tp.id === "kreisumlage");
+	assert.ok(steuernTopic && kreisTopic, "real topics.toml must define steuern and kreisumlage");
+	const extracted = findTopicYear(steuernTopic, 2026)?.accounts;
 	assert.ok(extracted, "steuern must extract detailed accounts");
 
 	const einkommen = extracted.entries.find((e) => /Einkommens/i.test(e.label));
 	assert.ok(einkommen, "F1: Gemeindeanteil Einkommenssteuer (double s) must be listed individually");
-	assert.equal(einkommen.amount, 5_923_700);
+	assert.equal(einkommen.amount_eur, 5_923_700);
 
 	const landGrant = extracted.entries.find((e) => e.label === "Schlüsselzuweisung vom Land");
 	assert.ok(landGrant, "F1: Schlüsselzuweisung vom Land (singular) must be listed individually");
-	assert.equal(landGrant.amount, 5_905_500);
+	assert.equal(landGrant.amount_eur, 5_905_500);
 
-	const other = extracted.entries.find((e) => e.isOtherGroup);
+	const other = extracted.entries.find((e) => e.is_other_group);
 	assert.ok(other, "remaining taxes/grants stay grouped in Sonstige");
-	const otherShare = other.amount / extracted.totalAmount;
+	const otherShare = other.amount_eur / extracted.total_eur;
 	assert.ok(
 		otherShare < 0.5,
-		`F1: Sonstige share must be < 50% (got ${(otherShare * 100).toFixed(1)}%, amount=${other.amount})`,
+		`F1: Sonstige share must be < 50% (got ${(otherShare * 100).toFixed(1)}%, amount=${other.amount_eur})`,
 	);
 
-	// Build-time dead items selector check must exist, pass for real topics.toml, and throw for a dead selector.
-	assert.equal(
-		typeof topicsLib.validateTopicItemsAgainstDetails,
-		"function",
-		"F1: validateTopicItemsAgainstDetails build guard must be exported",
-	);
+	// Release-time dead items selector check must pass for real steuern/kreisumlage and throw for a dead selector.
 	const treesByPlan = new Map([[2026, realTaskIndex]]);
 	const detailsByPlan = new Map([[2026, detailsBySlug]]);
 	assert.doesNotThrow(() => {
-		topicsLib.validateTopicItemsAgainstDetails([steuernTopic, kreisTopic], treesByPlan, detailsByPlan);
+		validateSyntheticTopics({
+			topicConfigs: [steuernTopic, kreisTopic],
+			taskTreesByPlanYear: treesByPlan,
+			detailsByPlanYear: detailsByPlan,
+		});
 	});
 	const brokenSteuern = { ...steuernTopic, items: ["Grundsteuer A", "Einkommensteuer"] };
 	assert.throws(
 		() => {
-			topicsLib.validateTopicItemsAgainstDetails([brokenSteuern], treesByPlan, detailsByPlan);
+			validateSyntheticTopics({
+				topicConfigs: [brokenSteuern],
+				taskTreesByPlanYear: treesByPlan,
+				detailsByPlanYear: detailsByPlan,
+			});
 		},
 		/Einkommensteuer/,
-		"F1: dead items selector must fail build validation naming the dead entry",
+		"F1: dead items selector must fail release validation naming the dead entry",
 	);
 });
 
 test("F2 (unit): comparable core excludes 0 € placeholder units, prevents reorganisation jumps, and disambiguates duplicate core labels", () => {
-	const topic = parseTopicsToml(`
+	const topicsToml = `
 [[topics]]
 id = "baden-und-schwimmen"
 name_de = "Baden und Schwimmen"
@@ -1007,7 +1053,7 @@ name_en = "Swimming and bathing"
 measure = "expenses"
 codes = []
 unit_names = ["Strandbad", "Badeanstalten"]
-`)[0];
+`;
 
 	const makeBadenTree = (year, role, oldAmt, newAmt, bldgAmt, otherAmt) =>
 		indexLensTree({
@@ -1146,40 +1192,14 @@ unit_names = ["Strandbad", "Badeanstalten"]
 		],
 	};
 
-	const snapshots = new Map([
-		[
-			2024,
-			{
-				planYear: 2024,
-				heldBack: 0,
-				document: budget.plans[2].document,
-				taskIndex: makeBadenTree(2024, "actual", 75_093, 0, 40_000, 64_585),
-				departmentIndex: null,
-			},
-		],
-		[
-			2025,
-			{
-				planYear: 2025,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: makeBadenTree(2025, "plan", 113_100, 0, 45_000, 78_700),
-				departmentIndex: null,
-			},
-		],
-		[
-			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: makeBadenTree(2026, "plan", 0, 109_800, 46_000, 66_700),
-				departmentIndex: null,
-			},
-		],
+	const taskTreesByPlanYear = new Map([
+		[2024, makeBadenTree(2024, "actual", 75_093, 0, 40_000, 64_585)],
+		[2025, makeBadenTree(2025, "plan", 113_100, 0, 45_000, 78_700)],
+		[2026, makeBadenTree(2026, "plan", 0, 109_800, 46_000, 66_700)],
 	]);
+	const topic = buildSyntheticTopicsList({ topicsToml, budget, taskTreesByPlanYear }).topics[0];
 
-	const model = prepareTopicYears(topic, budget, snapshots, "de", "4");
+	const model = prepareTopicYears(topic, "de", "4");
 	assert.equal(model.hasCompositionChange, true);
 	assert.ok(model.coreSeries, "core series must exist for the continuing parts");
 	assert.equal(model.rows.find((r) => r.year === 2024)?.coreActualAmount, 104_585);
@@ -1196,37 +1216,24 @@ unit_names = ["Strandbad", "Badeanstalten"]
 	);
 
 	// Pure swap (A: 100k -> 0, B: 0 -> 100k, no continuing unit) must report core unavailable.
-	const swapSnapshots = new Map([
-		[
-			2025,
-			{
-				planYear: 2025,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: makeBadenTree(2025, "plan", 100_000, 0, 0, 0),
-				departmentIndex: null,
-			},
-		],
-		[
-			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: makeBadenTree(2026, "plan", 0, 100_000, 0, 0),
-				departmentIndex: null,
-			},
-		],
+	const swapTrees = new Map([
+		[2025, makeBadenTree(2025, "plan", 100_000, 0, 0, 0)],
+		[2026, makeBadenTree(2026, "plan", 0, 100_000, 0, 0)],
 	]);
 	const swapBudget = { ...budget, years: budget.years.slice(1) };
-	const swapModel = prepareTopicYears(topic, swapBudget, swapSnapshots, "de", "4");
+	const swapTopic = buildSyntheticTopicsList({
+		topicsToml,
+		budget: swapBudget,
+		taskTreesByPlanYear: swapTrees,
+	}).topics[0];
+	const swapModel = prepareTopicYears(swapTopic, "de", "4");
 	assert.equal(swapModel.hasCompositionChange, true);
 	assert.equal(swapModel.coreSeries, null, "F2: pure 100->0 / 0->100 swap has no comparable core");
 	assert.ok(swapModel.coreUnavailableNote, "F2: pure swap must explain why no core series exists");
 });
 
 test("F3 (unit): per-item courses fall back to detailed earlier plan for 2019–2020 and mark them honestly as plan", () => {
-	const steuernTopic = parseTopicsToml(`
+	const steuernToml = `
 [[topics]]
 id = "steuern"
 name_de = "Steuern und Zuweisungen"
@@ -1236,7 +1243,7 @@ codes = ["6.1.1"]
 unit_names = []
 items = ["Grundsteuer B", "4021000"]
 items_group_rest = true
-`)[0];
+`;
 
 	const make611Tree = (planYear, figs) =>
 		indexLensTree({
@@ -1321,52 +1328,19 @@ items_group_rest = true
 		],
 	};
 
-	const snapshots = new Map([
+	const taskTreesByPlanYear = new Map([
 		[
 			2020,
-			{
-				planYear: 2020,
-				heldBack: 0,
-				document: budget.plans[3].document,
-				taskIndex: make611Tree(2020, [
-					...makeFigures(2019, "previous_plan", 0, 6_118_800),
-					...makeFigures(2020, "plan", 0, 6_117_000),
-				]),
-				departmentIndex: null,
-			},
+			make611Tree(2020, [
+				...makeFigures(2019, "previous_plan", 0, 6_118_800),
+				...makeFigures(2020, "plan", 0, 6_117_000),
+			]),
 		],
-		[
-			2021,
-			{
-				planYear: 2021,
-				heldBack: 0,
-				document: budget.plans[2].document,
-				taskIndex: make611Tree(2021, makeFigures(2019, "actual", 0, 6_118_800)),
-				departmentIndex: null,
-			},
-		],
-		[
-			2022,
-			{
-				planYear: 2022,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: make611Tree(2022, makeFigures(2020, "actual", 0, 6_117_000)),
-				departmentIndex: null,
-			},
-		],
+		[2021, make611Tree(2021, makeFigures(2019, "actual", 0, 6_118_800))],
+		[2022, make611Tree(2022, makeFigures(2020, "actual", 0, 6_117_000))],
 		[
 			2023,
-			{
-				planYear: 2023,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: make611Tree(2023, [
-					...makeFigures(2021, "actual", 0, 6_334_905),
-					...makeFigures(2023, "plan", 0, 6_953_500),
-				]),
-				departmentIndex: null,
-			},
+			make611Tree(2023, [...makeFigures(2021, "actual", 0, 6_334_905), ...makeFigures(2023, "plan", 0, 6_953_500)]),
 		],
 	]);
 
@@ -1436,12 +1410,16 @@ items_group_rest = true
 		[2023, new Map([["unit-611-2023", enrichUnitDetail(detail2023)]])],
 	]);
 
+	const steuernTopic = buildSyntheticTopicsList({
+		topicsToml: steuernToml,
+		budget,
+		taskTreesByPlanYear,
+		detailsByPlanYear,
+	}).topics[0];
+
 	const topicCourse = prepareTopicItemsCourse({
 		topic: steuernTopic,
 		fiscalYear: 2023,
-		budget,
-		snapshots,
-		detailsByPlanYear,
 		baseColorSlot: "income",
 		locale: "de",
 	});
@@ -1564,7 +1542,7 @@ items_group_rest = true
 });
 
 test("F4 (unit): switching from lump unit to detailed accounts on an items topic does not trigger false composition change", () => {
-	const kreisTopic = parseTopicsToml(`
+	const kreisToml = `
 [[topics]]
 id = "kreisumlage"
 name_de = "Kreisumlage und andere Umlagen"
@@ -1573,7 +1551,7 @@ measure = "expenses"
 codes = ["6.1.1"]
 unit_names = []
 items = ["Umlage"]
-`)[0];
+`;
 
 	const makeTree = (year, role, expenses) =>
 		indexLensTree({
@@ -1643,27 +1621,9 @@ items = ["Umlage"]
 		],
 	};
 
-	const snapshots = new Map([
-		[
-			2020,
-			{
-				planYear: 2020,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: makeTree(2020, "actual", 4_200_000),
-				departmentIndex: null,
-			},
-		],
-		[
-			2021,
-			{
-				planYear: 2021,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: makeTree(2021, "actual", 4_173_467),
-				departmentIndex: null,
-			},
-		],
+	const taskTreesByPlanYear = new Map([
+		[2020, makeTree(2020, "actual", 4_200_000)],
+		[2021, makeTree(2021, "actual", 4_173_467)],
 	]);
 
 	// 2020 has no detailed accounts (lump unit only); 2021 has detailed levy accounts.
@@ -1693,7 +1653,13 @@ items = ["Umlage"]
 		],
 	]);
 
-	const model = prepareTopicYears(kreisTopic, budget, snapshots, "de", "6", { detailsByPlanYear });
+	const kreisTopic = buildSyntheticTopicsList({
+		topicsToml: kreisToml,
+		budget,
+		taskTreesByPlanYear,
+		detailsByPlanYear,
+	}).topics[0];
+	const model = prepareTopicYears(kreisTopic, "de", "6");
 	assert.equal(
 		model.hasCompositionChange,
 		false,
@@ -1704,7 +1670,7 @@ items = ["Umlage"]
 });
 
 test("F6 (unit): TopicYearRow exposes explicit bestBasis and localized bestBasisLabel for best-basis columns", () => {
-	const topic = parseTopicsToml(`
+	const topicsToml = `
 [[topics]]
 id = "feuerwehr"
 name_de = "Feuerwehr"
@@ -1712,7 +1678,7 @@ name_en = "Fire brigade"
 measure = "expenses"
 codes = ["1.2.6"]
 unit_names = []
-`)[0];
+`;
 
 	const budget = {
 		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
@@ -1756,82 +1722,65 @@ unit_names = []
 		],
 	};
 
-	const snapshots = new Map([
+	const taskTreesByPlanYear = new Map([
 		[
 			2024,
-			{
-				planYear: 2024,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: indexLensTree({
-					lens: "task",
-					plan_year: 2024,
-					nodes: [
-						{
-							id: "root",
-							parent: null,
-							kind: "root",
-							label: "Gesamthaushalt",
-							code: null,
-							unit: null,
-							figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
-						},
-						{
-							id: "g-1-2-6",
-							parent: "root",
-							kind: "group",
-							label: "Brandschutz",
-							code: "1.2.6",
-							unit: null,
-							figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
-						},
-					],
-				}),
-				departmentIndex: null,
-			},
+			indexLensTree({
+				lens: "task",
+				plan_year: 2024,
+				nodes: [
+					{
+						id: "root",
+						parent: null,
+						kind: "root",
+						label: "Gesamthaushalt",
+						code: null,
+						unit: null,
+						figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
+					},
+					{
+						id: "g-1-2-6",
+						parent: "root",
+						kind: "group",
+						label: "Brandschutz",
+						code: "1.2.6",
+						unit: null,
+						figures: [...makeFigures(2024, "actual", 500_000, 50_000), ...makeFigures(2024, "plan", 480_000, 40_000)],
+					},
+				],
+			}),
 		],
 		[
 			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: indexLensTree({
-					lens: "task",
-					plan_year: 2026,
-					nodes: [
-						{
-							id: "root",
-							parent: null,
-							kind: "root",
-							label: "Gesamthaushalt",
-							code: null,
-							unit: null,
-							figures: [
-								...makeFigures(2026, "plan", 600_000, 60_000),
-								...makeFigures(2027, "planning", 620_000, 60_000),
-							],
-						},
-						{
-							id: "g-1-2-6",
-							parent: "root",
-							kind: "group",
-							label: "Brandschutz",
-							code: "1.2.6",
-							unit: null,
-							figures: [
-								...makeFigures(2026, "plan", 600_000, 60_000),
-								...makeFigures(2027, "planning", 620_000, 60_000),
-							],
-						},
-					],
-				}),
-				departmentIndex: null,
-			},
+			indexLensTree({
+				lens: "task",
+				plan_year: 2026,
+				nodes: [
+					{
+						id: "root",
+						parent: null,
+						kind: "root",
+						label: "Gesamthaushalt",
+						code: null,
+						unit: null,
+						figures: [...makeFigures(2026, "plan", 600_000, 60_000), ...makeFigures(2027, "planning", 620_000, 60_000)],
+					},
+					{
+						id: "g-1-2-6",
+						parent: "root",
+						kind: "group",
+						label: "Brandschutz",
+						code: "1.2.6",
+						unit: null,
+						figures: [...makeFigures(2026, "plan", 600_000, 60_000), ...makeFigures(2027, "planning", 620_000, 60_000)],
+					},
+				],
+			}),
 		],
 	]);
 
-	const de = prepareTopicYears(topic, budget, snapshots, "de", "1");
+	const topic = buildSyntheticTopicsList({ topicsToml, budget, taskTreesByPlanYear }).topics[0];
+	const de = prepareTopicYears(topic, "de", "1");
 	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasis, "actual");
 	assert.equal(de.rows.find((r) => r.year === 2024)?.bestBasisLabel, "tatsächlich");
 	assert.equal(de.rows.find((r) => r.year === 2026)?.bestBasis, "plan");
@@ -1839,7 +1788,7 @@ unit_names = []
 	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasis, "planning");
 	assert.equal(de.rows.find((r) => r.year === 2027)?.bestBasisLabel, "Finanzplanung");
 
-	const en = prepareTopicYears(topic, budget, snapshots, "en", "1");
+	const en = prepareTopicYears(topic, "en", "1");
 	assert.equal(en.rows.find((r) => r.year === 2024)?.bestBasisLabel, "actual");
 	assert.equal(en.rows.find((r) => r.year === 2026)?.bestBasisLabel, "planned");
 	assert.equal(en.rows.find((r) => r.year === 2027)?.bestBasisLabel, "financial planning");
@@ -1849,8 +1798,8 @@ unit_names = []
 // 4. Regression tests for review_2 findings F1–F4
 // ---------------------------------------------------------------------------
 
-test("review_2 F1 (unit): resolveTopicParts and prepareTopicExplorer omit 0 € parts while keeping unreported (null) parts", () => {
-	const topic = parseTopicsToml(`
+test("review_2 F1 (unit): backend topic parts and prepareTopicExplorer omit 0 € parts while keeping unreported (null) parts", () => {
+	const topicsToml = `
 [[topics]]
 id = "baden-und-schwimmen"
 name_de = "Baden und Schwimmen"
@@ -1858,7 +1807,7 @@ name_en = "Swimming and bathing"
 measure = "expenses"
 codes = []
 unit_names = ["Strandbad", "Badeanstalten", "Hallenbad"]
-`)[0];
+`;
 
 	const tree = indexLensTree({
 		lens: "task",
@@ -1948,16 +1897,52 @@ unit_names = ["Strandbad", "Badeanstalten", "Hallenbad"]
 		],
 	});
 
-	const col = { fiscalYear: 2024, role: "actual" };
-	const resolved = resolveTopicParts(topic, tree, col);
-	assert.equal(resolved.totalExpenses, 100_000, "expenses total stays 100,000 €");
-	assert.equal(resolved.totalIncome, 20_000, "own income total preserves unit with 0 € expenses and 20,000 € income");
+	const budget2024 = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2024,
+				document: {
+					plan_year: 2024,
+					kind: "budget_plan",
+					title: "P",
+					official_url: "https://example.invalid/p.pdf",
+					sha256: "0001",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 4,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2024,
+				status: "actual",
+				best: { plan_year: 2024, role: "actual", totals: makeFigures(2024, "actual", 100_000, 20_000)[0] },
+				planned: null,
+			},
+		],
+	};
+	const topic = buildSyntheticTopicsList({
+		topicsToml,
+		budget: budget2024,
+		taskTreesByPlanYear: new Map([[2024, tree]]),
+	}).topics[0];
+	const y2024 = findTopicYear(topic, 2024);
+	assert.ok(y2024);
+	assert.equal(y2024.amount_eur, 100_000, "expenses total stays 100,000 €");
+	assert.equal(y2024.own_income_eur, 20_000, "own income total preserves unit with 0 € expenses and 20,000 € income");
 	assert.ok(
-		!resolved.parts.some((p) => p.node.id === "unit-placeholder-zero"),
-		"review_2 F1: 0 € / 0 € placeholder unit must be omitted by resolveTopicParts",
+		!y2024.parts.some((p) => p.id === "unit-placeholder-zero"),
+		"review_2 F1: 0 € / 0 € placeholder unit must be omitted by backend topic resolution",
 	);
 
-	const explorer = prepareTopicExplorer(resolved, tree, 2024, "de", true);
+	const explorer = prepareTopicExplorer(topic, y2024, tree, 2024, "de", true);
 	assert.ok(
 		!explorer.rows.some((r) => /^0\s*€$/.test(r.amountExact) || /^0,0\s*%$/.test(r.shareLabel)),
 		`review_2 F1: prepareTopicExplorer must never render a 0 € / 0,0 % row (got: ${explorer.rows.map((r) => `${r.label}: ${r.amountExact} (${r.shareLabel})`).join("; ")})`,
@@ -1974,8 +1959,6 @@ unit_names = ["Strandbad", "Badeanstalten", "Hallenbad"]
 
 test("review_2 F2 (unit): real Malente steuern items do not pull 4565000 Nachzahlungszinsen Gewerbesteuer in as a tax", async () => {
 	const realToml = await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8");
-	const steuernTopic = parseTopicsToml(realToml).find((tp) => tp.id === "steuern");
-	assert.ok(steuernTopic, "real topics.toml must define steuern");
 
 	const tree2020 = indexLensTree({
 		lens: "task",
@@ -2036,31 +2019,64 @@ test("review_2 F2 (unit): real Malente steuern items do not pull 4565000 Nachzah
 		],
 	};
 
-	const col = { fiscalYear: 2019, role: "previous_plan" };
-	const resolved = resolveTopicParts(steuernTopic, tree2020, col);
-	const extracted = extractTopicAccountParts({
-		topic: steuernTopic,
-		resolved,
-		taskIndex: tree2020,
-		detailsBySlug: new Map([["produktgruppe-611", enrichUnitDetail(detail2020)]]),
-		col,
-		locale: "de",
-	});
+	const budget2019 = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "010550028028", name: "Malente" },
+		plans: [
+			{
+				plan_year: 2020,
+				document: {
+					plan_year: 2020,
+					kind: "budget_plan",
+					title: "P",
+					official_url: "https://example.invalid/p.pdf",
+					sha256: "0001",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 1,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2019,
+				status: "plan",
+				best: { plan_year: 2020, role: "previous_plan", totals: makeFigures(2019, "previous_plan", 0, 12_393_900)[0] },
+				planned: {
+					plan_year: 2020,
+					role: "previous_plan",
+					totals: makeFigures(2019, "previous_plan", 0, 12_393_900)[0],
+				},
+			},
+		],
+	};
+	const steuernTopic = buildSyntheticTopicsList({
+		topicsToml: realToml,
+		budget: budget2019,
+		taskTreesByPlanYear: new Map([[2020, tree2020]]),
+		detailsByPlanYear: new Map([[2020, new Map([["produktgruppe-611", enrichUnitDetail(detail2020)]])]]),
+	}).topics.find((tp) => tp.id === "steuern");
+	assert.ok(steuernTopic, "real topics.toml must define steuern");
+	const extracted = findTopicYear(steuernTopic, 2019)?.accounts;
 	assert.ok(extracted);
 	assert.ok(
-		extracted.entries.some((e) => e.itemCode === "4013000" && e.amount === 1_600_000),
+		extracted.entries.some((e) => e.item === "4013000" && e.amount_eur === 1_600_000),
 		"4013000 Gewerbesteuer must be listed individually",
 	);
 	assert.ok(
-		!extracted.entries.some((e) => e.itemCode === "4565000" || /Nachzahlungszinsen/i.test(e.label)),
-		`review_2 F2: 4565000 Nachzahlungszinsen Gewerbesteuer must NOT be matched as an individual tax (entries: ${extracted.entries.map((e) => `${e.itemCode} ${e.label}`).join(", ")})`,
+		!extracted.entries.some((e) => e.item === "4565000" || /Nachzahlungszinsen/i.test(e.label)),
+		`review_2 F2: 4565000 Nachzahlungszinsen Gewerbesteuer must NOT be matched as an individual tax (entries: ${extracted.entries.map((e) => `${e.item} ${e.label}`).join(", ")})`,
 	);
-	const other = extracted.entries.find((e) => e.isOtherGroup);
-	assert.equal(other?.amount, 8_200, "4565000 (5,000 €) and 4131000 (3,200 €) must land together in Sonstige");
+	const other = extracted.entries.find((e) => e.is_other_group);
+	assert.equal(other?.amount_eur, 8_200, "4565000 (5,000 €) and 4131000 (3,200 €) must land together in Sonstige");
 });
 
 test("review_2 F4 (unit): negative subsidy (income > expenses) renders plain-language surplus word in table and sets hasNegativeSubsidy", () => {
-	const topic = parseTopicsToml(`
+	const topicsToml = `
 [[topics]]
 id = "tourismus-und-kur"
 name_de = "Tourismus und Kur"
@@ -2068,7 +2084,7 @@ name_en = "Tourism and spa"
 measure = "expenses"
 codes = ["5.7.5"]
 unit_names = []
-`)[0];
+`;
 
 	const makeTourTree = (year, role, expenses, income) =>
 		indexLensTree({
@@ -2132,28 +2148,13 @@ unit_names = []
 		],
 	};
 
-	const snapshots = new Map([
-		[
-			2024,
-			{
-				planYear: 2024,
-				heldBack: 0,
-				document: budget.plans[1].document,
-				taskIndex: makeTourTree(2024, "actual", 951_059, 1_011_247),
-			},
-		],
-		[
-			2026,
-			{
-				planYear: 2026,
-				heldBack: 0,
-				document: budget.plans[0].document,
-				taskIndex: makeTourTree(2026, "plan", 1_100_000, 900_000),
-			},
-		],
+	const taskTreesByPlanYear = new Map([
+		[2024, makeTourTree(2024, "actual", 951_059, 1_011_247)],
+		[2026, makeTourTree(2026, "plan", 1_100_000, 900_000)],
 	]);
+	const topic = buildSyntheticTopicsList({ topicsToml, budget, taskTreesByPlanYear }).topics[0];
 
-	const de = prepareTopicYears(topic, budget, snapshots, "de", "5");
+	const de = prepareTopicYears(topic, "de", "5");
 	const row2024De = de.rows.find((r) => r.year === 2024);
 	assert.equal(de.hasNegativeSubsidy, true, "review_2 F4: model must flag hasNegativeSubsidy when income > expenses");
 	assert.ok(
@@ -2165,7 +2166,7 @@ unit_names = []
 		"positive subsidy must not carry surplus word",
 	);
 
-	const en = prepareTopicYears(topic, budget, snapshots, "en", "5");
+	const en = prepareTopicYears(topic, "en", "5");
 	const row2024En = en.rows.find((r) => r.year === 2024);
 	assert.equal(en.hasNegativeSubsidy, true);
 	assert.ok(
@@ -2179,7 +2180,7 @@ unit_names = []
 });
 
 test("hh-arch-topics Req 6: equal-name topic parts in chart keep distinguishing qualifier readable (never both cut to identical prefix)", () => {
-	const topic = parseTopicsToml(`
+	const topicsToml = `
 [[topics]]
 id = "baden-und-schwimmen"
 name_de = "Baden und Schwimmen"
@@ -2187,7 +2188,7 @@ name_en = "Swimming and bathing"
 measure = "expenses"
 codes = []
 unit_names = ["Strandbad"]
-`)[0];
+`;
 
 	const tree = indexLensTree({
 		lens: "task",
@@ -2256,8 +2257,45 @@ unit_names = ["Strandbad"]
 		],
 	});
 
-	const resolved = resolveTopicParts(topic, tree, { fiscalYear: 2026, role: "plan" });
-	const explorerDe = prepareTopicExplorer(resolved, tree, 2026, "de", false);
+	const budget2026 = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "P",
+					official_url: "https://example.invalid/p.pdf",
+					sha256: "0001",
+					pages: 1,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 1,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 2,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 1_000_000, 100_000)[0] },
+				planned: { plan_year: 2026, role: "plan", totals: makeFigures(2026, "plan", 1_000_000, 100_000)[0] },
+			},
+		],
+	};
+	const topic = buildSyntheticTopicsList({
+		topicsToml,
+		budget: budget2026,
+		taskTreesByPlanYear: new Map([[2026, tree]]),
+	}).topics[0];
+	const y2026 = findTopicYear(topic, 2026);
+	assert.ok(y2026);
+	const explorerDe = prepareTopicExplorer(topic, y2026, tree, 2026, "de", false);
 	assert.equal(explorerDe.segments.length, 2);
 	const [s1, s2] = explorerDe.segments;
 	assert.notEqual(
@@ -2274,7 +2312,7 @@ unit_names = ["Strandbad"]
 		`Req 6: operating part shortLabel must keep "Gesundheit" readable (got ${JSON.stringify(explorerDe.segments.map((s) => s.shortLabel))})`,
 	);
 
-	const explorerEn = prepareTopicExplorer(resolved, tree, 2026, "en", false);
+	const explorerEn = prepareTopicExplorer(topic, y2026, tree, 2026, "en", false);
 	assert.equal(explorerEn.segments.length, 2);
 	assert.notEqual(explorerEn.segments[0].shortLabel, explorerEn.segments[1].shortLabel);
 	assert.ok(explorerEn.segments.some((s) => s.shortLabel.includes("Building")));

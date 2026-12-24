@@ -486,3 +486,15 @@ export function parseLevelConfig(raw: string, sourceLabel = "instance.toml"): Le
 		},
 	};
 }
+
+/** Match a framework code (e.g. "3.6.5.01") against a configured prefix pattern (e.g. "3.6.5" or "3.6.5.x"). */
+export function codeMatchesPattern(nodeCode: string | null | undefined, pattern: string): boolean {
+	if (!nodeCode) return false;
+	const cleanNode = nodeCode.trim().replace(/\.+$/, "");
+	const cleanPattern = pattern
+		.trim()
+		.replace(/\.(?:x|\*)$/i, "")
+		.replace(/\.+$/, "");
+	if (!cleanNode || !cleanPattern) return false;
+	return cleanNode === cleanPattern || cleanNode.startsWith(`${cleanPattern}.`);
+}

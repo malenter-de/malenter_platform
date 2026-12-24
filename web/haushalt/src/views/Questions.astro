@@ -19,10 +19,10 @@ import {
 	getLens,
 	getPlan,
 	getTaxOverview,
+	getTopics,
 	listDocuments,
 	loadAreaEnglishNames,
 	loadQuestionsConfig,
-	loadTopics,
 	loadUnitSynonyms,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
@@ -41,16 +41,18 @@ const qCopy = t.questions;
 
 const selected = await resolveMunicipality();
 const ars = selected.area.ars;
-const [budget, docList, financeStats, topics, questionsConfig, unitSynonyms, taxOverview, areasEn] = await Promise.all([
-	getBudget(ars),
-	listDocuments(ars),
-	getFinanceStats(ars, selected.area.name),
-	loadTopics(ars),
-	loadQuestionsConfig(ars),
-	loadUnitSynonyms(ars),
-	getTaxOverview(ars),
-	loadAreaEnglishNames(ars),
-]);
+const [budget, docList, financeStats, topicsList, questionsConfig, unitSynonyms, taxOverview, areasEn] =
+	await Promise.all([
+		getBudget(ars),
+		listDocuments(ars),
+		getFinanceStats(ars, selected.area.name),
+		getTopics(ars),
+		loadQuestionsConfig(ars),
+		loadUnitSynonyms(ars),
+		getTaxOverview(ars),
+		loadAreaEnglishNames(ars),
+	]);
+const topics = topicsList.topics;
 
 const { featuredYear } = selectOverviewHighlights(budget);
 const featuredPlanYear = featuredYear.best.plan_year;

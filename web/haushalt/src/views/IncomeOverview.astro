@@ -42,7 +42,6 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
-	getTaxOverview,
 	getUnit,
 	resolveMunicipality,
 	type UnitDetail,
@@ -79,6 +78,7 @@ import {
 	buildResultTotalsSupplementNotice,
 	buildSourceSupplementItems,
 	getLatestSupplement,
+	indexKnownTaxOverviewAccountsByRow,
 } from "../lib/supplements.ts";
 import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -96,10 +96,9 @@ const inc = t.income;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, taxOverview, financeStats, income] = await Promise.all([
+const [budget, population, financeStats, income] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
-	getTaxOverview(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getIncome(selected.area.ars, fiscalYear),
 ]);
@@ -166,7 +165,7 @@ if (incomeView.levies) {
 			originalDoc: plan.document,
 			supplements: plan.supplements,
 			locale,
-			taxOverview,
+			knownTaxOverviewByRow: indexKnownTaxOverviewAccountsByRow(incomeView),
 		});
 	}
 }

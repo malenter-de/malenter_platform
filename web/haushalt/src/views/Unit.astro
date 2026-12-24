@@ -42,9 +42,9 @@ import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	getAssignedCodeForUnit,
 	getBudget,
+	getIncome,
 	getLens,
 	getPlan,
-	getTaxOverview,
 	getUnit,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -91,6 +91,7 @@ import {
 	buildUnitTableSupplementNotice,
 	formatPagesOrDerived,
 	getLatestSupplement,
+	indexKnownTaxOverviewAccountsByRow,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
@@ -134,12 +135,18 @@ const unitIsActual = ctx.isPartsActual;
 const mode: FigureMode = unitIsActual ? "actual" : "planned";
 const unitCopy = t.unitView.modes[mode];
 
-const [plan, detail, assignedCode, taxOverview] = await Promise.all([
+const [plan, detail, assignedCode] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getUnit(selected.area.ars, sourcePlanYear, slug),
 	getAssignedCodeForUnit(sourcePlanYear, slug),
-	getTaxOverview(selected.area.ars),
 ]);
+const planYearIncome =
+	(plan.supplements?.length ?? 0) > 0 && (budget.years ?? []).some((y) => y.fiscal_year === sourcePlanYear)
+		? await getIncome(selected.area.ars, sourcePlanYear)
+		: null;
+const knownTaxOverviewByRow = planYearIncome
+	? indexKnownTaxOverviewAccountsByRow(planYearIncome.planned ?? planYearIncome.default)
+	: null;
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,
 	budget,
@@ -455,8 +462,7 @@ const preparedTables = detail.tables.map((table) => {
 						originalDoc: detail.document,
 						supplements: unitSupplements,
 						locale,
-						detail,
-						taxOverview,
+						knownTaxOverviewByRow,
 					})
 				: null,
 		captionTitle,

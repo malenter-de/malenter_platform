@@ -36,12 +36,13 @@ import type {
 	Node,
 	Plan,
 	TaxOverview,
-	TopicConfig,
+	Topic,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
 	canonicalYearView,
 	getColumnExpensesOrNull,
+	getColumnFigure,
 	getColumnFigureIndex,
 	hasAccountsResult,
 	hasPlanActualColumn,
@@ -65,6 +66,7 @@ import {
 import { findIncomeKindBySlug } from "./income.ts";
 import {
 	type AreaEnglishNames,
+	codeMatchesPattern,
 	type QuestionsConfig,
 	type QuestionTarget,
 	type QuestionTargetKey,
@@ -72,18 +74,11 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES } from "./row-blocks.ts";
+import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, requireRowBlock } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import {
-	codeMatchesPattern,
-	extractNodeFinancialInterest,
-	resolvedTopicTotal,
-	resolveTopicParts,
-	topicDisplayName,
-	unitNameMatchesPattern,
-} from "./topics.ts";
+import { findTopicYear, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
 /** Result-statement model-form row for whole-budget staff expenses (Personalaufwendungen). */
@@ -147,7 +142,7 @@ export interface PrepareQuestionsInput {
 	featuredAccounts: AnnualAccounts | null;
 	featuredIncome?: Income | null;
 	financeStats: FinanceStats | null;
-	topics: readonly TopicConfig[];
+	topics: readonly Topic[];
 	questionsConfig?: QuestionsConfig;
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
@@ -168,7 +163,7 @@ export interface PrepareQuestionsInput {
  */
 export function validateQuestionsConfig(
 	config: QuestionsConfig,
-	topics: readonly TopicConfig[],
+	topics: readonly Topic[],
 	treesByYear: ReadonlyMap<number, LensIndex>,
 ): void {
 	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
@@ -188,16 +183,11 @@ export function validateQuestionsConfig(
 		if ("topic" in target) {
 			const topic = topicsById.get(target.topic);
 			if (!topic) {
-				dead.push(`[questions].${slot}: topic "${target.topic}" does not exist in topics.toml`);
+				dead.push(`[questions].${slot}: topic "${target.topic}" does not exist in released topics`);
 				continue;
 			}
-			if (treesByYear.size > 0 && topic.measure !== "interest") {
-				const matchedAny =
-					topic.codes.some((code) => allNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code))) ||
-					topic.unitNames.some((pat) => allNodes.some((node) => unitNameMatchesPattern(node, pat)));
-				if (!matchedAny) {
-					dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
-				}
+			if (treesByYear.size > 0 && topic.measure !== "interest" && !topic.years.some((y) => y.has_page)) {
+				dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
 			}
 		} else {
 			if (treesByYear.size === 0) continue;
@@ -327,19 +317,61 @@ function resolveStatusText(
 	return q.statusPlanned;
 }
 
-function syntheticCodesTopic(slot: string, codes: readonly string[]): TopicConfig {
-	return {
-		id: slot,
-		nameDe: slot,
-		nameEn: slot,
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		synonymsDe: [],
-		synonymsEn: [],
-		codes: [...codes],
-		unitNames: [],
+/** Resolve non-overlapping top-most task nodes matching `[questions]` code patterns. */
+function resolveQuestionCodeNodes(
+	index: LensIndex,
+	codes: readonly string[],
+	col: ColumnRef,
+): { nodes: Node[]; expenses: number | null; subsidy: number | null } {
+	const matched: Node[] = [];
+	const visit = (node: Node): void => {
+		const code = node.code ?? node.unit?.code ?? null;
+		if (node.kind !== "root" && code && codes.some((p) => codeMatchesPattern(code, p))) {
+			const exp = getColumnExpensesOrNull(node, col);
+			const isMovedZero = node.kind === "unit" && Boolean(node.unit?.moved_to) && (exp === null || exp === 0);
+			if (!isMovedZero) matched.push(node);
+			return;
+		}
+		for (const child of index.childrenByParent.get(node.id) ?? []) {
+			visit(child);
+		}
 	};
+	visit(index.root);
+	let expSum = 0;
+	let hasExp = false;
+	let incSum = 0;
+	let hasInc = false;
+	for (const node of matched) {
+		const fig = getColumnFigure(node.figures, col);
+		if (fig?.expenses != null) {
+			expSum += fig.expenses;
+			hasExp = true;
+		}
+		if (fig?.income != null) {
+			incSum += fig.income;
+			hasInc = true;
+		}
+	}
+	const expenses = hasExp ? expSum : null;
+	const subsidy = expenses !== null && hasInc ? expenses - incSum : null;
+	return { nodes: matched, expenses, subsidy };
+}
+
+function readRootInterestPaid(node: Node | null | undefined, col: ColumnRef): number | null {
+	if (!node?.kinds?.length) return null;
+	const colIdx = getColumnFigureIndex(node.figures, col);
+	if (colIdx === -1) return null;
+	let sum = 0;
+	let found = false;
+	for (const kind of node.kinds) {
+		if (requireRowBlock(kind, `root kind row ${kind.row}`) !== "financial" || kind.sign !== -1) continue;
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		if (amt !== null) {
+			sum += amt;
+			found = true;
+		}
+	}
+	return found ? sum : null;
 }
 
 /** Extract whole-budget staff costs (Personalaufwendungen) from accounts or plan root kinds. */
@@ -863,37 +895,37 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) return null;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp === null || exp <= 0) return null;
 				const name = topicDisplayName(topic, locale);
 				return {
 					slot,
 					name,
 					expenses: exp,
-					subsidy: resolved.totalSubsidy,
+					subsidy: yearData?.subsidy_eur ?? null,
 					link: {
 						href: topicRoute(locale, featured.fiscal_year, topic.id),
 						label: fill(q.q6.linkTopic, { name, year: featured.fiscal_year }),
 					},
 				};
 			}
-			const resolved = resolveTopicParts(syntheticCodesTopic(slot, target.codes), featuredTaskIndex, featuredCol);
-			const exp = resolvedTopicTotal(resolved);
+			const resolved = resolveQuestionCodeNodes(featuredTaskIndex, target.codes, featuredCol);
+			const exp = resolved.expenses;
 			if (exp === null || exp <= 0) return null;
-			const singlePart = resolved.parts.length === 1 ? resolved.parts[0] : null;
-			if (singlePart) {
-				const nodeLabel = resolveNodePlainLabel(singlePart.node, locale, featuredTaskIndex, areasEn);
+			const singleNode = resolved.nodes.length === 1 ? resolved.nodes[0] : null;
+			if (singleNode) {
+				const nodeLabel = resolveNodePlainLabel(singleNode, locale, featuredTaskIndex, areasEn);
 				const href =
-					singlePart.node.kind === "unit" && singlePart.node.unit?.slug
-						? `${unitRoute(locale, featured.fiscal_year, singlePart.node.unit.slug, "default")}#${PICTURE_ANCHOR}`
-						: `${lensRoute(locale, featured.fiscal_year, "task", singlePart.node.id, "default")}#${PICTURE_ANCHOR}`;
+					singleNode.kind === "unit" && singleNode.unit?.slug
+						? `${unitRoute(locale, featured.fiscal_year, singleNode.unit.slug, "default")}#${PICTURE_ANCHOR}`
+						: `${lensRoute(locale, featured.fiscal_year, "task", singleNode.id, "default")}#${PICTURE_ANCHOR}`;
 				return {
 					slot,
 					name: nodeLabel.text,
 					nameLang: nodeLabel.lang,
 					expenses: exp,
-					subsidy: resolved.totalSubsidy,
+					subsidy: resolved.subsidy,
 					link: buildNodeQuestionLink(href, q.q6.linkTask, "name", nodeLabel, {
 						year: featured.fiscal_year,
 					}),
@@ -904,7 +936,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				slot,
 				name: fallbackName,
 				expenses: exp,
-				subsidy: resolved.totalSubsidy,
+				subsidy: resolved.subsidy,
 				link: {
 					href: directoryRoute(locale, featured.fiscal_year),
 					label: q.q11.linkLabel,
@@ -1157,10 +1189,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		const levyAmount =
 			districtLevy?.amount_eur ?? levies?.transfers.total_eur ?? levies?.transfers.check.printed_row_eur ?? null;
 		const levyLabel = districtLevy ? q.q9.levyLabelDistrict : q.q9.levyLabelAll;
-		const rootInterest = featuredTaskIndex
-			? extractNodeFinancialInterest(featuredTaskIndex.root, featuredCol)
-			: { paid: null, received: null };
-		const interestPaid = levies?.interest.total_eur ?? rootInterest.paid;
+		const interestPaid = levies?.interest.total_eur ?? readRootInterestPaid(featuredTaskIndex?.root, featuredCol);
 		const hasLevy = levyAmount !== null && levyAmount > 0;
 		const hasInterest = interestPaid !== null && interestPaid > 0;
 		const rootIncomeView = canonicalYearView(featured, "default", "root");
@@ -1264,8 +1293,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) return null;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp === null || exp <= 0) return null;
 				const name = topicDisplayName(topic, locale);
 				return {
@@ -1275,7 +1304,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 						href: topicRoute(locale, featured.fiscal_year, topic.id),
 						label: fill(q.q6.linkTopic, { name, year: featured.fiscal_year }),
 					},
-					coveredNodeIds: resolved.coveredNodeIds,
+					coveredNodeIds: new Set(yearData?.covered_node_ids ?? []),
 					node: null,
 				};
 			}
@@ -1423,8 +1452,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) continue;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp !== null && exp > 0) {
 					picked.push({
 						questionName: q.q11.questionNames[slot],
@@ -1434,8 +1463,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					});
 				}
 			} else {
-				const resolved = resolveTopicParts(syntheticCodesTopic(slot, target.codes), featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const resolved = resolveQuestionCodeNodes(featuredTaskIndex, target.codes, featuredCol);
+				const exp = resolved.expenses;
 				if (exp !== null && exp > 0) {
 					picked.push({
 						questionName: q.q11.questionNames[slot],

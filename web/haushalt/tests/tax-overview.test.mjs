@@ -27,19 +27,78 @@ import {
 	buildMultiYearSupplementNotice,
 	buildUnitTableSupplementNotice,
 } from "../src/lib/supplements.ts";
-import {
-	resolveAcceptedTaxOverviewRow,
-	resolveTaxOverviewKnownAccountsForRow,
-	resolveTaxOverviewPartialRow,
-	resolveUnitAccountLabel,
-} from "../src/lib/tax-overview.ts";
-import { extractTopicAccountParts } from "../src/lib/topics.ts";
+import { findTopicYear } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticKnownTaxOverviewByRow, buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
 const popFixtureApiRoot = path.join(here, "fixture/population/api");
+
+function makeSingleYearBudget2026(income = 20_197_800, expenses = 5_132_800) {
+	return {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Haushaltsplan 2026",
+					official_url: "https://example.invalid/plan-2026.pdf",
+					sha256: "a".repeat(64),
+					pages: 600,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 10,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 1,
+				totals: [],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income,
+						expenses,
+						result: income - expenses,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income,
+						expenses,
+						result: income - expenses,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+			},
+		],
+	};
+}
 
 function stripTags(html) {
 	return html
@@ -603,56 +662,68 @@ test("F2: preliminary-report fallback rejects rows whose overview sum exceeds th
 		corrections: [],
 	};
 
-	const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
-	assert.ok(row1);
-	assert.equal(row1.lines.length, 1);
-	assert.equal(row1.accountsSum, 13_624_000);
-
-	// Row 2 MUST NOT accept sonstige_finanzzuweisungen (which would overshoot 6,573,700 to 6,804,000),
-	// while resolving the account-mapped key grant 4111000 (6,059,000) and preserving the 6,573,700 total (R3 M3).
-	assert.equal(resolveAcceptedTaxOverviewRow(taxOverview, 2, col, [...detailsBySlug.values()]), null);
-	const row2 = resolveTaxOverviewPartialRow(taxOverview, 2, col, [...detailsBySlug.values()]);
-	assert.ok(row2);
-	assert.equal(row2.lines.length, 1);
-	assert.equal(row2.lines[0].line.account, "4111000");
-	assert.equal(row2.lines[0].obs.amount_eur, 6_059_000);
-	assert.equal(row2.printedUnitsRowSum, 6_573_700);
-	assert.equal(row2.remainderAmount, 514_700);
+	// Row 1 agrees within rounding (13,624,000 vs 13,624,100); Row 2 overshoots unit 6.1.1 by 230,300 EUR
+	// (6,804,000 vs 6,573,700 because sonstige_finanzzuweisungen covers the whole municipality).
+	const knownByRow = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [...detailsBySlug.values()],
+		rows: [1, 2],
+		fiscalYear: 2026,
+	});
+	assert.equal(knownByRow.get(1)?.get("4012000")?.amountEur, 13_624_000);
+	assert.equal(knownByRow.get(2)?.get("4111000")?.amountEur, 6_059_000);
+	assert.equal(knownByRow.get(2)?.size, 1, "Row 2 must not accept unmapped sonstige_finanzzuweisungen");
 
 	// Topic "steuern" must include Row 1 (13,624,000), Row 2's key grant (6,059,000) and remainder (514,700)
-	// = 20,197,700 (never dropping to 13,624,000 and never overshooting to 20,428,000).
-	const topic = {
-		id: "steuern",
-		nameDe: "Steuern und Zuweisungen",
-		nameEn: "Taxes and grants",
-		measure: "income",
-		codes: ["6.1.1"],
-		unitNames: [],
-		items: ["4012000", "411"],
-		itemsGroupRest: true,
+	// = 20,197,700 while keeping the exact printed row total 20,197,800 (never dropping or overshooting).
+	const topicTree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				...unitNode,
+				parent: null,
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 20_197_800,
+						expenses: 0,
+						result: 20_197_800,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
 	};
-	const taskIndex = {
-		root: unitNode,
-		byId: new Map([[unitNode.id, unitNode]]),
-		childrenByParent: new Map([[unitNode.id, []]]),
-		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
-	};
-	const topicParts = extractTopicAccountParts({
-		topic,
-		resolved: { parts: [{ node: unitNode, amount: 20_197_800, matchedBy: "code" }], totalAmount: 20_197_800 },
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
+	const steuernTopic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "steuern",
+				name_de: "Steuern und Zuweisungen",
+				name_en: "Taxes and grants",
+				measure: "income",
+				codes: ["6.1.1"],
+				unit_names: [],
+				items: ["4012000", "411"],
+				items_group_rest: true,
+			},
+		],
+		budget: makeSingleYearBudget2026(20_197_800, 0),
+		taskTreesByPlanYear: new Map([[2026, topicTree]]),
+		detailsByPlanYear: new Map([[2026, detailsBySlug]]),
 		taxOverview,
-	});
-	// Topic "steuern" keeps the exact printed row total 20,197,800 (13,624,100 + 6,573,700)
-	// while its listed rounded items + remainder sum to 20,197,700 (never overshooting to 20,428,000).
+	}).topics[0];
+	const topicParts = findTopicYear(steuernTopic, 2026)?.accounts;
 	assert.ok(topicParts);
-	assert.equal(topicParts.totalAmount, 20_197_800);
-	assert.equal(topicParts.listedEntriesSum, 20_197_700);
-	assert.ok(topicParts.entries.some((e) => e.itemCode === "4111000" && e.amount === 6_059_000));
-	assert.ok(topicParts.entries.some((e) => e.isOtherGroup && e.amount === 514_700));
+	assert.equal(topicParts.total_eur, 20_197_800);
+	assert.equal(topicParts.listed_entries_sum_eur, 20_197_700);
+	assert.ok(topicParts.entries.some((e) => e.item === "4111000" && e.amount_eur === 6_059_000));
+	assert.ok(topicParts.entries.some((e) => e.is_other_group && e.amount_eur === 514_700));
 });
 
 test("F6: preliminary-report fallback finds supplement 2026 in `others` after a newer plan selects 2026", () => {
@@ -756,42 +827,63 @@ test("F6: preliminary-report fallback finds supplement 2026 in `others` after a 
 		corrections: [],
 	};
 
-	const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
-	assert.ok(row1);
-	assert.equal(row1.lines.length, 1);
-	assert.equal(row1.lines[0].obs.amount_eur, 2_470_000);
-	assert.equal(row1.meta.supplement, 1);
-	assert.equal(row1.meta.page, 12);
-
-	const topic = {
-		id: "steuern",
-		nameDe: "Steuern",
-		nameEn: "Taxes",
-		measure: "income",
-		codes: ["6.1.1"],
-		unitNames: [],
-		items: ["4012000"],
-		itemsGroupRest: false,
-	};
-	const taskIndex = {
-		root: unitNode,
-		byId: new Map([[unitNode.id, unitNode]]),
-		childrenByParent: new Map([[unitNode.id, []]]),
-		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
-	};
-	const topicParts = extractTopicAccountParts({
-		topic,
-		resolved: { parts: [{ node: unitNode, amount: 2_470_200, matchedBy: "code" }], totalAmount: 2_470_200 },
-		taskIndex,
-		detailsBySlug,
-		col,
-		locale: "de",
+	const knownByRow = buildSyntheticKnownTaxOverviewByRow({
 		taxOverview,
+		unitDetails: [...detailsBySlug.values()],
+		rows: [1],
+		fiscalYear: 2026,
 	});
+	assert.equal(knownByRow.get(1)?.get("4012000")?.amountEur, 2_470_000);
+	assert.equal(knownByRow.get(1)?.get("4012000")?.supplement, 1);
+	assert.equal(knownByRow.get(1)?.get("4012000")?.page, 12);
+
+	const topicTree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				...unitNode,
+				parent: null,
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 2_470_200,
+						expenses: 0,
+						result: 2_470_200,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
+	};
+	const steuernTopic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "steuern",
+				name_de: "Steuern",
+				name_en: "Taxes",
+				measure: "income",
+				codes: ["6.1.1"],
+				unit_names: [],
+				items: ["4012000"],
+				items_group_rest: false,
+			},
+		],
+		budget: makeSingleYearBudget2026(2_470_200, 0),
+		taskTreesByPlanYear: new Map([[2026, topicTree]]),
+		detailsByPlanYear: new Map([[2026, detailsBySlug]]),
+		taxOverview,
+	}).topics[0];
+	const topicParts = findTopicYear(steuernTopic, 2026)?.accounts;
 	assert.ok(topicParts);
 	assert.equal(topicParts.entries.length, 1);
-	assert.equal(topicParts.entries[0].amount, 2_470_000);
-	assert.equal(topicParts.taxOverviewSource?.supplement, 1);
+	assert.equal(topicParts.entries[0].amount_eur, 2_470_000);
+	assert.equal(topicParts.tax_overview_source?.supplement, 1);
 });
 
 test("R3 M3 & L5: key grants from preliminary report appear on income, topic, unit and AI brief pages without 'genau' on rounded sums", async () => {
@@ -1044,12 +1136,16 @@ test("R3 M4: later supplement result for 2026 never overrides or hides supplemen
 			corrections: [],
 		};
 
-		const row1 = resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [...detailsBySlug.values()]);
-		assert.ok(row1, `case supp2027=${supp2027ResultEur}: must keep 2026 plan account`);
-		assert.equal(row1.lines.length, 1);
-		assert.equal(row1.lines[0].obs.amount_eur, 2_650_000);
-		assert.equal(row1.meta.sourcePlanYear, 2026);
-		assert.equal(row1.meta.page, 12);
+		const knownByRow = buildSyntheticKnownTaxOverviewByRow({
+			taxOverview,
+			unitDetails: [...detailsBySlug.values()],
+			rows: [1],
+			fiscalYear: 2026,
+		});
+		const acc = knownByRow.get(1)?.get("4013000");
+		assert.ok(acc, `case supp2027=${supp2027ResultEur}: must keep 2026 plan account`);
+		assert.equal(acc.amountEur, 2_650_000);
+		assert.equal(acc.page, 12);
 	}
 });
 
@@ -1321,9 +1417,13 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 	};
 
 	// Must refuse the stale 1st-supplement overview.
-	assert.equal(resolveAcceptedTaxOverviewRow(taxOverview, 1, col, [unitDetail]), null);
-	assert.equal(resolveTaxOverviewPartialRow(taxOverview, 1, col, [unitDetail]), null);
-	assert.equal(resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]).size, 0);
+	const staleRow1 = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [unitDetail],
+		rows: [1],
+		fiscalYear: 2026,
+	});
+	assert.equal(staleRow1.size, 0);
 
 	// Even if a 2nd supplement changed Row 2 (which DOES have an unmapped line), a 1st-supplement overview is refused.
 	const row2Detail = enrichUnitDetail({
@@ -1428,8 +1528,13 @@ test("R1 F1: partial-row fallback refuses superseded 1st-supplement overview whe
 		breaks: [],
 		corrections: [],
 	};
-	assert.equal(resolveAcceptedTaxOverviewRow(row2Overview, 2, col, [row2Detail]), null);
-	assert.equal(resolveTaxOverviewPartialRow(row2Overview, 2, col, [row2Detail]), null);
+	const staleRow2 = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview: row2Overview,
+		unitDetails: [row2Detail],
+		rows: [2],
+		fiscalYear: 2026,
+	});
+	assert.equal(staleRow2.size, 0);
 });
 
 test("R1 F2: exact printed totals are never labelled rounded to 1,000 EUR, and the calculated remainder is marked as calculated and named accurately beside the ring", async () => {
@@ -1683,6 +1788,13 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		corrections: [],
 	};
 
+	const knownTaxOverviewByRow = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [unitDetail],
+		rows: [1],
+		fiscalYear: 2026,
+	});
+
 	// 1. Unit table supplement notice must omit 4051000 (623,000 vs 623,100 = 100 EUR <= 1,000 EUR) and keep 4013000.
 	const unitNotice = buildUnitTableSupplementNotice({
 		table: unitDetail.tables[0],
@@ -1690,8 +1802,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		detail: unitDetail,
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(unitNotice);
 	const unitItems = [...unitNotice.topChanges, ...unitNotice.allChanges];
@@ -1708,7 +1819,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(acctNotice);
 	const acctItems = [...acctNotice.topChanges, ...acctNotice.allChanges];
@@ -1928,8 +2039,17 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 		corrections: [],
 	};
 
-	const known = resolveTaxOverviewKnownAccountsForRow(taxOverview, 1, col, [unitDetail]);
-	assert.equal(known.get("4034000")?.amountEur, 0, "printed 0 EUR tax must be present in accountsByCode");
+	const knownTaxOverviewByRow = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [unitDetail],
+		rows: [1],
+		fiscalYear: 2026,
+	});
+	assert.equal(
+		knownTaxOverviewByRow.get(1)?.get("4034000")?.amountEur,
+		0,
+		"printed 0 EUR tax must be present in knownTaxOverviewByRow",
+	);
 
 	const unitNotice = buildUnitTableSupplementNotice({
 		table: unitDetail.tables[0],
@@ -1937,8 +2057,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		detail: unitDetail,
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(unitNotice);
 	const unitLines = [...unitNotice.topChanges, ...unitNotice.allChanges].map((c) => c.formattedLine);
@@ -1956,7 +2075,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(acctNotice);
 	const acctLines = [...acctNotice.topChanges, ...acctNotice.allChanges].map((c) => c.formattedLine);
@@ -2120,6 +2239,13 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		corrections: [],
 	};
 
+	const knownTaxOverviewByRow = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [unitDetail],
+		rows: [2],
+		fiscalYear: 2026,
+	});
+
 	const acctNotice = buildAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
@@ -2129,7 +2255,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(acctNotice);
 	const acctLines = [...acctNotice.topChanges, ...acctNotice.allChanges].map((c) => c.formattedLine);
@@ -2145,8 +2271,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		detail: unitDetail,
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(unitNotice);
 	const unitLines = [...unitNotice.topChanges, ...unitNotice.allChanges].map((c) => c.formattedLine);
@@ -2386,6 +2511,13 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 		corrections: [],
 	};
 
+	const knownTaxOverviewByRow = buildSyntheticKnownTaxOverviewByRow({
+		taxOverview,
+		unitDetails: [unitDetail],
+		rows: [1, 2, 15],
+		fiscalYear: 2026,
+	});
+
 	// Full-row topic (like `steuern`, where itemFilter matches every item in rows 1 & 2)
 	const taxesNotice = buildAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
@@ -2397,7 +2529,7 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(taxesNotice);
 	const taxesLines = [...taxesNotice.topChanges, ...taxesNotice.allChanges].map((c) =>
@@ -2425,7 +2557,7 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(leviesNotice);
 	const leviesLines = [...leviesNotice.topChanges, ...leviesNotice.allChanges].map((c) =>
@@ -2447,7 +2579,7 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 		originalDoc: origDoc,
 		supplements: [suppRef],
 		locale: "de",
-		taxOverview,
+		knownTaxOverviewByRow,
 	});
 	assert.ok(singleItemNotice);
 	const singleLines = [...singleItemNotice.topChanges, ...singleItemNotice.allChanges].map((c) => c.formattedLine);
@@ -2607,45 +2739,36 @@ test("review_1 L1: preliminary-report accounts use the unit's printed account na
 		corrections: [],
 	};
 	const details = new Map([["produktbudget-61100", unitDetail]]);
-
+	const topicTree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [{ ...unitNode, parent: null }],
+	};
+	const steuernTopic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "steuern",
+				name_de: "Steuern",
+				name_en: "Taxes",
+				codes: ["6.1.1"],
+				measure: "income",
+				items: ["4021000", "4051000", "4111000"],
+				items_group_rest: true,
+			},
+		],
+		budget: makeSingleYearBudget2026(20_197_800, 0),
+		taskTreesByPlanYear: new Map([[2026, topicTree]]),
+		detailsByPlanYear: new Map([[2026, details]]),
+		taxOverview,
+	}).topics[0];
+	const topicAccounts = findTopicYear(steuernTopic, 2026)?.accounts;
+	assert.ok(topicAccounts);
+	assert.equal(topicAccounts.entries.find((e) => e.item === "4021000")?.label, "Gemeindeanteil Einkommenssteuer");
 	assert.equal(
-		resolveUnitAccountLabel([unitDetail], 1, "4021000", "Einkommensteueranteil"),
-		"Gemeindeanteil Einkommenssteuer",
-	);
-	assert.equal(
-		resolveUnitAccountLabel([unitDetail], 1, "4051000", "Familienleistungsausgleich"),
+		topicAccounts.entries.find((e) => e.item === "4051000")?.label,
 		"Leistungen nach dem Familienleistungsausgleich",
 	);
-	assert.equal(
-		resolveUnitAccountLabel([unitDetail], 2, "4111000", "Schlüsselzuweisungen"),
-		"Schlüsselzuweisung vom Land",
-	);
-
-	const taskIndex = {
-		root: unitNode,
-		byId: new Map([["unit-611", unitNode]]),
-		childrenByParent: new Map(),
-		unitNodeBySlug: new Map([["produktbudget-61100", unitNode]]),
-	};
-	const topicAccounts = extractTopicAccountParts({
-		topic: {
-			id: "steuern",
-			name_de: "Steuern",
-			codes: ["6.1.1"],
-			measure: "income",
-			items: ["4021000", "4111000"],
-			itemsGroupRest: true,
-		},
-		resolved: { parts: [{ node: unitNode, code: "6.1.1.00", areaSlot: "slot-1" }] },
-		taskIndex,
-		detailsBySlug: details,
-		col,
-		locale: "de",
-		taxOverview,
-	});
-	assert.ok(topicAccounts);
-	assert.equal(topicAccounts.entries.find((e) => e.itemCode === "4021000")?.label, "Gemeindeanteil Einkommenssteuer");
-	assert.equal(topicAccounts.entries.find((e) => e.itemCode === "4111000")?.label, "Schlüsselzuweisung vom Land");
+	assert.equal(topicAccounts.entries.find((e) => e.item === "4111000")?.label, "Schlüsselzuweisung vom Land");
 });
 
 test("review_1 L2: multi-year and account supplement notices preserve original-plan page citations across two pages", () => {

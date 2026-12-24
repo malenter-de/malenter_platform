@@ -6,7 +6,16 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import type { AccountsKindFigures, Correction, Income, IncomeView, KindFigures, RowBlock, Table } from "./api/index.ts";
+import type {
+	AccountsKindFigures,
+	Correction,
+	Income,
+	IncomeView,
+	KindFigures,
+	RowBlock,
+	Table,
+	TopicList,
+} from "./api/index.ts";
 
 export const VALID_ROW_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
 	"ordinary_income",
@@ -55,6 +64,9 @@ const REFREEZE_HINT =
 
 export const INCOME_REFREEZE_HINT =
 	"This data release predates `getIncome` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const TOPICS_REFREEZE_HINT =
+	"This data release predates `getTopics` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
 export function assertValidRowBlock(block: unknown, context: string): asserts block is RowBlock {
 	if (typeof block !== "string" || !VALID_ROW_BLOCKS.has(block as RowBlock)) {
@@ -151,6 +163,18 @@ export function validateIncomePayload(income: Income | null | undefined, context
 	}
 	if (income.original_plan !== null && income.original_plan !== undefined) {
 		validateIncomeView(income.original_plan, `${context} original_plan`);
+	}
+}
+
+/** Validate a frozen `getTopics` answer, failing loudly if it predates `getTopics` or lacks required fields. */
+export function validateTopicsPayload(payload: TopicList | null | undefined, context: string): void {
+	if (!payload || typeof payload !== "object" || !Array.isArray(payload.topics)) {
+		throw new Error(`Missing or invalid topics answer on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
+	for (const topic of payload.topics) {
+		if (!topic || typeof topic.id !== "string" || !Array.isArray(topic.years)) {
+			throw new Error(`Malformed topic entry on ${context}. ${TOPICS_REFREEZE_HINT}`);
+		}
 	}
 }
 

@@ -18,12 +18,10 @@ import {
 	getIncome,
 	getLens,
 	getPlan,
-	getUnit,
+	getTopics,
 	type LensId,
 	loadAreaEnglishNames,
-	loadTopics,
 	resolveMunicipality,
-	type UnitDetail,
 } from "./api/index.ts";
 import {
 	getBranchNodes,
@@ -38,13 +36,6 @@ import {
 } from "./budget.ts";
 import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
 import { hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
-import {
-	collectTopicLeafUnits,
-	isTopicItemsMode,
-	resolveTopicParts,
-	validateTopicItemsAgainstDetails,
-	validateTopicsAgainstTrees,
-} from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 interface ViewEntry {
@@ -378,62 +369,20 @@ export async function getDirectoryPaths() {
 /** Static paths for per-year curated topic pages: /{year}/themen/{topic}/ and /en/{year}/topics/{topic}/. */
 export async function getTopicPaths() {
 	const selected = await resolveMunicipality();
-	const [budget, topics] = await Promise.all([getBudget(selected.area.ars), loadTopics(selected.area.ars)]);
-	if (topics.length === 0) return [];
-
-	// Load every released plan's task lens once and validate that no configured
-	// code or unit_name in topics.toml is dead across the release (review_3 M2).
-	const taskIndexByPlanYear = new Map<number, ReturnType<typeof indexLensTree>>();
-	for (const planSummary of budget.plans) {
-		const plan = await getPlan(budget.area.ars, planSummary.plan_year);
-		if (!plan.lenses.includes("task")) continue;
-		const tree = await getLens(budget.area.ars, planSummary.plan_year, "task");
-		taskIndexByPlanYear.set(planSummary.plan_year, indexLensTree(tree));
-	}
-	validateTopicsAgainstTrees(topics, taskIndexByPlanYear);
-
-	// Validate configured `items` selectors against detailed unit tables across all released plans (review_1 F1).
-	const itemsTopics = topics.filter(isTopicItemsMode);
-	if (itemsTopics.length > 0) {
-		const detailsByPlanYear = new Map<number, Map<string, UnitDetail>>();
-		await Promise.all(
-			[...taskIndexByPlanYear.entries()].map(async ([planYear, tree]) => {
-				const slugs = new Set<string>();
-				for (const topic of itemsTopics) {
-					for (const col of tree.root.figures) {
-						const res = resolveTopicParts(topic, tree, { fiscalYear: col.fiscal_year, role: col.role });
-						for (const leaf of collectTopicLeafUnits(res, tree)) {
-							if (leaf.unit?.slug) slugs.add(leaf.unit.slug);
-						}
-					}
-				}
-				if (slugs.size === 0) return;
-				const loaded = await Promise.all([...slugs].map((slug) => getUnit(budget.area.ars, planYear, slug)));
-				const bySlug = new Map<string, UnitDetail>();
-				for (const detail of loaded) {
-					bySlug.set(detail.unit.slug, detail);
-				}
-				detailsByPlanYear.set(planYear, bySlug);
-			}),
-		);
-		validateTopicItemsAgainstDetails(itemsTopics, taskIndexByPlanYear, detailsByPlanYear);
-	}
+	const topicsList = await getTopics(selected.area.ars);
+	if (topicsList.topics.length === 0) return [];
 
 	const paths: {
 		params: { year: string; topic: string };
 		props: { fiscalYear: number; topicId: string };
 	}[] = [];
 
-	for (const entry of collectViewEntries(budget, "default")) {
-		const taskIndex = taskIndexByPlanYear.get(entry.sourcePlanYear);
-		if (!taskIndex) continue;
-		const col = { fiscalYear: entry.fiscalYear, role: entry.fy.best.role };
-		for (const topic of topics) {
-			const resolved = resolveTopicParts(topic, taskIndex, col);
-			if (resolved.parts.length === 0) continue;
+	for (const topic of topicsList.topics) {
+		for (const y of topic.years) {
+			if (!y.has_page || y.parts.length === 0) continue;
 			paths.push({
-				params: { year: String(entry.fiscalYear), topic: topic.id },
-				props: { fiscalYear: entry.fiscalYear, topicId: topic.id },
+				params: { year: String(y.fiscal_year), topic: topic.id },
+				props: { fiscalYear: y.fiscal_year, topicId: topic.id },
 			});
 		}
 	}

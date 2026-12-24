@@ -18,9 +18,10 @@ import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { validateIncomePayload } from "../src/lib/row-blocks.ts";
 import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
-import { buildTopicPartsSupplementNotice, extractTopicAccountParts, resolveTopicParts } from "../src/lib/topics.ts";
+import { buildTopicPartsSupplementNotice, findTopicYear } from "../src/lib/topics.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -775,10 +776,8 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		["finanz-a", unitA],
 		["finanz-b", unitB],
 	]);
-	const topic = {
+	const topicCfg = {
 		id: "umlagen-items",
-		slugDe: "umlagen-items",
-		slugEn: "levies-items",
 		nameDe: "Umlagen",
 		nameEn: "Levies",
 		measure: "expenses",
@@ -790,27 +789,40 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		itemsGroupRest: false,
 		featured: false,
 	};
-	const col = { fiscalYear: 2026, role: "plan" };
-	const resolved = resolveTopicParts(topic, taskIndex, col);
-	const accountParts = extractTopicAccountParts({
-		topic,
-		resolved,
-		taskIndex,
-		detailsBySlug: details,
-		col,
-		locale: "de",
-	});
-	assert.ok(accountParts, "extractTopicAccountParts must resolve ordinary_expenses lines");
-	assert.deepEqual(accountParts.coveredBlockSlugs, [{ block: "ordinary_expenses", slugEn: "grants-and-levies" }]);
-	// Pass itemsGroupRest=true to buildTopicPartsSupplementNotice so row/block-slug filter alone must exclude Unit B's row 15!
+	const synthBudget = {
+		release: { label: "2026-01-01.1", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: origDoc,
+				supplements,
+				lenses: ["task"],
+				totals: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 81_000, result: 19_000 }],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: { income: 100_000, expenses: 81_000, result: 19_000 } },
+				planned: null,
+				accounts: null,
+			},
+		],
+	};
+	const builtTopic = buildSyntheticTopicsList({
+		topicConfigs: [topicCfg],
+		budget: synthBudget,
+		taskTreesByPlanYear: { 2026: tree },
+		detailsByPlanYear: { 2026: details },
+	}).topics[0];
+	const yd2026 = findTopicYear(builtTopic, 2026);
+	assert.ok(yd2026?.accounts, "backend topics must resolve ordinary_expenses lines");
+	assert.deepEqual(yd2026.accounts.covered_block_slugs, [{ block: "ordinary_expenses", slug_en: "grants-and-levies" }]);
 	const notice = buildTopicPartsSupplementNotice({
-		topic: { ...topic, itemsGroupRest: true },
-		topicName: "Umlagen",
-		measure: "expenses",
-		taskIndex,
-		currentUnitDetails: details,
-		accountParts,
-		col,
+		topic: builtTopic,
+		yearData: yd2026,
 		planYear: 2026,
 		originalDoc: origDoc,
 		supplements,
@@ -847,31 +859,16 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 	});
 	const unitBDropped = structuredClone(unitB);
 	unitBDropped.tables[0].lines[3].amounts = [null]; // 5372000 dropped in unit B (row 16 = 3_000, row 15 = 77_000!)
+	const builtDroppedTopic = buildSyntheticTopicsList({
+		topicConfigs: [{ ...topicCfg, itemsGroupRest: false }],
+		budget: synthBudget,
+		taskTreesByPlanYear: { 2026: tree },
+		detailsByPlanYear: { 2026: { "finanz-a": unitADropped, "finanz-b": unitBDropped } },
+	}).topics[0];
 	const briefFiles = renderCompactBriefs({
 		locale: "de",
 		site: "https://haushalt.example.invalid/",
-		budget: {
-			release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
-			area: { ars: "999990000000", name: "Musterstadt" },
-			plans: [
-				{
-					plan_year: 2026,
-					document: origDoc,
-					supplements,
-					lenses: ["task"],
-					totals: [{ fiscal_year: 2026, role: "plan", income: 100_000, expenses: 81_000, result: 19_000 }],
-				},
-			],
-			years: [
-				{
-					fiscal_year: 2026,
-					status: "plan",
-					best: { plan_year: 2026, role: "plan", totals: { income: 100_000, expenses: 81_000, result: 19_000 } },
-					planned: null,
-					accounts: null,
-				},
-			],
-		},
+		budget: synthBudget,
 		documents: [origDoc],
 		snapshots: new Map([
 			[
@@ -887,19 +884,10 @@ test("Review 3 L6: topic supplement notice and compact-brief dropped-row summary
 		]),
 		accountsByYear: new Map(),
 		incomeByYear: new Map(),
-		detailsByPlanYear: new Map([
-			[
-				2026,
-				new Map([
-					["finanz-a", unitADropped],
-					["finanz-b", unitBDropped],
-				]),
-			],
-		]),
 		supplementBundles: [],
 		population: null,
 		financeStats: null,
-		topics: [topic],
+		topics: [builtDroppedTopic],
 	});
 	const topicsFile = briefFiles.find((f) => f.topic === "topics");
 	assert.ok(topicsFile, "topics brief must be emitted");
@@ -1009,6 +997,32 @@ test("Review 4 L5: topic taxes cross-link appears iff the target income-taxes de
 		assert.ok(
 			withoutLink >= 2,
 			`expected at least 2 taxes topic pages without cross-link (2023 DE/EN), got ${withoutLink}`,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-arch-topics: old frozen release without topics.json aborts portal build with release-and-freeze-again hint", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-old-topics-release-"));
+	try {
+		const apiCopy = path.join(tmpBase, "api");
+		const distDir = path.join(tmpBase, "dist");
+		await cp(path.join(pkgRoot, "tests/fixture/api"), apiCopy, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		await cp(path.join(pkgRoot, "tests/fixture/manifest.json"), path.join(tmpBase, "manifest.json"));
+		// Remove topics.json to simulate a frozen release created before hh-arch-topics.
+		await rm(path.join(apiCopy, "v1/budget/999990000000/topics.json"));
+
+		const res = buildSiteToOutDir(apiCopy, distDir, {}, { allowFailure: true });
+		assert.notEqual(res.status, 0, "astro build must fail loudly when topics.json is absent");
+		const combined = `${res.stdout}\n${res.stderr}`;
+		assert.match(
+			combined,
+			/haushalt release.*haushalt freeze.*again/i,
+			`Expected explicit release-and-freeze-again instruction, got:\n${combined}`,
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

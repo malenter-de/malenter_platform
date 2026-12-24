@@ -44,25 +44,23 @@ import {
 	getPlan,
 	getPopulation,
 	getTaxOverview,
-	getUnit,
+	getTopics,
 	type Income,
 	type IncomeView,
 	type LensTree,
 	listDocuments,
-	loadTopics,
 	type Node,
 	type Plan,
 	type Population,
 	resolveMunicipality,
-	type Table,
 	type TaxOverview,
-	type TopicConfig,
-	type UnitDetail,
+	type Topic,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getChildTargetHref,
 	getColumnFigure,
+	getColumnFigureIndex,
 	getNavigableYears,
 	getPlanningYears,
 	hasAccountsResult,
@@ -86,20 +84,10 @@ import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./i
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
-import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
+import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, requireRowBlock } from "./row-blocks.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import {
-	collectTopicLeafUnits,
-	extractAccountsInterest,
-	extractNodeFinancialInterest,
-	extractTopicAccountParts,
-	isTopicItemsMode,
-	prepareTopicYears,
-	resolveTopicParts,
-	topicDisplayName,
-	validateTopicsAgainstTrees,
-} from "./topics.ts";
+import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 /** Hard character limit for every plain-text brief file. */
@@ -131,11 +119,10 @@ export interface CompactBriefInputs {
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
 	incomeByYear?: ReadonlyMap<number, Income>;
-	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
 	supplementBundles: readonly SupplementBundle[];
 	population: Population | null;
 	financeStats: FinanceStats | null;
-	topics: readonly TopicConfig[];
+	topics: readonly Topic[];
 	taxOverview?: TaxOverview | null;
 	maxChars?: number;
 }
@@ -292,16 +279,68 @@ function resultWithWord(val: number | null | undefined, locale: Locale, fb: stri
 	return fill(val > 0 ? cb.sec4ResultSurplus : val < 0 ? cb.sec4ResultDeficit : cb.sec4ResultBalanced, { amount });
 }
 
+function readAccountsInterest(accounts: AnnualAccounts | undefined): {
+	paid: number | null;
+	received: number | null;
+} | null {
+	if (!accounts) return null;
+	const colIdx = accounts.columns.findIndex((c) => c.fiscal_year === accounts.fiscal_year && c.role === "actual");
+	if (colIdx === -1) return null;
+	let paid = 0;
+	let hasPaid = false;
+	let received = 0;
+	let hasReceived = false;
+	for (const kind of accounts.result) {
+		if (requireRowBlock(kind, `accounts result row ${kind.row}`) !== "financial") continue;
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		if (amt === null) continue;
+		if (kind.sign === -1) {
+			paid += amt;
+			hasPaid = true;
+		} else if (kind.sign === 1) {
+			received += amt;
+			hasReceived = true;
+		}
+	}
+	return { paid: hasPaid ? paid : null, received: hasReceived ? received : null };
+}
+
+function readNodeInterest(
+	node: Node | null | undefined,
+	col: ColumnRef,
+): { paid: number | null; received: number | null } {
+	if (!node?.kinds?.length) return { paid: null, received: null };
+	const colIdx = getColumnFigureIndex(node.figures, col);
+	if (colIdx === -1) return { paid: null, received: null };
+	let paid = 0;
+	let hasPaid = false;
+	let received = 0;
+	let hasReceived = false;
+	for (const kind of node.kinds) {
+		if (requireRowBlock(kind, `node kind row ${kind.row}`) !== "financial") continue;
+		const amt = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
+		if (amt === null) continue;
+		if (kind.sign === -1) {
+			paid += amt;
+			hasPaid = true;
+		} else if (kind.sign === 1) {
+			received += amt;
+			hasReceived = true;
+		}
+	}
+	return { paid: hasPaid ? paid : null, received: hasReceived ? received : null };
+}
+
 function yearInterest(
 	fy: FiscalYear,
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>,
 	snapshots: ReadonlyMap<number, PlanSnapshot>,
 ): { paid: number | null; received: number | null; net: number | null } {
-	const res = hasAccountsResult(fy) ? extractAccountsInterest(accountsByYear.get(fy.fiscal_year)) : null;
+	const res = hasAccountsResult(fy) ? readAccountsInterest(accountsByYear.get(fy.fiscal_year)) : null;
 	const picked =
 		res && (res.paid !== null || res.received !== null)
 			? res
-			: extractNodeFinancialInterest(snapshots.get(fy.best.plan_year)?.taskIndex?.root, {
+			: readNodeInterest(snapshots.get(fy.best.plan_year)?.taskIndex?.root, {
 					fiscalYear: fy.fiscal_year,
 					role: fy.best.role,
 				});
@@ -344,41 +383,6 @@ function formatHeldBack(doc: Document, locale: Locale): string {
 		})
 		.join("; ");
 	return details ? `${countText} (${details})` : countText;
-}
-
-function sumTopicRowHeaders(
-	units: readonly Node[],
-	details: ReadonlyMap<string, UnitDetail>,
-	target: { row: number; block?: Table["lines"][number]["block"]; slugEn?: string },
-	col: ColumnRef,
-): { inForceRowSum: number | null; rowLabel: string | null } {
-	let sum = 0;
-	let hasSum = false;
-	let rowLabel: string | null = null;
-	const matchesTarget = (line: Table["lines"][number]): boolean =>
-		target.block !== undefined && target.slugEn !== undefined
-			? line.block === target.block && line.slug_en === target.slugEn
-			: line.row === target.row;
-	for (const u of units) {
-		const det = u.unit?.slug ? details.get(u.unit.slug) : undefined;
-		const rts = det?.tables.filter((t) => t.statement === "result") ?? [];
-		const tbl =
-			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item !== null && l.breakdown !== false)) ??
-			rts.find((t) => t.detailed && t.lines.some((l) => matchesTarget(l))) ??
-			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item === null));
-		const ci = tbl ? tbl.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role) : -1;
-		if (!tbl || ci === -1) continue;
-		const hdr = tbl.lines.find((l) => matchesTarget(l) && l.item === null);
-		if (hdr) {
-			if (!rowLabel && hdr.label) rowLabel = normalizePrintedLabel(hdr.label);
-			const v = hdr.amounts[ci] ?? null;
-			if (v !== null) {
-				sum += v;
-				hasSum = true;
-			}
-		}
-	}
-	return { inForceRowSum: hasSum ? sum : null, rowLabel };
 }
 
 function resolveMainArea(node: Node, idx: LensIndex, locale: Locale, fallback: string): AreaTag {
@@ -1492,7 +1496,7 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 
 function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, dash, navYears, planByYear } = ctx;
-	const { budget, snapshots, accountsByYear, detailsByPlanYear, topics, taxOverview } = ctx.inp;
+	const { topics } = ctx.inp;
 	const missing = cb.notReported;
 	const taxesPath = briefTopicRoute(locale, "taxes");
 	const lines: string[] = [`## ${cb.sec8Heading}`, ""];
@@ -1502,66 +1506,23 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 	} else {
 		lines.push(cb.sec8Intro, "");
 		for (const topic of topics) {
-			const synonyms = locale === "de" ? topic.synonymsDe : topic.synonymsEn;
-			const topicYears = prepareTopicYears(topic, budget, snapshots, locale, "neutral", {
-				accountsByYear,
-				detailsByPlanYear,
-				taxOverview,
-			});
+			const synonyms = locale === "de" ? topic.synonyms_de : topic.synonyms_en;
+			const topicYears = prepareTopicYears(topic, locale, "neutral");
 			const droppedByYear = new Map<number, { row: number; label: string; amount: number }[]>();
 			const pageYears: number[] = [];
 			let newestFy: FiscalYear | null = null;
 
 			for (const fy of navYears) {
-				const idx = snapshots.get(fy.best.plan_year)?.taskIndex ?? null;
-				if (!idx) continue;
-				const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: fy.best.role };
-				const res = resolveTopicParts(topic, idx, col);
-				if (!res.parts.length) continue;
+				const yearData = findTopicYear(topic, fy.fiscal_year);
+				if (!yearData || !yearData.has_page || yearData.parts.length === 0) continue;
 				pageYears.push(fy.fiscal_year);
-				const dets = detailsByPlanYear.get(fy.best.plan_year);
-				const accParts =
-					isTopicItemsMode(topic) && dets?.size
-						? extractTopicAccountParts({
-								topic,
-								resolved: res,
-								taskIndex: idx,
-								detailsBySlug: dets,
-								col,
-								locale,
-								taxOverview,
-							})
-						: null;
+				const accParts = yearData.accounts;
 				if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
-					const rowTargets = new Map<
-						string,
-						{ row: number; block?: Table["lines"][number]["block"]; slugEn?: string }
-					>();
-					for (const d of accParts.droppedOriginalItems) {
-						const key = d.block && d.slugEn ? `${d.block}:${d.slugEn}` : `row:${d.row}`;
-						const existing = rowTargets.get(key);
-						if (!existing || d.row < existing.row) {
-							rowTargets.set(key, { row: d.row, block: d.block, slugEn: d.slugEn });
-						}
-					}
-					const rowSums =
-						accParts.mode === "rows-fallback"
-							? accParts.entries
-									.filter((e) => e.row !== null)
-									.map((e) => ({ row: e.row as number, label: normalizePrintedLabel(e.label), amount: e.amount }))
-							: [...rowTargets.values()]
-									.sort((a, b) => a.row - b.row)
-									.flatMap((target) => {
-										const rep = sumTopicRowHeaders(
-											collectTopicLeafUnits(res, idx),
-											dets as ReadonlyMap<string, UnitDetail>,
-											target,
-											col,
-										);
-										return rep.inForceRowSum !== null && rep.rowLabel
-											? [{ row: target.row, label: rep.rowLabel, amount: rep.inForceRowSum }]
-											: [];
-									});
+					const rowSums = accParts.dropped_row_summaries.map((s) => ({
+						row: s.row,
+						label: normalizePrintedLabel(s.label),
+						amount: s.amount_eur,
+					}));
 					if (rowSums.length) {
 						droppedByYear.set(fy.fiscal_year, rowSums);
 						continue;
@@ -1573,32 +1534,29 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 			lines.push(`### ${topicDisplayName(topic, locale)}`);
 			if (synonyms.length) lines.push(`- ${cb.sec8SynonymsLabel}: ${synonyms.join(", ")}`);
 			if (newestFy && !isTopicItemsMode(topic)) {
-				const res = resolveTopicParts(topic, snapshots.get(newestFy.best.plan_year)?.taskIndex ?? null, {
-					fiscalYear: newestFy.fiscal_year,
-					role: newestFy.best.role,
-				});
+				const newestData = findTopicYear(topic, newestFy.fiscal_year);
 				const status = fyStatus(newestFy, planByYear, locale);
 				const summary =
 					topic.measure === "interest"
 						? fill(cb.sec8NewestSummaryInterest, {
 								year: newestFy.fiscal_year,
 								status,
-								paid: fmtEuro(res.totalExpenses, locale, missing),
-								received: fmtEuro(res.totalIncome, locale, missing),
-								net: fmtEuro(res.totalResult, locale, missing, true),
+								paid: fmtEuro(newestData?.interest_paid_eur ?? null, locale, missing),
+								received: fmtEuro(newestData?.interest_income_eur ?? null, locale, missing),
+								net: fmtEuro(newestData?.net_interest_eur ?? null, locale, missing, true),
 							})
 						: topic.measure === "income"
 							? fill(cb.sec8NewestSummaryIncome, {
 									year: newestFy.fiscal_year,
 									status,
-									income: fmtEuro(res.totalIncome, locale, missing),
+									income: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
 								})
 							: fill(cb.sec8NewestSummaryExpenses, {
 									year: newestFy.fiscal_year,
 									status,
-									expenses: fmtEuro(res.totalExpenses, locale, missing),
-									income: fmtEuro(res.totalIncome, locale, missing),
-									subsidy: fmtEuro(res.totalSubsidy, locale, missing, true),
+									expenses: fmtEuro(newestData?.amount_eur ?? null, locale, missing),
+									income: fmtEuro(newestData?.own_income_eur ?? null, locale, missing),
+									subsidy: fmtEuro(newestData?.subsidy_eur ?? null, locale, missing, true),
 								});
 				lines.push(`- ${summary}`);
 			}
@@ -1937,12 +1895,13 @@ export async function loadAndRenderCompactBriefs(
 ): Promise<CompactBriefFile[]> {
 	const selected = await resolveMunicipality();
 	const ars = selected.area.ars;
-	const [population, financeStats, topics, taxOverview] = await Promise.all([
+	const [population, financeStats, topicsList, taxOverview] = await Promise.all([
 		getPopulation(ars, selected.area.name),
 		getFinanceStats(ars, selected.area.name),
-		loadTopics(ars),
+		getTopics(ars),
 		getTaxOverview(ars),
 	]);
+	const topics = topicsList.topics;
 	const key = [
 		locale,
 		site?.origin ?? "",
@@ -1961,11 +1920,6 @@ export async function loadAndRenderCompactBriefs(
 	const promise = (async () => {
 		const [budget, docList] = await Promise.all([getBudget(ars), listDocuments(ars)]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
-		if (topics.length) {
-			const trees = new Map<number, LensIndex>();
-			for (const [py, snap] of snapshots) if (snap.taskIndex) trees.set(py, snap.taskIndex);
-			validateTopicsAgainstTrees(topics, trees);
-		}
 		const [accountsByYear, incomeByYear] = await Promise.all([
 			(async () => {
 				const map = new Map<number, AnnualAccounts>();
@@ -1981,28 +1935,6 @@ export async function loadAndRenderCompactBriefs(
 				(budget.years ?? []).map((fy) => fy.fiscal_year),
 			),
 		]);
-		const detailsByPlanYear = new Map<number, Map<string, UnitDetail>>();
-		for (const p of budget.plans) {
-			const idx = snapshots.get(p.plan_year)?.taskIndex;
-			if (!idx) continue;
-			const map = new Map<string, UnitDetail>();
-			const extra = new Set<string>();
-			for (const topic of topics) {
-				if (!isTopicItemsMode(topic)) continue;
-				for (const c of idx.root.figures) {
-					for (const leaf of collectTopicLeafUnits(
-						resolveTopicParts(topic, idx, { fiscalYear: c.fiscal_year, role: c.role }),
-						idx,
-					)) {
-						if (leaf.unit?.slug) extra.add(leaf.unit.slug);
-					}
-				}
-			}
-			for (const detail of await Promise.all([...extra].map((slug) => getUnit(ars, p.plan_year, slug)))) {
-				map.set(detail.unit.slug, detail);
-			}
-			detailsByPlanYear.set(p.plan_year, map);
-		}
 		const supplementBundles: SupplementBundle[] = [];
 		for (const p of [...budget.plans].filter((x) => x.supplements?.length).sort((a, b) => b.plan_year - a.plan_year)) {
 			const plan = await getPlan(ars, p.plan_year);
@@ -2027,7 +1959,6 @@ export async function loadAndRenderCompactBriefs(
 			snapshots,
 			accountsByYear,
 			incomeByYear,
-			detailsByPlanYear,
 			supplementBundles,
 			population,
 			financeStats,

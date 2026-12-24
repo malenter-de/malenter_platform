@@ -35,21 +35,20 @@ import {
 	getPopulationReleaseFileList,
 	getReleaseFileList,
 	getTaxOverview,
+	getTopics,
 	type LensId,
 	listDocuments,
-	loadTopics,
 	type Node,
 	readOpenApiSpec,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
-import { getNavigableYears, indexLensTree } from "../lib/budget.ts";
+import { getNavigableYears } from "../lib/budget.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
-import { resolveTopicParts } from "../lib/topics.ts";
 
 function joinPath(...segments: (string | number)[]): string {
 	return `/${segments.map(String).join("/")}`;
@@ -75,7 +74,7 @@ export const GET: APIRoute = async ({ site }) => {
 		populationFiles,
 		financeStats,
 		financeStatsFiles,
-		topics,
+		topicsList,
 	] = await Promise.all([
 		getBudget(ars),
 		listDocuments(ars),
@@ -85,8 +84,9 @@ export const GET: APIRoute = async ({ site }) => {
 		getPopulationReleaseFileList(),
 		getFinanceStats(ars, selected.area.name),
 		getFinanceStatsReleaseFileList(),
-		loadTopics(ars),
+		getTopics(ars),
 	]);
+	const topics = topicsList.topics;
 	const t = copy.en.llms;
 
 	const abs = (pathname: string) => (site ? new URL(pathname, site).href : pathname);
@@ -208,44 +208,29 @@ export const GET: APIRoute = async ({ site }) => {
 	const directoryDeUrl = newestNavYear !== null ? abs(directoryRoute("de", newestNavYear)) : null;
 	const directoryEnUrl = newestNavYear !== null ? abs(directoryRoute("en", newestNavYear)) : null;
 
-	// Resolve live curated topic pages for the newest matching navigable year.
+	// Resolve live curated topic pages for the newest matching navigable year from `getTopics`.
 	const topicPageLines: string[] = [];
 	let topicPagesYear: number | null = null;
-	if (topics.length > 0 && navigableYears.length > 0) {
-		const taskIndexByPlanYear = new Map<number, ReturnType<typeof indexLensTree>>();
-		if (samplePlanYear !== null && sampleLensTree && primaryLens === "task") {
-			taskIndexByPlanYear.set(samplePlanYear, indexLensTree(sampleLensTree));
-		}
-		for (const fy of navigableYears) {
-			if (!taskIndexByPlanYear.has(fy.best.plan_year)) {
-				const plan = await getPlan(ars, fy.best.plan_year);
-				if (plan.lenses.includes("task")) {
-					const tree = await getLens(ars, fy.best.plan_year, "task");
-					taskIndexByPlanYear.set(fy.best.plan_year, indexLensTree(tree));
-				}
-			}
-		}
+	if (topics.length > 0) {
 		for (const topic of topics) {
-			for (const fy of navigableYears) {
-				const idx = taskIndexByPlanYear.get(fy.best.plan_year);
-				if (!idx) continue;
-				const resolved = resolveTopicParts(topic, idx, { fiscalYear: fy.fiscal_year, role: fy.best.role });
-				if (resolved.parts.length === 0) continue;
-				if (topicPagesYear === null) topicPagesYear = fy.fiscal_year;
-				const deUrl = abs(topicRoute("de", fy.fiscal_year, topic.id));
-				const enUrl = abs(topicRoute("en", fy.fiscal_year, topic.id));
-				const line =
-					topic.codes.length > 0
-						? fill(t.topicPageItemWithCodes, {
-								name: topic.nameEn,
-								codes: topic.codes.join(", "),
-								deUrl,
-								enUrl,
-							})
-						: fill(t.topicPageItemWithoutCodes, { name: topic.nameEn, deUrl, enUrl });
-				topicPageLines.push(`- ${line}`);
-				break;
-			}
+			const pageYears = topic.years
+				.filter((y) => y.has_page && y.parts.length > 0)
+				.sort((a, b) => b.fiscal_year - a.fiscal_year);
+			const newest = pageYears[0];
+			if (!newest) continue;
+			if (topicPagesYear === null) topicPagesYear = newest.fiscal_year;
+			const deUrl = abs(topicRoute("de", newest.fiscal_year, topic.id));
+			const enUrl = abs(topicRoute("en", newest.fiscal_year, topic.id));
+			const line =
+				topic.codes.length > 0
+					? fill(t.topicPageItemWithCodes, {
+							name: topic.name_en,
+							codes: topic.codes.join(", "),
+							deUrl,
+							enUrl,
+						})
+					: fill(t.topicPageItemWithoutCodes, { name: topic.name_en, deUrl, enUrl });
+			topicPageLines.push(`- ${line}`);
 		}
 	}
 
