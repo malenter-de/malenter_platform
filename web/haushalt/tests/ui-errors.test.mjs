@@ -1182,6 +1182,183 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 				`H1: clicking a[data-flow-link]#${i} after upper-left approach + 30 px move must navigate to ${probe.href}, stayed at ${landed}`,
 			);
 		}
+
+		// Review 1 H1 (viewport visibility): tooltip must be visible inside the viewport for every band
+		// at 1280x800 (diagram top at window top) and on touch phones 375x700 & 320x640 (tapped band).
+		await browser.setViewport(1280, 800);
+		await browser.goto(`${srv.origin}/2026/`);
+		await browser.eval(`document.querySelector("[data-flow-stage]").scrollIntoView({ block: "start" })`);
+		const desktopBands = await browser.eval(`(() => {
+			const wrap = document.querySelector("[data-flow-wrap]");
+			const bands = [...wrap.querySelectorAll(".flow-svg-desktop [data-flow-id]")];
+			return bands.map((el, idx) => {
+				const r = el.getBoundingClientRect();
+				for (let y = Math.ceil(r.top + 3); y <= Math.floor(r.bottom - 3); y += 4) {
+					for (let x = Math.ceil(r.left + 3); x <= Math.floor(r.right - 3); x += 8) {
+						const hit = document.elementFromPoint(x, y);
+						if (hit && hit.closest("[data-flow-id]") === el) {
+							return { idx, id: el.dataset.flowId, x, y };
+						}
+					}
+				}
+				return { idx, id: el.dataset.flowId, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+			});
+		})()`);
+		assert.ok(desktopBands.length >= 8, `expected >= 8 desktop flow bands/nodes, got ${desktopBands.length}`);
+
+		for (const band of desktopBands) {
+			await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: band.x, y: band.y });
+			await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+			const vis = await browser.eval(`(() => {
+				const tip = document.querySelector("[data-flow-tip]");
+				const stage = document.querySelector("[data-flow-stage]");
+				const tr = tip.getBoundingClientRect();
+				const sr = stage.getBoundingClientRect();
+				return {
+					hidden: tip.hidden,
+					text: tip.textContent?.trim() ?? "",
+					top: Math.round(tr.top),
+					bottom: Math.round(tr.bottom),
+					left: Math.round(tr.left),
+					right: Math.round(tr.right),
+					stageBottom: Math.round(sr.bottom),
+				};
+			})()`);
+			assert.equal(vis.hidden, false, `H1 1280x800 band ${band.id}: tooltip must be visible`);
+			assert.ok(vis.text.length > 0, `H1 1280x800 band ${band.id}: tooltip must have text`);
+			assert.ok(
+				vis.top >= 0 && vis.bottom <= 800,
+				`H1 1280x800 band ${band.id}: tooltip [${vis.top}, ${vis.bottom}] must stay inside 800 px viewport`,
+			);
+			assert.ok(
+				vis.bottom <= vis.stageBottom + 2,
+				`H1 1280x800 band ${band.id}: tooltip bottom (${vis.bottom}) must stay within stage (${vis.stageBottom})`,
+			);
+		}
+
+		// Touch phone viewport visibility at 375x700 and 320x640.
+		for (const [vw, vh] of [
+			[375, 700],
+			[320, 640],
+		]) {
+			await browser.setViewport(vw, vh);
+			await browser.goto(`${srv.origin}/2026/`);
+			const mobCount = await browser.eval(`document.querySelectorAll(".flow-svg-mobile [data-flow-id]").length`);
+			assert.ok(mobCount >= 8, `H1 ${vw}x${vh}: expected >= 8 mobile flow bands/nodes, got ${mobCount}`);
+			for (let idx = 0; idx < mobCount; idx += 1) {
+				const pt = await browser.eval(`(() => {
+					const el = document.querySelectorAll(".flow-svg-mobile [data-flow-id]")[${idx}];
+					el.scrollIntoView({ block: "center" });
+					const r = el.getBoundingClientRect();
+					for (let y = Math.ceil(r.top + 2); y <= Math.floor(r.bottom - 2); y += 3) {
+						for (let x = Math.ceil(r.left + 2); x <= Math.floor(r.right - 2); x += 6) {
+							const hit = document.elementFromPoint(x, y);
+							if (hit && hit.closest("[data-flow-id]") === el) {
+								return { id: el.dataset.flowId, x, y };
+							}
+						}
+					}
+					return { id: el.dataset.flowId, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+				})()`);
+				await browser.send("Input.dispatchTouchEvent", {
+					type: "touchStart",
+					touchPoints: [{ x: pt.x, y: pt.y, id: 1 }],
+				});
+				await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+				const vis = await browser.eval(`(() => {
+					const tip = document.querySelector("[data-flow-tip]");
+					const tr = tip.getBoundingClientRect();
+					return { hidden: tip.hidden, top: Math.round(tr.top), bottom: Math.round(tr.bottom), text: tip.textContent?.trim() ?? "" };
+				})()`);
+				assert.equal(vis.hidden, false, `H1 ${vw}x${vh} touch band ${pt.id}: tooltip must open`);
+				assert.ok(
+					vis.top >= 0 && vis.bottom <= vh,
+					`H1 ${vw}x${vh} touch band ${pt.id}: tooltip [${vis.top}, ${vis.bottom}] must stay inside ${vh} px viewport`,
+				);
+				// Escape to clear before testing the next band so tapping the same/next band is fresh.
+				await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+				await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+			}
+		}
+
+		// Review 1 H2 (WCAG 1.4.13 Hoverable): moving pointer in 6 px steps along a straight line
+		// from every desktop band to the tooltip centre must keep the exact same tooltip text open.
+		for (const [vw, vh] of [
+			[1280, 800],
+			[1280, 900],
+			[768, 900],
+		]) {
+			await browser.setViewport(vw, vh);
+			await browser.goto(`${srv.origin}/2026/`);
+			await browser.eval(`document.querySelector("[data-flow-stage]").scrollIntoView({ block: "center" })`);
+			const bands = await browser.eval(`(() => {
+				const wrap = document.querySelector("[data-flow-wrap]");
+				return [...wrap.querySelectorAll(".flow-svg-desktop [data-flow-id]")].map((el) => {
+					const r = el.getBoundingClientRect();
+					for (let y = Math.ceil(r.top + 3); y <= Math.floor(r.bottom - 3); y += 4) {
+						for (let x = Math.ceil(r.left + 3); x <= Math.floor(r.right - 3); x += 8) {
+							const hit = document.elementFromPoint(x, y);
+							if (hit && hit.closest("[data-flow-id]") === el) {
+								return { id: el.dataset.flowId, x, y };
+							}
+						}
+					}
+					return { id: el.dataset.flowId, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+				});
+			})()`);
+			assert.ok(bands.length >= 8, `H2 ${vw}x${vh}: expected >= 8 bands`);
+
+			for (const band of bands) {
+				// Clear any prior hover first by moving outside wrap.
+				await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+				await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+				await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+				// Hover band.
+				await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: band.x, y: band.y });
+				await browser.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+				const initial = await browser.eval(`(() => {
+					const tip = document.querySelector("[data-flow-tip]");
+					const tr = tip.getBoundingClientRect();
+					return {
+						hidden: tip.hidden,
+						text: tip.textContent?.trim() ?? "",
+						tx: Math.round(tr.left + tr.width / 2),
+						ty: Math.round(tr.top + tr.height / 2),
+					};
+				})()`);
+				assert.equal(initial.hidden, false, `H2 ${vw}x${vh} band ${band.id}: tooltip must open on hover`);
+				assert.ok(initial.text.length > 0, `H2 ${vw}x${vh} band ${band.id}: tooltip must have text`);
+
+				// Step in 6 px increments along a straight line from (band.x, band.y) to (tx, ty).
+				const dist = Math.hypot(initial.tx - band.x, initial.ty - band.y);
+				const steps = Math.max(2, Math.ceil(dist / 6));
+				for (let s = 1; s <= steps; s += 1) {
+					const mx = Math.round(band.x + ((initial.tx - band.x) * s) / steps);
+					const my = Math.round(band.y + ((initial.ty - band.y) * s) / steps);
+					await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mx, y: my });
+				}
+				const arrived = await browser.eval(`(() => {
+					const wrap = document.querySelector("[data-flow-wrap]");
+					const tip = document.querySelector("[data-flow-tip]");
+					return {
+						hasActive: wrap.classList.contains("has-active"),
+						hidden: tip.hidden,
+						text: tip.textContent?.trim() ?? "",
+					};
+				})()`);
+				assert.equal(
+					arrived.hidden,
+					false,
+					`H2 ${vw}x${vh} band ${band.id}: tooltip closed during 6 px pointer travel from (${band.x},${band.y}) to (${initial.tx},${initial.ty})`,
+				);
+				assert.equal(
+					arrived.text,
+					initial.text,
+					`H2 ${vw}x${vh} band ${band.id}: tooltip text changed during 6 px pointer travel`,
+				);
+			}
+		}
 	} finally {
 		await browser.close();
 		await srv.close();
