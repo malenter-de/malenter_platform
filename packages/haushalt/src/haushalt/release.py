@@ -541,6 +541,7 @@ class ReleaseResult:
     accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
     income_checks: tuple[IncomeCheckRow, ...] = ()
     topics_count: int = 0
+    topics_validated: bool = True
     tax_overview_rows: int = 0
     tax_overview_corrections: tuple[TaxOverviewCorrectionRecord, ...] = ()
     tax_overview_accounts_diffs: tuple[TaxOverviewAccountsDiff, ...] = ()
@@ -3917,9 +3918,14 @@ def release(
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
-            if snapshot is not None and (all_topics or instance.questions):
-                validate_topics_against_release(
-                    all_topics, snapshot, question_slots=instance.questions
+            topics_validated = True
+            if all_topics or instance.questions:
+                topics_validated = (
+                    validate_topics_against_release(
+                        all_topics, snapshot, question_slots=instance.questions
+                    )
+                    if snapshot is not None
+                    else False
                 )
             _insert_published_topics(
                 cur,
@@ -4025,6 +4031,7 @@ def release(
         accounts_checks=accounts_checks,
         income_checks=income_checks,
         topics_count=len(all_topics),
+        topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
         tax_overview_corrections=tax_reconciled.corrections,
         tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
@@ -4252,7 +4259,8 @@ def format_release_summary(result: ReleaseResult) -> str:
             )
 
     if result.topics_count:
-        lines.append(f"curated topics: {result.topics_count} validated")
+        status = "validated" if result.topics_validated else "not checked"
+        lines.append(f"curated topics: {result.topics_count} {status}")
 
     return "\n".join(lines)
 

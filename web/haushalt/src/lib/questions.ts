@@ -76,7 +76,13 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, TOPICS_REFREEZE_HINT } from "./row-blocks.ts";
+import {
+	findKindBySlugEn,
+	KIND_SLUG_STAFF,
+	KIND_SLUG_TAXES,
+	TOPICS_QUESTIONS_STALE_HINT,
+	TOPICS_REFREEZE_HINT,
+} from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
@@ -198,7 +204,7 @@ function validateQuestionTargetsForConfig(
 	}
 	if (stale.length > 0) {
 		throw new Error(
-			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_REFREEZE_HINT}`,
+			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_QUESTIONS_STALE_HINT}`,
 		);
 	}
 }

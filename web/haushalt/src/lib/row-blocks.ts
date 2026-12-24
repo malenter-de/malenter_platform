@@ -68,6 +68,9 @@ export const INCOME_REFREEZE_HINT =
 export const TOPICS_REFREEZE_HINT =
 	"This data release predates `getTopics` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
+export const TOPICS_QUESTIONS_STALE_HINT =
+	"instance.toml [questions] changed since this release was frozen. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
 export function assertValidRowBlock(block: unknown, context: string): asserts block is RowBlock {
 	if (typeof block !== "string" || !VALID_ROW_BLOCKS.has(block as RowBlock)) {
 		throw new Error(`Missing or invalid row block on ${context}. ${REFREEZE_HINT}`);

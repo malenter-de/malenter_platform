@@ -3165,13 +3165,17 @@ def validate_topics_against_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     question_slots: Sequence[QuestionSlotConfig] = (),
-) -> None:
+) -> bool:
     """Validate every ``codes``, ``unit_names``, and ``items`` selector across all plans.
 
+    Returns ``True`` when validation ran (or nothing needed checking) and
+    ``False`` when no readable plan task tree existed to check against.
     Raises :class:`TopicsValidationError` listing every dead selector.
     """
-    if (not topics and not question_slots) or not task_trees_by_plan_year:
-        return
+    if not topics and not question_slots:
+        return True
+    if not task_trees_by_plan_year:
+        return False
 
     indexes: dict[int, _LensIndex] = {}
     all_nodes: list[Mapping[str, Any]] = []
@@ -3185,18 +3189,18 @@ def validate_topics_against_loaders(
                 all_nodes.append(node)
 
     if not all_nodes:
-        return
+        return False
 
-    dead: list[str] = []
+    dead_topics: list[str] = []
     for topic in topics:
         for code_pat in topic.codes:
             if not any(code_matches_pattern(_node_code(n), code_pat) for n in all_nodes):
-                dead.append(
+                dead_topics.append(
                     f'topic "{topic.id}": code "{code_pat}" matched no node in any plan year'
                 )
         for name_pat in topic.unit_names:
             if not any(unit_name_matches_pattern(n, name_pat) for n in all_nodes):
-                dead.append(
+                dead_topics.append(
                     f'topic "{topic.id}": unit_name "{name_pat}" matched no unit in any plan year'
                 )
 
@@ -3234,26 +3238,33 @@ def validate_topics_against_loaders(
             if not any(
                 has_nz and item_matches_pattern(item_c, lbl, pat) for item_c, lbl, has_nz in lines
             ):
-                dead.append(
+                dead_topics.append(
                     f'topic "{topic.id}": item "{pat}" matched no non-zero account line in any detailed plan year'
                 )
 
     topic_ids = {t.id for t in topics}
+    dead_questions: list[str] = []
     for qs in question_slots:
         if qs.topic_id is not None and qs.topic_id not in topic_ids:
-            dead.append(
+            dead_questions.append(
                 f'[questions].{qs.slot}: topic "{qs.topic_id}" does not exist in topics.toml'
             )
         for code_pat in qs.codes:
             if not any(code_matches_pattern(_node_code(n), code_pat) for n in all_nodes):
-                dead.append(
+                dead_questions.append(
                     f'[questions].{qs.slot}: code "{code_pat}" matched no node in any plan year'
                 )
 
-    if dead:
-        bullet_list = "\n- ".join(dead)
-        msg = f"Dead entries in topics.toml:\n- {bullet_list}"
-        raise TopicsValidationError(msg)
+    if dead_topics or dead_questions:
+        sections: list[str] = []
+        if dead_topics:
+            sections.append("Dead entries in topics.toml:\n- " + "\n- ".join(dead_topics))
+        if dead_questions:
+            sections.append(
+                "Dead entries in instance.toml [questions]:\n- " + "\n- ".join(dead_questions)
+            )
+        raise TopicsValidationError("\n".join(sections))
+    return True
 
 
 def validate_topics_against_release(
@@ -3262,10 +3273,10 @@ def validate_topics_against_release(
     *,
     product_areas: Mapping[str, str] | None = None,
     question_slots: Sequence[QuestionSlotConfig] = (),
-) -> None:
+) -> bool:
     """Validate ``topics`` and ``question_slots`` against every released plan in ``data``."""
     if not topics and not question_slots:
-        return
+        return True
     from haushalt.answers import ProblemError, get_budget, get_lens, get_plan, get_unit
 
     ars = data.release.ars
@@ -3291,7 +3302,7 @@ def validate_topics_against_release(
                     raise
         return unit_cache[key]
 
-    validate_topics_against_loaders(
+    return validate_topics_against_loaders(
         topics,
         task_trees_by_plan_year=task_trees,
         load_unit=_load_unit,

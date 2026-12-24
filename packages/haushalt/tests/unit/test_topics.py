@@ -3036,8 +3036,13 @@ def test_review_topics_final_l3_without_plan_tree_summary_says_not_checked() -> 
     assert checked is False
 
     res = ReleaseResult(
-        label="2026-12-24.1",
         released=True,
+        release_id=1,
+        label="2026-12-24.1",
+        released_at=None,
+        released_by="test",
+        licence="CC-BY-4.0",
+        note=None,
         out_dir=None,
         plans=(),
         topics_count=3,
