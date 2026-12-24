@@ -1405,28 +1405,63 @@ _SERIES_CLIENT_AGGREGATION_RE = re.compile(
     r"|\b(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
 )
 
-# Catch `t = t + x` / `t = x + t` accumulation inside for-of / forEach loops over
-# units, flow lists, topic parts/years/entries, or income accounts (review_series L5).
+# Catch `t = t + x` / `t = x + t` (including property accumulators `s.t = s.t + x`)
+# inside for-of / forEach loops over API arrays or summing API numeric fields (review_series L5, review_1 M4).
 _LOOP_REASSIGN_SUM_RE = re.compile(
+    r"(?:"
     r"(?:\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:units|left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds|parts|years|entries|accounts|netted_accounts|other_units)\b"
     r"|\b(?:units|left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds|parts|years|entries|accounts|netted_accounts|other_units)\s*(?:\?\.)?\s*\.forEach\s*\()"
-    r"[\s\S]{0,180}?\b(?P<acc>[A-Za-z_$][\w$]*)\s*=\s*(?:(?P=acc)\s*\+|[^;\n]+\+\s*(?P=acc)\b)"
+    r"[\s\S]{0,1200}?\b(?P<acc>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(?:(?P=acc)\s*\+|[^;\n]+\+\s*(?P=acc)\b)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]+\)"
+    r"[\s\S]{0,1200}?(?:\b(?P<acc2>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(?:(?P=acc2)\s*\+[^;\n]*|\S[^;\n]*\+\s*(?P=acc2)\b)|\+=)"
+    r"[^;\n]*\b(?:amount_eur|expenses_eur|income_eur|own_income_eur|subsidy_eur|original_amount_eur|investing_out|investing_in|borrowing|repayment)\b"
+    r")"
 )
 
-# File-local binding tracker for two-step cross-plan node lookups (`const snap = plansByYear.get(...); ... snap.taskIndex.byId.get(...)`)
-# with no distance cap and no keyword escape hatch (review_series L5).
+# File-local binding trackers for two-step cross-plan node lookups:
+# `const snap = plansByYear.get(...); ... snap.taskIndex.byId.get(...)` and
+# `const idx = snapshots.get(y)?.taskIndex; ... idx?.byId.get(...)` (review_series L5, review_1 M4).
 _SNAP_LOOKUP_BINDING_RE = re.compile(
     r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\("
+)
+_TASK_INDEX_BINDING_RE = re.compile(
+    r"(?:\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\b"
+    r"|\b(?:const|let|var)\s+\{[^}]*\btaskIndex(?:\s*:\s*([A-Za-z_$][\w$]*))?[^}]*\}\s*=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\()"
+)
+
+_REPLACED_NUMERIC_FIELDS = (
+    r"(?:income|expenses|result|operating_in|operating_out|operating|"
+    r"investing_in|investing_out|investing|balance|borrowing|repayment|amount_eur)"
 )
 
 # Behavioural/structural patterns forbidden across web/*/src/** so supplement
 # before/after diffing, dropped-account detection, preliminary-report rounding
-# checks, and original-plan comparisons stay in packages/haushalt/src/haushalt/supplements_api.py.
+# checks, tax-overview account indexing, and original-plan comparisons stay in
+# packages/haushalt/src/haushalt/supplements_api.py (review_1 M4).
 _SUPPLEMENTS_CLIENT_AGGREGATION_RE = re.compile(
-    r"(?:Math\.abs\s*\([^)\n]+\)\s*<=\s*[A-Za-z_$][\w$]*(?:precision|Precision)[\w$]*"
+    r"(?:Math\.abs\s*\([^)\n]+\)\s*<=\s*[A-Za-z_$][\w$.]*(?:precision|Precision|rounding|Rounding)[\w$]*"
     r"|\b(?:precisionEur|precision_eur)\s*>\s*1\s*&&\s*Math\.abs\s*\("
-    r"|\b(?:line|kind)\s*(?:\?\.|\.)\s*replaced\s*(?:\[|\?\.\s*(?:some|map|forEach|filter)|\.\s*(?:length|some|map|forEach|filter))"
+    r"|\b[A-Za-z_$][\w$]*\s*(?:\?\.|\.)\s*replaced\s*(?:\?\.|\.)?\s*(?:\[|(?:length|some|map|forEach|filter|find|every|reduce)\b)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\.replaced\b"
+    r"|\.replaced\s*(?:\?\.|\.)\s*"
+    + _REPLACED_NUMERIC_FIELDS
+    + r"\b[\s\S]{0,120}?(?:!==?|===?|-\s*[A-Za-z_$])"
+    r"|(?:!==?|===?|-)\s*[A-Za-z_$][\w$]*\s*(?:\?\.|\.)\s*replaced\s*(?:\?\.|\.)\s*"
+    + _REPLACED_NUMERIC_FIELDS
+    + r"\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\.known_accounts\b[\s\S]{0,200}?\.set\s*\("
     r"|(?:^|[^.])\b(?:originalPlan|originalTaskTree|originalDeptTree|origTaskIndex|origDeptIndex|origRootNode)\b)",
+)
+
+# File-local binding trackers for comparing figures against a variable bound to `*.replaced`
+# or `*.replaced.<numeric_field>` (catches renamed supplement notice builders, review_1 M4).
+_REPLACED_OBJ_BINDING_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*[^;\n]*\.replaced\b(?!\s*(?:\?\.|\.)\s*(?:supplement|page|supplement_page|document_sha256|supplement_document_sha256|derived)\b)"
+)
+_REPLACED_FIELD_BINDING_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*[^;\n]*\.replaced\s*(?:\?\.|\.)\s*"
+    + _REPLACED_NUMERIC_FIELDS
+    + r"\b"
 )
 
 _SUPPLEMENTS_DEPRECATED_API_CALL_RE = re.compile(r"\b(?:getOriginalPlan|getOriginalLens)\s*\(")
@@ -1434,7 +1469,20 @@ _SUPPLEMENTS_DEPRECATED_API_CALL_RE = re.compile(r"\b(?:getOriginalPlan|getOrigi
 # Intentional exceptions under web/*/src/**, keyed by
 # (repo-relative path, rule name) -> reason. Stale entries fail the gate so
 # this list may only shrink.
-ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {}
+ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "web/haushalt/src/views/Home.astro",
+        "supplements-client-aggregation",
+    ): "Headline newest-plan card formats inline '(ursprünglich …)' from getBudget best.totals.replaced",
+    (
+        "web/haushalt/src/lib/investments.ts",
+        "supplements-client-aggregation",
+    ): "prepareInvestmentsTable formats inline '(ursprünglich …)' from getInvestments figures.replaced",
+    (
+        "web/haushalt/src/lib/questions.ts",
+        "supplements-client-aggregation",
+    ): "Q4 headline formats before/after sentence from inline totals.replaced and figures.replaced",
+}
 
 
 def _strip_js_comments_preserving_lines(text: str) -> str:
@@ -1506,7 +1554,6 @@ def find_unit_heuristics_violations(
         rel_path = file_path.relative_to(root).as_posix()
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
-        is_api_client_file = "/src/lib/api/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
         is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
 
@@ -1573,17 +1620,53 @@ def find_unit_heuristics_violations(
                         "before/after diffs, dropped accounts, and rounding checks in "
                         "packages/haushalt/src/haushalt/supplements_api.py"
                     )
-            if not is_api_client_file:
-                for orig_match in _SUPPLEMENTS_DEPRECATED_API_CALL_RE.finditer(code_text):
+            for orig_match in _SUPPLEMENTS_DEPRECATED_API_CALL_RE.finditer(code_text):
+                rule_name = "supplements-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, orig_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; read "
+                        "getSupplements instead of removed getOriginalPlan/getOriginalLens"
+                    )
+            for rep_var in sorted(
+                {m.group(1) for m in _REPLACED_OBJ_BINDING_RE.finditer(code_text)}
+            ):
+                rep_cmp_re = re.compile(
+                    rf"(?:(?:!==?|===?|-)\s*{re.escape(rep_var)}\s*(?:\?\.|\.)\s*{_REPLACED_NUMERIC_FIELDS}\b"
+                    rf"|\b{re.escape(rep_var)}\s*(?:\?\.|\.)\s*{_REPLACED_NUMERIC_FIELDS}\b[\s\S]{{0,120}}?(?:!==?|===?|-\s*[A-Za-z_$])"
+                    rf"|\b{re.escape(rep_var)}\s*(?:\?\.|\.)\s*{_REPLACED_NUMERIC_FIELDS}\b(?:\s*,|\s*\))"
+                    rf"|\b{re.escape(rep_var)}\s*\[)"
+                )
+                for rep_match in rep_cmp_re.finditer(code_text):
                     rule_name = "supplements-client-aggregation"
                     allow_key = (rel_path, rule_name)
                     if allow_key in allowed_exceptions:
                         matched_allowlist.add(allow_key)
                     else:
-                        lineno = code_text.count("\n", 0, orig_match.start()) + 1
+                        lineno = code_text.count("\n", 0, rep_match.start()) + 1
                         violations.append(
-                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; read "
-                            "getSupplements instead of deprecated getOriginalPlan/getOriginalLens"
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not compare "
+                            "figures against `.replaced` in the portal — read getSupplements"
+                        )
+            for rf_var in sorted(
+                {m.group(1) for m in _REPLACED_FIELD_BINDING_RE.finditer(code_text)}
+            ):
+                rf_cmp_re = re.compile(
+                    rf"(?:(?:!==?|===?|-)\s*{re.escape(rf_var)}\b|\b{re.escape(rf_var)}\b\s*(?:!==?|===?|-))"
+                )
+                for rf_match in rf_cmp_re.finditer(code_text):
+                    rule_name = "supplements-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, rf_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not compare "
+                            "figures against `.replaced` in the portal — read getSupplements"
                         )
             for snap_var in sorted(
                 {m.group(1) for m in _SNAP_LOOKUP_BINDING_RE.finditer(code_text)}
@@ -1598,6 +1681,27 @@ def find_unit_heuristics_violations(
                         matched_allowlist.add(allow_key)
                     else:
                         lineno = code_text.count("\n", 0, use_match.start()) + 1
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
+                            "matching, investment sums/checks, and money-flow reconciliation in "
+                            "packages/haushalt/src/haushalt/series.py"
+                        )
+            for idx_var in sorted(
+                {
+                    m.group(1) or m.group(2) or "taskIndex"
+                    for m in _TASK_INDEX_BINDING_RE.finditer(code_text)
+                }
+            ):
+                idx_use_re = re.compile(
+                    rf"\b{re.escape(idx_var)}\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\("
+                )
+                for idx_match in idx_use_re.finditer(code_text):
+                    rule_name = "series-client-aggregation"
+                    allow_key = (rel_path, rule_name)
+                    if allow_key in allowed_exceptions:
+                        matched_allowlist.add(allow_key)
+                    else:
+                        lineno = code_text.count("\n", 0, idx_match.start()) + 1
                         violations.append(
                             f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute cross-year "
                             "matching, investment sums/checks, and money-flow reconciliation in "

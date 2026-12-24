@@ -749,7 +749,11 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Unit Heuristics" in stage_names
     assert "Unit Heuristics" in mod.STAGE_INPUTS
-    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == set()
+    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == {
+        ("web/haushalt/src/views/Home.astro", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/investments.ts", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/questions.ts", "supplements-client-aggregation"),
+    }
 
 
 @pytest.mark.parametrize(
