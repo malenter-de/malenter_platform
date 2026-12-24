@@ -2996,3 +2996,272 @@ def test_review1_l1_stored_caveat_check_mismatch_aborts_loudly(
         freeze_release(tampered_rel, out_dir)
     assert freeze_exc.value.code == "stale_caveat_checks"
     assert not out_dir.exists()
+
+
+def test_review1_l3_correction_carries_figure_kind(
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 L3: Correction objects emit canonical figure_kind from doc kind and column role."""
+    from haushalt.answers import list_documents
+
+    sha_plan = "a" * 64
+    sha_acc = "b" * 64
+    release = ReleaseRow(
+        release_id=1,
+        dataset_id="haushalt",
+        label="2026-12-24.1",
+        released_at=NOW,
+        licence="CC-BY-4.0",
+        ars=ARS,
+        area_name="Musterstadt",
+        note=None,
+    )
+    plan_corrs = (
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Steuerung",
+            statement="result",
+            part=1,
+            page=10,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.income,
+            item_no=None,
+            label="Ordentliche Erträge",
+            column_no=1,
+            fiscal_year=2023,
+            column_kind="result",
+            printed_eur=90_000,
+            corrected_eur=100_000,
+            note="Vorläufiges Ergebnis 2023 korrigiert.",
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Steuerung",
+            statement="result",
+            part=1,
+            page=10,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.income,
+            item_no=None,
+            label="Ordentliche Erträge",
+            column_no=2,
+            fiscal_year=2025,
+            column_kind="plan",
+            printed_eur=95_000,
+            corrected_eur=100_000,
+            note="Plan 2025 korrigiert.",
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Steuerung",
+            statement="result",
+            part=1,
+            page=10,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=PARTIAL_RESULT_FORM.income,
+            item_no=None,
+            label="Ordentliche Erträge",
+            column_no=3,
+            fiscal_year=2026,
+            column_kind="plan",
+            printed_eur=96_000,
+            corrected_eur=100_000,
+            note="Finanzplanung 2026 korrigiert.",
+        ),
+        CorrectionRow(
+            kind="amend",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Steuerung",
+            statement="financial",
+            part=1,
+            page=11,
+            printed_level=None,
+            printed_key=None,
+            printed_name=None,
+            row_no=45,
+            item_no=None,
+            label="Verpflichtungsermächtigungen",
+            column_no=7,
+            fiscal_year=None,
+            column_kind="commitment",
+            printed_eur=-1_000,
+            corrected_eur=1_000,
+            note="VE korrigiert.",
+        ),
+        CorrectionRow(
+            kind="refile",
+            unit_slug="pb-11101",
+            unit_level="Produktbudget",
+            unit_key="11101",
+            unit_name="Steuerung",
+            statement="result",
+            part=1,
+            page=12,
+            printed_level="Produktbudget",
+            printed_key="11100",
+            printed_name="Alt",
+            row_no=None,
+            item_no=None,
+            label=None,
+            column_no=None,
+            fiscal_year=None,
+            column_kind=None,
+            printed_eur=None,
+            corrected_eur=None,
+            note="Umgehängt.",
+        ),
+    )
+    acc_corr = CorrectionRow(
+        kind="amend",
+        unit_slug="jahresabschluss",
+        unit_level="Jahresabschluss",
+        unit_key="0",
+        unit_name="Jahresabschluss",
+        statement="result",
+        part=1,
+        page=5,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=OVERALL_RESULT_FORM.income,
+        item_no=None,
+        label="Ordentliche Erträge",
+        column_no=2,
+        fiscal_year=2023,
+        column_kind="result",
+        printed_eur=990_000,
+        corrected_eur=1_000_000,
+        note="Jahresabschluss 2023 korrigiert.",
+        unit_is_whole_budget=True,
+    )
+    doc_plan = DocumentRow(
+        plan_year=2025,
+        kind="budget_plan",
+        title="Haushaltsplan 2025",
+        official_url="https://example.invalid/plan-2025.pdf",
+        sha256=sha_plan,
+        pages=50,
+        fetched_at=NOW,
+        tables=1,
+        held_back=0,
+        corrections=plan_corrs,
+    )
+    doc_acc = DocumentRow(
+        plan_year=2023,
+        kind="annual_accounts",
+        title="Jahresabschluss 2023",
+        official_url="https://example.invalid/acc-2023.pdf",
+        sha256=sha_acc,
+        pages=20,
+        fetched_at=NOW,
+        tables=1,
+        held_back=0,
+        corrections=(acc_corr,),
+    )
+    units = (
+        UnitRow(2025, "pb-11101", "Produktbudget", "11101", "1.1.1", "Steuerung", None),
+        UnitRow(2023, "jahresabschluss", "Jahresabschluss", "0", None, "Jahresabschluss", None),
+    )
+    amounts = tuple(
+        _partial_result_rows(
+            plan_year=2025,
+            unit_slug="pb-11101",
+            sha=sha_plan,
+            cols=[(1, "result", 2023), (2, "plan", 2025), (3, "plan", 2026)],
+            income=100_000,
+            expenses=80_000,
+            page=10,
+        )
+        + [
+            _amt(
+                plan_year=2023,
+                statement="result",
+                unit_slug="jahresabschluss",
+                pos=pos,
+                row_no=r_no,
+                item_no=None,
+                is_total=is_tot,
+                label=lbl,
+                col_no=2,
+                fy=2023,
+                kind="result",
+                amount_eur=val,
+                sha=sha_acc,
+                page=5,
+            )
+            for pos, (r_no, is_tot, lbl, val) in enumerate(
+                [
+                    (1, False, "Steuern", 1_000_000),
+                    (
+                        OVERALL_RESULT_FORM.income,
+                        True,
+                        "Summe der ordentlichen Ertraege",
+                        1_000_000,
+                    ),
+                    (11, False, "Personalaufwendungen", 900_000),
+                    (
+                        OVERALL_RESULT_FORM.expenses,
+                        True,
+                        "Summe der ordentlichen Aufwendungen",
+                        900_000,
+                    ),
+                    (OVERALL_RESULT_FORM.result, True, "Jahresergebnis", 100_000),
+                ],
+                start=1,
+            )
+        ]
+    )
+    rel = _with_all_checks(
+        PublishedRelease(
+            release=release, documents=(doc_plan, doc_acc), units=units, amounts=amounts
+        )
+    )
+    validator = load_contract_validator(haushalt_openapi_spec)
+    docs_ans = list_documents(rel, ARS)
+    caveats = get_caveats(rel, ARS, require_stored_checks=True)
+    validator.validate("listDocuments", f"/v1/budget/{ARS}/documents", docs_ans)
+    validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
+
+    plan_doc_corrs = next(d for d in docs_ans["documents"] if d["kind"] == "budget_plan")[
+        "corrections"
+    ]
+    assert [c.get("figure_kind") for c in plan_doc_corrs] == [
+        "preliminary_result",
+        "planned",
+        "financial_planning",
+        "planned",
+        None,
+    ]
+    acc_doc_corrs = next(d for d in docs_ans["documents"] if d["kind"] == "annual_accounts")[
+        "corrections"
+    ]
+    assert [c.get("figure_kind") for c in acc_doc_corrs] == ["annual_accounts"]
+
+    # Same figure_kind values inside getCaveats documents.
+    cav_plan_corrs = next(d for d in caveats["documents"] if d["doc_kind"] == "budget_plan")[
+        "corrections"
+    ]
+    assert [c.get("figure_kind") for c in cav_plan_corrs] == [
+        "preliminary_result",
+        "planned",
+        "financial_planning",
+        "planned",
+        None,
+    ]

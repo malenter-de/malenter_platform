@@ -507,16 +507,6 @@ test("review_2 M2: every amount carrying a year across all frozen fixture answer
 		return false;
 	}
 
-	function isRawCorrectionObject(obj) {
-		return (
-			(obj.kind === "amend" || obj.kind === "refile") &&
-			typeof obj.statement === "string" &&
-			typeof obj.part === "number" &&
-			"printed_eur" in obj &&
-			"corrected_eur" in obj
-		);
-	}
-
 	const missing = [];
 	const invalid = [];
 
@@ -534,7 +524,7 @@ test("review_2 M2: every amount carrying a year across all frozen fixture answer
 				}
 				if (!val || typeof val !== "object") return;
 				const hasYear = typeof val.fiscal_year === "number" || typeof val.year === "number";
-				if (hasYear && carriesAmount(val) && !isRawCorrectionObject(val)) {
+				if (hasYear && carriesAmount(val)) {
 					if (!("figure_kind" in val)) {
 						missing.push(`${fixtureName}/${relPath} :: ${jsonPath}`);
 					} else if (val.figure_kind === null || !VALID_FIGURE_KINDS.has(val.figure_kind)) {
