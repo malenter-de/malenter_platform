@@ -209,6 +209,15 @@ if (hasAnyTrendSupplement) {
 for (const id of trend.correctionGlossaryIds) {
 	if (!trendTermIds.includes(id)) trendTermIds.push(id);
 }
+if (trend.hasAnyHeldBack) {
+	const hbDocs = caveatsPayload?.documents ?? [];
+	if (hbDocs.some((d) => d.held_back.result_count > 0) && !trendTermIds.includes("ergebnisplan")) {
+		trendTermIds.push("ergebnisplan");
+	}
+	if (hbDocs.some((d) => d.held_back.financial_count > 0) && !trendTermIds.includes("finanzplan")) {
+		trendTermIds.push("finanzplan");
+	}
+}
 const trendTermNotes = buildTermNotes(trendTermIds, locale);
 
 const leadTemplate =

@@ -446,11 +446,13 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			);
 			assert.equal(planLinks[0].href, locale === "de" ? "/2026/" : "/en/2026/");
 			assert.equal(planLinks[1].href, locale === "de" ? "/verlauf/aufgabe/" : "/en/trend/task/");
-			// Overview L7: plan 2026 has held_back=1 (legacy fixture without held_back_tables), so the plan card carries the exact held-back text.
+			// Overview L7 & Review 1 L2: plan 2026 has 1 financial table held back in getCaveats, matching /daten/ and /methode/.
 			assert.match(planCard[1], /data-held-back-mark/, `${route}: L7 — plan card must carry held-back mark`);
 			assert.ok(
 				planCard[1].includes(
-					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
+					locale === "de"
+						? "Haushaltsplan 2026: 1 Tabelle: 1 Teilfinanzplan zurückgehalten"
+						: "Budget plan 2026: 1 table: 1 partial financial plan held back",
 				),
 				`${route}: L7 — plan card must name plan 2026 and 1 table held back`,
 			);
@@ -486,7 +488,9 @@ test("Requirements 1–12: fixture build satisfies overview anatomy, chart/table
 			assert.match(actualCard[1], /data-held-back-mark/, `${route}: L7 — actual card must carry held-back mark`);
 			assert.ok(
 				actualCard[1].includes(
-					locale === "de" ? "Haushaltsplan 2026: 1 Tabelle zurückgehalten" : "Budget plan 2026: 1 table held back",
+					locale === "de"
+						? "Haushaltsplan 2026: 1 Tabelle: 1 Teilfinanzplan zurückgehalten"
+						: "Budget plan 2026: 1 table: 1 partial financial plan held back",
 				),
 				`${route}: L7 — actual card must name plan 2026 and count 1`,
 			);

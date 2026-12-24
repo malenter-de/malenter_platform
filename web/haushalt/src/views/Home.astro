@@ -664,6 +664,15 @@ for (const id of collectCorrectionGlossaryIds([
 ])) {
 	if (!overviewTermIds.includes(id)) overviewTermIds.push(id);
 }
+if (planHeldBack || actualBestHeldBack || actualPlannedHeldBack || overviewYears.hasAnyHeldBack) {
+	const hbDocs = caveatsPayload?.documents ?? [];
+	if (hbDocs.some((d) => d.held_back.result_count > 0) && !overviewTermIds.includes("ergebnisplan")) {
+		overviewTermIds.push("ergebnisplan");
+	}
+	if (hbDocs.some((d) => d.held_back.financial_count > 0) && !overviewTermIds.includes("finanzplan")) {
+		overviewTermIds.push("finanzplan");
+	}
+}
 const overviewTermNotes = buildTermNotes(overviewTermIds, locale);
 
 const homeYearsTermTracker = createSectionTermTracker(locale, "home-years");
