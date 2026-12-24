@@ -1632,6 +1632,57 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "\treturn idx?.byId.get(id);\n"
             "};\n",
         ),
+        # Review 2 L3: destructured replaced object/fields, helper call passing .replaced, and indexed for-loop sum.
+        (
+            "review_2_l3_destructured_replaced_object",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { replaced } = fig;\n"
+            "\tif (!replaced) return null;\n"
+            "\treturn fig.expenses !== replaced.expenses;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_aliased",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { replaced: prev } = fig;\n"
+            "\treturn prev ? fig.expenses - prev.expenses : null;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_field_aliased",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { expenses: was } = fig.replaced;\n"
+            "\treturn fig.expenses === was ? null : fig.expenses - was;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_field_shorthand",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { expenses } = fig.replaced;\n"
+            "\treturn fig.expenses !== expenses;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_replaced_passed_as_argument",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(cur: any, rep: any) {\n"
+            "\treturn cur.expenses !== rep.expenses;\n"
+            "}\n"
+            "export const g = (fig: any) => f(fig, fig.replaced);\n",
+        ),
+        (
+            "review_2_l3_for_index_sum_loop",
+            "web/haushalt/src/lib/investments.ts",
+            "export const t = (v: any) => {\n"
+            "\tlet s = 0;\n"
+            "\tfor (let i = 0; i < v.units.length; i++) { s += v.units[i].amount_eur; }\n"
+            "\treturn s;\n"
+            "};\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
