@@ -620,6 +620,12 @@ class _InMemoryReleaseDB:
                 dropped_items_count=int(r[11]),
                 tax_overview_changed_count=int(r[12]),
                 tax_overview_unchanged_count=int(r[13]),
+                tax_overview_verdicts=tuple(
+                    dict(v)
+                    for v in (json.loads(r[14]) if isinstance(r[14], str) else (r[14] or ()))
+                )
+                if len(r) > 14
+                else (),
             )
             for r in self.published_supplement_checks
         )

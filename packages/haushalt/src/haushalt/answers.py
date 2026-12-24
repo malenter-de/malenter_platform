@@ -420,6 +420,7 @@ class SupplementCheckRow:
     dropped_items_count: int
     tax_overview_changed_count: int
     tax_overview_unchanged_count: int
+    tax_overview_verdicts: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1247,31 +1248,38 @@ def _load_release_scoped(
                        commitment_status, changed_units_count,
                        derived_units_count, changed_tables_count,
                        dropped_items_count, tax_overview_changed_count,
-                       tax_overview_unchanged_count
+                       tax_overview_unchanged_count, tax_overview_verdicts
                 FROM published.haushalt_supplement_check
                 WHERE release_id = %s
                 ORDER BY plan_year DESC
                 """,
                 (release_obj.release_id,),
             ).fetchall()
-            supplement_checks = tuple(
-                SupplementCheckRow(
-                    ars=str(r[0]).strip(),
-                    plan_year=int(r[1]),
-                    supplement_count=int(r[2]),
-                    status=str(r[3]),
-                    result_overall_status=str(r[4]),
-                    financial_overall_status=str(r[5]),
-                    commitment_status=str(r[6]),
-                    changed_units_count=int(r[7]),
-                    derived_units_count=int(r[8]),
-                    changed_tables_count=int(r[9]),
-                    dropped_items_count=int(r[10]),
-                    tax_overview_changed_count=int(r[11]),
-                    tax_overview_unchanged_count=int(r[12]),
+            parsed_supp: list[SupplementCheckRow] = []
+            for r in supp_rows:
+                raw_verdicts = r[13] if len(r) > 13 and r[13] is not None else ()
+                if isinstance(raw_verdicts, str):
+                    raw_verdicts = json.loads(raw_verdicts)
+                parsed_verdicts = tuple(dict(v) for v in raw_verdicts)
+                parsed_supp.append(
+                    SupplementCheckRow(
+                        ars=str(r[0]).strip(),
+                        plan_year=int(r[1]),
+                        supplement_count=int(r[2]),
+                        status=str(r[3]),
+                        result_overall_status=str(r[4]),
+                        financial_overall_status=str(r[5]),
+                        commitment_status=str(r[6]),
+                        changed_units_count=int(r[7]),
+                        derived_units_count=int(r[8]),
+                        changed_tables_count=int(r[9]),
+                        dropped_items_count=int(r[10]),
+                        tax_overview_changed_count=int(r[11]),
+                        tax_overview_unchanged_count=int(r[12]),
+                        tax_overview_verdicts=parsed_verdicts,
+                    )
                 )
-                for r in supp_rows
-            )
+            supplement_checks = tuple(parsed_supp)
 
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()

@@ -2423,6 +2423,10 @@ export const de = {
 			unitsRegionLabel: "Tabelle aller durch den Nachtragshaushalt geänderten Einheiten",
 			unitsCaption:
 				"Geänderte Einheiten im Haushaltsjahr {year} mit ursprünglichem Betrag, neuem gültigem Betrag und Änderung, geordnet nach Größe der Änderung.",
+			checkDerivedUnitsNote:
+				"Einzelne Gesamtsummen oder {derived} von {total} geänderten Einheiten druckt der Nachtrag nicht gesondert aus – das Portal berechnet sie aus den geänderten Produkten und kennzeichnet sie entsprechend.",
+			checkDerivedOverallNote:
+				"Einzelne Gesamtsummen druckt der Nachtrag nicht gesondert aus – das Portal berechnet sie aus den geänderten Produkten und kennzeichnet sie entsprechend.",
 			colItem: "Posten",
 			colUnit: "Einheit",
 			colMeasure: "Betrag",

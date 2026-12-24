@@ -507,6 +507,8 @@ def _build_unit_detail_supplements(
     detail: Mapping[str, Any] | None,
     plan_year: int,
     known_tov_by_row: Mapping[int, Mapping[str, tuple[int, int]]],
+    stored_tov_verdicts: Mapping[tuple[str, str, int, int, str, int], bool] | None = None,
+    out_tov_verdicts: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any] | None, int, int, int, int]:
     """Compute per-unit chart changes, per-table line changes and dropped accounts.
 
@@ -676,9 +678,31 @@ def _build_unit_detail_supplements(
                             in_force_val = tov_amount
                             is_tov_rounded = True
                             if orig_val is not None:
-                                within_prec = _is_within_tax_overview_precision(
-                                    tov_amount, orig_val, tov_prec
-                                )
+                                verdict_key = (slug, stmt, part, row_no, item_str, col_fy)
+                                if stored_tov_verdicts is not None:
+                                    if verdict_key not in stored_tov_verdicts:
+                                        msg = (
+                                            f"Missing stored tax-overview verdict for {verdict_key!r}. "
+                                            "Run `haushalt release` and `haushalt freeze` again."
+                                        )
+                                        raise ValueError(msg)
+                                    within_prec = bool(stored_tov_verdicts[verdict_key])
+                                else:
+                                    within_prec = _is_within_tax_overview_precision(
+                                        tov_amount, orig_val, tov_prec
+                                    )
+                                    if out_tov_verdicts is not None:
+                                        out_tov_verdicts.append(
+                                            {
+                                                "unit_slug": slug,
+                                                "statement": stmt,
+                                                "part": part,
+                                                "row": row_no,
+                                                "item": item_str,
+                                                "fiscal_year": col_fy,
+                                                "within_precision": within_prec,
+                                            }
+                                        )
 
                     if raw_in_force_val is None and item_str is not None and orig_val != 0:
                         table_all_reps.append(rep)
@@ -1114,6 +1138,8 @@ def _compute_plan_supplement_summary(
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     overall_supp_pages: Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
     | None = None,
+    stored_tov_verdicts: Mapping[tuple[str, str, int, int, str, int], bool] | None = None,
+    out_tov_verdicts: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Compute one plan year's SupplementPlanSummary (or None) and its SupplementCheckSummary dict."""
     raw_supps = sorted(
@@ -1678,6 +1704,8 @@ def _compute_plan_supplement_summary(
             detail=detail,
             plan_year=plan_year,
             known_tov_by_row=known_tov,
+            stored_tov_verdicts=stored_tov_verdicts,
+            out_tov_verdicts=out_tov_verdicts,
         )
         total_changed_tables += tbl_cnt
         total_dropped_items += drop_cnt
@@ -1755,6 +1783,10 @@ def _compute_multi_year_sections(
     series_payload: Mapping[str, Any],
     income_by_year: Mapping[int, Mapping[str, Any]],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    stored_tov_verdicts_by_plan_year: Mapping[
+        int, Mapping[tuple[str, str, int, int, str, int], bool]
+    ]
+    | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Compute overview_years, trend_nodes, and income_kind_years multi-year entries."""
     plan_summary_by_year: dict[int, Mapping[str, Any]] = {
@@ -2036,15 +2068,33 @@ def _compute_multi_year_sections(
                                 continue
                             if in_force_val is None and orig_val == 0:
                                 continue
-                            if (
-                                is_tov_rounded
-                                and in_force_val is not None
-                                and orig_val is not None
-                                and _is_within_tax_overview_precision(
-                                    in_force_val, orig_val, tov_prec
+                            if is_tov_rounded and in_force_val is not None and orig_val is not None:
+                                py_verdicts = (
+                                    None
+                                    if stored_tov_verdicts_by_plan_year is None
+                                    else stored_tov_verdicts_by_plan_year.get(py)
                                 )
-                            ):
-                                continue
+                                if py_verdicts is not None and item_str is not None:
+                                    vkey = (
+                                        str(gf_slug),
+                                        "result",
+                                        int(tbl.get("part") or 1),
+                                        row_no,
+                                        item_str,
+                                        fy,
+                                    )
+                                    if vkey not in py_verdicts:
+                                        msg = (
+                                            f"Missing stored tax-overview verdict for {vkey!r}. "
+                                            "Run `haushalt release` and `haushalt freeze` again."
+                                        )
+                                        raise ValueError(msg)
+                                    if py_verdicts[vkey]:
+                                        continue
+                                elif _is_within_tax_overview_precision(
+                                    in_force_val, orig_val, tov_prec
+                                ):
+                                    continue
                             raw_label = str(ln.get("label") or "")
                             disp_label, is_trunc = chart_format_for_account_line(
                                 item_str or "",
@@ -2079,6 +2129,22 @@ def _compute_multi_year_sections(
     return overview_years, trend_nodes, income_kind_years
 
 
+def _index_stored_tov_verdicts(
+    row: SupplementCheckRow,
+) -> dict[tuple[str, str, int, int, str, int], bool]:
+    return {
+        (
+            str(v["unit_slug"]),
+            str(v["statement"]),
+            int(v["part"]),
+            int(v["row"]),
+            str(v["item"]),
+            int(v["fiscal_year"]),
+        ): bool(v["within_precision"])
+        for v in row.tax_overview_verdicts
+    }
+
+
 def build_supplements_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -2110,11 +2176,25 @@ def build_supplements_answer_from_loaders(
 
     checks_out: list[dict[str, Any]] = []
     plans_out: list[dict[str, Any]] = []
+    stored_tov_by_year: dict[int, dict[tuple[str, str, int, int, str, int], bool]] = {}
 
     for py in plan_years_desc:
         plan = plans_by_year.get(py)
         if plan is None:
             continue
+        stored = None if stored_checks is None else stored_checks.get(py)
+        if require_stored_checks and stored is None:
+            msg = (
+                f"Release {release_label!r} predates published.haushalt_supplement_check "
+                f"(missing check for plan year {py}). "
+                "Run `haushalt release` and `haushalt freeze` again."
+            )
+            raise ValueError(msg)
+        stored_tov_map: dict[tuple[str, str, int, int, str, int], bool] | None = None
+        if stored is not None:
+            stored_tov_map = _index_stored_tov_verdicts(stored)
+            stored_tov_by_year[py] = stored_tov_map
+
         plan_summary, computed_check = _compute_plan_supplement_summary(
             plan_year=py,
             plan=plan,
@@ -2128,16 +2208,25 @@ def build_supplements_answer_from_loaders(
             overall_supp_pages=(
                 None if overall_supp_pages_by_year is None else overall_supp_pages_by_year.get(py)
             ),
+            stored_tov_verdicts=stored_tov_map,
         )
-        stored = None if stored_checks is None else stored_checks.get(py)
-        if require_stored_checks and stored is None:
-            msg = (
-                f"Release {release_label!r} predates published.haushalt_supplement_check "
-                f"(missing check for plan year {py}). "
-                "Run `haushalt release` and `haushalt freeze` again."
-            )
-            raise ValueError(msg)
-        final_check = _check_dict_from_row(stored) if stored is not None else computed_check
+        if stored is not None:
+            stored_dict = _check_dict_from_row(stored)
+            if require_stored_checks and computed_check != stored_dict:
+                mismatches = [
+                    f"{k}: stored={stored_dict.get(k)!r} vs computed={computed_check.get(k)!r}"
+                    for k in sorted(set(stored_dict) | set(computed_check))
+                    if stored_dict.get(k) != computed_check.get(k)
+                ]
+                msg = (
+                    f"Release {release_label!r} stored supplement check for plan year {py} "
+                    f"contradicts the computed answer ({', '.join(mismatches)}). "
+                    "Run `haushalt release` and `haushalt freeze` again."
+                )
+                raise ValueError(msg)
+            final_check = stored_dict
+        else:
+            final_check = computed_check
         checks_out.append(final_check)
         if plan_summary is not None:
             plan_summary["check"] = final_check
@@ -2163,6 +2252,7 @@ def build_supplements_answer_from_loaders(
         series_payload=effective_series,
         income_by_year=income_by_year,
         load_unit=load_unit,
+        stored_tov_verdicts_by_plan_year=stored_tov_by_year or None,
     )
 
     return {
@@ -2372,6 +2462,7 @@ def compute_supplement_checks(
         plan = plans_by_year.get(py)
         if plan is None:
             continue
+        verdicts: list[dict[str, Any]] = []
         _, chk = _compute_plan_supplement_summary(
             plan_year=py,
             plan=plan,
@@ -2383,6 +2474,7 @@ def compute_supplement_checks(
             income_for_plan_year=inputs["income_by_year"].get(py),
             load_unit=inputs["load_unit"],
             overall_supp_pages=inputs["overall_supp_pages_by_year"].get(py),
+            out_tov_verdicts=verdicts,
         )
         rows.append(
             SupplementCheckRow(
@@ -2399,6 +2491,7 @@ def compute_supplement_checks(
                 dropped_items_count=int(chk["dropped_items_count"]),
                 tax_overview_changed_count=int(chk["tax_overview_changed_count"]),
                 tax_overview_unchanged_count=int(chk["tax_overview_unchanged_count"]),
+                tax_overview_verdicts=tuple(verdicts),
             )
         )
     return tuple(rows)

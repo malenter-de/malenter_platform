@@ -1378,6 +1378,8 @@ export interface SupplementPageModel {
 	originalDocDataHref: string;
 	resultChanged: boolean;
 	financialChanged: boolean;
+	checkStatus: SupplementPlanSummary["check"]["status"];
+	checkNotice: string | null;
 	plainSummary: string | null;
 	unchangedResultNote: string | null;
 	resultRows: SupplementComparisonRow[];
@@ -1595,6 +1597,16 @@ export function formatSupplementPageModel(planSummary: SupplementPlanSummary, lo
 	const unitsCsv = `\uFEFF${unitsCsvLines.join("\n")}\n`;
 
 	const origHost = urlHost(origDoc.official_url);
+	const chk = planSummary.check;
+	const checkNotice =
+		chk.status === "derived"
+			? chk.derived_units_count > 0
+				? fill(p.checkDerivedUnitsNote, {
+						derived: chk.derived_units_count,
+						total: chk.changed_units_count,
+					})
+				: p.checkDerivedOverallNote
+			: null;
 	return {
 		planYear,
 		supplements,
@@ -1608,6 +1620,8 @@ export function formatSupplementPageModel(planSummary: SupplementPlanSummary, lo
 		originalDocDataHref: dataDocumentRoute(locale, origDoc.sha256),
 		resultChanged: planSummary.result_changed,
 		financialChanged: planSummary.financial_changed,
+		checkStatus: chk.status,
+		checkNotice,
 		plainSummary,
 		unchangedResultNote,
 		resultRows,

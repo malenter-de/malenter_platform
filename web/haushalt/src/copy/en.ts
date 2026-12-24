@@ -2323,6 +2323,10 @@ export const en: Copy = {
 			unitsRegionLabel: "Table of all units changed by the supplementary budget",
 			unitsCaption:
 				"Changed budget units in {year} with original amount, amended amount in force and difference, sorted by size of change.",
+			checkDerivedUnitsNote:
+				"Some overall totals or {derived} of {total} changed units are not printed separately in the supplementary budget – the portal sums them from the changed products and marks them accordingly.",
+			checkDerivedOverallNote:
+				"Some overall totals are not printed separately in the supplementary budget – the portal sums them from the changed products and marks them accordingly.",
 			colItem: "Item",
 			colUnit: "Unit",
 			colMeasure: "Figure",

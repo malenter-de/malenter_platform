@@ -3560,46 +3560,6 @@ def _insert_investment_checks(
     )
 
 
-def _insert_supplement_checks(
-    cur: psycopg.Cursor[Any],
-    *,
-    release_id: int,
-    checks: Sequence[SupplementCheckRow],
-) -> None:
-    if not checks:
-        return
-    cur.executemany(
-        """
-        INSERT INTO published.haushalt_supplement_check (
-            release_id, ars, plan_year, supplement_count, status,
-            result_overall_status, financial_overall_status, commitment_status,
-            changed_units_count, derived_units_count, changed_tables_count,
-            dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
-        )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """,
-        [
-            (
-                release_id,
-                c.ars,
-                c.plan_year,
-                c.supplement_count,
-                c.status,
-                c.result_overall_status,
-                c.financial_overall_status,
-                c.commitment_status,
-                c.changed_units_count,
-                c.derived_units_count,
-                c.changed_tables_count,
-                c.dropped_items_count,
-                c.tax_overview_changed_count,
-                c.tax_overview_unchanged_count,
-            )
-            for c in checks
-        ],
-    )
-
-
 def _insert_result_checks(
     cur: psycopg.Cursor[Any],
     *,
@@ -3645,9 +3605,10 @@ def _insert_supplement_checks(
             release_id, ars, plan_year, supplement_count, status,
             result_overall_status, financial_overall_status, commitment_status,
             changed_units_count, derived_units_count, changed_tables_count,
-            dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+            dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count,
+            tax_overview_verdicts
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
         """,
         [
             (
@@ -3665,6 +3626,7 @@ def _insert_supplement_checks(
                 c.dropped_items_count,
                 c.tax_overview_changed_count,
                 c.tax_overview_unchanged_count,
+                json.dumps(list(c.tax_overview_verdicts), ensure_ascii=False),
             )
             for c in checks
         ],

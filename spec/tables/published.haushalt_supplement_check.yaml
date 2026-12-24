@@ -53,3 +53,6 @@ columns:
   - name: tax_overview_unchanged_count
     type: integer
     description: Count of dropped accounts filled from the preliminary-report tax overview that agree with the exact original within rounding precision.
+  - name: tax_overview_verdicts
+    type: jsonb
+    description: Per-account release-time rounding-precision verdicts for dropped accounts filled from the preliminary-report tax overview.

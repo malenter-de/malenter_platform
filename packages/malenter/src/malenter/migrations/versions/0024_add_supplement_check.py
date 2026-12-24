@@ -56,6 +56,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         tax_overview_unchanged_count integer NOT NULL CONSTRAINT ck_pub_supp_check_tov_unchanged CHECK (
             tax_overview_unchanged_count >= 0
         ),
+        tax_overview_verdicts jsonb NOT NULL DEFAULT '[]'::jsonb,
         PRIMARY KEY (release_id, ars, plan_year)
     )
     """,
@@ -121,6 +122,10 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN published.haushalt_supplement_check.tax_overview_unchanged_count IS "
         "'Count of dropped accounts filled from the preliminary-report tax overview that agree with the exact original within rounding precision.'"
+    ),
+    (
+        "COMMENT ON COLUMN published.haushalt_supplement_check.tax_overview_verdicts IS "
+        "'Per-account release-time rounding-precision verdicts for dropped accounts filled from the preliminary-report tax overview.'"
     ),
     "RESET ROLE",
 )

@@ -1339,7 +1339,7 @@ def test_freeze_uses_stored_tax_overview_verdicts_without_reapplying_rounding_ru
         commitment_status="unchanged",
         changed_units_count=1,
         derived_units_count=0,
-        changed_tables_count=0,
+        changed_tables_count=1,
         dropped_items_count=1,
         tax_overview_changed_count=0,
         tax_overview_unchanged_count=1,

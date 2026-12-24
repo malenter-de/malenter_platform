@@ -147,6 +147,11 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 					<strong>{model.plainSummary}</strong>
 				</p>
 			)}
+			{model.checkNotice && (
+				<p class="section-lead" data-supplement-check-notice data-supplement-check-status={model.checkStatus}>
+					{model.checkNotice}
+				</p>
+			)}
 
 			<ControlBar ariaLabel={t.ui.controlBarLabel} groups={[]} note={controlBarNote} showSourceJump={false} />
 

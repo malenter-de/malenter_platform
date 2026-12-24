@@ -749,6 +749,7 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         c.dropped_items_count,
                         c.tax_overview_changed_count,
                         c.tax_overview_unchanged_count,
+                        list(c.tax_overview_verdicts),
                     )
                     for c in combined.supplement_checks
                 ]

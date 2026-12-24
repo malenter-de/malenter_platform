@@ -2231,7 +2231,7 @@ test("hh-supp-2025 Req 5 (two supplemented years, 2025 financial-only + annual a
 	}
 });
 
-test("Review 1 Req 2: formatSupplementPageModel surfaces a mismatch notice from planSummary.check", async () => {
+test("Review 1 Req 2: formatSupplementPageModel surfaces a notice from planSummary.check when derived", async () => {
 	const fixtureSupps = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/supplements.json"), "utf8"),
 	);
@@ -2239,24 +2239,28 @@ test("Review 1 Req 2: formatSupplementPageModel surfaces a mismatch notice from 
 	assert.ok(basePlan, "fixture must contain a supplemented plan");
 
 	const verifiedModel = formatSupplementPageModel(basePlan, "de");
-	assert.equal(verifiedModel.checkNotice, null, "verified/derived supplement must show no mismatch notice");
+	assert.equal(verifiedModel.checkStatus, "verified");
+	assert.equal(verifiedModel.checkNotice, null, "verified supplement must show no derived-check notice");
 
-	const mismatchPlan = {
+	const derivedPlan = {
 		...basePlan,
 		check: {
 			...basePlan.check,
-			status: "mismatch",
-			result_overall_status: "mismatch",
+			status: "derived",
+			commitment_status: "derived",
+			derived_units_count: 1,
 		},
 	};
-	const mismatchDe = formatSupplementPageModel(mismatchPlan, "de");
+	const derivedDe = formatSupplementPageModel(derivedPlan, "de");
+	assert.equal(derivedDe.checkStatus, "derived");
 	assert.ok(
-		typeof mismatchDe.checkNotice === "string" && mismatchDe.checkNotice.length > 0,
-		"DE mismatch supplement must surface a checkNotice from planSummary.check",
+		typeof derivedDe.checkNotice === "string" && derivedDe.checkNotice.includes("1 von 2"),
+		"DE derived supplement must surface checkNotice naming derived unit count",
 	);
-	const mismatchEn = formatSupplementPageModel(mismatchPlan, "en");
+	const derivedEn = formatSupplementPageModel(derivedPlan, "en");
+	assert.equal(derivedEn.checkStatus, "derived");
 	assert.ok(
-		typeof mismatchEn.checkNotice === "string" && mismatchEn.checkNotice.length > 0,
-		"EN mismatch supplement must surface a checkNotice from planSummary.check",
+		typeof derivedEn.checkNotice === "string" && derivedEn.checkNotice.includes("1 of 2"),
+		"EN derived supplement must surface checkNotice naming derived unit count",
 	);
 });
