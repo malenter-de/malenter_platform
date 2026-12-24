@@ -90,10 +90,10 @@ reason_en = "In product group 612, an income amount is printed on row 1 (taxes) 
 [[correction_group]]
 id = "plan-2020-financial-sign"
 plan_year = 2020
-title = "Fehlendes Minuszeichen in der Finanzplanung 2021"
-title_en = "Missing minus sign in 2021 financial planning"
-reason = "Im Finanzplan 2020 fehlt in der Spalte 2021 bei den Salden über 19.785.000 € das Minuszeichen. Die darüberstehenden Ein- und Auszahlungen belegen den negativen Betrag."
-reason_en = "In the 2020 financial plan, the 2021 column omits the minus sign on the €19,785,000 balances. The inflows and outflows above prove the negative amount."
+title = "Fehlendes Minuszeichen bei den Verpflichtungsermächtigungen (2020)"
+title_en = "Missing minus sign on commitment authorisations (2020)"
+reason = "Im Gesamtfinanzplan 2020 fehlt in Spalte 7 (Verpflichtungsermächtigungen) bei den Salden über 19.785.000 € das Minuszeichen. Einzahlungen von 0 € abzüglich Auszahlungen von 19.785.000 € belegen den negativen Betrag."
+reason_en = "In the 2020 overall financial plan, column 7 (commitment authorisations) omits the minus sign on the €19,785,000 balances. Receipts of €0 less payments of €19,785,000 prove the negative amount."
 
 [[correction_group]]
 id = "plan-2020-pg611-interest"
@@ -690,7 +690,6 @@ printed = 19785000
 corrected = 0
 note = "Hier steht die Summe aller Verpflichtungsermächtigungen (Zusagen für spätere Jahre) der Gemeinde, 19.785.000 € (PDF-Seite 94). Für diesen Bereich sind 0 € richtig, denn seine eigenen Zeilen darüber enthalten nichts (PDF-Seiten 301–303)."
 note_en = "This shows the total of all the municipality's commitment authorisations (promises for later years), €19,785,000 (PDF page 94). The correct figure for this area is €0, as its own lines above contain nothing (PDF pages 301–303)."
-group = "plan-2020-financial-sign"
 
 # Plan 2020 (haushaltsplan_2020.pdf): Gesamthaushalt financial plan (PDF pages
 # 93-95). Two verified printing defects:
