@@ -2,9 +2,9 @@
 # a clone, a build by one model, the gate below, a blind review by a model of
 # another family, bounded fix rounds. `workpack run <id>` in this checkout.
 #
-# Who builds and who reviews is workpack's own default, and so are the
-# profiles `light` and `deep`: `workpack profiles` prints them and says which
-# package gets which.
+# The builder is workpack's own default, and so are the profiles `light` and
+# `deep` but for their reviewers' names below: `workpack profiles` prints them
+# and says which package gets which.
 #
 # Briefs are session scratch and live in the git-ignored .tmp/.
 briefs = ".tmp/work"
@@ -19,6 +19,43 @@ gate = "sh -c 'just setup && just check --full && just test'"
 # reader measures itself against; likewise the population files of the
 # statistical office (the dataset OPENDATA_SH/BEVOELKERUNG_GEMEINDEN).
 read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.pnpm-store", "~/datasets/MALENTE_DE", "~/datasets/OPENDATA_SH/BEVOELKERUNG_GEMEINDEN", "~/datasets/OPENDATA_SH/SCHULDEN_KERNHAUSHALTE", "~/datasets/OPENDATA_SH/REALSTEUERVERGLEICH", "~/datasets/OPENDATA_SH/BEVOELKERUNGSSTAND_MALENTE", "~/datasets/WEGWEISER_KOMMUNE/FINANZEN_MALENTE", "~/.cache/ms-playwright"]
+
+# One fix round, so two reviews: a first of the whole and a second of what was
+# fixed; the directing session decides what is left. `deep` keeps the tool's own
+# rounds.
+# Why (Kyell, 2026-12-24): reviewing and fixing took 60 % of the packages' time,
+# and 22 of 53 third reviews still ended in "fix".
+fix_rounds = 1
+
+# Reviewers carry the full model name, Opus 5.6 or Sonnet 5.6 (Kyell,
+# 2026-12-24): what `opus` or `sonnet` means depends on the installed CLI. No
+# second reviewer stands behind them, because the only one of that family in
+# `agy` is 5.5; a review that fails for want of quota is started again.
+[[reviewer]]
+harness = "claude"
+model = "claude-opus-5-6"
+effort = "high"
+
+[[profile.light.reviewer]]
+harness = "claude"
+model = "claude-sonnet-5-6"
+effort = "high"
+
+[[profile.deep.reviewer]]
+harness = "claude"
+model = "fable"
+effort = "high"
+
+# answers: figures and remarks that move from the portal into the API's answers.
+# The same figures before and after are proven by comparison and by a rebuild,
+# so the cheaper reader is enough.
+[profile.answers]
+for = "a package that moves a finished rule from web/haushalt/ into an answer of the API, all figures staying the same"
+
+[[profile.answers.reviewer]]
+harness = "claude"
+model = "claude-sonnet-5-6"
+effort = "high"
 
 # neon: a second opinion on what a Claude session wrote or reviewed here, by
 # the other family. Review only:
@@ -40,7 +77,7 @@ for = "a portal package under web/haushalt/ of the usability series: layout, vie
 
 [[profile.ux.reviewer]]
 harness = "claude"
-model = "sonnet"
+model = "claude-sonnet-5-6"
 effort = "high"
 
 # proof: proof-reading of what agents wrote and of the totals (Kyell,

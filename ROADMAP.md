@@ -115,12 +115,11 @@ own commits, not before.)*
 |---|---|---|
 | 1 | `hh-ui-errors` | No redesign: bar lengths, a false sentence on 49 topic pages, year charts a phone can show, printing, text spacing, forced colours |
 | 2 | `hh-ui-ring` | One large ring in the middle, a plain list below it; bars replace the ring at the press of a button and never stand beside it. On the start page a search field and the way to income and investments |
-| 3 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself |
-| 4 | `hh-ui-wording` | General remarks once, on the method page; the source in one line; everyday words on the main paths |
-| 5 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
-| 6 | `hh-ui-addresses` | One thing, one address: the pages by department that repeat a unit redirect to it, and task and unit name their topic and why its amount differs |
-| 7 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
-| 8 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
+| 3 | `hh-ui-notices` | Corrections and supplements as one line that opens, below the picture; above it only what changes the figure shown. "Preliminary" stands at the figure itself. General remarks once, on the method page; the source in one line; everyday words on the main paths |
+| 4 | `hh-ui-years` | One page "Über die Jahre" for result, debt, taxes and tasks; `/statistik/` stays as its data appendix |
+| 5 | `hh-ui-addresses` | One thing, one address: the pages by department that repeat a unit redirect to it, and task and unit name their topic and why its amount differs |
+| 6 | `hh-ui-per-resident` | The amount per resident below every large amount, no switch |
+| 7 | `hh-proof-texts` | The proof-reading of glossary, method page, English texts and accessibility statement, once the texts stand still |
 
 The platform's lane:
 
@@ -131,7 +130,7 @@ The platform's lane:
 | 3 | `hh-arch-history` | So does the choice among the long official series. `hh-ui-years` needs it |
 | 4 | `hh-core-law` | The state's rules leave `budget_pdf` for a package of their own, one profile per state; a gate stage keeps the imports apart |
 | 5 | `hh-core-handover` | One neutral format every reader fills (PDF, spreadsheet, CSV), with a page or a line of the file as evidence; account, product and sub-row in fields of their own |
-| 6 | `hh-api-complete` | A fixed address for the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
+| 6 | `hh-api-complete` | An answer that names the newest release, a change list, the rule for amounts per resident, the data knowledge of `instance.toml` in the answers, and a tiny second interface that runs as a test |
 | 7 | `hh-core-test-town` | An invented municipality of another state, read from a CSV file, as a test. No page and no real municipality: a second one is still not built |
 
 **Later**, none before the packages above:
@@ -155,11 +154,11 @@ Beside these, in the order they become possible:
    (`.github/workflows/sources.yml`) reports a new document.
 2. **Balance sheets and debt from the annual accounts** (step 6): what
    the municipality owns and owes beside what it spends.
-3. **A faster upload.** Upload by SHA-256 content hash (`hh-platform-deploy`)
-   replaced `hh-deploy-harden`, so deploys with an unchanged release and small
-   portal edits send only changed files. Every page still carries the release
-   label, so a new data release still changes most pages over FTPS; decoupling
-   that or moving to rsync over SSH remains a later step.
+3. **A faster upload** (`hh-web-latest`, beside the first two
+   packages). Uploads go by SHA-256 content hash, but every page carries the
+   release label, so each data release sends about 6,200 of 7,000 files. Pages
+   link a fixed address of the newest release instead; the label stays on the
+   data page and in the files for machines.
 4. **The check of the sources** (licence, terms of use, database right;
    [ARCHITECTURE.md](ARCHITECTURE.md), "Release"), put off on purpose
    (Kyell, 2026-12-22).

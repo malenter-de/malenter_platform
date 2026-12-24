@@ -25,6 +25,15 @@ gh release create "haushalt-data-<label>" haushalt-release.tar.gz --title "haush
 
 ## 2. Deploy
 
+**One deploy carries several packages.** Data are released and the portal is
+deployed when a visitor gets something from it, once or twice a day at most; a
+package that only moves code or adds a field to an answer waits for the next
+one. A wrong figure or a broken page goes out at once. Merging does not wait
+for a deploy.
+**Why:** the upload takes 40 to 50 minutes and was started after every package,
+often for pages that differed in nothing but the release label (Kyell,
+2026-12-24).
+
 Deploys are started manually from `main` (never automatically on push):
 
 ```bash
