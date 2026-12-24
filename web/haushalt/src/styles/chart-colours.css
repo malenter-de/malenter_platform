@@ -749,8 +749,9 @@ svg circle.is-planning {
 }
 
 /* HTML legend swatches using the same three texture classes. */
+/* background-color, not the shorthand: a series may add its hatching as background-image. */
 .leg-swatch.is-actual {
-	background: var(--hh-color);
+	background-color: var(--hh-color);
 }
 
 .leg-swatch.is-plan {
@@ -881,6 +882,11 @@ span.other-swatch {
 		forced-color-adjust: none;
 		stroke: CanvasText;
 		stroke-width: 1px;
+	}
+
+	/* Hollow marks carry their series colour in the outline, so the outline keeps it. */
+	#main svg :is(.is-plan, .is-planning) {
+		stroke: var(--hh-color);
 	}
 
 	#main svg :is(.is-plan, .is-planning, .flow-band.is-active .flow-ribbon, .flow-band.is-active .flow-bar) {

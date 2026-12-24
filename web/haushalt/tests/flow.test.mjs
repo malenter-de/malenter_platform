@@ -1046,7 +1046,12 @@ test("BudgetFlowScript (Rules 2, 3, 4, 6 & Review 1 M1, M2): <= 80 lines, no dep
 		for (const fn of map.get(type) ?? []) fn(ev);
 	};
 
-	vm.runInNewContext(code, { document: documentObj, window: { document: documentObj } });
+	vm.runInNewContext(code, {
+		document: documentObj,
+		window: { document: documentObj },
+		setTimeout,
+		clearTimeout,
+	});
 
 	// Rule 2 & 4: hovering income band raises band + table row and fills tip.
 	fire(wrapListeners, "pointerover", { target: bandInc, pointerType: "mouse", clientX: 200, clientY: 150 });

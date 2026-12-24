@@ -1,5 +1,7 @@
 ---
 // Progressive enhancement for BudgetFlow (rules 2–4, 6): no deps, no requests, <= 80 lines.
+// On its way to the tooltip the pointer crosses other bands, which keep it open; resting on one selects it (`st.rest`).
+// After Escape an event without movement is the browser reporting what the closed tooltip uncovered: not a hover.
 ---
 
 <script is:inline>
@@ -14,6 +16,7 @@
 			return Math.hypot(Math.max(t.left - x, x - t.right, 0), Math.max(t.top - y, y - t.bottom, 0));
 		};
 		const clear = (dismiss = false) => {
+			clearTimeout(st.rest);
 			[st.dis, st.id, st.arm, st.d] = [dismiss ? st.id : null, null, null, 1e9];
 			wrap.classList.remove("has-active");
 			for (const el of wrap.querySelectorAll(".is-active")) el.classList.remove("is-active");
@@ -48,10 +51,13 @@
 			(ev.target?.nodeType === 3 ? ev.target.parentElement : ev.target)?.closest?.("[data-flow-id]") ?? null;
 		const inTip = (ev) => ev.target === tip || Boolean(tip.contains?.(ev.target));
 		const onHover = (ev) => {
-			if (ev.pointerType === "touch" || inTip(ev)) return;
+			if (ev.pointerType === "touch") return;
+			clearTimeout(st.rest);
+			if (inTip(ev) || (st.dis && ev.movementX === 0 && ev.movementY === 0)) return;
 			const [hit, d] = [hitOf(ev), ev.clientX !== undefined ? dist(ev.clientX, ev.clientY) : 1e9];
 			if (hit?.dataset.flowId === st.id || (st.id && !tip.hidden && d <= st.d + 2)) {
 				st.d = hit?.dataset.flowId === st.id ? d : Math.min(st.d, d);
+				if (hit && hit.dataset.flowId !== st.id) st.rest = setTimeout(activate, 200, hit.dataset.flowId, hit, ev);
 				return;
 			}
 			if (!hit) return clear();

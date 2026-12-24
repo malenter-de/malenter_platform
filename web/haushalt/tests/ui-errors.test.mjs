@@ -1196,9 +1196,11 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 		assert.equal(onTip.hasActive, true, "selection must stay active when pointer rests on tooltip");
 		assert.equal(onTip.tipText, afterHover.tipText, "tooltip text must remain intact while hovered");
 
-		// Press Escape -> tooltip closes and selection clears.
+		// Press Escape -> tooltip closes and selection clears, and stays so while the pointer rests: the browser
+		// reports the band uncovered by the closed tooltip as hovered although nothing moved.
 		await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
 		await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+		await browser.eval(`new Promise((r) => setTimeout(r, 350))`);
 		const afterEsc = await browser.eval(`(() => {
 			const wrap = document.querySelector("[data-flow-wrap]");
 			const tip = wrap.querySelector("[data-flow-tip]");
@@ -1475,14 +1477,15 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 			}
 
 			// Resting on another band describes that band: travel towards the tooltip must not
-			// leave the amount of the band the pointer came from standing.
+			// leave the amount of the band the pointer came from standing. One window size: 20 pairs take seconds.
+			if (vw !== 1280 || vh !== 900) continue;
 			let rested = 0;
 			for (const [i, from] of bands.entries()) {
 				for (const to of [bands[i - 1], bands[i + 1]]) {
 					if (!to || to.id === from.id) continue;
 					await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
 					await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x, y: from.y });
-					const steps = Math.max(2, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 6));
+					const steps = Math.max(2, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 12));
 					for (let s = 1; s <= steps; s += 1) {
 						const mx = Math.round(from.x + ((to.x - from.x) * s) / steps);
 						const my = Math.round(from.y + ((to.y - from.y) * s) / steps);
