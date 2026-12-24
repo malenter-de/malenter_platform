@@ -20,7 +20,7 @@ import { indexLensTree } from "../src/lib/budget.ts";
 import { buildPlanningDeficitSummary, formatResultSequence } from "../src/lib/compare.ts";
 import { computeBridge, computeComposition } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
-import { countHeldBackBreakdown } from "../src/lib/held-back.ts";
+import { heldBackBreakdownFromSummary } from "../src/lib/held-back.ts";
 import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
@@ -142,9 +142,20 @@ test("Req 4 (unit): held-back breakdown wording and confirmed-complete column ch
 		],
 		fetched_at: "2026-01-01T00:00:00Z",
 	};
-	assert.deepEqual(countHeldBackBreakdown(docWith4), { total: 4, result: 2, financial: 2, hasBreakdown: true });
-	assert.equal(formatHeldBackCount(docWith4, "de"), "4 Tabellen: 2 Teilergebnispläne, 2 Teilfinanzpläne");
-	assert.equal(formatHeldBackCount(docWith4, "en"), "4 tables: 2 partial result plans, 2 partial financial plans");
+	const hbSummary4 = {
+		total_count: 4,
+		result_count: 2,
+		financial_count: 2,
+		tables: docWith4.held_back_tables,
+	};
+	assert.deepEqual(heldBackBreakdownFromSummary(hbSummary4, 4), {
+		total: 4,
+		result: 2,
+		financial: 2,
+		hasBreakdown: true,
+	});
+	assert.equal(formatHeldBackCount(hbSummary4, 4, "de"), "4 Tabellen: 2 Teilergebnispläne, 2 Teilfinanzpläne");
+	assert.equal(formatHeldBackCount(hbSummary4, 4, "en"), "4 tables: 2 partial result plans, 2 partial financial plans");
 
 	const cleanDoc2026 = {
 		...docWith4,

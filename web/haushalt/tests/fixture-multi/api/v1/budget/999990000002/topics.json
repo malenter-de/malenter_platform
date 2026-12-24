@@ -33,6 +33,7 @@
 					"has_page": true,
 					"source_plan_year": 2026,
 					"source_role": "plan",
+					"figure_kind": "planned",
 					"supplement": null,
 					"best_basis": "plan",
 					"missing_reason_kind": null,

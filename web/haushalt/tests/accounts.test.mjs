@@ -12,9 +12,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
-import { indexLensTree } from "../src/lib/budget.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
-import { unitFinancialHeldBackCount, unitResultHeldBackCount, wholeResultHeldBackCount } from "../src/lib/held-back.ts";
+import { findCaveatUnitEntry, findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../src/lib/held-back.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { buildSyntheticComparisons, buildSyntheticFlow } from "./helpers/series.mjs";
@@ -651,15 +650,19 @@ test("Requirement 7 unit: held-back scoping distinguishes result vs financial ta
 		plansByYear: { 2025: plan2025, 2026: plan2026 },
 		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
 	});
+	const caveats = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/caveats.json"), "utf8"));
 	const hb2026 = (nodeId) =>
 		comp2026.default.lenses.task.nodes.find((n) => n.id === nodeId)?.current_held_back_count ?? -1;
 
 	// Plan 2026 holds back only a financial table -> result totals & nodes carry 0 mark.
-	assert.equal(wholeResultHeldBackCount(plan2026Doc), 0);
+	assert.equal(findDocumentHeldBack(caveats, plan2026Doc.sha256)?.result_count, 0);
+	assert.equal(findDocumentHeldBack(caveats, plan2026Doc.sha256)?.financial_count, 1);
 	assert.equal(hb2026("root"), 0);
 	assert.equal(hb2026("area-1"), 0);
-	assert.equal(unitFinancialHeldBackCount(plan2026Doc, "produktbudget-11203"), 1);
-	assert.equal(unitResultHeldBackCount(plan2026Doc, "produktbudget-11203"), 0);
+	const u11203 = findCaveatUnitEntry(caveats, 2026, "produktbudget-11203");
+	assert.equal(u11203?.held_back_financial_tables.length, 1);
+	assert.equal(u11203?.held_back_result_tables.length, 0);
+	assert.equal(unitHeldBackCountFromCaveats(caveats, 2026, "produktbudget-11203"), 1);
 
 	// Plan 2025 holds back a result table on produktbudget-11202 (under area-1 -> group-1-1).
 	const comp2025 = buildSyntheticComparisons({
@@ -670,7 +673,7 @@ test("Requirement 7 unit: held-back scoping distinguishes result vs financial ta
 	});
 	const hb2025 = (nodeId) =>
 		comp2025.planned.lenses.task.nodes.find((n) => n.id === nodeId)?.current_held_back_count ?? -1;
-	assert.equal(wholeResultHeldBackCount(plan2025Doc), 1);
+	assert.equal(findDocumentHeldBack(caveats, plan2025Doc.sha256)?.result_count, 1);
 	assert.equal(hb2025("root"), 1);
 	assert.equal(hb2025("area-1"), 1);
 	assert.equal(hb2025("group-1-1"), 1);
@@ -678,12 +681,11 @@ test("Requirement 7 unit: held-back scoping distinguishes result vs financial ta
 	assert.equal(hb2025("unit-produktbudget-11202"), 1);
 	assert.equal(hb2025("area-2"), 0);
 	assert.equal(hb2025("unit-produktbudget-11101"), 0);
-	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11202"), 1);
-	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11101"), 0);
+	assert.equal(findCaveatUnitEntry(caveats, 2025, "produktbudget-11202")?.held_back_result_tables.length ?? 0, 1);
+	assert.equal(findCaveatUnitEntry(caveats, 2025, "produktbudget-11101")?.held_back_result_tables.length ?? 0, 0);
 
-	// Legacy document without held_back_tables falls back conservatively to doc.held_back.
+	// Legacy document without held_back_tables falls back conservatively to doc.held_back in backend comparisons.
 	const legacyDoc = { ...plan2026Doc, held_back_tables: undefined };
-	assert.equal(wholeResultHeldBackCount(legacyDoc), 1);
 	const compLegacy = buildSyntheticComparisons({
 		fiscalYear: 2026,
 		budget: {

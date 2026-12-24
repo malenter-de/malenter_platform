@@ -25,6 +25,7 @@ import {
 } from "../i18n/routes.ts";
 import {
 	type Budget,
+	type Caveats,
 	type Column,
 	type ComparisonMatch,
 	type Correction,
@@ -79,6 +80,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
+import { findDocumentHeldBack } from "./held-back.ts";
 import type { AreaEnglishNames } from "./instance-config.ts";
 import { formatNodeIdentifier } from "./page-meta.ts";
 import {
@@ -300,13 +302,15 @@ function formatLeadDiffText(diff: number, locale: Locale): string {
 function collectHeldBackNote(
 	sources: readonly { planYear: number; count: number; doc?: Document }[],
 	locale: Locale,
+	caveats?: Caveats | null,
 ): string | null {
 	const seen = new Set<number>();
 	const parts: string[] = [];
 	for (const src of sources) {
 		if (src.count <= 0 || seen.has(src.planYear)) continue;
 		seen.add(src.planYear);
-		parts.push(formatHeldBackDetail(src.planYear, src.count, locale, src.doc));
+		const summary = src.doc ? findDocumentHeldBack(caveats, src.doc.sha256) : null;
+		parts.push(formatHeldBackDetail(src.planYear, src.count, locale, src.doc, summary));
 	}
 	return parts.length > 0 ? parts.join("; ") : null;
 }
@@ -381,6 +385,7 @@ function leadCompareSource(
 export interface LeadCompareRenderOptions {
 	pageIndex?: LensIndex | null;
 	accountsDocsByYear?: ReadonlyMap<number, Document>;
+	caveats?: Caveats | null;
 }
 
 /**
@@ -447,6 +452,7 @@ export function prepareLeadCompare(
 					: []),
 			],
 			locale,
+			options?.caveats,
 		);
 
 		const matchCorrectedDoc = resolveDocBySha(
@@ -601,6 +607,7 @@ export function preparePartsCompare(
 	locale: Locale,
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
 	areasEn?: AreaEnglishNames | null,
+	caveats?: Caveats | null,
 ): PreparedPartsCompare {
 	const t = copy[locale];
 	const cmp = t.compare;
@@ -759,7 +766,16 @@ export function preparePartsCompare(
 		const pushRowPlanDetail = (planYear: number | null | undefined, count: number) => {
 			if (planYear === null || planYear === undefined || count <= 0 || seenRowPlans.has(planYear)) return;
 			seenRowPlans.add(planYear);
-			rowHeldBackDetails.push(formatHeldBackDetail(planYear, count, locale, plansByYear.get(planYear)?.document));
+			const planDoc = plansByYear.get(planYear)?.document;
+			rowHeldBackDetails.push(
+				formatHeldBackDetail(
+					planYear,
+					count,
+					locale,
+					planDoc,
+					planDoc ? findDocumentHeldBack(caveats, planDoc.sha256) : null,
+				),
+			);
 		};
 		const correctedCols: string[] = [];
 		const rowCorrectedDocs: { doc: Document | undefined; count: number }[] = [];
@@ -883,8 +899,15 @@ export function preparePartsCompare(
 	for (const item of heldBackTracker) {
 		if (item.count <= 0 || seenHeldBackPlans.has(item.planYear)) continue;
 		seenHeldBackPlans.add(item.planYear);
+		const planDoc = plansByYear.get(item.planYear)?.document;
 		heldBackNotes.push(
-			formatHeldBackDetail(item.planYear, item.count, locale, plansByYear.get(item.planYear)?.document),
+			formatHeldBackDetail(
+				item.planYear,
+				item.count,
+				locale,
+				planDoc,
+				planDoc ? findDocumentHeldBack(caveats, planDoc.sha256) : null,
+			),
 		);
 	}
 	const correctedNoteCombined = collectCorrectedNote(correctedTracker, locale);
@@ -1124,6 +1147,7 @@ export function prepareTrendPage(
 	population: Population | null = null,
 	accountsDocsByYear?: ReadonlyMap<number, Document>,
 	areasEn?: AreaEnglishNames | null,
+	caveats?: Caveats | null,
 ): PreparedTrendPage {
 	const t = copy[locale];
 	const ov = t.overview;
@@ -1225,7 +1249,13 @@ export function prepareTrendPage(
 						heldBackCount: actualHeldBackCount,
 						heldBackDetail:
 							actualHeldBackCount > 0
-								? formatHeldBackDetail(act.source_plan_year, actualHeldBackCount, locale, actDoc)
+								? formatHeldBackDetail(
+										act.source_plan_year,
+										actualHeldBackCount,
+										locale,
+										actDoc,
+										actDoc ? findDocumentHeldBack(caveats, actDoc.sha256) : null,
+									)
 								: null,
 						correctedCount: actualCorrected ? corrCount : 0,
 						correctedDetail: actualCorrected && actDoc ? formatCorrectionDetail(actDoc, corrCount, locale) : null,
@@ -1247,7 +1277,13 @@ export function prepareTrendPage(
 					heldBackCount: plannedHeldBackCount,
 					heldBackDetail:
 						plannedHeldBackCount > 0
-							? formatHeldBackDetail(pln.source_plan_year, plannedHeldBackCount, locale, plnDoc)
+							? formatHeldBackDetail(
+									pln.source_plan_year,
+									plannedHeldBackCount,
+									locale,
+									plnDoc,
+									plnDoc ? findDocumentHeldBack(caveats, plnDoc.sha256) : null,
+								)
 							: null,
 					correctedCount: plannedCorrected ? corrCount : 0,
 					correctedDetail: plannedCorrected && plnDoc ? formatCorrectionDetail(plnDoc, corrCount, locale) : null,
@@ -1266,10 +1302,12 @@ export function prepareTrendPage(
 					corrections: readonly Correction[],
 					unitLinks: readonly SummaryUnitLink[],
 					unitNodes?: Iterable<Node>,
+					docTotalCount?: number,
 				) => {
 					const notice = formatCompactCorrectionNotice(doc, corrections, locale, {
 						prefixOverride: unitLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
 						includeDocTotalCount: meta.kind === "root",
+						docTotalCount,
 						unitLinks,
 						unitNodes,
 					});
@@ -1301,7 +1339,13 @@ export function prepareTrendPage(
 									includeYearInAria: true,
 								})
 							: [];
-					pushYearDocNotice(actDoc, act.corrections, links, bestIndex?.unitNodeBySlug.values());
+					pushYearDocNotice(
+						actDoc,
+						act.corrections,
+						links,
+						bestIndex?.unitNodeBySlug.values(),
+						act.doc_total_corrections,
+					);
 				}
 				if (plannedCorrected && pln && plnDoc) {
 					const combinedCorr =
@@ -1334,6 +1378,7 @@ export function prepareTrendPage(
 							const mergedNotice = formatCompactCorrectionNotice(plnDoc, combinedCorr, locale, {
 								prefixOverride: mergedLinks.length > 0 ? t.corrections.ancestorPrefix : undefined,
 								includeDocTotalCount: meta.kind === "root",
+								docTotalCount: Math.max(act?.doc_total_corrections ?? 0, pln.doc_total_corrections),
 								unitLinks: mergedLinks,
 								unitNodes: plnSnap?.taskIndex?.unitNodeBySlug.values(),
 							});
@@ -1352,7 +1397,13 @@ export function prepareTrendPage(
 						}
 					} else {
 						seenDocShas.add(plnDoc.sha256);
-						pushYearDocNotice(plnDoc, pln.corrections, links, plnSnap?.taskIndex?.unitNodeBySlug.values());
+						pushYearDocNotice(
+							plnDoc,
+							pln.corrections,
+							links,
+							plnSnap?.taskIndex?.unitNodeBySlug.values(),
+							pln.doc_total_corrections,
+						);
 					}
 				}
 			}
@@ -1519,6 +1570,7 @@ export function prepareTrendPage(
 				planningShownCorrections.push(...planning.corrections);
 				const notice = formatCompactCorrectionNotice(planDoc, planning.corrections, locale, {
 					includeDocTotalCount: meta.kind === "root",
+					docTotalCount: planning.doc_total_corrections,
 					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
 				});
 				if (notice) {
@@ -1535,7 +1587,16 @@ export function prepareTrendPage(
 				}
 			}
 
-			const heldBackDetail = heldBackCount > 0 ? formatHeldBackDetail(planYear, heldBackCount, locale, planDoc) : null;
+			const heldBackDetail =
+				heldBackCount > 0
+					? formatHeldBackDetail(
+							planYear,
+							heldBackCount,
+							locale,
+							planDoc,
+							planDoc ? findDocumentHeldBack(caveats, planDoc.sha256) : null,
+						)
+					: null;
 			const planningDisplayCorrCount =
 				meta.kind === "root"
 					? Math.max(planning.corrected_count, planning.doc_total_corrections)

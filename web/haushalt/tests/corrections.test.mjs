@@ -20,16 +20,18 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import {
+	documentCorrectionsFromCaveats,
+	findCaveatDocument,
+	findCaveatNode,
+	findCaveatNodeColumn,
+	findCaveatUnit,
+	findCaveatUnitColumn,
+	findCaveatUnitTable,
 	formatCorrectionLine,
 	formatWholeBudgetFinancialDiffNotice,
 	formatWholeBudgetResultDiffNotice,
-	getDocumentCorrections,
-	isOverallBudgetCorrection,
-	overallResultCorrectionsForColumn,
-	unitMovedAwayRefiles,
-	unitResultCorrectionsForColumn,
-	unitTableCorrections,
 } from "../src/lib/corrections.ts";
+import { validateDocumentCorrections } from "../src/lib/row-blocks.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichCorrection } from "./helpers/row-meta.mjs";
@@ -321,25 +323,31 @@ test("Requirement 1 & 5 (unit): formatCorrectionLine covers amend (year, commitm
 	);
 });
 
-test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without corrections", async () => {
+test("Requirement 2 & 6 (unit): precomputed caveats scoping rules from getCaveats", async () => {
 	const plan2026 = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
 	);
+	const caveats = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/caveats.json"), "utf8"));
 	const col2026 = { fiscalYear: 2026, role: "plan" };
 	const col2024 = { fiscalYear: 2024, role: "actual" };
 
-	// Table-level matching.
-	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11101", "result", 1).length, 1);
-	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11101", "financial", 1).length, 1);
-	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11201", "result", 1).length, 1);
-	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-11201", "result", 2).length, 1);
-	assert.equal(unitTableCorrections(plan2026.document, "produktbudget-12101", "result", 1).length, 0);
+	// Table-level matching from getCaveats.
+	const u11101 = findCaveatUnit(caveats, 2026, "produktbudget-11101");
+	const u11201 = findCaveatUnit(caveats, 2026, "produktbudget-11201");
+	const u12101 = findCaveatUnit(caveats, 2026, "produktbudget-12101");
+	assert.equal(findCaveatUnitTable(u11101, "result", 1)?.corrections.length ?? 0, 1);
+	assert.equal(findCaveatUnitTable(u11101, "financial", 1)?.corrections.length ?? 0, 1);
+	assert.equal(findCaveatUnitTable(u11201, "result", 1)?.corrections.length ?? 0, 1);
+	assert.equal(findCaveatUnitTable(u11201, "result", 2)?.corrections.length ?? 0, 1);
+	assert.equal(findCaveatUnitTable(u12101, "result", 1)?.corrections.length ?? 0, 0);
 
-	// Column scoping: 2026 plan includes amend on 11101 + refile & item amend on 11201 (financial commitment excluded).
-	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11101", col2026).length, 1);
-	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11101", col2024).length, 0);
-	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2026).length, 2);
-	assert.equal(unitResultCorrectionsForColumn(plan2026.document, "produktbudget-11201", col2024).length, 1);
+	// Column scoping from getCaveats: 2026 plan includes amend on 11101 + refile & item amend on 11201 (financial commitment excluded);
+	// refile impact is also reported on 11101's per-measure impacts for every column.
+	assert.equal(findCaveatUnitColumn(u11101, col2026)?.result_corrections.length ?? 0, 1);
+	assert.equal(findCaveatUnitColumn(u11101, col2024)?.result_corrections.length ?? 0, 0);
+	assert.ok((findCaveatUnitColumn(u11101, col2024)?.measures.length ?? 0) > 0);
+	assert.equal(findCaveatUnitColumn(u11201, col2026)?.result_corrections.length ?? 0, 2);
+	assert.equal(findCaveatUnitColumn(u11201, col2024)?.result_corrections.length ?? 0, 1);
 
 	// Ancestor scoping via backend getComparisons: root, area-1, group-1-1 see corrected descendants; area-2, group-1-2, unassigned see none.
 	const fixtureBudget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
@@ -368,23 +376,20 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 		comp2026.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
 	const desc2024 = (nid) =>
 		comp2024.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
-	assert.deepEqual(desc2026("group-1-1"), ["produktbudget-11201", "produktbudget-11101"]);
-	assert.deepEqual(desc2024("group-1-1"), ["produktbudget-11201"]);
+	// Requirement 2: intra-group refile (11101 -> 11201, both inside group-1-1) cancels in group-1-1/area-1/root,
+	// so 2024 actual has no total-changing descendant on group-1-1, while 2026 plan keeps 11101's row-24 amend.
+	assert.ok(desc2026("group-1-1").includes("produktbudget-11101"));
+	assert.deepEqual(desc2024("group-1-1"), []);
 	assert.equal(desc2026("area-1").length, 2);
 	assert.equal(desc2026("root").length, 2);
 	assert.equal(desc2026("area-2").length, 0);
 	assert.equal(desc2026("group-1-2").length, 0);
 	assert.equal(desc2026("unit-produktbudget-11201").length, 0);
 
-	// Refile printed_unit rule: unit 11101 kept its own result table -> nothing; if it lost its result table -> 1 entry.
-	const unit11101 = {
-		slug: "produktbudget-11101",
-		level: "Produktbudget",
-		key: "11101",
-		name: "Gremien und Verwaltung",
-	};
-	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["result", "financial"])).length, 0);
-	assert.equal(unitMovedAwayRefiles(plan2026.document, unit11101, new Set(["financial"])).length, 1);
+	// Refile printed_unit rule: unit 11101 kept its own result table -> moved_away_refiles is empty.
+	assert.equal(u11101?.moved_away_refiles.length ?? 0, 0);
+	assert.equal(findCaveatDocument(caveats, plan2026.document.sha256)?.correction_count, 4);
+	assert.equal(documentCorrectionsFromCaveats(caveats, plan2026.document.sha256).length, 4);
 
 	// Department lens (L2): root sums only leaf units, and a parent unit displays its own printed figures.
 	const deptTree = {
@@ -478,10 +483,10 @@ test("Requirement 2 & 6 (unit): scoping rules and older frozen answers without c
 		"parent unit node shows its own printed figures, not the sum of its children",
 	);
 
-	// Older frozen answers lacking Document.corrections return empty lists cleanly.
+	// Older frozen answers lacking Document.corrections return empty lists cleanly in comparisons and caveat lookups.
 	const legacyDoc = { ...plan2026.document, corrections: undefined };
-	assert.deepEqual(getDocumentCorrections(legacyDoc), []);
-	assert.deepEqual(unitTableCorrections(legacyDoc, "produktbudget-11101", "result", 1), []);
+	assert.deepEqual(documentCorrectionsFromCaveats(null, legacyDoc.sha256), []);
+	assert.equal(findCaveatNodeColumn(findCaveatNode(null, 2026, "task", "root"), col2026), null);
 	const compLegacy = buildSyntheticComparisons({
 		fiscalYear: 2026,
 		budget: fixtureBudget,
@@ -621,7 +626,12 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				`${route}: ancestor summary must use catalogue prefix`,
 			);
 			assert.ok(summary.includes("Gremien und Verwaltung"), `${route}: ancestor summary must link 11101`);
-			assert.ok(summary.includes("Bürgerbüro und Wahlen"), `${route}: ancestor summary must link 11201`);
+			// Requirement 2 & 7: 11201's refile cancels inside group-1-1 (both 11101 and 11201 live under it)
+			// and its part-2 item amend sits on a non-leaf unit, so it does not change group-1-1/area-1/root totals.
+			assert.ok(
+				!summary.includes("Bürgerbüro und Wahlen"),
+				`${route}: ancestor summary must not link 11201 for cancelling refile / non-leaf item amend`,
+			);
 			assert.ok(
 				summary.includes(`300${NBSP}€`) || summary.includes("€300"),
 				`${route}: ancestor summary must name printed/shown value`,
@@ -655,10 +665,12 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 			assert.doesNotMatch(html, /data-refile-moved/, `${route}: unrelated page must have no refile-moved notice`);
 		}
 
-		// 6. Trend pages: notice directly above trend table naming printed & shown values + /daten/ link, zero '*' marks.
-		for (const [locale, affectedRoute, cleanRoute] of [
-			["de", "/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"],
-			["en", "/en/trend/task/group-1-1/", "/en/trend/task/area-2/"],
+		// 6. Trend pages: root (/verlauf/aufgabe/) renders income/expenses/result so 2026's row-24 amend
+		//    shows notice directly above trend table; group-1-1 (expenses-only, intra-group refile cancels per Req 2)
+		//    and area-2 show no false-positive notice.
+		for (const [_locale, affectedRoute, cleanRoutes] of [
+			["de", "/verlauf/aufgabe/", ["/verlauf/aufgabe/group-1-1/", "/verlauf/aufgabe/area-2/"]],
+			["en", "/en/trend/task/", ["/en/trend/task/group-1-1/", "/en/trend/task/area-2/"]],
 		]) {
 			const html = await readFile(routeToDistFile(distDir, affectedRoute), "utf8");
 			assert.doesNotMatch(html, /data-corrected-mark/, `${affectedRoute}: must never render '*' marks at numbers`);
@@ -670,8 +682,7 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				`${affectedRoute}: trend notice must link to full note on /daten/`,
 			);
 			assert.ok(
-				trendNotice.includes(locale === "de" ? "300.000" : "300,000") ||
-					trendNotice.includes("11101 Gremien und Verwaltung"),
+				trendNotice.includes(`300${NBSP}€`) || trendNotice.includes("€300"),
 				`${affectedRoute}: trend notice must describe the correction change`,
 			);
 			assert.match(
@@ -688,9 +699,11 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				`${affectedRoute}: 2025 row (no corrections) must not be flagged`,
 			);
 
-			const cleanHtml = await readFile(routeToDistFile(distDir, cleanRoute), "utf8");
-			assert.doesNotMatch(cleanHtml, /data-trend-corrections/, `${cleanRoute}: unrelated trend must have no notice`);
-			assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: unrelated trend must have no mark`);
+			for (const cleanRoute of cleanRoutes) {
+				const cleanHtml = await readFile(routeToDistFile(distDir, cleanRoute), "utf8");
+				assert.doesNotMatch(cleanHtml, /data-trend-corrections/, `${cleanRoute}: clean trend must have no notice`);
+				assert.doesNotMatch(cleanHtml, /data-corrected-mark/, `${cleanRoute}: clean trend must have no mark`);
+			}
 		}
 
 		// 6b. Home page: notices directly above plan card figures, overview chart, and featured areas — zero '*' marks.
@@ -712,26 +725,24 @@ test("Requirements 1–7 (built fixture): unit notices, ancestor one-liners, tre
 				/data-correction-data-link/,
 				`${route}: overview cards notice must link to full note on /daten/`,
 			);
-			assert.match(
+			// Requirement 2: the fixture's intra-group refile (11101 -> 11201) cancels inside root, and
+			// 11101's row-24 amend changes result only (not expenses), so the expenses-only overview chart
+			// must NOT carry a false-positive correction notice or flag 2026.
+			assert.doesNotMatch(
 				html,
-				/<div\b[^>]*data-correction-scope="overview-years"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*(?:<div\b[^>]*data-overview-unit-view="total"|<figure\b[^>]*data-years-chart)/i,
-				`${route}: overview chart must carry correction notice directly above it`,
+				/data-correction-scope="overview-years"/,
+				`${route}: expenses-only overview chart must not show notice when no correction changes expenses`,
 			);
 			const figHtml = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
-			assert.match(
+			assert.doesNotMatch(
 				figHtml,
 				/data-year-slot="2026"[^>]*data-corrected="true"/,
-				`${route}: 2026 overview chart slot must carry data-corrected="true"`,
+				`${route}: 2026 overview chart slot must not be flagged when expenses are unchanged`,
 			);
 			assert.doesNotMatch(
 				figHtml,
 				/data-year-slot="2025"[^>]*data-corrected="true"/,
 				`${route}: 2025 overview chart slot must not be flagged`,
-			);
-			assert.match(
-				html,
-				/data-correction-summary/,
-				`${route}: featured areas section must carry a quiet correction summary line`,
 			);
 			const expectedDataHref = locale === "de" ? "/daten/#doc-" : "/en/data/#doc-";
 			assert.ok(html.includes(expectedDataHref), `${route}: correction notices must link to ${expectedDataHref}`);
@@ -1122,7 +1133,9 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 
 	try {
 		// 2. Built corrections fixture: on /2024/plan/ (read from plan 2025, which has no corrections),
-		//    other-basis (2024 actual) comes from plan 2026 whose refile touches area-1 -> group-1-1, NOT area-2 or group-1-2.
+		//    other-basis (2024 actual) comes from plan 2026 whose refile moves 11101 -> 11201 (both inside group-1-1).
+		//    Requirement 2: the refile cancels inside group-1-1, area-1 and root, so those ancestors are NOT flagged,
+		//    while the two unit rows (11101 and 11201) on group-1-1's compare table ARE flagged.
 		runAstroBuild(fixtureApiRoot, distFixture);
 		for (const [rootRoute, area1Route] of [
 			["/2024/plan/", "/2024/plan/aufgabe/area-1/"],
@@ -1135,25 +1148,15 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 			const area1Other = rowArea1.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
 			const area2Other = rowArea2.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
 			assert.doesNotMatch(html, /data-corrected-mark/, `${rootRoute}: must never render '*' marks at numbers`);
-			assert.match(
+			assert.doesNotMatch(
 				area1Other,
 				/data-corrected="true"/,
-				`${rootRoute}: area-1 other-basis (2024 actual from plan 2026) must carry data-corrected="true"`,
+				`${rootRoute}: area-1 holds both refiled units and must not carry data-corrected="true"`,
 			);
 			assert.doesNotMatch(
 				area2Other,
 				/data-corrected="true"/,
 				`${rootRoute}: uncorrected neighbour area-2 other-basis must not carry data-corrected`,
-			);
-			assert.match(
-				html,
-				/<div\b[^>]*data-correction-scope="compare-table"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<section\b[^>]*class="compare-table-wrap/i,
-				`${rootRoute}: CompareTable must place correction notice directly above compare-table-wrap`,
-			);
-			assert.match(
-				html,
-				/<div\b[^>]*data-correction-scope="lead-compare"[^>]*>[\s\S]*?<\/div>\s*(?:<!--[\s\S]*?-->\s*)*<dl\b[^>]*data-lead-compare/i,
-				`${rootRoute}: LeadCompare must place correction notice directly above lead-compare list`,
 			);
 
 			const area1Html = await readFile(routeToDistFile(distFixture, area1Route), "utf8");
@@ -1162,7 +1165,11 @@ test("hh-web-polish Req 1 (unit & built): comparison columns, annual accounts co
 			const rowG12 = area1Html.match(/<tr\b[^>]*data-compare-row="group-1-2"[^>]*>([\s\S]*?)<\/tr>/i)?.[1] ?? "";
 			const g11Other = rowG11.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
 			const g12Other = rowG12.match(/<td\b[^>]*data-compare-cell="other-basis"[^>]*>/i)?.[0] ?? "";
-			assert.match(g11Other, /data-corrected="true"/, `${area1Route}: group-1-1 other-basis must be flagged`);
+			assert.doesNotMatch(
+				g11Other,
+				/data-corrected="true"/,
+				`${area1Route}: group-1-1 holds both refiled units and must not be flagged`,
+			);
 			assert.doesNotMatch(
 				g12Other,
 				/data-corrected="true"/,
@@ -1544,6 +1551,7 @@ test("hh-notes-en (unit & built): EN pages show note_en without lang=de and fall
 			}
 		}
 
+		await enrichApiDir(apiCopy);
 		runAstroBuild(apiCopy, distDir);
 
 		// EN unit 11101: both notes carry note_en -> English text rendered WITHOUT lang="de" on .correction-note.
@@ -1651,35 +1659,7 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 		note: "Folgekorrektur aus Zeile 13 (-50.000 EUR) im Gesamtergebnisplan (S. 85).",
 		note_en: "Follow-up correction from row 13 (-€50,000) in the overall result plan (p. 85).",
 	};
-	assert.equal(isOverallBudgetCorrection(overallAmendIncome), true);
-	assert.equal(
-		isOverallBudgetCorrection({
-			...overallAmendIncome,
-			unit: {
-				slug: "produktbudget-11101",
-				level: "Produktbudget",
-				key: "11101",
-				name: "Gremien",
-				is_whole_budget: false,
-			},
-		}),
-		false,
-	);
-	assert.equal(
-		isOverallBudgetCorrection({
-			...overallAmendIncome,
-			unit: {
-				slug: "gesamthaushalt",
-				level: "Gesamthaushalt",
-				key: null,
-				name: "Gesamthaushalt",
-				is_whole_budget: false,
-			},
-		}),
-		false,
-		"isOverallBudgetCorrection must read unit.is_whole_budget, never the string 'Gesamthaushalt'",
-	);
-
+	assert.equal(overallAmendIncome.unit.is_whole_budget, true);
 	const task2026Raw = JSON.parse(
 		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
@@ -1690,8 +1670,6 @@ test("hh-web-marks Req 1 (overall Gesamthaushalt fixture): notices stand directl
 		sha256: "24".repeat(32),
 		corrections: [overallAmendIncome, overallAmendExpenses],
 	};
-	const col2024Plan = { fiscalYear: 2024, role: "plan" };
-	assert.equal(overallResultCorrectionsForColumn(overallDoc, col2024Plan).length, 2);
 	const overallTotals = { fiscal_year: 2024, role: "plan", income: 1000, expenses: 1000, result: 0 };
 	const overallFy = {
 		fiscal_year: 2024,
@@ -2623,9 +2601,9 @@ test("review_1 M3: portal build fails naming unit.is_whole_budget when frozen co
 		note: "Alte Antwort ohne is_whole_budget.",
 	};
 	assert.throws(
-		() => isOverallBudgetCorrection(legacyCorrection),
+		() => validateDocumentCorrections([legacyCorrection], "legacy-test"),
 		/is_whole_budget/,
-		"isOverallBudgetCorrection must throw naming is_whole_budget instead of silently dropping notices",
+		"validateDocumentCorrections must throw naming is_whole_budget instead of silently dropping notices",
 	);
 
 	// Build-level proof: astro build on answers whose corrections omit unit.is_whole_budget must exit non-zero.
@@ -2685,6 +2663,112 @@ test("review_1 M3: portal build fails naming unit.is_whole_budget when frozen co
 			`${res.stdout}\n${res.stderr}`,
 			/is_whole_budget/,
 			"failed build output must name the missing is_whole_budget field",
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-arch-caveats Req 7 (built synthetic): plan with intra-root refiles and non-leaf amends shows zero total-changing corrections over / and /2026/", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-caveats-req7-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		// Keep ONLY intra-root refiles (11101 -> 11201) + non-leaf amends (11201, which has children 11202 & 11203)
+		// and remove leaf 11101's row-24 amend so the plan mirrors Plan 2022's structure over `/`.
+		const filterCorrs = (corrs) =>
+			Array.isArray(corrs)
+				? corrs.filter(
+						(c) => !(c.kind === "amend" && c.unit?.slug === "produktbudget-11101" && c.statement === "result"),
+					)
+				: corrs;
+		for (const rel of await collectFiles(apiDir)) {
+			if (!rel.endsWith(".json")) continue;
+			const full = path.join(apiDir, rel);
+			const data = JSON.parse(await readFile(full, "utf8"));
+			let touched = false;
+			if (data.document?.corrections) {
+				data.document.corrections = filterCorrs(data.document.corrections);
+				touched = true;
+			}
+			if (Array.isArray(data.documents)) {
+				for (const d of data.documents) {
+					if (d.corrections) {
+						d.corrections = filterCorrs(d.corrections);
+						touched = true;
+					}
+				}
+			}
+			if (Array.isArray(data.plans)) {
+				for (const p of data.plans) {
+					if (p.document?.corrections) {
+						p.document.corrections = filterCorrs(p.document.corrections);
+						touched = true;
+					}
+				}
+			}
+			if (touched) {
+				await writeFile(full, JSON.stringify(data, null, 2), "utf8");
+			}
+		}
+
+		await enrichApiDir(apiDir);
+		const caveats = JSON.parse(await readFile(path.join(apiDir, "v1/budget/999990000000/caveats.json"), "utf8"));
+		const plan2026Check = caveats.checks.find((c) => c.plan_year === 2026);
+		assert.equal(plan2026Check?.root_result_affected_count, 0, "root must report 0 affected result measures");
+		const rootCaveat = findCaveatNode(caveats, 2026, "task", "root");
+		for (const col of rootCaveat?.columns ?? []) {
+			assert.deepEqual(col.measures, [], "task root must report zero measure impacts");
+			assert.deepEqual(col.direct_corrections, [], "task root must report zero direct corrections");
+			assert.deepEqual(col.descendant_corrections, [], "task root must report zero descendant corrections");
+		}
+
+		runAstroBuild(apiDir, distDir);
+
+		for (const route of ["/", "/en/", "/2026/", "/en/2026/"]) {
+			const html = await readFile(routeToDistFile(distDir, route), "utf8");
+			assert.doesNotMatch(html, /data-correction-summary/, `${route}: root must show no ancestor correction summary`);
+			assert.doesNotMatch(html, /data-correction-notice/, `${route}: root must show no correction notice`);
+		}
+		// The refiled unit itself (11201) STILL shows its own notices!
+		const u11201Html = await readFile(routeToDistFile(distDir, "/2026/einheit/produktbudget-11201/"), "utf8");
+		assert.match(u11201Html, /data-correction-notice/, "refiled unit 11201 must still show its own correction notice");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("hh-arch-caveats (built failure): missing caveats.json aborts build loudly naming release and freeze again", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-caveats-missing-"));
+	const apiDir = path.join(tmpBase, "api");
+	const distDir = path.join(tmpBase, "dist");
+
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		await rm(path.join(apiDir, "v1/budget/999990000000/caveats.json"));
+
+		const res = spawnSync(path.join(pkgRoot, "node_modules/.bin/astro"), ["build", "--outDir", distDir], {
+			cwd: pkgRoot,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiDir,
+				HAUSHALT_INSTANCE_FILE: path.join(tmpBase, "instance.toml"),
+			},
+		});
+		assert.notEqual(res.status, 0, "astro build must fail when caveats.json is missing");
+		assert.match(
+			`${res.stdout}\n${res.stderr}`,
+			/(?:haushalt\s+|budget-)release[\s\S]*(?:haushalt\s+|budget-)freeze/i,
+			"failed build output must instruct to run release and freeze again",
 		);
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });

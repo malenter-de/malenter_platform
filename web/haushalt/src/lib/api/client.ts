@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
+	CAVEATS_REFREEZE_HINT,
 	COMPARISONS_REFREEZE_HINT,
 	FLOW_REFREEZE_HINT,
 	INCOME_REFREEZE_HINT,
@@ -13,6 +14,7 @@ import {
 	SERIES_REFREEZE_HINT,
 	SUPPLEMENTS_REFREEZE_HINT,
 	TOPICS_REFREEZE_HINT,
+	validateCaveatsPayload,
 	validateComparisonsPayload,
 	validateDocumentCorrections,
 	validateFlowPayload,
@@ -46,13 +48,34 @@ export type AnnualAccounts = operations["getAccounts"]["responses"]["200"]["cont
 export type Area = components["schemas"]["Area"];
 export type Budget = operations["getBudget"]["responses"]["200"]["content"]["application/json"];
 export type BudgetList = operations["listBudgets"]["responses"]["200"]["content"]["application/json"];
+export type CaveatAccounts = components["schemas"]["CaveatAccounts"];
+export type CaveatAccountsUnit = components["schemas"]["CaveatAccountsUnit"];
+export type CaveatCheckStatus = components["schemas"]["CaveatCheckStatus"];
+export type CaveatCheckSummary = components["schemas"]["CaveatCheckSummary"];
+export type CaveatColumn = components["schemas"]["CaveatColumn"];
+export type CaveatDocument = components["schemas"]["CaveatDocument"];
+export type CaveatMeasure = components["schemas"]["CaveatMeasure"];
+export type CaveatNode = components["schemas"]["CaveatNode"];
+export type CaveatNodeColumn = components["schemas"]["CaveatNodeColumn"];
+export type CaveatNodeHeldBack = components["schemas"]["CaveatNodeHeldBack"];
+export type CaveatPlan = components["schemas"]["CaveatPlan"];
+export type CaveatSeriesNode = components["schemas"]["CaveatSeriesNode"];
+export type CaveatSeriesPoint = components["schemas"]["CaveatSeriesPoint"];
+export type CaveatSeriesYear = components["schemas"]["CaveatSeriesYear"];
+export type Caveats = operations["getCaveats"]["responses"]["200"]["content"]["application/json"];
+export type CaveatUnit = components["schemas"]["CaveatUnit"];
+export type CaveatUnitColumn = components["schemas"]["CaveatUnitColumn"];
+export type CaveatUnitTable = components["schemas"]["CaveatUnitTable"];
 export type Check = components["schemas"]["Check"];
 export type Column = components["schemas"]["Column"];
 export type ComparisonMatch = components["schemas"]["ComparisonMatch"];
 export type Correction = components["schemas"]["Correction"];
+export type CorrectionGroupSummary = components["schemas"]["CorrectionGroupSummary"];
 export type DistrictStateLevies = components["schemas"]["DistrictStateLevies"];
 export type Document = components["schemas"]["Document"];
+export type DocumentHeldBackSummary = components["schemas"]["DocumentHeldBackSummary"];
 export type DocumentList = operations["listDocuments"]["responses"]["200"]["content"]["application/json"];
+export type FigureKind = components["schemas"]["FigureKind"];
 export type FinancialFigures = components["schemas"]["FinancialFigures"];
 export type FiscalYear = components["schemas"]["FiscalYear"];
 export type FlowAreaItem = components["schemas"]["FlowAreaItem"];
@@ -88,6 +111,7 @@ export type LensTree = operations["getLens"]["responses"]["200"]["content"]["app
 export type LevyAccount = components["schemas"]["LevyAccount"];
 export type LevyBlock = components["schemas"]["LevyBlock"];
 export type Line = components["schemas"]["Line"];
+export type MeasureCorrectionImpact = components["schemas"]["MeasureCorrectionImpact"];
 export type MoneyFlow = operations["getFlow"]["responses"]["200"]["content"]["application/json"];
 export type MoneyFlowView = components["schemas"]["MoneyFlowView"];
 export type NettedIncomeAccount = components["schemas"]["NettedIncomeAccount"];
@@ -565,6 +589,74 @@ export async function getSupplements(ars: string): Promise<Supplements> {
 	}
 	validateSupplementsPayload(parsed, opPath);
 	supplementsCache.set(cacheKey, { mtimeMs: info.mtimeMs, size: info.size, value: parsed });
+	return parsed;
+}
+
+interface CachedCaveatsEntry {
+	mtimeMs: number;
+	size: number;
+	value: Caveats;
+}
+
+const caveatsCache = new Map<string, CachedCaveatsEntry>();
+
+/**
+ * Read all precomputed caveat answers (measure-level correction impacts,
+ * correction groups, unused-row corrections, withheld tables, figure kinds,
+ * and release-time caveat checks) for one municipality (`getCaveats`).
+ * Aborts with a release-and-freeze-again instruction when the frozen release
+ * predates `caveats.json` or lacks check data.
+ */
+export async function getCaveats(ars: string): Promise<Caveats> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/caveats`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "caveats.json");
+	const cacheKey = `${path.resolve(apiDir)}\0${ars}`;
+	let info: { mtimeMs: number; size: number };
+	try {
+		const st = await stat(filePath);
+		info = { mtimeMs: st.mtimeMs, size: st.size };
+	} catch (error) {
+		caveatsCache.delete(cacheKey);
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen caveats answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${CAVEATS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	const cached = caveatsCache.get(cacheKey);
+	if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+		return cached.value;
+	}
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		caveatsCache.delete(cacheKey);
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen caveats answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${CAVEATS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: Caveats;
+	try {
+		parsed = JSON.parse(content) as Caveats;
+	} catch (error) {
+		caveatsCache.delete(cacheKey);
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateCaveatsPayload(parsed, opPath);
+	caveatsCache.set(cacheKey, { mtimeMs: info.mtimeMs, size: info.size, value: parsed });
 	return parsed;
 }
 

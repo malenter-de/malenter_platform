@@ -127,7 +127,11 @@ def is_unused_row_correction(corr: Mapping[str, Any]) -> bool:
         unit = corr.get("unit")
         is_whole = isinstance(unit, Mapping) and unit.get("is_whole_budget") is True
         row_no = corr.get("row")
-        if not is_whole and row_no == PARTIAL_RESULT_FORM.of_which_discretionary:
+        if (
+            not is_whole
+            and row_no == PARTIAL_RESULT_FORM.of_which_discretionary
+            and corr.get("total") is not True
+        ):
             return True
     return False
 
@@ -558,6 +562,10 @@ def _extract_unit_shown_figures(
         unit_obj = unit_detail.get("unit") or {}
         is_overall = _is_overall_form_level(unit_obj.get("level"))
         tables = [t for t in (unit_detail.get("tables") or ()) if isinstance(t, Mapping)]
+        # When unit detail tables are present, they are the authoritative record of
+        # which statements this unit still holds (e.g. a unit whose result table was
+        # refiled away lacks a "result" table even if a lens node still carries figures).
+        existing_statements = set()
         for tbl in tables:
             stmt = str(tbl.get("statement") or "")
             existing_statements.add(stmt)
@@ -995,6 +1003,8 @@ def _build_plan_caveats(
         *,
         is_root: bool = False,
         is_single_unit: bool = False,
+        graph: _LensGraph | None = None,
+        node_id: str | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Compute ``(measures_list, total_changing_corrs)`` for a unit set in one column."""
         impacts: list[dict[str, Any]] = []
@@ -1033,8 +1043,33 @@ def _build_plan_caveats(
             for ref_c, to_slug, from_slug, ref_stmt in part1_refiles:
                 if ref_stmt != stmt:
                     continue
-                to_in = to_slug in unit_slugs
-                from_in = from_slug is not None and from_slug in unit_slugs
+                if (
+                    not is_single_unit
+                    and graph is not None
+                    and node_id is not None
+                    and refile_cancels_in_node_tree(
+                        ref_c,
+                        by_id=graph.by_id,
+                        unit_node_by_slug=graph.unit_node_by_slug,
+                        node_id=node_id,
+                    )
+                ):
+                    # Requirement 2: a refile between two units both held here never changes the total.
+                    continue
+                if not is_single_unit and graph is not None and node_id is not None:
+                    to_node = graph.unit_node_by_slug.get(to_slug)
+                    from_node = (
+                        graph.unit_node_by_slug.get(from_slug) if from_slug is not None else None
+                    )
+                    to_in = to_node is not None and _node_is_descendant_of(
+                        graph, str(to_node["id"]), node_id
+                    )
+                    from_in = from_node is not None and _node_is_descendant_of(
+                        graph, str(from_node["id"]), node_id
+                    )
+                else:
+                    to_in = to_slug in unit_slugs
+                    from_in = from_slug is not None and from_slug in unit_slugs
                 if to_in and from_in:
                     # Requirement 2: a refile between two units both held here never changes the total.
                     continue
@@ -1284,6 +1319,8 @@ def _build_plan_caveats(
                     shown_map,
                     is_root=is_root,
                     is_single_unit=(n_kind == "unit"),
+                    graph=graph,
+                    node_id=nid,
                 )
 
                 # Direct corrections (overall-budget at root; unit's own result corrections on unit node).
@@ -1314,13 +1351,40 @@ def _build_plan_caveats(
                     desc_corrs = []
                     desc_slugs = []
                     seen_ds: set[str] = set()
-                    for c in enriched_corrs:
+                    for idx, c in enumerate(enriched_corrs):
                         if c.get("statement") != "result" or is_unused_row_correction(c):
                             continue
                         if not _correction_touches_column(c, fy, role):
                             continue
                         c_unit = c.get("unit") or {}
                         if c_unit.get("is_whole_budget") is True:
+                            continue
+                        if c.get("kind") == "refile":
+                            if refile_cancels_in_node_tree(
+                                c,
+                                by_id=graph.by_id,
+                                unit_node_by_slug=graph.unit_node_by_slug,
+                                node_id=nid,
+                            ):
+                                continue
+                            to_slug = str(c_unit.get("slug") or "")
+                            from_slug = refile_from_by_pos.get(idx)
+                            matched_slugs: list[str] = []
+                            for ref_slug in (to_slug, from_slug):
+                                if not ref_slug:
+                                    continue
+                                ref_node = graph.unit_node_by_slug.get(ref_slug)
+                                if ref_node is not None and _node_is_descendant_of(
+                                    graph, str(ref_node["id"]), nid
+                                ):
+                                    matched_slugs.append(ref_slug)
+                            if not matched_slugs:
+                                continue
+                            desc_corrs.append(c)
+                            for ms in matched_slugs:
+                                if ms not in seen_ds:
+                                    seen_ds.add(ms)
+                                    desc_slugs.append(ms)
                             continue
                         c_slug = str(c_unit.get("slug") or "")
                         if c_slug not in contributing:
@@ -1832,6 +1896,7 @@ def build_caveats_answer_from_loaders(
     accounts_by_year: Mapping[int, Mapping[str, Any]],
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
     series_payload: Mapping[str, Any],
+    extra_documents: Sequence[Mapping[str, Any]] | None = None,
     stored_checks: Mapping[str, Any] | None = None,
     require_stored_checks: bool = False,
 ) -> dict[str, Any]:
@@ -1914,6 +1979,66 @@ def build_caveats_answer_from_loaders(
         caveat_docs_by_sha[sha] = c_doc
         checks_out.append(chk_dict)
 
+    # Also cover supplementary budgets and any other released documents not already in plans/accounts.
+    for raw_doc in extra_documents or ():
+        if not isinstance(raw_doc, Mapping):
+            continue
+        sha = str(raw_doc.get("sha256") or "")
+        if not sha or sha in caveat_docs_by_sha:
+            continue
+        doc_kind = str(raw_doc.get("kind") or "supplementary_budget")
+        py = int(raw_doc.get("plan_year") or 0)
+        supp_num = raw_doc.get("supplement")
+        raw_corrs = [c for c in (raw_doc.get("corrections") or ()) if isinstance(c, Mapping)]
+        enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=sha)
+        hb_summary = _held_back_summary_for_doc(raw_doc)
+        unused_corrs = [c for c in enriched_corrs if is_unused_row_correction(c)]
+        status = "checked" if (enriched_corrs or hb_summary["total_count"] > 0) else "none"
+        computed_chk = {
+            "sha256": sha,
+            "doc_kind": doc_kind,
+            "plan_year": py,
+            "status": status,
+            "total_corrections_count": len(enriched_corrs),
+            "group_count": len(groups),
+            "root_result_affected_count": 0,
+            "root_result_short_changed_count": 0,
+            "root_financial_affected_count": 0,
+            "root_financial_short_changed_count": 0,
+            "unused_row_corrections_count": len(unused_corrs),
+            "held_back_result_count": hb_summary["result_count"],
+            "held_back_financial_count": hb_summary["financial_count"],
+            "confirmed_complete_columns": [],
+        }
+        if stored_checks is not None and sha in stored_checks:
+            chk_dict = _check_row_to_dict(stored_checks[sha])
+        elif require_stored_checks:
+            raise ProblemError(
+                status=500,
+                code="missing_caveat_checks",
+                title="Missing release caveat checks",
+                detail=(
+                    f"Release {release.get('label')!r} has no published.haushalt_caveat_check "
+                    f"row for {doc_kind} {py} ({sha[:12]}). {CAVEATS_REFREEZE_HINT}"
+                ),
+            )
+        else:
+            chk_dict = computed_chk
+        c_doc = {
+            "sha256": sha,
+            "plan_year": py,
+            "kind": doc_kind,
+            "supplement": None if supp_num is None else int(supp_num),
+            "correction_count": len(enriched_corrs),
+            "groups": groups,
+            "unused_row_corrections": unused_corrs,
+            "held_back": hb_summary,
+            "check": chk_dict,
+        }
+        caveat_docs.append(c_doc)
+        caveat_docs_by_sha[sha] = c_doc
+        checks_out.append(chk_dict)
+
     series_nodes = _build_series_caveats(
         series_payload=series_payload,
         caveat_plans_by_year=caveat_plans_by_year,
@@ -1946,6 +2071,7 @@ def compute_caveat_checks(
         get_lens,
         get_plan,
         get_unit,
+        list_documents,
         load_product_areas,
     )
     from haushalt.series import ReleaseSeriesContext, build_series_answer
@@ -2009,6 +2135,7 @@ def compute_caveat_checks(
                 unit_cache[key] = None
         return unit_cache[key]
 
+    extra_docs = list_documents(data, ars).get("documents") or ()
     payload = build_caveats_answer_from_loaders(
         release=budget["release"],
         area=budget["area"],
@@ -2019,6 +2146,7 @@ def compute_caveat_checks(
         accounts_by_year=accounts_by_year,
         load_unit=_load_unit,
         series_payload=series_payload,
+        extra_documents=extra_docs,
         stored_checks=None,
         require_stored_checks=False,
     )
@@ -2067,6 +2195,7 @@ def build_caveats_answer(
         get_lens,
         get_plan,
         get_unit,
+        list_documents,
         load_product_areas,
     )
     from haushalt.series import ReleaseSeriesContext, build_series_answer
@@ -2137,6 +2266,7 @@ def build_caveats_answer(
         if data.caveat_checks
         else None
     )
+    extra_docs = list_documents(data, ars).get("documents") or ()
     return build_caveats_answer_from_loaders(
         release=budget["release"],
         area=budget["area"],
@@ -2147,6 +2277,7 @@ def build_caveats_answer(
         accounts_by_year=accounts_by_year,
         load_unit=_load_unit,
         series_payload=series_payload,
+        extra_documents=extra_docs,
         stored_checks=stored_map,
         require_stored_checks=require_stored_checks,
     )

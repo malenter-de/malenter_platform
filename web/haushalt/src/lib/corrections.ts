@@ -1,19 +1,27 @@
-// Pure scoping and presentation helpers for Document.corrections (amend & refile).
-// Mirrors held-back.ts: a correction marks only the unit, table, year/column and
-// ancestors whose displayed figures it actually touches, and older frozen answers
-// lacking `Document.corrections` yield empty lists and render unchanged.
+// Pure lookup and presentation helpers for precomputed caveat answers (`getCaveats`).
+// All scoping, refile cancellation, unused-row separation, short-form impact checks,
+// and correction grouping happen in the backend (`packages/haushalt/src/haushalt/caveats.py`).
 // Touches no filesystem or network.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
 import type {
+	CaveatAccounts,
+	CaveatDocument,
+	CaveatNode,
+	CaveatNodeColumn,
+	CaveatPlan,
+	CaveatSeriesNode,
+	Caveats,
+	CaveatUnit,
+	CaveatUnitColumn,
+	CaveatUnitTable,
 	Correction,
 	Document,
 	HeldBackTable,
 	LensId,
 	Node,
-	Role,
 	Statement,
 	WholeBudgetFinancialDiff,
 	WholeBudgetResultDiff,
@@ -113,107 +121,83 @@ export interface MovedRefileLine {
 	afterUnit: string;
 }
 
-/** Safely read `doc.corrections`, returning an empty array for older answers lacking the field. */
-export function getDocumentCorrections(doc: Document | undefined | null): readonly Correction[] {
-	return doc?.corrections ?? [];
+/** Look up one document's precomputed caveat entry in `getCaveats` by SHA-256. */
+export function findCaveatDocument(caveats: Caveats | null | undefined, sha256: string): CaveatDocument | null {
+	if (!caveats) return null;
+	return caveats.documents.find((entry) => entry.sha256 === sha256) ?? null;
 }
 
-/**
- * Whether a correction sits on the whole-budget table, as flagged by the API.
- * Throws loudly when a frozen answer carries corrections without the boolean
- * `unit.is_whole_budget` field so an outdated data release never drops notices silently.
- */
-export function isOverallBudgetCorrection(correction: Correction): boolean {
-	if (typeof correction.unit.is_whole_budget !== "boolean") {
-		throw new Error(
-			`Frozen budget answer correction for unit "${correction.unit.slug}" is missing required boolean field "unit.is_whole_budget". Rebuild the data release before building the portal.`,
-		);
-	}
-	return correction.unit.is_whole_budget;
-}
-
-/** Return overall-budget (`Gesamthaushalt`) `result` corrections in `doc` that touch `col`. */
-export function overallResultCorrectionsForColumn(
-	doc: Document | undefined | null,
-	col: ColumnRef,
+/** Return all pre-grouped corrections of one document from `getCaveats` in document order. */
+export function documentCorrectionsFromCaveats(
+	caveats: Caveats | null | undefined,
+	sha256: string,
 ): readonly Correction[] {
-	return getDocumentCorrections(doc).filter(
-		(entry) => entry.statement === "result" && isOverallBudgetCorrection(entry) && correctionTouchesColumn(entry, col),
-	);
+	const docCaveat = findCaveatDocument(caveats, sha256);
+	if (!docCaveat) return [];
+	return docCaveat.groups.flatMap((group) => group.corrections);
 }
 
-/** Whether a correction's `column_kind` matches a displayed column `role`. */
-export function columnKindMatchesRole(columnKind: Correction["column_kind"], role: Role): boolean {
-	switch (columnKind) {
-		case "result":
-			return role === "actual";
-		case "plan":
-			return role === "previous_plan" || role === "plan" || role === "planning" || role === "updated_plan";
-		case "commitment":
-			return role === "commitment";
-		case null:
-			return false;
-	}
+/** Look up one budget plan's precomputed caveat entry in `getCaveats`. */
+export function findCaveatPlan(caveats: Caveats | null | undefined, planYear: number): CaveatPlan | null {
+	if (!caveats) return null;
+	return caveats.plans.find((plan) => plan.plan_year === planYear) ?? null;
 }
 
-/**
- * Whether `correction` touches the figures shown for `col`:
- * - a `refile` moves the whole table and therefore touches every column of its statement;
- * - an `amend` touches only the single column matching both `fiscal_year` and `column_kind`.
- */
-export function correctionTouchesColumn(correction: Correction, col: ColumnRef): boolean {
-	if (correction.kind === "refile") return true;
-	return correction.fiscal_year === col.fiscalYear && columnKindMatchesRole(correction.column_kind, col.role);
+/** Look up one annual accounts document's precomputed caveat entry in `getCaveats`. */
+export function findCaveatAccounts(caveats: Caveats | null | undefined, fiscalYear: number): CaveatAccounts | null {
+	if (!caveats) return null;
+	return caveats.accounts.find((acc) => acc.fiscal_year === fiscalYear) ?? null;
 }
 
-/** Return all corrections in `doc` targeting one specific table `(unitSlug, statement, part)`. */
-export function unitTableCorrections(
-	doc: Document | undefined | null,
+/** Look up one lens node's precomputed caveats for `(planYear, lens, nodeId)`. */
+export function findCaveatNode(
+	caveats: Caveats | null | undefined,
+	planYear: number,
+	lens: LensId,
+	nodeId: string,
+): CaveatNode | null {
+	const plan = findCaveatPlan(caveats, planYear);
+	if (!plan) return null;
+	return plan.lenses[lens]?.find((node) => node.id === nodeId) ?? null;
+}
+
+/** Look up one column's precomputed caveats on a `CaveatNode`. */
+export function findCaveatNodeColumn(node: CaveatNode | null | undefined, col: ColumnRef): CaveatNodeColumn | null {
+	if (!node) return null;
+	return node.columns.find((entry) => entry.fiscal_year === col.fiscalYear && entry.role === col.role) ?? null;
+}
+
+/** Look up one unit's precomputed caveats for `(planYear, unitSlug)`. */
+export function findCaveatUnit(
+	caveats: Caveats | null | undefined,
+	planYear: number,
 	unitSlug: string,
+): CaveatUnit | null {
+	const plan = findCaveatPlan(caveats, planYear);
+	if (!plan) return null;
+	return plan.units.find((unit) => unit.slug === unitSlug) ?? null;
+}
+
+/** Look up one table's precomputed corrections on a `CaveatUnit`. */
+export function findCaveatUnitTable(
+	unit: CaveatUnit | null | undefined,
 	statement: Statement,
 	part: number,
-): readonly Correction[] {
-	return getDocumentCorrections(doc).filter(
-		(entry) => entry.unit.slug === unitSlug && entry.statement === statement && entry.part === part,
-	);
+): CaveatUnitTable | null {
+	if (!unit) return null;
+	return unit.tables.find((table) => table.statement === statement && table.part === part) ?? null;
 }
 
-/**
- * Return all `result` corrections in `doc` directly belonging to `unitSlug` that touch `col`.
- * Used on a unit's own lens node page (which shows result figures for `col`).
- */
-export function unitResultCorrectionsForColumn(
-	doc: Document | undefined | null,
-	unitSlug: string,
-	col: ColumnRef,
-): readonly Correction[] {
-	return getDocumentCorrections(doc).filter(
-		(entry) => entry.unit.slug === unitSlug && entry.statement === "result" && correctionTouchesColumn(entry, col),
-	);
+/** Look up one column's precomputed caveats on a `CaveatUnit`. */
+export function findCaveatUnitColumn(unit: CaveatUnit | null | undefined, col: ColumnRef): CaveatUnitColumn | null {
+	if (!unit) return null;
+	return unit.columns.find((entry) => entry.fiscal_year === col.fiscalYear && entry.role === col.role) ?? null;
 }
 
-/**
- * Return refiles whose `printed_unit` heading matches `unit` ONLY when `unit`
- * lost its own figures for that statement (i.e. has no table of `c.statement`
- * in this release). A unit that kept its own table while another page merely
- * repeated its heading gets nothing.
- */
-export function unitMovedAwayRefiles(
-	doc: Document | undefined | null,
-	unit: { slug: string; level: string; key: string | null; name: string },
-	existingStatements: ReadonlySet<Statement>,
-): readonly Correction[] {
-	return getDocumentCorrections(doc).filter((entry) => {
-		if (entry.kind !== "refile" || !entry.printed_unit) return false;
-		if (entry.unit.slug === unit.slug) return false;
-		if (existingStatements.has(entry.statement)) return false;
-		const printed = entry.printed_unit;
-		if (printed.level !== unit.level) return false;
-		if (printed.key !== null && unit.key !== null) {
-			return printed.key === unit.key;
-		}
-		return printed.name === unit.name;
-	});
+/** Look up one trackable series node's precomputed multi-year caveats. */
+export function findCaveatSeriesNode(caveats: Caveats | null | undefined, nodeId: string): CaveatSeriesNode | null {
+	if (!caveats) return null;
+	return caveats.series.find((node) => node.id === nodeId) ?? null;
 }
 
 export type ResultTotalKind = "income" | "expenses" | "result";
@@ -318,6 +302,7 @@ export function formatCompactCorrectionNotice(
 		year?: number;
 		prefixOverride?: string;
 		includeDocTotalCount?: boolean;
+		docTotalCount?: number;
 		unitLinks?: readonly SummaryUnitLink[];
 		unitNodes?: Iterable<Node>;
 		maxChanges?: number;
@@ -336,7 +321,7 @@ export function formatCompactCorrectionNotice(
 	const c = copy[locale].corrections;
 	const dataLang = locale === "de" ? undefined : "de";
 	const docLabel = formatDocKindYear(doc.kind, doc.plan_year, locale);
-	const docTotalCount = Math.max(unique.length, getDocumentCorrections(doc).length);
+	const docTotalCount = Math.max(unique.length, options?.docTotalCount ?? 0);
 	const docCountLabel = options?.includeDocTotalCount ? formatCorrectionDetail(doc, docTotalCount, locale) : docLabel;
 	const dataLink = buildCorrectionDataLink(doc, locale);
 	const maxChanges = options?.maxChanges ?? 4;
@@ -397,6 +382,7 @@ export function buildCompactCorrectionNotices(
 		doc: Document;
 		corrections: readonly Correction[];
 		year?: number;
+		docTotalCount?: number;
 		unitLinks?: readonly SummaryUnitLink[];
 		unitNodes?: Iterable<Node>;
 	}[],
@@ -408,6 +394,7 @@ export function buildCompactCorrectionNotices(
 		{
 			doc: Document;
 			year?: number;
+			docTotalCount?: number;
 			corrections: Correction[];
 			unitLinks: SummaryUnitLink[];
 			seenLinkHrefs: Set<string>;
@@ -422,12 +409,15 @@ export function buildCompactCorrectionNotices(
 			bucket = {
 				doc: group.doc,
 				year: group.year,
+				docTotalCount: group.docTotalCount,
 				corrections: [],
 				unitLinks: [],
 				seenLinkHrefs: new Set<string>(),
 				unitNodes: [],
 			};
 			merged.set(key, bucket);
+		} else if (group.docTotalCount !== undefined) {
+			bucket.docTotalCount = Math.max(bucket.docTotalCount ?? 0, group.docTotalCount);
 		}
 		bucket.corrections.push(...group.corrections);
 		for (const link of group.unitLinks ?? []) {
@@ -445,6 +435,7 @@ export function buildCompactCorrectionNotices(
 	for (const bucket of merged.values()) {
 		const notice = formatCompactCorrectionNotice(bucket.doc, bucket.corrections, locale, {
 			year: bucket.year,
+			docTotalCount: bucket.docTotalCount,
 			unitLinks: bucket.unitLinks,
 			unitNodes: bucket.unitNodes.length > 0 ? bucket.unitNodes : undefined,
 			maxChanges: options?.maxChanges,

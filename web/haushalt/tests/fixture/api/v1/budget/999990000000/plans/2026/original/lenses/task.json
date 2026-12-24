@@ -24,28 +24,32 @@
 					"role": "actual",
 					"income": 19000000,
 					"expenses": 18400000,
-					"result": 600000
+					"result": 600000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 19600000,
 					"expenses": 19300000,
-					"result": 300000
+					"result": 300000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 20300000,
 					"expenses": 20400000,
-					"result": -100000
+					"result": -100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 20900000,
 					"expenses": 20800000,
-					"result": 100000
+					"result": 100000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -270,7 +274,8 @@
 					"investing": -150000,
 					"balance": 450000,
 					"borrowing": 150000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
@@ -283,7 +288,8 @@
 					"investing": -100000,
 					"balance": 200000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
@@ -296,7 +302,8 @@
 					"investing": -350000,
 					"balance": -450000,
 					"borrowing": 350000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
@@ -309,7 +316,8 @@
 					"investing": -100000,
 					"balance": 0,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
 				}
 			]
 		},
@@ -326,28 +334,32 @@
 					"role": "actual",
 					"income": 1200000,
 					"expenses": 6400000,
-					"result": -5200000
+					"result": -5200000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 1200000,
 					"expenses": 6800000,
-					"result": -5600000
+					"result": -5600000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 1300000,
 					"expenses": 6800000,
-					"result": -5500000
+					"result": -5500000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 1400000,
 					"expenses": 7300000,
-					"result": -5900000
+					"result": -5900000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -468,7 +480,8 @@
 					"investing": -150000,
 					"balance": -2450000,
 					"borrowing": 150000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
@@ -481,7 +494,8 @@
 					"investing": -100000,
 					"balance": -2500000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
@@ -494,7 +508,8 @@
 					"investing": -350000,
 					"balance": -2650000,
 					"borrowing": 350000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
@@ -507,7 +522,8 @@
 					"investing": -100000,
 					"balance": -2600000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
 				}
 			]
 		},
@@ -524,28 +540,32 @@
 					"role": "actual",
 					"income": 900000,
 					"expenses": 4200000,
-					"result": -3300000
+					"result": -3300000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 900000,
 					"expenses": 4400000,
-					"result": -3500000
+					"result": -3500000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 900000,
 					"expenses": 4300000,
-					"result": -3400000
+					"result": -3400000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 1000000,
 					"expenses": 4700000,
-					"result": -3700000
+					"result": -3700000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -601,7 +621,8 @@
 					"investing": -150000,
 					"balance": -2450000,
 					"borrowing": 150000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
@@ -614,7 +635,8 @@
 					"investing": -100000,
 					"balance": -2500000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
@@ -627,7 +649,8 @@
 					"investing": -350000,
 					"balance": -2650000,
 					"borrowing": 350000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
@@ -640,7 +663,8 @@
 					"investing": -100000,
 					"balance": -2600000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
 				}
 			]
 		},
@@ -663,28 +687,32 @@
 					"role": "actual",
 					"income": 500000,
 					"expenses": 2800000,
-					"result": -2300000
+					"result": -2300000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 500000,
 					"expenses": 2900000,
-					"result": -2400000
+					"result": -2400000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 500000,
 					"expenses": 2800000,
-					"result": -2300000
+					"result": -2300000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 600000,
 					"expenses": 3100000,
-					"result": -2500000
+					"result": -2500000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -740,7 +768,8 @@
 					"investing": -150000,
 					"balance": -2450000,
 					"borrowing": 150000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
@@ -753,7 +782,8 @@
 					"investing": -100000,
 					"balance": -2500000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
@@ -766,7 +796,8 @@
 					"investing": -350000,
 					"balance": -2650000,
 					"borrowing": 350000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
@@ -779,7 +810,8 @@
 					"investing": -100000,
 					"balance": -2600000,
 					"borrowing": 100000,
-					"repayment": 50000
+					"repayment": 50000,
+					"figure_kind": "financial_planning"
 				}
 			]
 		},
@@ -802,28 +834,32 @@
 					"role": "actual",
 					"income": 400000,
 					"expenses": 1400000,
-					"result": -1000000
+					"result": -1000000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 400000,
 					"expenses": 1500000,
-					"result": -1100000
+					"result": -1100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 400000,
 					"expenses": 1500000,
-					"result": -1100000
+					"result": -1100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 400000,
 					"expenses": 1600000,
-					"result": -1200000
+					"result": -1200000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -887,28 +923,32 @@
 					"role": "actual",
 					"income": 300000,
 					"expenses": 900000,
-					"result": -600000
+					"result": -600000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 300000,
 					"expenses": 1000000,
-					"result": -700000
+					"result": -700000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 400000,
 					"expenses": 1500000,
-					"result": -1100000
+					"result": -1100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 300000,
 					"expenses": 1050000,
-					"result": -750000
+					"result": -750000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -972,28 +1012,32 @@
 					"role": "actual",
 					"income": 100000,
 					"expenses": 500000,
-					"result": -400000
+					"result": -400000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 100000,
 					"expenses": 500000,
-					"result": -400000
+					"result": -400000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 0,
 					"expenses": 0,
-					"result": 0
+					"result": 0,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 100000,
 					"expenses": 550000,
-					"result": -450000
+					"result": -450000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1051,28 +1095,32 @@
 					"role": "actual",
 					"income": 300000,
 					"expenses": 2200000,
-					"result": -1900000
+					"result": -1900000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 300000,
 					"expenses": 2400000,
-					"result": -2100000
+					"result": -2100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 400000,
 					"expenses": 2500000,
-					"result": -2100000
+					"result": -2100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 400000,
 					"expenses": 2600000,
-					"result": -2200000
+					"result": -2200000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1188,28 +1236,32 @@
 					"role": "actual",
 					"income": 300000,
 					"expenses": 2200000,
-					"result": -1900000
+					"result": -1900000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 300000,
 					"expenses": 2400000,
-					"result": -2100000
+					"result": -2100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 400000,
 					"expenses": 2500000,
-					"result": -2100000
+					"result": -2100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 400000,
 					"expenses": 2600000,
-					"result": -2200000
+					"result": -2200000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1319,28 +1371,32 @@
 					"role": "actual",
 					"income": 1800000,
 					"expenses": 9200000,
-					"result": -7400000
+					"result": -7400000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 1900000,
 					"expenses": 9600000,
-					"result": -7700000
+					"result": -7700000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 1900000,
 					"expenses": 10600000,
-					"result": -8700000
+					"result": -8700000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 2000000,
 					"expenses": 10400000,
-					"result": -8400000
+					"result": -8400000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1515,28 +1571,32 @@
 					"role": "actual",
 					"income": 1800000,
 					"expenses": 9200000,
-					"result": -7400000
+					"result": -7400000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 1900000,
 					"expenses": 9600000,
-					"result": -7700000
+					"result": -7700000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 1900000,
 					"expenses": 10600000,
-					"result": -8700000
+					"result": -8700000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 2000000,
 					"expenses": 10400000,
-					"result": -8400000
+					"result": -8400000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1717,28 +1777,32 @@
 					"role": "actual",
 					"income": 520000,
 					"expenses": 2920000,
-					"result": -2440000
+					"result": -2440000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 565000,
 					"expenses": 3030000,
-					"result": -2505000
+					"result": -2505000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 500000,
 					"expenses": 3600000,
-					"result": -3140000
+					"result": -3140000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 600000,
 					"expenses": 3100000,
-					"result": -2540000
+					"result": -2540000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1867,28 +1931,32 @@
 					"role": "actual",
 					"income": 450000,
 					"expenses": 2300000,
-					"result": -1850000
+					"result": -1850000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 480000,
 					"expenses": 2400000,
-					"result": -1920000
+					"result": -1920000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 500000,
 					"expenses": 2500000,
-					"result": -2000000
+					"result": -2000000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 500000,
 					"expenses": 2600000,
-					"result": -2100000
+					"result": -2100000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -1991,28 +2059,32 @@
 					"role": "actual",
 					"income": 300000,
 					"expenses": 1400000,
-					"result": -1060000
+					"result": -1060000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 300000,
 					"expenses": 1450000,
-					"result": -1110000
+					"result": -1110000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 300000,
 					"expenses": 1500000,
-					"result": -1160000
+					"result": -1160000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 300000,
 					"expenses": 1550000,
-					"result": -1210000
+					"result": -1210000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2115,28 +2187,32 @@
 					"role": "actual",
 					"income": 180000,
 					"expenses": 900000,
-					"result": -720000
+					"result": -720000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 190000,
 					"expenses": 950000,
-					"result": -760000
+					"result": -760000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 200000,
 					"expenses": 1000000,
-					"result": -800000
+					"result": -800000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 200000,
 					"expenses": 1050000,
-					"result": -850000
+					"result": -850000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2200,28 +2276,32 @@
 					"role": "actual",
 					"income": 130000,
 					"expenses": 650000,
-					"result": -520000
+					"result": -520000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 140000,
 					"expenses": 680000,
-					"result": -540000
+					"result": -540000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 150000,
 					"expenses": 700000,
-					"result": -550000
+					"result": -550000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 150000,
 					"expenses": 720000,
-					"result": -570000
+					"result": -570000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2285,28 +2365,32 @@
 					"role": "actual",
 					"income": 90000,
 					"expenses": 450000,
-					"result": -360000
+					"result": -360000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 95000,
 					"expenses": 480000,
-					"result": -385000
+					"result": -385000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 100000,
 					"expenses": 500000,
-					"result": -400000
+					"result": -400000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 100000,
 					"expenses": 520000,
-					"result": -420000
+					"result": -420000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2370,28 +2454,32 @@
 					"role": "actual",
 					"income": 80000,
 					"expenses": 360000,
-					"result": -280000
+					"result": -280000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 80000,
 					"expenses": 380000,
-					"result": -300000
+					"result": -300000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 80000,
 					"expenses": 400000,
-					"result": -320000
+					"result": -320000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 80000,
 					"expenses": 410000,
-					"result": -330000
+					"result": -330000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2468,28 +2556,32 @@
 					"role": "actual",
 					"income": 50000,
 					"expenses": 220000,
-					"result": -170000
+					"result": -170000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 50000,
 					"expenses": 230000,
-					"result": -180000
+					"result": -180000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 50000,
 					"expenses": 250000,
-					"result": -200000
+					"result": -200000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 50000,
 					"expenses": 260000,
-					"result": -210000
+					"result": -210000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2566,28 +2658,32 @@
 					"role": "actual",
 					"income": null,
 					"expenses": null,
-					"result": null
+					"result": null,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": null,
 					"expenses": null,
-					"result": null
+					"result": null,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 20000,
 					"expenses": 150000,
-					"result": -130000
+					"result": -130000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 20000,
 					"expenses": 190000,
-					"result": -170000
+					"result": -170000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2645,28 +2741,32 @@
 					"role": "actual",
 					"income": 16000000,
 					"expenses": 2800000,
-					"result": 13200000
+					"result": 13200000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 16500000,
 					"expenses": 2900000,
-					"result": 13600000
+					"result": 13600000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 17100000,
 					"expenses": 3000000,
-					"result": 14100000
+					"result": 14100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 17500000,
 					"expenses": 3100000,
-					"result": 14400000
+					"result": 14400000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [
@@ -2821,28 +2921,32 @@
 					"role": "actual",
 					"income": 16000000,
 					"expenses": 2800000,
-					"result": 13200000
+					"result": 13200000,
+					"figure_kind": "preliminary_result"
 				},
 				{
 					"fiscal_year": 2025,
 					"role": "previous_plan",
 					"income": 16500000,
 					"expenses": 2900000,
-					"result": 13600000
+					"result": 13600000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2026,
 					"role": "plan",
 					"income": 17100000,
 					"expenses": 3000000,
-					"result": 14100000
+					"result": 14100000,
+					"figure_kind": "planned"
 				},
 				{
 					"fiscal_year": 2027,
 					"role": "planning",
 					"income": 17500000,
 					"expenses": 3100000,
-					"result": 14400000
+					"result": 14400000,
+					"figure_kind": "financial_planning"
 				}
 			],
 			"kinds": [

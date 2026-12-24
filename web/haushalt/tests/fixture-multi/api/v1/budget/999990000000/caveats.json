@@ -1,0 +1,453 @@
+{
+	"release": {
+		"label": "2026-01-15.1",
+		"released_at": "2026-01-15T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"checks": [
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"doc_kind": "budget_plan",
+			"plan_year": 2026,
+			"status": "none",
+			"total_corrections_count": 0,
+			"group_count": 0,
+			"root_result_affected_count": 0,
+			"root_result_short_changed_count": 0,
+			"root_financial_affected_count": 0,
+			"root_financial_short_changed_count": 0,
+			"unused_row_corrections_count": 0,
+			"held_back_result_count": 0,
+			"held_back_financial_count": 0,
+			"confirmed_complete_columns": []
+		}
+	],
+	"documents": [
+		{
+			"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"plan_year": 2026,
+			"kind": "budget_plan",
+			"supplement": null,
+			"correction_count": 0,
+			"groups": [],
+			"unused_row_corrections": [],
+			"held_back": {
+				"total_count": 0,
+				"result_count": 0,
+				"financial_count": 0,
+				"tables": []
+			},
+			"check": {
+				"sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+				"doc_kind": "budget_plan",
+				"plan_year": 2026,
+				"status": "none",
+				"total_corrections_count": 0,
+				"group_count": 0,
+				"root_result_affected_count": 0,
+				"root_result_short_changed_count": 0,
+				"root_financial_affected_count": 0,
+				"root_financial_short_changed_count": 0,
+				"unused_row_corrections_count": 0,
+				"held_back_result_count": 0,
+				"held_back_financial_count": 0,
+				"confirmed_complete_columns": []
+			}
+		}
+	],
+	"plans": [
+		{
+			"plan_year": 2026,
+			"document_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+			"columns": [
+				{
+					"fiscal_year": 2024,
+					"role": "actual",
+					"figure_kind": "preliminary_result"
+				},
+				{
+					"fiscal_year": 2025,
+					"role": "previous_plan",
+					"figure_kind": "planned"
+				},
+				{
+					"fiscal_year": 2026,
+					"role": "plan",
+					"figure_kind": "planned"
+				}
+			],
+			"lenses": {
+				"task": [],
+				"department": []
+			},
+			"units": []
+		}
+	],
+	"accounts": [],
+	"series": [
+		{
+			"id": "root",
+			"kind": "root",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		},
+		{
+			"id": "area-1",
+			"kind": "area",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		},
+		{
+			"id": "group-1-1",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		},
+		{
+			"id": "group-1-2",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		},
+		{
+			"id": "area-2",
+			"kind": "area",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		},
+		{
+			"id": "group-2-1",
+			"kind": "group",
+			"years": [
+				{
+					"fiscal_year": 2024,
+					"actual": {
+						"figure_kind": "preliminary_result",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "actual",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planned": null,
+					"planning": null
+				},
+				{
+					"fiscal_year": 2025,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "previous_plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				},
+				{
+					"fiscal_year": 2026,
+					"actual": null,
+					"planned": {
+						"figure_kind": "planned",
+						"source_kind": "plan",
+						"source_plan_year": 2026,
+						"column_role": "plan",
+						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+						"measures": [],
+						"any_short_form_changed": false,
+						"group_ids": [],
+						"total_changing_corrections": [],
+						"held_back_tables": [],
+						"held_back_confirmed_complete": false
+					},
+					"planning": null
+				}
+			]
+		}
+	]
+}

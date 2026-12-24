@@ -27,6 +27,7 @@ import {
 import Layout from "../layouts/Layout.astro";
 import {
 	getBudget,
+	getCaveats,
 	getFinanceStats,
 	getPopulation,
 	getSeries,
@@ -58,11 +59,12 @@ const cmp = t.compare;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, seriesPayload, supplementsPayload, population, financeStats, areasEn, accountingSwitch] =
+const [budget, seriesPayload, supplementsPayload, caveatsPayload, population, financeStats, areasEn, accountingSwitch] =
 	await Promise.all([
 		getBudget(selected.area.ars),
 		getSeries(selected.area.ars),
 		getSupplements(selected.area.ars),
+		getCaveats(selected.area.ars),
 		getPopulation(selected.area.ars, selected.area.name),
 		getFinanceStats(selected.area.ars, selected.area.name),
 		loadAreaEnglishNames(selected.area.ars),
@@ -77,7 +79,16 @@ const nodeSeries = findNodeSeries(seriesPayload, nodeId);
 if (!nodeSeries) {
 	throw new Error(`Trend node "${nodeId}" not found in getSeries answer.`);
 }
-const trend = prepareTrendPage(nodeSeries, budget, snapshots, locale, population, accountsDocsByYear, areasEn);
+const trend = prepareTrendPage(
+	nodeSeries,
+	budget,
+	snapshots,
+	locale,
+	population,
+	accountsDocsByYear,
+	areasEn,
+	caveatsPayload,
+);
 
 const { meta, newestActual, newestPlan } = trend;
 const isRoot = meta.kind === "root";

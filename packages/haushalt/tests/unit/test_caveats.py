@@ -821,18 +821,16 @@ def test_plan_2022_over_root_has_no_correction_changing_total(
     plan_2022 = caveats["plans"][0]
     assert plan_2022["plan_year"] == 2022
 
-    # Over `/`: task root and department root have ZERO result/financial impacts in every column.
+    # Over `/`: task root and department root have ZERO caveats at all (no impacts,
+    # no direct corrections, no descendant corrections) in every column.
     for lens_name in ("task", "department"):
-        root_node = next(n for n in plan_2022["lenses"][lens_name] if n["id"] == "root")
-        for col in root_node["columns"]:
-            assert col["measures"] == [], f"{lens_name} root col {col} should have no impact"
-            assert col["any_short_form_changed"] is False
+        root_node = next((n for n in plan_2022["lenses"][lens_name] if n["id"] == "root"), None)
+        assert root_node is None, f"{lens_name} root should have zero caveats: {root_node}"
 
     # Same-area refiles cancel at area-1 and area-5, AND at sachbereich-1!
     task_nodes = {n["id"]: n for n in plan_2022["lenses"]["task"]}
     for area_id in ("area-1", "area-5"):
-        for col in task_nodes[area_id]["columns"]:
-            assert col["measures"] == []
+        assert area_id not in task_nodes, f"{area_id} should have zero caveats"
 
     # Cross-group refiles DO affect group-1-1-1 (-300k expenses) and group-1-2-2 (+300k expenses).
     g11_2022 = next(

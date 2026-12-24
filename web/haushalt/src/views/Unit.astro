@@ -42,6 +42,7 @@ import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	getAssignedCodeForUnit,
 	getBudget,
+	getCaveats,
 	getComparisons,
 	getLens,
 	getPlan,
@@ -75,16 +76,16 @@ import {
 import {
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
+	findCaveatUnit,
+	findCaveatUnitColumn,
+	findCaveatUnitTable,
 	formatCorrectionLine,
 	formatMovedRefileLine,
-	unitMovedAwayRefiles,
-	unitResultCorrectionsForColumn,
-	unitTableCorrections,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
 import { prepareExplainProps } from "../lib/explain-props.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../lib/format.ts";
-import { unitFinancialHeldBackCount, unitResultHeldBackCount } from "../lib/held-back.ts";
+import { findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../lib/held-back.ts";
 import { resolveOutsideCoreBudgetNote } from "../lib/instance-config.ts";
 import { prepareLowerLevelInvestmentsLine } from "../lib/investments.ts";
 import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib/page-meta.ts";
@@ -132,9 +133,10 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, supplementsPayload, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
+const [budget, supplementsPayload, caveatsPayload, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
 	getBudget(selected.area.ars),
 	getSupplements(selected.area.ars),
+	getCaveats(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadLevelConfig(selected.area.ars),
 	loadOutsideCoreBudgetNotes(selected.area.ars),
@@ -213,7 +215,9 @@ const unitComparison = unitNode ? findNodeComparison(compView, primaryLens, unit
 const leadCompareEntries = prepareLeadCompare(unitComparison, fiscalYear, sourcePlanYear, snapshots, locale, {
 	pageIndex: primaryIndex,
 	accountsDocsByYear,
+	caveats: caveatsPayload,
 });
+const unitCaveat = findCaveatUnit(caveatsPayload, sourcePlanYear, slug);
 const sameYearTaskView = canonicalYearView(ctx.entry, ctx.view, "root");
 const sameYearTaskHref = yearRoute(locale, fiscalYear, sameYearTaskView);
 const sameYearTaskLabel = fill(
@@ -448,7 +452,7 @@ const preparedTables = detail.tables.map((table) => {
 		id: `table-${table.statement}-${table.part}`,
 		statement: table.statement,
 		part: table.part,
-		corrections: unitTableCorrections(detail.document, slug, table.statement, table.part).map((entry) =>
+		corrections: (findCaveatUnitTable(unitCaveat, table.statement, table.part)?.corrections ?? []).map((entry) =>
 			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		),
 		supplementNotice: formatUnitTableSupplementNotice({
@@ -481,12 +485,12 @@ const preparedTables = detail.tables.map((table) => {
 const allPages = detail.tables.flatMap((tbl) => tbl.pages).filter((p): p is number => typeof p === "number" && p > 0);
 const unitHasAnyDerived = Boolean(unitSuppDetail?.has_any_derived);
 const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
-const unitMovedRefiles = unitMovedAwayRefiles(detail.document, detail.unit, existingStatements).map((entry) =>
+const unitMovedRefiles = (unitCaveat?.moved_away_refiles ?? []).map((entry) =>
 	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),
 );
 // If a unit has result corrections for this column but no result table to attach them to, show them above the figure block.
 const orphanHeroCorrections = !existingStatements.has("result")
-	? unitResultCorrectionsForColumn(detail.document, slug, ctx.column).map((entry) =>
+	? (findCaveatUnitColumn(unitCaveat, ctx.column)?.result_corrections ?? []).map((entry) =>
 			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		)
 	: [];
@@ -522,8 +526,8 @@ if (rawInternalCharges !== null || explainProps !== null || hasInternalTableLine
 if (unitSupplements.length > 0) {
 	unitHeroTermIds.push("nachtragshaushalt");
 }
-const unitShownCorrections = detail.tables.flatMap((tbl) =>
-	unitTableCorrections(detail.document, slug, tbl.statement, tbl.part),
+const unitShownCorrections = detail.tables.flatMap(
+	(tbl) => findCaveatUnitTable(unitCaveat, tbl.statement, tbl.part)?.corrections ?? [],
 );
 const hasTableActualColumn = detail.tables.some((tbl) => tbl.columns.some((col) => col.role === "actual"));
 const unitColumnTermIds = collectRoleGlossaryIds([
@@ -560,8 +564,7 @@ const controlBarGroups: ControlBarGroup[] =
 			]
 		: [];
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
-const unitHeldBackCount =
-	unitResultHeldBackCount(detail.document, slug) + unitFinancialHeldBackCount(detail.document, slug);
+const unitHeldBackCount = unitHeldBackCountFromCaveats(caveatsPayload, sourcePlanYear, slug);
 const description = fill(t.meta.unitDescription, {
 	unitName: unitDisplayName,
 	unitId,
@@ -1052,7 +1055,12 @@ const unitCorrectionDataLink = buildCorrectionDataLink(detail.document, locale);
 					methodLabel={t.source.methodLinkLabel}
 					extraNote={sourceExtraNote}
 					extraNoteSegments={sourceExtraNoteSegments}
-					heldBackNote={formatSourceHeldBackNote(detail.document, unitHeldBackCount, locale)}
+					heldBackNote={formatSourceHeldBackNote(
+						detail.document,
+						unitHeldBackCount,
+						locale,
+						findDocumentHeldBack(caveatsPayload, detail.document.sha256),
+					)}
 					heldBackHref={unitHeldBackCount > 0 ? dataDocumentsRoute(locale) : undefined}
 					heldBackLinkLabel={unitHeldBackCount > 0 ? t.source.heldBackLinkLabel : undefined}
 					apiLabel={t.source.apiLabel}

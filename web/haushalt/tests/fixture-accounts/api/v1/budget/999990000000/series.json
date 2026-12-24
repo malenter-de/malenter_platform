@@ -36,8 +36,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -72,8 +86,10 @@
 						"source_kind": "accounts",
 						"source_plan_year": 2024,
 						"column_role": "actual",
+						"figure_kind": "annual_accounts",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -89,8 +105,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -124,8 +154,10 @@
 						"source_kind": "accounts",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "annual_accounts",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -141,8 +173,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -177,8 +223,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -214,8 +262,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -270,12 +320,14 @@
 			"newest_actual": {
 				"fiscal_year": 2025,
 				"amount_eur": 17450000,
+				"figure_kind": "annual_accounts",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 20000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -409,8 +461,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -445,8 +511,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -462,8 +530,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -498,8 +580,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -534,8 +630,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -571,8 +669,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -622,12 +722,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 6400000,
+				"figure_kind": "preliminary_result",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 7000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -758,8 +860,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -794,8 +910,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -811,8 +929,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -847,8 +979,22 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 1,
+						"held_back_tables": [
+							{
+								"unit": {
+									"slug": "produktbudget-11202",
+									"level": "Produktbudget",
+									"key": "11202",
+									"name": "Meldewesen"
+								},
+								"statement": "result",
+								"part": 1,
+								"reason": "sum mismatch in partial result plan"
+							}
+						],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -883,8 +1029,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -920,8 +1068,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -971,12 +1121,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 4200000,
+				"figure_kind": "preliminary_result",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 4500000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -1026,8 +1178,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1062,8 +1216,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1079,8 +1235,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1115,8 +1273,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1151,8 +1311,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1188,8 +1350,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1224,12 +1388,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 2200000,
+				"figure_kind": "preliminary_result",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 2500000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -1273,8 +1439,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1309,8 +1477,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1326,8 +1496,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1362,8 +1534,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1398,8 +1572,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1435,8 +1611,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1471,12 +1649,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 9200000,
+				"figure_kind": "preliminary_result",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 10000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -1567,8 +1747,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1603,8 +1785,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "actual",
+						"figure_kind": "preliminary_result",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1620,8 +1804,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "previous_plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1656,8 +1842,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2025,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000002",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1692,8 +1880,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "plan",
+						"figure_kind": "planned",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1729,8 +1919,10 @@
 						"source_kind": "plan",
 						"source_plan_year": 2026,
 						"column_role": "planning",
+						"figure_kind": "financial_planning",
 						"source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
 						"held_back_count": 0,
+						"held_back_tables": [],
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
@@ -1765,12 +1957,14 @@
 			"newest_actual": {
 				"fiscal_year": 2024,
 				"amount_eur": 9200000,
+				"figure_kind": "preliminary_result",
 				"held_back": false,
 				"corrected": false
 			},
 			"newest_plan": {
 				"fiscal_year": 2026,
 				"amount_eur": 10000000,
+				"figure_kind": "planned",
 				"held_back": false,
 				"corrected": false
 			},
@@ -1789,6 +1983,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2025,
 			"column_role": "actual",
+			"figure_kind": "preliminary_result",
 			"is_actual": true,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -1800,6 +1995,7 @@
 			"source_kind": "accounts",
 			"source_plan_year": 2024,
 			"column_role": "actual",
+			"figure_kind": "annual_accounts",
 			"is_actual": true,
 			"source_sha256": "0000000000000000000000000000000000000000000000000000000000000024",
 			"supplement_number": null,
@@ -1814,7 +2010,8 @@
 				"investing": -1100000,
 				"balance": 650000,
 				"borrowing": 0,
-				"repayment": 250000
+				"repayment": 250000,
+				"figure_kind": "annual_accounts"
 			}
 		},
 		{
@@ -1823,6 +2020,7 @@
 			"source_kind": "accounts",
 			"source_plan_year": 2025,
 			"column_role": "actual",
+			"figure_kind": "annual_accounts",
 			"is_actual": true,
 			"source_sha256": "0000000000000000000000000000000000000000000000000000000000000025",
 			"supplement_number": null,
@@ -1837,7 +2035,8 @@
 				"investing": -900000,
 				"balance": -250000,
 				"borrowing": 500000,
-				"repayment": 250000
+				"repayment": 250000,
+				"figure_kind": "annual_accounts"
 			}
 		},
 		{
@@ -1846,6 +2045,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "plan",
+			"figure_kind": "planned",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": null,
@@ -1857,6 +2057,7 @@
 			"source_kind": "plan",
 			"source_plan_year": 2026,
 			"column_role": "planning",
+			"figure_kind": "financial_planning",
 			"is_actual": false,
 			"source_sha256": null,
 			"supplement_number": null,

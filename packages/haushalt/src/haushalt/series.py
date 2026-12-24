@@ -604,11 +604,44 @@ def _descendant_corrected_unit_slugs(
     matching = [
         c
         for c in _doc_corrections(doc)
-        if c.get("statement") == "result" and _correction_touches_column(c, fiscal_year, role)
+        if c.get("statement") == "result"
+        and not is_unused_row_correction(c)
+        and _correction_touches_column(c, fiscal_year, role)
     ]
+    units_meta = {
+        slug: un["unit"]
+        for slug, un in index.unit_node_by_slug.items()
+        if isinstance(un.get("unit"), Mapping)
+    }
     seen: set[str] = set()
     slugs: list[str] = []
     for c in matching:
+        if c.get("kind") == "refile":
+            if refile_cancels_in_node_tree(
+                c,
+                by_id=index.by_id,
+                unit_node_by_slug=index.unit_node_by_slug,
+                node_id=node_id,
+            ):
+                continue
+            to_slug = str((c.get("unit") or {}).get("slug") or "")
+            from_slug = resolve_refile_from_slug(c, units_meta)
+            for ref_slug in (to_slug, from_slug):
+                if not ref_slug:
+                    continue
+                unit_node = index.unit_node_by_slug.get(ref_slug)
+                if (
+                    unit_node is None
+                    or str(unit_node["id"]) == node_id
+                    or str(unit_node["id"]) in seen
+                ):
+                    continue
+                if node_id == "root" or any(
+                    str(a["id"]) == node_id for a in _get_trail(index, str(unit_node["id"]))
+                ):
+                    seen.add(str(unit_node["id"]))
+                    slugs.append(ref_slug)
+            continue
         slug = str((c.get("unit") or {}).get("slug") or "")
         unit_node = index.unit_node_by_slug.get(slug)
         if (

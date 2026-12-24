@@ -30,6 +30,12 @@ const STATUS_BY_ROLE = {
 	planning: "planning",
 };
 
+function figureKindForPlanRole(role) {
+	if (role === "actual") return "preliminary_result";
+	if (role === "planning") return "financial_planning";
+	return "planned";
+}
+
 function toYearSource(candidate) {
 	const { totals } = candidate;
 	const totalsObj = {
@@ -42,6 +48,7 @@ function toYearSource(candidate) {
 	if (totals.replaced && typeof totals.replaced === "object") {
 		totalsObj.replaced = { ...totals.replaced };
 	}
+	totalsObj.figure_kind = figureKindForPlanRole(candidate.role);
 	const out = {
 		plan_year: candidate.plan_year,
 		role: candidate.role,
@@ -50,6 +57,7 @@ function toYearSource(candidate) {
 	if (candidate.supplement !== null && candidate.supplement !== undefined) {
 		out.supplement = candidate.supplement;
 	}
+	out.figure_kind = figureKindForPlanRole(candidate.role);
 	return out;
 }
 
@@ -122,11 +130,15 @@ export function computeFiscalYears(plans, accounts = null) {
 		const hasAccountsResult =
 			accTotals !== null && (accTotals.income !== null || accTotals.expenses !== null || accTotals.result !== null);
 		const status = hasAccountsResult ? "actual" : STATUS_BY_ROLE[best.role];
+		const partsFigureKind = figureKindForPlanRole(best.role);
+		const figureKind = hasAccountsResult ? "annual_accounts" : partsFigureKind;
 		const entry = {
 			fiscal_year: fy,
 			status,
 			best: toYearSource(best),
 			planned: planned ? toYearSource(planned) : null,
+			figure_kind: figureKind,
+			parts_figure_kind: partsFigureKind,
 		};
 		if (accounts !== null) {
 			entry.accounts = accSummary;

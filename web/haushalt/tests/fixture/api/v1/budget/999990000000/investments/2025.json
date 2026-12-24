@@ -13,6 +13,8 @@
 		"source_kind": "plan",
 		"source_plan_year": 2025,
 		"column_role": "plan",
+		"figure_kind": "planned",
+		"units_figure_kind": "planned",
 		"is_actual": false,
 		"is_accounts_fallback": false,
 		"is_provisional_plan": false,
