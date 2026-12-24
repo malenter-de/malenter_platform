@@ -372,10 +372,10 @@ codes = ["1.2"]
 	const browser = await launchCdpBrowser(chromeBin);
 
 	try {
-		// 1. Computed rendered size >= 12 px, zero text overlap, zero text leaving SVG box across 320, 375, 1280 px.
-		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/"];
+		// 1. Computed rendered size in [12, 18] px, zero text overlap, zero text leaving SVG box across 320, 375, 600, 700, 1280 px.
+		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/", "/entwicklung/"];
 		for (const route of routes) {
-			for (const width of [320, 375, 1280]) {
+			for (const width of [320, 375, 600, 700, 1280]) {
 				await browser.setViewport(width, 900);
 				await browser.goto(`${srv.origin}${route}`);
 
@@ -424,7 +424,9 @@ codes = ["1.2"]
 						return {
 							idx,
 							minPx: texts.length ? Math.min(...texts.map((x) => x.renderedPx)) : null,
+							maxPx: texts.length ? Math.max(...texts.map((x) => x.renderedPx)) : null,
 							smallTexts: texts.filter((x) => x.renderedPx < 12),
+							oversizedTexts: texts.filter((x) => x.renderedPx > 18),
 							outOfBounds,
 							overlaps,
 							textCount: texts.length,
@@ -441,6 +443,11 @@ codes = ["1.2"]
 						`${route} @${width}px chart#${chart.idx}: chart text rendered below 12 px (min=${chart.minPx}px)`,
 					);
 					assert.deepEqual(
+						chart.oversizedTexts,
+						[],
+						`${route} @${width}px chart#${chart.idx}: chart text rendered above 18 px (max=${chart.maxPx}px)`,
+					);
+					assert.deepEqual(
 						chart.outOfBounds,
 						[],
 						`${route} @${width}px chart#${chart.idx}: chart text leaves SVG bounds`,
@@ -448,6 +455,49 @@ codes = ["1.2"]
 					assert.deepEqual(chart.overlaps, [], `${route} @${width}px chart#${chart.idx}: chart text overlaps`);
 				}
 			}
+		}
+
+		// 1b. M1: /statistik/ indicator charts at 1280 px keep per-year <title> hover amounts on every present year slot.
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${srv.origin}/statistik/`);
+		const statsTitles = await browser.eval(`(() => {
+			const charts = [...document.querySelectorAll("[data-years-chart]")];
+			return charts.map((fig, idx) => {
+				const svg = [...fig.querySelectorAll("svg")].find((s) => s.getBoundingClientRect().width > 0);
+				if (!svg) return { idx, presentCount: 0, missingTitles: ["no visible svg"] };
+				const present = [...svg.querySelectorAll('g[data-year-slot][data-year-present="true"]')];
+				const missingTitles = present
+					.filter((g) => {
+						const title = g.querySelector("title")?.textContent?.trim() ?? "";
+						return title.length === 0 || !/[0-9]/.test(title);
+					})
+					.map((g) => g.getAttribute("data-year-slot"));
+				return { idx, presentCount: present.length, missingTitles };
+			});
+		})()`);
+		assert.ok(statsTitles.length >= 7, `/statistik/: expected >= 7 year charts, got ${statsTitles.length}`);
+		for (const c of statsTitles) {
+			assert.ok(c.presentCount > 0, `/statistik/ chart#${c.idx}: expected present year slots`);
+			assert.deepEqual(
+				c.missingTitles,
+				[],
+				`/statistik/ chart#${c.idx}: every present year must keep a <title> hover amount`,
+			);
+		}
+
+		// 1c. L5: narrow SVG year link hrefs match desktop SVG year link hrefs on / and /verlauf/aufgabe/.
+		for (const route of ["/", "/verlauf/aufgabe/"]) {
+			const html = await readFile(path.join(buildRes.distDir, route.replace(/^\/+/, ""), "index.html"), "utf8");
+			const fig = html.match(/<figure\b[^>]*data-years-chart[^>]*>([\s\S]*?)<\/figure>/i)?.[1] ?? "";
+			const deskSvg = fig.match(/<svg\b[^>]*years-svg-desktop[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const narrowSvg = fig.match(/<svg\b[^>]*years-svg-narrow[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const hrefsOf = (s) => [...s.matchAll(/<a\b[^>]*href="([^"]+)"/gi)].map((m) => m[1]);
+			assert.ok(narrowSvg.length > 0, `${route}: expected narrow SVG`);
+			assert.deepEqual(
+				hrefsOf(narrowSvg),
+				hrefsOf(deskSvg),
+				`${route}: narrow SVG year link hrefs must match desktop SVG year link hrefs`,
+			);
 		}
 
 		// 2. Start page carries the amounts of every year shown in a folded table (both DE and EN).
