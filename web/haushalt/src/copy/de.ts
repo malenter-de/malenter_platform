@@ -103,9 +103,15 @@ export const de = {
 			"Tatsächlich. Für diese Ebene enthält der Plan {year} keine eigenen Zahlen; die Planzahlen der übergeordneten Ebene: {link}.",
 		basisNoteLevelMissingInActual:
 			"Geplant. Für diese Ebene enthält das Ergebnis {year} keine eigenen Zahlen; die tatsächlichen Zahlen der übergeordneten Ebene: {link}.",
-		basisNoteTopicHasPlan: "Tatsächlich. Im Plan {year} waren {amount} vorgesehen; der gesamte Plan {year}: {link}.",
+		basisNoteTopicHasPlan:
+			"Tatsächlich. Im Plan {year} waren {amount} {measure} vorgesehen; der gesamte Plan {year}: {link}.",
 		basisNoteTopicHasActual:
-			"Geplant. Das tatsächliche Ergebnis {year} lag bei {amount}; das gesamte Ergebnis {year}: {link}.",
+			"Geplant. Tatsächlich lagen die {measure} {year} bei {amount}; das gesamte Ergebnis {year}: {link}.",
+		basisNoteTopicMeasure: {
+			expenses: "Ausgaben",
+			income: "Einnahmen",
+			interest: "Zinsen",
+		},
 		basisNoteAccountsRootOnly:
 			"Geplant. Der Jahresabschluss {year} schlüsselt den Haushalt nur nach Arten auf, nicht nach Aufgabe oder Zuständigkeit; das tatsächliche Ergebnis für den gesamten Haushalt: {link}.",
 		basisNoteSupplementPlan:

@@ -1196,7 +1196,11 @@ export function buildTopicContext(budget: Budget, ctx: YearContext, topic: Topic
 			const [beforeRaw, afterRaw = ""] = template.split("{link}");
 			const otherView: YearViewMode = showingActual ? "plan" : "default";
 			const otherStatusWord = showingActual ? t.ui.yearStatusPlanned : t.ui.yearStatusActual;
-			const slots = { year: ctx.fiscalYear, amount: formatEuroExact(otherAmount, locale) };
+			const slots = {
+				year: ctx.fiscalYear,
+				amount: formatEuroExact(otherAmount, locale),
+				measure: t.ui.basisNoteTopicMeasure[topic.measure],
+			};
 			return {
 				planHeader: assemblePlanHeader(ctx.fiscalYear, "default", currentBasis, items, planningItems, locale),
 				basisControl: {

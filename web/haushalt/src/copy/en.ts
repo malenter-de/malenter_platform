@@ -56,8 +56,13 @@ export const en: Copy = {
 			"Actual. The {year} plan holds no figures of its own for this level; planned figures for the level above: {link}.",
 		basisNoteLevelMissingInActual:
 			"Planned. The {year} result holds no figures of its own for this level; actual figures for the level above: {link}.",
-		basisNoteTopicHasPlan: "Actual. The {year} plan stood at {amount}; the full {year} plan: {link}.",
-		basisNoteTopicHasActual: "Planned. The {year} actual result stood at {amount}; the full {year} result: {link}.",
+		basisNoteTopicHasPlan: "Actual. The {year} plan budgeted {amount} in {measure}; the full {year} plan: {link}.",
+		basisNoteTopicHasActual: "Planned. Actual {year} {measure} came to {amount}; the full {year} result: {link}.",
+		basisNoteTopicMeasure: {
+			expenses: "expenses",
+			income: "income",
+			interest: "interest",
+		},
 		basisNoteAccountsRootOnly:
 			"Planned. The {year} annual accounts break the budget down by kind only, not by task or department; the actual result for the whole budget: {link}.",
 		basisNoteSupplementPlan: "Planned. This page compares two versions of the {year} plan; the actual result: {link}.",
