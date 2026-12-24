@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -35,203 +36,6 @@ from haushalt.freeze import (
 from malenter import db
 
 pytestmark = pytest.mark.system
-
-
-def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRelease) -> None:
-    """Insert ``core.dataset``, ``core.release`` and ``published.*`` rows for ``sample``."""
-    rel = sample.release
-    with conn.transaction(), conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO core.dataset (id, title, description, licence, cadence)
-            VALUES (%s, %s, %s, %s, %s)
-            """,
-            (rel.dataset_id, "Haushalt", "Municipal budget dataset", rel.licence, "yearly"),
-        )
-        cur.execute(
-            """
-            INSERT INTO core.release (id, dataset_id, label, released_at, released_by, note)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            """,
-            (rel.release_id, rel.dataset_id, rel.label, rel.released_at, "test", rel.note),
-        )
-        cur.execute(
-            """
-            INSERT INTO published.release
-                (release_id, dataset_id, label, released_at, licence, ars, area_name, note)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (
-                rel.release_id,
-                rel.dataset_id,
-                rel.label,
-                rel.released_at,
-                rel.licence,
-                rel.ars,
-                rel.area_name,
-                rel.note,
-            ),
-        )
-        cur.executemany(
-            """
-            INSERT INTO published.haushalt_document
-                (release_id, plan_year, kind, title, official_url, sha256, pages, fetched_at,
-                 tables, held_back)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (
-                    rel.release_id,
-                    doc.plan_year,
-                    doc.kind,
-                    doc.title,
-                    doc.official_url,
-                    doc.sha256,
-                    doc.pages,
-                    doc.fetched_at,
-                    doc.tables,
-                    doc.held_back,
-                )
-                for doc in sample.documents
-            ],
-        )
-        held_back_rows = [
-            (
-                rel.release_id,
-                doc.sha256,
-                held.unit_slug,
-                held.level,
-                held.key,
-                held.unit_name,
-                held.statement,
-                held.part,
-                held.reason,
-                held.note_en,
-            )
-            for doc in sample.documents
-            for held in doc.held_back_tables
-        ]
-        if held_back_rows:
-            cur.executemany(
-                """
-                INSERT INTO published.haushalt_held_back
-                    (release_id, sha256, unit_slug, level, key, unit_name, statement, part, reason,
-                     note_en)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                held_back_rows,
-            )
-        correction_rows = [
-            (
-                rel.release_id,
-                doc.sha256,
-                pos,
-                corr.kind,
-                corr.unit_slug,
-                corr.unit_level,
-                corr.unit_key,
-                corr.unit_name,
-                corr.statement,
-                corr.part,
-                corr.page,
-                corr.printed_level,
-                corr.printed_key,
-                corr.printed_name,
-                corr.row_no,
-                corr.item_no,
-                corr.label,
-                corr.column_no,
-                corr.fiscal_year,
-                corr.column_kind,
-                corr.printed_eur,
-                corr.corrected_eur,
-                corr.note,
-                corr.note_en,
-            )
-            for doc in sample.documents
-            for pos, corr in enumerate(doc.corrections, start=1)
-        ]
-        if correction_rows:
-            cur.executemany(
-                """
-                INSERT INTO published.haushalt_correction (
-                    release_id, sha256, position, kind,
-                    unit_slug, unit_level, unit_key, unit_name,
-                    statement, part, page,
-                    printed_level, printed_key, printed_name,
-                    row_no, item_no, label, column_no, fiscal_year, column_kind,
-                    printed_eur, corrected_eur, note, note_en
-                )
-                VALUES (
-                    %s, %s, %s, %s,
-                    %s, %s, %s, %s,
-                    %s, %s, %s,
-                    %s, %s, %s,
-                    %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s
-                )
-                """,
-                correction_rows,
-            )
-        cur.executemany(
-            """
-            INSERT INTO published.haushalt_unit
-                (release_id, plan_year, slug, level, key, code, name, parent_slug)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (
-                    rel.release_id,
-                    unit.plan_year,
-                    unit.slug,
-                    unit.level,
-                    unit.key,
-                    unit.code,
-                    unit.name,
-                    unit.parent_slug,
-                )
-                for unit in sample.units
-            ],
-        )
-        cur.executemany(
-            """
-            INSERT INTO published.haushalt_amount
-                (release_id, ars, plan_year, statement, unit_slug, part, position, row_no,
-                 item_no, breakdown, is_total, account_groups, label, column_no, kind,
-                 fiscal_year, amount_eur, check_status, document_sha256, page)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (
-                    rel.release_id,
-                    amt.ars,
-                    amt.plan_year,
-                    amt.statement,
-                    amt.unit_slug,
-                    amt.part,
-                    amt.position,
-                    amt.row_no,
-                    amt.item_no,
-                    amt.breakdown,
-                    amt.is_total,
-                    list(amt.account_groups),
-                    amt.label,
-                    amt.column_no,
-                    amt.kind,
-                    amt.fiscal_year,
-                    amt.amount_eur,
-                    amt.check_status,
-                    amt.document_sha256,
-                    amt.page,
-                )
-                for amt in sample.amounts
-            ],
-        )
-        from haushalt.income import compute_income_checks
-        from haushalt.release import _insert_income_checks
-
-        checks = sample.income_checks or compute_income_checks(sample)
-        _insert_income_checks(cur, release_id=rel.release_id, checks=checks)
 
 
 def test_freeze_cli_reports_missing_database_url_in_fresh_interpreter(
@@ -266,13 +70,14 @@ def test_answers_and_freeze_against_published_under_malenter_api(
     database_url: str,
     cli_database_env: dict[str, str],
     sample_release: PublishedRelease,
+    seed_published_release: Callable[[psycopg.Connection[Any], PublishedRelease], None],
     haushalt_openapi_spec: Path,
     tmp_path: Path,
 ) -> None:
     """Answers work under ``SET ROLE malenter_api``, freeze writes valid files, unknown year raises."""
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn:
-        _seed_published_release(conn, sample_release)
+        seed_published_release(conn, sample_release)
 
     ars = sample_release.release.ars
     validator = load_contract_validator(haushalt_openapi_spec)
@@ -385,6 +190,7 @@ def test_answers_and_freeze_against_published_under_malenter_api(
 def test_freeze_roundtrips_note_en_through_published_tables(
     database_url: str,
     sample_release: PublishedRelease,
+    seed_published_release: Callable[[psycopg.Connection[Any], PublishedRelease], None],
     haushalt_openapi_spec: Path,
     tmp_path: Path,
 ) -> None:
@@ -443,7 +249,7 @@ def test_freeze_roundtrips_note_en_through_published_tables(
         ),
     )
     with psycopg.connect(database_url) as conn:
-        _seed_published_release(conn, enriched)
+        seed_published_release(conn, enriched)
 
     out_dir = tmp_path / "api"
     with psycopg.connect(database_url) as conn:

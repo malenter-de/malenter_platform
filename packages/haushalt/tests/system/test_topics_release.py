@@ -104,6 +104,9 @@ title = "Haushalt Musterdorf"
 description = "Synthetic test dataset"
 licence = "CC-BY-4.0"
 cadence = "yearly"
+
+[questions]
+council = {{ codes = ["6.1.1"] }}
 """,
         encoding="utf-8",
     )
@@ -208,7 +211,7 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
                 released_by="system-test",
                 released_at=fetched,
             )
-        with conn.cursor() as cur:
+        with conn.transaction(), conn.cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) FROM published.haushalt_topic WHERE ars = %s",
                 (SYNTHETIC_ARS,),
@@ -216,7 +219,7 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
             row = cur.fetchone()
             assert row is not None and row[0] == 0
 
-        # 2) Valid topics.toml releases and freezes valid topics.json
+        # 2) Valid topics.toml releases and freezes valid topics.json under malenter_api
         (inst_dir / "topics.toml").write_text(_VALID_TOPICS_TOML, encoding="utf-8")
         rel_res = release(
             conn,
@@ -230,12 +233,15 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
         assert rel_res.out_dir is not None
 
         api_dir = rel_res.out_dir / "api"
-        written = freeze_release(
-            conn,
-            api_dir,
-            release=rel_res.label or "latest",
-            spec_path=OPENAPI_SPEC,
-        )
+        with psycopg.connect(conninfo) as api_conn:
+            api_conn.execute("SET ROLE malenter_api")
+            api_conn.commit()
+            written = freeze_release(
+                api_conn,
+                api_dir,
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
         topics_file = api_dir / f"v1/budget/{SYNTHETIC_ARS}/topics.json"
         assert topics_file in written
         payload = json.loads(topics_file.read_text(encoding="utf-8"))
@@ -244,16 +250,20 @@ def test_topics_release_freeze_dead_abort_and_old_release_refreeze(
         )
         assert payload["topics"][0]["id"] == "steuern"
         assert payload["topics"][0]["years"][0]["amount_eur"] == 100_000
+        assert [qt["slot"] for qt in payload["question_targets"]] == ["council"]
 
         # 3) Removing published.haushalt_topic_release simulates an older release -> freeze must fail
         with conn.transaction(), conn.cursor() as cur:
             cur.execute(
                 "DELETE FROM published.haushalt_topic_release WHERE ars = %s", (SYNTHETIC_ARS,)
             )
-        with pytest.raises(ValueError, match=r"release.*freeze`? again"):
-            freeze_release(
-                conn,
-                tmp_path / "releases_old_api",
-                release=rel_res.label or "latest",
-                spec_path=OPENAPI_SPEC,
-            )
+        with psycopg.connect(conninfo) as api_conn:
+            api_conn.execute("SET ROLE malenter_api")
+            api_conn.commit()
+            with pytest.raises(ValueError, match=r"release.*freeze`? again"):
+                freeze_release(
+                    api_conn,
+                    tmp_path / "releases_old_api",
+                    release=rel_res.label or "latest",
+                    spec_path=OPENAPI_SPEC,
+                )

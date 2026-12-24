@@ -13,6 +13,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace as dc_replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -1820,15 +1821,16 @@ def test_archived_2026_supplementary_budget_in_postgres(
         )
 
     # Release the real 1st supplementary budget 2026 directly under malenter_release (no test double),
-    # and freeze under malenter_api.
+    # and freeze under malenter_api. Scope to plan 2026 without cross-year topics/questions.
     with psycopg.connect(database_url) as conn:
         res_exact = release(
             conn,
-            restrict_instance_plan_years(instance, {2026}),
+            dc_replace(restrict_instance_plan_years(instance, {2026}), questions=()),
             out_dir=tmp_path / "rel_exact",
             released_by="system-test",
             released_at=datetime(2026, 12, 20, 12, 5, tzinfo=UTC),
             corrections=corrections_2026,
+            topics=(),
         )
     assert res_exact.released is True
     assert res_exact.plans[0].held_back_supplements == ()
@@ -2354,11 +2356,12 @@ def test_archived_2025_supplementary_budget_in_postgres(
     with psycopg.connect(database_url) as conn:
         res = release(
             conn,
-            restrict_instance_plan_years(instance, {2025}),
+            dc_replace(restrict_instance_plan_years(instance, {2025}), questions=()),
             out_dir=tmp_path / "rel_2025",
             released_by="system-test",
             released_at=datetime(2026, 12, 22, 12, 5, tzinfo=UTC),
             corrections=corrections_2025,
+            topics=(),
         )
     assert res.released is True
     assert res.plans[0].held_back_supplements == ()
