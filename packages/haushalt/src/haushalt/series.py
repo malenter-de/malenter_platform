@@ -30,7 +30,12 @@ from haushalt.income import normalize_printed_label
 from malenter.freeze import ProblemError
 
 if TYPE_CHECKING:
-    from haushalt.answers import FlowCheckRow, InvestmentCheckRow, PublishedRelease
+    from haushalt.answers import (
+        FlowCheckRow,
+        InvestmentCheckRow,
+        PublishedRelease,
+        ResultCheckRow,
+    )
 
 __all__ = [
     "TREND_PART_SPARKLINE_MAX_YEARS",
@@ -45,6 +50,7 @@ __all__ = [
     "build_series_answer_from_loaders",
     "compute_flow_checks",
     "compute_investment_checks",
+    "compute_result_checks",
 ]
 
 TREND_PART_SPARKLINE_MAX_YEARS = 10
@@ -2086,6 +2092,30 @@ def _build_comparison_view(
     }
 
 
+def _apply_stored_result_check(
+    view: dict[str, Any],
+    *,
+    release_label: str,
+    fiscal_year: int,
+    view_basis: str,
+    stored_checks: Mapping[tuple[int, str], ResultCheckRow],
+    require_stored: bool,
+) -> dict[str, Any]:
+    stored = stored_checks.get((fiscal_year, view_basis))
+    if stored is None:
+        if require_stored:
+            msg = (
+                f"Release {release_label!r} predates published.haushalt_result_check "
+                f"(missing {fiscal_year}/{view_basis}). Run `haushalt release` and "
+                "`haushalt freeze` again."
+            )
+            raise ValueError(msg)
+        return view
+    out = dict(view)
+    out["whole_budget_result_diffs"] = [dict(d) for d in stored.whole_budget_diffs]
+    return out
+
+
 def build_comparisons_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -2096,6 +2126,8 @@ def build_comparisons_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     dept_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
     fy_entry = next(
@@ -2122,6 +2154,9 @@ def build_comparisons_answer_from_loaders(
         if (idx := _index_lens_tree(tree)) is not None
     }
 
+    checks_map = stored_checks or {}
+    rel_label = str(release.get("label") or "")
+
     default_view = _build_comparison_view(
         fiscal_year=fiscal_year,
         fy_entry=fy_entry,
@@ -2131,6 +2166,14 @@ def build_comparisons_answer_from_loaders(
         task_indexes=task_indexes,
         dept_indexes=dept_indexes,
         accounts_docs_by_year=accounts_docs_by_year,
+    )
+    default_view = _apply_stored_result_check(
+        default_view,
+        release_label=rel_label,
+        fiscal_year=fiscal_year,
+        view_basis="default",
+        stored_checks=checks_map,
+        require_stored=require_stored_checks,
     )
     planned_view: dict[str, Any] | None = None
     if _has_distinct_plan_root(fy_entry):
@@ -2143,6 +2186,14 @@ def build_comparisons_answer_from_loaders(
             task_indexes=task_indexes,
             dept_indexes=dept_indexes,
             accounts_docs_by_year=accounts_docs_by_year,
+        )
+        planned_view = _apply_stored_result_check(
+            planned_view,
+            release_label=rel_label,
+            fiscal_year=fiscal_year,
+            view_basis="planned",
+            stored_checks=checks_map,
+            require_stored=require_stored_checks,
         )
 
     return {
@@ -3480,6 +3531,46 @@ def compute_investment_checks(
     return tuple(rows)
 
 
+def compute_result_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+) -> tuple[ResultCheckRow, ...]:
+    """Compute every ``published.haushalt_result_check`` row for ``data`` during release."""
+    from haushalt.answers import ResultCheckRow
+
+    ars = data.release.ars
+    budget, _, _, dept_trees, _, _ = _load_release_context(
+        data, ars, product_areas=product_areas, include_department=True
+    )
+    dept_indexes = {
+        py: idx for py, tree in dept_trees.items() if (idx := _index_lens_tree(tree)) is not None
+    }
+    rows: list[ResultCheckRow] = []
+
+    for fy in sorted(_navigable_years(budget), key=lambda y: int(y["fiscal_year"])):
+        fy_year = int(fy["fiscal_year"])
+        views: list[str] = ["default"]
+        if _has_distinct_plan_root(fy):
+            views.append("planned")
+        for view_basis in views:
+            src = fy["planned"] if view_basis == "planned" else fy["best"]
+            src_py = int(src["plan_year"])
+            src_role = str(src["role"])
+            diffs = _compute_whole_budget_result_diffs(dept_indexes.get(src_py), fy_year, src_role)
+            rows.append(
+                ResultCheckRow(
+                    ars=ars,
+                    fiscal_year=fy_year,
+                    view_basis=view_basis,
+                    source_plan_year=src_py,
+                    column_role=src_role,
+                    whole_budget_diffs=tuple(dict(d) for d in diffs),
+                )
+            )
+    return tuple(rows)
+
+
 def build_series_answer(
     data: PublishedRelease,
     ars: str,
@@ -3508,12 +3599,19 @@ def build_comparisons_answer(
     fiscal_year: int,
     *,
     product_areas: Mapping[str, str] | None = None,
+    use_stored_checks: bool = True,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
     budget, plans_by_year, task_trees, dept_trees, _, accounts_docs_by_year = _load_release_context(
         data, ars, product_areas=product_areas, include_department=True
+    )
+    stored = (
+        {(c.fiscal_year, c.view_basis): c for c in data.result_checks if c.ars == ars}
+        if use_stored_checks
+        else {}
     )
     return build_comparisons_answer_from_loaders(
         release=_release_dict(data.release),
@@ -3524,6 +3622,8 @@ def build_comparisons_answer(
         task_trees_by_plan_year=task_trees,
         dept_trees_by_plan_year=dept_trees,
         accounts_docs_by_year=accounts_docs_by_year,
+        stored_checks=stored,
+        require_stored_checks=require_stored_checks and use_stored_checks,
     )
 
 

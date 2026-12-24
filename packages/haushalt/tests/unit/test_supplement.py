@@ -1864,7 +1864,11 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
 
     base = PublishedRelease(
         release=ReleaseRow(
@@ -1888,6 +1892,7 @@ def _published_release_from_fake_db(fake_db: _FakeReleaseDB, label: str) -> Any:
         income_checks=compute_income_checks(base),
         flow_checks=compute_flow_checks(base),
         investment_checks=compute_investment_checks(base),
+        result_checks=compute_result_checks(base),
     )
 
 

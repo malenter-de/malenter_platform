@@ -380,6 +380,17 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for c in sample_release.investment_checks
         ],
+        [
+            (
+                f"{c.ars} ",
+                c.fiscal_year,
+                c.view_basis,
+                c.source_plan_year,
+                c.column_role,
+                list(c.whole_budget_diffs),
+            )
+            for c in sample_release.result_checks
+        ],
         (0,),
         [],
         [],

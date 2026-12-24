@@ -38,6 +38,7 @@ from haushalt.answers import (
     IncomeCheckRow,
     InvestmentCheckRow,
     PublishedRelease,
+    ResultCheckRow,
     SupplementOverallRow,
     TaxOverviewCorrectionRow,
     TaxOverviewRow,
@@ -74,7 +75,11 @@ from haushalt.instance import (
     validate_corrections,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
-from haushalt.series import compute_flow_checks, compute_investment_checks
+from haushalt.series import (
+    compute_flow_checks,
+    compute_investment_checks,
+    compute_result_checks,
+)
 from haushalt.structure import (
     ColumnKey,
     PlanTree,
@@ -545,6 +550,7 @@ class ReleaseResult:
     income_checks: tuple[IncomeCheckRow, ...] = ()
     flow_checks: tuple[FlowCheckRow, ...] = ()
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
+    result_checks: tuple[ResultCheckRow, ...] = ()
     topics_count: int = 0
     topics_validated: bool = True
     tax_overview_rows: int = 0
@@ -3546,6 +3552,37 @@ def _insert_investment_checks(
     )
 
 
+def _insert_result_checks(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    checks: Sequence[ResultCheckRow],
+) -> None:
+    if not checks:
+        return
+    cur.executemany(
+        """
+        INSERT INTO published.haushalt_result_check (
+            release_id, ars, fiscal_year, view_basis, source_plan_year,
+            column_role, whole_budget_diffs
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb)
+        """,
+        [
+            (
+                release_id,
+                c.ars,
+                c.fiscal_year,
+                c.view_basis,
+                c.source_plan_year,
+                c.column_role,
+                json.dumps(list(c.whole_budget_diffs), ensure_ascii=False),
+            )
+            for c in checks
+        ],
+    )
+
+
 def _insert_published_topics(
     cur: psycopg.Cursor[Any],
     *,
@@ -4009,6 +4046,8 @@ def release(
             _insert_flow_checks(cur, release_id=release_id, checks=flow_checks)
             investment_checks = compute_investment_checks(snapshot) if snapshot is not None else ()
             _insert_investment_checks(cur, release_id=release_id, checks=investment_checks)
+            result_checks = compute_result_checks(snapshot) if snapshot is not None else ()
+            _insert_result_checks(cur, release_id=release_id, checks=result_checks)
             topics_validated = True
             if all_topics or instance.questions:
                 topics_validated = (
@@ -4123,6 +4162,7 @@ def release(
         income_checks=income_checks,
         flow_checks=flow_checks,
         investment_checks=investment_checks,
+        result_checks=result_checks,
         topics_count=len(all_topics),
         topics_validated=topics_validated,
         tax_overview_rows=len(tax_reconciled.rows),
@@ -4386,6 +4426,32 @@ def format_release_summary(result: ReleaseResult) -> str:
             f"{i_counts['exceeds_root']} exceeds_root, {i_counts['accounts_diff']} accounts_diff, "
             f"{i_counts['unverified']} unverified)"
         )
+        fin_diff_count = sum(len(ic.whole_budget_diffs) for ic in result.investment_checks)
+        if fin_diff_count:
+            lines.append(f"whole-budget financial diffs: {fin_diff_count}")
+            for ic in result.investment_checks:
+                for diff in ic.whole_budget_diffs:
+                    units_str = (
+                        f"{diff['units_eur']} EUR" if diff.get("units_eur") is not None else "n/a"
+                    )
+                    lines.append(
+                        f"  - diff {ic.fiscal_year} [{ic.view_basis}] {diff['field']}: "
+                        f"units {units_str} vs printed {diff['printed_eur']} EUR "
+                        f"(diff {diff['diff_eur']} EUR)"
+                    )
+
+    if result.result_checks:
+        res_diff_count = sum(len(rc.whole_budget_diffs) for rc in result.result_checks)
+        lines.append(
+            f"whole-budget result checks: {len(result.result_checks)} rows ({res_diff_count} diffs)"
+        )
+        for rc in result.result_checks:
+            for diff in rc.whole_budget_diffs:
+                lines.append(
+                    f"  - diff {rc.fiscal_year} [{rc.view_basis}] {diff['measure']}: "
+                    f"units {diff['units_eur']} EUR vs printed {diff['printed_eur']} EUR "
+                    f"(diff {diff['diff_eur']} EUR)"
+                )
 
     if result.topics_count:
         status = "validated" if result.topics_validated else "not checked"

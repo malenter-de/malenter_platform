@@ -196,10 +196,13 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
     assert len(res.investment_checks) == 1
     assert res.investment_checks[0].status == "exact"
     assert res.investment_checks[0].units_sum_eur == 40_000
+    assert len(res.result_checks) == 1
+    assert res.result_checks[0].whole_budget_diffs == ()
 
     summary = format_release_summary(res)
     assert "money-flow checks:" in summary
     assert "investment unit-sum checks:" in summary
+    assert "whole-budget result checks:" in summary
 
     pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     written = freeze_release(pub, tmp_path / "api_ok")
@@ -219,8 +222,229 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
 
     # Removing published.haushalt_investment_check rows also aborts freeze.
     db.published_flow_checks.extend(saved_flow)
+    saved_inv = list(db.published_investment_checks)
     db.published_investment_checks.clear()
     pub_no_inv = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
     with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
         freeze_release(pub_no_inv, tmp_path / "api_no_inv")
     assert not (tmp_path / "api_no_inv").exists()
+
+    # Removing published.haushalt_result_check rows also aborts freeze.
+    db.published_investment_checks.extend(saved_inv)
+    db.published_result_checks.clear()
+    pub_no_res = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+        freeze_release(pub_no_res, tmp_path / "api_no_res")
+    assert not (tmp_path / "api_no_res").exists()
+
+
+def test_release_and_summary_record_whole_budget_result_and_financial_diffs(
+    tmp_path: Path,
+) -> None:
+    """A release whose overall plan differs from its units stores and reports both halves."""
+    import json
+
+    unit_root = MappedUnit(
+        slug="gesamtbudget",
+        level="Gesamtbudget",
+        key=None,
+        code=None,
+        name="Gesamtbudget",
+        parent_index=None,
+    )
+    unit_leaf = MappedUnit(
+        slug="produktbudget-11101",
+        level="Produktbudget",
+        key="11101",
+        code="1.1.1",
+        name="Gremien und Verwaltung",
+        parent_index=0,
+    )
+
+    def _res_lines(page: int, *, actual_exp: int) -> tuple[MappedLine, ...]:
+        rows = (
+            (1, False, ("40",), "Steuern", 100_000, 100_000),
+            (10, True, (), "Ordentliche Erträge", 100_000, 100_000),
+            (11, False, ("50",), "Personalaufwendungen", actual_exp, 80_000),
+            (18, True, (), "Ordentliche Aufwendungen", actual_exp, 80_000),
+            (
+                19,
+                True,
+                (),
+                "Ergebnis der laufenden Verwaltungstätigkeit",
+                100_000 - actual_exp,
+                20_000,
+            ),
+            (26, True, (), "Jahresergebnis", 100_000 - actual_exp, 20_000),
+        )
+        return tuple(
+            MappedLine(
+                position=idx,
+                row_no=row_no,
+                item_no=None,
+                breakdown=None,
+                is_total=is_total,
+                account_groups=groups,
+                label=label,
+                page=page,
+                amounts=(
+                    MappedAmount(column_no=1, kind="result", fiscal_year=2024, amount_eur=act_amt),
+                    MappedAmount(column_no=2, kind="plan", fiscal_year=2026, amount_eur=plan_amt),
+                ),
+            )
+            for idx, (row_no, is_total, groups, label, act_amt, plan_amt) in enumerate(rows)
+        )
+
+    def _fin_lines(page: int, *, borrowing: int | None = None) -> tuple[MappedLine, ...]:
+        rows: list[tuple[int, bool, tuple[str, ...], str, int]] = [
+            (1, False, ("60",), "Steuern", 100_000),
+            (9, True, (), "Einzahlungen lfd.", 100_000),
+            (10, False, ("70",), "Personalauszahlungen", 80_000),
+            (16, True, (), "Auszahlungen lfd.", 80_000),
+            (17, True, (), "Saldo lfd.", 20_000),
+            (18, False, ("68",), "Investitionszuwendungen", 10_000),
+            (26, True, (), "Einzahlungen Investitionen", 10_000),
+            (29, False, ("78",), "Baumaßnahmen", 40_000),
+            (34, True, (), "Auszahlungen Investitionen", 40_000),
+            (35, True, (), "Saldo Investitionen", -30_000),
+            (36, True, (), "Finanzmittelüberschuss/-fehlbetrag", -10_000),
+        ]
+        if borrowing is not None:
+            rows.extend(
+                [
+                    (37, False, ("69",), "Kreditaufnahme", borrowing),
+                    (43, True, (), "Finanzierungsmittel", borrowing),
+                    (44, True, (), "Änderung des Finanzmittelbestandes", -10_000 + borrowing),
+                ]
+            )
+        return tuple(
+            MappedLine(
+                position=idx,
+                row_no=row_no,
+                item_no=None,
+                breakdown=None,
+                is_total=is_total,
+                account_groups=groups,
+                label=label,
+                page=page,
+                amounts=(MappedAmount(column_no=1, kind="plan", fiscal_year=2026, amount_eur=amt),),
+            )
+            for idx, (row_no, is_total, groups, label, amt) in enumerate(rows)
+        )
+
+    reading = MappedReading(
+        units=(unit_root, unit_leaf),
+        tables=(
+            MappedTable(
+                unit_index=0,
+                statement="result",
+                part=1,
+                detailed=False,
+                pages=(5,),
+                check_status="exact",
+                check_notes=None,
+                lines=_res_lines(5, actual_exp=122_234),
+            ),
+            MappedTable(
+                unit_index=1,
+                statement="result",
+                part=1,
+                detailed=False,
+                pages=(20,),
+                check_status="exact",
+                check_notes=None,
+                lines=_res_lines(20, actual_exp=80_000),
+            ),
+            MappedTable(
+                unit_index=0,
+                statement="financial",
+                part=1,
+                detailed=False,
+                pages=(6,),
+                check_status="exact",
+                check_notes=None,
+                lines=_fin_lines(6, borrowing=20_000),
+            ),
+            MappedTable(
+                unit_index=1,
+                statement="financial",
+                part=1,
+                detailed=False,
+                pages=(21,),
+                check_status="exact",
+                check_notes=None,
+                lines=_fin_lines(21),
+            ),
+        ),
+    )
+
+    inst = InstanceConfig(
+        root=tmp_path,
+        area=AreaConfig(ars="999990000011", name="Musterdorf", level="municipality"),
+        root_levels=("Gesamtbudget",),
+        datasets=(
+            DatasetConfig(
+                id="haushalt",
+                title="Haushalt",
+                description="Test",
+                licence="CC-BY-4.0",
+                cadence="yearly",
+            ),
+        ),
+    )
+    db = _InMemoryReleaseDB(
+        area_name=inst.area.name,
+        loads=[
+            (
+                1,
+                2026,
+                "budget_plan",
+                "Haushaltsplan 2026",
+                "b" * 64,
+                30,
+                date(2026, 1, 15),
+                None,
+                None,
+                reading,
+            )
+        ],
+    )
+    res = release(db, inst, released_by="test", out_dir=tmp_path / "rel", topics=())  # type: ignore[arg-type]
+    assert res.released, format_release_summary(res)
+
+    res_2024 = next(
+        c for c in res.result_checks if c.fiscal_year == 2024 and c.view_basis == "default"
+    )
+    assert any(
+        d["measure"] == "expenses" and d["diff_eur"] == 42_234 for d in res_2024.whole_budget_diffs
+    )
+    inv_2026 = next(
+        c for c in res.investment_checks if c.fiscal_year == 2026 and c.view_basis == "default"
+    )
+    assert any(
+        d["field"] == "borrowing" and d["diff_eur"] == 20_000 for d in inv_2026.whole_budget_diffs
+    )
+
+    summary = format_release_summary(res)
+    assert "whole-budget financial diffs: 1" in summary
+    assert "borrowing" in summary
+    assert "whole-budget result checks:" in summary
+    assert "42234 EUR" in summary
+
+    pub = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")
+    api_dir = tmp_path / "api"
+    freeze_release(pub, api_dir)
+    cmp_2024 = json.loads(
+        (api_dir / f"v1/budget/{inst.area.ars}/comparisons/2024.json").read_text("utf-8")
+    )
+    assert any(
+        d["measure"] == "expenses" and d["diff_eur"] == 42_234
+        for d in cmp_2024["default"]["whole_budget_result_diffs"]
+    )
+    inv_2026_json = json.loads(
+        (api_dir / f"v1/budget/{inst.area.ars}/investments/2026.json").read_text("utf-8")
+    )
+    assert any(
+        d["field"] == "borrowing" and d["diff_eur"] == 20_000
+        for d in inv_2026_json["default"]["whole_budget_financial_diffs"]
+    )

@@ -235,6 +235,12 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         assert rel_res.released, format_release_summary(rel_res)
         assert len(rel_res.flow_checks) == 1
         assert len(rel_res.investment_checks) == 1
+        assert len(rel_res.result_checks) == 1
+
+        summary = format_release_summary(rel_res)
+        assert "whole-budget financial diffs: 1" in summary
+        assert "borrowing" in summary
+        assert "whole-budget result checks: 1 rows" in summary
 
         with conn.cursor() as cur:
             cur.execute(
@@ -256,6 +262,16 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 (SYNTHETIC_ARS,),
             )
             inv_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT fiscal_year, view_basis, source_plan_year, column_role,
+                       whole_budget_diffs
+                FROM published.haushalt_result_check
+                WHERE ars = %s
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            res_rows = cur.fetchall()
         conn.rollback()
 
         assert flow_rows == [(2026, "default", "ok", 0, 0)]
@@ -266,6 +282,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             "diff_eur": 20_000,
         }
         assert inv_rows == [(2026, "default", "exact", 40_000, 40_000, [loan_diff])]
+        assert res_rows == [(2026, "default", 2026, "plan", [])]
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"
@@ -294,6 +311,20 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             (api_dir / f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json").read_text("utf-8")
         )
         assert investments["default"]["whole_budget_financial_diffs"] == [loan_diff]
+
+        # Removing result checks simulates a pre-0022 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_result_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_result",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
 
         # Removing flow checks simulates a pre-0021 release -> freeze must abort.
         with conn.transaction(), conn.cursor() as cur:

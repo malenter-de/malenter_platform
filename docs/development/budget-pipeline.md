@@ -600,9 +600,9 @@ uv run --locked python -m haushalt.freeze \
   `chart_source` from `budget_pdf.account_chart`, also attached to `Line` and
   `AccountsItem`). `haushalt.freeze` refuses to freeze a release that has no
   stored rows in `published.haushalt_income_check`,
-  `published.haushalt_topic_release`, `published.haushalt_flow_check`, or
-  `published.haushalt_investment_check`: run `haushalt release`
-  again before `haushalt freeze`.
+  `published.haushalt_topic_release`, `published.haushalt_flow_check`,
+  `published.haushalt_investment_check`, or `published.haushalt_result_check`:
+  run `haushalt release` again before `haushalt freeze`.
   Curated everyday topics are frozen under `getTopics`
   (`/v1/budget/{ars}/topics.json`) from the validated definitions in
   `published.haushalt_topic`, answering per topic and fiscal year with exact
@@ -617,10 +617,12 @@ uv run --locked python -m haushalt.freeze \
   `getComparisons` (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`),
   `getFlow` (`/v1/budget/{ars}/flow/{fiscal_year}.json`), and `getInvestments`
   (`/v1/budget/{ars}/investments/{fiscal_year}.json`). Release-time euro
-  reconciliation of the money flow and investment-unit sum checks against the
-  root are stored in `published.haushalt_flow_check` and
-  `published.haushalt_investment_check` (migration `0021`) and returned inside
-  the frozen answers.
+  reconciliation of the money flow, investment-unit sum checks against the
+  root (with financial whole-budget diffs), and printed-overall vs unit-sum
+  result-plan diffs are stored in `published.haushalt_flow_check`,
+  `published.haushalt_investment_check` (migration `0021`), and
+  `published.haushalt_result_check` (migration `0022`) and returned inside the
+  frozen answers.
   Any row lacking a valid `block` aborts `haushalt.freeze` before writing
   `--out`, and aborts the portal build. An older data release frozen before
   these fields, `income/{fiscal_year}.json`, `topics.json`, `series.json`,

@@ -727,6 +727,17 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
                 )
                 for c in sample_release.investment_checks
             ],
+            [
+                (
+                    f"{c.ars} ",
+                    c.fiscal_year,
+                    c.view_basis,
+                    c.source_plan_year,
+                    c.column_role,
+                    list(c.whole_budget_diffs),
+                )
+                for c in sample_release.result_checks
+            ],
             (0,),
             [],
             [],
@@ -734,7 +745,7 @@ def test_load_release_queries_only_published_and_raises_unknown_release(
     )
     loaded = load_release(conn_ok, release="latest")
     assert loaded == sample_release
-    assert len(executed_sql) == 14
+    assert len(executed_sql) == 15
     for query in executed_sql:
         assert "FROM published." in query
         assert "core." not in query
@@ -1277,7 +1288,11 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
                 )
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
 
     large = replace(
         sample_release,
@@ -1290,6 +1305,7 @@ def test_build_frozen_answers_handles_large_release_with_exact_totals(
         income_checks=compute_income_checks(large),
         flow_checks=compute_flow_checks(large),
         investment_checks=compute_investment_checks(large),
+        result_checks=compute_result_checks(large),
     )
     answers = build_frozen_answers(large)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries

@@ -18,6 +18,7 @@ from haushalt.answers import (
     ProblemError,
     PublishedRelease,
     ReleaseRow,
+    ResultCheckRow,
     UnitRow,
     get_comparisons,
     get_flow,
@@ -30,6 +31,7 @@ from haushalt.series import (
     available_navigable_years,
     compute_flow_checks,
     compute_investment_checks,
+    compute_result_checks,
 )
 
 pytestmark = pytest.mark.unit
@@ -41,6 +43,7 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         income_checks=compute_income_checks(rel),
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
+        result_checks=compute_result_checks(rel),
     )
 
 
@@ -1509,6 +1512,100 @@ def test_release_check_row_carries_whole_budget_diffs(
     )
     checks = compute_investment_checks(sample_release)
     assert any(c.whole_budget_diffs == (BORROWING_DIFF,) for c in checks)
+
+
+RESULT_EXPENSES_DIFF = {
+    "measure": "expenses",
+    "units_eur": 120_000,
+    "printed_eur": 162_234,
+    "diff_eur": 42_234,
+}
+
+
+def test_l1_stored_whole_budget_result_diffs_are_answered(
+    sample_release: PublishedRelease,
+) -> None:
+    """``getComparisons`` answers stored ``whole_budget_result_diffs``, not freshly computed ones."""
+    rel = _with_all_checks(sample_release)
+    rows = tuple(
+        replace(c, whole_budget_diffs=(RESULT_EXPENSES_DIFF,))
+        if (c.fiscal_year, c.view_basis) == (2026, "default")
+        else c
+        for c in rel.result_checks
+    )
+    answer = get_comparisons(
+        replace(rel, result_checks=rows),
+        rel.release.ars,
+        2026,
+        require_stored_checks=True,
+    )
+    assert answer["default"]["whole_budget_result_diffs"] == [RESULT_EXPENSES_DIFF]
+
+
+def test_l1_missing_result_checks_abort_comparisons_when_required(
+    sample_release: PublishedRelease,
+) -> None:
+    """Missing ``published.haushalt_result_check`` rows abort freeze with re-release hint."""
+    rel = replace(_with_all_checks(sample_release), result_checks=())
+    with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+        get_comparisons(rel, rel.release.ars, 2026, require_stored_checks=True)
+
+
+def test_l1_release_result_check_row_and_summary_name_both_halves(
+    sample_release: PublishedRelease, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Release check rows capture result diffs, and the release summary names both halves."""
+    from haushalt.release import ReleaseResult, format_release_summary
+
+    monkeypatch.setattr(
+        "haushalt.series._compute_whole_budget_result_diffs", lambda *_: [RESULT_EXPENSES_DIFF]
+    )
+    res_checks = compute_result_checks(sample_release)
+    assert any(c.whole_budget_diffs == (RESULT_EXPENSES_DIFF,) for c in res_checks)
+
+    inv_row = InvestmentCheckRow(
+        ars=sample_release.release.ars,
+        fiscal_year=2026,
+        view_basis="default",
+        source_kind="plan",
+        source_plan_year=2026,
+        column_role="plan",
+        is_accounts_fallback=False,
+        status="exact",
+        units_sum_eur=40_000,
+        root_total_eur=40_000,
+        undistributed_eur=None,
+        gap_eur=0,
+        unit_count=1,
+        whole_budget_diffs=(BORROWING_DIFF,),
+    )
+    res_row = ResultCheckRow(
+        ars=sample_release.release.ars,
+        fiscal_year=2026,
+        view_basis="default",
+        source_plan_year=2026,
+        column_role="plan",
+        whole_budget_diffs=(RESULT_EXPENSES_DIFF,),
+    )
+    summary = format_release_summary(
+        ReleaseResult(
+            released=True,
+            release_id=1,
+            label="2026-12-24.1",
+            released_at=sample_release.release.released_at,
+            released_by="test",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=None,
+            plans=(),
+            investment_checks=(inv_row,),
+            result_checks=(res_row,),
+        )
+    )
+    assert "whole-budget financial diffs: 1" in summary
+    assert "borrowing: units n/a vs printed 4001200 EUR (diff 4001200 EUR)" in summary
+    assert "whole-budget result checks: 1 rows (1 diffs)" in summary
+    assert "expenses: units 120000 EUR vs printed 162234 EUR (diff 42234 EUR)" in summary
 
 
 @pytest.mark.parametrize(

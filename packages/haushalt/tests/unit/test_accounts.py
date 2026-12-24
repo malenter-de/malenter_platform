@@ -279,7 +279,11 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         ),
     )
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
 
     merged = replace(
         sample_release,
@@ -293,6 +297,7 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
         income_checks=compute_income_checks(merged),
         flow_checks=compute_flow_checks(merged),
         investment_checks=compute_investment_checks(merged),
+        result_checks=compute_result_checks(merged),
     )
 
 
@@ -710,6 +715,18 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                         list(c.whole_budget_diffs),
                     )
                     for c in combined.investment_checks
+                ]
+            elif "FROM published.haushalt_result_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.fiscal_year,
+                        c.view_basis,
+                        c.source_plan_year,
+                        c.column_role,
+                        list(c.whole_budget_diffs),
+                    )
+                    for c in combined.result_checks
                 ]
             elif "FROM published.haushalt_topic_release" in q:
                 self._one = (len(combined.topics),) if combined.topics_released else None

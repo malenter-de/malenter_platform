@@ -349,6 +349,7 @@ def build_frozen_answers(
                         ars,
                         fiscal_year,
                         product_areas=areas_table,
+                        require_stored_checks=True,
                     ),
                 )
             )

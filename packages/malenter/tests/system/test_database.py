@@ -983,6 +983,32 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_result_check", "view_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_result_check (
+                        release_id, ars, fiscal_year, view_basis, source_plan_year, column_role
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 2024, 'plan'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_result_check", "column_role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_result_check (
+                        release_id, ars, fiscal_year, view_basis, source_plan_year, column_role
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 2024, %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """

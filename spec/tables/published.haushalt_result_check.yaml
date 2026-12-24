@@ -1,0 +1,32 @@
+table: published.haushalt_result_check
+description: >-
+  Whole-budget printed-overall vs unit-sum result plan checks computed during a
+  release for each navigable fiscal year's default and planned views, so
+  read-API comparisons answers report the release's stored result directly
+  without recomputing at freeze time.
+primary_key: [release_id, ars, fiscal_year, view_basis]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the result-plan check belongs to.
+  - name: view_basis
+    type: text
+    description: "Which view was checked: `default` or `planned`."
+    codes: [default, planned]
+  - name: source_plan_year
+    type: integer
+    description: Plan year of the source budget plan whose overall result plan was compared against its units.
+  - name: column_role
+    type: text
+    description: "Column role checked in the source plan: `actual`, `previous_plan`, `plan`, or `planning`."
+    codes: [actual, previous_plan, plan, planning]
+  - name: whole_budget_diffs
+    type: jsonb
+    description: JSON array of printed-overall vs unit-sum result figure differences (income, expenses, result) exceeding rounding tolerance.

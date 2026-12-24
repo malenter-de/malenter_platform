@@ -391,6 +391,18 @@ class InvestmentCheckRow:
 
 
 @dataclass(frozen=True)
+class ResultCheckRow:
+    """One row of ``published.haushalt_result_check``."""
+
+    ars: str
+    fiscal_year: int
+    view_basis: str
+    source_plan_year: int
+    column_role: str
+    whole_budget_diffs: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
 class PublishedTopicRow:
     """One row of ``published.haushalt_topic``."""
 
@@ -438,6 +450,7 @@ class PublishedRelease:
     income_checks: tuple[IncomeCheckRow, ...] = ()
     flow_checks: tuple[FlowCheckRow, ...] = ()
     investment_checks: tuple[InvestmentCheckRow, ...] = ()
+    result_checks: tuple[ResultCheckRow, ...] = ()
     topics: tuple[PublishedTopicRow, ...] = ()
     question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
     topics_released: bool = True
@@ -620,6 +633,7 @@ def _load_release_scoped(
     include_income_checks: bool = False,
     include_flow_checks: bool = False,
     include_investment_checks: bool = False,
+    include_result_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1171,6 +1185,36 @@ def _load_release_scoped(
                 )
             investment_checks = tuple(parsed_inv)
 
+        result_checks: tuple[ResultCheckRow, ...] = ()
+        if include_result_checks:
+            res_rows = cur.execute(
+                """
+                SELECT ars, fiscal_year, view_basis, source_plan_year,
+                       column_role, whole_budget_diffs
+                FROM published.haushalt_result_check
+                WHERE release_id = %s
+                ORDER BY fiscal_year ASC, view_basis ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            parsed_res: list[ResultCheckRow] = []
+            for r in res_rows:
+                raw_diffs = r[5] if len(r) > 5 and r[5] is not None else ()
+                if isinstance(raw_diffs, str):
+                    raw_diffs = json.loads(raw_diffs)
+                parsed_diffs = tuple(dict(d) for d in raw_diffs)
+                parsed_res.append(
+                    ResultCheckRow(
+                        ars=str(r[0]).strip(),
+                        fiscal_year=int(r[1]),
+                        view_basis=str(r[2]),
+                        source_plan_year=int(r[3]),
+                        column_role=str(r[4]),
+                        whole_budget_diffs=parsed_diffs,
+                    )
+                )
+            result_checks = tuple(parsed_res)
+
         topics: tuple[PublishedTopicRow, ...] = ()
         question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
         topics_released = True
@@ -1251,6 +1295,7 @@ def _load_release_scoped(
         income_checks=income_checks,
         flow_checks=flow_checks,
         investment_checks=investment_checks,
+        result_checks=result_checks,
         topics=topics,
         question_slots=question_slots,
         topics_released=topics_released,
@@ -1293,6 +1338,7 @@ def load_release(
         include_income_checks=True,
         include_flow_checks=True,
         include_investment_checks=True,
+        include_result_checks=True,
         include_topics=True,
         plan_year=None,
     )
@@ -1360,6 +1406,7 @@ def _resolve_release(
     include_income_checks: bool = False,
     include_flow_checks: bool = False,
     include_investment_checks: bool = False,
+    include_result_checks: bool = False,
     include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
@@ -1374,6 +1421,7 @@ def _resolve_release(
         include_income_checks=include_income_checks,
         include_flow_checks=include_flow_checks,
         include_investment_checks=include_investment_checks,
+        include_result_checks=include_result_checks,
         include_topics=include_topics,
         plan_year=plan_year,
     )
@@ -4366,6 +4414,7 @@ def get_comparisons(
     *,
     release: str = "latest",
     product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Answer ``getComparisons`` (``GET /v1/budget/{ars}/comparisons/{fiscal_year}``)."""
     from haushalt.series import build_comparisons_answer
@@ -4375,9 +4424,16 @@ def get_comparisons(
         release,
         include_units=True,
         include_amounts=True,
+        include_result_checks=True,
     )
     _require_area(data, ars)
-    return build_comparisons_answer(data, ars, fiscal_year, product_areas=product_areas)
+    return build_comparisons_answer(
+        data,
+        ars,
+        fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
 
 
 def get_flow(

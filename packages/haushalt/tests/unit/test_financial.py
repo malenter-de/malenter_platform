@@ -953,13 +953,18 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
 
     rel_checked = replace(
         rel,
         income_checks=compute_income_checks(rel),
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
+        result_checks=compute_result_checks(rel),
     )
     for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
@@ -1248,13 +1253,18 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
 
     rel_checked = replace(
         rel,
         income_checks=compute_income_checks(rel),
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
+        result_checks=compute_result_checks(rel),
     )
     with pytest.raises(ContractValidationError) as exc_freeze:
         freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)
