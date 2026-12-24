@@ -753,6 +753,7 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
         ("web/haushalt/src/views/Home.astro", "supplements-client-aggregation"),
         ("web/haushalt/src/lib/investments.ts", "supplements-client-aggregation"),
         ("web/haushalt/src/lib/questions.ts", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/view-helpers.ts", "supplements-client-aggregation"),
     }
 
 

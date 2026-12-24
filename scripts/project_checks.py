@@ -1406,7 +1406,8 @@ _SERIES_CLIENT_AGGREGATION_RE = re.compile(
 )
 
 # Catch `t = t + x` / `t = x + t` (including property accumulators `s.t = s.t + x`)
-# inside for-of / forEach loops over API arrays or summing API numeric fields (review_series L5, review_1 M4).
+# inside for-of / forEach / indexed for loops over API arrays or summing API numeric fields
+# (review_series L5, review_1 M4, review_2 L3).
 _LOOP_REASSIGN_SUM_RE = re.compile(
     r"(?:"
     r"(?:\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:units|left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds|parts|years|entries|accounts|netted_accounts|other_units)\b"
@@ -1414,6 +1415,9 @@ _LOOP_REASSIGN_SUM_RE = re.compile(
     r"[\s\S]{0,1200}?\b(?P<acc>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(?:(?P=acc)\s*\+|[^;\n]+\+\s*(?P=acc)\b)"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]+\)"
     r"[\s\S]{0,1200}?(?:\b(?P<acc2>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(?:(?P=acc2)\s*\+[^;\n]*|\S[^;\n]*\+\s*(?P=acc2)\b)|\+=)"
+    r"[^;\n]*\b(?:amount_eur|expenses_eur|income_eur|own_income_eur|subsidy_eur|original_amount_eur|investing_out|investing_in|borrowing|repayment)\b"
+    r"|\bfor\s*\(\s*(?:let|var)\s+[A-Za-z_$][\w$]*\s*=[^;\n]+;[^;\n]+;[^)\n]+\)"
+    r"[\s\S]{0,1200}?(?:\b(?P<acc3>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(?:(?P=acc3)\s*\+[^;\n]*|\S[^;\n]*\+\s*(?P=acc3)\b)|\+=)"
     r"[^;\n]*\b(?:amount_eur|expenses_eur|income_eur|own_income_eur|subsidy_eur|original_amount_eur|investing_out|investing_in|borrowing|repayment)\b"
     r")"
 )
@@ -1449,19 +1453,29 @@ _SUPPLEMENTS_CLIENT_AGGREGATION_RE = re.compile(
     r"|(?:!==?|===?|-)\s*[A-Za-z_$][\w$]*\s*(?:\?\.|\.)\s*replaced\s*(?:\?\.|\.)\s*"
     + _REPLACED_NUMERIC_FIELDS
     + r"\b"
+    r"|\b(?!(?:if|while|for|switch|catch|return)\b)[A-Za-z_$][\w$]*\s*\(\s*(?:[^()\n]*,\s*)?[A-Za-z_$][\w$.?]*\s*(?:\?\.|\.)\s*replaced\b(?!\s*(?:\?\.|\.)\s*(?:supplement|page|supplement_page|document_sha256|supplement_document_sha256|derived)\b)\s*(?:,|\))"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\.known_accounts\b[\s\S]{0,200}?\.set\s*\("
     r"|(?:^|[^.])\b(?:originalPlan|originalTaskTree|originalDeptTree|origTaskIndex|origDeptIndex|origRootNode)\b)",
 )
 
 # File-local binding trackers for comparing figures against a variable bound to `*.replaced`
-# or `*.replaced.<numeric_field>` (catches renamed supplement notice builders, review_1 M4).
+# or `*.replaced.<numeric_field>`, including object destructuring (review_1 M4, review_2 L3).
 _REPLACED_OBJ_BINDING_RE = re.compile(
     r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*[^;\n]*\.replaced\b(?!\s*(?:\?\.|\.)\s*(?:supplement|page|supplement_page|document_sha256|supplement_document_sha256|derived)\b)"
+)
+_REPLACED_OBJ_DESTRUCT_RE = re.compile(
+    r"\b(?:const|let|var)\s+\{[^}]*\breplaced(?:\s*:\s*([A-Za-z_$][\w$]*))?[^}]*\}\s*="
 )
 _REPLACED_FIELD_BINDING_RE = re.compile(
     r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*[^;\n]*\.replaced\s*(?:\?\.|\.)\s*"
     + _REPLACED_NUMERIC_FIELDS
     + r"\b"
+)
+_REPLACED_FIELD_DESTRUCT_RE = re.compile(
+    r"\b(?:const|let|var)\s+\{([^}]+)\}\s*=\s*[^;\n]*\.replaced\b"
+)
+_DESTRUCT_NUMERIC_FIELD_ITEM_RE = re.compile(
+    r"\b(" + _REPLACED_NUMERIC_FIELDS + r")(?:\s*:\s*([A-Za-z_$][\w$]*))?\b"
 )
 
 _SUPPLEMENTS_DEPRECATED_API_CALL_RE = re.compile(r"\b(?:getOriginalPlan|getOriginalLens)\s*\(")
@@ -1482,6 +1496,10 @@ ALLOWED_UNIT_HEURISTICS_EXCEPTIONS: dict[tuple[str, str], str] = {
         "web/haushalt/src/lib/questions.ts",
         "supplements-client-aggregation",
     ): "Q4 headline formats before/after sentence from inline totals.replaced and figures.replaced",
+    (
+        "web/haushalt/src/lib/view-helpers.ts",
+        "supplements-client-aggregation",
+    ): "formatResultHeroSummary formats inline '(ursprünglich …)' strip tags from replaced",
 }
 
 
@@ -1631,9 +1649,10 @@ def find_unit_heuristics_violations(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; read "
                         "getSupplements instead of removed getOriginalPlan/getOriginalLens"
                     )
-            for rep_var in sorted(
-                {m.group(1) for m in _REPLACED_OBJ_BINDING_RE.finditer(code_text)}
-            ):
+            rep_vars = {m.group(1) for m in _REPLACED_OBJ_BINDING_RE.finditer(code_text)} | {
+                m.group(1) or "replaced" for m in _REPLACED_OBJ_DESTRUCT_RE.finditer(code_text)
+            }
+            for rep_var in sorted(rep_vars):
                 rep_cmp_re = re.compile(
                     rf"(?:(?:!==?|===?|-)\s*{re.escape(rep_var)}\s*(?:\?\.|\.)\s*{_REPLACED_NUMERIC_FIELDS}\b"
                     rf"|\b{re.escape(rep_var)}\s*(?:\?\.|\.)\s*{_REPLACED_NUMERIC_FIELDS}\b[\s\S]{{0,120}}?(?:!==?|===?|-\s*[A-Za-z_$])"
@@ -1651,9 +1670,11 @@ def find_unit_heuristics_violations(
                             f"{rel_path}:{lineno}: forbidden {rule_name!r}; do not compare "
                             "figures against `.replaced` in the portal — read getSupplements"
                         )
-            for rf_var in sorted(
-                {m.group(1) for m in _REPLACED_FIELD_BINDING_RE.finditer(code_text)}
-            ):
+            rf_vars = {m.group(1) for m in _REPLACED_FIELD_BINDING_RE.finditer(code_text)}
+            for d_match in _REPLACED_FIELD_DESTRUCT_RE.finditer(code_text):
+                for item_match in _DESTRUCT_NUMERIC_FIELD_ITEM_RE.finditer(d_match.group(1)):
+                    rf_vars.add(item_match.group(2) or item_match.group(1))
+            for rf_var in sorted(rf_vars):
                 rf_cmp_re = re.compile(
                     rf"(?:(?:!==?|===?|-)\s*{re.escape(rf_var)}\b|\b{re.escape(rf_var)}\b\s*(?:!==?|===?|-))"
                 )
