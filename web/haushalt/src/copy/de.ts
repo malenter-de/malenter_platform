@@ -375,8 +375,154 @@ export const de = {
 	},
 	explorer: {
 		pictureSwitchLegend: "Form",
+		pictureSwitchAria: "Darstellung wählen",
 		pictureRing: "Kreis",
 		pictureBars: "Balken",
+		answer: {
+			basisActual: "tatsächlich",
+			basisPlanned: "geplant",
+			basisAdjActual: "tatsächlichen",
+			basisAdjPlanned: "geplanten",
+			noFigure: "Für {year} sind hier keine {basisAdj} Beträge ausgewiesen.",
+			negativeSingle: "Die Summe liegt {year} ({basis}) bei {total} – einziger Posten: {part}.",
+			negativeMany: "Die Summe liegt {year} ({basis}) bei {total} (über {count} ausgewiesene Posten).",
+			negativePlain: "Die Summe liegt {year} ({basis}) bei {total}.",
+			zero: {
+				expenses: "Die {basisAdj} Ausgaben {year} betragen {total}.",
+				income: "Die {basisAdj} Einnahmen {year} betragen {total}.",
+				interest: "Die {basisAdj} Zinsen {year} betragen {total}.",
+			},
+			single: {
+				expenses: {
+					actual: "Tatsächlich waren es {year} insgesamt {total} – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} – einziger Posten: {part} ({share}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Tatsächlich waren es {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Tatsächlich waren es {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			largest: {
+				expenses: {
+					actual: "Größter Posten: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größter Posten: {part} ({share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Größte Einnahme: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größte Einnahme: {part} ({share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Größter Zinsposten: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größter Zinsposten: {part} ({share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tied: {
+				expenses: {
+					actual: "Größte Posten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Posten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedMany: {
+				expenses: {
+					actual:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			largestWithNegative: {
+				expenses: {
+					actual: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedWithNegative: {
+				expenses: {
+					actual:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedManyWithNegative: {
+				expenses: {
+					actual:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			totalOnly: {
+				expenses: {
+					actual: "Die tatsächlichen Ausgaben {year} lagen bei {total}.",
+					planned: "Die geplanten Ausgaben {year} liegen bei {total}.",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Die tatsächlichen Einnahmen {year} lagen bei {total}.",
+					planned: "Die geplanten Einnahmen {year} liegen bei {total}.",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Die tatsächlichen Zinsen {year} lagen bei {total}.",
+					planned: "Die geplanten Zinsen {year} liegen bei {total}.",
+				} satisfies Record<FigureMode, string>,
+			},
+		},
 		otherSegment: "Übrige",
 		otherSegmentWithCount: "{label} ({count})",
 		otherRingNote: "„{label}“ fasst die {count} kleinsten Einträge zusammen ({share}).",
@@ -908,6 +1054,53 @@ export const de = {
 		searchEmptyAskPrefix: "Nichts gefunden? Weiter zu:",
 		questionsHeading: "Häufige Fragen",
 		questionsKind: "Häufige Frage",
+		hintsHeading: "Antworten und Hinweise",
+		hintsKind: "Hinweis",
+		pageKind: "Seite im Haushalt",
+		shortcuts: {
+			taxesTitle: "Steuern {year}",
+			taxesTerms: [
+				"Steuern",
+				"Steuer",
+				"Grundsteuer",
+				"Gewerbesteuer",
+				"Hundesteuer",
+				"Vergnügungssteuer",
+				"Spielgerätesteuer",
+				"Zweitwohnungssteuer",
+			],
+			taxesDesc: "Alle Steuereinnahmen {year} ({basis}) auf der Einnahmenseite.",
+			investmentsTitle: "Investitionen und Kredite {year}",
+			investmentsTerms: [
+				"Investitionen",
+				"Investition",
+				"Bauen",
+				"Bauprojekte",
+				"Baumaßnahmen",
+				"Neubau",
+				"Kreditaufnahme",
+			],
+			investmentsDesc: "Investitionen, Fördermittel und Kredite im Finanzplan {year} ({basis}).",
+			supplementTitle: "Nachtragshaushalt {year}",
+			supplementTerms: ["Nachtrag", "Nachtragshaushalt", "Nachtragsplan", "Änderungshaushalt"],
+			supplementDescActive: "Änderungen gegenüber dem ursprünglichen Haushaltsplan {year}.",
+			supplementDescNone: "Für {year} enthält diese Veröffentlichung keinen Nachtragshaushalt.",
+			resultTitle: "Einnahmen, Ausgaben und Ergebnis {year} (Überschuss / Fehlbetrag)",
+			resultTerms: ["Überschuss", "Fehlbetrag", "Defizit", "Ergebnis", "Jahresergebnis", "Saldo"],
+			resultDesc: "Gesamteinnahmen, Gesamtausgaben und Jahresergebnis {year} ({basis}) auf der Jahresseite.",
+			deviationTitle: "Plan gegen Ergebnis (Abweichung über die Jahre)",
+			deviationTerms: [
+				"Abweichung",
+				"Abweichungen",
+				"Planabweichung",
+				"Plan gegen Ergebnis",
+				"Planvergleich",
+				"Soll-Ist",
+				"Mehr ausgegeben",
+				"Weniger ausgegeben",
+			],
+			deviationDesc: "Vergleich von geplanten Ansätzen und tatsächlichen Ergebnissen über alle Jahre.",
+		},
 		searchStatusAll: "Alle {count} Einträge angezeigt.",
 		searchStatusNone: "Keine Treffer für „{query}“.",
 		searchStatusOne: "1 Treffer für „{query}“.",
@@ -1572,6 +1765,11 @@ export const de = {
 	},
 	overview: {
 		heading: "Wie viel Geld gibt {municipality} aus – und wofür?",
+		searchLandmarkLabel: "Suche im Haushalt",
+		searchLabel: "Im Haushalt suchen",
+		searchPlaceholder: "Aufgabe, Steuer oder Begriff suchen …",
+		searchSubmit: "Suchen",
+		showBarLabel: "Bereiche im Haushalt {year}",
 		cardIncomeLabel: "Einnahmen",
 		cardExpensesLabel: "Ausgaben",
 		cardResultLabel: "Ergebnis",

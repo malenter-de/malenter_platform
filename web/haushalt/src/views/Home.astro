@@ -28,6 +28,8 @@ import {
 	externalLinks,
 	glossaryAnchor,
 	type GlossaryTermId,
+	incomeRoute,
+	investmentsRoute,
 	overviewPerCapitaQuery,
 	overviewUnitHref,
 	routes,
@@ -52,6 +54,8 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
+	canonicalInvestmentsView,
+	canonicalYearView,
 	getColumnFigureIndex,
 	getPlanningYears,
 	hasAccountsResult,
@@ -591,6 +595,28 @@ const homeTopics = prepareHomeTopics(configuredTopics, featuredYear.fiscal_year,
 const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
 	year: featuredYear.fiscal_year,
 });
+const featuredRootView = canonicalYearView(featuredYear, "default", "root");
+const featuredInvView = canonicalInvestmentsView(featuredYear, "default");
+const featuredShowLinks = [
+	{
+		id: "expenses",
+		label: t.ui.showExpenses,
+		href: yearRoute(locale, featuredYear.fiscal_year, featuredRootView),
+		isActive: true,
+	},
+	{
+		id: "income",
+		label: t.ui.showIncome,
+		href: incomeRoute(locale, featuredYear.fiscal_year, featuredRootView),
+		isActive: false,
+	},
+	{
+		id: "investments",
+		label: t.ui.showInvestments,
+		href: investmentsRoute(locale, featuredYear.fiscal_year, featuredInvView),
+		isActive: false,
+	},
+];
 
 const overviewTermIds: GlossaryTermId[] = [
 	"haushaltsplan",
@@ -673,22 +699,146 @@ const hasHomePerCapita = Boolean(
 	bleed={true}
 	populationAttribution={hasHomePerCapita && population ? population.source : null}
 >
-	<section class="section hero">
+	<section class="section hero" data-home-hero>
 		<div class="wrap hero-inner">
-			<h1 class="display-xl">
-				{tokenize(ov.heading).map((part) =>
-					part.kind === "text" ? (
-						part.value
-					) : part.key === "municipality" ? (
-						dataLang ? (
-							<span lang={dataLang}>{budget.area.name}</span>
-						) : (
-							budget.area.name
-						)
-					) : null,
-				)}
-			</h1>
+			<div class="hero-title-row">
+				<h1 class="display-xl">
+					{tokenize(ov.heading).map((part) =>
+						part.kind === "text" ? (
+							part.value
+						) : part.key === "municipality" ? (
+							dataLang ? (
+								<span lang={dataLang}>{budget.area.name}</span>
+							) : (
+								budget.area.name
+							)
+						) : null,
+					)}
+				</h1>
+				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
+					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
+				</a>
+			</div>
 
+			<div class="home-toolbar" data-home-toolbar>
+				<nav
+					class="home-show-bar"
+					aria-label={fill(ov.showBarLabel, { year: featuredYear.fiscal_year })}
+					data-home-show-bar
+				>
+					{featuredShowLinks.map((item) => (
+						<a
+							class={`home-show-link${item.isActive ? " is-active" : ""}`}
+							href={item.href}
+							aria-label={`${item.label} (${featuredYear.fiscal_year})`}
+							aria-current={item.isActive ? "true" : undefined}
+							data-home-show-link={item.id}
+						>
+							{item.label}
+						</a>
+					))}
+				</nav>
+
+				<search class="home-search" aria-label={ov.searchLandmarkLabel} data-home-search>
+					<form
+						class="home-search-form"
+						method="get"
+						action={directoryRoute(locale, featuredYear.fiscal_year)}
+						data-home-search-form
+					>
+						<label class="sr-only" for="home-search-input">
+							{ov.searchLabel}
+						</label>
+						<input
+							id="home-search-input"
+							class="home-search-input"
+							type="search"
+							name="q"
+							autocomplete="off"
+							placeholder={ov.searchPlaceholder}
+							data-home-search-input
+						>
+						<button type="submit" class="home-search-submit" data-home-search-submit>
+							{ov.searchSubmit}
+						</button>
+					</form>
+				</search>
+			</div>
+		</div>
+	</section>
+
+	<section class="section areas-section" aria-labelledby="areas-heading" data-home-areas>
+		<div class="wrap section-stack">
+			<h2 id="areas-heading" class="sr-only">{areasHeading}</h2>
+
+			{featuredOverallNotices.length > 0 && (
+				<CorrectionSummaryLine notices={featuredOverallNotices} scope="home-areas-overall" compact={true} />
+			)}
+			{featuredCorrectionLinks.length > 0 && (
+				<CorrectionSummaryLine
+					prefix={t.corrections.ancestorPrefix}
+					links={featuredCorrectionLinks}
+					changes={featuredAncestorNotice?.changes}
+					moreText={featuredAncestorNotice?.moreText}
+					dataLink={featuredCorrectionDataLink}
+				/>
+			)}
+
+			{featuredSupplementNotice && (
+				<SupplementNotice
+					notice={featuredSupplementNotice}
+					scope="home-areas"
+					oneLine={true}
+					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
+						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
+						year: featuredSupplementNotice.planYear,
+					})}
+				/>
+			)}
+
+			<LevelExplorer
+				showPictureSwitch={true}
+				radioName={`picture-home-${locale}`}
+				pictureSwitchLegend={featuredExplorer.pictureSwitchLegend}
+				pictureRingLabel={featuredExplorer.pictureRingLabel}
+				pictureBarsLabel={featuredExplorer.pictureBarsLabel}
+				answerSentence={featuredExplorer.answerSentence}
+				centreAmountShort={featuredExplorer.centreAmountShort}
+				centreAmountExact={featuredExplorer.centreAmountExact}
+				centreLabel={featuredExplorer.centreLabel}
+				centreLabelLang={featuredExplorer.centreLabelLang}
+				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
+				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
+				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
+				rows={featuredExplorer.rows}
+				segments={featuredExplorer.segments}
+				otherNote={featuredExplorer.otherNote}
+				expensesBasisSummary={featuredExplorer.expensesBasisSummary}
+				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
+				lensExplainer={ov.areasExplainer}
+			/>
+
+			<div class="picture-prompts">
+				<DirectoryLink
+					prompt={t.directory.prompt}
+					label={t.directory.linkLabel}
+					href={directoryRoute(locale, featuredYear.fiscal_year)}
+				/>
+				<p class="home-ask-ai" data-home-ask-ai>
+					<span>{ov.askAiPrompt}</span>{" "}
+					<a class="home-ask-ai-link" href={routes.askAi[locale]} data-home-ask-ai-link>
+						{ov.askAiLink}
+					</a>
+				</p>
+				<a class="areas-year-link" href={yearRoute(locale, featuredYear.fiscal_year, "default")}>
+					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
+				</a>
+			</div>
+		</div>
+	</section>
+
+	<section class="section rule-top overview-cards-section" data-overview-cards-section>
+		<div class="wrap hero-inner">
 			{overviewCardsNotices.length > 0 && (
 				<CorrectionSummaryLine notices={overviewCardsNotices} scope="overview-cards" compact={true} />
 			)}
@@ -1021,81 +1171,8 @@ const hasHomePerCapita = Boolean(
 				<strong>{t.prototype.label}:</strong> {t.prototype.text}{" "}
 				<a href={externalLinks.feedback[locale]} rel="noopener noreferrer external"
 					>{fill(t.prototype.feedback, { host: urlHost(externalLinks.feedback[locale]) })}</a
-				>{" · "}
-				<a class="source-jump" href="#quelle" aria-label={t.source.jumpAriaLabel} data-source-jump>
-					{t.source.jumpLabel} <span aria-hidden="true">↓</span>
-				</a>
+				>
 			</p>
-		</div>
-	</section>
-
-	<section class="section rule-top areas-section" aria-labelledby="areas-heading">
-		<div class="wrap section-stack">
-			<div class="areas-head">
-				<h2 id="areas-heading" class="display-md">{areasHeading}</h2>
-				<a class="areas-year-link" href={yearRoute(locale, featuredYear.fiscal_year, "default")}>
-					{fill(ov.areasYearLink, { year: featuredYear.fiscal_year })}
-				</a>
-			</div>
-
-			{featuredOverallNotices.length > 0 && (
-				<CorrectionSummaryLine notices={featuredOverallNotices} scope="home-areas-overall" compact={true} />
-			)}
-			{featuredCorrectionLinks.length > 0 && (
-				<CorrectionSummaryLine
-					prefix={t.corrections.ancestorPrefix}
-					links={featuredCorrectionLinks}
-					changes={featuredAncestorNotice?.changes}
-					moreText={featuredAncestorNotice?.moreText}
-					dataLink={featuredCorrectionDataLink}
-				/>
-			)}
-
-			{featuredSupplementNotice && (
-				<SupplementNotice
-					notice={featuredSupplementNotice}
-					scope="home-areas"
-					oneLine={true}
-					oneLineLead={fill(t.supplements.noticeCompactLeadNoDate, {
-						ordinal: formatOrdinal(featuredSupplementNotice.supplementNumber, locale),
-						year: featuredSupplementNotice.planYear,
-					})}
-				/>
-			)}
-
-			<LevelExplorer
-				radioName={`picture-home-${locale}`}
-				pictureSwitchLegend={featuredExplorer.pictureSwitchLegend}
-				pictureRingLabel={featuredExplorer.pictureRingLabel}
-				pictureBarsLabel={featuredExplorer.pictureBarsLabel}
-				centreAmountShort={featuredExplorer.centreAmountShort}
-				centreAmountExact={featuredExplorer.centreAmountExact}
-				centreLabel={featuredExplorer.centreLabel}
-				centreLabelLang={featuredExplorer.centreLabelLang}
-				sumSummaryPrefix={featuredExplorer.sumSummaryPrefix}
-				sumSummaryAmount={featuredExplorer.sumSummaryAmount}
-				sumSummaryDetail={featuredExplorer.sumSummaryDetail}
-				rows={featuredExplorer.rows}
-				segments={featuredExplorer.segments}
-				otherNote={featuredExplorer.otherNote}
-				expensesBasisSummary={featuredExplorer.expensesBasisSummary}
-				expensesBasisNote={featuredInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
-				lensExplainer={ov.areasExplainer}
-			/>
-
-			<div class="picture-prompts">
-				<DirectoryLink
-					prompt={t.directory.prompt}
-					label={t.directory.linkLabel}
-					href={directoryRoute(locale, featuredYear.fiscal_year)}
-				/>
-				<p class="home-ask-ai" data-home-ask-ai>
-					<span>{ov.askAiPrompt}</span>{" "}
-					<a class="home-ask-ai-link" href={routes.askAi[locale]} data-home-ask-ai-link>
-						{ov.askAiLink}
-					</a>
-				</p>
-			</div>
 		</div>
 	</section>
 
@@ -1578,7 +1655,7 @@ const hasHomePerCapita = Boolean(
 
 <style>
 .hero {
-	padding-block: 0.65rem 0.7rem;
+	padding-block: 0.55rem 0.35rem;
 }
 
 .hero-inner {
@@ -1587,33 +1664,123 @@ const hasHomePerCapita = Boolean(
 }
 
 .hero-inner h1 {
-	font-size: clamp(1.6rem, 3vw, 2.35rem);
+	font-size: clamp(1.45rem, 2.5vw, 2.05rem);
+	line-height: 1.15;
+}
+
+.home-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.45rem 1rem;
+}
+
+.home-show-bar {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem;
+	padding: 0.14rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	max-width: 100%;
+}
+
+.home-show-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	padding: 0.2rem 0.85rem;
+	border-radius: 999px;
+	color: var(--ink);
+	font-size: 0.88rem;
+	font-weight: 560;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.home-show-link:hover {
+	background: var(--surface-2);
+}
+
+.home-show-link.is-active {
+	background: var(--blue);
+	color: var(--on-blue);
+	font-weight: 620;
+}
+
+.home-show-link.is-active:hover {
+	background: var(--blue-hover);
+	color: var(--on-blue);
+}
+
+.home-search {
+	flex: 1 1 18rem;
+	max-width: 26rem;
+	min-width: 0;
+}
+
+.home-search-form {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.home-search-input {
+	flex: 1 1 10rem;
+	min-width: 0;
+	min-height: var(--arbo-target);
+	padding: 0.35rem 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 0.94rem;
+}
+
+.home-search-input::placeholder {
+	color: var(--muted);
+}
+
+.home-search-input:focus-visible {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.home-search-submit {
+	flex: none;
+	min-height: var(--arbo-target);
+	padding: 0 0.95rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-size: 0.88rem;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.home-search-submit:hover {
+	background: var(--surface-2);
 }
 
 .areas-section {
-	padding-block: clamp(0.75rem, 1.4vw, 0.95rem);
+	padding-block: 0.2rem clamp(0.85rem, 1.8vw, 1.3rem);
 }
 
 .areas-section .section-stack {
 	gap: 0.45rem;
 }
 
-.areas-section :global(.level-explorer) {
-	gap: 0.55rem;
-}
-
-.areas-section :global(.pic-switch) {
-	flex-direction: row;
-	align-items: center;
-	gap: 0.45rem;
-	padding: 0.14rem 0.4rem;
-}
-
-.areas-section :global(.pic-switch-legend) {
-	float: none;
-	width: auto;
-}
-
+.overview-cards-section,
 .years-section,
 .links-section,
 .stats-home-section {
@@ -2278,11 +2445,41 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section,
+	.overview-cards-section,
 	.stats-home-section,
 	.home-topics-section,
 	.years-section,
 	.links-section {
-		padding-block: 0.3rem;
+		padding-block: 0.45rem;
+	}
+
+	.home-toolbar {
+		gap: 0.35rem;
+	}
+
+	.home-show-bar {
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.home-show-link {
+		flex: 1 1 auto;
+		padding: 0.15rem 0.45rem;
+		font-size: 0.84rem;
+	}
+
+	.home-search {
+		flex: 1 1 100%;
+		max-width: none;
+	}
+
+	.home-search-form {
+		flex-wrap: wrap;
+	}
+
+	.home-search-input {
+		flex: 1 1 11rem;
+		font-size: 0.92rem;
 	}
 
 	.section-stack {
@@ -2412,39 +2609,17 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section .section-stack {
-		gap: 0.2rem;
+		gap: 0.35rem;
 	}
 
-	.areas-section :global(.level-explorer) {
-		gap: 0.2rem;
-	}
-
-	.areas-section :global(.pic-switch) {
-		display: block;
-		padding: 0.5rem 0.6rem;
-		gap: 0.45rem;
-	}
-
-	.areas-section :global(.pic-switch-legend) {
-		float: left;
-		line-height: 1.75rem;
-		margin: 0 0.5rem 0 0;
-	}
-
-	.areas-section :global(.pic-option) {
-		min-height: 1.75rem;
-		padding: 0.15rem 0.6rem;
-		font-size: 0.82rem;
-	}
-
-	.hero :global([data-correction-compact]),
+	.overview-cards-section :global([data-correction-compact]),
 	.years-section :global([data-correction-compact]) {
 		padding: 0.22rem 0.5rem;
 		font-size: 0.72rem;
 		line-height: 1.18;
 	}
 
-	.hero :global([data-correction-compact] .correction-trend-list) {
+	.overview-cards-section :global([data-correction-compact] .correction-trend-list) {
 		grid-template-columns: minmax(0, 1fr);
 		padding-inline-start: 0;
 		list-style: none;
@@ -2456,101 +2631,10 @@ const hasHomePerCapita = Boolean(
 		line-height: 1.18;
 	}
 
-	.hero :global([data-correction-compact] a),
+	.overview-cards-section :global([data-correction-compact] a),
 	.areas-section :global([data-correction-summary] a),
 	.years-section :global([data-correction-compact] a) {
 		padding-block: 0.3rem;
-	}
-
-	.areas-section :global(.explorer-grid) {
-		gap: 0.25rem;
-	}
-
-	.areas-section :global(.ring-box) {
-		width: 100%;
-	}
-
-	.areas-section :global(.ring-svg) {
-		width: 100%;
-		height: auto;
-		max-height: 232px;
-	}
-
-	.areas-section :global(.ranked-list) {
-		gap: 0;
-	}
-
-	.areas-section :global(.bar-row) {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		padding-block: 0.5rem;
-		gap: 0.18rem 0.45rem;
-		min-height: 2.5rem;
-		font-size: 0.86rem;
-	}
-
-	.areas-section :global(.bar-label) {
-		flex: 1 1 8rem;
-		min-width: 0;
-	}
-
-	.areas-section :global(.bar-values) {
-		flex: 0 0 auto;
-		max-width: 100%;
-		margin-inline-start: auto;
-		justify-self: end;
-		justify-content: flex-end;
-		flex-wrap: wrap;
-		white-space: normal;
-		gap: 0.1rem 0.4rem;
-	}
-
-	.areas-section :global(.bar-track-wrap),
-	.areas-section :global(.bar-sub),
-	.areas-section :global(.bar-note) {
-		flex: 1 0 100%;
-	}
-
-	.areas-section :global(.bar-share) {
-		min-width: 2.7rem;
-	}
-
-	.areas-section :global(.bar-link) {
-		min-height: 0;
-		line-height: 1.2;
-	}
-
-	.areas-section :global(.bar-track-wrap) {
-		height: 0.3rem;
-	}
-
-	.areas-section :global(.rank-sum) {
-		margin-top: 0.2rem;
-		font-size: 0.74rem;
-		line-height: 1.16;
-	}
-
-	.areas-section :global(.ring-basis-details) {
-		margin-top: 0.1rem;
-	}
-
-	.areas-section :global(.ring-basis-summary) {
-		min-height: 1.55rem;
-		padding-block: 0.1rem;
-		font-size: 0.8rem;
-	}
-
-	.areas-section :global(.directory-prompt) {
-		margin-top: 0.1rem;
-		padding-top: 0.1rem;
-		gap: 0.15rem 0.35rem;
-		font-size: 0.78rem;
-	}
-
-	.areas-section :global(.directory-link) {
-		min-height: 1.65rem;
 	}
 
 	.picture-prompts {
@@ -2669,6 +2753,12 @@ const hasHomePerCapita = Boolean(
 	.links-section :global(.terms-fold summary) {
 		min-height: 2.2rem;
 		padding-block: 0.35rem;
+	}
+}
+
+@media print {
+	.home-search {
+		display: none;
 	}
 }
 </style>

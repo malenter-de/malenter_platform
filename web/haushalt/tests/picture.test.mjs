@@ -146,8 +146,8 @@ test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by p
 	);
 	assert.match(
 		rule3,
-		/selectable form of the same list/i,
-		"Req 10: Rule 3 must state bars are a selectable form of the same list",
+		/Bars replace the ring on demand/i,
+		"Req 10 / hh-ui-ring Req 3: Rule 3 must state bars replace the ring on demand",
 	);
 	assert.match(rule3, /#bild/, "Rule 3 must document #bild landing");
 	assert.match(rule3, /@view-transition/, "Rule 3 must document @view-transition");
@@ -177,25 +177,15 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			.join("\n");
 		const allCss = `${fileCss}\n${inlineCss}`;
 
-		// Req 2 & 3 CSS: pure CSS :has() switch hides .pics, makes grid 1fr, bar height >= 1rem, shows scaled bar, puts amount at bar's end.
+		// Req 2 & 3 CSS: pure CSS :has() switch hides .pics, reveals bar track at height >= 1rem, shows scaled bar, puts amount at bar's end.
 		// Svelte inserts :where(.svelte-...) between [value=bars] and :checked.
 		const barsHas = String.raw`:has\(input\[value=["']?bars["']?\](?::where\([^)]+\))?:checked\)`;
 		assert.match(allCss, new RegExp(`${barsHas}[^{]*\\.pics[^{]*\\{[^}]*display\\s*:\\s*none`, "i"));
 		assert.match(
 			allCss,
-			new RegExp(
-				`${barsHas}[^{]*\\.explorer-grid[^{]*\\{[^}]*grid-template-columns\\s*:\\s*minmax\\(0,\\s*1fr\\)`,
-				"i",
-			),
-		);
-		assert.match(
-			allCss,
 			new RegExp(`${barsHas}[^{]*\\.bar-track-wrap[^{]*\\{[^}]*height\\s*:\\s*(?:1(?:\\.\\d+)?|[2-9])rem`, "i"),
 		);
-		assert.match(
-			allCss,
-			new RegExp(`${barsHas}[^{]*\\.bar-fill-scaled[^{]*\\{[^}]*display\\s*:\\s*(?:inline|block)`, "i"),
-		);
+		assert.match(allCss, new RegExp(`${barsHas}[^{]*\\.bar-track-wrap[^{]*\\{[^}]*display\\s*:\\s*block`, "i"));
 		assert.match(allCss, /"track values"/, "Req 3: bars mode must place amount/values at the bar's end");
 		// Req 3 structural 375 px overflow guards (when headless browser is unavailable in CI/sandbox).
 		assert.match(allCss, /\.bar-row[^{]*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+auto/i);
@@ -250,8 +240,8 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			assert.ok(switchFieldset.length > 0, `${locale} home must render <fieldset data-picture-switch>`);
 			assert.match(
 				switchFieldset,
-				new RegExp(`<legend\\b[^>]*class="pic-switch-legend[^"]*"[^>]*>\\s*${routesSpec.legend}\\s*<\\/legend>`, "i"),
-				`${locale} picture switch legend must read "${routesSpec.legend}"`,
+				/<legend\b[^>]*class="sr-only[^"]*"[^>]*>[\s\S]+?<\/legend>/i,
+				`${locale} picture switch legend must be screen-reader-only (no visible "Form" word, hh-ui-ring Req 3)`,
 			);
 			assert.match(
 				switchFieldset,
@@ -377,8 +367,12 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 			const picSec = html.match(/<section\b[^>]*data-unit-picture-section[^>]*>([\s\S]*?)<\/section>/i)?.[1];
 			if (!picSec?.includes("data-level-explorer")) continue;
 
-			const segKeys = [...picSec.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
-			const ringLabels = [...picSec.matchAll(/<text\b[^>]*data-ring-label="(full|number)"[^>]*>([\s\S]*?)<\/text>/gi)];
+			const unitDesktopSvg =
+				picSec.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const segKeys = [...unitDesktopSvg.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
+			const ringLabels = [
+				...unitDesktopSvg.matchAll(/<text\b[^>]*data-ring-label="(full|number)"[^>]*>([\s\S]*?)<\/text>/gi),
+			];
 			assert.equal(ringLabels.length, segKeys.length, `${rel}: every ring segment must have one label`);
 
 			const rowPctBySeg = new Map();
@@ -387,20 +381,6 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				const shareMatch = li[2].match(/<span\b[^>]*class="bar-share[^"]*"[^>]*>([^<]+)<\/span>/i);
 				if (shareMatch && !rowPctBySeg.has(seg)) {
 					rowPctBySeg.set(seg, parsePct(shareMatch[1]));
-				}
-				// Review 2 L5: ring-mode bar-fill-share width must use the same base as the displayed bar-share label.
-				if (shareMatch && seg !== "negative") {
-					const rowPct = parsePct(shareMatch[1]);
-					const barMatch = li[2].match(/<rect\b[^>]*class="bar-fill bar-fill-share[^"]*"[^>]*width="([0-9.]+)"/i);
-					if (rowPct > 0) {
-						assert.ok(barMatch, `${rel} seg=${seg}: positive row must render bar-fill-share`);
-						const barW = Number.parseFloat(barMatch[1]);
-						const expectedW = Math.min(100, rowPct);
-						assert.ok(
-							Math.abs(barW - expectedW) <= 0.15,
-							`${rel} seg=${seg}: Review 2 L5: bar-fill-share width (${barW}) disagrees with bar-share (${rowPct}%)`,
-						);
-					}
 				}
 			}
 
@@ -615,9 +595,11 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					],
 				},
 			});
-			const ssrRingNums = [...body.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi)].map(
-				(m) => m[1],
-			);
+			const ssrDesktop =
+				body.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const ssrRingNums = [
+				...ssrDesktop.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
+			].map((m) => m[1]);
 			const ssrRowNums = [...body.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
 			assert.deepEqual(
 				ssrRingNums,
@@ -671,9 +653,11 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					segments: sixSegments,
 				},
 			});
-			const sixRingNums = [...sixBody.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi)].map(
-				(m) => m[1],
-			);
+			const sixDesktop =
+				sixBody.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const sixRingNums = [
+				...sixDesktop.matchAll(/<text\b[^>]*data-ring-label="number"[^>]*>\s*(\d+)\s*<\/text>/gi),
+			].map((m) => m[1]);
 			const sixRowNums = [...sixBody.matchAll(/<span\b[^>]*data-bar-num[^>]*>\s*(\d+)\s*<\/span>/gi)].map((m) => m[1]);
 			assert.deepEqual(sixRingNums, ["6"], "Req 5: narrow 6th segment must show '6', never '1'");
 			assert.deepEqual(sixRowNums, ["6"], "Req 5: narrow 6th list row must show '6', matching the ring");
@@ -729,7 +713,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						let minEff = 999;
 						let parentEff = 999;
 						let clipped = 0;
-						const svg = document.querySelector(".ring-svg");
+						const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 						if (svg) {
 							const sr = svg.getBoundingClientRect();
 							const vb = svg.viewBox.baseVal;
@@ -845,7 +829,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					const route = ${JSON.stringify(route)};
 					const wLabel = ${JSON.stringify(wLabel)};
 					const failures = [];
-					const curSvg = document.querySelector(".ring-svg");
+					const curSvg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					const centre = document.querySelector(".ring-centre");
 					if (!curSvg || !centre) return failures;
 					const curSr = curSvg.getBoundingClientRect();
@@ -914,7 +898,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 					await browser.goto(`${server.origin}${route}`);
 					const res375 = await browser.eval(`(() => {
 						const route = ${JSON.stringify(route)};
-						const svg = document.querySelector(".ring-svg");
+						const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 						if (!svg) return { checked: false, failures: [] };
 						const failures = [];
 						const sr = svg.getBoundingClientRect();
@@ -928,6 +912,7 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 						const texts = [...svg.querySelectorAll("text[data-ring-label]")];
 						const boxes = texts.map((el) => ({
 							text: (el.textContent || "").replace(/\\s+/g, " ").trim(),
+							onBand: el.classList.contains("ring-label-narrow-pct"),
 							rect: el.getBoundingClientRect(),
 						}));
 						for (let i = 0; i < boxes.length; i++) {
@@ -948,11 +933,13 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 							if (r.left < sr.left - 1.5 || r.right > sr.right + 1.5 || r.top < sr.top - 1.5 || r.bottom > sr.bottom + 1.5) {
 								failures.push(route + ": clip [" + item.text + "]");
 							}
-							const nearX = Math.max(r.left, Math.min(cx, r.right));
-							const nearY = Math.max(r.top, Math.min(cy, r.bottom));
-							const dist = Math.hypot(nearX - cx, nearY - cy);
-							if (dist < ringR + 1) {
-								failures.push(route + ": ring-touch [" + item.text + "] (dist=" + dist.toFixed(1) + " < r=" + ringR.toFixed(1) + ")");
+							if (!item.onBand) {
+								const nearX = Math.max(r.left, Math.min(cx, r.right));
+								const nearY = Math.max(r.top, Math.min(cy, r.bottom));
+								const dist = Math.hypot(nearX - cx, nearY - cy);
+								if (dist < ringR + 1) {
+									failures.push(route + ": ring-touch [" + item.text + "] (dist=" + dist.toFixed(1) + " < r=" + ringR.toFixed(1) + ")");
+								}
 							}
 						}
 						for (const el of svg.querySelectorAll(".ring-label-name,.ring-label-pct,.ring-label-num")) {
@@ -1003,21 +990,28 @@ test("Requirements 1–11 (built site): unified LevelExplorer, CSS :has() bars m
 				await browser.setViewport(375, 900);
 				await browser.goto(`${server.origin}/2026/aufgabe/group-2-1/?probe=nojs`);
 				const noJs = await browser.eval(`(() => {
+					const trackBefore = getComputedStyle(document.querySelector(".bar-track-wrap")).display;
 					const r = document.querySelector('input[type="radio"][value="bars"]');
 					r.click();
 					return {
+						trackBefore,
 						attr: document.documentElement.dataset.picture || "none",
 						pics: getComputedStyle(document.querySelector(".pics")).display,
 						barH: Math.round(document.querySelector(".bar-track-wrap").getBoundingClientRect().height),
 						sc: getComputedStyle(document.querySelector(".bar-fill-scaled")).display,
-						sh: getComputedStyle(document.querySelector(".bar-fill-share")).display,
+						hasShareBar: Boolean(document.querySelector(".bar-fill-share")),
 					};
 				})()`);
+				assert.equal(
+					noJs.trackBefore,
+					"none",
+					`hh-ui-ring Req 2: ring form must hide .bar-track-wrap, got "${noJs.trackBefore}"`,
+				);
+				assert.equal(noJs.hasShareBar, false, "hh-ui-ring Req 2: .bar-fill-share must be absent");
 				assert.equal(noJs.attr, "none", `L1: no-JS probe must not set html[data-picture], got "${noJs.attr}"`);
 				assert.equal(noJs.pics, "none", `L1: CSS :has() without JS must hide .pics, got "${noJs.pics}"`);
 				assert.ok(noJs.barH >= 16, `L1: CSS :has() bar height must be >= 16 px, got ${noJs.barH} px`);
 				assert.notEqual(noJs.sc, "none", `L1: CSS :has() must show .bar-fill-scaled, got "${noJs.sc}"`);
-				assert.equal(noJs.sh, "none", `L1: CSS :has() must hide .bar-fill-share, got "${noJs.sh}"`);
 
 				// Review 1 L2 (Chromium CDP): with stored picture=bars, .pics must already be display:none
 				// during parsing BEFORE DOMContentLoaded fires (zero flash of ring mode).

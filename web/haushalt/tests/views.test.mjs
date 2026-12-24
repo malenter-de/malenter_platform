@@ -46,7 +46,7 @@ import {
 	selectStartYear,
 	sortChildrenByExpenses,
 } from "../src/lib/budget.ts";
-import { formatEuroPlain } from "../src/lib/format.ts";
+import { formatEuroPlain, formatPartShare } from "../src/lib/format.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../src/lib/income.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
@@ -79,16 +79,6 @@ function parseExactEuro(text, locale) {
 	const normalized = text.replace(/\u2212/g, "-").replace(/[^\d-]/g, "");
 	const value = Number.parseInt(normalized, 10);
 	assert.ok(!Number.isNaN(value), `Failed to parse exact euro amount "${text}" (${locale})`);
-	return value;
-}
-
-function parseSharePercent(text) {
-	const normalized = text
-		.replace(/\u2212/g, "-")
-		.replace(",", ".")
-		.replace(/[^\d.-]/g, "");
-	const value = Number.parseFloat(normalized);
-	assert.ok(!Number.isNaN(value), `Failed to parse share percentage "${text}"`);
 	return value;
 }
 
@@ -1051,7 +1041,9 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 			const maxIndividual = page.lens === "task" && page.isRoot ? MAX_INDIVIDUAL_SEGMENTS : MAX_SHADED_SEGMENTS;
 			const headCount = countIndividualSegments(reportedChildren, page.column, reportedTotal, maxIndividual);
 			const hasOther = reportedChildren.length > headCount;
-			const ringSegments = [...html.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
+			const desktopRingSvg =
+				html.match(/<svg\b[^>]*class="ring-svg ring-svg-desktop[^"]*"[^>]*>([\s\S]*?)<\/svg>/i)?.[1] ?? "";
+			const ringSegments = [...desktopRingSvg.matchAll(/data-ring-segment="([^"]+)"/g)].map((m) => m[1]);
 			const expectedSegments = hasOther ? headCount + 1 : headCount;
 			assert.equal(ringSegments.length, expectedSegments, `${label}: ring segment count`);
 			if (hasOther) {
@@ -1099,10 +1091,14 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 			const shareMatches = [...html.matchAll(/<span class="bar-share[^"]*">([^<]+)<\/span>/gi)];
 			assert.equal(shareMatches.length, expectedReported, `${label}: share per reported row`);
-			const shareSum = shareMatches.reduce((sum, m) => sum + parseSharePercent(m[1].trim()), 0);
-			assert.ok(
-				Math.abs(shareSum - 100) <= 0.5,
-				`${label}: row shares must sum to 100% within rounding (got ${shareSum.toFixed(2)}%)`,
+			const rowAmounts = rowExactMatches.map((m) => parseExactEuro(m[1].trim(), page.locale));
+			const positiveSum = rowAmounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
+			assert.deepEqual(
+				shareMatches.map((m) =>
+					m[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&nbsp;", "\u00a0").trim(),
+				),
+				rowAmounts.map((amount) => formatPartShare(Math.max(0, amount) / positiveSum, page.locale)),
+				`${label}: every row share must be its own amount divided by the level`,
 			);
 
 			// Trail on lens pages: Start (/) -> Year (/{year}/) -> [By department ->] non-root nodes (hh-web-overview req 11).

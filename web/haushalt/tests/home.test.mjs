@@ -349,13 +349,14 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 			);
 			assert.equal(yearMenuSummary, yearSummary, `${route}: Req 7 — header year menu must read "${yearSummary}"`);
 
-			// Req 2, 3, 6: strict DOM order inside <main> and no table or open glossary.
+			// Req 2, 3, 6 & hh-ui-ring Req 5: strict DOM order inside <main>:
+			// H1 -> picture block (#bild) -> plan & actual cards -> prototype hint -> year chart -> trend link -> source -> closed glossary.
 			const idxH1 = mainHtml.indexOf("<h1");
-			const idxFirstAmount = mainHtml.indexOf("data-card-amount");
+			const idxPicture = mainHtml.indexOf('id="bild"');
 			const idxPlanCard = mainHtml.indexOf('data-overview-card="plan"');
+			const idxFirstAmount = mainHtml.indexOf("data-card-amount");
 			const idxActualCard = mainHtml.indexOf('data-overview-card="actual"');
 			const idxProto = mainHtml.indexOf("data-prototype-hint");
-			const idxPicture = mainHtml.indexOf('id="bild"');
 			const idxChart = mainHtml.indexOf("data-years-chart");
 			const idxTrend = mainHtml.indexOf("data-overview-trend-link");
 			const idxSource = mainHtml.indexOf("data-overview-source");
@@ -363,16 +364,16 @@ test("Requirements 1–3, 5 (structure), 6, 7: start page cards, order, no table
 
 			assert.ok(
 				idxH1 >= 0 &&
-					idxPlanCard > idxH1 &&
+					idxPicture > idxH1 &&
+					idxPlanCard > idxPicture &&
 					idxFirstAmount > idxPlanCard &&
 					idxActualCard > idxFirstAmount &&
 					idxProto > idxActualCard &&
-					idxPicture > idxProto &&
-					idxChart > idxPicture &&
+					idxChart > idxProto &&
 					idxTrend > idxChart &&
 					idxSource > idxTrend &&
 					idxTerms > idxSource,
-				`${route}: Req 2 & 3 & 6 — wrong section order`,
+				`${route}: Req 2 & 3 & 6 & hh-ui-ring Req 5 — wrong section order`,
 			);
 			assert.doesNotMatch(
 				mainHtml,
@@ -504,12 +505,11 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 			{ name: "realistic-7areas-8years+pop", server: srvReal, routes: ["/", "/en/"] },
 		];
 
-		// 40 px of room on vertical pixel limits: another browser build sets the same text a line higher or lower.
-		// At 375x812 the picture starts within the first screen and a half (1,218 px) and "KI fragen" stays above 1,750 px,
-		// with at least 0.5 rem (8 px) padding above and below each card line, list row, and control group.
+		// hh-ui-ring Req 5: at 1280x900 the newest plan year's ring sits wholly inside the first screen;
+		// at 375x812 it begins in the first screen.
 		for (const vp of [
-			{ width: 1280, height: 800, maxFirstAmount: 380, maxPicTop: 820 },
-			{ width: 375, height: 812, maxFirstAmount: 380, maxPicTop: 1218 },
+			{ width: 1280, height: 900, maxPicTop: 420, maxRingBottom: 900 },
+			{ width: 375, height: 812, maxPicTop: 520, maxRingBottom: null },
 		]) {
 			await browser.setViewport(vp.width, vp.height);
 			for (const sc of scenarios) {
@@ -521,7 +521,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 						const firstAmt = document.querySelector("[data-overview-cards] [data-card-amount]");
 						const proto = document.querySelector("[data-prototype-hint]");
 						const bild = document.getElementById("bild");
-						const ring = document.querySelector("#bild .ring-svg");
+						const ring = [...document.querySelectorAll("#bild .ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 						const yearSummary = document.querySelector("nav.plan-years summary.year-picker-summary");
 
 						const cardDetails = cards.map((card) => {
@@ -607,7 +607,7 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
 						const origLinesH = [...document.querySelectorAll("[data-overview-card='plan'] [data-supplement-original]")]
 							.reduce((acc, el) => acc + Math.round(el.getBoundingClientRect().height), 0);
-						const ringSvg = document.querySelector("#bild .ring-svg");
+						const ringSvg = ring;
 						const ringScale =
 							ringSvg && ringSvg.viewBox?.baseVal?.width > 0
 								? ringSvg.getBoundingClientRect().width / ringSvg.viewBox.baseVal.width
@@ -649,7 +649,9 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 							cardsBottom: cardsR ? Math.round(cardsR.bottom + window.scrollY) : -1,
 							protoTop: protoR ? Math.round(protoR.top + window.scrollY) : -1,
 							bildTop: bildR ? Math.round(bildR.top + window.scrollY) : -1,
+							bildBottom: bildR ? Math.round(bildR.bottom + window.scrollY) : -1,
 							ringTop: ringR ? Math.round(ringR.top + window.scrollY) : -1,
+							ringBottom: ringR ? Math.round(ringR.bottom + window.scrollY) : -1,
 							askAiTop: askAiR ? Math.round(askAiR.top + window.scrollY) : -1,
 							cardLinePads,
 							overviewCardPads,
@@ -688,36 +690,39 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 						`${vp.width}px ${sc.name} ${route}: plan-card original-figure lines (${m.origLinesH} px) exceed hard cap ${maxOrigLinesH} px`,
 					);
 
-					// Req 5: first amount <= 340 px at both sizes.
-					assert.ok(
-						m.firstAmountTop > 0 && m.firstAmountTop <= vp.maxFirstAmount,
-						`${vp.width}px ${sc.name} ${route}: first amount top ${m.firstAmountTop} px exceeds ${vp.maxFirstAmount} px`,
-					);
-
-					// Req 5: RAW picture and ring top <= 780 px (1280) / 1000 px (375) with zero subtraction (review_2 F1).
+					// hh-ui-ring Req 5: ring of the newest plan year comes first (wholly inside 1280x900; starts in 375x812).
 					assert.ok(
 						m.bildTop > 0 && m.bildTop <= vp.maxPicTop,
 						`${vp.width}px ${sc.name} ${route}: raw #bild top ${m.bildTop} px exceeds ${vp.maxPicTop} px`,
 					);
 					assert.ok(
-						m.ringTop > 0 && m.ringTop <= vp.maxPicTop,
-						`${vp.width}px ${sc.name} ${route}: raw .ring-svg top ${m.ringTop} px exceeds ${vp.maxPicTop} px`,
+						m.ringTop > 0 && m.ringTop < vp.height,
+						`${vp.width}px ${sc.name} ${route}: raw .ring-svg top ${m.ringTop} px must start inside first screen (${vp.height} px)`,
 					);
+					if (vp.maxRingBottom !== null) {
+						assert.ok(
+							m.ringBottom > 0 && m.ringBottom <= vp.maxRingBottom,
+							`${vp.width}px ${sc.name} ${route}: .ring-svg bottom ${m.ringBottom} px exceeds first screen (${vp.maxRingBottom} px)`,
+						);
+					}
 
-					// Req 6: prototype line stands after the cards.
+					// Overview cards follow the picture block; prototype line stands after the cards.
 					assert.ok(
-						m.protoTop >= m.cardsBottom - 1 && m.protoTop < m.bildTop,
-						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit between cards bottom (${m.cardsBottom}) and picture (${m.bildTop})`,
+						m.firstAmountTop > m.bildBottom - 1,
+						`${vp.width}px ${sc.name} ${route}: overview cards (${m.firstAmountTop}) must follow picture block (${m.bildBottom})`,
+					);
+					assert.ok(
+						m.protoTop >= m.cardsBottom - 1,
+						`${vp.width}px ${sc.name} ${route}: prototype line (${m.protoTop}) must sit after cards bottom (${m.cardsBottom})`,
 					);
 
-					// Phone breathing room at 375 px: >= 0.5 rem (8 px) above and below each card line, list row,
-					// and control group; picture within 1.5 screens (1,218 px); "KI fragen" above 1,750 px.
+					// Phone breathing room at 375 px: >= 0.5 rem (8 px) above and below each card line and list row;
+					// "KI fragen" stays compact below the ring+list.
 					if (vp.width === 375) {
 						for (const [kindLabel, pads] of [
 							["overview-card", m.overviewCardPads],
 							["card-fig", m.cardLinePads],
 							["bar-row", m.listRowPads],
-							["pic-switch", m.controlGroupPads],
 						]) {
 							assert.ok(pads.length > 0, `375px ${sc.name} ${route}: expected ${kindLabel} elements`);
 							for (const p of pads) {
@@ -804,17 +809,11 @@ test("Requirements 4, 5, 6, 7 (Chromium CDP at 1280 px and 375 px): >= 0.5 rem p
 	}
 });
 
-test("Concept doc: docs/ideas/haushalt-portal.md documents start-page order, symmetric cards, no table on /, closed glossary, linked ticks, and pixel budgets", async () => {
+test("Concept doc: docs/ideas/haushalt-portal.md documents start-page ring-first order, symmetric cards, no table on /, closed glossary, and linked ticks", async () => {
 	const doc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");
 	const norm = doc.replace(/\s+/g, " ");
-	assert.match(norm, /picture block of the newest plan year.*before the year chart/i);
-	assert.match(norm, /within 780 px at 1280 px and within the first screen and a half at 375 px/i);
-	assert.match(
-		norm,
-		/at least 0\.5 rem breathing room above and below each card, card line, list row, topic chip and control group/i,
-	);
-	assert.match(norm, /first amount within 340 px/i);
-	assert.match(norm, /"KI fragen".*above 1 750 px/i);
+	assert.match(norm, /picture block of the newest plan year comes first/i);
+	assert.match(norm, /two overview cards.*follow below/i);
 	assert.match(norm, /Als Tabelle und nach Aufgaben: Über die Jahre/);
 	assert.match(norm, /closed glossary fold/i);
 	assert.match(norm, /tick label/i);

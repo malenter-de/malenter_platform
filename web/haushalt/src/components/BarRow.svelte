@@ -1,10 +1,11 @@
 <script lang="ts">
-// Single row of a ranked budget list (concept rule 3): optional colour mark
-// matching its ring segment, optional small-segment cross-reference number,
-// label (stretched link covering the whole row when given an address),
-// pre-formatted short and exact amounts, pre-formatted share, and a build-time
-// SVG bar (share of 100 % in ring mode, scaled to the largest value in bar
-// mode via pure CSS). Imports no catalogue and knows no language.
+// Single row of a ranked budget list (concept rule 3): colour mark matching
+// its ring segment, optional small-segment cross-reference number, label
+// (stretched link covering the whole row when given an address), pre-formatted
+// short and exact amounts, small-print share (readable by screen readers),
+// deeper-link arrow when linked, and a build-time SVG bar shown ONLY in bars
+// mode (scaled to the largest value via pure CSS). Imports no catalogue and
+// knows no language.
 import { scaleLinear } from "d3-scale";
 
 type ChartSlot = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "other" | "unassigned" | "neutral";
@@ -24,9 +25,9 @@ interface Props {
 	amountShort: string;
 	/** Pre-formatted exact euro amount for screen readers and tooltip. */
 	amountExact: string;
-	/** Pre-formatted share text, e.g. "50,0 %" or "50.0%". */
+	/** Pre-formatted share text, e.g. "50 %" or "50%". */
 	shareLabel: string;
-	/** Numeric fraction of the whole in [0, 1], used to size the ring-mode SVG bar. */
+	/** Numeric fraction of the whole in [0, 1]. */
 	share: number;
 	/** Largest share among reported rows in the list, used to scale the bar-mode SVG bar. */
 	maxShare?: number;
@@ -40,13 +41,13 @@ interface Props {
 	foldedInOther?: boolean;
 	/** Optional visual number linking small ring segments (< 5.6 %) to their list rows (M7). */
 	segmentNumber?: number;
-	/** Optional secondary note below the bar (e.g. share of the whole budget). */
+	/** Optional secondary note below the row (e.g. share of the whole budget). */
 	subLabel?: string;
-	/** Optional ring-only note below the bar (e.g. "grouped under Other in the chart"), hidden in bars mode. */
+	/** Optional ring-only note below the row (e.g. "grouped under Other in the chart"), hidden in bars mode. */
 	ringSubLabel?: string;
 	/** Optional language tag for `subLabel`. */
 	subLabelLang?: string;
-	/** Optional cash-effect / internal-charge note shown on its own line below `subLabel` (Req 4). */
+	/** Optional cash-effect / internal-charge note shown on its own line below `subLabel`. */
 	note?: string;
 	/** Whether the node has a reported result-plan figure; when false, no bar is drawn. */
 	reported?: boolean;
@@ -120,31 +121,25 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 		</span>
 	</div>
 	<div class="bar-values tnum">
-		{#if reported}
-			<span class="bar-amount" title={amountExact}>
-				<span aria-hidden="true">{amountShort}</span>
-				<span class="sr-only">{amountExact}</span>
-			</span>
-			<span class="bar-share">{shareLabel}</span>
-		{:else}
-			<span class="bar-amount bar-amount-missing">{amountShort}</span>
+		<span class="bar-values-nums">
+			{#if reported}
+				<span class="bar-amount" title={amountExact}>
+					<span aria-hidden="true">{amountShort}</span>
+					<span class="sr-only">{amountExact}</span>
+				</span>
+				<span class="bar-share">{shareLabel}</span>
+			{:else}
+				<span class="bar-amount bar-amount-missing">{amountShort}</span>
+			{/if}
+		</span>
+		{#if href}
+			<span class="bar-arrow" aria-hidden="true">›</span>
 		{/if}
 	</div>
 	{#if reported}
 		<div class="bar-track-wrap">
 			<svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
 				<rect class="bar-track" x="0" y="0" width="100" height="10" />
-				{#if barWidth > 0}
-					<rect
-						class={`bar-fill bar-fill-share ${colourClasses}`}
-						x="0"
-						y="0"
-						width={barWidth}
-						height="10"
-						data-unassigned-pattern={isUnassignedPattern ? "" : undefined}
-						data-other-pattern={isOtherPattern ? "" : undefined}
-					/>
-				{/if}
 				{#if barMaxWidth > 0}
 					<rect
 						class={`bar-fill bar-fill-scaled ${colourClasses}`}
@@ -157,36 +152,18 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 					/>
 				{/if}
 			</svg>
-			{#if isUnassignedPattern}
-				{#if barWidth > 0}
-					<span
-						class={`bar-dots bar-fill-share ${colourClasses}`}
-						style={`width: ${barWidth}%`}
-						aria-hidden="true"
-					></span>
-				{/if}
-				{#if barMaxWidth > 0}
-					<span
-						class={`bar-dots bar-fill-scaled ${colourClasses}`}
-						style={`width: ${barMaxWidth}%`}
-						aria-hidden="true"
-					></span>
-				{/if}
-			{:else if isOtherPattern}
-				{#if barWidth > 0}
-					<span
-						class={`bar-stripes bar-fill-share ${colourClasses}`}
-						style={`width: ${barWidth}%`}
-						aria-hidden="true"
-					></span>
-				{/if}
-				{#if barMaxWidth > 0}
-					<span
-						class={`bar-stripes bar-fill-scaled ${colourClasses}`}
-						style={`width: ${barMaxWidth}%`}
-						aria-hidden="true"
-					></span>
-				{/if}
+			{#if isUnassignedPattern && barMaxWidth > 0}
+				<span
+					class={`bar-dots bar-fill-scaled ${colourClasses}`}
+					style={`width: ${barMaxWidth}%`}
+					aria-hidden="true"
+				></span>
+			{:else if isOtherPattern && barMaxWidth > 0}
+				<span
+					class={`bar-stripes bar-fill-scaled ${colourClasses}`}
+					style={`width: ${barMaxWidth}%`}
+					aria-hidden="true"
+				></span>
 			{/if}
 		</div>
 	{/if}
@@ -215,21 +192,13 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
 		"label values"
-		"track track"
 		"sub sub"
 		"note note";
 	align-items: center;
-	gap: 0.4rem 0.85rem;
-	padding-block: 0.75rem;
-	padding-inline: 0.4rem;
+	gap: 0.28rem 0.85rem;
+	padding-block: 0.65rem;
+	padding-inline: 0.45rem;
 	border-bottom: 1px solid var(--arbo-hairline);
-}
-
-.bar-row.is-unreported {
-	grid-template-areas:
-		"label values"
-		"sub sub"
-		"note note";
 }
 
 .bar-row.has-link:hover {
@@ -307,7 +276,7 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	overflow-wrap: break-word;
 }
 
-/* Stretched click target over the full row while keeping one tab stop per row (M3). */
+/* Stretched click target over the full row while keeping one tab stop per row. */
 .bar-link::after {
 	content: "";
 	position: absolute;
@@ -327,46 +296,28 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 .bar-printed {
 	color: var(--muted);
 	font-weight: 420;
-	font-size: 0.92rem;
+	font-size: 0.9rem;
 }
 
 .bar-values {
 	grid-area: values;
 	display: inline-flex;
-	align-items: baseline;
-	gap: 0.65rem;
+	align-items: center;
+	gap: 0.55rem;
 	justify-self: end;
-	white-space: nowrap;
 }
 
-@media (max-width: 34rem) {
-	.bar-row {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas:
-			"label"
-			"values"
-			"track"
-			"sub"
-			"note";
-		gap: 0.25rem 0.5rem;
-	}
-
-	.bar-row.is-unreported {
-		grid-template-areas:
-			"label"
-			"values"
-			"sub"
-			"note";
-	}
-
-	.bar-values {
-		justify-self: start;
-	}
+.bar-values-nums {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.55rem;
+	white-space: nowrap;
 }
 
 .bar-amount {
 	color: var(--ink);
-	font-weight: 600;
+	font-size: 1rem;
+	font-weight: 620;
 }
 
 .bar-amount-missing {
@@ -377,17 +328,53 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 
 .bar-share {
 	color: var(--muted);
-	font-size: 0.92rem;
-	min-width: 3.4rem;
+	font-size: 0.84rem;
+	font-weight: 500;
+	min-width: 2.8rem;
 	text-align: right;
 }
 
+.bar-arrow {
+	flex: none;
+	color: var(--blue);
+	font-size: 1.3rem;
+	font-weight: 500;
+	line-height: 1;
+}
+
+@media (max-width: 34rem) {
+	.bar-row {
+		gap: 0.22rem 0.55rem;
+		padding-block: 0.55rem;
+	}
+
+	.bar-values-nums {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.05rem;
+		white-space: nowrap;
+	}
+
+	.bar-amount {
+		font-size: 0.96rem;
+		line-height: 1.2;
+	}
+
+	.bar-share {
+		font-size: 0.8rem;
+		line-height: 1.2;
+		min-width: 0;
+	}
+}
+
+/* Bars are hidden in ring form (hh-ui-ring Req 2); LevelExplorer reveals them in bars mode. */
 .bar-track-wrap {
+	display: none;
 	position: relative;
 	grid-area: track;
 	width: 100%;
-	height: 0.65rem;
-	border-radius: 999px;
+	height: 1.25rem;
+	border-radius: var(--radius);
 	overflow: hidden;
 	background: var(--surface);
 	border: 1px solid var(--arbo-cat-slate);
@@ -434,10 +421,6 @@ const isOtherPattern = $derived(colorSlot === "other" && !colorShade);
 	background-image: repeating-linear-gradient(-45deg, var(--hh-other-stripe) 0 2px, transparent 2px 5px);
 	box-shadow: inset 0 0 0 1px var(--hh-other-stripe);
 	pointer-events: none;
-}
-
-.bar-fill-scaled {
-	display: none;
 }
 
 .bar-sub {

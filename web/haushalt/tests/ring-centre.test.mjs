@@ -158,7 +158,7 @@ test("Requirement 2 (live Chromium): ring centre & outer labels survive hyphens:
 					void document.body.offsetWidth;
 
 					const issues = [];
-					const svg = document.querySelector(".ring-svg");
+					const svg = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
 					const centre = document.querySelector(".ring-centre");
 					if (!svg || !centre) return { issues: ["missing ring"], parentFull: null, parentVisible: null };
 

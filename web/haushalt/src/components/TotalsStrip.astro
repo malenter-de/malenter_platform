@@ -135,11 +135,11 @@ const rowSpan = 2 + (hasOriginal ? 1 : 0) + (hasPerCapita ? 1 : 0) + (hasBridge 
 }
 
 .fig-card {
-	padding: 0.65rem 0.9rem;
+	padding: 0.4rem 0.75rem;
 	display: grid;
 	grid-row: span 2;
 	grid-template-rows: subgrid;
-	row-gap: 0.15rem;
+	row-gap: 0.05rem;
 	min-width: 0;
 }
 
@@ -182,9 +182,9 @@ dd {
 
 .fig-amount {
 	align-self: baseline;
-	font-size: clamp(1.18rem, 2vw, 1.48rem);
+	font-size: clamp(1.12rem, 1.8vw, 1.38rem);
 	font-weight: 650;
-	line-height: 1.2;
+	line-height: 1.15;
 	letter-spacing: -0.02em;
 	color: var(--ink);
 	overflow-wrap: break-word;
@@ -205,12 +205,12 @@ dd {
 }
 
 .fig-per-capita {
-	font-size: 0.8rem;
+	font-size: 0.78rem;
 	font-weight: 500;
-	line-height: 1.25;
+	line-height: 1.2;
 	letter-spacing: 0;
 	color: var(--muted);
-	padding-top: 0.2rem;
+	padding-top: 0.12rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
@@ -228,12 +228,12 @@ dd {
 }
 
 /* On a phone, each total is one compact row (label left, amount right) with any
-   per-resident figure directly beneath, keeping all three totals above the fold. */
+   per-resident figure directly beneath, keeping all three totals above the ring. */
 @media (max-width: 47.99rem) {
 	.fig-strip {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto;
-		gap: 0.5rem;
+		gap: 0.18rem;
 	}
 
 	.fig-source-jump {
@@ -245,15 +245,15 @@ dd {
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 0.2rem 0.65rem;
-		padding: 0.55rem 0.8rem;
+		gap: 0.02rem 0.4rem;
+		padding: 0.5rem 0.7rem;
 	}
 
 	dt {
-		flex: 1 1 12.5rem;
+		flex: 1 1 9.5rem;
 		min-width: 0;
-		font-size: 0.82rem;
-		line-height: 1.24;
+		font-size: 0.78rem;
+		line-height: 1.18;
 	}
 
 	.fig-amount,
@@ -261,7 +261,7 @@ dd {
 		flex: 0 1 auto;
 		margin-inline-start: auto;
 		text-align: right;
-		font-size: 1.05rem;
+		font-size: 1rem;
 		white-space: normal;
 	}
 
@@ -270,38 +270,39 @@ dd {
 	}
 
 	.fig-result-word {
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 		white-space: normal;
 	}
 
 	.fig-original {
 		flex: 1 0 100%;
-		font-size: 0.76rem;
-		line-height: 1.24;
+		font-size: 0.74rem;
+		line-height: 1.2;
 	}
 
 	.fig-per-capita {
 		flex: 1 0 100%;
-		padding-top: 0.2rem;
-		font-size: 0.78rem;
-		line-height: 1.25;
+		padding-top: 0;
+		border-top: 0;
+		font-size: 0.75rem;
+		line-height: 1.18;
 	}
 
 	.fig-bridge {
 		flex: 1 0 100%;
-		font-size: 0.75rem;
-		line-height: 1.24;
+		font-size: 0.74rem;
+		line-height: 1.2;
 	}
 
 	/* On supplemented mobile pages, flex rows lay out headline + amount independently
 	   from original + per-resident while keeping at least 0.5 rem above and below each card. */
 	[data-has-original] .fig-card {
-		gap: 0.2rem 0.5rem;
-		padding: 0.55rem 0.75rem;
+		gap: 0.06rem 0.45rem;
+		padding: 0.5rem 0.7rem;
 	}
 
 	[data-has-original] dt {
-		flex: 1 1 12.5rem;
+		flex: 1 1 13rem;
 		min-width: 0;
 		font-size: 0.78rem;
 		line-height: 1.18;

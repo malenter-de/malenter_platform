@@ -1062,7 +1062,8 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 						const langRect = lang?.getBoundingClientRect();
 						const menuRect = menu?.getBoundingClientRect();
 						const cards = document.querySelector("[data-overview-cards]")?.getBoundingClientRect();
-						const ring = document.querySelector(".ring-svg")?.getBoundingClientRect();
+						const ringEl = [...document.querySelectorAll(".ring-svg")].find((s) => s.getBoundingClientRect().width > 0);
+						const ring = ringEl?.getBoundingClientRect();
 						const supp = document.querySelector('[data-supplement-scope="home-areas"]')?.getBoundingClientRect();
 						const debt = document.querySelector("[data-finance-stats-card]")?.getBoundingClientRect();
 						const rows = new Set(
@@ -1081,8 +1082,10 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 							langH: langRect ? Math.round(langRect.height) : 0,
 							sameRowAsMenu: langRect && menuRect ? Math.abs(langRect.top - menuRect.top) <= 4 : false,
 							headerRowCount: rows.size,
+							cardsTop: cards ? Math.round(cards.top + window.scrollY) : null,
 							cardsBottom: cards ? Math.round(cards.bottom + window.scrollY) : null,
 							ringTop: ring ? Math.round(ring.top + window.scrollY) : null,
+							ringBottom: ring ? Math.round(ring.bottom + window.scrollY) : null,
 							suppH: supp ? Math.round(supp.height) : null,
 							debtTop: debt ? Math.round(debt.top + window.scrollY) : null,
 							overflow: document.documentElement.scrollWidth > window.innerWidth,
@@ -1104,12 +1107,12 @@ test("Requirements 1–7 (built fixture + realistic 6-area/8-topic fixture + liv
 							`${label} ${route}: compact supplement notice height ${m.suppH}px > 56px`,
 						);
 						assert.ok(
-							m.ringTop > m.cardsBottom && m.ringTop < m.debtTop,
-							`${label} ${route}: ring must stay right below totals and above debt card`,
+							m.ringTop < m.cardsTop && m.cardsBottom < m.debtTop,
+							`${label} ${route}: ring must stand first, followed by overview cards and then debt card`,
 						);
 						assert.ok(
-							m.ringTop !== null && m.ringTop <= 1218,
-							`${label} ${route}: ring must start within first 1.5 screens (<= 1,218 px), got y=${m.ringTop}`,
+							m.ringTop !== null && m.ringTop < 812,
+							`${label} ${route}: ring must start inside the first screen (< 812 px), got y=${m.ringTop}`,
 						);
 						assert.equal(m.overflow, false, `${label} ${route}: horizontal overflow at 375px`);
 					}
