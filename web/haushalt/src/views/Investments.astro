@@ -16,10 +16,10 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
 	incomeRoute,
 	investmentsAlternates,
+	latestFrozenApiUrl,
 	investmentsRoute,
 	routes,
 	trendRoute,
@@ -276,7 +276,7 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 >
 	<section class="section hero" data-level-head data-investments-page>
 		<div class="wrap hero-stack">
@@ -429,8 +429,8 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			) : (
 				<SourceNotice
@@ -447,8 +447,8 @@ const kindsCaption = fill(inv.kindsCaption, { year: fiscalYear });
 					methodHref={routes.method[locale]}
 					methodLabel={t.source.methodLinkLabel}
 					apiLabel={t.source.apiLabel}
-					apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-					apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+					apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+					apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 				/>
 			)}
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />

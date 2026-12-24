@@ -555,7 +555,10 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 
 		const officialUrls = new Set(docs.documents.map((d) => d.official_url));
 		const datasetFileNames = ["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"];
-		const deployedDatasetUrls = new Set(datasetFileNames.map((name) => `/daten/${budgetList.release.label}/${name}`));
+		const deployedDatasetUrls = new Set([
+			...datasetFileNames.map((name) => `/daten/${budgetList.release.label}/${name}`),
+			"/daten/aktuell/LICENSE.txt",
+		]);
 
 		// 2. Global invariants across ALL built HTML pages.
 		for (const entry of expectedHtmlRoutes) {
@@ -899,9 +902,13 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					continue;
 				}
 
-				const fullFrozenApiPrefix = `${siteOrigin}/daten/${budgetList.release.label}/api/`;
-				if (href.startsWith(fullFrozenApiPrefix)) {
-					const apiRel = href.slice(fullFrozenApiPrefix.length);
+				const fullFrozenApiPrefixes = [
+					`${siteOrigin}/daten/${budgetList.release.label}/api/`,
+					`${siteOrigin}/daten/aktuell/api/`,
+				];
+				const matchedFullPrefix = fullFrozenApiPrefixes.find((p) => href.startsWith(p));
+				if (matchedFullPrefix) {
+					const apiRel = href.slice(matchedFullPrefix.length);
 					await access(path.join(fixtureApiRoot, apiRel));
 					continue;
 				}
@@ -910,9 +917,10 @@ test("built site covers every route, link, way-down invariant, unit table/CSV, s
 					if (deployedDatasetUrls.has(href)) {
 						continue;
 					}
-					const frozenApiPrefix = `/daten/${budgetList.release.label}/api/`;
-					if (href.startsWith(frozenApiPrefix)) {
-						const apiRel = href.slice(frozenApiPrefix.length);
+					const frozenApiPrefixes = [`/daten/${budgetList.release.label}/api/`, "/daten/aktuell/api/"];
+					const matchedRelPrefix = frozenApiPrefixes.find((p) => href.startsWith(p));
+					if (matchedRelPrefix) {
+						const apiRel = href.slice(matchedRelPrefix.length);
 						await access(path.join(fixtureApiRoot, apiRel));
 						continue;
 					}
@@ -1544,11 +1552,12 @@ test("hh-web-polish Req 13 (views on fixture-taxes): income and investment pages
 		}
 
 		const budgetList = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget.json"), "utf8"));
-		const datasetUrls = new Set(
-			["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"].map(
+		const datasetUrls = new Set([
+			...["amounts.csv", "units.csv", "documents.csv", "manifest.json", "LICENSE.txt"].map(
 				(name) => `/daten/${budgetList.release.label}/${name}`,
 			),
-		);
+			"/daten/aktuell/LICENSE.txt",
+		]);
 
 		let checkedIncome = 0;
 		let checkedInvestments = 0;

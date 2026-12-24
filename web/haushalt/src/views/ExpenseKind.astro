@@ -21,8 +21,8 @@ import {
 	directoryRoute,
 	expenseKindAlternates,
 	expenseKindRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
+	latestFrozenApiUrl,
 	routes,
 	urlHost,
 	yearRoute,
@@ -152,7 +152,7 @@ const allTermNotes = buildTermNotes(termIds, locale);
 	municipality={accounts.area.name}
 	release={accounts.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 >
 	<section class="section hero" data-level-head data-expense-kind={String(row)}>
 		<div class="wrap hero-stack">
@@ -302,8 +302,8 @@ const allTermNotes = buildTermNotes(termIds, locale);
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
-				apiUrl={frozenApiUrl(Astro.site, accounts.release.label, primaryApiPath)}
+				apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+				apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 			/>
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
 		</div>

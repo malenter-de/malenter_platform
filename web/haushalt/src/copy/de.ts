@@ -238,8 +238,7 @@ export const de = {
 		germanDataNote: null as string | null,
 		populationAttributionPrefix: "Einwohnerzahlen:",
 		populationAttributionChangeNote: "Beträge je Einwohnerin und Einwohner von uns berechnet.",
-		meta: "Stand: {releaseDate} (Release {releaseLabel})",
-		printMeta: "Adresse: {url} · Release {releaseLabel}",
+		printMeta: "Adresse: {url}",
 		groups: {
 			understand: "Haushalt verstehen",
 			data: "Daten nutzen",
@@ -1865,7 +1864,9 @@ export const de = {
 			apiSearchNote:
 				"Suche und Filterung folgen, sobald eine laufende Schnittstelle betrieben wird. Bis dahin enthält amounts.csv jeden freigegebenen Betrag dieser Veröffentlichung.",
 			apiStabilityNote:
-				"Jede Veröffentlichung bleibt unverändert unter ihrer Adresse. Die Adressen der Schnittstelle beginnen mit /v1/. Ändert sich ihr Aufbau grundlegend, kommt /v2/ dazu, und /v1/ bleibt.",
+				"Neuester Stand: {latestPrefix} (API: {latestApiPrefix}); zum Zitieren die unveränderliche Release-Adresse {labelledPrefix} nutzen. Die Schnittstelle beginnt mit /v1/ – bei grundlegenden Änderungen kommt /v2/ dazu und /v1/ bleibt.",
+			latestAddressNote:
+				"Neuester Stand: {latestPrefix} (API: {latestApiPrefix}); zum Zitieren die unveränderliche Release-Adresse {labelledPrefix} nutzen.",
 			openApiDesc: "Beschreibt die Lese-Schnittstelle und den Aufbau jeder Antwort.",
 			llmsTxtDesc: "Fasst die Daten und alle wichtigen Adressen für Programme zusammen.",
 			apiEndpointDescriptions: {
@@ -2499,7 +2500,10 @@ export const de = {
 		amountsRowNote:
 			"Jede Zeile in amounts.csv enthält einen gültigen Ganz-Euro-Betrag (inkl. angewandter Nachtragshaushalte) zusammen mit Gemeinde, Einheit, Planart, Zeilenbezeichnung, Spaltenart/-rolle, PDF-Seitenzahl (leer bei berechneten Obersummen), SHA-256-Prüfsumme des Quelldokuments sowie den Nachtragsspalten supplement, replaced_amount_eur, replaced_document_sha256, replaced_page und supplement_derived.",
 		apiHeading: "Eingefrorene Lese-API (Haushalt)",
-		apiPrefixLabel: "Eingefrorener API-Präfix",
+		apiPrefixLabel: "Eingefrorener API-Präfix (Release-Adresse)",
+		apiLatestPrefixLabel: "Fester API-Präfix (neuester Stand)",
+		latestCitationNote:
+			"Für den jeweils neuesten Stand gilt die feste Adresse `{latestPrefix}` (API: `{latestApiPrefix}`); zum Zitieren und für dauerhafte Verweise die unveränderliche Release-Adresse `{labelledPrefix}` (API: `{labelledApiPrefix}`) nutzen.",
 		apiFrozenNote:
 			"Diese JSON-Dateien sind je Veröffentlichung eingefroren; ein laufender Abfrageserver besteht noch nicht. Alle Standardantworten liefern die aktuell gültigen Beträge (inkl. angewandter Nachtragshaushalte, mit ursprünglichen Werten im Feld `replaced`). Jeder mit `x-frozen: true` markierte Pfad (sowie `x-frozen: when-supplemented` für Jahre mit Nachtragshaushalt) löst unter `<Präfix><Pfad>.json` direkt als statische Datei auf.",
 		openApiLabel: "OpenAPI-Spezifikation (Haushalt; `servers` nennt den eingefrorenen Präfix)",
@@ -2546,7 +2550,8 @@ export const de = {
 		populationSourceUrlLabel: "Quellenseite",
 		populationDatesLabel: "Stichtage",
 		populationDateRange: "{first} bis {last}",
-		populationApiPrefixLabel: "Eingefrorener API-Präfix (Bevölkerung)",
+		populationApiPrefixLabel: "Eingefrorener API-Präfix (Bevölkerung, Release-Adresse)",
+		populationApiLatestPrefixLabel: "Fester API-Präfix (Bevölkerung, neuester Stand)",
 		populationOpenApiLabel: "OpenAPI-Spezifikation (Bevölkerung; `servers` nennt den eingefrorenen Präfix)",
 		populationFilesHeading: "Dateien der Bevölkerungsdaten",
 		populationApiAreasLabel: "Eingefrorene Gebietsliste der Bevölkerungsdaten (`listPopulationAreas`)",
@@ -2565,7 +2570,8 @@ export const de = {
 		financeStatsBreaksHeading: "Dokumentierte Brüche in den Zeitreihen",
 		financeStatsBreakLine: "{year} ({kind}, {series}): {text}",
 		taxOverviewBreaksHeading: "Brüche in der Steuer- und Umlagenübersicht (Vorbericht)",
-		financeStatsApiPrefixLabel: "Eingefrorener API-Präfix (Finanzstatistik)",
+		financeStatsApiPrefixLabel: "Eingefrorener API-Präfix (Finanzstatistik, Release-Adresse)",
+		financeStatsApiLatestPrefixLabel: "Fester API-Präfix (Finanzstatistik, neuester Stand)",
 		financeStatsOpenApiLabel: "OpenAPI-Spezifikation (Finanzstatistik; `servers` nennt den eingefrorenen Präfix)",
 		financeStatsFilesHeading: "Dateien der amtlichen Finanzstatistik",
 		financeStatsApiAreasLabel: "Eingefrorene Gebietsliste der Finanzstatistik (`listFinanceStatsAreas`)",
@@ -2769,6 +2775,12 @@ export const de = {
 		metaPopulationAttributionLine: "{publisher}, Lizenz {licence} ({url}), Release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Amtliche Finanzstatistik",
 		metaFinanceStatsAttributionLine: "{sources}; Release {releaseLabel}.",
+		metaAddresses: "Datenadressen",
+		metaAddressesLine:
+			"Neuester Stand unter {latestPrefix} (API: {latestApiPrefix}); zum Zitieren die unveränderliche Release-Adresse {labelledPrefix} nutzen.",
+		metaAddressesExtra: "{label}: neuester Stand {latestPrefix}, zum Zitieren {labelledPrefix}.",
+		metaAddressesPopulationLabel: "Bevölkerung",
+		metaAddressesFinanceStatsLabel: "Finanzstatistik",
 		metaGlossary: "Begriffe (Glossar)",
 		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",

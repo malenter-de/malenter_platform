@@ -288,20 +288,24 @@ test("build from fixture renders all four pages in both languages with full shel
 				`${pageLabel}: header must link to same page in ${otherLocale}`,
 			);
 
-			// Footer legal links in the matching language, release metadata and licence.
+			// Footer legal links in the matching language, licence, and no release label/date (hh-web-latest Req 3).
 			const footerMatch = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
 			assert.ok(footerMatch, `${pageLabel}: missing <footer>`);
 			const footerHtml = footerMatch[1];
 			assert.ok(footerHtml.includes(externalLinks.imprint[locale]), `${pageLabel}: imprint link`);
 			assert.ok(footerHtml.includes(externalLinks.privacy[locale]), `${pageLabel}: privacy link`);
 			assert.ok(footerHtml.includes(externalLinks.accessibility[locale]), `${pageLabel}: accessibility link`);
-			assert.ok(footerHtml.includes("2026-01-15.1"), `${pageLabel}: release label`);
+			assert.equal(footerHtml.includes("2026-01-15.1"), false, `${pageLabel}: footer must not carry release label`);
 			assert.ok(
 				footerHtml.includes("CC BY 4.0") && footerHtml.includes("https://creativecommons.org/licenses/by/4.0/"),
 				`${pageLabel}: data licence linked to licence text`,
 			);
 			const expectedDate = locale === "de" ? "15. Januar 2026" : "15 January 2026";
-			assert.ok(footerHtml.includes(expectedDate), `${pageLabel}: formatted release date`);
+			assert.equal(footerHtml.includes(expectedDate), false, `${pageLabel}: footer must not carry release date`);
+			assert.ok(
+				footerHtml.includes('href="/daten/aktuell/LICENSE.txt"'),
+				`${pageLabel}: footer LICENSE.txt must link fixed /daten/aktuell/LICENSE.txt`,
+			);
 
 			// English pages mark official German municipality name with lang="de" and carry the notice once.
 			const dataNote = en.footer.germanDataNote;

@@ -10,7 +10,14 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { datasetFileRoute, directoryRoute, externalLinks, lensRoute, routes, trendRoute } from "../src/i18n/routes.ts";
+import {
+	directoryRoute,
+	externalLinks,
+	latestDatasetFileRoute,
+	lensRoute,
+	routes,
+	trendRoute,
+} from "../src/i18n/routes.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
@@ -466,25 +473,26 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 				`${label}: footer nav must be named from ui.footerNav`,
 			);
 
-			// Requirement 6: order inside footer (independence, [germanDataNote on en], nav, meta without licence).
+			// Order inside footer (independence, [germanDataNote on en], nav; no release meta line).
 			const indepIdx = footerHtml.indexOf('class="foot-independence"');
 			const noteIdx = footerHtml.indexOf('class="foot-data-note"');
 			const navIdx = footerHtml.indexOf('id="footer-nav"');
-			const metaIdx = footerHtml.indexOf('class="foot-meta');
-			assert.ok(indepIdx >= 0 && navIdx > indepIdx && metaIdx > navIdx, `${label}: wrong footer element order`);
+			assert.ok(indepIdx >= 0 && navIdx > indepIdx, `${label}: wrong footer element order`);
 			if (locale === "en") {
 				assert.ok(noteIdx > indepIdx && noteIdx < navIdx, `${label}: English data note must sit before footer nav`);
 			} else {
 				assert.equal(noteIdx, -1, `${label}: German footer must not render germanDataNote`);
 			}
-			const metaMatch = footerHtml.match(/<p\b[^>]*class="foot-meta[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
-			assert.ok(metaMatch, `${label}: missing footer meta line`);
-			const metaText = stripTags(metaMatch[1]);
-			const expectedMeta =
-				locale === "de"
-					? `Stand: 15. Januar 2026 (Release ${release.label})`
-					: `As of 15 January 2026 (release ${release.label})`;
-			assert.equal(metaText, expectedMeta, `${label}: footer release line must omit the licence`);
+			assert.doesNotMatch(
+				footerHtml,
+				/class="foot-meta/,
+				`${label}: footer must not carry .foot-meta release line (hh-web-latest Req 3)`,
+			);
+			assert.equal(
+				footerHtml.includes(release.label),
+				false,
+				`${label}: footer must not name release label (hh-web-latest Req 3)`,
+			);
 
 			// Requirement 5 & hh-web-terms Req 6: three <p class="foot-group-label"> naming three <ul> via aria-labelledby,
 			// with ZERO <h2> inside <footer> so footer group labels stay out of the content outline.
@@ -521,7 +529,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 									},
 									{
 										text: "Lizenzhinweis (LICENSE.txt)",
-										href: datasetFileRoute(release.label, "LICENSE.txt"),
+										href: latestDatasetFileRoute("LICENSE.txt"),
 									},
 									{ text: "Quellcode (github.com)", href: expectedRepoUrl },
 								],
@@ -559,7 +567,7 @@ test("built HTML and CSS satisfy all header, footer, lens-switch, source-notice,
 									},
 									{
 										text: "Licence notice (LICENSE.txt)",
-										href: datasetFileRoute(release.label, "LICENSE.txt"),
+										href: latestDatasetFileRoute("LICENSE.txt"),
 									},
 									{ text: "Source code (github.com)", href: expectedRepoUrl },
 								],

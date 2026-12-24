@@ -30,10 +30,10 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	developmentRoute,
 	directoryRoute,
-	frozenApiUrl,
 	type GlossaryTermId,
 	incomeKindRoute,
 	incomeRoute,
+	latestFrozenApiUrl,
 	routes,
 	topicAlternates,
 	topicRoute,
@@ -606,7 +606,7 @@ const showBestBasisCol =
 	municipality={plan.area.name}
 	release={plan.release}
 	bleed={true}
-	alternateJsonHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 	populationAttribution={perCapitaNote && population ? population.source : null}
 >
 	<section class="section hero" data-topic-head data-topic-id={topic.id}>
@@ -1003,8 +1003,8 @@ const showBestBasisCol =
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				apiLabel={t.source.apiLabel}
-				apiHref={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
-				apiUrl={frozenApiUrl(Astro.site, plan.release.label, primaryApiPath)}
+				apiHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+				apiUrl={latestFrozenApiUrl(Astro.site, primaryApiPath)}
 			/>
 
 			<TermNotes heading={t.ui.termsHeading} items={termNotes} />

@@ -15,15 +15,24 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	datasetFileRoute,
+	datasetPrefixRoute,
 	developmentRoute,
 	documentAnchorId,
 	financeStatsDatasetFileRoute,
+	financeStatsDatasetPrefixRoute,
 	financeStatsFrozenApiUrl,
+	financeStatsLatestDatasetPrefixRoute,
+	financeStatsLatestFrozenApiPrefixRoute,
 	frozenApiUrl,
 	type GlossaryTermId,
+	latestDatasetPrefixRoute,
+	latestFrozenApiPrefixRoute,
 	openApiRoutes,
 	populationDatasetFileRoute,
+	populationDatasetPrefixRoute,
 	populationFrozenApiUrl,
+	populationLatestDatasetPrefixRoute,
+	populationLatestFrozenApiPrefixRoute,
 	routes,
 	schemaOrgContext,
 	supplementRoute,
@@ -614,7 +623,13 @@ if (supplementedPlanYears.length > 0) {
 			<h2 id="api-heading" class="display-md">{t.pages.data.apiHeading}</h2>
 			<p class="data-prose">{t.pages.data.apiIntro}</p>
 			<p class="api-search-note" data-api-search-note>{t.pages.data.apiSearchNote}</p>
-			<p class="api-search-note" data-api-stability-note>{t.pages.data.apiStabilityNote}</p>
+			<p class="api-search-note" data-api-stability-note data-latest-address-note>
+				{fill(t.pages.data.apiStabilityNote, {
+					latestPrefix: latestDatasetPrefixRoute(),
+					latestApiPrefix: latestFrozenApiPrefixRoute(),
+					labelledPrefix: datasetPrefixRoute(docList.release.label),
+				})}
+			</p>
 			<ul class="dataset-list">
 				<li class="dataset-item arbo-surface">
 					<a class="dataset-link mono" href="/openapi.yaml" data-machine-link>/openapi.yaml</a>
@@ -1119,6 +1134,13 @@ if (supplementedPlanYears.length > 0) {
 						)}
 
 						<h3 class="sub-heading">{t.pages.data.population.apiHeading}</h3>
+						<p class="dataset-desc" data-population-latest-address-note>
+							{fill(t.pages.data.latestAddressNote, {
+								latestPrefix: populationLatestDatasetPrefixRoute(),
+								latestApiPrefix: populationLatestFrozenApiPrefixRoute(),
+								labelledPrefix: populationDatasetPrefixRoute(population.release.label),
+							})}
+						</p>
 						<ul class="dataset-list">
 							<li class="dataset-item arbo-surface">
 								<a class="dataset-link mono" href={openApiRoutes.bevoelkerung} data-population-openapi-link>
@@ -1285,6 +1307,13 @@ if (supplementedPlanYears.length > 0) {
 						)}
 
 						<h3 class="sub-heading">{t.pages.data.financeStats.apiHeading}</h3>
+						<p class="dataset-desc" data-finance-stats-latest-address-note>
+							{fill(t.pages.data.latestAddressNote, {
+								latestPrefix: financeStatsLatestDatasetPrefixRoute(),
+								latestApiPrefix: financeStatsLatestFrozenApiPrefixRoute(),
+								labelledPrefix: financeStatsDatasetPrefixRoute(financeStats.release.label),
+							})}
+						</p>
 						<ul class="dataset-list">
 							<li class="dataset-item arbo-surface">
 								<a class="dataset-link mono" href={openApiRoutes.finanzstatistik} data-finance-stats-openapi-link>

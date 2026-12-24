@@ -487,6 +487,70 @@ describe("selectDeployPlan (pure content selection)", () => {
 		assert.doesNotMatch(lftp, /2026-12-20\.1/, "earlier release label must never appear in delete commands");
 	});
 
+	it("hh-web-latest Req 5: when .htaccess switches /aktuell/ alongside a new release, stages it separately and uploads it strictly after release folders and pages", async () => {
+		const tmp = await mkdtemp(path.join(os.tmpdir(), "deploy-sync-htaccess-order-"));
+		try {
+			const prevDist = path.join(tmp, "prev");
+			const nextDist = path.join(tmp, "next");
+			const stageDir = path.join(tmp, "stage");
+
+			await writeTree(prevDist, {
+				".htaccess": "RewriteRule ^daten/aktuell/(.+)$ /daten/2026-12-20.1/$1 [L]\n",
+				"_astro/Layout.aaa.css": "body{}\n",
+				"daten/2026-12-20.1/manifest.json": '{"release":"2026-12-20.1"}\n',
+				"daten/index.html": "<p>2026-12-20.1</p>\n",
+				"index.html": "<p>same</p>\n",
+			});
+			await writeTree(nextDist, {
+				".htaccess": "RewriteRule ^daten/aktuell/(.+)$ /daten/2026-12-21.1/$1 [L]\n",
+				"_astro/Layout.aaa.css": "body{}\n",
+				"daten/2026-12-21.1/manifest.json": '{"release":"2026-12-21.1"}\n',
+				"daten/index.html": "<p>2026-12-21.1</p>\n",
+				"index.html": "<p>same</p>\n",
+			});
+
+			const remote = await buildManifest(prevDist);
+			const local = await buildManifest(nextDist);
+			const plan = selectDeployPlan(local, remote);
+			assert.equal(plan.mode, "incremental");
+			assert.equal(
+				plan.overwritesExistingReleaseOrAsset,
+				false,
+				"changing .htaccess alone must not trigger early manifest removal before new release uploads",
+			);
+			assert.deepEqual(plan.releaseUploads, ["daten/2026-12-21.1/manifest.json"]);
+			assert.deepEqual(plan.pageUploads, ["daten/index.html"]);
+			assert.deepEqual(plan.htaccessUploads, [".htaccess"]);
+			assert.deepEqual(plan.preservedReleases, ["daten/2026-12-20.1/manifest.json"]);
+			assert.deepEqual(plan.deletions, []);
+
+			await stageUploads(plan, nextDist, stageDir);
+			assert.match(await readFile(path.join(stageDir, "htaccess", ".htaccess"), "utf8"), /2026-12-21\.1/);
+			await assert.rejects(readFile(path.join(stageDir, "pages", ".htaccess"), "utf8"));
+
+			const lines = renderLftpScript(plan, {
+				distDir: nextDist,
+				stageDir,
+				manifestPath: path.join(tmp, "manifest.json"),
+			})
+				.split("\n")
+				.map((l) => l.trim())
+				.filter((l) => l && !l.startsWith("#"));
+			const datenIdx = lines.findIndex((l) => l.includes("/daten/' ./daten/"));
+			const rmManifestIdx = lines.indexOf(`rm './${MANIFEST_FILENAME}'`);
+			const pagesIdx = lines.findIndex((l) => l.includes("/pages/' ./"));
+			const htaccessIdx = lines.findIndex((l) => l.startsWith("put ") && l.endsWith("-o './.htaccess'"));
+			const putManifestIdx = lines.indexOf(`put '${path.join(tmp, "manifest.json")}' -o './${MANIFEST_FILENAME}'`);
+
+			assert.ok(datenIdx >= 0 && rmManifestIdx > datenIdx, "release folder uploads before manifest removal");
+			assert.ok(pagesIdx > rmManifestIdx, "pages upload after manifest removal");
+			assert.ok(htaccessIdx > pagesIdx, ".htaccess uploads strictly after pages");
+			assert.equal(putManifestIdx, lines.length - 1, "new manifest uploads last");
+		} finally {
+			await rm(tmp, { recursive: true, force: true });
+		}
+	});
+
 	it("F3 (review_2): removes remote manifest before step 1 when overwriting an existing release or asset file", () => {
 		const remote = {
 			version: MANIFEST_VERSION,

@@ -616,9 +616,27 @@ export function glossaryAnchor(locale: Locale, termId: GlossaryTermId): string {
 	return `${routes.glossary[locale]}#${termId}`;
 }
 
+/** Fixed path segment rewritten internally to the newest release of each dataset. */
+export const LATEST_RELEASE_SEGMENT = "aktuell";
+
+/** Root-relative prefix of a released budget dataset folder (with trailing slash). */
+export function datasetPrefixRoute(releaseLabel: string): string {
+	return `/daten/${releaseLabel}/`;
+}
+
+/** Root-relative fixed prefix of the newest budget dataset folder (with trailing slash). */
+export function latestDatasetPrefixRoute(): string {
+	return datasetPrefixRoute(LATEST_RELEASE_SEGMENT);
+}
+
 /** Address of a released dataset file deployed beside the portal. */
 export function datasetFileRoute(releaseLabel: string, fileName: string): string {
 	return `/daten/${releaseLabel}/${fileName}`;
+}
+
+/** Fixed address of a file in the newest budget release (internally rewritten by the server). */
+export function latestDatasetFileRoute(fileName: string): string {
+	return datasetFileRoute(LATEST_RELEASE_SEGMENT, fileName);
 }
 
 /** Root-relative frozen read-API prefix for the budget dataset (no trailing slash). */
@@ -626,10 +644,20 @@ export function frozenApiPrefixRoute(releaseLabel: string): string {
 	return `/daten/${releaseLabel}/api`;
 }
 
+/** Root-relative fixed frozen read-API prefix for the newest budget release (no trailing slash). */
+export function latestFrozenApiPrefixRoute(): string {
+	return frozenApiPrefixRoute(LATEST_RELEASE_SEGMENT);
+}
+
 /** Full absolute frozen read-API prefix for the budget dataset when site origin is known. */
 export function frozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
 	const route = frozenApiPrefixRoute(releaseLabel);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed frozen read-API prefix for the newest budget release when site origin is known. */
+export function latestFrozenApiPrefixUrl(site: URL | undefined): string {
+	return frozenApiPrefixUrl(site, LATEST_RELEASE_SEGMENT);
 }
 
 /** Root-relative address of a frozen read-API JSON file deployed beside the portal. */
@@ -639,10 +667,30 @@ export function frozenApiRoute(releaseLabel: string, apiPath: string): string {
 	return `${frozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
+/** Root-relative fixed address of a frozen read-API JSON file in the newest budget release. */
+export function latestFrozenApiRoute(apiPath: string): string {
+	return frozenApiRoute(LATEST_RELEASE_SEGMENT, apiPath);
+}
+
 /** Full absolute address of a frozen read-API JSON file when site origin is known. */
 export function frozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
 	const route = frozenApiRoute(releaseLabel, apiPath);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed address of a frozen read-API JSON file in the newest budget release. */
+export function latestFrozenApiUrl(site: URL | undefined, apiPath: string): string {
+	return frozenApiUrl(site, LATEST_RELEASE_SEGMENT, apiPath);
+}
+
+/** Root-relative prefix of a released population dataset folder (with trailing slash). */
+export function populationDatasetPrefixRoute(releaseLabel: string): string {
+	return `/daten/bevoelkerung/${releaseLabel}/`;
+}
+
+/** Root-relative fixed prefix of the newest population dataset folder (with trailing slash). */
+export function populationLatestDatasetPrefixRoute(): string {
+	return populationDatasetPrefixRoute(LATEST_RELEASE_SEGMENT);
 }
 
 /** Address of a released population dataset file deployed beside the portal. */
@@ -650,15 +698,30 @@ export function populationDatasetFileRoute(releaseLabel: string, fileName: strin
 	return `/daten/bevoelkerung/${releaseLabel}/${fileName}`;
 }
 
+/** Fixed address of a file in the newest population release. */
+export function populationLatestDatasetFileRoute(fileName: string): string {
+	return populationDatasetFileRoute(LATEST_RELEASE_SEGMENT, fileName);
+}
+
 /** Root-relative frozen read-API prefix for the population dataset (no trailing slash). */
 export function populationFrozenApiPrefixRoute(releaseLabel: string): string {
 	return `/daten/bevoelkerung/${releaseLabel}/api`;
+}
+
+/** Root-relative fixed frozen read-API prefix for the newest population release. */
+export function populationLatestFrozenApiPrefixRoute(): string {
+	return populationFrozenApiPrefixRoute(LATEST_RELEASE_SEGMENT);
 }
 
 /** Full absolute frozen read-API prefix for the population dataset when site origin is known. */
 export function populationFrozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
 	const route = populationFrozenApiPrefixRoute(releaseLabel);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed frozen read-API prefix for the newest population release. */
+export function populationLatestFrozenApiPrefixUrl(site: URL | undefined): string {
+	return populationFrozenApiPrefixUrl(site, LATEST_RELEASE_SEGMENT);
 }
 
 /** Root-relative address of a frozen population read-API JSON file deployed beside the portal. */
@@ -668,10 +731,30 @@ export function populationFrozenApiRoute(releaseLabel: string, apiPath: string):
 	return `${populationFrozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
+/** Root-relative fixed address of a frozen population read-API JSON file in the newest release. */
+export function populationLatestFrozenApiRoute(apiPath: string): string {
+	return populationFrozenApiRoute(LATEST_RELEASE_SEGMENT, apiPath);
+}
+
 /** Full absolute address of a frozen population read-API JSON file when site origin is known. */
 export function populationFrozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
 	const route = populationFrozenApiRoute(releaseLabel, apiPath);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed address of a frozen population read-API JSON file in the newest release. */
+export function populationLatestFrozenApiUrl(site: URL | undefined, apiPath: string): string {
+	return populationFrozenApiUrl(site, LATEST_RELEASE_SEGMENT, apiPath);
+}
+
+/** Root-relative prefix of a released finance-statistics dataset folder (with trailing slash). */
+export function financeStatsDatasetPrefixRoute(releaseLabel: string): string {
+	return `/daten/finanzstatistik/${releaseLabel}/`;
+}
+
+/** Root-relative fixed prefix of the newest finance-statistics dataset folder (with trailing slash). */
+export function financeStatsLatestDatasetPrefixRoute(): string {
+	return financeStatsDatasetPrefixRoute(LATEST_RELEASE_SEGMENT);
 }
 
 /** Address of a released finance-statistics dataset file deployed beside the portal. */
@@ -679,15 +762,30 @@ export function financeStatsDatasetFileRoute(releaseLabel: string, fileName: str
 	return `/daten/finanzstatistik/${releaseLabel}/${fileName}`;
 }
 
+/** Fixed address of a file in the newest finance-statistics release. */
+export function financeStatsLatestDatasetFileRoute(fileName: string): string {
+	return financeStatsDatasetFileRoute(LATEST_RELEASE_SEGMENT, fileName);
+}
+
 /** Root-relative frozen read-API prefix for the official finance-statistics dataset (no trailing slash). */
 export function financeStatsFrozenApiPrefixRoute(releaseLabel: string): string {
 	return `/daten/finanzstatistik/${releaseLabel}/api`;
+}
+
+/** Root-relative fixed frozen read-API prefix for the newest official finance-statistics release. */
+export function financeStatsLatestFrozenApiPrefixRoute(): string {
+	return financeStatsFrozenApiPrefixRoute(LATEST_RELEASE_SEGMENT);
 }
 
 /** Full absolute frozen read-API prefix for the official finance-statistics dataset when site origin is known. */
 export function financeStatsFrozenApiPrefixUrl(site: URL | undefined, releaseLabel: string): string {
 	const route = financeStatsFrozenApiPrefixRoute(releaseLabel);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed frozen read-API prefix for the newest official finance-statistics release. */
+export function financeStatsLatestFrozenApiPrefixUrl(site: URL | undefined): string {
+	return financeStatsFrozenApiPrefixUrl(site, LATEST_RELEASE_SEGMENT);
 }
 
 /** Root-relative address of a frozen finance-statistics read-API JSON file deployed beside the portal. */
@@ -697,10 +795,20 @@ export function financeStatsFrozenApiRoute(releaseLabel: string, apiPath: string
 	return `${financeStatsFrozenApiPrefixRoute(releaseLabel)}${withJson}`;
 }
 
+/** Root-relative fixed address of a frozen finance-statistics read-API JSON file in the newest release. */
+export function financeStatsLatestFrozenApiRoute(apiPath: string): string {
+	return financeStatsFrozenApiRoute(LATEST_RELEASE_SEGMENT, apiPath);
+}
+
 /** Full absolute address of a frozen finance-statistics read-API JSON file when site origin is known. */
 export function financeStatsFrozenApiUrl(site: URL | undefined, releaseLabel: string, apiPath: string): string {
 	const route = financeStatsFrozenApiRoute(releaseLabel, apiPath);
 	return site ? new URL(route, site).toString() : route;
+}
+
+/** Full absolute fixed address of a frozen finance-statistics read-API JSON file in the newest release. */
+export function financeStatsLatestFrozenApiUrl(site: URL | undefined, apiPath: string): string {
+	return financeStatsFrozenApiUrl(site, LATEST_RELEASE_SEGMENT, apiPath);
 }
 
 /** Published OpenAPI document routes at the webroot beside `/openapi.yaml`. */

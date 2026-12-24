@@ -161,18 +161,31 @@ export function resolveSupplementedFrozenPaths(
 
 /**
  * Replace the top-level `servers:` block of an OpenAPI YAML document with the
- * active release's concrete frozen API prefix (and the `/` running-server
- * fallback), preserving all other sections verbatim.
+ * active release's immutable labelled frozen API prefix, the fixed newest-release
+ * prefix (when provided), and the `/` running-server fallback, preserving all
+ * other sections verbatim.
  */
-export function bindOpenApiFrozenServer(specYaml: string, frozenServerUrl: string, releaseLabel: string): string {
+export function bindOpenApiFrozenServer(
+	specYaml: string,
+	frozenServerUrl: string,
+	releaseLabel: string,
+	latestServerUrl?: string,
+): string {
 	if (!SERVERS_BLOCK_RE.test(specYaml)) {
 		throw new Error("OpenAPI specification is missing a top-level `servers:` block.");
 	}
 	const cleanUrl = frozenServerUrl.replace(/\/+$/, "");
+	const latestLines = latestServerUrl
+		? [
+				`  - url: ${latestServerUrl.replace(/\/+$/, "")}`,
+				'    description: "Fixed address for the newest release\'s frozen answers (same `.json` files, always updated to the latest release; cite the labelled address above for permanent references)."',
+			]
+		: [];
 	const replacement = [
 		"servers:",
 		`  - url: ${cleanUrl}`,
-		`    description: "Frozen release ${releaseLabel} answers served as static JSON files (append \`.json\` to any \`x-frozen: true\` path, and to \`x-frozen: when-supplemented\` paths for supplemented plan years)."`,
+		`    description: "Frozen release ${releaseLabel} answers served as static JSON files (append \`.json\` to any \`x-frozen: true\` path, and to \`x-frozen: when-supplemented\` paths for supplemented plan years). Cite this labelled address for permanent references because its contents never change."`,
+		...latestLines,
 		"  - url: /",
 		"    description: A running read-API server, wherever this document is served from.",
 		"",

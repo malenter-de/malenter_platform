@@ -15,10 +15,10 @@ import ThemeToggle from "../components/ThemeToggle.astro";
 import { copy } from "../copy/index.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../i18n/locales.ts";
 import {
-	datasetFileRoute,
 	developmentRoute,
 	directoryRoute,
 	externalLinks,
+	latestDatasetFileRoute,
 	type PageKey,
 	portalConfig,
 	routes,
@@ -28,7 +28,6 @@ import {
 } from "../i18n/routes.ts";
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
-import { formatDate } from "../lib/format.ts";
 import { resolveLicence } from "../lib/licences.ts";
 import { registerIndexablePageMeta } from "../lib/page-meta.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
@@ -101,7 +100,6 @@ if (!noindex) {
 	registerIndexablePageMeta(locale, currentPath, fullTitle, description);
 }
 
-const releaseDate = formatDate(release.released_at, locale);
 const absolute = (pathname: string) => new URL(pathname, Astro.site).href;
 const siteName = fill(t.meta.homeTitle, { portalName: t.portalName, municipality });
 const previewImageUrl = absolute(locale === "de" ? "/preview-de.png" : "/preview-en.png");
@@ -187,7 +185,7 @@ const footerGroups: FooterGroup[] = [
 				...(hasLicenceFile
 					? {
 							beside: {
-								href: datasetFileRoute(release.label, "LICENSE.txt"),
+								href: latestDatasetFileRoute("LICENSE.txt"),
 								label: t.footer.links.licenceFile,
 							},
 						}
@@ -450,16 +448,9 @@ const footerGroups: FooterGroup[] = [
 						]}
 					</p>
 				)}
-				<p class="foot-meta mono">
-					{fill(t.footer.meta, {
-						releaseDate,
-						releaseLabel: release.label,
-					})}
-				</p>
 				<p class="print-meta mono" data-print-meta>
 					{fill(t.footer.printMeta, {
 						url: absolute(currentPath),
-						releaseLabel: release.label,
 					})}
 				</p>
 			</div>
@@ -952,12 +943,6 @@ const footerGroups: FooterGroup[] = [
 	color: var(--muted);
 }
 
-.foot-meta {
-	font-size: 0.8rem;
-	padding-top: 0.85rem;
-	border-top: 1px solid var(--arbo-hairline);
-}
-
 @media (max-width: 33.99rem) {
 	.foot-group a {
 		min-height: 2rem;
@@ -1120,12 +1105,6 @@ const footerGroups: FooterGroup[] = [
 
 	.foot-group a {
 		padding-block: 0;
-	}
-
-	.foot-meta {
-		padding-top: 0.35rem;
-		font-size: 0.74rem;
-		line-height: 1.35;
 	}
 }
 
