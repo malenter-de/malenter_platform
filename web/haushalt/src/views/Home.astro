@@ -2297,20 +2297,22 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.card-head {
-		flex-wrap: nowrap;
-		gap: 0.35rem;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.5rem;
 	}
 
 	.card-heading {
 		font-size: 0.84rem;
 		line-height: 1.15;
+		flex: 1 1 9.5rem;
 		min-width: 0;
 	}
 
 	.card-year-link {
 		min-height: 2rem;
 		font-size: 0.82rem;
-		flex: 0 1 auto;
+		flex: 0 0 auto;
+		max-width: 100%;
 		white-space: normal;
 	}
 
@@ -2487,12 +2489,13 @@ const hasHomePerCapita = Boolean(
 	}
 
 	.areas-section :global(.bar-label) {
-		flex: 1 1 auto;
+		flex: 1 1 8rem;
 		min-width: 0;
 	}
 
 	.areas-section :global(.bar-values) {
-		flex: 0 1 auto;
+		flex: 0 0 auto;
+		max-width: 100%;
 		margin-inline-start: auto;
 		justify-self: end;
 		justify-content: flex-end;
