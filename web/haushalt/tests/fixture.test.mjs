@@ -43,6 +43,7 @@ const ROUTE_SCHEMAS = [
 	{ pattern: /^v1\/budget\/[0-9]{12}\.json$/, schema: "Budget" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/documents\.json$/, schema: "DocumentList" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/tax-overview\.json$/, schema: "TaxOverview" },
+	{ pattern: /^v1\/budget\/[0-9]{12}\/topics\.json$/, schema: "TopicList" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/accounts\/[0-9]{4}\.json$/, schema: "AnnualAccounts" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/income\/[0-9]{4}\.json$/, schema: "Income" },
 	{ pattern: /^v1\/budget\/[0-9]{12}\/plans\/[0-9]{4}\.json$/, schema: "Plan" },

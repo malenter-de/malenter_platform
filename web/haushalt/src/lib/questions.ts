@@ -35,13 +35,16 @@ import type {
 	Income,
 	Node,
 	Plan,
+	QuestionCodeTarget,
 	TaxOverview,
-	TopicConfig,
+	Topic,
+	WholeBudgetInterestYear,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
 	canonicalYearView,
 	getColumnExpensesOrNull,
+	getColumnFigure,
 	getColumnFigureIndex,
 	hasAccountsResult,
 	hasPlanActualColumn,
@@ -65,6 +68,7 @@ import {
 import { findIncomeKindBySlug } from "./income.ts";
 import {
 	type AreaEnglishNames,
+	codeMatchesPattern,
 	type QuestionsConfig,
 	type QuestionTarget,
 	type QuestionTargetKey,
@@ -72,18 +76,11 @@ import {
 	type UnitSynonymConfig,
 } from "./instance-config.ts";
 import { prepareInvestmentsSummaryModel, prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
-import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES } from "./row-blocks.ts";
+import { findKindBySlugEn, KIND_SLUG_STAFF, KIND_SLUG_TAXES, TOPICS_REFREEZE_HINT } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import {
-	codeMatchesPattern,
-	extractNodeFinancialInterest,
-	resolvedTopicTotal,
-	resolveTopicParts,
-	topicDisplayName,
-	unitNameMatchesPattern,
-} from "./topics.ts";
+import { findTopicYear, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 
 /** Result-statement model-form row for whole-budget staff expenses (Personalaufwendungen). */
@@ -147,7 +144,9 @@ export interface PrepareQuestionsInput {
 	featuredAccounts: AnnualAccounts | null;
 	featuredIncome?: Income | null;
 	financeStats: FinanceStats | null;
-	topics: readonly TopicConfig[];
+	topics: readonly Topic[];
+	wholeBudgetInterest?: readonly WholeBudgetInterestYear[];
+	questionTargets?: readonly QuestionCodeTarget[];
 	questionsConfig?: QuestionsConfig;
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	taxOverview: TaxOverview | null;
@@ -160,17 +159,66 @@ export interface PrepareQuestionsInput {
 	} | null;
 }
 
+function normalizeCodeSet(codes: readonly string[]): string[] {
+	return [...new Set(codes.map((c) => c.trim()))].sort();
+}
+
+function validateQuestionTargetsForConfig(
+	config: QuestionsConfig,
+	questionTargets: readonly QuestionCodeTarget[] | null | undefined,
+	requireArrayWhenNoCodes: boolean,
+): void {
+	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
+	const codeEntries = entries.filter((entry): entry is [QuestionTargetKey, { codes: string[] }] =>
+		Boolean(entry[1] && "codes" in entry[1]),
+	);
+	if (!Array.isArray(questionTargets)) {
+		if (requireArrayWhenNoCodes || codeEntries.length > 0) {
+			throw new Error(`Missing \`question_targets\` in released topics answer. ${TOPICS_REFREEZE_HINT}`);
+		}
+		return;
+	}
+	const targetsBySlot = new Map(questionTargets.map((qt) => [qt.slot, qt]));
+	const stale: string[] = [];
+	for (const [slot, target] of codeEntries) {
+		const qt = targetsBySlot.get(slot);
+		if (!qt) {
+			stale.push(
+				`[questions].${slot}: codes [${target.codes.join(", ")}] have no entry in released \`question_targets\``,
+			);
+			continue;
+		}
+		const want = normalizeCodeSet(target.codes);
+		const have = normalizeCodeSet(qt.codes);
+		if (want.length !== have.length || want.some((c, i) => c !== have[i])) {
+			stale.push(
+				`[questions].${slot}: instance.toml codes [${target.codes.join(", ")}] differ from released \`question_targets\` [${qt.codes.join(", ")}]`,
+			);
+		}
+	}
+	if (stale.length > 0) {
+		throw new Error(
+			`Stale or missing \`question_targets\` for instance.toml [questions]:\n- ${stale.join("\n- ")}\n${TOPICS_REFREEZE_HINT}`,
+		);
+	}
+}
+
 /**
  * Validate every configured `[questions]` entry in `instance.toml` against
- * `topics.toml` and all released plan task trees. Any entry whose topic id is
- * unknown or matches no node, or whose code matches no non-root node in any
- * released plan, throws an Error naming `[questions].<slot>` and the dead entry.
+ * the released topics (`getTopics`), all released plan task trees, and the
+ * released `question_targets`. Any dead topic/code throws naming `[questions].<slot>`,
+ * and any missing or stale `question_targets` ends the build with the
+ * release-and-freeze-again instruction.
  */
 export function validateQuestionsConfig(
 	config: QuestionsConfig,
-	topics: readonly TopicConfig[],
+	topics: readonly Topic[],
 	treesByYear: ReadonlyMap<number, LensIndex>,
+	questionTargets?: readonly QuestionCodeTarget[] | null,
 ): void {
+	if (!Array.isArray(questionTargets)) {
+		throw new Error(`Missing \`question_targets\` in released topics answer. ${TOPICS_REFREEZE_HINT}`);
+	}
 	const entries = Object.entries(config) as [QuestionTargetKey, QuestionTarget | undefined][];
 	if (entries.length === 0) return;
 
@@ -188,16 +236,11 @@ export function validateQuestionsConfig(
 		if ("topic" in target) {
 			const topic = topicsById.get(target.topic);
 			if (!topic) {
-				dead.push(`[questions].${slot}: topic "${target.topic}" does not exist in topics.toml`);
+				dead.push(`[questions].${slot}: topic "${target.topic}" does not exist in released topics`);
 				continue;
 			}
-			if (treesByYear.size > 0 && topic.measure !== "interest") {
-				const matchedAny =
-					topic.codes.some((code) => allNodes.some((node) => codeMatchesPattern(node.code ?? node.unit?.code, code))) ||
-					topic.unitNames.some((pat) => allNodes.some((node) => unitNameMatchesPattern(node, pat)));
-				if (!matchedAny) {
-					dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
-				}
+			if (treesByYear.size > 0 && topic.measure !== "interest" && !topic.years.some((y) => y.has_page)) {
+				dead.push(`[questions].${slot}: topic "${target.topic}" matched no node in any released plan`);
 			}
 		} else {
 			if (treesByYear.size === 0) continue;
@@ -213,6 +256,7 @@ export function validateQuestionsConfig(
 	if (dead.length > 0) {
 		throw new Error(`Dead entries in instance.toml [questions]:\n- ${dead.join("\n- ")}`);
 	}
+	validateQuestionTargetsForConfig(config, questionTargets, true);
 }
 
 /** Split a template filled with values into plain and `lang="de"` text runs. */
@@ -271,41 +315,6 @@ function collectSubtreeIds(index: LensIndex, rootId: string): Set<string> {
 	return ids;
 }
 
-/**
- * Pick the highest-expense non-root node matching a configured `[questions]`
- * code target (top-most matching node without descending into its children).
- */
-function findTopNodeByCodes(
-	index: LensIndex,
-	codes: readonly string[],
-	col: ColumnRef,
-	preferredKind?: Node["kind"],
-): Node | null {
-	const matched: Node[] = [];
-	const visit = (node: Node): void => {
-		const code = node.code ?? node.unit?.code ?? null;
-		const kindOk = !preferredKind || node.kind === preferredKind;
-		if (node.kind !== "root" && kindOk && code && codes.some((p) => codeMatchesPattern(code, p))) {
-			matched.push(node);
-			return;
-		}
-		for (const child of index.childrenByParent.get(node.id) ?? []) {
-			visit(child);
-		}
-	};
-	visit(index.root);
-	let best: Node | null = null;
-	let bestExp = -1;
-	for (const node of matched) {
-		const exp = getColumnExpensesOrNull(node, col);
-		if (exp !== null && exp > 0 && exp > bestExp) {
-			best = node;
-			bestExp = exp;
-		}
-	}
-	return best;
-}
-
 function resolveStatusText(
 	fy: FiscalYear,
 	planSummary: Budget["plans"][number] | undefined,
@@ -325,21 +334,6 @@ function resolveStatusText(
 		return fill(q.statusPlanWithSupplement, { ordinal: formatOrdinal(suppNum, locale) });
 	}
 	return q.statusPlanned;
-}
-
-function syntheticCodesTopic(slot: string, codes: readonly string[]): TopicConfig {
-	return {
-		id: slot,
-		nameDe: slot,
-		nameEn: slot,
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		synonymsDe: [],
-		synonymsEn: [],
-		codes: [...codes],
-		unitNames: [],
-	};
 }
 
 /** Extract whole-budget staff costs (Personalaufwendungen) from accounts or plan root kinds. */
@@ -452,7 +446,12 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		supplementedYear,
 	} = input;
 
+	validateQuestionTargetsForConfig(questionsConfig, input.questionTargets, false);
+
 	const topicsById = new Map(topics.map((tp) => [tp.id, tp]));
+	const questionTargetBySlot = new Map((input.questionTargets ?? []).map((qt) => [qt.slot, qt]));
+	const findQuestionTargetYear = (slot: QuestionTargetKey, fiscalYear: number) =>
+		questionTargetBySlot.get(slot)?.years.find((y) => y.fiscal_year === fiscalYear) ?? null;
 
 	const t = copy[locale];
 	const q = t.questions;
@@ -863,37 +862,38 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) return null;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp === null || exp <= 0) return null;
 				const name = topicDisplayName(topic, locale);
 				return {
 					slot,
 					name,
 					expenses: exp,
-					subsidy: resolved.totalSubsidy,
+					subsidy: yearData?.subsidy_eur ?? null,
 					link: {
 						href: topicRoute(locale, featured.fiscal_year, topic.id),
 						label: fill(q.q6.linkTopic, { name, year: featured.fiscal_year }),
 					},
 				};
 			}
-			const resolved = resolveTopicParts(syntheticCodesTopic(slot, target.codes), featuredTaskIndex, featuredCol);
-			const exp = resolvedTopicTotal(resolved);
+			const qtYear = findQuestionTargetYear(slot, featured.fiscal_year);
+			const exp = qtYear?.expenses_eur ?? null;
 			if (exp === null || exp <= 0) return null;
-			const singlePart = resolved.parts.length === 1 ? resolved.parts[0] : null;
-			if (singlePart) {
-				const nodeLabel = resolveNodePlainLabel(singlePart.node, locale, featuredTaskIndex, areasEn);
+			const singlePart = qtYear && qtYear.parts.length === 1 ? qtYear.parts[0] : null;
+			const singleNode = singlePart ? (featuredTaskIndex.byId.get(singlePart.id) ?? null) : null;
+			if (singleNode) {
+				const nodeLabel = resolveNodePlainLabel(singleNode, locale, featuredTaskIndex, areasEn);
 				const href =
-					singlePart.node.kind === "unit" && singlePart.node.unit?.slug
-						? `${unitRoute(locale, featured.fiscal_year, singlePart.node.unit.slug, "default")}#${PICTURE_ANCHOR}`
-						: `${lensRoute(locale, featured.fiscal_year, "task", singlePart.node.id, "default")}#${PICTURE_ANCHOR}`;
+					singleNode.kind === "unit" && singleNode.unit?.slug
+						? `${unitRoute(locale, featured.fiscal_year, singleNode.unit.slug, "default")}#${PICTURE_ANCHOR}`
+						: `${lensRoute(locale, featured.fiscal_year, "task", singleNode.id, "default")}#${PICTURE_ANCHOR}`;
 				return {
 					slot,
 					name: nodeLabel.text,
 					nameLang: nodeLabel.lang,
 					expenses: exp,
-					subsidy: resolved.totalSubsidy,
+					subsidy: qtYear?.subsidy_eur ?? null,
 					link: buildNodeQuestionLink(href, q.q6.linkTask, "name", nodeLabel, {
 						year: featured.fiscal_year,
 					}),
@@ -904,7 +904,7 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				slot,
 				name: fallbackName,
 				expenses: exp,
-				subsidy: resolved.totalSubsidy,
+				subsidy: qtYear?.subsidy_eur ?? null,
 				link: {
 					href: directoryRoute(locale, featured.fiscal_year),
 					label: q.q11.linkLabel,
@@ -1157,10 +1157,11 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		const levyAmount =
 			districtLevy?.amount_eur ?? levies?.transfers.total_eur ?? levies?.transfers.check.printed_row_eur ?? null;
 		const levyLabel = districtLevy ? q.q9.levyLabelDistrict : q.q9.levyLabelAll;
-		const rootInterest = featuredTaskIndex
-			? extractNodeFinancialInterest(featuredTaskIndex.root, featuredCol)
-			: { paid: null, received: null };
-		const interestPaid = levies?.interest.total_eur ?? rootInterest.paid;
+		const interestPaid =
+			levies?.interest.total_eur ??
+			levies?.interest.check.printed_row_eur ??
+			input.wholeBudgetInterest?.find((w) => w.fiscal_year === featured.fiscal_year)?.paid_eur ??
+			null;
 		const hasLevy = levyAmount !== null && levyAmount > 0;
 		const hasInterest = interestPaid !== null && interestPaid > 0;
 		const rootIncomeView = canonicalYearView(featured, "default", "root");
@@ -1259,13 +1260,17 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			node: Node | null;
 		}
 
-		const resolveQ10Target = (target: QuestionTarget | undefined, preferUnit: boolean): ResolvedQ10Target | null => {
+		const resolveQ10Target = (
+			target: QuestionTarget | undefined,
+			qtTarget: QuestionCodeTarget | undefined,
+			preferUnit: boolean,
+		): ResolvedQ10Target | null => {
 			if (!featuredTaskIndex || !target) return null;
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) return null;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp === null || exp <= 0) return null;
 				const name = topicDisplayName(topic, locale);
 				return {
@@ -1275,13 +1280,13 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 						href: topicRoute(locale, featured.fiscal_year, topic.id),
 						label: fill(q.q6.linkTopic, { name, year: featured.fiscal_year }),
 					},
-					coveredNodeIds: resolved.coveredNodeIds,
+					coveredNodeIds: new Set(yearData?.covered_node_ids ?? []),
 					node: null,
 				};
 			}
-			const node =
-				(preferUnit ? findTopNodeByCodes(featuredTaskIndex, target.codes, featuredCol, "unit") : null) ??
-				findTopNodeByCodes(featuredTaskIndex, target.codes, featuredCol);
+			const qtYear = qtTarget?.years.find((y) => y.fiscal_year === featured.fiscal_year) ?? null;
+			const pickedId = (preferUnit ? qtYear?.top_unit_id : null) ?? qtYear?.top_node_id ?? null;
+			const node = pickedId ? (featuredTaskIndex.byId.get(pickedId) ?? null) : null;
 			if (!node || node.kind === "root") return null;
 			const exp = getColumnExpensesOrNull(node, featuredCol);
 			if (exp === null || exp <= 0) return null;
@@ -1307,8 +1312,12 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			featuredTaskIndex,
 			featuredCol,
 		);
-		const councilResolved = resolveQ10Target(questionsConfig.council, true);
-		let adminResolved = resolveQ10Target(questionsConfig.administration, false);
+		const qtRecord: Partial<Record<QuestionTargetKey, QuestionCodeTarget>> = {};
+		for (const qt of input.questionTargets ?? []) {
+			qtRecord[qt.slot] = qt;
+		}
+		const councilResolved = resolveQ10Target(questionsConfig.council, qtRecord.council, true);
+		let adminResolved = resolveQ10Target(questionsConfig.administration, qtRecord.administration, false);
 		if (!questionsConfig.administration && !adminResolved && featuredTaskIndex && councilResolved?.node?.parent) {
 			const parentNode = featuredTaskIndex.byId.get(councilResolved.node.parent) ?? null;
 			const parentExp =
@@ -1423,8 +1432,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			if ("topic" in target) {
 				const topic = topicsById.get(target.topic);
 				if (!topic) continue;
-				const resolved = resolveTopicParts(topic, featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const yearData = findTopicYear(topic, featured.fiscal_year);
+				const exp = yearData?.has_page ? yearData.amount_eur : null;
 				if (exp !== null && exp > 0) {
 					picked.push({
 						questionName: q.q11.questionNames[slot],
@@ -1434,8 +1443,8 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 					});
 				}
 			} else {
-				const resolved = resolveTopicParts(syntheticCodesTopic(slot, target.codes), featuredTaskIndex, featuredCol);
-				const exp = resolvedTopicTotal(resolved);
+				const qtYear = findQuestionTargetYear(slot, featured.fiscal_year);
+				const exp = qtYear?.expenses_eur ?? null;
 				if (exp !== null && exp > 0) {
 					picked.push({
 						questionName: q.q11.questionNames[slot],

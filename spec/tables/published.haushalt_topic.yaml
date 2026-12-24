@@ -1,0 +1,60 @@
+table: published.haushalt_topic
+description: >-
+  Validated curated everyday topics copied from the instance's topics.toml
+  during release, so the read API and freeze compute topic answers solely from
+  the published schema without reading instance files.
+primary_key: [release_id, ars, topic_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: topic_id
+    type: text
+    description: Stable lowercase kebab-case identifier of the curated topic.
+  - name: position
+    type: integer
+    description: Zero-based display order of the topic as declared in topics.toml.
+  - name: name_de
+    type: text
+    description: German display name of the curated topic.
+  - name: name_en
+    type: text
+    description: English display name of the curated topic.
+  - name: description_de
+    type: text
+    description: Optional German one-line description shown on topic pages and search results.
+  - name: description_en
+    type: text
+    description: Optional English one-line description shown on topic pages and search results.
+  - name: measure
+    type: text
+    description: "Primary financial measure aggregated by the topic: expenses, income, or interest."
+    codes: [expenses, income, interest]
+  - name: featured
+    type: boolean
+    description: Whether the topic is eligible for the start-page quick links row.
+  - name: link_development
+    type: boolean
+    description: Whether the topic page cross-links to the long-term financial development view.
+  - name: synonyms_de
+    type: "text[]"
+    description: German search synonyms for the curated topic.
+  - name: synonyms_en
+    type: "text[]"
+    description: English search synonyms for the curated topic.
+  - name: codes
+    type: "text[]"
+    description: Product-framework code patterns selecting nodes in the task lens.
+  - name: unit_names
+    type: "text[]"
+    description: Case-insensitive word/phrase patterns matching leaf unit names in the task lens.
+  - name: items
+    type: "text[]"
+    description: Account number prefixes or label patterns selecting printed account lines within matched units.
+  - name: items_group_rest
+    type: boolean
+    description: When true alongside items, unmatched account lines of the same measure are grouped into an other bucket.

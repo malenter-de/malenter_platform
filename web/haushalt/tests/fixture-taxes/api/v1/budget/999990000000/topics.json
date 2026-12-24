@@ -1,0 +1,45 @@
+{
+	"release": {
+		"label": "2026-12-18.1",
+		"released_at": "2026-12-18T10:00:00Z",
+		"licence": "CC-BY-4.0"
+	},
+	"area": {
+		"ars": "999990000000",
+		"name": "Musterstadt"
+	},
+	"topics": [],
+	"whole_budget_interest": [
+		{
+			"fiscal_year": 2023,
+			"paid_eur": 30000,
+			"received_eur": 30000,
+			"net_eur": 0
+		},
+		{
+			"fiscal_year": 2024,
+			"paid_eur": 40800,
+			"received_eur": 42000,
+			"net_eur": 1200
+		},
+		{
+			"fiscal_year": 2025,
+			"paid_eur": 45000,
+			"received_eur": 35000,
+			"net_eur": -10000
+		},
+		{
+			"fiscal_year": 2026,
+			"paid_eur": 200000,
+			"received_eur": 120000,
+			"net_eur": -80000
+		},
+		{
+			"fiscal_year": 2027,
+			"paid_eur": 200000,
+			"received_eur": 120000,
+			"net_eur": -80000
+		}
+	],
+	"question_targets": []
+}

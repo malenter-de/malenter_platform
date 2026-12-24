@@ -63,9 +63,13 @@ function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 		path.join(targetPkgRoot, "astro.config.mjs"),
 		path.join(targetPkgRoot, "package.json"),
 		path.join(targetPkgRoot, "tsconfig.json"),
+		path.join(targetPkgRoot, "scripts/gen-fixture-income.py"),
 		path.join(targetPkgRoot, "../pnpm-lock.yaml"),
 		path.join(targetRepoRoot, "instances"),
 		path.join(targetRepoRoot, "spec/api"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/topics.py"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/income.py"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/instance.py"),
 	];
 }
 
@@ -299,6 +303,63 @@ function sweepDeadWorkDirs(workRoot) {
 	} catch {}
 }
 
+const GEN_FIXTURE_SCRIPT = path.join(realPkgRoot, "scripts/gen-fixture-income.py");
+const VENV_PYTHON = path.join(repoRoot, ".venv/bin/python");
+
+/**
+ * When a test passes `HAUSHALT_TOPICS_FILE` or places a sibling `topics.toml`
+ * beside `HAUSHALT_API_DIR`, stage a copy of the API directory and generate
+ * `v1/budget/{ars}/topics.json` with the real Python backend before invoking
+ * Astro (the portal itself never reads `topics.toml`).
+ */
+function prepareTopicsStagedEnv(env) {
+	const apiDir = env.HAUSHALT_API_DIR;
+	if (!apiDir || !existsSync(apiDir)) return { env, cleanup: null, error: null };
+	const explicitTopics = env.HAUSHALT_TOPICS_FILE?.trim();
+	const siblingTopics = path.join(path.dirname(apiDir), "topics.toml");
+	const topicsPath = explicitTopics || (existsSync(siblingTopics) ? siblingTopics : null);
+	if (!topicsPath) return { env, cleanup: null, error: null };
+
+	const workRoot = path.join(realPkgRoot, ".astro/.build-work");
+	mkdirSync(workRoot, { recursive: true });
+	const stageRoot = path.join(
+		workRoot,
+		`${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}-topics`,
+	);
+	const stagedApi = path.join(stageRoot, "api");
+	copyTreeReflink(apiDir, stagedApi);
+	for (const sibling of ["manifest.json", "instance.toml"]) {
+		const src = path.join(path.dirname(apiDir), sibling);
+		if (existsSync(src)) {
+			copyFileSync(src, path.join(stageRoot, sibling), fsConstants.COPYFILE_FICLONE);
+		}
+	}
+	const pythonBin = existsSync(VENV_PYTHON) ? VENV_PYTHON : "python3";
+	const genRes = spawnSync(pythonBin, [GEN_FIXTURE_SCRIPT, "--topics-file", topicsPath, stagedApi], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	if ((genRes.status ?? 1) !== 0) {
+		rmSync(stageRoot, { recursive: true, force: true });
+		return {
+			env,
+			cleanup: null,
+			error: {
+				status: genRes.status ?? 1,
+				stdout: genRes.stdout ?? "",
+				stderr: genRes.stderr ?? "",
+			},
+		};
+	}
+	const nextEnv = { ...env, HAUSHALT_API_DIR: stagedApi };
+	delete nextEnv.HAUSHALT_TOPICS_FILE;
+	return {
+		env: nextEnv,
+		cleanup: () => rmSync(stageRoot, { recursive: true, force: true }),
+		error: null,
+	};
+}
+
 /**
  * Run `astro build` with an `--outDir` guaranteed to lie strictly inside
  * `realPkgRoot`. Astro's `getOutDirWithinCwd` places `.prerender/` inside
@@ -306,49 +367,56 @@ function sweepDeadWorkDirs(workRoot) {
  * back to `<cwd>/.astro/.prerender/`, where concurrent builds corrupt each
  * other (and cross-device renames fail with EXDEV).
  */
-function runAstroBuildIsolated(env, targetOutDir) {
-	if (targetOutDir) {
-		const resolvedTarget = resolvePathWithRealAncestor(targetOutDir);
-		if (resolvedTarget.startsWith(realPkgRoot + path.sep)) {
-			mkdirSync(path.dirname(resolvedTarget), { recursive: true });
-			const relOut = path.relative(realPkgRoot, resolvedTarget);
-			const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
+function runAstroBuildIsolated(rawEnv, targetOutDir) {
+	const staged = prepareTopicsStagedEnv(rawEnv);
+	if (staged.error) return staged.error;
+	const env = staged.env;
+	try {
+		if (targetOutDir) {
+			const resolvedTarget = resolvePathWithRealAncestor(targetOutDir);
+			if (resolvedTarget.startsWith(realPkgRoot + path.sep)) {
+				mkdirSync(path.dirname(resolvedTarget), { recursive: true });
+				const relOut = path.relative(realPkgRoot, resolvedTarget);
+				const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
+					cwd: realPkgRoot,
+					env,
+					encoding: "utf8",
+				});
+				return {
+					status: res.status ?? 1,
+					stdout: res.stdout ?? "",
+					stderr: res.stderr ?? "",
+				};
+			}
+		}
+
+		const workRoot = path.join(realPkgRoot, ".astro/.build-work");
+		mkdirSync(workRoot, { recursive: true });
+		sweepDeadWorkDirs(workRoot);
+		const workDir = path.join(workRoot, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+		mkdirSync(workDir, { recursive: true });
+		try {
+			const relWork = path.relative(realPkgRoot, workDir);
+			const res = spawnSync(astroBin, ["build", "--outDir", relWork], {
 				cwd: realPkgRoot,
 				env,
 				encoding: "utf8",
 			});
-			return {
+			const result = {
 				status: res.status ?? 1,
 				stdout: res.stdout ?? "",
 				stderr: res.stderr ?? "",
 			};
+			if (result.status === 0 && targetOutDir) {
+				rmSync(targetOutDir, { recursive: true, force: true });
+				copyTreeReflink(workDir, targetOutDir);
+			}
+			return result;
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
 		}
-	}
-
-	const workRoot = path.join(realPkgRoot, ".astro/.build-work");
-	mkdirSync(workRoot, { recursive: true });
-	sweepDeadWorkDirs(workRoot);
-	const workDir = path.join(workRoot, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-	mkdirSync(workDir, { recursive: true });
-	try {
-		const relWork = path.relative(realPkgRoot, workDir);
-		const res = spawnSync(astroBin, ["build", "--outDir", relWork], {
-			cwd: realPkgRoot,
-			env,
-			encoding: "utf8",
-		});
-		const result = {
-			status: res.status ?? 1,
-			stdout: res.stdout ?? "",
-			stderr: res.stderr ?? "",
-		};
-		if (result.status === 0 && targetOutDir) {
-			rmSync(targetOutDir, { recursive: true, force: true });
-			copyTreeReflink(workDir, targetOutDir);
-		}
-		return result;
 	} finally {
-		rmSync(workDir, { recursive: true, force: true });
+		staged.cleanup?.();
 	}
 }
 

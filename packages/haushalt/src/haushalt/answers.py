@@ -349,6 +349,38 @@ class IncomeCheckRow:
 
 
 @dataclass(frozen=True)
+class PublishedTopicRow:
+    """One row of ``published.haushalt_topic``."""
+
+    ars: str
+    topic_id: str
+    position: int
+    name_de: str
+    name_en: str
+    description_de: str
+    description_en: str
+    measure: str
+    featured: bool
+    link_development: bool
+    synonyms_de: tuple[str, ...]
+    synonyms_en: tuple[str, ...]
+    codes: tuple[str, ...]
+    unit_names: tuple[str, ...]
+    items: tuple[str, ...]
+    items_group_rest: bool
+
+
+@dataclass(frozen=True)
+class PublishedQuestionSlotRow:
+    """One row of ``published.haushalt_question_slot``."""
+
+    ars: str
+    slot: str
+    topic_id: str | None
+    codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -362,6 +394,9 @@ class PublishedRelease:
     tax_overview: tuple[TaxOverviewRow, ...] = ()
     tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
     income_checks: tuple[IncomeCheckRow, ...] = ()
+    topics: tuple[PublishedTopicRow, ...] = ()
+    question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
+    topics_released: bool = True
     extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
     extended_overall_result_tables: frozenset[tuple[int, str, int]] = frozenset()
     table_row_headers: Mapping[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = field(
@@ -539,6 +574,7 @@ def _load_release_scoped(
     include_amounts: bool = True,
     include_tax_overview: bool = False,
     include_income_checks: bool = False,
+    include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     with connection.cursor() as cur:
@@ -1014,6 +1050,73 @@ def _load_release_scoped(
                 for r in ic_rows
             )
 
+        topics: tuple[PublishedTopicRow, ...] = ()
+        question_slots: tuple[PublishedQuestionSlotRow, ...] = ()
+        topics_released = True
+        if include_topics:
+            tr_row = cur.execute(
+                """
+                SELECT topic_count
+                FROM published.haushalt_topic_release
+                WHERE release_id = %s AND ars = %s
+                """,
+                (release_obj.release_id, release_obj.ars),
+            ).fetchone()
+            topics_released = tr_row is not None
+            if topics_released:
+                topic_rows = cur.execute(
+                    """
+                    SELECT ars, topic_id, position, name_de, name_en,
+                           description_de, description_en, measure,
+                           featured, link_development,
+                           synonyms_de, synonyms_en, codes, unit_names,
+                           items, items_group_rest
+                    FROM published.haushalt_topic
+                    WHERE release_id = %s AND ars = %s
+                    ORDER BY position ASC, topic_id ASC
+                    """,
+                    (release_obj.release_id, release_obj.ars),
+                ).fetchall()
+                topics = tuple(
+                    PublishedTopicRow(
+                        ars=str(r[0]).strip(),
+                        topic_id=str(r[1]),
+                        position=int(r[2]),
+                        name_de=str(r[3]),
+                        name_en=str(r[4]),
+                        description_de=str(r[5]),
+                        description_en=str(r[6]),
+                        measure=str(r[7]),
+                        featured=bool(r[8]),
+                        link_development=bool(r[9]),
+                        synonyms_de=tuple(str(s) for s in (r[10] or ())),
+                        synonyms_en=tuple(str(s) for s in (r[11] or ())),
+                        codes=tuple(str(s) for s in (r[12] or ())),
+                        unit_names=tuple(str(s) for s in (r[13] or ())),
+                        items=tuple(str(s) for s in (r[14] or ())),
+                        items_group_rest=bool(r[15]),
+                    )
+                    for r in topic_rows
+                )
+                slot_rows = cur.execute(
+                    """
+                    SELECT ars, slot, topic_id, codes
+                    FROM published.haushalt_question_slot
+                    WHERE release_id = %s AND ars = %s
+                    ORDER BY slot ASC
+                    """,
+                    (release_obj.release_id, release_obj.ars),
+                ).fetchall()
+                question_slots = tuple(
+                    PublishedQuestionSlotRow(
+                        ars=str(r[0]).strip(),
+                        slot=str(r[1]),
+                        topic_id=None if r[2] is None else str(r[2]),
+                        codes=tuple(str(c) for c in (r[3] or ())),
+                    )
+                    for r in slot_rows
+                )
+
     return PublishedRelease(
         release=release_obj,
         documents=documents,
@@ -1025,6 +1128,9 @@ def _load_release_scoped(
         tax_overview=tax_overview,
         tax_overview_corrections=tax_overview_corrections,
         income_checks=income_checks,
+        topics=topics,
+        question_slots=question_slots,
+        topics_released=topics_released,
         extended_result_tables=extended_result_tables,
         extended_overall_result_tables=extended_overall_result_tables,
         table_row_headers=table_row_headers,
@@ -1062,6 +1168,7 @@ def load_release(
         include_amounts=True,
         include_tax_overview=True,
         include_income_checks=True,
+        include_topics=True,
         plan_year=None,
     )
 
@@ -1126,6 +1233,7 @@ def _resolve_release(
     include_amounts: bool = True,
     include_tax_overview: bool = False,
     include_income_checks: bool = False,
+    include_topics: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     if isinstance(source, PublishedRelease):
@@ -1137,6 +1245,7 @@ def _resolve_release(
         include_amounts=include_amounts,
         include_tax_overview=include_tax_overview,
         include_income_checks=include_income_checks,
+        include_topics=include_topics,
         plan_year=plan_year,
     )
 
@@ -4070,4 +4179,32 @@ def get_income(
         fiscal_year,
         product_areas=product_areas,
         require_stored_checks=require_stored_checks,
+    )
+
+
+def get_topics(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_released: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getTopics`` (``GET /v1/budget/{ars}/topics``)."""
+    from haushalt.topics import build_topics_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_tax_overview=True,
+        include_topics=True,
+    )
+    _require_area(data, ars)
+    return build_topics_answer(
+        data,
+        ars,
+        product_areas=product_areas,
+        require_released=require_released,
     )

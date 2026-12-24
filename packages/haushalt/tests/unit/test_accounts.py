@@ -445,8 +445,8 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 20 plan/municipality files + 2 accounts files + 5 income files.
-    assert len(written) == 27
+    # Total files = 20 plan/municipality files + 1 topics file + 2 accounts files + 5 income files.
+    assert len(written) == 28
 
 
 def _without_corrections(value: Any) -> Any:
@@ -492,13 +492,16 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
 
     rel_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    topics_rel = f"v1/budget/{ars}/topics.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
-    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel} | income_rels
+    assert (
+        rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel, topics_rel} | income_rels
+    )
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel == tax_overview_rel or rel in income_rels:
+        if rel in (tax_overview_rel, topics_rel) or rel in income_rels:
             continue
         raw = _encode(_without_corrections(json.loads(path.read_bytes())))
         if rel == budget_rel:
@@ -655,6 +658,10 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                     )
                     for c in combined.income_checks
                 ]
+            elif "FROM published.haushalt_topic_release" in q:
+                self._one = (len(combined.topics),) if combined.topics_released else None
+            elif "FROM published.haushalt_topic" in q:
+                self._rows = []
             return self
 
         def fetchone(self) -> Any:

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,9 +10,11 @@ import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import { getAccounts, getLens, getUnit, listDocuments } from "../src/lib/api/index.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
-import { prepareAccountsExplainProps } from "../src/lib/explain-props.ts";
+import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind, sortIncomeKinds } from "../src/lib/flow.ts";
+import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
 import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
+import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import {
 	enrichAccountsPayload,
@@ -494,11 +496,10 @@ test("Review 2 L1: computeComposition and computeResultBridge subtract a positiv
 		},
 	];
 	const comp = computeComposition(kinds, 0, 2026, 350_000);
-	assert.equal(
-		comp.items.some((item) => item.row === 18),
-		false,
-		"global expense cut (sign=+1) must not appear as a spending item in composition",
-	);
+	const cutItem = comp.items.find((item) => item.row === 18);
+	assert.ok(cutItem, "global expense cut (sign=+1) must be named in composition as a negative reduction");
+	assert.equal(cutItem.amount, -50_000, "global expense cut must carry a negative amount, not positive spending");
+	assert.ok(cutItem.share !== null && cutItem.share < 0, "negative global expense cut carries a negative share");
 	assert.equal(comp.totalExpenses, 350_000, "net composition total must equal printed expenses (400k - 50k = 350k)");
 	assert.equal(comp.roundingDiff, 0);
 
@@ -647,4 +648,199 @@ test("Review 3 L7: row-meta helper throws on unknown rows and uses partial form 
 		],
 	});
 	assert.equal(detail.tables[0].lines[0].block, "internal");
+});
+
+test("Review income_final L4: unit page picture names a global expense cut instead of leaving it out", () => {
+	// 27-row partial unit: staff 400,000 (sign=-1) minus global expense cut 50,000 (sign=+1) = 350,000 printed expenses.
+	const kinds = [
+		{
+			row: 1,
+			label: "Steuern und ähnliche Abgaben",
+			sign: 1,
+			feeds: 10,
+			...PARTIAL_RESULT_27_META[1],
+			amounts: [500_000],
+		},
+		{
+			row: 11,
+			label: "Personalaufwendungen",
+			sign: -1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[11],
+			amounts: [400_000],
+		},
+		{
+			row: 18,
+			label: "Globale Minderaufwendungen",
+			sign: 1,
+			feeds: 19,
+			...PARTIAL_RESULT_27_META[18],
+			amounts: [50_000],
+		},
+	];
+	const unitNode = {
+		id: "unit-27",
+		parent: "root",
+		kind: "unit",
+		label: "Unit 27",
+		code: "1.1.1",
+		unit: {
+			slug: "produktbudget-11100",
+			level: "Produktbudget",
+			key: "11100",
+			name: "Unit 27",
+			code: "1.1.1",
+			is_whole_budget: false,
+		},
+		figures: [{ fiscal_year: 2026, role: "plan", income: 500_000, expenses: 350_000, result: 150_000 }],
+		kinds,
+	};
+	const col = { fiscalYear: 2026, role: "plan" };
+
+	const explorerDe = prepareUnitKindExplorer(unitNode, null, "Unit 27", "de", 2026, "task", col);
+	assert.ok(explorerDe, "unit kind explorer must render");
+	const cutRowDe = explorerDe.rows.find((r) => r.id === "kind-18");
+	assert.ok(cutRowDe, "L4: unit page picture must include a row naming the global expense cut (row 18)");
+	assert.match(cutRowDe.amountExact, /50\.000/, "L4: global expense cut row must show 50.000 €");
+	assert.match(cutRowDe.amountExact, /−|-/, "L4: global expense cut row must show a minus sign");
+	assert.ok(explorerDe.ringNote, "L4: ring note must explain negative/subtracted expense rows");
+	assert.equal(
+		explorerDe.segments.some((s) => s.label === cutRowDe.label),
+		false,
+		"L4: global expense cut must not become a positive spending wedge in the ring",
+	);
+
+	const explorerEn = prepareUnitKindExplorer(unitNode, null, "Unit 27", "en", 2026, "task", col);
+	assert.ok(explorerEn);
+	const cutRowEn = explorerEn.rows.find((r) => r.id === "kind-18");
+	assert.ok(cutRowEn, "L4 (EN): unit page picture must include the global expense cut row");
+	assert.match(cutRowEn.amountExact, /50,000/);
+
+	// Also verify Explain composition props keep the cut signed (not positive) and pin shares explicitly (L2).
+	const comp = computeComposition(kinds, 0, 2026, 350_000);
+	const staffComp = comp.items.find((i) => i.row === 11);
+	const cutComp = comp.items.find((i) => i.row === 18);
+	assert.ok(staffComp && cutComp);
+	assert.ok(
+		Math.abs((staffComp.share ?? 0) - 400_000 / 350_000) < 1e-12,
+		"L2: positive kind share uses net expenses denominator (matching explain.test.mjs negative-kind invariant)",
+	);
+	assert.ok(Math.abs((cutComp.share ?? 0) - -50_000 / 350_000) < 1e-12);
+	assert.ok(Math.abs((staffComp.share ?? 0) + (cutComp.share ?? 0) - 1) < 1e-12);
+
+	const explainDe = prepareExplainProps(unitNode, null, "de", 2026, "task", "explain-heading", col);
+	const cutExplainDe = explainDe?.composition?.items.find((i) => /Minderaufwendung|Global/i.test(i.everydayName));
+	assert.ok(cutExplainDe, "L4: Explain composition must also name the global expense cut");
+	assert.match(cutExplainDe.amount.exact, /−|-/);
+});
+
+test("review_1 L1: every exported function in supplements.ts and topics.ts is reachable from non-test src/", async () => {
+	const srcRoot = path.join(pkgRoot, "src");
+	async function walk(dir) {
+		const out = [];
+		for (const ent of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, ent.name);
+			if (ent.isDirectory()) out.push(...(await walk(full)));
+			else if (/\.(ts|js|astro|svelte)$/.test(ent.name)) out.push(full);
+		}
+		return out;
+	}
+	const srcFiles = await walk(srcRoot);
+	const contents = new Map();
+	for (const f of srcFiles) contents.set(f, await readFile(f, "utf8"));
+
+	for (const rel of ["lib/supplements.ts", "lib/topics.ts"]) {
+		const target = path.join(srcRoot, rel);
+		const targetText = contents.get(target) ?? "";
+		const exportedNames = [...targetText.matchAll(/^export function (\w+)\s*\(/gm)].map((m) => m[1]);
+		// Compute reachability from all non-target src/ files through internal calls inside target.
+		const externallyReferenced = new Set();
+		for (const name of exportedNames) {
+			const rx = new RegExp(`\\b${name}\\b`);
+			for (const [f, text] of contents) {
+				if (f !== target && rx.test(text)) {
+					externallyReferenced.add(name);
+					break;
+				}
+			}
+		}
+		// Any exported function with 0 external callers AND not called by any reachable function inside target is dead.
+		const dead = [];
+		for (const name of exportedNames) {
+			if (externallyReferenced.has(name)) continue;
+			// Check whether any externally-referenced function body calls `name` (approximate: count occurrences outside its own def).
+			const stripped = targetText
+				.replace(new RegExp(`export function ${name}\\b`), "")
+				.replace(/buildInterestTopicSupplementNotice[\s\S]*?\n\}/, "");
+			// Strictly: every exported function in these modules must have at least one non-self caller in src/
+			// (either another file in src/ or a live function in the same file).
+			const selfCallMatches = [...stripped.matchAll(new RegExp(`\\b${name}\\s*\\(`, "g"))].length;
+			if (selfCallMatches === 0) dead.push(`${rel}:${name}`);
+		}
+		assert.deepEqual(dead, [], `L1: dead exported function(s) without callers in src/: ${dead.join(", ")}`);
+	}
+});
+
+test("review_2 M1 & M2: no duplicate account-lines supplement builder or question code-node aggregator in portal src/", async () => {
+	const suppText = await readFile(path.join(pkgRoot, "src/lib/supplements.ts"), "utf8");
+	assert.doesNotMatch(
+		suppText,
+		/\bbuildAccountLinesSupplementNotice\b/,
+		"M1: buildAccountLinesSupplementNotice must live once in Python haushalt.income, not duplicated in supplements.ts",
+	);
+	const qText = await readFile(path.join(pkgRoot, "src/lib/questions.ts"), "utf8");
+	assert.doesNotMatch(
+		qText,
+		/\bresolveQuestionCodeNodes\b/,
+		"M2: resolveQuestionCodeNodes must not aggregate code-targeted topics in questions.ts",
+	);
+	assert.doesNotMatch(
+		qText,
+		/\bfindTopNodeByCodes\b/,
+		"M2: findTopNodeByCodes must not walk task trees by code in questions.ts",
+	);
+});
+
+test("review_2 L6: validateTopicsPayload rejects topics.json missing whole_budget_interest or year amount_eur", () => {
+	const baseTopic = {
+		id: "steuern",
+		name_de: "Steuern",
+		name_en: "Taxes",
+		years: [{ fiscal_year: 2026, amount_eur: 100_000 }],
+	};
+	// Missing whole_budget_interest must fail loudly with the refreeze hint.
+	assert.throws(
+		() => validateTopicsPayload({ topics: [baseTopic] }, "test topics"),
+		/whole_budget_interest.*haushalt release.*haushalt freeze/i,
+		"L6: validateTopicsPayload must refuse topics.json lacking whole_budget_interest",
+	);
+	// Missing amount_eur on a topic year must also fail loudly.
+	assert.throws(
+		() =>
+			validateTopicsPayload(
+				{
+					topics: [{ ...baseTopic, years: [{ fiscal_year: 2026 }] }],
+					whole_budget_interest: [],
+					question_targets: [],
+				},
+				"test topics",
+			),
+		/amount_eur.*haushalt release.*haushalt freeze/i,
+		"L6: validateTopicsPayload must refuse topic years lacking amount_eur",
+	);
+});
+
+test("review_3 M2: validateTopicsPayload rejects topics.json missing question_targets", () => {
+	assert.throws(
+		() =>
+			validateTopicsPayload(
+				{
+					topics: [],
+					whole_budget_interest: [],
+				},
+				"test topics",
+			),
+		/question_targets.*haushalt release.*haushalt freeze/i,
+		"M2: validateTopicsPayload must refuse topics.json lacking question_targets",
+	);
 });

@@ -825,6 +825,32 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_topic", "measure"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_topic (
+                        release_id, ars, topic_id, position, name_de, name_en, measure
+                    ) VALUES (
+                        %s, '999990000001', 'sample-topic', 0, 'Thema', 'Topic', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_question_slot", "slot"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_question_slot (
+                        release_id, ars, slot, topic_id, codes
+                    ) VALUES (
+                        %s, '999990000001', %s, NULL, ARRAY['1.1.1']
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """

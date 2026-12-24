@@ -1090,6 +1090,157 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "web/haushalt/src/copy/de.ts",
             'export const de = { lenses: { department: { title: "Welcher Sachbereich verantwortet {year} wie viel?" } } };\n',
         ),
+        # Review income_final L2: client-side sum forms and switch case "Kreisumlage" outside income.ts.
+        (
+            "l2_accounts_map_arrow_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.map((a) => a.amount_eur).reduce((s, v) => s + v, 0);\n",
+        ),
+        (
+            "l2_accounts_filter_arrow_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.filter((a) => a.amount_eur > 0).reduce((s, a) => s + a.amount_eur, 0);\n",
+        ),
+        (
+            "l2_sum_amounts_helper_on_accounts",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: unknown[] }) => sumAmounts(kind.accounts);\n",
+        ),
+        (
+            "l2_accounts_foreach_accumulate",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => { let t = 0; kind.accounts.forEach((a) => { t += a.amount_eur; }); return t; };\n",
+        ),
+        (
+            "l2_income_view_kinds_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (incomeView: { kinds: { amount_eur: number }[] }) => incomeView.kinds.reduce((s, k) => s + k.amount_eur, 0);\n",
+        ),
+        (
+            "l2_switch_case_kreisumlage",
+            "web/haushalt/src/lib/x.ts",
+            'export const isLevy = (label: string) => { switch (label) { case "Kreisumlage": return true; default: return false; } };\n',
+        ),
+        # hh-arch-topics: portal must never read topics.toml, resolve/sum topics, or duplicate tax-overview fallback rules.
+        (
+            "topics_read_toml_file",
+            "web/haushalt/src/lib/x.ts",
+            'export const p = path.join(dir, "topics.toml");\n',
+        ),
+        (
+            "topics_parse_toml_symbol",
+            "web/haushalt/src/lib/x.ts",
+            "export const cfg = parseTopicsToml(raw);\n",
+        ),
+        (
+            "topics_env_override",
+            "web/haushalt/src/lib/x.ts",
+            "export const p = process.env.HAUSHALT_TOPICS_FILE;\n",
+        ),
+        (
+            "topics_client_resolver_symbol",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = resolveTopicParts(topic, idx, col);\n",
+        ),
+        (
+            "topics_client_accounts_extractor",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = extractTopicAccountParts({ topic });\n",
+        ),
+        (
+            "topics_client_build_validator",
+            "web/haushalt/src/lib/x.ts",
+            "export const check = () => validateTopicsAgainstTrees(topics, trees);\n",
+        ),
+        (
+            "tax_overview_client_fallback_rules",
+            "web/haushalt/src/lib/x.ts",
+            "export const r = resolveAcceptedTaxOverviewRow(ov, 1, col, details);\n",
+        ),
+        # Review 1 M5: behavioural / structural patterns (not only deleted identifiers).
+        (
+            "m5_topic_parts_reduce_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { parts: { expenses_eur: number }[] }) => y.parts.reduce((s, p) => s + p.expenses_eur, 0);\n",
+        ),
+        (
+            "m5_topic_years_reduce_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (topic: { years: { amount_eur: number }[] }) => topic.years.reduce((s, y) => s + y.amount_eur, 0);\n",
+        ),
+        (
+            "m5_topic_subsidy_subtraction",
+            "web/haushalt/src/lib/x.ts",
+            "export const subsidy = (y: { amount_eur: number; own_income_eur: number }) => y.amount_eur - y.own_income_eur;\n",
+        ),
+        (
+            "m5_topic_codes_filter_and_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (nodes: { code: string; amount: number }[], topic: { codes: string[] }) => nodes.filter((n) => topic.codes.some((c) => n.code === c)).reduce((s, n) => s + n.amount, 0);\n",
+        ),
+        (
+            "m5_any_var_kinds_map_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (v: { kinds: { amount_eur: number }[] }) => v.kinds.map((k) => k.amount_eur).reduce((a, b) => a + b, 0);\n",
+        ),
+        (
+            "m5_reimplemented_financial_interest_sum_in_compact_brief",
+            "web/haushalt/src/lib/compact-brief.ts",
+            'function readNodeInterest(node: any) { let paid = 0; for (const kind of node.kinds) { if (requireRowBlock(kind, "x") !== "financial") continue; if (kind.sign === -1) paid += kind.amounts[0]; } return paid; }\n',
+        ),
+        # Review 2 M1, M2 & L3: plain local-variable loops, accounts.entries sums, parenthesized subtraction,
+        # and deleted duplicate helpers (buildAccountLinesSupplementNotice, resolveQuestionCodeNodes).
+        (
+            "r2_l3_local_var_parts_for_of_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { parts: { expenses_eur?: number }[] }) => { const parts = y.parts; let t = 0; for (const p of parts) { t += p.expenses_eur ?? 0; } return t; };\n",
+        ),
+        (
+            "r2_l3_accounts_entries_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { accounts: { entries: { amount_eur: number }[] } }) => y.accounts.entries.reduce((s, e) => s + e.amount_eur, 0);\n",
+        ),
+        (
+            "r2_l3_accounts_entries_for_of",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (y: { accounts: { entries: { amount_eur: number }[] } }) => { let t = 0; for (const e of y.accounts.entries) { t += e.amount_eur; } return t; };\n",
+        ),
+        (
+            "r2_l3_parenthesized_subsidy_subtraction",
+            "web/haushalt/src/lib/x.ts",
+            "export const sub = (y: { amount_eur?: number; own_income_eur?: number }) => (y.amount_eur ?? 0) - (y.own_income_eur ?? 0);\n",
+        ),
+        (
+            "r2_m1_build_account_lines_supplement_notice",
+            "web/haushalt/src/lib/x.ts",
+            "export function buildAccountLinesSupplementNotice() { return null; }\n",
+        ),
+        (
+            "r2_m2_resolve_question_code_nodes",
+            "web/haushalt/src/lib/x.ts",
+            "function resolveQuestionCodeNodes(index: unknown, codes: string[]) { return { index, codes }; }\n",
+        ),
+        # Review 3 L3: destructured parts reduce/for-of, dropped_original_items reduce, and nodes filter-by-code reduce.
+        (
+            "r3_l3_destructured_parts_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => { const { parts } = yearData; return parts.reduce((s, p) => s + p.expenses_eur, 0); };\n",
+        ),
+        (
+            "r3_l3_destructured_for_of_parts_sum",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (yearData: { parts: { expenses_eur: number }[] }) => { let t = 0; for (const { expenses_eur } of yearData.parts) { t += expenses_eur; } return t; };\n",
+        ),
+        (
+            "r3_l3_dropped_original_items_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (accounts: { dropped_original_items: { original_amount_eur: number }[] }) => accounts.dropped_original_items.reduce((s, i) => s + i.original_amount_eur, 0);\n",
+        ),
+        (
+            "r3_l3_nodes_filter_by_code_then_reduce",
+            "web/haushalt/src/lib/x.ts",
+            "export const total = (nodes: { code?: string; amount: number }[], codes: string[]) => nodes.filter((n) => n.code && codes.includes(n.code)).reduce((s, n) => s + n.amount, 0);\n",
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(

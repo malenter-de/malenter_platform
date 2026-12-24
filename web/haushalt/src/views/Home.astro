@@ -43,9 +43,9 @@ import {
 	getFinanceStats,
 	getLens,
 	getPopulation,
+	getTopics,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
-	loadTopics,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -114,14 +114,15 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, configuredTopics, areasEn, accountingSwitch] = await Promise.all([
+const [budget, population, financeStats, topicsList, areasEn, accountingSwitch] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
-	loadTopics(selected.area.ars),
+	getTopics(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadAccountingSwitch(selected.area.ars),
 ]);
+const configuredTopics = topicsList.topics;
 const newestDebtStats = selectNewestDebtPerResident(financeStats, locale);
 const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
@@ -608,13 +609,7 @@ const featuredExplorer = prepareLevelExplorer(
 );
 
 const featuredInternalCharges = extractInternalCharges(featuredTaskIndex.root, featuredCol);
-const homeTopics = prepareHomeTopics(
-	configuredTopics,
-	featuredTaskIndex,
-	featuredCol,
-	featuredYear.fiscal_year,
-	locale,
-);
+const homeTopics = prepareHomeTopics(configuredTopics, featuredYear.fiscal_year, locale);
 const areasHeading = fill(featuredMode === "planned" ? ov.areasHeadingPlanned : ov.areasHeadingActual, {
 	year: featuredYear.fiscal_year,
 });

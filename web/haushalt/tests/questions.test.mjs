@@ -64,11 +64,13 @@ import {
 } from "../src/lib/investments.ts";
 import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../src/lib/questions.ts";
 import { findKindBySlugEn } from "../src/lib/row-blocks.ts";
-import { resolvedTopicTotal, resolveTopicParts } from "../src/lib/topics.ts";
+import { findTopicYear } from "../src/lib/topics.ts";
 import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-helpers.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached, runAstroBuildRaw } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultFixtureApiRoot = path.join(__dirname, "fixture/api");
@@ -629,15 +631,25 @@ culture = { codes = ["2.1.7", "2.1.9"] }
 	const topics = [
 		{
 			id: "kinder",
-			nameDe: "Kinder",
-			nameEn: "Childcare",
-			descriptionDe: "",
-			descriptionEn: "",
+			name_de: "Kinder",
+			name_en: "Childcare",
+			description_de: "",
+			description_en: "",
 			measure: "expenses",
-			synonymsDe: [],
-			synonymsEn: [],
+			featured: true,
+			link_development: false,
+			synonyms_de: [],
+			synonyms_en: [],
 			codes: ["1.1.1"],
-			unitNames: [],
+			unit_names: [],
+			items: [],
+			items_group_rest: false,
+			years: [{ fiscal_year: 2026, has_page: true, parts: [{ id: "unit-1" }] }],
+			has_any_planning: false,
+			has_part_count_variation: false,
+			has_composition_change: false,
+			core_series: null,
+			items_course: null,
 		},
 	];
 	assert.doesNotThrow(() =>
@@ -645,17 +657,135 @@ culture = { codes = ["2.1.7", "2.1.9"] }
 			{ childcare: { topic: "kinder" }, administration: { codes: ["1.1"] }, culture: { codes: ["2.1.7"] } },
 			topics,
 			trees,
+			[
+				{ slot: "administration", codes: ["1.1"], years: [] },
+				{ slot: "culture", codes: ["2.1.7"], years: [] },
+			],
 		),
 	);
 	// Unmatched topic id ends build with its name.
 	assert.throws(
-		() => questionsMod.validateQuestionsConfig({ schools: { topic: "missing-topic" } }, topics, trees),
+		() => questionsMod.validateQuestionsConfig({ schools: { topic: "missing-topic" } }, topics, trees, []),
 		/schools.*missing-topic|missing-topic.*schools/,
 	);
 	// Unmatched code ends build with its name.
 	assert.throws(
-		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["9.9.9"] } }, topics, trees),
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["9.9.9"] } }, topics, trees, []),
 		/sport.*9\.9\.9|9\.9\.9.*sport/,
+	);
+});
+
+test("review_3 M2: validateQuestionsConfig and prepareQuestionsPageModel refuse missing or mismatched question_targets", async () => {
+	const questionsMod = await import("../src/lib/questions.ts");
+	const fakeTree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "G",
+				code: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 1_000_000, result: -1_000_000 }],
+			},
+			{
+				id: "u-fire",
+				parent: "root",
+				kind: "unit",
+				label: "Feuerwehr",
+				code: "1.2.6",
+				unit: { slug: "u-fire", code: "1.2.6", name: "Feuerwehr" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 500_000, result: -500_000 }],
+			},
+			{
+				id: "u-sport",
+				parent: "root",
+				kind: "unit",
+				label: "Sport",
+				code: "5.7.5",
+				unit: { slug: "u-sport", code: "5.7.5", name: "Sport" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+		],
+	};
+	const idx = indexLensTree(fakeTree);
+	const trees = new Map([[2026, idx]]);
+	const topics = [];
+	const staleTargets = [{ slot: "sport", codes: ["4.2.1"], years: [] }];
+
+	// 1. Mismatched codes between instance.toml [questions] and released question_targets.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, topics, trees, staleTargets),
+		/sport.*haushalt release.*haushalt freeze/is,
+		"M2: mismatched codes must fail with release and freeze again hint",
+	);
+	// 2. Missing target for a configured codes slot (e.g. fire changed from topic to codes).
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ fire: { codes: ["1.2.6"] } }, topics, trees, staleTargets),
+		/fire.*haushalt release.*haushalt freeze/is,
+		"M2: missing question_targets entry for a codes slot must fail with release and freeze again hint",
+	);
+	// 3. Answer lacks question_targets altogether.
+	assert.throws(
+		() => questionsMod.validateQuestionsConfig({ sport: { codes: ["5.7.5"] } }, topics, trees, undefined),
+		/question_targets.*haushalt release.*haushalt freeze/is,
+		"M2: missing question_targets array must fail with release and freeze again hint",
+	);
+	// 4. prepareQuestionsPageModel itself must refuse stale or missing question_targets for a codes slot.
+	const minBudget = {
+		release: { label: "r1", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterdorf" },
+		plans: [{ plan_year: 2026, supplements: [], document: { title: "P26" } }],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: { plan_year: 2026, role: "plan", totals: { income: 0, expenses: 1_000_000, result: -1_000_000 } },
+				planned: { plan_year: 2026, role: "plan", totals: { income: 0, expenses: 1_000_000, result: -1_000_000 } },
+			},
+		],
+	};
+	const minPlan = { plan_year: 2026, lenses: ["task"], supplements: [], document: { title: "P26" } };
+	assert.throws(
+		() =>
+			prepareQuestionsPageModel({
+				locale: "de",
+				budget: minBudget,
+				documents: [],
+				featuredPlan: minPlan,
+				featuredTaskIndex: idx,
+				featuredAccounts: null,
+				financeStats: null,
+				topics,
+				questionTargets: staleTargets,
+				questionsConfig: { sport: { codes: ["5.7.5"] } },
+				taxOverview: null,
+				areasEn: null,
+				supplementedYear: null,
+			}),
+		/sport.*haushalt release.*haushalt freeze/is,
+		"M2: prepareQuestionsPageModel must refuse mismatched question_targets codes",
+	);
+	assert.throws(
+		() =>
+			prepareQuestionsPageModel({
+				locale: "de",
+				budget: minBudget,
+				documents: [],
+				featuredPlan: minPlan,
+				featuredTaskIndex: idx,
+				featuredAccounts: null,
+				financeStats: null,
+				topics,
+				questionTargets: undefined,
+				questionsConfig: { sport: { codes: ["5.7.5"] } },
+				taxOverview: null,
+				areasEn: null,
+				supplementedYear: null,
+			}),
+		/question_targets.*haushalt release.*haushalt freeze/is,
+		"M2: prepareQuestionsPageModel must refuse missing question_targets when codes slots exist",
 	);
 });
 
@@ -693,18 +823,27 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		},
 	);
 	const taskIndex = indexLensTree(augmentedTask);
-	const fireTopic = {
-		id: "feuerwehr",
-		nameDe: "Feuerwehr",
-		nameEn: "Fire brigade",
-		descriptionDe: "Brandschutz",
-		descriptionEn: "Fire protection",
-		measure: "expenses",
-		codes: ["1.2.6"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
-	};
+	const qCfgR2F3 = { fire: { topic: "feuerwehr" }, culture: { codes: ["2.7"] } };
+	const builtR2F3 = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "feuerwehr",
+				nameDe: "Feuerwehr",
+				nameEn: "Fire brigade",
+				descriptionDe: "Brandschutz",
+				descriptionEn: "Fire protection",
+				measure: "expenses",
+				codes: ["1.2.6"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+		],
+		budget,
+		taskTreesByPlanYear: { 2026: augmentedTask },
+		questionsConfig: qCfgR2F3,
+	});
+	const fireTopic = builtR2F3.topics[0];
 	const modelDe = prepareQuestionsPageModel({
 		locale: "de",
 		budget,
@@ -715,7 +854,8 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		generalFinanceDetails: new Map(),
 		financeStats: null,
 		topics: [fireTopic],
-		questionsConfig: { fire: { topic: "feuerwehr" }, culture: { codes: ["2.7"] } },
+		questionTargets: builtR2F3.question_targets,
+		questionsConfig: qCfgR2F3,
 		taxOverview: null,
 		areasEn: null,
 		supplementedYear: null,
@@ -756,33 +896,38 @@ test("hh-questions-2 Req 1 (Q6): childcare and schools both stand in headline wi
 		figures: [{ fiscal_year: 2026, role: "plan", income: 800000, expenses: 1200000, result: -400000 }],
 	});
 	const taskIndex = indexLensTree(augTask);
-	const childcareTopic = {
-		id: "kinderbetreuung",
-		nameDe: "Kinderbetreuung",
-		nameEn: "Childcare",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		codes: ["3.6.5"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
-	};
-	const schoolsTopic = {
-		id: "schulen",
-		nameDe: "Schulen",
-		nameEn: "Schools",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		codes: ["2.1.1", "2.1.2"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
-	};
-	const col = { fiscalYear: 2026, role: "plan" };
-	const resolvedKita = resolveTopicParts(childcareTopic, taskIndex, col);
-	const resolvedSchulen = resolveTopicParts(schoolsTopic, taskIndex, col);
+	const [childcareTopic, schoolsTopic] = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "kinderbetreuung",
+				nameDe: "Kinderbetreuung",
+				nameEn: "Childcare",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: ["3.6.5"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+			{
+				id: "schulen",
+				nameDe: "Schulen",
+				nameEn: "Schools",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: ["2.1.1", "2.1.2"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+		],
+		budget,
+		taskTreesByPlanYear: { 2026: augTask },
+	}).topics;
+	const kita2026 = findTopicYear(childcareTopic, 2026);
+	const schulen2026 = findTopicYear(schoolsTopic, 2026);
 
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
@@ -807,10 +952,10 @@ test("hh-questions-2 Req 1 (Q6): childcare and schools both stand in headline wi
 		assert.ok(q6, `${locale}: Q6 must exist`);
 
 		// Both topic totals and both subsidies must stand in the headline line (<= 4 figures).
-		const kitaExp = formatEuroShort(resolvedTopicTotal(resolvedKita), locale);
-		const kitaSub = formatEuroShort(resolvedKita.totalSubsidy, locale);
-		const schExp = formatEuroShort(resolvedTopicTotal(resolvedSchulen), locale);
-		const schSub = formatEuroShort(resolvedSchulen.totalSubsidy, locale);
+		const kitaExp = formatEuroShort(kita2026.amount_eur, locale);
+		const kitaSub = formatEuroShort(kita2026.subsidy_eur, locale);
+		const schExp = formatEuroShort(schulen2026.amount_eur, locale);
+		const schSub = formatEuroShort(schulen2026.subsidy_eur, locale);
 		assert.ok(q6.figure.includes(kitaExp), `${locale}: Q6 figure must include childcare expenses ${kitaExp}`);
 		assert.ok(q6.figure.includes(kitaSub), `${locale}: Q6 figure must include childcare subsidy ${kitaSub}`);
 		assert.ok(q6.figure.includes(schExp), `${locale}: Q6 figure must include schools expenses ${schExp}`);
@@ -870,33 +1015,54 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 		},
 	);
 	const taskIndex = indexLensTree(augTask);
-	const fireTopic = {
-		id: "feuerwehr",
-		nameDe: "Feuerwehr",
-		nameEn: "Fire brigade",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		codes: ["1.2.1"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
+	const [fireTopic, roadsTopic] = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "feuerwehr",
+				nameDe: "Feuerwehr",
+				nameEn: "Fire brigade",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: ["1.2.1"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+			{
+				id: "strassen",
+				nameDe: "Straßen",
+				nameEn: "Roads",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: ["5.4.1"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+		],
+		budget,
+		taskTreesByPlanYear: { 2026: augTask },
+	}).topics;
+	const fireTotal = findTopicYear(fireTopic, 2026).amount_eur;
+	const roadsTotal = findTopicYear(roadsTopic, 2026).amount_eur;
+
+	const q11FullCfg = {
+		fire: { topic: "feuerwehr" },
+		roads: { topic: "strassen" },
+		sport: { codes: ["4.2.1"] },
+		culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
 	};
-	const roadsTopic = {
-		id: "strassen",
-		nameDe: "Straßen",
-		nameEn: "Roads",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		codes: ["5.4.1"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
+	const q11FullTargets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: q11FullCfg,
+	}).question_targets;
+	const q11PartCfg = {
+		fire: { topic: "feuerwehr" },
+		culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
 	};
-	const col = { fiscalYear: 2026, role: "plan" };
-	const fireTotal = resolvedTopicTotal(resolveTopicParts(fireTopic, taskIndex, col));
-	const roadsTotal = resolvedTopicTotal(resolveTopicParts(roadsTopic, taskIndex, col));
 
 	for (const locale of ["de", "en"]) {
 		// All 4 configured and present -> all 4 figures in headline and all 4 in question.
@@ -910,12 +1076,8 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [fireTopic, roadsTopic],
-			questionsConfig: {
-				fire: { topic: "feuerwehr" },
-				roads: { topic: "strassen" },
-				sport: { codes: ["4.2.1"] },
-				culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
-			},
+			questionTargets: q11FullTargets,
+			questionsConfig: q11FullCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -939,10 +1101,8 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [fireTopic],
-			questionsConfig: {
-				fire: { topic: "feuerwehr" },
-				culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
-			},
+			questionTargets: q11FullTargets,
+			questionsConfig: q11PartCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1131,20 +1291,35 @@ test("Review 1 F2 (Q10): [questions].administration and .council honour { topic 
 		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
 	);
 	const taskIndex = indexLensTree(task2026);
-	const adminTopic = {
-		id: "verwaltung-thema",
-		nameDe: "Verwaltungsthema",
-		nameEn: "Administration topic",
-		descriptionDe: "",
-		descriptionEn: "",
-		measure: "expenses",
-		codes: ["1.1.2"],
-		unitNames: [],
-		synonymsDe: [],
-		synonymsEn: [],
+	const adminTopic = buildSyntheticTopicsList({
+		topicConfigs: [
+			{
+				id: "verwaltung-thema",
+				nameDe: "Verwaltungsthema",
+				nameEn: "Administration topic",
+				descriptionDe: "",
+				descriptionEn: "",
+				measure: "expenses",
+				codes: ["1.1.2"],
+				unitNames: [],
+				synonymsDe: [],
+				synonymsEn: [],
+			},
+		],
+		budget,
+		taskTreesByPlanYear: { 2026: task2026 },
+	}).topics[0];
+	const expectedAdminTotal = findTopicYear(adminTopic, 2026).amount_eur;
+
+	const f2QCfg = {
+		administration: { topic: "verwaltung-thema" },
+		council: { codes: ["1.1.1"] },
 	};
-	const col = { fiscalYear: 2026, role: "plan" };
-	const expectedAdminTotal = resolvedTopicTotal(resolveTopicParts(adminTopic, taskIndex, col));
+	const f2Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: f2QCfg,
+	}).question_targets;
 
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
@@ -1157,10 +1332,8 @@ test("Review 1 F2 (Q10): [questions].administration and .council honour { topic 
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [adminTopic],
-			questionsConfig: {
-				administration: { topic: "verwaltung-thema" },
-				council: { codes: ["1.1.1"] },
-			},
+			questionTargets: f2Targets,
+			questionsConfig: f2QCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1211,18 +1384,24 @@ test("Review 1 F3 (Q6): omits subsidy in headline and body when income is null o
 				},
 			],
 		});
-		const topic = {
-			id: "kinder",
-			nameDe: "Kinderbetreuung",
-			nameEn: "Childcare",
-			descriptionDe: "",
-			descriptionEn: "",
-			measure: "expenses",
-			codes: ["3.6.5"],
-			unitNames: [],
-			synonymsDe: [],
-			synonymsEn: [],
-		};
+		const topic = buildSyntheticTopicsList({
+			topicConfigs: [
+				{
+					id: "kinder",
+					nameDe: "Kinderbetreuung",
+					nameEn: "Childcare",
+					descriptionDe: "",
+					descriptionEn: "",
+					measure: "expenses",
+					codes: ["3.6.5"],
+					unitNames: [],
+					synonymsDe: [],
+					synonymsEn: [],
+				},
+			],
+			budget,
+			taskTreesByPlanYear: { 2026: aug },
+		}).topics[0];
 		return prepareQuestionsPageModel({
 			locale,
 			budget,
@@ -1286,6 +1465,16 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 	const staffAmount = readRootKindAmountBySlug(taskIndex.root, "staff", col);
 	assert.ok(staffAmount !== null && staffAmount > 0, "fixture root must carry staff costs");
 
+	const q10Cfg = {
+		administration: { codes: ["1.1"] },
+		council: { codes: ["1.1.1"] },
+	};
+	const q10Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: q10Cfg,
+	}).question_targets;
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
 			locale,
@@ -1297,10 +1486,8 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [],
-			questionsConfig: {
-				administration: { codes: ["1.1"] },
-				council: { codes: ["1.1.1"] },
-			},
+			questionTargets: q10Targets,
+			questionsConfig: q10Cfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1544,6 +1731,15 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		/You can also look up/i,
 	];
 
+	const builtParityList = buildSyntheticTopicsList({
+		topicConfigs: [childcareTopic, fireTopic, roadsTopic, schoolsTopic],
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig,
+	});
+	const builtParityTopics = builtParityList.topics;
+	const [builtChildcare, builtFire, builtRoads, builtSchools] = builtParityTopics;
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
 			locale,
@@ -1554,7 +1750,8 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			featuredAccounts: null,
 			generalFinanceDetails: new Map(),
 			financeStats,
-			topics: [childcareTopic, fireTopic, roadsTopic, schoolsTopic],
+			topics: builtParityTopics,
+			questionTargets: builtParityList.question_targets,
 			questionsConfig,
 			taxOverview: null,
 			areasEn: null,
@@ -1642,14 +1839,14 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		}
 		assert.ok(q5?.body.includes(formatEuroShort(getColumnExpensesOrNull(taskIndex.root, col), locale)));
 
-		// Q6 vs resolveTopicParts + resolvedTopicTotal (Review 1 F6: both childcare AND schools)
+		// Q6 vs backend getTopics figures (Review 1 F6: both childcare AND schools)
 		const q6 = byId.get("kitas-schulen");
-		const resChildcare = resolveTopicParts(childcareTopic, taskIndex, col);
-		const resSchools = resolveTopicParts(schoolsTopic, taskIndex, col);
-		assert.ok(q6?.figure.includes(formatEuroShort(resolvedTopicTotal(resChildcare), locale)));
-		assert.ok(q6?.figure.includes(formatEuroShort(resChildcare.totalSubsidy, locale)));
-		assert.ok(q6?.figure.includes(formatEuroShort(resolvedTopicTotal(resSchools), locale)));
-		assert.ok(q6?.figure.includes(formatEuroShort(resSchools.totalSubsidy, locale)));
+		const resChildcare = findTopicYear(builtChildcare, 2026);
+		const resSchools = findTopicYear(builtSchools, 2026);
+		assert.ok(q6?.figure.includes(formatEuroShort(resChildcare.amount_eur, locale)));
+		assert.ok(q6?.figure.includes(formatEuroShort(resChildcare.subsidy_eur, locale)));
+		assert.ok(q6?.figure.includes(formatEuroShort(resSchools.amount_eur, locale)));
+		assert.ok(q6?.figure.includes(formatEuroShort(resSchools.subsidy_eur, locale)));
 
 		// Q7 vs prepareInvestmentsSummaryModel + prepareInvestmentUnits
 		const q7 = byId.get("investitionen");
@@ -1694,46 +1891,28 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			),
 		);
 
-		// Q11 vs resolveTopicParts + resolvedTopicTotal (Review 1 F6: all 4 slots fire, roads, sport, culture)
+		// Q11 vs backend getTopics & code-slot totals (Review 1 F6: all 4 slots fire, roads, sport, culture)
 		const q11 = byId.get("feuerwehr-strassen-sport-kultur");
-		const resFire = resolveTopicParts(fireTopic, taskIndex, col);
-		const resRoads = resolveTopicParts(roadsTopic, taskIndex, col);
-		const resSport = resolveTopicParts(
-			{
-				id: "sport",
-				nameDe: "Sport",
-				nameEn: "Sport",
-				descriptionDe: "",
-				descriptionEn: "",
-				measure: "expenses",
-				codes: questionsConfig.sport.codes,
-				unitNames: [],
-				synonymsDe: [],
-				synonymsEn: [],
-			},
-			taskIndex,
-			col,
-		);
-		const resCulture = resolveTopicParts(
-			{
-				id: "culture",
-				nameDe: "Kultur",
-				nameEn: "Culture",
-				descriptionDe: "",
-				descriptionEn: "",
-				measure: "expenses",
-				codes: questionsConfig.culture.codes,
-				unitNames: [],
-				synonymsDe: [],
-				synonymsEn: [],
-			},
-			taskIndex,
-			col,
-		);
-		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resFire), locale)));
-		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resRoads), locale)));
-		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resSport), locale)));
-		assert.ok(q11?.figure.includes(formatEuroShort(resolvedTopicTotal(resCulture), locale)));
+		const resFire = findTopicYear(builtFire, 2026);
+		const resRoads = findTopicYear(builtRoads, 2026);
+		const [resSportTopic, resCultureTopic] = buildSyntheticTopicsList({
+			topicConfigs: [
+				{ id: "sport", nameDe: "Sport", nameEn: "Sport", measure: "expenses", codes: questionsConfig.sport.codes },
+				{
+					id: "culture",
+					nameDe: "Kultur",
+					nameEn: "Culture",
+					measure: "expenses",
+					codes: questionsConfig.culture.codes,
+				},
+			],
+			budget,
+			taskTreesByPlanYear: { 2026: taskIndex },
+		}).topics;
+		assert.ok(q11?.figure.includes(formatEuroShort(resFire.amount_eur, locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(resRoads.amount_eur, locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(findTopicYear(resSportTopic, 2026).amount_eur, locale)));
+		assert.ok(q11?.figure.includes(formatEuroShort(findTopicYear(resCultureTopic, 2026).amount_eur, locale)));
 	}
 
 	// Q9 vs getIncome levies on fixture-taxes (which has 6.1.1 & 6.1.2)
@@ -1850,6 +2029,7 @@ fire = { codes = ["1.2.1"] }
 culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 `;
 		await writeFile(instancePath, syntheticInstanceToml, "utf8");
+		await enrichApiDir(apiDir, { instanceFile: instancePath });
 
 		const { distDir } = buildSiteCached(apiDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
@@ -2441,4 +2621,324 @@ culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
+});
+
+test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and links directly to the single active unit", () => {
+	const budget = {
+		release: { label: "test", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		area: { ars: "999990000000", name: "Musterstadt" },
+		plans: [
+			{
+				plan_year: 2026,
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Haushaltsplan 2026",
+					official_url: "https://example.invalid/plan-2026.pdf",
+					sha256: "a".repeat(64),
+					pages: 100,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 10,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				units: 2,
+				totals: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: {
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				},
+				accounts: null,
+				other: [],
+			},
+		],
+	};
+	const taskIndex = indexLensTree({
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: budget.plans[0].totals,
+			},
+			{
+				id: "area-3",
+				parent: "root",
+				kind: "area",
+				label: "Soziales und Jugend",
+				code: "3",
+				unit: null,
+				figures: budget.plans[0].totals,
+			},
+			{
+				id: "u-kita-active",
+				parent: "area-3",
+				kind: "unit",
+				label: "Tageseinrichtungen für Kinder",
+				code: "3.6.5.01",
+				unit: {
+					slug: "produktbudget-36501",
+					level: "Produktbudget",
+					key: "36501",
+					code: "3.6.5.01",
+					name: "Tageseinrichtungen für Kinder",
+				},
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 100_000,
+						expenses: 500_000,
+						result: -400_000,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+			{
+				// 0 EUR placeholder unit under 3.6.5 (no moved_to) must not turn a single active unit into a directory link.
+				id: "u-kita-zero",
+				parent: "area-3",
+				kind: "unit",
+				label: "Kita Leerposten",
+				code: "3.6.5.02",
+				unit: {
+					slug: "produktbudget-36502",
+					level: "Produktbudget",
+					key: "36502",
+					code: "3.6.5.02",
+					name: "Kita Leerposten",
+				},
+				figures: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						income: 0,
+						expenses: 0,
+						result: 0,
+						transfers: 0,
+						cash_in: null,
+						cash_out: null,
+						cash_balance: null,
+						held_back: 0,
+					},
+				],
+			},
+		],
+	});
+	const l7Cfg = { childcare: { codes: ["3.6.5"] } };
+	const l7Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: l7Cfg,
+	}).question_targets;
+	const model = prepareQuestionsPageModel({
+		locale: "de",
+		budget,
+		documents: [budget.plans[0].document],
+		featuredPlan: budget.plans[0],
+		featuredTaskIndex: taskIndex,
+		featuredAccounts: null,
+		generalFinanceDetails: new Map(),
+		financeStats: null,
+		topics: [],
+		questionTargets: l7Targets,
+		questionsConfig: l7Cfg,
+		taxOverview: null,
+		areasEn: null,
+		supplementedYear: null,
+	});
+	const q6 = model.items.find((it) => it.id === "kitas-schulen");
+	assert.ok(q6, "expected Q6 for childcare code target");
+	assert.equal(
+		q6.links[0]?.href,
+		"/2026/einheit/produktbudget-36501/#bild",
+		`L7: 0 EUR placeholder must be dropped so Q6 links directly to the active unit (got ${JSON.stringify(q6.links)})`,
+	);
+	assert.ok(
+		q6.links[0]?.label.includes("Tageseinrichtungen für Kinder"),
+		`L7: link must carry the active unit's name (got "${q6.links[0]?.label}")`,
+	);
+});
+
+test("review_2 M2: [questions] code target keeps unreported (null) unit instead of linking to one partial unit", () => {
+	// Exact review_2 M2 scenario: slot "childcare" targets two codes where one unit has
+	// 300,000 EUR and the second unit is unreported (expenses: null). Unreported units
+	// stay in the matched parts list (matching backend topics.py), so Q6 must show the
+	// slot fallback name ("Kitas") and link to the directory rather than pretending the
+	// one reported unit is the whole answer.
+	const tree = {
+		lens: "task",
+		plan_year: 2026,
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Gesamthaushalt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "area-4",
+				parent: "root",
+				kind: "area",
+				label: "Gesundheit und Sport",
+				code: "4",
+				unit: null,
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "unit-sport",
+				parent: "area-4",
+				kind: "unit",
+				label: "Sportförderung",
+				code: "4.2.1",
+				unit: {
+					slug: "produktbudget-42101",
+					level: "Produktbudget",
+					key: "42101",
+					code: "4.2.1",
+					name: "Sportförderung",
+				},
+				figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+			{
+				id: "unit-baeder",
+				parent: "area-4",
+				kind: "unit",
+				label: "Bäder",
+				code: "4.2.4",
+				unit: { slug: "produktbudget-42401", level: "Produktbudget", key: "42401", code: "4.2.4", name: "Bäder" },
+				figures: [{ fiscal_year: 2026, role: "plan", income: null, expenses: null, result: null }],
+			},
+		],
+	};
+	const taskIndex = indexLensTree(tree);
+	const budget = {
+		area: { ars: "999990000001", name: "Musterdorf" },
+		release: { label: "r1", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
+		plans: [
+			{
+				plan_year: 2026,
+				lenses: ["task"],
+				document: {
+					plan_year: 2026,
+					kind: "budget_plan",
+					title: "Haushaltsplan 2026",
+					official_url: "https://example.invalid/p26.pdf",
+					sha256: "a".repeat(64),
+					pages: 10,
+					fetched_at: "2026-01-01T00:00:00Z",
+					tables: 2,
+					held_back: 0,
+					held_back_tables: [],
+				},
+				supplements: [],
+				totals: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 }],
+			},
+		],
+		years: [
+			{
+				fiscal_year: 2026,
+				status: "plan",
+				best: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 },
+				},
+				planned: {
+					plan_year: 2026,
+					role: "plan",
+					totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 300_000, result: -300_000 },
+				},
+			},
+		],
+	};
+	const m2Cfg = { childcare: { codes: ["4.2.1", "4.2.4"] } };
+	const m2Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: m2Cfg,
+	}).question_targets;
+	const model = prepareQuestionsPageModel({
+		locale: "de",
+		budget,
+		documents: [budget.plans[0].document],
+		featuredPlan: budget.plans[0],
+		featuredTaskIndex: taskIndex,
+		featuredAccounts: null,
+		generalFinanceDetails: new Map(),
+		financeStats: null,
+		topics: [],
+		questionTargets: m2Targets,
+		questionsConfig: m2Cfg,
+		taxOverview: null,
+		areasEn: null,
+		supplementedYear: null,
+	});
+	const q6 = model.items.find((it) => it.id === "kitas-schulen");
+	assert.ok(q6, "expected Q6 for childcare code target");
+	assert.equal(
+		q6.links[0]?.href,
+		"/2026/verzeichnis/",
+		`M2: unreported (null) unit must remain in matched parts so Q6 links to directory, not single partial unit (got ${JSON.stringify(q6.links)})`,
+	);
+	assert.match(q6.figure, /Kitas/, `M2: Q6 must use slot fallback name "Kitas", got "${q6.figure}"`);
 });

@@ -1,7 +1,7 @@
 ---
 // Shared curated topic view per fiscal year:
 // /{year}/themen/{topic}/ (de) and /en/{year}/topics/{topic}/ (en).
-// Supports three topic shapes purely from `topics.toml` + frozen answers:
+// Supports three topic shapes purely from `getTopics` + frozen answers:
 // 1. Task expense / income topics: totals strip (with own income & municipal
 //    subsidy = expenses − income for expense topics), ring/bars + ranked list,
 //    honest multi-year course (composition markers, missing-year reasons, and
@@ -43,25 +43,18 @@ import {
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
-	type AnnualAccounts,
-	getAccounts,
 	getBudget,
 	getFinanceStats,
 	getIncome,
 	getLens,
 	getPlan,
 	getPopulation,
-	getTaxOverview,
-	getUnit,
-	loadTopics,
+	getTopics,
 	resolveMunicipality,
-	type UnitDetail,
 } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
 	canonicalYearView,
-	getNavigableYears,
-	hasAccountsResult,
 	indexLensTree,
 	PICTURE_ANCHOR,
 	resolveYearContext,
@@ -92,18 +85,16 @@ import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	buildTopicPartsSupplementNotice,
 	buildTopicYearsSupplementEntries,
-	collectTopicLeafUnits,
-	extractTopicAccountParts,
+	findTopicYear,
 	isTopicItemsMode,
 	prepareTopicAccountExplorer,
 	prepareTopicDroppedOriginalTable,
 	prepareTopicExplorer,
 	prepareTopicItemsCourse,
 	prepareTopicYears,
-	resolvedTopicTotal,
-	resolveTopicParts,
 	topicDisplayDescription,
 	topicDisplayName,
+	topicYearColorSlot,
 } from "../lib/topics.ts";
 import {
 	buildTermNotes,
@@ -127,20 +118,23 @@ const ts = t.totalsStrip;
 const dataLang = locale === "en" ? "de" : undefined;
 
 const selected = await resolveMunicipality();
-const [budget, population, topics, taxOverview, financeStats] = await Promise.all([
+const [budget, population, topicsList, financeStats] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
-	loadTopics(selected.area.ars),
-	getTaxOverview(selected.area.ars),
+	getTopics(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
 ]);
 const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
 	: [];
 const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
-const topic = topics.find((item) => item.id === topicId);
+const topic = topicsList.topics.find((item) => item.id === topicId);
 if (!topic) {
-	throw new Error(`Topic "${topicId}" is not configured for ARS ${selected.area.ars}.`);
+	throw new Error(`Topic "${topicId}" is not present in /v1/budget/${selected.area.ars}/topics.`);
+}
+const yearData = findTopicYear(topic, fiscalYear);
+if (!yearData || !yearData.has_page) {
+	throw new Error(`Topic "${topicId}" has no page data for fiscal year ${fiscalYear}.`);
 }
 
 const ctx = resolveYearContext(budget, fiscalYear, "default");
@@ -151,84 +145,28 @@ const [plan, taskTree, snapshots] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 ]);
 const taskIndex = indexLensTree(taskTree);
-const resolved = resolveTopicParts(topic, taskIndex, ctx.column);
+const colorSlot = topicYearColorSlot(topic, yearData, taskIndex);
 
 const topicName = topicDisplayName(topic, locale);
 const topicDescription = topicDisplayDescription(topic, locale);
 const isActual = ctx.isPartsActual;
-const measure = topic.measure ?? "expenses";
+const measure = topic.measure;
 const isIncomeTopic = measure === "income";
 const isInterestTopic = measure === "interest";
 const isItemsTopic = isTopicItemsMode(topic);
 
-// Load UnitDetails across plans when this topic selects printed account lines (`items`).
-const detailsByPlanYear = new Map<number, Map<string, UnitDetail>>();
-if (isItemsTopic) {
-	await Promise.all(
-		[...snapshots.entries()].map(async ([planYear, snap]) => {
-			if (!snap.taskIndex) return;
-			const planSlugs = new Set<string>();
-			for (const col of snap.taskIndex.root.figures) {
-				const res = resolveTopicParts(topic, snap.taskIndex, {
-					fiscalYear: col.fiscal_year,
-					role: col.role,
-				});
-				for (const leaf of collectTopicLeafUnits(res, snap.taskIndex)) {
-					if (leaf.unit?.slug) planSlugs.add(leaf.unit.slug);
-				}
-			}
-			if (planSlugs.size === 0) return;
-			const loaded = await Promise.all([...planSlugs].map((slug) => getUnit(selected.area.ars, planYear, slug)));
-			const bySlug = new Map<string, UnitDetail>();
-			for (const detail of loaded) {
-				bySlug.set(detail.unit.slug, detail);
-			}
-			detailsByPlanYear.set(planYear, bySlug);
-		}),
-	);
-}
-
-const currentUnitDetails = detailsByPlanYear.get(sourcePlanYear) ?? new Map<string, UnitDetail>();
-const accountParts = isItemsTopic
-	? extractTopicAccountParts({
-			topic,
-			resolved,
-			taskIndex,
-			detailsBySlug: currentUnitDetails,
-			col: ctx.column,
-			locale,
-			taxOverview,
-		})
-	: null;
-const topicTaxOverviewNote = accountParts?.taxOverviewSource
+const accountParts = yearData.accounts;
+const topicTaxOverviewNote = accountParts?.tax_overview_source
 	? fill(tp.taxOverviewSourceNote, {
 			year: fiscalYear,
-			ordinal: formatOrdinal(accountParts.taxOverviewSource.supplement, locale),
-			sourcePlanYear: accountParts.taxOverviewSource.sourcePlanYear,
-			page: accountParts.taxOverviewSource.page,
+			ordinal: formatOrdinal(accountParts.tax_overview_source.supplement, locale),
+			sourcePlanYear: accountParts.tax_overview_source.source_plan_year,
+			page: accountParts.tax_overview_source.page,
 		})
 	: null;
 
-// Load released annual accounts for whole-budget interest topics so closed years carry actual interest.
-const accountsByYear = new Map<number, AnnualAccounts>();
-if (isInterestTopic) {
-	const accountsYears = getNavigableYears(budget).filter((fy) => hasAccountsResult(fy));
-	const loadedAccounts = await Promise.all(
-		accountsYears.map(async (fy) => ({
-			year: fy.fiscal_year,
-			payload: await getAccounts(selected.area.ars, fy.fiscal_year),
-		})),
-	);
-	for (const entry of loadedAccounts) {
-		accountsByYear.set(entry.year, entry.payload);
-	}
-}
-
-const { planHeader, basisControl } = await buildTopicContext(selected.area.ars, budget, ctx, topic, locale);
-const primaryUnitSlug = accountParts?.sources[0]?.slug ?? "";
-const primaryApiPath = primaryUnitSlug
-	? `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/units/${primaryUnitSlug}`
-	: `/v1/budget/${plan.area.ars}/plans/${sourcePlanYear}/lenses/task`;
+const { planHeader, basisControl } = buildTopicContext(budget, ctx, topic, locale);
+const primaryApiPath = `/v1/budget/${plan.area.ars}/topics`;
 const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	sourcePlanYear,
 	year: fiscalYear,
@@ -265,13 +203,11 @@ const showOwnIncomeAndSubsidy = measure === "expenses" && !isItemsTopic;
 let totalsStrip: { ariaLabel: string; items: TotalsStripItem[] };
 let heroExplanatorySentence: string | null = null;
 let hasAnyFigures = false;
-let headlineAmount: number | null = null;
 
 if (isInterestTopic) {
-	const paid = resolved.totalExpenses;
-	const received = resolved.totalIncome;
-	const net = resolved.totalResult;
-	headlineAmount = paid;
+	const paid = yearData.interest_paid_eur;
+	const received = yearData.interest_income_eur;
+	const net = yearData.net_interest_eur;
 	hasAnyFigures = paid !== null;
 	const paidPc = computePerCapitaAmount(paid, popDenom, locale, false);
 	const recPc = computePerCapitaAmount(received, popDenom, locale, false);
@@ -315,10 +251,9 @@ if (isInterestTopic) {
 		});
 	}
 } else if (showOwnIncomeAndSubsidy) {
-	const expAmt = resolved.totalExpenses;
-	const incAmt = resolved.totalIncome;
-	const subsidy = resolved.totalSubsidy;
-	headlineAmount = expAmt;
+	const expAmt = yearData.amount_eur;
+	const incAmt = yearData.own_income_eur;
+	const subsidy = yearData.subsidy_eur;
 	hasAnyFigures = expAmt !== null || incAmt !== null;
 	const expPc = computePerCapitaAmount(expAmt, popDenom, locale, false);
 	const incPc = computePerCapitaAmount(incAmt, popDenom, locale, false);
@@ -391,26 +326,25 @@ if (isInterestTopic) {
 		}
 	}
 } else {
-	const effectiveIncome = isIncomeTopic ? (accountParts ? accountParts.totalAmount : resolved.totalIncome) : null;
-	const effectiveExpenses = !isIncomeTopic ? (accountParts ? accountParts.totalAmount : resolved.totalExpenses) : null;
-	headlineAmount = isIncomeTopic ? effectiveIncome : effectiveExpenses;
-	hasAnyFigures = isIncomeTopic ? effectiveIncome !== null : effectiveExpenses !== null;
+	const effectiveIncome = isIncomeTopic ? yearData.amount_eur : null;
+	const effectiveExpenses = !isIncomeTopic ? yearData.amount_eur : null;
+	hasAnyFigures = yearData.amount_eur !== null;
 	const incomePerCapita = computePerCapitaAmount(effectiveIncome, popDenom, locale, false);
 	const expensesPerCapita = computePerCapitaAmount(effectiveExpenses, popDenom, locale, false);
 	const itemsSuppNum =
 		!isActual && plan.supplements?.length
-			? (accountParts?.droppedSupplementNumber ?? latestPlanSupp?.number ?? null)
+			? (accountParts?.dropped_supplement_number ?? latestPlanSupp?.number ?? null)
 			: null;
 	const itemsReplaced =
 		!isActual &&
 		itemsSuppNum !== null &&
 		accountParts &&
-		accountParts.originalTotalAmount !== null &&
-		accountParts.totalAmount !== null &&
-		accountParts.originalTotalAmount !== accountParts.totalAmount
+		accountParts.original_total_eur !== null &&
+		accountParts.total_eur !== null &&
+		accountParts.original_total_eur !== accountParts.total_eur
 			? {
-					income: isIncomeTopic ? accountParts.originalTotalAmount : null,
-					expenses: !isIncomeTopic ? accountParts.originalTotalAmount : null,
+					income: isIncomeTopic ? accountParts.original_total_eur : null,
+					expenses: !isIncomeTopic ? accountParts.original_total_eur : null,
 					result: null,
 					document_sha256: plan.document.sha256,
 					page: null,
@@ -445,18 +379,18 @@ if (isInterestTopic) {
 	};
 }
 
-// Build-time invariant (Req 5): fail if a topic page would print 0 EUR as its
-// headline while the underlying unit/parts total is not 0 (unless a supplement
+// Build-time invariant: fail if a topic page would print 0 EUR as its headline
+// while the underlying unit/parts total is not 0 (unless a supplement
 // explicitly cut the topic's matched account(s) from a non-zero amount to 0).
 const headlineStripItem = totalsStrip.items.find((item) => item.isHeadline);
 assertTopicHeadlineNotZeroWhenUnitNonZero({
 	topicId: topic.id,
 	fiscalYear,
 	locale,
-	headlineAmount,
+	headlineAmount: yearData.amount_eur,
 	headlineText: headlineStripItem?.amountShort ?? null,
-	unitTotal: resolvedTopicTotal(resolved),
-	allowCutToZeroBySupplement: Boolean(accountParts?.cutToZeroBySupplement),
+	unitTotal: yearData.unit_total_eur,
+	allowCutToZeroBySupplement: Boolean(accountParts?.cut_to_zero_by_supplement),
 });
 
 const perCapitaNote =
@@ -469,43 +403,34 @@ const topicPartsSuppNotice =
 	!isActual && plan.supplements?.length
 		? buildTopicPartsSupplementNotice({
 				topic,
-				topicName,
-				taskIndex,
-				accountParts,
-				currentUnitDetails,
-				col: ctx.column,
+				yearData,
 				planYear: sourcePlanYear,
 				originalDoc: plan.document,
 				supplements: plan.supplements,
-				latestSupplementNumber: latestPlanSupp?.number ?? null,
 				locale,
-				taxOverview,
 			})
 		: null;
 const topicSourceSupplements = buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale);
 const topicYearsSuppEntries = buildTopicYearsSupplementEntries({
 	topic,
-	budget,
 	snapshots,
-	detailsByPlanYear,
 	locale,
-	taxOverview,
 });
 const topicYearsSuppNotice = buildMultiYearSupplementNotice(topicYearsSuppEntries, locale);
 
 const explorer =
-	isNoItemFigure || accountParts?.cutToZeroBySupplement
+	isNoItemFigure || accountParts?.cut_to_zero_by_supplement
 		? null
 		: accountParts
 			? prepareTopicAccountExplorer({
 					topic,
 					accounts: accountParts,
-					baseColorSlot: resolved.colorSlot,
+					baseColorSlot: colorSlot,
 					fiscalYear,
 					locale,
 					isActual,
 				})
-			: prepareTopicExplorer(resolved, taskIndex, fiscalYear, locale, isActual);
+			: prepareTopicExplorer(topic, yearData, taskIndex, fiscalYear, locale, isActual);
 
 // Build prominent cross-links to /{year}/einnahmen/#kreis-und-land (for levies & interest)
 // and /{year}/einnahmen/steuern/ (for taxes), verified against live getIncome answers so zero links break.
@@ -541,20 +466,12 @@ const itemsCourse = isItemsTopic
 	? prepareTopicItemsCourse({
 			topic,
 			fiscalYear,
-			budget,
-			snapshots,
-			detailsByPlanYear,
-			baseColorSlot: resolved.colorSlot,
+			baseColorSlot: colorSlot,
 			locale,
-			taxOverview,
 		})
 	: null;
 
-const yearsModel = prepareTopicYears(topic, budget, snapshots, locale, resolved.colorSlot, {
-	accountsByYear,
-	detailsByPlanYear,
-	taxOverview,
-});
+const yearsModel = prepareTopicYears(topic, locale, colorSlot);
 
 const compositionNoteText =
 	yearsModel.compositionChanges.length > 0
@@ -569,7 +486,7 @@ const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({
 	label: src.code ? `${src.code} ${src.name}` : src.name,
 	labelLang: dataLang,
 	href: `${unitRoute(locale, fiscalYear, src.slug, "default")}#${PICTURE_ANCHOR}`,
-	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.hasNullPage)),
+	pagesText: formatPagesOrDerived(src.pages, locale, formatPages, Boolean(src.has_null_page)),
 }));
 
 const controlBarGroups: ControlBarGroup[] = explorer
@@ -748,7 +665,7 @@ const showBestBasisCol =
 				</p>
 			)}
 
-			{financeStats && financeStatsFirstYear !== null && topic.linkDevelopment === true && (
+			{financeStats && financeStatsFirstYear !== null && topic.link_development === true && (
 				<p class="topic-hero-note" data-topic-development-link>
 					{fill(t.development.crossLinkFromTopic, { firstYear: financeStatsFirstYear })}{" "}
 					<a class="topic-cross-link" href={developmentRoute(locale)}>

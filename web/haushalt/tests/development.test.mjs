@@ -9,6 +9,7 @@ import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/pro
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse as parseToml } from "smol-toml";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { developmentAlternates, developmentRoute, glossaryTermIds } from "../src/i18n/routes.ts";
@@ -22,7 +23,6 @@ import {
 	SHARED_PAD_RIGHT,
 } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
-import { parseTopicsToml } from "../src/lib/topics-toml.ts";
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
@@ -953,19 +953,21 @@ test("Full build with rich finance-stats & tax-overview: /entwicklung/, /statist
 			!topicLevellingHtml.includes("data-topic-development-link"),
 			"L2: levelling-grants expense topic must NOT carry data-topic-development-link",
 		);
-		const malenteTopics = parseTopicsToml(await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8"));
+		const malenteTopics = parseToml(
+			await readFile(path.join(repoRoot, "instances/malente/topics.toml"), "utf8"),
+		).topics;
 		assert.equal(
-			malenteTopics.find((tp) => tp.id === "steuern")?.linkDevelopment,
+			malenteTopics.find((tp) => tp.id === "steuern")?.link_development,
 			true,
 			"L2: Malente steuern topic must declare link_development = true",
 		);
 		assert.equal(
-			malenteTopics.find((tp) => tp.id === "kreisumlage")?.linkDevelopment,
+			malenteTopics.find((tp) => tp.id === "kreisumlage")?.link_development,
 			true,
 			"L2: Malente kreisumlage topic must declare link_development = true",
 		);
 		assert.notEqual(
-			malenteTopics.find((tp) => tp.id === "feuerwehr")?.linkDevelopment,
+			malenteTopics.find((tp) => tp.id === "feuerwehr")?.link_development,
 			true,
 			"L2: Malente feuerwehr topic must not declare link_development = true",
 		);

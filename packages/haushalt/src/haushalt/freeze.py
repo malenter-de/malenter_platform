@@ -35,6 +35,7 @@ from haushalt.answers import (
     get_original_plan,
     get_plan,
     get_tax_overview,
+    get_topics,
     get_unit,
     list_budgets,
     list_documents,
@@ -153,6 +154,34 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                                 address=address,
                                 context=f"{view_name} levies.{blk_name}",
                             )
+        elif op_id == "getTopics":
+            for topic in payload.get("topics") or ():
+                tid = topic.get("id")
+                for yr in topic.get("years") or ():
+                    fy = yr.get("fiscal_year")
+                    acc = yr.get("accounts")
+                    if not isinstance(acc, Mapping):
+                        continue
+                    for bs in acc.get("covered_block_slugs") or ():
+                        _require_valid_block(
+                            bs.get("block"),
+                            address=address,
+                            context=f"topic {tid!r} {fy} covered_block_slugs",
+                        )
+                    for entry in acc.get("entries") or ():
+                        if entry.get("block") is not None:
+                            _require_valid_block(
+                                entry.get("block"),
+                                address=address,
+                                context=f"topic {tid!r} {fy} entry {entry.get('key')!r}",
+                            )
+                    for dropped in acc.get("dropped_original_items") or ():
+                        if dropped.get("block") is not None:
+                            _require_valid_block(
+                                dropped.get("block"),
+                                address=address,
+                                context=f"topic {tid!r} {fy} dropped {dropped.get('id')!r}",
+                            )
 
 
 def load_contract_validator(spec_path: Path = DEFAULT_SPEC_PATH) -> ContractValidator:
@@ -204,6 +233,13 @@ def build_frozen_answers(
         answers.append(("listDocuments", f"/v1/budget/{ars}/documents", list_documents(data, ars)))
         answers.append(
             ("getTaxOverview", f"/v1/budget/{ars}/tax-overview", get_tax_overview(data, ars))
+        )
+        answers.append(
+            (
+                "getTopics",
+                f"/v1/budget/{ars}/topics",
+                get_topics(data, ars, product_areas=areas_table, require_released=True),
+            )
         )
 
         for plan_year in entry["plan_years"]:

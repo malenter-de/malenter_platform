@@ -187,6 +187,18 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
     `others`, structural breaks (such as cameral-budget figures before
     double-entry adoption) under `breaks`, and all applied corrections under
     `corrections`.
+- **Curated everyday topics (`getTopics`):**
+  validated topic definitions from `instances/<name>/topics.toml` are stored per
+  release in `published.haushalt_topic_release` and `published.haushalt_topic`
+  (any dead `codes`, `unit_names`, or `items` selector aborts `haushalt release`
+  before commit). In `api/`, `getTopics` (`/v1/budget/{ars}/topics.json`)
+  delivers the computed per-year topic totals, original plan amounts, own
+  income and municipal subsidy, deduplicated parts with structured qualifiers,
+  composition changes, comparable core series, account breakdowns (sharing the
+  preliminary-report tax-overview fallback with `getIncome`), per-item
+  multi-year courses, and net interest figures. `haushalt.freeze` refuses to
+  freeze a release missing `published.haushalt_topic_release`, and the portal
+  refuses to build from a frozen folder missing `topics.json`.
 
 ## Versioning and address stability
 

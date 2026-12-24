@@ -189,6 +189,34 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         default: {$ref: "#/components/responses/Problem"}
 
+  /v1/budget/{ars}/topics:
+    get:
+      operationId: getTopics
+      tags: [budget]
+      summary: Curated everyday topics resolved and aggregated across every released year.
+      description: >-
+        Every curated everyday topic declared by the municipality's instance
+        configuration (`topics.toml`), validated during release and computed
+        across all released plans, supplementary budgets, annual accounts and
+        planning years. Deduplicates matched task-lens nodes by ancestor
+        dominance (zero double counting), extracts account-line breakdowns and
+        preliminary-report tax-overview fallbacks for item topics, aggregates
+        whole-budget loan interest and interest income for interest topics,
+        tracks own income and municipal subsidy for expense topics, detects
+        composition changes across years, and builds the comparable core
+        series and per-item multi-year course.
+      x-frozen: true
+      parameters:
+        - {$ref: "#/components/parameters/ars"}
+      responses:
+        "200":
+          description: The municipality's curated topics and their figures per year.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TopicList"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        default: {$ref: "#/components/responses/Problem"}
+
   /v1/budget/{ars}/plans/{plan_year}:
     get:
       operationId: getPlan
@@ -2343,6 +2371,16 @@ components:
         has_null_page:
           type: boolean
           description: True when at least one contributing line carries a null (derived) page.
+    TaxOverviewKnownAccount:
+      type: object
+      description: >-
+        One account-mapped line accepted from a supplementary budget's
+        preliminary-report tax overview (including 0 EUR accounts cut to zero).
+      additionalProperties: false
+      required: [item, amount_eur]
+      properties:
+        item: {type: string, minLength: 1}
+        amount_eur: {type: integer}
     IncomeTaxOverviewSource:
       type: object
       description: >-
@@ -2357,6 +2395,20 @@ components:
         page: {type: integer, minimum: 1}
         precision_eur: {type: integer, minimum: 1}
         document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        known_accounts:
+          type: array
+          description: >-
+            All account-mapped lines accepted from the preliminary-report overview
+            for this row (including 0 EUR accounts), so clients never re-run
+            overview acceptance rules.
+          items: {$ref: "#/components/schemas/TaxOverviewKnownAccount"}
+        unit_slugs:
+          type: array
+          description: >-
+            Slugs of the budget units whose printed row was verified against
+            this preliminary-report overview, so unit pages only apply
+            preliminary-report account replacements to matching units.
+          items: {type: string}
     IncomeAccount:
       type: object
       description: >-
@@ -2704,6 +2756,14 @@ components:
             null when no part is positive. Used as the ring segment threshold
             denominator so every positive part is measured against the whole
             kind rather than general-finance accounts alone.
+        parts_supplement:
+          description: >-
+            Account-level supplement notice data computed by the backend for this
+            income kind on supplemented plan views, sharing the single Python
+            account-lines supplement builder with topic notices.
+          oneOf:
+            - {$ref: "#/components/schemas/TopicPartsSupplement"}
+            - {type: "null"}
     LevyAccount:
       type: object
       description: >-
@@ -2835,6 +2895,13 @@ components:
           description: >-
             Set when the surrounding income view shows annual accounts while
             levies come from a provisional plan actual column of that plan year.
+        parts_supplement:
+          description: >-
+            Account-level supplement notice data computed by the backend across
+            transfer levies and interest paid on supplemented plan views.
+          oneOf:
+            - {$ref: "#/components/schemas/TopicPartsSupplement"}
+            - {type: "null"}
     IncomeView:
       type: object
       description: >-
@@ -2924,6 +2991,808 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/IncomeView"}
             - {type: "null"}
+    TopicMeasure:
+      type: string
+      enum: [expenses, income, interest]
+      description: Primary financial measure a curated topic aggregates.
+    TopicPart:
+      type: object
+      description: >-
+        One deduplicated task-lens node matched by a curated topic in a
+        fiscal year's active column, with its figures, original-plan figures
+        when changed by a supplement, and product-area metadata.
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - code
+        - label
+        - unit_slug
+        - unit_key
+        - unit_name
+        - building_for
+        - area_code
+        - area_label
+        - canonical_key
+        - income_eur
+        - expenses_eur
+        - result_eur
+        - original_income_eur
+        - original_expenses_eur
+        - replaced_supplement
+        - replaced_derived
+        - replaced_page
+        - replaced_supplement_page
+      properties:
+        id: {type: string, minLength: 1}
+        kind: {$ref: "#/components/schemas/NodeKind"}
+        code: {type: [string, "null"]}
+        label: {type: string}
+        unit_slug: {type: [string, "null"]}
+        unit_key: {type: [string, "null"]}
+        unit_name: {type: [string, "null"]}
+        building_for: {type: [string, "null"]}
+        area_code: {type: [string, "null"]}
+        area_label: {type: [string, "null"]}
+        canonical_key: {type: string, minLength: 1}
+        income_eur: {type: [integer, "null"]}
+        expenses_eur: {type: [integer, "null"]}
+        result_eur: {type: [integer, "null"]}
+        original_income_eur: {type: [integer, "null"]}
+        original_expenses_eur: {type: [integer, "null"]}
+        replaced_supplement: {type: [integer, "null"], minimum: 1}
+        replaced_derived: {type: boolean}
+        replaced_page: {type: [integer, "null"], minimum: 1}
+        replaced_supplement_page: {type: [integer, "null"], minimum: 1}
+    TopicPartRef:
+      type: object
+      description: >-
+        Language-neutral structured identity of a part in a topic's multi-year
+        course, composition diff or comparable core series.
+      additionalProperties: false
+      required: [key, label, qualifier_kind, qualifier, is_other_group]
+      properties:
+        key: {type: string, minLength: 1}
+        label: {type: string}
+        qualifier_kind:
+          oneOf:
+            - {type: string, enum: [building, area, code]}
+            - {type: "null"}
+        qualifier: {type: [string, "null"]}
+        is_other_group: {type: boolean}
+    TopicAccountEntry:
+      type: object
+      description: >-
+        One printed account line, supplement row-fallback entry, or grouped
+        "other" bucket inside an `items` topic's active-year breakdown.
+      additionalProperties: false
+      required:
+        - id
+        - key
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - amount_eur
+        - row
+        - block
+        - slug_en
+        - unit_slug
+        - unit_code
+        - unit_name
+        - pages
+        - is_other_group
+        - grouped_count
+        - is_row_fallback
+        - original_row_amount_eur
+        - supplement_number
+        - supplement_page
+        - original_page
+      properties:
+        id: {type: string, minLength: 1}
+        key: {type: string, minLength: 1}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        amount_eur: {type: integer}
+        row: {type: [integer, "null"], minimum: 1}
+        block:
+          oneOf:
+            - {$ref: "#/components/schemas/RowBlock"}
+            - {type: "null"}
+        slug_en: {type: [string, "null"]}
+        unit_slug: {type: [string, "null"]}
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: [string, "null"]}
+        pages:
+          type: array
+          items: {type: integer, minimum: 1}
+        is_other_group: {type: boolean}
+        grouped_count: {type: integer, minimum: 1}
+        is_row_fallback: {type: boolean}
+        original_row_amount_eur: {type: [integer, "null"]}
+        supplement_number: {type: [integer, "null"], minimum: 1}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    TopicCutToZeroItem:
+      type: object
+      description: One matched account line explicitly cut from non-zero to 0 EUR by a supplement.
+      additionalProperties: false
+      required: [key, item, label, display_label, label_truncated, is_other_group]
+      properties:
+        key: {type: string, minLength: 1}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        is_other_group: {type: boolean}
+    TopicDroppedOriginalItem:
+      type: object
+      description: One non-zero original-plan account line dropped by a supplementary budget.
+      additionalProperties: false
+      required:
+        - id
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - row
+        - block
+        - slug_en
+        - row_label
+        - original_amount_eur
+        - unit_slug
+        - unit_code
+        - unit_name
+        - page
+        - matched
+      properties:
+        id: {type: string, minLength: 1}
+        item: {type: string}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        row: {type: integer, minimum: 1}
+        block:
+          oneOf:
+            - {$ref: "#/components/schemas/RowBlock"}
+            - {type: "null"}
+        slug_en: {type: [string, "null"]}
+        row_label: {type: [string, "null"]}
+        original_amount_eur: {type: integer}
+        unit_slug: {type: string}
+        unit_code: {type: [string, "null"]}
+        unit_name: {type: string}
+        page: {type: [integer, "null"], minimum: 1}
+        matched: {type: boolean}
+    TopicDroppedRowSummary:
+      type: object
+      description: In-force row-level total of a row whose single accounts were dropped by a supplement.
+      additionalProperties: false
+      required: [row, label, amount_eur]
+      properties:
+        row: {type: integer, minimum: 1}
+        label: {type: string}
+        amount_eur: {type: integer}
+    TopicCoveredBlockSlug:
+      type: object
+      additionalProperties: false
+      required: [block, slug_en]
+      properties:
+        block: {$ref: "#/components/schemas/RowBlock"}
+        slug_en: {type: string, minLength: 1}
+    TopicAccountSource:
+      type: object
+      additionalProperties: false
+      required: [slug, code, name, pages, has_null_page]
+      properties:
+        slug: {type: string}
+        code: {type: [string, "null"]}
+        name: {type: string}
+        pages:
+          type: array
+          items: {type: integer, minimum: 1}
+        has_null_page: {type: boolean}
+    TopicAccountsBreakdown:
+      type: object
+      description: >-
+        Printed account-line breakdown (or supplement row-fallback / partial-dropped /
+        unreported outcome) for an `items` topic in one fiscal year.
+      additionalProperties: false
+      required:
+        - mode
+        - entries
+        - total_eur
+        - original_total_eur
+        - listed_entries_sum_eur
+        - total_is_exact_printed
+        - has_calculated_remainder
+        - cut_to_zero_by_supplement
+        - cut_to_zero_items
+        - dropped_original_items
+        - dropped_row_summaries
+        - dropped_supplement_number
+        - changed_supplement_number
+        - covered_rows
+        - covered_block_slugs
+        - sources
+        - unreported_count
+        - tax_overview_source
+      properties:
+        mode: {type: string, enum: [items, rows-fallback, partial-dropped, unreported]}
+        entries:
+          type: array
+          items: {$ref: "#/components/schemas/TopicAccountEntry"}
+        total_eur: {type: [integer, "null"]}
+        original_total_eur: {type: [integer, "null"]}
+        dropped_original_total_eur:
+          type: [integer, "null"]
+          description: >-
+            Sum of `original_amount_eur` across `dropped_original_items` in
+            whole euros, or null when `dropped_original_items` is empty. Used
+            as the total of the dropped single-accounts table so it always
+            equals the listed rows even when other rows of the topic keep
+            their accounts or take them from a preliminary report.
+        listed_entries_sum_eur: {type: [integer, "null"]}
+        total_is_exact_printed: {type: boolean}
+        has_calculated_remainder: {type: boolean}
+        cut_to_zero_by_supplement: {type: boolean}
+        cut_to_zero_items:
+          type: array
+          items: {$ref: "#/components/schemas/TopicCutToZeroItem"}
+        dropped_original_items:
+          type: array
+          items: {$ref: "#/components/schemas/TopicDroppedOriginalItem"}
+        dropped_row_summaries:
+          type: array
+          items: {$ref: "#/components/schemas/TopicDroppedRowSummary"}
+        dropped_supplement_number: {type: [integer, "null"], minimum: 1}
+        changed_supplement_number: {type: [integer, "null"], minimum: 1}
+        covered_rows:
+          type: array
+          items: {type: integer, minimum: 1}
+        covered_block_slugs:
+          type: array
+          items: {$ref: "#/components/schemas/TopicCoveredBlockSlug"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/TopicAccountSource"}
+        unreported_count: {type: integer, minimum: 0}
+        tax_overview_source:
+          oneOf:
+            - {$ref: "#/components/schemas/IncomeTaxOverviewSource"}
+            - {type: "null"}
+    TopicDroppedRowInfo:
+      type: object
+      additionalProperties: false
+      required: [row, label, plain_de, plain_en]
+      properties:
+        row: {type: integer, minimum: 1}
+        label: {type: string}
+        plain_de: {type: [string, "null"]}
+        plain_en: {type: [string, "null"]}
+    TopicSupplementChange:
+      type: object
+      description: One before/after change line for a topic's parts-level supplement notice.
+      additionalProperties: false
+      required:
+        - item
+        - label
+        - display_label
+        - label_truncated
+        - is_interest_fallback_label
+        - in_force_eur
+        - original_eur
+        - derived
+        - is_tax_overview_rounded
+      properties:
+        item: {type: [string, "null"]}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        is_interest_fallback_label: {type: boolean}
+        in_force_eur: {type: [integer, "null"]}
+        original_eur: {type: [integer, "null"]}
+        derived: {type: boolean}
+        is_tax_overview_rounded: {type: boolean}
+    TopicPartsSupplement:
+      type: object
+      description: >-
+        Precomputed supplement change summary directly above a topic page's
+        parts/ring section (children, account lines, interest, or partial dropped).
+      additionalProperties: false
+      required:
+        - kind
+        - supplement_number
+        - supplement_document_sha256
+        - any_derived
+        - all_derived
+        - supplement_pages
+        - original_pages
+        - has_tax_overview_filled_rows
+        - dropped_rows
+        - changes
+      properties:
+        kind: {type: string, enum: [children, account_lines, interest, partial_dropped]}
+        supplement_number: {type: integer, minimum: 1}
+        supplement_document_sha256: {type: [string, "null"]}
+        any_derived: {type: boolean}
+        all_derived: {type: boolean}
+        supplement_pages:
+          type: array
+          items: {type: [integer, "null"]}
+        original_pages:
+          type: array
+          items: {type: [integer, "null"]}
+        has_tax_overview_filled_rows: {type: boolean}
+        dropped_rows:
+          type: array
+          items: {$ref: "#/components/schemas/TopicDroppedRowInfo"}
+        changes:
+          type: array
+          items: {$ref: "#/components/schemas/TopicSupplementChange"}
+    TopicYearSupplement:
+      type: object
+      description: >-
+        Precomputed before/after total change of a supplemented plan year for
+        the topic's multi-year course supplement notice.
+      additionalProperties: false
+      required:
+        - plan_year
+        - supplement_number
+        - in_force_eur
+        - original_eur
+        - derived
+        - supplement_page
+        - original_page
+      properties:
+        plan_year: {type: integer}
+        supplement_number: {type: integer, minimum: 1}
+        in_force_eur: {type: [integer, "null"]}
+        original_eur: {type: [integer, "null"]}
+        derived: {type: boolean}
+        supplement_page: {type: [integer, "null"], minimum: 1}
+        original_page: {type: [integer, "null"], minimum: 1}
+    TopicYear:
+      type: object
+      description: >-
+        One fiscal year's resolved figures, matched units, account breakdown,
+        own income and subsidy, net interest, supplement status and composition
+        changes for a curated topic.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - is_planning
+        - is_missing
+        - in_course
+        - has_page
+        - source_plan_year
+        - source_role
+        - supplement
+        - best_basis
+        - missing_reason_kind
+        - missing_reason_plan_year
+        - missing_reason_supplement
+        - restated_from_plan_year
+        - amount_eur
+        - original_amount_eur
+        - unit_total_eur
+        - actual_eur
+        - planned_eur
+        - planning_eur
+        - own_income_eur
+        - subsidy_eur
+        - actual_own_income_eur
+        - actual_subsidy_eur
+        - planned_own_income_eur
+        - planned_subsidy_eur
+        - planning_own_income_eur
+        - planning_subsidy_eur
+        - interest_paid_eur
+        - interest_income_eur
+        - net_interest_eur
+        - actual_interest_income_eur
+        - actual_net_interest_eur
+        - planned_interest_income_eur
+        - planned_net_interest_eur
+        - planning_interest_income_eur
+        - planning_net_interest_eur
+        - parts
+        - covered_node_ids
+        - leaf_unit_slugs
+        - accounts
+        - parts_supplement
+        - year_supplement
+        - part_resolution
+        - part_count
+        - course_parts
+        - composition_changed
+        - added_parts
+        - removed_parts
+        - core_actual_eur
+        - core_planned_eur
+        - core_planning_eur
+      properties:
+        fiscal_year: {type: integer}
+        is_planning: {type: boolean}
+        is_missing: {type: boolean}
+        in_course: {type: boolean}
+        has_page: {type: boolean}
+        source_plan_year: {type: [integer, "null"]}
+        source_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        supplement: {type: [integer, "null"], minimum: 1}
+        best_basis:
+          oneOf:
+            - {type: string, enum: [actual, plan, planning]}
+            - {type: "null"}
+        missing_reason_kind:
+          oneOf:
+            - {type: string, enum: [supplement_dropped, items_unreported, no_plan, held_back, unreported, not_in_plan]}
+            - {type: "null"}
+        missing_reason_plan_year: {type: [integer, "null"]}
+        missing_reason_supplement: {type: [integer, "null"], minimum: 1}
+        restated_from_plan_year: {type: [integer, "null"]}
+        amount_eur:
+          type: [integer, "null"]
+          description: >-
+            Primary topic headline amount in whole euros for this year's detail
+            view (`source_plan_year` / `source_role`, matching `parts` and
+            `accounts`). May differ from `actual_eur` or `whole_budget_interest`
+            when the detail view comes from a budget plan (for instance paying
+            units of an interest topic) while annual accounts exist for the
+            year's course series.
+        original_amount_eur:
+          type: [integer, "null"]
+          description: >-
+            Pre-supplement original plan amount in whole euros corresponding to
+            `amount_eur`, or null when unchanged or not supplemented.
+        unit_total_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-unit total in whole euros across matched units when the topic
+            is filtered by `items`, used to state what share of the units the
+            matched accounts cover; null for non-items topics.
+        actual_eur:
+          type: [integer, "null"]
+          description: >-
+            Actual-basis course amount in whole euros (from annual accounts
+            where available, else plan actual column).
+        planned_eur:
+          type: [integer, "null"]
+          description: >-
+            Plan-basis course amount in whole euros (from the year's budget plan
+            column, including applied supplements).
+        planning_eur:
+          type: [integer, "null"]
+          description: >-
+            Medium-term planning-basis course amount in whole euros (from a
+            future planning column).
+        own_income_eur:
+          type: [integer, "null"]
+          description: >-
+            Own income in whole euros for `source_role` across matched expense
+            topic parts; null for income/interest/items topics.
+        subsidy_eur:
+          type: [integer, "null"]
+          description: >-
+            Net subsidy (`amount_eur` minus `own_income_eur`) in whole euros for
+            `source_role` on expense topics; negative when own income exceeds
+            expenses.
+        actual_own_income_eur:
+          type: [integer, "null"]
+          description: Actual-basis own income in whole euros for the multi-year course.
+        actual_subsidy_eur:
+          type: [integer, "null"]
+          description: Actual-basis net subsidy in whole euros for the multi-year course.
+        planned_own_income_eur:
+          type: [integer, "null"]
+          description: Plan-basis own income in whole euros for the multi-year course.
+        planned_subsidy_eur:
+          type: [integer, "null"]
+          description: Plan-basis net subsidy in whole euros for the multi-year course.
+        planning_own_income_eur:
+          type: [integer, "null"]
+          description: Planning-basis own income in whole euros for the multi-year course.
+        planning_subsidy_eur:
+          type: [integer, "null"]
+          description: Planning-basis net subsidy in whole euros for the multi-year course.
+        interest_paid_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget gross interest paid in whole euros for `source_role` on
+            interest topics (matches `amount_eur` on interest topics).
+        interest_income_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget interest income in whole euros for `source_role` on
+            interest topics.
+        net_interest_eur:
+          type: [integer, "null"]
+          description: >-
+            Whole-budget net interest (`interest_income_eur` minus
+            `interest_paid_eur`) in whole euros for `source_role` on interest
+            topics.
+        actual_interest_income_eur:
+          type: [integer, "null"]
+          description: Actual-basis whole-budget interest income in whole euros for the course.
+        actual_net_interest_eur:
+          type: [integer, "null"]
+          description: Actual-basis whole-budget net interest in whole euros for the course.
+        planned_interest_income_eur:
+          type: [integer, "null"]
+          description: Plan-basis whole-budget interest income in whole euros for the course.
+        planned_net_interest_eur:
+          type: [integer, "null"]
+          description: Plan-basis whole-budget net interest in whole euros for the course.
+        planning_interest_income_eur:
+          type: [integer, "null"]
+          description: Planning-basis whole-budget interest income in whole euros for the course.
+        planning_net_interest_eur:
+          type: [integer, "null"]
+          description: Planning-basis whole-budget net interest in whole euros for the course.
+        parts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicPart"}
+        covered_node_ids:
+          type: array
+          items: {type: string}
+        leaf_unit_slugs:
+          type: array
+          items: {type: string}
+        accounts:
+          oneOf:
+            - {$ref: "#/components/schemas/TopicAccountsBreakdown"}
+            - {type: "null"}
+        parts_supplement:
+          oneOf:
+            - {$ref: "#/components/schemas/TopicPartsSupplement"}
+            - {type: "null"}
+        year_supplement:
+          oneOf:
+            - {$ref: "#/components/schemas/TopicYearSupplement"}
+            - {type: "null"}
+        part_resolution: {type: string, enum: [items, rows, units]}
+        part_count: {type: integer, minimum: 0}
+        course_parts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicPartRef"}
+        composition_changed: {type: boolean}
+        added_parts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicPartRef"}
+        removed_parts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicPartRef"}
+        core_actual_eur: {type: [integer, "null"]}
+        core_planned_eur: {type: [integer, "null"]}
+        core_planning_eur: {type: [integer, "null"]}
+    TopicCoreSeries:
+      type: object
+      description: Parts present with non-zero figures in every present year of a topic whose composition changed.
+      additionalProperties: false
+      required: [part_count, parts]
+      properties:
+        part_count: {type: integer, minimum: 1}
+        parts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicPartRef"}
+    TopicItemsCourseYear:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, basis, dropped_supplement_number, precision_eur]
+      properties:
+        fiscal_year: {type: integer}
+        basis: {type: string, enum: [actual, plan, planning, original]}
+        dropped_supplement_number: {type: [integer, "null"], minimum: 1}
+        precision_eur: {type: [integer, "null"], minimum: 1}
+    TopicItemsCourseAmount:
+      type: object
+      additionalProperties: false
+      required: [fiscal_year, amount_eur]
+      properties:
+        fiscal_year: {type: integer}
+        amount_eur: {type: [integer, "null"]}
+    TopicItemsCourseSeries:
+      type: object
+      additionalProperties: false
+      required: [id, key, item, label, display_label, label_truncated, is_other_group, latest_amount_eur, amounts]
+      properties:
+        id: {type: string, minLength: 1}
+        key: {type: string, minLength: 1}
+        item: {type: [string, "null"]}
+        label: {type: string}
+        display_label: {type: [string, "null"]}
+        label_truncated: {type: boolean}
+        is_other_group: {type: boolean}
+        latest_amount_eur: {type: integer}
+        amounts:
+          type: array
+          items: {$ref: "#/components/schemas/TopicItemsCourseAmount"}
+    TopicItemsCourse:
+      type: object
+      description: Multi-year per-item course for an `items` topic across all released years with account detail.
+      additionalProperties: false
+      required: [years, series]
+      properties:
+        years:
+          type: array
+          items: {$ref: "#/components/schemas/TopicItemsCourseYear"}
+        series:
+          type: array
+          items: {$ref: "#/components/schemas/TopicItemsCourseSeries"}
+    Topic:
+      type: object
+      description: One curated everyday topic with its metadata, per-year resolved figures, composition changes and multi-year courses.
+      additionalProperties: false
+      required:
+        - id
+        - name_de
+        - name_en
+        - description_de
+        - description_en
+        - measure
+        - featured
+        - link_development
+        - synonyms_de
+        - synonyms_en
+        - codes
+        - unit_names
+        - items
+        - items_group_rest
+        - years
+        - has_any_planning
+        - has_part_count_variation
+        - has_composition_change
+        - core_series
+        - items_course
+      properties:
+        id: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        name_de: {type: string, minLength: 1}
+        name_en: {type: string, minLength: 1}
+        description_de: {type: string}
+        description_en: {type: string}
+        measure: {$ref: "#/components/schemas/TopicMeasure"}
+        featured: {type: boolean}
+        link_development: {type: boolean}
+        synonyms_de:
+          type: array
+          items: {type: string}
+        synonyms_en:
+          type: array
+          items: {type: string}
+        codes:
+          type: array
+          items: {type: string}
+        unit_names:
+          type: array
+          items: {type: string}
+        items:
+          type: array
+          items: {type: string}
+        items_group_rest: {type: boolean}
+        years:
+          type: array
+          items: {$ref: "#/components/schemas/TopicYear"}
+        has_any_planning: {type: boolean}
+        has_part_count_variation: {type: boolean}
+        has_composition_change: {type: boolean}
+        core_series:
+          oneOf:
+            - {$ref: "#/components/schemas/TopicCoreSeries"}
+            - {type: "null"}
+        items_course:
+          oneOf:
+            - {$ref: "#/components/schemas/TopicItemsCourse"}
+            - {type: "null"}
+    WholeBudgetInterestYear:
+      type: object
+      description: >-
+        Whole-budget interest totals for one fiscal year (paid, received, net),
+        with each field null when the source table does not print that side.
+      additionalProperties: false
+      required: [fiscal_year, paid_eur, received_eur, net_eur]
+      properties:
+        fiscal_year: {type: integer}
+        paid_eur: {type: [integer, "null"]}
+        received_eur: {type: [integer, "null"]}
+        net_eur: {type: [integer, "null"]}
+    QuestionCodeTargetYear:
+      type: object
+      description: >-
+        Per-year aggregation for a code-targeted `[questions]` slot from
+        `instance.toml`, computed by the backend using the same selector,
+        ancestor-deduplication, and 0 EUR placeholder rules as curated topics.
+      additionalProperties: false
+      required:
+        - fiscal_year
+        - source_plan_year
+        - source_role
+        - expenses_eur
+        - own_income_eur
+        - subsidy_eur
+        - parts
+        - top_unit_id
+        - top_node_id
+        - covered_node_ids
+      properties:
+        fiscal_year: {type: integer}
+        source_plan_year: {type: [integer, "null"]}
+        source_role:
+          oneOf:
+            - {$ref: "#/components/schemas/Role"}
+            - {type: "null"}
+        expenses_eur:
+          type: [integer, "null"]
+          description: Sum of expenses in whole euros across deduplicated matched parts for `source_role`.
+        own_income_eur:
+          type: [integer, "null"]
+          description: Sum of own income in whole euros across deduplicated matched parts for `source_role`.
+        subsidy_eur:
+          type: [integer, "null"]
+          description: Expenses minus own income in whole euros when both are reported, else null.
+        parts:
+          type: array
+          description: Non-overlapping matched parts (keeping unreported null parts, dropping moved-zero and 0 EUR placeholder units).
+          items: {$ref: "#/components/schemas/TopicPart"}
+        top_unit_id:
+          type: [string, "null"]
+          description: Node id of the highest-expense matching unit node (used for unit-preferred Q10 slots).
+        top_node_id:
+          type: [string, "null"]
+          description: Node id of the highest-expense matching non-root node (used for Q10 administration).
+        covered_node_ids:
+          type: array
+          items: {type: string}
+    QuestionCodeTarget:
+      type: object
+      description: >-
+        Pre-aggregated answers for one code-targeted `[questions]` slot declared
+        in `instance.toml`, so the questions page never resolves or sums codes
+        client-side.
+      additionalProperties: false
+      required: [slot, codes, years]
+      properties:
+        slot:
+          type: string
+          enum: [childcare, schools, administration, council, fire, roads, sport, culture]
+        codes:
+          type: array
+          items: {type: string}
+        years:
+          type: array
+          items: {$ref: "#/components/schemas/QuestionCodeTargetYear"}
+    TopicList:
+      type: object
+      description: >-
+        Read-API answer for `GET /v1/budget/{ars}/topics`: every curated
+        everyday topic declared for the municipality, resolved and aggregated
+        across all released years.
+      additionalProperties: false
+      required: [release, area, topics]
+      properties:
+        release: {$ref: "#/components/schemas/Release"}
+        area: {$ref: "#/components/schemas/Area"}
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/Topic"}
+        whole_budget_interest:
+          type: array
+          description: >-
+            Whole-budget interest totals (paid, received, net) per fiscal year,
+            computed once by the backend from annual accounts (with financial
+            block fallback for planned years) so clients never re-sum interest
+            across budget trees or accounts.
+          items: {$ref: "#/components/schemas/WholeBudgetInterestYear"}
+        question_targets:
+          type: array
+          description: >-
+            Pre-aggregated answers for code-targeted `[questions]` slots from
+            `instance.toml`, computed by the backend using the same topic rules.
+          items: {$ref: "#/components/schemas/QuestionCodeTarget"}
     Problem:
       type: object
       description: RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right.

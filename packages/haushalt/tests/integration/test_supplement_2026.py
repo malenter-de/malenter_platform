@@ -50,7 +50,9 @@ from haushalt.answers import (
     DocumentRow,
     DroppedItemRow,
     IncomeCheckRow,
+    PublishedQuestionSlotRow,
     PublishedRelease,
+    PublishedTopicRow,
     SupplementOverallRow,
     UnitRow,
 )
@@ -117,6 +119,9 @@ class _InMemoryReleaseDB:
         self.published_dropped_items: list[tuple[Any, ...]] = []
         self.published_supplement_overall: list[tuple[Any, ...]] = []
         self.published_income_checks: list[tuple[Any, ...]] = []
+        self.published_topics: list[tuple[Any, ...]] = []
+        self.published_question_slots: list[tuple[Any, ...]] = []
+        self.published_topic_releases: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -298,6 +303,8 @@ class _InMemoryReleaseDB:
                     return self
                 elif "INSERT INTO published.haushalt_document" in sql:
                     db.published_documents.append(tuple(params))
+                elif "INSERT INTO published.haushalt_topic_release" in sql:
+                    db.published_topic_releases.append(tuple(params))
                 elif "INSERT INTO published.haushalt_amount" in sql and "SELECT" in sql:
                     release_id, ars, plan_year, doc_sha, tids = (
                         params[0],
@@ -390,6 +397,10 @@ class _InMemoryReleaseDB:
                     db.published_supplement_overall.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_income_check" in sql:
                     db.published_income_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_topic" in sql:
+                    db.published_topics.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_question_slot" in sql:
+                    db.published_question_slots.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -425,6 +436,10 @@ class _InMemoryReleaseDB:
                 code=r[5],
                 name=str(r[6]),
                 parent_slug=r[7],
+                is_whole_budget=bool(r[8]) if len(r) > 8 else False,
+                moved_to_year=r[9] if len(r) > 9 else None,
+                moved_to_key=r[10] if len(r) > 10 else None,
+                building_for_slug=r[11] if len(r) > 11 else None,
             )
             for r in self.published_units
         )
@@ -515,6 +530,36 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_income_checks
         )
+        published_topics = tuple(
+            PublishedTopicRow(
+                ars=str(r[1]),
+                topic_id=str(r[2]),
+                position=int(r[3]),
+                name_de=str(r[4]),
+                name_en=str(r[5]),
+                description_de=str(r[6]),
+                description_en=str(r[7]),
+                measure=str(r[8]),
+                featured=bool(r[9]),
+                link_development=bool(r[10]),
+                synonyms_de=tuple(r[11]),
+                synonyms_en=tuple(r[12]),
+                codes=tuple(r[13]),
+                unit_names=tuple(r[14]),
+                items=tuple(r[15]),
+                items_group_rest=bool(r[16]),
+            )
+            for r in sorted(self.published_topics, key=lambda x: int(x[3]))
+        )
+        published_question_slots = tuple(
+            PublishedQuestionSlotRow(
+                ars=str(r[1]),
+                slot=str(r[2]),
+                topic_id=None if r[3] is None else str(r[3]),
+                codes=tuple(r[4]),
+            )
+            for r in sorted(self.published_question_slots, key=lambda x: str(x[2]))
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -532,6 +577,9 @@ class _InMemoryReleaseDB:
             dropped_items=dropped_items,
             supplement_overall=supplement_overall,
             income_checks=income_checks,
+            topics=published_topics,
+            question_slots=published_question_slots,
+            topics_released=bool(self.published_topic_releases),
         )
 
 
@@ -548,7 +596,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
     instance_with_corrections: Path,
 ) -> None:
     """Requirement 7: real 2026 plan + 1st supplementary budget hold-back and in-force release."""
-    instance = load_instance(instance_with_corrections)
+    instance = replace(load_instance(instance_with_corrections), questions=())
     all_corrections = load_corrections(instance_with_corrections, instance=instance)
     # Scope corrections to the years loaded in this test (2025 and 2026).
     corrections_25_26 = tuple(c for c in all_corrections if c.plan_year in (2025, 2026))
@@ -606,6 +654,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         out_dir=tmp_path / "rel_without",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_without.released is True
     assert res_without.out_dir is not None
@@ -649,6 +698,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         out_dir=tmp_path / "rel_inc",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_inc.released is True
     assert res_inc.out_dir is not None
@@ -705,6 +755,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         out_dir=tmp_path / "rel_no_su",
         released_at=NOW,
         corrections=corrections_without_su,
+        topics=(),
     )
     assert res_no_su.released is True
     p2026_no_su = next(p for p in res_no_su.plans if p.plan_year == 2026)
@@ -742,6 +793,7 @@ def test_archived_2026_supplementary_budget_holdback_and_in_force_release(
         out_dir=tmp_path / "rel_exact",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_exact.released is True
     assert res_exact.out_dir is not None

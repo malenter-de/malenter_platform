@@ -11,7 +11,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
 import { lensRoute, topicRoute, unitRoute } from "../i18n/routes.ts";
-import type { Node, TaxOverview, UnitDetail } from "./api/index.ts";
+import type { Node, Topic } from "./api/index.ts";
 import {
 	type ColumnRef,
 	getColumnExpensesOrNull,
@@ -22,24 +22,43 @@ import {
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
 import { formatEuroExact, formatEuroShort } from "./format.ts";
-import type { AreaEnglishNames, LevelPlainNames, UnitSynonymConfig } from "./instance-config.ts";
+import {
+	type AreaEnglishNames,
+	codeMatchesPattern,
+	type LevelPlainNames,
+	type UnitSynonymConfig,
+} from "./instance-config.ts";
 import type { DirectoryQuestionShortcut } from "./questions.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
-	buildDeptTrailBySlug,
 	buildTopicSearchText,
-	codeMatchesPattern,
-	extractTopicAccountParts,
-	isMovedZeroUnit,
-	isTopicItemsMode,
-	resolvedTopicTotal,
-	resolveTopicParts,
+	findTopicYear,
 	topicDisplayDescription,
 	topicDisplayName,
+	topicYearColorSlot,
 } from "./topics.ts";
-import type { TopicConfig } from "./topics-toml.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
+
+export function isMovedZeroUnit(node: Node, expenses: number | null): boolean {
+	return node.kind === "unit" && Boolean(node.unit?.moved_to) && (expenses === null || expenses === 0);
+}
+
+function buildDeptTrailBySlug(deptIndex: LensIndex | null | undefined): Map<string, string[]> {
+	const map = new Map<string, string[]>();
+	if (!deptIndex) return map;
+	for (const node of deptIndex.byId.values()) {
+		if (node.kind !== "unit" || !node.unit?.slug) continue;
+		const trail = getTrail(deptIndex, node.id);
+		const labels = trail
+			.filter((step) => step.kind !== "root" && step.id !== node.id)
+			.map((step) => normalizePrintedLabel(step.label));
+		if (labels.length > 0 && !map.has(node.unit.slug)) {
+			map.set(node.unit.slug, labels);
+		}
+	}
+	return map;
+}
 
 export const ALPHABET = [
 	"A",
@@ -291,13 +310,11 @@ export function prepareDirectory(params: {
 	col: ColumnRef;
 	fiscalYear: number;
 	locale: Locale;
-	topics?: readonly TopicConfig[];
+	topics?: readonly Topic[];
 	unitSynonyms?: readonly UnitSynonymConfig[];
 	questionShortcuts?: readonly DirectoryQuestionShortcut[];
-	unitDetailsBySlug?: ReadonlyMap<string, UnitDetail>;
 	areasEn?: AreaEnglishNames | null;
 	levelNames?: LevelPlainNames | null;
-	taxOverview?: TaxOverview | null;
 }): PreparedDirectory {
 	const {
 		taskIndex,
@@ -308,37 +325,24 @@ export function prepareDirectory(params: {
 		topics = [],
 		unitSynonyms = [],
 		questionShortcuts = [],
-		unitDetailsBySlug,
 		areasEn,
 		levelNames,
-		taxOverview,
 	} = params;
 	const t = copy[locale];
 	const dirCopy = t.directory;
 	const dataLang = locale === "de" ? undefined : "de";
 
-	// 0. Resolve curated topics and map covered node ids -> topic synonyms for directory search.
+	// 0. Format precomputed curated topics and map covered node ids -> topic names for directory search.
 	const topicEntries: DirectoryTopicEntry[] = [];
 	const synonymsByNodeId = new Map<string, Set<string>>();
 	for (const topic of topics) {
-		const resolved = resolveTopicParts(topic, taskIndex, col);
-		if (resolved.parts.length === 0) continue;
-		const accountParts =
-			taskIndex && unitDetailsBySlug && isTopicItemsMode(topic)
-				? extractTopicAccountParts({
-						topic,
-						resolved,
-						taskIndex,
-						detailsBySlug: unitDetailsBySlug,
-						col,
-						locale,
-						taxOverview,
-					})
-				: null;
+		const yearData = findTopicYear(topic, fiscalYear);
+		if (!yearData || !yearData.has_page || yearData.parts.length === 0) continue;
+		const accountParts = yearData.accounts;
 		const name = topicDisplayName(topic, locale);
 		const description = topicDisplayDescription(topic, locale);
-		const primaryTotal = accountParts ? accountParts.totalAmount : resolvedTopicTotal(resolved);
-		const count = accountParts ? accountParts.entries.length : resolved.parts.length;
+		const primaryTotal = yearData.amount_eur;
+		const count = accountParts ? accountParts.entries.length : yearData.parts.length;
 		const partsLabel = accountParts
 			? accountParts.mode === "partial-dropped"
 				? t.topics.dirPartialDropped
@@ -365,14 +369,14 @@ export function prepareDirectory(params: {
 			amountExact: primaryTotal !== null ? formatEuroExact(primaryTotal, locale) : null,
 			notReportedLabel: t.lensView.notReported,
 			href: topicRoute(locale, fiscalYear, topic.id),
-			colorSlot: resolved.colorSlot,
-			searchText: buildTopicSearchText(resolved, accountParts),
+			colorSlot: topicYearColorSlot(topic, yearData, taskIndex),
+			searchText: buildTopicSearchText(topic, yearData),
 		});
 		// Attach only the topic's canonical names (not part-specific synonyms such as
 		// "Sporthalle" or "Zinsen") to covered A–Z rows so sibling entries do not pick up
 		// false synonym hits; all topic synonyms remain indexed on the curated topic row itself.
-		const topicTerms = [topic.nameDe, topic.nameEn];
-		for (const coveredId of resolved.coveredNodeIds) {
+		const topicTerms = [topic.name_de, topic.name_en];
+		for (const coveredId of yearData.covered_node_ids) {
 			let set = synonymsByNodeId.get(coveredId);
 			if (!set) {
 				set = new Set<string>();

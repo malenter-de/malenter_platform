@@ -1,0 +1,11 @@
+# Curated topic for the multi-municipality test fixture (L6: ensures test_fixture_sync
+# guards real topic aggregation figures across both fixture municipalities).
+
+[[topics]]
+id = "verwaltung"
+name_de = "Verwaltung"
+name_en = "Administration"
+description_de = "Gremien und Verwaltung."
+description_en = "Councils and administration."
+measure = "expenses"
+codes = ["1.1.1"]

@@ -1,0 +1,25 @@
+table: published.haushalt_question_slot
+description: >-
+  Validated [questions] slot targets copied from the instance's instance.toml
+  during release, so the read API and freeze aggregate code-targeted question
+  slots using the same topic rules without client-side tree summing.
+primary_key: [release_id, ars, slot]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: slot
+    type: text
+    description: Question slot name from [questions] in instance.toml.
+    codes: [childcare, schools, administration, council, fire, roads, sport, culture]
+  - name: topic_id
+    type: text
+    nullable: true
+    description: Referenced curated topic id when the slot points at a topic, else NULL.
+  - name: codes
+    type: "text[]"
+    description: Product-framework code patterns when the slot aggregates codes directly without a topic page.

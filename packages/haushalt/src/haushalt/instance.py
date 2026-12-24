@@ -397,6 +397,27 @@ class PortalConfig:
     feedback: tuple[tuple[str, str], ...] = ()
 
 
+QUESTION_SLOTS: tuple[str, ...] = (
+    "childcare",
+    "schools",
+    "administration",
+    "council",
+    "fire",
+    "roads",
+    "sport",
+    "culture",
+)
+
+
+@dataclass(frozen=True)
+class QuestionSlotConfig:
+    """One validated entry of ``[questions]`` in ``instance.toml``."""
+
+    slot: str
+    topic_id: str | None = None
+    codes: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class InstanceConfig:
     """Validated configuration of one platform instance."""
@@ -409,6 +430,7 @@ class InstanceConfig:
     datasets: tuple[DatasetConfig, ...] = ()
     portal: PortalConfig = PortalConfig()
     units: UnitsConfig = UnitsConfig()
+    questions: tuple[QuestionSlotConfig, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -810,6 +832,61 @@ def _optional_str_list(
             raise _field_error(path, f"{field}[{index}]", "must be a non-empty string")
         items.append(entry.strip())
     return tuple(items)
+
+
+def parse_questions_table(raw: Mapping[str, Any], path: Path) -> tuple[QuestionSlotConfig, ...]:
+    """Parse and validate the optional ``[questions]`` table of ``instance.toml``."""
+    if "questions" not in raw:
+        return ()
+    q_raw = raw["questions"]
+    if not isinstance(q_raw, Mapping):
+        raise _field_error(path, "questions", "must be a table")
+    allowed_set = set(QUESTION_SLOTS)
+    out: list[QuestionSlotConfig] = []
+    for slot_key, entry in q_raw.items():
+        if not isinstance(slot_key, str) or slot_key not in allowed_set:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}",
+                f"is unknown (allowed: {', '.join(QUESTION_SLOTS)})",
+            )
+        if not isinstance(entry, Mapping):
+            raise _field_error(path, f"questions.{slot_key}", "must be a table")
+        has_topic = "topic" in entry
+        has_codes = "codes" in entry
+        if has_topic == has_codes:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}",
+                "must set exactly one of 'topic' or 'codes'",
+            )
+        unknown_k = sorted(set(entry) - {"topic", "codes"})
+        if unknown_k:
+            raise _field_error(
+                path,
+                f"questions.{slot_key}.{unknown_k[0]}",
+                "is unknown (allowed: topic, codes)",
+            )
+        if has_topic:
+            topic_id = _require_non_empty_str(entry, "topic", path, f"questions.{slot_key}.topic")
+            out.append(QuestionSlotConfig(slot=slot_key, topic_id=topic_id))
+        else:
+            codes_raw = entry["codes"]
+            if not isinstance(codes_raw, list) or not codes_raw:
+                raise _field_error(
+                    path, f"questions.{slot_key}.codes", "must be a non-empty array of strings"
+                )
+            codes: list[str] = []
+            for idx, c in enumerate(codes_raw):
+                if not isinstance(c, str) or not c.strip():
+                    raise _field_error(
+                        path, f"questions.{slot_key}.codes[{idx}]", "must be a non-empty string"
+                    )
+                codes.append(c.strip())
+            out.append(QuestionSlotConfig(slot=slot_key, codes=tuple(codes)))
+    order = {slot: idx for idx, slot in enumerate(QUESTION_SLOTS)}
+    out.sort(key=lambda q: order[q.slot])
+    return tuple(out)
 
 
 def load_instance(instance_dir: Path) -> InstanceConfig:
@@ -1227,6 +1304,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
                         )
 
     datasets = parse_datasets(raw, path, error_type=InstanceConfigError)
+    questions = parse_questions_table(raw, path)
 
     return InstanceConfig(
         root=instance_dir,
@@ -1253,6 +1331,7 @@ def load_instance(instance_dir: Path) -> InstanceConfig:
             feedback=portal_localized["feedback"],
         ),
         units=UnitsConfig(moved=tuple(moved_units), buildings=tuple(building_units)),
+        questions=questions,
     )
 
 
@@ -2356,3 +2435,186 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         toml_path=toml_path,
         state_path=state_path,
     )
+
+
+TOPIC_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+ALLOWED_TOPIC_MEASURES = frozenset({"expenses", "income", "interest"})
+_TOPIC_FIELDS = frozenset(
+    {
+        "id",
+        "name_de",
+        "name_en",
+        "description_de",
+        "description_en",
+        "measure",
+        "synonyms_de",
+        "synonyms_en",
+        "codes",
+        "unit_names",
+        "items",
+        "items_group_rest",
+        "featured",
+        "link_development",
+    }
+)
+
+
+class TopicsConfigError(InstanceConfigError):
+    """Raised when ``topics.toml`` is malformed or declares an invalid topic entry."""
+
+
+@dataclass(frozen=True)
+class TopicConfig:
+    """One curated everyday topic parsed from ``instances/<name>/topics.toml``."""
+
+    id: str
+    name_de: str
+    name_en: str
+    description_de: str = ""
+    description_en: str = ""
+    measure: str = "expenses"
+    synonyms_de: tuple[str, ...] = ()
+    synonyms_en: tuple[str, ...] = ()
+    codes: tuple[str, ...] = ()
+    unit_names: tuple[str, ...] = ()
+    items: tuple[str, ...] = ()
+    items_group_rest: bool = False
+    featured: bool = True
+    link_development: bool = False
+
+
+def _topic_str(raw: Mapping[str, Any], key: str, source: Path, topic_id: str) -> str:
+    val = raw.get(key)
+    if val is None:
+        return ""
+    if not isinstance(val, str):
+        raise TopicsConfigError(f'{source}: topic "{topic_id}" field "{key}" must be a string')
+    return val.strip()
+
+
+def _topic_str_list(
+    raw: Mapping[str, Any], key: str, source: Path, topic_id: str
+) -> tuple[str, ...]:
+    val = raw.get(key)
+    if val is None:
+        return ()
+    if not isinstance(val, list) or any(not isinstance(item, str) for item in val):
+        raise TopicsConfigError(
+            f'{source}: topic "{topic_id}" field "{key}" must be a list of strings'
+        )
+    return tuple(item.strip() for item in val if item.strip())
+
+
+def _topic_bool(
+    raw: Mapping[str, Any], key: str, source: Path, topic_id: str, *, default: bool
+) -> bool:
+    val = raw.get(key)
+    if val is None:
+        return default
+    if not isinstance(val, bool):
+        raise TopicsConfigError(f'{source}: topic "{topic_id}" field "{key}" must be a boolean')
+    return val
+
+
+def parse_topics_toml(raw: str, source: Path | str = "topics.toml") -> tuple[TopicConfig, ...]:
+    """Parse and validate a ``topics.toml`` string into ordered :class:`TopicConfig` rows."""
+    source_path = Path(source)
+    try:
+        doc = tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as exc:
+        raise TopicsConfigError(f"{source_path}: invalid TOML ({exc})") from exc
+
+    raw_topics = doc.get("topics")
+    if raw_topics is None:
+        return ()
+    if not isinstance(raw_topics, list):
+        raise TopicsConfigError(
+            f'{source_path}: expected "topics" to be an array of tables ([[topics]])'
+        )
+
+    topics: list[TopicConfig] = []
+    seen_ids: set[str] = set()
+    for idx, entry in enumerate(raw_topics):
+        if not isinstance(entry, Mapping):
+            raise TopicsConfigError(f"{source_path}: topics[{idx}] must be a TOML table")
+        raw_id = entry.get("id")
+        if not isinstance(raw_id, str) or not TOPIC_ID_PATTERN.fullmatch(raw_id.strip()):
+            raise TopicsConfigError(
+                f"{source_path}: topics[{idx}].id must be a lowercase kebab-case identifier "
+                f"(got {raw_id!r})"
+            )
+        topic_id = raw_id.strip()
+        if topic_id in seen_ids:
+            raise TopicsConfigError(f'{source_path}: duplicate topic id "{topic_id}"')
+        seen_ids.add(topic_id)
+
+        unknown_keys = sorted(set(entry) - _TOPIC_FIELDS)
+        if unknown_keys:
+            raise TopicsConfigError(
+                f'{source_path}: topic "{topic_id}" has unknown fields: {", ".join(unknown_keys)}'
+            )
+
+        name_de = _topic_str(entry, "name_de", source_path, topic_id)
+        name_en = _topic_str(entry, "name_en", source_path, topic_id)
+        if not name_de or not name_en:
+            raise TopicsConfigError(
+                f'{source_path}: topic "{topic_id}" requires both name_de and name_en'
+            )
+
+        raw_measure = entry.get("measure")
+        if raw_measure is None:
+            measure = "expenses"
+        elif isinstance(raw_measure, str) and raw_measure in ALLOWED_TOPIC_MEASURES:
+            measure = raw_measure
+        else:
+            raise TopicsConfigError(
+                f'{source_path}: invalid measure {raw_measure!r} in topic "{topic_id}" '
+                "(expected 'expenses', 'income', or 'interest')"
+            )
+
+        codes = _topic_str_list(entry, "codes", source_path, topic_id)
+        unit_names = _topic_str_list(entry, "unit_names", source_path, topic_id)
+        items = _topic_str_list(entry, "items", source_path, topic_id)
+        items_group_rest = _topic_bool(
+            entry, "items_group_rest", source_path, topic_id, default=False
+        )
+        featured = _topic_bool(entry, "featured", source_path, topic_id, default=True)
+        link_development = _topic_bool(
+            entry, "link_development", source_path, topic_id, default=False
+        )
+        if measure != "interest" and not codes and not unit_names:
+            raise TopicsConfigError(
+                f'{source_path}: topic "{topic_id}" must specify at least one code or unit_name'
+            )
+
+        topics.append(
+            TopicConfig(
+                id=topic_id,
+                name_de=name_de,
+                name_en=name_en,
+                description_de=_topic_str(entry, "description_de", source_path, topic_id),
+                description_en=_topic_str(entry, "description_en", source_path, topic_id),
+                measure=measure,
+                synonyms_de=_topic_str_list(entry, "synonyms_de", source_path, topic_id),
+                synonyms_en=_topic_str_list(entry, "synonyms_en", source_path, topic_id),
+                codes=codes,
+                unit_names=unit_names,
+                items=items,
+                items_group_rest=items_group_rest,
+                featured=featured,
+                link_development=link_development,
+            )
+        )
+    return tuple(topics)
+
+
+def load_topics_config(instance_dir: Path) -> tuple[TopicConfig, ...]:
+    """Load and validate ``topics.toml`` inside ``instance_dir`` (empty tuple when absent)."""
+    topics_path = instance_dir / "topics.toml"
+    if not topics_path.is_file():
+        return ()
+    try:
+        raw = topics_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise TopicsConfigError(f"Could not read {topics_path}: {exc}") from exc
+    return parse_topics_toml(raw, source=topics_path)

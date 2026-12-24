@@ -7,10 +7,12 @@ import path from "node:path";
 import process from "node:process";
 import {
 	INCOME_REFREEZE_HINT,
+	TOPICS_REFREEZE_HINT,
 	validateDocumentCorrections,
 	validateIncomePayload,
 	validateKindEntries,
 	validateTableLines,
+	validateTopicsPayload,
 } from "../row-blocks.ts";
 import {
 	assertArs,
@@ -70,6 +72,8 @@ export type Plan = operations["getPlan"]["responses"]["200"]["content"]["applica
 export type PlanComparisonCheck = components["schemas"]["PlanComparisonCheck"];
 export type PlanSummary = components["schemas"]["PlanSummary"];
 export type PreviousYearCheck = components["schemas"]["PreviousYearCheck"];
+export type QuestionCodeTarget = components["schemas"]["QuestionCodeTarget"];
+export type QuestionCodeTargetYear = components["schemas"]["QuestionCodeTargetYear"];
 export type Release = components["schemas"]["Release"];
 export type ReplacedAmount = components["schemas"]["ReplacedAmount"];
 export type ReplacedFinancialFigures = components["schemas"]["ReplacedFinancialFigures"];
@@ -83,12 +87,36 @@ export type SupplementRef = components["schemas"]["SupplementRef"];
 export type Table = components["schemas"]["Table"];
 export type TaxOverview = operations["getTaxOverview"]["responses"]["200"]["content"]["application/json"];
 export type TaxOverviewCorrection = components["schemas"]["TaxOverviewCorrection"];
+export type TaxOverviewKnownAccount = components["schemas"]["TaxOverviewKnownAccount"];
 export type TaxOverviewLine = components["schemas"]["TaxOverviewLine"];
 export type TaxOverviewObservation = components["schemas"]["TaxOverviewObservation"];
 export type TaxOverviewYearValue = components["schemas"]["TaxOverviewYearValue"];
+export type Topic = components["schemas"]["Topic"];
+export type TopicAccountEntry = components["schemas"]["TopicAccountEntry"];
+export type TopicAccountSource = components["schemas"]["TopicAccountSource"];
+export type TopicAccountsBreakdown = components["schemas"]["TopicAccountsBreakdown"];
+export type TopicCoreSeries = components["schemas"]["TopicCoreSeries"];
+export type TopicCoveredBlockSlug = components["schemas"]["TopicCoveredBlockSlug"];
+export type TopicCutToZeroItem = components["schemas"]["TopicCutToZeroItem"];
+export type TopicDroppedOriginalItem = components["schemas"]["TopicDroppedOriginalItem"];
+export type TopicDroppedRowInfo = components["schemas"]["TopicDroppedRowInfo"];
+export type TopicDroppedRowSummary = components["schemas"]["TopicDroppedRowSummary"];
+export type TopicItemsCourse = components["schemas"]["TopicItemsCourse"];
+export type TopicItemsCourseAmount = components["schemas"]["TopicItemsCourseAmount"];
+export type TopicItemsCourseSeries = components["schemas"]["TopicItemsCourseSeries"];
+export type TopicItemsCourseYear = components["schemas"]["TopicItemsCourseYear"];
+export type TopicList = operations["getTopics"]["responses"]["200"]["content"]["application/json"];
+export type TopicMeasure = components["schemas"]["TopicMeasure"];
+export type TopicPart = components["schemas"]["TopicPart"];
+export type TopicPartRef = components["schemas"]["TopicPartRef"];
+export type TopicPartsSupplement = components["schemas"]["TopicPartsSupplement"];
+export type TopicSupplementChange = components["schemas"]["TopicSupplementChange"];
+export type TopicYear = components["schemas"]["TopicYear"];
+export type TopicYearSupplement = components["schemas"]["TopicYearSupplement"];
 export type UnitDetail = operations["getUnit"]["responses"]["200"]["content"]["application/json"];
 export type UnitMove = components["schemas"]["UnitMove"];
 export type UnitRef = components["schemas"]["UnitRef"];
+export type WholeBudgetInterestYear = components["schemas"]["WholeBudgetInterestYear"];
 export type YearSource = components["schemas"]["YearSource"];
 
 export interface SelectedMunicipality {
@@ -227,6 +255,41 @@ export async function getTaxOverview(ars: string): Promise<TaxOverview | null> {
 	} catch (error) {
 		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
 	}
+}
+
+/**
+ * Read the municipality's curated everyday topics (`getTopics`), validated during
+ * release and pre-aggregated across every released plan, supplement and accounts year.
+ * Aborts loudly with an explicit release-and-freeze-again instruction when the
+ * frozen release predates `topics.json`.
+ */
+export async function getTopics(ars: string): Promise<TopicList> {
+	assertArs(ars);
+	const apiDir = resolveApiDir();
+	const opPath = `/v1/budget/${ars}/topics`;
+	const filePath = path.join(apiDir, "v1", "budget", ars, "topics.json");
+	let content: string;
+	try {
+		content = await readFile(filePath, "utf8");
+	} catch (error) {
+		if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+			throw new Error(
+				`Missing frozen topics answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}"). ${TOPICS_REFREEZE_HINT}`,
+				{ cause: error },
+			);
+		}
+		throw new Error(`Failed to read frozen API answer at "${filePath}" (HAUSHALT_API_DIR="${apiDir}").`, {
+			cause: error,
+		});
+	}
+	let parsed: TopicList;
+	try {
+		parsed = JSON.parse(content) as TopicList;
+	} catch (error) {
+		throw new Error(`Invalid JSON in frozen API answer at "${filePath}".`, { cause: error });
+	}
+	validateTopicsPayload(parsed, opPath);
+	return parsed;
 }
 
 /** Read one fiscal year's released annual accounts, its statements by kind and cross-document checks. */

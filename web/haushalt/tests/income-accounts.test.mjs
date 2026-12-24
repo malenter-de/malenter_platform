@@ -39,6 +39,7 @@ import {
 	OVERALL_RESULT_META,
 	PARTIAL_RESULT_META,
 } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -1179,38 +1180,56 @@ test("L3: multi-year account course keeps the newest non-empty label when a late
 	const p23 = makeTopicPlan(2023, 2023, "actual", "", 1_900_000);
 	const topicBudget = {
 		area: { ars: "999990000000", name: "Musterstadt" },
-		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z" },
-		plans: [],
+		release: { label: "test-rel", released_at: "2026-01-15T00:00:00Z", licence: "CC-BY-4.0" },
+		plans: [2021, 2022, 2023].map((py) => ({
+			plan_year: py,
+			document: {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py}`,
+				official_url: "https://example.invalid/p.pdf",
+				sha256: String(py).repeat(16),
+				pages: 10,
+				fetched_at: "2026-01-01T00:00:00Z",
+				tables: 1,
+				held_back: 0,
+				held_back_tables: [],
+			},
+			supplements: [],
+			totals: [],
+		})),
 		years: [2021, 2022, 2023].map((yr) => ({
 			fiscal_year: yr,
 			status: "actual",
 			best: { plan_year: yr, role: "actual", totals: { income: 1_500_000, expenses: 0, result: 1_500_000 } },
+			planned: null,
 		})),
 	};
-	const topicCourse = prepareTopicItemsCourse({
-		topic: {
-			id: "steuern",
-			nameDe: "Steuern",
-			nameEn: "Taxes",
-			synonymsDe: [],
-			synonymsEn: [],
-			measure: "income",
-			codes: ["6.1.1"],
-			unitNames: [],
-			items: ["4013000"],
-		},
-		fiscalYear: 2023,
+	const topicFromBackend = buildSyntheticTopicsList({
+		topicsToml: `
+[[topics]]
+id = "steuern"
+name_de = "Steuern"
+name_en = "Taxes"
+measure = "income"
+codes = ["6.1.1"]
+items = ["4013000"]
+`,
 		budget: topicBudget,
-		snapshots: new Map([
-			[2021, p21.snapshot],
-			[2022, p22.snapshot],
-			[2023, p23.snapshot],
+		taskTreesByPlanYear: new Map([
+			[2021, p21.snapshot.taskIndex],
+			[2022, p22.snapshot.taskIndex],
+			[2023, p23.snapshot.taskIndex],
 		]),
 		detailsByPlanYear: new Map([
 			[2021, p21.details],
 			[2022, p22.details],
 			[2023, p23.details],
 		]),
+	}).topics[0];
+	const topicCourse = prepareTopicItemsCourse({
+		topic: topicFromBackend,
+		fiscalYear: 2023,
 		baseColorSlot: "income",
 		locale: "de",
 	});

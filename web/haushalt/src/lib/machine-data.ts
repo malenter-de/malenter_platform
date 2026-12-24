@@ -6,9 +6,7 @@
 
 import { copy } from "../copy/index.ts";
 import { type GlossaryTermId, glossaryAnchor, glossaryTermIds, routes, topicRoute } from "../i18n/routes.ts";
-import type { Area, Budget, NodeKind, Release, TopicConfig } from "./api/index.ts";
-import { getNavigableYears, type LensIndex } from "./budget.ts";
-import { resolveTopicParts } from "./topics.ts";
+import type { Area, NodeKind, Release, TopicList, TopicMeasure } from "./api/index.ts";
 
 export interface GlossaryJsonTerm {
 	id: GlossaryTermId;
@@ -54,7 +52,7 @@ export interface TopicPageJson {
 
 export interface TopicJsonEntry {
 	id: string;
-	measure: TopicConfig["measure"];
+	measure: TopicMeasure;
 	de: {
 		name: string;
 		description: string;
@@ -127,75 +125,59 @@ export function buildGlossaryJson(release: Release, site: URL | undefined): Glos
 }
 
 /**
- * Build the machine-readable topics payload for `/themen.json` using the same
- * navigable-year and `resolveTopicParts()` rule as `getTopicPaths()` so every
- * listed page URL exists in the built site.
+ * Build the machine-readable topics payload for `/themen.json` directly from
+ * the backend's frozen `GET /v1/budget/{ars}/topics` answer so every listed
+ * page URL matches `getTopicPaths()` with zero client-side aggregation.
  */
-export function buildTopicsJson(
-	release: Release,
-	area: Area,
-	topics: readonly TopicConfig[],
-	budget: Budget,
-	taskIndexByPlanYear: ReadonlyMap<number, LensIndex>,
-	site: URL | undefined,
-): TopicsJsonDocument {
-	const navigable = getNavigableYears(budget);
-
-	const entries: TopicJsonEntry[] = topics.map((topic) => {
-		const pages: TopicPageJson[] = [];
-		for (const fy of navigable) {
-			const taskIndex = taskIndexByPlanYear.get(fy.best.plan_year);
-			if (!taskIndex) continue;
-			const resolved = resolveTopicParts(topic, taskIndex, {
-				fiscalYear: fy.fiscal_year,
-				role: fy.best.role,
-			});
-			if (resolved.parts.length === 0) continue;
-			pages.push({
-				fiscal_year: fy.fiscal_year,
-				de: absUrl(site, topicRoute("de", fy.fiscal_year, topic.id)),
-				en: absUrl(site, topicRoute("en", fy.fiscal_year, topic.id)),
-				...(fy.best.supplement != null ? { supplement: fy.best.supplement } : {}),
-				matched_parts: resolved.parts.map((part) => ({
-					id: part.node.id,
-					kind: part.node.kind,
+export function buildTopicsJson(topicsList: TopicList, site: URL | undefined): TopicsJsonDocument {
+	const entries: TopicJsonEntry[] = topicsList.topics.map((topic) => {
+		const pages: TopicPageJson[] = topic.years
+			.filter((y) => y.has_page && y.parts.length > 0)
+			.sort((a, b) => b.fiscal_year - a.fiscal_year)
+			.map((y) => ({
+				fiscal_year: y.fiscal_year,
+				de: absUrl(site, topicRoute("de", y.fiscal_year, topic.id)),
+				en: absUrl(site, topicRoute("en", y.fiscal_year, topic.id)),
+				...(y.supplement !== null ? { supplement: y.supplement } : {}),
+				matched_parts: y.parts.map((part) => ({
+					id: part.id,
+					kind: part.kind,
 					code: part.code,
-					label: part.node.label,
-					unit_slug: part.node.unit?.slug ?? null,
+					label: part.label,
+					unit_slug: part.unit_slug,
 				})),
-			});
-		}
+			}));
 
 		return {
 			id: topic.id,
 			measure: topic.measure,
 			de: {
-				name: topic.nameDe,
-				description: topic.descriptionDe,
-				synonyms: [...topic.synonymsDe],
+				name: topic.name_de,
+				description: topic.description_de,
+				synonyms: [...topic.synonyms_de],
 			},
 			en: {
-				name: topic.nameEn,
-				description: topic.descriptionEn,
-				synonyms: [...topic.synonymsEn],
+				name: topic.name_en,
+				description: topic.description_en,
+				synonyms: [...topic.synonyms_en],
 			},
 			codes: [...topic.codes],
-			unit_names: [...topic.unitNames],
-			...(topic.items && topic.items.length > 0 ? { items: [...topic.items] } : {}),
-			...(topic.itemsGroupRest ? { items_group_rest: true } : {}),
+			unit_names: [...topic.unit_names],
+			...(topic.items.length > 0 ? { items: [...topic.items] } : {}),
+			...(topic.items_group_rest ? { items_group_rest: true } : {}),
 			pages,
 		};
 	});
 
 	return {
 		release: {
-			label: release.label,
-			released_at: release.released_at,
-			licence: release.licence,
+			label: topicsList.release.label,
+			released_at: topicsList.release.released_at,
+			licence: topicsList.release.licence,
 		},
 		area: {
-			ars: area.ars,
-			name: area.name,
+			ars: topicsList.area.ars,
+			name: topicsList.area.name,
 		},
 		topics: entries,
 	};

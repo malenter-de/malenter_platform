@@ -32,20 +32,14 @@ import {
 } from "../src/lib/income.ts";
 import {
 	assertNoEqualSupplementNoticeStrings,
-	buildAccountLinesSupplementNotice,
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
-	extractNodeInterestPaidSupplement,
+	formatTopicPartsSupplementNotice,
 } from "../src/lib/supplements.ts";
-import {
-	extractNodeFinancialInterest,
-	prepareTopicAccountExplorer,
-	prepareTopicExplorer,
-	prepareTopicItemsCourse,
-} from "../src/lib/topics.ts";
-import { parseTopicsToml } from "../src/lib/topics-toml.ts";
+import { prepareTopicAccountExplorer, prepareTopicExplorer, prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
-import { enrichApiDir, enrichNode, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList, formatSyntheticAccountLinesSupplementNotice } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -1123,12 +1117,8 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 		const { synthApi, topicsFile, task2026, unit61100, budget } = await buildSupplementNoticesFixture(tmpRoot);
 		await enrichApiDir(synthApi);
 		const arsDir = path.join(synthApi, "v1/budget/999990000000");
-		const topics = parseTopicsToml(await readFile(topicsFile, "utf8"));
-		const steuernTopic = topics.find((t) => t.id === "steuern");
-		assert.ok(steuernTopic);
-
-		const task2025 = indexLensTree(
-			JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8")),
+		const task2025 = JSON.parse(
+			await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
 		);
 		const detail2025 = JSON.parse(
 			await readFile(
@@ -1136,41 +1126,22 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 				"utf8",
 			),
 		);
-		const snapshots = new Map([
-			[
-				2026,
-				{
-					planYear: 2026,
-					heldBack: 0,
-					document: unit61100.document,
-					supplements: unit61100.supplements,
-					taskIndex: indexLensTree(task2026),
-					departmentIndex: null,
-				},
-			],
-			[
-				2025,
-				{
-					planYear: 2025,
-					heldBack: 0,
-					document: detail2025.document,
-					taskIndex: task2025,
-					departmentIndex: null,
-				},
-			],
-		]);
-		const detailsByPlanYear = new Map([
-			[2026, new Map([["produktbudget-61100", unit61100]])],
-			[2025, new Map([["produktbudget-61100", detail2025]])],
-		]);
+		const builtTopics = buildSyntheticTopicsList({
+			topicsToml: await readFile(topicsFile, "utf8"),
+			budget,
+			taskTreesByPlanYear: { 2025: task2025, 2026: task2026 },
+			detailsByPlanYear: {
+				2025: { "produktbudget-61100": detail2025 },
+				2026: { "produktbudget-61100": unit61100 },
+			},
+		}).topics;
+		const steuernTopic = builtTopics.find((t) => t.id === "steuern");
+		assert.ok(steuernTopic);
 
 		for (const locale of ["de", "en"]) {
 			const course = prepareTopicItemsCourse({
 				topic: steuernTopic,
 				fiscalYear: 2026,
-				budget,
-				snapshots,
-				detailsByPlanYear,
 				baseColorSlot: "8",
 				locale,
 			});
@@ -1317,43 +1288,107 @@ test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and
 	const dummyTopic = {
 		id: "null-topic",
 		nameDe: "Null-Thema",
-		nameEn: "Null topic",
+		name_en: "Null topic",
+		description_de: "",
+		description_en: "",
 		measure: "expenses",
-		synonymsDe: [],
-		synonymsEn: [],
+		featured: true,
+		link_development: false,
+		synonyms_de: [],
+		synonyms_en: [],
 		codes: ["1.1.1"],
-		unitNames: [],
+		unit_names: [],
+		items: [],
+		items_group_rest: false,
+		years: [],
+		has_any_planning: false,
+		has_part_count_variation: false,
+		has_composition_change: false,
+		core_series: null,
+		items_course: null,
+	};
+
+	const nullYearData = {
+		fiscal_year: 2026,
+		is_planning: false,
+		is_missing: false,
+		in_course: true,
+		has_page: true,
+		source_plan_year: 2026,
+		source_role: "plan",
+		supplement: null,
+		best_basis: "plan",
+		missing_reason_kind: null,
+		missing_reason_plan_year: null,
+		missing_reason_supplement: null,
+		restated_from_plan_year: null,
+		amount_eur: null,
+		original_amount_eur: null,
+		unit_total_eur: null,
+		actual_eur: null,
+		planned_eur: null,
+		planning_eur: null,
+		own_income_eur: null,
+		subsidy_eur: null,
+		actual_own_income_eur: null,
+		actual_subsidy_eur: null,
+		planned_own_income_eur: null,
+		planned_subsidy_eur: null,
+		planning_own_income_eur: null,
+		planning_subsidy_eur: null,
+		interest_paid_eur: null,
+		interest_income_eur: null,
+		net_interest_eur: null,
+		actual_interest_income_eur: null,
+		actual_net_interest_eur: null,
+		planned_interest_income_eur: null,
+		planned_net_interest_eur: null,
+		planning_interest_income_eur: null,
+		planning_net_interest_eur: null,
+		parts: [
+			{
+				id: dummyNode.id,
+				kind: "unit",
+				code: "1.1.1",
+				label: dummyNode.label,
+				unit_slug: dummyNode.unit?.slug ?? null,
+				unit_key: dummyNode.unit?.key ?? null,
+				unit_name: dummyNode.unit?.name ?? null,
+				building_for: null,
+				area_code: null,
+				area_label: null,
+				canonical_key: "unit:1.1.1",
+				income_eur: null,
+				expenses_eur: null,
+				result_eur: null,
+				original_income_eur: null,
+				original_expenses_eur: null,
+				replaced_supplement: null,
+				replaced_derived: false,
+				replaced_page: null,
+				replaced_supplement_page: null,
+			},
+		],
+		covered_node_ids: ["unit-null"],
+		leaf_unit_slugs: [],
+		accounts: null,
+		parts_supplement: null,
+		year_supplement: null,
+		part_resolution: "units",
+		part_count: 1,
+		course_parts: [],
+		composition_changed: false,
+		added_parts: [],
+		removed_parts: [],
+		core_actual_eur: null,
+		core_planned_eur: null,
+		core_planning_eur: null,
 	};
 
 	for (const locale of ["de", "en"]) {
 		const missingWord = locale === "de" ? "nicht ausgewiesen" : "not reported";
 
-		const topicExp = prepareTopicExplorer(
-			{
-				topic: dummyTopic,
-				parts: [
-					{
-						node: dummyNode,
-						code: "1.1.1",
-						areaLabel: null,
-						areaSlot: "1",
-						income: null,
-						expenses: null,
-						result: null,
-					},
-				],
-				totalIncome: null,
-				totalExpenses: null,
-				totalResult: null,
-				totalSubsidy: null,
-				colorSlot: "1",
-				coveredNodeIds: new Set(["unit-null"]),
-			},
-			dummyTree,
-			2026,
-			locale,
-			false,
-		);
+		const topicExp = prepareTopicExplorer(dummyTopic, nullYearData, dummyTree, 2026, locale, false);
 		assert.equal(topicExp.segments.length, 0);
 		assert.equal(topicExp.centreAmountShort, missingWord);
 		assert.equal(Number.isNaN(topicExp.rows[0].share), false);
@@ -1364,13 +1399,22 @@ test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and
 			accounts: {
 				mode: "unreported",
 				entries: [],
-				totalAmount: null,
-				originalTotalAmount: null,
-				droppedOriginalItems: [],
-				droppedSupplementNumber: null,
-				coveredRows: [],
+				total_eur: null,
+				original_total_eur: null,
+				listed_entries_sum_eur: null,
+				total_is_exact_printed: false,
+				has_calculated_remainder: false,
+				cut_to_zero_by_supplement: false,
+				cut_to_zero_items: [],
+				dropped_original_items: [],
+				dropped_row_summaries: [],
+				dropped_supplement_number: null,
+				changed_supplement_number: null,
+				covered_rows: [],
+				covered_block_slugs: [],
 				sources: [],
-				unreportedCount: 1,
+				unreported_count: 1,
+				tax_overview_source: null,
 			},
 			baseColorSlot: "1",
 			fiscalYear: 2026,
@@ -1625,90 +1669,42 @@ items = ["5372000", "5373000"]
 	}
 });
 
-test("review_1 L7 (unit): extractNodeFinancialInterest and extractNodeInterestPaidSupplement share one interest-paid definition", async () => {
-	const col = { fiscalYear: 2026, role: "plan" };
-	const shapes = [
-		// Single row-21 kind with supplement
-		{
-			id: "u1",
-			kind: "unit",
-			label: "U1",
-			code: "6.1.2",
-			parent: "root",
-			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-			kinds: [
-				{ row: 20, label: "Finanzerträge", sign: 1, feeds: 22, amounts: [120_000] },
+test("review_1 L1 (unit): formatTopicPartsSupplementNotice formats backend interest supplement notice", () => {
+	const notice = formatTopicPartsSupplementNotice({
+		partsSupplement: {
+			kind: "interest",
+			supplement_number: 1,
+			supplement_document_sha256: SUPP_DOC_SHA,
+			any_derived: false,
+			all_derived: false,
+			supplement_pages: [4],
+			original_pages: [14],
+			has_tax_overview_filled_rows: false,
+			dropped_rows: [],
+			changes: [
 				{
-					row: 21,
 					label: "Zinsen",
-					sign: -1,
-					feeds: 22,
-					amounts: [589_100],
-					replaced: [
-						{
-							amount_eur: 908_200,
-							document_sha256: ORIG_DOC_SHA,
-							page: 14,
-							supplement: 1,
-							supplement_document_sha256: SUPP_DOC_SHA,
-							supplement_page: 4,
-						},
-					],
+					item: null,
+					display_label: null,
+					label_truncated: null,
+					in_force_eur: 589_100,
+					original_eur: 908_200,
+					derived: false,
+					is_tax_overview_rounded: false,
+					is_interest_fallback_label: false,
 				},
 			],
 		},
-		// Multiple feeds=22 sign=-1 rows summed together
-		{
-			id: "u2",
-			kind: "unit",
-			label: "U2",
-			code: "6.1.2",
-			parent: "root",
-			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-			kinds: [
-				{ row: 21, label: "Zinsen A", sign: -1, feeds: 22, amounts: [40_000] },
-				{ row: 21, label: "Zinsen B", sign: -1, feeds: 22, amounts: [15_000] },
-			],
-		},
-		// Null interest amount
-		{
-			id: "u3",
-			kind: "unit",
-			label: "U3",
-			code: "6.1.2",
-			parent: "root",
-			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-			kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [null] }],
-		},
-		// No kinds
-		{
-			id: "u4",
-			kind: "unit",
-			label: "U4",
-			code: "1.1.1",
-			parent: "root",
-			figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 100, result: -100 }],
-		},
-	];
-	for (const rawNode of shapes) {
-		const node = enrichNode(rawNode);
-		const pagePaid = extractNodeFinancialInterest(node, col).paid;
-		const noticePaid = extractNodeInterestPaidSupplement(node, col)?.inForce ?? null;
-		assert.equal(
-			pagePaid,
-			noticePaid,
-			`node ${node.id}: page paid (${pagePaid}) must equal notice paid (${noticePaid})`,
-		);
-	}
-
-	// Ensure topics.ts delegates paid extraction instead of duplicating the feeds/sign filter.
-	const topicsSrc = await readFile(path.join(pkgRoot, "src/lib/topics.ts"), "utf8");
-	const fnBody = topicsSrc.match(/export function extractNodeFinancialInterest[\s\S]*?\n\}/)?.[0] ?? "";
-	assert.match(
-		fnBody,
-		/extractNodeInterestPaidSupplement/,
-		"extractNodeFinancialInterest must delegate paid interest to extractNodeInterestPaidSupplement",
-	);
+		topicName: "Zinsen",
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		locale: "de",
+	});
+	assert.ok(notice);
+	assert.equal(notice.topChanges.length, 1);
+	assert.match(notice.topChanges[0].formattedLine, /589\.100/);
+	assert.match(notice.topChanges[0].formattedLine, /908\.200/);
 });
 
 test("a row the unit prints in its overview and again in its account table is one change (unit)", () => {
@@ -1739,7 +1735,7 @@ test("a row the unit prints in its overview and again in its account table is on
 		columns,
 		lines: [line(page, "Steuern", 1, 13_624_100, 13_553_300), line(page, "Zuwendungen", 2, 6_573_700, 6_285_200)],
 	});
-	const notice = buildAccountLinesSupplementNotice({
+	const notice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["u", enrichUnitDetail({ tables: [table(1, false, 582), table(2, true, 584)] })]]),
 		unitSlugs: ["u"],
 		col: { fiscalYear: 2026, role: "plan" },
@@ -1765,4 +1761,69 @@ test("a row the unit prints in its overview and again in its account table is on
 	});
 	const years = buildMultiYearSupplementNotice([entry(582), entry(584)], "de");
 	assert.equal(years.topChanges.length, 1, "nor twice in the line above a chart over the years");
+});
+
+test("review_1 M1: topic parts supplement notice names no page when any changed part lacks a page", () => {
+	const notice = formatTopicPartsSupplementNotice({
+		partsSupplement: {
+			kind: "children",
+			supplement_number: 1,
+			supplement_document_sha256: SUPP_DOC_SHA,
+			any_derived: true,
+			all_derived: false,
+			supplement_pages: [40, 39, null],
+			original_pages: [371, 372, null],
+			has_tax_overview_filled_rows: false,
+			dropped_rows: [],
+			changes: [
+				{
+					item: null,
+					label: "Grundschulen",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 300_000,
+					original_eur: 280_000,
+					derived: false,
+					is_tax_overview_rounded: false,
+				},
+				{
+					item: null,
+					label: "Gymnasien",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 250_000,
+					original_eur: 240_000,
+					derived: false,
+					is_tax_overview_rounded: false,
+				},
+				{
+					item: null,
+					label: "Gesamtschulen/ Gemeinschaftsschulen",
+					display_label: null,
+					label_truncated: false,
+					is_interest_fallback_label: false,
+					in_force_eur: 350_000,
+					original_eur: 607_200,
+					derived: true,
+					is_tax_overview_rounded: false,
+				},
+			],
+		},
+		topicName: "Schulen",
+		planYear: 2026,
+		originalDoc: SAMPLE_ORIGINAL_DOC,
+		supplements: [SAMPLE_SUPPLEMENT],
+		locale: "de",
+	});
+	assert.ok(notice);
+	for (const link of notice.links) {
+		assert.doesNotMatch(
+			link.label,
+			/Seite|page/i,
+			`M1: notice link must not cite pages when a changed part has no page (got "${link.label}")`,
+		);
+		assert.doesNotMatch(link.href, /#page=/, `M1: notice link href must not target a PDF page (got "${link.href}")`);
+	}
 });

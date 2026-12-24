@@ -59,12 +59,16 @@ from haushalt.instance import (
     HoldBack,
     InstanceConfig,
     InstanceConfigError,
+    QuestionSlotConfig,
     Refile,
     SupplementUnit,
     TaxOverviewCell,
     TaxOverviewColumn,
+    TopicConfig,
+    TopicsConfigError,
     load_corrections,
     load_instance,
+    load_topics_config,
     validate_corrections,
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
@@ -117,6 +121,7 @@ from haushalt.tax_overview import (
     reconcile_tax_overviews,
     serialize_calculated_sources,
 )
+from haushalt.topics import TopicsValidationError, validate_topics_against_release
 from malenter import config, db
 from malenter.export import file_digest_and_size, write_csv
 from malenter.release import (
@@ -535,6 +540,7 @@ class ReleaseResult:
     plans: tuple[PlanReleaseSummary, ...]
     accounts_checks: AccountsReleaseChecks = AccountsReleaseChecks()
     income_checks: tuple[IncomeCheckRow, ...] = ()
+    topics_count: int = 0
     tax_overview_rows: int = 0
     tax_overview_corrections: tuple[TaxOverviewCorrectionRecord, ...] = ()
     tax_overview_accounts_diffs: tuple[TaxOverviewAccountsDiff, ...] = ()
@@ -3452,6 +3458,75 @@ def _fetch_load_tax_overviews(
     return result
 
 
+def _insert_published_topics(
+    cur: psycopg.Cursor[Any],
+    *,
+    release_id: int,
+    ars: str,
+    topics: Sequence[TopicConfig],
+    question_slots: Sequence[QuestionSlotConfig] = (),
+) -> None:
+    cur.execute(
+        """
+        INSERT INTO published.haushalt_topic_release (release_id, ars, topic_count)
+        VALUES (%s, %s, %s)
+        """,
+        (release_id, ars, len(topics)),
+    )
+    if topics:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_topic (
+                release_id, ars, topic_id, position, name_de, name_en,
+                description_de, description_en, measure, featured, link_development,
+                synonyms_de, synonyms_en, codes, unit_names, items, items_group_rest
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    topic.id,
+                    pos,
+                    topic.name_de,
+                    topic.name_en,
+                    topic.description_de,
+                    topic.description_en,
+                    topic.measure,
+                    topic.featured,
+                    topic.link_development,
+                    list(topic.synonyms_de),
+                    list(topic.synonyms_en),
+                    list(topic.codes),
+                    list(topic.unit_names),
+                    list(topic.items),
+                    topic.items_group_rest,
+                )
+                for pos, topic in enumerate(topics)
+            ],
+        )
+    if question_slots:
+        cur.executemany(
+            """
+            INSERT INTO published.haushalt_question_slot (
+                release_id, ars, slot, topic_id, codes
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    release_id,
+                    ars,
+                    qs.slot,
+                    qs.topic_id,
+                    list(qs.codes),
+                )
+                for qs in question_slots
+            ],
+        )
+
+
 def _fetch_accounts_single_accounts(
     cur: psycopg.Cursor[Any],
     accounts_loads: Sequence[tuple[int, int, str]],
@@ -3626,6 +3701,7 @@ def release(
     note: str | None = None,
     released_at: datetime | None = None,
     corrections: Sequence[Correction] | None = None,
+    topics: Sequence[TopicConfig] | None = None,
     spec_tables_dir: Path | None = None,
 ) -> ReleaseResult:
     """Release checked budget plans into ``published.*`` and optionally write dataset files.
@@ -3671,6 +3747,7 @@ def release(
         else tuple(corrections)
     )
     validate_corrections(all_corrections, instance)
+    all_topics = load_topics_config(instance.root) if topics is None else tuple(topics)
     hold_backs = tuple(item for item in all_corrections if isinstance(item, HoldBack))
     refiles = tuple(item for item in all_corrections if isinstance(item, Refile))
     amends = tuple(item for item in all_corrections if isinstance(item, Amend))
@@ -3840,6 +3917,17 @@ def release(
             )
             income_checks = compute_income_checks(snapshot) if snapshot is not None else ()
             _insert_income_checks(cur, release_id=release_id, checks=income_checks)
+            if snapshot is not None and (all_topics or instance.questions):
+                validate_topics_against_release(
+                    all_topics, snapshot, question_slots=instance.questions
+                )
+            _insert_published_topics(
+                cur,
+                release_id=release_id,
+                ars=instance.area.ars,
+                topics=all_topics,
+                question_slots=instance.questions,
+            )
 
             if out_dir is not None:
                 tax_overview_csv_rows = [
@@ -3936,6 +4024,7 @@ def release(
         plans=summaries,
         accounts_checks=accounts_checks,
         income_checks=income_checks,
+        topics_count=len(all_topics),
         tax_overview_rows=len(tax_reconciled.rows),
         tax_overview_corrections=tax_reconciled.corrections,
         tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
@@ -4162,6 +4251,9 @@ def format_release_summary(result: ReleaseResult) -> str:
                 f"(gap {gap_str})"
             )
 
+    if result.topics_count:
+        lines.append(f"curated topics: {result.topics_count} validated")
+
     return "\n".join(lines)
 
 
@@ -4226,6 +4318,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (
         config.ConfigError,
         InstanceConfigError,
+        TopicsConfigError,
+        TopicsValidationError,
         CorrectionsError,
         ReleaseError,
         psycopg.Error,

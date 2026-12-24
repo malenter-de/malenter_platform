@@ -31,6 +31,7 @@ import {
 	type Node,
 	type NodeRef,
 	resolveApiDir,
+	type Topic,
 } from "./api/index.ts";
 import {
 	canonicalIncomeKindView,
@@ -55,8 +56,7 @@ import {
 } from "./budget.ts";
 import { findIncomeKindByRow, hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import { resolveTopicParts } from "./topics.ts";
-import type { TopicConfig } from "./topics-toml.ts";
+import { findTopicYear } from "./topics.ts";
 
 /** Threshold above which the year list groups entries under one heading per decade. */
 export const DECADE_GROUP_THRESHOLD = 12;
@@ -1162,39 +1162,26 @@ export function buildDirectoryContext(budget: Budget, ctx: YearContext, locale: 
 }
 
 /** Header year navigation and basis note for a curated topic page (/{year}/themen/{topic}/ and /en/{year}/topics/{topic}/). */
-export async function buildTopicContext(
-	ars: string,
-	budget: Budget,
-	ctx: YearContext,
-	topic: TopicConfig,
-	locale: Locale,
-): Promise<YearPageContext> {
+export function buildTopicContext(budget: Budget, ctx: YearContext, topic: Topic, locale: Locale): YearPageContext {
 	const navigable = getNavigableYears(budget);
 	const planningItems = buildPlanningMenuItems(budget, locale);
 	const currentHref = topicRoute(locale, ctx.fiscalYear, topic.id);
 	const currentBasis = resolvePageBasis(ctx.entry, "default", false, true);
-	const cache = getPlanCache(ars);
 
-	const items: YearMenuItem[] = await Promise.all(
-		navigable.map(async (entry) => {
-			if (entry.fiscal_year === ctx.fiscalYear) {
-				return buildMenuItem(entry.fiscal_year, currentBasis, currentHref, true, false, null, locale);
-			}
-			const loaded = await cache.get(entry.best.plan_year);
-			const resolved = resolveTopicParts(topic, loaded.task, {
-				fiscalYear: entry.fiscal_year,
-				role: entry.best.role,
-			});
-			if (resolved.parts.length > 0) {
-				const href = topicRoute(locale, entry.fiscal_year, topic.id);
-				const targetBasis = resolvePageBasis(entry, "default", false, true);
-				return buildMenuItem(entry.fiscal_year, targetBasis, href, false, false, null, locale);
-			}
-			const fallbackHref = yearRoute(locale, entry.fiscal_year, "default");
-			const targetBasis = resolvePageBasisForHref(entry, fallbackHref, locale);
-			return buildMenuItem(entry.fiscal_year, targetBasis, fallbackHref, false, true, null, locale);
-		}),
-	);
+	const items: YearMenuItem[] = navigable.map((entry) => {
+		if (entry.fiscal_year === ctx.fiscalYear) {
+			return buildMenuItem(entry.fiscal_year, currentBasis, currentHref, true, false, null, locale);
+		}
+		const yearData = findTopicYear(topic, entry.fiscal_year);
+		if (yearData?.has_page && yearData.parts.length > 0) {
+			const href = topicRoute(locale, entry.fiscal_year, topic.id);
+			const targetBasis = resolvePageBasis(entry, "default", false, true);
+			return buildMenuItem(entry.fiscal_year, targetBasis, href, false, false, null, locale);
+		}
+		const fallbackHref = yearRoute(locale, entry.fiscal_year, "default");
+		const targetBasis = resolvePageBasisForHref(entry, fallbackHref, locale);
+		return buildMenuItem(entry.fiscal_year, targetBasis, fallbackHref, false, true, null, locale);
+	});
 
 	const accountsOnlySubpage = isAccountsOnlyActual(ctx.entry);
 	if (accountsOnlySubpage) {

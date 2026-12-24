@@ -6,7 +6,16 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import type { AccountsKindFigures, Correction, Income, IncomeView, KindFigures, RowBlock, Table } from "./api/index.ts";
+import type {
+	AccountsKindFigures,
+	Correction,
+	Income,
+	IncomeView,
+	KindFigures,
+	RowBlock,
+	Table,
+	TopicList,
+} from "./api/index.ts";
 
 export const VALID_ROW_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
 	"ordinary_income",
@@ -55,6 +64,9 @@ const REFREEZE_HINT =
 
 export const INCOME_REFREEZE_HINT =
 	"This data release predates `getIncome` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const TOPICS_REFREEZE_HINT =
+	"This data release predates `getTopics` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
 export function assertValidRowBlock(block: unknown, context: string): asserts block is RowBlock {
 	if (typeof block !== "string" || !VALID_ROW_BLOCKS.has(block as RowBlock)) {
@@ -151,6 +163,35 @@ export function validateIncomePayload(income: Income | null | undefined, context
 	}
 	if (income.original_plan !== null && income.original_plan !== undefined) {
 		validateIncomeView(income.original_plan, `${context} original_plan`);
+	}
+}
+
+/** Validate a frozen `getTopics` answer, failing loudly if it predates `getTopics` or lacks required fields. */
+export function validateTopicsPayload(payload: TopicList | null | undefined, context: string): void {
+	if (!payload || typeof payload !== "object" || !Array.isArray(payload.topics)) {
+		throw new Error(`Missing or invalid topics answer on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
+	if (!Array.isArray(payload.whole_budget_interest)) {
+		throw new Error(`Missing \`whole_budget_interest\` on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
+	if (!Array.isArray(payload.question_targets)) {
+		throw new Error(`Missing \`question_targets\` on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
+	for (const topic of payload.topics) {
+		if (!topic || typeof topic.id !== "string" || !Array.isArray(topic.years)) {
+			throw new Error(`Malformed topic entry on ${context}. ${TOPICS_REFREEZE_HINT}`);
+		}
+		for (const yr of topic.years) {
+			if (
+				!yr ||
+				typeof yr !== "object" ||
+				typeof yr.fiscal_year !== "number" ||
+				!("amount_eur" in yr) ||
+				(yr.amount_eur !== null && typeof yr.amount_eur !== "number")
+			) {
+				throw new Error(`Missing or invalid \`amount_eur\` on ${context} topic "${topic.id}". ${TOPICS_REFREEZE_HINT}`);
+			}
+		}
 	}
 }
 

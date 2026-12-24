@@ -212,10 +212,12 @@ codes = ["5.3.3.00"]
 note_de = "Die Wasserversorgung liegt als Beteiligung bei der Gemeindewerke Malente AöR (Haushaltsplan 2025, PDF-Seite 17)."
 note_en = "Water supply is run by Gemeindewerke Malente AöR as a municipal holding (2025 budget plan, PDF page 17)."
 
-# Which curated topic (topics.toml id) or product-framework codes answer each
-# resident question on /fragen/ (/en/questions/). Validated against topics.toml
-# and all released plan trees at build time; sport and culture stay code-only
-# without topic pages of their own.
+# Which curated topic (released topic id) or product-framework codes answer each
+# resident question on /fragen/ (/en/questions/). Validated during `haushalt release`
+# and stored in `published.haushalt_question_slot` (served as `question_targets` in
+# `topics.json`); changing a code requires running `haushalt release` and
+# `haushalt freeze` again before rebuilding the portal. Sport and culture stay
+# code-only without topic pages of their own.
 [questions]
 childcare = { topic = "kinderbetreuung" }
 schools = { topic = "schulen" }

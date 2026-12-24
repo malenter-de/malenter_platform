@@ -42,10 +42,11 @@ import {
 	renderCompactBriefs,
 } from "../src/lib/compact-brief.ts";
 import { formatEuroExact, formatPercentValue } from "../src/lib/format.ts";
-import { codeMatchesPattern } from "../src/lib/topics.ts";
+import { codeMatchesPattern } from "../src/lib/instance-config.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichLensTree, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -1444,9 +1445,22 @@ function createRealSizeBriefInputs() {
 		});
 	}
 
+	const budget = { release, area, plans: plansSummary, years };
+	const taskTreesByPlanYear = {};
+	for (const [py, snap] of snapshots.entries()) {
+		if (snap.taskIndex) taskTreesByPlanYear[py] = snap.taskIndex;
+	}
+	const builtTopics = buildSyntheticTopicsList({
+		topicConfigs: topics,
+		budget,
+		taskTreesByPlanYear,
+		accountsByYear,
+		detailsByPlanYear,
+	}).topics;
+
 	return {
 		site: siteUrl,
-		budget: { release, area, plans: plansSummary, years },
+		budget,
 		documents,
 		snapshots,
 		accountsByYear,
@@ -1455,7 +1469,7 @@ function createRealSizeBriefInputs() {
 		supplementBundles: supplementBundles.reverse(),
 		population,
 		financeStats,
-		topics,
+		topics: builtTopics,
 	};
 }
 

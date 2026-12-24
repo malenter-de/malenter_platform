@@ -38,6 +38,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -99,7 +100,7 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
     instance_with_corrections: Path,
 ) -> None:
     """Real 2025 plan + 1st supplement 2025 alongside 2026 plan + 1st supplement 2026."""
-    instance = load_instance(instance_with_corrections)
+    instance = replace(load_instance(instance_with_corrections), questions=())
     all_corrections = load_corrections(instance_with_corrections, instance=instance)
     corrections_25_26 = tuple(c for c in all_corrections if c.plan_year in (2025, 2026))
 
@@ -185,6 +186,7 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         out_dir=tmp_path / "rel_without_s25",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_without.released is True
     assert res_without.out_dir is not None
@@ -221,6 +223,7 @@ def test_archived_2025_supplementary_budget_in_force_and_2026_byte_identical(
         out_dir=tmp_path / "rel_with_s25",
         released_at=NOW,
         corrections=corrections_25_26,
+        topics=(),
     )
     assert res_with.released is True
     assert res_with.out_dir is not None

@@ -33,15 +33,13 @@ import {
 	getLens,
 	getPlan,
 	getTaxOverview,
-	getUnit,
+	getTopics,
 	listDocuments,
 	loadAreaEnglishNames,
 	loadLevelConfig,
 	loadQuestionsConfig,
-	loadTopics,
 	loadUnitSynonyms,
 	resolveMunicipality,
-	type UnitDetail,
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, resolveYearContext, selectOverviewHighlights } from "../lib/budget.ts";
 import { prepareDirectory, validateUnitSynonymsAgainstTrees } from "../lib/directory.ts";
@@ -58,7 +56,6 @@ import {
 	hasResultSupplementChanges,
 } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
-import { collectTopicLeafUnits, isTopicItemsMode, resolveTopicParts } from "../lib/topics.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
 
 interface Props {
@@ -71,10 +68,10 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topics, questionsConfig, areasEn, levelConfig, taxOverview, unitSynonyms, financeStats, docList] =
+const [budget, topicsList, questionsConfig, areasEn, levelConfig, taxOverview, unitSynonyms, financeStats, docList] =
 	await Promise.all([
 		getBudget(selected.area.ars),
-		loadTopics(selected.area.ars),
+		getTopics(selected.area.ars),
 		loadQuestionsConfig(selected.area.ars),
 		loadAreaEnglishNames(selected.area.ars),
 		loadLevelConfig(selected.area.ars),
@@ -83,6 +80,7 @@ const [budget, topics, questionsConfig, areasEn, levelConfig, taxOverview, unitS
 		getFinanceStats(selected.area.ars, selected.area.name),
 		listDocuments(selected.area.ars),
 	]);
+const topics = topicsList.topics;
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
 const plan = await getPlan(selected.area.ars, sourcePlanYear);
@@ -109,7 +107,7 @@ if (unitSynonyms.length > 0 || Object.keys(questionsConfig).length > 0) {
 		validateUnitSynonymsAgainstTrees(unitSynonyms, treesByYear);
 	}
 	if (Object.keys(questionsConfig).length > 0) {
-		validateQuestionsConfig(questionsConfig, topics, treesByYear);
+		validateQuestionsConfig(questionsConfig, topics, treesByYear, topicsList.question_targets);
 	}
 }
 
@@ -136,28 +134,14 @@ const questionsModel = prepareQuestionsPageModel({
 	featuredIncome,
 	financeStats,
 	topics,
+	wholeBudgetInterest: topicsList.whole_budget_interest,
+	questionTargets: topicsList.question_targets,
 	questionsConfig,
 	unitSynonyms,
 	taxOverview,
 	areasEn,
 });
 const questionShortcuts = buildDirectoryQuestionShortcuts(questionsModel, locale);
-
-const unitDetailsBySlug = new Map<string, UnitDetail>();
-if (taskIndex && topics.some((tp) => isTopicItemsMode(tp))) {
-	const slugs = new Set<string>();
-	for (const tp of topics) {
-		if (!isTopicItemsMode(tp)) continue;
-		const resolved = resolveTopicParts(tp, taskIndex, ctx.column);
-		for (const u of collectTopicLeafUnits(resolved, taskIndex)) {
-			if (u.unit?.slug) slugs.add(u.unit.slug);
-		}
-	}
-	const loaded = await Promise.all([...slugs].map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)));
-	for (const detail of loaded) {
-		unitDetailsBySlug.set(detail.unit.slug, detail);
-	}
-}
 
 const { planHeader, basisControl } = buildDirectoryContext(budget, ctx, locale);
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
@@ -191,10 +175,8 @@ const directory = prepareDirectory({
 	topics,
 	unitSynonyms,
 	questionShortcuts,
-	unitDetailsBySlug,
 	areasEn,
 	levelNames: levelConfig.levelNames[locale],
-	taxOverview,
 });
 
 const alternates = directoryAlternates(fiscalYear);
