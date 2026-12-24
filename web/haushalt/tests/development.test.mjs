@@ -1760,7 +1760,7 @@ test("Real Malente datasets (when present in .workpack input): model builds all 
 			financeStats: stats,
 			taxOverview,
 			topics: [],
-			supplementBundles: [],
+			supplements: null,
 			locale,
 			site: new URL("https://haushalt.malenter.de"),
 		});
@@ -1818,7 +1818,7 @@ test("M1 & L1 (synthetic CI): compact overview keeps every debt year with concis
 			financeStats: richStats,
 			taxOverview,
 			topics: [],
-			supplementBundles: [],
+			supplements: null,
 			locale,
 			site: new URL("https://haushalt.malenter.de"),
 		});

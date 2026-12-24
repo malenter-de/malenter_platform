@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatTopicPartsSupplementNotice } from "../../src/lib/supplements.ts";
+import { formatTopicPartsSupplementNotice, formatUnitTableSupplementNotice } from "../../src/lib/supplements.ts";
 
 const HELPER_DIR = path.dirname(fileURLToPath(import.meta.url));
 function findUp(startDirs, relPath) {
@@ -433,4 +433,167 @@ export function formatSyntheticAccountLinesSupplementNotice({
 		supplements,
 		locale,
 	});
+}
+
+const SUPPLEMENTS_RUNNER = `
+import json, sys
+from haushalt.supplements_api import build_supplements_answer_from_loaders
+
+inp = json.loads(sys.stdin.read())
+to_int_dict = lambda d: {int(k): v for k, v in (d or {}).items()}
+details = {int(k): v for k, v in (inp.get("details") or {}).items()}
+def _load_unit(py, slug):
+    return (details.get(int(py)) or {}).get(slug)
+
+ans = build_supplements_answer_from_loaders(
+    release=inp["release"],
+    area=inp["area"],
+    budget=inp["budget"],
+    plans_by_year=to_int_dict(inp.get("plans_by_year")),
+    task_trees_by_plan_year=to_int_dict(inp.get("task_trees")),
+    dept_trees_by_plan_year=to_int_dict(inp.get("dept_trees")),
+    orig_plans_by_year=to_int_dict(inp.get("orig_plans")),
+    orig_task_trees_by_plan_year=to_int_dict(inp.get("orig_task_trees")),
+    orig_dept_trees_by_plan_year=to_int_dict(inp.get("orig_dept_trees")),
+    income_by_year=to_int_dict(inp.get("income_by_year")),
+    load_unit=_load_unit,
+    series_payload=inp.get("series_payload"),
+    accounts_docs_by_year=to_int_dict(inp.get("accounts_docs_by_year")),
+    stored_checks=None,
+    require_stored_checks=False,
+)
+sys.stdout.write(json.dumps(ans, ensure_ascii=False))
+`;
+
+/**
+ * Compute a `getSupplements` payload via Python `haushalt.supplements_api` for synthetic tests.
+ */
+export function buildSyntheticSupplements({
+	release,
+	area,
+	budget,
+	plansByYear = {},
+	taskTreesByPlanYear = {},
+	deptTreesByPlanYear = {},
+	origPlansByYear = {},
+	origTaskTreesByPlanYear = {},
+	origDeptTreesByPlanYear = {},
+	incomeByYear = {},
+	detailsByPlanYear = {},
+	seriesPayload = null,
+	accountsDocsByYear = {},
+}) {
+	const toObj = (m) => (m instanceof Map ? Object.fromEntries(m.entries()) : m);
+	const normalizeTrees = (m) => {
+		const out = {};
+		for (const [k, v] of Object.entries(toObj(m))) {
+			if (!v) continue;
+			out[String(k)] = typeof v === "object" && "byId" in v ? { nodes: [...v.byId.values()] } : v;
+		}
+		return out;
+	};
+	const detailsObj = {};
+	for (const [k, v] of Object.entries(toObj(detailsByPlanYear))) {
+		detailsObj[String(k)] = toObj(v);
+	}
+	const payload = JSON.stringify({
+		release,
+		area,
+		budget,
+		plans_by_year: toObj(plansByYear),
+		task_trees: normalizeTrees(taskTreesByPlanYear),
+		dept_trees: normalizeTrees(deptTreesByPlanYear),
+		orig_plans: toObj(origPlansByYear),
+		orig_task_trees: normalizeTrees(origTaskTreesByPlanYear),
+		orig_dept_trees: normalizeTrees(origDeptTreesByPlanYear),
+		income_by_year: toObj(incomeByYear),
+		details: detailsObj,
+		series_payload: seriesPayload,
+		accounts_docs_by_year: toObj(accountsDocsByYear),
+	});
+	const out = execFileSync(VENV_PYTHON, ["-c", SUPPLEMENTS_RUNNER], {
+		cwd: REPO_ROOT,
+		input: payload,
+		encoding: "utf8",
+		maxBuffer: 16 * 1024 * 1024,
+	});
+	return JSON.parse(out);
+}
+
+const UNIT_TABLE_SUPP_RUNNER = `
+import json, sys
+from haushalt.supplements_api import _build_unit_detail_supplements, _index_known_tax_overview_accounts_by_row
+
+inp = json.loads(sys.stdin.read())
+known_raw = inp.get("known_tov_by_row")
+if known_raw is not None:
+    known_tov = {
+        int(row_k): {str(item_k): (int(v["amountEur"]), int(v["precisionEur"])) for item_k, v in inner.items()}
+        for row_k, inner in known_raw.items()
+    }
+elif inp.get("income_view") is not None:
+    known_tov = _index_known_tax_overview_accounts_by_row(
+        inp["income_view"], unit_slug=inp.get("unit_slug")
+    )
+else:
+    known_tov = {}
+
+detail = {"unit": {"slug": inp["unit_slug"], "name": inp["unit_slug"]}, "tables": [inp["table"]]}
+u_detail, *_ = _build_unit_detail_supplements(
+    slug=inp["unit_slug"],
+    unit_node=None,
+    detail=detail,
+    plan_year=int(inp["plan_year"]),
+    known_tov_by_row=known_tov,
+)
+tbl = u_detail["tables"][0] if u_detail and u_detail.get("tables") else None
+sys.stdout.write(json.dumps(tbl, ensure_ascii=False))
+`;
+
+/**
+ * Compute per-table supplement changes via Python `haushalt.supplements_api`
+ * and render them with `formatUnitTableSupplementNotice`.
+ */
+export function formatSyntheticUnitTableSupplementNotice({
+	table,
+	unitSlug = "produktbudget-61100",
+	planYear,
+	originalDoc,
+	supplements,
+	locale,
+	knownTaxOverviewByRow = null,
+	incomeView = null,
+}) {
+	let knownObj = null;
+	if (knownTaxOverviewByRow) {
+		knownObj = {};
+		const entries =
+			knownTaxOverviewByRow instanceof Map ? knownTaxOverviewByRow.entries() : Object.entries(knownTaxOverviewByRow);
+		for (const [rk, inner] of entries) {
+			knownObj[String(rk)] = inner instanceof Map ? Object.fromEntries(inner.entries()) : inner;
+		}
+	}
+	const payload = JSON.stringify({
+		table,
+		unit_slug: unitSlug,
+		plan_year: planYear,
+		known_tov_by_row: knownObj,
+		income_view: incomeView,
+	});
+	const out = execFileSync(VENV_PYTHON, ["-c", UNIT_TABLE_SUPP_RUNNER], {
+		cwd: REPO_ROOT,
+		input: payload,
+		encoding: "utf8",
+		maxBuffer: 16 * 1024 * 1024,
+	});
+	const tableChanges = JSON.parse(out);
+	if (!tableChanges) return null;
+	const sortedSupps = [...supplements].sort((a, b) => a.number - b.number);
+	const planSummary = {
+		plan_year: planYear,
+		original_document: originalDoc,
+		supplements: sortedSupps,
+		latest_supplement: sortedSupps[sortedSupps.length - 1],
+	};
+	return formatUnitTableSupplementNotice({ planSummary, tableChanges, locale });
 }

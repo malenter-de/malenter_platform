@@ -2794,6 +2794,12 @@ def build_income_answer(
     product_areas: Mapping[str, str] | None = None,
     use_stored_checks: bool = True,
     require_stored_checks: bool = False,
+    prebuilt_budget: Mapping[str, Any] | None = None,
+    prebuilt_task_trees: Mapping[int, Mapping[str, Any]] | None = None,
+    prebuilt_accounts: Mapping[int, Mapping[str, Any]] | None = None,
+    prebuilt_tax_overview: Mapping[str, Any] | None = None,
+    prebuilt_units: Mapping[tuple[int, str], Mapping[str, Any]] | None = None,
+    prebuilt_orig_task_trees: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the ``Income`` payload for ``GET /v1/budget/{ars}/income/{fiscal_year}``."""
     from haushalt.answers import (
@@ -2809,7 +2815,7 @@ def build_income_answer(
     )
     from malenter.freeze import ProblemError
 
-    budget = get_budget(data, ars)
+    budget = prebuilt_budget if prebuilt_budget is not None else get_budget(data, ars)
     fy_by_year = {int(fy["fiscal_year"]): fy for fy in budget.get("years") or ()}
     acc_years = {doc.plan_year for doc in data.documents if doc.kind == "annual_accounts"}
     all_years = sorted(set(fy_by_year) | acc_years)
@@ -2822,7 +2828,11 @@ def build_income_answer(
             status=404,
         )
 
-    tax_overview = get_tax_overview(data, ars) if data.tax_overview else None
+    tax_overview = (
+        prebuilt_tax_overview
+        if prebuilt_tax_overview is not None
+        else (get_tax_overview(data, ars) if data.tax_overview else None)
+    )
     stored_checks: dict[tuple[int, str, str, str], IncomeCheckRow] = {}
     if use_stored_checks:
         for row in data.income_checks:
@@ -2830,12 +2840,16 @@ def build_income_answer(
                 stored_checks[(row.fiscal_year, row.view_basis, row.section, row.slug_en)] = row
 
     def _load_task_lens(py: int) -> Mapping[str, Any] | None:
+        if prebuilt_task_trees is not None:
+            return prebuilt_task_trees.get(py)
         plan = get_plan(data, ars, py)
         if "task" not in plan.get("lenses", ()):
             return None
         return get_lens(data, ars, py, "task", product_areas=product_areas)
 
     def _load_unit(py: int, slug: str) -> Mapping[str, Any] | None:
+        if prebuilt_units is not None and (py, slug) in prebuilt_units:
+            return prebuilt_units[(py, slug)]
         return get_unit(data, ars, py, slug, product_areas=product_areas)
 
     fy_entry = fy_by_year.get(fiscal_year)
@@ -2863,6 +2877,8 @@ def build_income_answer(
         return orig_release_cache[py]
 
     def _load_original_task_lens(py: int) -> Mapping[str, Any] | None:
+        if prebuilt_orig_task_trees is not None and py in prebuilt_orig_task_trees:
+            return prebuilt_orig_task_trees[py]
         orig_data = _orig_data(py)
         plan = get_plan(orig_data, ars, py)
         if "task" not in plan.get("lenses", ()):
@@ -2872,7 +2888,11 @@ def build_income_answer(
     def _load_original_unit(py: int, slug: str) -> Mapping[str, Any] | None:
         return get_unit(_orig_data(py), ars, py, slug, product_areas=product_areas)
 
-    accounts_payload = get_accounts(data, ars, fiscal_year) if fiscal_year in acc_years else None
+    accounts_payload = (
+        prebuilt_accounts.get(fiscal_year)
+        if prebuilt_accounts is not None
+        else (get_accounts(data, ars, fiscal_year) if fiscal_year in acc_years else None)
+    )
     return build_income_answer_from_loaders(
         release=_release_dict(data.release),
         area=_area_dict(data.release),

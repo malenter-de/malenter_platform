@@ -112,8 +112,13 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_income_checks,
         _insert_investment_checks,
         _insert_published_topics,
+        _insert_result_checks,
     )
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
     from haushalt.topics import question_slot_from_published_row, topic_config_from_published_row
 
     rel = sample.release
@@ -224,6 +229,9 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                 corr.corrected_eur,
                 corr.note,
                 corr.note_en,
+                corr.unit_is_whole_budget,
+                corr.printed_code,
+                corr.printed_unit_slug,
             )
             for doc in sample.documents
             for pos, corr in enumerate(doc.corrections, start=1)
@@ -237,7 +245,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     statement, part, page,
                     printed_level, printed_key, printed_name,
                     row_no, item_no, label, column_no, fiscal_year, column_kind,
-                    printed_eur, corrected_eur, note, note_en
+                    printed_eur, corrected_eur, note, note_en,
+                    unit_is_whole_budget, printed_code, printed_unit_slug
                 )
                 VALUES (
                     %s, %s, %s, %s,
@@ -245,7 +254,8 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
                     %s, %s, %s,
                     %s, %s, %s,
                     %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s
+                    %s, %s, %s, %s,
+                    %s, %s, %s
                 )
                 """,
                 correction_rows,
@@ -310,6 +320,13 @@ def _seed_published_release(conn: psycopg.Connection[Any], sample: PublishedRele
         _insert_flow_checks(cur, release_id=rel.release_id, checks=flow_checks)
         inv_checks = sample.investment_checks or compute_investment_checks(sample)
         _insert_investment_checks(cur, release_id=rel.release_id, checks=inv_checks)
+        res_checks = sample.result_checks or compute_result_checks(sample)
+        _insert_result_checks(cur, release_id=rel.release_id, checks=res_checks)
+        from haushalt.release import _insert_supplement_checks
+        from haushalt.supplements_api import compute_supplement_checks
+
+        supp_checks = sample.supplement_checks or compute_supplement_checks(sample)
+        _insert_supplement_checks(cur, release_id=rel.release_id, checks=supp_checks)
         _insert_published_topics(
             cur,
             release_id=rel.release_id,
@@ -818,7 +835,12 @@ def build_sample_release() -> PublishedRelease:
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
+    from haushalt.supplements_api import compute_supplement_checks
 
     base = PublishedRelease(
         release=release,
@@ -831,6 +853,8 @@ def build_sample_release() -> PublishedRelease:
         income_checks=compute_income_checks(base),
         flow_checks=compute_flow_checks(base),
         investment_checks=compute_investment_checks(base),
+        result_checks=compute_result_checks(base),
+        supplement_checks=compute_supplement_checks(base),
     )
 
 

@@ -56,6 +56,7 @@ import {
 	getPlan,
 	getPopulation,
 	getSeries,
+	getSupplements,
 	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -117,11 +118,12 @@ import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBas
 import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
-	buildChildrenSupplementNotice,
-	buildFinancialTotalsSupplementNotice,
-	buildKindsSupplementNotice,
-	buildResultTotalsSupplementNotice,
 	buildSourceSupplementItems,
+	findNodeSupplementChanges,
+	findSupplementPlan,
+	formatChangeGroupSupplementNotice,
+	formatChildrenSupplementNotice,
+	formatTotalsSupplementNotice,
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
@@ -150,8 +152,9 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, areasEn, levelConfig] = await Promise.all([
+const [budget, supplementsPayload, population, financeStats, areasEn, levelConfig] = await Promise.all([
 	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadAreaEnglishNames(selected.area.ars),
@@ -238,54 +241,43 @@ const invTermTracker = createSectionTermTracker(locale, `lens-inv-${fiscalYear}-
 const sourceTermTracker = createSectionTermTracker(locale, `lens-src-${fiscalYear}-${currentNode.id}`);
 
 const latestPlanSupplement = getLatestSupplement(plan.supplements);
+const planSuppSummary = findSupplementPlan(supplementsPayload, sourcePlanYear);
+const currentNodeSupp = findNodeSupplementChanges(planSuppSummary, lens, currentNode.id, ctx.column);
+const rootNodeSupp = findNodeSupplementChanges(planSuppSummary, lens, index.root.id, ctx.column);
 const heroSupplementNumber = !heroIsActual
 	? (nodeFigures?.replaced?.supplement ?? latestPlanSupplement?.number ?? null)
 	: null;
 const heroSupplementNotice =
-	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
-		? buildResultTotalsSupplementNotice({
-				figures: nodeFigures,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	!useAccountsAtHero && !heroIsActual
+		? formatTotalsSupplementNotice({
+				planSummary: planSuppSummary,
+				group: currentNodeSupp?.result_totals,
 				locale,
 			})
 		: null;
-const pictureSupplementNotice =
-	!partsIsActual && plan.supplements?.length
-		? buildChildrenSupplementNotice({
-				children: index.childrenByParent.get(currentNode.id) ?? [],
-				col: ctx.column,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
-				locale,
-				index,
-				measure: "expenses",
-			})
-		: null;
+const pictureSupplementNotice = !partsIsActual
+	? formatChildrenSupplementNotice({
+			planSummary: planSuppSummary,
+			group: currentNodeSupp?.children_expenses,
+			locale,
+			index,
+		})
+	: null;
 const entrySupplementNotice = pictureSupplementNotice ?? heroSupplementNotice;
 const currentColIdx = getColumnFigureIndex(currentNode.figures, ctx.column);
-const rootColIdx = getColumnFigureIndex(index.root.figures, ctx.column);
 const flowSupplementNotice =
-	isRoot && lens === "task" && !useAccountsAtHero && !heroIsActual && plan.supplements?.length
-		? (buildKindsSupplementNotice({
-				kinds: index.root.kinds,
-				colIdx: rootColIdx,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	isRoot && lens === "task" && !useAccountsAtHero && !heroIsActual
+		? (formatChangeGroupSupplementNotice({
+				planSummary: planSuppSummary,
+				group: rootNodeSupp?.result_kinds,
 				locale,
 			}) ?? heroSupplementNotice)
 		: null;
 const explainSupplementNotice =
-	!useAccountsAtHero && !heroIsActual && plan.supplements?.length
-		? buildKindsSupplementNotice({
-				kinds: currentNode.kinds,
-				colIdx: currentColIdx,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	!useAccountsAtHero && !heroIsActual
+		? formatChangeGroupSupplementNotice({
+				planSummary: planSuppSummary,
+				group: currentNodeSupp?.result_kinds,
 				locale,
 			})
 		: null;
@@ -462,13 +454,12 @@ const explainProps =
 			);
 const rootInvView = rootInvestmentsPayload ? selectInvestmentsView(rootInvestmentsPayload, ctx.view) : null;
 const rootInvestmentsSupplementNotice =
-	rootInvView && rootInvView.source_kind === "plan" && !rootInvView.is_actual && plan.supplements?.length
-		? buildFinancialTotalsSupplementNotice({
-				figures: rootInvView.figures,
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+	rootInvView && rootInvView.source_kind === "plan" && !rootInvView.is_actual
+		? formatTotalsSupplementNotice({
+				planSummary: planSuppSummary,
+				group: rootNodeSupp?.financial_totals,
 				locale,
+				partition: true,
 			})
 		: null;
 const rootInvestmentsModel = rootInvView

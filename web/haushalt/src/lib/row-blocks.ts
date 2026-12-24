@@ -20,6 +20,8 @@ import type {
 	MoneyFlowView,
 	RowBlock,
 	SeriesList,
+	SupplementCheckStatus,
+	Supplements,
 	Table,
 	TopicList,
 	YearComparisons,
@@ -91,6 +93,15 @@ export const FLOW_REFREEZE_HINT =
 
 export const INVESTMENTS_REFREEZE_HINT =
 	"This data release predates `getInvestments` answers or `published.haushalt_investment_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const SUPPLEMENTS_REFREEZE_HINT =
+	"This data release predates `getSupplements` answers or `published.haushalt_supplement_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+const VALID_SUPPLEMENT_CHECK_STATUSES: ReadonlySet<SupplementCheckStatus> = new Set<SupplementCheckStatus>([
+	"none",
+	"verified",
+	"derived",
+]);
 
 const VALID_FLOW_CHECK_STATUSES: ReadonlySet<FlowCheckStatus> = new Set<FlowCheckStatus>([
 	"ok",
@@ -235,7 +246,7 @@ export function validateTopicsPayload(payload: TopicList | null | undefined, con
 	}
 }
 
-/** Validate a frozen `getSeries` answer, failing loudly if it predates `getSeries`. */
+/** Validate a frozen `getSeries` answer, failing loudly if it predates `getSeries` or lacks required fields. */
 export function validateSeriesPayload(payload: SeriesList | null | undefined, context: string): void {
 	if (
 		!payload ||
@@ -246,9 +257,22 @@ export function validateSeriesPayload(payload: SeriesList | null | undefined, co
 	) {
 		throw new Error(`Missing or invalid series answer on ${context}. ${SERIES_REFREEZE_HINT}`);
 	}
+	if (!payload.nodes.some((n) => n && n.kind === "root")) {
+		throw new Error(`Missing \`root\` node on ${context}. ${SERIES_REFREEZE_HINT}`);
+	}
 	for (const node of payload.nodes) {
 		if (!node || typeof node.id !== "string" || !Array.isArray(node.years) || !Array.isArray(node.parts)) {
 			throw new Error(`Malformed node series entry on ${context}. ${SERIES_REFREEZE_HINT}`);
+		}
+		for (const yr of node.years) {
+			for (const basis of ["actual", "planned"] as const) {
+				const bp = yr?.[basis];
+				if (bp !== null && bp !== undefined && !Array.isArray(bp.expenses_corrections)) {
+					throw new Error(
+						`Missing \`expenses_corrections\` on ${context} node "${node.id}" ${yr.fiscal_year}/${basis}. ${SERIES_REFREEZE_HINT}`,
+					);
+				}
+			}
 		}
 	}
 }
@@ -256,6 +280,32 @@ export function validateSeriesPayload(payload: SeriesList | null | undefined, co
 function validateComparisonView(view: YearComparisonView | null | undefined, context: string): void {
 	if (!view || typeof view !== "object" || !view.lenses || typeof view.lenses !== "object") {
 		throw new Error(`Invalid comparisons view on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+	if (!Array.isArray(view.whole_budget_result_diffs)) {
+		throw new Error(`Missing \`whole_budget_result_diffs\` on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+	for (const [lensName, lens] of Object.entries(view.lenses)) {
+		if (!lens) continue;
+		if (!Array.isArray(lens.nodes) || !lens.nodes.some((node) => node && node.id === "root")) {
+			throw new Error(`Missing root node on ${context} ${lensName} lens. ${COMPARISONS_REFREEZE_HINT}`);
+		}
+		for (const node of lens.nodes) {
+			if (
+				!node ||
+				typeof node !== "object" ||
+				!Array.isArray(node.current_plan_all_result_corrections) ||
+				!Array.isArray(node.current_plan_descendant_corrected_unit_slugs) ||
+				!Array.isArray(node.current_accounts_all_result_corrections) ||
+				!Array.isArray(node.current_accounts_descendant_corrected_unit_slugs) ||
+				typeof node.current_income_corrected !== "boolean" ||
+				typeof node.current_expenses_corrected !== "boolean" ||
+				typeof node.current_result_corrected !== "boolean"
+			) {
+				throw new Error(
+					`Missing correction fields on ${context} ${lensName} node "${node?.id ?? "unknown"}". ${COMPARISONS_REFREEZE_HINT}`,
+				);
+			}
+		}
 	}
 }
 
@@ -275,11 +325,12 @@ function validateFlowView(view: MoneyFlowView | null | undefined, context: strin
 		!view ||
 		typeof view !== "object" ||
 		typeof view.available !== "boolean" ||
+		typeof view.held_back_count !== "number" ||
 		!view.check ||
 		typeof view.check.status !== "string" ||
 		!VALID_FLOW_CHECK_STATUSES.has(view.check.status as FlowCheckStatus)
 	) {
-		throw new Error(`Missing or invalid money-flow check on ${context}. ${FLOW_REFREEZE_HINT}`);
+		throw new Error(`Missing or invalid money-flow check or held_back_count on ${context}. ${FLOW_REFREEZE_HINT}`);
 	}
 	for (const list of [
 		view.left_items,
@@ -314,11 +365,14 @@ function validateInvestmentsView(view: InvestmentsView | null | undefined, conte
 		!view ||
 		typeof view !== "object" ||
 		!Array.isArray(view.units) ||
+		!Array.isArray(view.whole_budget_financial_diffs) ||
 		!view.check ||
 		typeof view.check.status !== "string" ||
 		!VALID_INVESTMENT_CHECK_STATUSES.has(view.check.status as InvestmentUnitsCheckStatus)
 	) {
-		throw new Error(`Missing or invalid investment units check on ${context}. ${INVESTMENTS_REFREEZE_HINT}`);
+		throw new Error(
+			`Missing or invalid investment units check or whole_budget_financial_diffs on ${context}. ${INVESTMENTS_REFREEZE_HINT}`,
+		);
 	}
 }
 
@@ -330,6 +384,94 @@ export function validateInvestmentsPayload(payload: Investments | null | undefin
 	validateInvestmentsView(payload.default, `${context} default`);
 	if (payload.planned !== null && payload.planned !== undefined) {
 		validateInvestmentsView(payload.planned, `${context} planned`);
+	}
+}
+
+const VALID_SUPPLEMENT_SECTION_CHECK_STATUSES = new Set(["none", "unchanged", "verified", "derived"]);
+
+function isNonNegativeInt(value: unknown): value is number {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function validateSupplementCheckSummary(chk: Supplements["checks"][number] | null | undefined, context: string): void {
+	if (
+		!chk ||
+		typeof chk !== "object" ||
+		typeof chk.plan_year !== "number" ||
+		!Number.isInteger(chk.plan_year) ||
+		!isNonNegativeInt(chk.supplement_count) ||
+		typeof chk.status !== "string" ||
+		!VALID_SUPPLEMENT_CHECK_STATUSES.has(chk.status as SupplementCheckStatus) ||
+		typeof chk.result_overall_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.result_overall_status) ||
+		typeof chk.financial_overall_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.financial_overall_status) ||
+		typeof chk.commitment_status !== "string" ||
+		!VALID_SUPPLEMENT_SECTION_CHECK_STATUSES.has(chk.commitment_status) ||
+		!isNonNegativeInt(chk.changed_units_count) ||
+		!isNonNegativeInt(chk.derived_units_count) ||
+		!isNonNegativeInt(chk.changed_tables_count) ||
+		!isNonNegativeInt(chk.dropped_items_count) ||
+		!isNonNegativeInt(chk.tax_overview_changed_count) ||
+		!isNonNegativeInt(chk.tax_overview_unchanged_count)
+	) {
+		throw new Error(`Missing or invalid supplement check entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+	}
+}
+
+/** Validate a frozen `getSupplements` answer, failing loudly if it predates `getSupplements` or lacks stored checks. */
+export function validateSupplementsPayload(payload: Supplements | null | undefined, context: string): void {
+	if (
+		!payload ||
+		typeof payload !== "object" ||
+		!Array.isArray(payload.checks) ||
+		payload.checks.length === 0 ||
+		!Array.isArray(payload.plans) ||
+		!Array.isArray(payload.overview_years) ||
+		!Array.isArray(payload.trend_nodes) ||
+		!Array.isArray(payload.income_kind_years)
+	) {
+		throw new Error(`Missing or invalid supplements answer on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+	}
+	for (const chk of payload.checks) {
+		validateSupplementCheckSummary(chk, `${context} checks`);
+	}
+	for (const plan of payload.plans) {
+		if (
+			!plan ||
+			typeof plan !== "object" ||
+			typeof plan.plan_year !== "number" ||
+			!Array.isArray(plan.supplements) ||
+			plan.supplements.length === 0 ||
+			!plan.latest_supplement ||
+			typeof plan.latest_supplement !== "object" ||
+			!plan.original_document ||
+			typeof plan.original_document !== "object" ||
+			typeof plan.result_changed !== "boolean" ||
+			typeof plan.financial_changed !== "boolean" ||
+			typeof plan.investments_changed !== "boolean" ||
+			typeof plan.loans_changed !== "boolean" ||
+			typeof plan.commitments_changed !== "boolean" ||
+			!plan.result_totals ||
+			typeof plan.result_totals !== "object" ||
+			!Array.isArray(plan.result_totals.rows) ||
+			!Array.isArray(plan.units) ||
+			!Array.isArray(plan.changed_units) ||
+			!Array.isArray(plan.node_changes)
+		) {
+			throw new Error(`Missing or invalid supplement plan entry on ${context}. ${SUPPLEMENTS_REFREEZE_HINT}`);
+		}
+		validateSupplementCheckSummary(plan.check, `${context} plan ${plan.plan_year} check`);
+		for (const u of plan.units) {
+			for (const tbl of u.tables) {
+				for (const chg of tbl.changes) {
+					assertValidRowBlock(chg.block, `${context} plan ${plan.plan_year} unit ${u.slug} change row ${chg.row}`);
+				}
+				for (const drp of tbl.dropped_accounts) {
+					assertValidRowBlock(drp.block, `${context} plan ${plan.plan_year} unit ${u.slug} dropped row ${drp.row}`);
+				}
+			}
+		}
 	}
 }
 

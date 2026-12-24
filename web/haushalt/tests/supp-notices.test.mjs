@@ -32,8 +32,8 @@ import {
 } from "../src/lib/income.ts";
 import {
 	assertNoEqualSupplementNoticeStrings,
-	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
+	formatChildrenSupplementNotice,
 	formatTopicPartsSupplementNotice,
 } from "../src/lib/supplements.ts";
 import { prepareTopicAccountExplorer, prepareTopicExplorer, prepareTopicItemsCourse } from "../src/lib/topics.ts";
@@ -991,7 +991,7 @@ unit_names = []
 	}
 });
 
-test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and buildChildrenSupplementNotice when short forms match", () => {
+test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and formatChildrenSupplementNotice when short forms match", () => {
 	for (const locale of ["de", "en"]) {
 		const multi = buildMultiYearSupplementNotice(
 			[
@@ -1013,38 +1013,42 @@ test("Req 2 (unit): no X statt X in buildMultiYearSupplementNotice and buildChil
 		assert.match(multi.compactText, /6[.,]927[.,]500/, `${locale}: must print exact original`);
 		assert.match(multi.compactText, /−€?32[.,]000/, `${locale}: must print signed difference`);
 
-		const child = {
-			id: "unit-a",
-			kind: "unit",
-			label: "Kita Muster",
-			code: "3.6.5",
-			parent: "root",
-			figures: [
-				{
-					fiscal_year: 2026,
-					role: "plan",
-					income: 100_000,
-					expenses: 1_100_400,
-					result: -1_000_400,
-					replaced: {
-						income: 100_000,
-						expenses: 1_120_000,
-						result: -1_020_000,
-						document_sha256: ORIG_DOC_SHA,
-						page: 20,
-						supplement: 1,
+		const planSummary = {
+			plan_year: 2026,
+			original_document: SAMPLE_ORIGINAL_DOC,
+			supplements: [SAMPLE_SUPPLEMENT],
+			latest_supplement: SAMPLE_SUPPLEMENT,
+		};
+		const childrenNotice = formatChildrenSupplementNotice({
+			planSummary,
+			group: {
+				supplement_number: 1,
+				supplement_document_sha256: SUPP_DOC_SHA,
+				any_derived: false,
+				all_derived: false,
+				supplement_page: 5,
+				original_page: 20,
+				changes: [
+					{
+						key: "unit-a",
+						label: "Kita Muster",
+						measure_key: null,
+						node_id: "unit-a",
+						row: null,
+						block: null,
+						original_eur: 1_120_000,
+						in_force_eur: 1_100_400,
+						diff_eur: -19_600,
+						abs_delta_eur: 19_600,
+						signed: false,
+						derived: false,
+						supplement_number: 1,
 						supplement_document_sha256: SUPP_DOC_SHA,
 						supplement_page: 5,
+						original_page: 20,
 					},
-				},
-			],
-		};
-		const childrenNotice = buildChildrenSupplementNotice({
-			children: [child],
-			col: { fiscalYear: 2026, role: "plan" },
-			planYear: 2026,
-			originalDoc: SAMPLE_ORIGINAL_DOC,
-			supplements: [SAMPLE_SUPPLEMENT],
+				],
+			},
 			locale,
 		});
 		assert.ok(childrenNotice?.compactText);

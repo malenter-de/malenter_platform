@@ -18,6 +18,7 @@ from haushalt.answers import (
     ProblemError,
     PublishedRelease,
     ReleaseRow,
+    ResultCheckRow,
     UnitRow,
     get_comparisons,
     get_flow,
@@ -30,7 +31,9 @@ from haushalt.series import (
     available_navigable_years,
     compute_flow_checks,
     compute_investment_checks,
+    compute_result_checks,
 )
+from haushalt.supplements_api import compute_supplement_checks
 
 pytestmark = pytest.mark.unit
 
@@ -41,6 +44,8 @@ def _with_all_checks(rel: PublishedRelease) -> PublishedRelease:
         income_checks=compute_income_checks(rel),
         flow_checks=compute_flow_checks(rel),
         investment_checks=compute_investment_checks(rel),
+        result_checks=compute_result_checks(rel),
+        supplement_checks=compute_supplement_checks(rel),
     )
 
 
@@ -739,24 +744,81 @@ def test_review_1_m1_flow_and_comparisons_expose_held_back_and_full_result_corre
     sample_release: PublishedRelease,
 ) -> None:
     """Review 1 M1: getFlow exposes held_back_count and getComparisons exposes full node result corrections."""
-    rel = _with_all_checks(sample_release)
+    from haushalt.answers import HeldBackRow
+
+    hb = HeldBackRow(
+        unit_slug="produktbudget-11110",
+        level="Produktbudget",
+        key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        reason="Unvollständig.",
+    )
+    inc_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=12,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=1,
+        item_no=None,
+        label="Steuern",
+        column_no=6,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=100,
+        corrected_eur=200,
+        note="Druckfehler Einnahme.",
+    )
+    exp_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=13,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=11,
+        item_no=None,
+        label="Personalaufwendungen",
+        column_no=6,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=300,
+        corrected_eur=400,
+        note="Druckfehler Ausgabe.",
+    )
+    docs = tuple(
+        replace(d, held_back=1, held_back_tables=(hb,), corrections=(inc_amend, exp_amend))
+        if d.plan_year == 2026
+        else d
+        for d in sample_release.documents
+    )
+    rel = _with_all_checks(replace(sample_release, documents=docs))
     ars = rel.release.ars
     flow = get_flow(rel, ars, 2026, require_stored_checks=True)
-    assert "held_back_count" in flow["default"]
-    assert isinstance(flow["default"]["held_back_count"], int)
+    assert flow["default"]["held_back_count"] == 1
 
-    comp = get_comparisons(rel, ars, 2026)
+    comp = get_comparisons(rel, ars, 2026, require_stored_checks=True)
     root_node = next(n for n in comp["default"]["lenses"]["task"]["nodes"] if n["id"] == "root")
-    for field in (
-        "current_plan_all_result_corrections",
-        "current_plan_descendant_corrected_unit_slugs",
-        "current_accounts_all_result_corrections",
-        "current_accounts_descendant_corrected_unit_slugs",
-        "current_income_corrected",
-        "current_expenses_corrected",
-        "current_result_corrected",
-    ):
-        assert field in root_node, f"Missing M1 field {field} on NodeComparison"
+    assert len(root_node["current_plan_all_result_corrections"]) == 2
+    assert root_node["current_plan_descendant_corrected_unit_slugs"] == ["produktbudget-11110"]
+    assert root_node["current_accounts_all_result_corrections"] == []
+    assert root_node["current_accounts_descendant_corrected_unit_slugs"] == []
+    assert root_node["current_income_corrected"] is True
+    assert root_node["current_expenses_corrected"] is True
+    assert root_node["current_result_corrected"] is True
 
 
 def test_review_1_m3_accounts_flow_income_mismatch_and_tolerance() -> None:
@@ -1511,6 +1573,100 @@ def test_release_check_row_carries_whole_budget_diffs(
     assert any(c.whole_budget_diffs == (BORROWING_DIFF,) for c in checks)
 
 
+RESULT_EXPENSES_DIFF = {
+    "measure": "expenses",
+    "units_eur": 120_000,
+    "printed_eur": 162_234,
+    "diff_eur": 42_234,
+}
+
+
+def test_l1_stored_whole_budget_result_diffs_are_answered(
+    sample_release: PublishedRelease,
+) -> None:
+    """``getComparisons`` answers stored ``whole_budget_result_diffs``, not freshly computed ones."""
+    rel = _with_all_checks(sample_release)
+    rows = tuple(
+        replace(c, whole_budget_diffs=(RESULT_EXPENSES_DIFF,))
+        if (c.fiscal_year, c.view_basis) == (2026, "default")
+        else c
+        for c in rel.result_checks
+    )
+    answer = get_comparisons(
+        replace(rel, result_checks=rows),
+        rel.release.ars,
+        2026,
+        require_stored_checks=True,
+    )
+    assert answer["default"]["whole_budget_result_diffs"] == [RESULT_EXPENSES_DIFF]
+
+
+def test_l1_missing_result_checks_abort_comparisons_when_required(
+    sample_release: PublishedRelease,
+) -> None:
+    """Missing ``published.haushalt_result_check`` rows abort freeze with re-release hint."""
+    rel = replace(_with_all_checks(sample_release), result_checks=())
+    with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+        get_comparisons(rel, rel.release.ars, 2026, require_stored_checks=True)
+
+
+def test_l1_release_result_check_row_and_summary_name_both_halves(
+    sample_release: PublishedRelease, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Release check rows capture result diffs, and the release summary names both halves."""
+    from haushalt.release import ReleaseResult, format_release_summary
+
+    monkeypatch.setattr(
+        "haushalt.series._compute_whole_budget_result_diffs", lambda *_: [RESULT_EXPENSES_DIFF]
+    )
+    res_checks = compute_result_checks(sample_release)
+    assert any(c.whole_budget_diffs == (RESULT_EXPENSES_DIFF,) for c in res_checks)
+
+    inv_row = InvestmentCheckRow(
+        ars=sample_release.release.ars,
+        fiscal_year=2026,
+        view_basis="default",
+        source_kind="plan",
+        source_plan_year=2026,
+        column_role="plan",
+        is_accounts_fallback=False,
+        status="exact",
+        units_sum_eur=40_000,
+        root_total_eur=40_000,
+        undistributed_eur=None,
+        gap_eur=0,
+        unit_count=1,
+        whole_budget_diffs=(BORROWING_DIFF,),
+    )
+    res_row = ResultCheckRow(
+        ars=sample_release.release.ars,
+        fiscal_year=2026,
+        view_basis="default",
+        source_plan_year=2026,
+        column_role="plan",
+        whole_budget_diffs=(RESULT_EXPENSES_DIFF,),
+    )
+    summary = format_release_summary(
+        ReleaseResult(
+            released=True,
+            release_id=1,
+            label="2026-12-24.1",
+            released_at=sample_release.release.released_at,
+            released_by="test",
+            licence="CC-BY-4.0",
+            note=None,
+            out_dir=None,
+            plans=(),
+            investment_checks=(inv_row,),
+            result_checks=(res_row,),
+        )
+    )
+    assert "whole-budget financial diffs: 1" in summary
+    assert "borrowing: units n/a vs printed 4001200 EUR (diff 4001200 EUR)" in summary
+    assert "whole-budget result checks: 1 rows (1 diffs)" in summary
+    assert "expenses: units 120000 EUR vs printed 162234 EUR (diff 42234 EUR)" in summary
+
+
 @pytest.mark.parametrize(
     ("printed_key", "printed_name", "from_slug"),
     [
@@ -1565,3 +1721,1136 @@ def test_refile_link_starts_at_a_unit_of_the_plan_or_at_none(
     assert [(link["from_unit_slug"], link["from_unit_name"]) for link in links] == [
         (from_slug, printed_name)
     ]
+
+
+def test_refile_link_uses_stored_from_unit_slug_when_several_units_share_heading(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """When several units share a printed heading, ``from_unit_slug`` answers the release's stored slug."""
+    # Add a second unit in 2026 sharing the exact (level, key, name) of produktbudget-11120.
+    orig_unit = next(
+        u for u in sample_release.units if u.plan_year == 2026 and u.slug == "produktbudget-11120"
+    )
+    dup_unit = replace(orig_unit, slug="produktbudget-11120-dup")
+    dup_amounts = tuple(
+        replace(a, unit_slug=dup_unit.slug)
+        for a in sample_release.amounts
+        if a.plan_year == 2026 and a.unit_slug == "produktbudget-11120"
+    )
+    refile = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11120",
+        printed_name="Personal",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+        printed_unit_slug="produktbudget-11120",
+    )
+    rel = replace(
+        sample_release,
+        units=(*sample_release.units, dup_unit),
+        amounts=(*sample_release.amounts, *dup_amounts),
+        documents=tuple(
+            replace(d, corrections=(refile,)) if d.plan_year == 2026 else d
+            for d in sample_release.documents
+        ),
+    )
+    ars = rel.release.ars
+    series = get_series(rel, ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSeries", f"/v1/budget/{ars}/series", series
+    )
+    links = [link for link in series["unit_links"] if link["kind"] == "refile"]
+    assert [
+        (link["from_unit_slug"], link["from_unit_name"], link["to_unit_slug"]) for link in links
+    ] == [("produktbudget-11120", "Personal", "produktbudget-11110")]
+
+
+def test_review_2_l4_refile_unpublished_source_does_not_name_other_unit_with_same_heading(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 2 L4: unpublished refile source must not fall back to another unit with same heading."""
+    import re
+    from datetime import UTC, datetime
+
+    from haushalt.answers import get_plan
+    from haushalt.instance import AreaConfig, InstanceConfig
+    from haushalt.release import (
+        PlanReleaseSummary,
+        RefiledTable,
+        _EvaluatedPlan,
+        _insert_published_plan,
+        _LoadedPlan,
+    )
+    from haushalt.structure import PlanTree
+
+    # Source unit "2-11-produktbudget-11120" lost its only table to a refile and is NOT published,
+    # while another published unit "produktbudget-11120" shares ("Produktbudget", "11120", "Personal").
+    refiled = RefiledTable(
+        plan_year=2026,
+        from_unit_slug="2-11-produktbudget-11120",
+        from_level="Produktbudget",
+        from_key="11120",
+        from_unit_name="Personal",
+        to_unit_slug="produktbudget-11110",
+        to_level="Produktbudget",
+        to_key="11110",
+        to_unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        reason="misprinted_header",
+        note="Falscher Kopf.",
+        note_en="Misprinted heading.",
+        from_code="1.1.1",
+    )
+    loaded = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan-2026.pdf",
+        sha256="a" * 64,
+        pages=120,
+        fetched_at=datetime(2026, 12, 24, 10, 0, tzinfo=UTC),
+    )
+    summary = PlanReleaseSummary(
+        plan_year=2026,
+        load_id=1,
+        document_sha256="a" * 64,
+        released=True,
+        units=2,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+        refiled_tables=(refiled,),
+    )
+    ev = _EvaluatedPlan(
+        loaded=loaded,
+        tree=PlanTree(
+            units={},
+            parent={},
+            children={},
+            top_level=(),
+            root_slug=None,
+            has_figures=frozenset(),
+            leaves_by_unit={},
+            leaves=(),
+        ),
+        published_unit_slugs=frozenset({"produktbudget-11110", "produktbudget-11120"}),
+        candidate_table_ids=(),
+        summary=summary,
+    )
+    inserted_sql: list[str] = []
+    inserted_rows: list[tuple[Any, ...]] = []
+
+    class _RecCur:
+        def execute(self, _sql: str, _params: Any = ()) -> _RecCur:
+            return self
+
+        def executemany(self, sql: str, rows: Any) -> _RecCur:
+            if "published.haushalt_correction" in sql:
+                inserted_sql.append(sql)
+                inserted_rows.extend(rows)
+            return self
+
+    inst = InstanceConfig(
+        root=haushalt_openapi_spec.parent,
+        area=AreaConfig(ars=sample_release.release.ars, name="Musterstadt", level="municipality"),
+        root_levels=("Gesamthaushalt",),
+    )
+    _insert_published_plan(
+        _RecCur(),  # type: ignore[arg-type]
+        release_id=1,
+        ars=sample_release.release.ars,
+        instance=inst,
+        evaluated=ev,
+    )
+    assert len(inserted_rows) == 1
+    m = re.search(r"INSERT INTO\s+[\w.]+\s*\(([^)]+)\)", inserted_sql[0], re.DOTALL)
+    assert m is not None
+    cols = [c.strip() for c in m.group(1).split(",") if c.strip()]
+    stored = dict(zip(cols, inserted_rows[0], strict=True))
+
+    refile = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11120",
+        printed_name="Personal",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+        printed_unit_slug=stored["printed_unit_slug"],
+    )
+    rel = replace(
+        sample_release,
+        documents=tuple(
+            replace(d, corrections=(refile,)) if d.plan_year == 2026 else d
+            for d in sample_release.documents
+        ),
+    )
+    ars = rel.release.ars
+    plan = get_plan(rel, ars, 2026)
+    assert plan["document"]["corrections"][0]["printed_unit"]["slug"] is None
+
+    series = get_series(rel, ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSeries", f"/v1/budget/{ars}/series", series
+    )
+    links = [link for link in series["unit_links"] if link["kind"] == "refile"]
+    assert [
+        (link["from_unit_slug"], link["from_unit_name"], link["to_unit_slug"]) for link in links
+    ] == [(None, "Personal", "produktbudget-11110")]
+
+
+def test_l7_freeze_builds_plans_and_trees_once(
+    sample_release: PublishedRelease,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``build_frozen_answers`` builds each plan and lens tree once, not once per year (L7)."""
+    from haushalt import answers as answers_mod
+    from haushalt import freeze as freeze_mod
+    from haushalt import series as series_mod
+    from haushalt.freeze import build_frozen_answers
+
+    plan_calls: list[int] = []
+    lens_calls: list[tuple[int, str]] = []
+    ctx_calls: list[int] = []
+    load_ctx_calls: list[bool] = []
+
+    orig_get_plan = answers_mod.get_plan
+    orig_get_lens = answers_mod.get_lens
+    orig_build_ctx = answers_mod._build_plan_context
+    orig_load_ctx = series_mod._load_release_context
+
+    def _count_plan(source: Any, ars: str, plan_year: int, **kw: Any) -> dict[str, Any]:
+        plan_calls.append(plan_year)
+        return orig_get_plan(source, ars, plan_year, **kw)
+
+    def _count_lens(source: Any, ars: str, plan_year: int, lens: str, **kw: Any) -> dict[str, Any]:
+        lens_calls.append((plan_year, lens))
+        return orig_get_lens(source, ars, plan_year, lens, **kw)
+
+    def _count_ctx(data: PublishedRelease, plan_year: int) -> Any:
+        ctx_calls.append(plan_year)
+        return orig_build_ctx(data, plan_year)
+
+    def _count_load_ctx(*args: Any, **kwargs: Any) -> Any:
+        load_ctx_calls.append(True)
+        return orig_load_ctx(*args, **kwargs)
+
+    monkeypatch.setattr(answers_mod, "get_plan", _count_plan)
+    monkeypatch.setattr(freeze_mod, "get_plan", _count_plan)
+    monkeypatch.setattr(answers_mod, "get_lens", _count_lens)
+    monkeypatch.setattr(freeze_mod, "get_lens", _count_lens)
+    monkeypatch.setattr(answers_mod, "_build_plan_context", _count_ctx)
+    monkeypatch.setattr(series_mod, "_load_release_context", _count_load_ctx)
+
+    answers = build_frozen_answers(sample_release)
+    assert any(op == "getComparisons" for op, _, _ in answers)
+    assert any(op == "getFlow" for op, _, _ in answers)
+    assert any(op == "getInvestments" for op, _, _ in answers)
+    assert any(op == "getSeries" for op, _, _ in answers)
+    assert sorted(plan_calls) == [2025, 2026]
+    assert sorted(lens_calls) == [
+        (2025, "department"),
+        (2025, "task"),
+        (2026, "department"),
+        (2026, "task"),
+    ]
+    assert sorted(ctx_calls) == [2025, 2026]
+    assert load_ctx_calls == []
+
+
+# ---------------------------------------------------------------------------
+# review_series L4: direct tests for all 15 previously untested rules
+# ---------------------------------------------------------------------------
+
+
+def test_review_series_l4_r1_parent_unit_not_counted_beside_children() -> None:
+    """L4 R1 (:1429): a parent unit with child units is excluded from leaf investment sum."""
+    from haushalt.series import build_investments_answer_from_loaders
+
+    task_tree = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "label": "Gesamt",
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 50_000}],
+            },
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "code": "1",
+                "label": "Innere Verwaltung",
+            },
+            {
+                "id": "unit-parent",
+                "kind": "unit",
+                "parent": "area-1",
+                "label": "Parent Unit",
+                "unit": {"slug": "parent-unit"},
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 50_000}],
+            },
+            {
+                "id": "unit-child",
+                "kind": "unit",
+                "parent": "unit-parent",
+                "label": "Child Unit",
+                "unit": {"slug": "child-unit"},
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 50_000}],
+            },
+        ],
+    }
+    fy_entry = {
+        "fiscal_year": 2026,
+        "status": "plan",
+        "best": {"plan_year": 2026, "role": "plan"},
+        "planned": None,
+        "accounts": None,
+    }
+    ans = build_investments_answer_from_loaders(
+        release={"label": "r1"},
+        area={"ars": "999990000000"},
+        fiscal_year=2026,
+        fy_entry=fy_entry,
+        load_task_lens=lambda py: task_tree if py == 2026 else None,
+    )
+    assert [u["slug"] for u in ans["default"]["units"]] == ["child-unit"]
+    assert ans["default"]["check"]["units_sum_eur"] == 50_000
+    assert ans["default"]["check"]["status"] == "exact"
+
+
+def test_review_series_l4_r2_unit_investing_out_falls_back_to_financial_kinds() -> None:
+    """L4 R2 (:1321): when direct investing_out is None, fall back to financial_kinds block='investing_out'."""
+    from haushalt.series import _read_unit_investing_out
+
+    node = {
+        "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": None}],
+        "financial_kinds": [
+            {"row": 29, "block": "investing_out", "amounts": [12_000]},
+            {"row": 30, "block": "investing_out", "amounts": [8_000]},
+            {"row": 18, "block": "investing_in", "amounts": [99_000]},
+        ],
+    }
+    assert _read_unit_investing_out(node, 2026, "plan") == 20_000
+
+
+def test_review_series_l4_r3_negative_income_kind_in_plan_fails_flow() -> None:
+    """L4 R3 (:809): a negative ordinary_income kind in a plan fails reconciliation with mismatch."""
+    from haushalt.series import _evaluate_plan_flow, _index_lens_tree
+
+    tree = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "label": "Gesamt",
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 90_000,
+                        "expenses": 90_000,
+                        "result": 0,
+                    }
+                ],
+                "kinds": [
+                    {
+                        "row": 1,
+                        "block": "ordinary_income",
+                        "sign": 1,
+                        "label": "Steuern",
+                        "amounts": [100_000],
+                    },
+                    {
+                        "row": 2,
+                        "block": "ordinary_income",
+                        "sign": 1,
+                        "label": "Zuwendungen",
+                        "amounts": [-10_000],
+                    },
+                ],
+            },
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "code": "1",
+                "label": "Verwaltung",
+                "figures": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "income": 0,
+                        "expenses": 90_000,
+                        "result": -90_000,
+                    }
+                ],
+            },
+        ],
+    }
+    res = _evaluate_plan_flow(
+        _index_lens_tree(tree), fiscal_year=2026, source_plan_year=2026, role="plan"
+    )
+    assert res["available"] is False
+    assert res["check"]["status"] == "mismatch"
+
+
+def test_review_series_l4_r4_investing_balance_diff_dropped_when_flow_explains_it() -> None:
+    """L4 R4 (:704): whole-budget financial diffs drop derived `investing` when investing_out explains it."""
+    from haushalt.series import _compute_whole_budget_financial_diffs, _index_lens_tree
+
+    dept_tree = {
+        "lens": "department",
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "financial": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "investing_in": 10_000,
+                        "investing_out": 40_000,
+                        "investing": -30_000,
+                    }
+                ],
+            },
+            {
+                "id": "unit-gesamt",
+                "kind": "unit",
+                "parent": "root",
+                "financial": [
+                    {
+                        "fiscal_year": 2026,
+                        "role": "plan",
+                        "investing_in": 10_000,
+                        "investing_out": 60_000,
+                        "investing": -50_000,
+                    }
+                ],
+            },
+        ],
+    }
+    diffs = _compute_whole_budget_financial_diffs(_index_lens_tree(dept_tree), 2026, "plan")
+    assert [d["field"] for d in diffs] == ["investing_out"]
+
+
+def test_review_series_l4_r5_investment_shares_measured_against_root() -> None:
+    """L4 R5 (:1513): unit investment shares divide by root_total even when units_sum differs from root."""
+    from haushalt.series import build_investments_answer_from_loaders
+
+    task_tree = {
+        "lens": "task",
+        "nodes": [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "label": "Gesamt",
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 100_000}],
+            },
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "code": "1",
+                "label": "Verwaltung",
+            },
+            {
+                "id": "unit-a",
+                "kind": "unit",
+                "parent": "area-1",
+                "label": "Unit A",
+                "unit": {"slug": "unit-a"},
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 80_000}],
+            },
+            {
+                "id": "unit-b",
+                "kind": "unit",
+                "parent": "area-1",
+                "label": "Unit B",
+                "unit": {"slug": "unit-b"},
+                "financial": [{"fiscal_year": 2026, "role": "plan", "investing_out": 40_000}],
+            },
+        ],
+    }
+    fy_entry = {
+        "fiscal_year": 2026,
+        "status": "plan",
+        "best": {"plan_year": 2026, "role": "plan"},
+        "planned": None,
+        "accounts": None,
+    }
+    ans = build_investments_answer_from_loaders(
+        release={"label": "r1"},
+        area={"ars": "999990000000"},
+        fiscal_year=2026,
+        fy_entry=fy_entry,
+        load_task_lens=lambda py: task_tree if py == 2026 else None,
+    )
+    assert ans["default"]["check"]["status"] == "exceeds_root"
+    by_slug = {u["slug"]: u["share"] for u in ans["default"]["units"]}
+    # Shares must be 80k/100k = 0.8 and 40k/100k = 0.4 (NOT 80k/120k = 0.667).
+    assert by_slug["unit-a"] == pytest.approx(0.8)
+    assert by_slug["unit-b"] == pytest.approx(0.4)
+
+
+def test_review_series_l4_r6_r7_r8_held_back_confirmation_rules() -> None:
+    """L4 R6 (:313), R7 (:305), R8 (:271): confirming plan must match result, be clean, and match basis (not planning)."""
+    from haushalt.series import _is_plan_column_confirmed_complete
+
+    base_plan = {
+        "plan_year": 2025,
+        "document": {"held_back": 1, "held_back_tables": [{"statement": "result"}]},
+        "totals": [
+            {"fiscal_year": 2025, "role": "plan", "income": 100, "expenses": 80, "result": 20}
+        ],
+    }
+    # R6: matching income & expenses but different result does NOT confirm.
+    bad_result_peer = {
+        "plan_year": 2026,
+        "document": {"held_back": 0, "held_back_tables": []},
+        "totals": [
+            {
+                "fiscal_year": 2025,
+                "role": "previous_plan",
+                "income": 100,
+                "expenses": 80,
+                "result": 15,
+            }
+        ],
+    }
+    assert not _is_plan_column_confirmed_complete(
+        {"plans": [base_plan, bad_result_peer], "years": []}, 2025, 2025, "plan"
+    )
+
+    # R7: peer matching all three figures but having held-back result tables itself does NOT confirm.
+    dirty_peer = {
+        "plan_year": 2026,
+        "document": {"held_back": 1, "held_back_tables": [{"statement": "result"}]},
+        "totals": [
+            {
+                "fiscal_year": 2025,
+                "role": "previous_plan",
+                "income": 100,
+                "expenses": 80,
+                "result": 20,
+            }
+        ],
+    }
+    assert not _is_plan_column_confirmed_complete(
+        {"plans": [base_plan, dirty_peer], "years": []}, 2025, 2025, "plan"
+    )
+
+    # R8: clean peer matching all three figures under `planning` role does NOT confirm a `plan` column.
+    planning_peer = {
+        "plan_year": 2024,
+        "document": {"held_back": 0, "held_back_tables": []},
+        "totals": [
+            {"fiscal_year": 2025, "role": "planning", "income": 100, "expenses": 80, "result": 20}
+        ],
+    }
+    assert not _is_plan_column_confirmed_complete(
+        {"plans": [base_plan, planning_peer], "years": []}, 2025, 2025, "plan"
+    )
+
+    # Control: clean peer matching income, expenses, result under `previous_plan` DOES confirm.
+    good_peer = {
+        "plan_year": 2026,
+        "document": {"held_back": 0, "held_back_tables": []},
+        "totals": [
+            {
+                "fiscal_year": 2025,
+                "role": "previous_plan",
+                "income": 100,
+                "expenses": 80,
+                "result": 20,
+            }
+        ],
+    }
+    assert _is_plan_column_confirmed_complete(
+        {"plans": [base_plan, good_peer], "years": []}, 2025, 2025, "plan"
+    )
+
+
+def test_review_series_l4_r9_doc_total_corrections_includes_non_result_on_root(
+    sample_release: PublishedRelease,
+) -> None:
+    """L4 R9 (:2793): root `doc_total_corrections` counts all document corrections even when result count is 0."""
+    fin_amend = CorrectionRow(
+        kind="amend",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="financial",
+        part=1,
+        page=42,
+        printed_level=None,
+        printed_key=None,
+        printed_name=None,
+        row_no=29,
+        item_no=None,
+        label="Baumaßnahmen",
+        column_no=6,
+        fiscal_year=2026,
+        column_kind="plan",
+        printed_eur=1_000,
+        corrected_eur=2_000,
+        note="Finanzplan-Druckfehler.",
+    )
+    docs = tuple(
+        replace(d, corrections=(fin_amend,)) if d.plan_year == 2026 else d
+        for d in sample_release.documents
+    )
+    series = get_series(replace(sample_release, documents=docs), sample_release.release.ars)
+    root = next(n for n in series["nodes"] if n["id"] == "root")
+    yr2026 = next(y for y in root["years"] if y["fiscal_year"] == 2026)
+    assert yr2026["planned"]["corrected_count"] == 0
+    assert yr2026["planned"]["doc_total_corrections"] == 1
+
+
+def test_review_series_l4_r10_part_sparkline_falls_back_to_own_window() -> None:
+    """L4 R10 (:3231): a part absent from the newest 10 navigable years uses its own present window."""
+    from haushalt.series import build_series_answer_from_loaders
+
+    # 12 navigable years (2015..2026): child area-old only exists in 2015 and 2016 (outside last 10: 2017..2026).
+    years = list(range(2015, 2027))
+    budget = {
+        "plans": [
+            {"plan_year": y, "document": {"sha256": f"{y:064d}", "held_back": 0}} for y in years
+        ],
+        "years": [
+            {
+                "fiscal_year": y,
+                "status": "plan",
+                "best": {
+                    "plan_year": y,
+                    "role": "plan",
+                    "totals": {"income": 100, "expenses": 100, "result": 0},
+                },
+                "planned": {
+                    "plan_year": y,
+                    "role": "plan",
+                    "totals": {"income": 100, "expenses": 100, "result": 0},
+                },
+                "accounts": None,
+            }
+            for y in years
+        ],
+    }
+    plans_by_year = {
+        y: {
+            "plan_year": y,
+            "document": {"sha256": f"{y:064d}", "held_back": 0, "corrections": []},
+            "supplements": [],
+        }
+        for y in years
+    }
+    task_trees: dict[int, dict[str, Any]] = {}
+    for y in years:
+        nodes: list[dict[str, Any]] = [
+            {
+                "id": "root",
+                "kind": "root",
+                "parent": None,
+                "code": None,
+                "label": "Gesamt",
+                "figures": [
+                    {"fiscal_year": y, "role": "plan", "income": 100, "expenses": 100, "result": 0}
+                ],
+            },
+            {
+                "id": "area-1",
+                "kind": "area",
+                "parent": "root",
+                "code": "1",
+                "label": "Verwaltung",
+                "figures": [
+                    {"fiscal_year": y, "role": "plan", "income": 100, "expenses": 100, "result": 0}
+                ],
+            },
+        ]
+        if y in (2015, 2016):
+            nodes.append(
+                {
+                    "id": "area-9",
+                    "kind": "area",
+                    "parent": "root",
+                    "code": "9",
+                    "label": "Historischer Bereich",
+                    "figures": [
+                        {
+                            "fiscal_year": y,
+                            "role": "plan",
+                            "income": 10,
+                            "expenses": 50,
+                            "result": -40,
+                        }
+                    ],
+                }
+            )
+        task_trees[y] = {"lens": "task", "nodes": nodes}
+
+    series = build_series_answer_from_loaders(
+        release={"label": "r1"},
+        area={"ars": "999990000000"},
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        accounts_docs_by_year={},
+    )
+    root = next(n for n in series["nodes"] if n["id"] == "root")
+    old_part = next(p for p in root["parts"] if p["id"] == "area-9")
+    assert [(pt["fiscal_year"], pt["amount_eur"]) for pt in old_part["sparkline_points"]] == [
+        (2015, 50),
+        (2016, 50),
+    ]
+
+
+def test_review_series_l4_r11_level_target_is_root_fallback() -> None:
+    """L4 R11 (:2216): `_resolve_trend_level_target` marks `is_root_fallback=True` when node lacks a subpage."""
+    from haushalt.series import _index_lens_tree, _resolve_trend_level_target
+
+    tree_2026 = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "kind": "root", "parent": None, "label": "Gesamt"},
+                {"id": "area-1", "kind": "area", "parent": "root", "label": "Verwaltung"},
+                {"id": "group-1-1", "kind": "group", "parent": "area-1", "label": "Steuerung"},
+            ],
+        }
+    )
+    assert tree_2026 is not None
+    fy = {
+        "fiscal_year": 2026,
+        "best": {"plan_year": 2026, "role": "plan"},
+        "planned": None,
+    }
+    # area-1 has child group-1-1 -> not a fallback.
+    assert _resolve_trend_level_target({2026: tree_2026}, fy, "area-1")["is_root_fallback"] is False
+    # area-9 is absent in 2026 -> falls back to root.
+    assert _resolve_trend_level_target({2026: tree_2026}, fy, "area-9")["is_root_fallback"] is True
+
+
+def test_review_series_l4_r12_supplement_changing_only_income_marks_root_supplemented() -> None:
+    """L4 R12 (:2914): a supplement changing only income/result (not expenses) still marks root supplemented."""
+    from haushalt.series import build_series_answer_from_loaders
+
+    budget = {
+        "plans": [{"plan_year": 2026, "document": {"sha256": "a" * 64, "held_back": 0}}],
+        "years": [
+            {
+                "fiscal_year": 2026,
+                "status": "plan",
+                "best": {
+                    "plan_year": 2026,
+                    "role": "plan",
+                    "totals": {"income": 120, "expenses": 100, "result": 20},
+                },
+                "planned": {
+                    "plan_year": 2026,
+                    "role": "plan",
+                    "totals": {"income": 120, "expenses": 100, "result": 20},
+                },
+                "accounts": None,
+            }
+        ],
+    }
+    plans_by_year = {
+        2026: {
+            "plan_year": 2026,
+            "document": {"sha256": "a" * 64, "held_back": 0, "corrections": []},
+            "supplements": [{"number": 1}],
+        }
+    }
+    task_trees = {
+        2026: {
+            "lens": "task",
+            "nodes": [
+                {
+                    "id": "root",
+                    "kind": "root",
+                    "parent": None,
+                    "code": None,
+                    "label": "Gesamt",
+                    "figures": [
+                        {
+                            "fiscal_year": 2026,
+                            "role": "plan",
+                            "income": 120,
+                            "expenses": 100,
+                            "result": 20,
+                            "replaced": {
+                                "income": 110,
+                                "expenses": 100,
+                                "result": 10,
+                                "supplement": 1,
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+    }
+    series = build_series_answer_from_loaders(
+        release={"label": "r1"},
+        area={"ars": "999990000000"},
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees_by_plan_year=task_trees,
+        accounts_docs_by_year={},
+    )
+    root = next(n for n in series["nodes"] if n["id"] == "root")
+    yr2026 = root["years"][0]
+    assert yr2026["planned"]["supplement_changed"] is True
+    assert yr2026["planned"]["supplement_number"] == 1
+    assert root["supplemented_result_plan_years"] == [2026]
+
+
+def test_review_series_l4_r13_prev_year_no_other_basis_fallback_when_year_has_same_basis() -> None:
+    """L4 R13 (:1892): prev_year only falls back to other basis when the year lacks the same basis."""
+    from haushalt.series import _index_lens_tree, _resolve_year_before
+
+    # Year 2024 HAS actuals in plan 2026 (where area-2 is missing) and ALSO has plan figures in plan 2024 (where area-2 exists).
+    # When comparing area-2 on actual basis for 2025 -> prev_year 2024, 2024 HAS actuals for the budget,
+    # so missing area-2 in actuals must NOT silently fall back to 2024 plan!
+    budget = {
+        "years": [
+            {
+                "fiscal_year": 2024,
+                "status": "actual",
+                "best": {"plan_year": 2026, "role": "actual"},
+                "planned": {"plan_year": 2024, "role": "plan"},
+                "accounts": None,
+            },
+            {
+                "fiscal_year": 2025,
+                "status": "actual",
+                "best": {"plan_year": 2026, "role": "actual"},
+                "planned": {"plan_year": 2025, "role": "plan"},
+                "accounts": None,
+            },
+        ]
+    }
+    plan_2026 = {
+        "plan_year": 2026,
+        "document": {"sha256": "a" * 64, "held_back": 0, "corrections": []},
+        "totals": [
+            {"fiscal_year": 2024, "role": "actual", "income": 100, "expenses": 100, "result": 0},
+            {"fiscal_year": 2025, "role": "actual", "income": 110, "expenses": 110, "result": 0},
+        ],
+        "supplements": [],
+    }
+    plan_2024 = {
+        "plan_year": 2024,
+        "document": {"sha256": "b" * 64, "held_back": 0, "corrections": []},
+        "totals": [
+            {"fiscal_year": 2024, "role": "plan", "income": 90, "expenses": 90, "result": 0},
+        ],
+        "supplements": [],
+    }
+    idx_2026 = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "kind": "root", "parent": None, "label": "Gesamt", "figures": []},
+                {
+                    "id": "area-2",
+                    "kind": "area",
+                    "parent": "root",
+                    "label": "Schule",
+                    "figures": [
+                        {
+                            "fiscal_year": 2025,
+                            "role": "actual",
+                            "income": 0,
+                            "expenses": 50,
+                            "result": -50,
+                        }
+                    ],
+                },
+            ],
+        }
+    )
+    idx_2024 = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "kind": "root", "parent": None, "label": "Gesamt", "figures": []},
+                {
+                    "id": "area-2",
+                    "kind": "area",
+                    "parent": "root",
+                    "label": "Schule",
+                    "figures": [
+                        {
+                            "fiscal_year": 2024,
+                            "role": "plan",
+                            "income": 0,
+                            "expenses": 40,
+                            "result": -40,
+                        }
+                    ],
+                },
+            ],
+        }
+    )
+    assert idx_2026 is not None and idx_2024 is not None
+    res = _resolve_year_before(
+        idx_2026.by_id["area-2"],
+        page_plan_year=2026,
+        page_plan=plan_2026,
+        page_index=idx_2026,
+        fiscal_year=2025,
+        current_basis="actual",
+        budget=budget,
+        plans_by_year={2026: plan_2026, 2024: plan_2024},
+        task_indexes={2026: idx_2026, 2024: idx_2024},
+        accounts_docs_by_year={},
+        current_expenses=50,
+    )
+    assert res["comparable"] is False
+    assert res["basis"] is None
+
+
+def test_review_series_l4_r14_move_target_outside_released_plans() -> None:
+    """L4 R14 (:2475): a moved_to target in a plan year outside the release keeps to_year/to_key with null slug/name."""
+    from haushalt.series import _collect_unit_links, _index_lens_tree
+
+    idx_2025 = _index_lens_tree(
+        {
+            "lens": "task",
+            "nodes": [
+                {"id": "root", "kind": "root", "parent": None, "label": "Gesamt"},
+                {
+                    "id": "unit-1",
+                    "kind": "unit",
+                    "parent": "root",
+                    "label": "Strandbad",
+                    "unit": {
+                        "slug": "produktbudget-120201",
+                        "name": "Strandbad",
+                        "moved_to": {"year": 2027, "key": "440104", "slug": None},
+                    },
+                },
+            ],
+        }
+    )
+    assert idx_2025 is not None
+    links = _collect_unit_links(
+        {2025: {"plan_year": 2025, "document": {"corrections": []}}},
+        {2025: idx_2025},
+    )
+    assert links == [
+        {
+            "kind": "moved_to",
+            "plan_year": 2025,
+            "from_unit_slug": "produktbudget-120201",
+            "from_unit_name": "Strandbad",
+            "to_year": 2027,
+            "to_unit_slug": None,
+            "to_key": "440104",
+            "to_unit_name": None,
+        }
+    ]
+
+
+def test_review_series_l4_r15_latest_supplement_number_picks_highest() -> None:
+    """L4 R15 (:263): `_latest_supplement_number` returns the highest integer number regardless of order."""
+    from haushalt.series import _latest_supplement_number
+
+    assert _latest_supplement_number(None) is None
+    assert _latest_supplement_number([]) is None
+    assert _latest_supplement_number([{"number": 1}, {"number": 3}, {"number": 2}]) == 3
+
+
+def test_review_1_l4_load_release_reads_non_empty_result_diffs_and_printed_unit_slug() -> None:
+    """Review 1 L4: load_release populates whole_budget_diffs and printed_unit_slug with values."""
+    from datetime import UTC, datetime
+
+    from haushalt.answers import load_release
+
+    now = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+    ars = "999990000000"
+    doc_sha = "a" * 64
+    result_diff = {
+        "measure": "income",
+        "units_eur": 100_000,
+        "printed_eur": 105_000,
+        "diff_eur": 5_000,
+    }
+    tov_verdict = {
+        "unit_slug": "produktbudget-61100",
+        "statement": "result",
+        "part": 1,
+        "row": 1,
+        "item": "4013000",
+        "fiscal_year": 2026,
+        "within_precision": True,
+    }
+
+    class _FakeCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+            self._one: tuple[Any, ...] | None = None
+
+        def __enter__(self) -> _FakeCur:
+            return self
+
+        def __exit__(self, *_a: Any) -> bool:
+            return False
+
+        def execute(self, sql: str, _params: Any = ()) -> _FakeCur:
+            q = " ".join(sql.split())
+            self._rows = []
+            self._one = None
+            if "FROM published.release" in q:
+                self._one = (
+                    1,
+                    "haushalt",
+                    "2026-12-24.1",
+                    now,
+                    "CC-BY-4.0",
+                    ars,
+                    "Musterstadt",
+                    None,
+                )
+            elif "FROM information_schema.tables" in q or "FROM information_schema.columns" in q:
+                self._one = (1,)
+            elif "FROM published.haushalt_document" in q:
+                self._rows = [
+                    (
+                        2026,
+                        "budget_plan",
+                        "Plan 2026",
+                        "https://example.invalid/p.pdf",
+                        doc_sha,
+                        10,
+                        now,
+                        1,
+                        0,
+                        None,
+                        None,
+                    )
+                ]
+            elif "FROM published.haushalt_correction" in q:
+                self._rows = [
+                    (
+                        doc_sha,
+                        "refile",
+                        "produktgruppe-112",
+                        "Produktgruppe",
+                        "112",
+                        "Ziel",
+                        "result",
+                        1,
+                        42,
+                        "Produktgruppe",
+                        "111",
+                        "Gemeinsamer Titel",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        "Umgehängt",
+                        "Refiled",
+                        False,
+                        "1.1.1",
+                        "1-11-produktgruppe-111",
+                    )
+                ]
+            elif "FROM published.haushalt_result_check" in q:
+                self._rows = [(f"{ars} ", 2024, "default", 2026, "actual", [result_diff])]
+            elif "FROM published.haushalt_supplement_check" in q:
+                self._rows = [
+                    (
+                        f"{ars} ",
+                        2026,
+                        1,
+                        "verified",
+                        "verified",
+                        "verified",
+                        "unchanged",
+                        1,
+                        0,
+                        1,
+                        1,
+                        0,
+                        1,
+                        [tov_verdict],
+                    )
+                ]
+            elif "FROM published.haushalt_topic_release" in q:
+                self._one = (0,)
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+        def fetchone(self) -> tuple[Any, ...] | None:
+            return self._one
+
+    class _FakeConn:
+        def cursor(self) -> _FakeCur:
+            return _FakeCur()
+
+    loaded = load_release(_FakeConn(), "latest")  # type: ignore[arg-type]
+    assert len(loaded.result_checks) == 1
+    assert loaded.result_checks[0].whole_budget_diffs == (result_diff,)
+    assert len(loaded.documents) == 1
+    assert len(loaded.documents[0].corrections) == 1
+    assert loaded.documents[0].corrections[0].printed_unit_slug == "1-11-produktgruppe-111"
+    assert len(loaded.supplement_checks) == 1
+    assert loaded.supplement_checks[0].tax_overview_verdicts == (tov_verdict,)

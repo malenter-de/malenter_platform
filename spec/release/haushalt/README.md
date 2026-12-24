@@ -202,18 +202,20 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
 - **Cross-year series, comparisons, money flow, and investments (`getSeries`,
   `getComparisons`, `getFlow`, `getInvestments`):**
   during `haushalt release`, the euro reconciliation check of the whole-budget
-  money flow and the sum check of investment units against the whole-budget
-  root — together with any printed-overall vs unit-sum financial differences
-  (`whole_budget_diffs`) — are computed and persisted in
-  `published.haushalt_flow_check` and `published.haushalt_investment_check`
-  (migration `0021`). In `api/`, `getSeries` (`/v1/budget/{ars}/series.json`)
-  delivers the multi-year series for every trackable task-lens node (`root`,
-  `area`, `group`) with gaps, breaks, newest-year status, child part
-  sparklines, multi-year investments, and explicit unit links — individual
-  units are never silently matched across plans by code, key, slug, or name;
-  `getComparisons` (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`) delivers
-  same-year other-basis and previous-year comparisons, scoped held-back counts,
-  scoped result corrections, descendant corrected unit slugs, and
+  money flow, the sum check of investment units against the whole-budget root
+  (together with printed-overall vs unit-sum financial differences), and the
+  printed-overall vs unit-sum result-plan differences (`whole_budget_diffs`)
+  are computed and persisted in `published.haushalt_flow_check`,
+  `published.haushalt_investment_check` (migration `0021`), and
+  `published.haushalt_result_check` (migration `0022`). In `api/`, `getSeries`
+  (`/v1/budget/{ars}/series.json`) delivers the multi-year series for every
+  trackable task-lens node (`root`, `area`, `group`) with gaps, breaks,
+  newest-year status, child part sparklines, multi-year investments, and
+  explicit unit links — individual units are never silently matched across
+  plans by code, key, slug, or name; `getComparisons`
+  (`/v1/budget/{ars}/comparisons/{fiscal_year}.json`) delivers same-year
+  other-basis and previous-year comparisons, scoped held-back counts, scoped
+  result corrections, descendant corrected unit slugs, and the stored
   printed-overall vs unit-sum result differences (`whole_budget_result_diffs`)
   for every node and lens; `getFlow`
   (`/v1/budget/{ars}/flow/{fiscal_year}.json`) delivers the whole-budget money
@@ -221,9 +223,25 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   `getInvestments` (`/v1/budget/{ars}/investments/{fiscal_year}.json`) delivers
   whole-budget financial figures, leaf investment units, the stored
   `InvestmentUnitsCheck`, and `whole_budget_financial_diffs`. `haushalt.freeze`
-  refuses to freeze a release missing rows in `published.haushalt_flow_check`
-  or `published.haushalt_investment_check`, and the portal refuses to build from
+  refuses to freeze a release missing rows in `published.haushalt_flow_check`,
+  `published.haushalt_investment_check`, `published.haushalt_result_check`, or
+  `published.haushalt_supplement_check`, and the portal refuses to build from
   a frozen folder missing any of these answers or their check fields.
+- **Supplementary budgets (`getSupplements`):** during `haushalt release`,
+  per-plan-year supplementary-budget verification checks (whole-budget
+  printed-overall vs derived status, changed unit and table counts, dropped
+  single accounts, and preliminary-report rounding-precision checks) are
+  computed and persisted in `published.haushalt_supplement_check` (migration
+  `0024`) and named in the release summary. In `api/`, `getSupplements`
+  (`/v1/budget/{ars}/supplements.json`) delivers the stored `checks`, complete
+  before-and-after comparisons per plan, unit and table (including every
+  changed line, every dropped account, preliminary-report rounding outcomes,
+  and printed pages), per-lens node and kind notices, and multi-year overview,
+  trend and income-kind supplement entries. `getOriginalPlan` and
+  `getOriginalLens` remain frozen for backward compatibility and are marked
+  deprecated in the contract. `haushalt.freeze` refuses a release missing
+  `published.haushalt_supplement_check`, and the portal refuses to build from
+  a frozen folder missing `supplements.json` or its check fields.
 
 ## Versioning and address stability
 

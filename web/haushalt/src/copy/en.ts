@@ -2333,6 +2333,15 @@ export const en: Copy = {
 			unitsRegionLabel: "Table of all units changed by the supplementary budget",
 			unitsCaption:
 				"Changed budget units in {year} with original amount, amended amount in force and difference, sorted by size of change.",
+			checkDerivedNote:
+				"For {parts}, this release calculated the figures from the supplement and marked them accordingly.",
+			checkDerivedFallbackNote:
+				"This release calculated some of the changed figures from the supplement and marked them accordingly.",
+			checkDerivedPartResult: "the overall result plan",
+			checkDerivedPartFinancial: "the overall financial plan",
+			checkDerivedPartCommitments: "the commitment authorisations",
+			checkDerivedPartUnits: "{derived} of {total} changed units",
+			checkDerivedListAnd: "and",
 			colItem: "Item",
 			colUnit: "Unit",
 			colMeasure: "Figure",

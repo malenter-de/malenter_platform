@@ -749,7 +749,12 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
     stage_names = [name for name, _fn in mod.STAGES]
     assert "Unit Heuristics" in stage_names
     assert "Unit Heuristics" in mod.STAGE_INPUTS
-    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == set()
+    assert set(mod.ALLOWED_UNIT_HEURISTICS_EXCEPTIONS) == {
+        ("web/haushalt/src/views/Home.astro", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/investments.ts", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/questions.ts", "supplements-client-aggregation"),
+        ("web/haushalt/src/lib/view-helpers.ts", "supplements-client-aggregation"),
+    }
 
 
 @pytest.mark.parametrize(
@@ -1051,6 +1056,57 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "web/haushalt/src/lib/corrections.ts",
             "series-client-logic",
             "export function findPrintedWholeNodes(d: unknown) { return []; }\n",
+        ),
+        # hh-arch-supplements: deleted client-side supplement diffing, precision checks, and original-plan reads.
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function isWithinTaxOverviewPrecision(a: number, b: number, p: number) { return a === b && p > 1; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function indexKnownTaxOverviewAccountsByRow(v: unknown) { return v; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function prepareSupplementPageModel(p: unknown) { return p; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function buildUnitTableSupplementNotice(p: unknown) { return p; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-logic",
+            "export function hasResultSupplementChanges(idx: unknown) { return Boolean(idx); }\n",
+        ),
+        (
+            "web/haushalt/src/views/Supplement.astro",
+            "supplements-client-aggregation",
+            "---\nconst orig = await getOriginalPlan(ars, 2026);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/compact-brief.ts",
+            "supplements-client-aggregation",
+            "const tree = await getOriginalLens(ars, 2026, 'task');\n",
+        ),
+        (
+            "web/haushalt/src/views/IncomeKind.astro",
+            "supplements-client-aggregation",
+            "---\nif (Math.abs(inForce - orig) <= taxPrecision) continue;\n---\n",
+        ),
+        (
+            "web/haushalt/src/views/Unit.astro",
+            "supplements-client-aggregation",
+            "---\nconst has = line.replaced?.some((r) => Boolean(r));\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/supplements.ts",
+            "supplements-client-aggregation",
+            "export function compare(originalPlan: unknown) { return originalPlan; }\n",
         ),
     ],
 )
@@ -1465,6 +1521,168 @@ def test_unit_heuristics_stage_goes_red_on_stale_allowlist_entry(tmp_path: Path)
             "review_1_l2_generic_abs_sum_minus_root",
             "web/haushalt/src/lib/flow.ts",
             "export const ok = (sum: number, root: number) => Math.abs(sum - root) <= 4;\n",
+        ),
+        # review_series L5: three forms that previously slipped past the gate.
+        (
+            "review_series_l5_loop_t_equals_t_plus_amount",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => {\n\tlet t = 0;\n\tfor (const u of view.units) { t = t + u.amount_eur; }\n\treturn t;\n};\n",
+        ),
+        (
+            "review_series_l5_two_step_lookup_over_120_chars",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (plansByYear: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst snap = plansByYear.get(y);\n"
+            "\tconst padding = 'x'.repeat(200);\n"
+            "\tconst morePadding = padding.length + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9;\n"
+            "\tif (morePadding < 0) return null;\n"
+            "\treturn snap?.taskIndex?.byId.get(id);\n"
+            "};\n",
+        ),
+        (
+            "review_series_l5_two_step_lookup_with_supplements_word",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (snapshots: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst snap = snapshots.get(y);\n"
+            "\tif (!snap?.supplements?.length) return null;\n"
+            "\treturn snap.taskIndex?.byId.get(id);\n"
+            "};\n",
+        ),
+        # Review 1 M4: renamed supplement comparisons, replaced array indexing/iteration,
+        # tax-overview account indexing, getOriginalPlan even in src/lib/api/, and L5 bypasses.
+        (
+            "review_1_m4_renamed_fig_replaced_comparison",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function anyChange(fig: any) {\n"
+            "\tconst rep = fig?.replaced;\n"
+            "\tif (!rep) return null;\n"
+            "\treturn fig.expenses !== rep.expenses ? fig.expenses - rep.expenses : null;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_renamed_financial_replaced_comparison",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function finNotice(fin: any) {\n"
+            "\tconst r = fin.replaced;\n"
+            "\tif (!r) return null;\n"
+            "\treturn fin.investing_out !== r.investing_out;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_short_var_replaced_index",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function lineRep(l: any, i: number) {\n\treturn l.replaced?.[i] ?? null;\n}\n",
+        ),
+        (
+            "review_1_m4_for_of_line_replaced",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function anyRep(line: any) {\n\tfor (const r of line.replaced) { if (r) return true; }\n\treturn false;\n}\n",
+        ),
+        (
+            "review_1_m4_renamed_tax_overview_account_index",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function mapKnown(kinds: any[]) {\n"
+            "\tconst out = new Map<number, Map<string, number>>();\n"
+            "\tfor (const k of kinds) {\n"
+            "\t\tconst src = k.tax_overview_source;\n"
+            "\t\tfor (const a of src?.known_accounts ?? []) { out.set(k.row, new Map([[a.item, a.amount_eur]])); }\n"
+            "\t}\n"
+            "\treturn out;\n"
+            "}\n",
+        ),
+        (
+            "review_1_m4_get_original_plan_inside_api_client",
+            "web/haushalt/src/lib/api/client.ts",
+            "export async function getOriginalPlan(ars: string, y: number) { return { ars, y }; }\n",
+        ),
+        (
+            "review_1_m4_l5_loop_over_generic_list",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (list: { amount_eur: number }[]) => {\n"
+            "\tlet t = 0;\n"
+            "\tfor (const item of list) { t = t + item.amount_eur; }\n"
+            "\treturn t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_property_accumulator_sum",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number }[] }) => {\n"
+            "\tconst s = { t: 0 };\n"
+            "\tfor (const u of view.units) { s.t = s.t + u.amount_eur; }\n"
+            "\treturn s.t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_loop_sum_over_180_chars",
+            "web/haushalt/src/lib/investments.ts",
+            "export const total = (view: { units: { amount_eur: number; slug: string }[] }) => {\n"
+            "\tlet t = 0;\n"
+            "\tfor (const u of view.units) {\n"
+            "\t\tconst note = 'padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding-padding';\n"
+            "\t\tif (note.length > 0 && u.slug.length > 0) { t = t + u.amount_eur; }\n"
+            "\t}\n"
+            "\treturn t;\n"
+            "};\n",
+        ),
+        (
+            "review_1_m4_l5_task_index_binding",
+            "web/haushalt/src/lib/compare.ts",
+            "export const find = (snapshots: Map<number, any>, y: number, id: string) => {\n"
+            "\tconst idx = snapshots.get(y)?.taskIndex;\n"
+            "\treturn idx?.byId.get(id);\n"
+            "};\n",
+        ),
+        # Review 2 L3: destructured replaced object/fields, helper call passing .replaced, and indexed for-loop sum.
+        (
+            "review_2_l3_destructured_replaced_object",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { replaced } = fig;\n"
+            "\tif (!replaced) return null;\n"
+            "\treturn fig.expenses !== replaced.expenses;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_aliased",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { replaced: prev } = fig;\n"
+            "\treturn prev ? fig.expenses - prev.expenses : null;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_field_aliased",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { expenses: was } = fig.replaced;\n"
+            "\treturn fig.expenses === was ? null : fig.expenses - was;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_destructured_replaced_field_shorthand",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(fig: any) {\n"
+            "\tconst { expenses } = fig.replaced;\n"
+            "\treturn fig.expenses !== expenses;\n"
+            "}\n",
+        ),
+        (
+            "review_2_l3_replaced_passed_as_argument",
+            "web/haushalt/src/lib/supplements.ts",
+            "export function f(cur: any, rep: any) {\n"
+            "\treturn cur.expenses !== rep.expenses;\n"
+            "}\n"
+            "export const g = (fig: any) => f(fig, fig.replaced);\n",
+        ),
+        (
+            "review_2_l3_for_index_sum_loop",
+            "web/haushalt/src/lib/investments.ts",
+            "export const t = (v: any) => {\n"
+            "\tlet s = 0;\n"
+            "\tfor (let i = 0; i < v.units.length; i++) { s += v.units[i].amount_eur; }\n"
+            "\treturn s;\n"
+            "};\n",
         ),
     ],
 )

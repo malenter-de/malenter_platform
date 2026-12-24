@@ -55,6 +55,8 @@ from haushalt.answers import (
     PublishedQuestionSlotRow,
     PublishedRelease,
     PublishedTopicRow,
+    ResultCheckRow,
+    SupplementCheckRow,
     SupplementOverallRow,
     UnitRow,
 )
@@ -123,6 +125,8 @@ class _InMemoryReleaseDB:
         self.published_income_checks: list[tuple[Any, ...]] = []
         self.published_flow_checks: list[tuple[Any, ...]] = []
         self.published_investment_checks: list[tuple[Any, ...]] = []
+        self.published_result_checks: list[tuple[Any, ...]] = []
+        self.published_supplement_checks: list[tuple[Any, ...]] = []
         self.published_topics: list[tuple[Any, ...]] = []
         self.published_question_slots: list[tuple[Any, ...]] = []
         self.published_topic_releases: list[tuple[Any, ...]] = []
@@ -405,6 +409,10 @@ class _InMemoryReleaseDB:
                     db.published_flow_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_investment_check" in sql:
                     db.published_investment_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_result_check" in sql:
+                    db.published_result_checks.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_supplement_check" in sql:
+                    db.published_supplement_checks.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_topic" in sql:
                     db.published_topics.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_question_slot" in sql:
@@ -582,6 +590,45 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_investment_checks
         )
+        result_checks = tuple(
+            ResultCheckRow(
+                ars=str(r[1]),
+                fiscal_year=int(r[2]),
+                view_basis=str(r[3]),
+                source_plan_year=int(r[4]),
+                column_role=str(r[5]),
+                whole_budget_diffs=tuple(
+                    dict(d) for d in (json.loads(r[6]) if isinstance(r[6], str) else (r[6] or ()))
+                )
+                if len(r) > 6
+                else (),
+            )
+            for r in self.published_result_checks
+        )
+        supplement_checks = tuple(
+            SupplementCheckRow(
+                ars=str(r[1]),
+                plan_year=int(r[2]),
+                supplement_count=int(r[3]),
+                status=str(r[4]),
+                result_overall_status=str(r[5]),
+                financial_overall_status=str(r[6]),
+                commitment_status=str(r[7]),
+                changed_units_count=int(r[8]),
+                derived_units_count=int(r[9]),
+                changed_tables_count=int(r[10]),
+                dropped_items_count=int(r[11]),
+                tax_overview_changed_count=int(r[12]),
+                tax_overview_unchanged_count=int(r[13]),
+                tax_overview_verdicts=tuple(
+                    dict(v)
+                    for v in (json.loads(r[14]) if isinstance(r[14], str) else (r[14] or ()))
+                )
+                if len(r) > 14
+                else (),
+            )
+            for r in self.published_supplement_checks
+        )
         published_topics = tuple(
             PublishedTopicRow(
                 ars=str(r[1]),
@@ -631,6 +678,8 @@ class _InMemoryReleaseDB:
             income_checks=income_checks,
             flow_checks=flow_checks,
             investment_checks=investment_checks,
+            result_checks=result_checks,
+            supplement_checks=supplement_checks,
             topics=published_topics,
             question_slots=published_question_slots,
             topics_released=bool(self.published_topic_releases),

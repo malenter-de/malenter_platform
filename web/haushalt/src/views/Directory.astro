@@ -34,6 +34,7 @@ import {
 	getInvestments,
 	getLens,
 	getPlan,
+	getSupplements,
 	getTaxOverview,
 	getTopics,
 	listDocuments,
@@ -55,7 +56,8 @@ import {
 import {
 	buildDirectorySupplementNotice,
 	buildSourceSupplementItems,
-	hasResultSupplementChanges,
+	findSupplementPlan,
+	planHasResultSupplementChanges,
 } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
@@ -70,18 +72,29 @@ const t = copy[locale];
 const dirCopy = t.directory;
 
 const selected = await resolveMunicipality();
-const [budget, topicsList, questionsConfig, areasEn, levelConfig, taxOverview, unitSynonyms, financeStats, docList] =
-	await Promise.all([
-		getBudget(selected.area.ars),
-		getTopics(selected.area.ars),
-		loadQuestionsConfig(selected.area.ars),
-		loadAreaEnglishNames(selected.area.ars),
-		loadLevelConfig(selected.area.ars),
-		getTaxOverview(selected.area.ars),
-		loadUnitSynonyms(selected.area.ars),
-		getFinanceStats(selected.area.ars, selected.area.name),
-		listDocuments(selected.area.ars),
-	]);
+const [
+	budget,
+	supplementsPayload,
+	topicsList,
+	questionsConfig,
+	areasEn,
+	levelConfig,
+	taxOverview,
+	unitSynonyms,
+	financeStats,
+	docList,
+] = await Promise.all([
+	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
+	getTopics(selected.area.ars),
+	loadQuestionsConfig(selected.area.ars),
+	loadAreaEnglishNames(selected.area.ars),
+	loadLevelConfig(selected.area.ars),
+	getTaxOverview(selected.area.ars),
+	loadUnitSynonyms(selected.area.ars),
+	getFinanceStats(selected.area.ars, selected.area.name),
+	listDocuments(selected.area.ars),
+]);
 const topics = topicsList.topics;
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const sourcePlanYear = ctx.source.plan_year;
@@ -159,14 +172,12 @@ const sourceColumnText = fill(t.source.sourceColumn[ctx.column.role], {
 	year: fiscalYear,
 });
 
-const directoryHasResultChanges =
-	hasResultSupplementChanges(taskIndex, ctx.column) || hasResultSupplementChanges(deptIndex, ctx.column);
+const directorySuppPlan = findSupplementPlan(supplementsPayload, sourcePlanYear);
+const directoryHasResultChanges = planHasResultSupplementChanges(directorySuppPlan, ctx.column);
 const directorySuppNotice =
-	!ctx.isPartsActual && plan.supplements?.length && directoryHasResultChanges
+	!ctx.isPartsActual && directoryHasResultChanges
 		? buildDirectorySupplementNotice({
-				planYear: sourcePlanYear,
-				originalDoc: plan.document,
-				supplements: plan.supplements,
+				planSummary: directorySuppPlan,
 				locale,
 			})
 		: null;

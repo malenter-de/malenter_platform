@@ -983,6 +983,104 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_result_check", "view_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_result_check (
+                        release_id, ars, fiscal_year, view_basis, source_plan_year, column_role
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 2024, 'plan'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_result_check", "column_role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_result_check (
+                        release_id, ars, fiscal_year, view_basis, source_plan_year, column_role
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 2024, %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, %s,
+                        'verified', 'verified', 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "result_overall_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        %s, 'verified', 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "financial_overall_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        'verified', %s, 'unchanged',
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_supplement_check", "commitment_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_supplement_check (
+                        release_id, ars, plan_year, supplement_count, status,
+                        result_overall_status, financial_overall_status, commitment_status,
+                        changed_units_count, derived_units_count, changed_tables_count,
+                        dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+                    ) VALUES (
+                        %s, '999990000001', 2026, 1, 'verified',
+                        'verified', 'verified', %s,
+                        1, 0, 1, 0, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """
@@ -1962,3 +2060,100 @@ def test_migration_0011_downgrade_refuses_when_supplement_exists(
             "SELECT count(*) FROM haushalt.load WHERE supplement IS NOT NULL"
         ).fetchone()
         assert cnt == (1,)
+
+
+@pytest.mark.system
+@pytest.mark.timeout(30)
+def test_migration_0024_supplement_check_tax_overview_verdicts_jsonb(
+    database_url: str,
+) -> None:
+    """Review 2 M2: published.haushalt_supplement_check stores and returns tax_overview_verdicts JSONB."""
+    import json
+
+    db.upgrade(database_url, "head")
+    verdict = {
+        "unit_slug": "produktbudget-61100",
+        "statement": "result",
+        "part": 1,
+        "row": 1,
+        "item": "4013000",
+        "fiscal_year": 2026,
+        "within_precision": True,
+    }
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            INSERT INTO core.dataset (id, title, description, licence, cadence)
+            VALUES ('haushalt', 'Haushalt', 'Test', 'CC-BY-4.0', 'yearly')
+            ON CONFLICT (id) DO NOTHING
+            """
+        )
+        rel_row = conn.execute(
+            """
+            INSERT INTO core.release (dataset_id, label, released_at, released_by)
+            VALUES ('haushalt', '2026-12-24.1', now(), 'test')
+            RETURNING id
+            """
+        ).fetchone()
+        assert rel_row is not None
+        rel_id = int(rel_row[0])
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_supplement_check (
+                release_id, ars, plan_year, supplement_count, status,
+                result_overall_status, financial_overall_status, commitment_status,
+                changed_units_count, derived_units_count, changed_tables_count,
+                dropped_items_count, tax_overview_changed_count,
+                tax_overview_unchanged_count, tax_overview_verdicts
+            ) VALUES (
+                %s, '999990000001', 2026, 1, 'verified',
+                'verified', 'verified', 'unchanged',
+                1, 0, 1, 1, 0, 1, %s::jsonb
+            )
+            """,
+            (rel_id, json.dumps([verdict])),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.haushalt_supplement_check (
+                release_id, ars, plan_year, supplement_count, status,
+                result_overall_status, financial_overall_status, commitment_status,
+                changed_units_count, derived_units_count, changed_tables_count,
+                dropped_items_count, tax_overview_changed_count, tax_overview_unchanged_count
+            ) VALUES (
+                %s, '999990000001', 2025, 0, 'none',
+                'none', 'none', 'none',
+                0, 0, 0, 0, 0, 0
+            )
+            """,
+            (rel_id,),
+        )
+        conn.commit()
+        rows = conn.execute(
+            """
+            SELECT plan_year, tax_overview_verdicts
+            FROM published.haushalt_supplement_check
+            WHERE release_id = %s
+            ORDER BY plan_year ASC
+            """,
+            (rel_id,),
+        ).fetchall()
+        assert rows == [(2025, []), (2026, [verdict])]
+        with pytest.raises(psycopg.errors.NotNullViolation):
+            conn.execute(
+                """
+                INSERT INTO published.haushalt_supplement_check (
+                    release_id, ars, plan_year, supplement_count, status,
+                    result_overall_status, financial_overall_status, commitment_status,
+                    changed_units_count, derived_units_count, changed_tables_count,
+                    dropped_items_count, tax_overview_changed_count,
+                    tax_overview_unchanged_count, tax_overview_verdicts
+                ) VALUES (
+                    %s, '999990000001', 2024, 1, 'verified',
+                    'verified', 'verified', 'unchanged',
+                    1, 0, 1, 0, 0, 0, NULL
+                )
+                """,
+                (rel_id,),
+            )
+        conn.rollback()
