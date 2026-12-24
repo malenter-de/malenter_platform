@@ -60,7 +60,9 @@ def _synthetic_reading(plan_year: int) -> Reading:
             for number in range(1, 27)
         }
 
-    def _financial_rows(op_in: int, op_out: int, inv_out: int) -> dict[int, Row]:
+    def _financial_rows(
+        op_in: int, op_out: int, inv_out: int, borrowing: int | None = None
+    ) -> dict[int, Row]:
         printed = {
             1: op_in,
             9: op_in,
@@ -74,6 +76,11 @@ def _synthetic_reading(plan_year: int) -> Reading:
             36: (op_in - op_out) - inv_out,
         }
         totals = {9, 16, 17, 26, 34, 35, 36}
+        last_row = 36
+        if borrowing is not None:
+            printed |= {37: borrowing, 43: borrowing, 44: printed[36] + borrowing}
+            totals |= {43, 44}
+            last_row = 44
         return {
             number: Row(
                 number,
@@ -82,7 +89,7 @@ def _synthetic_reading(plan_year: int) -> Reading:
                 amounts={6: printed.get(number, 0)},
                 operator="=" if number in totals else None,
             )
-            for number in range(1, 37)
+            for number in range(1, last_row + 1)
         }
 
     return Reading(
@@ -112,7 +119,8 @@ def _synthetic_reading(plan_year: int) -> Reading:
                 unit=root_unit,
                 parents=[],
                 columns=cols,
-                rows=_financial_rows(100_000, 80_000, 40_000),
+                # The loan stands in the overall financial plan only; no unit prints it.
+                rows=_financial_rows(100_000, 80_000, 40_000, borrowing=20_000),
                 pages=[6],
             ),
             Table(
@@ -240,7 +248,8 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             flow_rows = cur.fetchall()
             cur.execute(
                 """
-                SELECT fiscal_year, view_basis, status, units_sum_eur, root_total_eur
+                SELECT fiscal_year, view_basis, status, units_sum_eur, root_total_eur,
+                       whole_budget_diffs
                 FROM published.haushalt_investment_check
                 WHERE ars = %s
                 """,
@@ -250,7 +259,13 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         conn.rollback()
 
         assert flow_rows == [(2026, "default", "ok", 0, 0)]
-        assert inv_rows == [(2026, "default", "exact", 40_000, 40_000)]
+        loan_diff = {
+            "field": "borrowing",
+            "units_eur": None,
+            "printed_eur": 20_000,
+            "diff_eur": 20_000,
+        }
+        assert inv_rows == [(2026, "default", "exact", 40_000, 40_000, [loan_diff])]
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"
@@ -275,6 +290,10 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         ):
             payload = json.loads((api_dir / path_rel).read_text(encoding="utf-8"))
             validator.validate(op_id, "/" + path_rel.removesuffix(".json"), payload)
+        investments = json.loads(
+            (api_dir / f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json").read_text("utf-8")
+        )
+        assert investments["default"]["whole_budget_financial_diffs"] == [loan_diff]
 
         # Removing flow checks simulates a pre-0021 release -> freeze must abort.
         with conn.transaction(), conn.cursor() as cur:

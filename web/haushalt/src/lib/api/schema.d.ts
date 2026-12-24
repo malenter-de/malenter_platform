@@ -1941,12 +1941,12 @@ export interface components {
 			supplement_number: number | null;
 			figures: components["schemas"]["FinancialFigures"] | null;
 		};
-		/** @description Explicit continuity or structural link between units across or within released plans (`moved_to`, `building_for`, `refile`). Individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name; explicit unit relations live strictly here. */
+		/** @description Explicit continuity or structural link between units across or within released plans (`moved_to`, `building_for`, `refile`). Individual units (`kind: "unit"`) are never silently matched across plans by code, key, slug, or name; explicit unit relations live strictly here. A `refile` starts at a heading the document misprinted: `from_unit_slug` is null when no single unit of that plan carries it. */
 		UnitLink: {
 			/** @enum {string} */
 			kind: "moved_to" | "building_for" | "refile";
 			plan_year: number;
-			from_unit_slug: string;
+			from_unit_slug: string | null;
 			from_unit_name: string;
 			to_year: number | null;
 			to_unit_slug: string | null;

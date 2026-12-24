@@ -11,6 +11,7 @@ import pytest
 
 from haushalt.answers import (
     AmountRow,
+    CorrectionRow,
     DocumentRow,
     FlowCheckRow,
     InvestmentCheckRow,
@@ -1474,3 +1475,93 @@ def test_review_1_l6_units_never_match_across_plans_by_code_slug_or_name() -> No
     )
     assert all(n["kind"] in ("root", "area", "group") for n in series["nodes"])
     assert not any(n["id"] == "unit-produktbudget-11101" for n in series["nodes"])
+
+
+BORROWING_DIFF = {
+    "field": "borrowing",
+    "units_eur": None,
+    "printed_eur": 4_001_200,
+    "diff_eur": 4_001_200,
+}
+
+
+def test_stored_whole_budget_diffs_are_answered(sample_release: PublishedRelease) -> None:
+    """``getInvestments`` answers the differences the release stored, not freshly computed ones."""
+    rel = _with_all_checks(sample_release)
+    rows = tuple(
+        replace(c, whole_budget_diffs=(BORROWING_DIFF,))
+        if (c.fiscal_year, c.view_basis) == (2026, "default")
+        else c
+        for c in rel.investment_checks
+    )
+    answer = get_investments(
+        replace(rel, investment_checks=rows), rel.release.ars, 2026, require_stored_checks=True
+    )
+    assert answer["default"]["whole_budget_financial_diffs"] == [BORROWING_DIFF]
+
+
+def test_release_check_row_carries_whole_budget_diffs(
+    sample_release: PublishedRelease, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check row a release stores keeps the differences the comparison found."""
+    monkeypatch.setattr(
+        "haushalt.series._compute_whole_budget_financial_diffs", lambda *_: [BORROWING_DIFF]
+    )
+    checks = compute_investment_checks(sample_release)
+    assert any(c.whole_budget_diffs == (BORROWING_DIFF,) for c in checks)
+
+
+@pytest.mark.parametrize(
+    ("printed_key", "printed_name", "from_slug"),
+    [
+        ("11120", "Personal", "produktbudget-11120"),
+        # The key alone does not name a unit: several may share it.
+        ("11120", "Anderer Name", None),
+        ("99999", "Personal", None),
+    ],
+)
+def test_refile_link_starts_at_a_unit_of_the_plan_or_at_none(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    printed_key: str,
+    printed_name: str,
+    from_slug: str | None,
+) -> None:
+    """``from_unit_slug`` of a refile is a slug ``getUnit`` knows, never the printed key."""
+    refile = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key=printed_key,
+        printed_name=printed_name,
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code=None,
+    )
+    documents = tuple(
+        replace(d, corrections=(refile,)) if d.plan_year == 2026 else d
+        for d in sample_release.documents
+    )
+    ars = sample_release.release.ars
+    series = get_series(replace(sample_release, documents=documents), ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSeries", f"/v1/budget/{ars}/series", series
+    )
+    links = [link for link in series["unit_links"] if link["kind"] == "refile"]
+    assert [(link["from_unit_slug"], link["from_unit_name"]) for link in links] == [
+        (from_slug, printed_name)
+    ]

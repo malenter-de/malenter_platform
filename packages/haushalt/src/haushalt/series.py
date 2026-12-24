@@ -2453,6 +2453,27 @@ def _compute_node_series_breaks(
     return breaks
 
 
+def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]) -> str | None:
+    """Slug of the plan's one unit with a refile's printed heading, or None.
+
+    Units of a plan may share a printed key, so level and name count as well.
+    """
+    if index is None:
+        return None
+
+    def _heading(unit: Mapping[str, Any]) -> tuple[str, str, str]:
+        name = normalize_printed_label(str(unit.get("name") or ""))
+        return str(unit.get("level") or ""), str(unit.get("key") or ""), name
+
+    wanted = _heading(printed_unit)
+    slugs = [
+        slug
+        for slug, node in index.unit_node_by_slug.items()
+        if _heading(node.get("unit") or {}) == wanted
+    ]
+    return slugs[0] if len(slugs) == 1 else None
+
+
 def _collect_unit_links(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_indexes: Mapping[int, _LensIndex],
@@ -2539,15 +2560,15 @@ def _collect_unit_links(
             from_name = normalize_printed_label(str(pu.get("name") or ""))
             to_slug = str(cu.get("slug") or "")
             to_name = normalize_printed_label(str(cu.get("name") or ""))
-            from_key = str(pu.get("key") or "")
-            key_tuple = ("refile", py, from_key or from_name, to_slug)
+            from_slug = _printed_unit_slug(idx, pu)
+            key_tuple = ("refile", py, str(pu.get("key") or ""), from_name, to_slug)
             if key_tuple not in seen:
                 seen.add(key_tuple)
                 links.append(
                     {
                         "kind": "refile",
                         "plan_year": py,
-                        "from_unit_slug": from_key or from_name,
+                        "from_unit_slug": from_slug,
                         "from_unit_name": from_name,
                         "to_year": None,
                         "to_unit_slug": to_slug or None,
@@ -2559,7 +2580,8 @@ def _collect_unit_links(
         key=lambda item: (
             -int(item["plan_year"]),
             str(item["kind"]),
-            str(item["from_unit_slug"]),
+            str(item["from_unit_slug"] or ""),
+            str(item["from_unit_name"]),
             str(item["to_unit_slug"] or ""),
         )
     )
