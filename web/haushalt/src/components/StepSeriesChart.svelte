@@ -634,7 +634,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .step-chart :global(.step-svg-narrow) {
 	display: none;
 	width: 100%;
-	max-width: 34rem;
+	max-width: 23rem;
 	margin-inline: auto;
 	min-width: 0;
 	height: auto;
@@ -665,7 +665,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .step-chart :global(.step-break-label),
 .step-chart :global(.step-source-label) {
 	fill: var(--muted);
-	font-size: 13px;
+	font-size: 10px;
 	font-weight: 560;
 	font-family: var(--body);
 }
@@ -699,12 +699,12 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .step-chart :global(.y-tick),
 .step-chart :global(.year-tick) {
 	fill: var(--muted);
-	font-size: 13px;
+	font-size: 10px;
 	font-family: var(--body);
 }
 
 .step-chart :global(.year-tick) {
-	font-size: 13px;
+	font-size: 10px;
 	font-weight: 540;
 }
 
@@ -764,7 +764,16 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	}
 }
 
-@media (max-width: 43.99rem) {
+@media (min-width: 35rem) and (max-width: 47.99rem) {
+	.step-chart :global(.step-svg-desktop .y-tick),
+	.step-chart :global(.step-svg-desktop .year-tick),
+	.step-chart :global(.step-svg-desktop .step-break-label),
+	.step-chart :global(.step-svg-desktop .step-source-label) {
+		font-size: 14.5px;
+	}
+}
+
+@media (max-width: 34.99rem) {
 	.step-chart {
 		padding: 0.65rem 0.6rem;
 	}
@@ -781,7 +790,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	.step-chart :global(.step-svg-narrow .year-tick),
 	.step-chart :global(.step-svg-narrow .step-break-label),
 	.step-chart :global(.step-svg-narrow .step-source-label) {
-		font-size: 13.5px;
+		font-size: 13px;
 	}
 }
 </style>

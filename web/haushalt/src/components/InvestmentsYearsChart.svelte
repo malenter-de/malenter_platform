@@ -519,7 +519,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 .inv-svg-narrow {
 	display: none;
 	width: 100%;
-	max-width: 34rem;
+	max-width: 23rem;
 	margin-inline: auto;
 	height: auto;
 }
@@ -536,7 +536,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 .panel-heading {
 	fill: var(--ink);
-	font-size: 13px;
+	font-size: 11px;
 	font-weight: 640;
 	font-family: var(--body);
 }
@@ -600,12 +600,19 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 .year-tick {
 	fill: var(--muted);
-	font-size: 13px;
+	font-size: 11px;
 	font-weight: 540;
 	font-family: var(--body);
 }
 
-@media (max-width: 43.99rem) {
+@media (min-width: 35rem) and (max-width: 47.99rem) {
+	.panel-heading,
+	.year-tick {
+		font-size: 13.5px;
+	}
+}
+
+@media (max-width: 34.99rem) {
 	.inv-years-chart {
 		padding: 0.65rem 0.6rem;
 	}
@@ -620,7 +627,7 @@ const narrowDescId = $derived(`${idPrefix}-narrow-desc`);
 
 	.inv-svg-narrow .panel-heading,
 	.inv-svg-narrow .year-tick {
-		font-size: 13.5px;
+		font-size: 13px;
 	}
 }
 </style>
