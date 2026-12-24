@@ -44,7 +44,6 @@ import {
 	isSeriesAllZero,
 	selectNewestDebtPerResident,
 } from "../src/lib/finance-stats.ts";
-import { extractFlowData } from "../src/lib/flow.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -57,12 +56,11 @@ import {
 	parseInstanceUnitSynonyms,
 	resolveOutsideCoreBudgetNote,
 } from "../src/lib/instance-config.ts";
+import { prepareInvestmentsSummaryModel, prepareInvestmentUnits } from "../src/lib/investments.ts";
 import {
-	prepareInvestmentsSummaryModel,
-	prepareInvestmentUnits,
-	resolveRootFinancial,
-} from "../src/lib/investments.ts";
-import { buildDirectoryQuestionShortcuts, prepareQuestionsPageModel } from "../src/lib/questions.ts";
+	buildDirectoryQuestionShortcuts,
+	prepareQuestionsPageModel as rawPrepareQuestionsPageModel,
+} from "../src/lib/questions.ts";
 import { findKindBySlugEn } from "../src/lib/row-blocks.ts";
 import { findTopicYear } from "../src/lib/topics.ts";
 import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-helpers.ts";
@@ -70,7 +68,57 @@ import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached, runAstroBuildRaw } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticFlow, buildSyntheticInvestments } from "./helpers/series.mjs";
 import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
+
+function prepareQuestionsPageModel(input) {
+	const highlights = selectOverviewHighlights(input.budget);
+	const featured = highlights.featuredYear;
+	const featuredPlanYear = featured.best.plan_year;
+	const taskTrees = input.featuredTaskIndex ? { [featuredPlanYear]: input.featuredTaskIndex } : {};
+	const featuredFlow =
+		input.featuredFlow !== undefined
+			? input.featuredFlow
+			: buildSyntheticFlow({
+					fiscalYear: featured.fiscal_year,
+					fyEntry: featured,
+					release: input.budget.release,
+					area: input.budget.area,
+					accountsPayload: input.featuredAccounts ?? null,
+					taskTreesByPlanYear: taskTrees,
+				});
+	const featuredInvestments =
+		input.featuredInvestments !== undefined
+			? input.featuredInvestments
+			: buildSyntheticInvestments({
+					fiscalYear: featured.fiscal_year,
+					fyEntry: featured,
+					release: input.budget.release,
+					area: input.budget.area,
+					taskTreesByPlanYear: taskTrees,
+				});
+	const supplementedYear =
+		input.supplementedYear && input.supplementedYear.investments === undefined
+			? {
+					...input.supplementedYear,
+					investments: buildSyntheticInvestments({
+						fiscalYear: input.supplementedYear.fiscalYear.fiscal_year,
+						fyEntry: input.supplementedYear.fiscalYear,
+						release: input.budget.release,
+						area: input.budget.area,
+						taskTreesByPlanYear: input.supplementedYear.taskIndex
+							? { [input.supplementedYear.fiscalYear.best.plan_year]: input.supplementedYear.taskIndex }
+							: {},
+					}),
+				}
+			: input.supplementedYear;
+	return rawPrepareQuestionsPageModel({
+		...input,
+		featuredFlow,
+		featuredInvestments,
+		supplementedYear,
+	});
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultFixtureApiRoot = path.join(__dirname, "fixture/api");
@@ -1799,14 +1847,20 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		const q1 = byId.get("haushalt-fehlbetrag");
 		assert.ok(q1?.figure.includes(formatSignedChange(featured.best.totals.result, locale)));
 
-		// Q2 vs selectNewestDebtPerResident + prepareInvestmentsSummaryModel
+		// Q2 vs selectNewestDebtPerResident + backend getInvestments
 		const q2 = byId.get("schulden");
 		const debt = selectNewestDebtPerResident(financeStats, locale);
-		const rootFin = resolveRootFinancial(featured, "default", taskIndex.root, col);
-		const invSummary = prepareInvestmentsSummaryModel({
-			figures: rootFin.figures,
+		const featInv = buildSyntheticInvestments({
 			fiscalYear: featured.fiscal_year,
-			isActual: rootFin.isActual,
+			fyEntry: featured,
+			release: budget.release,
+			area: budget.area,
+			taskTreesByPlanYear: { [featured.best.plan_year]: taskIndex },
+		});
+		const invSummary = prepareInvestmentsSummaryModel({
+			figures: featInv.default.figures,
+			fiscalYear: featured.fiscal_year,
+			isActual: featInv.default.is_actual,
 			locale,
 		});
 		const borRow = invSummary.rows.find((r) => r.key === "borrowing");
@@ -1816,20 +1870,26 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		assert.ok(q2?.body.includes(borRow.amountShort));
 		assert.ok(q2?.body.includes(repRow.amountShort));
 
-		// Q3 vs extractFlowData
+		// Q3 vs backend getFlow
 		const q3 = byId.get("steuer-euro");
-		const flow = extractFlowData(taskIndex, col);
-		assert.ok(flow.ok);
-		const taxItem = flow.data.leftItems.find((i) => i.slug_en === "taxes");
-		assert.ok(q3?.figure.includes(formatEuroShort(taxItem.amount, locale)));
-		assert.ok(q3?.figure.includes(formatShare(taxItem.amount / flow.data.sideTotal, locale)));
+		const featFlow = buildSyntheticFlow({
+			fiscalYear: featured.fiscal_year,
+			fyEntry: featured,
+			release: budget.release,
+			area: budget.area,
+			taskTreesByPlanYear: { [featured.best.plan_year]: taskIndex },
+		});
+		assert.equal(featFlow.default.available, true);
+		const taxItem = featFlow.default.left_items.find((i) => i.slug_en === "taxes");
+		assert.ok(q3?.figure.includes(formatEuroShort(taxItem.amount_eur, locale)));
+		assert.ok(q3?.figure.includes(formatShare(taxItem.amount_eur / featFlow.default.side_total_eur, locale)));
 
-		// Q4 vs featured totals + rootFin replaced figures
+		// Q4 vs featured totals + featInv replaced figures
 		const q4 = byId.get("nachtrag");
 		assert.ok(q4?.figure.includes(formatSignedChangeExact(featured.best.totals.result, locale)));
 		assert.ok(q4?.figure.includes(formatSignedChangeExact(featured.best.totals.replaced.result, locale)));
-		assert.ok(q4?.body.includes(formatEuroExact(rootFin.figures.investing_out, locale)));
-		assert.ok(q4?.body.includes(formatEuroExact(rootFin.figures.replaced.investing_out, locale)));
+		assert.ok(q4?.body.includes(formatEuroExact(featInv.default.figures.investing_out, locale)));
+		assert.ok(q4?.body.includes(formatEuroExact(featInv.default.figures.replaced.investing_out, locale)));
 
 		// Q5 vs prepareLevelExplorer
 		const q5 = byId.get("groesste-ausgaben");
@@ -1852,14 +1912,10 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		const q7 = byId.get("investitionen");
 		const invOutRow = invSummary.rows.find((r) => r.key === "investing_out");
 		const invUnits = prepareInvestmentUnits({
+			view: featInv.default,
 			index: taskIndex,
-			col,
 			fiscalYear: 2026,
-			sourcePlanYear: 2026,
 			unitView: "default",
-			pageTotal: invOutRow.amount,
-			isAccountsFallback: false,
-			isProvisionalPlan: false,
 			locale,
 		});
 		assert.ok(q7?.figure.includes(invOutRow.amountShort));

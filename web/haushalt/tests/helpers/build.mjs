@@ -69,6 +69,7 @@ function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 		path.join(targetRepoRoot, "spec/api"),
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/topics.py"),
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/income.py"),
+		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/series.py"),
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/instance.py"),
 	];
 }

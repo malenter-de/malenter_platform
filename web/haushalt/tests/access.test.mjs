@@ -23,6 +23,7 @@ import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -75,6 +76,7 @@ async function buildTwelveYearFixtureApi(targetApiDir) {
 		copy.fiscal_year = fy;
 		await writeFile(path.join(incomeDir, `${fy}.json`), JSON.stringify(copy, null, 2), "utf8");
 	}
+	await enrichApiDir(targetApiDir);
 }
 
 async function collectFiles(dir, baseDir = dir) {

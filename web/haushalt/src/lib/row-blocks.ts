@@ -9,12 +9,21 @@ import type { Locale } from "../i18n/locales.ts";
 import type {
 	AccountsKindFigures,
 	Correction,
+	FlowCheckStatus,
 	Income,
 	IncomeView,
+	Investments,
+	InvestmentsView,
+	InvestmentUnitsCheckStatus,
 	KindFigures,
+	MoneyFlow,
+	MoneyFlowView,
 	RowBlock,
+	SeriesList,
 	Table,
 	TopicList,
+	YearComparisons,
+	YearComparisonView,
 } from "./api/index.ts";
 
 export const VALID_ROW_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
@@ -70,6 +79,34 @@ export const TOPICS_REFREEZE_HINT =
 
 export const TOPICS_QUESTIONS_STALE_HINT =
 	"instance.toml [questions] changed since this release was frozen. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const SERIES_REFREEZE_HINT =
+	"This data release predates `getSeries` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const COMPARISONS_REFREEZE_HINT =
+	"This data release predates `getComparisons` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const FLOW_REFREEZE_HINT =
+	"This data release predates `getFlow` answers or `published.haushalt_flow_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const INVESTMENTS_REFREEZE_HINT =
+	"This data release predates `getInvestments` answers or `published.haushalt_investment_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+const VALID_FLOW_CHECK_STATUSES: ReadonlySet<FlowCheckStatus> = new Set<FlowCheckStatus>([
+	"ok",
+	"no_figures",
+	"no_kinds",
+	"non_positive",
+	"mismatch",
+]);
+
+const VALID_INVESTMENT_CHECK_STATUSES: ReadonlySet<InvestmentUnitsCheckStatus> = new Set<InvestmentUnitsCheckStatus>([
+	"exact",
+	"undistributed",
+	"exceeds_root",
+	"accounts_diff",
+	"unverified",
+]);
 
 export function assertValidRowBlock(block: unknown, context: string): asserts block is RowBlock {
 	if (typeof block !== "string" || !VALID_ROW_BLOCKS.has(block as RowBlock)) {
@@ -195,6 +232,104 @@ export function validateTopicsPayload(payload: TopicList | null | undefined, con
 				throw new Error(`Missing or invalid \`amount_eur\` on ${context} topic "${topic.id}". ${TOPICS_REFREEZE_HINT}`);
 			}
 		}
+	}
+}
+
+/** Validate a frozen `getSeries` answer, failing loudly if it predates `getSeries`. */
+export function validateSeriesPayload(payload: SeriesList | null | undefined, context: string): void {
+	if (
+		!payload ||
+		typeof payload !== "object" ||
+		!Array.isArray(payload.nodes) ||
+		!Array.isArray(payload.investments_years) ||
+		!Array.isArray(payload.unit_links)
+	) {
+		throw new Error(`Missing or invalid series answer on ${context}. ${SERIES_REFREEZE_HINT}`);
+	}
+	for (const node of payload.nodes) {
+		if (!node || typeof node.id !== "string" || !Array.isArray(node.years) || !Array.isArray(node.parts)) {
+			throw new Error(`Malformed node series entry on ${context}. ${SERIES_REFREEZE_HINT}`);
+		}
+	}
+}
+
+function validateComparisonView(view: YearComparisonView | null | undefined, context: string): void {
+	if (!view || typeof view !== "object" || !view.lenses || typeof view.lenses !== "object") {
+		throw new Error(`Invalid comparisons view on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+}
+
+/** Validate a frozen `getComparisons` answer, failing loudly if it predates `getComparisons`. */
+export function validateComparisonsPayload(payload: YearComparisons | null | undefined, context: string): void {
+	if (!payload || typeof payload !== "object" || !payload.default) {
+		throw new Error(`Missing or invalid comparisons answer on ${context}. ${COMPARISONS_REFREEZE_HINT}`);
+	}
+	validateComparisonView(payload.default, `${context} default`);
+	if (payload.planned !== null && payload.planned !== undefined) {
+		validateComparisonView(payload.planned, `${context} planned`);
+	}
+}
+
+function validateFlowView(view: MoneyFlowView | null | undefined, context: string): void {
+	if (
+		!view ||
+		typeof view !== "object" ||
+		typeof view.available !== "boolean" ||
+		!view.check ||
+		typeof view.check.status !== "string" ||
+		!VALID_FLOW_CHECK_STATUSES.has(view.check.status as FlowCheckStatus)
+	) {
+		throw new Error(`Missing or invalid money-flow check on ${context}. ${FLOW_REFREEZE_HINT}`);
+	}
+	for (const list of [
+		view.left_items,
+		view.zero_income_items,
+		view.unreported_income_items,
+		view.right_expense_kinds,
+		view.zero_expense_kinds,
+		view.unreported_expense_kinds,
+	]) {
+		if (!Array.isArray(list)) {
+			throw new Error(`Malformed money-flow items on ${context}. ${FLOW_REFREEZE_HINT}`);
+		}
+		for (const item of list) {
+			assertValidRowBlock(item.block, `${context} row ${item.row}`);
+		}
+	}
+}
+
+/** Validate a frozen `getFlow` answer, failing loudly if it predates `getFlow` or lacks stored checks. */
+export function validateFlowPayload(payload: MoneyFlow | null | undefined, context: string): void {
+	if (!payload || typeof payload !== "object" || !payload.default) {
+		throw new Error(`Missing or invalid flow answer on ${context}. ${FLOW_REFREEZE_HINT}`);
+	}
+	validateFlowView(payload.default, `${context} default`);
+	if (payload.planned !== null && payload.planned !== undefined) {
+		validateFlowView(payload.planned, `${context} planned`);
+	}
+}
+
+function validateInvestmentsView(view: InvestmentsView | null | undefined, context: string): void {
+	if (
+		!view ||
+		typeof view !== "object" ||
+		!Array.isArray(view.units) ||
+		!view.check ||
+		typeof view.check.status !== "string" ||
+		!VALID_INVESTMENT_CHECK_STATUSES.has(view.check.status as InvestmentUnitsCheckStatus)
+	) {
+		throw new Error(`Missing or invalid investment units check on ${context}. ${INVESTMENTS_REFREEZE_HINT}`);
+	}
+}
+
+/** Validate a frozen `getInvestments` answer, failing loudly if it predates `getInvestments` or lacks stored checks. */
+export function validateInvestmentsPayload(payload: Investments | null | undefined, context: string): void {
+	if (!payload || typeof payload !== "object" || !payload.default) {
+		throw new Error(`Missing or invalid investments answer on ${context}. ${INVESTMENTS_REFREEZE_HINT}`);
+	}
+	validateInvestmentsView(payload.default, `${context} default`);
+	if (payload.planned !== null && payload.planned !== undefined) {
+		validateInvestmentsView(payload.planned, `${context} planned`);
 	}
 }
 

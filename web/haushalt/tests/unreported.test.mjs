@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { computeOuterRingContext, groupLevelChildren, indexLensTree } from "../src/lib/budget.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -231,6 +232,7 @@ test("Requirement 1 (build): unreported unit & group show 'nicht ausgewiesen'/'n
 			),
 		);
 
+		await enrichApiDir(apiDir);
 		runAstroBuild(apiDir, outDir);
 
 		for (const [

@@ -46,6 +46,7 @@ import { codeMatchesPattern } from "../src/lib/instance-config.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichLensTree, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { buildSyntheticInvestments, buildSyntheticSeries } from "./helpers/series.mjs";
 import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -1457,6 +1458,16 @@ function createRealSizeBriefInputs() {
 		accountsByYear,
 		detailsByPlanYear,
 	}).topics;
+	const accountsDocsByYear = new Map([...accountsByYear.entries()].map(([yr, acc]) => [yr, acc.document]));
+	const builtSeries = buildSyntheticSeries({ budget, snapshots, accountsDocsByYear });
+	const planTargetFy = years.find((y) => y.fiscal_year === 2026) ?? years[years.length - 1];
+	const planTargetInvestments = buildSyntheticInvestments({
+		fiscalYear: planTargetFy.fiscal_year,
+		fyEntry: planTargetFy,
+		release,
+		area,
+		taskTreesByPlanYear,
+	});
 
 	return {
 		site: siteUrl,
@@ -1470,6 +1481,8 @@ function createRealSizeBriefInputs() {
 		population,
 		financeStats,
 		topics: builtTopics,
+		series: builtSeries,
+		planTargetInvestments,
 	};
 }
 

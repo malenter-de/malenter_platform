@@ -29,7 +29,9 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getFlow,
 	getIncome,
+	getInvestments,
 	getLens,
 	getPlan,
 	getTaxOverview,
@@ -120,9 +122,11 @@ const featuredTaskIndex =
 		: featuredPlan.lenses.includes("task")
 			? indexLensTree(await getLens(selected.area.ars, featuredYear.best.plan_year, "task"))
 			: null;
-const [featuredAccounts, featuredIncome] = await Promise.all([
+const [featuredAccounts, featuredIncome, featuredFlow, featuredInvestments] = await Promise.all([
 	hasAccountsResult(featuredYear) ? getAccounts(selected.area.ars, featuredYear.fiscal_year) : Promise.resolve(null),
 	getIncome(selected.area.ars, featuredYear.fiscal_year),
+	getFlow(selected.area.ars, featuredYear.fiscal_year),
+	getInvestments(selected.area.ars, featuredYear.fiscal_year),
 ]);
 const questionsModel = prepareQuestionsPageModel({
 	locale,
@@ -132,6 +136,8 @@ const questionsModel = prepareQuestionsPageModel({
 	featuredTaskIndex,
 	featuredAccounts,
 	featuredIncome,
+	featuredFlow,
+	featuredInvestments,
 	financeStats,
 	topics,
 	wholeBudgetInterest: topicsList.whole_budget_interest,

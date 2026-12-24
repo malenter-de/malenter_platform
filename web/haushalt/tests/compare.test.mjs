@@ -23,9 +23,10 @@ import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { routes, trendRoute } from "../src/i18n/routes.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { prepareLeadCompare, preparePartsCompare, resolveNodeFigure, resolveYearBefore } from "../src/lib/compare.ts";
+import { findNodeComparison, prepareLeadCompare, preparePartsCompare } from "../src/lib/compare.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticComparisons } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -425,67 +426,61 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	};
 
 	// 1. Own plan column beats Budget.years (2025 previous_plan in plan 2026 = 19.3M, NOT plan 2025's 16.0M).
-	const rOwn = resolveNodeFigure(tree2026.root, snap2026, 2025, "plan", budget, plansByYear);
-	assert.equal(rOwn.comparable, true);
-	assert.equal(rOwn.amount, 19_300_000);
-	assert.equal(rOwn.sourcePlanYear, 2026);
-	assert.equal(rOwn.fromOwnPlan, true);
+	const comp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: plansByYear });
+	const root2026Comp = findNodeComparison(comp2026.default, "task", "root");
+	assert.equal(root2026Comp.prev_year.comparable, true);
+	assert.equal(root2026Comp.prev_year.amount_eur, 19_300_000);
+	assert.equal(root2026Comp.prev_year.source_plan_year, 2026);
+	assert.equal(root2026Comp.prev_year.from_own_plan, true);
 
 	// 2. Own plan also works for kind="unit" (plan 2026 prints 2025 previous_plan for unit-11101).
-	const unit2026 = tree2026.byId.get("unit-produktbudget-11101");
-	const rUnitOwn = resolveNodeFigure(unit2026, snap2026, 2025, "plan", budget, plansByYear);
-	assert.equal(rUnitOwn.comparable, true);
-	assert.equal(rUnitOwn.amount, 2_900_000);
+	const unit2026Comp = findNodeComparison(comp2026.default, "task", "unit-produktbudget-11101");
+	assert.equal(unit2026Comp.prev_year.comparable, true);
+	assert.equal(unit2026Comp.prev_year.amount_eur, 2_900_000);
 
-	// 3. Planning column (2027) NEVER counts as a plan!
-	const rPlanning = resolveNodeFigure(tree2026.root, snap2026, 2027, "plan", budget, plansByYear);
-	assert.equal(rPlanning.comparable, false);
+	// 3. Planning column (2027) NEVER counts as a plan (2026 has no same_year_other_basis from planning).
+	assert.equal(root2026Comp.same_year_other_basis.comparable, false);
 
-	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens.
-	const area2026 = tree2026.byId.get("area-1");
-	const rCrossArea = resolveNodeFigure(area2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rCrossArea.comparable, true);
-	assert.equal(rCrossArea.amount, 6_000_000);
-	assert.equal(rCrossArea.sourcePlanYear, 2025);
-	assert.equal(rCrossArea.fromOwnPlan, false);
+	// 4. Cross-plan via Budget.years matches root/area/group by exact node id under task lens
+	//    (2024 default = actual in plan 2026; same_year_other_basis = 2024 plan from plan 2025).
+	const comp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: plansByYear });
+	const area2024Comp = findNodeComparison(comp2024.default, "task", "area-1");
+	assert.equal(area2024Comp.same_year_other_basis.comparable, true);
+	assert.equal(area2024Comp.same_year_other_basis.amount_eur, 6_000_000);
+	assert.equal(area2024Comp.same_year_other_basis.source_plan_year, 2025);
+	assert.equal(area2024Comp.same_year_other_basis.from_own_plan, false);
 
 	// 5. NEVER matches by label, code, key, or slug across plans!
 	const renamedArea = tree2026.byId.get("area-renamed-id");
-	const rNoLabelMatch = resolveNodeFigure(renamedArea, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rNoLabelMatch.comparable, false);
-	assert.equal(rNoLabelMatch.reason, "missing_in_plan");
+	const renamedComp = findNodeComparison(comp2024.default, "task", "area-renamed-id");
+	assert.equal(renamedComp.same_year_other_basis.comparable, false);
+	assert.equal(renamedComp.same_year_other_basis.reason, "missing_in_plan");
 
 	// 6. Units and unassigned NEVER match across plans, even with identical id/slug/code/key!
-	const rUnitCross = resolveNodeFigure(unit2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rUnitCross.comparable, false);
-	assert.equal(rUnitCross.reason, "not_linked");
+	const unit2024Comp = findNodeComparison(comp2024.default, "task", "unit-produktbudget-11101");
+	assert.equal(unit2024Comp.same_year_other_basis.comparable, false);
+	assert.equal(unit2024Comp.same_year_other_basis.reason, "not_linked");
 
 	const unassigned2026 = tree2026.byId.get("unassigned");
-	const rUnassignedCross = resolveNodeFigure(unassigned2026, snap2026, 2024, "plan", budget, plansByYear);
-	assert.equal(rUnassignedCross.comparable, false);
-	assert.equal(rUnassignedCross.reason, "unassigned");
+	const unassigned2024Comp = findNodeComparison(comp2024.default, "task", "unassigned");
+	assert.equal(unassigned2024Comp.same_year_other_basis.comparable, false);
+	assert.equal(unassigned2024Comp.same_year_other_basis.reason, "unassigned");
 
 	// 7. Rule 2 (year before has only the other basis):
-	//    a) 2024 plan (in plan 2025) -> 2023 has ONLY actual -> returns 2023 actual with sameBasis=false.
-	const prevOf2024Plan = resolveYearBefore(tree2025.byId.get("area-1"), snap2025, 2024, "plan", budget, plansByYear);
-	assert.equal(prevOf2024Plan.comparable, true);
-	assert.equal(prevOf2024Plan.basis, "actual");
-	assert.equal(prevOf2024Plan.sameBasis, false);
-	assert.equal(prevOf2024Plan.amount, 5_750_000);
+	//    a) 2024 plan (in plan 2025) -> 2023 has ONLY actual -> returns 2023 actual with same_basis=false.
+	const area2024PlannedComp = findNodeComparison(comp2024.planned, "task", "area-1");
+	assert.equal(area2024PlannedComp.prev_year.comparable, true);
+	assert.equal(area2024PlannedComp.prev_year.basis, "actual");
+	assert.equal(area2024PlannedComp.prev_year.same_basis, false);
+	assert.equal(area2024PlannedComp.prev_year.amount_eur, 5_750_000);
 
-	//    b) 2023 actual (in plan 2025) -> 2022 has ONLY plan (in plan 2022 via Budget.years) -> returns 2022 plan with sameBasis=false.
-	const prevOf2023Actual = resolveYearBefore(
-		tree2025.byId.get("area-1"),
-		snap2025,
-		2023,
-		"actual",
-		budget,
-		plansByYear,
-	);
-	assert.equal(prevOf2023Actual.comparable, true);
-	assert.equal(prevOf2023Actual.basis, "plan");
-	assert.equal(prevOf2023Actual.sameBasis, false);
-	assert.equal(prevOf2023Actual.amount, 5_200_000);
+	//    b) 2023 actual (in plan 2025) -> 2022 has ONLY plan (in plan 2022 via Budget.years) -> returns 2022 plan with same_basis=false.
+	const comp2023 = buildSyntheticComparisons({ fiscalYear: 2023, budget, snapshots: plansByYear });
+	const area2023Comp = findNodeComparison(comp2023.default, "task", "area-1");
+	assert.equal(area2023Comp.prev_year.comparable, true);
+	assert.equal(area2023Comp.prev_year.basis, "plan");
+	assert.equal(area2023Comp.prev_year.same_basis, false);
+	assert.equal(area2023Comp.prev_year.amount_eur, 5_200_000);
 
 	// 8. Compare L1: preparePartsCompare distinguishes unmatched areas/groups (unavailableNotMatched) from units (unavailableUnits).
 	const unmatchedIndex = indexLensTree({
@@ -495,6 +490,8 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		lens: "task",
 		nodes: [tree2026.root, { ...renamedArea, parent: "root" }, { ...unassigned2026, parent: "root" }],
 	});
+	const unmatchedPlans = new Map([...plansByYear, [2026, { ...snap2026, taskIndex: unmatchedIndex }]]);
+	const unmatchedComp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: unmatchedPlans });
 	const ctx2024Actual = {
 		fiscalYear: 2024,
 		viewMode: "default",
@@ -504,12 +501,12 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		column: { fiscalYear: 2024, role: "actual" },
 	};
 	const unmatchedParts = preparePartsCompare(
+		unmatchedComp2024.default,
 		unmatchedIndex,
 		unmatchedIndex.root,
 		ctx2024Actual,
 		"task",
-		budget,
-		plansByYear,
+		unmatchedPlans,
 		"de",
 	);
 	assert.equal(unmatchedParts.hasComparable, false);
@@ -545,6 +542,7 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		taskIndex: zeroIndex,
 	};
 	const zeroPlans = new Map([[2026, zeroSnap]]);
+	const zeroComp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: zeroPlans });
 	const ctx2026Plan = {
 		fiscalYear: 2026,
 		viewMode: "default",
@@ -553,12 +551,26 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		source: { plan_year: 2026, role: "plan", totals: tree2026.root.figures[2] },
 		column: { fiscalYear: 2026, role: "plan" },
 	};
-	const zeroLeadDe = prepareLeadCompare(zeroNode, ctx2026Plan, budget, zeroPlans, "de");
+	const zeroLeadDe = prepareLeadCompare(
+		findNodeComparison(zeroComp2026.default, "task", "group-same"),
+		2026,
+		2026,
+		zeroPlans,
+		"de",
+	);
 	assert.equal(zeroLeadDe.length, 1);
 	assert.equal(zeroLeadDe[0].diffText, de.compare.diffSame);
 	assert.equal(zeroLeadDe[0].diffExact, null);
 	assert.equal(zeroLeadDe[0].diffPct, null);
-	const zeroPartsEn = preparePartsCompare(zeroIndex, zeroIndex.root, ctx2026Plan, "task", budget, zeroPlans, "en");
+	const zeroPartsEn = preparePartsCompare(
+		zeroComp2026.default,
+		zeroIndex,
+		zeroIndex.root,
+		ctx2026Plan,
+		"task",
+		zeroPlans,
+		"en",
+	);
 	assert.equal(zeroPartsEn.rows[0].prevYear.comparable, true);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffShort, en.compare.diffSame);
 	assert.equal(zeroPartsEn.rows[0].prevYear.diffExact, null);
@@ -592,8 +604,17 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 		nodes: [tree2026.root, unreportedGroup, unreportedChild],
 	});
 	const finOnlyPlans = new Map([[2026, { ...zeroSnap, taskIndex: finOnlyIndex }]]);
+	const finOnlyComp2026 = buildSyntheticComparisons({ fiscalYear: 2026, budget, snapshots: finOnlyPlans });
 	for (const locale of ["de", "en"]) {
-		const res = preparePartsCompare(finOnlyIndex, unreportedGroup, ctx2026Plan, "task", budget, finOnlyPlans, locale);
+		const res = preparePartsCompare(
+			finOnlyComp2026.default,
+			finOnlyIndex,
+			unreportedGroup,
+			ctx2026Plan,
+			"task",
+			finOnlyPlans,
+			locale,
+		);
 		assert.equal(res.hasComparable, false);
 		assert.notEqual(
 			res.unavailableSentence,
@@ -616,15 +637,17 @@ test("Requirements 1 & 2 (unit): resolveNodeFigure and resolveYearBefore strictl
 	});
 	const unassignedPlans = new Map([
 		[2026, { ...zeroSnap, taskIndex: unassignedOnlyIndex }],
+		[2025, plansByYear.get(2025)],
 		[2024, plansByYear.get(2024)],
 	]);
+	const unassignedComp2024 = buildSyntheticComparisons({ fiscalYear: 2024, budget, snapshots: unassignedPlans });
 	for (const locale of ["de", "en"]) {
 		const res = preparePartsCompare(
+			unassignedComp2024.default,
 			unassignedOnlyIndex,
 			unassignedOnlyIndex.root,
 			ctx2024Actual,
 			"task",
-			budget,
 			unassignedPlans,
 			locale,
 		);

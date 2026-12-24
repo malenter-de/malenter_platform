@@ -18,6 +18,7 @@ import {
 	getIncome,
 	getLens,
 	getPlan,
+	getSeries,
 	getTopics,
 	type LensId,
 	loadAreaEnglishNames,
@@ -34,7 +35,6 @@ import {
 	indexLensTree,
 	isAccountsOnlyActual,
 } from "./budget.ts";
-import { collectTrendNodes, loadPlanSnapshots } from "./compare.ts";
 import { hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
@@ -181,9 +181,8 @@ export async function getUnitPaths(view: YearViewMode = "default") {
 /** Static paths for non-root trend pages under the lens by task: /verlauf/aufgabe/{id}/ and /en/trend/task/{id}/. */
 export async function getTrendNodePaths() {
 	const selected = await resolveMunicipality();
-	const budget = await getBudget(selected.area.ars);
-	const snapshots = await loadPlanSnapshots(budget.area.ars, budget);
-	return collectTrendNodes(budget, snapshots)
+	const series = await getSeries(selected.area.ars);
+	return series.nodes
 		.filter((node) => node.kind !== "root")
 		.map((node) => ({
 			params: { node: node.id },

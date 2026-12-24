@@ -27,6 +27,7 @@ import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts"
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode } from "./helpers/row-meta.mjs";
+import { buildSyntheticInvestments } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -417,18 +418,58 @@ test("Review 1 F4 (unit): prepareInvestmentUnits handles both pageTotal > unitsS
 		],
 	};
 	const idx = indexLensTree(tree);
-	const col = { fiscalYear: 2026, role: "plan" };
+	const mkRootTree = (rootInvOut) => ({
+		...tree,
+		nodes: [
+			{
+				...tree.nodes[0],
+				financial: [
+					{
+						fiscal_year: 2026,
+						role: "plan",
+						operating_in: null,
+						operating_out: null,
+						operating: null,
+						investing_in: 0,
+						investing_out: rootInvOut,
+						investing: -rootInvOut,
+						balance: null,
+						borrowing: 0,
+						repayment: 0,
+					},
+				],
+			},
+			...tree.nodes.slice(1),
+		],
+	});
+	const fy2026 = {
+		fiscal_year: 2026,
+		status: "plan",
+		best: {
+			plan_year: 2026,
+			role: "plan",
+			totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 },
+		},
+		planned: {
+			plan_year: 2026,
+			role: "plan",
+			totals: { fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: 0 },
+		},
+		accounts: null,
+	};
 
 	// Case A: pageTotal (3.0M) > unitsSum (2.5M) -> explicit undistributed row (500k) makes list sum 3.0M.
-	const above = prepareInvestmentUnits({
-		index: idx,
-		col,
+	const invAbove = buildSyntheticInvestments({
 		fiscalYear: 2026,
-		sourcePlanYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: mkRootTree(3_000_000) },
+	});
+	assert.equal(invAbove.default.check.status, "undistributed");
+	const above = prepareInvestmentUnits({
+		view: invAbove.default,
+		index: idx,
+		fiscalYear: 2026,
 		unitView: "default",
-		pageTotal: 3_000_000,
-		isAccountsFallback: false,
-		isProvisionalPlan: false,
 		locale: "de",
 	});
 	const plugRow = above.major.find((r) => r.id === "undistributed");
@@ -437,15 +478,17 @@ test("Review 1 F4 (unit): prepareInvestmentUnits handles both pageTotal > unitsS
 	assert.equal(above.totalAmount, 3_000_000);
 
 	// Case B: pageTotal (2.0M) < unitsSum (2.5M) on a plan year -> must emit an explicit diffNote explaining the mismatch.
-	const below = prepareInvestmentUnits({
-		index: idx,
-		col,
+	const invBelow = buildSyntheticInvestments({
 		fiscalYear: 2026,
-		sourcePlanYear: 2026,
+		fyEntry: fy2026,
+		taskTreesByPlanYear: { 2026: mkRootTree(2_000_000) },
+	});
+	assert.equal(invBelow.default.check.status, "exceeds_root");
+	const below = prepareInvestmentUnits({
+		view: invBelow.default,
+		index: idx,
+		fiscalYear: 2026,
 		unitView: "default",
-		pageTotal: 2_000_000,
-		isAccountsFallback: false,
-		isProvisionalPlan: false,
 		locale: "de",
 	});
 	assert.ok(below.diffNote, "F4: pageTotal < unitsSum on plan year must emit diffNote instead of silently differing");

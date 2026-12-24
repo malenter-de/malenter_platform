@@ -22,13 +22,15 @@ import { en } from "../src/copy/en.ts";
 import { directoryAlternates, directoryRoute } from "../src/i18n/routes.ts";
 import { getAssignedCodeForUnit } from "../src/lib/api/client.ts";
 import { getChildTargetHref, getSingleUnassignedChild, indexLensTree } from "../src/lib/budget.ts";
-import { prepareTrendPage } from "../src/lib/compare.ts";
+import { findNodeSeries, prepareTrendPage } from "../src/lib/compare.ts";
 import { ALPHABET, directoryLetterAnchorId, directoryLetterFor, prepareDirectory } from "../src/lib/directory.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildUnitTrail, displayNodeLabel } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
+import { buildSyntheticSeries } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -551,6 +553,11 @@ test("Req 3 (unit): getAssignedCodeForUnit reads manifest.json assigned[] by pla
 // ---------------------------------------------------------------------------
 
 test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and never prints 0 € for absent years", () => {
+	const runTrend = (b, snaps, nodeId, locale) => {
+		const series = buildSyntheticSeries({ budget: b, snapshots: snaps });
+		return prepareTrendPage(findNodeSeries(series, nodeId), b, snaps, locale);
+	};
+
 	const makeBudget = () => ({
 		area: { ars: "999990000000", name: "Musterstadt" },
 		release: { label: "test", released_at: "2026-01-15T00:00:00Z", licence: "CC BY 4.0" },
@@ -651,7 +658,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				]),
 			],
 		]);
-		const trend = prepareTrendPage(budget, plans, "group-1-1", "de");
+		const trend = runTrend(budget, plans, "group-1-1", "de");
 		assert.equal(trend.newestYearNote, null);
 	}
 
@@ -720,7 +727,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				),
 			],
 		]);
-		const trend = prepareTrendPage(budget, plans, "group-1-1", "de");
+		const trend = runTrend(budget, plans, "group-1-1", "de");
 		assert.equal(trend.newestYearNote?.kind, "zero-held-back");
 		assert.ok(trend.newestYearNote?.text.includes("2026"));
 	}
@@ -808,7 +815,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				),
 			],
 		]);
-		const trend = prepareTrendPage(budget, plans, "group-1-1", "de");
+		const trend = runTrend(budget, plans, "group-1-1", "de");
 		assert.equal(trend.newestYearNote?.kind, "zero-refile");
 		assert.ok(trend.newestYearNote?.text.includes("Andere Gruppe"));
 	}
@@ -851,8 +858,8 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				]),
 			],
 		]);
-		const trendDe = prepareTrendPage(budget, plans, "group-1-1", "de");
-		const trendEn = prepareTrendPage(budget, plans, "group-1-1", "en");
+		const trendDe = runTrend(budget, plans, "group-1-1", "de");
+		const trendEn = runTrend(budget, plans, "group-1-1", "en");
 		assert.equal(trendDe.newestYearNote?.kind, "zero-printed");
 		assert.equal(trendEn.newestYearNote?.kind, "zero-printed");
 		// Review 1 L1: wording must not over-claim an explicitly printed 0 € cell when only a zero node figure is known.
@@ -882,7 +889,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 			],
 			[2026, makeSnap(2026, [rootNode(2026), areaNode(2026)])],
 		]);
-		const trendDe = prepareTrendPage(budget, plans, "group-1-1", "de");
+		const trendDe = runTrend(budget, plans, "group-1-1", "de");
 		assert.equal(trendDe.newestYearNote?.kind, "missing-in-plan");
 		assert.ok(trendDe.newestYearNote?.text.includes("2026"));
 		const row2026 = trendDe.rows.find((r) => r.year === 2026);
@@ -928,8 +935,8 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 			[2025, makeSnap(2025, [rootNode(2025), areaNode(2025)])],
 			[2026, makeSnap(2026, [rootNode(2026), areaNode(2026)])],
 		]);
-		const trendDe = prepareTrendPage(budget3, plans3, "group-1-1", "de");
-		const trendEn = prepareTrendPage(budget3, plans3, "group-1-1", "en");
+		const trendDe = runTrend(budget3, plans3, "group-1-1", "de");
+		const trendEn = runTrend(budget3, plans3, "group-1-1", "en");
 		assert.equal(trendDe.newestYearNote?.kind, "missing-from");
 		assert.equal(trendEn.newestYearNote?.kind, "missing-from");
 		assert.ok(trendDe.newestYearNote?.text.includes("2025"));
@@ -984,7 +991,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				}),
 			],
 		]);
-		const trendEn = prepareTrendPage(budget, plans, "group-1-1", "en");
+		const trendEn = runTrend(budget, plans, "group-1-1", "en");
 		assert.equal(trendEn.newestYearNote?.kind, "missing-held-back");
 		assert.ok(trendEn.newestYearNote?.text.includes("2026"));
 	}
@@ -1027,7 +1034,7 @@ test("Req 4 (unit): prepareTrendPage explains 0 € and absent newest years and 
 				]),
 			],
 		]);
-		const trendDe = prepareTrendPage(budget, plans, "group-1-1", "de");
+		const trendDe = runTrend(budget, plans, "group-1-1", "de");
 		assert.equal(trendDe.newestYearNote?.kind, "missing-unreported");
 		assert.ok(trendDe.newestYearNote?.text.includes("2026"));
 	}
@@ -1368,6 +1375,7 @@ test("Reqs 1–4 + ux-review-b (built fixture, synthetic fixture, live Chromium 
 			"utf8",
 		);
 
+		await enrichApiDir(synthApi);
 		runAstroBuild(synthApi, distSynth);
 
 		// Verify B1: assigned-code quiet notice on produktbudget-11101 (DE & EN), absent on produktbudget-11201.

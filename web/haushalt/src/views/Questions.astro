@@ -15,7 +15,9 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getFlow,
 	getIncome,
+	getInvestments,
 	getLens,
 	getPlan,
 	getTaxOverview,
@@ -56,10 +58,12 @@ const topics = topicsList.topics;
 
 const { featuredYear } = selectOverviewHighlights(budget);
 const featuredPlanYear = featuredYear.best.plan_year;
-const [featuredPlan, featuredAccounts, featuredIncome] = await Promise.all([
+const [featuredPlan, featuredAccounts, featuredIncome, featuredFlow, featuredInvestments] = await Promise.all([
 	getPlan(ars, featuredPlanYear),
 	hasAccountsResult(featuredYear) ? getAccounts(ars, featuredYear.fiscal_year) : Promise.resolve(null),
 	getIncome(ars, featuredYear.fiscal_year),
+	getFlow(ars, featuredYear.fiscal_year),
+	getInvestments(ars, featuredYear.fiscal_year),
 ]);
 const [featuredTaskTree, featuredDeptTree] = await Promise.all([
 	featuredPlan.lenses.includes("task") ? getLens(ars, featuredPlanYear, "task") : Promise.resolve(null),
@@ -86,9 +90,15 @@ let supplementedYear: {
 	fiscalYear: FiscalYear;
 	plan: Awaited<ReturnType<typeof getPlan>>;
 	taskIndex: ReturnType<typeof indexLensTree> | null;
+	investments: Awaited<ReturnType<typeof getInvestments>> | null;
 } | null = null;
 if ((featuredPlan.supplements?.length ?? 0) > 0) {
-	supplementedYear = { fiscalYear: featuredYear, plan: featuredPlan, taskIndex: featuredTaskIndex };
+	supplementedYear = {
+		fiscalYear: featuredYear,
+		plan: featuredPlan,
+		taskIndex: featuredTaskIndex,
+		investments: featuredInvestments,
+	};
 } else {
 	const suppPlanSummary = [...budget.plans]
 		.filter((p) => (p.supplements?.length ?? 0) > 0)
@@ -97,12 +107,16 @@ if ((featuredPlan.supplements?.length ?? 0) > 0) {
 		? (budget.years ?? []).find((y) => y.fiscal_year === suppPlanSummary.plan_year && y.status === "plan")
 		: undefined;
 	if (suppFy) {
-		const sPlan = await getPlan(ars, suppFy.best.plan_year);
+		const [sPlan, sInv] = await Promise.all([
+			getPlan(ars, suppFy.best.plan_year),
+			getInvestments(ars, suppFy.fiscal_year),
+		]);
 		const sTree = sPlan.lenses.includes("task") ? await getLens(ars, suppFy.best.plan_year, "task") : null;
 		supplementedYear = {
 			fiscalYear: suppFy,
 			plan: sPlan,
 			taskIndex: sTree ? indexLensTree(sTree) : null,
+			investments: sInv,
 		};
 	}
 }
@@ -116,6 +130,8 @@ const model = prepareQuestionsPageModel({
 	featuredDeptIndex,
 	featuredAccounts,
 	featuredIncome,
+	featuredFlow,
+	featuredInvestments,
 	financeStats,
 	topics,
 	wholeBudgetInterest: topicsList.whole_budget_interest,

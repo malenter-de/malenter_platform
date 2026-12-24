@@ -13,7 +13,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
-import { extractAccountsFlowData } from "../src/lib/flow.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 import {
 	nodeResultHeldBackCount,
@@ -23,6 +22,7 @@ import {
 } from "../src/lib/held-back.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
+import { buildSyntheticFlow } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -670,37 +670,65 @@ test("Requirement 7 unit: held-back scoping distinguishes result vs financial ta
 	assert.equal(nodeResultHeldBackCount(legacyDoc, task2025, "area-2"), 1);
 });
 
-test("Requirement 4 unit: extractAccountsFlowData accepts cent-to-euro rounding drift and refuses real mismatches", async () => {
+test("Requirement 4 unit: backend getFlow accepts cent-to-euro rounding drift and refuses real mismatches", async () => {
 	const accounts2025 = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/accounts/2025.json"), "utf8"),
 	);
 	const budget = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
-	const summary2025 = budget.years.find((y) => y.fiscal_year === 2025).accounts;
+	const fy2025 = budget.years.find((y) => y.fiscal_year === 2025);
+	const summary2025 = fy2025.accounts;
+	const task2025 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
+	);
 
 	// Exact match succeeds.
-	const exact = extractAccountsFlowData(accounts2025, summary2025);
-	assert.equal(exact.ok, true);
+	const exact = buildSyntheticFlow({
+		fiscalYear: 2025,
+		fyEntry: fy2025,
+		accountsPayload: accounts2025,
+		taskTreesByPlanYear: { 2025: task2025 },
+	});
+	assert.equal(exact.default.available, true);
+	assert.equal(exact.default.check.status, "ok");
 
 	// 1 EUR rounding drift on printed income/expenses is accepted (within floor((N+1)/2)).
-	const roundedSummary = {
-		...summary2025,
-		totals: {
-			...summary2025.totals,
-			income: summary2025.totals.income + 1,
-			expenses: summary2025.totals.expenses - 1,
+	const roundedFy = {
+		...fy2025,
+		accounts: {
+			...summary2025,
+			totals: {
+				...summary2025.totals,
+				income: summary2025.totals.income + 1,
+				expenses: summary2025.totals.expenses - 1,
+			},
 		},
 	};
-	const rounded = extractAccountsFlowData(accounts2025, roundedSummary);
-	assert.equal(rounded.ok, true);
+	const rounded = buildSyntheticFlow({
+		fiscalYear: 2025,
+		fyEntry: roundedFy,
+		accountsPayload: accounts2025,
+		taskTreesByPlanYear: { 2025: task2025 },
+	});
+	assert.equal(rounded.default.available, true);
+	assert.equal(rounded.default.check.status, "ok");
 
 	// Real discrepancy (500 EUR) is refused as mismatch.
-	const badSummary = {
-		...summary2025,
-		totals: {
-			...summary2025.totals,
-			expenses: summary2025.totals.expenses + 500,
+	const badFy = {
+		...fy2025,
+		accounts: {
+			...summary2025,
+			totals: {
+				...summary2025.totals,
+				expenses: summary2025.totals.expenses + 500,
+			},
 		},
 	};
-	const bad = extractAccountsFlowData(accounts2025, badSummary);
-	assert.deepEqual(bad, { ok: false, reason: "mismatch" });
+	const bad = buildSyntheticFlow({
+		fiscalYear: 2025,
+		fyEntry: badFy,
+		accountsPayload: accounts2025,
+		taskTreesByPlanYear: { 2025: task2025 },
+	});
+	assert.equal(bad.default.available, false);
+	assert.equal(bad.default.check.status, "mismatch");
 });
