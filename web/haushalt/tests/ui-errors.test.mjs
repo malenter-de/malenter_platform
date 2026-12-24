@@ -1064,6 +1064,19 @@ codes = ["1.2"]
 			incomeDistinction.expSwatchBgImg,
 			`/verlauf/aufgabe/: income and expenditure legend swatches must differ beyond colour (inc=${incomeDistinction.incSwatchBgImg}, exp=${incomeDistinction.expSwatchBgImg})`,
 		);
+		const investmentLegend = await browser.eval(`(() => {
+			const img = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).backgroundImage);
+			return { incoming: img("main .leg-swatch.leg-in.is-actual"), outgoing: img("main .leg-swatch.leg-out.is-actual") };
+		})()`);
+		assert.ok(investmentLegend.incoming.length > 0, "/verlauf/aufgabe/: expected the investment chart's legend");
+		assert.ok(
+			investmentLegend.incoming.every((img) => img !== "none"),
+			"/verlauf/aufgabe/: the key for hatched incoming bars must be hatched too",
+		);
+		assert.ok(
+			investmentLegend.outgoing.every((img) => img === "none"),
+			"/verlauf/aufgabe/: the key for solid outgoing bars must stay solid",
+		);
 	} finally {
 		await browser.close();
 		await srv.close();
@@ -1460,6 +1473,41 @@ test("Req 4 (Money flow when selected): only bands fade, never lettering; toolti
 					`H2 ${vw}x${vh} band ${band.id}: tooltip text changed during 6 px pointer travel`,
 				);
 			}
+
+			// Resting on another band describes that band: travel towards the tooltip must not
+			// leave the amount of the band the pointer came from standing.
+			let rested = 0;
+			for (const [i, from] of bands.entries()) {
+				for (const to of [bands[i - 1], bands[i + 1]]) {
+					if (!to || to.id === from.id) continue;
+					await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+					await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x, y: from.y });
+					const steps = Math.max(2, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 6));
+					for (let s = 1; s <= steps; s += 1) {
+						const mx = Math.round(from.x + ((to.x - from.x) * s) / steps);
+						const my = Math.round(from.y + ((to.y - from.y) * s) / steps);
+						await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mx, y: my });
+					}
+					const rest = await browser.eval(`new Promise((done) => setTimeout(() => {
+						const tip = document.querySelector("[data-flow-tip]");
+						const hit = document.elementFromPoint(${to.x}, ${to.y})?.closest("[data-flow-id]");
+						const active = [...document.querySelectorAll(".flow-svg-desktop [data-flow-id].is-active")];
+						done({
+							under: hit?.dataset.flowId ?? null,
+							expected: hit?.dataset.flowDetail?.trim() ?? "",
+							text: tip.hidden ? "" : tip.textContent.trim(),
+							marked: active.some((el) => el.dataset.flowId === hit?.dataset.flowId),
+						});
+					}, 350))`);
+					// The tooltip itself may cover the target; then nothing else is under the pointer.
+					if (rest.under !== to.id) continue;
+					rested += 1;
+					const where = `${vw}x${vh} from ${from.id} to ${to.id}`;
+					assert.equal(rest.text, rest.expected, `${where}: tooltip must describe the band the pointer rests on`);
+					assert.ok(rest.marked, `${where}: the band the pointer rests on must be highlighted`);
+				}
+			}
+			assert.ok(rested >= 8, `${vw}x${vh}: expected >= 8 pairs of bands to rest on, got ${rested}`);
 		}
 	} finally {
 		await browser.close();
@@ -1822,6 +1870,7 @@ codes = ["1.2"]
 		await browser.setViewport(1280, 900);
 
 		let totalBridgeBars = 0;
+		let totalHollow = 0;
 		let totalAxes = 0;
 		let totalCheckedMarks = 0;
 		for (const route of forcedRoutes) {
@@ -1958,6 +2007,7 @@ codes = ["1.2"]
 				const badAreas = [];
 				let areaCount = 0;
 				let bridgeBarCount = 0;
+				let hollowCount = 0;
 				for (const area of document.querySelectorAll("[data-fc-normal-svg='1']")) {
 					const r = area.getBoundingClientRect();
 					if (r.width <= 0 || r.height <= 0) continue;
@@ -1965,7 +2015,10 @@ codes = ["1.2"]
 					if (area.classList.contains("bridge-bar")) bridgeBarCount += 1;
 					const cs = getComputedStyle(area);
 					const hasStroke = cs.stroke && cs.stroke !== "none" && Number.parseFloat(cs.strokeWidth) >= 1;
-					if (cs.forcedColorAdjust !== "none" || !hasStroke) {
+					// A hollow bar carries its series colour in the stroke alone.
+					const lostColour = cs.fill === "none" && cs.stroke === canvasText;
+					if (cs.fill === "none") hollowCount += 1;
+					if (cs.forcedColorAdjust !== "none" || !hasStroke || lostColour) {
 						badAreas.push({
 							tag: area.tagName.toLowerCase(),
 							cls: area.getAttribute("class"),
@@ -1990,10 +2043,11 @@ codes = ["1.2"]
 					}
 				}
 
-				return { canvasText, linkText, badTexts, swatchCount, badSwatches, areaCount, bridgeBarCount, badAreas, axisCount, badAxes };
+				return { canvasText, linkText, badTexts, swatchCount, badSwatches, areaCount, bridgeBarCount, hollowCount, badAreas, axisCount, badAxes };
 			})()`);
 
 			totalBridgeBars += res.bridgeBarCount;
+			totalHollow += res.hollowCount;
 			totalAxes += res.axisCount;
 			totalCheckedMarks += res.swatchCount + res.areaCount;
 			assert.ok(
@@ -2025,6 +2079,7 @@ codes = ["1.2"]
 			totalCheckedMarks >= 40,
 			`expected >= 40 coloured marks checked across 9 page kinds, got ${totalCheckedMarks}`,
 		);
+		assert.ok(totalHollow > 0, "expected at least one visible hollow bar tested under forced colours");
 		assert.ok(totalBridgeBars > 0, "expected at least one visible .bridge-bar tested under forced colours");
 		assert.ok(
 			totalAxes > 0,
