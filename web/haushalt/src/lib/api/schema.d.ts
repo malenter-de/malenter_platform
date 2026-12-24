@@ -2272,6 +2272,8 @@ export interface components {
 			changed: boolean;
 			signed: boolean;
 			derived: boolean;
+			original_page: number | null;
+			supplement_page: number | null;
 		};
 		/** @description Overall result or financial before-and-after table with provenance pages. */
 		SupplementSectionComparison: {
@@ -2308,6 +2310,8 @@ export interface components {
 			diff_eur: number | null;
 			signed: boolean;
 			derived: boolean;
+			original_page: number | null;
+			supplement_page: number | null;
 		};
 		/** @description One budget unit changed by an applied supplement, sorted by largest absolute change. */
 		SupplementChangedUnit: {

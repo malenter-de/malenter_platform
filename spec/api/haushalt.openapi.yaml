@@ -4858,6 +4858,8 @@ components:
         - changed
         - signed
         - derived
+        - original_page
+        - supplement_page
       properties:
         key:
           type: string
@@ -4882,6 +4884,8 @@ components:
         changed: {type: boolean}
         signed: {type: boolean}
         derived: {type: boolean}
+        original_page: {type: [integer, "null"], minimum: 1}
+        supplement_page: {type: [integer, "null"], minimum: 1}
     SupplementSectionComparison:
       type: object
       description: Overall result or financial before-and-after table with provenance pages.
@@ -4931,6 +4935,8 @@ components:
         - diff_eur
         - signed
         - derived
+        - original_page
+        - supplement_page
       properties:
         measure_key:
           type: string
@@ -4948,6 +4954,8 @@ components:
         diff_eur: {type: [integer, "null"]}
         signed: {type: boolean}
         derived: {type: boolean}
+        original_page: {type: [integer, "null"], minimum: 1}
+        supplement_page: {type: [integer, "null"], minimum: 1}
     SupplementChangedUnit:
       type: object
       description: One budget unit changed by an applied supplement, sorted by largest absolute change.
