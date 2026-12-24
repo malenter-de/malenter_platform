@@ -114,7 +114,9 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 5600000,
-						"merged_items": ["4021000"]
+						"merged_items": [
+							"4021000"
+						]
 					},
 					{
 						"item": "4012000",
@@ -125,7 +127,9 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2400000,
-						"merged_items": ["4012000"]
+						"merged_items": [
+							"4012000"
+						]
 					},
 					{
 						"item": "4013000",
@@ -136,7 +140,9 @@
 						"cash_effect_code": null,
 						"chart_source": null,
 						"amount_eur": 2200000,
-						"merged_items": ["4013000"]
+						"merged_items": [
+							"4013000"
+						]
 					}
 				],
 				"course_accounts": [
@@ -357,7 +363,9 @@
 				"positive_parts_sum_eur": null
 			}
 		],
-		"drilldown_slugs_en": ["taxes"],
+		"drilldown_slugs_en": [
+			"taxes"
+		],
 		"general_finance_unit_slugs": [],
 		"levies": null
 	},
