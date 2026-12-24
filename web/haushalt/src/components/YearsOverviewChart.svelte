@@ -182,9 +182,9 @@ function buildChartLayout(isNarrow: boolean) {
 			: isNarrow
 				? Math.max(54, Math.ceil(maxTickLen * 8.6) + 12)
 				: useSingleSvg
-					? Math.max(114, Math.ceil(maxTickLen * 16) + 14)
+					? Math.max(compact ? 114 : 138, Math.ceil(maxTickLen * (compact ? 16 : 20)) + 14)
 					: Math.max(66, Math.ceil(maxTickLen * 8.4) + 14);
-	const padRight = isNarrow ? 14 : useSingleSvg ? 28 : 22;
+	const padRight = isNarrow ? 14 : compact ? 28 : 22;
 	const topHeadingLines = isNarrow
 		? wrapPanelHeading(panelIncomeExpensesLabel, 28)
 		: panelIncomeExpensesLabel
@@ -207,14 +207,16 @@ function buildChartLayout(isNarrow: boolean) {
 			? 44
 			: censusBreaks.length > 0
 				? useSingleSvg
-					? 78
+					? compact
+						? 78
+						: 96
 					: 46
 				: useSingleSvg
 					? 28
 					: 34;
-	const padBottom = isNarrow ? 34 : useSingleSvg ? 52 : 42;
+	const padBottom = isNarrow ? 34 : useSingleSvg ? (compact ? 52 : 62) : 42;
 
-	const minSlotWidth = useSingleSvg ? (slotCount > 12 ? 22 : 42) : slotCount > 12 ? 25 : 58;
+	const minSlotWidth = compact ? (slotCount > 12 ? 22 : 42) : slotCount > 12 ? 32 : 58;
 	const minWidth = compact ? 420 : 560;
 	const width = isNarrow ? NARROW_WIDTH : Math.max(minWidth, padLeft + padRight + slotCount * minSlotWidth);
 
@@ -229,7 +231,9 @@ function buildChartLayout(isNarrow: boolean) {
 				: 196
 			: compact
 				? 228
-				: 234;
+				: useSingleSvg
+					? 258
+					: 234;
 
 	const topBottomY = showIncomeAndResult ? padTop + topPanelH : height - padBottom;
 	const yScale = scaleLinear().domain([minVal, maxVal]).range([topBottomY, padTop]).nice();
@@ -456,7 +460,7 @@ function buildChartLayout(isNarrow: boolean) {
 	});
 
 	// Place census break labels with horizontal clamping and automatic row staggering so labels never collide or clip.
-	const breakCharW = isNarrow ? 8.2 : useSingleSvg ? 15.5 : 7.6;
+	const breakCharW = isNarrow ? 8.2 : useSingleSvg ? (compact ? 15.5 : 20) : 7.6;
 	const breakRows: { left: number; right: number }[][] = [[], []];
 	const breakLines = censusBreaks
 		.map((brk) => {
@@ -473,7 +477,17 @@ function buildChartLayout(isNarrow: boolean) {
 				rowIdx = 1;
 			}
 			breakRows[rowIdx].push({ left, right });
-			const labelY = useSingleSvg ? (rowIdx === 0 ? 30 : 62) : rowIdx === 0 ? 16 : 33;
+			const labelY = useSingleSvg
+				? compact
+					? rowIdx === 0
+						? 30
+						: 62
+					: rowIdx === 0
+						? 38
+						: 78
+				: rowIdx === 0
+					? 16
+					: 33;
 			return { year: brk.year, label: brk.label, x, labelX, labelY };
 		})
 		.filter(
@@ -1252,7 +1266,7 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 .years-chart.is-single-svg :global(.y-tick),
 .years-chart.is-single-svg :global(.census-break-label),
 .years-chart.is-single-svg :global(.year-tick) {
-	font-size: 13.5px;
+	font-size: 16px;
 }
 
 .years-chart.is-compact :global(.y-tick),
@@ -1275,6 +1289,12 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	.years-chart.is-single-svg :global(.y-tick),
 	.years-chart.is-single-svg :global(.census-break-label),
 	.years-chart.is-single-svg :global(.year-tick) {
+		font-size: 18px;
+	}
+
+	.years-chart.is-compact :global(.y-tick),
+	.years-chart.is-compact :global(.census-break-label),
+	.years-chart.is-compact :global(.year-tick) {
 		font-size: 15px;
 	}
 }
@@ -1309,6 +1329,12 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	.years-chart.is-single-svg :global(.y-tick),
 	.years-chart.is-single-svg :global(.census-break-label),
 	.years-chart.is-single-svg :global(.year-tick) {
+		font-size: 28px;
+	}
+
+	.years-chart.is-compact :global(.y-tick),
+	.years-chart.is-compact :global(.census-break-label),
+	.years-chart.is-compact :global(.year-tick) {
 		font-size: 20px;
 	}
 }
@@ -1317,6 +1343,12 @@ const narrowTitleId = $derived(`${idPrefix}-n-title`);
 	.years-chart.is-single-svg :global(.y-tick),
 	.years-chart.is-single-svg :global(.census-break-label),
 	.years-chart.is-single-svg :global(.year-tick) {
+		font-size: 36px;
+	}
+
+	.years-chart.is-compact :global(.y-tick),
+	.years-chart.is-compact :global(.census-break-label),
+	.years-chart.is-compact :global(.year-tick) {
 		font-size: 27.5px;
 	}
 }
