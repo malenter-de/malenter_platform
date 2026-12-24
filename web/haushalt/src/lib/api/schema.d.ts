@@ -244,6 +244,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/v1/budget/{ars}/caveats": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * All corrections, grouped causes, short-form impacts, figure kinds and withheld tables per node, unit and series year.
+		 * @description Precomputed caveat answers for every released document, plan lens node, unit table, annual accounts document, and multi-year series point, together with the release-time verification checks stored in `published.haushalt_caveat_check`. Answers per measure (`income`, `expenses`, `result`, and all nine `FinancialFigures` measures) the exact printed and shown amounts, their difference, and whether the change alters the canonical short form (`changes_short_form`), groups corrections sharing one cause, keeps intra-node refiles and unused rows out of unaffected totals, identifies every figure's kind strictly from its source (`planned`, `preliminary_result`, `annual_accounts`, `financial_planning`), and names every withheld table lacking from a total.
+		 */
+		get: operations["getCaveats"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/v1/budget/{ars}/plans/{plan_year}": {
 		parameters: {
 			query?: never;
@@ -646,12 +666,29 @@ export interface components {
 			note: string;
 			/** @description Plain-language English note for readers saying why the correction was made; null or absent when none was provided (or in older frozen answers). */
 			note_en?: string | null;
+			/** @description Identifier of the correction group when multiple corrections share one cause (`[[correction_group]]` in `corrections.toml` or an automatic same-cause group); null or absent when ungrouped. */
+			group_id?: string | null;
+			/** @description Short German title of the correction group; null or absent when ungrouped. */
+			group_title?: string | null;
+			/** @description Short English title of the correction group; null or absent when absent or ungrouped. */
+			group_title_en?: string | null;
+			/** @description Plain-language German reason explaining the shared cause of the correction group; null or absent when ungrouped. */
+			group_reason?: string | null;
+			/** @description Plain-language English reason explaining the shared cause of the correction group; null or absent when absent or ungrouped. */
+			group_reason_en?: string | null;
 		};
+		/**
+		 * @description What a figure is, determined strictly from its source document kind and column role (never from the fiscal year): `planned` (adopted plan, prior-year plan column, updated plan in annual accounts, or commitment authorisation), `preliminary_result` (actual-result column printed in a budget plan or supplementary budget before annual accounts close the year), `annual_accounts` (actual-result column from released annual accounts / Jahresabschluss), or `financial_planning` (multi-year planning column after the budget year, not yet adopted as a budget).
+		 * @enum {string}
+		 */
+		FigureKind: "planned" | "preliminary_result" | "annual_accounts" | "financial_planning";
 		Column: {
 			/** @description The column's printed number. */
 			column: number;
 			kind: components["schemas"]["Kind"];
 			role: components["schemas"]["Role"];
+			/** @description What figures in this column represent, derived strictly from the document kind and column role (never from the fiscal year). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			/** @description The year the column is for; null for a commitment column. */
 			fiscal_year: number | null;
 		};
@@ -659,6 +696,8 @@ export interface components {
 		ResultFigures: {
 			fiscal_year: number;
 			role: components["schemas"]["Role"];
+			/** @description What these figures are (`planned`, `preliminary_result`, `annual_accounts`, or `financial_planning`), derived strictly from the source document kind and column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			income: number | null;
 			expenses: number | null;
 			result: number | null;
@@ -719,6 +758,10 @@ export interface components {
 			 * @enum {string}
 			 */
 			status: "actual" | "plan" | "planning";
+			/** @description What the whole-budget best figure for this fiscal year is (`annual_accounts` when released annual accounts carry a result statement, otherwise `best.figure_kind`). Derived strictly from source document kind and column role, never from the year. */
+			figure_kind?: components["schemas"]["FigureKind"];
+			/** @description What the breakdown below the whole budget (task areas, groups, departments and units) for this fiscal year is (always `best.figure_kind`, since breakdowns come from the plan column). Distinguishes accounts-only actual years (`figure_kind: annual_accounts`, `parts_figure_kind: planned`) from years with a preliminary plan result (`parts_figure_kind: preliminary_result`). */
+			parts_figure_kind?: components["schemas"]["FigureKind"];
 			best: components["schemas"]["YearSource"];
 			planned: components["schemas"]["YearSource"] | null;
 			/** @description The year's released annual accounts (Jahresabschluss), or null where no annual accounts are released for this year. Optional in the schema because earlier frozen answers lack it; every answer from now on carries it. */
@@ -850,6 +893,8 @@ export interface components {
 			/** @description The released plan to ask for. */
 			plan_year: number;
 			role: components["schemas"]["Role"];
+			/** @description What this plan column represents (`planned`, `preliminary_result`, or `financial_planning`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			totals: components["schemas"]["ResultFigures"];
 			/** @description Highest applied supplementary budget number included in these plan figures (for example 1 for the 1st supplementary budget); null or absent when the figures come from the plan as first decided or an actual result. */
 			supplement?: number | null;
@@ -919,6 +964,8 @@ export interface components {
 		FinancialFigures: {
 			fiscal_year: number | null;
 			role: components["schemas"]["Role"];
+			/** @description What these financial figures are (`planned`, `preliminary_result`, `annual_accounts`, or `financial_planning`), derived strictly from the source document kind and column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			operating_in: number | null;
 			operating_out: number | null;
 			operating: number | null;
@@ -1441,6 +1488,8 @@ export interface components {
 			source_basis: "accounts" | "plan";
 			source_plan_year: number | null;
 			column_role: components["schemas"]["Role"] | null;
+			/** @description What this income view's figures are (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`), derived strictly from source document kind and column role. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			/** @description True when annual accounts are shown and no plan prints an actual column for this fiscal year (so planned accounts and levies are kept in `planned` rather than mixed into `default`). */
 			is_accounts_only: boolean;
 			printed_total_eur: number | null;
@@ -1643,6 +1692,8 @@ export interface components {
 			has_page: boolean;
 			source_plan_year: number | null;
 			source_role: components["schemas"]["Role"] | null;
+			/** @description What this topic year's primary figure is (`planned`, `preliminary_result`, `annual_accounts`, or `financial_planning`), or null when the year is missing. */
+			figure_kind?: components["schemas"]["FigureKind"] | null;
 			supplement: number | null;
 			best_basis: ("actual" | "plan" | "planning") | null;
 			missing_reason_kind:
@@ -1829,8 +1880,12 @@ export interface components {
 			source_kind: "accounts" | "plan";
 			source_plan_year: number;
 			column_role: components["schemas"]["Role"];
+			/** @description What this series measure is (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`), derived strictly from `source_kind` and `column_role`. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			source_sha256: string | null;
 			held_back_count: number;
+			/** @description Withheld result tables lacking from this node's total in this year and column (empty when none or confirmed complete at root). */
+			held_back_tables?: components["schemas"]["HeldBackTable"][];
 			corrected_count: number;
 			doc_total_corrections: number;
 			corrections: components["schemas"]["Correction"][];
@@ -1878,6 +1933,8 @@ export interface components {
 		SeriesLeadPoint: {
 			fiscal_year: number;
 			amount_eur: number;
+			/** @description What this lead headline figure is (`annual_accounts`, `preliminary_result`, or `planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			held_back: boolean;
 			corrected: boolean;
 		};
@@ -1960,6 +2017,8 @@ export interface components {
 			source_kind: "accounts" | "plan" | "accounts_held_back";
 			source_plan_year: number;
 			column_role: components["schemas"]["Role"];
+			/** @description What this year's investment figures are (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			is_actual: boolean;
 			source_sha256: string | null;
 			supplement_number: number | null;
@@ -2010,8 +2069,12 @@ export interface components {
 			source_kind: "accounts" | "plan" | null;
 			source_plan_year: number | null;
 			column_role: components["schemas"]["Role"] | null;
+			/** @description What the comparison figure is (`annual_accounts`, `preliminary_result`, `planned`, or `financial_planning`), or null when incomparable. */
+			figure_kind?: components["schemas"]["FigureKind"] | null;
 			source_sha256: string | null;
 			held_back_count: number;
+			/** @description Withheld result tables lacking from the comparison figure (empty when none or confirmed complete at root). */
+			held_back_tables?: components["schemas"]["HeldBackTable"][];
 			corrected_count: number;
 			corrected_doc_sha256: string | null;
 			corrections: components["schemas"]["Correction"][];
@@ -2040,8 +2103,12 @@ export interface components {
 			kind: components["schemas"]["NodeKind"];
 			/** @enum {string} */
 			current_basis: "actual" | "plan";
+			/** @description What this node's current figure is (`annual_accounts`, `preliminary_result`, or `planned`). */
+			current_figure_kind?: components["schemas"]["FigureKind"];
 			current_expenses_eur: number | null;
 			current_held_back_count: number;
+			/** @description Withheld result tables lacking from this node's current total (empty when none or confirmed complete at root). */
+			current_held_back_tables?: components["schemas"]["HeldBackTable"][];
 			current_corrected_count: number;
 			current_corrected_doc_sha256: string | null;
 			current_corrections: components["schemas"]["Correction"][];
@@ -2072,6 +2139,10 @@ export interface components {
 			column_role: components["schemas"]["Role"];
 			/** @enum {string} */
 			parts_basis: "actual" | "plan";
+			/** @description What the whole-budget root figure of this view is (`annual_accounts`, `preliminary_result`, or `planned`). */
+			root_figure_kind?: components["schemas"]["FigureKind"];
+			/** @description What the parts below root of this view are (`preliminary_result` or `planned`). */
+			parts_figure_kind?: components["schemas"]["FigureKind"];
 			show_other_basis_col: boolean;
 			/** @enum {string} */
 			prev_header_basis: "actual" | "plan";
@@ -2142,8 +2213,12 @@ export interface components {
 			source_kind: "plan" | "accounts";
 			source_plan_year: number;
 			column_role: components["schemas"]["Role"];
+			/** @description What this money-flow view's figures are (`annual_accounts`, `preliminary_result`, or `planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
 			/** @description Effective whole-budget result held-back table count for this flow view (0 for annual accounts or confirmed-complete plan columns). */
 			held_back_count: number;
+			/** @description Withheld result tables lacking from this money-flow view (empty for annual accounts or confirmed-complete plan columns). */
+			held_back_tables?: components["schemas"]["HeldBackTable"][];
 			available: boolean;
 			check: components["schemas"]["FlowCheck"];
 			root_income_eur: number | null;
@@ -2204,6 +2279,10 @@ export interface components {
 			source_kind: "plan" | "accounts" | "accounts_held_back";
 			source_plan_year: number | null;
 			column_role: components["schemas"]["Role"] | null;
+			/** @description What the whole-budget investment figures of this view are (`annual_accounts`, `preliminary_result`, or `planned`). */
+			figure_kind?: components["schemas"]["FigureKind"];
+			/** @description What the per-unit investment breakdown figures are (`preliminary_result` or `planned`), or null when no unit breakdown is shown. */
+			units_figure_kind?: components["schemas"]["FigureKind"] | null;
 			is_actual: boolean;
 			is_accounts_fallback: boolean;
 			is_provisional_plan: boolean;
@@ -2539,6 +2618,241 @@ export interface components {
 			overview_years: components["schemas"]["SupplementMultiYearEntry"][];
 			trend_nodes: components["schemas"]["SupplementTrendNode"][];
 			income_kind_years: components["schemas"]["SupplementIncomeKindYears"][];
+		};
+		/**
+		 * @description Summary measure of a result statement (`income`, `expenses`, `result`) or financial statement (`operating_in`, `operating_out`, `operating`, `investing_in`, `investing_out`, `investing`, `balance`, `borrowing`, `repayment`).
+		 * @enum {string}
+		 */
+		CaveatMeasure:
+			| "income"
+			| "expenses"
+			| "result"
+			| "operating_in"
+			| "operating_out"
+			| "operating"
+			| "investing_in"
+			| "investing_out"
+			| "investing"
+			| "balance"
+			| "borrowing"
+			| "repayment";
+		/**
+		 * @description Release-time caveat check status for one released base document: `none` when no corrections or held-back tables apply, else `checked`.
+		 * @enum {string}
+		 */
+		CaveatCheckStatus: "none" | "checked";
+		/** @description A plan column whose whole-budget result total is confirmed complete by another plan or annual accounts despite held-back tables. */
+		ConfirmedCompleteColumn: {
+			fiscal_year: number;
+			role: components["schemas"]["Role"];
+		};
+		/** @description Release-time caveat verification summary for one released base document (budget plan or annual accounts), stored in `published.haushalt_caveat_check`. */
+		CaveatCheckSummary: {
+			sha256: string;
+			/** @enum {string} */
+			doc_kind: "budget_plan" | "annual_accounts";
+			plan_year: number;
+			status: components["schemas"]["CaveatCheckStatus"];
+			total_corrections_count: number;
+			group_count: number;
+			root_result_affected_count: number;
+			root_result_short_changed_count: number;
+			root_financial_affected_count: number;
+			root_financial_short_changed_count: number;
+			unused_row_corrections_count: number;
+			held_back_result_count: number;
+			held_back_financial_count: number;
+			confirmed_complete_columns: components["schemas"]["ConfirmedCompleteColumn"][];
+		};
+		/** @description Effect of corrections on one summary measure (`CaveatMeasure`) of a node, unit, annual accounts document, or series year. Only emitted when the printed and shown totals actually differ (`diff_eur != 0`). `changes_short_form` follows the canonical short-form rounding rule defined in the API description. */
+		MeasureCorrectionImpact: {
+			measure: components["schemas"]["CaveatMeasure"];
+			/** @description Amount before applying corrections, in whole euros; null when the unit or node had no printed figure for this measure. */
+			printed_eur: number | null;
+			/** @description Amount shown in the release after applying corrections, in whole euros; null when a refile moved the sole table away. */
+			shown_eur: number | null;
+			/** @description Signed change (`shown_eur - printed_eur`, treating a null side as 0); always non-zero. */
+			diff_eur: number;
+			/** @description True when `printed_eur` and `shown_eur` fall into different canonical short-form buckets (see the short-form rounding rule in the API description), false when both format identically in short form (for example 27,211,900 EUR and 27,161,900 EUR both format as "27,2 Mio. €"). */
+			changes_short_form: boolean;
+			/** @description Identifiers of the correction groups contributing to this measure change. */
+			group_ids: string[];
+		};
+		/** @description One logical group of corrections sharing a single cause: declared explicitly via `[[correction_group]]` in `corrections.toml`, grouped automatically when multiple amends in one table column share the exact same absolute euro delta, or a singleton group for an ungrouped entry. */
+		CorrectionGroupSummary: {
+			id: string;
+			title_de: string;
+			title_en: string | null;
+			reason_de: string;
+			reason_en: string | null;
+			/** @description True when declared via `[[correction_group]]` in `corrections.toml`; false when auto-grouped or singleton. */
+			explicit: boolean;
+			/** @description True when at least one correction in this group changes a summary measure on any unit or node. */
+			changes_any_total: boolean;
+			/** @description True when every correction in this group targets a row that no summary or kind figure uses. */
+			unused_rows_only: boolean;
+			corrections: components["schemas"]["Correction"][];
+		};
+		/** @description Precomputed held-back table breakdown for one released document. */
+		DocumentHeldBackSummary: {
+			total_count: number;
+			result_count: number;
+			financial_count: number;
+			tables: components["schemas"]["HeldBackTable"][];
+		};
+		/** @description Grouped corrections, unused-row corrections, withheld tables, and release-time check summary for one released base document. */
+		CaveatDocument: {
+			sha256: string;
+			plan_year: number;
+			/** @enum {string} */
+			kind: "budget_plan" | "annual_accounts";
+			supplement: number | null;
+			correction_count: number;
+			groups: components["schemas"]["CorrectionGroupSummary"][];
+			/** @description Corrections on model-form rows that no summary or kind figure uses (answered with document and unit only, never with totals). */
+			unused_row_corrections: components["schemas"]["Correction"][];
+			held_back: components["schemas"]["DocumentHeldBackSummary"];
+			check: components["schemas"]["CaveatCheckSummary"];
+		};
+		/** @description One column of a plan or annual accounts document with its canonical `figure_kind`. */
+		CaveatColumn: {
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			figure_kind: components["schemas"]["FigureKind"];
+		};
+		/** @description Withheld tables lacking from one lens node's totals in one column. */
+		CaveatNodeHeldBack: {
+			/** @description Held-back result tables lacking from this node's result total (empty at root when confirmed complete by another plan or annual accounts). */
+			result_tables: components["schemas"]["HeldBackTable"][];
+			/** @description Held-back financial tables belonging to this node or its subtree. */
+			financial_tables: components["schemas"]["HeldBackTable"][];
+			/** @description True at root when the document held back result tables but another plan or annual accounts confirmed this column's whole-budget result total complete. */
+			result_confirmed_complete: boolean;
+		};
+		/** @description Per-measure correction impacts, scoped notices, and withheld tables for one lens node in one column. */
+		CaveatNodeColumn: {
+			fiscal_year: number;
+			role: components["schemas"]["Role"];
+			figure_kind: components["schemas"]["FigureKind"];
+			measures: components["schemas"]["MeasureCorrectionImpact"][];
+			any_short_form_changed: boolean;
+			group_ids: string[];
+			/** @description Result corrections directly belonging to this node in this column (overall-budget corrections at root; own unit corrections on a unit node). */
+			direct_corrections: components["schemas"]["Correction"][];
+			/** @description Result corrections on contributing descendant units of this node in this column (excluding overall-budget corrections and unused rows). */
+			descendant_corrections: components["schemas"]["Correction"][];
+			/** @description Slugs of contributing descendant units carrying result corrections in this column. */
+			descendant_unit_slugs: string[];
+			held_back: components["schemas"]["CaveatNodeHeldBack"];
+		};
+		/** @description Caveat summary across all columns for one node of a plan's lens tree. */
+		CaveatNode: {
+			id: string;
+			kind: components["schemas"]["NodeKind"];
+			unit_slug: string | null;
+			columns: components["schemas"]["CaveatNodeColumn"][];
+			/** @description Refiles whose printed heading matches this unit when this unit has no result table of its own in this release. */
+			moved_away_refiles: components["schemas"]["Correction"][];
+		};
+		/** @description Corrections attached to one printed table `(statement, part)` of a unit. */
+		CaveatUnitTable: {
+			statement: components["schemas"]["Statement"];
+			part: number;
+			corrections: components["schemas"]["Correction"][];
+			/** @description Subset of `corrections` targeting rows that no summary or kind figure uses. */
+			unused_row_corrections: components["schemas"]["Correction"][];
+		};
+		/** @description Per-measure correction impacts and result corrections for one unit in one column. */
+		CaveatUnitColumn: {
+			fiscal_year: number | null;
+			role: components["schemas"]["Role"];
+			figure_kind: components["schemas"]["FigureKind"];
+			measures: components["schemas"]["MeasureCorrectionImpact"][];
+			any_short_form_changed: boolean;
+			group_ids: string[];
+			result_corrections: components["schemas"]["Correction"][];
+		};
+		/** @description Complete per-table and per-column caveats, moved-away refiles, and withheld tables for one unit of a plan. */
+		CaveatUnit: {
+			slug: string;
+			is_whole_budget: boolean;
+			tables: components["schemas"]["CaveatUnitTable"][];
+			columns: components["schemas"]["CaveatUnitColumn"][];
+			/** @description Refiles whose printed heading matches this unit when this unit lacks a table for that statement. */
+			moved_away_refiles: components["schemas"]["Correction"][];
+			held_back_result_tables: components["schemas"]["HeldBackTable"][];
+			held_back_financial_tables: components["schemas"]["HeldBackTable"][];
+		};
+		/** @description All lens-node and unit caveats for one released budget plan. */
+		CaveatPlan: {
+			plan_year: number;
+			document_sha256: string;
+			columns: components["schemas"]["CaveatColumn"][];
+			lenses: {
+				task?: components["schemas"]["CaveatNode"][];
+				department?: components["schemas"]["CaveatNode"][];
+			};
+			units: components["schemas"]["CaveatUnit"][];
+		};
+		/** @description Unit-scoped corrections inside one annual accounts document. */
+		CaveatAccountsUnit: {
+			unit_slug: string;
+			corrections: components["schemas"]["Correction"][];
+		};
+		/** @description Per-measure correction impacts, direct/unit notices, and withheld tables for one released annual accounts document. */
+		CaveatAccounts: {
+			fiscal_year: number;
+			document_sha256: string;
+			figure_kind: components["schemas"]["FigureKind"];
+			columns: components["schemas"]["CaveatColumn"][];
+			measures: components["schemas"]["MeasureCorrectionImpact"][];
+			any_short_form_changed: boolean;
+			group_ids: string[];
+			direct_corrections: components["schemas"]["Correction"][];
+			unit_corrections: components["schemas"]["CaveatAccountsUnit"][];
+			held_back_result_tables: components["schemas"]["HeldBackTable"][];
+			held_back_financial_tables: components["schemas"]["HeldBackTable"][];
+		};
+		/** @description Per-measure correction impacts, figure kind, and withheld tables for one basis (`actual`, `planned`, or `planning`) of a trackable node's series year. */
+		CaveatSeriesPoint: {
+			figure_kind: components["schemas"]["FigureKind"];
+			/** @enum {string} */
+			source_kind: "accounts" | "plan";
+			source_plan_year: number;
+			column_role: components["schemas"]["Role"];
+			source_sha256: string | null;
+			measures: components["schemas"]["MeasureCorrectionImpact"][];
+			any_short_form_changed: boolean;
+			group_ids: string[];
+			/** @description Corrections that actually change a summary measure of this node in this year and basis (empty when refiles cancel within the node or only unused/non-total rows were amended). */
+			total_changing_corrections: components["schemas"]["Correction"][];
+			/** @description Withheld result tables lacking from this node's total in this year and basis (empty when none or confirmed complete at root). */
+			held_back_tables: components["schemas"]["HeldBackTable"][];
+			held_back_confirmed_complete: boolean;
+		};
+		/** @description Caveats across all bases (`actual`, `planned`, `planning`) for one fiscal year of a trackable node's series. */
+		CaveatSeriesYear: {
+			fiscal_year: number;
+			actual: components["schemas"]["CaveatSeriesPoint"] | null;
+			planned: components["schemas"]["CaveatSeriesPoint"] | null;
+			planning: components["schemas"]["CaveatSeriesPoint"] | null;
+		};
+		/** @description Multi-year caveats for one trackable task-lens node (`root`, `area`, `group`). */
+		CaveatSeriesNode: {
+			id: string;
+			/** @enum {string} */
+			kind: "root" | "area" | "group";
+			years: components["schemas"]["CaveatSeriesYear"][];
+		};
+		/** @description Read-API answer for `GET /v1/budget/{ars}/caveats`. */
+		Caveats: {
+			release: components["schemas"]["Release"];
+			area: components["schemas"]["Area"];
+			checks: components["schemas"]["CaveatCheckSummary"][];
+			documents: components["schemas"]["CaveatDocument"][];
+			plans: components["schemas"]["CaveatPlan"][];
+			accounts: components["schemas"]["CaveatAccounts"][];
+			series: components["schemas"]["CaveatSeriesNode"][];
 		};
 		/** @description RFC 9457 problem details, with a stable `code` and, where a value was wrong, the values that are right. */
 		Problem: {
@@ -2986,6 +3300,34 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Supplements"];
+				};
+			};
+			404: components["responses"]["NotFound"];
+			default: components["responses"]["Problem"];
+		};
+	};
+	getCaveats: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/**
+				 * @description The municipality's official 12-digit regional key (Regionalschlüssel).
+				 * @example 999990000000
+				 */
+				ars: components["parameters"]["ars"];
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The municipality's structured caveats and release checks. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Caveats"];
 				};
 			};
 			404: components["responses"]["NotFound"];

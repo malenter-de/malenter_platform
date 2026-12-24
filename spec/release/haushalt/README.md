@@ -242,6 +242,23 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   deprecated in the contract. `haushalt.freeze` refuses a release missing
   `published.haushalt_supplement_check`, and the portal refuses to build from
   a frozen folder missing `supplements.json` or its check fields.
+- **Caveats, correction groups, figure kinds, and withheld tables (`getCaveats`):**
+  during `haushalt release`, per-document caveat verification checks (correction
+  group counts, whole-budget total and short-form impact counts under the
+  canonical short-form rounding rule, unused-row correction counts, held-back
+  result/financial table counts, and confirmed-complete columns) are computed
+  and persisted in `published.haushalt_caveat_check` (migration `0025`), and
+  explicit `[[correction_group]]` metadata from `corrections.toml` is copied
+  into `published.haushalt_correction`. In `api/`, `getCaveats`
+  (`/v1/budget/{ars}/caveats.json`) delivers the stored `checks`, grouped
+  corrections and unused-row corrections per document, per-measure printed vs
+  shown impacts and `changes_short_form` per lens node, unit, annual accounts
+  document, and multi-year series point, and every withheld table lacking from
+  each total; every figure carries `figure_kind` (`planned`,
+  `preliminary_result`, `annual_accounts`, `financial_planning`) derived
+  strictly from source document kind and column role. `haushalt.freeze` refuses
+  a release missing `published.haushalt_caveat_check`, and the portal refuses
+  to build from a frozen folder missing `caveats.json` or its check fields.
 
 ## Versioning and address stability
 
