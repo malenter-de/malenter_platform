@@ -210,7 +210,9 @@
 						"diff_share": 0.009852216748768473,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 7,
+						"supplement_page": 5
 					},
 					{
 						"key": "expenses",
@@ -220,7 +222,9 @@
 						"diff_share": -0.0196078431372549,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 7,
+						"supplement_page": 5
 					},
 					{
 						"key": "result",
@@ -230,7 +234,9 @@
 						"diff_share": null,
 						"changed": true,
 						"signed": true,
-						"derived": false
+						"derived": false,
+						"original_page": 7,
+						"supplement_page": 5
 					}
 				]
 			},
@@ -249,7 +255,9 @@
 						"diff_share": 0.009852216748768473,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "operating_out",
@@ -259,7 +267,9 @@
 						"diff_share": -0.0196078431372549,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "operating",
@@ -269,7 +279,9 @@
 						"diff_share": null,
 						"changed": true,
 						"signed": true,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "investing_in",
@@ -279,7 +291,9 @@
 						"diff_share": 0.5,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "investing_out",
@@ -289,7 +303,9 @@
 						"diff_share": -0.3333333333333333,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "investing",
@@ -299,7 +315,9 @@
 						"diff_share": null,
 						"changed": true,
 						"signed": true,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "balance",
@@ -309,7 +327,9 @@
 						"diff_share": null,
 						"changed": true,
 						"signed": true,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "borrowing",
@@ -319,7 +339,9 @@
 						"diff_share": -0.5714285714285714,
 						"changed": true,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					},
 					{
 						"key": "repayment",
@@ -329,7 +351,9 @@
 						"diff_share": 0.0,
 						"changed": false,
 						"signed": false,
-						"derived": false
+						"derived": false,
+						"original_page": 9,
+						"supplement_page": 6
 					}
 				]
 			},
@@ -353,7 +377,9 @@
 							"in_force_eur": 3000000,
 							"diff_eur": -600000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 64,
+							"supplement_page": 19
 						},
 						{
 							"measure_key": "income",
@@ -361,7 +387,9 @@
 							"in_force_eur": 600000,
 							"diff_eur": 100000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 64,
+							"supplement_page": 19
 						},
 						{
 							"measure_key": "result",
@@ -369,7 +397,9 @@
 							"in_force_eur": -2440000,
 							"diff_eur": 700000,
 							"signed": true,
-							"derived": false
+							"derived": false,
+							"original_page": 64,
+							"supplement_page": 19
 						}
 					]
 				},
@@ -391,7 +421,9 @@
 							"in_force_eur": 3000000,
 							"diff_eur": 200000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 12,
+							"supplement_page": 14
 						},
 						{
 							"measure_key": "income",
@@ -399,7 +431,9 @@
 							"in_force_eur": 600000,
 							"diff_eur": 100000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 12,
+							"supplement_page": 14
 						},
 						{
 							"measure_key": "result",
@@ -407,7 +441,9 @@
 							"in_force_eur": -2400000,
 							"diff_eur": -100000,
 							"signed": true,
-							"derived": false
+							"derived": false,
+							"original_page": 12,
+							"supplement_page": 14
 						},
 						{
 							"measure_key": "investing_out",
@@ -415,7 +451,9 @@
 							"in_force_eur": 300000,
 							"diff_eur": -150000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 13,
+							"supplement_page": 15
 						},
 						{
 							"measure_key": "investing_in",
@@ -423,7 +461,9 @@
 							"in_force_eur": 150000,
 							"diff_eur": 50000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 13,
+							"supplement_page": 15
 						},
 						{
 							"measure_key": "borrowing",
@@ -431,7 +471,9 @@
 							"in_force_eur": 150000,
 							"diff_eur": -200000,
 							"signed": false,
-							"derived": false
+							"derived": false,
+							"original_page": 13,
+							"supplement_page": 15
 						}
 					]
 				}

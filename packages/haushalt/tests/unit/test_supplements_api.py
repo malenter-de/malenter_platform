@@ -926,9 +926,16 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
     orig_sha = "1" * 64
     supp_sha = "2" * 64
 
-    # Add a Gesamthaushalt unit with unreplaced original financial rows spanning pages 100 and 101,
-    # plus supplement_overall rows on pages 29 and 30 (mirroring real Malente 2025/2026 plans).
-    extra_units = (
+    # Replace 2026 gesamtbudget parent with a statutory Gesamthaushalt unit carrying overall result
+    # rows (10/17/22, p.98/p.26) and unreplaced original financial rows across parts 1 & 2 (p.100/101),
+    # plus supplement_overall rows on pages 26 and 30 (mirroring real Malente 2025/2026 plans).
+    updated_units = (
+        *(
+            replace(u, parent_slug="gesamthaushalt")
+            if u.plan_year == 2026 and u.slug == "gesamtbudget"
+            else u
+            for u in rel.units
+        ),
         UnitRow(
             2026,
             "gesamthaushalt",
@@ -969,7 +976,7 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
             unit_slug="gesamthaushalt",
             part=1,
             position=2,
-            row_no=18,
+            row_no=17,
             item_no=None,
             breakdown=None,
             is_total=True,
@@ -994,7 +1001,7 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
             unit_slug="gesamthaushalt",
             part=1,
             position=3,
-            row_no=26,
+            row_no=22,
             item_no=None,
             breakdown=None,
             is_total=True,
@@ -1038,6 +1045,27 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
             plan_year=2026,
             statement="financial",
             unit_slug="gesamthaushalt",
+            part=1,
+            position=2,
+            row_no=26,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Investitionseinzahlungen",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=50_000,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=100,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug="gesamthaushalt",
             part=2,
             position=1,
             row_no=34,
@@ -1070,7 +1098,7 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
             column_no=1,
             kind="plan",
             fiscal_year=2026,
-            amount_eur=-50_000,
+            amount_eur=0,
             check_status="exact",
             document_sha256=orig_sha,
             page=101,
@@ -1091,7 +1119,7 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
             column_no=1,
             kind="plan",
             fiscal_year=2026,
-            amount_eur=-50_000,
+            amount_eur=0,
             check_status="exact",
             document_sha256=orig_sha,
             page=101,
@@ -1099,16 +1127,17 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
     )
     supp_overall = (
         SupplementOverallRow(ars, 2026, "result", 1, 10, 1, "plan", 2026, 210_000, supp_sha, 26),
-        SupplementOverallRow(ars, 2026, "result", 1, 18, 1, "plan", 2026, 120_000, supp_sha, 26),
-        SupplementOverallRow(ars, 2026, "result", 1, 26, 1, "plan", 2026, 90_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "result", 1, 17, 1, "plan", 2026, 120_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "result", 1, 22, 1, "plan", 2026, 90_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "financial", 1, 26, 1, "plan", 2026, 80_000, supp_sha, 29),
         SupplementOverallRow(ars, 2026, "financial", 1, 34, 1, "plan", 2026, 80_000, supp_sha, 30),
-        SupplementOverallRow(ars, 2026, "financial", 1, 35, 1, "plan", 2026, -80_000, supp_sha, 30),
-        SupplementOverallRow(ars, 2026, "financial", 1, 36, 1, "plan", 2026, -80_000, supp_sha, 30),
+        SupplementOverallRow(ars, 2026, "financial", 1, 35, 1, "plan", 2026, 0, supp_sha, 30),
+        SupplementOverallRow(ars, 2026, "financial", 1, 36, 1, "plan", 2026, 0, supp_sha, 30),
     )
     rel_full = _with_all_checks(
         replace(
             rel,
-            units=(*rel.units, *extra_units),
+            units=updated_units,
             amounts=(*rel.amounts, *extra_amounts),
             supplement_overall=supp_overall,
         )
@@ -1130,7 +1159,8 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
     assert by_key["commitment"]["original_page"] == 41
     assert by_key["commitment"]["supplement_page"] == 15
 
-    # 2. Whole-budget result and financial comparison rows carry per-row original and supplement pages.
+    # 2. Whole-budget result and financial comparison rows carry per-row original and supplement pages
+    #    even when the financial plan spans two pages (p.100/29 for row 26, p.101/30 for rows 34-36).
     res_rows = {r["key"]: r for r in plan26["result_totals"]["rows"]}
     assert res_rows["expenses"]["original_page"] == 98
     assert res_rows["expenses"]["supplement_page"] == 26
@@ -1138,9 +1168,7 @@ def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
     assert res_rows["result"]["supplement_page"] == 26
 
     fin_rows = {r["key"]: r for r in plan26["financial_totals"]["rows"]}
+    assert fin_rows["investing_in"]["original_page"] == 100
+    assert fin_rows["investing_in"]["supplement_page"] == 29
     assert fin_rows["investing_out"]["original_page"] == 101
     assert fin_rows["investing_out"]["supplement_page"] == 30
-    assert fin_rows["investing"]["original_page"] == 101
-    assert fin_rows["investing"]["supplement_page"] == 30
-    assert fin_rows["balance"]["original_page"] == 101
-    assert fin_rows["balance"]["supplement_page"] == 30

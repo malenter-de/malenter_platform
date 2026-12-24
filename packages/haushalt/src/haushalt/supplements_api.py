@@ -12,12 +12,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+from budget_pdf.state_forms import (
+    OVERALL_RESULT_FORM,
+    PARTIAL_FINANCIAL_FORM,
+    PARTIAL_RESULT_FORM,
+    financing_row_for_account,
+)
 from haushalt.income import (
     available_income_years,
     build_income_answer,
     chart_format_for_account_line,
     normalize_printed_label,
 )
+from haushalt.load import OVERALL_PLAN_UNIT
 from haushalt.series import (
     ReleaseSeriesContext,
     build_series_answer,
@@ -248,6 +255,8 @@ def _build_comparison_row(
     in_force_eur: int | None,
     signed: bool,
     derived: bool,
+    original_page: int | None = None,
+    supplement_page: int | None = None,
 ) -> dict[str, Any]:
     diff_eur = (
         None if original_eur is None or in_force_eur is None else int(in_force_eur - original_eur)
@@ -266,7 +275,101 @@ def _build_comparison_row(
         "changed": original_eur != in_force_eur,
         "signed": signed,
         "derived": derived,
+        "original_page": original_page,
+        "supplement_page": None if derived else supplement_page,
     }
+
+
+_OVERALL_RESULT_ROW_BY_KEY: dict[str, int] = dict(OVERALL_RESULT_FORM.summary_fields)
+_PARTIAL_RESULT_ROW_BY_KEY: dict[str, int] = dict(PARTIAL_RESULT_FORM.summary_fields)
+_FINANCIAL_ROW_BY_KEY: dict[str, int] = dict(PARTIAL_FINANCIAL_FORM.summary_fields)
+_FINANCIAL_KEY_BY_ROW: dict[int, str] = {row: key for key, row in _FINANCIAL_ROW_BY_KEY.items()}
+
+
+def _extract_unit_metric_pages(
+    detail: Mapping[str, Any] | None,
+    *,
+    plan_year: int,
+    is_whole_budget: bool = False,
+) -> dict[str, tuple[int | None, int | None]]:
+    """Extract per-metric ``(original_page, supplement_page)`` from all tables of a unit detail."""
+    if not isinstance(detail, Mapping):
+        return {}
+    result_key_by_row: dict[int, str] = {}
+    for key, row_no in (
+        (*PARTIAL_RESULT_FORM.summary_fields, *OVERALL_RESULT_FORM.summary_fields)
+        if is_whole_budget
+        else (*OVERALL_RESULT_FORM.summary_fields, *PARTIAL_RESULT_FORM.summary_fields)
+    ):
+        result_key_by_row[row_no] = key
+
+    orig_pages_by_key: dict[str, list[int]] = {}
+    supp_pages_by_key: dict[str, list[int]] = {}
+
+    for tbl in detail.get("tables") or ():
+        stmt = str(tbl.get("statement") or "")
+        cols = list(tbl.get("columns") or ())
+        plan_col_idx: int | None = None
+        comm_col_idx: int | None = None
+        for idx, col in enumerate(cols):
+            role = str(col.get("role") or "")
+            fy = None if col.get("fiscal_year") is None else int(col["fiscal_year"])
+            if role == "plan" and fy == plan_year and plan_col_idx is None:
+                plan_col_idx = idx
+            elif role == "commitment" and fy is None and comm_col_idx is None:
+                comm_col_idx = idx
+
+        for ln in tbl.get("lines") or ():
+            row_no = int(ln["row"])
+            raw_item = ln.get("item")
+            item_str = None if raw_item is None else str(raw_item).strip()
+            line_page = None if ln.get("page") is None else int(ln["page"])
+            reps = ln.get("replaced") or ()
+
+            def _record(
+                m_key: str,
+                col_idx: int,
+                _reps: Sequence[Any] = reps,
+                _line_page: int | None = line_page,
+            ) -> None:
+                rep = _reps[col_idx] if col_idx < len(_reps) else None
+                if isinstance(rep, Mapping):
+                    op = rep.get("page")
+                    orig_p = _line_page if op is None else int(op)
+                    sp = rep.get("supplement_page")
+                    supp_p = None if bool(rep.get("derived")) or sp is None else int(sp)
+                else:
+                    orig_p = _line_page
+                    supp_p = None
+                if orig_p is not None:
+                    orig_pages_by_key.setdefault(m_key, []).append(orig_p)
+                if supp_p is not None:
+                    supp_pages_by_key.setdefault(m_key, []).append(supp_p)
+
+            if stmt == "result" and plan_col_idx is not None and item_str is None:
+                m_key = result_key_by_row.get(row_no)
+                if m_key is not None:
+                    _record(m_key, plan_col_idx)
+            elif stmt == "financial":
+                if item_str is None:
+                    m_key = _FINANCIAL_KEY_BY_ROW.get(row_no)
+                    if m_key is not None and plan_col_idx is not None:
+                        _record(m_key, plan_col_idx)
+                    if row_no == PARTIAL_FINANCIAL_FORM.investing_out and comm_col_idx is not None:
+                        _record("commitment", comm_col_idx)
+                elif plan_col_idx is not None:
+                    fin_row = financing_row_for_account(item_str)
+                    if fin_row is not None:
+                        m_key = _FINANCIAL_KEY_BY_ROW.get(fin_row)
+                        if m_key is not None:
+                            _record(m_key, plan_col_idx)
+
+    out: dict[str, tuple[int | None, int | None]] = {}
+    for key in set(orig_pages_by_key) | set(supp_pages_by_key):
+        ops = orig_pages_by_key.get(key)
+        sps = supp_pages_by_key.get(key)
+        out[key] = (min(ops) if ops else None, min(sps) if sps else None)
+    return out
 
 
 def _make_named_change(
@@ -1009,6 +1112,8 @@ def _compute_plan_supplement_summary(
     original_dept_tree: Mapping[str, Any] | None,
     income_for_plan_year: Mapping[str, Any] | None,
     load_unit: Callable[[int, str], Mapping[str, Any] | None],
+    overall_supp_pages: Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
+    | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Compute one plan year's SupplementPlanSummary (or None) and its SupplementCheckSummary dict."""
     raw_supps = sorted(
@@ -1033,6 +1138,66 @@ def _compute_plan_supplement_summary(
 
     latest_supp = raw_supps[-1]
 
+    # Index lens trees early so overall-unit table pages are available for section rows too.
+    task_root, task_by_id, _task_ch, task_units = _index_tree(task_tree)
+    orig_task_root, _ot_by_id, _ot_ch, orig_task_units = _index_tree(original_task_tree)
+    dept_root, _dept_by_id, _dept_ch, dept_units = _index_tree(dept_tree)
+    orig_dept_root, _od_by_id, _od_ch, orig_dept_units = _index_tree(original_dept_tree)
+
+    overall_unit_slug: str | None = None
+    for slug, u_node in (*dept_units.items(), *task_units.items()):
+        u_obj = u_node.get("unit")
+        if isinstance(u_obj, Mapping) and (
+            bool(u_obj.get("is_whole_budget")) or u_obj.get("level") == OVERALL_PLAN_UNIT.level
+        ):
+            overall_unit_slug = slug
+            break
+    overall_detail = load_unit(plan_year, overall_unit_slug) if overall_unit_slug else None
+    overall_unit_pages = _extract_unit_metric_pages(
+        overall_detail,
+        plan_year=plan_year,
+        is_whole_budget=True,
+    )
+
+    def _overall_row_pages(
+        *,
+        statement: str,
+        key: str,
+        col_key: tuple[int | None, str],
+        derived: bool,
+        supp_ref: Mapping[str, Any],
+        section_orig_page: int | None,
+        section_supp_page: int | None,
+    ) -> tuple[int | None, int | None]:
+        tbl_orig, tbl_supp = overall_unit_pages.get(key, (None, None))
+        orig_p = tbl_orig if tbl_orig is not None else section_orig_page
+        if derived:
+            return orig_p, None
+        supp_p: int | None = None
+        if overall_supp_pages is not None:
+            supp_no = int(supp_ref["number"])
+            supp_sha = str(supp_ref["sha256"])
+            candidate_rows: tuple[int, ...] = ()
+            if statement == "result":
+                if key in _OVERALL_RESULT_ROW_BY_KEY:
+                    candidate_rows = (
+                        _OVERALL_RESULT_ROW_BY_KEY[key],
+                        _PARTIAL_RESULT_ROW_BY_KEY[key],
+                    )
+            elif statement == "financial":
+                if key == "commitment":
+                    candidate_rows = (PARTIAL_FINANCIAL_FORM.investing_out,)
+                elif key in _FINANCIAL_ROW_BY_KEY:
+                    candidate_rows = (_FINANCIAL_ROW_BY_KEY[key],)
+            for rno in candidate_rows:
+                hit = overall_supp_pages.get((statement, supp_no, supp_sha, col_key, rno))
+                if hit is not None:
+                    supp_p = hit
+                    break
+        if supp_p is None:
+            supp_p = tbl_supp if tbl_supp is not None else section_supp_page
+        return orig_p, supp_p
+
     # 1. Overall result totals
     in_force_total = _find_figure(plan.get("totals"), plan_year, "plan")
     orig_total = (
@@ -1043,6 +1208,24 @@ def _compute_plan_supplement_summary(
     rep_total = in_force_total.get("replaced") if in_force_total else None
     rep_total_map = rep_total if isinstance(rep_total, Mapping) else None
     res_derived = bool(rep_total_map.get("derived")) if rep_total_map else False
+    res_supp_ref = (
+        _find_supp_ref(
+            raw_supps,
+            None if rep_total_map is None else rep_total_map.get("supplement"),
+            None if rep_total_map is None else rep_total_map.get("supplement_document_sha256"),
+        )
+        or latest_supp
+    )
+    res_section_supp_page = (
+        None
+        if res_derived or rep_total_map is None or rep_total_map.get("supplement_page") is None
+        else int(rep_total_map["supplement_page"])
+    )
+    res_section_orig_page = (
+        None
+        if rep_total_map is None or rep_total_map.get("page") is None
+        else int(rep_total_map["page"])
+    )
 
     result_rows: list[dict[str, Any]] = []
     for key, signed in _RESULT_SPECS:
@@ -1057,6 +1240,15 @@ def _compute_plan_supplement_summary(
             orig_v = None if rep_total_map.get(key) is None else int(rep_total_map[key])
         else:
             orig_v = None
+        row_orig_p, row_supp_p = _overall_row_pages(
+            statement="result",
+            key=key,
+            col_key=(plan_year, "plan"),
+            derived=res_derived,
+            supp_ref=res_supp_ref,
+            section_orig_page=res_section_orig_page,
+            section_supp_page=res_section_supp_page,
+        )
         result_rows.append(
             _build_comparison_row(
                 key=key,
@@ -1064,40 +1256,21 @@ def _compute_plan_supplement_summary(
                 in_force_eur=cur_v,
                 signed=signed,
                 derived=res_derived,
+                original_page=row_orig_p,
+                supplement_page=row_supp_p,
             )
         )
 
-    res_supp_ref = (
-        _find_supp_ref(
-            raw_supps,
-            None if rep_total_map is None else rep_total_map.get("supplement"),
-            None if rep_total_map is None else rep_total_map.get("supplement_document_sha256"),
-        )
-        or latest_supp
-    )
     result_totals = {
         "derived": res_derived,
         "supplement_number": int(res_supp_ref["number"]),
         "supplement_document_sha256": str(res_supp_ref["sha256"]),
-        "supplement_page": (
-            None
-            if res_derived or rep_total_map is None or rep_total_map.get("supplement_page") is None
-            else int(rep_total_map["supplement_page"])
-        ),
-        "original_page": (
-            None
-            if rep_total_map is None or rep_total_map.get("page") is None
-            else int(rep_total_map["page"])
-        ),
+        "supplement_page": res_section_supp_page,
+        "original_page": res_section_orig_page,
         "rows": result_rows,
     }
 
     # 2. Overall financial totals & commitments
-    task_root, task_by_id, _task_ch, task_units = _index_tree(task_tree)
-    orig_task_root, _ot_by_id, _ot_ch, orig_task_units = _index_tree(original_task_tree)
-    dept_root, _dept_by_id, _dept_ch, dept_units = _index_tree(dept_tree)
-    orig_dept_root, _od_by_id, _od_ch, orig_dept_units = _index_tree(original_dept_tree)
-
     root_node = task_root or dept_root
     orig_root_node = orig_task_root or orig_dept_root
 
@@ -1110,6 +1283,22 @@ def _compute_plan_supplement_summary(
     rep_fin = in_force_fin.get("replaced") if in_force_fin else None
     rep_fin_map = rep_fin if isinstance(rep_fin, Mapping) else None
     fin_derived = bool(rep_fin_map.get("derived")) if rep_fin_map else False
+    fin_supp_ref = (
+        _find_supp_ref(
+            raw_supps,
+            None if rep_fin_map is None else rep_fin_map.get("supplement"),
+            None if rep_fin_map is None else rep_fin_map.get("supplement_document_sha256"),
+        )
+        or latest_supp
+    )
+    fin_section_supp_page = (
+        None
+        if fin_derived or rep_fin_map is None or rep_fin_map.get("supplement_page") is None
+        else int(rep_fin_map["supplement_page"])
+    )
+    fin_section_orig_page = (
+        None if rep_fin_map is None or rep_fin_map.get("page") is None else int(rep_fin_map["page"])
+    )
 
     financial_rows: list[dict[str, Any]] = []
     if in_force_fin is not None or orig_fin is not None:
@@ -1127,6 +1316,15 @@ def _compute_plan_supplement_summary(
                 orig_v = None
             if cur_v is None and orig_v is None:
                 continue
+            row_orig_p, row_supp_p = _overall_row_pages(
+                statement="financial",
+                key=key,
+                col_key=(plan_year, "plan"),
+                derived=fin_derived,
+                supp_ref=fin_supp_ref,
+                section_orig_page=fin_section_orig_page,
+                section_supp_page=fin_section_supp_page,
+            )
             financial_rows.append(
                 _build_comparison_row(
                     key=key,
@@ -1134,33 +1332,19 @@ def _compute_plan_supplement_summary(
                     in_force_eur=cur_v,
                     signed=signed,
                     derived=fin_derived,
+                    original_page=row_orig_p,
+                    supplement_page=row_supp_p,
                 )
             )
 
     financial_totals: dict[str, Any] | None = None
     if financial_rows:
-        fin_supp_ref = (
-            _find_supp_ref(
-                raw_supps,
-                None if rep_fin_map is None else rep_fin_map.get("supplement"),
-                None if rep_fin_map is None else rep_fin_map.get("supplement_document_sha256"),
-            )
-            or latest_supp
-        )
         financial_totals = {
             "derived": fin_derived,
             "supplement_number": int(fin_supp_ref["number"]),
             "supplement_document_sha256": str(fin_supp_ref["sha256"]),
-            "supplement_page": (
-                None
-                if fin_derived or rep_fin_map is None or rep_fin_map.get("supplement_page") is None
-                else int(rep_fin_map["supplement_page"])
-            ),
-            "original_page": (
-                None
-                if rep_fin_map is None or rep_fin_map.get("page") is None
-                else int(rep_fin_map["page"])
-            ),
+            "supplement_page": fin_section_supp_page,
+            "original_page": fin_section_orig_page,
             "rows": financial_rows,
         }
 
@@ -1200,28 +1384,39 @@ def _compute_plan_supplement_summary(
             )
             or latest_supp
         )
+        comm_section_supp_page = (
+            None
+            if comm_derived or rep_comm_map is None or rep_comm_map.get("supplement_page") is None
+            else int(rep_comm_map["supplement_page"])
+        )
+        comm_section_orig_page = (
+            None
+            if rep_comm_map is None or rep_comm_map.get("page") is None
+            else int(rep_comm_map["page"])
+        )
+        comm_row_orig_p, comm_row_supp_p = _overall_row_pages(
+            statement="financial",
+            key="commitment",
+            col_key=(None, "commitment"),
+            derived=comm_derived,
+            supp_ref=comm_supp_ref,
+            section_orig_page=comm_section_orig_page,
+            section_supp_page=comm_section_supp_page,
+        )
         commitment = {
             "derived": comm_derived,
             "supplement_number": int(comm_supp_ref["number"]),
             "supplement_document_sha256": str(comm_supp_ref["sha256"]),
-            "supplement_page": (
-                None
-                if comm_derived
-                or rep_comm_map is None
-                or rep_comm_map.get("supplement_page") is None
-                else int(rep_comm_map["supplement_page"])
-            ),
-            "original_page": (
-                None
-                if rep_comm_map is None or rep_comm_map.get("page") is None
-                else int(rep_comm_map["page"])
-            ),
+            "supplement_page": comm_section_supp_page,
+            "original_page": comm_section_orig_page,
             "row": _build_comparison_row(
                 key="commitment",
                 original_eur=comm_orig,
                 in_force_eur=comm_cur,
                 signed=False,
                 derived=comm_derived,
+                original_page=comm_row_orig_p,
+                supplement_page=comm_row_supp_p,
             ),
         }
 
@@ -1257,6 +1452,15 @@ def _compute_plan_supplement_summary(
                 None,
             )
 
+    unit_details_cache: dict[str, Mapping[str, Any] | None] = {}
+    if overall_unit_slug is not None:
+        unit_details_cache[overall_unit_slug] = overall_detail
+
+    def _get_unit_detail(slug: str) -> Mapping[str, Any] | None:
+        if slug not in unit_details_cache:
+            unit_details_cache[slug] = load_unit(plan_year, slug)
+        return unit_details_cache[slug]
+
     changed_units: list[dict[str, Any]] = []
     for slug, (u_node, orig_u_node, in_task_lens, area_code) in units_registry.items():
         res_fig = _find_figure(u_node.get("figures"), plan_year, "plan")
@@ -1286,6 +1490,18 @@ def _compute_plan_supplement_summary(
         comm_rep = comm_fig.get("replaced") if comm_fig else None
         comm_rep_map = comm_rep if isinstance(comm_rep, Mapping) else None
 
+        u_obj_meta = u_node.get("unit")
+        is_wb_unit = isinstance(u_obj_meta, Mapping) and (
+            bool(u_obj_meta.get("is_whole_budget"))
+            or u_obj_meta.get("level") == OVERALL_PLAN_UNIT.level
+        )
+        u_detail_for_pages = _get_unit_detail(slug)
+        u_metric_pages = _extract_unit_metric_pages(
+            u_detail_for_pages,
+            plan_year=plan_year,
+            is_whole_budget=is_wb_unit,
+        )
+
         u_changes: list[dict[str, Any]] = []
 
         def _add_metric(
@@ -1294,11 +1510,24 @@ def _compute_plan_supplement_summary(
             cur_val: int | None,
             signed: bool,
             derived: bool,
+            rep_map: Mapping[str, Any] | None,
             _u_changes: list[dict[str, Any]] = u_changes,
+            _u_metric_pages: Mapping[str, tuple[int | None, int | None]] = u_metric_pages,
         ) -> None:
             if orig_val == cur_val:
                 return
             diff_val = None if orig_val is None or cur_val is None else cur_val - orig_val
+            tbl_orig_p, tbl_supp_p = _u_metric_pages.get(measure_key, (None, None))
+            rep_orig_p = (
+                None if rep_map is None or rep_map.get("page") is None else int(rep_map["page"])
+            )
+            rep_supp_p = (
+                None
+                if derived or rep_map is None or rep_map.get("supplement_page") is None
+                else int(rep_map["supplement_page"])
+            )
+            orig_p = tbl_orig_p if tbl_orig_p is not None else rep_orig_p
+            supp_p = None if derived else (tbl_supp_p if tbl_supp_p is not None else rep_supp_p)
             _u_changes.append(
                 {
                     "measure_key": measure_key,
@@ -1307,6 +1536,8 @@ def _compute_plan_supplement_summary(
                     "diff_eur": diff_val,
                     "signed": signed,
                     "derived": derived,
+                    "original_page": orig_p,
+                    "supplement_page": supp_p,
                 }
             )
 
@@ -1322,7 +1553,7 @@ def _compute_plan_supplement_summary(
                         if res_rep_map is None or res_rep_map.get(m_key) is None
                         else int(res_rep_map[m_key])
                     )
-                _add_metric(m_key, orig_m, cur_m, m_signed, d_res)
+                _add_metric(m_key, orig_m, cur_m, m_signed, d_res, res_rep_map)
 
         if fin_fig is not None and (orig_fin_fig is not None or fin_rep_map is not None):
             d_fin = bool(fin_rep_map.get("derived")) if fin_rep_map else False
@@ -1336,7 +1567,7 @@ def _compute_plan_supplement_summary(
                         if fin_rep_map is None or fin_rep_map.get(m_key) is None
                         else int(fin_rep_map[m_key])
                     )
-                _add_metric(m_key, orig_m, cur_m, m_signed, d_fin)
+                _add_metric(m_key, orig_m, cur_m, m_signed, d_fin, fin_rep_map)
 
         if comm_fig is not None and (orig_comm_fig is not None or comm_rep_map is not None):
             cur_cm = (
@@ -1360,6 +1591,7 @@ def _compute_plan_supplement_summary(
                 cur_cm,
                 False,
                 bool(comm_rep_map.get("derived")) if comm_rep_map else False,
+                comm_rep_map,
             )
 
         if not u_changes:
@@ -1438,7 +1670,7 @@ def _compute_plan_supplement_summary(
     total_tov_unchanged = 0
     for slug in sorted(units_registry):
         u_node = units_registry[slug][0]
-        detail = load_unit(plan_year, slug)
+        detail = _get_unit_detail(slug)
         known_tov = _index_known_tax_overview_accounts_by_row(income_view_for_plan, unit_slug=slug)
         u_detail, tbl_cnt, drop_cnt, tov_chg, tov_unchg = _build_unit_detail_supplements(
             slug=slug,
@@ -1864,6 +2096,10 @@ def build_supplements_answer_from_loaders(
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]] | None = None,
     stored_checks: Mapping[int, SupplementCheckRow] | None = None,
     require_stored_checks: bool = False,
+    overall_supp_pages_by_year: Mapping[
+        int, Mapping[tuple[str, int, str, tuple[int | None, str], int], int]
+    ]
+    | None = None,
 ) -> dict[str, Any]:
     """Assemble ``GET /v1/budget/{ars}/supplements`` from preloaded read-API structures."""
     release_label = str(release.get("label") or "")
@@ -1889,6 +2125,9 @@ def build_supplements_answer_from_loaders(
             original_dept_tree=orig_dept_trees_by_plan_year.get(py),
             income_for_plan_year=income_by_year.get(py),
             load_unit=load_unit,
+            overall_supp_pages=(
+                None if overall_supp_pages_by_year is None else overall_supp_pages_by_year.get(py)
+            ),
         )
         stored = None if stored_checks is None else stored_checks.get(py)
         if require_stored_checks and stored is None:
@@ -1951,6 +2190,7 @@ def _collect_release_inputs(
     prebuilt_series: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     from haushalt.answers import (
+        column_role,
         get_accounts,
         get_budget,
         get_lens,
@@ -2072,6 +2312,24 @@ def _collect_release_inputs(
         )
     )
 
+    overall_supp_pages_by_year: dict[
+        int, dict[tuple[str, int, str, tuple[int | None, str], int], int]
+    ] = {}
+    for ov_row in data.supplement_overall:
+        if ov_row.ars != ars:
+            continue
+        ov_role = column_role(ov_row.kind, ov_row.fiscal_year, ov_row.plan_year)
+        ov_fy = None if ov_row.kind == "commitment" else ov_row.fiscal_year
+        overall_supp_pages_by_year.setdefault(ov_row.plan_year, {})[
+            (
+                ov_row.statement,
+                ov_row.supplement,
+                ov_row.document_sha256,
+                (ov_fy, ov_role),
+                ov_row.row_no,
+            )
+        ] = ov_row.page
+
     return {
         "budget": budget,
         "plans_by_year": plans_by_year,
@@ -2084,6 +2342,7 @@ def _collect_release_inputs(
         "load_unit": _load_unit,
         "series_payload": series_payload,
         "accounts_docs_by_year": accounts_docs_by_year,
+        "overall_supp_pages_by_year": overall_supp_pages_by_year,
     }
 
 
@@ -2123,6 +2382,7 @@ def compute_supplement_checks(
             original_dept_tree=inputs["orig_dept_trees"].get(py),
             income_for_plan_year=inputs["income_by_year"].get(py),
             load_unit=inputs["load_unit"],
+            overall_supp_pages=inputs["overall_supp_pages_by_year"].get(py),
         )
         rows.append(
             SupplementCheckRow(
@@ -2189,4 +2449,5 @@ def build_supplements_answer(
         accounts_docs_by_year=inputs["accounts_docs_by_year"],
         stored_checks=stored_checks,
         require_stored_checks=require_stored_checks,
+        overall_supp_pages_by_year=inputs["overall_supp_pages_by_year"],
     )
