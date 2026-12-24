@@ -492,3 +492,134 @@ codes = ["1.2"]
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("Req 4 (Money flow when selected): only bands fade, never lettering; tooltip stays when hovered and closes on Escape", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"));
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${srv.origin}/2026/`);
+
+		// Scroll flow into view and find first desktop band's bar center.
+		const target = await browser.eval(`(() => {
+			const wrap = document.querySelector("[data-flow-wrap]");
+			if (!wrap) return null;
+			wrap.scrollIntoView({ block: "center" });
+			const svg = wrap.querySelector(".flow-svg-desktop");
+			const firstBand = svg?.querySelector("[data-flow-band]");
+			const bar = firstBand?.querySelector(".flow-bar") ?? firstBand?.querySelector(".flow-ribbon");
+			if (!bar) return null;
+			const r = bar.getBoundingClientRect();
+			return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), id: firstBand.dataset.flowId };
+		})()`);
+		assert.ok(target, "/2026/: expected desktop flow band");
+
+		// Move real pointer onto the band to activate selection and open the tooltip.
+		await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: target.x, y: target.y });
+		await browser.eval(`new Promise((r) => setTimeout(r, 180))`);
+
+		const afterHover = await browser.eval(`(() => {
+			const wrap = document.querySelector("[data-flow-wrap]");
+			const svg = wrap.querySelector(".flow-svg-desktop");
+			const tip = wrap.querySelector("[data-flow-tip]");
+			const effOpacity = (el) => {
+				let op = 1;
+				let cur = el;
+				while (cur && cur !== svg) {
+					op *= Number.parseFloat(getComputedStyle(cur).opacity || "1");
+					cur = cur.parentElement;
+				}
+				return Number(op.toFixed(3));
+			};
+			const bands = [...svg.querySelectorAll("[data-flow-band]")];
+			const inactive = bands.filter((b) => !b.classList.contains("is-active"));
+			const inactiveRibbonOpacities = inactive.map((b) => effOpacity(b.querySelector(".flow-ribbon")));
+			const inactiveBarOpacities = inactive.map((b) => effOpacity(b.querySelector(".flow-bar")));
+			const allLabelOpacities = [...svg.querySelectorAll(".flow-lbl, .flow-lbl-amt")].map((el) => ({
+				text: (el.textContent ?? "").trim().slice(0, 30),
+				op: effOpacity(el),
+			}));
+			const tipRect = tip.getBoundingClientRect();
+			return {
+				hasActive: wrap.classList.contains("has-active"),
+				inactiveCount: inactive.length,
+				inactiveRibbonOpacities,
+				inactiveBarOpacities,
+				fadedLabels: allLabelOpacities.filter((x) => x.op < 0.99),
+				tipHidden: tip.hidden,
+				tipText: tip.textContent?.trim() ?? "",
+				tipPointerEvents: getComputedStyle(tip).pointerEvents,
+				tipCenterX: Math.round(tipRect.left + tipRect.width / 2),
+				tipCenterY: Math.round(tipRect.top + tipRect.height / 2),
+			};
+		})()`);
+
+		assert.equal(afterHover.hasActive, true, "hovering a band must set .has-active on flow wrap");
+		assert.ok(afterHover.inactiveCount > 0, "expected inactive sibling bands");
+		assert.ok(
+			afterHover.inactiveRibbonOpacities.every((o) => o < 0.5),
+			`inactive ribbons must fade, got ${JSON.stringify(afterHover.inactiveRibbonOpacities)}`,
+		);
+		assert.ok(
+			afterHover.inactiveBarOpacities.every((o) => o < 0.5),
+			`inactive bars must fade, got ${JSON.stringify(afterHover.inactiveBarOpacities)}`,
+		);
+		assert.deepEqual(
+			afterHover.fadedLabels,
+			[],
+			`only bands may fade, never lettering: ${JSON.stringify(afterHover.fadedLabels)}`,
+		);
+		assert.equal(afterHover.tipHidden, false, "tooltip must be visible after hovering a band");
+		assert.ok(afterHover.tipText.length > 0, "tooltip must hold band text");
+		assert.notEqual(
+			afterHover.tipPointerEvents,
+			"none",
+			"tooltip must accept pointer events so pointer can rest on it",
+		);
+
+		// Move pointer onto the tooltip itself -> tooltip must remain open and readable.
+		await browser.send("Input.dispatchMouseEvent", {
+			type: "mouseMoved",
+			x: afterHover.tipCenterX,
+			y: afterHover.tipCenterY,
+		});
+		await browser.eval(`new Promise((r) => setTimeout(r, 80))`);
+		const onTip = await browser.eval(`(() => {
+			const wrap = document.querySelector("[data-flow-wrap]");
+			const tip = wrap.querySelector("[data-flow-tip]");
+			return {
+				hasActive: wrap.classList.contains("has-active"),
+				tipHidden: tip.hidden,
+				tipText: tip.textContent?.trim() ?? "",
+			};
+		})()`);
+		assert.equal(onTip.tipHidden, false, "tooltip must stay open when pointer moves onto it");
+		assert.equal(onTip.hasActive, true, "selection must stay active when pointer rests on tooltip");
+		assert.equal(onTip.tipText, afterHover.tipText, "tooltip text must remain intact while hovered");
+
+		// Press Escape -> tooltip closes and selection clears.
+		await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+		await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+		const afterEsc = await browser.eval(`(() => {
+			const wrap = document.querySelector("[data-flow-wrap]");
+			const tip = wrap.querySelector("[data-flow-tip]");
+			return {
+				hasActive: wrap.classList.contains("has-active"),
+				tipHidden: tip.hidden,
+			};
+		})()`);
+		assert.equal(afterEsc.tipHidden, true, "Escape must close the tooltip");
+		assert.equal(afterEsc.hasActive, false, "Escape must clear the flow selection");
+	} finally {
+		await browser.close();
+		await srv.close();
+	}
+});
