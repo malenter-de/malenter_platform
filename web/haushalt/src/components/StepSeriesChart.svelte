@@ -60,6 +60,8 @@ const {
 }: Props = $props();
 
 const NARROW_WIDTH = 360;
+const NARROW_ALIGNED_PAD_LEFT = 114;
+const NARROW_ALIGNED_PAD_RIGHT = 24;
 const isAligned = $derived(fixedWidth !== undefined);
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
@@ -88,11 +90,15 @@ function splitStepSegments(points: readonly StepSeriesPoint[], breakYears: Reado
 function buildStepLayout(isNarrow: boolean) {
 	const count = Math.max(1, years.length);
 	const maxTickLen = yTicks.length > 0 ? Math.max(...yTicks.map((t) => t.label.length)) : 0;
-	const padLeft = isNarrow ? Math.max(66, Math.ceil(maxTickLen * 11) + 14) : (fixedPadLeft ?? 80);
-	const padRight = isNarrow ? 18 : (fixedPadRight ?? 32);
+	const padLeft = isNarrow
+		? isAligned
+			? NARROW_ALIGNED_PAD_LEFT
+			: Math.max(66, Math.ceil(maxTickLen * 11) + 14)
+		: (fixedPadLeft ?? 80);
+	const padRight = isNarrow ? (isAligned ? NARROW_ALIGNED_PAD_RIGHT : 18) : (fixedPadRight ?? 32);
 	const padTop = breaks.length > 0 || sourceTransition ? (isNarrow ? 48 : 40) : isNarrow ? 28 : 24;
-	const padBottom = isNarrow ? 42 : isAligned ? 58 : 44;
-	const height = isNarrow ? 218 : isAligned ? 258 : 244;
+	const padBottom = isNarrow ? (isAligned ? 44 : 42) : 44;
+	const height = isNarrow ? (isAligned ? 236 : 218) : 244;
 	const width = isNarrow ? NARROW_WIDTH : (fixedWidth ?? Math.min(620, Math.max(480, padLeft + padRight + count * 22)));
 	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
@@ -121,7 +127,11 @@ function buildStepLayout(isNarrow: boolean) {
 	const makeTick = (year: number, idx: number) => {
 		const rawX = Math.round(xScale(year) * 10) / 10;
 		const anchor: "start" | "middle" | "end" =
-			isNarrow && idx === 0 ? "start" : isNarrow && idx === years.length - 1 ? "end" : "middle";
+			isNarrow && !isAligned && idx === 0
+				? "start"
+				: isNarrow && !isAligned && idx === years.length - 1
+					? "end"
+					: "middle";
 		const x = anchor === "start" ? padLeft : anchor === "end" ? Math.min(width - 4, rawX + 12) : rawX;
 		const [left, right] = tickBounds(x, anchor);
 		return { year, x, anchor, left, right };
@@ -150,20 +160,18 @@ function buildStepLayout(isNarrow: boolean) {
 			xTicks.push(cand);
 		}
 	}
-	const midTickIdx = xTicks.length >= 3 ? Math.floor(xTicks.length / 2) : -1;
-	const xTicksStyled = xTicks.map((t, i) => ({
-		...t,
-		phoneKeep: i === 0 || i === xTicks.length - 1 || i === midTickIdx,
-	}));
+	const finalXTicks =
+		isNarrow && isAligned && xTicks.length > 3
+			? [xTicks[0], xTicks[Math.floor(xTicks.length / 2)], xTicks[xTicks.length - 1]]
+			: xTicks;
 
-	const rawGridTicks = yTicks.map((yt, idx) => ({
+	const rawGridTicks = yTicks.map((yt) => ({
 		value: yt.value,
 		label: yt.label,
 		y: Math.round(yScale(yt.value) * 10) / 10,
-		phoneKeep: idx === 0 || idx === yTicks.length - 1,
 	}));
 	let gridTicks = rawGridTicks;
-	if (isNarrow && rawGridTicks.length > 2) {
+	if (isNarrow && !isAligned && rawGridTicks.length > 2) {
 		const sorted = [...rawGridTicks].sort((a, b) => b.y - a.y);
 		const kept = [sorted[0]];
 		const topTick = sorted[sorted.length - 1];
@@ -269,7 +277,7 @@ function buildStepLayout(isNarrow: boolean) {
 		padRight,
 		padTop,
 		padBottom,
-		xTicks: xTicksStyled,
+		xTicks: finalXTicks,
 		gridTicks,
 		gridPath,
 		renderedSeries,
@@ -280,7 +288,7 @@ function buildStepLayout(isNarrow: boolean) {
 }
 
 const layout = $derived.by(() => buildStepLayout(false));
-const narrowLayout = $derived.by(() => (isAligned ? null : buildStepLayout(true)));
+const narrowLayout = $derived.by(() => buildStepLayout(true));
 
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
@@ -338,11 +346,7 @@ const descId = $derived(`${idPrefix}-desc`);
 				<path d={layout.gridPath} class="chart-grid" />
 			{/if}
 			{#each layout.gridTicks as gt (gt.value)}
-				<text
-					class={gt.phoneKeep ? "y-tick tnum" : "y-tick y-tick-desktop-only tnum"}
-					x={layout.padLeft - 8}
-					y={gt.y + 4}
-				>
+				<text class="y-tick tnum" x={layout.padLeft - 8} y={gt.y + 4}>
 					{gt.label}
 				</text>
 			{/each}
@@ -438,10 +442,93 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#each layout.xTicks as xt (xt.year)}
+				<text class="year-tick tnum" x={xt.x} y={layout.height - 10} text-anchor={xt.anchor} data-axis-year={xt.year}>
+					{xt.year}
+				</text>
+			{/each}
+		</svg>
+
+		<svg
+			class="step-svg-narrow"
+			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
+			role="img"
+			aria-labelledby={`${titleId} ${descId}`}
+			data-aligned-year-svg
+		>
+			<title>{captionTitle}</title>
+			{#if narrowLayout.gridPath}
+				<path d={narrowLayout.gridPath} class="chart-grid" />
+			{/if}
+			{#each narrowLayout.gridTicks as gt (gt.value)}
+				<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={Math.round(gt.y + 5)}>{gt.label}</text>
+			{/each}
+
+			<line
+				x1={narrowLayout.padLeft}
+				x2={narrowLayout.width - narrowLayout.padRight}
+				y1={narrowLayout.height - narrowLayout.padBottom}
+				y2={narrowLayout.height - narrowLayout.padBottom}
+				class="chart-axis"
+			/>
+
+			{#each narrowLayout.breakLines as brk (brk.year)}
+				<line
+					x1={brk.x}
+					x2={brk.x}
+					y1={narrowLayout.padTop - 8}
+					y2={narrowLayout.height - narrowLayout.padBottom + 4}
+					class="step-break-line"
+				/>
+				{#if brk.num !== null}
+					<text class="step-break-label tnum" x={brk.labelX} y={22} text-anchor={brk.anchor}>
+						{brk.num}
+					</text>
+				{:else}
+					<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor}>
+						{brk.label}
+					</text>
+				{/if}
+			{/each}
+
+			{#if narrowLayout.sourceLine}
+				<g class="step-source-marker">
+					<line
+						x1={narrowLayout.sourceLine.x}
+						x2={narrowLayout.sourceLine.x}
+						y1={narrowLayout.padTop - 8}
+						y2={narrowLayout.height - narrowLayout.padBottom + 4}
+						class="step-source-line"
+					/>
+					<text
+						class="step-source-label"
+						x={narrowLayout.sourceLine.labelX}
+						y={20}
+						text-anchor={narrowLayout.sourceLine.anchor}
+					>
+						{narrowLayout.sourceLine.label}
+					</text>
+				</g>
+			{/if}
+
+			{#each narrowLayout.renderedSeries as s (s.code)}
+				<g class={`step-series slot-${s.colorSlot} shade-${s.colorShade}`}>
+					{#each s.segmentPaths as pathD, segIdx (`${s.code}-n-seg-${segIdx}`)}
+						<path class={`step-path is-${s.lineStyle}`} d={pathD} fill="none" />
+					{/each}
+					{#if s.actualMarkerPath}
+						<path class="step-marker is-actual" d={s.actualMarkerPath} />
+					{/if}
+					{#if s.bylawMarkerPath}
+						<path class="step-marker is-bylaw" d={s.bylawMarkerPath} />
+					{/if}
+				</g>
+			{/each}
+
+			{#each narrowLayout.xTicks as xt (xt.year)}
 				<text
-					class={xt.phoneKeep ? "year-tick tnum" : "year-tick year-tick-desktop-only tnum"}
+					class="year-tick tnum"
 					x={xt.x}
-					y={layout.height - 10}
+					y={narrowLayout.height - 12}
 					text-anchor={xt.anchor}
 					data-axis-year={xt.year}
 				>
@@ -449,91 +536,6 @@ const descId = $derived(`${idPrefix}-desc`);
 				</text>
 			{/each}
 		</svg>
-
-		{#if narrowLayout}
-			<svg
-				class="step-svg-narrow"
-				viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
-				role="img"
-				aria-labelledby={`${titleId} ${descId}`}
-				data-aligned-year-svg
-			>
-				<title>{captionTitle}</title>
-				{#if narrowLayout.gridPath}
-					<path d={narrowLayout.gridPath} class="chart-grid" />
-				{/if}
-				{#each narrowLayout.gridTicks as gt (gt.value)}
-					<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={Math.round(gt.y + 5)}>{gt.label}</text>
-				{/each}
-
-				<line
-					x1={narrowLayout.padLeft}
-					x2={narrowLayout.width - narrowLayout.padRight}
-					y1={narrowLayout.height - narrowLayout.padBottom}
-					y2={narrowLayout.height - narrowLayout.padBottom}
-					class="chart-axis"
-				/>
-
-				{#each narrowLayout.breakLines as brk (brk.year)}
-					<line
-						x1={brk.x}
-						x2={brk.x}
-						y1={narrowLayout.padTop - 8}
-						y2={narrowLayout.height - narrowLayout.padBottom + 4}
-						class="step-break-line"
-					/>
-					{#if brk.num !== null}
-						<text class="step-break-label tnum" x={brk.labelX} y={22} text-anchor={brk.anchor}>
-							{brk.num}
-						</text>
-					{:else}
-						<text class="step-break-label" x={brk.labelX} y={22} text-anchor={brk.anchor}>
-							{brk.label}
-						</text>
-					{/if}
-				{/each}
-
-				{#if narrowLayout.sourceLine}
-					<g class="step-source-marker">
-						<line
-							x1={narrowLayout.sourceLine.x}
-							x2={narrowLayout.sourceLine.x}
-							y1={narrowLayout.padTop - 8}
-							y2={narrowLayout.height - narrowLayout.padBottom + 4}
-							class="step-source-line"
-						/>
-						<text
-							class="step-source-label"
-							x={narrowLayout.sourceLine.labelX}
-							y={20}
-							text-anchor={narrowLayout.sourceLine.anchor}
-						>
-							{narrowLayout.sourceLine.label}
-						</text>
-					</g>
-				{/if}
-
-				{#each narrowLayout.renderedSeries as s (s.code)}
-					<g class={`step-series slot-${s.colorSlot} shade-${s.colorShade}`}>
-						{#each s.segmentPaths as pathD, segIdx (`${s.code}-n-seg-${segIdx}`)}
-							<path class={`step-path is-${s.lineStyle}`} d={pathD} fill="none" />
-						{/each}
-						{#if s.actualMarkerPath}
-							<path class="step-marker is-actual" d={s.actualMarkerPath} />
-						{/if}
-						{#if s.bylawMarkerPath}
-							<path class="step-marker is-bylaw" d={s.bylawMarkerPath} />
-						{/if}
-					</g>
-				{/each}
-
-				{#each narrowLayout.xTicks as xt (xt.year)}
-					<text class="year-tick tnum" x={xt.x} y={narrowLayout.height - 12} text-anchor={xt.anchor}>
-						{xt.year}
-					</text>
-				{/each}
-			</svg>
-		{/if}
 	</section>
 
 	{#if layout.visibleBreakNotes.length > 0}
@@ -791,24 +793,16 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 @media (max-width: 43.74rem) {
-	.step-chart:not(.is-aligned) {
-		padding: 0.65rem 0.6rem;
-	}
-
-	.step-chart:not(.is-aligned) :global(.step-svg-desktop) {
+	.step-chart :global(.step-svg-desktop) {
 		display: none;
 	}
 
-	.step-chart:not(.is-aligned) :global(.step-svg-narrow) {
+	.step-chart :global(.step-svg-narrow) {
 		display: block;
 	}
 
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 10px;
-	}
-
-	.step-chart.is-aligned :global(.step-svg-desktop text) {
-		font-size: 15.5px;
 	}
 }
 
@@ -816,24 +810,17 @@ const descId = $derived(`${idPrefix}-desc`);
 	.step-chart :global(.step-svg-narrow text) {
 		font-size: 13px;
 	}
-
-	.step-chart.is-aligned :global(.year-tick-desktop-only),
-	.step-chart.is-aligned :global(.y-tick-desktop-only) {
-		display: none;
-	}
-
-	.step-chart.is-aligned :global(.step-svg-desktop text) {
-		font-size: 21px;
-	}
 }
 
 @media (max-width: 25.99rem) {
 	.step-chart :global(.step-svg-narrow text) {
-		font-size: 17.5px;
+		font-size: 14.5px;
 	}
+}
 
-	.step-chart.is-aligned :global(.step-svg-desktop text) {
-		font-size: 28px;
+@media (max-width: 22.49rem) {
+	.step-chart :global(.step-svg-narrow text) {
+		font-size: 16.5px;
 	}
 }
 </style>

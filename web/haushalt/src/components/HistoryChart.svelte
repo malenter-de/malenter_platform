@@ -44,10 +44,14 @@ const {
 	missingGapWord,
 }: Props = $props();
 
-const PANEL_HEIGHT_SINGLE = 258;
-const PANEL_HEIGHT_STACKED = 224;
+const PANEL_HEIGHT_SINGLE = 248;
+const PANEL_HEIGHT_STACKED = 212;
+const NARROW_WIDTH = 360;
+const NARROW_PAD_LEFT = 114;
+const NARROW_PAD_RIGHT = 24;
+const NARROW_PANEL_STACKED = 224;
 const PANEL_GAP = 28;
-const PAD_BOTTOM = 52;
+const PAD_BOTTOM = 44;
 
 /** Split a series's points into contiguous segments interrupted at null values AND at any break year. */
 function splitLineSegments(points: readonly HistoryPoint[], breakYears: ReadonlySet<number>): HistoryPoint[][] {
@@ -72,48 +76,53 @@ function splitLineSegments(points: readonly HistoryPoint[], breakYears: Readonly
 	return segments;
 }
 
-const layout = $derived.by(() => {
+function buildHistoryLayout(isNarrow: boolean) {
+	const width = isNarrow ? NARROW_WIDTH : fixedWidth;
+	const padLeft = isNarrow ? NARROW_PAD_LEFT : fixedPadLeft;
+	const padRight = isNarrow ? NARROW_PAD_RIGHT : fixedPadRight;
 	const years = model.years;
 	const minYear = years[0] ?? 0;
 	const maxYear = years[years.length - 1] ?? minYear + 1;
 	const xScale = scaleLinear()
 		.domain([minYear, maxYear === minYear ? minYear + 1 : maxYear])
-		.range([fixedPadLeft, fixedWidth - fixedPadRight]);
+		.range([padLeft, width - padRight]);
 
 	const sparseTicks = years.length > 12;
-	const minTickGapPx = 48;
+	const minTickGapPx = isNarrow ? 54 : 48;
 	const lastYearTick = years[years.length - 1];
 	const lastTickX = lastYearTick !== undefined ? Math.round(xScale(lastYearTick) * 10) / 10 : 0;
-	const xTicks: { year: number; x: number }[] = [];
+	const rawXTicks: { year: number; x: number }[] = [];
 	for (let idx = 0; idx < years.length; idx++) {
 		const year = years[idx];
 		const x = Math.round(xScale(year) * 10) / 10;
 		const isFirst = idx === 0;
 		const isLast = idx === years.length - 1;
 		if (isFirst || isLast) {
-			if (isLast && xTicks.length > 0 && x - xTicks[xTicks.length - 1].x < minTickGapPx) {
-				if (xTicks.length > 1) xTicks.pop();
+			if (isLast && rawXTicks.length > 0 && x - rawXTicks[rawXTicks.length - 1].x < minTickGapPx) {
+				if (rawXTicks.length > 1) rawXTicks.pop();
 			}
-			if (xTicks.length === 0 || xTicks[xTicks.length - 1].year !== year) {
-				xTicks.push({ year, x });
+			if (rawXTicks.length === 0 || rawXTicks[rawXTicks.length - 1].year !== year) {
+				rawXTicks.push({ year, x });
 			}
 			continue;
 		}
 		if (sparseTicks && year % 5 !== 0) continue;
-		const prevX = xTicks[xTicks.length - 1]?.x ?? -Infinity;
+		const prevX = rawXTicks[rawXTicks.length - 1]?.x ?? -Infinity;
 		if (x - prevX >= minTickGapPx && lastTickX - x >= minTickGapPx) {
-			xTicks.push({ year, x });
+			rawXTicks.push({ year, x });
 		}
 	}
 
-	const midTickIdx = xTicks.length >= 3 ? Math.floor(xTicks.length / 2) : -1;
-	const xTicksStyled = xTicks.map((t, i) => ({
-		...t,
-		phoneKeep: i === 0 || i === xTicks.length - 1 || i === midTickIdx,
-	}));
+	const xTicks = isNarrow
+		? (() => {
+				if (rawXTicks.length <= 3) return rawXTicks;
+				const midIdx = Math.floor(rawXTicks.length / 2);
+				return [rawXTicks[0], rawXTicks[midIdx], rawXTicks[rawXTicks.length - 1]];
+			})()
+		: rawXTicks;
 
 	const multiPanel = model.panels.length > 1;
-	const basePanelHeight = multiPanel ? PANEL_HEIGHT_STACKED : PANEL_HEIGHT_SINGLE;
+	const basePanelHeight = multiPanel ? (isNarrow ? NARROW_PANEL_STACKED : PANEL_HEIGHT_STACKED) : PANEL_HEIGHT_SINGLE;
 
 	// Assign chronological 1-based numbers to every unique break year shown on this chart (Director 5).
 	const numberedBreakNotes: { num: number; year: number; kind: string; text: string }[] = [];
@@ -129,8 +138,8 @@ const layout = $derived.by(() => {
 	let cursorY = 0;
 	const panels = model.panels.map((panel, pIdx) => {
 		const isLast = pIdx === model.panels.length - 1;
-		const titleOffset = panel.title ? 34 : 6;
-		const breakOffset = panel.breaks.length > 0 ? 46 : 14;
+		const titleOffset = panel.title ? (isNarrow ? 28 : 26) : 6;
+		const breakOffset = panel.breaks.length > 0 ? (isNarrow ? 34 : 32) : 14;
 		const padTop = cursorY + titleOffset + breakOffset;
 		const panelBottom = cursorY + basePanelHeight - (isLast ? PAD_BOTTOM : 14);
 
@@ -144,11 +153,10 @@ const layout = $derived.by(() => {
 			.x((d) => Math.round(xScale(d.year) * 10) / 10)
 			.y((d) => Math.round(yScale(d.value ?? 0) * 10) / 10);
 
-		const gridTicks = panel.yTicks.map((yt, idx) => ({
+		const gridTicks = panel.yTicks.map((yt) => ({
 			value: yt.value,
 			label: yt.label,
 			y: Math.round(yScale(yt.value) * 10) / 10,
-			phoneKeep: idx === 0 || idx === panel.yTicks.length - 1,
 		}));
 
 		const breakLines = panel.breaks.map((b) => {
@@ -216,7 +224,7 @@ const layout = $derived.by(() => {
 			let cluster: { pt: { x: number; y: number } }[] = [];
 			const flushCluster = () => {
 				if (cluster.length >= 2) {
-					const step = 14;
+					const step = isNarrow ? 10 : 14;
 					const start = -((cluster.length - 1) * step) / 2;
 					cluster.forEach((item, idx) => {
 						item.pt.x = Math.round((item.pt.x + start + idx * step) * 10) / 10;
@@ -236,7 +244,7 @@ const layout = $derived.by(() => {
 			flushCluster();
 		}
 
-		const titleY = cursorY + 28;
+		const titleY = cursorY + 20;
 		cursorY += basePanelHeight + (isLast ? 0 : PANEL_GAP);
 		return {
 			id: panel.id,
@@ -293,16 +301,21 @@ const layout = $derived.by(() => {
 		Boolean(accountsPlanLegendLabel) &&
 		legendSeries.length + 2 + (hasAnyBreakLines ? 1 : 0) > 5;
 	return {
-		width: fixedWidth,
+		width,
 		height: totalHeight,
-		xTicks: xTicksStyled,
+		padLeft,
+		padRight,
+		xTicks,
 		panels,
 		legendSeries,
 		hasAnyBreakLines,
 		combineAccountsPlan,
 		numberedBreakNotes,
 	};
-});
+}
+
+const layout = $derived.by(() => buildHistoryLayout(false));
+const narrowLayout = $derived.by(() => buildHistoryLayout(true));
 
 const capId = $derived(`${idPrefix}-cap`);
 const titleId = $derived(`${idPrefix}-title`);
@@ -365,6 +378,7 @@ const descId = $derived(`${idPrefix}-desc`);
 	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-focusable scroll container for narrow viewports (WCAG 2.1.1) -->
 	<section class="chart-scroll" tabindex="0" aria-labelledby={capId}>
 		<svg
+			class="history-svg-desktop"
 			viewBox={`0 0 ${layout.width} ${layout.height}`}
 			role="img"
 			aria-labelledby={`${titleId} ${descId}`}
@@ -376,24 +390,17 @@ const descId = $derived(`${idPrefix}-desc`);
 			{#each layout.panels as panel (panel.id)}
 				<g class="history-panel" data-history-panel={panel.id}>
 					{#if panel.title}
-						<text class="panel-title" x={fixedPadLeft} y={panel.titleY}>{panel.title}</text>
+						<text class="panel-title" x={layout.padLeft} y={panel.titleY}>{panel.title}</text>
 					{/if}
 
 					{#each panel.gridTicks as gt (gt.value)}
-						<line x1={fixedPadLeft} x2={layout.width - fixedPadRight} y1={gt.y} y2={gt.y} class="chart-grid" />
-						<text
-							class={gt.phoneKeep ? "y-tick tnum" : "y-tick y-tick-desktop-only tnum"}
-							x={fixedPadLeft - 8}
-							y={gt.y + 4}
-							text-anchor="end"
-						>
-							{gt.label}
-						</text>
+						<line x1={layout.padLeft} x2={layout.width - layout.padRight} y1={gt.y} y2={gt.y} class="chart-grid" />
+						<text class="y-tick tnum" x={layout.padLeft - 8} y={gt.y + 4} text-anchor="end">{gt.label}</text>
 					{/each}
 
 					<line
-						x1={fixedPadLeft}
-						x2={layout.width - fixedPadRight}
+						x1={layout.padLeft}
+						x2={layout.width - layout.padRight}
 						y1={panel.panelBottom}
 						y2={panel.panelBottom}
 						class="chart-axis"
@@ -501,10 +508,130 @@ const descId = $derived(`${idPrefix}-desc`);
 			{/each}
 
 			{#each layout.xTicks as xt (xt.year)}
+				<text class="year-tick tnum" x={xt.x} y={layout.height - 12} text-anchor="middle" data-axis-year={xt.year}>
+					{xt.year}
+				</text>
+			{/each}
+		</svg>
+
+		<svg
+			class="history-svg-narrow"
+			viewBox={`0 0 ${narrowLayout.width} ${narrowLayout.height}`}
+			role="img"
+			aria-labelledby={`${titleId} ${descId}`}
+			data-aligned-year-svg
+		>
+			<title>{model.captionTitle}</title>
+			{#each narrowLayout.panels as panel (panel.id)}
+				<g class="history-panel">
+					{#if panel.title}
+						<text class="panel-title" x={narrowLayout.padLeft} y={panel.titleY}>{panel.title}</text>
+					{/if}
+
+					{#each panel.gridTicks as gt (gt.value)}
+						<line
+							x1={narrowLayout.padLeft}
+							x2={narrowLayout.width - narrowLayout.padRight}
+							y1={gt.y}
+							y2={gt.y}
+							class="chart-grid"
+						/>
+						<text class="y-tick tnum" x={narrowLayout.padLeft - 6} y={gt.y + 4} text-anchor="end">{gt.label}</text>
+					{/each}
+
+					<line
+						x1={narrowLayout.padLeft}
+						x2={narrowLayout.width - narrowLayout.padRight}
+						y1={panel.panelBottom}
+						y2={panel.panelBottom}
+						class="chart-axis"
+					/>
+
+					{#each panel.breakLines as brk (brk.year)}
+						<line x1={brk.x} x2={brk.x} y1={panel.padTop - 4} y2={panel.panelBottom + 4} class="history-break-line" />
+						{#if brk.num !== null}
+							<text class="history-break-label tnum" x={brk.x} y={brk.labelY} text-anchor="middle">
+								{brk.num}
+							</text>
+						{/if}
+					{/each}
+
+					{#each panel.gapMarks as gap (gap.year)}
+						<line x1={gap.x} x2={gap.x} y1={panel.panelBottom - 14} y2={panel.panelBottom} class="history-gap-tick" />
+						<text class="history-gap-label" x={gap.x} y={panel.panelBottom - 18} text-anchor="middle">
+							{missingGapWord}
+						</text>
+					{/each}
+
+					{#if panel.gapRangeMark}
+						<line
+							x1={panel.gapRangeMark.x1}
+							x2={panel.gapRangeMark.x2}
+							y1={panel.padTop + 20}
+							y2={panel.padTop + 20}
+							class="history-gap-tick"
+						/>
+						<line
+							x1={panel.gapRangeMark.x1}
+							x2={panel.gapRangeMark.x1}
+							y1={panel.padTop + 20}
+							y2={panel.padTop + 28}
+							class="history-gap-tick"
+						/>
+						<line
+							x1={panel.gapRangeMark.x2}
+							x2={panel.gapRangeMark.x2}
+							y1={panel.padTop + 20}
+							y2={panel.padTop + 28}
+							class="history-gap-tick"
+						/>
+						<text class="history-gap-label" x={panel.gapRangeMark.midX} y={panel.padTop + 13} text-anchor="middle">
+							{panel.gapRangeMark.label}
+						</text>
+					{/if}
+
+					{#each panel.renderedSeries as s (s.id)}
+						<g class={`history-series slot-${s.colorSlot} shade-${s.colorShade}`}>
+							{#each s.segmentPaths as pathD, segIdx (`${s.id}-n-seg-${segIdx}`)}
+								<path class={`history-path is-${s.lineStyle} is-${s.seriesKind}`} d={pathD} fill="none" />
+							{/each}
+
+							{#each s.plottedPoints as pt (pt.year)}
+								{#if s.markerShape === "square"}
+									<rect
+										class={`history-marker is-${s.seriesKind}`}
+										x={pt.x - 2.6}
+										y={pt.y - 2.6}
+										width="5.2"
+										height="5.2"
+									/>
+								{:else if s.markerShape === "diamond"}
+									<polygon
+										class={`history-marker is-${s.seriesKind}`}
+										points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.6},${pt.y} ${pt.x},${pt.y + 3.6} ${pt.x - 3.6},${pt.y}`}
+									/>
+								{:else if s.markerShape === "triangle"}
+									<polygon
+										class={`history-marker is-${s.seriesKind}`}
+										points={`${pt.x},${pt.y - 3.6} ${pt.x + 3.5},${pt.y + 2.8} ${pt.x - 3.5},${pt.y + 2.8}`}
+									/>
+								{:else}
+									<circle class={`history-marker is-${s.seriesKind}`} cx={pt.x} cy={pt.y} r="2.8" />
+								{/if}
+								{#if pt.isPlan}
+									<circle class="history-plan-halo" cx={pt.x} cy={pt.y} r="5.2" fill="none" />
+								{/if}
+							{/each}
+						</g>
+					{/each}
+				</g>
+			{/each}
+
+			{#each narrowLayout.xTicks as xt (xt.year)}
 				<text
-					class={xt.phoneKeep ? "year-tick tnum" : "year-tick year-tick-desktop-only tnum"}
+					class="year-tick tnum"
 					x={xt.x}
-					y={layout.height - 12}
+					y={narrowLayout.height - 12}
 					text-anchor="middle"
 					data-axis-year={xt.year}
 				>
@@ -618,8 +745,15 @@ const descId = $derived(`${idPrefix}-desc`);
 	overflow-x: auto;
 }
 
-.chart-scroll :global(svg) {
+.history-chart :global(.history-svg-desktop) {
 	display: block;
+	width: 100%;
+	min-width: 0;
+	height: auto;
+}
+
+.history-chart :global(.history-svg-narrow) {
+	display: none;
 	width: 100%;
 	min-width: 0;
 	height: auto;
@@ -777,47 +911,40 @@ const descId = $derived(`${idPrefix}-desc`);
 }
 
 @media (min-width: 43.75rem) and (max-width: 47.99rem) {
-	.history-chart :global(.y-tick),
-	.history-chart :global(.year-tick),
-	.history-chart :global(.panel-title),
-	.history-chart :global(.history-break-label),
-	.history-chart :global(.history-gap-label) {
+	.history-chart :global(.history-svg-desktop text) {
 		font-size: 12.5px;
 	}
 }
 
 @media (max-width: 43.74rem) {
-	.history-chart :global(.y-tick),
-	.history-chart :global(.year-tick),
-	.history-chart :global(.panel-title),
-	.history-chart :global(.history-break-label),
-	.history-chart :global(.history-gap-label) {
-		font-size: 15.5px;
+	.history-chart :global(.history-svg-desktop) {
+		display: none;
+	}
+
+	.history-chart :global(.history-svg-narrow) {
+		display: block;
+	}
+
+	.history-chart :global(.history-svg-narrow text) {
+		font-size: 10px;
 	}
 }
 
 @media (max-width: 34.99rem) {
-	.history-chart :global(.year-tick-desktop-only),
-	.history-chart :global(.y-tick-desktop-only) {
-		display: none;
-	}
-
-	.history-chart :global(.y-tick),
-	.history-chart :global(.year-tick),
-	.history-chart :global(.panel-title),
-	.history-chart :global(.history-break-label),
-	.history-chart :global(.history-gap-label) {
-		font-size: 21px;
+	.history-chart :global(.history-svg-narrow text) {
+		font-size: 13px;
 	}
 }
 
 @media (max-width: 25.99rem) {
-	.history-chart :global(.y-tick),
-	.history-chart :global(.year-tick),
-	.history-chart :global(.panel-title),
-	.history-chart :global(.history-break-label),
-	.history-chart :global(.history-gap-label) {
-		font-size: 28px;
+	.history-chart :global(.history-svg-narrow text) {
+		font-size: 14.5px;
+	}
+}
+
+@media (max-width: 22.49rem) {
+	.history-chart :global(.history-svg-narrow text) {
+		font-size: 16.5px;
 	}
 }
 </style>
