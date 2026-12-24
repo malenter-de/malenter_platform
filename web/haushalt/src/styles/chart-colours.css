@@ -812,7 +812,20 @@ span.other-swatch {
 
 	#main
 		svg
-		:is(.axis-line, .zero-line, .flow-leader, .ring-leader, .break-line, .step-line, .spark-line, .series-line) {
+		:is(
+			.axis-line,
+			.zero-line,
+			.flow-leader,
+			.ring-leader,
+			.break-line,
+			.step-line,
+			.spark-line,
+			.series-line,
+			.bridge-zero-axis,
+			.bridge-divider,
+			.bridge-connector,
+			.bridge-zero-tick
+		) {
 		stroke: CanvasText;
 	}
 
@@ -857,6 +870,7 @@ span.other-swatch {
 			.flow-middle-bar,
 			.flow-middle-box,
 			.flow-middle-surplus,
+			.bridge-bar,
 			.step-dot
 		) {
 		forced-color-adjust: none;
