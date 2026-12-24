@@ -729,3 +729,127 @@ test("Req 5 (Printing): printing opens folded notes on supplements, corrections 
 		await srv.close();
 	}
 });
+
+test("Req 6 (Large text spacing, WCAG 1.4.12): at 320 px nothing overlaps or is cut on / and on a topic page", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary found");
+		return;
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-ui-err-req6-"));
+	const topicsToml = path.join(tmpBase, "topics.toml");
+	await writeFile(
+		topicsToml,
+		`[[topics]]
+id = "sicherheit"
+name_de = "Sicherheit und Ordnung"
+name_en = "Public safety"
+measure = "expenses"
+codes = ["1.2"]
+`,
+		"utf8",
+	);
+
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), {
+		BEVOELKERUNG_API_DIR: path.join(fixtureRoot, "population/api"),
+		FINANZSTATISTIK_API_DIR: path.join(fixtureRoot, "finanzstatistik/api"),
+		HAUSHALT_TOPICS_FILE: topicsToml,
+	});
+	const srv = await startDistServer(buildRes.distDir);
+	const browser = await launchCdpBrowser(chromeBin);
+
+	try {
+		await browser.setViewport(320, 900);
+		for (const route of ["/", "/2026/themen/sicherheit/", "/2024/themen/sicherheit/"]) {
+			await browser.goto(`${srv.origin}${route}`);
+
+			const audit = await browser.eval(`(() => {
+				const style = document.createElement("style");
+				style.textContent = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+				document.head.appendChild(style);
+				return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+					const vw = document.documentElement.clientWidth;
+					const sw = document.documentElement.scrollWidth;
+					const overlaps = [];
+					const clipped = [];
+					const rectOf = (el) => {
+						const r = el.getBoundingClientRect();
+						return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height };
+					};
+					const rectsOverlap = (a, b) =>
+						a.w > 0 && b.w > 0 && a.h > 0 && b.h > 0 && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
+
+					// 1. Check sibling overlaps in key header/card/list containers.
+					const pairChecks = [
+						[".brand-cluster", ".brand", ".phone-actions"],
+						[".header-context", ".plan-years", ".header-basis"],
+						[".card-fig", "dt", ".card-amount, .card-missing"],
+						[".card-fig", ".card-original", ".card-per-capita"],
+						[".areas-head", "h2", ".areas-year-link"],
+						[".card-head", ".card-heading", ".card-year-link"],
+						[".bar-row", ".bar-label", ".bar-values"],
+						[".fig-card", "dt", ".fig-amount, .fig-missing"],
+					];
+					for (const [parentSel, selA, selB] of pairChecks) {
+						for (const parent of document.querySelectorAll(parentSel)) {
+							const a = parent.querySelector(selA);
+							const b = parent.querySelector(selB);
+							if (!a || !b) continue;
+							const ra = rectOf(a);
+							const rb = rectOf(b);
+							if (rectsOverlap(ra, rb)) {
+								overlaps.push(parentSel + ": " + (a.textContent ?? "").trim().slice(0, 28) + " / " + (b.textContent ?? "").trim().slice(0, 28));
+							}
+						}
+					}
+
+					// 2. Check clipping in fixed-height or overflow-hidden containers and viewport edge spillover.
+					const checkEls = document.querySelectorAll(
+						".brand-cluster, .header-context, .header-basis, .overview-card, .card-fig, .areas-head, .bar-row, .fig-card, .stats-home-card, .source-box, .supplement-notice"
+					);
+					for (const el of checkEls) {
+						const cs = getComputedStyle(el);
+						const r = el.getBoundingClientRect();
+						if (r.width <= 0 || r.height <= 0) continue;
+						if (r.right > vw + 2) {
+							clipped.push("right-edge(" + el.className + "): right=" + Math.round(r.right) + " > " + vw);
+						}
+						if ((cs.overflowX === "hidden" || cs.overflowX === "clip") && el.scrollWidth > el.clientWidth + 2) {
+							clipped.push("overflowX(" + el.className + "): " + el.scrollWidth + " > " + el.clientWidth);
+						}
+						if ((cs.overflowY === "hidden" || cs.overflowY === "clip") && el.scrollHeight > el.clientHeight + 2) {
+							clipped.push("overflowY(" + el.className + "): " + el.scrollHeight + " > " + el.clientHeight);
+						}
+					}
+
+					// Check header-context does not clip its children vertically (e.g. fixed max-height: 3rem).
+					const hc = document.querySelector(".header-context");
+					if (hc) {
+						const hcr = hc.getBoundingClientRect();
+						for (const child of hc.children) {
+							const cr = child.getBoundingClientRect();
+							if (cr.height > 0 && (cr.bottom > hcr.bottom + 2 || cr.top < hcr.top - 2 || cr.right > vw + 2)) {
+								clipped.push("header-context child(" + child.className + "): bottom=" + Math.round(cr.bottom) + "/" + Math.round(hcr.bottom) + " right=" + Math.round(cr.right));
+							}
+						}
+					}
+
+					resolve({ vw, sw, overlaps, clipped });
+				})));
+			})()`);
+
+			assert.ok(
+				audit.sw <= audit.vw,
+				`${route} @320px WCAG 1.4.12: horizontal overflow (scrollWidth=${audit.sw} > clientWidth=${audit.vw})`,
+			);
+			assert.deepEqual(audit.overlaps, [], `${route} @320px WCAG 1.4.12: overlapping elements`);
+			assert.deepEqual(audit.clipped, [], `${route} @320px WCAG 1.4.12: clipped or overflowing elements`);
+		}
+	} finally {
+		await browser.close();
+		await srv.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
