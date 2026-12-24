@@ -75,11 +75,13 @@ first screen is simple, and nothing is hidden behind it.
    290 px at 375 px, with a visibly thicker band (hole roughly two-thirds
    of the outer diameter). Directly above the ring stand a factual answer
    sentence read off from the shown figures (total, largest part and share
-   such as *"Am meisten kostet …"*, naming planned or actual without
+   such as *"Größter Posten: …"*, naming planned or actual without
    judgment and handling one part, tied top parts, negative or zero
    totals, and missing figures) and the segmented *Kreis | Balken* (*Ring
    | Bars*) switch without the word *"Form"*, within 80 px of the picture
-   at the same place on every page with a ring. At 1 280 px direct segment
+   at the same place on every page with a ring. At 375 px every card, card line, list row and topic chip of the
+   overview keeps at least 0.5 rem of room above and below, and
+   *"KI fragen"* stands above 1 750 px. At 1 280 px direct segment
    labels sit beside the ring; at 375 px percentages sit directly on the
    band with crisp backing pills while smaller segments carry outside
    number keys. On the overview (`/`), the picture block of the newest
@@ -116,8 +118,8 @@ first screen is simple, and nothing is hidden behind it.
    to the parent level (`↑ {parent}`, padded to a 44 px tall touch target
    while staying centered inside the ring hole), and a thin outer context ring
    shows the whole budget with clickable sibling slices and marks where
-   one is. Segments from 5.6 % carry a short name and percentage on
-   desktop (percentage on the band on narrow phones),
+   one is. Segments from 5.6 % carry a short name and percentage from
+   960 px up (percentage alone on the band below that and in print),
    smaller ones carry their 1-based list position (the same number standing
    before their list row, never an isolated `1`); a level entry
    receives a ring segment of its own only if it is among the first seven

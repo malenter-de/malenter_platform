@@ -1380,7 +1380,7 @@ export function prepareUnitKindExplorer(
 			printedLabelLang: printedBeside ? dataLang : undefined,
 			amountShort: formatAmtShort(item.amount),
 			amountExact: formatAmtExact(item.amount),
-			shareLabel: item.shareRounded !== null ? formatPct(item.shareRounded) : "–",
+			shareLabel: item.share !== null ? formatPct(item.share) : "–",
 			share: rowBarShare,
 			colorSlot,
 			colorShade,
@@ -1420,7 +1420,7 @@ export function prepareUnitKindExplorer(
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
 		const r = positiveRows[i];
-		const displayShare = r.item.shareRounded ?? r.share;
+		const displayShare = r.item.share ?? r.share;
 		const segShare = formatPct(displayShare);
 		segments.push({
 			key: String(i),

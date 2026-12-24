@@ -211,7 +211,8 @@ export function formatShareRounded(share: number, locale: Locale): string {
  * Unified share rounding shared by the ring, the list, and the answer sentence
  * above the ring: whole percent from 1 % upward (and for exact 0), one decimal
  * below 1 % so small non-zero shares never round down to a misleading "0 %",
- * and "< 0,1 %" / "< 0.1%" for tiny non-zero shares below 0.05 %.
+ * and "< 0,1 %" / "<0.1%" for tiny non-zero shares below 0.05 % ("> −0,1 %"
+ * when the share is negative).
  */
 export function formatPartShare(share: number, locale: Locale): string {
 	const value = normalizeZero(share);
@@ -220,7 +221,9 @@ export function formatPartShare(share: number, locale: Locale): string {
 		return formatShareRounded(value, locale);
 	}
 	if (abs < 0.0005) {
-		return locale === "de" ? `<${NBSP}0,1${NBSP}%` : "<0.1%";
+		const bound = formatShare(Math.sign(value) * 0.001, locale);
+		const relation = value < 0 ? ">" : "<";
+		return locale === "de" ? `${relation}${NBSP}${bound}` : `${relation}${bound}`;
 	}
 	return formatShare(value, locale);
 }

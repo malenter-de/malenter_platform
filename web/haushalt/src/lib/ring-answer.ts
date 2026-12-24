@@ -29,6 +29,8 @@ export interface RingAnswerPart {
 	shareLabel?: string;
 	share?: number;
 	reported?: boolean;
+	/** A computed rest of several lines: no line of the document, so it can never be named the largest one. */
+	isRest?: boolean;
 }
 
 export interface BuildRingAnswerInput {
@@ -138,7 +140,7 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 	}
 
 	// 4. Single reported part with positive total (no negative offset).
-	if (reportedParts.length === 1 && positiveParts.length === 1) {
+	if (parts.length === 1 && positiveParts.length === 1) {
 		const only = positiveParts[0];
 		const shareStr = only.shareLabel ?? formatPartShare(only.share ?? 1, locale);
 		return buildRuns(
@@ -154,9 +156,11 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 	}
 
 	// 5. Multiple parts with at least one positive part.
-	if (positiveParts.length >= 1) {
-		const top = positiveParts[0];
-		const tiedTop = positiveParts.filter((p) => p.amount === top.amount);
+	const namedParts = positiveParts.filter((p) => !p.isRest);
+	const restIsLargest = positiveParts.some((p) => p.isRest && p.amount > (namedParts[0]?.amount ?? 0));
+	if (namedParts.length >= 1 && !restIsLargest) {
+		const top = namedParts[0];
+		const tiedTop = namedParts.filter((p) => p.amount === top.amount);
 
 		// When negative rows exist (e.g. reimbursements or prior-year corrections),
 		// positive-base shares do not apply to the net total, so state the largest
@@ -247,7 +251,7 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 		);
 	}
 
-	// Fallback if total > 0 with no reported breakdown parts.
+	// No part to name: none is printed, or the computed rest is larger than every printed one.
 	return buildRuns(fill(a.totalOnly[measure][mode], {}), {
 		year: fiscalYear,
 		total: totalStr,

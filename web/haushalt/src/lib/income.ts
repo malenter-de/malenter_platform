@@ -501,6 +501,7 @@ export function prepareIncomeKindExplorer(params: {
 		href?: string;
 		subLabel?: string;
 		note?: string;
+		isRest?: boolean;
 	}
 
 	const multiUnit = kind.sources.length > 1 || kind.other_units.length > 0;
@@ -545,6 +546,7 @@ export function prepareIncomeKindExplorer(params: {
 			amount: acc.amount_eur,
 			subLabel,
 			note: noteParts.length > 0 ? noteParts.join(" · ") : undefined,
+			isRest: isPartialTaxOverviewRemainder,
 		});
 	}
 
@@ -580,6 +582,7 @@ export function prepareIncomeKindExplorer(params: {
 			label: inc.unallocatedUnitsLabel,
 			labelLang: undefined,
 			amount: kind.unallocated_amount_eur,
+			isRest: true,
 		});
 	}
 
@@ -784,6 +787,7 @@ export function prepareIncomeKindExplorer(params: {
 			shareLabel: rows[idx]?.shareLabel,
 			share: rows[idx]?.share,
 			reported: true,
+			isRest: part.isRest,
 		})),
 	});
 

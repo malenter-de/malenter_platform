@@ -731,6 +731,7 @@ const hasHomePerCapita = Boolean(
 							class={`home-show-link${item.isActive ? " is-active" : ""}`}
 							href={item.href}
 							aria-label={`${item.label} (${featuredYear.fiscal_year})`}
+							aria-current={item.isActive ? "true" : undefined}
 							data-home-show-link={item.id}
 						>
 							{item.label}

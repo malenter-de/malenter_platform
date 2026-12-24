@@ -1024,7 +1024,7 @@ export function prepareDirectory(params: {
 			description,
 			kindLabel: dirCopy.hintsKind,
 			href,
-			searchText: buildSearchHaystack([title, description, ...terms, hint.targetCode]),
+			searchText: buildSearchHaystack([title, ...terms, hint.targetCode]),
 			isPlainNote: !href,
 		});
 	}

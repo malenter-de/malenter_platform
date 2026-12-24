@@ -189,52 +189,57 @@ codes = ["5.5.3"]
 terms_de = ["Friedhof", "Friedhöfe", "Grab", "Gräber", "Beerdigung"]
 terms_en = ["cemetery", "cemeteries", "burial", "funeral"]
 
-# Source: instances/malente/corrections.toml (Haushaltsplan 2022, PDF page 227:
-# product group 5.3.7 Abfallwirtschaft).
 [[unit_synonyms]]
 codes = ["5.3.7"]
 terms_de = ["Müll", "Müllabfuhr", "Müllentsorgung", "Mülltonnen", "Abfall", "Abfallentsorgung"]
 terms_en = ["waste", "rubbish", "garbage", "refuse", "trash"]
 
-# Municipality-specific search hints for places and topics residents ask for
-# that the budget plan does not itemise separately (or that belong to another
-# public body). Validated against released plan trees when target_code is set.
+# Search hints for places and topics residents ask for whose answer is not the
+# name of a unit. A note says something about the budget, so it names the plan
+# and the PDF page it was read from (archived originals, read 2026-12-24).
 
-# Source: .workpack/hh-ui-ring/input/3.md (live Malente search for "Kurpark"
-# returned 0 hits; no separate Kurpark unit in the plan). No target_code is set
-# until verified against archived plan PDFs.
+# The park's upkeep stands in the business plan of the spa administration,
+# which is printed behind the budget (accounts 4001 and 4051).
 [[search_hints]]
 id = "kurpark"
-terms_de = ["Kurpark", "Diekseepromenade"]
+terms_de = ["Kurpark"]
 terms_en = ["spa park", "kurpark"]
-title_de = "Kurpark – im Haushaltsplan nicht einzeln ausgewiesen"
-title_en = "Spa park (Kurpark) – not itemised in the budget plan"
-note_de = "Der Haushaltsplan weist den Kurpark nicht als eigenen Posten aus. Einzelne Anlagen erscheinen nur dort, wo der Plan sie ausdrücklich als Produkt führt."
-note_en = "The budget plan does not list the spa park (Kurpark) as a separate item. Individual facilities appear only where the plan names them as their own product."
+title_de = "Kurpark"
+title_en = "Spa park (Kurpark)"
+note_de = "Der Kurpark ist kein eigener Posten im Haushalt. Seine Pflege steht im Wirtschaftsplan der Kurverwaltung, der hinter dem Haushalt abgedruckt ist (Haushaltsplan 2023, PDF-Seite 449). Diese Zahlen zeigt das Portal nicht. Was der Haushalt für Tourismus nennt, steht unter „Tourismus“."
+note_en = "The spa park is not an item of its own in the budget. Its upkeep stands in the business plan of the spa administration, printed behind the budget (2023 budget plan, PDF page 449). The portal does not show those figures. What the budget lists for tourism stands under “Tourismus”."
+target_code = "5.7.5"
 
-# Source: .workpack/hh-ui-ring/input/3.md (live Malente search for "Krummsee"
-# returned 0 hits); locality names from docs/research/sources-2026-12.md
-# (verified ZVO calendar, bathing waters and association lists).
+[[search_hints]]
+id = "diekseepromenade"
+terms_de = ["Diekseepromenade", "Promenade"]
+terms_en = ["diekseepromenade", "promenade"]
+title_de = "Diekseepromenade"
+title_en = "Diekseepromenade (lakeside promenade)"
+note_de = "Der Ausbau der Diekseepromenade steht als Investition bei den Gemeindestraßen (Haushaltsplan 2026, PDF-Seite 96)."
+note_en = "Work on the Diekseepromenade is an investment listed under municipal roads (2026 budget plan, PDF page 96)."
+target_code = "5.4.1.00"
+
 [[search_hints]]
 id = "ortsteile"
-terms_de = ["Krummsee", "Ortsteil", "Ortsteile", "Dorf", "Dörfer", "Timmdorf", "Benz", "Kreuzfeld", "Malkwitz", "Neukirchen", "Nüchel", "Rachut", "Söhren"]
-terms_en = ["krummsee", "village", "villages", "district", "districts"]
-title_de = "Einzelne Ortsteile (z. B. Krummsee) – im Haushaltsplan nicht ausgewiesen"
-title_en = "Individual villages (e.g. Krummsee) – not shown in the budget plan"
-note_de = "Der Haushaltsplan gliedert nach Aufgaben und Einrichtungen, nicht nach Dörfern oder Ortsteilen. Nur einzelne Einrichtungen mit Ortsnamen stehen als eigenes Produkt im Plan."
-note_en = "The budget plan is organised by task and facility, not by village or district. Only individual facilities named after a place appear as separate products."
+terms_de = ["Krummsee", "Ortsteil", "Ortsteile", "Dorf", "Dörfer", "Timmdorf", "Benz", "Kreuzfeld", "Malkwitz", "Neukirchen", "Nüchel", "Rachut", "Neversfelde", "Sieversdorf", "Söhren"]
+terms_en = ["krummsee", "timmdorf", "benz", "kreuzfeld", "malkwitz", "neukirchen", "nüchel", "rachut", "neversfelde", "sieversdorf", "söhren", "village", "villages"]
+title_de = "Einzelne Dörfer und Ortsteile"
+title_en = "Individual villages"
+note_de = "Der Haushalt ist nach Aufgaben und Einrichtungen gegliedert, nicht nach Dörfern (Haushaltsplan 2026, PDF-Seiten 26–27). Ein Ort taucht nur auf, wo eine Einrichtung oder ein Bauvorhaben nach ihm heißt."
+note_en = "The budget is organised by task and facility, not by village (2026 budget plan, PDF pages 26–27). A place appears only where a facility or a building project carries its name."
 
-# Source: .workpack/hh-ui-ring/input/3.md (live Malente search for "Müll"
-# returned 0 hits); docs/research/sources-2026-12.md (verified: waste
-# collection calendar for all 16 Malente localities is operated by ZVO).
+# The association that collects the waste: docs/research/sources-2026-12.md
+# (collection calendar for all 16 localities).
 [[search_hints]]
 id = "muellabfuhr"
 terms_de = ["Müll", "Müllabfuhr", "Müllgebühren", "Abfallgebühren", "Restmüll", "Biotonne", "Gelber Sack"]
 terms_en = ["waste collection", "rubbish collection", "bin collection", "waste fees"]
-title_de = "Müllabfuhr – im Haushaltsplan nicht einzeln ausgewiesen"
-title_en = "Household waste collection – not itemised in the municipal budget plan"
-note_de = "Die Abfallabfuhr für Malente organisiert der Zweckverband Ostholstein (ZVO); im Haushaltsplan der Gemeinde ist die reguläre Müllabfuhr nicht als eigener Posten ausgewiesen."
-note_en = "Waste collection for Malente is organised by Zweckverband Ostholstein (ZVO); regular household waste collection is not listed as a separate item in the municipal budget plan."
+title_de = "Müllabfuhr"
+title_en = "Household waste collection"
+note_de = "Den Müll holt der Zweckverband Ostholstein ab, nicht die Gemeinde. Was im Haushalt der Gemeinde zu Abfall steht, hat einen eigenen Posten (Haushaltsplan 2026, PDF-Seite 26)."
+note_en = "Zweckverband Ostholstein collects household waste, not the municipality. What the municipal budget lists for waste has an item of its own (2026 budget plan, PDF page 26)."
+target_code = "5.3.7"
 
 # Units whose running expenses in the core budget are 0 € because the task
 # is carried out outside the core budget. Each entry cites the archived
