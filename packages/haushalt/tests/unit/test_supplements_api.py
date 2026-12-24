@@ -915,3 +915,232 @@ def test_freeze_reuses_plans_and_trees_with_get_supplements(
     ]
     assert orig_plan_calls == [2026]
     assert sorted(orig_lens_calls) == [(2026, "department"), (2026, "task")]
+
+
+def test_every_printed_unit_figure_and_overall_row_names_its_pages() -> None:
+    """Review 1 M1: every printed unit figure and overall comparison row carries both pages."""
+    from haushalt.answers import SupplementOverallRow
+
+    rel = _sample_supplemented_release()
+    ars = rel.release.ars
+    orig_sha = "1" * 64
+    supp_sha = "2" * 64
+
+    # Add a Gesamthaushalt unit with unreplaced original financial rows spanning pages 100 and 101,
+    # plus supplement_overall rows on pages 29 and 30 (mirroring real Malente 2025/2026 plans).
+    extra_units = (
+        UnitRow(
+            2026,
+            "gesamthaushalt",
+            "Gesamthaushalt",
+            None,
+            None,
+            "Gesamthaushalt",
+            None,
+            is_whole_budget=True,
+        ),
+    )
+    extra_amounts = (
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug="gesamthaushalt",
+            part=1,
+            position=1,
+            row_no=10,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Erträge",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=210_000,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=98,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug="gesamthaushalt",
+            part=1,
+            position=2,
+            row_no=18,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Aufwendungen",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=120_000,
+            check_status="exact",
+            document_sha256=supp_sha,
+            page=26,
+            supplement=1,
+            replaced_amount_eur=100_000,
+            replaced_document_sha256=orig_sha,
+            replaced_page=98,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="result",
+            unit_slug="gesamthaushalt",
+            part=1,
+            position=3,
+            row_no=26,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Jahresergebnis",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=90_000,
+            check_status="exact",
+            document_sha256=supp_sha,
+            page=26,
+            supplement=1,
+            replaced_amount_eur=110_000,
+            replaced_document_sha256=orig_sha,
+            replaced_page=98,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug="gesamthaushalt",
+            part=1,
+            position=1,
+            row_no=9,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Laufende Einzahlungen",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=0,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=100,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug="gesamthaushalt",
+            part=2,
+            position=1,
+            row_no=34,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Investitionsauszahlungen",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=50_000,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=101,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug="gesamthaushalt",
+            part=2,
+            position=2,
+            row_no=35,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Saldo Investitionen",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=-50_000,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=101,
+        ),
+        AmountRow(
+            ars=ars,
+            plan_year=2026,
+            statement="financial",
+            unit_slug="gesamthaushalt",
+            part=2,
+            position=3,
+            row_no=36,
+            item_no=None,
+            breakdown=None,
+            is_total=True,
+            account_groups=(),
+            label="Finanzierungssaldo",
+            column_no=1,
+            kind="plan",
+            fiscal_year=2026,
+            amount_eur=-50_000,
+            check_status="exact",
+            document_sha256=orig_sha,
+            page=101,
+        ),
+    )
+    supp_overall = (
+        SupplementOverallRow(ars, 2026, "result", 1, 10, 1, "plan", 2026, 210_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "result", 1, 18, 1, "plan", 2026, 120_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "result", 1, 26, 1, "plan", 2026, 90_000, supp_sha, 26),
+        SupplementOverallRow(ars, 2026, "financial", 1, 34, 1, "plan", 2026, 80_000, supp_sha, 30),
+        SupplementOverallRow(ars, 2026, "financial", 1, 35, 1, "plan", 2026, -80_000, supp_sha, 30),
+        SupplementOverallRow(ars, 2026, "financial", 1, 36, 1, "plan", 2026, -80_000, supp_sha, 30),
+    )
+    rel_full = _with_all_checks(
+        replace(
+            rel,
+            units=(*rel.units, *extra_units),
+            amounts=(*rel.amounts, *extra_amounts),
+            supplement_overall=supp_overall,
+        )
+    )
+
+    answer = build_supplements_answer(rel_full, ars, require_stored_checks=True)
+    plan26 = answer["plans"][0]
+
+    # 1. Unit changes carry per-figure pages even when result (p.14/40) and financial (p.15/41)
+    #    are printed on different pages.
+    unit = next(u for u in plan26["changed_units"] if u["slug"] == "produktbudget-11101")
+    by_key = {c["measure_key"]: c for c in unit["changes"]}
+    assert by_key["expenses"]["original_page"] == 40
+    assert by_key["expenses"]["supplement_page"] == 14
+    assert by_key["result"]["original_page"] == 40
+    assert by_key["result"]["supplement_page"] == 14
+    assert by_key["investing_out"]["original_page"] == 41
+    assert by_key["investing_out"]["supplement_page"] == 15
+    assert by_key["commitment"]["original_page"] == 41
+    assert by_key["commitment"]["supplement_page"] == 15
+
+    # 2. Whole-budget result and financial comparison rows carry per-row original and supplement pages.
+    res_rows = {r["key"]: r for r in plan26["result_totals"]["rows"]}
+    assert res_rows["expenses"]["original_page"] == 98
+    assert res_rows["expenses"]["supplement_page"] == 26
+    assert res_rows["result"]["original_page"] == 98
+    assert res_rows["result"]["supplement_page"] == 26
+
+    fin_rows = {r["key"]: r for r in plan26["financial_totals"]["rows"]}
+    assert fin_rows["investing_out"]["original_page"] == 101
+    assert fin_rows["investing_out"]["supplement_page"] == 30
+    assert fin_rows["investing"]["original_page"] == 101
+    assert fin_rows["investing"]["supplement_page"] == 30
+    assert fin_rows["balance"]["original_page"] == 101
+    assert fin_rows["balance"]["supplement_page"] == 30
