@@ -5993,8 +5993,10 @@ def test_evaluate_and_insert_populate_unit_relations_whole_budget_and_printed_co
     corr_map = dict(zip(corr_cols, rec.correction_rows[0], strict=True))
     assert corr_map["unit_is_whole_budget"] is False
     assert corr_map["printed_code"] == "1.1.1"
-    # produktgruppe-111 had only the refiled table and is not published -> printed_unit_slug stays None.
-    assert corr_map["printed_unit_slug"] is None
+    # The release always stores RefiledTable.from_unit_slug (even when the source unit is not
+    # published) so series can distinguish an unpublished source from a legacy release while
+    # getPlan/listDocuments omit unpublished slugs from printed_unit.slug.
+    assert corr_map["printed_unit_slug"] == "produktgruppe-111"
 
     # When the refile's source unit stays published in the release, printed_unit_slug carries its slug.
     from dataclasses import replace as dc_replace

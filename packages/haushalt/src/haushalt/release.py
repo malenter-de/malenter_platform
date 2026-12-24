@@ -2613,9 +2613,7 @@ def _insert_published_plan(
                 ref.note_en,
                 ref.to_level in whole_budget_levels,
                 ref.from_code,
-                ref.from_unit_slug
-                if ref.from_unit_slug in evaluated.published_unit_slugs
-                else None,
+                ref.from_unit_slug,
             )
         )
     for am in ordered_amends:

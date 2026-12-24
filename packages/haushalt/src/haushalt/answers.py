@@ -481,6 +481,7 @@ class PublishedRelease:
     table_row_headers: Mapping[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = field(
         default_factory=dict
     )
+    published_unit_slugs: frozenset[tuple[int, str]] | None = None
 
 
 @dataclass(frozen=True)
@@ -1106,6 +1107,22 @@ def _load_release_scoped(
                         tuple(str(g) for g in raw_groups),
                     )
 
+        published_unit_slugs: frozenset[tuple[int, str]] | None = None
+        if not include_units and any(
+            corr.kind == "refile" and corr.printed_unit_slug is not None
+            for doc in documents
+            for corr in doc.corrections
+        ):
+            slug_rows = cur.execute(
+                """
+                SELECT plan_year, slug
+                FROM published.haushalt_unit
+                WHERE release_id = %s
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            published_unit_slugs = frozenset((int(r[0]), str(r[1])) for r in slug_rows)
+
         income_checks: tuple[IncomeCheckRow, ...] = ()
         if include_income_checks:
             ic_rows = cur.execute(
@@ -1369,6 +1386,7 @@ def _load_release_scoped(
         extended_result_tables=extended_result_tables,
         extended_overall_result_tables=extended_overall_result_tables,
         table_row_headers=table_row_headers,
+        published_unit_slugs=published_unit_slugs,
     )
 
 
@@ -1518,6 +1536,7 @@ class _TableLayoutInfo:
     row_headers: Mapping[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = field(
         default_factory=dict
     )
+    published_unit_slugs: frozenset[tuple[int, str]] | None = None
 
 
 def _table_layout_info(data: PublishedRelease) -> _TableLayoutInfo:
@@ -1548,10 +1567,16 @@ def _table_layout_info(data: PublishedRelease) -> _TableLayoutInfo:
         for key, row_nos in rows_by_table.items()
         if has_extended_overall_result_closing(row_nos)
     }
+    pub_slugs: frozenset[tuple[int, str]] | None = (
+        frozenset((u.plan_year, u.slug) for u in data.units)
+        if data.units
+        else data.published_unit_slugs
+    )
     return _TableLayoutInfo(
         extended_partial=frozenset(detected_partial | data.extended_result_tables),
         extended_overall=frozenset(detected_overall | data.extended_overall_result_tables),
         row_headers=headers,
+        published_unit_slugs=pub_slugs,
     )
 
 
@@ -1614,6 +1639,15 @@ def _correction_dict(
         )
         corr_block = spec.block
         corr_total = spec.is_total
+    published_printed_slug = corr.printed_unit_slug
+    if (
+        published_printed_slug is not None
+        and plan_year is not None
+        and layout is not None
+        and layout.published_unit_slugs is not None
+        and (plan_year, published_printed_slug) not in layout.published_unit_slugs
+    ):
+        published_printed_slug = None
     out: dict[str, Any] = {
         "kind": corr.kind,
         "unit": {
@@ -1629,7 +1663,7 @@ def _correction_dict(
         "page": corr.page,
         "printed_unit": (
             {
-                "slug": corr.printed_unit_slug,
+                "slug": published_printed_slug,
                 "level": corr.printed_level,
                 "key": corr.printed_key,
                 "code": corr.printed_code,

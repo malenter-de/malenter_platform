@@ -27,9 +27,9 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     """,
     (
         "COMMENT ON COLUMN published.haushalt_correction.printed_unit_slug IS "
-        "'For a refile, the slug of the published unit in the same plan from "
-        "which the table was moved (RefiledTable.from_unit_slug); null when "
-        "that unit is not published or for an amend.'"
+        "'For a refile, the slug of the unit in the same plan from which the "
+        "table was moved (RefiledTable.from_unit_slug), even when that unit "
+        "is not published; null for an amend or older releases.'"
     ),
     "RESET ROLE",
 )

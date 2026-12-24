@@ -2505,17 +2505,27 @@ def _compute_node_series_breaks(
     return breaks
 
 
-def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]) -> str | None:
+def _printed_unit_slug(
+    index: _LensIndex | None,
+    printed_unit: Mapping[str, Any],
+    *,
+    stored_slug: str | None = None,
+) -> str | None:
     """Slug of the unit a refile moved the table from, or None.
 
-    Uses ``printed_unit["slug"]`` (stored from ``RefiledTable.from_unit_slug``)
-    when present so shared printed headings still identify the exact source
-    unit; falls back to matching ``(level, key, name)`` uniquely for older
-    releases lacking ``printed_unit_slug``.
+    Uses the release's stored ``printed_unit_slug`` (``RefiledTable.from_unit_slug``)
+    when present: if that source unit is published in ``index``, returns its slug;
+    if it was not published, returns ``None`` without falling back to heading
+    matching (avoiding misattribution to another published unit with the same
+    printed heading). Falls back to matching ``(level, key, name)`` uniquely only
+    for older releases lacking ``printed_unit_slug``.
     """
-    explicit = printed_unit.get("slug")
+    explicit = stored_slug if stored_slug is not None else printed_unit.get("slug")
     if isinstance(explicit, str) and explicit.strip():
-        return explicit.strip()
+        slug = explicit.strip()
+        if index is None:
+            return slug
+        return slug if slug in index.unit_node_by_slug else None
     if index is None:
         return None
 
@@ -2535,6 +2545,8 @@ def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]
 def _collect_unit_links(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_indexes: Mapping[int, _LensIndex],
+    *,
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
 ) -> list[dict[str, Any]]:
     links: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
@@ -2618,7 +2630,20 @@ def _collect_unit_links(
             from_name = normalize_printed_label(str(pu.get("name") or ""))
             to_slug = str(cu.get("slug") or "")
             to_name = normalize_printed_label(str(cu.get("name") or ""))
-            from_slug = _printed_unit_slug(idx, pu)
+            stored_src = (
+                refile_source_slugs.get(
+                    (
+                        py,
+                        to_slug,
+                        str(c.get("statement") or ""),
+                        int(c.get("part") or 0),
+                        int(c.get("page") or 0),
+                    )
+                )
+                if refile_source_slugs is not None
+                else None
+            )
+            from_slug = _printed_unit_slug(idx, pu, stored_slug=stored_src)
             key_tuple = (
                 "refile",
                 py,
@@ -2739,6 +2764,7 @@ def build_series_answer_from_loaders(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
@@ -3364,7 +3390,11 @@ def build_series_answer_from_loaders(
         "area": dict(area),
         "nodes": nodes_out,
         "investments_years": _build_investments_trend_years(budget, plans_by_year, task_indexes),
-        "unit_links": _collect_unit_links(plans_by_year, task_indexes),
+        "unit_links": _collect_unit_links(
+            plans_by_year,
+            task_indexes,
+            refile_source_slugs=refile_source_slugs,
+        ),
     }
 
 
@@ -3603,6 +3633,19 @@ def build_series_answer(
     from haushalt.answers import _area_dict, _release_dict
 
     ctx = context or _load_release_context(data, ars, product_areas=product_areas)
+    refile_source_slugs = {
+        (
+            doc.plan_year,
+            corr.unit_slug,
+            corr.statement,
+            corr.part,
+            corr.page,
+        ): corr.printed_unit_slug
+        for doc in data.documents
+        if doc.kind == "budget_plan"
+        for corr in doc.corrections
+        if corr.kind == "refile" and corr.printed_unit_slug is not None
+    }
     return build_series_answer_from_loaders(
         release=_release_dict(data.release),
         area=_area_dict(data.release),
@@ -3610,6 +3653,7 @@ def build_series_answer(
         plans_by_year=ctx.plans_by_year,
         task_trees_by_plan_year=ctx.task_trees,
         accounts_docs_by_year=ctx.accounts_docs_by_year,
+        refile_source_slugs=refile_source_slugs,
     )
 
 
