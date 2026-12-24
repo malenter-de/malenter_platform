@@ -1322,7 +1322,7 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
     (
         "series-client-logic",
         re.compile(
-            r"""\b(?:extractFlowData|extractAccountsFlowData|sortIncomeKinds|resolveRootFinancial|readUnitInvestingOut|resolveNodeFigure|resolveYearBefore|collectTrendNodes|hasTrendRowForYear|readTaskNodeFigure|readTaskNodeExpenses|computeTrendNewestYearNote|yearHasBasis|findPlanBasisColumn)\b""",
+            r"""\b(?:extractFlowData|extractAccountsFlowData|sortIncomeKinds|resolveRootFinancial|readUnitInvestingOut|resolveNodeFigure|resolveYearBefore|collectTrendNodes|hasTrendRowForYear|readTaskNodeFigure|readTaskNodeExpenses|computeTrendNewestYearNote|yearHasBasis|findPlanBasisColumn|wholeBudgetResultDiffNotice|wholeBudgetFinancialDiffNotice|findPrintedWholeNodes|isPlanColumnConfirmedComplete|planColumnResultHeldBackCount|nodeResultHeldBackCount|nodeColumnResultHeldBackCount|nodeResultCorrections|nodeResultTotalCorrections|accountsResultCorrections|descendantCorrectedUnits|correctionAffectsTotal|feedsAncestorSum|rolesMatchBasis)\b""",
         ),
         True,
         True,
@@ -1356,7 +1356,7 @@ _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
     r"|\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
     r"\s*(?:\?\.)?\s*\.forEach\s*\([\s\S]{0,160}?\+="
     r"|\b[A-Za-z_$][\w$]*\s*(?:\?\.)?\s*\.kinds\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts|kinds)\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^);]{0,160}\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts|kinds)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b[\s\S]{0,160}?\+=)",
 )
 
@@ -1365,7 +1365,7 @@ _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
 # packages/haushalt/src/haushalt/topics.py instead of reappearing under new names.
 _TOPICS_CLIENT_AGGREGATION_RE = re.compile(
     r"(?:\b(?:parts|years|entries|dropped_original_items)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\b(?:parts|years|entries|dropped_original_items)\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^);]{0,160}\b(?:parts|years|entries|dropped_original_items)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:parts|years|entries|dropped_original_items)\b[\s\S]{0,160}?\+="
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur|original_amount_eur)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+\{[^}]*\b(?:expenses_eur|income_eur|amount_eur|own_income_eur|subsidy_eur|original_amount_eur)\b[^}]*\}\s+of\s+[A-Za-z_$][\w$]*\s*\)[\s\S]{0,160}?\+="
@@ -1382,18 +1382,20 @@ _TOPICS_CLIENT_AGGREGATION_RE = re.compile(
 _SERIES_CLIENT_AGGREGATION_RE = re.compile(
     r"(?:\.reduce\s*\([\s\S]{0,160}?\.investing_out\b"
     r"|\+=\s*[A-Za-z_$][\w$]*(?:\?\.)?\.investing_out\b"
-    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n;]{0,160}\.investing_out\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^;]{0,160}\.investing_out\b"
     r"|\b(?:view\s*(?:\?\.)?\s*)?units\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\bunits\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^);]{0,160}\bunits\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\.units\b[\s\S]{0,160}?\+="
     r"|\b(?:rootTotal|pageTotal|rootInvestingOut)\b\s*-\s*\b(?:unitsSum|unitSum)\b"
     r"|\b(?:unitsSum|unitSum)\b\s*(?:-|<=|>=|<|>|===?|!==?)\s*\b(?:rootTotal|pageTotal|rootInvestingOut)\b"
     r"|\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
-    r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\b"
+    r"|\b(?:d3\.sum|sumAmounts)\s*\([^);]{0,160}\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+(?:[A-Za-z_$][\w$]*|\{[^}]+\})\s+of\s+[^\n)]*\b(?:left_items|right_areas|right_expense_kinds|incomeKinds|expenseKinds)\b[\s\S]{0,160}?\+="
     r"|\b(?:incomeKindsSum|areasExpensesSum|expenseKindsSum)\b"
-    r"|Math\.abs\s*\(\s*(?:incomeSum|expensesSum|areasSum|leftSum|rightSum)\s*-\s*(?:printedIncome|printedExpenses|rootIncome|rootExpenses)\s*\)"
-    r"|\bplansByYear\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
+    r"|Math\.abs\s*\(\s*(?:[A-Za-z_$][\w$]*)?(?:Sum|sum)[\w$]*\s*-\s*(?:[A-Za-z_$][\w$]*)?(?:Root|root|Printed|printed)[\w$]*\s*\)"
+    r"|Math\.abs\s*\(\s*(?:[A-Za-z_$][\w$]*)?(?:Root|root|Printed|printed)[\w$]*\s*-\s*(?:[A-Za-z_$][\w$]*)?(?:Sum|sum)[\w$]*\s*\)"
+    r"|\b(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\("
+    r"|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:plansByYear|snapshots)\s*\.\s*get\s*\([^)\n]+\)(?:(?!supplements)[\s\S]){0,120}\b\1\s*(?:\?\.|\.)\s*taskIndex\s*(?:\?\.|\.)\s*byId\s*\.\s*get\s*\()",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
