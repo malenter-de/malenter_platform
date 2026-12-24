@@ -37,6 +37,7 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getComparisons,
 	getFinanceStats,
 	getIncome,
 	getLens,
@@ -53,12 +54,12 @@ import {
 	indexLensTree,
 	resolveYearContext,
 } from "../lib/budget.ts";
+import { findNodeComparison, selectComparisonView } from "../lib/compare.ts";
 import {
-	accountsResultCorrections,
 	buildCorrectionDataLink,
 	formatCorrectionLine,
+	formatWholeBudgetResultDiffNotice,
 	overallResultCorrectionsForColumn,
-	wholeBudgetResultDiffNotice,
 } from "../lib/corrections.ts";
 import { formatEuroShort } from "../lib/format.ts";
 import {
@@ -107,11 +108,14 @@ const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...finance
 const ctx = resolveYearContext(budget, fiscalYear, view);
 const sourcePlanYear = ctx.source.plan_year;
 
-const [plan, tree] = await Promise.all([
+const [plan, tree, comparisonsPayload] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
 	getLens(selected.area.ars, sourcePlanYear, "task"),
+	getComparisons(selected.area.ars, fiscalYear),
 ]);
 const index = indexLensTree(tree);
+const compView = selectComparisonView(comparisonsPayload, ctx.view);
+const rootComp = findNodeComparison(compView, "task", "root");
 
 const useAccountsAtHero = ctx.hasAccounts && ctx.entry.accounts != null;
 const accounts = useAccountsAtHero ? await getAccounts(selected.area.ars, fiscalYear) : null;
@@ -183,16 +187,12 @@ const nodeResult = useAccountsAtHero && accountsSummary ? accountsSummary.totals
 const hasColFigures = nodeIncome !== null || nodeExpenses !== null || nodeResult !== null;
 
 const directHeroDoc = useAccountsAtHero && accounts ? accounts.document : plan.document;
-const deptIndexForIncome =
-	!useAccountsAtHero && plan.lenses.includes("department")
-		? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, "department"))
-		: null;
 const incomeWholeDiffLine = !useAccountsAtHero
-	? wholeBudgetResultDiffNotice(deptIndexForIncome, plan.document, ctx.column, locale, "income")
+	? formatWholeBudgetResultDiffNotice(compView.whole_budget_result_diffs, "income", plan.document, fiscalYear, locale)
 	: null;
 const directRawHeroCorrections =
 	useAccountsAtHero && accounts
-		? accountsResultCorrections(accounts.document, fiscalYear)
+		? (rootComp?.current_accounts_all_result_corrections ?? [])
 		: overallResultCorrectionsForColumn(plan.document, ctx.column);
 const directHeroCorrections = [
 	...directRawHeroCorrections.map((entry) =>

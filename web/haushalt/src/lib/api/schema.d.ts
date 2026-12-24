@@ -1810,6 +1810,8 @@ export interface components {
 			corrected_count: number;
 			doc_total_corrections: number;
 			corrections: components["schemas"]["Correction"][];
+			/** @description Result-statement corrections in this source document affecting this node's ordinary expenses total for this year/column. */
+			expenses_corrections?: components["schemas"]["Correction"][];
 			descendant_corrected_unit_slugs: string[];
 			supplement_changed: boolean;
 			supplement_number: number | null;

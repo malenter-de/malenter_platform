@@ -2811,6 +2811,9 @@ def build_series_answer_from_loaders(
                         "corrected_count": len(acc_corr),
                         "doc_total_corrections": doc_tot,
                         "corrections": acc_corr,
+                        "expenses_corrections": [
+                            c for c in acc_corr if _correction_affects_total(c, "expenses")
+                        ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
                         "supplement_number": None,
@@ -2864,6 +2867,9 @@ def build_series_answer_from_loaders(
                         "corrected_count": len(act_corr),
                         "doc_total_corrections": doc_tot,
                         "corrections": act_corr,
+                        "expenses_corrections": [
+                            c for c in act_corr if _correction_affects_total(c, "expenses")
+                        ],
                         "descendant_corrected_unit_slugs": desc_slugs,
                         "supplement_changed": False,
                         "supplement_number": None,
@@ -2936,6 +2942,9 @@ def build_series_answer_from_loaders(
                     "corrected_count": len(p_corr),
                     "doc_total_corrections": doc_tot,
                     "corrections": p_corr,
+                    "expenses_corrections": [
+                        c for c in p_corr if _correction_affects_total(c, "expenses")
+                    ],
                     "descendant_corrected_unit_slugs": desc_slugs,
                     "supplement_changed": supp_changed,
                     "supplement_number": supp_num,
@@ -3032,6 +3041,9 @@ def build_series_answer_from_loaders(
                 "corrected_count": len(p_corr),
                 "doc_total_corrections": doc_tot,
                 "corrections": p_corr,
+                "expenses_corrections": [
+                    c for c in p_corr if _correction_affects_total(c, "expenses")
+                ],
                 "descendant_corrected_unit_slugs": [],
                 "supplement_changed": False,
                 "supplement_number": None,

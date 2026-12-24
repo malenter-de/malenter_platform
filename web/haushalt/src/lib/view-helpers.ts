@@ -85,12 +85,13 @@ import type {
 	Column,
 	Correction,
 	Document,
-	FiscalYear,
 	KindFigures,
 	LensId,
 	Node,
 	NodeKind,
 	NodeRef,
+	NodeSeries,
+	NodeSeriesYear,
 	Population,
 	ReplacedResultFigures,
 	Role,
@@ -105,12 +106,10 @@ import {
 	getChildTargetHref,
 	getColumnExpenses,
 	getNavigableYears,
-	getPlanningYears,
 	getSingleUnassignedChild,
 	groupLevelChildren,
 	hasAccountsResult,
 	hasChildren,
-	hasPlanActualColumn,
 	type LensIndex,
 	type OverviewYearCsvRow,
 	PICTURE_ANCHOR,
@@ -118,12 +117,10 @@ import {
 } from "./budget.ts";
 import { MAX_SHADED_SEGMENTS, nodeColour, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
-	accountsResultCorrections,
 	buildCompactCorrectionNotices,
 	type CompactCorrectionNotice,
 	formatCorrectionDetail,
 	getDocumentCorrections,
-	nodeResultTotalCorrections,
 } from "./corrections.ts";
 import { explainNode } from "./explain.ts";
 import {
@@ -137,7 +134,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
-import { countHeldBackBreakdown, planColumnResultHeldBackCount, wholeResultHeldBackCount } from "./held-back.ts";
+import { countHeldBackBreakdown, wholeResultHeldBackCount } from "./held-back.ts";
 import { formatNodeIdentifier } from "./page-meta.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -1697,10 +1694,12 @@ export function formatSourceHeldBackNote(
 /**
  * Prepare all pre-formatted view models for the `/` overview page's years
  * chart, years table (with decade folding above 8 years), held-back flags,
- * source plan list, and RFC 4180 CSV download.
+ * source plan list, and RFC 4180 CSV download, rendering pre-computed series
+ * values, diffs, held-back counts and expenses corrections from `getSeries`.
  */
 export function prepareOverviewYears(
 	budget: Budget,
+	rootSeries: NodeSeries,
 	locale: Locale,
 	population: Population | null = null,
 	taskIndicesByPlanYear?: ReadonlyMap<number, LensIndex | null>,
@@ -1710,24 +1709,18 @@ export function prepareOverviewYears(
 	const ov = t.overview;
 	const pc = t.perCapita;
 	const navigable = getNavigableYears(budget);
-	const planningYears = getPlanningYears(budget);
-	const hasAnyPlanning = planningYears.length > 0;
+	const navSeriesDesc = [...rootSeries.years]
+		.filter((yr) => !yr.is_planning)
+		.sort((a, b) => b.fiscal_year - a.fiscal_year);
+	const planningSeriesAsc = [...rootSeries.years]
+		.filter((yr) => yr.is_planning)
+		.sort((a, b) => a.fiscal_year - b.fiscal_year);
+	const hasAnyPlanning = rootSeries.has_any_planning;
 	const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 	const heldBackByPlanYear = new Map<number, number>(
 		budget.plans.map((plan) => [plan.plan_year, wholeResultHeldBackCount(plan.document)]),
 	);
 
-	const heldBackCountFor = (planYear: number, col: ColumnRef): number => {
-		const doc = planDocByYear.get(planYear);
-		if (!doc) return 0;
-		return planColumnResultHeldBackCount(doc, budget, planYear, col);
-	};
-	const correctionsFor = (planYear: number, col: ColumnRef): readonly Correction[] => {
-		const doc = planDocByYear.get(planYear);
-		if (!doc) return [];
-		const index = taskIndicesByPlanYear?.get(planYear) ?? null;
-		return nodeResultTotalCorrections(doc, index, "root", col, "expenses");
-	};
 	const noticeGroups: {
 		doc: Document;
 		corrections: readonly Correction[];
@@ -1737,41 +1730,25 @@ export function prepareOverviewYears(
 
 	const usedDenominators: ResolvedDenominator[] = [];
 
-	const buildRowAndSlotData = (fy: FiscalYear) => {
-		const accountsActual = hasAccountsResult(fy);
-		const planActual = hasPlanActualColumn(fy);
-		const isActual = accountsActual || planActual;
-		const actualVal = accountsActual
-			? (fy.accounts?.totals.expenses ?? null)
-			: planActual
-				? fy.best.totals.expenses
-				: null;
-		const plannedVal = fy.planned ? fy.planned.totals.expenses : null;
-		const actualPlanYear = !accountsActual && planActual ? fy.best.plan_year : null;
-		const plannedPlanYear = fy.planned ? fy.planned.plan_year : null;
+	const buildRowAndSlotData = (yr: NodeSeriesYear) => {
+		const act = yr.actual;
+		const pln = yr.planned;
+		const accountsActual = act?.source_kind === "accounts";
+		const isActual = act !== null;
+		const actualVal = act?.expenses_eur ?? null;
+		const plannedVal = pln?.expenses_eur ?? null;
+		const actualPlanYear = act && !accountsActual ? act.source_plan_year : null;
+		const plannedPlanYear = pln ? pln.source_plan_year : null;
 
-		const actualHeldBackCount =
-			actualPlanYear !== null
-				? heldBackCountFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
-				: 0;
-		const plannedHeldBackCount =
-			plannedPlanYear !== null && fy.planned
-				? heldBackCountFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
-				: 0;
+		const actualHeldBackCount = act?.held_back_count ?? 0;
+		const plannedHeldBackCount = pln?.held_back_count ?? 0;
 		const actualHeldBack = actualHeldBackCount > 0;
 		const plannedHeldBack = plannedHeldBackCount > 0;
-		const hasHeldBack = actualHeldBack || plannedHeldBack;
+		const hasHeldBack = yr.has_held_back;
 
-		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(fy.fiscal_year) : undefined;
-		const actualCorr = accountsActual
-			? accountsResultCorrections(actualAccountsDoc, fy.fiscal_year, "expenses")
-			: actualPlanYear !== null
-				? correctionsFor(actualPlanYear, { fiscalYear: fy.fiscal_year, role: fy.best.role })
-				: [];
-		const plannedCorr =
-			plannedPlanYear !== null && fy.planned
-				? correctionsFor(plannedPlanYear, { fiscalYear: fy.fiscal_year, role: fy.planned.role })
-				: [];
+		const actualAccountsDoc = accountsActual ? accountsDocsByYear?.get(yr.fiscal_year) : undefined;
+		const actualCorr = act ? (act.expenses_corrections ?? act.corrections) : [];
+		const plannedCorr = pln ? (pln.expenses_corrections ?? pln.corrections) : [];
 		const actualCorrectedCount = actualCorr.length;
 		const plannedCorrectedCount = plannedCorr.length;
 		const actualCorrected = actualCorrectedCount > 0;
@@ -1788,7 +1765,7 @@ export function prepareOverviewYears(
 				noticeGroups.push({
 					doc,
 					corrections: actualCorr,
-					year: fy.fiscal_year,
+					year: yr.fiscal_year,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
@@ -1800,13 +1777,13 @@ export function prepareOverviewYears(
 				noticeGroups.push({
 					doc,
 					corrections: plannedCorr,
-					year: fy.fiscal_year,
+					year: yr.fiscal_year,
 					unitNodes: idx?.unitNodeBySlug.values(),
 				});
 			}
 		}
 
-		const diffVal = actualVal !== null && plannedVal !== null ? actualVal - plannedVal : null;
+		const diffVal = yr.diff_eur;
 		const diffHeldBack = diffVal !== null && hasHeldBack;
 		const diffCorrected = diffVal !== null && hasCorrected;
 		// Req 5: a difference with a held-back side carries the mark and NO per cent.
@@ -1817,11 +1794,11 @@ export function prepareOverviewYears(
 
 		const sources: OverviewSourceEntry[] = [];
 		const seenPlanYears = new Set<number>();
-		if (accountsActual && fy.accounts) {
+		if (accountsActual && act?.source_sha256) {
 			sources.push({
-				planYear: fy.fiscal_year,
-				label: fill(ov.sourceAccounts, { year: fy.fiscal_year }),
-				href: dataDocumentRoute(locale, fy.accounts.sha256),
+				planYear: yr.fiscal_year,
+				label: fill(ov.sourceAccounts, { year: yr.fiscal_year }),
+				href: dataDocumentRoute(locale, act.source_sha256),
 				heldBackCount: 0,
 				heldBackDetail: null,
 				correctedCount: actualCorrectedCount,
@@ -1883,8 +1860,8 @@ export function prepareOverviewYears(
 		const correctedText = correctedDetails.length > 0 ? correctedDetails.join("; ") : null;
 
 		const row: OverviewYearTableRow = {
-			year: fy.fiscal_year,
-			href: yearRoute(locale, fy.fiscal_year, "default"),
+			year: yr.fiscal_year,
+			href: yearRoute(locale, yr.fiscal_year, "default"),
 			status: isActual ? "actual" : "plan",
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			actualExact: actualVal !== null ? formatEuroExact(actualVal, locale) : null,
@@ -1907,7 +1884,7 @@ export function prepareOverviewYears(
 			sources,
 		};
 
-		const denom = resolvePopulationDenominator(population, fy.fiscal_year, fy.status);
+		const denom = resolvePopulationDenominator(population, yr.fiscal_year, yr.status);
 		if (denom) usedDenominators.push(denom);
 		const pcActual = computePerCapitaAmount(actualVal, denom, locale, false);
 		const pcPlanned = computePerCapitaAmount(plannedVal, denom, locale, false);
@@ -1917,8 +1894,8 @@ export function prepareOverviewYears(
 			: null;
 
 		const pcRow: OverviewYearTableRow = {
-			year: fy.fiscal_year,
-			href: yearRoute(locale, fy.fiscal_year, "default"),
+			year: yr.fiscal_year,
+			href: yearRoute(locale, yr.fiscal_year, "default"),
 			status: isActual ? "actual" : "plan",
 			actualShort: pcActual ? pcActual.roundedFormatted : null,
 			actualExact: pcActual ? pcActual.exactFormatted : null,
@@ -1944,7 +1921,7 @@ export function prepareOverviewYears(
 				: null;
 
 		const csvRow: OverviewYearCsvRow = {
-			year: fy.fiscal_year,
+			year: yr.fiscal_year,
 			actual: actualVal,
 			planned: plannedVal,
 			diffEur: diffVal,
@@ -1983,9 +1960,9 @@ export function prepareOverviewYears(
 		}
 
 		const slot: OverviewChartSlot = {
-			year: fy.fiscal_year,
+			year: yr.fiscal_year,
 			present: true,
-			href: yearRoute(locale, fy.fiscal_year, "default"),
+			href: yearRoute(locale, yr.fiscal_year, "default"),
 			actualExpenses: actualVal,
 			actualShort: actualVal !== null ? formatEuroShort(actualVal, locale) : null,
 			plannedExpenses: plannedVal,
@@ -1994,7 +1971,7 @@ export function prepareOverviewYears(
 			heldBackText,
 			hasCorrected,
 			correctedText,
-			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
+			markAlt: `${yr.fiscal_year}: ${markParts.join(", ")}`,
 		};
 
 		const pcMarkParts: string[] = [];
@@ -2011,9 +1988,9 @@ export function prepareOverviewYears(
 			pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
 		}
 		const pcSlot: OverviewChartSlot = {
-			year: fy.fiscal_year,
+			year: yr.fiscal_year,
 			present: pcActual !== null || pcPlanned !== null,
-			href: pcActual !== null || pcPlanned !== null ? yearRoute(locale, fy.fiscal_year, "default") : undefined,
+			href: pcActual !== null || pcPlanned !== null ? yearRoute(locale, yr.fiscal_year, "default") : undefined,
 			actualExpenses: pcActual ? pcActual.quotient : null,
 			actualShort: pcActual ? pcActual.roundedFormatted : null,
 			plannedExpenses: pcPlanned ? pcPlanned.quotient : null,
@@ -2024,14 +2001,14 @@ export function prepareOverviewYears(
 			correctedText: pcActual !== null || pcPlanned !== null ? correctedText : null,
 			markAlt:
 				pcMarkParts.length > 0
-					? `${fy.fiscal_year}: ${pcMarkParts.join(", ")}`
-					: `${fy.fiscal_year}: ${pc.noPopulationForYear}`,
+					? `${yr.fiscal_year}: ${pcMarkParts.join(", ")}`
+					: `${yr.fiscal_year}: ${pc.noPopulationForYear}`,
 		};
 
 		return { row, pcRow, csvRow, slot, pcSlot };
 	};
 
-	const built = navigable.map(buildRowAndSlotData);
+	const built = navSeriesDesc.map(buildRowAndSlotData);
 	const allRows = built.map((b) => b.row);
 	const pcAllRows = built.map((b) => b.pcRow);
 	const csvRows = built.map((b) => b.csvRow);
@@ -2040,13 +2017,15 @@ export function prepareOverviewYears(
 
 	let planningHasAnyHeldBack = false;
 	let planningHasAnyCorrected = false;
-	for (const fy of planningYears) {
-		const planningVal = fy.best.totals.expenses;
-		const planYear = fy.best.plan_year;
-		const heldBackCount = heldBackCountFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+	for (const yr of planningSeriesAsc) {
+		const planning = yr.planning;
+		if (!planning) continue;
+		const planningVal = planning.expenses_eur;
+		const planYear = planning.source_plan_year;
+		const heldBackCount = planning.held_back_count;
 		const hasHeldBack = heldBackCount > 0;
 		const doc = planDocByYear.get(planYear);
-		const planningCorr = correctionsFor(planYear, { fiscalYear: fy.fiscal_year, role: fy.best.role });
+		const planningCorr = planning.expenses_corrections ?? planning.corrections;
 		const correctedCount = planningCorr.length;
 		const hasCorrected = correctedCount > 0;
 		if (hasHeldBack) planningHasAnyHeldBack = true;
@@ -2055,7 +2034,7 @@ export function prepareOverviewYears(
 			noticeGroups.push({
 				doc,
 				corrections: planningCorr,
-				year: fy.fiscal_year,
+				year: yr.fiscal_year,
 				unitNodes: taskIndicesByPlanYear?.get(planYear)?.unitNodeBySlug.values(),
 			});
 		}
@@ -2076,8 +2055,8 @@ export function prepareOverviewYears(
 		if (heldBackText) markParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		if (correctedText) markParts.push(`${t.corrections.markAlt} (${correctedText})`);
 
-		slotByYear.set(fy.fiscal_year, {
-			year: fy.fiscal_year,
+		slotByYear.set(yr.fiscal_year, {
+			year: yr.fiscal_year,
 			present: planningVal !== null,
 			href: undefined,
 			actualExpenses: null,
@@ -2090,10 +2069,10 @@ export function prepareOverviewYears(
 			heldBackText: planningVal !== null ? heldBackText : null,
 			hasCorrected: planningVal !== null && hasCorrected,
 			correctedText: planningVal !== null ? correctedText : null,
-			markAlt: `${fy.fiscal_year}: ${markParts.join(", ")}`,
+			markAlt: `${yr.fiscal_year}: ${markParts.join(", ")}`,
 		});
 
-		const denom = resolvePopulationDenominator(population, fy.fiscal_year, "planning");
+		const denom = resolvePopulationDenominator(population, yr.fiscal_year, "planning");
 		if (denom && planningVal !== null) usedDenominators.push(denom);
 		const pcPlanning = computePerCapitaAmount(planningVal, denom, locale, false);
 		const pcMarkParts: string[] = [];
@@ -2106,8 +2085,8 @@ export function prepareOverviewYears(
 		if (heldBackText && pcPlanning) pcMarkParts.push(`${ov.heldBackShortAlt} (${heldBackText})`);
 		if (correctedText && pcPlanning) pcMarkParts.push(`${t.corrections.markAlt} (${correctedText})`);
 
-		pcSlotByYear.set(fy.fiscal_year, {
-			year: fy.fiscal_year,
+		pcSlotByYear.set(yr.fiscal_year, {
+			year: yr.fiscal_year,
 			present: pcPlanning !== null,
 			href: undefined,
 			actualExpenses: null,
@@ -2122,13 +2101,13 @@ export function prepareOverviewYears(
 			correctedText: pcPlanning !== null ? correctedText : null,
 			markAlt:
 				pcMarkParts.length > 0
-					? `${fy.fiscal_year}: ${pcMarkParts.join(", ")}`
-					: `${fy.fiscal_year}: ${pc.noPopulationForYear}`,
+					? `${yr.fiscal_year}: ${pcMarkParts.join(", ")}`
+					: `${yr.fiscal_year}: ${pc.noPopulationForYear}`,
 		});
 
 		const sourceNotes = [heldBackText, correctedText].filter((d): d is string => Boolean(d));
 		csvRows.push({
-			year: fy.fiscal_year,
+			year: yr.fiscal_year,
 			actual: null,
 			planned: null,
 			diffEur: null,
@@ -2144,7 +2123,7 @@ export function prepareOverviewYears(
 	const showChart = navigable.length >= OVERVIEW_CHART_MIN_YEARS;
 	const slots: OverviewChartSlot[] = [];
 	const pcSlots: OverviewChartSlot[] = [];
-	const allChartYears = [...navigable.map((y) => y.fiscal_year), ...planningYears.map((y) => y.fiscal_year)];
+	const allChartYears = [...navSeriesDesc.map((y) => y.fiscal_year), ...planningSeriesAsc.map((y) => y.fiscal_year)];
 	if (allChartYears.length > 0) {
 		const minYear = Math.min(...allChartYears);
 		const maxYear = Math.max(...allChartYears);

@@ -20,14 +20,14 @@ import { indexLensTree } from "../src/lib/budget.ts";
 import { buildPlanningDeficitSummary, formatResultSequence } from "../src/lib/compare.ts";
 import { computeBridge, computeComposition } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
-import { countHeldBackBreakdown, planColumnResultHeldBackCount } from "../src/lib/held-back.ts";
+import { countHeldBackBreakdown } from "../src/lib/held-back.ts";
 import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode } from "./helpers/row-meta.mjs";
-import { buildSyntheticInvestments } from "./helpers/series.mjs";
+import { buildSyntheticComparisons, buildSyntheticInvestments } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -178,18 +178,62 @@ test("Req 4 (unit): held-back breakdown wording and confirmed-complete column ch
 				lenses: ["task"],
 			},
 		],
+		years: [
+			{
+				fiscal_year: 2025,
+				status: "plan",
+				best: {
+					plan_year: 2025,
+					role: "plan",
+					totals: { fiscal_year: 2025, role: "plan", income: 29_664_150, expenses: 31_354_100, result: -2_137_350 },
+				},
+				planned: {
+					plan_year: 2025,
+					role: "plan",
+					totals: { fiscal_year: 2025, role: "plan", income: 29_664_150, expenses: 31_354_100, result: -2_137_350 },
+				},
+				accounts: null,
+			},
+		],
 	};
+	const rootTaskTree2025 = {
+		lens: "task",
+		nodes: [
+			{
+				id: "root",
+				parent: null,
+				kind: "root",
+				label: "Musterstadt",
+				code: null,
+				unit: null,
+				figures: [{ fiscal_year: 2025, role: "plan", income: 29_664_150, expenses: 31_354_100, result: -2_137_350 }],
+			},
+		],
+	};
+	const plansMap = { 2025: budget.plans[1], 2026: budget.plans[0] };
 
 	// Plan 2025's 2025 plan total is confirmed exact by clean Plan 2026's 2025 previous_plan -> 0 held-back mark.
+	const compConfirmed = buildSyntheticComparisons({
+		fiscalYear: 2025,
+		budget,
+		plansByYear: plansMap,
+		taskTreesByPlanYear: { 2025: rootTaskTree2025 },
+	});
 	assert.equal(
-		planColumnResultHeldBackCount(docWith4, budget, 2025, { fiscalYear: 2025, role: "plan" }),
+		compConfirmed.default.lenses.task.nodes.find((n) => n.id === "root")?.current_held_back_count,
 		0,
 		"confirmed overall total must not be marked incomplete",
 	);
 	// Without confirmation (different total), it remains marked incomplete (2 result tables).
 	budget.plans[0].totals[0].expenses = 31_000_000;
+	const compUnconfirmed = buildSyntheticComparisons({
+		fiscalYear: 2025,
+		budget,
+		plansByYear: plansMap,
+		taskTreesByPlanYear: { 2025: rootTaskTree2025 },
+	});
 	assert.equal(
-		planColumnResultHeldBackCount(docWith4, budget, 2025, { fiscalYear: 2025, role: "plan" }),
+		compUnconfirmed.default.lenses.task.nodes.find((n) => n.id === "root")?.current_held_back_count,
 		2,
 		"unconfirmed overall total must stay marked incomplete",
 	);

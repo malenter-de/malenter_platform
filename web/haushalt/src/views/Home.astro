@@ -40,9 +40,11 @@ import Layout from "../layouts/Layout.astro";
 import {
 	getAccounts,
 	getBudget,
+	getComparisons,
 	getFinanceStats,
 	getLens,
 	getPopulation,
+	getSeries,
 	getTopics,
 	loadAccountingSwitch,
 	loadAreaEnglishNames,
@@ -56,18 +58,20 @@ import {
 	indexLensTree,
 	selectOverviewHighlights,
 } from "../lib/budget.ts";
-import { loadAccountsDocuments, loadPlanSnapshots } from "../lib/compare.ts";
 import {
-	accountsResultCorrections,
+	findNodeComparison,
+	findNodeSeries,
+	loadAccountsDocuments,
+	loadPlanSnapshots,
+	resolveUnitNodesBySlugs,
+} from "../lib/compare.ts";
+import {
 	buildAncestorSummaryLinks,
 	buildCompactCorrectionNotices,
 	buildCorrectionDataLink,
 	collectCorrectionGlossaryIds,
-	correctionAffectsTotal,
-	descendantCorrectedUnits,
 	formatCompactCorrectionNotice,
 	isOverallBudgetCorrection,
-	nodeResultCorrections,
 	overallResultCorrectionsForColumn,
 } from "../lib/corrections.ts";
 import { extractInternalCharges } from "../lib/explain.ts";
@@ -81,7 +85,6 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "../lib/format.ts";
-import { planColumnResultHeldBackCount } from "../lib/held-back.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
@@ -114,11 +117,12 @@ const ts = t.totalsStrip;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, population, financeStats, topicsList, areasEn, accountingSwitch] = await Promise.all([
+const [budget, population, financeStats, topicsList, seriesPayload, areasEn, accountingSwitch] = await Promise.all([
 	getBudget(selected.area.ars),
 	getPopulation(selected.area.ars, selected.area.name),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	getTopics(selected.area.ars),
+	getSeries(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadAccountingSwitch(selected.area.ars),
 ]);
@@ -128,16 +132,36 @@ const financeStatsYears = financeStats
 	? financeStats.indicators.flatMap((ind) => ind.values.map((v) => v.fiscal_year))
 	: [];
 const financeStatsFirstYear = financeStatsYears.length > 0 ? Math.min(...financeStatsYears) : null;
-const [snapshots, accountsDocsByYear] = await Promise.all([
+const highlights = selectOverviewHighlights(budget);
+const { newestPlan, newestActual, featuredYear } = highlights;
+const highlightYears = [
+	...new Set(
+		[newestPlan?.fiscal_year, newestActual?.fiscal_year, featuredYear.fiscal_year].filter(
+			(y): y is number => y !== undefined,
+		),
+	),
+];
+const [snapshots, accountsDocsByYear, highlightComparisonsList] = await Promise.all([
 	loadPlanSnapshots(selected.area.ars, budget),
 	loadAccountsDocuments(selected.area.ars, budget),
+	Promise.all(highlightYears.map((fy) => getComparisons(selected.area.ars, fy))),
 ]);
+const comparisonsByYear = new Map(highlightYears.map((fy, i) => [fy, highlightComparisonsList[i]]));
+const rootSeries = findNodeSeries(seriesPayload, "root");
+if (!rootSeries) {
+	throw new Error(`Missing root node series in getSeries(${selected.area.ars}).`);
+}
 const taskIndicesByPlanYear = new Map([...snapshots.entries()].map(([planYear, snap]) => [planYear, snap.taskIndex]));
-const highlights = selectOverviewHighlights(budget);
-const overviewYears = prepareOverviewYears(budget, locale, population, taskIndicesByPlanYear, accountsDocsByYear);
+const overviewYears = prepareOverviewYears(
+	budget,
+	rootSeries,
+	locale,
+	population,
+	taskIndicesByPlanYear,
+	accountsDocsByYear,
+);
 const unitQuery = overviewPerCapitaQuery[locale];
 
-const { newestPlan, newestActual, featuredYear } = highlights;
 const planSummaryByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan]));
 const planDocByYear = new Map(budget.plans.map((plan) => [plan.plan_year, plan.document]));
 const hasAnySupplement = budget.plans.some((plan) => (plan.supplements?.length ?? 0) > 0);
@@ -167,28 +191,19 @@ const planSuppNum = planResultChanged
 	? (planTotals?.replaced?.supplement ?? newestPlan?.best.supplement ?? planLatestSupp?.number ?? null)
 	: null;
 const planSuppTag = planSuppNum !== null ? formatSupplementShortTag(planSuppNum, locale) : null;
-const planHeldBackCount =
-	newestPlan && planDoc
-		? planColumnResultHeldBackCount(planDoc, budget, newestPlan.best.plan_year, {
-				fiscalYear: newestPlan.fiscal_year,
-				role: newestPlan.best.role,
-			})
-		: 0;
+const planRootComp = newestPlan
+	? findNodeComparison(comparisonsByYear.get(newestPlan.fiscal_year)!.default, "task", "root")
+	: null;
+const planHeldBackCount = planRootComp?.current_held_back_count ?? 0;
 const planHeldBack = planHeldBackCount > 0;
 const planHeldBackDetail =
 	newestPlan && planHeldBack
 		? formatHeldBackDetail(newestPlan.best.plan_year, planHeldBackCount, locale, planDoc)
 		: null;
-const planCorrections =
-	newestPlan && planDoc
-		? nodeResultCorrections(planDoc, taskIndicesByPlanYear.get(newestPlan.best.plan_year) ?? null, "root", {
-				fiscalYear: newestPlan.fiscal_year,
-				role: newestPlan.best.role,
-			})
-		: [];
-const planIncomeCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "income"));
-const planExpensesCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "expenses"));
-const planResultCorrected = planCorrections.some((c) => correctionAffectsTotal(c, "result"));
+const planCorrections = planRootComp?.current_plan_all_result_corrections ?? [];
+const planIncomeCorrected = planRootComp?.current_income_corrected ?? false;
+const planExpensesCorrected = planRootComp?.current_expenses_corrected ?? false;
+const planResultCorrected = planRootComp?.current_result_corrected ?? false;
 const planResultWord = resultWordFor(planTotals?.result ?? null);
 const planDenom = newestPlan
 	? resolvePopulationDenominator(population, newestPlan.fiscal_year, newestPlan.status)
@@ -322,8 +337,10 @@ const actualResultPerCapita = computePerCapitaAmount(actualResult, actualDenom, 
 
 const actualPlannedExpenses = newestActual?.planned?.totals.expenses ?? null;
 const actualPlannedResult = newestActual?.planned?.totals.result ?? null;
-const actualDiff =
-	actualExpenses !== null && actualPlannedExpenses !== null ? actualExpenses - actualPlannedExpenses : null;
+const actualSeriesYear = newestActual
+	? (rootSeries.years.find((yr) => !yr.is_planning && yr.fiscal_year === newestActual.fiscal_year) ?? null)
+	: null;
+const actualDiff = actualSeriesYear?.diff_eur ?? null;
 const actualCardRemainder = newestActual
 	? buildCardRemainder(
 			actualIncome,
@@ -335,25 +352,17 @@ const actualCardRemainder = newestActual
 			actualAccountsPayload,
 		)
 	: null;
+const actualComps = newestActual ? comparisonsByYear.get(newestActual.fiscal_year) : undefined;
+const actualBestRootComp = actualComps ? findNodeComparison(actualComps.default, "task", "root") : null;
+const actualPlannedRootComp = actualComps
+	? findNodeComparison(actualComps.planned ?? actualComps.default, "task", "root")
+	: null;
 const actualBestPlanDoc =
 	!actualFromAccounts && newestActual ? planDocByYear.get(newestActual.best.plan_year) : undefined;
-const actualBestHeldBackCount = actualFromAccounts
-	? 0
-	: newestActual && actualBestPlanDoc
-		? planColumnResultHeldBackCount(actualBestPlanDoc, budget, newestActual.best.plan_year, {
-				fiscalYear: newestActual.fiscal_year,
-				role: newestActual.best.role,
-			})
-		: 0;
+const actualBestHeldBackCount = actualFromAccounts ? 0 : (actualBestRootComp?.current_held_back_count ?? 0);
 const actualBestHeldBack = actualBestHeldBackCount > 0;
 const actualPlannedPlanDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
-const actualPlannedHeldBackCount =
-	newestActual?.planned && actualPlannedPlanDoc
-		? planColumnResultHeldBackCount(actualPlannedPlanDoc, budget, newestActual.planned.plan_year, {
-				fiscalYear: newestActual.fiscal_year,
-				role: newestActual.planned.role,
-			})
-		: 0;
+const actualPlannedHeldBackCount = newestActual?.planned ? (actualPlannedRootComp?.current_held_back_count ?? 0) : 0;
 const actualPlannedHeldBack = actualPlannedHeldBackCount > 0;
 const actualHeldBackParts: string[] = [];
 if (!actualFromAccounts && newestActual && actualBestHeldBackCount > 0) {
@@ -418,30 +427,17 @@ const actualBestDoc = newestActual
 		? accountsDocsByYear.get(newestActual.fiscal_year)
 		: planDocByYear.get(newestActual.best.plan_year)
 	: undefined;
-const actualBestCorrections =
-	newestActual && actualBestDoc
-		? actualFromAccounts
-			? accountsResultCorrections(actualBestDoc, newestActual.fiscal_year)
-			: nodeResultCorrections(actualBestDoc, taskIndicesByPlanYear.get(newestActual.best.plan_year) ?? null, "root", {
-					fiscalYear: newestActual.fiscal_year,
-					role: newestActual.best.role,
-				})
-		: [];
-const actualIncomeCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "income"));
-const actualExpensesCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "expenses"));
-const actualResultCorrected = actualBestCorrections.some((c) => correctionAffectsTotal(c, "result"));
+const actualBestCorrections = actualFromAccounts
+	? (actualBestRootComp?.current_accounts_all_result_corrections ?? [])
+	: (actualBestRootComp?.current_plan_all_result_corrections ?? []);
+const actualIncomeCorrected = actualBestRootComp?.current_income_corrected ?? false;
+const actualExpensesCorrected = actualBestRootComp?.current_expenses_corrected ?? false;
+const actualResultCorrected = actualBestRootComp?.current_result_corrected ?? false;
 const actualBestCorrected = actualIncomeCorrected || actualExpensesCorrected || actualResultCorrected;
 const actualPlannedDoc = newestActual?.planned ? planDocByYear.get(newestActual.planned.plan_year) : undefined;
-const actualPlannedCorrections =
-	newestActual?.planned && actualPlannedDoc
-		? nodeResultCorrections(
-				actualPlannedDoc,
-				taskIndicesByPlanYear.get(newestActual.planned.plan_year) ?? null,
-				"root",
-				{ fiscalYear: newestActual.fiscal_year, role: newestActual.planned.role },
-			)
-		: [];
-const actualPlannedExpensesCorrections = actualPlannedCorrections.filter((c) => correctionAffectsTotal(c, "expenses"));
+const actualPlannedExpensesCorrections = newestActual?.planned
+	? (actualPlannedRootComp?.current_corrections ?? [])
+	: [];
 const actualPlannedCorrected = actualPlannedExpensesCorrections.length > 0;
 const actualDiffCorrected = actualDiff !== null && (actualExpensesCorrected || actualPlannedCorrected);
 const overviewCardsNotices = buildCompactCorrectionNotices(
@@ -566,14 +562,14 @@ const featuredOverallNotices =
 				locale,
 			)
 		: [];
-const featuredCorrectedUnits = featuredDoc
-	? descendantCorrectedUnits(featuredDoc, featuredTaskIndex, "root", featuredCol)
-	: [];
-const featuredDescendantCorrections = featuredDoc
-	? nodeResultCorrections(featuredDoc, featuredTaskIndex, "root", featuredCol).filter(
-			(entry) => !isOverallBudgetCorrection(entry),
-		)
-	: [];
+const featuredRootComp = findNodeComparison(comparisonsByYear.get(featuredYear.fiscal_year)!.default, "task", "root");
+const featuredCorrectedUnits = resolveUnitNodesBySlugs(
+	featuredTaskIndex,
+	featuredRootComp?.current_plan_descendant_corrected_unit_slugs,
+);
+const featuredDescendantCorrections = (featuredRootComp?.current_plan_all_result_corrections ?? []).filter(
+	(entry) => !isOverallBudgetCorrection(entry),
+);
 const featuredCorrectionLinks = buildAncestorSummaryLinks(
 	featuredCorrectedUnits,
 	featuredTaskIndex,

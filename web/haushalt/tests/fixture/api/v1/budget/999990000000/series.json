@@ -41,6 +41,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -106,6 +107,37 @@
 								"total": null
 							}
 						],
+						"expenses_corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
 						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -122,6 +154,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -157,6 +190,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -272,6 +306,37 @@
 								"total": false
 							}
 						],
+						"expenses_corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
 						"descendant_corrected_unit_slugs": ["produktbudget-11201", "produktbudget-11101"],
 						"supplement_changed": true,
 						"supplement_number": 1
@@ -308,6 +373,37 @@
 						"corrected_count": 1,
 						"doc_total_corrections": 4,
 						"corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
+						"expenses_corrections": [
 							{
 								"kind": "refile",
 								"unit": {
@@ -532,6 +628,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -597,6 +694,37 @@
 								"total": null
 							}
 						],
+						"expenses_corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
 						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -613,6 +741,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -648,6 +777,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -683,6 +813,37 @@
 						"corrected_count": 1,
 						"doc_total_corrections": 1,
 						"corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
+						"expenses_corrections": [
 							{
 								"kind": "refile",
 								"unit": {
@@ -749,6 +910,37 @@
 						"corrected_count": 1,
 						"doc_total_corrections": 1,
 						"corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
+						"expenses_corrections": [
 							{
 								"kind": "refile",
 								"unit": {
@@ -970,6 +1162,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1035,6 +1228,37 @@
 								"total": null
 							}
 						],
+						"expenses_corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
 						"descendant_corrected_unit_slugs": ["produktbudget-11201"],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1051,6 +1275,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1086,6 +1311,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1121,6 +1347,37 @@
 						"corrected_count": 1,
 						"doc_total_corrections": 1,
 						"corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
+						"expenses_corrections": [
 							{
 								"kind": "refile",
 								"unit": {
@@ -1187,6 +1444,37 @@
 						"corrected_count": 1,
 						"doc_total_corrections": 1,
 						"corrections": [
+							{
+								"kind": "refile",
+								"unit": {
+									"slug": "produktbudget-11201",
+									"level": "Produktbudget",
+									"key": "11201",
+									"name": "Bürgerbüro und Wahlen",
+									"is_whole_budget": false
+								},
+								"statement": "result",
+								"part": 1,
+								"page": 42,
+								"printed_unit": {
+									"level": "Produktbudget",
+									"key": "11101",
+									"name": "Gremien und Verwaltung"
+								},
+								"row": null,
+								"item": null,
+								"label": null,
+								"column": null,
+								"fiscal_year": null,
+								"column_kind": null,
+								"printed_eur": null,
+								"corrected_eur": null,
+								"note": "Auf Seite 42 druckt der Plan versehentlich die Überschrift 11101 Gremien und Verwaltung; die Zahlen gehören zu 11201 Bürgerbüro und Wahlen.",
+								"block": null,
+								"total": null
+							}
+						],
+						"expenses_corrections": [
 							{
 								"kind": "refile",
 								"unit": {
@@ -1327,6 +1615,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1362,6 +1651,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1378,6 +1668,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1413,6 +1704,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1448,6 +1740,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1484,6 +1777,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1583,6 +1877,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1618,6 +1913,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1634,6 +1930,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1669,6 +1966,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1704,6 +2002,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": true,
 						"supplement_number": 1
@@ -1740,6 +2039,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1891,6 +2191,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1926,6 +2227,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1942,6 +2244,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1977,6 +2280,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -2012,6 +2316,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": true,
 						"supplement_number": 1
@@ -2048,6 +2353,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null

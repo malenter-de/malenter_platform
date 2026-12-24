@@ -41,6 +41,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -77,6 +78,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -112,6 +114,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -267,6 +270,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -303,6 +307,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -338,6 +343,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -499,6 +505,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -535,6 +542,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -570,6 +578,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -660,6 +669,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -696,6 +706,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -731,6 +742,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -815,6 +827,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -851,6 +864,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -886,6 +900,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1012,6 +1027,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1048,6 +1064,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null
@@ -1083,6 +1100,7 @@
 						"corrected_count": 0,
 						"doc_total_corrections": 0,
 						"corrections": [],
+						"expenses_corrections": [],
 						"descendant_corrected_unit_slugs": [],
 						"supplement_changed": false,
 						"supplement_number": null

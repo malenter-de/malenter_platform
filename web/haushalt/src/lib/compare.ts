@@ -47,6 +47,7 @@ import {
 	type YearComparisonView,
 } from "./api/index.ts";
 import {
+	canonicalYearView,
 	computeSparklineGeometry,
 	getChildTargetHref,
 	getNavigableYears,
@@ -263,9 +264,6 @@ export interface PreparedTrendPage {
 	csvHref: string;
 	csvFileName: string;
 }
-
-/** Maximum number of recent fiscal years plotted in a part's sparkline on a trend page. */
-export const TREND_PART_SPARKLINE_MAX_YEARS = 10;
 
 /** Whether a node kind has a multi-year trend page under the task lens. */
 export function isTaskTrackableKind(kind: NodeKind): kind is "root" | "area" | "group" {
@@ -1099,8 +1097,12 @@ function resolveNodeColorSlot(
 	return "neutral";
 }
 
-function resolveUnitNodesBySlugs(index: LensIndex | null | undefined, slugs: readonly string[]): Node[] {
-	if (!index || slugs.length === 0) return [];
+/** Resolve unit slug list returned by the API into lens nodes in order. */
+export function resolveUnitNodesBySlugs(
+	index: LensIndex | null | undefined,
+	slugs: readonly string[] | undefined,
+): Node[] {
+	if (!index || !slugs || slugs.length === 0) return [];
 	const out: Node[] = [];
 	for (const slug of slugs) {
 		const node = index.unitNodeBySlug.get(slug);
@@ -1157,7 +1159,8 @@ export function prepareTrendPage(
 
 	const rows: TrendYearRow[] = [];
 	const correctionRows: TrendCorrectionNoticeRow[] = [];
-	const allShownCorrections: Correction[] = [];
+	const navShownCorrectionsByYear: { year: number; corrections: Correction[] }[] = [];
+	const planningShownCorrections: Correction[] = [];
 	const csvRows: OverviewYearCsvRow[] = [];
 	const slotByYear = new Map<number, OverviewChartSlotInput>();
 	const usedDenominators: ResolvedDenominator[] = [];
@@ -1252,8 +1255,12 @@ export function prepareTrendPage(
 			}
 
 			if (hasCorrected) {
-				if (act) allShownCorrections.push(...act.corrections);
-				if (pln) allShownCorrections.push(...pln.corrections);
+				const yearShown: Correction[] = [];
+				if (act) yearShown.push(...act.corrections);
+				if (pln) yearShown.push(...pln.corrections);
+				if (yearShown.length > 0) {
+					navShownCorrectionsByYear.push({ year: yr.fiscal_year, corrections: yearShown });
+				}
 				const pushYearDocNotice = (
 					doc: Document,
 					corrections: readonly Correction[],
@@ -1303,10 +1310,7 @@ export function prepareTrendPage(
 							: pln.corrections;
 					const units = resolveUnitNodesBySlugs(plnSnap?.taskIndex, pln.descendant_corrected_unit_slugs);
 					const fyEntry = navigable.find((f) => f.fiscal_year === yr.fiscal_year);
-					const viewForPlanned: YearViewMode =
-						fyEntry && fyEntry.planned && (hasAccountsResult(fyEntry) || fyEntry.best.role === "actual")
-							? "plan"
-							: "default";
+					const viewForPlanned: YearViewMode = fyEntry ? canonicalYearView(fyEntry, "plan", "subpage") : "default";
 					const links =
 						units.length > 0 && plnSnap?.taskIndex
 							? buildAncestorSummaryLinks(units, plnSnap.taskIndex, locale, yr.fiscal_year, "task", viewForPlanned, {
@@ -1512,7 +1516,7 @@ export function prepareTrendPage(
 			const planningCorrected = planning.corrected_count > 0;
 
 			if (planningCorrected && planDoc) {
-				allShownCorrections.push(...planning.corrections);
+				planningShownCorrections.push(...planning.corrections);
 				const notice = formatCompactCorrectionNotice(planDoc, planning.corrections, locale, {
 					includeDocTotalCount: meta.kind === "root",
 					unitNodes: snap?.taskIndex?.unitNodeBySlug.values(),
@@ -1838,6 +1842,11 @@ export function prepareTrendPage(
 		: null;
 
 	const newestYearNote = formatNewestYearNote(nodeSeries.newest_year_status, locale);
+
+	const allShownCorrections: Correction[] = [
+		...navShownCorrectionsByYear.sort((a, b) => b.year - a.year).flatMap((entry) => entry.corrections),
+		...planningShownCorrections,
+	];
 
 	return {
 		meta,

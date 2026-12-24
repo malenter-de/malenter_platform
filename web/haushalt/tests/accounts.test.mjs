@@ -14,15 +14,10 @@ import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
-import {
-	nodeResultHeldBackCount,
-	unitFinancialHeldBackCount,
-	unitResultHeldBackCount,
-	wholeResultHeldBackCount,
-} from "../src/lib/held-back.ts";
+import { unitFinancialHeldBackCount, unitResultHeldBackCount, wholeResultHeldBackCount } from "../src/lib/held-back.ts";
 import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
-import { buildSyntheticFlow } from "./helpers/series.mjs";
+import { buildSyntheticComparisons, buildSyntheticFlow } from "./helpers/series.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -633,41 +628,70 @@ test("Requirements 1–8: full built-site verification of release with annual ac
 });
 
 test("Requirement 7 unit: held-back scoping distinguishes result vs financial tables and legacy documents", async () => {
-	const plan2025Doc = JSON.parse(
+	const budget = JSON.parse(await readFile(path.join(accountsApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const plan2025 = JSON.parse(
 		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025.json"), "utf8"),
-	).document;
-	const plan2026Doc = JSON.parse(
-		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
-	).document;
-	const task2025 = indexLensTree(
-		JSON.parse(
-			await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
-		),
 	);
+	const plan2026 = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026.json"), "utf8"),
+	);
+	const plan2025Doc = plan2025.document;
+	const plan2026Doc = plan2026.document;
+	const task2025Raw = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
+	);
+	const task2026Raw = JSON.parse(
+		await readFile(path.join(accountsApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	);
+	const comp2026 = buildSyntheticComparisons({
+		fiscalYear: 2026,
+		budget,
+		plansByYear: { 2025: plan2025, 2026: plan2026 },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	const hb2026 = (nodeId) =>
+		comp2026.default.lenses.task.nodes.find((n) => n.id === nodeId)?.current_held_back_count ?? -1;
 
 	// Plan 2026 holds back only a financial table -> result totals & nodes carry 0 mark.
 	assert.equal(wholeResultHeldBackCount(plan2026Doc), 0);
-	assert.equal(nodeResultHeldBackCount(plan2026Doc, task2025, "root"), 0);
-	assert.equal(nodeResultHeldBackCount(plan2026Doc, task2025, "area-1"), 0);
+	assert.equal(hb2026("root"), 0);
+	assert.equal(hb2026("area-1"), 0);
 	assert.equal(unitFinancialHeldBackCount(plan2026Doc, "produktbudget-11203"), 1);
 	assert.equal(unitResultHeldBackCount(plan2026Doc, "produktbudget-11203"), 0);
 
 	// Plan 2025 holds back a result table on produktbudget-11202 (under area-1 -> group-1-1).
+	const comp2025 = buildSyntheticComparisons({
+		fiscalYear: 2025,
+		budget,
+		plansByYear: { 2025: plan2025, 2026: plan2026 },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	const hb2025 = (nodeId) =>
+		comp2025.planned.lenses.task.nodes.find((n) => n.id === nodeId)?.current_held_back_count ?? -1;
 	assert.equal(wholeResultHeldBackCount(plan2025Doc), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "root"), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "area-1"), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "group-1-1"), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11201"), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11202"), 1);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "area-2"), 0);
-	assert.equal(nodeResultHeldBackCount(plan2025Doc, task2025, "unit-produktbudget-11101"), 0);
+	assert.equal(hb2025("root"), 1);
+	assert.equal(hb2025("area-1"), 1);
+	assert.equal(hb2025("group-1-1"), 1);
+	assert.equal(hb2025("unit-produktbudget-11201"), 1);
+	assert.equal(hb2025("unit-produktbudget-11202"), 1);
+	assert.equal(hb2025("area-2"), 0);
+	assert.equal(hb2025("unit-produktbudget-11101"), 0);
 	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11202"), 1);
 	assert.equal(unitResultHeldBackCount(plan2025Doc, "produktbudget-11101"), 0);
 
 	// Legacy document without held_back_tables falls back conservatively to doc.held_back.
 	const legacyDoc = { ...plan2026Doc, held_back_tables: undefined };
 	assert.equal(wholeResultHeldBackCount(legacyDoc), 1);
-	assert.equal(nodeResultHeldBackCount(legacyDoc, task2025, "area-2"), 1);
+	const compLegacy = buildSyntheticComparisons({
+		fiscalYear: 2026,
+		budget: {
+			...budget,
+			plans: budget.plans.map((p) => (p.plan_year === 2026 ? { ...p, document: legacyDoc } : p)),
+		},
+		plansByYear: { 2025: plan2025, 2026: { ...plan2026, document: legacyDoc } },
+		taskTreesByPlanYear: { 2025: task2025Raw, 2026: task2026Raw },
+	});
+	assert.equal(compLegacy.default.lenses.task.nodes.find((n) => n.id === "area-2")?.current_held_back_count, 1);
 });
 
 test("Requirement 4 unit: backend getFlow accepts cent-to-euro rounding drift and refuses real mismatches", async () => {

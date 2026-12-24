@@ -39,7 +39,7 @@ import {
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import { canonicalYearView, hasDistinctInvestmentsPlan, indexLensTree, resolveYearContext } from "../lib/budget.ts";
-import { wholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
+import { formatWholeBudgetFinancialDiffNotice } from "../lib/corrections.ts";
 import { hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	extractAccountsInvestmentKinds,
@@ -85,12 +85,10 @@ const [plan, tree, investmentsPayload, areasEn] = await Promise.all([
 const index = indexLensTree(tree);
 
 const invView = selectInvestmentsView(investmentsPayload, ctx.view);
-const deptIndex =
-	invView.source_kind === "plan" && plan.lenses.includes("department")
-		? indexLensTree(await getLens(selected.area.ars, sourcePlanYear, "department"))
-		: null;
 const invWholeDiffLine =
-	invView.source_kind === "plan" ? wholeBudgetFinancialDiffNotice(deptIndex, plan.document, ctx.column, locale) : null;
+	invView.source_kind === "plan"
+		? formatWholeBudgetFinancialDiffNotice(invView.whole_budget_financial_diffs, plan.document, fiscalYear, locale)
+		: null;
 const useAccounts = invView.source_kind === "accounts" || invView.source_kind === "accounts_held_back";
 const accounts = useAccounts && ctx.entry.accounts ? await getAccounts(selected.area.ars, fiscalYear) : null;
 const accountsSummary = useAccounts ? (ctx.entry.accounts ?? null) : null;

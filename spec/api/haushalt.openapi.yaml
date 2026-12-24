@@ -3943,6 +3943,10 @@ components:
         corrections:
           type: array
           items: {$ref: "#/components/schemas/Correction"}
+        expenses_corrections:
+          type: array
+          description: Result-statement corrections in this source document affecting this node's ordinary expenses total for this year/column.
+          items: {$ref: "#/components/schemas/Correction"}
         descendant_corrected_unit_slugs:
           type: array
           items: {type: string}
