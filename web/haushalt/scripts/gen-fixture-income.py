@@ -523,6 +523,19 @@ def enrich_api_dir(
         _write_json(ars_dir / "topics.json", topics_answer)
 
         # 4. Generate series.json, comparisons/{y}.json, flow/{y}.json, investments/{y}.json.
+        units_with_own_result_by_py: dict[int, frozenset[str]] = {}
+        for py in plans_by_year:
+            units_dir = ars_dir / "plans" / str(py) / "units"
+            own_res: set[str] = set()
+            if units_dir.is_dir():
+                for uf in units_dir.glob("*.json"):
+                    u_det = _load_unit(py, uf.stem)
+                    if u_det is not None and any(
+                        isinstance(t, dict) and t.get("statement") == "result"
+                        for t in u_det.get("tables") or ()
+                    ):
+                        own_res.add(uf.stem)
+            units_with_own_result_by_py[py] = frozenset(own_res)
         accounts_docs_by_year: dict[int, dict[str, Any]] = {
             fy_y: dict(acc["document"])
             for fy_y, acc in acc_by_year.items()
@@ -535,6 +548,7 @@ def enrich_api_dir(
             plans_by_year=plans_by_year,
             task_trees_by_plan_year=task_trees,
             accounts_docs_by_year=accounts_docs_by_year,
+            units_with_own_result_by_plan_year=units_with_own_result_by_py,
         )
         if validator is not None:
             validator.validate("getSeries", f"/v1/budget/{ars}/series", series_answer)
@@ -637,6 +651,7 @@ def enrich_api_dir(
                 task_trees_by_plan_year=task_trees,
                 dept_trees_by_plan_year=dept_trees,
                 accounts_docs_by_year=accounts_docs_by_year,
+                units_with_own_result_by_plan_year=units_with_own_result_by_py,
             )
             if validator is not None:
                 validator.validate(

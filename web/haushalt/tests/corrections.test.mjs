@@ -376,12 +376,13 @@ test("Requirement 2 & 6 (unit): precomputed caveats scoping rules from getCaveat
 		comp2026.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
 	const desc2024 = (nid) =>
 		comp2024.default.lenses.task.nodes.find((n) => n.id === nid)?.current_plan_descendant_corrected_unit_slugs ?? [];
-	// Requirement 2: intra-group refile (11101 -> 11201, both inside group-1-1) cancels in group-1-1/area-1/root,
-	// so 2024 actual has no total-changing descendant on group-1-1, while 2026 plan keeps 11101's row-24 amend.
-	assert.ok(desc2026("group-1-1").includes("produktbudget-11101"));
+	// Requirement 2 & Review 1 M2: intra-group refile (11101 -> 11201, both inside group-1-1) cancels
+	// in group-1-1/area-1/root, and 11201's part-2 item amend does not feed ancestor totals, so 2024 actual
+	// has no total-changing descendant on group-1-1 while 2026 plan keeps only 11101's row-24 amend.
+	assert.deepEqual(desc2026("group-1-1"), ["produktbudget-11101"]);
 	assert.deepEqual(desc2024("group-1-1"), []);
-	assert.equal(desc2026("area-1").length, 2);
-	assert.equal(desc2026("root").length, 2);
+	assert.deepEqual(desc2026("area-1"), ["produktbudget-11101"]);
+	assert.deepEqual(desc2026("root"), ["produktbudget-11101"]);
 	assert.equal(desc2026("area-2").length, 0);
 	assert.equal(desc2026("group-1-2").length, 0);
 	assert.equal(desc2026("unit-produktbudget-11201").length, 0);

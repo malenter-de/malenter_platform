@@ -2864,11 +2864,21 @@ def test_review1_m2_series_comparisons_and_caveats_agree_on_scoped_units(
     validator.validate("getCaveats", f"/v1/budget/{ARS}/caveats", caveats)
 
     p2024 = caveats["plans"][0]
-    # Department parent unit sb-1 (no own table): BOTH getCaveats and getComparisons must report pb-11101!
+    # Department parent unit without own table (sb-1) aggregates children -> ["pb-11101"] in BOTH;
+    # parent unit WITH own table (sb-2) displays its own printed figures -> [] in BOTH.
     cav_dept = {n["id"]: n for n in p2024["lenses"]["department"]}
     comp_dept = {n["id"]: n for n in comparisons["default"]["lenses"]["department"]["nodes"]}
     assert cav_dept["sb-1"]["columns"][0]["descendant_unit_slugs"] == ["pb-11101"]
     assert comp_dept["sb-1"]["current_plan_descendant_corrected_unit_slugs"] == ["pb-11101"]
+    sb2_cav_slugs = (
+        cav_dept["sb-2"]["columns"][0]["descendant_unit_slugs"]
+        if "sb-2" in cav_dept and cav_dept["sb-2"]["columns"]
+        else []
+    )
+    assert sb2_cav_slugs == []
+    assert comp_dept["sb-2"]["current_plan_descendant_corrected_unit_slugs"] == []
+    assert cav_dept["root"]["columns"][0]["descendant_unit_slugs"] == ["pb-11101"]
+    assert comp_dept["root"]["current_plan_descendant_corrected_unit_slugs"] == ["pb-11101"]
 
     # Task lens root & area-1: getCaveats, getComparisons, and getSeries must agree 100%!
     cav_task = {n["id"]: n for n in p2024["lenses"]["task"]}

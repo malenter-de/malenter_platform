@@ -23,6 +23,7 @@ Single backend source of truth for:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
 
@@ -367,6 +368,7 @@ def scope_node_result_corrections(
     refile_from_by_pos: Mapping[int, str | None] | None = None,
     total: str | None = None,
     include_moved_away_refile_on_unit: bool = False,
+    units_with_own_result: AbstractSet[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """Single source of truth for scoping result corrections to a lens node and column.
 
@@ -438,7 +440,14 @@ def scope_node_result_corrections(
             c for _, c in matching if (c.get("unit") or {}).get("is_whole_budget") is True
         ]
 
-    if n_kind == "unit" and not has_children:
+    # A leaf unit, or a parent unit that prints its own result table (answers.py:2816),
+    # displays its own printed figures rather than a sum of children. Only a parent unit
+    # explicitly known to lack an own result table aggregates children like a group/area.
+    if n_kind == "unit" and (
+        not has_children
+        or units_with_own_result is None
+        or (u_slug is not None and u_slug in units_with_own_result)
+    ):
         return direct_corrs, [], []
 
     desc_corrs: list[dict[str, Any]] = []
@@ -1974,6 +1983,9 @@ def _build_plan_caveats(
                     role=role,
                     units_meta=units_meta,
                     refile_from_by_pos=refile_from_by_pos,
+                    units_with_own_result={
+                        s for s, stmts in unit_existing_stmts.items() if "result" in stmts
+                    },
                 )
 
                 hb_raw = (

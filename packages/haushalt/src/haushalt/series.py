@@ -104,12 +104,14 @@ class _LensIndex:
     unit_node_by_slug: Mapping[str, Mapping[str, Any]]
     graph: _LensGraph
     units_by_slug: Mapping[str, Any] | None = None
+    units_with_own_result: frozenset[str] | None = None
 
 
 def _index_lens_tree(
     tree: Mapping[str, Any] | None,
     *,
     units_by_slug: Mapping[str, Any] | None = None,
+    units_with_own_result: frozenset[str] | None = None,
 ) -> _LensIndex | None:
     graph = build_lens_graph(tree)
     if graph is None:
@@ -125,6 +127,7 @@ def _index_lens_tree(
         unit_node_by_slug=graph.unit_node_by_slug,
         graph=graph,
         units_by_slug=units_by_slug,
+        units_with_own_result=units_with_own_result,
     )
 
 
@@ -341,6 +344,7 @@ def _node_result_corrections(
         role=role,
         total=total,
         include_moved_away_refile_on_unit=True,
+        units_with_own_result=None if index is None else index.units_with_own_result,
     )
     return [*direct, *desc]
 
@@ -374,6 +378,7 @@ def _descendant_corrected_unit_slugs(
         node_id,
         fiscal_year=fiscal_year,
         role=role,
+        units_with_own_result=index.units_with_own_result,
     )
     return slugs
 
@@ -2059,6 +2064,7 @@ def build_comparisons_answer_from_loaders(
     stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
     require_stored_checks: bool = False,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
+    units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
     fy_entry = next(
@@ -2081,6 +2087,11 @@ def build_comparisons_answer_from_loaders(
             idx := _index_lens_tree(
                 tree,
                 units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
             )
         )
         is not None
@@ -2092,6 +2103,11 @@ def build_comparisons_answer_from_loaders(
             idx := _index_lens_tree(
                 tree,
                 units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
             )
         )
         is not None
@@ -2714,6 +2730,7 @@ def build_series_answer_from_loaders(
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
     refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
     units_by_plan_year: Mapping[int, Mapping[str, Any]] | None = None,
+    units_with_own_result_by_plan_year: Mapping[int, frozenset[str]] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
@@ -2723,6 +2740,11 @@ def build_series_answer_from_loaders(
             idx := _index_lens_tree(
                 tree,
                 units_by_slug=None if units_by_plan_year is None else units_by_plan_year.get(py),
+                units_with_own_result=(
+                    None
+                    if units_with_own_result_by_plan_year is None
+                    else units_with_own_result_by_plan_year.get(py)
+                ),
             )
         )
         is not None
@@ -3626,6 +3648,14 @@ def _units_by_plan_year(data: PublishedRelease) -> dict[int, dict[str, Any]]:
     return by_py
 
 
+def _units_with_own_result_by_plan_year(data: PublishedRelease) -> dict[int, frozenset[str]]:
+    by_py: dict[int, set[str]] = {}
+    for row in data.amounts:
+        if row.statement == "result":
+            by_py.setdefault(int(row.plan_year), set()).add(row.unit_slug)
+    return {py: frozenset(slugs) for py, slugs in by_py.items()}
+
+
 def build_series_answer(
     data: PublishedRelease,
     ars: str,
@@ -3659,6 +3689,7 @@ def build_series_answer(
         accounts_docs_by_year=ctx.accounts_docs_by_year,
         refile_source_slugs=refile_source_slugs,
         units_by_plan_year=_units_by_plan_year(data),
+        units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
     )
 
 
@@ -3695,6 +3726,7 @@ def build_comparisons_answer(
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
         units_by_plan_year=_units_by_plan_year(data),
+        units_with_own_result_by_plan_year=_units_with_own_result_by_plan_year(data),
     )
 
 
