@@ -1915,6 +1915,8 @@ export interface components {
 			planning: components["schemas"]["SeriesYearMeasure"] | null;
 			/** @enum {string} */
 			best_basis: "actual" | "plan" | "planning";
+			/** @description Kind of figure carried by the `best_*_eur` fields for this year. */
+			figure_kind?: components["schemas"]["FigureKind"];
 			best_income_eur: number | null;
 			best_expenses_eur: number | null;
 			best_result_eur: number | null;

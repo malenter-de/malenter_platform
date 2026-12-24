@@ -4206,6 +4206,9 @@ components:
         best_basis:
           type: string
           enum: [actual, plan, planning]
+        figure_kind:
+          $ref: "#/components/schemas/FigureKind"
+          description: Kind of figure carried by the `best_*_eur` fields for this year.
         best_income_eur: {type: [integer, "null"]}
         best_expenses_eur: {type: [integer, "null"]}
         best_result_eur: {type: [integer, "null"]}
