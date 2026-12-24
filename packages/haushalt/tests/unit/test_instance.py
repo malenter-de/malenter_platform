@@ -2077,3 +2077,48 @@ group = "g1"
             tmp_path / "corrections.toml",
             portal_languages=("de", "en"),
         )
+
+
+def test_review1_h1_malente_financial_sign_group_matches_members_and_column() -> None:
+    """Review 1 H1: plan-2020-financial-sign holds only Gesamthaushalt sign-inversion commitment amends."""
+    repo_root = Path(__file__).resolve().parents[4]
+    inst_dir = repo_root / "instances" / "malente"
+    inst = load_instance(inst_dir)
+    entries = load_corrections(inst_dir, instance=inst)
+    groups = [e for e in entries if isinstance(e, CorrectionGroup)]
+    amends = [e for e in entries if isinstance(e, Amend)]
+
+    grp = next(g for g in groups if g.id == "plan-2020-financial-sign")
+    members = [a for a in amends if a.group == "plan-2020-financial-sign"]
+    assert members, "plan-2020-financial-sign must have member amends"
+
+    # All members must be Gesamthaushalt column-7 sign-inversion amends (corrected == -printed).
+    assert all(a.level == "Gesamthaushalt" for a in members), (
+        f"Unrelated unit grouped into plan-2020-financial-sign: "
+        f"{[(a.level, a.key, a.row, a.printed, a.corrected) for a in members if a.level != 'Gesamthaushalt']}"
+    )
+    assert all(a.column == 7 for a in members)
+    assert all(a.printed is not None and a.corrected == -a.printed for a in members)
+
+    # Produktgruppe 612 row 44 (19,785,000 -> 0) is a separate fault and must stand outside this group.
+    pg612_r44 = next(
+        a
+        for a in amends
+        if a.plan_year == 2020
+        and a.statement == "financial"
+        and a.level == "Produktgruppe"
+        and a.key == "612"
+        and a.row == 44
+    )
+    assert pg612_r44.group != "plan-2020-financial-sign"
+
+    # Group metadata must not falsely attribute column-7 commitment authorisations to 2021.
+    for field_name, text in (
+        ("title", grp.title),
+        ("title_en", grp.title_en or ""),
+        ("reason", grp.reason),
+        ("reason_en", grp.reason_en or ""),
+    ):
+        assert "2021" not in text, (
+            f"plan-2020-financial-sign.{field_name} falsely names 2021 for commitment column 7: {text!r}"
+        )
