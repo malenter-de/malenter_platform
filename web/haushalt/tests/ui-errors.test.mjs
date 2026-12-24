@@ -2,16 +2,18 @@
 // red in its own test commit before the corresponding fix commit.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { getBudget } from "../src/lib/api/index.ts";
 import { resolveYearContext } from "../src/lib/budget.ts";
 import { buildTopicContext } from "../src/lib/plan-header.ts";
-import { buildSiteCached } from "./helpers/build.mjs";
+import { buildSiteCached, buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureRoot = path.join(pkgRoot, "tests/fixture");
@@ -419,68 +421,84 @@ codes = ["1.2"]
 	const browser = await launchCdpBrowser(chromeBin);
 
 	try {
-		// 1. Computed rendered size in [12, 18] px, zero text overlap, zero text leaving SVG box across 320, 375, 600, 700, 1280 px.
-		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/", "/entwicklung/"];
-		for (const route of routes) {
-			for (const width of [320, 375, 600, 700, 1280]) {
-				await browser.setViewport(width, 900);
-				await browser.goto(`${srv.origin}${route}`);
-
-				const report = await browser.eval(`(() => {
-					const svgs = [...document.querySelectorAll("[data-years-chart] svg, [data-investments-years-chart] svg, [data-step-series-chart] svg")]
-						.filter((svg) => {
-							const r = svg.getBoundingClientRect();
-							return r.width > 0 && r.height > 0 && getComputedStyle(svg).display !== "none";
+		const measureVisibleCharts = async (route, width) => {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${srv.origin}${route}`);
+			return browser.eval(`(() => {
+				const svgs = [...document.querySelectorAll("[data-years-chart] svg, [data-investments-years-chart] svg, [data-step-series-chart] svg, [data-history-chart] svg")]
+					.filter((svg) => {
+						const r = svg.getBoundingClientRect();
+						return r.width > 0 && r.height > 0 && getComputedStyle(svg).display !== "none" && !svg.classList.contains("leg-swatch");
+					});
+				return svgs.map((svg, idx) => {
+					const sr = svg.getBoundingClientRect();
+					const vbW = svg.viewBox?.baseVal?.width || sr.width;
+					const scale = vbW > 0 ? sr.width / vbW : 1;
+					const cls = svg.getAttribute("class") ?? "";
+					const isAligned = svg.hasAttribute("data-aligned-year-svg") && (svg.closest("[data-history-chart]") !== null || vbW >= 600);
+					const texts = [...svg.querySelectorAll("text")]
+						.filter((el) => {
+							const cs = getComputedStyle(el);
+							if (cs.display === "none" || cs.visibility === "hidden") return false;
+							const r = el.getBoundingClientRect();
+							return r.width > 0 && r.height > 0 && (el.textContent ?? "").trim().length > 0;
+						})
+						.map((el) => {
+							const r = el.getBoundingClientRect();
+							const fs = Number.parseFloat(getComputedStyle(el).fontSize);
+							return {
+								text: (el.textContent ?? "").trim(),
+								cls: el.getAttribute("class") ?? "",
+								renderedPx: Number((fs * scale).toFixed(2)),
+								l: Number(r.left.toFixed(1)),
+								r: Number(r.right.toFixed(1)),
+								t: Number(r.top.toFixed(1)),
+								b: Number(r.bottom.toFixed(1)),
+							};
 						});
-					return svgs.map((svg, idx) => {
-						const sr = svg.getBoundingClientRect();
-						const vbW = svg.viewBox?.baseVal?.width || sr.width;
-						const scale = vbW > 0 ? sr.width / vbW : 1;
-						const texts = [...svg.querySelectorAll("text")]
-							.filter((el) => {
-								const cs = getComputedStyle(el);
-								if (cs.display === "none" || cs.visibility === "hidden") return false;
-								const r = el.getBoundingClientRect();
-								return r.width > 0 && r.height > 0 && (el.textContent ?? "").trim().length > 0;
-							})
-							.map((el) => {
-								const r = el.getBoundingClientRect();
-								const fs = Number.parseFloat(getComputedStyle(el).fontSize);
-								return {
-									text: (el.textContent ?? "").trim(),
-									renderedPx: Number((fs * scale).toFixed(2)),
-									l: Number(r.left.toFixed(1)),
-									r: Number(r.right.toFixed(1)),
-									t: Number(r.top.toFixed(1)),
-									b: Number(r.bottom.toFixed(1)),
-								};
-							});
-						const outOfBounds = texts.filter(
-							(tx) => tx.l < sr.left - 2 || tx.r > sr.right + 2 || tx.t < sr.top - 2 || tx.b > sr.bottom + 2,
-						);
-						const overlaps = [];
-						for (let i = 0; i < texts.length; i += 1) {
-							for (let j = i + 1; j < texts.length; j += 1) {
-								const a = texts[i];
-								const b = texts[j];
-								if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) {
-									overlaps.push(a.text + " / " + b.text);
-								}
+					const yearTicks = texts
+						.filter((tx) => tx.cls.includes("year-tick") && /^\\d{4}$/.test(tx.text))
+						.map((tx) => Number(tx.text));
+					const outOfBounds = texts.filter(
+						(tx) => tx.l < sr.left - 2 || tx.r > sr.right + 2 || tx.t < sr.top - 2 || tx.b > sr.bottom + 2,
+					);
+					const overlaps = [];
+					for (let i = 0; i < texts.length; i += 1) {
+						for (let j = i + 1; j < texts.length; j += 1) {
+							const a = texts[i];
+							const b = texts[j];
+							if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) {
+								overlaps.push(a.text + " / " + b.text);
 							}
 						}
-						return {
-							idx,
-							minPx: texts.length ? Math.min(...texts.map((x) => x.renderedPx)) : null,
-							maxPx: texts.length ? Math.max(...texts.map((x) => x.renderedPx)) : null,
-							smallTexts: texts.filter((x) => x.renderedPx < 12),
-							oversizedTexts: texts.filter((x) => x.renderedPx > 18),
-							outOfBounds,
-							overlaps,
-							textCount: texts.length,
-						};
-					});
-				})()`);
+					}
+					return {
+						idx,
+						cls,
+						isAligned,
+						isNarrow: cls.includes("-narrow"),
+						isDesktop: cls.includes("-desktop"),
+						yearTicks,
+						minPx: texts.length ? Math.min(...texts.map((x) => x.renderedPx)) : null,
+						maxPx: texts.length ? Math.max(...texts.map((x) => x.renderedPx)) : null,
+						smallTexts: texts.filter((x) => x.renderedPx < 12),
+						oversizedNarrow: texts.filter((x) => x.renderedPx > 19),
+						outOfBounds,
+						overlaps,
+						textCount: texts.length,
+					};
+				});
+			})()`);
+		};
 
+		// 1. H2 + M1: narrow version starts below 700 px on ALL year charts (/statistik/ and topic included);
+		//    rendered text >= 12 px at 320, 375, 560, 600, 660, 699, 700, 768, 800, 1280 px; zero overlap/clipping;
+		//    from 768 px up no chart is smaller than main (/entwicklung/ included).
+		const widths = [320, 375, 560, 600, 660, 699, 700, 768, 800, 1280];
+		const routes = ["/", "/2024/themen/sicherheit/", "/verlauf/aufgabe/", "/statistik/", "/entwicklung/"];
+		for (const route of routes) {
+			for (const width of widths) {
+				const report = await measureVisibleCharts(route, width);
 				assert.ok(report.length >= 1, `${route} @${width}px: expected at least one visible year chart SVG`);
 				for (const chart of report) {
 					assert.ok(chart.textCount > 0, `${route} @${width}px chart#${chart.idx}: expected visible text labels`);
@@ -489,22 +507,357 @@ codes = ["1.2"]
 						[],
 						`${route} @${width}px chart#${chart.idx}: chart text rendered below 12 px (min=${chart.minPx}px)`,
 					);
-					assert.deepEqual(
-						chart.oversizedTexts,
-						[],
-						`${route} @${width}px chart#${chart.idx}: chart text rendered above 18 px (max=${chart.maxPx}px)`,
-					);
+					if (width < 700) {
+						assert.deepEqual(
+							chart.oversizedNarrow,
+							[],
+							`${route} @${width}px chart#${chart.idx}: narrow chart text rendered above 19 px (max=${chart.maxPx}px)`,
+						);
+						if (route !== "/entwicklung/") {
+							assert.equal(
+								chart.isNarrow,
+								true,
+								`${route} @${width}px chart#${chart.idx}: below 700 px must render narrow SVG (got class="${chart.cls}")`,
+							);
+						}
+					} else if (route !== "/entwicklung/") {
+						assert.equal(
+							chart.isDesktop,
+							true,
+							`${route} @${width}px chart#${chart.idx}: from 700 px up must render desktop SVG (got class="${chart.cls}")`,
+						);
+					}
 					assert.deepEqual(
 						chart.outOfBounds,
 						[],
 						`${route} @${width}px chart#${chart.idx}: chart text leaves SVG bounds`,
 					);
 					assert.deepEqual(chart.overlaps, [], `${route} @${width}px chart#${chart.idx}: chart text overlaps`);
+					// H2 tick labelling: 4/5-year charts label every year when there is room (including 320/375 px).
+					if ((route === "/" || route === "/2024/themen/sicherheit/") && chart.idx === 0) {
+						assert.deepEqual(
+							chart.yearTicks,
+							[2023, 2024, 2025, 2026, 2027],
+							`${route} @${width}px: 5-year chart has room for every year label`,
+						);
+					}
+					// M1: from 768 px up, no year chart's text is smaller than main.
+					if (route === "/entwicklung/" && width === 768) {
+						assert.ok(
+							chart.minPx >= 12.5,
+							`/entwicklung/ @768px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 12.5px)`,
+						);
+					}
+					if (route === "/entwicklung/" && width === 800) {
+						assert.ok(
+							chart.minPx >= 13.0,
+							`/entwicklung/ @800px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 13.0px)`,
+						);
+					}
+					if (route === "/entwicklung/" && width === 1280) {
+						assert.ok(
+							chart.minPx >= 15.8,
+							`/entwicklung/ @1280px chart#${chart.idx}: text shrank below main (${chart.minPx}px < 15.8px)`,
+						);
+					}
+					if (route === "/" && width === 1280 && chart.idx === 0) {
+						assert.ok(
+							chart.minPx >= 18.5,
+							`/ @1280px chart#0: desktop year-tick shrank below main (${chart.minPx}px < 18.5px)`,
+						);
+					}
 				}
 			}
 		}
 
-		// 1b. M1: /statistik/ indicator charts at 1280 px keep per-year <title> hover amounts on every present year slot.
+		// 1a. L3: shared year axis on /entwicklung/ stays aligned across all charts at 320 px and 375 px.
+		for (const width of [320, 375]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${srv.origin}/entwicklung/`);
+			const axisAlign = await browser.eval(`(() => {
+				const svgs = [...document.querySelectorAll("[data-aligned-year-svg]")]
+					.filter((svg) => svg.getBoundingClientRect().width > 0 && getComputedStyle(svg).display !== "none");
+				return svgs.map((svg, idx) => {
+					const posOf = (yr) => {
+						const el = svg.querySelector('[data-axis-year="' + yr + '"]');
+						if (!el || getComputedStyle(el).display === "none") return null;
+						const r = el.getBoundingClientRect();
+						return Number((r.left + r.width / 2).toFixed(1));
+					};
+					return { idx, x2006: posOf(2006), x2024: posOf(2024) };
+				});
+			})()`);
+			assert.ok(axisAlign.length >= 3, `/entwicklung/ @${width}px: expected >= 3 aligned year SVGs`);
+			for (const yrKey of ["x2006", "x2024"]) {
+				const xs = axisAlign.map((a) => a[yrKey]).filter((v) => v !== null);
+				assert.equal(
+					xs.length,
+					axisAlign.length,
+					`/entwicklung/ @${width}px: missing ${yrKey} tick in ${JSON.stringify(axisAlign)}`,
+				);
+				assert.ok(
+					Math.max(...xs) - Math.min(...xs) <= 1.0,
+					`/entwicklung/ @${width}px: ${yrKey} misaligned across charts (${JSON.stringify(axisAlign)})`,
+				);
+			}
+		}
+
+		// 1b. H2 (11-year synthetic budget): >= 12 px at 320, 375, 560, 600, 660, 699, 700, 768, 800 px;
+		//     labels every second year + first and last when narrow, and every year when room permits.
+		const api11 = path.join(tmpBase, "api11");
+		const out11 = path.join(tmpBase, "dist11");
+		const ars11 = "999990000001";
+		const area11 = { ars: ars11, name: "Testdorf" };
+		const rel11 = { label: "2026-12-17.1", released_at: "2026-12-17T10:00:00Z", licence: "CC-BY-4.0" };
+		await mkdir(path.join(api11, "v1/budget", ars11), { recursive: true });
+		const specs11 = [];
+		for (let py = 2018; py <= 2026; py += 1) {
+			specs11.push({
+				planYear: py,
+				columns: [
+					{ fiscalYear: py - 2, role: "actual", expenses: 9_000_000 + (py - 2018) * 100_000 },
+					{ fiscalYear: py - 1, role: "previous_plan", expenses: 9_200_000 + (py - 2018) * 100_000 },
+					{ fiscalYear: py, role: "plan", expenses: 9_500_000 + (py - 2018) * 100_000 },
+				],
+			});
+		}
+		const sorted11 = [...specs11].sort((a, b) => b.planYear - a.planYear);
+		await writeFile(
+			path.join(api11, "v1/budget.json"),
+			JSON.stringify({ release: rel11, budgets: [{ area: area11, plan_years: sorted11.map((s) => s.planYear) }] }),
+			"utf8",
+		);
+		const plans11 = [];
+		const docs11 = [];
+		for (const spec of sorted11) {
+			const py = spec.planYear;
+			const doc = {
+				plan_year: py,
+				kind: "budget_plan",
+				title: `Haushaltsplan ${py} der Gemeinde Testdorf`,
+				official_url: `https://example.invalid/testdorf/haushalt-${py}.pdf`,
+				sha256: String(py).padStart(64, "0"),
+				pages: 40,
+				fetched_at: `${py}-01-10T08:00:00Z`,
+				tables: 10,
+				held_back: 0,
+			};
+			docs11.push(doc);
+			const cols = spec.columns.map((c, idx) => ({
+				column: idx + 1,
+				kind: c.role === "actual" ? "result" : "plan",
+				role: c.role,
+				fiscal_year: c.fiscalYear,
+			}));
+			const totals = spec.columns.map((c) => ({
+				fiscal_year: c.fiscalYear,
+				role: c.role,
+				income: c.expenses + 500_000,
+				expenses: c.expenses,
+				result: 500_000,
+			}));
+			plans11.push({ plan_year: py, document: doc, units: 1, totals });
+			const pDir = path.join(api11, "v1/budget", ars11, "plans", String(py));
+			await mkdir(path.join(pDir, "lenses"), { recursive: true });
+			await mkdir(path.join(pDir, "units"), { recursive: true });
+			const unitRef = {
+				slug: "produktbudget-11101",
+				level: "Produktbudget",
+				key: "11101",
+				code: "1.1.1",
+				name: "Verwaltung",
+			};
+			await writeFile(
+				path.join(api11, "v1/budget", ars11, "plans", `${py}.json`),
+				JSON.stringify({
+					release: rel11,
+					area: area11,
+					plan_year: py,
+					document: doc,
+					units: 1,
+					columns: cols,
+					totals,
+					lenses: ["task"],
+				}),
+				"utf8",
+			);
+			await writeFile(
+				path.join(pDir, "lenses/task.json"),
+				JSON.stringify({
+					release: rel11,
+					area: area11,
+					plan_year: py,
+					lens: "task",
+					nodes: [
+						{
+							id: "root",
+							parent: null,
+							kind: "root",
+							label: "Gesamthaushalt",
+							code: null,
+							unit: null,
+							figures: totals,
+						},
+						{
+							id: "area-1",
+							parent: "root",
+							kind: "area",
+							label: "Innere Verwaltung",
+							code: "1",
+							unit: null,
+							figures: totals,
+						},
+						{
+							id: "unit-produktbudget-11101",
+							parent: "area-1",
+							kind: "unit",
+							label: "Verwaltung",
+							code: "1.1.1",
+							unit: unitRef,
+							figures: totals,
+						},
+					],
+				}),
+				"utf8",
+			);
+			await writeFile(
+				path.join(pDir, "units/produktbudget-11101.json"),
+				JSON.stringify({
+					release: rel11,
+					area: area11,
+					plan_year: py,
+					document: doc,
+					unit: unitRef,
+					trails: {
+						task: [
+							{ id: "root", kind: "root", label: "Gesamthaushalt" },
+							{ id: "area-1", kind: "area", label: "Innere Verwaltung" },
+							{ id: "unit-produktbudget-11101", kind: "unit", label: "Verwaltung" },
+						],
+					},
+					children: [],
+					tables: [
+						{
+							statement: "result",
+							part: 1,
+							detailed: false,
+							pages: [10],
+							check: "exact",
+							columns: cols,
+							lines: [
+								{
+									row: 18,
+									item: null,
+									breakdown: null,
+									total: true,
+									groups: [],
+									label: "Summe der Aufwendungen",
+									page: 10,
+									amounts: totals.map((x) => x.expenses),
+								},
+							],
+						},
+					],
+				}),
+				"utf8",
+			);
+		}
+		await writeFile(
+			path.join(api11, "v1/budget", `${ars11}.json`),
+			JSON.stringify({ release: rel11, area: area11, plans: plans11, years: computeFiscalYears(plans11) }),
+			"utf8",
+		);
+		await writeFile(
+			path.join(api11, "v1/budget", ars11, "documents.json"),
+			JSON.stringify({ release: rel11, area: area11, documents: docs11 }),
+			"utf8",
+		);
+		await enrichApiDir(api11);
+		buildSiteToOutDir(api11, out11);
+		const srv11 = await startDistServer(out11);
+		try {
+			for (const width of [320, 375, 560, 600, 660, 699, 700, 768, 800]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${srv11.origin}/`);
+				const report11 = await browser.eval(`(() => {
+					const svg = [...document.querySelectorAll("[data-years-chart] svg")].find(
+						(s) => s.getBoundingClientRect().width > 0 && getComputedStyle(s).display !== "none",
+					);
+					if (!svg) return null;
+					const sr = svg.getBoundingClientRect();
+					const vbW = svg.viewBox?.baseVal?.width || sr.width;
+					const scale = vbW > 0 ? sr.width / vbW : 1;
+					const texts = [...svg.querySelectorAll("text")]
+						.filter((el) => {
+							const cs = getComputedStyle(el);
+							const r = el.getBoundingClientRect();
+							return cs.display !== "none" && r.width > 0 && r.height > 0 && (el.textContent ?? "").trim().length > 0;
+						})
+						.map((el) => {
+							const r = el.getBoundingClientRect();
+							const fs = Number.parseFloat(getComputedStyle(el).fontSize);
+							return {
+								text: (el.textContent ?? "").trim(),
+								renderedPx: Number((fs * scale).toFixed(2)),
+								l: Number(r.left.toFixed(1)),
+								r: Number(r.right.toFixed(1)),
+								t: Number(r.top.toFixed(1)),
+								b: Number(r.bottom.toFixed(1)),
+							};
+						});
+					const overlaps = [];
+					for (let i = 0; i < texts.length; i += 1) {
+						for (let j = i + 1; j < texts.length; j += 1) {
+							const a = texts[i];
+							const b = texts[j];
+							if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) overlaps.push(a.text + " / " + b.text);
+						}
+					}
+					return {
+						cls: svg.getAttribute("class") ?? "",
+						minPx: Math.min(...texts.map((x) => x.renderedPx)),
+						maxPx: Math.max(...texts.map((x) => x.renderedPx)),
+						smallTexts: texts.filter((x) => x.renderedPx < 12),
+						oversizedNarrow: texts.filter((x) => x.renderedPx > 19),
+						overlaps,
+						yearTicks: texts.filter((x) => /^\\d{4}$/.test(x.text)).map((x) => Number(x.text)),
+					};
+				})()`);
+				assert.ok(report11, `11-year / @${width}px: expected visible year chart SVG`);
+				assert.deepEqual(
+					report11.smallTexts,
+					[],
+					`11-year / @${width}px: chart text rendered below 12 px (min=${report11.minPx}px)`,
+				);
+				assert.deepEqual(report11.overlaps, [], `11-year / @${width}px: chart text overlaps`);
+				if (width < 700) {
+					assert.ok(
+						report11.cls.includes("-narrow"),
+						`11-year / @${width}px: must use narrow SVG (got "${report11.cls}")`,
+					);
+					assert.deepEqual(
+						report11.oversizedNarrow,
+						[],
+						`11-year / @${width}px: narrow chart text above 19 px (max=${report11.maxPx}px)`,
+					);
+					assert.deepEqual(
+						report11.yearTicks,
+						[2016, 2018, 2020, 2022, 2024, 2026],
+						`11-year / @${width}px: narrow chart must label every second year plus first and last`,
+					);
+				} else {
+					assert.ok(
+						report11.cls.includes("-desktop"),
+						`11-year / @${width}px: must use desktop SVG (got "${report11.cls}")`,
+					);
+					assert.equal(report11.yearTicks.length, 11, `11-year / @${width}px: desktop chart must label all 11 years`);
+				}
+			}
+		} finally {
+			await srv11.close();
+		}
+
+		// 1c. M1 (review 1): /statistik/ indicator charts at 1280 px keep per-year <title> hover amounts on every present year slot.
 		await browser.setViewport(1280, 900);
 		await browser.goto(`${srv.origin}/statistik/`);
 		const statsTitles = await browser.eval(`(() => {
