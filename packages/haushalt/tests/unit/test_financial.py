@@ -60,6 +60,11 @@ def _without_held_back_tables(value: Any) -> Any:
                 "plain_en",
                 "slug_de",
                 "slug_en",
+                "display_label",
+                "label_truncated",
+                "cash_effect",
+                "cash_effect_code",
+                "chart_source",
             )
             and not (is_kind and k == "total")
         }
@@ -945,7 +950,12 @@ def test_get_lens_financial_and_financial_kinds_on_full_fixture(
     assert root_row27["label"] == "Auszahlungen fuer Grundstuecke"
 
     # Every frozen answer for this release validates against the OpenAPI contract.
-    for op_id, address, payload in build_frozen_answers(rel):
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
+    for op_id, address, payload in build_frozen_answers(rel_checked):
         validator.validate(op_id, address, payload)
 
 
@@ -1113,11 +1123,12 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
 
     actual_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
-    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel}
+    income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
+    assert actual_paths == set(_BASELINE_FROZEN_SHA256) | {tax_overview_rel} | income_rels
 
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel == tax_overview_rel:
+        if rel == tax_overview_rel or rel in income_rels:
             continue
         # Documents later gained held_back_tables; every other key must still match.
         raw_bytes = _encode(_without_held_back_tables(json.loads(path.read_bytes())))
@@ -1220,8 +1231,13 @@ def test_contract_validation_and_freeze_fail_when_financial_breaks_schema(
         lambda _data, _ars, _year, _lens, **_kw: missing_borrowing,
     )
     out_dir = tmp_path / "should_not_exist"
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    rel_checked = replace(rel, income_checks=compute_income_checks(rel))
     with pytest.raises(ContractValidationError) as exc_freeze:
-        freeze_release(rel, out_dir, spec_path=haushalt_openapi_spec)
+        freeze_release(rel_checked, out_dir, spec_path=haushalt_openapi_spec)
     assert exc_freeze.value.address == address
     assert not out_dir.exists()
 

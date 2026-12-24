@@ -28,7 +28,7 @@ import {
 	unitRoute,
 	yearRoute,
 } from "../i18n/routes.ts";
-import { formatChartAccountLabel } from "./accounts-chart.ts";
+import { formatApiAccountLabel } from "./accounts-chart.ts";
 import {
 	type AnnualAccounts,
 	type Budget,
@@ -45,6 +45,8 @@ import {
 	getPopulation,
 	getTaxOverview,
 	getUnit,
+	type Income,
+	type IncomeView,
 	type LensTree,
 	listDocuments,
 	loadTopics,
@@ -52,6 +54,7 @@ import {
 	type Plan,
 	type Population,
 	resolveMunicipality,
+	type Table,
 	type TaxOverview,
 	type TopicConfig,
 	type UnitDetail,
@@ -79,26 +82,11 @@ import {
 	formatSignedChangeExact,
 } from "./format.ts";
 import { countHeldBackBreakdown } from "./held-back.ts";
-import {
-	collectDrilldownIncomeRows,
-	extractDistrictStateLevies,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractRowAccounts,
-	findGeneralFinanceUnits,
-	getRootKindAmountBySlug,
-	getRootKindBySlug,
-	loadGeneralFinanceUnitDetails,
-} from "./income.ts";
+import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./income.ts";
 import { prepareInvestmentUnits, resolveRootFinancial } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
-import {
-	findResultRowNumberInDetails,
-	KIND_SLUG_TAXES,
-	KIND_SLUG_TRANSFER_EXPENSES,
-	KIND_SLUG_TRANSFERS,
-} from "./row-blocks.ts";
+import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
 import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import {
@@ -142,6 +130,7 @@ export interface CompactBriefInputs {
 	documents: readonly Document[];
 	snapshots: ReadonlyMap<number, PlanSnapshot>;
 	accountsByYear: ReadonlyMap<number, AnnualAccounts>;
+	incomeByYear?: ReadonlyMap<number, Income>;
 	detailsByPlanYear: ReadonlyMap<number, ReadonlyMap<string, UnitDetail>>;
 	supplementBundles: readonly SupplementBundle[];
 	population: Population | null;
@@ -357,26 +346,29 @@ function formatHeldBack(doc: Document, locale: Locale): string {
 	return details ? `${countText} (${details})` : countText;
 }
 
-function extractReplacedRow(
+function sumTopicRowHeaders(
 	units: readonly Node[],
 	details: ReadonlyMap<string, UnitDetail>,
-	row: number,
+	target: { row: number; block?: Table["lines"][number]["block"]; slugEn?: string },
 	col: ColumnRef,
-	locale: Locale,
-) {
-	const byItem = new Map<string, { item: string; label: string; amount: number }>();
+): { inForceRowSum: number | null; rowLabel: string | null } {
 	let sum = 0;
 	let hasSum = false;
 	let rowLabel: string | null = null;
+	const matchesTarget = (line: Table["lines"][number]): boolean =>
+		target.block !== undefined && target.slugEn !== undefined
+			? line.block === target.block && line.slug_en === target.slugEn
+			: line.row === target.row;
 	for (const u of units) {
 		const det = u.unit?.slug ? details.get(u.unit.slug) : undefined;
 		const rts = det?.tables.filter((t) => t.statement === "result") ?? [];
 		const tbl =
-			rts.find((t) => t.lines.some((l) => l.row === row && l.item !== null && l.breakdown !== false)) ??
-			rts.find((t) => t.detailed && t.lines.some((l) => l.row === row));
+			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item !== null && l.breakdown !== false)) ??
+			rts.find((t) => t.detailed && t.lines.some((l) => matchesTarget(l))) ??
+			rts.find((t) => t.lines.some((l) => matchesTarget(l) && l.item === null));
 		const ci = tbl ? tbl.columns.findIndex((c) => c.fiscal_year === col.fiscalYear && c.role === col.role) : -1;
 		if (!tbl || ci === -1) continue;
-		const hdr = tbl.lines.find((l) => l.row === row && l.item === null);
+		const hdr = tbl.lines.find((l) => matchesTarget(l) && l.item === null);
 		if (hdr) {
 			if (!rowLabel && hdr.label) rowLabel = normalizePrintedLabel(hdr.label);
 			const v = hdr.amounts[ci] ?? null;
@@ -385,22 +377,8 @@ function extractReplacedRow(
 				hasSum = true;
 			}
 		}
-		for (const l of tbl.lines) {
-			if (l.row !== row || l.item === null || l.breakdown === false || (l.amounts[ci] ?? null) !== null) continue;
-			const rep = l.replaced?.[ci];
-			if (!rep || typeof rep.amount_eur !== "number") continue;
-			const item = l.item.trim();
-			const label =
-				item || l.label.trim().length > 0
-					? formatChartAccountLabel(item, l.label, locale).label
-					: normalizePrintedLabel(l.label);
-			const key = item || label;
-			const cur = byItem.get(key);
-			if (cur) cur.amount += rep.amount_eur;
-			else byItem.set(key, { item, label, amount: rep.amount_eur });
-		}
 	}
-	return { accounts: [...byItem.values()], inForceRowSum: hasSum ? sum : null, rowLabel };
+	return { inForceRowSum: hasSum ? sum : null, rowLabel };
 }
 
 function resolveMainArea(node: Node, idx: LensIndex, locale: Locale, fallback: string): AreaTag {
@@ -863,7 +841,7 @@ function renderOverviewFile(ctx: BriefCtx, otherFiles: readonly CompactBriefFile
 
 function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, t, dash, navYearsAsc, planByYear, fsModel } = ctx;
-	const { accountsByYear, snapshots, detailsByPlanYear, taxOverview } = ctx.inp;
+	const { taxOverview } = ctx.inp;
 	const lines: string[] = [];
 
 	// Most-asked figures first: (1) official tax assessment rates (Hebesätze),
@@ -969,25 +947,21 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const planPathLines: string[] = [];
 	const suppNotes: string[] = [];
 
-	const emptyRowExtract = (rowNo: number) => ({
-		row: rowNo,
-		rowLabel: null as string | null,
-		accounts: [] as ReturnType<typeof extractRowAccounts>["accounts"],
-		rowFallbackEntries: [] as ReturnType<typeof extractRowAccounts>["rowFallbackEntries"],
-		droppedOriginalAccounts: [] as ReturnType<typeof extractRowAccounts>["droppedOriginalAccounts"],
-		droppedSupplementNumber: null as number | null,
-		accountsSum: null as number | null,
-		printedUnitsRowSum: null as number | null,
-		unitRowGap: null as number | null,
-		unreportedCount: 0,
-		sources: [] as ReturnType<typeof extractRowAccounts>["sources"],
-		taxOverviewSource: undefined as ReturnType<typeof extractRowAccounts>["taxOverviewSource"],
-	});
+	const incomeByYear = ctx.inp.incomeByYear ?? new Map<number, Income>();
 
-	const addDet = (vals: Map<string, number>, cat: Cat, item: string, label: string, amt: number) => {
+	const addDet = (
+		vals: Map<string, number>,
+		cat: Cat,
+		item: string,
+		label: string,
+		displayLabel: string | null | undefined,
+		labelTruncated: boolean | undefined,
+		amt: number,
+	) => {
 		const nl =
 			item || label.trim().length > 0
-				? formatChartAccountLabel(item, label, locale).label
+				? formatApiAccountLabel({ item, label, display_label: displayLabel, label_truncated: labelTruncated }, locale)
+						.label
 				: normalizePrintedLabel(label);
 		const key = `${cat}:${item || nl}`;
 		vals.set(key, (vals.get(key) ?? 0) + amt);
@@ -999,80 +973,83 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	};
 
 	for (const fy of navYearsAsc) {
+		const income = incomeByYear.get(fy.fiscal_year);
+		if (!income) continue;
 		const accOnly = hasAccountsResult(fy) && !hasPlanActualColumn(fy);
 		const src = accOnly ? fy.planned : fy.best;
-		const snap = src ? snapshots.get(src.plan_year) : undefined;
-		const dets = src ? detailsByPlanYear.get(src.plan_year) : undefined;
-		if (!src || !snap?.taskIndex || !dets?.size) continue;
-		const gf = findGeneralFinanceUnits(snap.taskIndex);
-		if (!gf.allUnits.length) continue;
+		const view = accOnly
+			? income.planned
+			: income.default.source_basis === "accounts"
+				? income.plan_actual
+				: income.default;
+		if (!src || !view) continue;
 
-		const col: ColumnRef = { fiscalYear: fy.fiscal_year, role: src.role };
-		const dKinds = extractIncomeKindsFromNode(snap.taskIndex.root, col);
-		const ddRows = dKinds ? new Set(collectDrilldownIncomeRows(dKinds, gf, dets, col, taxOverview)) : new Set<number>();
-		const taxesKind = getRootKindBySlug(snap.taskIndex.root, KIND_SLUG_TAXES, "ordinary_income");
-		const transfersKind = getRootKindBySlug(snap.taskIndex.root, KIND_SLUG_TRANSFERS, "ordinary_income");
+		const taxesKind = findIncomeKindBySlug(view, KIND_SLUG_TAXES);
+		const transfersKind = findIncomeKindBySlug(view, KIND_SLUG_TRANSFERS);
+		const levies = view.levies;
 		if (taxesKind) taxKindRouteRef = taxesKind;
 		if (transfersKind) transferKindRouteRef = transfersKind;
-		const taxesRow = taxesKind?.row ?? findResultRowNumberInDetails(dets.values(), KIND_SLUG_TAXES, "ordinary_income");
-		const transfersRow =
-			transfersKind?.row ?? findResultRowNumberInDetails(dets.values(), KIND_SLUG_TRANSFERS, "ordinary_income");
-		const transferExpRow = findResultRowNumberInDetails(
-			dets.values(),
-			KIND_SLUG_TRANSFER_EXPENSES,
-			"ordinary_expenses",
-		);
-		const tAcc =
-			taxesRow !== null ? extractRowAccounts(gf.allUnits, dets, taxesRow, col, taxOverview) : emptyRowExtract(0);
-		const trAcc =
-			transfersRow !== null
-				? extractRowAccounts(gf.allUnits, dets, transfersRow, col, taxOverview)
-				: emptyRowExtract(0);
-		const levies = extractDistrictStateLevies(
-			gf.taxTransferUnits,
-			gf.financeUnits,
-			dets,
-			col,
-			getRootKindAmountBySlug(snap.taskIndex.root, KIND_SLUG_TAXES, col, "ordinary_income"),
-			undefined,
-			taxOverview,
-		);
-		const tovMeta = tAcc.taxOverviewSource ?? trAcc.taxOverviewSource ?? levies?.transfers.taxOverviewSource;
+
+		const tovMeta =
+			taxesKind?.tax_overview_source ?? transfersKind?.tax_overview_source ?? levies?.transfers.tax_overview_source;
+
+		const fillFromOriginalView = (target: Map<string, number>, origView: IncomeView): void => {
+			const origTax = findIncomeKindBySlug(origView, KIND_SLUG_TAXES);
+			const origTr = findIncomeKindBySlug(origView, KIND_SLUG_TRANSFERS);
+			const origLev = origView.levies?.transfers;
+			for (const l of origTax?.accounts ?? []) {
+				if (!l.is_row_fallback && l.item) {
+					addDet(target, "tax", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+			for (const l of origTr?.accounts ?? []) {
+				if (!l.is_row_fallback && l.item) {
+					addDet(target, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+			for (const l of origLev?.accounts ?? []) {
+				if (l.item) {
+					addDet(target, "levy", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+				}
+			}
+		};
 
 		// When a partial preliminary-report overview covers some accounts of a row while
-		// other accounts remain dropped (R2 L1), keep an explicit original-plan column
-		// alongside the in-force rounded column so non-overview grants are not lost to "–".
+		// other accounts remain dropped (R2 L1 / R3 D1), keep an explicit original-plan
+		// column sourced from `income.original_plan` alongside the in-force rounded column.
 		let partialOrigVals: Map<string, number> | null = null;
-		if (tovMeta && (tAcc.droppedOriginalAccounts.length > 0 || trAcc.droppedOriginalAccounts.length > 0)) {
-			const rTax =
-				taxesRow !== null
-					? extractReplacedRow(gf.allUnits, dets, taxesRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			const rTr =
-				transfersRow !== null
-					? extractReplacedRow(gf.allUnits, dets, transfersRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			const rLev =
-				transferExpRow !== null
-					? extractReplacedRow(gf.allUnits, dets, transferExpRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
-				partialOrigVals = new Map<string, number>();
-				for (const l of rTax.accounts) addDet(partialOrigVals, "tax", l.item, l.label, l.amount);
-				for (const l of rTr.accounts) addDet(partialOrigVals, "transfer", l.item, l.label, l.amount);
-				for (const l of rLev.accounts) addDet(partialOrigVals, "levy", l.item, l.label, l.amount);
+		if (
+			tovMeta &&
+			(Boolean(income.original_plan) ||
+				(taxesKind?.dropped_original_accounts.length ?? 0) > 0 ||
+				(transfersKind?.dropped_original_accounts.length ?? 0) > 0)
+		) {
+			const origVals = new Map<string, number>();
+			if (income.original_plan) {
+				fillFromOriginalView(origVals, income.original_plan);
+			}
+			if (!origVals.size) {
+				for (const l of taxesKind?.all_dropped_original_accounts ?? [])
+					addDet(origVals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of transfersKind?.all_dropped_original_accounts ?? [])
+					addDet(origVals, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of levies?.transfers.dropped_original_accounts ?? [])
+					addDet(origVals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+			}
+			if (origVals.size) {
+				partialOrigVals = origVals;
 			}
 		}
 
 		if (tovMeta) {
 			const rowSums = (
 				[
-					[taxesRow, tAcc.rowLabel, tAcc.printedUnitsRowSum],
-					[transfersRow, trAcc.rowLabel, trAcc.printedUnitsRowSum],
+					[taxesKind?.row ?? null, taxesKind?.label ?? null, taxesKind?.check.printed_row_eur ?? null],
+					[transfersKind?.row ?? null, transfersKind?.label ?? null, transfersKind?.check.printed_row_eur ?? null],
 					[
-						transferExpRow,
-						levies?.transfers.rowLabel ?? (levies?.transfers.accounts[0] ? cb.sec5CatLevy : null),
-						levies?.transfers.printedUnitsRowSum,
+						levies?.transfers.row ?? null,
+						levies?.transfers.row_label ?? (levies?.transfers.accounts[0] ? cb.sec5CatLevy : null),
+						levies?.transfers.check.printed_row_eur ?? null,
 					],
 				] as const
 			)
@@ -1095,7 +1072,7 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 							inForceCol: inForceColHeader,
 							origCol: origColHeader,
 							ordinal: formatOrdinal(tovMeta.supplement, locale),
-							sourcePlanYear: tovMeta.sourcePlanYear,
+							sourcePlanYear: tovMeta.source_plan_year,
 							page: tovMeta.page,
 							rowSums: rowSums.join(", "),
 						})
@@ -1103,61 +1080,70 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 						? fill(cb.sec5TaxOverviewRowSumsNote, {
 								year: fy.fiscal_year,
 								ordinal: formatOrdinal(tovMeta.supplement, locale),
-								sourcePlanYear: tovMeta.sourcePlanYear,
+								sourcePlanYear: tovMeta.source_plan_year,
 								page: tovMeta.page,
 								rowSums: rowSums.join(", "),
 							})
 						: fill(t.income.taxOverviewSourceNote, {
 								year: fy.fiscal_year,
 								ordinal: formatOrdinal(tovMeta.supplement, locale),
-								sourcePlanYear: tovMeta.sourcePlanYear,
+								sourcePlanYear: tovMeta.source_plan_year,
 								page: tovMeta.page,
 							}),
 			);
 		}
 
 		const vals = new Map<string, number>();
-		for (const l of tAcc.accounts) if (l.item) addDet(vals, "tax", l.item, l.label, l.amount);
-		for (const l of trAcc.accounts) if (l.item) addDet(vals, "transfer", l.item, l.label, l.amount);
-		if (trAcc.taxOverviewSource && trAcc.rowFallbackEntries.length) {
-			for (const l of trAcc.rowFallbackEntries) {
-				if (l.amount > 0) addDet(vals, "transfer", "__remainder__", cb.sec5PartialRemainderRowLabel, l.amount);
+		for (const l of taxesKind?.accounts ?? []) {
+			if (!l.is_row_fallback && l.item) {
+				addDet(vals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
 			}
 		}
-		for (const l of levies?.transfers.accounts ?? []) if (l.item) addDet(vals, "levy", l.item, l.label, l.amount);
+		for (const l of transfersKind?.accounts ?? []) {
+			if (!l.is_row_fallback && l.item) {
+				addDet(vals, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+			} else if (l.is_row_fallback && transfersKind?.tax_overview_source && l.amount_eur > 0) {
+				addDet(vals, "transfer", "__remainder__", cb.sec5PartialRemainderRowLabel, null, false, l.amount_eur);
+			}
+		}
+		for (const l of levies?.transfers.accounts ?? []) {
+			if (l.item) {
+				addDet(vals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.amount_eur);
+			}
+		}
 
 		let origFallback = false;
 		if (!vals.size) {
-			const rTax =
-				taxesRow !== null
-					? extractReplacedRow(gf.allUnits, dets, taxesRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			const rTr =
-				transfersRow !== null
-					? extractReplacedRow(gf.allUnits, dets, transfersRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			const rLev =
-				transferExpRow !== null
-					? extractReplacedRow(gf.allUnits, dets, transferExpRow, col, locale)
-					: { accounts: [], inForceRowSum: null, rowLabel: null };
-			if (rTax.accounts.length || rTr.accounts.length || rLev.accounts.length) {
+			if (income.original_plan) {
+				fillFromOriginalView(vals, income.original_plan);
+			}
+			if (!vals.size) {
+				for (const l of taxesKind?.all_dropped_original_accounts ?? [])
+					addDet(vals, "tax", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of transfersKind?.all_dropped_original_accounts ?? [])
+					addDet(vals, "transfer", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+				for (const l of levies?.transfers.dropped_original_accounts ?? [])
+					addDet(vals, "levy", l.item, l.label, l.display_label, l.label_truncated, l.original_amount_eur);
+			}
+			if (vals.size) {
 				origFallback = true;
-				for (const l of rTax.accounts) addDet(vals, "tax", l.item, l.label, l.amount);
-				for (const l of rTr.accounts) addDet(vals, "transfer", l.item, l.label, l.amount);
-				for (const l of rLev.accounts) addDet(vals, "levy", l.item, l.label, l.amount);
 				const sums = (
 					[
-						[taxesRow, rTax],
-						[transfersRow, rTr],
-						[transferExpRow, rLev],
+						[taxesKind?.row ?? null, taxesKind?.check.printed_row_eur ?? null, taxesKind?.label ?? null],
+						[transfersKind?.row ?? null, transfersKind?.check.printed_row_eur ?? null, transfersKind?.label ?? null],
+						[
+							levies?.transfers.row ?? null,
+							levies?.transfers.check.printed_row_eur ?? null,
+							levies?.transfers.row_label ?? null,
+						],
 					] as const
 				)
-					.filter(([rn, r]) => rn !== null && r.inForceRowSum !== null && r.rowLabel)
-					.map(([rn, r]) =>
+					.filter(([rn, sum, lbl]) => rn !== null && sum !== null && lbl)
+					.map(([rn, sum, lbl]) =>
 						fill(cb.sec5RowSumEntry, {
-							label: r.rowLabel as string,
+							label: normalizePrintedLabel(lbl as string),
 							row: rn as number,
-							amount: fmtEuro(r.inForceRowSum, locale, dash),
+							amount: fmtEuro(sum, locale, dash),
 						}),
 					);
 				if (sums.length) {
@@ -1182,9 +1168,9 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 		if (!vals.size) continue;
 
 		if (!origFallback) {
-			const hasT = taxesRow !== null && ddRows.has(taxesRow);
-			const hasTr = transfersRow !== null && ddRows.has(transfersRow);
-			const hasL = Boolean(levies?.transfers.accounts.some((l) => l.amount !== 0));
+			const hasT = Boolean(taxesKind?.has_drilldown);
+			const hasTr = Boolean(transfersKind?.has_drilldown);
+			const hasL = Boolean(levies?.transfers.accounts.some((l) => l.amount_eur !== 0));
 			if (accOnly) {
 				accOnlyYears.push(fy.fiscal_year);
 				const ps = [
@@ -1275,30 +1261,18 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 	const kindCols: { year: number; header: string; supp: boolean; byRow: Map<number, number> }[] = [];
 	const kindLabels = new Map<number, string>();
 	for (const fy of navYearsAsc) {
-		const fromAcc = hasAccountsResult(fy);
-		const extracted =
-			fromAcc && accountsByYear.has(fy.fiscal_year)
-				? extractIncomeKindsFromAccounts(
-						accountsByYear.get(fy.fiscal_year) as AnnualAccounts,
-						fy.accounts?.totals.income ?? null,
-					)
-				: snapshots.get(fy.best.plan_year)?.taskIndex
-					? extractIncomeKindsFromNode(snapshots.get(fy.best.plan_year)?.taskIndex?.root as Node, {
-							fiscalYear: fy.fiscal_year,
-							role: fy.best.role,
-						})
-					: null;
-		if (!extracted?.positiveItems.length) continue;
+		const income = incomeByYear.get(fy.fiscal_year);
+		if (!income || positiveIncomeKinds(income.default).length === 0) continue;
 		const supp = suppNumber(fy, planByYear) !== null;
 		const header = fill(
 			fy.status === "actual" ? cb.sec5YearColActual : supp ? cb.sec5YearColPlanSupp : cb.sec5YearColPlan,
 			{ year: fy.fiscal_year },
 		);
 		const byRow = new Map<number, number>();
-		for (const it of extracted.items) {
-			if (it.amount === null) continue;
-			byRow.set(it.row, it.amount);
-			if (it.amount !== 0) kindLabels.set(it.row, normalizePrintedLabel(it.label));
+		for (const it of income.default.kinds) {
+			if (it.amount_eur === null || it.amount_eur === 0) continue;
+			byRow.set(it.row, it.amount_eur);
+			kindLabels.set(it.row, normalizePrintedLabel(it.label));
 		}
 		kindCols.push({ year: fy.fiscal_year, header, supp, byRow });
 	}
@@ -1559,23 +1533,33 @@ function renderTopicsFile(ctx: BriefCtx): CompactBriefFile {
 							})
 						: null;
 				if (accParts && (accParts.mode === "rows-fallback" || accParts.mode === "partial-dropped")) {
+					const rowTargets = new Map<
+						string,
+						{ row: number; block?: Table["lines"][number]["block"]; slugEn?: string }
+					>();
+					for (const d of accParts.droppedOriginalItems) {
+						const key = d.block && d.slugEn ? `${d.block}:${d.slugEn}` : `row:${d.row}`;
+						const existing = rowTargets.get(key);
+						if (!existing || d.row < existing.row) {
+							rowTargets.set(key, { row: d.row, block: d.block, slugEn: d.slugEn });
+						}
+					}
 					const rowSums =
 						accParts.mode === "rows-fallback"
 							? accParts.entries
 									.filter((e) => e.row !== null)
 									.map((e) => ({ row: e.row as number, label: normalizePrintedLabel(e.label), amount: e.amount }))
-							: [...new Set(accParts.droppedOriginalItems.map((d) => d.row))]
-									.sort((a, b) => a - b)
-									.flatMap((rowNo) => {
-										const rep = extractReplacedRow(
+							: [...rowTargets.values()]
+									.sort((a, b) => a.row - b.row)
+									.flatMap((target) => {
+										const rep = sumTopicRowHeaders(
 											collectTopicLeafUnits(res, idx),
 											dets as ReadonlyMap<string, UnitDetail>,
-											rowNo,
+											target,
 											col,
-											locale,
 										);
 										return rep.inForceRowSum !== null && rep.rowLabel
-											? [{ row: rowNo, label: rep.rowLabel, amount: rep.inForceRowSum }]
+											? [{ row: target.row, label: rep.rowLabel, amount: rep.inForceRowSum }]
 											: [];
 									});
 					if (rowSums.length) {
@@ -1982,17 +1966,26 @@ export async function loadAndRenderCompactBriefs(
 			for (const [py, snap] of snapshots) if (snap.taskIndex) trees.set(py, snap.taskIndex);
 			validateTopicsAgainstTrees(topics, trees);
 		}
-		const accountsByYear = new Map<number, AnnualAccounts>();
-		await Promise.all(
-			(budget.years ?? []).filter(hasAccountsResult).map(async (fy) => {
-				accountsByYear.set(fy.fiscal_year, await getAccounts(ars, fy.fiscal_year));
-			}),
-		);
+		const [accountsByYear, incomeByYear] = await Promise.all([
+			(async () => {
+				const map = new Map<number, AnnualAccounts>();
+				await Promise.all(
+					(budget.years ?? []).filter(hasAccountsResult).map(async (fy) => {
+						map.set(fy.fiscal_year, await getAccounts(ars, fy.fiscal_year));
+					}),
+				);
+				return map;
+			})(),
+			loadIncomeByYear(
+				ars,
+				(budget.years ?? []).map((fy) => fy.fiscal_year),
+			),
+		]);
 		const detailsByPlanYear = new Map<number, Map<string, UnitDetail>>();
 		for (const p of budget.plans) {
 			const idx = snapshots.get(p.plan_year)?.taskIndex;
 			if (!idx) continue;
-			const map = await loadGeneralFinanceUnitDetails(ars, p.plan_year, findGeneralFinanceUnits(idx).allUnits);
+			const map = new Map<string, UnitDetail>();
 			const extra = new Set<string>();
 			for (const topic of topics) {
 				if (!isTopicItemsMode(topic)) continue;
@@ -2001,7 +1994,7 @@ export async function loadAndRenderCompactBriefs(
 						resolveTopicParts(topic, idx, { fiscalYear: c.fiscal_year, role: c.role }),
 						idx,
 					)) {
-						if (leaf.unit?.slug && !map.has(leaf.unit.slug)) extra.add(leaf.unit.slug);
+						if (leaf.unit?.slug) extra.add(leaf.unit.slug);
 					}
 				}
 			}
@@ -2033,6 +2026,7 @@ export async function loadAndRenderCompactBriefs(
 			documents: docList.documents,
 			snapshots,
 			accountsByYear,
+			incomeByYear,
 			detailsByPlanYear,
 			supplementBundles,
 			population,

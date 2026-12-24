@@ -37,13 +37,15 @@ def test_every_frozen_answer_validates_against_contract(
         "getOriginalLens",
         "getUnit",
         "getAccounts",
+        "getIncome",
     }
 
     answers = build_frozen_answers(sample_release)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview
     # + 2026: 1 getPlan + 2 getLens + 9 getUnit = 12
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
-    assert len(answers) == 20
+    # + 5 getIncome (2023..2027)
+    assert len(answers) == 25
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -83,7 +85,7 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 20
+    assert len(written) == 25
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
@@ -313,6 +315,21 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
         ],
         [],
         [],
+        [
+            (
+                f"{c.ars} ",
+                c.fiscal_year,
+                c.view_basis,
+                c.section,
+                c.slug_en,
+                c.status,
+                c.accounts_sum_eur,
+                c.printed_row_eur,
+                c.gap_eur,
+                c.unreported_count,
+            )
+            for c in sample_release.income_checks
+        ],
     ]
 
     class _FakeCursor:
@@ -718,6 +735,11 @@ def _strip_unit_relation_keys(value: object) -> object:
                 "plain_en",
                 "slug_de",
                 "slug_en",
+                "display_label",
+                "label_truncated",
+                "cash_effect",
+                "cash_effect_code",
+                "chart_source",
             )
             and not ((is_kind or is_corr) and k == "total")
         }
@@ -746,8 +768,10 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
         ).encode("utf-8")
         actual[rel] = hashlib.sha256(re_encoded).hexdigest()
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
+    income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     assert tax_overview_rel in actual
-    assert {k: v for k, v in actual.items() if k != tax_overview_rel} == (
+    assert income_rels.issubset(actual)
+    assert {k: v for k, v in actual.items() if k != tax_overview_rel and k not in income_rels} == (
         _UNSUPPLEMENTED_BASELINE_SHA256
     )
 

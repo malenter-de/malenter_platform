@@ -59,19 +59,34 @@
 					"item": "4021000",
 					"label": "Gemeindeanteil Einkommenssteuer",
 					"page": 10,
-					"amounts": [5100000, 5300000, 6401200, 0]
+					"amounts": [5100000, 5300000, 6401200, 0],
+					"display_label": "Gemeindeanteil Einkommenssteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"item": "4012000",
 					"label": "Grundsteuer B",
 					"page": 10,
-					"amounts": [2200000, 2300000, 2600000, 0]
+					"amounts": [2200000, 2300000, 2600000, 0],
+					"display_label": "Grundsteuer B",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"item": "4013000",
 					"label": "Gewerbesteuer",
 					"page": 10,
-					"amounts": [1800000, 1900000, 2500000, 0]
+					"amounts": [1800000, 1900000, 2500000, 0],
+					"display_label": "Gewerbesteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			],
 			"block": "ordinary_income",
@@ -79,7 +94,45 @@
 			"plain_de": "Steuern",
 			"plain_en": "Taxes",
 			"slug_de": "steuern",
-			"slug_en": "taxes"
+			"slug_en": "taxes",
+			"netted_items": [
+				{
+					"item": "4021000",
+					"label": "Gemeindeanteil Einkommenssteuer",
+					"display_label": "Gemeindeanteil Einkommenssteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 6401200,
+					"merged_items": ["4021000"]
+				},
+				{
+					"item": "4012000",
+					"label": "Grundsteuer B",
+					"display_label": "Grundsteuer B",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 2600000,
+					"merged_items": ["4012000"]
+				},
+				{
+					"item": "4013000",
+					"label": "Gewerbesteuer",
+					"display_label": "Gewerbesteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null,
+					"amount_eur": 2500000,
+					"merged_items": ["4013000"]
+				}
+			],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": 11501200,
+			"items_updated_plan_sum_eur": 9500000
 		},
 		{
 			"row": 2,
@@ -93,7 +146,11 @@
 			"plain_de": "Zuweisungen und Zuschüsse",
 			"plain_en": "Grants and allocations",
 			"slug_de": "zuwendungen",
-			"slug_en": "transfers"
+			"slug_en": "transfers",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 4,
@@ -107,7 +164,11 @@
 			"plain_de": "Gebühren und Beiträge",
 			"plain_en": "Fees and contributions",
 			"slug_de": "gebuehren-und-beitraege",
-			"slug_en": "fees-and-contributions"
+			"slug_en": "fees-and-contributions",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 5,
@@ -121,7 +182,11 @@
 			"plain_de": "Mieten und Verkäufe",
 			"plain_en": "Rents and sales",
 			"slug_de": "mieten-und-verkaeufe",
-			"slug_en": "rents-and-sales"
+			"slug_en": "rents-and-sales",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 6,
@@ -135,7 +200,11 @@
 			"plain_de": "Erstattungen",
 			"plain_en": "Reimbursements",
 			"slug_de": "erstattungen",
-			"slug_en": "reimbursements"
+			"slug_en": "reimbursements",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 7,
@@ -149,7 +218,11 @@
 			"plain_de": "Sonstiges",
 			"plain_en": "Other income",
 			"slug_de": "sonstiges",
-			"slug_en": "other-income"
+			"slug_en": "other-income",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 8,
@@ -163,7 +236,11 @@
 			"plain_de": "Selbst erstellte Anlagen",
 			"plain_en": "Self-constructed assets",
 			"slug_de": "selbst-erstellte-anlagen",
-			"slug_en": "self-constructed-assets"
+			"slug_en": "self-constructed-assets",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 11,
@@ -177,7 +254,11 @@
 			"plain_de": "Personal",
 			"plain_en": "Staff",
 			"slug_de": "personal",
-			"slug_en": "staff"
+			"slug_en": "staff",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 12,
@@ -191,7 +272,11 @@
 			"plain_de": "Versorgung",
 			"plain_en": "Pensions",
 			"slug_de": "versorgung",
-			"slug_en": "pensions"
+			"slug_en": "pensions",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 13,
@@ -205,7 +290,11 @@
 			"plain_de": "Sach- und Dienstleistungen",
 			"plain_en": "Goods and services",
 			"slug_de": "sach-und-dienstleistungen",
-			"slug_en": "goods-and-services"
+			"slug_en": "goods-and-services",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 14,
@@ -219,7 +308,11 @@
 			"plain_de": "Abschreibungen",
 			"plain_en": "Depreciation",
 			"slug_de": "abschreibungen",
-			"slug_en": "depreciation"
+			"slug_en": "depreciation",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 15,
@@ -233,7 +326,11 @@
 			"plain_de": "Zuschüsse und Umlagen",
 			"plain_en": "Grants and levies",
 			"slug_de": "zuschuesse-und-umlagen",
-			"slug_en": "grants-and-levies"
+			"slug_en": "grants-and-levies",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 16,
@@ -247,7 +344,11 @@
 			"plain_de": "Sonstiges",
 			"plain_en": "Other expenses",
 			"slug_de": "sonstiges",
-			"slug_en": "other-expenses"
+			"slug_en": "other-expenses",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 19,
@@ -261,7 +362,11 @@
 			"plain_de": "Zinserträge",
 			"plain_en": "Interest received",
 			"slug_de": "zinsertraege",
-			"slug_en": "interest-received"
+			"slug_en": "interest-received",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 20,
@@ -275,7 +380,11 @@
 			"plain_de": "Zinsen",
 			"plain_en": "Interest paid",
 			"slug_de": "zinsen",
-			"slug_en": "interest-paid"
+			"slug_en": "interest-paid",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		}
 	],
 	"financial": [
@@ -291,7 +400,11 @@
 			"plain_de": "Steuern",
 			"plain_en": "Taxes",
 			"slug_de": "steuern",
-			"slug_en": "taxes"
+			"slug_en": "taxes",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		},
 		{
 			"row": 10,
@@ -305,7 +418,11 @@
 			"plain_de": "Personal",
 			"plain_en": "Staff",
 			"slug_de": "personal",
-			"slug_en": "staff"
+			"slug_en": "staff",
+			"netted_items": [],
+			"cash_effect_dominance": null,
+			"items_actual_sum_eur": null,
+			"items_updated_plan_sum_eur": null
 		}
 	],
 	"checks": {

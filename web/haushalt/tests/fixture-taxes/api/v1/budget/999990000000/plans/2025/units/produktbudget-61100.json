@@ -124,7 +124,12 @@
 					"plain_de": "Steuern",
 					"plain_en": "Taxes",
 					"slug_de": "steuern",
-					"slug_en": "taxes"
+					"slug_en": "taxes",
+					"display_label": "Steuern und ähnliche Abgaben",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 1,
@@ -139,7 +144,12 @@
 					"plain_de": "Steuern",
 					"plain_en": "Taxes",
 					"slug_de": "steuern",
-					"slug_en": "taxes"
+					"slug_en": "taxes",
+					"display_label": "Gemeindeanteil an der Einkommensteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 1,
@@ -154,7 +164,12 @@
 					"plain_de": "Steuern",
 					"plain_en": "Taxes",
 					"slug_de": "steuern",
-					"slug_en": "taxes"
+					"slug_en": "taxes",
+					"display_label": "Grundsteuer B",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 1,
@@ -169,7 +184,12 @@
 					"plain_de": "Steuern",
 					"plain_en": "Taxes",
 					"slug_de": "steuern",
-					"slug_en": "taxes"
+					"slug_en": "taxes",
+					"display_label": "Gewerbesteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 1,
@@ -184,7 +204,12 @@
 					"plain_de": "Steuern",
 					"plain_en": "Taxes",
 					"slug_de": "steuern",
-					"slug_en": "taxes"
+					"slug_en": "taxes",
+					"display_label": "Gemeindeanteil an der Umsatzsteuer",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 2,
@@ -199,7 +224,12 @@
 					"plain_de": "Zuweisungen und Zuschüsse",
 					"plain_en": "Grants and allocations",
 					"slug_de": "zuwendungen",
-					"slug_en": "transfers"
+					"slug_en": "transfers",
+					"display_label": "Zuwendungen und allgemeine Umlagen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 2,
@@ -214,7 +244,12 @@
 					"plain_de": "Zuweisungen und Zuschüsse",
 					"plain_en": "Grants and allocations",
 					"slug_de": "zuwendungen",
-					"slug_en": "transfers"
+					"slug_en": "transfers",
+					"display_label": "Schlüsselzuweisungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 2,
@@ -229,7 +264,12 @@
 					"plain_de": "Zuweisungen und Zuschüsse",
 					"plain_en": "Grants and allocations",
 					"slug_de": "zuwendungen",
-					"slug_en": "transfers"
+					"slug_en": "transfers",
+					"display_label": "Bedarfszuweisungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 10,
@@ -244,7 +284,12 @@
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
 					"slug_de": "laufende-einnahmen",
-					"slug_en": "operating-income"
+					"slug_en": "operating-income",
+					"display_label": "Summe der Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 15,
@@ -259,7 +304,12 @@
 					"plain_de": "Zuschüsse und Umlagen",
 					"plain_en": "Grants and levies",
 					"slug_de": "zuschuesse-und-umlagen",
-					"slug_en": "grants-and-levies"
+					"slug_en": "grants-and-levies",
+					"display_label": "Transferaufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 15,
@@ -274,7 +324,12 @@
 					"plain_de": "Zuschüsse und Umlagen",
 					"plain_en": "Grants and levies",
 					"slug_de": "zuschuesse-und-umlagen",
-					"slug_en": "grants-and-levies"
+					"slug_en": "grants-and-levies",
+					"display_label": "Kreisumlage",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": "Kontenrahmen SH (02_Kontenrahmen_2023_S-H.pdf — Gruppentitel nicht am Dokument geprüft): Kontenklasse 5, Kontenart 5372 (Allgemeine Umlagen an Kreise / Kreisumlage)"
 				},
 				{
 					"row": 15,
@@ -289,7 +344,12 @@
 					"plain_de": "Zuschüsse und Umlagen",
 					"plain_en": "Grants and levies",
 					"slug_de": "zuschuesse-und-umlagen",
-					"slug_en": "grants-and-levies"
+					"slug_en": "grants-and-levies",
+					"display_label": "Gewerbesteuerumlage",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 18,
@@ -304,7 +364,12 @@
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
 					"slug_de": "laufende-ausgaben",
-					"slug_en": "operating-expenses"
+					"slug_en": "operating-expenses",
+					"display_label": "Summe der Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 26,
@@ -319,7 +384,12 @@
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
 					"slug_de": "ergebnis",
-					"slug_en": "result"
+					"slug_en": "result",
+					"display_label": "Ergebnis",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			]
 		}

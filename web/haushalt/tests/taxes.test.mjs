@@ -33,20 +33,12 @@ import {
 	legacyIncomeKindSlug,
 	slugifyIncomeKindLabel,
 } from "../src/i18n/routes.ts";
-import { indexLensTree } from "../src/lib/budget.ts";
 import { INCOME_SLOT, incomeColour } from "../src/lib/colours.ts";
 import { formatEuroShort, formatSignedChange } from "../src/lib/format.ts";
-import {
-	extractDistrictStateLevies,
-	extractRowAccounts,
-	findGeneralFinanceUnits,
-	isCodeUnderPrefix,
-	prepareIncomeKindExplorer,
-	resolveIncomeKindLabel,
-} from "../src/lib/income.ts";
+import { prepareIncomeKindExplorer, resolveIncomeKindLabel } from "../src/lib/income.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
-import { enrichLine, PARTIAL_RESULT_META } from "./helpers/row-meta.mjs";
+import { enrichApiDir, enrichLine, PARTIAL_RESULT_META } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -93,19 +85,8 @@ function stripTags(html) {
 		.trim();
 }
 
-test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, account extraction, exactness/gap, partial columns, levies & --hh-income shades", async () => {
-	// 1. Framework code prefix matching (Req 1): strictly under 6.1.1 / 6.1.2, never partial digit matches.
-	assert.equal(isCodeUnderPrefix("6.1.1", "6.1.1"), true);
-	assert.equal(isCodeUnderPrefix("6.1.1.00", "6.1.1"), true);
-	assert.equal(isCodeUnderPrefix("6.1.1.10", "6.1.1"), true);
-	assert.equal(isCodeUnderPrefix("6.1.10", "6.1.1"), false);
-	assert.equal(isCodeUnderPrefix("6.1.2", "6.1.2"), true);
-	assert.equal(isCodeUnderPrefix("6.1.2.01", "6.1.2"), true);
-	assert.equal(isCodeUnderPrefix("1.6.1.1", "6.1.1"), false);
-	assert.equal(isCodeUnderPrefix(null, "6.1.1"), false);
-	assert.equal(isCodeUnderPrefix("", "6.1.1"), false);
-
-	// 2. Routes & colours.
+test("Requirements 1, 3, 4, 5 & colours (unit): routes, frozen getIncome answers, negative accounts, levies & --hh-income shades", async () => {
+	// 1. Routes & colours.
 	assert.equal(incomeRoute("de", 2026), "/2026/einnahmen/");
 	assert.equal(incomeRoute("en", 2026), "/en/2026/income/");
 	assert.equal(incomeRoute("de", 2024, "plan"), "/2024/plan/einnahmen/");
@@ -132,162 +113,113 @@ test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, ac
 	}
 	assert.deepEqual(incomeColour(), { slot: "8" });
 
-	// 3. Plain fixture (no 6.1.1/6.1.2 units, even though 90001 is named "Allgemeine Finanzwirtschaft"): finds NONE!
-	const plainTask2026 = JSON.parse(
-		await readFile(path.join(plainApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	// 2. Plain fixture (no 6.1.1/6.1.2 units): frozen getIncome carries zero general-finance units and null levies.
+	const plainIncome2026 = JSON.parse(
+		await readFile(path.join(plainApiRoot, "v1/budget/999990000000/income/2026.json"), "utf8"),
 	);
-	const plainFound = findGeneralFinanceUnits(indexLensTree(plainTask2026));
-	assert.deepEqual(plainFound.taxTransferUnits, [], "must never match 90001 by name when code is null");
-	assert.deepEqual(plainFound.financeUnits, []);
+	assert.deepEqual(plainIncome2026.default.general_finance_unit_slugs, []);
+	assert.equal(plainIncome2026.default.levies, null);
 
-	// 4. Taxes fixture: finds 6.1.1.00 and 6.1.2.00 by code.
-	const taxesTask2026 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/lenses/task.json"), "utf8"),
+	// 3. Taxes fixture: frozen getIncome finds 6.1.1.00 and 6.1.2.00 by code and delivers exact accounts & checks.
+	const taxesIncome2026 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/income/2026.json"), "utf8"),
 	);
-	const taxesIndex2026 = indexLensTree(taxesTask2026);
-	const found2026 = findGeneralFinanceUnits(taxesIndex2026);
-	assert.deepEqual(
-		found2026.taxTransferUnits.map((n) => n.unit.slug),
-		["produktbudget-61100"],
-	);
-	assert.deepEqual(
-		found2026.financeUnits.map((n) => n.unit.slug),
-		["produktbudget-61200"],
-	);
+	assert.deepEqual(taxesIncome2026.default.general_finance_unit_slugs, ["produktbudget-61100", "produktbudget-61200"]);
 
-	const detail61100_2026 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61100.json"), "utf8"),
-	);
-	const detail61200_2026 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2026/units/produktbudget-61200.json"), "utf8"),
-	);
-	const detailsMap2026 = new Map([
-		["produktbudget-61100", detail61100_2026],
-		["produktbudget-61200", detail61200_2026],
-	]);
-
-	// Row 1 (Steuern) in 2026 plan: 9 accounts, largest first, exact sum === unit printed row (12,300,000), gap === 0.
-	const row1Plan2026 = extractRowAccounts(
-		[...found2026.taxTransferUnits, ...found2026.financeUnits],
-		detailsMap2026,
-		1,
-		{ fiscalYear: 2026, role: "plan" },
-	);
+	const row1Plan2026 = taxesIncome2026.default.kinds.find((k) => k.slug_en === "taxes");
 	assert.equal(row1Plan2026.accounts.length, 9);
 	assert.equal(row1Plan2026.accounts[0].item, "4021000");
-	assert.equal(row1Plan2026.accounts[0].amount, 5_600_000);
+	assert.equal(row1Plan2026.accounts[0].amount_eur, 5_600_000);
 	assert.equal(row1Plan2026.accounts[1].item, "4012000");
-	assert.equal(row1Plan2026.accounts[1].amount, 2_400_000);
-	assert.equal(row1Plan2026.accountsSum, 12_300_000);
-	assert.equal(row1Plan2026.printedUnitsRowSum, 12_300_000);
-	assert.equal(row1Plan2026.unitRowGap, 0);
+	assert.equal(row1Plan2026.accounts[1].amount_eur, 2_400_000);
+	assert.equal(row1Plan2026.check.accounts_sum_eur, 12_300_000);
+	assert.equal(row1Plan2026.check.printed_row_eur, 12_300_000);
+	assert.equal(row1Plan2026.check.gap_eur, 0);
+	assert.equal(row1Plan2026.check.status, "exact");
 
-	// Gap detection (Req 5): if a printed account is missing from the row sum, unitRowGap names the exact difference.
-	const mutatedDetail = structuredClone(detail61100_2026);
-	const row1Line = mutatedDetail.tables[0].lines.find((l) => l.row === 1 && l.item === null);
-	row1Line.amounts[2] = 12_350_000;
-	const gapped = extractRowAccounts(
-		[...found2026.taxTransferUnits, ...found2026.financeUnits],
-		new Map([["produktbudget-61100", mutatedDetail]]),
-		1,
-		{ fiscalYear: 2026, role: "plan" },
+	// Partial columns (Req 4): 2023 actual has null accounts -> 0 reported accounts, 4 unreported, null levies.
+	const taxesIncome2023 = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/income/2023.json"), "utf8"),
 	);
-	assert.equal(gapped.accountsSum, 12_300_000);
-	assert.equal(gapped.printedUnitsRowSum, 12_350_000);
-	assert.equal(gapped.unitRowGap, 50_000);
-
-	// Partial columns (Req 4): plan 2025 unit 61100 has null for 2023 actual -> zero reported accounts, never 0 EUR!
-	const detail61100_2025 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61100.json"), "utf8"),
-	);
-	const detail61200_2025 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/units/produktbudget-61200.json"), "utf8"),
-	);
-	const taxesTask2025 = JSON.parse(
-		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/plans/2025/lenses/task.json"), "utf8"),
-	);
-	const found2025 = findGeneralFinanceUnits(indexLensTree(taxesTask2025));
-	const detailsMap2025 = new Map([
-		["produktbudget-61100", detail61100_2025],
-		["produktbudget-61200", detail61200_2025],
-	]);
-	const row1Actual2023 = extractRowAccounts(
-		[...found2025.taxTransferUnits, ...found2025.financeUnits],
-		detailsMap2025,
-		1,
-		{ fiscalYear: 2023, role: "actual" },
-	);
+	const row1Actual2023 = taxesIncome2023.default.kinds.find((k) => k.slug_en === "taxes");
 	assert.equal(row1Actual2023.accounts.length, 0, "null accounts in 2023 actual must not become 0 EUR");
-	assert.equal(
-		row1Actual2023.unreportedCount,
-		4,
-		"all 4 tax accounts in 2023 actual are null and counted as unreported",
-	);
-
-	// Multi-table unit: pickRowResultTable chooses the detailed result table with item lines over a summary table.
-	const multiTableUnit = {
-		...detail61100_2026,
-		tables: [
-			{
-				...detail61100_2026.tables[0],
-				detailed: false,
-				lines: detail61100_2026.tables[0].lines.filter((l) => l.item === null),
-			},
-			detail61100_2026.tables[0],
-		],
-	};
-	const multiExtracted = extractRowAccounts(
-		found2026.taxTransferUnits,
-		new Map([["produktbudget-61100", multiTableUnit]]),
-		1,
-		{ fiscalYear: 2026, role: "plan" },
-	);
-	assert.equal(multiExtracted.accounts.length, 9, "must select detailed result table over summary table");
+	assert.equal(row1Actual2023.check.unreported_count, 4);
+	assert.equal(taxesIncome2023.default.levies, null);
 
 	// Negative-amount account (e.g. tax refund): excluded from ring segments, kept in list and sum, ringNote shown.
-	const negExplorer = prepareIncomeKindExplorer({
+	const negKind = {
 		row: 1,
+		label: "Steuern und ähnliche Abgaben",
+		sign: 1,
+		...PARTIAL_RESULT_META[1],
+		amount_eur: 4_950_000,
+		has_drilldown: true,
+		breakdown_source: "unit_accounts",
+		accounts: [
+			{
+				unit_slug: "produktbudget-61100",
+				unit_code: "6.1.1.00",
+				unit_name: "Steuern",
+				row: 1,
+				item: "4021000",
+				label: "Einkommensteuer",
+				display_label: "Einkommensteuer",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: 5_000_000,
+				page: 95,
+				is_row_fallback: false,
+			},
+			{
+				unit_slug: "produktbudget-61100",
+				unit_code: "6.1.1.00",
+				unit_name: "Steuern",
+				row: 1,
+				item: "4099000",
+				label: "Steuererstattungen",
+				display_label: "Steuererstattungen",
+				label_truncated: false,
+				cash_effect: null,
+				cash_effect_code: null,
+				chart_source: null,
+				amount_eur: -50_000,
+				page: 95,
+				is_row_fallback: false,
+			},
+		],
+		other_units: [],
+		other_units_sum_eur: 0,
+		unallocated_amount_eur: null,
+		dropped_original_accounts: [],
+		all_dropped_original_accounts: [],
+		dropped_supplement_number: null,
+		check: {
+			status: "exact",
+			accounts_sum_eur: 4_950_000,
+			printed_row_eur: 4_950_000,
+			gap_eur: 0,
+			unreported_count: 0,
+		},
+		sources: [{ slug: "produktbudget-61100", code: "6.1.1.00", name: "Steuern", pages: [95] }],
+		tax_overview_source: null,
+	};
+	const negExplorer = prepareIncomeKindExplorer({
+		kind: negKind,
 		kindLabel: "Steuern und ähnliche Abgaben",
-		extracted: {
-			row: 1,
-			rowLabel: "Steuern und ähnliche Abgaben",
-			accounts: [
-				{
-					unitSlug: "produktbudget-61100",
-					unitCode: "6.1.1.00",
-					unitName: "Steuern",
-					row: 1,
-					item: "4021000",
-					label: "Einkommensteuer",
-					amount: 5_000_000,
-					page: 95,
-				},
-				{
-					unitSlug: "produktbudget-61100",
-					unitCode: "6.1.1.00",
-					unitName: "Steuern",
-					row: 1,
-					item: "4099000",
-					label: "Steuererstattungen",
-					amount: -50_000,
-					page: 95,
-				},
-			],
-			accountsSum: 4_950_000,
-			printedUnitsRowSum: 4_950_000,
-			unitRowGap: 0,
-			unreportedCount: 0,
-			sources: [{ slug: "produktbudget-61100", code: "6.1.1.00", name: "Steuern", pages: [95] }],
+		incomeView: {
+			source_basis: "plan",
+			source_plan_year: 2026,
+			column_role: "plan",
+			is_accounts_only: false,
+			printed_total_eur: 4_950_000,
+			total_reported_eur: 4_950_000,
+			kinds: [negKind],
+			drilldown_slugs_en: ["taxes"],
+			general_finance_unit_slugs: ["produktbudget-61100"],
+			levies: null,
 		},
-		parentIncomeKinds: {
-			items: [{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 4_950_000 }],
-			positiveItems: [{ row: 1, label: "Steuern und ähnliche Abgaben", amount: 4_950_000 }],
-			zeroItems: [],
-			unreportedItems: [],
-			totalReported: 4_950_000,
-			printedTotal: 4_950_000,
-		},
-		drilldownRows: new Set([1]),
 		locale: "de",
 		fiscalYear: 2026,
 		rootView: "default",
@@ -298,36 +230,22 @@ test("Requirements 1, 3, 4, 5 & colours (unit): framework-code unit matching, ac
 	assert.equal(negExplorer.rows[1].segmentKey, "negative");
 	assert.ok(negExplorer.ringNote, "negative account must trigger ringNote explanation");
 
-	// Req 3: District & state levies (row 15 in 6.1.1/6.1.2) with share of year's taxes (row 1) + interest (row 21) of 6.1.2.
-	const levies2026 = extractDistrictStateLevies(
-		found2026.taxTransferUnits,
-		found2026.financeUnits,
-		detailsMap2026,
-		{ fiscalYear: 2026, role: "plan" },
-		12_300_000,
-	);
+	// Req 2 & 3: District & state levies (with district_levy matched strictly by 5372*) + interest paid.
+	const levies2026 = taxesIncome2026.default.levies;
 	assert.ok(levies2026, "expected levies & interest model for 2026");
 	assert.equal(levies2026.transfers.accounts.length, 3);
 	assert.equal(levies2026.transfers.accounts[0].item, "5372000");
-	assert.equal(levies2026.transfers.accounts[0].amount, 2_100_000);
-	assert.equal(levies2026.transfers.accountsSum, 2_710_000);
-	assert.equal(levies2026.transfers.unitRowGap, 0);
-	assert.ok(Math.abs(levies2026.transfers.accounts[0].shareOfTaxes - 2_100_000 / 12_300_000) < 1e-9);
+	assert.equal(levies2026.transfers.accounts[0].is_district_levy, true);
+	assert.equal(levies2026.district_levy?.item, "5372000");
+	assert.equal(levies2026.transfers.accounts[0].amount_eur, 2_100_000);
+	assert.equal(levies2026.transfers.total_eur, 2_710_000);
+	assert.equal(levies2026.transfers.check.gap_eur, 0);
+	assert.ok(Math.abs(levies2026.transfers.accounts[0].share_of_taxes - 2_100_000 / 12_300_000) < 1e-9);
 	assert.equal(levies2026.interest.accounts.length, 2);
 	assert.equal(levies2026.interest.accounts[0].item, "5517000");
-	assert.equal(levies2026.interest.accounts[0].amount, 180_000);
-	assert.equal(levies2026.interest.accountsSum, 200_000);
-	assert.equal(levies2026.interest.unitRowGap, 0);
-
-	// 2023 actual in plan 2025 has null for all row 15 and row 21 accounts -> levies omitted cleanly!
-	const levies2023 = extractDistrictStateLevies(
-		found2025.taxTransferUnits,
-		found2025.financeUnits,
-		detailsMap2025,
-		{ fiscalYear: 2023, role: "actual" },
-		9_100_000,
-	);
-	assert.equal(levies2023, null, "when row 15 and row 21 accounts are unreported in a column, levies must be null");
+	assert.equal(levies2026.interest.accounts[0].amount_eur, 180_000);
+	assert.equal(levies2026.interest.total_eur, 200_000);
+	assert.equal(levies2026.interest.check.gap_eur, 0);
 });
 
 test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-down, ControlBar Zeige, flow links, levies, shades, graceful absence, gap naming, method & concept doc", async (t) => {
@@ -558,6 +476,7 @@ test("Requirements 1, 3, 4, 5, Fit & Review B (built site): income pages, drill-
 			// reported accounts sum to 2,510,000 vs printed row 15 total 2,710,000 (gap 200,000, 1 unreported).
 			u61100.tables[0].lines.find((l) => l.row === 15 && l.item === "5373000").amounts[2] = null;
 			await writeFile(u61100Path, JSON.stringify(u61100, null, "\t"));
+			await enrichApiDir(apiGap);
 			runAstroBuild(apiGap, distGap);
 
 			const gapHtml = await readFile(routeToDistFile(distGap, "/2026/einnahmen/steuern/"), "utf8");
@@ -887,6 +806,7 @@ test("Finding 1 (built site): levy section on accounts+plan year (2024) keeps nu
 		assert.notEqual(acc2024ColIdx, -1, "accounts/2024.json must have 2024 actual column");
 		acc2024.result.find((r) => r.row === 1).amounts[acc2024ColIdx] = 10_000_000;
 		await writeFile(acc2024Path, JSON.stringify(acc2024, null, "\t"));
+		await enrichApiDir(apiMixed);
 
 		runAstroBuild(apiMixed, distMixed, popFixtureApiRoot);
 
@@ -952,16 +872,16 @@ test("Findings 2 & 3 (unit): plain-language income/levy/method copy without row-
 		en.income.kindFallbackLabel,
 		"DE and EN income-kind fallback labels must be localized",
 	);
-	assert.deepEqual(resolveIncomeKindLabel(undefined, { rowLabel: null }, 9, "de"), {
+	assert.deepEqual(resolveIncomeKindLabel(undefined, 9, "de"), {
 		label: "Einnahmenart 9",
 		labelLang: undefined,
 	});
-	assert.deepEqual(resolveIncomeKindLabel(undefined, { rowLabel: null }, 9, "en"), {
+	assert.deepEqual(resolveIncomeKindLabel(undefined, 9, "en"), {
 		label: "Income kind 9",
 		labelLang: undefined,
 	});
 	assert.deepEqual(
-		resolveIncomeKindLabel({ label: "Steuern", plain_de: "Steuern", plain_en: "Taxes" }, { rowLabel: null }, 1, "en"),
+		resolveIncomeKindLabel({ row: 1, label: "Steuern", plain_de: "Steuern", plain_en: "Taxes" }, 1, "en"),
 		{
 			label: "Taxes",
 			labelLang: undefined,
@@ -1131,6 +1051,7 @@ test("hh-web-polish Req 4 (unit & built site): readable income-kind slugs, no ze
 			}),
 		);
 		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+		await enrichApiDir(apiCopy);
 
 		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
 
@@ -1264,6 +1185,7 @@ test("review_1 M1 & L5: income-kind slugs match slugify(displayed H1 label) for 
 			}),
 		);
 		await writeFile(unitPath, JSON.stringify(unitJson, null, 2), "utf8");
+		await enrichApiDir(apiCopy);
 
 		runAstroBuild(apiCopy, distDir, popFixtureApiRoot);
 

@@ -652,6 +652,7 @@ export const de = {
 				"Diese Beträge stammen aus der vorläufigen Ergebnis-Spalte im Haushaltsplan {sourcePlanYear}, weil der Jahresabschluss {year} keine einzelnen Posten nennt.",
 			taxOverviewSourceNote:
 				"Einzelne Abgaben für {year} laut Vorbericht des {ordinal} Nachtrags {sourcePlanYear} (Seite {page}), auf 1.000 € gerundet.",
+			rowOnlyTransferLabel: "Umlagen (im Plan nur als Summe gedruckt)",
 		},
 	},
 	accountsItems: {
@@ -2508,6 +2509,7 @@ export const de = {
 		apiTaxOverviewLabel:
 			"Mehrjährige Übersicht über Steuern, Finanzzuweisungen und Umlagen aus den Vorberichten (`getTaxOverview`)",
 		apiAccountsLabel: "Jahresabschluss {year} nach Arten und Prüfungen (`getAccounts`)",
+		apiIncomeLabel: "Einnahmen, Einzelkonten und Abgaben an Kreis und Land für {year} (`getIncome`)",
 		apiAccountsMissingNote:
 			"Jahresabschlüsse (`getAccounts`): In dieser Veröffentlichung sind noch keine Jahresabschlüsse enthalten (Pfadmuster laut OpenAPI: `<Präfix>/v1/budget/{ars}/accounts/<Jahr>.json`).",
 		apiPlanLabel: "Einzelner Haushaltsplan {year} (gültiger Stand) mit Spalten, Summen und Sichten (`getPlan`)",
@@ -2528,7 +2530,7 @@ export const de = {
 			"Suchen Sie Alltagsbegriffe und Produktcodes zuerst in {topicsJsonUrl} oder im Aufgabenbaum {lensUrl} (Beispiel: „{unitLabel}“, Code {unitCode}, Slug `{unitSlug}`). Laden Sie dann die Einzelzeilen samt PDF-Seiten unter {unitUrl} und wiederholen Sie den Abruf für frühere Planjahre aus {budgetUrl} über den stabilen Produktcode (Slugs können sich bei Umgliederungen ändern) – oder lesen Sie die fertige Verlaufsansicht unter {trendUrl}.",
 		workedTaxTitle: "3. Eine einzelne Steuer-, Umlage- oder Zinszeile",
 		workedTaxBody:
-			"Einzelne Steuern (wie Grundsteuer B oder Gewerbesteuer), Kreisumlage und Zinskonten stehen als Einzelkonten (`statement: result`, `part: 2`) in den Einheiten der allgemeinen Finanzwirtschaft (Produktcodes `6.1.1` und `6.1.2`), nicht im Aufgabenbaum. Finden Sie die passende Einheit über {lensUrl} und laden Sie ihre Teilpläne (Beispiel: {taxUnitUrl}).",
+			"Einzelne Steuern (wie Grundsteuer B oder Gewerbesteuer), Kreisumlage, Landesumlagen und Zinskonten liefert {incomeUrl} (`getIncome`) direkt nach Einnahmenarten und Einzelkonten, einschließlich Prüfergebnissen, ausgeschriebener Kontenbezeichnungen und Abgaben an Kreis und Land.",
 		workedTaxCsvAddendum:
 			"Für mehrjährige Kontenabfragen über alle Pläne hinweg filtern Sie {amountsCsvUrl} nach Kontonummer (`item`) oder Zeile (`row`).",
 		workedTaxOverviewAddendum:
@@ -2803,7 +2805,7 @@ export const de = {
 		sec5YearColPlan: "{year} (Plan)",
 		sec5YearColPlanSupp: "{year} (Plan*)",
 		sec5YearColOrigPlan: "{year} (Ursprungsplan)",
-		sec5DetailsHeading: "Einzelne Steuern, Zuweisungen und Umlagen (Konten 6.1.1 / 6.1.2)",
+		sec5DetailsHeading: "Einzelne Steuern, Zuweisungen und Umlagen (allgemeine Finanzwirtschaft)",
 		sec5DetailsPathPrefix: "Seitenpfade je Jahr (nur vorhandene Seiten):",
 		sec5DetailsPathTax: "Steuern {pattern} ({years})",
 		sec5DetailsPathTransfer: "Zuweisungen {pattern} ({years})",

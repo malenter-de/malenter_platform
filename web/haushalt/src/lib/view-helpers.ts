@@ -4,6 +4,7 @@
 
 import type { CompareCell, CompareRow } from "../components/CompareTable.svelte";
 import type {
+	ExplorerOtherSliceGroup,
 	ExplorerRow,
 	ExplorerSegment,
 	OuterRingProps,
@@ -860,6 +861,7 @@ export function assignEllipsisFreeRingLabels(labels: readonly string[]): (string
 export interface PreparedLevelExplorer {
 	rows: ExplorerRow[];
 	segments: ExplorerSegment[];
+	otherSliceGroup?: ExplorerOtherSliceGroup | null;
 	outerRing: OuterRingProps | null;
 	otherNote: string | undefined;
 	ringNote?: string;

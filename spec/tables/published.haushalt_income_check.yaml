@@ -1,0 +1,51 @@
+table: published.haushalt_income_check
+description: >-
+  Accounts-sum versus printed-row checks computed during a release for each
+  fiscal year's income kinds and district/state levy blocks (transfers and
+  interest), so read-API income answers report the release's check result
+  directly without re-summing in the client.
+primary_key: [release_id, ars, fiscal_year, view_basis, section, slug_en]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: fiscal_year
+    type: integer
+    description: The fiscal year the income check belongs to.
+  - name: view_basis
+    type: text
+    description: "Which income view was checked: `default`, `planned`, `plan_actual`, or `original_plan`."
+    codes: [default, planned, plan_actual, original_plan]
+  - name: section
+    type: text
+    description: "Which section of the income answer was checked: `income_kind`, `transfers`, or `interest`."
+    codes: [income_kind, transfers, interest]
+  - name: slug_en
+    type: text
+    description: "Canonical English semantic slug of the checked kind or levy block (for example `taxes`, `transfers`, `grants-and-levies`, `interest-paid`)."
+  - name: status
+    type: text
+    description: "Comparison outcome: `exact` (zero gap), `rounding` (within rounding tolerance), `mismatch` (difference beyond rounding), or `unverified` (either sum missing)."
+    codes: [exact, rounding, mismatch, unverified]
+  - name: accounts_sum_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Sum of the reported account lines (or row-fallback entries) in whole euros; null when none are reported.
+  - name: printed_row_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Printed row total across the contributing units (or annual accounts row) in whole euros; null when absent.
+  - name: gap_eur
+    type: bigint
+    nullable: true
+    unit: EUR
+    description: Signed difference `printed_row_eur - accounts_sum_eur` in whole euros; null when either sum is missing.
+  - name: unreported_count
+    type: integer
+    description: Number of account lines in the contributing units whose cell is blank (null) in this column.

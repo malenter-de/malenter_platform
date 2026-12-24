@@ -48,10 +48,10 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getIncome,
 	getLens,
 	getPlan,
 	getPopulation,
-	getTaxOverview,
 	type LensId,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -104,18 +104,7 @@ import { selectDebtPerResidentForYear } from "../lib/finance-stats.ts";
 import { prepareAccountsFlowModel, prepareFlowModel } from "../lib/flow.ts";
 import { formatEuroExact, formatEuroShort } from "../lib/format.ts";
 import { nodeColumnResultHeldBackCount, planColumnResultHeldBackCount } from "../lib/held-back.ts";
-import {
-	buildIncomeBandHrefs,
-	collectDrilldownIncomeRows,
-	extractDistrictStateLevies,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractWholeBudgetInterest,
-	findDistrictLevyAccount,
-	findGeneralFinanceUnits,
-	getRootKindAmountBySlug,
-	loadGeneralFinanceUnitDetails,
-} from "../lib/income.ts";
+import { buildIncomeBandHrefs, hasReportedIncomeKinds, selectIncomeView } from "../lib/income.ts";
 import {
 	prepareInvestmentsSummaryModel,
 	prepareLowerLevelInvestmentsLine,
@@ -124,7 +113,6 @@ import {
 import { buildDistinctTitle, formatNodeIdentifier, lensTitleViewPhrase, shortBasisWord } from "../lib/page-meta.ts";
 import { buildLensContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
-import { KIND_SLUG_TAXES } from "../lib/row-blocks.ts";
 import {
 	buildChildrenSupplementNotice,
 	buildFinancialTotalsSupplementNotice,
@@ -390,80 +378,44 @@ const explorer = prepareLevelExplorer(
 	useAccountsAtHero && ctx.isAccountsOnlyActual ? nodeExpenses : null,
 	areasEn,
 );
-const rootIncomeKinds =
-	isRoot && lens === "task"
-		? useAccountsAtHero && accounts && accountsSummary
-			? extractIncomeKindsFromAccounts(accounts, accountsSummary.totals.income)
-			: extractIncomeKindsFromNode(index.root, ctx.column)
-		: null;
+const rootIncomePayload = isRoot && lens === "task" ? await getIncome(selected.area.ars, fiscalYear) : null;
 const rootIncomeView = canonicalYearView(ctx.entry, ctx.view, "root");
 const rootIncomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
+const activeRootIncomeView = rootIncomePayload ? selectIncomeView(rootIncomePayload, ctx.view) : null;
+const hasRootIncome = hasReportedIncomeKinds(activeRootIncomeView);
 let incomeBandHrefs: Map<number, string> | undefined;
 let expenseBandHrefs: Map<number, string> | undefined;
 let districtLevyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
 let interestKeyLink: { label: string; exact: string; ariaLabel: string; href: string } | null = null;
-if (rootIncomeKinds) {
-	const accountsIncomeRows = useAccountsAtHero && accounts ? collectAccountsDrilldownRows(accounts, "income") : [];
-	const drilldownRows = new Set<number>(accountsIncomeRows);
-	if (!ctx.isAccountsOnlyActual || ctx.view === "plan") {
-		const gfUnits = findGeneralFinanceUnits(index);
-		const [gfDetails, taxOverview] = await Promise.all([
-			gfUnits.allUnits.length > 0
-				? loadGeneralFinanceUnitDetails(selected.area.ars, sourcePlanYear, gfUnits.allUnits)
-				: Promise.resolve(new Map()),
-			getTaxOverview(selected.area.ars),
-		]);
-		for (const rowNo of collectDrilldownIncomeRows(rootIncomeKinds, gfUnits, gfDetails, ctx.column, taxOverview)) {
-			drilldownRows.add(rowNo);
-		}
-		if (gfUnits.allUnits.length > 0) {
-			const yearTaxes = getRootKindAmountBySlug(index.root, KIND_SLUG_TAXES, ctx.column, "ordinary_income");
-			const wholeBudgetInterest = extractWholeBudgetInterest(index, gfUnits.financeUnits, ctx.column);
-			const levies = extractDistrictStateLevies(
-				gfUnits.taxTransferUnits,
-				gfUnits.financeUnits,
-				gfDetails,
-				ctx.column,
-				yearTaxes,
-				wholeBudgetInterest,
-				taxOverview,
-			);
-			const kreisumlage = findDistrictLevyAccount(levies);
-			if (kreisumlage && kreisumlage.amount > 0) {
-				const shortAmt = formatEuroShort(kreisumlage.amount, locale);
-				const exactAmt = formatEuroExact(kreisumlage.amount, locale);
-				districtLevyLink = {
-					label: fill(t.income.levies.districtLevyKeyFigure, { amount: shortAmt }),
-					exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: shortAmt }),
-					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
-				};
-			}
-			if (
-				levies &&
-				levies.interest.accounts.length > 0 &&
-				levies.interest.accountsSum !== null &&
-				levies.interest.accountsSum > 0
-			) {
-				const shortAmt = formatEuroShort(levies.interest.accountsSum, locale);
-				const exactAmt = formatEuroExact(levies.interest.accountsSum, locale);
-				interestKeyLink = {
-					label: fill(t.income.levies.interestKeyFigure, { amount: shortAmt }),
-					exact: fill(t.income.levies.interestKeyFigure, { amount: exactAmt }),
-					ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: shortAmt }),
-					href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.interestSectionId}`,
-				};
-			}
-		}
+if (hasRootIncome && activeRootIncomeView) {
+	const levies = activeRootIncomeView.levies;
+	const districtLevy = levies?.district_levy ?? null;
+	if (districtLevy && districtLevy.amount_eur > 0) {
+		const shortAmt = formatEuroShort(districtLevy.amount_eur, locale);
+		const exactAmt = formatEuroExact(districtLevy.amount_eur, locale);
+		districtLevyLink = {
+			label: fill(t.income.levies.districtLevyKeyFigure, { amount: shortAmt }),
+			exact: fill(t.income.levies.districtLevyKeyFigure, { amount: exactAmt }),
+			ariaLabel: fill(t.income.levies.districtLevyKeyFigureLinkAria, { amount: shortAmt }),
+			href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.sectionId}`,
+		};
 	}
-	incomeBandHrefs = buildIncomeBandHrefs(
-		rootIncomeKinds,
-		drilldownRows,
-		locale,
-		fiscalYear,
-		rootIncomeView,
-		rootIncomeKindView,
-	);
+	if (
+		levies &&
+		levies.interest.accounts.length > 0 &&
+		levies.interest.total_eur !== null &&
+		levies.interest.total_eur > 0
+	) {
+		const shortAmt = formatEuroShort(levies.interest.total_eur, locale);
+		const exactAmt = formatEuroExact(levies.interest.total_eur, locale);
+		interestKeyLink = {
+			label: fill(t.income.levies.interestKeyFigure, { amount: shortAmt }),
+			exact: fill(t.income.levies.interestKeyFigure, { amount: exactAmt }),
+			ariaLabel: fill(t.income.levies.interestKeyFigureLinkAria, { amount: shortAmt }),
+			href: `${incomeRoute(locale, fiscalYear, rootIncomeView)}#${t.income.levies.interestSectionId}`,
+		};
+	}
+	incomeBandHrefs = buildIncomeBandHrefs(activeRootIncomeView, locale, fiscalYear, rootIncomeView, rootIncomeKindView);
 }
 if (isRoot && lens === "task" && useAccountsAtHero && accounts) {
 	const accountsExpenseRows = collectAccountsDrilldownRows(accounts, "expenses");
@@ -632,7 +584,7 @@ const lensSwitchItems = plan.lenses.map((candidate) => {
 });
 
 const controlBarGroups: ControlBarGroup[] = [];
-if (rootIncomeKinds) {
+if (hasRootIncome) {
 	controlBarGroups.push({
 		id: "show",
 		label: t.ui.controlGroupShow,

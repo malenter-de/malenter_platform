@@ -6,7 +6,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../i18n/locales.ts";
-import type { AccountsKindFigures, Correction, KindFigures, RowBlock, Table } from "./api/index.ts";
+import type { AccountsKindFigures, Correction, Income, IncomeView, KindFigures, RowBlock, Table } from "./api/index.ts";
 
 export const VALID_ROW_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
 	"ordinary_income",
@@ -23,6 +23,7 @@ export const VALID_ROW_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
 	"investing_in",
 	"investing_out",
 	"investing",
+	"third_party_funds",
 	"balance",
 	"financing",
 	"cash",
@@ -37,6 +38,7 @@ const SIGNED_TOTAL_BLOCKS: ReadonlySet<RowBlock> = new Set<RowBlock>([
 	"closing",
 	"operating",
 	"investing",
+	"third_party_funds",
 	"balance",
 	"financing",
 	"cash",
@@ -47,11 +49,12 @@ export const KIND_SLUG_TAXES = "taxes";
 export const KIND_SLUG_STAFF = "staff";
 export const KIND_SLUG_TRANSFERS = "transfers";
 export const KIND_SLUG_OTHER_INCOME = "other-income";
-export const KIND_SLUG_TRANSFER_EXPENSES = "grants-and-levies";
-export const KIND_SLUG_INTEREST_PAID = "interest-paid";
 
 const REFREEZE_HINT =
 	"This data release was frozen without row block metadata. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+
+export const INCOME_REFREEZE_HINT =
+	"This data release predates `getIncome` answers. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
 export function assertValidRowBlock(block: unknown, context: string): asserts block is RowBlock {
 	if (typeof block !== "string" || !VALID_ROW_BLOCKS.has(block as RowBlock)) {
@@ -115,30 +118,40 @@ export function findKindBySlugEn<T extends { block?: RowBlock | null; slug_en?: 
 	return kinds.find((k) => k.slug_en === slugEn && (block === undefined || k.block === block)) ?? null;
 }
 
-/** Find the model-form row number printed in a unit's result tables for a semantic `slug_en`. */
-export function findResultRowNumberBySlugEn(tables: readonly Table[], slugEn: string, block?: RowBlock): number | null {
-	for (const tbl of tables) {
-		if (tbl.statement !== "result") continue;
-		for (const line of tbl.lines) {
-			if (line.slug_en === slugEn && (block === undefined || line.block === block)) {
-				return line.row;
-			}
+function validateIncomeView(view: IncomeView | null | undefined, context: string): void {
+	if (!view || !Array.isArray(view.kinds)) {
+		throw new Error(`Invalid income view on ${context}. ${INCOME_REFREEZE_HINT}`);
+	}
+	for (const kind of view.kinds) {
+		assertValidRowBlock(kind.block, `${context} kind row ${kind.row}`);
+		if (!kind.check || typeof kind.check.status !== "string") {
+			throw new Error(`Missing income row check on ${context} kind ${kind.slug_en}. ${INCOME_REFREEZE_HINT}`);
+		}
+		if (kind.positive_parts_sum_eur === undefined) {
+			throw new Error(`Missing \`positive_parts_sum_eur\` on ${context} kind ${kind.slug_en}. ${INCOME_REFREEZE_HINT}`);
 		}
 	}
-	return null;
+	if (view.levies) {
+		assertValidRowBlock(view.levies.transfers.block, `${context} levies transfers`);
+		assertValidRowBlock(view.levies.interest.block, `${context} levies interest`);
+	}
 }
 
-/** Find the first table line matching a semantic `slug_en` across a set of result tables. */
-export function findResultRowNumberInDetails(
-	details: Iterable<{ tables: readonly Table[] }>,
-	slugEn: string,
-	block?: RowBlock,
-): number | null {
-	for (const detail of details) {
-		const found = findResultRowNumberBySlugEn(detail.tables, slugEn, block);
-		if (found !== null) return found;
+/** Validate a frozen `getIncome` answer, failing loudly if it predates `getIncome` or lacks blocks/checks. */
+export function validateIncomePayload(income: Income | null | undefined, context: string): void {
+	if (!income || typeof income !== "object" || !income.default) {
+		throw new Error(`Missing or invalid income answer on ${context}. ${INCOME_REFREEZE_HINT}`);
 	}
-	return null;
+	validateIncomeView(income.default, `${context} default`);
+	if (income.planned !== null && income.planned !== undefined) {
+		validateIncomeView(income.planned, `${context} planned`);
+	}
+	if (income.plan_actual !== null && income.plan_actual !== undefined) {
+		validateIncomeView(income.plan_actual, `${context} plan_actual`);
+	}
+	if (income.original_plan !== null && income.original_plan !== undefined) {
+		validateIncomeView(income.original_plan, `${context} original_plan`);
+	}
 }
 
 /** Validate that every kind in a frozen API answer carries a valid `block`, `total`, plain names and slugs. */

@@ -49,6 +49,7 @@ from haushalt.answers import (
     AmountRow,
     DocumentRow,
     DroppedItemRow,
+    IncomeCheckRow,
     PublishedRelease,
     SupplementOverallRow,
     UnitRow,
@@ -115,6 +116,7 @@ class _InMemoryReleaseDB:
         self.published_corrections: list[tuple[Any, ...]] = []
         self.published_dropped_items: list[tuple[Any, ...]] = []
         self.published_supplement_overall: list[tuple[Any, ...]] = []
+        self.published_income_checks: list[tuple[Any, ...]] = []
         self._next_release_id = 1
         self._rows: list[tuple[Any, ...]] = []
 
@@ -356,6 +358,20 @@ class _InMemoryReleaseDB:
                 elif "FROM published.haushalt_document" in sql:
                     rows = sorted(db.published_documents, key=lambda r: (r[1], r[5]))
                     db._rows = [r[1:] for r in rows]
+                elif "FROM published.haushalt_dropped_item" in sql:
+                    rid = int(params[0])
+                    rows = sorted(
+                        [r for r in db.published_dropped_items if r[0] == rid],
+                        key=lambda r: (r[2], r[3], r[4], r[5], r[6], r[13]),
+                    )
+                    db._rows = [r[1:] for r in rows]
+                elif "FROM published.haushalt_supplement_overall" in sql:
+                    rid = int(params[0])
+                    rows = sorted(
+                        [r for r in db.published_supplement_overall if r[0] == rid],
+                        key=lambda r: (r[2], r[3], r[4], r[5], r[6]),
+                    )
+                    db._rows = [r[1:] for r in rows]
                 return self
 
             def executemany(self, query: str, params_seq: Sequence[Sequence[Any]]) -> None:
@@ -372,6 +388,8 @@ class _InMemoryReleaseDB:
                     db.published_dropped_items.extend(tuple(p) for p in params_seq)
                 elif "INSERT INTO published.haushalt_supplement_overall" in sql:
                     db.published_supplement_overall.extend(tuple(p) for p in params_seq)
+                elif "INSERT INTO published.haushalt_income_check" in sql:
+                    db.published_income_checks.extend(tuple(p) for p in params_seq)
 
             def fetchall(self) -> list[tuple[Any, ...]]:
                 return list(db._rows)
@@ -482,6 +500,21 @@ class _InMemoryReleaseDB:
             )
             for r in self.published_supplement_overall
         )
+        income_checks = tuple(
+            IncomeCheckRow(
+                ars=str(r[1]),
+                fiscal_year=int(r[2]),
+                view_basis=str(r[3]),
+                section=str(r[4]),
+                slug_en=str(r[5]),
+                status=str(r[6]),
+                accounts_sum_eur=None if r[7] is None else int(r[7]),
+                printed_row_eur=None if r[8] is None else int(r[8]),
+                gap_eur=None if r[9] is None else int(r[9]),
+                unreported_count=int(r[10]),
+            )
+            for r in self.published_income_checks
+        )
         return PublishedRelease(
             release=ReleaseRow(
                 release_id=1,
@@ -498,6 +531,7 @@ class _InMemoryReleaseDB:
             amounts=amounts,
             dropped_items=dropped_items,
             supplement_overall=supplement_overall,
+            income_checks=income_checks,
         )
 
 

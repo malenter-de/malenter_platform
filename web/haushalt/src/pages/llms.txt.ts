@@ -49,7 +49,7 @@ import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
 import { fill } from "../lib/text.ts";
-import { codeMatchesPattern, resolveTopicParts } from "../lib/topics.ts";
+import { resolveTopicParts } from "../lib/topics.ts";
 
 function joinPath(...segments: (string | number)[]): string {
 	return `/${segments.map(String).join("/")}`;
@@ -61,12 +61,6 @@ function pickSampleUnit(nodes: readonly Node[]): Node | null {
 		nodes.find((n) => Boolean(n.unit?.slug)) ??
 		null
 	);
-}
-
-function pickTaxSampleUnit(nodes: readonly Node[], fallback: Node | null): Node | null {
-	const matchCode = (pattern: string) =>
-		nodes.find((n) => Boolean(n.unit?.slug) && codeMatchesPattern(n.code ?? n.unit?.code, pattern));
-	return matchCode("6.1.1") ?? matchCode("6.1.2") ?? fallback;
 }
 
 export const GET: APIRoute = async ({ site }) => {
@@ -108,7 +102,6 @@ export const GET: APIRoute = async ({ site }) => {
 	const primaryLens: LensId = sampleLenses.includes("task") ? "task" : sampleLenses[0];
 	const sampleLensTree = samplePlanYear !== null ? await getLens(ars, samplePlanYear, primaryLens) : null;
 	const sampleUnitNode = sampleLensTree ? pickSampleUnit(sampleLensTree.nodes) : null;
-	const taxUnitNode = sampleLensTree ? pickTaxSampleUnit(sampleLensTree.nodes, sampleUnitNode) : null;
 
 	const accountsYears = docList.documents
 		.filter((doc) => doc.kind === "annual_accounts")
@@ -142,6 +135,11 @@ export const GET: APIRoute = async ({ site }) => {
 				}))
 			: [];
 	const primaryLensUrl = apiLensUrls.find((entry) => entry.lens === primaryLens)?.url ?? apiLensUrls[0]?.url ?? null;
+	const sampleIncomeYear = newestNavYear ?? samplePlanYear;
+	const apiIncomeUrl =
+		sampleIncomeYear !== null
+			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "income", sampleIncomeYear))
+			: null;
 	const sampleUnitSlug = sampleUnitNode?.unit?.slug ?? null;
 	const apiUnitUrl =
 		samplePlanYear !== null && sampleUnitSlug
@@ -150,11 +148,6 @@ export const GET: APIRoute = async ({ site }) => {
 					release.label,
 					joinPath("v1", "budget", ars, "plans", samplePlanYear, "units", sampleUnitSlug),
 				)
-			: null;
-	const taxUnitSlug = taxUnitNode?.unit?.slug ?? sampleUnitSlug;
-	const taxUnitUrl =
-		samplePlanYear !== null && taxUnitSlug
-			? frozenApiUrl(site, release.label, joinPath("v1", "budget", ars, "plans", samplePlanYear, "units", taxUnitSlug))
 			: null;
 
 	// Supplemented plan years expose dedicated comparison pages and frozen original answers
@@ -290,8 +283,8 @@ export const GET: APIRoute = async ({ site }) => {
 			"",
 		);
 	}
-	if (primaryLensUrl && taxUnitUrl) {
-		const taxParts = [fill(t.workedTaxBody, { lensUrl: primaryLensUrl, taxUnitUrl })];
+	if (apiIncomeUrl) {
+		const taxParts = [fill(t.workedTaxBody, { incomeUrl: apiIncomeUrl })];
 		if (apiTaxOverviewUrl) {
 			taxParts.push(fill(t.workedTaxOverviewAddendum, { taxOverviewUrl: apiTaxOverviewUrl }));
 		}
@@ -490,6 +483,9 @@ export const GET: APIRoute = async ({ site }) => {
 		...(apiAccountsUrl && sampleAccountsYear !== null
 			? [`- ${fill(t.apiAccountsLabel, { year: sampleAccountsYear })}: ${apiAccountsUrl}`]
 			: [`- ${fill(t.apiAccountsMissingNote, { ars })}`]),
+		...(apiIncomeUrl && sampleIncomeYear !== null
+			? [`- ${fill(t.apiIncomeLabel, { year: sampleIncomeYear })}: ${apiIncomeUrl}`]
+			: []),
 		...(apiPlanUrl && samplePlanYear !== null
 			? [`- ${fill(t.apiPlanLabel, { year: samplePlanYear })}: ${apiPlanUrl}`]
 			: []),

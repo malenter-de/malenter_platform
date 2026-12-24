@@ -278,13 +278,16 @@ def _release_with_accounts(sample_release: PublishedRelease) -> PublishedRelease
             unit="eur",
         ),
     )
-    return replace(
+    from haushalt.income import compute_income_checks
+
+    merged = replace(
         sample_release,
         documents=(*sample_release.documents, doc_2024, doc_2025),
         units=(*sample_release.units, *extra_units),
         amounts=(*sample_release.amounts, *extra_amounts),
         accounts_checks=checks,
     )
+    return replace(merged, income_checks=compute_income_checks(merged))
 
 
 def test_budget_documents_and_plan_isolation_with_annual_accounts(
@@ -442,8 +445,8 @@ def test_freeze_release_writes_accounts_files_and_validates_all(
     assert f"v1/budget/{ars}/accounts/2025.json" in rel_paths
     # jahresabschluss must never be frozen as a plan unit.
     assert not any("jahresabschluss" in rel for rel in rel_paths)
-    # Total files = 20 plan/municipality files + 2 accounts files.
-    assert len(written) == 22
+    # Total files = 20 plan/municipality files + 2 accounts files + 5 income files.
+    assert len(written) == 27
 
 
 def _without_corrections(value: Any) -> Any:
@@ -464,6 +467,11 @@ def _without_corrections(value: Any) -> Any:
                 "plain_en",
                 "slug_de",
                 "slug_en",
+                "display_label",
+                "label_truncated",
+                "cash_effect",
+                "cash_effect_code",
+                "chart_source",
             )
             and not (is_kind and k == "total")
         }
@@ -484,12 +492,13 @@ def test_release_without_accounts_preserves_pre_accounts_baseline_byte_for_byte(
 
     rel_paths = {p.relative_to(out_dir).as_posix() for p in written}
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
-    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel}
+    income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
+    assert rel_paths == set(_PRE_ACCOUNTS_FROZEN_SHA256) | {tax_overview_rel} | income_rels
 
     budget_rel = f"v1/budget/{ars}.json"
     for path in written:
         rel = path.relative_to(out_dir).as_posix()
-        if rel == tax_overview_rel:
+        if rel == tax_overview_rel or rel in income_rels:
             continue
         raw = _encode(_without_corrections(json.loads(path.read_bytes())))
         if rel == budget_rel:
@@ -630,6 +639,22 @@ def test_freeze_from_db_rows_with_accounts_strips_padded_char64_and_matches_memo
                 ]
             elif "FROM published.haushalt_tax_overview" in q:
                 self._rows = []
+            elif "FROM published.haushalt_income_check" in q:
+                self._rows = [
+                    (
+                        f"{c.ars} ",
+                        c.fiscal_year,
+                        c.view_basis,
+                        c.section,
+                        c.slug_en,
+                        c.status,
+                        c.accounts_sum_eur,
+                        c.printed_row_eur,
+                        c.gap_eur,
+                        c.unreported_count,
+                    )
+                    for c in combined.income_checks
+                ]
             return self
 
         def fetchone(self) -> Any:
@@ -989,12 +1014,22 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
         {
             "item": "4021000",
             "label": "Gemeindeanteil Einkommenssteuer",
+            "display_label": "Gemeindeanteil Einkommenssteuer",
+            "label_truncated": False,
+            "cash_effect": None,
+            "cash_effect_code": None,
+            "chart_source": None,
             "page": 74,
             "amounts": [600, 700, 650, 0],
         },
         {
             "item": "4012000",
             "label": "Grundsteuer B ... Kostenumlagen vo",
+            "display_label": "Grundsteuer B ... Kostenumlagen vo",
+            "label_truncated": False,
+            "cash_effect": None,
+            "cash_effect_code": None,
+            "chart_source": None,
             "page": 74,
             "amounts": [350, 400, 400, 0],
         },
@@ -1009,12 +1044,22 @@ def test_get_accounts_items_order_signs_dashes_rounding_and_row_without_items(
         {
             "item": "5511000",
             "label": "Zinsen für Kassenkredite",
+            "display_label": "Zinsen für Kassenkredite",
+            "label_truncated": False,
+            "cash_effect": None,
+            "cash_effect_code": None,
+            "chart_source": None,
             "page": 83,
             "amounts": [20, 25, 15, None],
         },
         {
             "item": "5517000",
             "label": "Zinsen Kreditmarkt",
+            "display_label": "Zinsen Kreditmarkt",
+            "label_truncated": False,
+            "cash_effect": None,
+            "cash_effect_code": None,
+            "chart_source": None,
             "page": 83,
             "amounts": [30, 35, 30, 0],
         },

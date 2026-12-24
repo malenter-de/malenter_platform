@@ -29,6 +29,7 @@ import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
+	getIncome,
 	getLens,
 	getPlan,
 	getTaxOverview,
@@ -44,7 +45,6 @@ import {
 } from "../lib/api/index.ts";
 import { hasAccountsResult, indexLensTree, resolveYearContext, selectOverviewHighlights } from "../lib/budget.ts";
 import { prepareDirectory, validateUnitSynonymsAgainstTrees } from "../lib/directory.ts";
-import { findGeneralFinanceUnits, loadGeneralFinanceUnitDetails } from "../lib/income.ts";
 import { shortBasisWord } from "../lib/page-meta.ts";
 import { buildDirectoryContext } from "../lib/plan-header.ts";
 import {
@@ -122,14 +122,10 @@ const featuredTaskIndex =
 		: featuredPlan.lenses.includes("task")
 			? indexLensTree(await getLens(selected.area.ars, featuredYear.best.plan_year, "task"))
 			: null;
-const featuredAccounts = hasAccountsResult(featuredYear)
-	? await getAccounts(selected.area.ars, featuredYear.fiscal_year)
-	: null;
-const featuredGfUnits = featuredTaskIndex ? findGeneralFinanceUnits(featuredTaskIndex) : null;
-const featuredGfDetails =
-	featuredGfUnits && featuredGfUnits.allUnits.length > 0
-		? await loadGeneralFinanceUnitDetails(selected.area.ars, featuredYear.best.plan_year, featuredGfUnits.allUnits)
-		: new Map();
+const [featuredAccounts, featuredIncome] = await Promise.all([
+	hasAccountsResult(featuredYear) ? getAccounts(selected.area.ars, featuredYear.fiscal_year) : Promise.resolve(null),
+	getIncome(selected.area.ars, featuredYear.fiscal_year),
+]);
 const questionsModel = prepareQuestionsPageModel({
 	locale,
 	budget,
@@ -137,7 +133,7 @@ const questionsModel = prepareQuestionsPageModel({
 	featuredPlan,
 	featuredTaskIndex,
 	featuredAccounts,
-	generalFinanceDetails: featuredGfDetails,
+	featuredIncome,
 	financeStats,
 	topics,
 	questionsConfig,

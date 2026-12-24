@@ -1,7 +1,7 @@
 // Pure domain extraction and presentation preparation for annual-accounts
-// single-account breakdowns (both income kinds and expense kinds: Reqs 1, 2,
-// 3, 4, 5, 6, 8). Keeps all catalogue/formatter/chart-of-accounts logic out
-// of Svelte components.
+// single-account expense breakdowns (`prepareAccountsItemsTableModel` is also
+// reused by `income.ts` for the printed table and CSV download). Keeps all
+// catalogue/formatter/chart-of-accounts logic out of Svelte components.
 
 import type { ExplorerRow, ExplorerSegment, OuterRingProps } from "../components/LevelExplorer.svelte";
 import { copy } from "../copy/index.ts";
@@ -9,9 +9,6 @@ import type { Locale } from "../i18n/locales.ts";
 import {
 	accountsKindItemsCsvFileName,
 	expenseKindRoute,
-	incomeKindAnchorId,
-	incomeKindRoute,
-	incomeRoute,
 	type KindRouteRef,
 	tableCsvDataHref,
 	yearRoute,
@@ -19,15 +16,13 @@ import {
 import {
 	type AccountCashEffect,
 	type CashEffectDominanceSummary,
-	formatChartAccountLabel,
-	lookupAccountChart,
-	netAccountCorrectionPairs,
-	summarizeCashEffectDominance,
+	formatApiAccountLabel,
+	formatApiCashEffectDominance,
+	resolveApiCashEffectNote,
 } from "./accounts-chart.ts";
-import type { AccountsKindFigures, AnnualAccounts, RowBlock } from "./api/index.ts";
+import type { AccountsKindFigures, AnnualAccounts } from "./api/index.ts";
 import { countIndividualByAmounts, escapeCsvCell, PICTURE_ANCHOR, sumAmounts } from "./budget.ts";
-import { type ChartSlot, incomeColour, MAX_SHADED_SEGMENTS, type ShadeStep, shadeForRank } from "./colours.ts";
-import { sortIncomeKinds } from "./flow.ts";
+import { type ChartSlot, MAX_SHADED_SEGMENTS, type ShadeStep, shadeForRank } from "./colours.ts";
 import {
 	formatEuroExact,
 	formatEuroShort,
@@ -147,21 +142,19 @@ function findColumnIndices(accounts: AnnualAccounts): { actualIdx: number; updat
 	return { actualIdx, updatedPlanIdx };
 }
 
-function getKindRowsForSide(accounts: AnnualAccounts, side: AccountsKindSide): AccountsKindFigures[] {
-	const targetBlock: RowBlock = side === "income" ? "ordinary_income" : "ordinary_expenses";
-	const targetSign = side === "income" ? 1 : -1;
+function getExpenseKindRows(accounts: AnnualAccounts): AccountsKindFigures[] {
 	return accounts.result
 		.filter(
 			(r) =>
-				requireRowBlock(r, `accounts ${accounts.fiscal_year} row ${r.row}`) === targetBlock && r.sign === targetSign,
+				requireRowBlock(r, `accounts ${accounts.fiscal_year} row ${r.row}`) === "ordinary_expenses" && r.sign === -1,
 		)
 		.sort((a, b) => a.row - b.row);
 }
 
-/** Resolve plain display label and optional official printed label for an accounts kind row. */
+/** Resolve plain display label and optional official printed label for an accounts expense kind row. */
 export function resolveAccountsKindLabels(
 	kind: RowMetaLike & { row: number; label: string },
-	side: AccountsKindSide,
+	_side: "expenses",
 	locale: Locale,
 ): { plainLabel: string; plainLabelLang?: string; officialLabel?: string } {
 	const dataLang = locale === "de" ? undefined : "de";
@@ -175,23 +168,20 @@ export function resolveAccountsKindLabels(
 	if (trimmedPrinted) {
 		return { plainLabel: trimmedPrinted, plainLabelLang: dataLang, officialLabel: undefined };
 	}
-	const fallback =
-		side === "income"
-			? fill(copy[locale].income.kindFallbackLabel, { row: kind.row })
-			: fill(copy[locale].expenseKind.kindFallbackLabel, { row: kind.row });
+	const fallback = fill(copy[locale].expenseKind.kindFallbackLabel, { row: kind.row });
 	return { plainLabel: fallback, plainLabelLang: undefined, officialLabel: undefined };
 }
 
 /**
- * Return the row numbers of an annual-accounts result statement that carry
+ * Return the expense row numbers of an annual-accounts result statement that carry
  * single-account breakdowns (`items.length > 0`) and a non-zero closing-year
  * figure (or non-zero closing-year items).
  */
-export function collectAccountsDrilldownRows(accounts: AnnualAccounts, side: AccountsKindSide): number[] {
+export function collectAccountsDrilldownRows(accounts: AnnualAccounts, _side: "expenses"): number[] {
 	const { actualIdx } = findColumnIndices(accounts);
 	if (actualIdx === -1) return [];
 	const rows: number[] = [];
-	for (const kind of getKindRowsForSide(accounts, side)) {
+	for (const kind of getExpenseKindRows(accounts)) {
 		if (!kind.items || kind.items.length === 0) continue;
 		const rowActual = actualIdx < kind.amounts.length ? (kind.amounts[actualIdx] ?? null) : null;
 		const hasNonZeroItem = kind.items.some((it) => {
@@ -237,16 +227,16 @@ export function formatTopAccountsPreview(
 		.join(", ");
 }
 
-/** Extract every single account, chart-of-accounts flags, sums, rounding diff and overview preview for one row. */
+/** Extract every single account, chart-of-accounts flags, sums, rounding diff and overview preview for one expense row. */
 export function extractAccountsKindBreakdown(
 	accounts: AnnualAccounts,
 	row: number,
-	side: AccountsKindSide,
+	side: "expenses",
 	locale: Locale,
 ): ExtractedAccountsKindBreakdown | null {
 	const { actualIdx, updatedPlanIdx } = findColumnIndices(accounts);
 	if (actualIdx === -1) return null;
-	const kindRow = getKindRowsForSide(accounts, side).find((r) => r.row === row);
+	const kindRow = getExpenseKindRows(accounts).find((r) => r.row === row);
 	if (!kindRow?.items || kindRow.items.length === 0) return null;
 
 	const { plainLabel, plainLabelLang, officialLabel } = resolveAccountsKindLabels(kindRow, side, locale);
@@ -260,8 +250,8 @@ export function extractAccountsKindBreakdown(
 		const updatedPlan =
 			updatedPlanIdx !== -1 && updatedPlanIdx < it.amounts.length ? (it.amounts[updatedPlanIdx] ?? null) : null;
 		const diff = actual !== null && updatedPlan !== null ? actual - updatedPlan : null;
-		const formatted = formatChartAccountLabel(it.item, it.label, locale);
-		const chart = lookupAccountChart(it.item, locale);
+		const formatted = formatApiAccountLabel(it, locale);
+		const { note: cashEffectNote } = resolveApiCashEffectNote(it.cash_effect_code, locale);
 		return {
 			item: it.item,
 			printedLabel: it.label,
@@ -269,8 +259,8 @@ export function extractAccountsKindBreakdown(
 			labelLang: formatted.labelLang,
 			isUnnamed: formatted.isUnnamed,
 			isTruncatedInPlan: formatted.isTruncatedInPlan,
-			cashEffect: chart.cashEffect,
-			cashEffectNote: chart.cashEffectNote,
+			cashEffect: it.cash_effect ?? null,
+			cashEffectNote,
 			actual,
 			updatedPlan,
 			diff,
@@ -289,8 +279,8 @@ export function extractAccountsKindBreakdown(
 		return a.item.localeCompare(b.item, "de-DE");
 	});
 
-	const itemsActualSum = sumAmounts(items.map((it) => it.actual).filter((v): v is number => v !== null));
-	const itemsUpdatedPlanSum = sumAmounts(items.map((it) => it.updatedPlan).filter((v): v is number => v !== null));
+	const itemsActualSum = kindRow.items_actual_sum_eur ?? null;
+	const itemsUpdatedPlanSum = kindRow.items_updated_plan_sum_eur ?? null;
 	const roundingDiffActual = rowActual !== null && itemsActualSum !== null ? rowActual - itemsActualSum : 0;
 	const roundingDiffPlan =
 		rowUpdatedPlan !== null && itemsUpdatedPlanSum !== null ? rowUpdatedPlan - itemsUpdatedPlanSum : 0;
@@ -298,29 +288,36 @@ export function extractAccountsKindBreakdown(
 	const hasUpdatedPlan =
 		updatedPlanIdx !== -1 && (rowUpdatedPlan !== null || items.some((it) => it.updatedPlan !== null));
 
-	// Net correction pairs per matter for dominance, overview preview, ring, and ranked list
-	// while keeping `items` untouched so the printed table and CSV preserve every printed row.
-	const nettedItems: AccountsNettedBreakdownItem[] = netAccountCorrectionPairs(
-		items.map((it) => ({ ...it, amount: it.actual })),
-	)
-		.map((entry) => ({
-			...entry.base,
-			actual: entry.amount,
-			mergedItems: entry.mergedItems,
-		}))
-		.sort((a, b) => {
-			const av = a.actual ?? Number.NEGATIVE_INFINITY;
-			const bv = b.actual ?? Number.NEGATIVE_INFINITY;
-			if (bv !== av) return bv - av;
-			return a.item.localeCompare(b.item, "de-DE");
-		});
-
-	const dominance = summarizeCashEffectDominance({
-		items: items.map((it) => ({ item: it.item, label: it.label, amount: it.actual })),
-		rowTotal: rowActual,
-		side,
-		locale,
+	// Per-matter netted items and dominance verdict come pre-computed from the backend
+	// (`AccountsKindFigures.netted_items`, `cash_effect_dominance`); `items` stays untouched
+	// so the printed table and CSV preserve every printed row.
+	const itemsByCode = new Map<string, AccountsBreakdownItem>();
+	for (const it of items) {
+		if (!itemsByCode.has(it.item)) itemsByCode.set(it.item, it);
+	}
+	const rawNetted = kindRow.netted_items ?? [];
+	const nettedItems: AccountsNettedBreakdownItem[] = rawNetted.map((entry) => {
+		const matched = itemsByCode.get(entry.item);
+		const formatted = formatApiAccountLabel(entry, locale);
+		const { note: cashEffectNote } = resolveApiCashEffectNote(entry.cash_effect_code, locale);
+		return {
+			item: entry.item,
+			printedLabel: entry.label,
+			label: formatted.label,
+			labelLang: formatted.labelLang,
+			isUnnamed: formatted.isUnnamed,
+			isTruncatedInPlan: formatted.isTruncatedInPlan,
+			cashEffect: entry.cash_effect ?? null,
+			cashEffectNote,
+			actual: entry.amount_eur,
+			updatedPlan: matched?.updatedPlan ?? null,
+			diff: matched?.diff ?? null,
+			page: matched?.page ?? 0,
+			mergedItems: [...entry.merged_items],
+		};
 	});
+
+	const dominance = formatApiCashEffectDominance(kindRow.cash_effect_dominance, side, locale);
 	const previewCandidates = nettedItems
 		.filter((it) => it.actual !== null && it.actual > 0)
 		.map((it) => ({ label: it.label, amount: it.actual as number, isTruncatedInPlan: it.isTruncatedInPlan }));
@@ -478,9 +475,9 @@ export function prepareAccountsItemsTableModel(
 }
 
 /**
- * Prepare LevelExplorer props for an annual-accounts income-kind or expense-kind
- * drill-down page. The centre figure is ALWAYS the exact printed row total so
- * it equals the overview / flow figure to the euro.
+ * Prepare LevelExplorer props for an annual-accounts expense-kind drill-down
+ * page. The centre figure is ALWAYS the exact printed row total so it equals
+ * the overview / flow figure to the euro.
  */
 export function prepareAccountsKindExplorer(params: {
 	accounts: AnnualAccounts;
@@ -491,7 +488,6 @@ export function prepareAccountsKindExplorer(params: {
 	const { accounts, breakdown, drilldownRows, locale } = params;
 	const t = copy[locale];
 	const fiscalYear = accounts.fiscal_year;
-	const isIncome = breakdown.side === "income";
 
 	// Keep per-matter netted items with non-zero actual amount in the ranked explorer list and ring
 	// (zero-netted correction pairs and zero-only rows stay in the exact printed table below).
@@ -520,10 +516,10 @@ export function prepareAccountsKindExplorer(params: {
 			? Math.max(positiveTotal, totalDisplay ?? 0)
 			: totalDisplay;
 
-	const slotForIndex = (idx: number): { slot: ChartSlot; shade?: ShadeStep } => {
-		if (isIncome) return incomeColour(idx);
-		return { slot: "neutral", shade: shadeForRank(idx) };
-	};
+	const slotForIndex = (idx: number): { slot: ChartSlot; shade?: ShadeStep } => ({
+		slot: "neutral",
+		shade: shadeForRank(idx),
+	});
 
 	let positiveIdx = 0;
 	const rows: ExplorerRow[] = activeItems.map((it, idx) => {
@@ -642,12 +638,12 @@ export function prepareAccountsKindExplorer(params: {
 				})
 			: undefined;
 
-	// Outer context ring showing this kind's share of total ordinary income/expenses.
+	// Outer context ring showing this expense kind's share of total ordinary expenses.
 	const { actualIdx } = findColumnIndices(accounts);
-	const siblingRaw = getKindRowsForSide(accounts, breakdown.side)
+	const siblings = getExpenseKindRows(accounts)
 		.map((k) => {
 			const amt = actualIdx !== -1 && actualIdx < k.amounts.length ? (k.amounts[actualIdx] ?? null) : null;
-			const labels = resolveAccountsKindLabels(k, breakdown.side, locale);
+			const labels = resolveAccountsKindLabels(k, "expenses", locale);
 			return {
 				row: k.row,
 				label: labels.plainLabel,
@@ -660,15 +656,11 @@ export function prepareAccountsKindExplorer(params: {
 				amount: amt ?? 0,
 			};
 		})
-		.filter((k) => k.amount > 0);
-	const siblings = isIncome
-		? sortIncomeKinds(siblingRaw)
-		: [...siblingRaw].sort((a, b) => b.amount - a.amount || a.row - b.row);
+		.filter((k) => k.amount > 0)
+		.sort((a, b) => b.amount - a.amount || a.row - b.row);
 	const siblingsTotal = sumAmounts(siblings.map((k) => k.amount));
 
-	const parentHref = isIncome
-		? `${incomeRoute(locale, fiscalYear, "default")}#${PICTURE_ANCHOR}`
-		: `${yearRoute(locale, fiscalYear, "default")}#${t.flow.sectionId}`;
+	const parentHref = `${yearRoute(locale, fiscalYear, "default")}#${t.flow.sectionId}`;
 
 	let outerRing: OuterRingProps | null = null;
 	if (siblingsTotal !== null && siblingsTotal > 0) {
@@ -687,12 +679,8 @@ export function prepareAccountsKindExplorer(params: {
 			const sliceHref = isCurrent
 				? undefined
 				: drilldownRows.has(sib.row)
-					? isIncome
-						? `${incomeKindRoute(locale, fiscalYear, sib, "default")}#${PICTURE_ANCHOR}`
-						: `${expenseKindRoute(locale, fiscalYear, sib)}#${PICTURE_ANCHOR}`
-					: isIncome
-						? `${incomeRoute(locale, fiscalYear, "default")}#${incomeKindAnchorId(sib, locale)}`
-						: undefined;
+					? `${expenseKindRoute(locale, fiscalYear, sib)}#${PICTURE_ANCHOR}`
+					: undefined;
 			slices.push({ startAngle, endAngle, title, titleLang: sibLang, href: sliceHref });
 			if (isCurrent) {
 				highlight = { startAngle, endAngle, title, titleLang: sibLang };
@@ -703,10 +691,10 @@ export function prepareAccountsKindExplorer(params: {
 			outerRing = {
 				slices,
 				highlight,
-				colorSlot: isIncome ? incomeColour().slot : "neutral",
+				colorSlot: "neutral",
 				nodeName: breakdown.plainLabel,
 				nodeNameLang: breakdown.plainLabelLang,
-				shareNoteAfter: fill(isIncome ? t.income.outerRingNote : t.expenseKind.outerRingNote, {
+				shareNoteAfter: fill(t.expenseKind.outerRingNote, {
 					share: formatPct(shareOfWhole),
 				}),
 			};
@@ -734,18 +722,14 @@ export function prepareAccountsKindExplorer(params: {
 		segments,
 		outerRing,
 		otherNote,
-		ringNote: hasNegative
-			? isIncome
-				? t.income.negativeAccountRingNote
-				: t.expenseKind.negativeAccountRingNote
-			: undefined,
+		ringNote: hasNegative ? t.expenseKind.negativeAccountRingNote : undefined,
 		centreAmountShort: shortAmount,
 		centreAmountExact: exactAmount,
 		centreLabel: breakdown.plainLabel,
 		centreLabelLang: breakdown.plainLabelLang,
 		maxSvgWidth: 620,
 		parentHref,
-		parentLabel: isIncome ? t.income.ringParentShortLabel : t.expenseKind.ringParentShortLabel,
+		parentLabel: t.expenseKind.ringParentShortLabel,
 		parentLabelLang: undefined,
 		pictureSwitchLegend: t.explorer.pictureSwitchLegend,
 		pictureRingLabel: t.explorer.pictureRing,

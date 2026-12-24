@@ -19,12 +19,13 @@ import {
 	topicRoute,
 	topicYearsCsvFileName,
 } from "../i18n/routes.ts";
-import { formatChartAccountLabel } from "./accounts-chart.ts";
+import { formatApiAccountLabel } from "./accounts-chart.ts";
 import type {
 	AnnualAccounts,
 	Budget,
 	Document,
 	Node,
+	RowBlock,
 	SupplementRef,
 	Table,
 	TaxOverview,
@@ -55,7 +56,22 @@ import {
 	formatShareRounded,
 	formatSignedChangeExact,
 } from "./format.ts";
-import type { AccountUnitSource, TaxOverviewFallbackMeta } from "./income.ts";
+export interface AccountUnitSource {
+	slug: string;
+	code: string | null;
+	name: string;
+	pages: number[];
+	hasNullPage?: boolean;
+}
+
+export interface TaxOverviewFallbackMeta {
+	supplement: number;
+	sourcePlanYear: number;
+	page: number;
+	precisionEur: number;
+	documentSha256: string;
+}
+
 import {
 	type ItemCourseBasis,
 	type PreparedItemsCourse,
@@ -652,8 +668,12 @@ export function buildTopicPartsSupplementNotice(params: {
 		}
 		if (accountParts?.mode === "unreported") return null;
 		const patterns = topic.items ?? [];
+		const blockSlugFilter =
+			accountParts && accountParts.coveredBlockSlugs.length > 0 ? accountParts.coveredBlockSlugs : undefined;
 		const rowFilter =
-			accountParts && accountParts.coveredRows.length > 0 ? new Set(accountParts.coveredRows) : undefined;
+			!blockSlugFilter && accountParts && accountParts.coveredRows.length > 0
+				? new Set(accountParts.coveredRows)
+				: undefined;
 		const itemFilter = topic.itemsGroupRest
 			? () => true
 			: (line: { row: number; item: string | null; label: string }) =>
@@ -662,6 +682,7 @@ export function buildTopicPartsSupplementNotice(params: {
 			details: currentUnitDetails,
 			unitSlugs: [...currentUnitDetails.keys()],
 			rowFilter,
+			blockSlugFilter,
 			itemFilter,
 			col,
 			planYear,
@@ -869,6 +890,8 @@ export interface TopicDroppedOriginalItem {
 	label: string;
 	labelLang?: string;
 	row: number;
+	block?: RowBlock;
+	slugEn?: string;
 	rowLabel: string | null;
 	originalAmount: number;
 	unitSlug: string;
@@ -930,6 +953,8 @@ export interface ResolvedTopicAccounts {
 	changedSupplementNumber: number | null;
 	/** Distinct row numbers covered by this topic (used to scope SupplementNotice). */
 	coveredRows: number[];
+	/** Distinct statutory `(block, slug_en)` pairs covered by this topic (safe across mixed 26/27-row forms). */
+	coveredBlockSlugs: { block: RowBlock; slugEn: string }[];
 	sources: AccountUnitSource[];
 	unreportedCount: number;
 	/** Set when dropped single accounts come from a supplementary budget's preliminary-report tax overview. */
@@ -1029,6 +1054,16 @@ export function extractTopicAccountParts(params: {
 	const cutToZeroByKey = new Map<string, TopicCutToZeroItem>();
 	const droppedOriginalItems: TopicDroppedOriginalItem[] = [];
 	const coveredRowsSet = new Set<number>();
+	const coveredBlockSlugsMap = new Map<string, { block: RowBlock; slugEn: string }>();
+	const recordCoveredRow = (rowNo: number, line?: Table["lines"][number] | null) => {
+		coveredRowsSet.add(rowNo);
+		if (line?.block && line.slug_en) {
+			const key = `${line.block}:${line.slug_en}`;
+			if (!coveredBlockSlugsMap.has(key)) {
+				coveredBlockSlugsMap.set(key, { block: line.block, slugEn: line.slug_en });
+			}
+		}
+	};
 	const sourcesBySlug = new Map<
 		string,
 		{ code: string | null; name: string; pages: Set<number>; hasNullPage: boolean }
@@ -1072,20 +1107,38 @@ export function extractTopicAccountParts(params: {
 	const recordAccountLine = (args: {
 		itemCode: string;
 		label: string;
+		displayLabel?: string | null;
+		labelTruncated?: boolean;
 		amount: number;
 		originalAmount: number;
 		rowNo: number;
+		rowMetaLine?: Table["lines"][number] | null;
 		detail: UnitDetail;
 		unitNode: Node;
 		page: number | null;
 	}) => {
-		const { itemCode, label, amount, originalAmount, rowNo, detail, unitNode, page } = args;
+		const {
+			itemCode,
+			label,
+			displayLabel,
+			labelTruncated,
+			amount,
+			originalAmount,
+			rowNo,
+			rowMetaLine,
+			detail,
+			unitNode,
+			page,
+		} = args;
 		const matched = patterns.some((pat) => itemMatchesPattern({ item: itemCode || null, label }, pat));
 		if (matched) {
-			coveredRowsSet.add(rowNo);
+			recordCoveredRow(rowNo, rowMetaLine);
 			const formatted =
 				label.trim().length > 0
-					? formatChartAccountLabel(itemCode, label, locale)
+					? formatApiAccountLabel(
+							{ item: itemCode, label, display_label: displayLabel, label_truncated: labelTruncated },
+							locale,
+						)
 					: { label: normalizePrintedLabel(label), labelLang: dataLang };
 			const cleanLabel = formatted.label;
 			const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
@@ -1115,7 +1168,7 @@ export function extractTopicAccountParts(params: {
 				});
 			}
 		} else if (topic.itemsGroupRest) {
-			coveredRowsSet.add(rowNo);
+			recordCoveredRow(rowNo, rowMetaLine);
 			const linePage = page ?? 0;
 			touchSource(detail, unitNode, page);
 			unmatchedLines.push({ amount, originalAmount, unitSlug: detail.unit.slug, page: linePage });
@@ -1188,6 +1241,7 @@ export function extractTopicAccountParts(params: {
 								amount: obs.amount_eur,
 								originalAmount: obs.amount_eur,
 								rowNo,
+								rowMetaLine: itemLines[0],
 								detail,
 								unitNode,
 								page: unitPage > 0 ? unitPage : null,
@@ -1244,6 +1298,7 @@ export function extractTopicAccountParts(params: {
 									amount: obs.amount_eur,
 									originalAmount: obs.amount_eur,
 									rowNo,
+									rowMetaLine: itemLines[0],
 									detail,
 									unitNode,
 									page: unitPage > 0 ? unitPage : null,
@@ -1251,7 +1306,7 @@ export function extractTopicAccountParts(params: {
 							}
 							if (partial.remainderAmount > 0 && topic.itemsGroupRest) {
 								hasCalculatedRemainder = true;
-								coveredRowsSet.add(rowNo);
+								recordCoveredRow(rowNo, itemLines[0]);
 								touchSource(detail, unitNode, unitPage > 0 ? unitPage : null);
 								unmatchedLines.push({
 									amount: partial.remainderAmount,
@@ -1307,7 +1362,7 @@ export function extractTopicAccountParts(params: {
 							const itemCode = line.item?.trim() ?? "";
 							const formatted =
 								line.label.trim().length > 0
-									? formatChartAccountLabel(itemCode, line.label, locale)
+									? formatApiAccountLabel(line, locale)
 									: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 							const cleanLabel = formatted.label;
 							rowDroppedTopicItems.push({
@@ -1316,6 +1371,8 @@ export function extractTopicAccountParts(params: {
 								label: cleanLabel,
 								labelLang: formatted.labelLang,
 								row: rowNo,
+								block: rowHeader?.line.block ?? line.block,
+								slugEn: rowHeader?.line.slug_en ?? line.slug_en,
 								rowLabel,
 								originalAmount: origAmt,
 								unitSlug: detail.unit.slug,
@@ -1332,7 +1389,7 @@ export function extractTopicAccountParts(params: {
 
 				if (topicNonZeroOrigCount === 0) continue;
 
-				coveredRowsSet.add(rowNo);
+				recordCoveredRow(rowNo, rowHeader?.line ?? itemLines[0]);
 				if (rowSuppNum !== null && (droppedSupplementNumber === null || rowSuppNum > droppedSupplementNumber)) {
 					droppedSupplementNumber = rowSuppNum;
 				}
@@ -1399,7 +1456,7 @@ export function extractTopicAccountParts(params: {
 					if (rep && rep.amount_eur !== null && rep.amount_eur !== 0) {
 						const matchedZero = patterns.some((pat) => itemMatchesPattern(line, pat));
 						if (matchedZero || topic.itemsGroupRest) {
-							coveredRowsSet.add(rowNo);
+							recordCoveredRow(rowNo, line);
 							itemsHadReplaced = true;
 							itemsOriginalSum += rep.amount_eur;
 							if (
@@ -1419,7 +1476,7 @@ export function extractTopicAccountParts(params: {
 								const itemCode = line.item?.trim() ?? "";
 								const formatted =
 									line.label.trim().length > 0
-										? formatChartAccountLabel(itemCode, line.label, locale)
+										? formatApiAccountLabel(line, locale)
 										: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
 								const cleanLabel = formatted.label;
 								const key = itemCode ? `item:${itemCode}` : `lbl:${normalizeSearchText(cleanLabel)}`;
@@ -1462,9 +1519,12 @@ export function extractTopicAccountParts(params: {
 					recordAccountLine({
 						itemCode: line.item?.trim() ?? "",
 						label: line.label,
+						displayLabel: line.display_label,
+						labelTruncated: line.label_truncated,
 						amount: amt,
 						originalAmount: origAmt,
 						rowNo,
+						rowMetaLine: line,
 						detail,
 						unitNode,
 						page: line.page,
@@ -1490,6 +1550,7 @@ export function extractTopicAccountParts(params: {
 		...(info.hasNullPage ? { hasNullPage: true } : {}),
 	}));
 	const coveredRows = [...coveredRowsSet].sort((a, b) => a - b);
+	const coveredBlockSlugs = [...coveredBlockSlugsMap.values()];
 
 	if (hasPartialDroppedRow) {
 		return {
@@ -1501,6 +1562,7 @@ export function extractTopicAccountParts(params: {
 			droppedSupplementNumber,
 			changedSupplementNumber,
 			coveredRows,
+			coveredBlockSlugs,
 			sources,
 			unreportedCount,
 		};
@@ -1553,6 +1615,7 @@ export function extractTopicAccountParts(params: {
 				droppedSupplementNumber,
 				changedSupplementNumber,
 				coveredRows,
+				coveredBlockSlugs,
 				sources,
 				unreportedCount,
 			};
@@ -1566,6 +1629,7 @@ export function extractTopicAccountParts(params: {
 			droppedSupplementNumber,
 			changedSupplementNumber,
 			coveredRows,
+			coveredBlockSlugs,
 			sources,
 			unreportedCount,
 		};
@@ -1592,6 +1656,7 @@ export function extractTopicAccountParts(params: {
 		droppedSupplementNumber,
 		changedSupplementNumber,
 		coveredRows,
+		coveredBlockSlugs,
 		sources,
 		unreportedCount,
 		...(taxOverviewSource
@@ -2424,7 +2489,7 @@ export function prepareTopicItemsCourse(params: {
 		}
 		const resolvedLabel =
 			!meta.label.trim() && meta.itemCode
-				? formatChartAccountLabel(meta.itemCode, "", locale)
+				? formatApiAccountLabel({ item: meta.itemCode, label: "", display_label: null }, locale)
 				: { label: meta.label, labelLang: meta.labelLang };
 		return {
 			id: key.replace(/[^a-z0-9_-]+/gi, "-"),

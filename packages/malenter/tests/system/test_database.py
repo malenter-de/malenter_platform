@@ -780,6 +780,51 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.haushalt_income_check", "view_basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_income_check (
+                        release_id, ars, fiscal_year, view_basis, section, slug_en,
+                        status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, %s, 'income_kind', 'taxes',
+                        'exact', 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_income_check", "section"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_income_check (
+                        release_id, ars, fiscal_year, view_basis, section, slug_en,
+                        status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', %s, 'taxes',
+                        'exact', 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.haushalt_income_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.haushalt_income_check (
+                        release_id, ars, fiscal_year, view_basis, section, slug_en,
+                        status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count
+                    ) VALUES (
+                        %s, '999990000001', 2024, 'default', 'income_kind', 'taxes',
+                        %s, 100, 100, 0, 0
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.haushalt_correction", "kind"): lambda c, val: (
                 c.execute(
                     """

@@ -121,7 +121,12 @@
 					"plain_de": "Laufende Einnahmen",
 					"plain_en": "Operating income",
 					"slug_de": "laufende-einnahmen",
-					"slug_en": "operating-income"
+					"slug_en": "operating-income",
+					"display_label": "Summe der Erträge",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 18,
@@ -136,7 +141,12 @@
 					"plain_de": "Laufende Ausgaben",
 					"plain_en": "Operating expenses",
 					"slug_de": "laufende-ausgaben",
-					"slug_en": "operating-expenses"
+					"slug_en": "operating-expenses",
+					"display_label": "Summe der Aufwendungen",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				},
 				{
 					"row": 26,
@@ -151,7 +161,12 @@
 					"plain_de": "Ergebnis",
 					"plain_en": "Result",
 					"slug_de": "ergebnis",
-					"slug_en": "result"
+					"slug_en": "result",
+					"display_label": "Ergebnis",
+					"label_truncated": false,
+					"cash_effect": null,
+					"cash_effect_code": null,
+					"chart_source": null
 				}
 			]
 		}

@@ -1151,12 +1151,306 @@ function createRealSizeBriefInputs() {
 		},
 	];
 
+	const buildSynthIncomeView = (fyEntry, mode) => {
+		const useAcc = mode === "default" && fyEntry.accounts !== null && accountsByYear.has(fyEntry.fiscal_year);
+		const src = mode === "planned" ? fyEntry.planned : fyEntry.best;
+		const makeCheck = (sum, printed) => {
+			if (sum === null || printed === null) {
+				return {
+					status: "unverified",
+					accounts_sum_eur: sum,
+					printed_row_eur: printed,
+					gap_eur: null,
+					unreported_count: 0,
+				};
+			}
+			const gap = printed - sum;
+			return {
+				status: gap === 0 ? "exact" : "mismatch",
+				accounts_sum_eur: sum,
+				printed_row_eur: printed,
+				gap_eur: gap,
+				unreported_count: 0,
+			};
+		};
+		const toCourse = (list, amtField) =>
+			list.map((a) => ({
+				key: a.item ? `item:${a.item}` : `lbl:${a.label.toLowerCase()}`,
+				item: a.item,
+				label: a.label,
+				display_label: a.display_label,
+				label_truncated: a.label_truncated,
+				amount_eur: a[amtField],
+			}));
+		const toNetted = (list) =>
+			list.map((a) => ({
+				item: a.item,
+				label: a.label,
+				display_label: a.display_label,
+				label_truncated: a.label_truncated,
+				cash_effect: a.cash_effect,
+				cash_effect_code: a.cash_effect_code,
+				chart_source: a.chart_source,
+				amount_eur: a.amount_eur,
+				merged_items: [a.item],
+			}));
+
+		if (useAcc) {
+			const acc = accountsByYear.get(fyEntry.fiscal_year);
+			const kinds = (acc.result ?? [])
+				.filter((k) => k.block === "ordinary_income")
+				.map((k) => ({
+					row: k.row,
+					label: k.label,
+					sign: 1,
+					block: "ordinary_income",
+					total: false,
+					plain_de: k.plain_de,
+					plain_en: k.plain_en,
+					slug_de: k.slug_de,
+					slug_en: k.slug_en,
+					amount_eur: k.amounts[0] ?? null,
+					has_drilldown: false,
+					breakdown_source: "none",
+					accounts: [],
+					other_units: [],
+					other_units_sum_eur: 0,
+					unallocated_amount_eur: null,
+					dropped_original_accounts: [],
+					all_dropped_original_accounts: [],
+					dropped_supplement_number: null,
+					check: makeCheck(null, k.amounts[0] ?? null),
+					sources: [],
+					tax_overview_source: null,
+					netted_accounts: [],
+					course_accounts: [],
+					dropped_course_accounts: [],
+					cash_effect_dominance: null,
+					dropped_original_total_eur: null,
+				}));
+			const reportedVals = kinds.map((k) => k.amount_eur).filter((v) => v !== null);
+			return {
+				source_basis: "accounts",
+				source_plan_year: fyEntry.best.role === "actual" ? fyEntry.best.plan_year : null,
+				column_role: "actual",
+				is_accounts_only: fyEntry.best.role !== "actual",
+				printed_total_eur: acc.totals.income ?? null,
+				total_reported_eur: reportedVals.length ? reportedVals.reduce((s, v) => s + v, 0) : null,
+				kinds,
+				drilldown_slugs_en: [],
+				general_finance_unit_slugs: [],
+				levies: null,
+			};
+		}
+		if (!src) return null;
+		const snap = snapshots.get(src.plan_year);
+		if (!snap) return null;
+		const root = snap.taskIndex.root;
+		const colIdx = root.figures.findIndex((f) => f.fiscal_year === fyEntry.fiscal_year && f.role === src.role);
+		const gfDetail = detailsByPlanYear.get(src.plan_year)?.get("produktbudget-100001") ?? null;
+		const gfTbl = gfDetail?.tables?.[0] ?? null;
+		const gfColIdx = gfTbl
+			? gfTbl.columns.findIndex((c) => c.fiscal_year === fyEntry.fiscal_year && c.role === src.role)
+			: -1;
+		const unitSlug = gfDetail?.unit.slug ?? "produktbudget-100001";
+		const unitCode = gfDetail?.unit.code ?? null;
+		const unitName = gfDetail?.unit.name ?? "Allgemeine Finanzwirtschaft";
+
+		const collectRowAccounts = (rowNum) => {
+			const accounts = [];
+			const dropped = [];
+			let suppNum = null;
+			const pages = new Set();
+			if (gfTbl && gfColIdx !== -1 && gfDetail) {
+				for (const line of gfTbl.lines) {
+					if (line.row !== rowNum || !line.item) continue;
+					const amt = line.amounts[gfColIdx];
+					const rep = line.replaced?.[gfColIdx];
+					const eff = line.cash_effect === "non_cash" || line.cash_effect === "internal" ? line.cash_effect : null;
+					const page = typeof line.page === "number" ? line.page : 0;
+					if (typeof amt === "number") {
+						if (page > 0) pages.add(page);
+						accounts.push({
+							unit_slug: unitSlug,
+							unit_code: unitCode,
+							unit_name: unitName,
+							row: rowNum,
+							item: line.item,
+							label: line.label,
+							display_label: line.display_label ?? null,
+							label_truncated: Boolean(line.label_truncated),
+							cash_effect: eff,
+							cash_effect_code: line.cash_effect_code ?? null,
+							chart_source: line.chart_source ?? null,
+							amount_eur: amt,
+							page,
+							is_row_fallback: false,
+						});
+					} else if (rep && typeof rep.amount_eur === "number") {
+						const repSupp = rep.supplement ?? 1;
+						suppNum = suppNum === null ? repSupp : Math.max(suppNum, repSupp);
+						dropped.push({
+							unit_slug: unitSlug,
+							unit_code: unitCode,
+							unit_name: unitName,
+							row: rowNum,
+							item: line.item,
+							label: line.label,
+							display_label: line.display_label ?? null,
+							label_truncated: Boolean(line.label_truncated),
+							cash_effect: eff,
+							cash_effect_code: line.cash_effect_code ?? null,
+							chart_source: line.chart_source ?? null,
+							original_amount_eur: rep.amount_eur,
+							page: rep.page ?? line.page ?? null,
+						});
+					}
+				}
+			}
+			return { accounts, dropped, suppNum, pages: [...pages].sort((a, b) => a - b) };
+		};
+
+		const kinds = (root.kinds ?? [])
+			.filter((k) => k.block === "ordinary_income")
+			.map((k) => {
+				const amount = colIdx !== -1 ? (k.amounts[colIdx] ?? null) : null;
+				const { accounts, dropped, suppNum, pages } = collectRowAccounts(k.row);
+				const sum = accounts.length ? accounts.reduce((s, a) => s + a.amount_eur, 0) : null;
+				const droppedTotal = dropped.length ? dropped.reduce((s, a) => s + a.original_amount_eur, 0) : null;
+				const breakdownSource = accounts.length ? "unit_accounts" : dropped.length ? "row_fallback" : "none";
+				return {
+					row: k.row,
+					label: k.label,
+					sign: 1,
+					block: "ordinary_income",
+					total: false,
+					plain_de: k.plain_de,
+					plain_en: k.plain_en,
+					slug_de: k.slug_de,
+					slug_en: k.slug_en,
+					amount_eur: amount,
+					has_drilldown: accounts.length > 0 && amount !== null && amount > 0,
+					breakdown_source: breakdownSource,
+					accounts,
+					other_units: [],
+					other_units_sum_eur: 0,
+					unallocated_amount_eur: null,
+					dropped_original_accounts: dropped,
+					all_dropped_original_accounts: dropped,
+					dropped_supplement_number: suppNum,
+					check: makeCheck(sum, amount),
+					sources: accounts.length ? [{ slug: unitSlug, code: unitCode, name: unitName, pages }] : [],
+					tax_overview_source: null,
+					netted_accounts: toNetted(accounts),
+					course_accounts: toCourse(accounts, "amount_eur"),
+					dropped_course_accounts: toCourse(dropped, "original_amount_eur"),
+					cash_effect_dominance: null,
+					dropped_original_total_eur: droppedTotal,
+				};
+			});
+
+		const yearTaxes = kinds.find((k) => k.slug_en === "taxes")?.amount_eur ?? null;
+		let levies = null;
+		if (gfTbl && gfColIdx !== -1 && gfDetail) {
+			const lev = collectRowAccounts(15);
+			const row15Line = gfTbl.lines.find((l) => l.row === 15 && !l.item);
+			const printed15 = row15Line ? (row15Line.amounts[gfColIdx] ?? null) : null;
+			const levSum = lev.accounts.length ? lev.accounts.reduce((s, a) => s + a.amount_eur, 0) : null;
+			const levyAccounts = lev.accounts.map((a) => ({
+				unit_slug: a.unit_slug,
+				unit_code: a.unit_code,
+				unit_name: a.unit_name,
+				row: a.row,
+				item: a.item,
+				label: a.label,
+				display_label: a.display_label,
+				label_truncated: a.label_truncated,
+				cash_effect: a.cash_effect,
+				cash_effect_code: a.cash_effect_code,
+				chart_source: a.chart_source,
+				amount_eur: a.amount_eur,
+				share_of_taxes: yearTaxes && yearTaxes > 0 ? a.amount_eur / yearTaxes : null,
+				is_district_levy: a.item.startsWith("5372"),
+				page: a.page,
+				is_other_units_summary: false,
+			}));
+			const kreis = levyAccounts.find((a) => a.is_district_levy) ?? null;
+			levies = {
+				year_taxes_eur: yearTaxes,
+				transfers: {
+					row: 15,
+					row_label: row15Line?.label ?? "Transferaufwendungen",
+					block: "ordinary_expenses",
+					slug_en: "grants-and-levies",
+					accounts: levyAccounts,
+					total_eur: levSum ?? printed15,
+					check: makeCheck(levSum, printed15),
+					sources: levyAccounts.length ? [{ slug: unitSlug, code: unitCode, name: unitName, pages: lev.pages }] : [],
+					from_row_line_only: false,
+					whole_budget_included: null,
+					tax_overview_source: null,
+					dropped_original_accounts: lev.dropped,
+				},
+				district_levy: kreis,
+				interest: {
+					row: null,
+					row_label: null,
+					block: "financial",
+					slug_en: "interest-paid",
+					accounts: [],
+					total_eur: null,
+					check: makeCheck(null, null),
+					sources: [],
+					from_row_line_only: false,
+					whole_budget_included: null,
+					tax_overview_source: null,
+					dropped_original_accounts: [],
+				},
+				provisional_source_plan_year: null,
+			};
+		}
+
+		const reportedVals = kinds.map((k) => k.amount_eur).filter((v) => v !== null);
+		return {
+			source_basis: "plan",
+			source_plan_year: src.plan_year,
+			column_role: src.role,
+			is_accounts_only: false,
+			printed_total_eur: src.totals?.income ?? null,
+			total_reported_eur: reportedVals.length ? reportedVals.reduce((s, v) => s + v, 0) : null,
+			kinds,
+			drilldown_slugs_en: kinds.filter((k) => k.has_drilldown).map((k) => k.slug_en),
+			general_finance_unit_slugs: gfDetail ? [unitSlug] : [],
+			levies,
+		};
+	};
+
+	const incomeByYear = new Map();
+	for (const fyEntry of years) {
+		const defView = buildSynthIncomeView(fyEntry, "default");
+		if (!defView) continue;
+		const planView = fyEntry.planned ? buildSynthIncomeView(fyEntry, "planned") : null;
+		const planActualView =
+			defView.source_basis === "accounts" && fyEntry.best.role === "actual"
+				? buildSynthIncomeView(fyEntry, "plan_actual")
+				: null;
+		incomeByYear.set(fyEntry.fiscal_year, {
+			release,
+			area,
+			fiscal_year: fyEntry.fiscal_year,
+			default: defView,
+			planned: planView,
+			plan_actual: planActualView,
+		});
+	}
+
 	return {
 		site: siteUrl,
 		budget: { release, area, plans: plansSummary, years },
 		documents,
 		snapshots,
 		accountsByYear,
+		incomeByYear,
 		detailsByPlanYear,
 		supplementBundles: supplementBundles.reverse(),
 		population,
@@ -2325,4 +2619,265 @@ test("Docs & live-check routes (F7, Req 7): every brief route referenced in docs
 	}
 	assert.ok(checkLive.includes(de.compactBrief.endOfFile), "scripts/check-live.sh must verify DE end-of-file marker");
 	assert.ok(checkLive.includes(en.compactBrief.endOfFile), "scripts/check-live.sh must verify EN end-of-file marker");
+});
+
+test("Review 2 L4: synthetic real-size incomeByYear payloads match the OpenAPI Income schema strictly", async () => {
+	const { default: Ajv2020 } = await import("ajv/dist/2020.js");
+	const { default: addFormats } = await import("ajv-formats");
+	const { default: YAML } = await import("yaml");
+
+	const specText = await readFile(path.join(repoRoot, "spec/api/haushalt.openapi.yaml"), "utf8");
+	const spec = YAML.parse(specText);
+	const ajv = new Ajv2020({ allErrors: true, strict: true });
+	addFormats(ajv);
+	ajv.addKeyword("components");
+	ajv.addSchema({
+		$id: "https://malenter.de/spec/haushalt.openapi.json",
+		components: { schemas: spec.components.schemas },
+	});
+	const validateIncome = ajv.getSchema("https://malenter.de/spec/haushalt.openapi.json#/components/schemas/Income");
+	assert.ok(validateIncome);
+
+	const realSizeBase = createRealSizeBriefInputs();
+	assert.ok(realSizeBase.incomeByYear.size > 0);
+	for (const [year, payload] of realSizeBase.incomeByYear.entries()) {
+		const valid = validateIncome(payload);
+		assert.equal(
+			valid,
+			true,
+			`synthetic incomeByYear[${year}] must validate against OpenAPI Income schema: ${JSON.stringify(validateIncome.errors, null, 2)}`,
+		);
+	}
+});
+
+test("Review 2 M1, L2 & L5: haushalt-steuern.txt keeps one general-finance scope across accounts and plan years and pins 2024 tax/grant rows", async () => {
+	const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const accountsByYear = new Map();
+	for (const fy of [2024, 2025]) {
+		accountsByYear.set(
+			fy,
+			JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/accounts/${fy}.json`), "utf8")),
+		);
+	}
+	const snapshots = new Map();
+	for (const py of [2025, 2026]) {
+		const plan = JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"));
+		const task = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}/lenses/task.json`), "utf8"),
+		);
+		snapshots.set(py, {
+			planYear: py,
+			columns: plan.totals.map((t, i) => ({ column: i + 1, kind: t.role, role: t.role, fiscal_year: t.fiscal_year })),
+			heldBack: plan.document.held_back,
+			document: plan.document,
+			taskIndex: indexLensTree(task),
+		});
+	}
+	const incomeByYear = new Map();
+	for (const fy of budget.years) {
+		const inc = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/income/${fy.fiscal_year}.json`), "utf8"),
+		);
+		// Inject a whole-municipality non-general-finance grant (Zuweisung Kreis KiTa) into 2024 default accounts
+		// AND a 0-EUR kind row to test both M1 (no scope mixing) and L2 (0-amount kind renders "–", not "0 €").
+		if (fy.fiscal_year === 2024) {
+			const defTr = inc.default.kinds.find((k) => k.slug_en === "transfers");
+			if (defTr) {
+				defTr.breakdown_source = "accounts";
+				defTr.accounts = [
+					{
+						unit_slug: "jahresabschluss",
+						unit_code: null,
+						unit_name: "Jahresabschluss",
+						row: 2,
+						item: "4142000",
+						label: "Zuweisung Kreis KiTa",
+						display_label: "Zuweisung Kreis KiTa",
+						label_truncated: false,
+						cash_effect: null,
+						cash_effect_code: null,
+						chart_source: null,
+						amount_eur: 4_324_106,
+						page: 11,
+						is_row_fallback: false,
+					},
+				];
+			}
+			const zeroKind = inc.default.kinds.find((k) => k.row === 4);
+			if (zeroKind) {
+				zeroKind.amount_eur = 0;
+			}
+		}
+		incomeByYear.set(fy.fiscal_year, inc);
+	}
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: "https://haushalt.example.invalid/",
+		budget,
+		documents,
+		snapshots,
+		accountsByYear,
+		incomeByYear,
+		detailsByPlanYear: new Map(),
+		supplementBundles: [],
+		population: null,
+		financeStats: null,
+		topics: [],
+	});
+	const taxesFile = files.find((f) => f.topic === "taxes");
+	assert.ok(taxesFile, "taxes brief file must be emitted");
+	assert.equal(
+		taxesFile.text.includes("Zuweisung Kreis KiTa"),
+		false,
+		"M1: general-finance table must not mix whole-municipality annual-accounts grants (KiTa) into plan-only columns",
+	);
+	assert.equal(
+		taxesFile.text.includes("|Öffentlich-rechtliche Leistungsentgelte|1.000.000 €|0 €|"),
+		false,
+		'L2: zero-amount ordinary income kind must render "–", not "0 €"',
+	);
+	assert.ok(
+		taxesFile.text.includes("|Öffentlich-rechtliche Leistungsentgelte|1.000.000 €|–|"),
+		`L2: zero-amount ordinary income kind must render "–", got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Steuer|Gemeindeanteil an der Einkommensteuer|5.200.000 €|5.000.000 €|5.600.000 €|"),
+		`L5: 2024 tax row must stay consistent with general-finance plan actual (5.200.000 €), got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Zuweisung|Schlüsselzuweisungen|3.550.000 €|3.600.000 €|3.800.000 €|"),
+		`L5: 2024 grant row must stay consistent with general-finance plan actual (3.550.000 €), got:\n${taxesFile.text}`,
+	);
+});
+
+test("Review 3 D1: haushalt-steuern.txt populates 2026 (Ursprungsplan) from income.original_plan under tax-overview supplement and leaves no column empty in every row", async () => {
+	const taxesApiRoot = path.join(pkgRoot, "tests/fixture-taxes/api");
+	const budget = JSON.parse(await readFile(path.join(taxesApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const documents = JSON.parse(
+		await readFile(path.join(taxesApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	).documents;
+	const accountsByYear = new Map();
+	for (const fy of [2024, 2025]) {
+		accountsByYear.set(
+			fy,
+			JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/accounts/${fy}.json`), "utf8")),
+		);
+	}
+	const snapshots = new Map();
+	for (const py of [2025, 2026]) {
+		const plan = JSON.parse(await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}.json`), "utf8"));
+		const task = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/plans/${py}/lenses/task.json`), "utf8"),
+		);
+		snapshots.set(py, {
+			planYear: py,
+			columns: plan.totals.map((t, i) => ({ column: i + 1, kind: t.role, role: t.role, fiscal_year: t.fiscal_year })),
+			heldBack: plan.document.held_back,
+			document: plan.document,
+			taskIndex: indexLensTree(task),
+		});
+	}
+	const incomeByYear = new Map();
+	for (const fy of budget.years) {
+		const inc = JSON.parse(
+			await readFile(path.join(taxesApiRoot, `v1/budget/999990000000/income/${fy.fiscal_year}.json`), "utf8"),
+		);
+		if (fy.fiscal_year === 2026) {
+			// Original plan before supplement carries exact taxes, grants (including 0 EUR), and levies.
+			const originalView = structuredClone(inc.default);
+			// In-force 2026 default view comes from preliminary-report tax overview:
+			// taxes & levies are full-row (dropped_original_accounts = []), transfers is partial-row.
+			const tovMeta = {
+				supplement: 1,
+				source_plan_year: 2026,
+				page: 12,
+				precision_eur: 1_000,
+				document_sha256: "b".repeat(64),
+			};
+			const defTax = inc.default.kinds.find((k) => k.slug_en === "taxes");
+			defTax.breakdown_source = "tax_overview";
+			defTax.tax_overview_source = tovMeta;
+			defTax.dropped_original_accounts = [];
+			defTax.all_dropped_original_accounts = [];
+			const defTr = inc.default.kinds.find((k) => k.slug_en === "transfers");
+			defTr.breakdown_source = "tax_overview";
+			defTr.tax_overview_source = tovMeta;
+			defTr.dropped_original_accounts = [
+				{
+					unit_slug: "produktbudget-61100",
+					unit_code: "6.1.1",
+					unit_name: "Steuern",
+					row: 2,
+					item: "4141000",
+					label: "Zuweisungen vom Land",
+					display_label: "Zuweisungen vom Land",
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					original_amount_eur: 300_000,
+					page: 12,
+				},
+			];
+			defTr.all_dropped_original_accounts = [...defTr.dropped_original_accounts];
+			inc.default.levies.transfers.tax_overview_source = tovMeta;
+			inc.default.levies.transfers.dropped_original_accounts = [];
+			inc.original_plan = originalView;
+		}
+		incomeByYear.set(fy.fiscal_year, inc);
+	}
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: "https://haushalt.example.invalid/",
+		budget,
+		documents,
+		snapshots,
+		accountsByYear,
+		incomeByYear,
+		detailsByPlanYear: new Map(),
+		supplementBundles: [],
+		population: null,
+		financeStats: null,
+		topics: [],
+	});
+	const taxesFile = files.find((f) => f.topic === "taxes");
+	assert.ok(taxesFile, "taxes brief file must be emitted");
+	assert.ok(
+		taxesFile.text.includes(
+			"|Steuer|Gemeindeanteil an der Einkommensteuer|5.200.000 €|5.000.000 €|5.600.000 €|5.600.000 €|",
+		),
+		`D1: 2026 (Ursprungsplan) tax cell must come from original_plan (5.600.000 €), not "–", got:\n${taxesFile.text}`,
+	);
+	assert.ok(
+		taxesFile.text.includes("|Umlage|Kreisumlage|1.980.000 €|1.730.000 €|2.100.000 €|2.100.000 €|"),
+		`D1: 2026 (Ursprungsplan) levy cell must come from original_plan (2.100.000 €), not "–", got:\n${taxesFile.text}`,
+	);
+
+	// Second D1 guard: no column of the details table is empty ("–") in every row.
+	const tableLines = taxesFile.text.split("\n").filter((l) => l.startsWith("|"));
+	const headerIdx = tableLines.findIndex((l) => l.startsWith("|Gruppe|Posten|"));
+	assert.ok(headerIdx >= 0, "details table header must exist");
+	const headerCells = tableLines[headerIdx].split("|").slice(1, -1);
+	const dataRows = [];
+	for (let i = headerIdx + 2; i < tableLines.length; i += 1) {
+		if (
+			!tableLines[i].startsWith("|Steuer|") &&
+			!tableLines[i].startsWith("|Zuweisung|") &&
+			!tableLines[i].startsWith("|Umlage|")
+		) {
+			break;
+		}
+		dataRows.push(tableLines[i].split("|").slice(1, -1));
+	}
+	assert.ok(dataRows.length > 0);
+	for (let col = 2; col < headerCells.length; col += 1) {
+		const nonEmpty = dataRows.some((r) => r[col] && r[col].trim() !== "–");
+		assert.ok(nonEmpty, `D1: column "${headerCells[col]}" must not be "–" in every row`);
+	}
 });

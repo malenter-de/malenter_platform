@@ -613,6 +613,31 @@ def test_form_rows_stage_goes_red_on_every_removed_shape_and_subrow(
             "row-label-regex",
             "export const isInt = (line: { label: string }) => /^zinsen/i.test(line.label);\n",
         ),
+        # Review 3 L6: string-method label matches (.includes / .startsWith), row enums, and numeric Map lookups.
+        (
+            "l6_label_includes_zinsen",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            'export const isInt = (line: { label: string }) => line.label.toLowerCase().includes("zinsen");\n',
+        ),
+        (
+            "l6_label_starts_with_steuern",
+            "web/haushalt/src/lib/income.ts",
+            "row-label-regex",
+            'export const isTax = (kind: { label: string }) => kind.label.startsWith("Steuern");\n',
+        ),
+        (
+            "l6_form_row_enum",
+            "web/haushalt/src/lib/income.ts",
+            "form-row-const",
+            "enum FormRow { Taxes = 1, Interest = 21 }\n",
+        ),
+        (
+            "l6_numeric_row_map_get",
+            "web/haushalt/src/lib/income.ts",
+            "row-keyed-kind-map",
+            'const SLUGS = new Map([[1, "steuern"]]);\nexport const f = (k: { row: number }) => SLUGS.get(k.row);\n',
+        ),
     ],
 )
 def test_form_rows_stage_goes_red_on_web_form_rows_and_label_regexes(
@@ -780,6 +805,146 @@ def test_unit_heuristics_stage_passes_on_repository() -> None:
             "copy-department-root-heading",
             'export const de = { lenses: { department: { name: "Amt", rootHeading: { planned: "Wer?" } } } };\n',
         ),
+        # hh-income-api: no 6.1.1/6.1.2 product codes, no Kreisumlage label match, no chart table in web/.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "general-finance-product-code",
+            'export const TAX_TRANSFER_CODE_PREFIX = "6.1.1";\n',
+        ),
+        (
+            "web/haushalt/src/pages/llms.txt.ts",
+            "general-finance-product-code",
+            'const example = findUnit("6.1.1");\n',
+        ),
+        (
+            "web/haushalt/src/copy/de.ts",
+            "general-finance-product-code",
+            'export const de = { note: "Steuern stehen unter 6.1.1 und 6.1.2." };\n',
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            "export const isDistrict = (a: { label: string }) => /kreisumlage/i.test(a.label);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            'export const isDistrict = (a: { label: string }) => a.label.toLowerCase().includes("kreisumlage");\n',
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            'export const ACCOUNT_CHART_ENTRIES = { "4581": { fullLabelDe: "Zuschreibungen" } };\n',
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function lookupAccountChart(item: string) { return item; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            'const CHART_REF = "02_Kontenrahmen";\n',
+        ),
+        # Review 1 M1: income.ts must not net correction pairs, compute dominance, or sum accounts.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const netted = netAccountCorrectionPairs(formattedItems);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const dom = summarizeCashEffectDominance({ items, rowTotal: 100, side: 'income', locale });\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const origSum = sumAmounts(kind.dropped_original_accounts.map((a) => a.original_amount_eur));\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "yearMap.set(year, prev === undefined ? entry.amount : prev + entry.amount);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "total += acc.amount_eur;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const s = accounts.reduce((sum, acc) => sum + acc.amount_eur, 0);\n",
+        ),
+        # Review 2 M2: no second copy of netting/dominance anywhere in web/, and catch multiline/loop/helper sums in income.ts.
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function netAccountCorrectionPairs(items: unknown[]) { return items; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-chart.ts",
+            "account-chart-table",
+            "export function summarizeCashEffectDominance() { return null; }\n",
+        ),
+        (
+            "web/haushalt/src/lib/accounts-items.ts",
+            "account-chart-table",
+            "const RE = /(?:EÖB[\\s-]+Korrektur|Korrektur|Berichtigung|Storno)$/i;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const s = accounts\n  .map((a) => a.amount_eur)\n  .reduce((x, y) => x + y, 0);\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "let total = 0;\nfor (const v of values) total += v;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const part = partitionRingSlices(parts.map((p) => p.amount), 6);\n",
+        ),
+        # Review 3 L5: reversed addition, indexed for-loop, and d3.sum over accounts.
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "sum = acc.amount_eur + sum;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "for (let i = 0; i < a.length; i++) t += a[i].amount_eur;\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "income-client-aggregation",
+            "const total = d3.sum(kind.accounts, (a) => a.amount_eur);\n",
+        ),
+        # Review 4 L1: catch income-account summing across all web/*/src/** files and === "Kreisumlage".
+        (
+            "web/haushalt/src/lib/income-sums.ts",
+            "income-client-aggregation",
+            "export const total = (kind: { accounts: { amount_eur: number }[] }) => kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n",
+        ),
+        (
+            "web/haushalt/src/lib/questions.ts",
+            "income-client-aggregation",
+            "const total = kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n",
+        ),
+        (
+            "web/haushalt/src/views/IncomeKind.astro",
+            "income-client-aggregation",
+            "---\nconst total = kind.accounts.reduce((a, b) => a + b.amount_eur, 0);\n---\n",
+        ),
+        (
+            "web/haushalt/src/lib/income.ts",
+            "district-levy-label-match",
+            'const isLevy = a.label === "Kreisumlage";\n',
+        ),
     ],
 )
 def test_unit_heuristics_stage_goes_red_on_every_removed_pattern(
@@ -810,13 +975,15 @@ def test_unit_heuristics_stage_allows_clean_api_reads_and_copy_prose(tmp_path: P
         "// Comment mentioning Gesamthaushalt and ab 2026: 440104 is ignored.\n"
         "export const isMoved = (u: { moved_to?: { year: number; key: string } | null }) => Boolean(u.moved_to);\n"
         "export const isBldg = (u: { building_for?: string | null }) => Boolean(u.building_for);\n"
-        "export const isWhole = (u: { is_whole_budget?: boolean }) => u.is_whole_budget === true;\n",
+        "export const isWhole = (u: { is_whole_budget?: boolean }) => u.is_whole_budget === true;\n"
+        'export const ov = (m: Map<string, number>) => m.get("kreisumlage") ?? null;\n',
         encoding="utf-8",
     )
     (copy_dir / "de.ts").write_text(
         "export const de = {\n"
         '  lenses: { task: { rootHeading: { planned: "Welche Aufgaben?" } }, department: { name: "Nach Zuständigkeit" } },\n'
         '  glossary: { term: "Produktbereich und Produktgruppe" },\n'
+        '  levy: "Kreisumlage an den Kreis",\n'
         "};\n",
         encoding="utf-8",
     )

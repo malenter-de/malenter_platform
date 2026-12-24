@@ -21,12 +21,12 @@ import { buildPlanningDeficitSummary, formatResultSequence } from "../src/lib/co
 import { computeBridge, computeComposition } from "../src/lib/explain.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
 import { countHeldBackBreakdown, planColumnResultHeldBackCount } from "../src/lib/held-back.ts";
-import { extractDistrictStateLevies, prepareDistrictStateLeviesView } from "../src/lib/income.ts";
+import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { prepareInvestmentUnits } from "../src/lib/investments.ts";
 import { buildTermNotes, formatHeldBackCount } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
-import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode, enrichUnitDetail } from "./helpers/row-meta.mjs";
+import { enrichAccountsPayload, enrichApiDir, enrichKind, enrichNode } from "./helpers/row-meta.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApiRoot = path.join(pkgRoot, "tests/fixture/api");
@@ -1294,68 +1294,92 @@ test("Review 1 F5 & F7.3 (built): committed fixture card arithmetic adds up via 
 });
 
 test("Review 2 L2 (unit): residual interest row names a single other unit only when that unit owns the residual amount", () => {
-	const col = { fiscalYear: 2026, role: "plan" };
-	const financeUnit = enrichNode({
-		id: "unit-fin",
-		parent: "root",
-		kind: "unit",
-		label: "Allgemeine Finanzwirtschaft",
-		code: "6.1.2",
-		unit: { slug: "produktbudget-61200", level: "Produktbudget", key: "61200", name: "Allgemeine Finanzwirtschaft" },
-		figures: [{ fiscal_year: 2026, role: "plan", income: 0, expenses: 0, result: -200_000 }],
-		kinds: [{ row: 21, label: "Zinsen", sign: -1, feeds: 22, amounts: [200_000] }],
-	});
-	const details = new Map([
-		[
-			"produktbudget-61200",
-			enrichUnitDetail({
-				release: { label: "r", released_at: "2026-01-01T00:00:00Z", licence: "CC-BY-4.0" },
-				area: { ars: "999990000000", name: "Musterstadt" },
-				plan_year: 2026,
-				unit: financeUnit.unit,
-				document: {
-					plan_year: 2026,
-					kind: "budget_plan",
-					title: "Plan 2026",
-					official_url: "https://example.invalid/2026.pdf",
-					sha256: "a".repeat(64),
-					pages: 100,
-					tables: 10,
-					held_back: 0,
-					held_back_tables: [],
-					fetched_at: "2026-01-01T00:00:00Z",
+	const makeLeviesPayload = (otherUnitCount, otherUnitSingleName) => ({
+		year_taxes_eur: 10_000_000,
+		provisional_source_plan_year: null,
+		district_levy: null,
+		transfers: {
+			row: null,
+			row_label: null,
+			block: "ordinary_expenses",
+			slug_en: "grants-and-levies",
+			accounts: [],
+			total_eur: null,
+			check: {
+				status: "unverified",
+				accounts_sum_eur: null,
+				printed_row_eur: null,
+				gap_eur: null,
+				unreported_count: 0,
+			},
+			sources: [],
+			from_row_line_only: false,
+			whole_budget_included: null,
+			tax_overview_source: null,
+		},
+		interest: {
+			row: 21,
+			row_label: "Zinsen und sonstige Finanzaufwendungen",
+			block: "financial",
+			slug_en: "interest-paid",
+			accounts: [
+				{
+					unit_slug: "produktbudget-61200",
+					unit_code: "6.1.2",
+					unit_name: "Allgemeine Finanzwirtschaft",
+					row: 21,
+					item: "5517000",
+					label: "Zinsaufwendungen an Kreditinstitute",
+					display_label: "Zinsaufwendungen an Kreditinstitute",
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 200_000,
+					share_of_taxes: 0.02,
+					is_district_levy: false,
+					page: 10,
+					is_other_units_summary: false,
 				},
-				tables: [
-					{
-						statement: "result",
-						part: 1,
-						detailed: true,
-						pages: [10],
-						columns: [{ fiscal_year: 2026, role: "plan" }],
-						lines: [
-							{
-								row: 21,
-								item: "5517000",
-								label: "Zinsaufwendungen an Kreditinstitute",
-								is_total: false,
-								groups: [],
-								amounts: [200_000],
-								page: 10,
-							},
-						],
-					},
-				],
-			}),
-		],
-	]);
+				{
+					unit_slug: "__other-units__",
+					unit_code: null,
+					unit_name: "",
+					row: 21,
+					item: "",
+					label: "",
+					display_label: null,
+					label_truncated: false,
+					cash_effect: null,
+					cash_effect_code: null,
+					chart_source: null,
+					amount_eur: 708_200,
+					share_of_taxes: 0.07082,
+					is_district_levy: false,
+					page: 0,
+					is_other_units_summary: true,
+					other_unit_count: otherUnitCount,
+					...(otherUnitSingleName ? { other_unit_single_name: otherUnitSingleName } : {}),
+				},
+			],
+			total_eur: 908_200,
+			check: {
+				status: "exact",
+				accounts_sum_eur: 200_000,
+				printed_row_eur: 200_000,
+				gap_eur: 0,
+				unreported_count: 0,
+			},
+			sources: [{ slug: "produktbudget-61200", code: "6.1.2", name: "Allgemeine Finanzwirtschaft", pages: [10] }],
+			from_row_line_only: false,
+			whole_budget_included: true,
+			tax_overview_source: null,
+		},
+	});
 
 	// Exact match: single unit owns 708,200 EUR (= 908,200 - 200,000) -> names the unit.
-	const exactLevies = extractDistrictStateLevies([], [financeUnit], details, col, 10_000_000, {
-		total: 908_200,
-		otherUnits: [{ name: "Gremien und Verwaltung", amount: 708_200 }],
-	});
 	const exactView = prepareDistrictStateLeviesView({
-		levies: exactLevies,
+		levies: makeLeviesPayload(1, "Gremien und Verwaltung"),
 		locale: "de",
 		fiscalYear: 2026,
 		subpageView: "default",
@@ -1368,13 +1392,9 @@ test("Review 2 L2 (unit): residual interest row names a single other unit only w
 	);
 
 	// Mismatch: single unit owns only 528,200 EUR while residual is 708,200 EUR (180,000 EUR unattributed)
-	// -> must NOT attribute 708,200 EUR to "Gremien und Verwaltung"; must use generic label.
-	const gapLevies = extractDistrictStateLevies([], [financeUnit], details, col, 10_000_000, {
-		total: 908_200,
-		otherUnits: [{ name: "Gremien und Verwaltung", amount: 528_200 }],
-	});
+	// -> backend clears other_unit_count=0 -> renderer must use generic label.
 	const gapView = prepareDistrictStateLeviesView({
-		levies: gapLevies,
+		levies: makeLeviesPayload(0, undefined),
 		locale: "de",
 		fiscalYear: 2026,
 		subpageView: "default",

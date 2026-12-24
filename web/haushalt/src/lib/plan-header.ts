@@ -19,14 +19,14 @@ import {
 	type YearViewMode,
 	yearRoute,
 } from "../i18n/routes.ts";
-import { collectAccountsDrilldownRows, extractAccountsKindBreakdown } from "./accounts-items.ts";
+import { collectAccountsDrilldownRows } from "./accounts-items.ts";
 import {
 	type Budget,
 	fingerprintPlanFiles,
 	getAccounts,
+	getIncome,
 	getLens,
 	getPlan,
-	getTaxOverview,
 	type LensId,
 	type Node,
 	type NodeRef,
@@ -53,14 +53,7 @@ import {
 	selectTargetYearView,
 	type YearContext,
 } from "./budget.ts";
-import {
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractRowAccounts,
-	findGeneralFinanceUnits,
-	loadGeneralFinanceUnitDetails,
-	resolveIncomeKindLabel,
-} from "./income.ts";
+import { findIncomeKindByRow, hasReportedIncomeKinds, resolveIncomeKindLabel, selectIncomeView } from "./income.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { resolveTopicParts } from "./topics.ts";
 import type { TopicConfig } from "./topics-toml.ts";
@@ -812,61 +805,33 @@ export async function buildUnitContext(
 /** Check whether a fiscal year + view has an income overview page (at least one ordinary income kind). */
 async function entryHasIncomePage(
 	ars: string,
-	cache: PlanCache,
+	_cache: PlanCache,
 	entry: Budget["years"] extends (infer T)[] | undefined ? T : never,
 	view: YearViewMode,
 ): Promise<boolean> {
-	if (view === "default" && hasAccountsResult(entry) && entry.accounts) {
-		const accounts = await getAccounts(ars, entry.fiscal_year);
-		return extractIncomeKindsFromAccounts(accounts, entry.accounts.totals.income) !== null;
-	}
-	const source = view === "plan" && entry.planned ? entry.planned : entry.best;
-	const loaded = await cache.get(source.plan_year);
-	if (!loaded.task) return false;
-	return extractIncomeKindsFromNode(loaded.task.root, { fiscalYear: entry.fiscal_year, role: source.role }) !== null;
+	const income = await getIncome(ars, entry.fiscal_year);
+	const incomeView = selectIncomeView(income, view);
+	return hasReportedIncomeKinds(incomeView);
 }
 
 /** Resolve the display label and accounts-source flag for a fiscal year + view income-kind drill-down page, or null if none exists. */
 async function resolveEntryIncomeKindTarget(
 	ars: string,
-	cache: PlanCache,
+	_cache: PlanCache,
 	entry: Budget["years"] extends (infer T)[] | undefined ? T : never,
 	view: YearViewMode,
 	row: number,
 	locale: Locale,
 ): Promise<{ kindRef: KindRouteRef; label: string; fromAccounts: boolean } | null> {
-	if (view === "default" && hasAccountsResult(entry) && entry.accounts) {
-		const accounts = await getAccounts(ars, entry.fiscal_year);
-		if (collectAccountsDrilldownRows(accounts, "income").includes(row)) {
-			const bd = extractAccountsKindBreakdown(accounts, row, "income", locale);
-			if (bd) return { kindRef: bd.kindRef, label: bd.plainLabel, fromAccounts: true };
-		}
-		if (isAccountsOnlyActual(entry)) return null;
-	}
-	if (view === "default" && isAccountsOnlyActual(entry)) return null;
-	const source = view === "plan" && entry.planned ? entry.planned : entry.best;
-	const loaded = await cache.get(source.plan_year);
-	if (!loaded.task) return null;
-	const col = { fiscalYear: entry.fiscal_year, role: source.role };
-	const kinds = extractIncomeKindsFromNode(loaded.task.root, col);
-	const kindEntry = kinds?.positiveItems.find((k) => k.row === row);
-	if (!kindEntry) return null;
-	const gfUnits = findGeneralFinanceUnits(loaded.task);
-	if (gfUnits.allUnits.length > 0) {
-		const [details, taxOverview] = await Promise.all([
-			loadGeneralFinanceUnitDetails(ars, source.plan_year, gfUnits.allUnits),
-			getTaxOverview(ars),
-		]);
-		const extracted = extractRowAccounts(gfUnits.allUnits, details, row, col, taxOverview);
-		if (extracted.accounts.length > 0 || extracted.rowFallbackEntries.length > 0) {
-			return {
-				kindRef: kindEntry,
-				label: resolveIncomeKindLabel(kindEntry, extracted, row, locale).label,
-				fromAccounts: false,
-			};
-		}
-	}
-	return null;
+	const income = await getIncome(ars, entry.fiscal_year);
+	const incomeView = selectIncomeView(income, view);
+	const kind = findIncomeKindByRow(incomeView, row);
+	if (!kind?.has_drilldown) return null;
+	return {
+		kindRef: kind,
+		label: resolveIncomeKindLabel(kind, row, locale).label,
+		fromAccounts: kind.breakdown_source === "accounts",
+	};
 }
 
 /** Header year navigation and on-page basis control for income overview and income-kind drill-down pages. */

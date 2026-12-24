@@ -1120,7 +1120,9 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 	await mkdir(astroCache, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(astroCache, "supp-notices-l1-"));
 	try {
-		const { topicsFile, task2026, unit61100, budget } = await buildSupplementNoticesFixture(tmpRoot);
+		const { synthApi, topicsFile, task2026, unit61100, budget } = await buildSupplementNoticesFixture(tmpRoot);
+		await enrichApiDir(synthApi);
+		const arsDir = path.join(synthApi, "v1/budget/999990000000");
 		const topics = parseTopicsToml(await readFile(topicsFile, "utf8"));
 		const steuernTopic = topics.find((t) => t.id === "steuern");
 		assert.ok(steuernTopic);
@@ -1215,13 +1217,18 @@ test("Req 6 L1 (unit): prepareTopicItemsCourse names supplement-dropped year as 
 			}
 
 			// review_1 L5b: prepareIncomeKindItemsCourse handles supplement-dropped year identically.
+			const incomeByYear = new Map();
+			for (const fy of budget.years ?? []) {
+				const incJson = JSON.parse(await readFile(path.join(arsDir, `income/${fy.fiscal_year}.json`), "utf8"));
+				incomeByYear.set(fy.fiscal_year, incJson);
+			}
 			const incCourse = prepareIncomeKindItemsCourse({
-				row: 1,
+				slugEn: "taxes",
+				kindRef: { row: 1, label: "Steuern", slug_de: "steuern", slug_en: "taxes" },
 				kindLabel: "Steuern",
 				fiscalYear: 2026,
 				budget,
-				snapshots,
-				detailsByPlanYear,
+				incomeByYear,
 				locale,
 			});
 			assert.equal(incCourse.show, true);
@@ -1373,18 +1380,50 @@ test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and
 		assert.equal(accExp.segments.length, 0);
 		assert.equal(accExp.centreAmountShort, missingWord);
 
-		const incOverviewExp = prepareIncomeOverviewExplorer({
-			incomeKinds: {
-				items: [{ row: 1, label: "Steuern", amount: null, isOther: false, slug_de: "steuern", slug_en: "taxes" }],
-				positiveItems: [],
-				zeroItems: [],
-				unreportedItems: [
-					{ row: 1, label: "Steuern", amount: null, isOther: false, slug_de: "steuern", slug_en: "taxes" },
-				],
-				totalReported: null,
-				printedTotal: null,
+		const emptyIncomeKind = {
+			row: 1,
+			label: "Steuern",
+			sign: 1,
+			block: "ordinary_income",
+			total: false,
+			plain_de: "Steuern",
+			plain_en: "Taxes",
+			slug_de: "steuern",
+			slug_en: "taxes",
+			amount_eur: null,
+			has_drilldown: false,
+			breakdown_source: "none",
+			accounts: [],
+			other_units: [],
+			other_units_sum_eur: 0,
+			unallocated_amount_eur: null,
+			dropped_original_accounts: [],
+			all_dropped_original_accounts: [],
+			dropped_supplement_number: null,
+			check: {
+				status: "unverified",
+				accounts_sum_eur: null,
+				printed_row_eur: null,
+				gap_eur: null,
+				unreported_count: 1,
 			},
-			drilldownRows: new Set(),
+			sources: [],
+			tax_overview_source: null,
+		};
+		const emptyIncomeView = {
+			source_basis: "plan",
+			source_plan_year: 2026,
+			column_role: "plan",
+			is_accounts_only: false,
+			printed_total_eur: null,
+			total_reported_eur: null,
+			kinds: [emptyIncomeKind],
+			drilldown_slugs_en: [],
+			general_finance_unit_slugs: [],
+			levies: null,
+		};
+		const incOverviewExp = prepareIncomeOverviewExplorer({
+			incomeView: emptyIncomeView,
 			locale,
 			fiscalYear: 2026,
 			isActual: false,
@@ -1395,30 +1434,9 @@ test("Req 6 L2 + review_1 L4 (unit + static): nested sumAmounts ?? 0 scanner and
 		assert.equal(Number.isNaN(incOverviewExp.rows[0].share), false);
 
 		const incKindExp = prepareIncomeKindExplorer({
-			row: 1,
+			kind: emptyIncomeKind,
 			kindLabel: "Steuern",
-			extracted: {
-				row: 1,
-				rowLabel: "Steuern",
-				accounts: [],
-				rowFallbackEntries: [],
-				droppedOriginalAccounts: [],
-				droppedSupplementNumber: null,
-				accountsSum: null,
-				printedUnitsRowSum: null,
-				unitRowGap: null,
-				unreportedCount: 1,
-				sources: [],
-			},
-			parentIncomeKinds: {
-				items: [],
-				positiveItems: [],
-				zeroItems: [],
-				unreportedItems: [],
-				totalReported: null,
-				printedTotal: null,
-			},
-			drilldownRows: new Set(),
+			incomeView: emptyIncomeView,
 			locale,
 			fiscalYear: 2026,
 			rootView: "default",

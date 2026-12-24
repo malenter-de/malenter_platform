@@ -29,6 +29,7 @@ from haushalt.answers import (
     PublishedRelease,
     get_accounts,
     get_budget,
+    get_income,
     get_lens,
     get_original_lens,
     get_original_plan,
@@ -40,6 +41,7 @@ from haushalt.answers import (
     load_product_areas,
     load_release,
 )
+from haushalt.income import available_income_years
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
@@ -130,6 +132,27 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
             for doc in payload.get("documents") or ():
                 if isinstance(doc, Mapping):
                     _validate_document_correction_blocks(doc, address=address)
+        elif op_id == "getIncome":
+            for view_name in ("default", "planned", "plan_actual", "original_plan"):
+                view_obj = payload.get(view_name)
+                if not isinstance(view_obj, Mapping):
+                    continue
+                for kind in view_obj.get("kinds") or ():
+                    _require_valid_block(
+                        kind.get("block"),
+                        address=address,
+                        context=f"{view_name} income kind {kind.get('slug_en')!r}",
+                    )
+                levies_obj = view_obj.get("levies")
+                if isinstance(levies_obj, Mapping):
+                    for blk_name in ("transfers", "interest"):
+                        blk = levies_obj.get(blk_name)
+                        if isinstance(blk, Mapping):
+                            _require_valid_block(
+                                blk.get("block"),
+                                address=address,
+                                context=f"{view_name} levies.{blk_name}",
+                            )
 
 
 def load_contract_validator(spec_path: Path = DEFAULT_SPEC_PATH) -> ContractValidator:
@@ -231,6 +254,21 @@ def build_frozen_answers(
                     "getAccounts",
                     f"/v1/budget/{ars}/accounts/{fiscal_year}",
                     get_accounts(data, ars, fiscal_year, mismatches=found_warnings),
+                )
+            )
+
+        for fiscal_year in available_income_years(data, ars):
+            answers.append(
+                (
+                    "getIncome",
+                    f"/v1/budget/{ars}/income/{fiscal_year}",
+                    get_income(
+                        data,
+                        ars,
+                        fiscal_year,
+                        product_areas=areas_table,
+                        require_stored_checks=True,
+                    ),
                 )
             )
 

@@ -421,8 +421,9 @@ async function createRealisticApiFixture(targetDir) {
 		const lines250 = [];
 		for (let r = 1; r <= 250; r++) {
 			const isTotal = r === 10 || r === 20 || r === 250;
+			const formRow = r === 10 ? 10 : r === 20 ? 18 : r === 250 ? 26 : 13;
 			lines250.push({
-				row: r,
+				row: formRow,
 				item: isTotal ? null : String(5000000 + r * 100),
 				breakdown: isTotal ? null : true,
 				page: 120 + Math.floor(r / 25),

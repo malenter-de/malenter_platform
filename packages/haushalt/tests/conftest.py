@@ -582,12 +582,17 @@ def build_sample_release() -> PublishedRelease:
         )
     )
 
-    return PublishedRelease(
+    from dataclasses import replace
+
+    from haushalt.income import compute_income_checks
+
+    base = PublishedRelease(
         release=release,
         documents=documents,
         units=units,
         amounts=tuple(amounts),
     )
+    return replace(base, income_checks=compute_income_checks(base))
 
 
 @pytest.fixture

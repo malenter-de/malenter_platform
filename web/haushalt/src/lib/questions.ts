@@ -32,16 +32,17 @@ import type {
 	Document,
 	FinanceStats,
 	FiscalYear,
+	Income,
 	Node,
 	Plan,
 	TaxOverview,
 	TopicConfig,
-	UnitDetail,
 } from "./api/index.ts";
 import {
 	type ColumnRef,
 	canonicalYearView,
 	getColumnExpensesOrNull,
+	getColumnFigureIndex,
 	hasAccountsResult,
 	hasPlanActualColumn,
 	isAccountsOnlyActual,
@@ -61,15 +62,7 @@ import {
 	formatSignedChange,
 	formatSignedChangeExact,
 } from "./format.ts";
-import {
-	extractDistrictStateLevies,
-	extractIncomeKindsFromAccounts,
-	extractIncomeKindsFromNode,
-	extractWholeBudgetInterest,
-	findDistrictLevyAccount,
-	findGeneralFinanceUnits,
-	getRootKindAmountBySlug,
-} from "./income.ts";
+import { findIncomeKindBySlug } from "./income.ts";
 import {
 	type AreaEnglishNames,
 	type QuestionsConfig,
@@ -152,7 +145,7 @@ export interface PrepareQuestionsInput {
 	featuredTaskIndex: LensIndex | null;
 	featuredDeptIndex?: LensIndex | null;
 	featuredAccounts: AnnualAccounts | null;
-	generalFinanceDetails: ReadonlyMap<string, UnitDetail>;
+	featuredIncome?: Income | null;
 	financeStats: FinanceStats | null;
 	topics: readonly TopicConfig[];
 	questionsConfig?: QuestionsConfig;
@@ -367,7 +360,10 @@ function extractWholeBudgetStaffCosts(
 		}
 	}
 	if (featuredTaskIndex) {
-		const amt = getRootKindAmountBySlug(featuredTaskIndex.root, KIND_SLUG_STAFF, featuredCol, "ordinary_expenses");
+		const colIdx = getColumnFigureIndex(featuredTaskIndex.root.figures, featuredCol);
+		const staffKind = findKindBySlugEn(featuredTaskIndex.root.kinds, KIND_SLUG_STAFF, "ordinary_expenses");
+		const amt =
+			colIdx !== -1 && staffKind && colIdx < staffKind.amounts.length ? (staffKind.amounts[colIdx] ?? null) : null;
 		if (amt !== null && amt > 0) return amt;
 	}
 	return null;
@@ -448,11 +444,10 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 		featuredPlan,
 		featuredTaskIndex,
 		featuredAccounts,
-		generalFinanceDetails,
+		featuredIncome = null,
 		financeStats,
 		topics,
 		questionsConfig = {},
-		taxOverview,
 		areasEn,
 		supplementedYear,
 	} = input;
@@ -702,16 +697,17 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 			],
 		});
 	} else {
-		const incomeKinds =
-			featuredUseAccounts && featuredAccounts && featured.accounts
-				? extractIncomeKindsFromAccounts(featuredAccounts, featured.accounts.totals.income)
-				: featuredTaskIndex
-					? extractIncomeKindsFromNode(featuredTaskIndex.root, featuredCol)
-					: null;
-		const taxesKind = findKindBySlugEn(incomeKinds?.items, KIND_SLUG_TAXES, "ordinary_income");
-		const totalIncome = incomeKinds ? (incomeKinds.printedTotal ?? incomeKinds.totalReported) : null;
-		if (taxesKind && taxesKind.amount !== null && taxesKind.amount > 0 && totalIncome !== null && totalIncome > 0) {
-			const share = formatShare(taxesKind.amount / totalIncome, locale);
+		const incomeView = featuredIncome?.default ?? null;
+		const taxesKind = incomeView ? findIncomeKindBySlug(incomeView, KIND_SLUG_TAXES) : undefined;
+		const totalIncome = incomeView ? (incomeView.printed_total_eur ?? incomeView.total_reported_eur) : null;
+		if (
+			taxesKind &&
+			taxesKind.amount_eur !== null &&
+			taxesKind.amount_eur > 0 &&
+			totalIncome !== null &&
+			totalIncome > 0
+		) {
+			const share = formatShare(taxesKind.amount_eur / totalIncome, locale);
 			const rootIncomeView = canonicalYearView(featured, "default", "root");
 			items.push({
 				id: "steuer-euro",
@@ -719,13 +715,13 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 				figure: fill(q.q3.figureIncome, {
 					year: featured.fiscal_year,
 					status: featuredHeroStatus,
-					amount: formatEuroShort(taxesKind.amount, locale),
+					amount: formatEuroShort(taxesKind.amount_eur, locale),
 					share,
 				}),
 				figureTitle: fill(q.q3.figureIncome, {
 					year: featured.fiscal_year,
 					status: featuredHeroStatus,
-					amount: formatEuroExact(taxesKind.amount, locale),
+					amount: formatEuroExact(taxesKind.amount_eur, locale),
 					share,
 				}),
 				body: q.q3.body,
@@ -1155,28 +1151,16 @@ export function prepareQuestionsPageModel(input: PrepareQuestionsInput): Questio
 	}
 
 	// --- Q9: Money flowing to district, state and banks (levies & interest) ---
-	if (featuredTaskIndex) {
-		const gfUnits = findGeneralFinanceUnits(featuredTaskIndex);
-		const yearTaxes = getRootKindAmountBySlug(featuredTaskIndex.root, KIND_SLUG_TAXES, featuredCol, "ordinary_income");
-		const wholeInterest = extractWholeBudgetInterest(featuredTaskIndex, gfUnits.financeUnits, featuredCol);
-		const levies =
-			gfUnits.allUnits.length > 0
-				? extractDistrictStateLevies(
-						gfUnits.taxTransferUnits,
-						gfUnits.financeUnits,
-						generalFinanceDetails,
-						featuredCol,
-						yearTaxes,
-						wholeInterest,
-						taxOverview,
-					)
-				: null;
-		const districtLevy = findDistrictLevyAccount(levies);
+	if (featuredIncome) {
+		const levies = featuredIncome.default.levies;
+		const districtLevy = levies?.district_levy ?? null;
 		const levyAmount =
-			districtLevy?.amount ?? levies?.transfers.accountsSum ?? levies?.transfers.printedUnitsRowSum ?? null;
+			districtLevy?.amount_eur ?? levies?.transfers.total_eur ?? levies?.transfers.check.printed_row_eur ?? null;
 		const levyLabel = districtLevy ? q.q9.levyLabelDistrict : q.q9.levyLabelAll;
-		const rootInterest = extractNodeFinancialInterest(featuredTaskIndex.root, featuredCol);
-		const interestPaid = levies?.interest.accountsSum ?? rootInterest.paid;
+		const rootInterest = featuredTaskIndex
+			? extractNodeFinancialInterest(featuredTaskIndex.root, featuredCol)
+			: { paid: null, received: null };
+		const interestPaid = levies?.interest.total_eur ?? rootInterest.paid;
 		const hasLevy = levyAmount !== null && levyAmount > 0;
 		const hasInterest = interestPaid !== null && interestPaid > 0;
 		const rootIncomeView = canonicalYearView(featured, "default", "root");

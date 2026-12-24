@@ -38,7 +38,7 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { formatChartAccountLabel } from "../lib/accounts-chart.ts";
+import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import {
 	getAssignedCodeForUnit,
 	getBudget,
@@ -411,7 +411,7 @@ const preparedTables = detail.tables.map((table) => {
 	let hasTruncatedLabel = false;
 	const rows = table.lines.map((line) => {
 		if (line.item !== null) {
-			const formatted = formatChartAccountLabel(line.item, line.label, locale);
+			const formatted = formatApiAccountLabel(line, locale);
 			if (formatted.isTruncatedInPlan) hasTruncatedLabel = true;
 			return {
 				row: line.row,
@@ -425,7 +425,7 @@ const preparedTables = detail.tables.map((table) => {
 				amounts: line.amounts.map((amt) => (amt === null ? null : formatEuroPlain(amt, locale))),
 			};
 		}
-		const itemlessFormatted = line.label.trim().length > 0 ? formatChartAccountLabel("", line.label, locale) : null;
+		const itemlessFormatted = line.label.trim().length > 0 ? formatApiAccountLabel(line, locale) : null;
 		if (itemlessFormatted?.isTruncatedInPlan) hasTruncatedLabel = true;
 		return {
 			row: line.row,

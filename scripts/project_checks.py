@@ -694,10 +694,24 @@ _WEB_FORM_ROW_LINE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"|\blabel\b\s*\.\s*match\s*\(\s*/[^/\n]*"
             r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
             r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
-            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))[^/\n]*/)",
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag))[^/\n]*/"
+            r"|\blabel\b(?:\s*\.\s*(?:to(?:Locale)?(?:Lower|Upper)Case|trim)\s*\(\s*\))*"
+            r"\s*\.\s*(?:includes|indexOf|startsWith|endsWith)\s*\(\s*[\"'`][^\"'`\n]*"
+            r"(?:zinsen|steuern|zuwendungen|personalaufwend|versorgungsaufwend|"
+            r"abschreibungen|transferaufwend|leistungsentgelte|kostenerstattungen|"
+            r"finanzanlagen|jahres(?:ergebnis|überschuss|fehlbetrag)))",
             re.IGNORECASE,
         ),
     ),
+)
+
+_WEB_ROW_ENUM_RE = re.compile(
+    rf"\benum\s+[A-Za-z0-9_]*(?:Row|Kind)[A-Za-z0-9_]*\s*\{{[^}}]*=\s*{_WEB_ROW_1_TO_48}\b",
+    re.DOTALL,
+)
+_WEB_NUMERIC_MAP_DECL_RE = re.compile(
+    rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*"
+    rf"new\s+Map\s*(?:<[^>]+>)?\s*\(\s*\[\s*\[\s*{_WEB_ROW_1_TO_48}\b"
 )
 
 _WEB_ROW_SWITCH_RE = re.compile(
@@ -814,6 +828,19 @@ def _scan_web_form_row_violations(
         for match in _WEB_ROW_SWITCH_RE.finditer(code_text):
             lineno = code_text.count("\n", 0, match.start()) + 1
             file_hits.append((lineno, "row-number-switch"))
+
+        for match in _WEB_ROW_ENUM_RE.finditer(code_text):
+            lineno = code_text.count("\n", 0, match.start()) + 1
+            file_hits.append((lineno, "form-row-const"))
+
+        numeric_map_names = {m.group(1) for m in _WEB_NUMERIC_MAP_DECL_RE.finditer(code_text)}
+        for name in sorted(numeric_map_names):
+            use_re = re.compile(
+                rf"\b{re.escape(name)}\s*\.\s*(?:get|has)\s*\([^)\n]*{_WEB_ROW_ACCESS}"
+            )
+            for match in use_re.finditer(code_text):
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                file_hits.append((lineno, "row-keyed-kind-map"))
 
         if is_explain_copy_file:
             for match in _WEB_EXPLAIN_KINDS_MAP_RE.finditer(code_text):
@@ -1243,11 +1270,59 @@ _UNIT_HEURISTIC_CODE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool, bool], ..
         False,
         False,
     ),
+    (
+        "general-finance-product-code",
+        re.compile(
+            r"""(?:\b(?:TAX_TRANSFER_CODE_PREFIX|GENERAL_FINANCE_CODE_PREFIX|GENERAL_FINANCE_TAX_TRANSFER_PREFIX|GENERAL_FINANCE_MANAGEMENT_PREFIX)\b|\^?6\\?\.1\\?\.[12]\b)""",
+        ),
+        False,
+        False,
+    ),
+    (
+        "district-levy-label-match",
+        re.compile(
+            r"""(?:/[^/\n]*kreisumlage[^/\n]*/|\bnew\s+RegExp\s*\([^\n]*kreisumlage|\.(?:includes|indexOf|startsWith|endsWith)\s*\(\s*["'`][^"'`\n]*kreisumlage|(?:===?|!==?)\s*["'`][^"'`\n]*kreisumlage|["'`][^"'`\n]*kreisumlage[^"'`\n]*["'`]\s*(?:===?|!==?))""",
+            re.IGNORECASE,
+        ),
+        True,
+        True,
+    ),
+    (
+        "account-chart-table",
+        re.compile(
+            r"""(?:\b(?:ACCOUNT_CHART_ENTRIES|lookupAccountChart|formatChartAccountLabel|EOB_CORRECTION_EXPANSION|TRUNCATED_LABEL_PATTERNS|netAccountCorrectionPairs|summarizeCashEffectDominance|CORRECTION_LABEL_SUFFIX_RE)\b|02_Kontenrahmen|\bKontenrahmen\s+SH\b|EÖB[^\n]{0,20}Korrektur[^\n]{0,40}Berichtigung|Berichtigung\|Storno)""",
+        ),
+        False,
+        False,
+    ),
 )
 
 _COPY_DEPT_ROOT_HEADING_RE = re.compile(
     r"\bdepartment\s*:\s*\{(?:[^{}]|\{[^{}]*\})*\brootHeading\b",
     re.DOTALL,
+)
+
+# Patterns forbidden strictly inside web/*/src/lib/income.ts (scanned over the
+# full multi-line file text) so account netting, cash-effect dominance, and
+# account-amount summing stay in the backend (`packages/haushalt/src/haushalt/income.py`).
+_INCOME_CLIENT_AGGREGATION_RE = re.compile(
+    r"(?:\b(?:netAccountCorrectionPairs|summarizeCashEffectDominance|sumAmounts|partitionRingSlices)\b"
+    r"|\bd3\.sum\s*\("
+    r"|\+\s*[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\s*\+"
+    r"|\+=\s*[A-Za-z_$][\w$]*(?:\[[^\]]+\])?\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\.reduce\s*\([\s\S]{0,160}?\.(?:amount|amount_eur|original_amount_eur)\b"
+    r"|\.map\s*\([\s\S]{0,120}?\)\s*\.reduce\s*\("
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+(?:of|=)[\s\S]{0,160}?\+=\s*[A-Za-z_$][\w$]*)",
+)
+
+# Patterns forbidden across every file under web/*/src/** (not only income.ts)
+# so summing over getIncome account/unit arrays cannot move beside income.ts.
+_INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
+    r"(?:\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
+    r"\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\([^)]*\)\s*)*\.reduce\s*\("
+    r"|\bd3\.sum\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b[\s\S]{0,160}?\+=)",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
@@ -1326,6 +1401,25 @@ def find_unit_heuristics_violations(
         code_text = _strip_js_comments_preserving_lines(raw_text)
         is_copy_file = "/src/copy/" in rel_path
         is_glossary_terms_file = rel_path.endswith("/src/lib/terms.ts")
+        is_income_lib_file = rel_path.endswith("/src/lib/income.ts")
+
+        agg_regex = (
+            _INCOME_CLIENT_AGGREGATION_RE
+            if is_income_lib_file
+            else _INCOME_ACCOUNTS_SUM_ANYWHERE_RE
+        )
+        if not is_copy_file:
+            for agg_match in agg_regex.finditer(code_text):
+                rule_name = "income-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, agg_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
+                        "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
+                    )
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
             for rule_name, pattern, skip_in_copy, skip_in_terms in _UNIT_HEURISTIC_CODE_PATTERNS:

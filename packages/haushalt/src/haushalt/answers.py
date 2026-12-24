@@ -16,7 +16,7 @@ import tomllib
 import weakref
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
@@ -24,6 +24,7 @@ from typing import Any
 
 import psycopg
 
+from budget_pdf.account_chart import format_account_label
 from budget_pdf.forms import OVERALL_RESULT_BASE, RULES
 from budget_pdf.state_forms import (
     ACCOUNTS_FINANCIAL_FORM,
@@ -332,6 +333,22 @@ class TaxOverviewCorrectionRow:
 
 
 @dataclass(frozen=True)
+class IncomeCheckRow:
+    """One row of ``published.haushalt_income_check``."""
+
+    ars: str
+    fiscal_year: int
+    view_basis: str
+    section: str
+    slug_en: str
+    status: str
+    accounts_sum_eur: int | None
+    printed_row_eur: int | None
+    gap_eur: int | None
+    unreported_count: int
+
+
+@dataclass(frozen=True)
 class PublishedRelease:
     """In-memory snapshot of one release read from ``published.*``."""
 
@@ -344,7 +361,12 @@ class PublishedRelease:
     supplement_overall: tuple[SupplementOverallRow, ...] = ()
     tax_overview: tuple[TaxOverviewRow, ...] = ()
     tax_overview_corrections: tuple[TaxOverviewCorrectionRow, ...] = ()
+    income_checks: tuple[IncomeCheckRow, ...] = ()
     extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
+    extended_overall_result_tables: frozenset[tuple[int, str, int]] = frozenset()
+    table_row_headers: Mapping[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True)
@@ -516,6 +538,7 @@ def _load_release_scoped(
     include_units: bool = True,
     include_amounts: bool = True,
     include_tax_overview: bool = False,
+    include_income_checks: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     with connection.cursor() as cur:
@@ -910,6 +933,8 @@ def _load_release_scoped(
             )
 
         extended_result_tables: frozenset[tuple[int, str, int]] = frozenset()
+        extended_overall_result_tables: frozenset[tuple[int, str, int]] = frozenset()
+        table_row_headers: dict[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = {}
         if not include_amounts and any(
             corr.kind == "amend" and corr.statement == "result" and corr.row_no is not None
             for doc in documents
@@ -917,16 +942,77 @@ def _load_release_scoped(
         ):
             ext_rows = cur.execute(
                 """
-                SELECT DISTINCT plan_year, unit_slug, part
+                SELECT DISTINCT plan_year, unit_slug, part, row_no
                 FROM published.haushalt_amount
                 WHERE release_id = %s
                   AND statement = 'result'
                   AND item_no IS NULL
-                  AND row_no = %s
+                  AND row_no IN (%s, %s)
                 """,
-                (release_obj.release_id, PARTIAL_RESULT_27_FORM.last_row),
+                (
+                    release_obj.release_id,
+                    PARTIAL_RESULT_27_FORM.last_row,
+                    OVERALL_RESULT_FORM.extended_closing_last_row,
+                ),
             ).fetchall()
-            extended_result_tables = frozenset((int(r[0]), str(r[1]), int(r[2])) for r in ext_rows)
+            partial_ext: set[tuple[int, str, int]] = set()
+            overall_ext: set[tuple[int, str, int]] = set()
+            for r in ext_rows:
+                key = (int(r[0]), str(r[1]), int(r[2]))
+                rno = int(r[3])
+                if rno == PARTIAL_RESULT_27_FORM.last_row:
+                    partial_ext.add(key)
+                elif rno == OVERALL_RESULT_FORM.extended_closing_last_row:
+                    overall_ext.add(key)
+            extended_result_tables = frozenset(partial_ext)
+            extended_overall_result_tables = frozenset(overall_ext)
+            header_rows = cur.execute(
+                """
+                SELECT DISTINCT plan_year, unit_slug, statement, part, row_no, label, account_groups
+                FROM published.haushalt_amount
+                WHERE release_id = %s
+                  AND statement = 'result'
+                  AND item_no IS NULL
+                  AND row_no >= %s
+                """,
+                (release_obj.release_id, OVERALL_RESULT_FORM.closing_start_row),
+            ).fetchall()
+            for hr in header_rows:
+                hkey = (int(hr[0]), str(hr[1]), str(hr[2]), int(hr[3]), int(hr[4]))
+                if hkey not in table_row_headers:
+                    raw_groups = hr[6] or ()
+                    table_row_headers[hkey] = (
+                        str(hr[5]),
+                        tuple(str(g) for g in raw_groups),
+                    )
+
+        income_checks: tuple[IncomeCheckRow, ...] = ()
+        if include_income_checks:
+            ic_rows = cur.execute(
+                """
+                SELECT ars, fiscal_year, view_basis, section, slug_en,
+                       status, accounts_sum_eur, printed_row_eur, gap_eur, unreported_count
+                FROM published.haushalt_income_check
+                WHERE release_id = %s
+                ORDER BY fiscal_year ASC, view_basis ASC, section ASC, slug_en ASC
+                """,
+                (release_obj.release_id,),
+            ).fetchall()
+            income_checks = tuple(
+                IncomeCheckRow(
+                    ars=str(r[0]).strip(),
+                    fiscal_year=int(r[1]),
+                    view_basis=str(r[2]),
+                    section=str(r[3]),
+                    slug_en=str(r[4]),
+                    status=str(r[5]),
+                    accounts_sum_eur=None if r[6] is None else int(r[6]),
+                    printed_row_eur=None if r[7] is None else int(r[7]),
+                    gap_eur=None if r[8] is None else int(r[8]),
+                    unreported_count=int(r[9]),
+                )
+                for r in ic_rows
+            )
 
     return PublishedRelease(
         release=release_obj,
@@ -938,7 +1024,10 @@ def _load_release_scoped(
         supplement_overall=supplement_overall,
         tax_overview=tax_overview,
         tax_overview_corrections=tax_overview_corrections,
+        income_checks=income_checks,
         extended_result_tables=extended_result_tables,
+        extended_overall_result_tables=extended_overall_result_tables,
+        table_row_headers=table_row_headers,
     )
 
 
@@ -972,6 +1061,7 @@ def load_release(
         include_units=True,
         include_amounts=True,
         include_tax_overview=True,
+        include_income_checks=True,
         plan_year=None,
     )
 
@@ -1035,6 +1125,7 @@ def _resolve_release(
     include_units: bool = True,
     include_amounts: bool = True,
     include_tax_overview: bool = False,
+    include_income_checks: bool = False,
     plan_year: int | None = None,
 ) -> PublishedRelease:
     if isinstance(source, PublishedRelease):
@@ -1045,6 +1136,7 @@ def _resolve_release(
         include_units=include_units,
         include_amounts=include_amounts,
         include_tax_overview=include_tax_overview,
+        include_income_checks=include_income_checks,
         plan_year=plan_year,
     )
 
@@ -1061,16 +1153,50 @@ def _area_dict(rel: ReleaseRow) -> dict[str, Any]:
     return area_dict(rel.ars, rel.area_name)
 
 
-def _extended_result_tables(data: PublishedRelease) -> frozenset[tuple[int, str, int]]:
-    """Return ``(plan_year, unit_slug, part)`` for every 27-row partial result table in ``data``."""
+@dataclass(frozen=True)
+class _TableLayoutInfo:
+    """Table-level form-layout facts shared between unit tables and amend corrections."""
+
+    extended_partial: frozenset[tuple[int, str, int]] = frozenset()
+    extended_overall: frozenset[tuple[int, str, int]] = frozenset()
+    row_headers: Mapping[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = field(
+        default_factory=dict
+    )
+
+
+def _table_layout_info(data: PublishedRelease) -> _TableLayoutInfo:
+    """Detect partial 27-row and overall 25-row result layouts and row headers across ``data``."""
     rows_by_table: dict[tuple[int, str, int], set[int]] = defaultdict(set)
+    headers: dict[tuple[int, str, str, int, int], tuple[str, tuple[str, ...]]] = dict(
+        data.table_row_headers
+    )
     for row in data.amounts:
-        if row.statement == "result" and row.item_no is None:
-            rows_by_table[(row.plan_year, row.unit_slug, row.part)].add(row.row_no)
-    detected = {
+        if row.item_no is None:
+            if row.statement == "result":
+                rows_by_table[(row.plan_year, row.unit_slug, row.part)].add(row.row_no)
+            hkey = (row.plan_year, row.unit_slug, row.statement, row.part, row.row_no)
+            if hkey not in headers:
+                headers[hkey] = (row.label, tuple(row.account_groups))
+    for drow in data.dropped_items:
+        if drow.item_no is None:
+            if drow.statement == "result":
+                rows_by_table[(drow.plan_year, drow.unit_slug, drow.part)].add(drow.row_no)
+            hkey = (drow.plan_year, drow.unit_slug, drow.statement, drow.part, drow.row_no)
+            if hkey not in headers:
+                headers[hkey] = (drow.label, tuple(drow.account_groups))
+    detected_partial = {
         key for key, row_nos in rows_by_table.items() if is_extended_partial_result(row_nos)
     }
-    return frozenset(detected | data.extended_result_tables)
+    detected_overall = {
+        key
+        for key, row_nos in rows_by_table.items()
+        if has_extended_overall_result_closing(row_nos)
+    }
+    return _TableLayoutInfo(
+        extended_partial=frozenset(detected_partial | data.extended_result_tables),
+        extended_overall=frozenset(detected_overall | data.extended_overall_result_tables),
+        row_headers=headers,
+    )
 
 
 def _table_uses_overall_form(unit_level: str) -> bool:
@@ -1087,25 +1213,48 @@ def _correction_dict(
     corr: CorrectionRow,
     *,
     plan_year: int | None = None,
-    extended_tables: Collection[tuple[int, str, int]] = (),
+    layout: _TableLayoutInfo | None = None,
 ) -> dict[str, Any]:
     corr_block: str | None = None
     corr_total: bool | None = None
     if corr.kind == "amend" and corr.row_no is not None:
         is_overall = _table_uses_overall_form(corr.unit_level)
         if corr.statement == "result" and not is_overall:
-            if plan_year is not None and (plan_year, corr.unit_slug, corr.part) in extended_tables:
+            if (
+                layout is not None
+                and plan_year is not None
+                and (plan_year, corr.unit_slug, corr.part) in layout.extended_partial
+            ):
                 is_extended = True
             else:
                 is_extended = corr.row_no == PARTIAL_RESULT_27_FORM.last_row
+        elif corr.statement == "result" and is_overall:
+            if (
+                layout is not None
+                and plan_year is not None
+                and (plan_year, corr.unit_slug, corr.part) in layout.extended_overall
+            ):
+                is_extended = True
+            else:
+                is_extended = corr.row_no == OVERALL_RESULT_FORM.extended_closing_last_row
         else:
             is_extended = False
+        header_label = corr.label or ""
+        header_groups: tuple[str, ...] = ()
+        if layout is not None and plan_year is not None:
+            hdr = layout.row_headers.get(
+                (plan_year, corr.unit_slug, corr.statement, corr.part, corr.row_no)
+            )
+            if hdr is not None:
+                header_label, header_groups = hdr
         spec = require_row_spec(
             corr.statement,
             corr.row_no,
             overall=is_overall,
             extended=is_extended,
-            label=corr.label or "",
+            label=header_label,
+            account_groups=header_groups,
+            item=corr.item_no,
         )
         corr_block = spec.block
         corr_total = spec.is_total
@@ -1180,7 +1329,7 @@ def _format_date(value: date | str | None) -> str | None:
 def _document_dict(
     doc: DocumentRow,
     *,
-    extended_tables: Collection[tuple[int, str, int]] = (),
+    layout: _TableLayoutInfo | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "plan_year": doc.plan_year,
@@ -1194,7 +1343,7 @@ def _document_dict(
         "held_back": doc.held_back,
         "held_back_tables": [_held_back_dict(held) for held in doc.held_back_tables],
         "corrections": [
-            _correction_dict(corr, plan_year=doc.plan_year, extended_tables=extended_tables)
+            _correction_dict(corr, plan_year=doc.plan_year, layout=layout)
             for corr in doc.corrections
         ],
     }
@@ -2608,7 +2757,9 @@ def _build_unit_tables(
                 extended=table_extended,
                 label=header_label,
                 account_groups=header_groups,
+                item=item_no,
             )
+            chart_fmt = format_account_label(item_no, label)
             line_dict: dict[str, Any] = {
                 "row": row_no,
                 "item": item_no,
@@ -2621,6 +2772,11 @@ def _build_unit_tables(
                 "slug_en": row_meta.slug_en,
                 "groups": account_groups,
                 "label": label,
+                "display_label": chart_fmt.display_label,
+                "label_truncated": chart_fmt.label_truncated,
+                "cash_effect": chart_fmt.cash_effect,
+                "cash_effect_code": chart_fmt.cash_effect_code,
+                "chart_source": chart_fmt.chart_source,
                 "page": line_page,
                 "amounts": [amounts_by_col.get(col.column_no) for col in columns],
             }
@@ -2937,15 +3093,79 @@ def _collect_accounts_row_items(
         aligned_amounts = [item_col_amounts.get(key) for key in target_keys]
         if all(v is None for v in aligned_amounts):
             continue
+        chart_fmt = format_account_label(first.item_no, first.label)
         candidate_items.append(
             {
                 "item": first.item_no,
                 "label": first.label,
+                "display_label": chart_fmt.display_label,
+                "label_truncated": chart_fmt.label_truncated,
+                "cash_effect": chart_fmt.cash_effect,
+                "cash_effect_code": chart_fmt.cash_effect_code,
+                "chart_source": chart_fmt.chart_source,
                 "page": item_page,
                 "amounts": aligned_amounts,
             }
         )
     return candidate_items, foreign_columns
+
+
+def enrich_accounts_kind_figures(
+    kind: dict[str, Any],
+    *,
+    actual_idx: int,
+    updated_plan_idx: int,
+) -> dict[str, Any]:
+    """Attach backend-computed netted items, dominance verdict, and item sums to ``AccountsKindFigures``."""
+    from haushalt.income import compute_cash_effect_dominance, net_account_correction_pairs
+
+    items = kind.get("items") or ()
+    amounts = kind.get("amounts") or ()
+    if items and actual_idx != -1:
+        candidates: list[dict[str, Any]] = []
+        for it in items:
+            it_amts = it.get("amounts") or ()
+            if actual_idx >= len(it_amts) or it_amts[actual_idx] is None:
+                continue
+            candidates.append(
+                {
+                    "item": str(it["item"]),
+                    "label": str(it["label"]),
+                    "display_label": it.get("display_label"),
+                    "label_truncated": bool(it.get("label_truncated", False)),
+                    "cash_effect": it.get("cash_effect"),
+                    "cash_effect_code": it.get("cash_effect_code"),
+                    "chart_source": it.get("chart_source"),
+                    "amount_eur": int(it_amts[actual_idx]),
+                }
+            )
+        netted = net_account_correction_pairs(candidates)
+        row_actual = (
+            int(amounts[actual_idx])
+            if actual_idx < len(amounts) and amounts[actual_idx] is not None
+            else None
+        )
+        dominance = compute_cash_effect_dominance(netted, row_actual)
+        actual_sum = sum(int(c["amount_eur"]) for c in candidates) if candidates else None
+        plan_vals = [
+            int(it["amounts"][updated_plan_idx])
+            for it in items
+            if updated_plan_idx != -1
+            and updated_plan_idx < len(it.get("amounts") or ())
+            and it["amounts"][updated_plan_idx] is not None
+        ]
+        plan_sum = sum(plan_vals) if plan_vals else None
+    else:
+        netted = []
+        dominance = None
+        actual_sum = None
+        plan_sum = None
+
+    kind["netted_items"] = netted
+    kind["cash_effect_dominance"] = dominance
+    kind["items_actual_sum_eur"] = actual_sum
+    kind["items_updated_plan_sum_eur"] = plan_sum
+    return kind
 
 
 def _accounts_kinds_for_statement(
@@ -2959,6 +3179,22 @@ def _accounts_kinds_for_statement(
 ) -> list[dict[str, Any]]:
     if not rows or not target_columns:
         return []
+    actual_idx = next(
+        (
+            idx
+            for idx, col in enumerate(target_columns)
+            if col.fiscal_year == closing_year and col.role == "actual"
+        ),
+        -1,
+    )
+    updated_plan_idx = next(
+        (
+            idx
+            for idx, col in enumerate(target_columns)
+            if col.fiscal_year == closing_year and col.role == "updated_plan"
+        ),
+        -1,
+    )
     specs = form_kinds(
         OVERALL_RESULT_BASE if statement == "result" else RULES["financial"],
         statement="result" if statement == "result" else "financial",
@@ -3076,20 +3312,24 @@ def _accounts_kinds_for_statement(
             verified_items = candidate_items
 
         kinds.append(
-            {
-                "row": spec.row,
-                "label": label_by_row[spec.row],
-                "sign": spec.sign,
-                "feeds": spec.feeds,
-                "block": spec.block,
-                "total": spec.total,
-                "plain_de": spec.plain_de,
-                "plain_en": spec.plain_en,
-                "slug_de": spec.slug_de,
-                "slug_en": spec.slug_en,
-                "amounts": row_amounts,
-                "items": verified_items,
-            }
+            enrich_accounts_kind_figures(
+                {
+                    "row": spec.row,
+                    "label": label_by_row[spec.row],
+                    "sign": spec.sign,
+                    "feeds": spec.feeds,
+                    "block": spec.block,
+                    "total": spec.total,
+                    "plain_de": spec.plain_de,
+                    "plain_en": spec.plain_en,
+                    "slug_de": spec.slug_de,
+                    "slug_en": spec.slug_en,
+                    "amounts": row_amounts,
+                    "items": verified_items,
+                },
+                actual_idx=actual_idx,
+                updated_plan_idx=updated_plan_idx,
+            )
         )
     return kinds
 
@@ -3174,12 +3414,12 @@ def get_accounts(
         for row in plan_cmp_rows
     ]
 
-    ext_tables = _extended_result_tables(data)
+    layout = _table_layout_info(data)
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "fiscal_year": fiscal_year,
-        "document": _document_dict(doc, extended_tables=ext_tables),
+        "document": _document_dict(doc, layout=layout),
         "columns": [col.to_dict() for col in unified_columns],
         "result": result_kinds,
         "financial": financial_kinds,
@@ -3221,13 +3461,13 @@ def get_budget(
     data = _resolve_release(source, release)
     _require_area(data, ars)
 
-    ext_tables = _extended_result_tables(data)
+    layout = _table_layout_info(data)
     plans: list[dict[str, Any]] = []
     for plan_year in _available_plan_years(data):
         ctx = _get_plan_context(data, plan_year)
         plan_entry: dict[str, Any] = {
             "plan_year": plan_year,
-            "document": _document_dict(ctx.document, extended_tables=ext_tables),
+            "document": _document_dict(ctx.document, layout=layout),
             "units": len(ctx.units_by_slug),
             "totals": _figures_to_dicts(ctx.totals),
         }
@@ -3252,7 +3492,7 @@ def list_documents(
     data = _resolve_release(source, release, include_units=False, include_amounts=False)
     _require_area(data, ars)
 
-    ext_tables = _extended_result_tables(data)
+    layout = _table_layout_info(data)
     ordered_docs = sorted(
         data.documents,
         key=lambda doc: (-doc.plan_year, -_sort_timestamp(doc.fetched_at), doc.sha256),
@@ -3260,7 +3500,7 @@ def list_documents(
     return {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
-        "documents": [_document_dict(doc, extended_tables=ext_tables) for doc in ordered_docs],
+        "documents": [_document_dict(doc, layout=layout) for doc in ordered_docs],
     }
 
 
@@ -3276,13 +3516,13 @@ def get_plan(
     _require_area(data, ars)
     _require_plan_year(data, plan_year)
 
-    ext_tables = _extended_result_tables(data)
+    layout = _table_layout_info(data)
     ctx = _get_plan_context(data, plan_year)
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(ctx.document, extended_tables=ext_tables),
+        "document": _document_dict(ctx.document, layout=layout),
         "units": len(ctx.units_by_slug),
         "columns": [col.to_dict() for col in ctx.plan_columns],
         "totals": _figures_to_dicts(ctx.totals),
@@ -3293,7 +3533,12 @@ def get_plan(
     return out
 
 
-def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedRelease:
+def _original_release_view(
+    data: PublishedRelease,
+    plan_year: int,
+    *,
+    restore_dropped_items: bool = False,
+) -> PublishedRelease:
     """Return an in-memory ``PublishedRelease`` view of ``plan_year`` as first decided."""
     supp_shas = {
         doc.sha256
@@ -3348,6 +3593,34 @@ def _original_release_view(data: PublishedRelease, plan_year: int) -> PublishedR
             continue
         else:
             reverted_amounts.append(row)
+
+    if restore_dropped_items:
+        for dropped in data.dropped_items:
+            if dropped.plan_year != plan_year:
+                continue
+            reverted_amounts.append(
+                AmountRow(
+                    ars=dropped.ars,
+                    plan_year=dropped.plan_year,
+                    statement=dropped.statement,
+                    unit_slug=dropped.unit_slug,
+                    part=dropped.part,
+                    position=dropped.position,
+                    row_no=dropped.row_no,
+                    item_no=dropped.item_no,
+                    breakdown=dropped.breakdown,
+                    is_total=dropped.is_total,
+                    account_groups=dropped.account_groups,
+                    label=dropped.label,
+                    column_no=dropped.column_no,
+                    kind=dropped.kind,
+                    fiscal_year=dropped.fiscal_year,
+                    amount_eur=dropped.amount_eur,
+                    check_status=dropped.check_status,
+                    document_sha256=dropped.document_sha256,
+                    page=dropped.page,
+                )
+            )
 
     return PublishedRelease(
         release=data.release,
@@ -3560,14 +3833,14 @@ def get_unit(
     unit_dropped_items = tuple(
         d for d in data.dropped_items if d.plan_year == plan_year and d.unit_slug == unit.slug
     )
-    ext_tables = _extended_result_tables(data)
+    layout = _table_layout_info(data)
     doc = ctx.document
 
     out: dict[str, Any] = {
         "release": _release_dict(data.release),
         "area": _area_dict(data.release),
         "plan_year": plan_year,
-        "document": _document_dict(doc, extended_tables=ext_tables),
+        "document": _document_dict(doc, layout=layout),
         "unit": _unit_ref_dict(unit),
         "trails": {
             "task": task_trail,
@@ -3768,3 +4041,33 @@ def get_tax_overview(
         "breaks": _derive_tax_overview_breaks(rows),
         "corrections": corrections,
     }
+
+
+def get_income(
+    source: PublishedRelease | psycopg.Connection[Any],
+    ars: str,
+    fiscal_year: int,
+    *,
+    release: str = "latest",
+    product_areas: Mapping[str, str] | None = None,
+    require_stored_checks: bool = False,
+) -> dict[str, Any]:
+    """Answer ``getIncome`` (``GET /v1/budget/{ars}/income/{fiscal_year}``)."""
+    from haushalt.income import build_income_answer
+
+    data = _resolve_release(
+        source,
+        release,
+        include_units=True,
+        include_amounts=True,
+        include_tax_overview=True,
+        include_income_checks=True,
+    )
+    _require_area(data, ars)
+    return build_income_answer(
+        data,
+        ars,
+        fiscal_year,
+        product_areas=product_areas,
+        require_stored_checks=require_stored_checks,
+    )
