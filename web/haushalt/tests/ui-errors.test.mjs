@@ -1529,6 +1529,7 @@ codes = ["1.2"]
 	const forcedRoutes = [
 		"/",
 		"/2026/",
+		"/2024/",
 		"/2026/aufgabe/area-1/",
 		"/2026/einheit/produktbudget-11101/",
 		"/2026/themen/sicherheit/",
@@ -1602,7 +1603,11 @@ codes = ["1.2"]
 					if (/\\b(?:year-hit|flow-hit|ring-hit|bar-track|bridge-track|chart-grid|chart-axis)\\b/.test(cls)) continue;
 					const cs = getComputedStyle(el);
 					const fill = parseRgb(cs.fill);
-					if (isChromatic(fill)) {
+					const isKnownSvgArea =
+						/(?:^|\\s)(?:ring-seg|ring-hl|ring-rest|bar-fill|year-bar|iy-bar|inv-bar|bar-inc|bar-exp|flow-ribbon|flow-bar|flow-middle-bar|flow-middle-box|flow-middle-surplus|bridge-bar|step-marker|history-marker)(?:\\s|$)/.test(
+							cls,
+						);
+					if (isKnownSvgArea || isChromatic(fill)) {
 						el.setAttribute("data-fc-normal-svg", "1");
 						svgMarks += 1;
 					}
