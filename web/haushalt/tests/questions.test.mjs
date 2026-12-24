@@ -69,6 +69,7 @@ import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-hel
 import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached, runAstroBuildRaw } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
+import { enrichApiDir } from "./helpers/row-meta.mjs";
 import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -704,7 +705,8 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		},
 	);
 	const taskIndex = indexLensTree(augmentedTask);
-	const fireTopic = buildSyntheticTopicsList({
+	const qCfgR2F3 = { fire: { topic: "feuerwehr" }, culture: { codes: ["2.7"] } };
+	const builtR2F3 = buildSyntheticTopicsList({
 		topicConfigs: [
 			{
 				id: "feuerwehr",
@@ -721,7 +723,9 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		],
 		budget,
 		taskTreesByPlanYear: { 2026: augmentedTask },
-	}).topics[0];
+		questionsConfig: qCfgR2F3,
+	});
+	const fireTopic = builtR2F3.topics[0];
 	const modelDe = prepareQuestionsPageModel({
 		locale: "de",
 		budget,
@@ -732,7 +736,8 @@ test("R2-F3: Q11 prefers curated topics over single partial units so culture/spo
 		generalFinanceDetails: new Map(),
 		financeStats: null,
 		topics: [fireTopic],
-		questionsConfig: { fire: { topic: "feuerwehr" }, culture: { codes: ["2.7"] } },
+		questionTargets: builtR2F3.question_targets,
+		questionsConfig: qCfgR2F3,
 		taxOverview: null,
 		areasEn: null,
 		supplementedYear: null,
@@ -925,6 +930,22 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 	const fireTotal = findTopicYear(fireTopic, 2026).amount_eur;
 	const roadsTotal = findTopicYear(roadsTopic, 2026).amount_eur;
 
+	const q11FullCfg = {
+		fire: { topic: "feuerwehr" },
+		roads: { topic: "strassen" },
+		sport: { codes: ["4.2.1"] },
+		culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
+	};
+	const q11FullTargets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: q11FullCfg,
+	}).question_targets;
+	const q11PartCfg = {
+		fire: { topic: "feuerwehr" },
+		culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
+	};
+
 	for (const locale of ["de", "en"]) {
 		// All 4 configured and present -> all 4 figures in headline and all 4 in question.
 		const full = prepareQuestionsPageModel({
@@ -937,12 +958,8 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [fireTopic, roadsTopic],
-			questionsConfig: {
-				fire: { topic: "feuerwehr" },
-				roads: { topic: "strassen" },
-				sport: { codes: ["4.2.1"] },
-				culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
-			},
+			questionTargets: q11FullTargets,
+			questionsConfig: q11FullCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -966,10 +983,8 @@ test("hh-questions-2 Req 2 (Q11): shows all 4 present parts and omits absent par
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [fireTopic],
-			questionsConfig: {
-				fire: { topic: "feuerwehr" },
-				culture: { codes: ["2.1.7", "2.1.8", "2.1.9"] },
-			},
+			questionTargets: q11FullTargets,
+			questionsConfig: q11PartCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1178,6 +1193,16 @@ test("Review 1 F2 (Q10): [questions].administration and .council honour { topic 
 	}).topics[0];
 	const expectedAdminTotal = findTopicYear(adminTopic, 2026).amount_eur;
 
+	const f2QCfg = {
+		administration: { topic: "verwaltung-thema" },
+		council: { codes: ["1.1.1"] },
+	};
+	const f2Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: f2QCfg,
+	}).question_targets;
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
 			locale,
@@ -1189,10 +1214,8 @@ test("Review 1 F2 (Q10): [questions].administration and .council honour { topic 
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [adminTopic],
-			questionsConfig: {
-				administration: { topic: "verwaltung-thema" },
-				council: { codes: ["1.1.1"] },
-			},
+			questionTargets: f2Targets,
+			questionsConfig: f2QCfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1324,6 +1347,16 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 	const staffAmount = readRootKindAmountBySlug(taskIndex.root, "staff", col);
 	assert.ok(staffAmount !== null && staffAmount > 0, "fixture root must carry staff costs");
 
+	const q10Cfg = {
+		administration: { codes: ["1.1"] },
+		council: { codes: ["1.1.1"] },
+	};
+	const q10Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: q10Cfg,
+	}).question_targets;
+
 	for (const locale of ["de", "en"]) {
 		const model = prepareQuestionsPageModel({
 			locale,
@@ -1335,10 +1368,8 @@ test("hh-questions-2 Req 4 & Req 8 F4 (Q10): includes whole-budget staff costs a
 			generalFinanceDetails: new Map(),
 			financeStats: null,
 			topics: [],
-			questionsConfig: {
-				administration: { codes: ["1.1"] },
-				council: { codes: ["1.1.1"] },
-			},
+			questionTargets: q10Targets,
+			questionsConfig: q10Cfg,
 			taxOverview: null,
 			areasEn: null,
 			supplementedYear: null,
@@ -1582,11 +1613,13 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 		/You can also look up/i,
 	];
 
-	const builtParityTopics = buildSyntheticTopicsList({
+	const builtParityList = buildSyntheticTopicsList({
 		topicConfigs: [childcareTopic, fireTopic, roadsTopic, schoolsTopic],
 		budget,
 		taskTreesByPlanYear: { 2026: taskIndex },
-	}).topics;
+		questionsConfig,
+	});
+	const builtParityTopics = builtParityList.topics;
 	const [builtChildcare, builtFire, builtRoads, builtSchools] = builtParityTopics;
 
 	for (const locale of ["de", "en"]) {
@@ -1600,6 +1633,7 @@ test("hh-questions-2 Req 6 (Q14), Keep it short (<=4 headline figures, no filler
 			generalFinanceDetails: new Map(),
 			financeStats,
 			topics: builtParityTopics,
+			questionTargets: builtParityList.question_targets,
 			questionsConfig,
 			taxOverview: null,
 			areasEn: null,
@@ -1877,6 +1911,7 @@ fire = { codes = ["1.2.1"] }
 culture = { codes = ["2.1.7", "2.1.8", "2.1.9"] }
 `;
 		await writeFile(instancePath, syntheticInstanceToml, "utf8");
+		await enrichApiDir(apiDir, { instanceFile: instancePath });
 
 		const { distDir } = buildSiteCached(apiDir, {
 			BEVOELKERUNG_API_DIR: popFixtureApiRoot,
@@ -2628,6 +2663,12 @@ test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and lin
 			},
 		],
 	});
+	const l7Cfg = { childcare: { codes: ["3.6.5"] } };
+	const l7Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: l7Cfg,
+	}).question_targets;
 	const model = prepareQuestionsPageModel({
 		locale: "de",
 		budget,
@@ -2638,7 +2679,8 @@ test("review_1 L7: [questions] code target drops 0 EUR placeholder parts and lin
 		generalFinanceDetails: new Map(),
 		financeStats: null,
 		topics: [],
-		questionsConfig: { childcare: { codes: ["3.6.5"] } },
+		questionTargets: l7Targets,
+		questionsConfig: l7Cfg,
 		taxOverview: null,
 		areasEn: null,
 		supplementedYear: null,
@@ -2751,6 +2793,12 @@ test("review_2 M2: [questions] code target keeps unreported (null) unit instead 
 			},
 		],
 	};
+	const m2Cfg = { childcare: { codes: ["4.2.1", "4.2.4"] } };
+	const m2Targets = buildSyntheticTopicsList({
+		budget,
+		taskTreesByPlanYear: { 2026: taskIndex },
+		questionsConfig: m2Cfg,
+	}).question_targets;
 	const model = prepareQuestionsPageModel({
 		locale: "de",
 		budget,
@@ -2761,7 +2809,8 @@ test("review_2 M2: [questions] code target keeps unreported (null) unit instead 
 		generalFinanceDetails: new Map(),
 		financeStats: null,
 		topics: [],
-		questionsConfig: { childcare: { codes: ["4.2.1", "4.2.4"] } },
+		questionTargets: m2Targets,
+		questionsConfig: m2Cfg,
 		taxOverview: null,
 		areasEn: null,
 		supplementedYear: null,

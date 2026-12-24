@@ -171,9 +171,23 @@ export function validateTopicsPayload(payload: TopicList | null | undefined, con
 	if (!payload || typeof payload !== "object" || !Array.isArray(payload.topics)) {
 		throw new Error(`Missing or invalid topics answer on ${context}. ${TOPICS_REFREEZE_HINT}`);
 	}
+	if (!Array.isArray(payload.whole_budget_interest)) {
+		throw new Error(`Missing \`whole_budget_interest\` on ${context}. ${TOPICS_REFREEZE_HINT}`);
+	}
 	for (const topic of payload.topics) {
 		if (!topic || typeof topic.id !== "string" || !Array.isArray(topic.years)) {
 			throw new Error(`Malformed topic entry on ${context}. ${TOPICS_REFREEZE_HINT}`);
+		}
+		for (const yr of topic.years) {
+			if (
+				!yr ||
+				typeof yr !== "object" ||
+				typeof yr.fiscal_year !== "number" ||
+				!("amount_eur" in yr) ||
+				(yr.amount_eur !== null && typeof yr.amount_eur !== "number")
+			) {
+				throw new Error(`Missing or invalid \`amount_eur\` on ${context} topic "${topic.id}". ${TOPICS_REFREEZE_HINT}`);
+			}
 		}
 	}
 }

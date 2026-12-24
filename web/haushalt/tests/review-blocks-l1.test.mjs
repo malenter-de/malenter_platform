@@ -17,11 +17,10 @@ import { indexLensTree } from "../src/lib/budget.ts";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareDistrictStateLeviesView } from "../src/lib/income.ts";
 import { validateIncomePayload } from "../src/lib/row-blocks.ts";
-import { buildAccountLinesSupplementNotice } from "../src/lib/supplements.ts";
 import { buildTopicPartsSupplementNotice, findTopicYear } from "../src/lib/topics.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichUnitDetail } from "./helpers/row-meta.mjs";
-import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
+import { buildSyntheticTopicsList, formatSyntheticAccountLinesSupplementNotice } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -329,7 +328,7 @@ test("Review 2 L1: buildAccountLinesSupplementNotice filters mixed 26/27-row uni
 		],
 	});
 
-	const notice = buildAccountLinesSupplementNotice({
+	const notice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([
 			["finanz-a", unitA],
 			["finanz-b", unitB],

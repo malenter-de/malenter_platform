@@ -208,7 +208,7 @@ export function enrichPayload(data) {
 }
 
 /** Recursively enrich every JSON file under a synthetic test API directory, including income/*.json. */
-export async function enrichApiDir(apiDir, { generateIncome = true } = {}) {
+export async function enrichApiDir(apiDir, { generateIncome = true, topicsFile = null, instanceFile = null } = {}) {
 	async function walk(dir) {
 		const entries = await readdir(dir, { withFileTypes: true });
 		for (const entry of entries) {
@@ -229,6 +229,10 @@ export async function enrichApiDir(apiDir, { generateIncome = true } = {}) {
 	await walk(apiDir);
 	if (generateIncome && GEN_FIXTURE_INCOME) {
 		const pythonBin = VENV_PYTHON ?? "python3";
-		execFileSync(pythonBin, [GEN_FIXTURE_INCOME, apiDir], { stdio: "pipe" });
+		const args = [GEN_FIXTURE_INCOME];
+		if (topicsFile) args.push("--topics-file", topicsFile);
+		if (instanceFile) args.push("--instance-file", instanceFile);
+		args.push(apiDir);
+		execFileSync(pythonBin, args, { stdio: "pipe" });
 	}
 }

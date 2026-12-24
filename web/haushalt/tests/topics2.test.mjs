@@ -2458,15 +2458,15 @@ codes = ["3.6.5"]
 		taskTreesByPlanYear: new Map([[2020, tree]]),
 	});
 
-	// L1: income topic with no accounts breakdown (2019/2020) must use income colour slot ("income"), not area slot.
+	// L1: income topic with no accounts breakdown (2019/2020) must use income colour slot ("8"), not area slot ("6").
 	const taxTopic = built.topics.find((tp) => tp.id === "steuern");
 	assert.ok(taxTopic);
 	const taxY = findTopicYear(taxTopic, 2020);
 	assert.ok(taxY);
 	const taxExp = prepareTopicExplorer(taxTopic, taxY, tree, 2020, "de", true);
 	assert.equal(taxExp.rows.length, 1);
-	assert.equal(taxExp.rows[0].colorSlot, "income", "L1: income topic rows without accounts must use income slot");
-	assert.equal(taxExp.segments[0].colorSlot, "income", "L1: income topic ring segments must use income slot");
+	assert.equal(taxExp.rows[0].colorSlot, "8", "L1: income topic rows without accounts must use income slot");
+	assert.equal(taxExp.segments[0].colorSlot, "8", "L1: income topic ring segments must use income slot");
 
 	// L2: non-colliding ring labels keep base 24-char truncation instead of losing words globally.
 	const kitaTopic = built.topics.find((tp) => tp.id === "kitas");

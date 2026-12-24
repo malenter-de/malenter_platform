@@ -23,7 +23,6 @@ import { copy } from "../src/copy/index.ts";
 import { getTaxOverview } from "../src/lib/api/index.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
 import {
-	buildAccountLinesSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildUnitTableSupplementNotice,
 	indexKnownTaxOverviewAccountsByRow,
@@ -31,7 +30,11 @@ import {
 import { findTopicYear } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
-import { buildSyntheticKnownTaxOverviewByRow, buildSyntheticTopicsList } from "./helpers/topics.mjs";
+import {
+	buildSyntheticKnownTaxOverviewByRow,
+	buildSyntheticTopicsList,
+	formatSyntheticAccountLinesSupplementNotice,
+} from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureTaxesApiRoot = path.join(here, "fixture-taxes/api");
@@ -1811,7 +1814,7 @@ test("R2 M2: rounding difference within preliminary-report precision (<= 1,000 E
 	assert.ok(!unitItems.some((c) => /Familienleistungsausgleich|(?<![\d.])623\.100/.test(c.formattedLine)));
 
 	// 2. Account-lines supplement notice must also omit 4051000 and keep 4013000.
-	const acctNotice = buildAccountLinesSupplementNotice({
+	const acctNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1]),
@@ -2067,7 +2070,7 @@ test("tax printed as 0 in preliminary report is treated as printed 0 EUR, not dr
 	assert.doesNotMatch(secondHomeUnit, /nicht mehr einzeln ausgewiesen/);
 	assert.match(secondHomeUnit, /0 €/);
 
-	const acctNotice = buildAccountLinesSupplementNotice({
+	const acctNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1]),
@@ -2247,7 +2250,7 @@ test("dropped item with original 0 EUR and no figure in force is not reported as
 		fiscalYear: 2026,
 	});
 
-	const acctNotice = buildAccountLinesSupplementNotice({
+	const acctNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([2]),
@@ -2520,11 +2523,11 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 	});
 
 	// Full-row topic (like `steuern`, where itemFilter matches every item in rows 1 & 2)
-	const taxesNotice = buildAccountLinesSupplementNotice({
+	const taxesNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1, 2]),
-		itemFilter: () => true,
+		itemMatchAll: true,
 		col,
 		planYear: 2026,
 		originalDoc: origDoc,
@@ -2548,11 +2551,11 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 	);
 
 	// Full-row levy topic (like `kreisumlage`, where itemFilter matches both accounts of row 15)
-	const leviesNotice = buildAccountLinesSupplementNotice({
+	const leviesNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([15]),
-		itemFilter: (line) => line.label.includes("umlage"),
+		itemPatterns: ["umlage"],
 		col,
 		planYear: 2026,
 		originalDoc: origDoc,
@@ -2570,11 +2573,11 @@ test("review_1 F2: topic supplement notice keeps exact printed row-total changes
 	);
 
 	// Partial-row topic (matching only 4013000 in row 1) must NOT include row 1's whole-row total.
-	const singleItemNotice = buildAccountLinesSupplementNotice({
+	const singleItemNotice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", unitDetail]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1]),
-		itemFilter: (line) => line.item === "4013000",
+		itemPatterns: ["4013000"],
 		col,
 		planYear: 2026,
 		originalDoc: origDoc,

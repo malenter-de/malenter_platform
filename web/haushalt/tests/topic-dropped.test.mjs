@@ -24,7 +24,7 @@ import { indexLensTree, sumAmounts } from "../src/lib/budget.ts";
 import { prepareDirectory } from "../src/lib/directory.ts";
 import { prepareItemsCourseModel } from "../src/lib/items-course.ts";
 import { buildTopicsJson } from "../src/lib/machine-data.ts";
-import { buildAccountLinesSupplementNotice, droppedRowsSentence } from "../src/lib/supplements.ts";
+import { droppedRowsSentence } from "../src/lib/supplements.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	findTopicYear,
@@ -34,7 +34,7 @@ import {
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir, enrichLensTree, enrichLine, enrichUnitDetail } from "./helpers/row-meta.mjs";
-import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
+import { buildSyntheticTopicsList, formatSyntheticAccountLinesSupplementNotice } from "./helpers/topics.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgRoot, "../..");
@@ -390,7 +390,7 @@ items = ["401", "402", "403", "4111000"]
 	assert.equal(accSteuern2023.entries.length, 0);
 
 	// SupplementNotice for dropped account lines emits ONE notice with row-level changes + ONE droppedItemsNote (not 12x).
-	const notice = buildAccountLinesSupplementNotice({
+	const notice = formatSyntheticAccountLinesSupplementNotice({
 		details: detailsBySlug,
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1, 2]),
@@ -1237,7 +1237,7 @@ test("review_1 F4: buildAccountLinesSupplementNotice preserves distinct changes 
 		],
 	};
 
-	const notice = buildAccountLinesSupplementNotice({
+	const notice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["produktbudget-61100", enrichUnitDetail(detail)]]),
 		unitSlugs: ["produktbudget-61100"],
 		rowFilter: new Set([1]),

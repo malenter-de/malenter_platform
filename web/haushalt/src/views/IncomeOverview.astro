@@ -42,9 +42,7 @@ import {
 	getLens,
 	getPlan,
 	getPopulation,
-	getUnit,
 	resolveMunicipality,
-	type UnitDetail,
 } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
@@ -73,12 +71,12 @@ import {
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import { buildPerCapitaSourceNote, computePerCapitaAmount, resolvePopulationDenominator } from "../lib/population.ts";
 import {
-	buildAccountLinesSupplementNotice,
 	buildKindsSupplementNotice,
 	buildResultTotalsSupplementNotice,
 	buildSourceSupplementItems,
+	formatTopicPartsSupplementNotice,
 	getLatestSupplement,
-	indexKnownTaxOverviewAccountsByRow,
+	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { createSectionTermTracker } from "../lib/terms.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -131,7 +129,7 @@ const incomeKindView = canonicalIncomeKindView(ctx.entry, ctx.view);
 
 const rowPreviews = buildIncomeOverviewPreviews(incomeView, locale);
 let leviesView: ReturnType<typeof prepareDistrictStateLeviesView> | null = null;
-let leviesSupplementNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
+let leviesSupplementNotice: SupplementNoticeData | null = null;
 
 const hasAccountsItems = incomeView.kinds.some((k) => k.breakdown_source === "accounts" && k.has_drilldown);
 const showAccountsOnlyPlanLink =
@@ -148,24 +146,14 @@ if (incomeView.levies) {
 		subpageView: ctx.subpageView,
 		municipality: plan.area.name,
 	});
-	if (!heroIsActual && plan.supplements?.length && incomeView.general_finance_unit_slugs.length > 0) {
-		const loaded = await Promise.all(
-			incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
-		);
-		const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
-		leviesSupplementNotice = buildAccountLinesSupplementNotice({
-			details,
-			unitSlugs: incomeView.general_finance_unit_slugs,
-			blockSlugFilter: [
-				{ block: "ordinary_expenses", slugEn: "grants-and-levies" },
-				{ block: "financial", slugEn: "interest-paid" },
-			],
-			col: ctx.column,
+	if (!heroIsActual && plan.supplements?.length && incomeView.levies.parts_supplement) {
+		leviesSupplementNotice = formatTopicPartsSupplementNotice({
+			partsSupplement: incomeView.levies.parts_supplement,
+			topicName: inc.levies.heading,
 			planYear: sourcePlanYear,
 			originalDoc: plan.document,
 			supplements: plan.supplements,
 			locale,
-			knownTaxOverviewByRow: indexKnownTaxOverviewAccountsByRow(incomeView),
 		});
 	}
 }

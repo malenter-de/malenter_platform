@@ -32,7 +32,6 @@ import {
 } from "../src/lib/income.ts";
 import {
 	assertNoEqualSupplementNoticeStrings,
-	buildAccountLinesSupplementNotice,
 	buildChildrenSupplementNotice,
 	buildMultiYearSupplementNotice,
 	formatTopicPartsSupplementNotice,
@@ -40,7 +39,7 @@ import {
 import { prepareTopicAccountExplorer, prepareTopicExplorer, prepareTopicItemsCourse } from "../src/lib/topics.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichUnitDetail } from "./helpers/row-meta.mjs";
-import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
+import { buildSyntheticTopicsList, formatSyntheticAccountLinesSupplementNotice } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -1736,7 +1735,7 @@ test("a row the unit prints in its overview and again in its account table is on
 		columns,
 		lines: [line(page, "Steuern", 1, 13_624_100, 13_553_300), line(page, "Zuwendungen", 2, 6_573_700, 6_285_200)],
 	});
-	const notice = buildAccountLinesSupplementNotice({
+	const notice = formatSyntheticAccountLinesSupplementNotice({
 		details: new Map([["u", enrichUnitDetail({ tables: [table(1, false, 582), table(2, true, 584)] })]]),
 		unitSlugs: ["u"],
 		col: { fiscalYear: 2026, role: "plan" },

@@ -92,6 +92,53 @@ export function findTopicYear(topic: Pick<Topic, "years">, fiscalYear: number): 
 	return topic.years.find((y) => y.fiscal_year === fiscalYear) ?? null;
 }
 
+/**
+ * Shorten ring labels for a topic explorer: keep the 24-character base
+ * truncation when labels are distinct, and apply distinguishing-word
+ * shortening (`assignRingShortLabels`) only for colliding labels or equal-base
+ * parenthetical pairs whose qualifier would be truncated (Req 6 / L2).
+ */
+function assignTopicRingShortLabels(labels: readonly string[], maxChars = 26): string[] {
+	const result = labels.map((l) => (l.length > maxChars ? `${l.slice(0, maxChars - 2).trimEnd()}…` : l));
+	const byTrunc = new Map<string, number[]>();
+	const byParenBase = new Map<string, number[]>();
+	for (let i = 0; i < labels.length; i++) {
+		const truncList = byTrunc.get(result[i]) ?? [];
+		truncList.push(i);
+		byTrunc.set(result[i], truncList);
+
+		const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(labels[i].trim());
+		if (m) {
+			const baseKey = m[1].trim().toLowerCase();
+			const baseList = byParenBase.get(baseKey) ?? [];
+			baseList.push(i);
+			byParenBase.set(baseKey, baseList);
+		}
+	}
+	const handled = new Set<number>();
+	const disambiguateGroup = (indices: readonly number[]) => {
+		if (indices.length < 2) return;
+		const disambiguated = assignRingShortLabels(
+			indices.map((i) => labels[i]),
+			maxChars,
+		);
+		for (let k = 0; k < indices.length; k++) {
+			result[indices[k]] = disambiguated[k];
+			handled.add(indices[k]);
+		}
+	};
+	for (const indices of byParenBase.values()) {
+		if (indices.length >= 2 && indices.some((i) => labels[i].length > maxChars)) {
+			disambiguateGroup(indices);
+		}
+	}
+	for (const indices of byTrunc.values()) {
+		const remaining = indices.filter((i) => !handled.has(i));
+		if (remaining.length >= 2) disambiguateGroup(remaining);
+	}
+	return result;
+}
+
 /** Format a language-neutral `TopicPartRef` into a localized display label. */
 export function formatTopicPartRefLabel(ref: TopicPartRef, locale: Locale): string {
 	if (ref.is_other_group) return copy[locale].topics.otherItemsLabel;
@@ -451,7 +498,7 @@ export function prepareTopicExplorer(
 			treeNode && taskIndex
 				? getChildTargetHref(treeNode, taskIndex, locale, fiscalYear, "task", "default")
 				: undefined;
-		const areaSlot = topicPartColorSlot(part, taskIndex);
+		const areaSlot = measure === "income" ? incomeColour(0).slot : topicPartColorSlot(part, taskIndex);
 		const partAmount = topicPartMeasureValue(part, measure);
 		const reported = partAmount !== null;
 		const val = partAmount ?? 0;
@@ -520,9 +567,9 @@ export function prepareTopicExplorer(
 		}
 	}
 
-	// Req 6: derive pairwise-distinct whole-word short labels so colliding equal-name parts
-	// keep their distinguishing qualifier readable ("Gebäude"/"Building" vs "Gesundheit …").
-	const shortLabels = assignRingShortLabels(
+	// Req 6 / L2: keep base truncation for unique labels and disambiguate colliding equal-name parts
+	// so their distinguishing qualifier stays readable ("Gebäude"/"Building" vs "Gesundheit …").
+	const shortLabels = assignTopicRingShortLabels(
 		rawSegments.map((s) => s.label),
 		26,
 	);
@@ -727,7 +774,7 @@ export function prepareTopicAccountExplorer(params: {
 		}
 	}
 
-	const shortLabels = assignRingShortLabels(
+	const shortLabels = assignTopicRingShortLabels(
 		rawSegments.map((s) => s.label),
 		26,
 	);

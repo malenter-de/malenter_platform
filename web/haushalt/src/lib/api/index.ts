@@ -47,6 +47,8 @@ export type {
 	PlanComparisonCheck,
 	PlanSummary,
 	PreviousYearCheck,
+	QuestionCodeTarget,
+	QuestionCodeTargetYear,
 	Release,
 	ReleaseManifest,
 	ReleaseManifestAssigned,

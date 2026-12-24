@@ -47,7 +47,6 @@ import {
 	getPlan,
 	getUnit,
 	resolveMunicipality,
-	type UnitDetail,
 } from "../lib/api/index.ts";
 import {
 	canonicalIncomeKindView,
@@ -74,13 +73,14 @@ import {
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import {
-	buildAccountLinesSupplementNotice,
 	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
 	formatPagesOrDerived,
+	formatTopicPartsSupplementNotice,
 	indexKnownTaxOverviewAccountsByRow,
 	isWithinTaxOverviewPrecision,
 	type MultiYearSupplementEntry,
+	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
 import { buildTermNotes, formatPages, type TrailStep } from "../lib/view-helpers.ts";
@@ -147,7 +147,7 @@ let explorer: ReturnType<typeof prepareIncomeKindExplorer>;
 let accountsTableModel: PreparedAccountsItemsTable | null = null;
 let dominanceNote: string | null = null;
 let droppedOriginalTable: ReturnType<typeof prepareIncomeDroppedOriginalTable> = null;
-let incomeKindSuppNotice: ReturnType<typeof buildAccountLinesSupplementNotice> = null;
+let incomeKindSuppNotice: SupplementNoticeData | null = null;
 let taxOverviewSourceNote: string | null = null;
 let accountsPlanDiffNote: string | null = null;
 let unitGapNote: string | null = null;
@@ -202,21 +202,14 @@ if (useAccountsMode && currentAccounts) {
 		locale,
 	});
 
-	if (!ctx.isPartsActual && plan.supplements?.length && incomeView.general_finance_unit_slugs.length > 0) {
-		const loaded = await Promise.all(
-			incomeView.general_finance_unit_slugs.map((slug) => getUnit(selected.area.ars, sourcePlanYear, slug)),
-		);
-		const details = new Map<string, UnitDetail>(loaded.map((d) => [d.unit.slug, d]));
-		incomeKindSuppNotice = buildAccountLinesSupplementNotice({
-			details,
-			unitSlugs: incomeView.general_finance_unit_slugs,
-			blockSlugFilter: [{ block: currentKind.block, slugEn: currentKind.slug_en }],
-			col: ctx.column,
+	if (!ctx.isPartsActual && plan.supplements?.length && currentKind.parts_supplement) {
+		incomeKindSuppNotice = formatTopicPartsSupplementNotice({
+			partsSupplement: currentKind.parts_supplement,
+			topicName: kindLabel,
 			planYear: sourcePlanYear,
 			originalDoc: plan.document,
 			supplements: plan.supplements,
 			locale,
-			knownTaxOverviewByRow: indexKnownTaxOverviewAccountsByRow(incomeView),
 		});
 	}
 
