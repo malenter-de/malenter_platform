@@ -1347,9 +1347,21 @@ _INCOME_ACCOUNTS_SUM_ANYWHERE_RE = re.compile(
     r"\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*\.reduce\s*\("
     r"|\b(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)"
     r"\s*(?:\?\.)?\s*\.forEach\s*\([\s\S]{0,160}?\+="
-    r"|\bincomeView\s*(?:\?\.)?\s*\.kinds\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\b[A-Za-z_$][\w$]*\s*(?:\?\.)?\s*\.kinds\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
     r"|\b(?:d3\.sum|sumAmounts)\s*\([^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts|kinds)\b"
     r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:accounts|netted_accounts|other_units|dropped_original_accounts|all_dropped_original_accounts)\b[\s\S]{0,160}?\+=)",
+)
+
+# Behavioural/structural patterns forbidden across web/*/src/** so topic totals,
+# subsidies, code-matched sums, and financial-block interest sums stay in
+# packages/haushalt/src/haushalt/topics.py instead of reappearing under new names.
+_TOPICS_CLIENT_AGGREGATION_RE = re.compile(
+    r"(?:\.parts\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\.years\s*(?:\?\.)?\s*(?:\.(?:filter|map)\s*\((?:[^()]|\([^()]*\))*\)\s*)*(?:\.reduce\s*\(|\.forEach\s*\([\s\S]{0,160}?\+=)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:parts|years)\b[\s\S]{0,160}?\+="
+    r"|\.(?:amount_eur|expenses_eur)\s*-\s*[A-Za-z_$][\w$]*(?:\?\.)?\.(?:own_income_eur|income_eur)\b"
+    r"|\.codes\s*(?:\?\.)?\s*\.(?:some|includes|every)\s*\([\s\S]{0,200}?(?:\.reduce\s*\(|\+=)"
+    r"|\bfor\s*\(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s+of\s+[^\n)]*\.(?:kinds|result)\b[\s\S]{0,240}?[\"']financial[\"'][\s\S]{0,240}?\.sign\s*===?\s*-?1[\s\S]{0,160}?\+=)",
 )
 
 # Intentional exceptions under web/*/src/**, keyed by
@@ -1446,6 +1458,17 @@ def find_unit_heuristics_violations(
                     violations.append(
                         f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute account "
                         "netting, cash-effect dominance, and sums in packages/haushalt/src/haushalt/income.py"
+                    )
+            for topic_match in _TOPICS_CLIENT_AGGREGATION_RE.finditer(code_text):
+                rule_name = "topics-client-aggregation"
+                allow_key = (rel_path, rule_name)
+                if allow_key in allowed_exceptions:
+                    matched_allowlist.add(allow_key)
+                else:
+                    lineno = code_text.count("\n", 0, topic_match.start()) + 1
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden {rule_name!r}; compute topic "
+                        "parts, totals, subsidies, and interest sums in packages/haushalt/src/haushalt/topics.py"
                     )
 
         for lineno, line in enumerate(code_text.splitlines(), start=1):
