@@ -88,9 +88,7 @@ test("Req 6 & F5/F11 (instance isolation & real Malente config): municipality-sp
 	const matcher = createSearchMatcher();
 
 	const matchHintIds = (query) =>
-		realHints
-			.filter((h) => matcher.matchesSearchQuery([h.titleDe, h.noteDe, ...h.termsDe].join(" "), query))
-			.map((h) => h.id);
+		realHints.filter((h) => matcher.matchesSearchQuery([h.titleDe, ...h.termsDe].join(" "), query)).map((h) => h.id);
 
 	assert.ok(
 		matchHintIds("Kurpark").includes("kurpark"),
@@ -108,6 +106,46 @@ test("Req 6 & F5/F11 (instance isolation & real Malente config): municipality-sp
 		realSynonyms.some((s) => s.codes.includes("5.3.7") && matcher.matchesSearchQuery(s.termsDe.join(" "), "Müll")),
 		'Real Malente [[unit_synonyms]] must map "Müll" to 5.3.7',
 	);
+
+	// Review 2 M1: a note says something about the budget, so it names the document and page it was read from.
+	for (const h of realHints) {
+		assert.match(
+			h.noteDe,
+			/\(Haushaltsplan 20\d\d, PDF-Seiten? \d+/,
+			`${h.id}: German note must cite plan and PDF page`,
+		);
+		assert.match(h.noteEn, /\(20\d\d budget plan, PDF pages? \d+/, `${h.id}: English note must cite plan and PDF page`);
+	}
+	assert.deepEqual(matchHintIds("Diekseepromenade"), ["diekseepromenade"], "the promenade is an investment of its own");
+	assert.equal(realHints.find((h) => h.id === "muellabfuhr").targetCode, "5.3.7");
+});
+
+test("Review 2 L7 (unit): a search hint is found by its terms and title, never by the words of its note", () => {
+	const directory = prepareDirectory({
+		taskIndex: null,
+		deptIndex: null,
+		col: { fiscal_year: 2026, role: "budget" },
+		fiscalYear: 2026,
+		locale: "de",
+		searchHints: [
+			{
+				id: "park",
+				termsDe: ["Kurgarten"],
+				termsEn: [],
+				titleDe: "Park",
+				titleEn: "Park",
+				noteDe: "Der Haushaltsplan der Gemeinde nennt kein Produkt dafür.",
+				noteEn: "No product.",
+			},
+		],
+	});
+	const hint = directory.hints.find((h) => h.id === "hint-park");
+	const { matchesSearchQuery } = createSearchMatcher();
+	assert.equal(matchesSearchQuery(hint.searchText, "Kurgarten"), true);
+	assert.equal(matchesSearchQuery(hint.searchText, "Park"), true);
+	for (const word of ["Haushaltsplan", "Gemeinde", "Produkt"]) {
+		assert.equal(matchesSearchQuery(hint.searchText, word), false, `"${word}" stands only in the note`);
+	}
 });
 
 test("Req 2 (unit): formatPartShare rounds identically to the ring (whole % from 1 %, 1 decimal below, < 0,1 % floor)", () => {
@@ -119,6 +157,7 @@ test("Req 2 (unit): formatPartShare rounds identically to the ring (whole % from
 	assert.equal(formatPartShare(0.004, "en"), "0.4%");
 	assert.equal(formatPartShare(0.0002, "de"), "<\u00a00,1\u00a0%");
 	assert.equal(formatPartShare(0.0002, "en"), "<0.1%");
+	assert.equal(formatPartShare(-0.0002, "de"), ">\u00a0\u22120,1\u00a0%", "a tiny negative share keeps its sign");
 	assert.equal(formatPartShare(0, "de"), "0\u00a0%");
 	assert.equal(formatPartShare(0, "en"), "0%");
 });
@@ -317,6 +356,37 @@ test("F3 (unit): German ring answer sentence uses number-neutral phrasing for pl
 		/\bist\s+Steuern\b/i,
 		`F3: single-part plural sentence must avoid "ist Steuern": ${deSinglePlural.text}`,
 	);
+});
+
+test("Review 2 L4 (unit): the answer never calls one of several parts the only one, nor names a largest when a computed rest is larger", () => {
+	const oneOfThree = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "expenses",
+		total: 1_000_000,
+		parts: [
+			{ label: "A", amount: 1_000_000, share: 1 },
+			{ label: "B", amount: null, reported: false },
+			{ label: "C", amount: null, reported: false },
+		],
+	});
+	assert.doesNotMatch(oneOfThree.text, /einzig/i);
+	assert.match(oneOfThree.text, /Größter Posten: A/);
+
+	const restIsLargest = buildRingAnswerSentence({
+		locale: "de",
+		fiscalYear: 2026,
+		isActual: false,
+		measure: "income",
+		total: 1_000_000,
+		parts: [
+			{ label: "Übrige Konten", amount: 900_000, share: 0.9, isRest: true },
+			{ label: "Steuern", amount: 100_000, share: 0.1 },
+		],
+	});
+	assert.doesNotMatch(restIsLargest.text, /Übrige Konten|Größte|Steuern/, "what the rest holds is not printed");
+	assert.match(restIsLargest.text, /^Die geplanten Einnahmen 2026 liegen bei /);
 });
 
 test("F10 (unit): buildRingAnswerSentence handles 3 or more equal top parts without naming only two", () => {
