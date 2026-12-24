@@ -129,7 +129,6 @@ import {
 	formatEuroShort,
 	formatOrdinal,
 	formatPartShare,
-	formatShare,
 	formatSignedChange,
 	formatSignedChangeExact,
 	formatSignedShareRounded,
@@ -1048,7 +1047,7 @@ function buildOuterRingAndParent(
 		return {
 			startAngle: arc.startAngle,
 			endAngle: arc.endAngle,
-			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatShare(arc.share, locale)})`,
+			title: `${label}: ${formatEuroExact(arc.expenses, locale)} (${formatPartShare(arc.share, locale)})`,
 			titleLang,
 			href,
 		};
@@ -1062,7 +1061,7 @@ function buildOuterRingAndParent(
 				nodeName: nodeDisp.label,
 				nodeNameLang: nodeDisp.labelLang,
 				shareNoteAfter: fill(t.explorer.outerRingNote, {
-					share: formatShare(outerCtx.shareOfWhole, locale),
+					share: formatPartShare(outerCtx.shareOfWhole, locale),
 				}),
 			}
 		: null;
@@ -1130,7 +1129,7 @@ export function prepareLevelExplorer(
 		if (reported) {
 			const wholeShare = !isRoot && rootExpenses > 0 ? Math.max(0, item.expenses) / rootExpenses : null;
 			if (wholeShare !== null) {
-				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatShare(wholeShare, locale) }));
+				subParts.push(fill(t.explorer.shareOfWholeSub, { share: formatPartShare(wholeShare, locale) }));
 			}
 			const cmpRow = compareById?.get(item.node.id);
 			if (cmpRow) {

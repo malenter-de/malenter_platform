@@ -367,10 +367,10 @@ const DESKTOP_OUTER_R = 200;
 
 // Fixed narrow/phone geometry (1:1 CSS px at 375 px viewport where .wrap = 343 px):
 // outerRadius = 145 -> ~286-290 px diameter; innerRadius = 95 -> 65.5 % hole (50 px thick band).
+// Width stays fixed at 348 so ring diameter never varies; vertical padding expands only when
+// an outer context ring or outside number key needs clearance.
 const NARROW_W = 348;
-const NARROW_H = 358;
 const NARROW_CX = NARROW_W / 2;
-const NARROW_CY = NARROW_H / 2;
 const NARROW_INNER_R = 95;
 const NARROW_OUTER_R = 145;
 
@@ -551,6 +551,14 @@ const ringData = $derived.by(() => {
 	}
 
 	const pieArcs = pieLayout([...effectiveSegments]);
+	const hasAnyOutsideNarrow = pieArcs.some((datum) => {
+		const span = datum.endAngle - datum.startAngle;
+		const showFull =
+			!datum.data.preferNumberKey && (datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9);
+		return !showFull;
+	});
+	const narrowHeight = hasAnyOutsideNarrow ? (outerRing ? 354 : 336) : outerRing ? 316 : 300;
+	const narrowCy = narrowHeight / 2;
 	const arcs: DesktopArcItem[] = pieArcs.map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
@@ -583,8 +591,8 @@ const ringData = $derived.by(() => {
 			? Math.max(9, Math.min(NARROW_W - 9, Math.round((NARROW_CX + sin * narrowOutR) * 10) / 10))
 			: Math.round((NARROW_CX + sin * midR) * 10) / 10;
 		const narrowLabelY = narrowOutside
-			? Math.max(11, Math.min(NARROW_H - 11, Math.round((NARROW_CY - cos * narrowOutR) * 10) / 10))
-			: Math.round((NARROW_CY - cos * midR) * 10) / 10;
+			? Math.max(11, Math.min(narrowHeight - 11, Math.round((narrowCy - cos * narrowOutR) * 10) / 10))
+			: Math.round((narrowCy - cos * midR) * 10) / 10;
 
 		return {
 			segment: datum.data,
@@ -629,7 +637,7 @@ const ringData = $derived.by(() => {
 				);
 				prev.narrowLabelY = Math.max(
 					13,
-					Math.min(NARROW_H - 13, Math.round((prev.narrowLabelY - ny * push) * 10) / 10),
+					Math.min(narrowHeight - 13, Math.round((prev.narrowLabelY - ny * push) * 10) / 10),
 				);
 				curr.narrowLabelX = Math.max(
 					12,
@@ -637,7 +645,7 @@ const ringData = $derived.by(() => {
 				);
 				curr.narrowLabelY = Math.max(
 					13,
-					Math.min(NARROW_H - 13, Math.round((curr.narrowLabelY + ny * push) * 10) / 10),
+					Math.min(narrowHeight - 13, Math.round((curr.narrowLabelY + ny * push) * 10) / 10),
 				);
 			}
 		}
@@ -730,7 +738,7 @@ const ringData = $derived.by(() => {
 					);
 					item.narrowLabelY = Math.max(
 						11,
-						Math.min(NARROW_H - 11, Math.round((NARROW_CY - item.cos * narrowOutR) * 10) / 10),
+						Math.min(narrowHeight - 11, Math.round((narrowCy - item.cos * narrowOutR) * 10) / 10),
 					);
 					overflowed = true;
 				}
@@ -782,6 +790,18 @@ const ringData = $derived.by(() => {
 		: { mode: "full" as const, compactText: "" };
 	const amtCompact = estimateCentreTextPx(centreAmountShort, 15, 1.05) > 114;
 
+	// If desktop overflow promoted a segment to an outside narrow number key on a page
+	// that originally had none, re-evaluate narrow height so outside keys keep clearance.
+	const finalHasOutsideNarrow = arcs.some((a) => a.narrowOutside);
+	const finalNarrowHeight = finalHasOutsideNarrow ? (outerRing ? 354 : 336) : narrowHeight;
+	const finalNarrowCy = finalNarrowHeight / 2;
+	if (finalNarrowHeight !== narrowHeight) {
+		const dy = finalNarrowCy - narrowCy;
+		for (const item of arcs) {
+			item.narrowLabelY = Math.round((item.narrowLabelY + dy) * 10) / 10;
+		}
+	}
+
 	return {
 		arcs,
 		smallNumberBySegKey,
@@ -789,6 +809,8 @@ const ringData = $derived.by(() => {
 		desktopHeight: svgHeight,
 		desktopCx: DESKTOP_CX,
 		desktopCy: ringCy,
+		narrowHeight: finalNarrowHeight,
+		narrowCy: finalNarrowCy,
 		desktopEmptyPath,
 		narrowEmptyPath,
 		labelFit,
@@ -1029,10 +1051,10 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 						{/each}
 					</svg>
 
-					<!-- Narrow/phone ring SVG: fixed 340 px viewBox, 290 px ring diameter at 375 px, centered at x = 170. -->
+					<!-- Narrow/phone ring SVG: fixed 348 px viewBox width, 286–290 px ring diameter at 375 px, centered at x = 174. -->
 					<svg
 						class="ring-svg ring-svg-narrow"
-						viewBox={`0 0 ${NARROW_W} ${NARROW_H}`}
+						viewBox={`0 0 ${NARROW_W} ${ringData.narrowHeight}`}
 						data-inner-r={NARROW_INNER_R}
 						data-outer-r={NARROW_OUTER_R}
 						aria-hidden="true"
@@ -1054,7 +1076,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								<line x1="0" y1="0" x2="0" y2="6" class="other-stripe-line" />
 							</pattern>
 						</defs>
-						<g transform={`translate(${NARROW_CX}, ${NARROW_CY})`}>
+						<g transform={`translate(${NARROW_CX}, ${ringData.narrowCy})`}>
 							{#if outerPaths}
 								{#each outerPaths.narrowMuted as slice, idx (idx)}
 									{#if slice.href}
@@ -1552,16 +1574,35 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 	display: none;
 }
 
+@media (max-width: 959px) {
+	.ring-box {
+		width: min(100%, 420px);
+	}
+
+	.ring-svg-desktop {
+		display: none;
+	}
+
+	.ring-svg-narrow {
+		display: block;
+	}
+}
+
 @media (max-width: 699px) {
+	.level-explorer {
+		gap: 0.25rem;
+	}
+
 	.explorer-top {
 		flex-direction: column;
 		align-items: stretch;
-		gap: 0.55rem;
+		gap: 0.2rem;
 	}
 
 	.ring-answer {
 		flex: 0 1 auto;
-		font-size: 0.96rem;
+		font-size: 0.9rem;
+		line-height: 1.26;
 	}
 
 	.pic-switch {
@@ -1570,6 +1611,12 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 
 	.ring-box {
 		width: min(100%, 348px);
+	}
+}
+
+@media print {
+	.ring-box {
+		width: min(100%, 380px);
 	}
 
 	.ring-svg-desktop {
@@ -1708,8 +1755,8 @@ a.ring-rest-slice:hover .ring-rest {
 	top: 50%;
 	left: 50%;
 	transform: translate(-50%, -50%);
-	width: 204px;
-	max-height: 162px;
+	width: min(204px, 21.25cqi);
+	max-height: min(162px, 16.8cqi);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1796,11 +1843,42 @@ a.ring-rest-slice:hover .ring-rest {
 	display: inline;
 }
 
+@media (max-width: 959px), print {
+	.ring-centre {
+		width: min(162px, 39cqi);
+		max-height: min(132px, 31.5cqi);
+		gap: 0.04rem;
+	}
+
+	.rc-amt {
+		font-size: clamp(0.88rem, 5cqi, 1.35rem);
+	}
+
+	.rc-amt-compact {
+		font-size: clamp(0.78rem, 4.3cqi, 1.12rem);
+	}
+
+	.rc-lbl {
+		font-size: clamp(0.75rem, 3.4cqi, 0.84rem);
+		line-height: 1.18;
+	}
+
+	.rc-secondary {
+		font-size: clamp(0.75rem, 3.1cqi, 0.8rem);
+	}
+
+	.rc-parent {
+		margin-top: -0.35rem;
+		padding: 0 0.08rem;
+		font-size: clamp(0.75rem, 3.4cqi, 0.82rem);
+		line-height: 1.14;
+	}
+}
+
 @media (max-width: 699px) {
 	.ring-centre {
 		width: min(140px, 41.5cqi);
 		max-height: min(114px, 33.5cqi);
-		gap: 0.04rem;
 	}
 
 	.rc-amt {
@@ -1813,7 +1891,6 @@ a.ring-rest-slice:hover .ring-rest {
 
 	.rc-lbl {
 		font-size: clamp(0.75rem, 3.6cqi, 0.82rem);
-		line-height: 1.18;
 	}
 
 	.rc-secondary {
@@ -1822,9 +1899,7 @@ a.ring-rest-slice:hover .ring-rest {
 
 	.rc-parent {
 		margin-top: -0.4rem;
-		padding: 0 0.08rem;
 		font-size: clamp(0.75rem, 3.6cqi, 0.8rem);
-		line-height: 1.14;
 	}
 }
 

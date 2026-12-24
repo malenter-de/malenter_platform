@@ -364,6 +364,80 @@ export const en: Copy = {
 					planned: "The largest interest items are {partA} and {partB} ({share} each of {total} planned, {year}).",
 				},
 			},
+			tiedMany: {
+				expenses: {
+					actual: "Most went to {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					planned: "Most goes to {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
+				},
+				income: {
+					actual: "Most came from {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					planned: "Most comes from {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
+				},
+				interest: {
+					actual:
+						"The largest interest items were {count} equal items, including {partA} ({share} each of {total} actual, {year}).",
+					planned:
+						"The largest interest items are {count} equal items, including {partA} ({share} each of {total} planned, {year}).",
+				},
+			},
+			largestWithNegative: {
+				expenses: {
+					actual: "Largest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					planned: "Largest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
+				},
+				income: {
+					actual:
+						"Largest income item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest income item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
+				},
+				interest: {
+					actual:
+						"Largest interest item: {part} ({amount}); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest interest item: {part} ({amount}); net total including negative items: {total} (planned, {year}).",
+				},
+			},
+			tiedWithNegative: {
+				expenses: {
+					actual:
+						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+				income: {
+					actual:
+						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest income items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+				interest: {
+					actual:
+						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest interest items: {partA} and {partB} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+			},
+			tiedManyWithNegative: {
+				expenses: {
+					actual:
+						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+				income: {
+					actual:
+						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest income items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+				interest: {
+					actual:
+						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (actual, {year}).",
+					planned:
+						"Largest interest items: {count} equal items, including {partA} ({amount} each); net total including negative items: {total} (planned, {year}).",
+				},
+			},
 			totalOnly: {
 				expenses: {
 					actual: "Actual expenses in {year} came to {total}.",
@@ -909,10 +983,9 @@ export const en: Copy = {
 		hintsKind: "Note",
 		pageKind: "Budget page",
 		shortcuts: {
-			taxesTitle: "Taxes {year} (incl. property, trade and dog tax)",
-			taxesTerms: ["dog tax", "amusement tax", "second-home tax", "taxes"],
-			taxesDescWithAmount: "Taxes and similar levies {year}: {amount}.",
-			taxesDescPlain: "All tax revenue for {year} on the income page.",
+			taxesTitle: "Taxes {year}",
+			taxesTerms: ["taxes", "tax", "property tax", "trade tax", "dog tax", "amusement tax", "second-home tax"],
+			taxesDesc: "All tax revenue for {year} ({basis}) on the income page.",
 			investmentsTitle: "Investments and loans {year}",
 			investmentsTerms: [
 				"investments",
@@ -922,16 +995,14 @@ export const en: Copy = {
 				"construction",
 				"borrowing",
 			],
-			investmentsDescWithAmount: "Investment payments out {year}: {amount}.",
-			investmentsDescPlain: "Investments, grants and borrowing in the {year} financial plan.",
+			investmentsDesc: "Investments, grants and borrowing in the {year} financial plan ({basis}).",
 			supplementTitle: "Supplementary budget {year}",
 			supplementTerms: ["supplement", "supplementary budget", "amendment"],
 			supplementDescActive: "Changes compared with the originally adopted {year} budget plan.",
 			supplementDescNone: "This release holds no supplementary budget for {year}.",
 			resultTitle: "Income, expenses and result {year} (surplus / deficit)",
 			resultTerms: ["surplus", "deficit", "result", "balance"],
-			resultDescWithAmount: "Result {year}: {amount} ({word}).",
-			resultDescPlain: "Total income, total expenses and result for {year}.",
+			resultDesc: "Total income, total expenses and annual result for {year} ({basis}) on the year page.",
 			deviationTitle: "Planned vs actual (deviation over the years)",
 			deviationTerms: ["deviation", "variance", "difference", "planned vs actual", "overspend", "underspend"],
 			deviationDesc: "Comparison of planned estimates and actual results across all years.",

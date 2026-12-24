@@ -906,14 +906,17 @@ test("Review 1 L1: ring centre box corners stay geometrically inscribed inside t
 	assert.ok(desktopInnerR / desktopOuterR <= 0.72, "desktop ring band must be visibly thick");
 	assert.ok(narrowInnerR / narrowOuterR <= 0.72, "narrow ring band must be visibly thick");
 	const centreRule = expSrc.match(/(?:^|\n)\.ring-centre\s*\{([^}]+)\}/s)?.[1] ?? "";
-	const desktopW = Number(centreRule.match(/width\s*:\s*(\d+)px/)?.[1]);
-	const desktopH = Number(centreRule.match(/max-height\s*:\s*(\d+)px/)?.[1]);
+	const desktopW = Number(centreRule.match(/width\s*:\s*(?:min\()?\s*(\d+)px/)?.[1]);
+	const desktopH = Number(centreRule.match(/max-height\s*:\s*(?:min\()?\s*(\d+)px/)?.[1]);
 	assert.ok(desktopW > 0 && desktopH > 0, "LevelExplorer .ring-centre must declare bounded desktop dimensions");
 	const desktopCornerR = Math.hypot(desktopW / 2, desktopH / 2);
 	assert.ok(
 		desktopCornerR <= desktopInnerR,
 		`Desktop .ring-centre corner radius (${desktopCornerR.toFixed(2)}) exceeds inner hole radius (${desktopInnerR})`,
 	);
+	// F4: desktop .ring-centre must also scale proportionally with container inline size (cqi).
+	assert.match(centreRule, /width\s*:\s*min\([^)]*cqi\)/, "Desktop .ring-centre width must scale with cqi");
+	assert.match(centreRule, /max-height\s*:\s*min\([^)]*cqi\)/, "Desktop .ring-centre max-height must scale with cqi");
 });
 
 test("Review 2 L2: every outer-ring slice (.ring-rest and .ring-hl) in LevelExplorer carries a <title>", async () => {

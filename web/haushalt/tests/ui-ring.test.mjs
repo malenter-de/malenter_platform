@@ -461,6 +461,7 @@ test("F7 & F8 (unit): directory shortcuts name planned/actual basis without bare
 	assert.equal(supp.isPlainNote, false);
 
 	// F7: shortcut descriptions must name basis (tatsächlich/geplant) and never emit bare unremarked € amounts.
+	assert.equal(dir.hints.find((h) => h.id === "shortcut-taxes")?.href, "/2025/einnahmen/steuern/");
 	for (const id of ["shortcut-taxes", "shortcut-investments", "shortcut-result"]) {
 		const item = dir.hints.find((h) => h.id === id);
 		assert.ok(item, `missing ${id}`);
@@ -1111,11 +1112,11 @@ ${malenteHintsRaw}
 
 		// 3. Req 6 & F5: all 8 search words from report 3 resolve to the SPECIFIC expected answering row/href or honest plain note.
 		const expectedSearchOutcomes = [
-			{ word: "Hundesteuer", expectedId: "shortcut-taxes", expectedHref: "/2026/einnahmen/steuern/" },
+			{ word: "Hundesteuer", expectedId: "shortcut-taxes", expectedHref: "/2026/einnahmen/" },
 			{ word: "Investitionen", expectedId: "shortcut-investments", expectedHref: "/2026/investitionen/" },
-			{ word: "Nachtrag", expectedId: "shortcut-supplement", expectedHref: null },
+			{ word: "Nachtrag", expectedId: "shortcut-supplement", expectedHref: "/2026/nachtrag/" },
 			{ word: "Überschuss", expectedId: "shortcut-result", expectedHref: "/2026/" },
-			{ word: "Abweichung", expectedId: "shortcut-deviation", expectedHref: "/entwicklung/" },
+			{ word: "Abweichung", expectedId: "shortcut-deviation", expectedHref: "/verlauf/aufgabe/" },
 			{ word: "Müll", expectedId: "hint-muellabfuhr", expectedHref: null },
 			{ word: "Kurpark", expectedId: "hint-kurpark", expectedHref: null },
 			{ word: "Krummsee", expectedId: "hint-ortsteile", expectedHref: null },

@@ -128,6 +128,7 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 
 	// 3. Zero total (and no positive parts).
 	const positiveParts = reportedParts.filter((p) => p.amount > 0).sort((x, y) => y.amount - x.amount);
+	const hasNegativePart = reportedParts.some((p) => p.amount < 0);
 	if (total === 0 && positiveParts.length === 0) {
 		return buildRuns(a.zero[measure], {
 			year: fiscalYear,
@@ -136,7 +137,7 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 		});
 	}
 
-	// 4. Single reported part with positive total.
+	// 4. Single reported part with positive total (no negative offset).
 	if (reportedParts.length === 1 && positiveParts.length === 1) {
 		const only = positiveParts[0];
 		const shareStr = only.shareLabel ?? formatPartShare(only.share ?? 1, locale);
@@ -155,11 +156,72 @@ export function buildRingAnswerSentence(input: BuildRingAnswerInput): RingAnswer
 	// 5. Multiple parts with at least one positive part.
 	if (positiveParts.length >= 1) {
 		const top = positiveParts[0];
+		const tiedTop = positiveParts.filter((p) => p.amount === top.amount);
+
+		// When negative rows exist (e.g. reimbursements or prior-year corrections),
+		// positive-base shares do not apply to the net total, so state the largest
+		// item's euro amount alongside the net total instead of "X % of net total".
+		if (hasNegativePart) {
+			const amountStr = formatEuroShort(top.amount, locale);
+			if (tiedTop.length >= 3) {
+				return buildRuns(
+					a.tiedManyWithNegative[measure][mode],
+					{
+						year: fiscalYear,
+						total: totalStr,
+						count: tiedTop.length,
+						partA: top.label,
+						amount: amountStr,
+					},
+					{ partA: top.labelLang },
+				);
+			}
+			if (tiedTop.length === 2) {
+				const second = tiedTop[1];
+				return buildRuns(
+					a.tiedWithNegative[measure][mode],
+					{
+						year: fiscalYear,
+						total: totalStr,
+						partA: top.label,
+						partB: second.label,
+						amount: amountStr,
+					},
+					{ partA: top.labelLang, partB: second.labelLang },
+				);
+			}
+			return buildRuns(
+				a.largestWithNegative[measure][mode],
+				{
+					year: fiscalYear,
+					total: totalStr,
+					part: top.label,
+					amount: amountStr,
+				},
+				{ part: top.labelLang },
+			);
+		}
+
 		const shareStr = top.shareLabel ?? formatPartShare(top.share ?? (total > 0 ? top.amount / total : 0), locale);
 
-		// Check for an exact euro tie at the top.
-		if (positiveParts.length >= 2 && positiveParts[1].amount === top.amount) {
-			const second = positiveParts[1];
+		// Three or more equal top parts.
+		if (tiedTop.length >= 3) {
+			return buildRuns(
+				a.tiedMany[measure][mode],
+				{
+					year: fiscalYear,
+					total: totalStr,
+					count: tiedTop.length,
+					partA: top.label,
+					share: shareStr,
+				},
+				{ partA: top.labelLang },
+			);
+		}
+
+		// Exact two-way euro tie at the top.
+		if (tiedTop.length === 2) {
+			const second = tiedTop[1];
 			return buildRuns(
 				a.tied[measure][mode],
 				{

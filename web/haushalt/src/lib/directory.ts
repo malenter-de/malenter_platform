@@ -21,14 +21,13 @@ import {
 	unitRoute,
 	yearRoute,
 } from "../i18n/routes.ts";
-import type { FiscalYear, Income, Investments, Node, Plan, Topic } from "./api/index.ts";
+import type { FiscalYear, Income, Investments, Node, Plan, PlanSummary, Topic } from "./api/index.ts";
 import {
 	type ColumnRef,
 	canonicalIncomeKindView,
 	canonicalInvestmentsView,
 	canonicalYearView,
 	getColumnExpensesOrNull,
-	getColumnFigure,
 	getSingleUnassignedChild,
 	getTrail,
 	hasChildren,
@@ -36,7 +35,7 @@ import {
 	PICTURE_ANCHOR,
 } from "./budget.ts";
 import { type ChartSlot, nodeColour } from "./colours.ts";
-import { formatEuroExact, formatEuroShort, formatSignedChange } from "./format.ts";
+import { formatEuroExact, formatEuroShort } from "./format.ts";
 import { findIncomeKindBySlug, hasReportedIncomeKinds, selectIncomeView } from "./income.ts";
 import {
 	type AreaEnglishNames,
@@ -231,11 +230,12 @@ export function validateSearchHintsAgainstTrees(
 	}
 	for (let idx = 0; idx < searchHints.length; idx++) {
 		const hint = searchHints[idx];
-		if (!hint.targetCode) continue;
-		const hit = allNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, hint.targetCode!));
+		const targetCode = hint.targetCode;
+		if (!targetCode) continue;
+		const hit = allNodes.some((n) => codeMatchesPattern(n.code ?? n.unit?.code, targetCode));
 		if (!hit) {
 			throw new Error(
-				`search_hints[${idx}] ("${hint.id}") in instance.toml references target_code "${hint.targetCode}" which matched no node in any released plan.`,
+				`search_hints[${idx}] ("${hint.id}") in instance.toml references target_code "${targetCode}" which matched no node in any released plan.`,
 			);
 		}
 	}
@@ -374,6 +374,7 @@ export function prepareDirectory(params: {
 	questionShortcuts?: readonly DirectoryQuestionShortcut[];
 	yearEntry?: FiscalYear | null;
 	plan?: Plan | null;
+	plans?: readonly PlanSummary[] | null;
 	income?: Income | null;
 	investments?: Investments | null;
 	areasEn?: AreaEnglishNames | null;
@@ -391,6 +392,7 @@ export function prepareDirectory(params: {
 		questionShortcuts = [],
 		yearEntry = null,
 		plan = null,
+		plans = null,
 		income = null,
 		investments = null,
 		areasEn,
@@ -894,8 +896,11 @@ export function prepareDirectory(params: {
 	// 6. Build generic budget shortcuts and municipality-configured search hints
 	//    (honest answers for words like taxes, investments, supplement, surplus,
 	//    plan-vs-actual deviation, and instance-specific non-itemised topics).
+	//    Shortcuts link to the answering page with explicit basis (planned/actual)
+	//    and never print bare unremarked euro amounts out of context.
 	const hints: DirectorySearchHint[] = [];
 	const shortcuts = dirCopy.shortcuts;
+	const basisWord = (isActual: boolean) => (isActual ? t.explorer.answer.basisActual : t.explorer.answer.basisPlanned);
 	const rootView = yearEntry ? canonicalYearView(yearEntry, "default", "root") : "default";
 
 	if (income) {
@@ -907,18 +912,15 @@ export function prepareDirectory(params: {
 			const taxesHref = taxesKind?.has_drilldown
 				? incomeKindRoute(locale, fiscalYear, taxesKind, taxView)
 				: incomeRoute(locale, fiscalYear, rootView);
-			const taxesAmount = taxesKind?.amount_eur ?? taxesKind?.plan_amount_eur ?? null;
+			const taxesIsActual = taxIncomeView.source_basis === "accounts" || taxIncomeView.column_role === "actual";
 			const taxesTitle = fill(shortcuts.taxesTitle, { year: fiscalYear });
 			hints.push({
 				id: "shortcut-taxes",
 				title: taxesTitle,
-				description:
-					taxesAmount !== null
-						? fill(shortcuts.taxesDescWithAmount, {
-								year: fiscalYear,
-								amount: formatEuroShort(taxesAmount, locale),
-							})
-						: fill(shortcuts.taxesDescPlain, { year: fiscalYear }),
+				description: fill(shortcuts.taxesDesc, {
+					year: fiscalYear,
+					basis: basisWord(taxesIsActual),
+				}),
 				kindLabel: dirCopy.pageKind,
 				href: taxesHref,
 				searchText: buildSearchHaystack([taxesTitle, ...shortcuts.taxesTerms]),
@@ -930,18 +932,14 @@ export function prepareDirectory(params: {
 	if (investments) {
 		const invView = yearEntry ? canonicalInvestmentsView(yearEntry, "default") : "default";
 		const invData = selectInvestmentsView(investments, invView);
-		const invOut = invData?.figures?.investing_out ?? null;
 		const invTitle = fill(shortcuts.investmentsTitle, { year: fiscalYear });
 		hints.push({
 			id: "shortcut-investments",
 			title: invTitle,
-			description:
-				invOut !== null
-					? fill(shortcuts.investmentsDescWithAmount, {
-							year: fiscalYear,
-							amount: formatEuroShort(invOut, locale),
-						})
-					: fill(shortcuts.investmentsDescPlain, { year: fiscalYear }),
+			description: fill(shortcuts.investmentsDesc, {
+				year: fiscalYear,
+				basis: basisWord(Boolean(invData?.is_actual)),
+			}),
 			kindLabel: dirCopy.pageKind,
 			href: investmentsRoute(locale, fiscalYear, invView),
 			searchText: buildSearchHaystack([invTitle, ...shortcuts.investmentsTerms]),
@@ -949,7 +947,11 @@ export function prepareDirectory(params: {
 		});
 	}
 
-	const hasYearSupplement = plan?.plan_year === fiscalYear && (plan.supplements?.length ?? 0) > 0;
+	// Derive supplementary-budget presence from the fiscal year's own plan summary
+	// in budget.plans, not from `plan` (which may be a later plan supplying actuals).
+	const fiscalYearPlan =
+		plans?.find((p) => p.plan_year === fiscalYear) ?? (plan?.plan_year === fiscalYear ? plan : undefined);
+	const hasYearSupplement = (fiscalYearPlan?.supplements?.length ?? 0) > 0;
 	const suppTitle = fill(shortcuts.supplementTitle, { year: fiscalYear });
 	hints.push({
 		id: "shortcut-supplement",
@@ -963,30 +965,15 @@ export function prepareDirectory(params: {
 		isPlainNote: !hasYearSupplement,
 	});
 
-	const rootResult =
-		yearEntry?.accounts?.totals.result ??
-		yearEntry?.best.totals.result ??
-		(taskIndex ? (getColumnFigure(taskIndex.root.figures, col)?.result ?? null) : null);
-	const rootResultWord =
-		rootResult === null
-			? null
-			: rootResult > 0
-				? t.totalsStrip.resultSurplus
-				: rootResult < 0
-					? t.totalsStrip.resultDeficit
-					: t.totalsStrip.resultBalanced;
+	const resultIsActual = Boolean(yearEntry?.accounts) || col.role === "actual";
 	const resTitle = fill(shortcuts.resultTitle, { year: fiscalYear });
 	hints.push({
 		id: "shortcut-result",
 		title: resTitle,
-		description:
-			rootResult !== null && rootResultWord
-				? fill(shortcuts.resultDescWithAmount, {
-						year: fiscalYear,
-						amount: formatSignedChange(rootResult, locale),
-						word: rootResultWord,
-					})
-				: fill(shortcuts.resultDescPlain, { year: fiscalYear }),
+		description: fill(shortcuts.resultDesc, {
+			year: fiscalYear,
+			basis: basisWord(resultIsActual),
+		}),
 		kindLabel: dirCopy.pageKind,
 		href: yearRoute(locale, fiscalYear, rootView),
 		searchText: buildSearchHaystack([resTitle, ...shortcuts.resultTerms]),

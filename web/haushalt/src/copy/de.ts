@@ -384,7 +384,7 @@ export const de = {
 			basisAdjActual: "tatsächlichen",
 			basisAdjPlanned: "geplanten",
 			noFigure: "Für {year} sind hier keine {basisAdj} Beträge ausgewiesen.",
-			negativeSingle: "Die Summe liegt {year} ({basis}) bei {total} – einziger Posten ist {part}.",
+			negativeSingle: "Die Summe liegt {year} ({basis}) bei {total} – einziger Posten: {part}.",
 			negativeMany: "Die Summe liegt {year} ({basis}) bei {total} (über {count} ausgewiesene Posten).",
 			negativePlain: "Die Summe liegt {year} ({basis}) bei {total}.",
 			zero: {
@@ -394,44 +394,118 @@ export const de = {
 			},
 			single: {
 				expenses: {
-					actual: "Tatsächlich waren es {year} insgesamt {total} – einziger Posten ist {part} ({share}).",
-					planned: "Geplant sind {year} insgesamt {total} – einziger Posten ist {part} ({share}).",
+					actual: "Tatsächlich waren es {year} insgesamt {total} – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} – einziger Posten: {part} ({share}).",
 				} satisfies Record<FigureMode, string>,
 				income: {
-					actual: "Tatsächlich waren es {year} insgesamt {total} Einnahmen – einziger Posten ist {part} ({share}).",
-					planned: "Geplant sind {year} insgesamt {total} Einnahmen – einziger Posten ist {part} ({share}).",
+					actual: "Tatsächlich waren es {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} Einnahmen – einziger Posten: {part} ({share}).",
 				} satisfies Record<FigureMode, string>,
 				interest: {
-					actual: "Tatsächlich waren es {year} insgesamt {total} Zinsen – einziger Posten ist {part} ({share}).",
-					planned: "Geplant sind {year} insgesamt {total} Zinsen – einziger Posten ist {part} ({share}).",
+					actual: "Tatsächlich waren es {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
+					planned: "Geplant sind {year} insgesamt {total} Zinsen – einziger Posten: {part} ({share}).",
 				} satisfies Record<FigureMode, string>,
 			},
 			largest: {
 				expenses: {
-					actual: "Am meisten kostete {part} ({share} von {total} tatsächlich, {year}).",
-					planned: "Am meisten kostet {part} ({share} von {total} geplant, {year}).",
+					actual: "Größter Posten: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größter Posten: {part} ({share} von {total} geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 				income: {
-					actual: "Am meisten brachte {part} ({share} von {total} tatsächlich, {year}).",
-					planned: "Am meisten bringt {part} ({share} von {total} geplant, {year}).",
+					actual: "Größte Einnahme: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größte Einnahme: {part} ({share} von {total} geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 				interest: {
-					actual: "Der größte Zinsposten war {part} ({share} von {total} tatsächlich, {year}).",
-					planned: "Der größte Zinsposten ist {part} ({share} von {total} geplant, {year}).",
+					actual: "Größter Zinsposten: {part} ({share} von {total} tatsächlich, {year}).",
+					planned: "Größter Zinsposten: {part} ({share} von {total} geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 			},
 			tied: {
 				expenses: {
-					actual: "Am meisten kosteten {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
-					planned: "Am meisten kosten {partA} und {partB} (je {share} von {total} geplant, {year}).",
+					actual: "Größte Posten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Posten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 				income: {
-					actual: "Am meisten brachten {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
-					planned: "Am meisten bringen {partA} und {partB} (je {share} von {total} geplant, {year}).",
+					actual: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Einnahmen: {partA} und {partB} (je {share} von {total} geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 				interest: {
-					actual: "Die größten Zinsposten waren {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
-					planned: "Die größten Zinsposten sind {partA} und {partB} (je {share} von {total} geplant, {year}).",
+					actual: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} tatsächlich, {year}).",
+					planned: "Größte Zinsposten: {partA} und {partB} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedMany: {
+				expenses: {
+					actual:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {share} von {total} geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			largestWithNegative: {
+				expenses: {
+					actual: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größter Posten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größte Einnahme: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned: "Größter Zinsposten: {part} ({amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedWithNegative: {
+				expenses: {
+					actual:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {partA} und {partB} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+			},
+			tiedManyWithNegative: {
+				expenses: {
+					actual:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Posten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				income: {
+					actual:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Einnahmen: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
+				} satisfies Record<FigureMode, string>,
+				interest: {
+					actual:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (tatsächlich, {year}).",
+					planned:
+						"Größte Zinsposten: {count} gleich große Posten, u. a. {partA} (je {amount}); zusammen mit negativen Posten {total} (geplant, {year}).",
 				} satisfies Record<FigureMode, string>,
 			},
 			totalOnly: {
@@ -984,10 +1058,18 @@ export const de = {
 		hintsKind: "Hinweis",
 		pageKind: "Seite im Haushalt",
 		shortcuts: {
-			taxesTitle: "Steuern {year} (u. a. Grund-, Gewerbe- und Hundesteuer)",
-			taxesTerms: ["Hundesteuer", "Vergnügungssteuer", "Spielgerätesteuer", "Zweitwohnungssteuer", "Steuern"],
-			taxesDescWithAmount: "Steuern und Abgaben {year}: {amount}.",
-			taxesDescPlain: "Alle Steuereinnahmen {year} auf der Einnahmenseite.",
+			taxesTitle: "Steuern {year}",
+			taxesTerms: [
+				"Steuern",
+				"Steuer",
+				"Grundsteuer",
+				"Gewerbesteuer",
+				"Hundesteuer",
+				"Vergnügungssteuer",
+				"Spielgerätesteuer",
+				"Zweitwohnungssteuer",
+			],
+			taxesDesc: "Alle Steuereinnahmen {year} ({basis}) auf der Einnahmenseite.",
 			investmentsTitle: "Investitionen und Kredite {year}",
 			investmentsTerms: [
 				"Investitionen",
@@ -998,16 +1080,14 @@ export const de = {
 				"Neubau",
 				"Kreditaufnahme",
 			],
-			investmentsDescWithAmount: "Auszahlungen für Investitionen {year}: {amount}.",
-			investmentsDescPlain: "Investitionen, Fördermittel und Kredite im Finanzplan {year}.",
+			investmentsDesc: "Investitionen, Fördermittel und Kredite im Finanzplan {year} ({basis}).",
 			supplementTitle: "Nachtragshaushalt {year}",
 			supplementTerms: ["Nachtrag", "Nachtragshaushalt", "Nachtragsplan", "Änderungshaushalt"],
 			supplementDescActive: "Änderungen gegenüber dem ursprünglichen Haushaltsplan {year}.",
 			supplementDescNone: "Für {year} enthält diese Veröffentlichung keinen Nachtragshaushalt.",
 			resultTitle: "Einnahmen, Ausgaben und Ergebnis {year} (Überschuss / Fehlbetrag)",
 			resultTerms: ["Überschuss", "Fehlbetrag", "Defizit", "Ergebnis", "Jahresergebnis", "Saldo"],
-			resultDescWithAmount: "Ergebnis {year}: {amount} ({word}).",
-			resultDescPlain: "Gesamteinnahmen, Gesamtausgaben und Ergebnis für {year}.",
+			resultDesc: "Gesamteinnahmen, Gesamtausgaben und Jahresergebnis {year} ({basis}) auf der Jahresseite.",
 			deviationTitle: "Plan gegen Ergebnis (Abweichung über die Jahre)",
 			deviationTerms: [
 				"Abweichung",
