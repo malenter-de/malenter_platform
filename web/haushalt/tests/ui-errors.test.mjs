@@ -132,7 +132,9 @@ test("Req 1 (Bar lengths): in bar mode every track has the same width at 375 px 
 								fillW: fillRect ? Number(fillRect.width.toFixed(2)) : 0,
 								noteTop: noteRect ? Number(noteRect.top.toFixed(2)) : null,
 								noteBottom: noteRect ? Number(noteRect.bottom.toFixed(2)) : null,
+								trackMidY: trackRect ? Number(((trackRect.top + trackRect.bottom) / 2).toFixed(2)) : 0,
 								valLeft: valRect ? Number(valRect.left.toFixed(2)) : 0,
+								valMidY: valRect ? Number(((valRect.top + valRect.bottom) / 2).toFixed(2)) : 0,
 							};
 						});
 						resolve({ rows });
@@ -173,6 +175,14 @@ test("Req 1 (Bar lengths): in bar mode every track has the same width at 375 px 
 					assert.ok(
 						r.noteTop !== null && r.noteTop >= r.trackBottom - 1,
 						`${route} @${width}px: note must stand below the track (noteTop=${r.noteTop}, trackBottom=${r.trackBottom})`,
+					);
+				}
+
+				// L4: values must stay beside the track on the same line (both 375 px and 1280 px).
+				for (const r of data.rows) {
+					assert.ok(
+						r.valLeft >= r.trackRight - 1 && Math.abs(r.valMidY - r.trackMidY) <= 14,
+						`${route} @${width}px: values must stand beside track on the same line for "${r.label}" (trackRight=${r.trackRight}, valLeft=${r.valLeft}, trackMidY=${r.trackMidY}, valMidY=${r.valMidY})`,
 					);
 				}
 			}
@@ -1033,6 +1043,18 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 		`expected exactly one shared @media (forced-colors: active) block in src/styles/chart-colours.css, got ${JSON.stringify(matches)}`,
 	);
 
+	// 1b. L3: every class selector inside @media (forced-colors: active) must exist in src/.
+	const chartColoursCss = await readFile(path.join(pkgRoot, "src/styles/chart-colours.css"), "utf8");
+	const forcedBlock = chartColoursCss.slice(chartColoursCss.indexOf("@media (forced-colors: active)"));
+	const otherSrcCorpus = (
+		await Promise.all(srcFiles.filter((f) => !f.endsWith("chart-colours.css")).map((f) => readFile(f, "utf8")))
+	).join("\n");
+	const forcedClasses = [...new Set([...forcedBlock.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]))];
+	const missingClasses = forcedClasses.filter(
+		(cls) => !new RegExp(`(?<![a-zA-Z0-9_-])${cls}(?![a-zA-Z0-9_-])`).test(otherSrcCorpus),
+	);
+	assert.deepEqual(missingClasses, [], `forced-colors block in chart-colours.css must not name nonexistent classes`);
+
 	// 2. Runtime Chromium check under forced-colors: active (dark high-contrast palette).
 	const chromeBin = findHeadlessChrome();
 	if (!chromeBin) {
@@ -1040,7 +1062,10 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 		return;
 	}
 
-	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"));
+	const buildRes = buildSiteCached(path.join(fixtureRoot, "api"), {
+		BEVOELKERUNG_API_DIR: path.join(fixtureRoot, "population/api"),
+		FINANZSTATISTIK_API_DIR: path.join(fixtureRoot, "finanzstatistik/api"),
+	});
 	const srv = await startDistServer(buildRes.distDir);
 	const browser = await launchCdpBrowser(chromeBin);
 
@@ -1053,7 +1078,9 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 			],
 		});
 
-		for (const route of ["/2026/", "/verlauf/aufgabe/"]) {
+		let totalBridgeBars = 0;
+		let totalAxes = 0;
+		for (const route of ["/2026/", "/2024/", "/verlauf/aufgabe/", "/statistik/"]) {
 			await browser.goto(`${srv.origin}${route}`);
 			const res = await browser.eval(`(() => {
 				const probeP = document.createElement("p");
@@ -1102,12 +1129,14 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 
 				const badAreas = [];
 				let areaCount = 0;
+				let bridgeBarCount = 0;
 				for (const area of document.querySelectorAll(
-					"main svg .flow-ribbon, main svg .flow-bar, main svg .year-bar, main svg .ring-seg, main svg .bar-fill"
+					"main svg .flow-ribbon, main svg .flow-bar, main svg .year-bar, main svg .ring-seg, main svg .bar-fill, main svg .bridge-bar"
 				)) {
 					const r = area.getBoundingClientRect();
 					if (r.width <= 0 || r.height <= 0) continue;
 					areaCount += 1;
+					if (area.classList.contains("bridge-bar")) bridgeBarCount += 1;
 					const cs = getComputedStyle(area);
 					const hasStroke = cs.stroke && cs.stroke !== "none" && Number.parseFloat(cs.strokeWidth) >= 1;
 					if (cs.forcedColorAdjust !== "none" || !hasStroke) {
@@ -1120,9 +1149,25 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 					}
 				}
 
-				return { canvasText, linkText, badTexts, swatchCount, badSwatches, areaCount, badAreas };
+				const badAxes = [];
+				let axisCount = 0;
+				for (const ln of document.querySelectorAll("main svg .chart-axis, main svg .census-break-line")) {
+					const r = ln.getBoundingClientRect();
+					if (r.width <= 0 && r.height <= 0) continue;
+					const svg = ln.closest("svg");
+					if (!svg || getComputedStyle(svg).display === "none") continue;
+					axisCount += 1;
+					const stroke = getComputedStyle(ln).stroke;
+					if (stroke !== canvasText) {
+						badAxes.push({ cls: ln.getAttribute("class"), stroke, expected: canvasText });
+					}
+				}
+
+				return { canvasText, linkText, badTexts, swatchCount, badSwatches, areaCount, bridgeBarCount, badAreas, axisCount, badAxes };
 			})()`);
 
+			totalBridgeBars += res.bridgeBarCount;
+			totalAxes += res.axisCount;
 			assert.deepEqual(
 				res.badTexts,
 				[],
@@ -1138,9 +1183,19 @@ test("Req 7 (Forced colours): one shared forced-colors block puts chart letterin
 			assert.deepEqual(
 				res.badAreas,
 				[],
-				`${route}: chart areas must keep forced-color-adjust: none and a visible stroke edge`,
+				`${route}: chart areas (including .bridge-bar) must keep forced-color-adjust: none and a visible stroke edge`,
+			);
+			assert.deepEqual(
+				res.badAxes,
+				[],
+				`${route}: .chart-axis and .census-break-line must use system CanvasText (${res.canvasText}) under forced colours`,
 			);
 		}
+		assert.ok(totalBridgeBars > 0, "expected at least one visible .bridge-bar tested under forced colours");
+		assert.ok(
+			totalAxes > 0,
+			"expected at least one visible .chart-axis / .census-break-line tested under forced colours",
+		);
 	} finally {
 		await browser.close();
 		await srv.close();
@@ -1234,11 +1289,40 @@ codes = ["1.2"]
 			await browser.goto(`${srv.origin}/2026/themen/sicherheit/`);
 
 			const res = await browser.eval(`(() => {
-				// 9a: check for any lone or line-edge "·" separator inside source/supplement link rows.
+				// 9a: check for any lone or line-edge "·" separator inside source/supplement link rows,
+				//     and verify the link rows themselves use wrapping flex layout with gap and non-overlapping links (L5).
 				const badDots = [];
+				const rowLayoutIssues = [];
+				let checkedLinkRows = 0;
 				const rowSelectors = ".source-method, .source-supplements, .supplement-links, .compare-supplement-links";
 				for (const container of document.querySelectorAll(rowSelectors)) {
-					const links = [...container.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
+					const cs = getComputedStyle(container);
+					const links = [...container.querySelectorAll("a")].map((a) => ({
+						text: a.textContent?.trim() ?? "",
+						r: a.getBoundingClientRect(),
+					}));
+					if (links.length >= 2) {
+						checkedLinkRows += 1;
+						const colGap = Number.parseFloat(cs.columnGap) || 0;
+						if (cs.display !== "flex" || cs.flexWrap !== "wrap" || colGap <= 0) {
+							rowLayoutIssues.push({
+								cls: container.className,
+								display: cs.display,
+								flexWrap: cs.flexWrap,
+								columnGap: cs.columnGap,
+							});
+						}
+						for (let i = 0; i < links.length; i += 1) {
+							for (let j = i + 1; j < links.length; j += 1) {
+								const a = links[i].r;
+								const b = links[j].r;
+								if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+									rowLayoutIssues.push({ cls: container.className, overlap: [links[i].text, links[j].text] });
+								}
+							}
+						}
+					}
+					const linkRects = links.map((l) => l.r);
 					const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
 					let node;
 					while ((node = walker.nextNode())) {
@@ -1248,8 +1332,8 @@ codes = ["1.2"]
 						const r = range.getBoundingClientRect();
 						if (r.width <= 0 || r.height <= 0) continue;
 						const midY = r.top + r.height / 2;
-						const onLineLeft = links.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.right <= r.left + 4);
-						const onLineRight = links.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.left >= r.right - 4);
+						const onLineLeft = linkRects.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.right <= r.left + 4);
+						const onLineRight = linkRects.some((lr) => lr.width > 0 && midY >= lr.top - 2 && midY <= lr.bottom + 2 && lr.left >= r.right - 4);
 						if (!onLineLeft || !onLineRight) {
 							badDots.push({
 								container: container.className,
@@ -1275,9 +1359,18 @@ codes = ["1.2"]
 					};
 				});
 
-				return { badDots, cards };
+				return { badDots, checkedLinkRows, rowLayoutIssues, cards };
 			})()`);
 
+			assert.ok(
+				res.checkedLinkRows >= 1,
+				`/2026/themen/sicherheit/ @${width}px: expected at least one multi-link source/supplement row`,
+			);
+			assert.deepEqual(
+				res.rowLayoutIssues,
+				[],
+				`/2026/themen/sicherheit/ @${width}px: source/supplement link rows must wrap with flex gap and zero link overlap`,
+			);
 			assert.deepEqual(
 				res.badDots,
 				[],
