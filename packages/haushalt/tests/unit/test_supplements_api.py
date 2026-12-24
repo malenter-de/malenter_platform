@@ -1857,3 +1857,124 @@ def test_review_1_m3_missing_original_two_supplements_zero_drop_and_multiyear_ru
     assert payload["income_kind_years"][0]["row"] == 1
     assert payload["income_kind_years"][0]["slug_en"] == "taxes"
     assert payload["income_kind_years"][0]["entries"][0]["in_force_eur"] == 300_000
+
+
+def test_review_2_m1_unit_result_and_expenses_pages_follow_muster_3_not_muster_1() -> None:
+    """Review 2 M1: Muster 3 unit page lookup uses rows 18/26, never Muster 1 rows 17/22."""
+    rel = _sample_supplemented_release()
+    row18 = next(
+        a
+        for a in rel.amounts
+        if a.plan_year == 2026
+        and a.unit_slug == "produktbudget-11101"
+        and a.statement == "result"
+        and a.row_no == 18
+    )
+    row26 = next(
+        a
+        for a in rel.amounts
+        if a.plan_year == 2026
+        and a.unit_slug == "produktbudget-11101"
+        and a.statement == "result"
+        and a.row_no == 26
+    )
+    # Row 17 (discretionary part of expenses) stands on page 38/12 while row 18 stands on 39/13;
+    # row 22 (financial result) stands on page 39/13 while row 26 (result) stands on 40/14.
+    row17 = replace(
+        row18,
+        row_no=17,
+        position=row18.position,
+        label="davon freiwillige Leistungen",
+        is_total=False,
+        amount_eur=0,
+        supplement=None,
+        replaced_amount_eur=None,
+        replaced_document_sha256=None,
+        replaced_page=None,
+        page=38,
+        document_sha256="1" * 64,
+    )
+    row18_moved = replace(row18, position=row18.position + 1, replaced_page=39, page=13)
+    row22 = replace(
+        row26,
+        row_no=22,
+        position=row26.position + 1,
+        label="Finanzergebnis",
+        is_total=True,
+        amount_eur=0,
+        supplement=None,
+        replaced_amount_eur=None,
+        replaced_document_sha256=None,
+        replaced_page=None,
+        page=39,
+        document_sha256="1" * 64,
+    )
+    row26_moved = replace(row26, position=row26.position + 2, replaced_page=40, page=14)
+    rebuilt: list[AmountRow] = []
+    for a in rel.amounts:
+        if a is row18:
+            rebuilt.extend((row17, row18_moved))
+        elif a is row26:
+            rebuilt.extend((row22, row26_moved))
+        else:
+            rebuilt.append(a)
+    rel_split = _with_all_checks(replace(rel, amounts=tuple(rebuilt)))
+
+    ans = build_supplements_answer(rel_split, rel_split.release.ars, require_stored_checks=True)
+    u = next(u for u in ans["plans"][0]["changed_units"] if u["slug"] == "produktbudget-11101")
+    by_key = {c["measure_key"]: c for c in u["changes"]}
+    assert by_key["expenses"]["original_page"] == 39
+    assert by_key["expenses"]["supplement_page"] == 13
+    assert by_key["result"]["original_page"] == 40
+    assert by_key["result"]["supplement_page"] == 14
+
+
+def test_review_2_m1_unit_pages_follow_27_row_partial_result_form() -> None:
+    """Review 2 M1: 27-row Muster 3 tables take expenses from row 19 and result from row 27."""
+    from haushalt.supplements_api import _extract_unit_metric_pages
+
+    detail_27 = {
+        "tables": [
+            {
+                "statement": "result",
+                "part": 1,
+                "columns": [{"role": "plan", "fiscal_year": 2026}],
+                "lines": [
+                    {
+                        "row": 10,
+                        "item": None,
+                        "page": 38,
+                        "replaced": [{"page": 38, "supplement_page": 12}],
+                    },
+                    {
+                        "row": 18,
+                        "item": None,
+                        "page": 38,
+                        "replaced": [{"page": 38, "supplement_page": 12}],
+                    },
+                    {
+                        "row": 19,
+                        "item": None,
+                        "page": 39,
+                        "replaced": [{"page": 39, "supplement_page": 13}],
+                    },
+                    {
+                        "row": 26,
+                        "item": None,
+                        "page": 39,
+                        "replaced": [{"page": 39, "supplement_page": 13}],
+                    },
+                    {
+                        "row": 27,
+                        "item": None,
+                        "page": 40,
+                        "replaced": [{"page": 40, "supplement_page": 14}],
+                    },
+                ],
+            }
+        ]
+    }
+    pages = _extract_unit_metric_pages(detail_27, plan_year=2026, is_whole_budget=False)
+    assert pages["income"] == (38, 12)
+    assert pages["expenses"] == (39, 13)
+    assert pages["result"] == (40, 14)
