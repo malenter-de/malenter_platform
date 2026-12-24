@@ -1783,6 +1783,163 @@ def test_refile_link_uses_stored_from_unit_slug_when_several_units_share_heading
     ] == [("produktbudget-11120", "Personal", "produktbudget-11110")]
 
 
+def test_review_2_l4_refile_unpublished_source_does_not_name_other_unit_with_same_heading(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 2 L4: unpublished refile source must not fall back to another unit with same heading."""
+    import re
+    from datetime import UTC, datetime
+
+    from haushalt.answers import get_plan
+    from haushalt.instance import AreaConfig, InstanceConfig
+    from haushalt.release import (
+        PlanReleaseSummary,
+        RefiledTable,
+        _EvaluatedPlan,
+        _insert_published_plan,
+        _LoadedPlan,
+    )
+    from haushalt.structure import PlanTree
+
+    # Source unit "2-11-produktbudget-11120" lost its only table to a refile and is NOT published,
+    # while another published unit "produktbudget-11120" shares ("Produktbudget", "11120", "Personal").
+    refiled = RefiledTable(
+        plan_year=2026,
+        from_unit_slug="2-11-produktbudget-11120",
+        from_level="Produktbudget",
+        from_key="11120",
+        from_unit_name="Personal",
+        to_unit_slug="produktbudget-11110",
+        to_level="Produktbudget",
+        to_key="11110",
+        to_unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        reason="misprinted_header",
+        note="Falscher Kopf.",
+        note_en="Misprinted heading.",
+        from_code="1.1.1",
+    )
+    loaded = _LoadedPlan(
+        load_id=1,
+        document_id=1,
+        area_id=1,
+        plan_year=2026,
+        kind="budget_plan",
+        title="Plan 2026",
+        official_url="https://example.invalid/plan-2026.pdf",
+        sha256="a" * 64,
+        pages=120,
+        fetched_at=datetime(2026, 12, 24, 10, 0, tzinfo=UTC),
+    )
+    summary = PlanReleaseSummary(
+        plan_year=2026,
+        load_id=1,
+        document_sha256="a" * 64,
+        released=True,
+        units=2,
+        tables_released=0,
+        held_back_tables=(),
+        structure_mismatches=(),
+        totals={},
+        plan_year_totals=None,
+        refiled_tables=(refiled,),
+    )
+    ev = _EvaluatedPlan(
+        loaded=loaded,
+        tree=PlanTree(
+            units={},
+            parent={},
+            children={},
+            top_level=(),
+            root_slug=None,
+            has_figures=frozenset(),
+            leaves_by_unit={},
+            leaves=(),
+        ),
+        published_unit_slugs=frozenset({"produktbudget-11110", "produktbudget-11120"}),
+        candidate_table_ids=(),
+        summary=summary,
+    )
+    inserted_sql: list[str] = []
+    inserted_rows: list[tuple[Any, ...]] = []
+
+    class _RecCur:
+        def execute(self, _sql: str, _params: Any = ()) -> _RecCur:
+            return self
+
+        def executemany(self, sql: str, rows: Any) -> _RecCur:
+            if "published.haushalt_correction" in sql:
+                inserted_sql.append(sql)
+                inserted_rows.extend(rows)
+            return self
+
+    inst = InstanceConfig(
+        root=haushalt_openapi_spec.parent,
+        area=AreaConfig(ars=sample_release.release.ars, name="Musterstadt", level="municipality"),
+        root_levels=("Gesamthaushalt",),
+    )
+    _insert_published_plan(
+        _RecCur(),  # type: ignore[arg-type]
+        release_id=1,
+        ars=sample_release.release.ars,
+        instance=inst,
+        evaluated=ev,
+    )
+    assert len(inserted_rows) == 1
+    m = re.search(r"INSERT INTO\s+[\w.]+\s*\(([^)]+)\)", inserted_sql[0], re.DOTALL)
+    assert m is not None
+    cols = [c.strip() for c in m.group(1).split(",") if c.strip()]
+    stored = dict(zip(cols, inserted_rows[0], strict=True))
+
+    refile = CorrectionRow(
+        kind="refile",
+        unit_slug="produktbudget-11110",
+        unit_level="Produktbudget",
+        unit_key="11110",
+        unit_name="Steuerung",
+        statement="result",
+        part=1,
+        page=105,
+        printed_level="Produktbudget",
+        printed_key="11120",
+        printed_name="Personal",
+        row_no=None,
+        item_no=None,
+        label=None,
+        column_no=None,
+        fiscal_year=None,
+        column_kind=None,
+        printed_eur=None,
+        corrected_eur=None,
+        note="Falscher Kopf.",
+        unit_is_whole_budget=False,
+        printed_code="1.1.1",
+        printed_unit_slug=stored["printed_unit_slug"],
+    )
+    rel = replace(
+        sample_release,
+        documents=tuple(
+            replace(d, corrections=(refile,)) if d.plan_year == 2026 else d
+            for d in sample_release.documents
+        ),
+    )
+    ars = rel.release.ars
+    plan = get_plan(rel, ars, 2026)
+    assert plan["document"]["corrections"][0]["printed_unit"]["slug"] is None
+
+    series = get_series(rel, ars)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSeries", f"/v1/budget/{ars}/series", series
+    )
+    links = [link for link in series["unit_links"] if link["kind"] == "refile"]
+    assert [
+        (link["from_unit_slug"], link["from_unit_name"], link["to_unit_slug"]) for link in links
+    ] == [(None, "Personal", "produktbudget-11110")]
+
+
 def test_l7_freeze_builds_plans_and_trees_once(
     sample_release: PublishedRelease,
     monkeypatch: pytest.MonkeyPatch,
