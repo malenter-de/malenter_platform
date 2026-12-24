@@ -3,7 +3,7 @@
 //    /daten/finanzstatistik/aktuell/...) via internal .htaccess rewrites (status 200,
 //    same body/CORS/type, short cache time, 404 when missing; labelled addresses stay immutable).
 // 2. Pages link fixed addresses everywhere except where the label is the point
-//    (/daten/, /en/data/, /llms.txt, all assistant text briefs, OpenAPI documents),
+//    (/daten/, /en/data/, /llms.txt, OpenAPI documents),
 //    where both addresses stand with a one-sentence citation rule.
 // 3. Footer and print line name no release label and no release date; "Quellen und Daten"
 //    leads to the page that does.
@@ -370,17 +370,16 @@ describe("hh-web-latest: fixed newest-release addresses and minimal release diff
 		);
 	});
 
-	it("Req 2 (F1): every assistant text brief carries fixed and labelled budget addresses and a citation sentence", async () => {
+	it("every assistant text brief names the release in its head and spends no room on data addresses", async () => {
 		const briefFiles = (await collectFiles(distA)).filter(
 			(rel) => /^haushalt-[a-z0-9-]+\.txt$/.test(rel) || /^en\/budget-[a-z0-9-]+\.txt$/.test(rel),
 		);
 		assert.ok(briefFiles.length >= 16, `expected >= 16 assistant text briefs, got ${briefFiles.length}`);
 		for (const briefRel of briefFiles) {
 			const text = await readFile(path.join(distA, briefRel), "utf8");
-			const citePattern = briefRel.startsWith("en/") ? /\bcite\b/i : /zitieren/i;
-			assert.ok(text.includes("/daten/aktuell/"), `${briefRel}: must name fixed budget prefix`);
-			assert.ok(text.includes("/daten/2026-01-15.1/"), `${briefRel}: must name labelled budget prefix`);
-			assert.match(text, citePattern, `${briefRel}: must state which address to cite`);
+			const head = text.split("\n").slice(0, 4).join("\n");
+			assert.ok(head.includes("2026-01-15.1"), `${briefRel}: head must name the release`);
+			assert.doesNotMatch(text, /\/daten\/(?:aktuell|\d{4}-)/, `${briefRel}: carries a data address`);
 			assert.ok(text.length <= 9_000, `${briefRel}: must stay <= 9,000 chars (got ${text.length})`);
 		}
 	});

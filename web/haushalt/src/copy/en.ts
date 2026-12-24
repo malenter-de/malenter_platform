@@ -2674,12 +2674,6 @@ export const en: Copy = {
 		metaPopulationAttributionLine: "{publisher}, licence {licence} ({url}), release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Official finance statistics",
 		metaFinanceStatsAttributionLine: "{sources}; release {releaseLabel}.",
-		metaAddresses: "Data addresses",
-		metaAddressesLine:
-			"Latest release at {latestPrefix} (API: {latestApiPrefix}); cite the permanent labelled address {labelledPrefix}.",
-		metaAddressesExtra: "{label}: latest {latestPrefix}, cite {labelledPrefix}.",
-		metaAddressesPopulationLabel: "Population",
-		metaAddressesFinanceStatsLabel: "Finance statistics",
 		metaGlossary: "Terms (glossary)",
 		otherFilesHeading: "Further files",
 		sec4Heading: "All fiscal years at a glance",

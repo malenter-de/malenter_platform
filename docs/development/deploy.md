@@ -133,9 +133,10 @@ file is missing):
 | Finance statistics | `/daten/finanzstatistik/aktuell/…` | `/daten/finanzstatistik/<label>/…` |
 
 Labelled addresses stay unchanged on the webspace and never change meaning;
-`/daten/`, `/en/data/`, `/llms.txt`, the assistant text briefs, and the OpenAPI
-documents show both prefixes and state that the labelled address is the one to
-cite. Ordinary portal pages link the fixed `/aktuell/` addresses and carry no
+`/daten/`, `/en/data/`, `/llms.txt`, and the OpenAPI documents show both
+prefixes and state that the labelled address is the one to cite. The assistant
+text briefs name the label in their head and no data address: they have little
+room below their 9,000 characters. Ordinary portal pages link the fixed `/aktuell/` addresses and carry no
 release label or release date in the footer or print line (`"Quellen und Daten"`
 leads to `/daten/`).
 

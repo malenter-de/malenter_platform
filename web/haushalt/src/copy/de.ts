@@ -2775,12 +2775,6 @@ export const de = {
 		metaPopulationAttributionLine: "{publisher}, Lizenz {licence} ({url}), Release {releaseLabel}.",
 		metaFinanceStatsAttribution: "Amtliche Finanzstatistik",
 		metaFinanceStatsAttributionLine: "{sources}; Release {releaseLabel}.",
-		metaAddresses: "Datenadressen",
-		metaAddressesLine:
-			"Neuester Stand unter {latestPrefix} (API: {latestApiPrefix}); zum Zitieren die unveränderliche Release-Adresse {labelledPrefix} nutzen.",
-		metaAddressesExtra: "{label}: neuester Stand {latestPrefix}, zum Zitieren {labelledPrefix}.",
-		metaAddressesPopulationLabel: "Bevölkerung",
-		metaAddressesFinanceStatsLabel: "Finanzstatistik",
 		metaGlossary: "Begriffe (Glossar)",
 		otherFilesHeading: "Weitere Dateien",
 		sec4Heading: "Alle Haushaltsjahre im Überblick",

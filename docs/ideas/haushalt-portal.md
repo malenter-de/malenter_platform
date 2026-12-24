@@ -453,10 +453,10 @@ first screen is simple, and nothing is hidden behind it.
     `/daten/bevoelkerung/aktuell/…`, `/daten/finanzstatistik/aktuell/…`,
     answered by an internal `.htaccess` rewrite with status 200 and a
     short cache time, leaving immutable labelled addresses unchanged);
-    where the release label is the point (`/daten/`, `/llms.txt`, the
-    assistant text briefs and the OpenAPI documents), both the fixed and
-    the labelled addresses stand with one sentence saying which to cite
-    (Kyell, 2026-12-24).
+    where the release label is the point (`/daten/`, `/llms.txt`
+    and the OpenAPI documents), both the fixed and the labelled addresses
+    stand with one sentence saying which to cite; the assistant text
+    briefs name the label in their head only (Kyell, 2026-12-24).
 11. **The look is `arbo_design`:** neutrals, one colour for what can be
     clicked, the area's colour for where one is, data colours only
     inside charts; text at 7:1 contrast, non-text chart marks (ring
