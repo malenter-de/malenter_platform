@@ -33,6 +33,7 @@ def test_every_frozen_answer_validates_against_contract(
         "getTaxOverview",
         "getTopics",
         "getSeries",
+        "getSupplements",
         "getComparisons",
         "getFlow",
         "getInvestments",
@@ -47,11 +48,12 @@ def test_every_frozen_answer_validates_against_contract(
 
     answers = build_frozen_answers(sample_release)
     # 1 listBudgets + 1 getBudget + 1 listDocuments + 1 getTaxOverview + 1 getTopics + 1 getSeries
+    # + 1 getSupplements
     # + 2026: 1 getPlan + 2 getLens + 9 getUnit = 12
     # + 2025: 1 getPlan + 2 getLens + 1 getUnit = 4
     # + 5 getIncome (2023..2027)
     # + 4*3 comparisons/flow/investments (2023..2026) = 12
-    assert len(answers) == 39
+    assert len(answers) == 40
 
     for operation_id, address, payload in answers:
         validator.validate(operation_id, address, payload)
@@ -91,7 +93,7 @@ def test_freeze_release_writes_sorted_utf8_json_at_contract_paths(
     validator = load_contract_validator(haushalt_openapi_spec)
 
     written = freeze_release(sample_release, out_dir, spec_path=haushalt_openapi_spec)
-    assert len(written) == 39
+    assert len(written) == 40
 
     rel_paths = {path.relative_to(out_dir).as_posix() for path in written}
     assert "v1/budget.json" in rel_paths
@@ -380,6 +382,35 @@ def test_freeze_from_db_rows_matches_in_memory_bytes_with_padded_char_and_local_
             )
             for c in sample_release.investment_checks
         ],
+        [
+            (
+                f"{c.ars} ",
+                c.fiscal_year,
+                c.view_basis,
+                c.source_plan_year,
+                c.column_role,
+                list(c.whole_budget_diffs),
+            )
+            for c in sample_release.result_checks
+        ],
+        [
+            (
+                f"{c.ars} ",
+                c.plan_year,
+                c.supplement_count,
+                c.status,
+                c.result_overall_status,
+                c.financial_overall_status,
+                c.commitment_status,
+                c.changed_units_count,
+                c.derived_units_count,
+                c.changed_tables_count,
+                c.dropped_items_count,
+                c.tax_overview_changed_count,
+                c.tax_overview_unchanged_count,
+            )
+            for c in sample_release.supplement_checks
+        ],
         (0,),
         [],
         [],
@@ -570,6 +601,7 @@ def test_freeze_validates_document_corrections_for_amend_and_refile(
     first, second, third = docs_json["documents"][0]["corrections"]
     assert first["kind"] == "refile"
     assert first["printed_unit"] == {
+        "slug": None,
         "level": "Produktbudget",
         "key": "11100",
         "code": None,
@@ -823,13 +855,16 @@ def test_unsupplemented_release_freeze_matches_baseline_hashes(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
+    supplements_rel = f"v1/budget/{ars}/supplements.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
         for kind in ("comparisons", "flow", "investments")
         for y in (2023, 2024, 2025, 2026)
     }
-    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    additive_rels = (
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+    )
     assert additive_rels.issubset(actual)
     assert {k: v for k, v in actual.items() if k not in additive_rels} == (
         _UNSUPPLEMENTED_BASELINE_SHA256

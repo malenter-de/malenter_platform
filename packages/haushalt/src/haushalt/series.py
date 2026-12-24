@@ -30,10 +30,16 @@ from haushalt.income import normalize_printed_label
 from malenter.freeze import ProblemError
 
 if TYPE_CHECKING:
-    from haushalt.answers import FlowCheckRow, InvestmentCheckRow, PublishedRelease
+    from haushalt.answers import (
+        FlowCheckRow,
+        InvestmentCheckRow,
+        PublishedRelease,
+        ResultCheckRow,
+    )
 
 __all__ = [
     "TREND_PART_SPARKLINE_MAX_YEARS",
+    "ReleaseSeriesContext",
     "available_navigable_years",
     "build_comparisons_answer",
     "build_comparisons_answer_from_loaders",
@@ -45,6 +51,7 @@ __all__ = [
     "build_series_answer_from_loaders",
     "compute_flow_checks",
     "compute_investment_checks",
+    "compute_result_checks",
 ]
 
 TREND_PART_SPARKLINE_MAX_YEARS = 10
@@ -2086,6 +2093,30 @@ def _build_comparison_view(
     }
 
 
+def _apply_stored_result_check(
+    view: dict[str, Any],
+    *,
+    release_label: str,
+    fiscal_year: int,
+    view_basis: str,
+    stored_checks: Mapping[tuple[int, str], ResultCheckRow],
+    require_stored: bool,
+) -> dict[str, Any]:
+    stored = stored_checks.get((fiscal_year, view_basis))
+    if stored is None:
+        if require_stored:
+            msg = (
+                f"Release {release_label!r} predates published.haushalt_result_check "
+                f"(missing {fiscal_year}/{view_basis}). Run `haushalt release` and "
+                "`haushalt freeze` again."
+            )
+            raise ValueError(msg)
+        return view
+    out = dict(view)
+    out["whole_budget_result_diffs"] = [dict(d) for d in stored.whole_budget_diffs]
+    return out
+
+
 def build_comparisons_answer_from_loaders(
     *,
     release: Mapping[str, Any],
@@ -2096,6 +2127,8 @@ def build_comparisons_answer_from_loaders(
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     dept_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    stored_checks: Mapping[tuple[int, str], ResultCheckRow] | None = None,
+    require_stored_checks: bool = False,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload for ``GET /v1/budget/{ars}/comparisons/{fiscal_year}``."""
     fy_entry = next(
@@ -2122,6 +2155,9 @@ def build_comparisons_answer_from_loaders(
         if (idx := _index_lens_tree(tree)) is not None
     }
 
+    checks_map = stored_checks or {}
+    rel_label = str(release.get("label") or "")
+
     default_view = _build_comparison_view(
         fiscal_year=fiscal_year,
         fy_entry=fy_entry,
@@ -2131,6 +2167,14 @@ def build_comparisons_answer_from_loaders(
         task_indexes=task_indexes,
         dept_indexes=dept_indexes,
         accounts_docs_by_year=accounts_docs_by_year,
+    )
+    default_view = _apply_stored_result_check(
+        default_view,
+        release_label=rel_label,
+        fiscal_year=fiscal_year,
+        view_basis="default",
+        stored_checks=checks_map,
+        require_stored=require_stored_checks,
     )
     planned_view: dict[str, Any] | None = None
     if _has_distinct_plan_root(fy_entry):
@@ -2143,6 +2187,14 @@ def build_comparisons_answer_from_loaders(
             task_indexes=task_indexes,
             dept_indexes=dept_indexes,
             accounts_docs_by_year=accounts_docs_by_year,
+        )
+        planned_view = _apply_stored_result_check(
+            planned_view,
+            release_label=rel_label,
+            fiscal_year=fiscal_year,
+            view_basis="planned",
+            stored_checks=checks_map,
+            require_stored=require_stored_checks,
         )
 
     return {
@@ -2453,11 +2505,27 @@ def _compute_node_series_breaks(
     return breaks
 
 
-def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]) -> str | None:
-    """Slug of the plan's one unit with a refile's printed heading, or None.
+def _printed_unit_slug(
+    index: _LensIndex | None,
+    printed_unit: Mapping[str, Any],
+    *,
+    stored_slug: str | None = None,
+) -> str | None:
+    """Slug of the unit a refile moved the table from, or None.
 
-    Units of a plan may share a printed key, so level and name count as well.
+    Uses the release's stored ``printed_unit_slug`` (``RefiledTable.from_unit_slug``)
+    when present: if that source unit is published in ``index``, returns its slug;
+    if it was not published, returns ``None`` without falling back to heading
+    matching (avoiding misattribution to another published unit with the same
+    printed heading). Falls back to matching ``(level, key, name)`` uniquely only
+    for older releases lacking ``printed_unit_slug``.
     """
+    explicit = stored_slug if stored_slug is not None else printed_unit.get("slug")
+    if isinstance(explicit, str) and explicit.strip():
+        slug = explicit.strip()
+        if index is None:
+            return slug
+        return slug if slug in index.unit_node_by_slug else None
     if index is None:
         return None
 
@@ -2477,6 +2545,8 @@ def _printed_unit_slug(index: _LensIndex | None, printed_unit: Mapping[str, Any]
 def _collect_unit_links(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_indexes: Mapping[int, _LensIndex],
+    *,
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
 ) -> list[dict[str, Any]]:
     links: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
@@ -2560,8 +2630,27 @@ def _collect_unit_links(
             from_name = normalize_printed_label(str(pu.get("name") or ""))
             to_slug = str(cu.get("slug") or "")
             to_name = normalize_printed_label(str(cu.get("name") or ""))
-            from_slug = _printed_unit_slug(idx, pu)
-            key_tuple = ("refile", py, str(pu.get("key") or ""), from_name, to_slug)
+            stored_src = (
+                refile_source_slugs.get(
+                    (
+                        py,
+                        to_slug,
+                        str(c.get("statement") or ""),
+                        int(c.get("part") or 0),
+                        int(c.get("page") or 0),
+                    )
+                )
+                if refile_source_slugs is not None
+                else None
+            )
+            from_slug = _printed_unit_slug(idx, pu, stored_slug=stored_src)
+            key_tuple = (
+                "refile",
+                py,
+                from_slug or str(pu.get("key") or ""),
+                from_name,
+                to_slug,
+            )
             if key_tuple not in seen:
                 seen.add(key_tuple)
                 links.append(
@@ -2675,6 +2764,7 @@ def build_series_answer_from_loaders(
     plans_by_year: Mapping[int, Mapping[str, Any]],
     task_trees_by_plan_year: Mapping[int, Mapping[str, Any]],
     accounts_docs_by_year: Mapping[int, Mapping[str, Any]],
+    refile_source_slugs: Mapping[tuple[int, str, str, int, int], str] | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload for ``GET /v1/budget/{ars}/series``."""
     task_indexes = {
@@ -3300,7 +3390,11 @@ def build_series_answer_from_loaders(
         "area": dict(area),
         "nodes": nodes_out,
         "investments_years": _build_investments_trend_years(budget, plans_by_year, task_indexes),
-        "unit_links": _collect_unit_links(plans_by_year, task_indexes),
+        "unit_links": _collect_unit_links(
+            plans_by_year,
+            task_indexes,
+            refile_source_slugs=refile_source_slugs,
+        ),
     }
 
 
@@ -3309,20 +3403,25 @@ def build_series_answer_from_loaders(
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class ReleaseSeriesContext:
+    """Prebuilt budget, plans, lens trees and accounts shared across one freeze or release."""
+
+    budget: Mapping[str, Any]
+    plans_by_year: Mapping[int, Mapping[str, Any]]
+    task_trees: Mapping[int, Mapping[str, Any]]
+    dept_trees: Mapping[int, Mapping[str, Any]]
+    accounts_by_year: Mapping[int, Mapping[str, Any]]
+    accounts_docs_by_year: Mapping[int, Mapping[str, Any]]
+
+
 def _load_release_context(
     data: PublishedRelease,
     ars: str,
     *,
     product_areas: Mapping[str, str] | None = None,
     include_department: bool = False,
-) -> tuple[
-    dict[str, Any],
-    dict[int, dict[str, Any]],
-    dict[int, dict[str, Any]],
-    dict[int, dict[str, Any]],
-    dict[int, dict[str, Any]],
-    dict[int, dict[str, Any]],
-]:
+) -> ReleaseSeriesContext:
     from haushalt.answers import get_accounts, get_budget, get_lens, get_plan
 
     budget = get_budget(data, ars)
@@ -3349,13 +3448,13 @@ def _load_release_context(
             if isinstance(acc.get("document"), Mapping):
                 accounts_docs_by_year[fy_year] = dict(acc["document"])
 
-    return (
-        budget,
-        plans_by_year,
-        task_trees,
-        dept_trees,
-        accounts_by_year,
-        accounts_docs_by_year,
+    return ReleaseSeriesContext(
+        budget=budget,
+        plans_by_year=plans_by_year,
+        task_trees=task_trees,
+        dept_trees=dept_trees,
+        accounts_by_year=accounts_by_year,
+        accounts_docs_by_year=accounts_docs_by_year,
     )
 
 
@@ -3371,29 +3470,28 @@ def compute_flow_checks(
     data: PublishedRelease,
     *,
     product_areas: Mapping[str, str] | None = None,
+    context: ReleaseSeriesContext | None = None,
 ) -> tuple[FlowCheckRow, ...]:
     """Compute every ``published.haushalt_flow_check`` row for ``data`` during release."""
     from haushalt.answers import FlowCheckRow, _area_dict, _release_dict
 
     ars = data.release.ars
-    budget, plans_by_year, task_trees, _, accounts_by_year, _ = _load_release_context(
-        data, ars, product_areas=product_areas
-    )
+    ctx = context or _load_release_context(data, ars, product_areas=product_areas)
     rel = _release_dict(data.release)
     area = _area_dict(data.release)
     rows: list[FlowCheckRow] = []
 
-    for fy in sorted(_navigable_years(budget), key=lambda y: int(y["fiscal_year"])):
+    for fy in sorted(_navigable_years(ctx.budget), key=lambda y: int(y["fiscal_year"])):
         fy_year = int(fy["fiscal_year"])
         ans = build_flow_answer_from_loaders(
             release=rel,
             area=area,
             fiscal_year=fy_year,
             fy_entry=fy,
-            accounts_payload=accounts_by_year.get(fy_year),
-            load_task_lens=task_trees.get,
-            budget=budget,
-            plans_by_year=plans_by_year,
+            accounts_payload=ctx.accounts_by_year.get(fy_year),
+            load_task_lens=ctx.task_trees.get,
+            budget=ctx.budget,
+            plans_by_year=ctx.plans_by_year,
             stored_checks={},
             require_stored_checks=False,
         )
@@ -3428,27 +3526,28 @@ def compute_investment_checks(
     data: PublishedRelease,
     *,
     product_areas: Mapping[str, str] | None = None,
+    context: ReleaseSeriesContext | None = None,
 ) -> tuple[InvestmentCheckRow, ...]:
     """Compute every ``published.haushalt_investment_check`` row for ``data`` during release."""
     from haushalt.answers import InvestmentCheckRow, _area_dict, _release_dict
 
     ars = data.release.ars
-    budget, _, task_trees, dept_trees, _, _ = _load_release_context(
+    ctx = context or _load_release_context(
         data, ars, product_areas=product_areas, include_department=True
     )
     rel = _release_dict(data.release)
     area = _area_dict(data.release)
     rows: list[InvestmentCheckRow] = []
 
-    for fy in sorted(_navigable_years(budget), key=lambda y: int(y["fiscal_year"])):
+    for fy in sorted(_navigable_years(ctx.budget), key=lambda y: int(y["fiscal_year"])):
         fy_year = int(fy["fiscal_year"])
         ans = build_investments_answer_from_loaders(
             release=rel,
             area=area,
             fiscal_year=fy_year,
             fy_entry=fy,
-            load_task_lens=task_trees.get,
-            load_dept_lens=dept_trees.get,
+            load_task_lens=ctx.task_trees.get,
+            load_dept_lens=ctx.dept_trees.get,
             stored_checks={},
             require_stored_checks=False,
         )
@@ -3480,25 +3579,81 @@ def compute_investment_checks(
     return tuple(rows)
 
 
+def compute_result_checks(
+    data: PublishedRelease,
+    *,
+    product_areas: Mapping[str, str] | None = None,
+    context: ReleaseSeriesContext | None = None,
+) -> tuple[ResultCheckRow, ...]:
+    """Compute every ``published.haushalt_result_check`` row for ``data`` during release."""
+    from haushalt.answers import ResultCheckRow
+
+    ars = data.release.ars
+    ctx = context or _load_release_context(
+        data, ars, product_areas=product_areas, include_department=True
+    )
+    dept_indexes = {
+        py: idx
+        for py, tree in ctx.dept_trees.items()
+        if (idx := _index_lens_tree(tree)) is not None
+    }
+    rows: list[ResultCheckRow] = []
+
+    for fy in sorted(_navigable_years(ctx.budget), key=lambda y: int(y["fiscal_year"])):
+        fy_year = int(fy["fiscal_year"])
+        views: list[str] = ["default"]
+        if _has_distinct_plan_root(fy):
+            views.append("planned")
+        for view_basis in views:
+            src = fy["planned"] if view_basis == "planned" else fy["best"]
+            src_py = int(src["plan_year"])
+            src_role = str(src["role"])
+            diffs = _compute_whole_budget_result_diffs(dept_indexes.get(src_py), fy_year, src_role)
+            rows.append(
+                ResultCheckRow(
+                    ars=ars,
+                    fiscal_year=fy_year,
+                    view_basis=view_basis,
+                    source_plan_year=src_py,
+                    column_role=src_role,
+                    whole_budget_diffs=tuple(dict(d) for d in diffs),
+                )
+            )
+    return tuple(rows)
+
+
 def build_series_answer(
     data: PublishedRelease,
     ars: str,
     *,
     product_areas: Mapping[str, str] | None = None,
+    context: ReleaseSeriesContext | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesList`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, plans_by_year, task_trees, _, _, accounts_docs_by_year = _load_release_context(
-        data, ars, product_areas=product_areas
-    )
+    ctx = context or _load_release_context(data, ars, product_areas=product_areas)
+    refile_source_slugs = {
+        (
+            doc.plan_year,
+            corr.unit_slug,
+            corr.statement,
+            corr.part,
+            corr.page,
+        ): corr.printed_unit_slug
+        for doc in data.documents
+        if doc.kind == "budget_plan"
+        for corr in doc.corrections
+        if corr.kind == "refile" and corr.printed_unit_slug is not None
+    }
     return build_series_answer_from_loaders(
         release=_release_dict(data.release),
         area=_area_dict(data.release),
-        budget=budget,
-        plans_by_year=plans_by_year,
-        task_trees_by_plan_year=task_trees,
-        accounts_docs_by_year=accounts_docs_by_year,
+        budget=ctx.budget,
+        plans_by_year=ctx.plans_by_year,
+        task_trees_by_plan_year=ctx.task_trees,
+        accounts_docs_by_year=ctx.accounts_docs_by_year,
+        refile_source_slugs=refile_source_slugs,
     )
 
 
@@ -3508,22 +3663,32 @@ def build_comparisons_answer(
     fiscal_year: int,
     *,
     product_areas: Mapping[str, str] | None = None,
+    use_stored_checks: bool = True,
+    require_stored_checks: bool = False,
+    context: ReleaseSeriesContext | None = None,
 ) -> dict[str, Any]:
     """Build ``YearComparisons`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, plans_by_year, task_trees, dept_trees, _, accounts_docs_by_year = _load_release_context(
+    ctx = context or _load_release_context(
         data, ars, product_areas=product_areas, include_department=True
+    )
+    stored = (
+        {(c.fiscal_year, c.view_basis): c for c in data.result_checks if c.ars == ars}
+        if use_stored_checks
+        else {}
     )
     return build_comparisons_answer_from_loaders(
         release=_release_dict(data.release),
         area=_area_dict(data.release),
         fiscal_year=fiscal_year,
-        budget=budget,
-        plans_by_year=plans_by_year,
-        task_trees_by_plan_year=task_trees,
-        dept_trees_by_plan_year=dept_trees,
-        accounts_docs_by_year=accounts_docs_by_year,
+        budget=ctx.budget,
+        plans_by_year=ctx.plans_by_year,
+        task_trees_by_plan_year=ctx.task_trees,
+        dept_trees_by_plan_year=ctx.dept_trees,
+        accounts_docs_by_year=ctx.accounts_docs_by_year,
+        stored_checks=stored,
+        require_stored_checks=require_stored_checks and use_stored_checks,
     )
 
 
@@ -3535,18 +3700,17 @@ def build_flow_answer(
     product_areas: Mapping[str, str] | None = None,
     use_stored_checks: bool = True,
     require_stored_checks: bool = False,
+    context: ReleaseSeriesContext | None = None,
 ) -> dict[str, Any]:
     """Build ``MoneyFlow`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, plans_by_year, task_trees, _, accounts_by_year, _ = _load_release_context(
-        data, ars, product_areas=product_areas
-    )
+    ctx = context or _load_release_context(data, ars, product_areas=product_areas)
     fy_entry = next(
-        (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
+        (y for y in _navigable_years(ctx.budget) if int(y["fiscal_year"]) == fiscal_year), None
     )
     if fy_entry is None:
-        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(budget)]
+        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(ctx.budget)]
         raise ProblemError(
             status=404,
             code="unknown_fiscal_year",
@@ -3564,10 +3728,10 @@ def build_flow_answer(
         area=_area_dict(data.release),
         fiscal_year=fiscal_year,
         fy_entry=fy_entry,
-        accounts_payload=accounts_by_year.get(fiscal_year),
-        load_task_lens=task_trees.get,
-        budget=budget,
-        plans_by_year=plans_by_year,
+        accounts_payload=ctx.accounts_by_year.get(fiscal_year),
+        load_task_lens=ctx.task_trees.get,
+        budget=ctx.budget,
+        plans_by_year=ctx.plans_by_year,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
     )
@@ -3581,18 +3745,19 @@ def build_investments_answer(
     product_areas: Mapping[str, str] | None = None,
     use_stored_checks: bool = True,
     require_stored_checks: bool = False,
+    context: ReleaseSeriesContext | None = None,
 ) -> dict[str, Any]:
     """Build ``Investments`` payload from ``PublishedRelease``."""
     from haushalt.answers import _area_dict, _release_dict
 
-    budget, _, task_trees, dept_trees, _, _ = _load_release_context(
+    ctx = context or _load_release_context(
         data, ars, product_areas=product_areas, include_department=True
     )
     fy_entry = next(
-        (y for y in _navigable_years(budget) if int(y["fiscal_year"]) == fiscal_year), None
+        (y for y in _navigable_years(ctx.budget) if int(y["fiscal_year"]) == fiscal_year), None
     )
     if fy_entry is None:
-        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(budget)]
+        allowed = [str(int(y["fiscal_year"])) for y in _navigable_years(ctx.budget)]
         raise ProblemError(
             status=404,
             code="unknown_fiscal_year",
@@ -3610,8 +3775,8 @@ def build_investments_answer(
         area=_area_dict(data.release),
         fiscal_year=fiscal_year,
         fy_entry=fy_entry,
-        load_task_lens=task_trees.get,
-        load_dept_lens=dept_trees.get,
+        load_task_lens=ctx.task_trees.get,
+        load_dept_lens=ctx.dept_trees.get,
         stored_checks=stored,
         require_stored_checks=require_stored_checks and use_stored_checks,
     )

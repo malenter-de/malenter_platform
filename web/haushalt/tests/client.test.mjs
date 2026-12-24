@@ -6,17 +6,17 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as apiExports from "../src/lib/api/index.ts";
 import {
 	getAccounts,
 	getBudget,
 	getFinanceStats,
 	getFinanceStatsReleaseFileList,
 	getLens,
-	getOriginalLens,
-	getOriginalPlan,
 	getPlan,
 	getPopulation,
 	getPopulationReleaseFileList,
+	getSupplements,
 	getUnit,
 	listBudgets,
 	listDocuments,
@@ -84,20 +84,13 @@ test("every frozen operation reads its answer from HAUSHALT_API_DIR", async () =
 		assert.deepEqual(plan.lenses, ["task", "department"]);
 		assert.equal(plan.supplements?.length, 1);
 
-		const origPlan = await getOriginalPlan("999990000000", 2026);
-		assert.equal(origPlan.plan_year, 2026);
-		assert.equal(origPlan.totals.find((t) => t.fiscal_year === 2026 && t.role === "plan")?.result, -100000);
+		const supplements = await getSupplements("999990000000");
+		assert.equal(supplements.plans.length, 1);
+		assert.equal(supplements.plans[0].plan_year, 2026);
 
 		const taskLens = await getLens("999990000000", 2026, "task");
 		assert.equal(taskLens.lens, "task");
 		assert.equal(taskLens.nodes[0].kind, "root");
-
-		const origTaskLens = await getOriginalLens("999990000000", 2026, "task");
-		assert.equal(origTaskLens.lens, "task");
-		assert.equal(
-			origTaskLens.nodes[0].figures.find((f) => f.fiscal_year === 2026 && f.role === "plan")?.result,
-			-100000,
-		);
 
 		const deptLens = await getLens("999990000000", 2026, "department");
 		assert.equal(deptLens.lens, "department");
@@ -402,4 +395,37 @@ test("shared frozen API helpers format empty area lists and reject invalid JSON"
 	} finally {
 		await rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test("Review 1 L5: getSupplements caches per (HAUSHALT_API_DIR, ars) and refreshes when apiDir changes", async () => {
+	let first;
+	let second;
+	await withApiDir(fixtureRoot, async () => {
+		first = await getSupplements("999990000000");
+		second = await getSupplements("999990000000");
+	});
+	assert.strictEqual(
+		first,
+		second,
+		"Repeated getSupplements calls for the same HAUSHALT_API_DIR must return cached object",
+	);
+
+	let third;
+	await withApiDir(accountsFixtureRoot, async () => {
+		third = await getSupplements("999990000000");
+	});
+	assert.notStrictEqual(first, third, "Switching HAUSHALT_API_DIR must read the new folder's supplements.json");
+});
+
+test("Review 1 L6: portal API client does not export removed getOriginalPlan or getOriginalLens", () => {
+	assert.equal(
+		Object.hasOwn(apiExports, "getOriginalPlan"),
+		false,
+		"getOriginalPlan must be deleted from portal client",
+	);
+	assert.equal(
+		Object.hasOwn(apiExports, "getOriginalLens"),
+		false,
+		"getOriginalLens must be deleted from portal client",
+	);
 });

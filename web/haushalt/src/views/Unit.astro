@@ -43,9 +43,9 @@ import {
 	getAssignedCodeForUnit,
 	getBudget,
 	getComparisons,
-	getIncome,
 	getLens,
 	getPlan,
+	getSupplements,
 	getUnit,
 	loadAreaEnglishNames,
 	loadLevelConfig,
@@ -91,14 +91,17 @@ import { buildDistinctTitle, formatUnitIdentifier, shortBasisWord } from "../lib
 import { buildUnitContext } from "../lib/plan-header.ts";
 import { requireRowBlock } from "../lib/row-blocks.ts";
 import {
-	buildKindsSupplementNotice,
-	buildResultTotalsSupplementNotice,
 	buildSourceSupplementItems,
-	buildUnitChartSupplementNotice,
-	buildUnitTableSupplementNotice,
+	findNodeSupplementChanges,
+	findSupplementPlan,
+	findTableSupplementChanges,
+	findUnitSupplementDetail,
+	formatChangeGroupSupplementNotice,
 	formatPagesOrDerived,
+	formatTotalsSupplementNotice,
+	formatUnitChartSupplementNotice,
+	formatUnitTableSupplementNotice,
 	getLatestSupplement,
-	indexKnownTaxOverviewAccountsByRow,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
@@ -129,8 +132,9 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const [budget, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
+const [budget, supplementsPayload, areasEn, levelConfig, outsideCoreNotes] = await Promise.all([
 	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
 	loadAreaEnglishNames(selected.area.ars),
 	loadLevelConfig(selected.area.ars),
 	loadOutsideCoreBudgetNotes(selected.area.ars),
@@ -147,13 +151,6 @@ const [plan, detail, assignedCode] = await Promise.all([
 	getUnit(selected.area.ars, sourcePlanYear, slug),
 	getAssignedCodeForUnit(sourcePlanYear, slug),
 ]);
-const planYearIncome =
-	(plan.supplements?.length ?? 0) > 0 && (budget.years ?? []).some((y) => y.fiscal_year === sourcePlanYear)
-		? await getIncome(selected.area.ars, sourcePlanYear)
-		: null;
-const knownTaxOverviewByRow = planYearIncome
-	? indexKnownTaxOverviewAccountsByRow(planYearIncome.planned ?? planYearIncome.default, slug)
-	: null;
 const { planHeader, basisControl } = await buildUnitContext(
 	selected.area.ars,
 	budget,
@@ -277,40 +274,30 @@ const tablesTermTracker = createSectionTermTracker(locale, `unit-tbl-${fiscalYea
 
 const unitSupplements = detail.supplements ?? plan.supplements ?? [];
 const latestUnitSupplement = getLatestSupplement(unitSupplements);
-const unitHeroSupplementNotice =
-	!unitIsActual && unitSupplements.length > 0
-		? buildResultTotalsSupplementNotice({
-				figures: activeFig,
-				planYear: sourcePlanYear,
-				originalDoc: detail.document,
-				supplements: unitSupplements,
-				locale,
-			})
-		: null;
+const unitSuppPlan = findSupplementPlan(supplementsPayload, sourcePlanYear);
+const unitSuppDetail = findUnitSupplementDetail(unitSuppPlan, slug);
+const unitNodeSupp = unitNode ? findNodeSupplementChanges(unitSuppPlan, primaryLens, unitNode.id, ctx.column) : null;
+const unitHeroSupplementNotice = !unitIsActual
+	? formatTotalsSupplementNotice({
+			planSummary: unitSuppPlan,
+			group: unitNodeSupp?.result_totals,
+			locale,
+		})
+	: null;
 const unitActiveColIdx = getColumnFigureIndex(nodeFigures, ctx.column);
-const unitPictureSupplementNotice =
-	!unitIsActual && unitSupplements.length > 0 && unitNode
-		? buildKindsSupplementNotice({
-				kinds: unitNode.kinds,
-				colIdx: unitActiveColIdx,
-				planYear: sourcePlanYear,
-				originalDoc: detail.document,
-				supplements: unitSupplements,
-				locale,
-				blocksFilter: new Set(["ordinary_expenses"]),
-			})
-		: null;
+const unitPictureSupplementNotice = !unitIsActual
+	? formatChangeGroupSupplementNotice({
+			planSummary: unitSuppPlan,
+			group: unitNodeSupp?.ordinary_expenses_kinds,
+			locale,
+		})
+	: null;
 const unitEntrySupplementNotice = unitPictureSupplementNotice ?? unitHeroSupplementNotice;
-const unitChartSupplementNotice =
-	unitSupplements.length > 0
-		? buildUnitChartSupplementNotice({
-				figures: nodeFigures,
-				planYear: sourcePlanYear,
-				originalDoc: detail.document,
-				supplements: unitSupplements,
-				locale,
-			})
-		: null;
+const unitChartSupplementNotice = formatUnitChartSupplementNotice({
+	planSummary: unitSuppPlan,
+	chartChanges: unitSuppDetail?.chart_changes,
+	locale,
+});
 const unitSourceSupplementItems = buildSourceSupplementItems(unitSupplements, sourcePlanYear, locale);
 
 const unitResultBridge = buildResultBridgeLine({
@@ -416,7 +403,8 @@ const preparedTables = detail.tables.map((table) => {
 	const partText = table.detailed
 		? fill(t.unitView.tableCaptionDetailed, { part: table.part })
 		: fill(t.unitView.tableCaptionPart, { part: table.part });
-	const tableHasDerived = table.lines.some((line) => line.replaced?.some((r) => Boolean(r?.derived)));
+	const tableSuppChanges = findTableSupplementChanges(unitSuppDetail, table.statement, table.part);
+	const tableHasDerived = Boolean(tableSuppChanges?.any_derived);
 	const pagesText = formatPagesOrDerived(table.pages, locale, formatPages, tableHasDerived);
 	const statementName = t.statements[table.statement];
 	const captionTitle = `${statementName} (${partText})`;
@@ -464,17 +452,11 @@ const preparedTables = detail.tables.map((table) => {
 		corrections: unitTableCorrections(detail.document, slug, table.statement, table.part).map((entry) =>
 			formatCorrectionLine(entry, detail.document, locale, { unitNodes: planUnitNodes }),
 		),
-		supplementNotice:
-			unitSupplements.length > 0
-				? buildUnitTableSupplementNotice({
-						table,
-						planYear: sourcePlanYear,
-						originalDoc: detail.document,
-						supplements: unitSupplements,
-						locale,
-						knownTaxOverviewByRow,
-					})
-				: null,
+		supplementNotice: formatUnitTableSupplementNotice({
+			planSummary: unitSuppPlan,
+			tableChanges: tableSuppChanges,
+			locale,
+		}),
 		captionTitle,
 		captionExplainer: t.statementExplainers[table.statement],
 		captionExplainerSegments: annotateTextWithTerms(t.statementExplainers[table.statement], tablesTermTracker),
@@ -498,9 +480,7 @@ const preparedTables = detail.tables.map((table) => {
 });
 
 const allPages = detail.tables.flatMap((tbl) => tbl.pages).filter((p): p is number => typeof p === "number" && p > 0);
-const unitHasAnyDerived =
-	Boolean(activeFig?.replaced?.derived) ||
-	detail.tables.some((tbl) => tbl.lines.some((line) => line.replaced?.some((r) => Boolean(r?.derived))));
+const unitHasAnyDerived = Boolean(unitSuppDetail?.has_any_derived);
 const existingStatements = new Set(detail.tables.map((tbl) => tbl.statement));
 const unitMovedRefiles = unitMovedAwayRefiles(detail.document, detail.unit, existingStatements).map((entry) =>
 	formatMovedRefileLine(entry, detail.document, locale, unitRoute(locale, fiscalYear, entry.unit.slug, ctx.view)),

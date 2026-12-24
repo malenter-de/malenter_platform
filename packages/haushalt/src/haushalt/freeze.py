@@ -29,25 +29,27 @@ from haushalt.answers import (
     PublishedRelease,
     get_accounts,
     get_budget,
-    get_comparisons,
-    get_flow,
-    get_income,
-    get_investments,
     get_lens,
     get_original_lens,
     get_original_plan,
     get_plan,
-    get_series,
     get_tax_overview,
-    get_topics,
     get_unit,
     list_budgets,
     list_documents,
     load_product_areas,
     load_release,
 )
-from haushalt.income import available_income_years
-from haushalt.series import available_navigable_years
+from haushalt.income import available_income_years, build_income_answer
+from haushalt.series import (
+    ReleaseSeriesContext,
+    build_comparisons_answer,
+    build_flow_answer,
+    build_investments_answer,
+    build_series_answer,
+)
+from haushalt.supplements_api import build_supplements_answer
+from haushalt.topics import build_topics_answer
 from malenter import config, db
 from malenter.freeze import (
     JSON_SCHEMA_2020_12,
@@ -206,6 +208,25 @@ def _verify_answer_blocks(answers: Sequence[tuple[str, str, dict[str, Any]]]) ->
                             address=address,
                             context=f"{view_name} {list_name} row {item.get('row')}",
                         )
+        elif op_id == "getSupplements":
+            for plan_entry in payload.get("plans") or ():
+                py = plan_entry.get("plan_year")
+                for u_entry in plan_entry.get("units") or ():
+                    u_slug = u_entry.get("slug")
+                    for tbl in u_entry.get("tables") or ():
+                        stmt = tbl.get("statement")
+                        for chg in tbl.get("changes") or ():
+                            _require_valid_block(
+                                chg.get("block"),
+                                address=address,
+                                context=f"plan {py} unit {u_slug!r} {stmt} change row {chg.get('row')}",
+                            )
+                        for drp in tbl.get("dropped_accounts") or ():
+                            _require_valid_block(
+                                drp.get("block"),
+                                address=address,
+                                context=f"plan {py} unit {u_slug!r} {stmt} dropped row {drp.get('row')}",
+                            )
 
 
 def load_contract_validator(spec_path: Path = DEFAULT_SPEC_PATH) -> ContractValidator:
@@ -253,102 +274,199 @@ def build_frozen_answers(
 
     for entry in budgets_payload["budgets"]:
         ars = str(entry["area"]["ars"])
-        answers.append(("getBudget", f"/v1/budget/{ars}", get_budget(data, ars)))
+        budget_payload = get_budget(data, ars)
+        tax_overview_payload = get_tax_overview(data, ars)
+        answers.append(("getBudget", f"/v1/budget/{ars}", budget_payload))
         answers.append(("listDocuments", f"/v1/budget/{ars}/documents", list_documents(data, ars)))
-        answers.append(
-            ("getTaxOverview", f"/v1/budget/{ars}/tax-overview", get_tax_overview(data, ars))
+        answers.append(("getTaxOverview", f"/v1/budget/{ars}/tax-overview", tax_overview_payload))
+
+        plans_by_year: dict[int, dict[str, Any]] = {}
+        task_trees: dict[int, dict[str, Any]] = {}
+        dept_trees: dict[int, dict[str, Any]] = {}
+        orig_plans: dict[int, dict[str, Any]] = {}
+        orig_task_trees: dict[int, dict[str, Any]] = {}
+        orig_dept_trees: dict[int, dict[str, Any]] = {}
+        units_by_year_slug: dict[tuple[int, str], dict[str, Any]] = {}
+        accounts_by_year: dict[int, dict[str, Any]] = {}
+        accounts_docs_by_year: dict[int, dict[str, Any]] = {}
+
+        for plan_year in entry["plan_years"]:
+            year = int(plan_year)
+            plan_payload = get_plan(data, ars, year)
+            plans_by_year[year] = plan_payload
+            answers.append(("getPlan", f"/v1/budget/{ars}/plans/{year}", plan_payload))
+
+            for lens in plan_payload["lenses"]:
+                lens_id = str(lens)
+                lens_payload = get_lens(data, ars, year, lens_id, product_areas=areas_table)
+                if lens_id == "task":
+                    task_trees[year] = lens_payload
+                elif lens_id == "department":
+                    dept_trees[year] = lens_payload
+                answers.append(
+                    (
+                        "getLens",
+                        f"/v1/budget/{ars}/plans/{year}/lenses/{lens_id}",
+                        lens_payload,
+                    )
+                )
+
+            if plan_payload.get("supplements"):
+                orig_plan_payload = get_original_plan(data, ars, year)
+                orig_plans[year] = orig_plan_payload
+                answers.append(
+                    (
+                        "getOriginalPlan",
+                        f"/v1/budget/{ars}/plans/{year}/original",
+                        orig_plan_payload,
+                    )
+                )
+                for lens in plan_payload["lenses"]:
+                    lens_id = str(lens)
+                    orig_lens_payload = get_original_lens(
+                        data, ars, year, lens_id, product_areas=areas_table
+                    )
+                    if lens_id == "task":
+                        orig_task_trees[year] = orig_lens_payload
+                    elif lens_id == "department":
+                        orig_dept_trees[year] = orig_lens_payload
+                    answers.append(
+                        (
+                            "getOriginalLens",
+                            f"/v1/budget/{ars}/plans/{year}/original/lenses/{lens_id}",
+                            orig_lens_payload,
+                        )
+                    )
+
+            for slug in units_by_year.get(year, ()):
+                unit_payload = get_unit(data, ars, year, slug, product_areas=areas_table)
+                units_by_year_slug[(year, slug)] = unit_payload
+                answers.append(
+                    (
+                        "getUnit",
+                        f"/v1/budget/{ars}/plans/{year}/units/{slug}",
+                        unit_payload,
+                    )
+                )
+
+        for fiscal_year in accounts_years:
+            acc_payload = get_accounts(data, ars, fiscal_year, mismatches=found_warnings)
+            accounts_by_year[fiscal_year] = acc_payload
+            if isinstance(acc_payload.get("document"), Mapping):
+                accounts_docs_by_year[fiscal_year] = dict(acc_payload["document"])
+            answers.append(
+                (
+                    "getAccounts",
+                    f"/v1/budget/{ars}/accounts/{fiscal_year}",
+                    acc_payload,
+                )
+            )
+
+        series_ctx = ReleaseSeriesContext(
+            budget=budget_payload,
+            plans_by_year=plans_by_year,
+            task_trees=task_trees,
+            dept_trees=dept_trees,
+            accounts_by_year=accounts_by_year,
+            accounts_docs_by_year=accounts_docs_by_year,
         )
+
         answers.append(
             (
                 "getTopics",
                 f"/v1/budget/{ars}/topics",
-                get_topics(data, ars, product_areas=areas_table, require_released=True),
+                build_topics_answer(
+                    data,
+                    ars,
+                    product_areas=areas_table,
+                    require_released=True,
+                    prebuilt_budget=budget_payload,
+                    prebuilt_task_trees=task_trees,
+                    prebuilt_accounts=accounts_by_year,
+                    prebuilt_tax_overview=tax_overview_payload,
+                    prebuilt_units=units_by_year_slug,
+                ),
             )
+        )
+        series_payload = build_series_answer(
+            data,
+            ars,
+            product_areas=areas_table,
+            context=series_ctx,
         )
         answers.append(
             (
                 "getSeries",
                 f"/v1/budget/{ars}/series",
-                get_series(data, ars, product_areas=areas_table),
+                series_payload,
             )
         )
 
-        for plan_year in entry["plan_years"]:
-            year = int(plan_year)
-            plan_payload = get_plan(data, ars, year)
-            answers.append(("getPlan", f"/v1/budget/{ars}/plans/{year}", plan_payload))
-
-            for lens in plan_payload["lenses"]:
-                lens_id = str(lens)
-                answers.append(
-                    (
-                        "getLens",
-                        f"/v1/budget/{ars}/plans/{year}/lenses/{lens_id}",
-                        get_lens(data, ars, year, lens_id, product_areas=areas_table),
-                    )
-                )
-
-            if plan_payload.get("supplements"):
-                answers.append(
-                    (
-                        "getOriginalPlan",
-                        f"/v1/budget/{ars}/plans/{year}/original",
-                        get_original_plan(data, ars, year),
-                    )
-                )
-                for lens in plan_payload["lenses"]:
-                    lens_id = str(lens)
-                    answers.append(
-                        (
-                            "getOriginalLens",
-                            f"/v1/budget/{ars}/plans/{year}/original/lenses/{lens_id}",
-                            get_original_lens(data, ars, year, lens_id, product_areas=areas_table),
-                        )
-                    )
-
-            for slug in units_by_year.get(year, ()):
-                answers.append(
-                    (
-                        "getUnit",
-                        f"/v1/budget/{ars}/plans/{year}/units/{slug}",
-                        get_unit(data, ars, year, slug, product_areas=areas_table),
-                    )
-                )
-
-        for fiscal_year in accounts_years:
-            answers.append(
-                (
-                    "getAccounts",
-                    f"/v1/budget/{ars}/accounts/{fiscal_year}",
-                    get_accounts(data, ars, fiscal_year, mismatches=found_warnings),
-                )
-            )
-
+        income_tax_overview = tax_overview_payload if data.tax_overview else None
+        income_by_year: dict[int, dict[str, Any]] = {}
         for fiscal_year in available_income_years(data, ars):
+            income_payload = build_income_answer(
+                data,
+                ars,
+                fiscal_year,
+                product_areas=areas_table,
+                require_stored_checks=True,
+                prebuilt_budget=budget_payload,
+                prebuilt_task_trees=task_trees,
+                prebuilt_accounts=accounts_by_year,
+                prebuilt_tax_overview=income_tax_overview,
+                prebuilt_units=units_by_year_slug,
+                prebuilt_orig_task_trees=orig_task_trees,
+            )
+            income_by_year[fiscal_year] = income_payload
             answers.append(
                 (
                     "getIncome",
                     f"/v1/budget/{ars}/income/{fiscal_year}",
-                    get_income(
+                    income_payload,
+                )
+            )
+
+        answers.append(
+            (
+                "getSupplements",
+                f"/v1/budget/{ars}/supplements",
+                build_supplements_answer(
+                    data,
+                    ars,
+                    product_areas=areas_table,
+                    require_stored_checks=True,
+                    context=series_ctx,
+                    prebuilt_units=units_by_year_slug,
+                    prebuilt_income=income_by_year,
+                    prebuilt_orig_plans=orig_plans,
+                    prebuilt_orig_task_trees=orig_task_trees,
+                    prebuilt_orig_dept_trees=orig_dept_trees,
+                    prebuilt_series=series_payload,
+                ),
+            )
+        )
+
+        navigable_years = sorted(
+            {
+                int(y["fiscal_year"])
+                for y in budget_payload.get("years") or ()
+                if y.get("status") in ("actual", "plan")
+            },
+            reverse=True,
+        )
+        for fiscal_year in navigable_years:
+            answers.append(
+                (
+                    "getComparisons",
+                    f"/v1/budget/{ars}/comparisons/{fiscal_year}",
+                    build_comparisons_answer(
                         data,
                         ars,
                         fiscal_year,
                         product_areas=areas_table,
                         require_stored_checks=True,
-                    ),
-                )
-            )
-
-        for fiscal_year in available_navigable_years(data, ars):
-            answers.append(
-                (
-                    "getComparisons",
-                    f"/v1/budget/{ars}/comparisons/{fiscal_year}",
-                    get_comparisons(
-                        data,
-                        ars,
-                        fiscal_year,
-                        product_areas=areas_table,
+                        context=series_ctx,
                     ),
                 )
             )
@@ -356,12 +474,13 @@ def build_frozen_answers(
                 (
                     "getFlow",
                     f"/v1/budget/{ars}/flow/{fiscal_year}",
-                    get_flow(
+                    build_flow_answer(
                         data,
                         ars,
                         fiscal_year,
                         product_areas=areas_table,
                         require_stored_checks=True,
+                        context=series_ctx,
                     ),
                 )
             )
@@ -369,12 +488,13 @@ def build_frozen_answers(
                 (
                     "getInvestments",
                     f"/v1/budget/{ars}/investments/{fiscal_year}",
-                    get_investments(
+                    build_investments_answer(
                         data,
                         ars,
                         fiscal_year,
                         product_areas=areas_table,
                         require_stored_checks=True,
+                        context=series_ctx,
                     ),
                 )
             )

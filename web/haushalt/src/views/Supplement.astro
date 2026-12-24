@@ -21,17 +21,10 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import {
-	getBudget,
-	getLens,
-	getOriginalLens,
-	getOriginalPlan,
-	getPlan,
-	resolveMunicipality,
-} from "../lib/api/index.ts";
+import { getBudget, getSupplements, resolveMunicipality } from "../lib/api/index.ts";
 import { resolveYearContext } from "../lib/budget.ts";
 import { buildSupplementContext } from "../lib/plan-header.ts";
-import { prepareSupplementPageModel } from "../lib/supplements.ts";
+import { findSupplementPlan, formatSupplementPageModel } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
 import { fill } from "../lib/text.ts";
 import { buildTermNotes, type TrailStep } from "../lib/view-helpers.ts";
@@ -48,32 +41,18 @@ const p = s.page;
 const dataLang = locale === "de" ? undefined : "de";
 
 const selected = await resolveMunicipality();
-const budget = await getBudget(selected.area.ars);
+const [budget, supplementsPayload] = await Promise.all([
+	getBudget(selected.area.ars),
+	getSupplements(selected.area.ars),
+]);
 const ctx = resolveYearContext(budget, fiscalYear, "default");
 const planYear = fiscalYear;
+const planSummary = findSupplementPlan(supplementsPayload, planYear);
+if (!planSummary) {
+	throw new Error(`Plan ${planYear} has no applied supplements in getSupplements(${selected.area.ars}).`);
+}
 
-const plan = await getPlan(selected.area.ars, planYear);
-const [originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree] = await Promise.all([
-	getOriginalPlan(selected.area.ars, planYear).catch(() => null),
-	plan.lenses.includes("task") ? getLens(selected.area.ars, planYear, "task") : Promise.resolve(null),
-	plan.lenses.includes("task")
-		? getOriginalLens(selected.area.ars, planYear, "task").catch(() => null)
-		: Promise.resolve(null),
-	plan.lenses.includes("department") ? getLens(selected.area.ars, planYear, "department") : Promise.resolve(null),
-	plan.lenses.includes("department")
-		? getOriginalLens(selected.area.ars, planYear, "department").catch(() => null)
-		: Promise.resolve(null),
-]);
-
-const model = prepareSupplementPageModel({
-	plan,
-	originalPlan,
-	taskTree,
-	originalTaskTree,
-	deptTree,
-	originalDeptTree,
-	locale,
-});
+const model = formatSupplementPageModel(planSummary, locale);
 
 const { planHeader, basisControl } = buildSupplementContext(budget, ctx, locale);
 const controlBarNote: ControlBarNote | null = basisControl.kind === "note" ? basisControl : null;
@@ -108,11 +87,10 @@ const pageTitle = fill(p.metaTitle, { ordinal: latest.ordinal, year: planYear })
 const description = fill(p.metaDescription, {
 	ordinal: latest.ordinal,
 	year: planYear,
-	municipality: plan.area.name,
+	municipality: supplementsPayload.area.name,
 });
 
-const primaryApiPath = `/v1/budget/${plan.area.ars}/plans/${planYear}`;
-const originalApiPath = `/v1/budget/${plan.area.ars}/plans/${planYear}/original`;
+const supplementsApiPath = `/v1/budget/${supplementsPayload.area.ars}/supplements`;
 
 const termIds: GlossaryTermId[] = [
 	"nachtragshaushalt",
@@ -142,10 +120,10 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 	planHeader={planHeader}
 	title={pageTitle}
 	description={description}
-	municipality={plan.area.name}
-	release={plan.release}
+	municipality={supplementsPayload.area.name}
+	release={supplementsPayload.release}
 	bleed={true}
-	alternateJsonHref={latestFrozenApiUrl(Astro.site, primaryApiPath)}
+	alternateJsonHref={latestFrozenApiUrl(Astro.site, supplementsApiPath)}
 >
 	<section class="section hero" data-supplement-page data-supplement-year={String(planYear)}>
 		<div class="wrap hero-stack">
@@ -167,6 +145,11 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 			{model.plainSummary && (
 				<p class="summary-callout arbo-surface" data-supplement-summary>
 					<strong>{model.plainSummary}</strong>
+				</p>
+			)}
+			{model.checkNotice && (
+				<p class="section-lead" data-supplement-check-notice data-supplement-check-status={model.checkStatus}>
+					{model.checkNotice}
 				</p>
 			)}
 
@@ -576,8 +559,8 @@ const unitsCaption = fill(p.unitsCaption, { year: planYear });
 				methodHref={routes.method[locale]}
 				methodLabel={t.source.methodLinkLabel}
 				apiLabel={t.source.apiLabel}
-				apiHref={latestFrozenApiUrl(Astro.site, originalPlan ? originalApiPath : primaryApiPath)}
-				apiUrl={latestFrozenApiUrl(Astro.site, originalPlan ? originalApiPath : primaryApiPath)}
+				apiHref={latestFrozenApiUrl(Astro.site, supplementsApiPath)}
+				apiUrl={latestFrozenApiUrl(Astro.site, supplementsApiPath)}
 			/>
 			<TermNotes heading={t.ui.termsHeading} items={allTermNotes} />
 		</div>

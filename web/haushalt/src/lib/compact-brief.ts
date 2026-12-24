@@ -20,6 +20,7 @@ import {
 	incomeRoute,
 	investmentsRoute,
 	type KindRouteRef,
+	lensRoute,
 	routes,
 	statisticsRoute,
 	supplementRoute,
@@ -39,24 +40,20 @@ import {
 	getBudget,
 	getFinanceStats,
 	getInvestments,
-	getLens,
-	getOriginalLens,
-	getOriginalPlan,
-	getPlan,
 	getPopulation,
 	getSeries,
+	getSupplements,
 	getTaxOverview,
 	getTopics,
 	type Income,
 	type IncomeView,
 	type Investments,
-	type LensTree,
 	listDocuments,
 	type Node,
-	type Plan,
 	type Population,
 	resolveMunicipality,
 	type SeriesList,
+	type Supplements,
 	type TaxOverview,
 	type Topic,
 	type WholeBudgetInterestYear,
@@ -89,7 +86,7 @@ import { prepareInvestmentUnits } from "./investments.ts";
 import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
-import { formatSupplementAwareDocLabel, getLatestSupplement, prepareSupplementPageModel } from "./supplements.ts";
+import { formatSupplementAwareDocLabel, formatSupplementPageModel, getLatestSupplement } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
@@ -106,15 +103,6 @@ export const MAX_SUPPLEMENT_CHANGED_UNITS = 10;
 const SENTINEL_YEAR = 9999;
 const SENTINEL_SLUG = "__UNIT_SLUG__";
 
-export interface SupplementBundle {
-	plan: Plan;
-	originalPlan: Plan | null;
-	taskTree: LensTree | null;
-	originalTaskTree: LensTree | null;
-	deptTree: LensTree | null;
-	originalDeptTree: LensTree | null;
-}
-
 export interface CompactBriefInputs {
 	locale: Locale;
 	site: URL | undefined;
@@ -125,7 +113,7 @@ export interface CompactBriefInputs {
 	incomeByYear?: ReadonlyMap<number, Income>;
 	series?: SeriesList | null;
 	planTargetInvestments?: Investments | null;
-	supplementBundles: readonly SupplementBundle[];
+	supplements?: Supplements | null;
 	population: Population | null;
 	financeStats: FinanceStats | null;
 	topics: readonly Topic[];
@@ -1258,14 +1246,24 @@ function renderTaxesFile(ctx: BriefCtx): CompactBriefFile {
 
 // ── File 3: Tasks (areas and product groups, splittable by main area) ──
 
-function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, locale: Locale, unassigned: string) {
+function collectAreasAndGroups(
+	idx: LensIndex,
+	col: ColumnRef,
+	year: number,
+	locale: Locale,
+	unassigned: string,
+	samePlanActCol?: ColumnRef | null,
+) {
 	const out: (AreaTag & {
-		key: string;
+		id: string;
+		kind: Node["kind"];
 		isArea: boolean;
 		code: string;
 		label: string;
 		exp: number | null;
 		inc: number | null;
+		samePlanActExp: number | null;
+		samePlanActInc: number | null;
 		path: string;
 	})[] = [];
 	for (const area of sortChildrenByExpenses(idx.childrenByParent.get(idx.root.id) ?? [], col)) {
@@ -1280,15 +1278,19 @@ function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, loc
 			fig: ReturnType<typeof getColumnFigure>,
 		) => {
 			const href = getChildTargetHref(node, idx, locale, year, "task", "default");
+			const samePlanActFig = samePlanActCol ? getColumnFigure(node.figures, samePlanActCol) : undefined;
 			out.push({
 				areaCode: aCode,
 				areaLabel: aLabel,
-				key: `${isArea ? "a" : "g"}:${code || node.id}`,
+				id: node.id,
+				kind: node.kind,
 				isArea,
 				code,
 				label,
 				exp: fig?.expenses ?? null,
 				inc: fig?.income ?? null,
+				samePlanActExp: samePlanActFig?.expenses ?? null,
+				samePlanActInc: samePlanActFig?.income ?? null,
 				path: href ? href.split("#")[0] : yearRoute(locale, year, "default"),
 			});
 		};
@@ -1312,9 +1314,6 @@ function collectAreasAndGroups(idx: LensIndex, col: ColumnRef, year: number, loc
 
 function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 	const { locale, cb, dash, highlights, navYears, planByYear, planTarget, planIdx, planCol } = ctx;
-	const planRows = planIdx
-		? collectAreasAndGroups(planIdx, planCol, planTarget.fiscal_year, locale, cb.unassignedAreaLabel)
-		: [];
 
 	const accNote: string[] = [];
 	let actTarget: FiscalYear | null = null;
@@ -1331,21 +1330,58 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 			actTarget = navYears.find((fy) => fy.fiscal_year !== planTarget.fiscal_year && hasPlanActualColumn(fy)) ?? null;
 		}
 	}
-	const actIdx = actTarget ? (ctx.inp.snapshots.get(actTarget.best.plan_year)?.taskIndex ?? null) : null;
-	const actRows =
-		actTarget && actIdx
-			? collectAreasAndGroups(
-					actIdx,
-					{ fiscalYear: actTarget.fiscal_year, role: actTarget.best.role },
-					actTarget.fiscal_year,
-					locale,
-					cb.unassignedAreaLabel,
-				)
-			: [];
 
-	const combined = Boolean(planRows.length && actTarget && actRows.length);
-	const actByKey = new Map(actRows.map((r) => [r.key, r]));
-	const seen = new Set<string>();
+	const samePlanActual = Boolean(actTarget && actTarget.best.plan_year === planTarget.best.plan_year);
+	const samePlanActCol: ColumnRef | null =
+		samePlanActual && actTarget ? { fiscalYear: actTarget.fiscal_year, role: actTarget.best.role } : null;
+	const planRows = planIdx
+		? collectAreasAndGroups(planIdx, planCol, planTarget.fiscal_year, locale, cb.unassignedAreaLabel, samePlanActCol)
+		: [];
+
+	// Read cross-year actual figures strictly from the API's `getSeries` (matched by node ID in Python);
+	// never join two plans by kind:code in TypeScript and never pair `unassigned` across different plans.
+	const actSeriesRows: {
+		areaCode: string;
+		areaLabel: string;
+		id: string;
+		kind: "area" | "group";
+		isArea: boolean;
+		code: string;
+		label: string;
+		exp: number | null;
+		inc: number | null;
+		path: string;
+	}[] = [];
+	const actById = new Map<string, { exp: number | null; inc: number | null; path: string | undefined }>();
+	if (actTarget && ctx.inp.series) {
+		for (const sn of ctx.inp.series.nodes) {
+			if (sn.kind !== "area" && sn.kind !== "group") continue;
+			const yr = sn.years.find((y) => y.fiscal_year === actTarget.fiscal_year);
+			const bp = yr?.actual ?? null;
+			if (!bp) continue;
+			const actPath =
+				yr?.level_target && !yr.level_target.is_root_fallback
+					? lensRoute(locale, actTarget.fiscal_year, "task", sn.id, "default")
+					: yearRoute(locale, actTarget.fiscal_year, "default");
+			actById.set(sn.id, { exp: bp.expenses_eur, inc: bp.income_eur, path: actPath });
+			const areaTrail = sn.trail.find((tr) => tr.kind === "area");
+			actSeriesRows.push({
+				areaCode: (areaTrail?.code ?? sn.code ?? "").trim(),
+				areaLabel: areaTrail?.label ?? sn.label,
+				id: sn.id,
+				kind: sn.kind,
+				isArea: sn.kind === "area",
+				code: (sn.code ?? "").trim(),
+				label: sn.label,
+				exp: bp.expenses_eur,
+				inc: bp.income_eur,
+				path: actPath,
+			});
+		}
+	}
+
+	const combined = Boolean(planRows.length && actTarget && (actById.size > 0 || samePlanActual));
+	const seenIds = new Set<string>();
 	const mergePath = (p?: string, a?: string) => {
 		if (!p || !a || !actTarget) return p ?? a ?? "";
 		const np = p.replace(`/${planTarget.fiscal_year}/`, `/${cb.yearPlaceholder}/`);
@@ -1354,19 +1390,52 @@ function renderTasksFiles(ctx: BriefCtx): CompactBriefFile[] {
 	};
 	const entries = [
 		...planRows.map((p) => {
-			seen.add(p.key);
-			const a = combined ? actByKey.get(p.key) : undefined;
-			return {
-				...p,
-				pExp: p.exp,
-				pInc: p.inc,
-				aExp: a?.exp ?? null,
-				aInc: a?.inc ?? null,
-				path: combined ? mergePath(p.path, a?.path) : p.path,
-			};
+			seenIds.add(p.id);
+			if (!combined || !actTarget) {
+				return { ...p, pExp: p.exp, pInc: p.inc, aExp: null, aInc: null };
+			}
+			if (p.kind === "area" || p.kind === "group") {
+				const a = actById.get(p.id);
+				const actPath = a
+					? samePlanActual
+						? p.path.replace(`/${planTarget.fiscal_year}/`, `/${actTarget.fiscal_year}/`)
+						: a.path
+					: undefined;
+				return {
+					...p,
+					pExp: p.exp,
+					pInc: p.inc,
+					aExp: a?.exp ?? null,
+					aInc: a?.inc ?? null,
+					path: mergePath(p.path, actPath),
+				};
+			}
+			// `unassigned` is never paired across two different plans; same-plan actual column lives on the node itself.
+			if (samePlanActual && (p.samePlanActExp !== null || p.samePlanActInc !== null)) {
+				const actPath = p.path.replace(`/${planTarget.fiscal_year}/`, `/${actTarget.fiscal_year}/`);
+				return {
+					...p,
+					pExp: p.exp,
+					pInc: p.inc,
+					aExp: p.samePlanActExp,
+					aInc: p.samePlanActInc,
+					path: mergePath(p.path, actPath),
+				};
+			}
+			return { ...p, pExp: p.exp, pInc: p.inc, aExp: null, aInc: null };
 		}),
 		...(combined
-			? actRows.filter((a) => !seen.has(a.key)).map((a) => ({ ...a, pExp: null, pInc: null, aExp: a.exp, aInc: a.inc }))
+			? actSeriesRows
+					.filter((a) => !seenIds.has(a.id))
+					.map((a) => ({
+						...a,
+						samePlanActExp: null,
+						samePlanActInc: null,
+						pExp: null,
+						pInc: null,
+						aExp: a.exp,
+						aInc: a.inc,
+					}))
 			: []),
 	];
 
@@ -1678,9 +1747,9 @@ function renderInvestmentsFiles(ctx: BriefCtx): CompactBriefFile[] {
 function renderSupplementsFile(ctx: BriefCtx): CompactBriefFile {
 	const { locale, cb, dash } = ctx;
 	const lines: string[] = [`## ${cb.sec11Heading}`, ""];
-	const models = ctx.inp.supplementBundles
-		.filter((b) => b.plan.supplements?.length)
-		.map((b) => prepareSupplementPageModel({ ...b, locale }));
+	const models = (ctx.inp.supplements?.plans ?? [])
+		.filter((p) => p.supplements.length > 0)
+		.map((p) => formatSupplementPageModel(p, locale));
 
 	if (!models.length) {
 		lines.push(cb.sec11NoSupplementsNote);
@@ -1861,7 +1930,12 @@ export async function loadAndRenderCompactBriefs(
 	if (cached) return cached;
 
 	const promise = (async () => {
-		const [budget, docList, series] = await Promise.all([getBudget(ars), listDocuments(ars), getSeries(ars)]);
+		const [budget, docList, series, supplements] = await Promise.all([
+			getBudget(ars),
+			listDocuments(ars),
+			getSeries(ars),
+			getSupplements(ars),
+		]);
 		const snapshots = await loadPlanSnapshots(ars, budget);
 		const highlights = selectOverviewHighlights(budget);
 		const planTargetYear = (highlights.newestPlan ?? highlights.featuredYear).fiscal_year;
@@ -1881,22 +1955,6 @@ export async function loadAndRenderCompactBriefs(
 			),
 			getInvestments(ars, planTargetYear),
 		]);
-		const supplementBundles: SupplementBundle[] = [];
-		for (const p of [...budget.plans].filter((x) => x.supplements?.length).sort((a, b) => b.plan_year - a.plan_year)) {
-			const plan = await getPlan(ars, p.plan_year);
-			const [originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree] = await Promise.all([
-				getOriginalPlan(ars, p.plan_year).catch(() => null),
-				plan.lenses.includes("task") ? getLens(ars, p.plan_year, "task") : Promise.resolve(null),
-				plan.lenses.includes("task")
-					? getOriginalLens(ars, p.plan_year, "task").catch(() => null)
-					: Promise.resolve(null),
-				plan.lenses.includes("department") ? getLens(ars, p.plan_year, "department") : Promise.resolve(null),
-				plan.lenses.includes("department")
-					? getOriginalLens(ars, p.plan_year, "department").catch(() => null)
-					: Promise.resolve(null),
-			]);
-			supplementBundles.push({ plan, originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree });
-		}
 		return renderCompactBriefs({
 			locale,
 			site,
@@ -1907,7 +1965,7 @@ export async function loadAndRenderCompactBriefs(
 			incomeByYear,
 			series,
 			planTargetInvestments,
-			supplementBundles,
+			supplements,
 			population,
 			financeStats,
 			topics,

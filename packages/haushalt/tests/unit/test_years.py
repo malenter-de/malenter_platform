@@ -539,13 +539,16 @@ def test_freeze_leaves_every_other_answer_and_key_byte_for_byte_unchanged(
     tax_overview_rel = f"v1/budget/{ars}/tax-overview.json"
     topics_rel = f"v1/budget/{ars}/topics.json"
     series_rel = f"v1/budget/{ars}/series.json"
+    supplements_rel = f"v1/budget/{ars}/supplements.json"
     income_rels = {f"v1/budget/{ars}/income/{y}.json" for y in (2023, 2024, 2025, 2026, 2027)}
     series_year_rels = {
         f"v1/budget/{ars}/{kind}/{y}.json"
         for kind in ("comparisons", "flow", "investments")
         for y in (2023, 2024, 2025, 2026)
     }
-    additive_rels = {tax_overview_rel, topics_rel, series_rel} | income_rels | series_year_rels
+    additive_rels = (
+        {tax_overview_rel, topics_rel, series_rel, supplements_rel} | income_rels | series_year_rels
+    )
     assert actual_paths == set(_BASELINE_FROZEN_SHA256) | additive_rels
 
     budget_rel = f"v1/budget/{ars}.json"
@@ -750,7 +753,12 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
     from dataclasses import replace
 
     from haushalt.income import compute_income_checks
-    from haushalt.series import compute_flow_checks, compute_investment_checks
+    from haushalt.series import (
+        compute_flow_checks,
+        compute_investment_checks,
+        compute_result_checks,
+    )
+    from haushalt.supplements_api import compute_supplement_checks
 
     validator = load_contract_validator(haushalt_openapi_spec)
     checked = replace(
@@ -758,6 +766,8 @@ def test_get_budget_handles_plan_with_null_total_cells_and_commitment_column(
         income_checks=compute_income_checks(release),
         flow_checks=compute_flow_checks(release),
         investment_checks=compute_investment_checks(release),
+        result_checks=compute_result_checks(release),
+        supplement_checks=compute_supplement_checks(release),
     )
     for op_id, addr, payload in build_frozen_answers(checked):
         validator.validate(op_id, addr, payload)

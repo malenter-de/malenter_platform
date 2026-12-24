@@ -1,0 +1,58 @@
+table: published.haushalt_supplement_check
+description: >-
+  Release-time supplementary-budget verification checks per released plan year:
+  whole-budget printed-overall vs derived status, changed unit and table counts,
+  dropped single-account counts, and preliminary-report rounding-precision check
+  outcomes.
+primary_key: [release_id, ars, plan_year]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's regional key.
+  - name: plan_year
+    type: integer
+    description: The budget plan year checked during release.
+  - name: supplement_count
+    type: integer
+    description: Number of supplementary budgets applied to this plan year (0 when unsupplemented).
+  - name: status
+    type: text
+    description: "Overall verification status: `none`, `verified`, or `derived`."
+    codes: [none, verified, derived]
+  - name: result_overall_status
+    type: text
+    description: "Whole-budget result-plan verification status: `none`, `unchanged`, `verified`, or `derived`."
+    codes: [none, unchanged, verified, derived]
+  - name: financial_overall_status
+    type: text
+    description: "Whole-budget financial-plan verification status: `none`, `unchanged`, `verified`, or `derived`."
+    codes: [none, unchanged, verified, derived]
+  - name: commitment_status
+    type: text
+    description: "Whole-budget commitment-authorisations verification status: `none`, `unchanged`, `verified`, or `derived`."
+    codes: [none, unchanged, verified, derived]
+  - name: changed_units_count
+    type: integer
+    description: Count of budget units whose plan-year result, financial or commitment figures changed.
+  - name: derived_units_count
+    type: integer
+    description: Count of changed units whose changed figures are all derived rather than printed in the supplement.
+  - name: changed_tables_count
+    type: integer
+    description: Count of unit tables carrying at least one supplement line change or dropped account.
+  - name: dropped_items_count
+    type: integer
+    description: Count of single accounts printed in the original plan that the supplement dropped.
+  - name: tax_overview_changed_count
+    type: integer
+    description: Count of dropped accounts filled from the preliminary-report tax overview whose rounded figure differs beyond rounding precision.
+  - name: tax_overview_unchanged_count
+    type: integer
+    description: Count of dropped accounts filled from the preliminary-report tax overview that agree with the exact original within rounding precision.
+  - name: tax_overview_verdicts
+    type: jsonb
+    description: Per-account release-time rounding-precision verdicts for dropped accounts filled from the preliminary-report tax overview.

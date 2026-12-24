@@ -9,21 +9,32 @@ import { expenseKindSlug, incomeKindSlug } from "../src/i18n/routes.ts";
 import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
 import {
 	getAccounts,
+	getBudget,
 	getComparisons,
 	getFlow,
 	getInvestments,
 	getLens,
 	getSeries,
+	getSupplements,
 	getUnit,
 	listDocuments,
 } from "../src/lib/api/index.ts";
+import { indexLensTree } from "../src/lib/budget.ts";
+import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
+import { loadPlanSnapshots } from "../src/lib/compare.ts";
 import { formatCompactCorrectionNotice } from "../src/lib/corrections.ts";
 import { computeComposition, explainNode } from "../src/lib/explain.ts";
 import { prepareAccountsExplainProps, prepareExplainProps } from "../src/lib/explain-props.ts";
 import { isOtherIncomeKind } from "../src/lib/flow.ts";
 import { validateQuestionsConfig } from "../src/lib/questions.ts";
-import { validateTopicsPayload } from "../src/lib/row-blocks.ts";
-import { buildUnitTableSupplementNotice } from "../src/lib/supplements.ts";
+import {
+	validateComparisonsPayload,
+	validateFlowPayload,
+	validateInvestmentsPayload,
+	validateSeriesPayload,
+	validateSupplementsPayload,
+	validateTopicsPayload,
+} from "../src/lib/row-blocks.ts";
 import { prepareUnitKindExplorer } from "../src/lib/view-helpers.ts";
 import { astroBin, buildSiteToOutDir } from "./helpers/build.mjs";
 import {
@@ -34,6 +45,7 @@ import {
 	enrichUnitDetail,
 	PARTIAL_RESULT_27_META,
 } from "./helpers/row-meta.mjs";
+import { formatSyntheticUnitTableSupplementNotice } from "./helpers/topics.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -276,7 +288,7 @@ test("hh-arch-series: old frozen release missing series, comparisons, flow, or i
 	}
 });
 
-test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
+test("Review 1 M3: formatUnitTableSupplementNotice signs balance blocks (result 19 & 26, financial 17) and leaves sums unsigned (result 10 & 18, financial 26 & 34)", () => {
 	const origSha = "a".repeat(64);
 	const suppSha = "b".repeat(64);
 	const originalDoc = {
@@ -341,7 +353,7 @@ test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 1
 			makeLine("result", 26, "Jahresergebnis", 480_000, 80_000),
 		],
 	};
-	const resNotice = buildUnitTableSupplementNotice({
+	const resNotice = formatSyntheticUnitTableSupplementNotice({
 		table: resultTable,
 		planYear: 2026,
 		originalDoc,
@@ -372,7 +384,7 @@ test("Review 1 M3: buildUnitTableSupplementNotice signs balance blocks (result 1
 			makeLine("financial", 34, "Summe der investiven Auszahlungen", 165_900, 233_500),
 		],
 	};
-	const finNotice = buildUnitTableSupplementNotice({
+	const finNotice = formatSyntheticUnitTableSupplementNotice({
 		table: financialTable,
 		planYear: 2026,
 		originalDoc,
@@ -938,5 +950,280 @@ test("review_topics_final L4: changed [questions] code gets its own message, not
 			);
 			return true;
 		},
+	);
+});
+
+test("review_series L3: compact-brief tasks table reads getSeries and never pairs unassigned across plans", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const [origBudget, docList, origSeries, inv2026, task2026, task2025] = await Promise.all([
+		getBudget(ars),
+		listDocuments(ars),
+		getSeries(ars),
+		getInvestments(ars, 2026),
+		getLens(ars, 2026, "task"),
+		getLens(ars, 2025, "task"),
+	]);
+	const snapshots = await loadPlanSnapshots(ars, origBudget);
+
+	// Scenario from review_series L3:
+	// - Newest plan 2026 has NO actual column (2024 comes from plan 2025 instead).
+	// - Both plans 2026 and 2025 have an `unassigned` node with distinct figures.
+	// - `getSeries` gives area-1's 2024 actual figure (e.g. 6_400_000 / 1_200_000) and omits `unassigned`.
+	const budget = structuredClone(origBudget);
+	const fy2024 = budget.years.find((y) => y.fiscal_year === 2024);
+	assert.ok(fy2024);
+	fy2024.best = { ...fy2024.best, plan_year: 2025, role: "actual" };
+
+	const strippedTask2026 = structuredClone(task2026);
+	for (const node of strippedTask2026.nodes) {
+		node.figures = node.figures.filter((f) => f.fiscal_year !== 2024);
+	}
+	const task2025WithUnassigned = structuredClone(task2025);
+	task2025WithUnassigned.nodes.push({
+		id: "unassigned",
+		kind: "unassigned",
+		parent: "root",
+		code: null,
+		label: "Allgemeine Finanzwirtschaft (im Plan ohne Zuordnung)",
+		unit: null,
+		figures: [{ fiscal_year: 2024, role: "actual", income: 99_999_999, expenses: 88_888_888, result: 11_111_111 }],
+		kinds: [],
+	});
+
+	const modSnapshots = new Map(snapshots);
+	const snap2026 = modSnapshots.get(2026);
+	const snap2025 = modSnapshots.get(2025);
+	assert.ok(snap2026 && snap2025);
+	modSnapshots.set(2026, { ...snap2026, taskIndex: indexLensTree(strippedTask2026) });
+	modSnapshots.set(2025, { ...snap2025, taskIndex: indexLensTree(task2025WithUnassigned) });
+
+	const files = renderCompactBriefs({
+		locale: "de",
+		site: new URL("https://example.invalid"),
+		budget,
+		documents: docList.documents,
+		snapshots: modSnapshots,
+		accountsByYear: new Map(),
+		incomeByYear: new Map(),
+		series: origSeries,
+		planTargetInvestments: inv2026,
+		supplements: null,
+		population: null,
+		financeStats: null,
+		topics: [],
+		wholeBudgetInterest: [],
+		taxOverview: null,
+	});
+	const tasksFile = files.find((f) => f.topic === "tasks");
+	assert.ok(tasksFile, "expected tasks brief file");
+
+	// Trackable area-1 still gets its 2024 actual figures from getSeries (not stripped 2026 tree).
+	assert.match(
+		tasksFile.text,
+		/\*\*Innere Verwaltung\*\*\|7\.000\.000 €\|1\.400\.000 €\|\+5\.600\.000 €\|6\.400\.000 €\|1\.200\.000 €\|\+5\.200\.000 €/,
+	);
+	// Unassigned from plan 2025 (88.888.888 € / 99.999.999 €) must NEVER be paired onto plan 2026's unassigned row.
+	assert.doesNotMatch(
+		tasksFile.text,
+		/88\.888\.888|99\.999\.999/,
+		"L3: unassigned from plan 2025 must never be paired with plan 2026's unassigned row",
+	);
+	assert.match(
+		tasksFile.text,
+		/Allgemeine Finanzwirtschaft[^|]*\|3\.000\.000 €\|17\.100\.000 €\|−14\.100\.000 €\|–\|–\|–\|/,
+		"L3: unassigned row across different plans must show dashes for actual columns",
+	);
+});
+
+test("review_series L5: portal validators refuse frozen answers missing required check, diff, correction or root fields", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const [series, comparisons, flow, investments] = await Promise.all([
+		getSeries(ars),
+		getComparisons(ars, 2026),
+		getFlow(ars, 2026),
+		getInvestments(ars, 2026),
+	]);
+
+	// 1. series.json missing root node
+	const seriesNoRoot = structuredClone(series);
+	seriesNoRoot.nodes = seriesNoRoot.nodes.filter((n) => n.kind !== "root");
+	assert.throws(() => validateSeriesPayload(seriesNoRoot, "test series"), /root.*haushalt release.*haushalt freeze/i);
+
+	// 2. series.json missing expenses_corrections on a basis point
+	const seriesNoExpCorr = structuredClone(series);
+	const bp = seriesNoExpCorr.nodes[0].years.find((y) => y.planned)?.planned;
+	assert.ok(bp);
+	delete bp.expenses_corrections;
+	assert.throws(
+		() => validateSeriesPayload(seriesNoExpCorr, "test series"),
+		/expenses_corrections.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 3. comparisons missing whole_budget_result_diffs
+	const cmpNoDiffs = structuredClone(comparisons);
+	delete cmpNoDiffs.default.whole_budget_result_diffs;
+	assert.throws(
+		() => validateComparisonsPayload(cmpNoDiffs, "test comparisons"),
+		/whole_budget_result_diffs.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 4. comparisons missing each of the 7 correction fields on a node
+	for (const field of [
+		"current_plan_all_result_corrections",
+		"current_plan_descendant_corrected_unit_slugs",
+		"current_accounts_all_result_corrections",
+		"current_accounts_descendant_corrected_unit_slugs",
+		"current_income_corrected",
+		"current_expenses_corrected",
+		"current_result_corrected",
+	]) {
+		const cmpNoField = structuredClone(comparisons);
+		delete cmpNoField.default.lenses.task.nodes[0][field];
+		assert.throws(
+			() => validateComparisonsPayload(cmpNoField, "test comparisons"),
+			/correction fields.*haushalt release.*haushalt freeze/i,
+			`L5: comparisons missing ${field} must be refused`,
+		);
+	}
+
+	// 5. flow missing held_back_count
+	const flowNoHb = structuredClone(flow);
+	delete flowNoHb.default.held_back_count;
+	assert.throws(
+		() => validateFlowPayload(flowNoHb, "test flow"),
+		/held_back_count.*haushalt release.*haushalt freeze/i,
+	);
+
+	// 6. investments missing whole_budget_financial_diffs
+	const invNoDiffs = structuredClone(investments);
+	delete invNoDiffs.default.whole_budget_financial_diffs;
+	assert.throws(
+		() => validateInvestmentsPayload(invNoDiffs, "test investments"),
+		/whole_budget_financial_diffs.*haushalt release.*haushalt freeze/i,
+	);
+});
+
+test("hh-arch-supplements: getSupplements and validateSupplementsPayload refuse missing supplements.json or missing check fields", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const supplements = await getSupplements(ars);
+	assert.ok(Array.isArray(supplements.checks) && supplements.checks.length > 0);
+	assert.ok(Array.isArray(supplements.plans) && supplements.plans.length === 1);
+
+	// 1. Missing checks array
+	const noChecks = structuredClone(supplements);
+	delete noChecks.checks;
+	assert.throws(() => validateSupplementsPayload(noChecks, "test supplements"), /haushalt release.*haushalt freeze/i);
+
+	// 2. Invalid check status on plan entry
+	const badCheck = structuredClone(supplements);
+	badCheck.plans[0].check.status = "unknown_status";
+	assert.throws(() => validateSupplementsPayload(badCheck, "test supplements"), /haushalt release.*haushalt freeze/i);
+
+	// 3. Missing supplements.json in a frozen folder aborts getSupplements and Astro build
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".tmp-supp-missing-"));
+	const apiDir = path.join(tmpRoot, "api");
+	const outDir = path.join(tmpRoot, "dist");
+	const prevApiDir = process.env.HAUSHALT_API_DIR;
+	try {
+		await cp(fixtureApiRoot, apiDir, { recursive: true });
+		await rm(path.join(apiDir, `v1/budget/${ars}/supplements.json`));
+		process.env.HAUSHALT_API_DIR = apiDir;
+		await assert.rejects(() => getSupplements(ars), /haushalt release.*haushalt freeze/i);
+
+		const res = spawnSync(astroBin, ["build", "--outDir", outDir], {
+			cwd: pkgRoot,
+			env: {
+				...process.env,
+				ASTRO_TELEMETRY_DISABLED: "1",
+				HAUSHALT_API_DIR: apiDir,
+				HAUSHALT_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+				BEVOELKERUNG_API_DIR: path.join(pkgRoot, "tests/fixture/population/api"),
+				FINANZSTATISTIK_API_DIR: path.join(pkgRoot, "tests/fixture/finanzstatistik/api"),
+			},
+			encoding: "utf8",
+		});
+		assert.notEqual(res.status, 0, "Astro build must fail when supplements.json is missing");
+		assert.match(res.stderr + res.stdout, /haushalt release.*haushalt freeze/i);
+	} finally {
+		process.env.HAUSHALT_API_DIR = prevApiDir;
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("Review 1 L1: validateSupplementsPayload refuses missing check/plan fields and validateComparisonsPayload refuses missing root", async () => {
+	process.env.HAUSHALT_API_DIR = fixtureApiRoot;
+	const ars = "999990000000";
+	const supplements = await getSupplements(ars);
+	const comparisons = await getComparisons(ars, 2026);
+
+	// Empty checks list must be refused
+	assert.throws(
+		() => validateSupplementsPayload({ ...structuredClone(supplements), checks: [] }, "test empty checks"),
+		/haushalt release.*haushalt freeze/i,
+	);
+
+	// Deleting any of the 12 check fields on checks[0] or plans[0].check must be refused
+	const checkFields = [
+		"plan_year",
+		"supplement_count",
+		"status",
+		"result_overall_status",
+		"financial_overall_status",
+		"commitment_status",
+		"changed_units_count",
+		"derived_units_count",
+		"changed_tables_count",
+		"dropped_items_count",
+		"tax_overview_changed_count",
+		"tax_overview_unchanged_count",
+	];
+	for (const field of checkFields) {
+		const brokenTop = structuredClone(supplements);
+		delete brokenTop.checks[0][field];
+		assert.throws(
+			() => validateSupplementsPayload(brokenTop, `checks[0] missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: checks[0] missing ${field} must be refused`,
+		);
+		const brokenPlan = structuredClone(supplements);
+		delete brokenPlan.plans[0].check[field];
+		assert.throws(
+			() => validateSupplementsPayload(brokenPlan, `plans[0].check missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: plans[0].check missing ${field} must be refused`,
+		);
+	}
+
+	// Deleting required plan fields must be refused
+	for (const field of [
+		"supplements",
+		"latest_supplement",
+		"original_document",
+		"result_changed",
+		"financial_changed",
+		"investments_changed",
+		"loans_changed",
+		"commitments_changed",
+		"result_totals",
+	]) {
+		const broken = structuredClone(supplements);
+		delete broken.plans[0][field];
+		assert.throws(
+			() => validateSupplementsPayload(broken, `plans[0] missing ${field}`),
+			/haushalt release.*haushalt freeze/i,
+			`L1: plans[0] missing ${field} must be refused`,
+		);
+	}
+
+	// Deleting comparisons.default.lenses.task root node must be refused
+	const cmpNoRoot = structuredClone(comparisons);
+	cmpNoRoot.default.lenses.task.nodes = cmpNoRoot.default.lenses.task.nodes.filter((n) => n.id !== "root");
+	assert.throws(
+		() => validateComparisonsPayload(cmpNoRoot, "comparisons missing root"),
+		/haushalt release.*haushalt freeze/i,
+		"L1: comparisons missing root node must be refused",
 	);
 });

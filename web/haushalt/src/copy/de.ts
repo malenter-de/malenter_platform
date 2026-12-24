@@ -2633,6 +2633,15 @@ export const de = {
 			unitsRegionLabel: "Tabelle aller durch den Nachtragshaushalt geänderten Einheiten",
 			unitsCaption:
 				"Geänderte Einheiten im Haushaltsjahr {year} mit ursprünglichem Betrag, neuem gültigem Betrag und Änderung, geordnet nach Größe der Änderung.",
+			checkDerivedNote:
+				"Für {parts} hat diese Veröffentlichung die Werte aus den Angaben des Nachtrags berechnet und entsprechend gekennzeichnet.",
+			checkDerivedFallbackNote:
+				"Einen Teil der geänderten Werte hat diese Veröffentlichung aus den Angaben des Nachtrags berechnet und entsprechend gekennzeichnet.",
+			checkDerivedPartResult: "den Gesamtergebnisplan",
+			checkDerivedPartFinancial: "den Gesamtfinanzplan",
+			checkDerivedPartCommitments: "die Verpflichtungsermächtigungen",
+			checkDerivedPartUnits: "{derived} von {total} geänderten Einheiten",
+			checkDerivedListAnd: "und",
 			colItem: "Posten",
 			colUnit: "Einheit",
 			colMeasure: "Betrag",

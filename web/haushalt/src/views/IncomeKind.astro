@@ -37,7 +37,6 @@ import {
 	yearRoute,
 } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
-import { formatApiAccountLabel } from "../lib/accounts-chart.ts";
 import type { PreparedAccountsItemsTable } from "../lib/accounts-items.ts";
 import {
 	type AnnualAccounts,
@@ -45,7 +44,7 @@ import {
 	getBudget,
 	getFinanceStats,
 	getPlan,
-	getUnit,
+	getSupplements,
 	resolveMunicipality,
 } from "../lib/api/index.ts";
 import {
@@ -54,11 +53,9 @@ import {
 	getNavigableYears,
 	getPlanningYears,
 	hasAccountsResult,
-	hasPlanActualColumn,
 	PICTURE_ANCHOR,
 	resolveYearContext,
 } from "../lib/budget.ts";
-import { loadPlanSnapshots } from "../lib/compare.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal } from "../lib/format.ts";
 import {
 	findIncomeKindByRow,
@@ -73,13 +70,10 @@ import {
 import { buildDistinctTitle, shortBasisWord } from "../lib/page-meta.ts";
 import { buildIncomeContext } from "../lib/plan-header.ts";
 import {
-	buildMultiYearSupplementNotice,
 	buildSourceSupplementItems,
+	formatMultiYearSupplementEntries,
 	formatPagesOrDerived,
 	formatTopicPartsSupplementNotice,
-	indexKnownTaxOverviewAccountsByRow,
-	isWithinTaxOverviewPrecision,
-	type MultiYearSupplementEntry,
 	type SupplementNoticeData,
 } from "../lib/supplements.ts";
 import { fill, tokenize } from "../lib/text.ts";
@@ -107,9 +101,9 @@ const planningYears = getPlanningYears(budget);
 const allBudgetYears = [...navigableYears, ...planningYears].map((fy) => fy.fiscal_year);
 const accountsYears = navigableYears.filter((fy) => hasAccountsResult(fy) && fy.accounts != null);
 
-const [plan, snapshots, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
+const [plan, supplementsPayload, financeStats, incomeByYear, loadedAccountsPairs] = await Promise.all([
 	getPlan(selected.area.ars, sourcePlanYear),
-	loadPlanSnapshots(selected.area.ars, budget),
+	getSupplements(selected.area.ars),
 	getFinanceStats(selected.area.ars, selected.area.name),
 	loadIncomeByYear(selected.area.ars, allBudgetYears),
 	Promise.all(
@@ -311,80 +305,12 @@ const itemsCourse = prepareIncomeKindItemsCourse({
 const incomeKindSourceSupplements = !useAccountsMode
 	? buildSourceSupplementItems(plan.supplements, sourcePlanYear, locale)
 	: [];
-const incomeKindYearsSuppEntries: MultiYearSupplementEntry[] = [];
-for (const fy of navigableYears) {
-	if (hasAccountsResult(fy) || hasPlanActualColumn(fy) || fy.best.role !== "plan") continue;
-	const planYear = fy.best.plan_year;
-	const snap = snapshots.get(planYear);
-	if (!snap?.supplements?.length || !snap.document) continue;
-	const fyIncome = incomeByYear.get(fy.fiscal_year);
-	const gfSlugs = fyIncome?.default.general_finance_unit_slugs ?? [];
-	if (gfSlugs.length === 0) continue;
-	const yearDetailsList = await Promise.all(gfSlugs.map((slug) => getUnit(selected.area.ars, planYear, slug)));
-	const knownForRow = indexKnownTaxOverviewAccountsByRow(fyIncome?.default).get(row) ?? null;
-	for (const detail of yearDetailsList) {
-		for (const table of detail.tables) {
-			if (table.statement !== "result") continue;
-			for (let colIdx = 0; colIdx < table.columns.length; colIdx++) {
-				const col = table.columns[colIdx];
-				if (col.role !== "plan" || col.fiscal_year !== fy.fiscal_year) continue;
-				const rowItemLines = table.lines.filter((l) => l.row === row && l.item !== null && l.breakdown !== false);
-				const rowItemsAllDropped =
-					rowItemLines.length > 0 &&
-					rowItemLines.every((l) => (l.amounts[colIdx] ?? null) === null) &&
-					rowItemLines.some((l) => (l.replaced?.[colIdx] ?? null) !== null);
-				for (const line of table.lines) {
-					if (line.row !== row) continue;
-					const rep = line.replaced?.[colIdx] ?? null;
-					if (!rep) continue;
-					let inForce = line.amounts[colIdx] ?? null;
-					let isTaxOverviewRounded = false;
-					let taxOverviewPrecisionEur = 1;
-					if (inForce === null && line.item !== null && knownForRow) {
-						const match = knownForRow.get(line.item.trim());
-						if (match) {
-							inForce = match.amountEur;
-							isTaxOverviewRounded = true;
-							taxOverviewPrecisionEur = match.precisionEur;
-						}
-					}
-					if (rowItemsAllDropped && line.item !== null && inForce === null) continue;
-					if (inForce === rep.amount_eur) continue;
-					if (inForce === null && rep.amount_eur === 0) continue;
-					if (
-						isTaxOverviewRounded &&
-						inForce !== null &&
-						rep.amount_eur !== null &&
-						isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
-					) {
-						continue;
-					}
-					const formattedLine = formatApiAccountLabel(line, locale);
-					incomeKindYearsSuppEntries.push({
-						fiscalYear: col.fiscal_year,
-						planYear,
-						originalDoc: snap.document,
-						supplements: snap.supplements,
-						supplementNumber: rep.supplement,
-						inForce,
-						original: rep.amount_eur,
-						label:
-							line.item !== null
-								? formattedLine.label
-								: formattedLine.isTruncatedInPlan
-									? formattedLine.label
-									: line.label,
-						derived: Boolean(rep.derived),
-						isTaxOverviewRounded,
-						supplementPage: rep.supplement_page,
-						originalPage: rep.page,
-					});
-				}
-			}
-		}
-	}
-}
-const incomeKindYearsSuppNotice = buildMultiYearSupplementNotice(incomeKindYearsSuppEntries, locale);
+const incomeKindYearsSupp = supplementsPayload.income_kind_years.find((k) => k.row === row) ?? null;
+const incomeKindYearsSuppNotice = formatMultiYearSupplementEntries(
+	incomeKindYearsSupp?.entries,
+	supplementsPayload,
+	locale,
+);
 
 const { planHeader, basisControl } = await buildIncomeContext(
 	selected.area.ars,

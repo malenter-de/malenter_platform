@@ -47,7 +47,7 @@ import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "./helpers/chrome.mjs";
 import { enrichAccountsPayload, enrichApiDir, enrichLensTree, enrichUnitDetail } from "./helpers/row-meta.mjs";
 import { buildSyntheticInvestments, buildSyntheticSeries } from "./helpers/series.mjs";
-import { buildSyntheticTopicsList } from "./helpers/topics.mjs";
+import { buildSyntheticSupplements, buildSyntheticTopicsList } from "./helpers/topics.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(here, "..");
@@ -261,7 +261,7 @@ function createSyntheticUnitsBriefInputs(unitCount, areaCount, groupsPerArea = 1
 		snapshots,
 		accountsByYear: new Map(),
 		detailsByPlanYear: new Map(),
-		supplementBundles: [],
+		supplements: null,
 		population: null,
 		financeStats: null,
 		topics: [],
@@ -757,9 +757,11 @@ function createRealSizeBriefInputs() {
 
 	const documents = [];
 	const plansSummary = [];
+	const plansByYear = new Map();
+	const origPlansByYear = new Map();
+	const origTaskTreesByPlanYear = new Map();
 	const snapshots = new Map();
 	const detailsByPlanYear = new Map();
-	const supplementBundles = [];
 
 	for (const py of planYears) {
 		const doc = makeDoc(py, "budget_plan");
@@ -793,33 +795,28 @@ function createRealSizeBriefInputs() {
 		if (py >= 2023) {
 			detailsByPlanYear.set(py, new Map([["produktbudget-100001", makeGfUnitDetail(py)]]));
 		}
+		const planObj = {
+			release,
+			area,
+			plan_year: py,
+			document: doc,
+			supplements: suppRef,
+			lenses: ["task"],
+			units: 125,
+			totals: rootFigs,
+			financial: taskTree.nodes[0].financial,
+		};
+		plansByYear.set(py, planObj);
 		if (isSupp) {
 			const origTaskTree = makeTaskTreeForPlan(py, 40_000);
-			const planObj = {
-				release,
-				area,
-				plan_year: py,
-				document: doc,
-				supplements: suppRef,
-				lenses: ["task"],
-				units: 125,
-				totals: rootFigs,
-				financial: taskTree.nodes[0].financial,
-			};
 			const origPlanObj = {
 				...planObj,
 				supplements: undefined,
 				totals: origTaskTree.nodes[0].figures,
 				financial: origTaskTree.nodes[0].financial,
 			};
-			supplementBundles.push({
-				plan: planObj,
-				originalPlan: origPlanObj,
-				taskTree,
-				originalTaskTree: origTaskTree,
-				deptTree: null,
-				originalDeptTree: null,
-			});
+			origPlansByYear.set(py, origPlanObj);
+			origTaskTreesByPlanYear.set(py, origTaskTree);
 		}
 	}
 
@@ -1469,6 +1466,20 @@ function createRealSizeBriefInputs() {
 		taskTreesByPlanYear,
 	});
 
+	const builtSupplements = buildSyntheticSupplements({
+		release,
+		area,
+		budget,
+		plansByYear,
+		taskTreesByPlanYear,
+		origPlansByYear,
+		origTaskTreesByPlanYear,
+		incomeByYear,
+		detailsByPlanYear,
+		seriesPayload: builtSeries,
+		accountsDocsByYear,
+	});
+
 	return {
 		site: siteUrl,
 		budget,
@@ -1477,7 +1488,7 @@ function createRealSizeBriefInputs() {
 		accountsByYear,
 		incomeByYear,
 		detailsByPlanYear,
-		supplementBundles: supplementBundles.reverse(),
+		supplements: builtSupplements,
 		population,
 		financeStats,
 		topics: builtTopics,
@@ -1726,10 +1737,8 @@ test("Real-size synthetic release (Reqs 1–5): every file <= 9,000 chars, zero 
 		const maxInvUnit2026 = invUnitAmounts2026[0];
 		const midInvUnit2026 = invUnitAmounts2026[15];
 		const plan2026Year = realSizeBase.budget.years.find((y) => y.fiscal_year === 2026);
-		const plan2026SuppBundle = realSizeBase.supplementBundles.find((b) => b.plan.plan_year === 2026);
-		const orig2026Result = plan2026SuppBundle.originalPlan.totals.find(
-			(f) => f.fiscal_year === 2026 && f.role === "plan",
-		).result;
+		const plan2026SuppSummary = realSizeBase.supplements.plans.find((p) => p.plan_year === 2026);
+		const orig2026Result = plan2026SuppSummary.result_totals.rows.find((r) => r.key === "result").original_eur;
 
 		// Data-derived answering figures for each of the 10 example questions (zero hand-typed numbers or heading-only needles).
 		const expectedFiguresPerQuestion = [
@@ -2751,7 +2760,7 @@ test("Review 2 M1, L2 & L5: haushalt-steuern.txt keeps one general-finance scope
 		accountsByYear,
 		incomeByYear,
 		detailsByPlanYear: new Map(),
-		supplementBundles: [],
+		supplements: null,
 		population: null,
 		financeStats: null,
 		topics: [],
@@ -2868,7 +2877,7 @@ test("Review 3 D1: haushalt-steuern.txt populates 2026 (Ursprungsplan) from inco
 		accountsByYear,
 		incomeByYear,
 		detailsByPlanYear: new Map(),
-		supplementBundles: [],
+		supplements: null,
 		population: null,
 		financeStats: null,
 		topics: [],

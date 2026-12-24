@@ -36,7 +36,10 @@ OPENAPI_SPEC = REPO_ROOT / "spec" / "api" / "haushalt.openapi.yaml"
 
 
 def _synthetic_reading(plan_year: int) -> Reading:
-    cols = [Column(6, "plan", plan_year, 386.0)]
+    cols = [
+        Column(5, "result", plan_year - 2, 320.0),
+        Column(6, "plan", plan_year, 386.0),
+    ]
     root_unit = Unit(level="Gesamtbudget", key=None, code=None, name="Gesamt")
     leaf_unit = Unit(
         level="Produktbudget",
@@ -45,16 +48,26 @@ def _synthetic_reading(plan_year: int) -> Reading:
         name="Verwaltung",
     )
 
-    def _result_rows(income: int, expenses: int) -> dict[int, Row]:
-        printed = {1: income, 10: income, 11: expenses, 18: expenses}
-        printed |= dict.fromkeys((19, 23, 26), income - expenses)
+    def _result_rows(
+        income: int,
+        expenses: int,
+        *,
+        actual_income: int | None = None,
+        actual_expenses: int | None = None,
+    ) -> dict[int, Row]:
+        act_inc = income if actual_income is None else actual_income
+        act_exp = expenses if actual_expenses is None else actual_expenses
+        printed_plan = {1: income, 10: income, 11: expenses, 18: expenses}
+        printed_plan |= dict.fromkeys((19, 23, 26), income - expenses)
+        printed_act = {1: act_inc, 10: act_inc, 11: act_exp, 18: act_exp}
+        printed_act |= dict.fromkeys((19, 23, 26), act_inc - act_exp)
         totals = {10, 18, 19, 22, 23, 26}
         return {
             number: Row(
                 number,
                 5,
                 words=[f"Zeile {number}"],
-                amounts={6: printed.get(number, 0)},
+                amounts={5: printed_act.get(number, 0), 6: printed_plan.get(number, 0)},
                 operator="=" if number in totals else None,
             )
             for number in range(1, 27)
@@ -86,7 +99,7 @@ def _synthetic_reading(plan_year: int) -> Reading:
                 number,
                 6,
                 words=[f"Finanzzeile {number}"],
-                amounts={6: printed.get(number, 0)},
+                amounts={5: printed.get(number, 0), 6: printed.get(number, 0)},
                 operator="=" if number in totals else None,
             )
             for number in range(1, last_row + 1)
@@ -101,7 +114,9 @@ def _synthetic_reading(plan_year: int) -> Reading:
                 unit=root_unit,
                 parents=[],
                 columns=cols,
-                rows=_result_rows(100_000, 80_000),
+                # Other-year actual column (plan_year - 2) differs from units by +5,000 EUR
+                # so published.haushalt_result_check stores non-empty whole_budget_diffs (L4).
+                rows=_result_rows(100_000, 80_000, actual_income=105_000, actual_expenses=80_000),
                 pages=[5],
             ),
             Table(
@@ -110,7 +125,7 @@ def _synthetic_reading(plan_year: int) -> Reading:
                 unit=leaf_unit,
                 parents=[],
                 columns=cols,
-                rows=_result_rows(100_000, 80_000),
+                rows=_result_rows(100_000, 80_000, actual_income=100_000, actual_expenses=80_000),
                 pages=[10],
             ),
             Table(
@@ -233,8 +248,16 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             topics=(),
         )
         assert rel_res.released, format_release_summary(rel_res)
-        assert len(rel_res.flow_checks) == 1
-        assert len(rel_res.investment_checks) == 1
+        assert len(rel_res.flow_checks) == 2
+        assert len(rel_res.investment_checks) == 2
+        assert len(rel_res.result_checks) == 2
+        assert len(rel_res.supplement_checks) == 1
+
+        summary = format_release_summary(rel_res)
+        assert "whole-budget financial diffs: 2" in summary
+        assert "borrowing" in summary
+        assert "whole-budget result checks: 2 rows (2 diffs)" in summary
+        assert "supplement checks: 1 plans" in summary
 
         with conn.cursor() as cur:
             cur.execute(
@@ -242,6 +265,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                 SELECT fiscal_year, view_basis, status, income_gap_eur, expenses_gap_eur
                 FROM published.haushalt_flow_check
                 WHERE ars = %s
+                ORDER BY fiscal_year
                 """,
                 (SYNTHETIC_ARS,),
             )
@@ -252,20 +276,70 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
                        whole_budget_diffs
                 FROM published.haushalt_investment_check
                 WHERE ars = %s
+                ORDER BY fiscal_year
                 """,
                 (SYNTHETIC_ARS,),
             )
             inv_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT fiscal_year, view_basis, source_plan_year, column_role,
+                       whole_budget_diffs
+                FROM published.haushalt_result_check
+                WHERE ars = %s
+                ORDER BY fiscal_year
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            res_rows = cur.fetchall()
+            cur.execute(
+                """
+                SELECT plan_year, supplement_count, status, result_overall_status,
+                       financial_overall_status, commitment_status,
+                       changed_units_count, derived_units_count, changed_tables_count,
+                       dropped_items_count, tax_overview_changed_count,
+                       tax_overview_unchanged_count, tax_overview_verdicts
+                FROM published.haushalt_supplement_check
+                WHERE ars = %s
+                """,
+                (SYNTHETIC_ARS,),
+            )
+            supp_rows = cur.fetchall()
         conn.rollback()
 
-        assert flow_rows == [(2026, "default", "ok", 0, 0)]
+        assert flow_rows == [
+            (2024, "default", "ok", 0, 0),
+            (2026, "default", "ok", 0, 0),
+        ]
         loan_diff = {
             "field": "borrowing",
             "units_eur": None,
             "printed_eur": 20_000,
             "diff_eur": 20_000,
         }
-        assert inv_rows == [(2026, "default", "exact", 40_000, 40_000, [loan_diff])]
+        assert inv_rows == [
+            (2024, "default", "exact", 40_000, 40_000, [loan_diff]),
+            (2026, "default", "exact", 40_000, 40_000, [loan_diff]),
+        ]
+        res_diffs_2024 = [
+            {
+                "measure": "income",
+                "units_eur": 100_000,
+                "printed_eur": 105_000,
+                "diff_eur": 5_000,
+            },
+            {
+                "measure": "result",
+                "units_eur": 20_000,
+                "printed_eur": 25_000,
+                "diff_eur": 5_000,
+            },
+        ]
+        assert res_rows == [
+            (2024, "default", 2026, "actual", res_diffs_2024),
+            (2026, "default", 2026, "plan", []),
+        ]
+        assert supp_rows == [(2026, 0, "none", "none", "none", "none", 0, 0, 0, 0, 0, 0, [])]
 
         assert rel_res.out_dir is not None
         api_dir = rel_res.out_dir / "api"
@@ -277,6 +351,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         )
         rel_paths = {p.relative_to(api_dir).as_posix() for p in written}
         assert f"v1/budget/{SYNTHETIC_ARS}/series.json" in rel_paths
+        assert f"v1/budget/{SYNTHETIC_ARS}/supplements.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json" in rel_paths
         assert f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json" in rel_paths
@@ -284,6 +359,7 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
         validator = load_contract_validator(OPENAPI_SPEC)
         for op_id, path_rel in (
             ("getSeries", f"v1/budget/{SYNTHETIC_ARS}/series.json"),
+            ("getSupplements", f"v1/budget/{SYNTHETIC_ARS}/supplements.json"),
             ("getComparisons", f"v1/budget/{SYNTHETIC_ARS}/comparisons/2026.json"),
             ("getFlow", f"v1/budget/{SYNTHETIC_ARS}/flow/2026.json"),
             ("getInvestments", f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json"),
@@ -294,6 +370,38 @@ def test_series_release_stores_checks_and_missing_checks_abort_freeze(
             (api_dir / f"v1/budget/{SYNTHETIC_ARS}/investments/2026.json").read_text("utf-8")
         )
         assert investments["default"]["whole_budget_financial_diffs"] == [loan_diff]
+        comparisons_2024 = json.loads(
+            (api_dir / f"v1/budget/{SYNTHETIC_ARS}/comparisons/2024.json").read_text("utf-8")
+        )
+        assert comparisons_2024["default"]["whole_budget_result_diffs"] == res_diffs_2024
+
+        # Removing supplement checks simulates a pre-0024 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_supplement_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_supp",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
+
+        # Removing result checks simulates a pre-0022 release -> freeze must abort.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM published.haushalt_result_check WHERE ars = %s",
+                (SYNTHETIC_ARS,),
+            )
+        with pytest.raises(ValueError, match=r"haushalt release.*haushalt freeze"):
+            freeze_release(
+                conn,
+                tmp_path / "api_missing_result",
+                release=rel_res.label or "latest",
+                spec_path=OPENAPI_SPEC,
+            )
 
         # Removing flow checks simulates a pre-0021 release -> freeze must abort.
         with conn.transaction(), conn.cursor() as cur:

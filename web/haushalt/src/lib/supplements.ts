@@ -1,7 +1,8 @@
-// Pure domain and presentation helpers for applied supplementary budgets
-// (Nachtragshaushalte): headline tags, inline notices directly above changed
-// tables or figures, and the /{year}/nachtrag/ (/en/{year}/supplement/) view
-// model comparing the plan as first decided with figures in force.
+// Pure presentation helpers for applied supplementary budgets (Nachtragshaushalte):
+// headline tags, inline notices directly above changed tables or figures, and the
+// /{year}/nachtrag/ (/en/{year}/supplement/) view model rendered from `getSupplements`.
+// All before/after diffing, dropped-account detection, and preliminary-report
+// rounding checks live in Python (`haushalt.supplements_api`).
 // Touches no filesystem or network.
 
 import { copy } from "../copy/index.ts";
@@ -18,33 +19,21 @@ import {
 import { formatApiAccountLabel } from "./accounts-chart.ts";
 import type {
 	Document,
-	FinancialFigures,
-	IncomeTaxOverviewSource,
-	IncomeView,
-	KindFigures,
-	LensTree,
-	Node,
-	Plan,
-	ReplacedAmount,
-	ReplacedFinancialFigures,
-	ReplacedResultFigures,
-	ResultFigures,
-	RowBlock,
+	LensId,
+	SupplementChangeGroup,
+	SupplementComparisonRowApi,
+	SupplementMultiYearEntry,
+	SupplementNodeColumnChanges,
+	SupplementPlanSummary,
 	SupplementRef,
-	Table,
+	Supplements,
+	SupplementTableChanges,
+	SupplementUnitChartChanges,
+	SupplementUnitDetail,
 	TopicPartsSupplement,
-	UnitDetail,
 } from "./api/index.ts";
-import {
-	type ColumnRef,
-	escapeCsvCell,
-	getColumnFigure,
-	getColumnFigureIndex,
-	indexLensTree,
-	type LensIndex,
-	PICTURE_ANCHOR,
-} from "./budget.ts";
-import { type ChartSlot, nodeColour } from "./colours.ts";
+import { type ColumnRef, escapeCsvCell, type LensIndex, PICTURE_ANCHOR } from "./budget.ts";
+import { areaSlot, type ChartSlot } from "./colours.ts";
 import {
 	formatDate,
 	formatEuroExact,
@@ -53,52 +42,9 @@ import {
 	formatSignedChangeExact,
 	formatSignedShareRounded,
 } from "./format.ts";
-import { getColumnFinancial } from "./investments.ts";
-import { isSignedTotalBlock, requireRowBlock, rowPlainName } from "./row-blocks.ts";
+import { rowPlainName } from "./row-blocks.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
-
-export interface KnownTaxOverviewAccount {
-	amountEur: number;
-	precisionEur: number;
-}
-
-/** True when a rounded preliminary-report figure agrees with the exact original within its rounding precision. */
-export function isWithinTaxOverviewPrecision(inForceEur: number, originalEur: number, precisionEur: number): boolean {
-	return precisionEur > 1 && Math.abs(inForceEur - originalEur) <= precisionEur;
-}
-
-/**
- * Index backend-accepted preliminary-report tax-overview accounts from an
- * `IncomeView` by result row number (`row -> itemCode -> { amountEur, precisionEur }`).
- * Zero client-side fallback rules: every entry was accepted by Python `haushalt.income`.
- *
- * When `unitSlug` is provided (on unit pages), only sources whose `unit_slugs` list
- * includes `unitSlug` are indexed so one unit can never inherit another unit's amount (M3).
- */
-export function indexKnownTaxOverviewAccountsByRow(
-	view: IncomeView | null | undefined,
-	unitSlug?: string,
-): Map<number, Map<string, KnownTaxOverviewAccount>> {
-	const byRow = new Map<number, Map<string, KnownTaxOverviewAccount>>();
-	if (!view) return byRow;
-	const ingest = (rowNo: number, src: IncomeTaxOverviewSource | null | undefined) => {
-		if (!src?.known_accounts || src.known_accounts.length === 0) return;
-		if (unitSlug !== undefined && !src.unit_slugs?.includes(unitSlug)) return;
-		const map = byRow.get(rowNo) ?? new Map<string, KnownTaxOverviewAccount>();
-		for (const acc of src.known_accounts) {
-			map.set(acc.item.trim(), { amountEur: acc.amount_eur, precisionEur: src.precision_eur });
-		}
-		byRow.set(rowNo, map);
-	};
-	for (const kind of view.kinds) {
-		ingest(kind.row, kind.tax_overview_source);
-	}
-	if (view.levies?.transfers && view.levies.transfers.row !== null) {
-		ingest(view.levies.transfers.row, view.levies.transfers.tax_overview_source);
-	}
-	return byRow;
-}
 
 export const MAX_INLINE_SUPPLEMENT_CHANGES = 3;
 
@@ -167,6 +113,66 @@ export interface DroppedOriginalItemsTableModel {
 	csvMeta: string;
 }
 
+// ---------------------------------------------------------------------------
+// API lookup helpers (read-only accessors over `Supplements`)
+// ---------------------------------------------------------------------------
+
+/** Return the `SupplementPlanSummary` for `planYear`, or null when unsupplemented. */
+export function findSupplementPlan(
+	supplements: Supplements | null | undefined,
+	planYear: number,
+): SupplementPlanSummary | null {
+	if (!supplements) return null;
+	return supplements.plans.find((p) => p.plan_year === planYear) ?? null;
+}
+
+/** Return precomputed node-column supplement change groups, or null when unchanged. */
+export function findNodeSupplementChanges(
+	planSummary: SupplementPlanSummary | null | undefined,
+	lens: LensId,
+	nodeId: string,
+	col: ColumnRef,
+): SupplementNodeColumnChanges | null {
+	if (!planSummary) return null;
+	return (
+		planSummary.node_changes.find(
+			(nc) => nc.lens === lens && nc.node_id === nodeId && nc.fiscal_year === col.fiscalYear && nc.role === col.role,
+		) ?? null
+	);
+}
+
+/** Return precomputed per-unit supplement details (`chart_changes` + `tables`), or null. */
+export function findUnitSupplementDetail(
+	planSummary: SupplementPlanSummary | null | undefined,
+	slug: string,
+): SupplementUnitDetail | null {
+	if (!planSummary) return null;
+	return planSummary.units.find((u) => u.slug === slug) ?? null;
+}
+
+/** Return precomputed changes and dropped accounts for one unit table, or null. */
+export function findTableSupplementChanges(
+	unitDetail: SupplementUnitDetail | null | undefined,
+	statement: "result" | "financial",
+	part: number,
+): SupplementTableChanges | null {
+	if (!unitDetail) return null;
+	return unitDetail.tables.find((t) => t.statement === statement && t.part === part) ?? null;
+}
+
+/** Return true when `planSummary` carries any result-plan supplement change in `col`. */
+export function planHasResultSupplementChanges(
+	planSummary: SupplementPlanSummary | null | undefined,
+	col: ColumnRef,
+): boolean {
+	if (!planSummary) return false;
+	return planSummary.result_changed_columns.some((c) => c.fiscal_year === col.fiscalYear && c.role === col.role);
+}
+
+// ---------------------------------------------------------------------------
+// Labels, links & compact rounding rule
+// ---------------------------------------------------------------------------
+
 /** Return the highest-numbered applied supplement reference, or null when none apply. */
 export function getLatestSupplement(supplements: readonly SupplementRef[] | undefined | null): SupplementRef | null {
 	if (!supplements || supplements.length === 0) return null;
@@ -208,6 +214,40 @@ export function formatSupplementDocLabel(supplementNumber: number, planYear: num
 export function formatOriginalEuro(amount: number, locale: Locale, signed = false): string {
 	const formatted = signed ? formatSignedChangeExact(amount, locale) : formatEuroExact(amount, locale);
 	return fill(copy[locale].supplements.originally, { amount: formatted });
+}
+
+function measureLabelForKey(measureKey: string, locale: Locale): string {
+	const p = copy[locale].supplements.page;
+	switch (measureKey) {
+		case "income":
+			return p.measureIncome;
+		case "expenses":
+			return p.measureExpenses;
+		case "result":
+			return p.measureResult;
+		case "operating_in":
+			return p.measureOperatingIn;
+		case "operating_out":
+			return p.measureOperatingOut;
+		case "operating":
+			return p.measureOperating;
+		case "investing_in":
+			return p.measureInvestingIn;
+		case "investing_out":
+			return p.measureInvestingOut;
+		case "investing":
+			return p.measureInvesting;
+		case "balance":
+			return p.measureBalance;
+		case "borrowing":
+			return p.measureBorrowing;
+		case "repayment":
+			return p.measureRepayment;
+		case "commitment":
+			return p.measureCommitment;
+		default:
+			return measureKey;
+	}
 }
 
 function pdfHref(officialUrl: string, page: number | null | undefined): string {
@@ -351,6 +391,7 @@ export interface FormattedCompactPair {
 export function formatSupplementCompactPair(params: {
 	inForce: number | null;
 	original: number | null;
+	diff?: number | null;
 	signed?: boolean;
 	locale: Locale;
 }): FormattedCompactPair {
@@ -361,7 +402,8 @@ export function formatSupplementCompactPair(params: {
 
 	const inForceShort = inForce !== null ? shortFmt(inForce) : missing;
 	const origShort = original !== null ? shortFmt(original) : missing;
-	const delta = inForce !== null && original !== null ? inForce - original : null;
+	const delta =
+		params.diff !== undefined ? params.diff : inForce !== null && original !== null ? inForce - original : null;
 	const diffText = delta !== null ? formatSignedChangeExact(delta, locale) : null;
 
 	if (inForce !== null && original !== null && inForceShort === origShort) {
@@ -386,12 +428,13 @@ export function formatSupplementCompactLine(params: {
 	label: string;
 	inForce: number | null;
 	original: number | null;
+	diff?: number | null;
 	signed?: boolean;
 	locale: Locale;
 }): string {
-	const { label, inForce, original, signed = false, locale } = params;
+	const { label, inForce, original, diff, signed = false, locale } = params;
 	const s = copy[locale].supplements;
-	const pair = formatSupplementCompactPair({ inForce, original, signed, locale });
+	const pair = formatSupplementCompactPair({ inForce, original, diff, signed, locale });
 	if (pair.usedExact && pair.diffText !== null) {
 		return fill(s.noticeCompactItemExact, {
 			label,
@@ -488,6 +531,8 @@ function makeChangeItem(params: {
 	labelLang?: string;
 	inForce: number | null;
 	original: number | null;
+	diff?: number | null;
+	absDelta?: number;
 	signed?: boolean;
 	isDerived?: boolean;
 	isTaxOverviewRounded?: boolean;
@@ -520,13 +565,14 @@ function makeChangeItem(params: {
 			diffText: null,
 			isDropped: true,
 			isDerived,
-			absDelta: Math.abs(original),
+			absDelta: params.absDelta ?? Math.abs(original),
 			formattedLine: fill(s.noticeItemDropped, { label, original: origText }),
 		};
 	}
 	const inForceText =
 		inForce !== null ? (signed ? formatSignedChangeExact(inForce, locale) : formatEuroExact(inForce, locale)) : missing;
-	const delta = inForce !== null && original !== null ? inForce - original : null;
+	const delta =
+		params.diff !== undefined ? params.diff : inForce !== null && original !== null ? inForce - original : null;
 	const diffText = delta !== null ? formatSignedChangeExact(delta, locale) : null;
 	const base = fill(s.noticeItemLine, {
 		label,
@@ -534,7 +580,7 @@ function makeChangeItem(params: {
 		original: origText,
 		diff: diffText ?? "–",
 	});
-	const compactLine = formatSupplementCompactLine({ label, inForce, original, signed, locale });
+	const compactLine = formatSupplementCompactLine({ label, inForce, original, diff: delta, signed, locale });
 	const suffixes: string[] = [];
 	if (isDerived) suffixes.push(s.noticeItemDerivedSuffix);
 	if (isTaxOverviewRounded) suffixes.push(s.noticeItemTaxOverviewSuffix);
@@ -546,7 +592,7 @@ function makeChangeItem(params: {
 		diffText,
 		isDropped: false,
 		isDerived,
-		absDelta: delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0),
+		absDelta: params.absDelta ?? (delta !== null ? Math.abs(delta) : Math.abs(inForce ?? original ?? 0)),
 		formattedLine: suffixes.length > 0 ? `${base} (${suffixes.join("; ")})` : base,
 		compactLine,
 	};
@@ -567,509 +613,300 @@ function partitionChanges(
 	};
 }
 
-/** Build a SupplementNotice directly above a ResultFigures totals block (TotalsStrip). */
-export function buildResultTotalsSupplementNotice(params: {
-	figures: ResultFigures | null | undefined;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+// ---------------------------------------------------------------------------
+// Inline notice renderers (from API `SupplementPlanSummary` / groups)
+// ---------------------------------------------------------------------------
+
+/** Render a backend `result_totals` or `financial_totals` `SupplementChangeGroup` into a notice. */
+export function formatTotalsSupplementNotice(params: {
+	planSummary: SupplementPlanSummary | null | undefined;
+	group: SupplementChangeGroup | null | undefined;
 	locale: Locale;
+	partition?: boolean;
 }): SupplementNoticeData | null {
-	const { figures, planYear, originalDoc, supplements, locale } = params;
-	const rep = figures?.replaced;
-	if (!figures || !rep) return null;
-	const supp = findSupplementRef(supplements, rep.supplement, rep.supplement_document_sha256);
-	if (!supp) return null;
-
-	const t = copy[locale];
-	const s = t.supplements;
-	const p = s.page;
-	const changes: SupplementChangeItem[] = [];
-	if (figures.income !== rep.income) {
-		changes.push(
-			makeChangeItem({
-				label: p.measureIncome,
-				inForce: figures.income,
-				original: rep.income,
-				isDerived: Boolean(rep.derived),
-				locale,
-			}),
-		);
-	}
-	if (figures.expenses !== rep.expenses) {
-		changes.push(
-			makeChangeItem({
-				label: p.measureExpenses,
-				inForce: figures.expenses,
-				original: rep.expenses,
-				isDerived: Boolean(rep.derived),
-				locale,
-			}),
-		);
-	}
-	if (figures.result !== rep.result) {
-		changes.push(
-			makeChangeItem({
-				label: p.measureResult,
-				inForce: figures.result,
-				original: rep.result,
-				signed: true,
-				isDerived: Boolean(rep.derived),
-				locale,
-			}),
-		);
-	}
-	if (changes.length === 0) return null;
-
-	const origParts: string[] = [];
-	if (rep.income !== null && figures.income !== rep.income) {
-		origParts.push(`${p.measureIncome} ${formatEuroExact(rep.income, locale)}`);
-	}
-	if (rep.expenses !== null && figures.expenses !== rep.expenses) {
-		origParts.push(`${p.measureExpenses} ${formatEuroExact(rep.expenses, locale)}`);
-	}
-	if (rep.result !== null && figures.result !== rep.result) {
-		origParts.push(`${p.measureResult} ${formatSignedChangeExact(rep.result, locale)}`);
-	}
-
-	const isDerived = Boolean(rep.derived);
-	return {
-		planYear,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
-		derivedNote: isDerived ? s.noticeDerivedSingleNote : undefined,
-		topChanges: changes,
-		allChanges: [],
-		links: buildNoticeLinks({
-			planYear,
-			supplement: supp,
-			originalDoc,
-			supplementPage: rep.supplement_page,
-			originalPage: rep.page,
-			derived: isDerived,
-			locale,
-		}),
-	};
-}
-
-/** Build a SupplementNotice directly above an InvestmentsSummary / financial totals block. */
-export function buildFinancialTotalsSupplementNotice(params: {
-	figures: FinancialFigures | null | undefined;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
-	locale: Locale;
-}): SupplementNoticeData | null {
-	const { figures, planYear, originalDoc, supplements, locale } = params;
-	const rep = figures?.replaced;
-	if (!figures || !rep) return null;
-	const supp = findSupplementRef(supplements, rep.supplement, rep.supplement_document_sha256);
+	const { planSummary, group, locale, partition = false } = params;
+	if (!planSummary || !group || group.changes.length === 0) return null;
+	const supp = findSupplementRef(planSummary.supplements, group.supplement_number, group.supplement_document_sha256);
 	if (!supp) return null;
 
 	const s = copy[locale].supplements;
-	const p = s.page;
-	const fields: { key: keyof ReplacedFinancialFigures & keyof FinancialFigures; label: string; signed?: boolean }[] = [
-		{ key: "investing_in", label: p.measureInvestingIn },
-		{ key: "investing_out", label: p.measureInvestingOut },
-		{ key: "investing", label: p.measureInvesting, signed: true },
-		{ key: "borrowing", label: p.measureBorrowing },
-		{ key: "repayment", label: p.measureRepayment },
-	];
-
 	const changes: SupplementChangeItem[] = [];
 	const origParts: string[] = [];
-	for (const f of fields) {
-		const curVal = figures[f.key] as number | null;
-		const oldVal = rep[f.key] as number | null;
-		if (curVal === oldVal) continue;
+	for (const chg of group.changes) {
+		const label = chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label;
 		changes.push(
 			makeChangeItem({
-				label: f.label,
-				inForce: curVal,
-				original: oldVal,
-				signed: f.signed,
-				isDerived: Boolean(rep.derived),
+				label,
+				inForce: chg.in_force_eur,
+				original: chg.original_eur,
+				diff: chg.diff_eur,
+				absDelta: chg.abs_delta_eur,
+				signed: chg.signed,
+				isDerived: chg.derived,
 				locale,
 			}),
 		);
-		if (oldVal !== null) {
+		if (chg.original_eur !== null) {
 			origParts.push(
-				`${f.label} ${f.signed ? formatSignedChangeExact(oldVal, locale) : formatEuroExact(oldVal, locale)}`,
+				`${label} ${chg.signed ? formatSignedChangeExact(chg.original_eur, locale) : formatEuroExact(chg.original_eur, locale)}`,
 			);
 		}
 	}
-	if (changes.length === 0) return null;
 
-	const isDerived = Boolean(rep.derived);
-	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
+	const partitioned = partition ? partitionChanges(changes, locale) : { topChanges: changes, allChanges: [] };
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
+		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
 		originallySummary: origParts.length > 0 ? `${s.noticeOriginallyPrefix} ${origParts.join(", ")}.` : undefined,
-		derivedNote: isDerived ? s.noticeDerivedSingleNote : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
+		derivedNote: group.all_derived ? s.noticeDerivedSingleNote : group.any_derived ? s.noticeDerivedNote : undefined,
+		topChanges: partitioned.topChanges,
+		allChanges: partitioned.allChanges,
+		allChangesSummary: partitioned.allChangesSummary,
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
-			supplementPage: rep.supplement_page,
-			originalPage: rep.page,
-			derived: isDerived,
+			originalDoc: planSummary.original_document,
+			supplementPage: group.supplement_page,
+			originalPage: group.original_page,
+			derived: group.all_derived,
 			locale,
 		}),
 	};
 }
 
-/**
- * Build a SupplementNotice directly above a LevelExplorer showing child nodes
- * whose displayed measure (`"expenses"` by default, or `"income"`) changed.
- * Units whose displayed measure did not change are never listed.
- */
-export function buildChildrenSupplementNotice(params: {
-	children: readonly Node[];
-	col: ColumnRef;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+/** Render a backend `children_expenses` `SupplementChangeGroup` directly above a LevelExplorer. */
+export function formatChildrenSupplementNotice(params: {
+	planSummary: SupplementPlanSummary | null | undefined;
+	group: SupplementChangeGroup | null | undefined;
 	locale: Locale;
 	index?: LensIndex | null;
-	measure?: "expenses" | "income";
 }): SupplementNoticeData | null {
-	const { children, col, planYear, originalDoc, supplements, locale, index, measure = "expenses" } = params;
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedResultFigures | null = null;
-
-	for (const child of children) {
-		const fig = getColumnFigure(child.figures, col);
-		const rep = fig?.replaced;
-		if (!fig || !rep) continue;
-		const inForce = measure === "income" ? fig.income : fig.expenses;
-		const original = measure === "income" ? rep.income : rep.expenses;
-		if (inForce === original) continue;
-		if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-		const isDerived = Boolean(rep.derived);
-		if (isDerived) anyDerived = true;
-		else allDerived = false;
-		if (!isDerived) suppPages.push(rep.supplement_page);
-		origPages.push(rep.page);
-		const disp = displayNodeLabel(child, locale, index);
-		changes.push(
-			makeChangeItem({
-				label: disp.label,
-				labelLang: disp.labelLang,
-				inForce,
-				original,
-				isDerived,
-				locale,
-			}),
-		);
-	}
-
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
+	const { planSummary, group, locale, index } = params;
+	if (!planSummary || !group || group.changes.length === 0) return null;
+	const supp = findSupplementRef(planSummary.supplements, group.supplement_number, group.supplement_document_sha256);
 	if (!supp) return null;
 
+	const dataLang = locale === "de" ? undefined : "de";
 	const s = copy[locale].supplements;
+	const changes: SupplementChangeItem[] = group.changes.map((chg) => {
+		const node = chg.node_id && index ? index.byId.get(chg.node_id) : undefined;
+		const disp = node ? displayNodeLabel(node, locale, index) : { label: chg.label, labelLang: dataLang };
+		return makeChangeItem({
+			label: disp.label,
+			labelLang: disp.labelLang,
+			inForce: chg.in_force_eur,
+			original: chg.original_eur,
+			diff: chg.diff_eur,
+			absDelta: chg.abs_delta_eur,
+			signed: chg.signed,
+			isDerived: chg.derived,
+			locale,
+		});
+	});
+
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	const firstCompact = topChanges[0].compactLine ?? topChanges[0].formattedLine;
 	const moreCompact = changes.length > 1 ? ` ${fill(s.noticeCompactMore, { count: changes.length - 1 })}` : "";
-	const compactText = anyDerived
+	const compactText = group.any_derived
 		? `${firstCompact}${moreCompact} (${s.noticeItemDerivedSuffix}).`
 		: `${firstCompact}${moreCompact}.`;
+
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
+		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
-		compactLead: buildCompactLead(supp, planYear, locale),
+		compactLead: buildCompactLead(supp, planSummary.plan_year, locale),
 		compactText,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNote: group.any_derived ? (group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
 		allChangesSummary,
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
+			originalDoc: planSummary.original_document,
+			supplementPage: group.supplement_page,
+			originalPage: group.original_page,
+			derived: group.all_derived,
 			locale,
 		}),
 	};
 }
 
-/** Build a SupplementNotice directly above a kind-based figure or table (flow, explain, unit kinds, income, financial kinds). */
-export function buildKindsSupplementNotice(params: {
-	kinds: readonly KindFigures[] | undefined | null;
-	colIdx: number;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+/** Render a backend kinds or investment-units `SupplementChangeGroup` into a notice. */
+export function formatChangeGroupSupplementNotice(params: {
+	planSummary: SupplementPlanSummary | null | undefined;
+	group: SupplementChangeGroup | null | undefined;
 	locale: Locale;
-	blocksFilter?: ReadonlySet<RowBlock>;
 }): SupplementNoticeData | null {
-	const { kinds, colIdx, planYear, originalDoc, supplements, locale, blocksFilter } = params;
-	if (!kinds || kinds.length === 0 || colIdx < 0) return null;
+	const { planSummary, group, locale } = params;
+	if (!planSummary || !group || group.changes.length === 0) return null;
+	const supp = findSupplementRef(planSummary.supplements, group.supplement_number, group.supplement_document_sha256);
+	if (!supp) return null;
+
 	const dataLang = locale === "de" ? undefined : "de";
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedAmount | null = null;
-
-	for (const kind of kinds) {
-		if (blocksFilter && !blocksFilter.has(requireRowBlock(kind, `kind row ${kind.row}`))) continue;
-		const rep = kind.replaced && colIdx < kind.replaced.length ? (kind.replaced[colIdx] ?? null) : null;
-		if (!rep) continue;
-		const inForce = colIdx < kind.amounts.length ? (kind.amounts[colIdx] ?? null) : null;
-		if (inForce === rep.amount_eur) continue;
-		if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-		const isDerived = Boolean(rep.derived);
-		if (isDerived) anyDerived = true;
-		else allDerived = false;
-		if (!isDerived) suppPages.push(rep.supplement_page);
-		origPages.push(rep.page);
-		changes.push(
-			makeChangeItem({
-				label: normalizePrintedLabel(kind.label),
-				labelLang: dataLang,
-				inForce,
-				original: rep.amount_eur,
-				isDerived,
-				locale,
-			}),
-		);
-	}
-
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
-	if (!supp) return null;
-
 	const s = copy[locale].supplements;
+	const changes: SupplementChangeItem[] = group.changes.map((chg) =>
+		makeChangeItem({
+			label: chg.measure_key ? measureLabelForKey(chg.measure_key, locale) : chg.label,
+			labelLang: chg.measure_key ? undefined : dataLang,
+			inForce: chg.in_force_eur,
+			original: chg.original_eur,
+			diff: chg.diff_eur,
+			absDelta: chg.abs_delta_eur,
+			signed: chg.signed,
+			isDerived: chg.derived,
+			locale,
+		}),
+	);
+
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
+		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNote: group.any_derived ? (group.all_derived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
 		topChanges,
 		allChanges,
 		allChangesSummary,
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
+			originalDoc: planSummary.original_document,
+			supplementPage: group.supplement_page,
+			originalPage: group.original_page,
+			derived: group.all_derived,
 			locale,
 		}),
 	};
 }
 
-/** Build a SupplementNotice directly above one unit BudgetTable whenever any line in that table has `replaced`. */
-export function buildUnitTableSupplementNotice(params: {
-	table: Table;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+/** Render precomputed per-table supplement changes from `getSupplements` into a notice. */
+export function formatUnitTableSupplementNotice(params: {
+	planSummary: SupplementPlanSummary | null | undefined;
+	tableChanges: SupplementTableChanges | null | undefined;
 	locale: Locale;
-	knownTaxOverviewByRow?: ReadonlyMap<number, ReadonlyMap<string, KnownTaxOverviewAccount>> | null;
 }): SupplementNoticeData | null {
-	const { table, planYear, originalDoc, supplements, locale, knownTaxOverviewByRow } = params;
+	const { planSummary, tableChanges, locale } = params;
+	if (!planSummary || !tableChanges || tableChanges.changes.length === 0) return null;
+	const supp = findSupplementRef(
+		planSummary.supplements,
+		tableChanges.supplement_number,
+		tableChanges.supplement_document_sha256,
+	);
+	if (!supp) return null;
+
 	const dataLang = locale === "de" ? undefined : "de";
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedAmount | null = null;
-
-	for (const line of table.lines) {
-		if (!line.replaced || line.replaced.length === 0) continue;
-		for (let colIdx = 0; colIdx < line.replaced.length; colIdx++) {
-			const rep = line.replaced[colIdx];
-			if (!rep) continue;
-			const col = table.columns[colIdx];
-			let inForce = colIdx < line.amounts.length ? (line.amounts[colIdx] ?? null) : null;
-			let isTaxOverviewRounded = false;
-			let taxOverviewPrecisionEur = 1;
-			if (
-				inForce === null &&
-				line.item !== null &&
-				table.statement === "result" &&
-				knownTaxOverviewByRow &&
-				col?.role === "plan" &&
-				col.fiscal_year === planYear
-			) {
-				const match = knownTaxOverviewByRow.get(line.row)?.get(line.item.trim());
-				if (match) {
-					inForce = match.amountEur;
-					isTaxOverviewRounded = true;
-					taxOverviewPrecisionEur = match.precisionEur;
-				}
-			}
-			if (inForce === rep.amount_eur) continue;
-			if (inForce === null && rep.amount_eur === 0) continue;
-			if (
-				isTaxOverviewRounded &&
-				inForce !== null &&
-				rep.amount_eur !== null &&
-				isWithinTaxOverviewPrecision(inForce, rep.amount_eur, taxOverviewPrecisionEur)
-			) {
-				continue;
-			}
-			if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-			const isDerived = Boolean(rep.derived);
-			if (isDerived) anyDerived = true;
-			else allDerived = false;
-			if (!isDerived) suppPages.push(rep.supplement_page);
-			origPages.push(rep.page);
-			const colTag =
-				col?.role === "commitment"
-					? ` (${copy[locale].rolesShort.commitment})`
-					: col?.fiscal_year != null && col.fiscal_year !== planYear
-						? ` (${col.fiscal_year})`
-						: "";
-			const formattedLine =
-				line.item !== null || line.label.trim().length > 0
-					? formatApiAccountLabel(line, locale)
-					: { label: normalizePrintedLabel(line.label), labelLang: dataLang };
-			const baseLabel = formattedLine.label;
-			const label = `${baseLabel}${colTag}`;
-			changes.push(
-				makeChangeItem({
-					label,
-					labelLang: formattedLine.labelLang,
-					inForce,
-					original: rep.amount_eur,
-					signed: line.total && isSignedTotalBlock(requireRowBlock(line, `unit table line row ${line.row}`)),
-					isDerived,
-					isTaxOverviewRounded,
-					locale,
-				}),
-			);
-		}
-	}
-
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
-	if (!supp) return null;
-
 	const s = copy[locale].supplements;
+	const changes: SupplementChangeItem[] = tableChanges.changes.map((chg) => {
+		const colTag =
+			chg.role === "commitment"
+				? ` (${copy[locale].rolesShort.commitment})`
+				: chg.fiscal_year != null && chg.fiscal_year !== planSummary.plan_year
+					? ` (${chg.fiscal_year})`
+					: "";
+		const formattedLine =
+			chg.item !== null || chg.label.trim().length > 0
+				? formatApiAccountLabel(chg, locale)
+				: { label: normalizePrintedLabel(chg.label), labelLang: dataLang };
+		return makeChangeItem({
+			label: `${formattedLine.label}${colTag}`,
+			labelLang: formattedLine.labelLang,
+			inForce: chg.in_force_eur,
+			original: chg.original_eur,
+			diff: chg.diff_eur,
+			absDelta: chg.abs_delta_eur,
+			signed: chg.signed,
+			isDerived: chg.derived,
+			isTaxOverviewRounded: chg.is_tax_overview_rounded,
+			locale,
+		});
+	});
+
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
+		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNote: tableChanges.any_derived
+			? tableChanges.all_derived
+				? s.noticeDerivedSingleNote
+				: s.noticeDerivedNote
+			: undefined,
 		topChanges,
 		allChanges,
 		allChangesSummary,
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
+			originalDoc: planSummary.original_document,
+			supplementPage: tableChanges.supplement_page,
+			originalPage: tableChanges.original_page,
+			derived: tableChanges.all_derived,
 			locale,
 		}),
 	};
 }
 
-/** Build a SupplementNotice directly above a UnitColumnsChart when any column in nodeFigures was supplemented. */
-export function buildUnitChartSupplementNotice(params: {
-	figures: readonly ResultFigures[];
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+/** Render precomputed unit chart column changes from `getSupplements` into a notice. */
+export function formatUnitChartSupplementNotice(params: {
+	planSummary: SupplementPlanSummary | null | undefined;
+	chartChanges: SupplementUnitChartChanges | null | undefined;
 	locale: Locale;
 }): SupplementNoticeData | null {
-	const { figures, planYear, originalDoc, supplements, locale } = params;
-	const p = copy[locale].supplements.page;
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedResultFigures | null = null;
-
-	for (const fig of figures) {
-		const rep = fig.replaced;
-		if (!rep) continue;
-		if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-		const isDerived = Boolean(rep.derived);
-		if (isDerived) anyDerived = true;
-		else allDerived = false;
-		if (!isDerived) suppPages.push(rep.supplement_page);
-		origPages.push(rep.page);
-		if (fig.income !== rep.income) {
-			changes.push(
-				makeChangeItem({
-					label: `${p.measureIncome} ${fig.fiscal_year}`,
-					inForce: fig.income,
-					original: rep.income,
-					isDerived,
-					locale,
-				}),
-			);
-		}
-		if (fig.expenses !== rep.expenses) {
-			changes.push(
-				makeChangeItem({
-					label: `${p.measureExpenses} ${fig.fiscal_year}`,
-					inForce: fig.expenses,
-					original: rep.expenses,
-					isDerived,
-					locale,
-				}),
-			);
-		}
-	}
-
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
+	const { planSummary, chartChanges, locale } = params;
+	if (!planSummary || !chartChanges || chartChanges.changes.length === 0) return null;
+	const supp = findSupplementRef(
+		planSummary.supplements,
+		chartChanges.supplement_number,
+		chartChanges.supplement_document_sha256,
+	);
 	if (!supp) return null;
 
 	const s = copy[locale].supplements;
+	const changes: SupplementChangeItem[] = chartChanges.changes.map((chg) =>
+		makeChangeItem({
+			label: `${measureLabelForKey(chg.measure_key, locale)} ${chg.fiscal_year}`,
+			inForce: chg.in_force_eur,
+			original: chg.original_eur,
+			diff: chg.diff_eur,
+			absDelta: chg.abs_delta_eur,
+			isDerived: chg.derived,
+			locale,
+		}),
+	);
+
 	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
+		lead: buildLeadSentence(supp, planSummary.plan_year, locale),
+		entryLead: buildEntryLead(supp, planSummary.plan_year, locale),
 		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
+		derivedNote: chartChanges.any_derived
+			? chartChanges.all_derived
+				? s.noticeDerivedSingleNote
+				: s.noticeDerivedNote
+			: undefined,
 		topChanges,
 		allChanges,
 		allChangesSummary,
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
+			originalDoc: planSummary.original_document,
+			supplementPage: chartChanges.supplement_page,
+			originalPage: chartChanges.original_page,
+			derived: chartChanges.all_derived,
 			locale,
 		}),
 	};
@@ -1091,12 +928,11 @@ export interface MultiYearSupplementEntry {
 	originalPage?: number | null;
 }
 
-/** Build a SupplementNotice directly above a multi-year chart or table (Home year chart, TrendNode, Topic years). */
+/** Build a SupplementNotice directly above a multi-year chart or table (Home, TrendNode, IncomeKind, Topic). */
 export function buildMultiYearSupplementNotice(
 	entries: readonly MultiYearSupplementEntry[],
 	locale: Locale,
 ): SupplementNoticeData | null {
-	// A row printed on two pages of the plan (overview and account table) is one change.
 	const seen = new Set<string>();
 	const changed = entries.filter((e) => {
 		if (e.inForce === e.original) return false;
@@ -1219,41 +1055,75 @@ export function buildMultiYearSupplementNotice(
 	};
 }
 
-/** Return true when any node in `index` carries a changed result figure in `col`. */
-export function hasResultSupplementChanges(index: LensIndex | null, col: ColumnRef): boolean {
-	if (!index) return false;
-	for (const node of index.byId.values()) {
-		const fig = getColumnFigure(node.figures, col);
-		const rep = fig?.replaced;
-		if (!fig || !rep) continue;
-		if (fig.income !== rep.income || fig.expenses !== rep.expenses || fig.result !== rep.result) {
-			return true;
+/** Render precomputed API `SupplementMultiYearEntry[]` (overview, trend, or income-kind) into a notice. */
+export function formatMultiYearSupplementEntries(
+	entries: readonly SupplementMultiYearEntry[] | null | undefined,
+	supplements: Supplements | null | undefined,
+	locale: Locale,
+): SupplementNoticeData | null {
+	if (!entries || entries.length === 0 || !supplements) return null;
+	const plansByYear = new Map(supplements.plans.map((p) => [p.plan_year, p]));
+	const viewEntries: MultiYearSupplementEntry[] = [];
+	for (const e of entries) {
+		const pSum = plansByYear.get(e.plan_year);
+		if (!pSum) continue;
+		let label: string | undefined;
+		if (e.measure_key) {
+			label = measureLabelForKey(e.measure_key, locale);
+		} else if (e.item !== null || e.label !== null) {
+			const rawLabel = e.label ?? "";
+			const formatted = formatApiAccountLabel(
+				{
+					item: e.item,
+					label: rawLabel,
+					display_label: e.display_label ?? rawLabel,
+					label_truncated: e.label_truncated,
+				},
+				locale,
+			);
+			label = e.item !== null ? formatted.label : formatted.isTruncatedInPlan ? formatted.label : rawLabel;
 		}
+		viewEntries.push({
+			fiscalYear: e.fiscal_year,
+			planYear: e.plan_year,
+			originalDoc: pSum.original_document,
+			supplements: pSum.supplements,
+			supplementNumber: e.supplement_number,
+			inForce: e.in_force_eur,
+			original: e.original_eur,
+			label,
+			signed: e.signed,
+			derived: e.derived,
+			isTaxOverviewRounded: e.is_tax_overview_rounded,
+			supplementPage: e.supplement_page,
+			originalPage: e.original_page,
+		});
 	}
-	return false;
+	return buildMultiYearSupplementNotice(viewEntries, locale);
 }
 
-/** Build a SupplementNotice for a year's A–Z directory when the plan carries applied supplements. */
+/** Build a SupplementNotice for a year's A–Z directory from a `SupplementPlanSummary`. */
 export function buildDirectorySupplementNotice(params: {
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
+	planSummary: SupplementPlanSummary | null | undefined;
 	locale: Locale;
 }): SupplementNoticeData | null {
-	const { planYear, originalDoc, supplements, locale } = params;
-	const supp = getLatestSupplement(supplements);
-	if (!supp) return null;
+	const { planSummary, locale } = params;
+	if (!planSummary) return null;
+	const supp = planSummary.latest_supplement;
 	const s = copy[locale].supplements;
 	return {
-		planYear,
+		planYear: planSummary.plan_year,
 		supplementNumber: supp.number,
-		lead: fill(s.noticeDirectoryLead, { ordinal: formatOrdinal(supp.number, locale), year: planYear }),
+		lead: fill(s.noticeDirectoryLead, {
+			ordinal: formatOrdinal(supp.number, locale),
+			year: planSummary.plan_year,
+		}),
 		topChanges: [],
 		allChanges: [],
 		links: buildNoticeLinks({
-			planYear,
+			planYear: planSummary.plan_year,
 			supplement: supp,
-			originalDoc,
+			originalDoc: planSummary.original_document,
 			supplementPage: null,
 			originalPage: null,
 			derived: false,
@@ -1280,10 +1150,9 @@ export function droppedRowsSentence(
 
 /**
  * Build a calm SupplementNotice for an items-based topic whose single accounts
- * were dropped by a supplement while making up only part of a row (so no current
- * headline figure can be stated for the year).
+ * were dropped by a supplement while making up only part of a row.
  */
-export function buildPartialDroppedTopicNotice(params: {
+function buildPartialDroppedTopicNotice(params: {
 	topicName: string;
 	planYear: number;
 	originalDoc: Document;
@@ -1437,75 +1306,6 @@ export function formatTopicPartsSupplementNotice(params: {
 	};
 }
 
-/** Build a SupplementNotice for InvestmentUnitsList when any listed unit's investing_out changed. */
-export function buildInvestmentUnitsSupplementNotice(params: {
-	index: LensIndex;
-	col: ColumnRef;
-	planYear: number;
-	originalDoc: Document;
-	supplements: readonly SupplementRef[] | undefined | null;
-	locale: Locale;
-}): SupplementNoticeData | null {
-	const { index, col, planYear, originalDoc, supplements, locale } = params;
-	const dataLang = locale === "de" ? undefined : "de";
-	const changes: SupplementChangeItem[] = [];
-	const suppPages: (number | null)[] = [];
-	const origPages: (number | null)[] = [];
-	let anyDerived = false;
-	let allDerived = true;
-	let topRep: ReplacedFinancialFigures | null = null;
-
-	for (const node of index.unitNodeBySlug.values()) {
-		const fin = getColumnFinancial(node.financial, col);
-		const rep = fin?.replaced;
-		if (!fin || !rep) continue;
-		if (fin.investing_out === rep.investing_out) continue;
-		if (!topRep || rep.supplement > topRep.supplement) topRep = rep;
-		const isDerived = Boolean(rep.derived);
-		if (isDerived) anyDerived = true;
-		else allDerived = false;
-		if (!isDerived) suppPages.push(rep.supplement_page);
-		origPages.push(rep.page);
-		changes.push(
-			makeChangeItem({
-				label: normalizePrintedLabel(node.label),
-				labelLang: dataLang,
-				inForce: fin.investing_out,
-				original: rep.investing_out,
-				isDerived,
-				locale,
-			}),
-		);
-	}
-
-	if (changes.length === 0 || !topRep) return null;
-	const supp = findSupplementRef(supplements, topRep.supplement, topRep.supplement_document_sha256);
-	if (!supp) return null;
-
-	const s = copy[locale].supplements;
-	const { topChanges, allChanges, allChangesSummary } = partitionChanges(changes, locale);
-	return {
-		planYear,
-		supplementNumber: supp.number,
-		lead: buildLeadSentence(supp, planYear, locale),
-		entryLead: buildEntryLead(supp, planYear, locale),
-		entryFoldSummary: s.noticeEntryFoldSummary,
-		derivedNote: anyDerived ? (allDerived ? s.noticeDerivedSingleNote : s.noticeDerivedNote) : undefined,
-		topChanges,
-		allChanges,
-		allChangesSummary,
-		links: buildNoticeLinks({
-			planYear,
-			supplement: supp,
-			originalDoc,
-			supplementPage: singlePageOrNull(suppPages),
-			originalPage: singlePageOrNull(origPages),
-			derived: allDerived,
-			locale,
-		}),
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Supplement comparison page model: /{year}/nachtrag/ (/en/{year}/supplement/)
 // ---------------------------------------------------------------------------
@@ -1578,6 +1378,8 @@ export interface SupplementPageModel {
 	originalDocDataHref: string;
 	resultChanged: boolean;
 	financialChanged: boolean;
+	checkStatus: SupplementPlanSummary["check"]["status"];
+	checkNotice: string | null;
 	plainSummary: string | null;
 	unchangedResultNote: string | null;
 	resultRows: SupplementComparisonRow[];
@@ -1593,58 +1395,34 @@ export interface SupplementPageModel {
 	unitsCsvFileName: string;
 }
 
-function buildComparisonRow(params: {
-	key: string;
-	label: string;
-	original: number | null;
-	inForce: number | null;
-	signed?: boolean;
-	isDerived?: boolean;
-	locale: Locale;
-}): SupplementComparisonRow {
-	const { key, label, original, inForce, signed = false, isDerived = false, locale } = params;
+function formatComparisonRow(row: SupplementComparisonRowApi, locale: Locale): SupplementComparisonRow {
 	const missing = copy[locale].lensView.notReported;
-	const diff = original !== null && inForce !== null ? inForce - original : null;
-	const diffPct =
-		diff !== null && original !== null && original !== 0 && !signed
-			? formatSignedShareRounded(diff / Math.abs(original), locale)
-			: null;
 	const fmt = (v: number | null) =>
-		v === null ? missing : signed ? formatSignedChangeExact(v, locale) : formatEuroExact(v, locale);
+		v === null ? missing : row.signed ? formatSignedChangeExact(v, locale) : formatEuroExact(v, locale);
 	return {
-		key,
-		label,
-		original,
-		inForce,
-		diff,
-		originalExact: fmt(original),
-		inForceExact: fmt(inForce),
-		diffExact: diff === null ? "–" : formatSignedChangeExact(diff, locale),
-		diffPct,
-		changed: original !== inForce,
-		isDerived,
-		sourceNote: isDerived ? copy[locale].supplements.derivedLabel : null,
+		key: row.key,
+		label: measureLabelForKey(row.key, locale),
+		original: row.original_eur,
+		inForce: row.in_force_eur,
+		diff: row.diff_eur,
+		originalExact: fmt(row.original_eur),
+		inForceExact: fmt(row.in_force_eur),
+		diffExact: row.diff_eur === null ? "–" : formatSignedChangeExact(row.diff_eur, locale),
+		diffPct: row.diff_share !== null ? formatSignedShareRounded(row.diff_share, locale) : null,
+		changed: row.changed,
+		isDerived: row.derived,
+		sourceNote: row.derived ? copy[locale].supplements.derivedLabel : null,
 	};
 }
 
-/** Build the complete view model for /{year}/nachtrag/ (/en/{year}/supplement/). */
-export function prepareSupplementPageModel(params: {
-	plan: Plan;
-	originalPlan: Plan | null;
-	taskTree: LensTree | null;
-	originalTaskTree: LensTree | null;
-	deptTree: LensTree | null;
-	originalDeptTree: LensTree | null;
-	locale: Locale;
-}): SupplementPageModel {
-	const { plan, originalPlan, taskTree, originalTaskTree, deptTree, originalDeptTree, locale } = params;
+/** Render a backend `SupplementPlanSummary` into the /{year}/nachtrag/ (/en/{year}/supplement/) view model. */
+export function formatSupplementPageModel(planSummary: SupplementPlanSummary, locale: Locale): SupplementPageModel {
 	const t = copy[locale];
 	const s = t.supplements;
 	const p = s.page;
 	const dataLang = locale === "de" ? undefined : "de";
-	const planYear = plan.plan_year;
-	const col: ColumnRef = { fiscalYear: planYear, role: "plan" };
-	const rawSupplements = [...(plan.supplements ?? [])].sort((a, b) => a.number - b.number);
+	const planYear = planSummary.plan_year;
+	const rawSupplements = planSummary.supplements;
 	if (rawSupplements.length === 0) {
 		throw new Error(`Plan ${planYear} has no applied supplements.`);
 	}
@@ -1667,126 +1445,18 @@ export function prepareSupplementPageModel(params: {
 			dataAnchorHref: dataDocumentRoute(locale, ref.sha256),
 		};
 	});
-	const latestSuppRef = rawSupplements[rawSupplements.length - 1];
-	const latestSupplement = supplements[supplements.length - 1];
+	const latestSuppRef = planSummary.latest_supplement;
+	const latestSupplement =
+		supplements.find((d) => d.number === latestSuppRef.number) ?? supplements[supplements.length - 1];
 
-	// Overall result plan before and after.
-	const inForceTotal = getColumnFigure(plan.totals, col);
-	const origTotal = originalPlan ? getColumnFigure(originalPlan.totals, col) : undefined;
-	const repTotal = inForceTotal?.replaced ?? null;
-	const resDerived = Boolean(repTotal?.derived);
+	const origDoc = planSummary.original_document;
+	const origDocLabel = `${t.documentKinds[origDoc.kind] ?? origDoc.kind} ${origDoc.plan_year}`;
 
-	const origIncome = origTotal ? origTotal.income : (repTotal?.income ?? null);
-	const origExpenses = origTotal ? origTotal.expenses : (repTotal?.expenses ?? null);
-	const origResult = origTotal ? origTotal.result : (repTotal?.result ?? null);
-
-	const resultRows: SupplementComparisonRow[] = [
-		buildComparisonRow({
-			key: "income",
-			label: p.measureIncome,
-			original: origIncome,
-			inForce: inForceTotal?.income ?? null,
-			isDerived: resDerived,
-			locale,
-		}),
-		buildComparisonRow({
-			key: "expenses",
-			label: p.measureExpenses,
-			original: origExpenses,
-			inForce: inForceTotal?.expenses ?? null,
-			isDerived: resDerived,
-			locale,
-		}),
-		buildComparisonRow({
-			key: "result",
-			label: p.measureResult,
-			original: origResult,
-			inForce: inForceTotal?.result ?? null,
-			signed: true,
-			isDerived: resDerived,
-			locale,
-		}),
-	];
-
-	// Overall financial plan before and after (from root node of taskTree / deptTree).
-	const taskIndex = taskTree ? indexLensTree(taskTree) : null;
-	const origTaskIndex = originalTaskTree ? indexLensTree(originalTaskTree) : null;
-	const deptIndex = deptTree ? indexLensTree(deptTree) : null;
-	const origDeptIndex = originalDeptTree ? indexLensTree(originalDeptTree) : null;
-
-	const rootNode = taskIndex?.root ?? deptIndex?.root ?? null;
-	const origRootNode = origTaskIndex?.root ?? origDeptIndex?.root ?? null;
-	const inForceFin = getColumnFinancial(rootNode?.financial, col);
-	const origFin = getColumnFinancial(origRootNode?.financial, col);
-	const repFin = inForceFin?.replaced ?? null;
-	const finDerived = Boolean(repFin?.derived);
-
-	const financialSpecs: {
-		key: keyof ReplacedFinancialFigures & keyof FinancialFigures;
-		label: string;
-		signed?: boolean;
-	}[] = [
-		{ key: "operating_in", label: p.measureOperatingIn },
-		{ key: "operating_out", label: p.measureOperatingOut },
-		{ key: "operating", label: p.measureOperating, signed: true },
-		{ key: "investing_in", label: p.measureInvestingIn },
-		{ key: "investing_out", label: p.measureInvestingOut },
-		{ key: "investing", label: p.measureInvesting, signed: true },
-		{ key: "balance", label: p.measureBalance, signed: true },
-		{ key: "borrowing", label: p.measureBorrowing },
-		{ key: "repayment", label: p.measureRepayment },
-	];
-
-	const financialRows: SupplementComparisonRow[] = [];
-	if (inForceFin || origFin) {
-		for (const spec of financialSpecs) {
-			const cur = (inForceFin?.[spec.key] ?? null) as number | null;
-			const orig = (origFin ? (origFin[spec.key] ?? null) : (repFin?.[spec.key] ?? null)) as number | null;
-			if (cur === null && orig === null) continue;
-			financialRows.push(
-				buildComparisonRow({
-					key: spec.key,
-					label: spec.label,
-					original: orig,
-					inForce: cur,
-					signed: spec.signed,
-					isDerived: finDerived,
-					locale,
-				}),
-			);
-		}
-	}
-
-	// Commitment authorisations (Verpflichtungsermächtigungen, fiscal_year: null, role: "commitment"),
-	// kept strictly separate from cash payments of planYear.
-	const findCommitment = (list: readonly FinancialFigures[] | undefined | null): FinancialFigures | null =>
-		list?.find((f) => f.fiscal_year === null && f.role === "commitment") ?? null;
-	const inForceComm = findCommitment(rootNode?.financial);
-	const origComm = findCommitment(origRootNode?.financial);
-	const repComm = inForceComm?.replaced ?? null;
-	const commCurVal = inForceComm?.investing_out ?? null;
-	const commOrigVal = origComm ? (origComm.investing_out ?? null) : (repComm?.investing_out ?? null);
-	const commDerived = Boolean(repComm?.derived);
-	const commitmentRow: SupplementComparisonRow | null =
-		commCurVal !== null && commOrigVal !== commCurVal
-			? buildComparisonRow({
-					key: "commitment",
-					label: p.measureCommitment,
-					original: commOrigVal,
-					inForce: commCurVal,
-					signed: false,
-					isDerived: commDerived,
-					locale,
-				})
-			: null;
-
-	const resultChanged = resultRows.some((r) => r.changed);
-	const financialChanged = financialRows.some((r) => r.changed);
-	const investmentsChanged = financialRows.some(
-		(r) => r.changed && (r.key === "investing_in" || r.key === "investing_out" || r.key === "investing"),
-	);
-	const loansChanged = financialRows.some((r) => r.changed && (r.key === "borrowing" || r.key === "repayment"));
-	const commitmentsChanged = Boolean(commitmentRow?.changed);
+	const resultRows = planSummary.result_totals.rows.map((r) => formatComparisonRow(r, locale));
+	const financialRows = planSummary.financial_totals
+		? planSummary.financial_totals.rows.map((r) => formatComparisonRow(r, locale))
+		: [];
+	const commitmentRow = planSummary.commitment ? formatComparisonRow(planSummary.commitment.row, locale) : null;
 
 	const joinHumanList = (parts: readonly string[]): string => {
 		if (parts.length <= 1) return parts[0] ?? "";
@@ -1796,11 +1466,11 @@ export function prepareSupplementPageModel(params: {
 
 	let plainSummary: string | null = null;
 	let unchangedResultNote: string | null = null;
-	if (!resultChanged) {
+	if (!planSummary.result_changed) {
 		const changedParts: string[] = [];
-		if (investmentsChanged) changedParts.push(p.changedWhatInvestments);
-		if (loansChanged) changedParts.push(p.changedWhatLoans);
-		if (commitmentsChanged) changedParts.push(p.changedWhatCommitments);
+		if (planSummary.investments_changed) changedParts.push(p.changedWhatInvestments);
+		if (planSummary.loans_changed) changedParts.push(p.changedWhatLoans);
+		if (planSummary.commitments_changed) changedParts.push(p.changedWhatCommitments);
 		plainSummary =
 			changedParts.length > 0
 				? fill(p.resultUnchangedSummary, { what: joinHumanList(changedParts) })
@@ -1818,186 +1488,79 @@ export function prepareSupplementPageModel(params: {
 		}
 	}
 
-	// Collect every unit across task and department lenses (deduplicated by slug) and find all changed units.
-	const unitsBySlug = new Map<string, { node: Node; origNode: Node | null; colorSlot: ChartSlot }>();
-	const registerIndex = (idx: LensIndex | null, origIdx: LensIndex | null, isTask: boolean) => {
-		if (!idx) return;
-		for (const [slug, node] of idx.unitNodeBySlug.entries()) {
-			if (unitsBySlug.has(slug)) continue;
-			const origNode = origIdx?.unitNodeBySlug.get(slug) ?? null;
-			const colorSlot: ChartSlot = isTask ? nodeColour(idx, node.id).slot : "neutral";
-			unitsBySlug.set(slug, { node, origNode, colorSlot });
-		}
+	const buildSectionLinks = (sec: {
+		derived: boolean;
+		supplement_number: number;
+		supplement_document_sha256: string | null;
+		supplement_page: number | null;
+		original_page: number | null;
+	}): SupplementNoticeLink[] => {
+		const suppRef =
+			findSupplementRef(rawSupplements, sec.supplement_number, sec.supplement_document_sha256) ?? latestSuppRef;
+		const suppDocLabel = formatSupplementDocLabel(suppRef.number, planYear, locale);
+		return [
+			buildDocLink(
+				suppDocLabel,
+				suppRef.official_url,
+				sec.derived ? null : sec.supplement_page,
+				locale,
+				"supplement-doc",
+			),
+			buildDocLink(origDocLabel, origDoc.official_url, sec.original_page, locale, "original-doc"),
+		];
 	};
-	registerIndex(taskIndex, origTaskIndex, true);
-	registerIndex(deptIndex, origDeptIndex, false);
 
-	const origDocLabel = `${t.documentKinds[plan.document.kind] ?? plan.document.kind} ${plan.document.plan_year}`;
-	const resultSuppRef =
-		findSupplementRef(rawSupplements, repTotal?.supplement, repTotal?.supplement_document_sha256) ?? latestSuppRef;
-	const resultSuppDocLabel = formatSupplementDocLabel(resultSuppRef.number, planYear, locale);
-	const resultSourceLinks: SupplementNoticeLink[] = [
-		buildDocLink(
-			resultSuppDocLabel,
-			resultSuppRef.official_url,
-			resDerived ? null : (repTotal?.supplement_page ?? null),
-			locale,
-			"supplement-doc",
-		),
-		buildDocLink(origDocLabel, plan.document.official_url, repTotal?.page ?? null, locale, "original-doc"),
-	];
+	const resultSourceLinks = buildSectionLinks(planSummary.result_totals);
+	const financialSourceLinks =
+		planSummary.financial_totals && financialRows.length > 0 ? buildSectionLinks(planSummary.financial_totals) : [];
+	const commitmentSourceLinks = planSummary.commitment ? buildSectionLinks(planSummary.commitment) : [];
 
-	const finSuppRef =
-		findSupplementRef(rawSupplements, repFin?.supplement, repFin?.supplement_document_sha256) ?? latestSuppRef;
-	const finSuppDocLabel = formatSupplementDocLabel(finSuppRef.number, planYear, locale);
-	const financialSourceLinks: SupplementNoticeLink[] =
-		financialRows.length > 0
-			? [
-					buildDocLink(
-						finSuppDocLabel,
-						finSuppRef.official_url,
-						finDerived ? null : (repFin?.supplement_page ?? null),
-						locale,
-						"supplement-doc",
-					),
-					buildDocLink(origDocLabel, plan.document.official_url, repFin?.page ?? null, locale, "original-doc"),
-				]
-			: [];
-
-	const commSuppRef =
-		findSupplementRef(rawSupplements, repComm?.supplement, repComm?.supplement_document_sha256) ?? latestSuppRef;
-	const commSuppDocLabel = formatSupplementDocLabel(commSuppRef.number, planYear, locale);
-	const commitmentSourceLinks: SupplementNoticeLink[] = commitmentRow
-		? [
-				buildDocLink(
-					commSuppDocLabel,
-					commSuppRef.official_url,
-					commDerived ? null : (repComm?.supplement_page ?? null),
-					locale,
-					"supplement-doc",
-				),
-				buildDocLink(origDocLabel, plan.document.official_url, repComm?.page ?? null, locale, "original-doc"),
-			]
-		: [];
-
-	const changedUnits: SupplementChangedUnitRow[] = [];
-
-	for (const [slug, { node, origNode, colorSlot }] of unitsBySlug.entries()) {
-		const resFig = getColumnFigure(node.figures, col);
-		const origResFig = origNode ? getColumnFigure(origNode.figures, col) : undefined;
-		const resRep = resFig?.replaced ?? null;
-
-		const finFig = getColumnFinancial(node.financial, col);
-		const origFinFig = origNode ? getColumnFinancial(origNode.financial, col) : null;
-		const finRep = finFig?.replaced ?? null;
-
-		const commFig = findCommitment(node.financial);
-		const origCommFig = findCommitment(origNode?.financial);
-		const commRep = commFig?.replaced ?? null;
-
-		const changes: SupplementUnitMetricChange[] = [];
-		const addMetric = (
-			measure: string,
-			origVal: number | null,
-			curVal: number | null,
-			signed: boolean,
-			isDerived: boolean,
-		) => {
-			if (origVal === curVal) return;
-			const diff = origVal !== null && curVal !== null ? curVal - origVal : null;
-			const missing = t.lensView.notReported;
-			const fmt = (v: number | null) =>
-				v === null ? missing : signed ? formatSignedChangeExact(v, locale) : formatEuroExact(v, locale);
-			changes.push({
-				measure,
-				original: origVal,
-				inForce: curVal,
-				diff,
-				originalExact: fmt(origVal),
-				inForceExact: fmt(curVal),
-				diffExact: diff === null ? "–" : formatSignedChangeExact(diff, locale),
-				isDerived,
+	const missing = t.lensView.notReported;
+	const changedUnits: SupplementChangedUnitRow[] = planSummary.changed_units
+		.map((u) => {
+			const colorSlot: ChartSlot = u.in_task_lens ? areaSlot({ code: u.task_area_code }) : "neutral";
+			const suppRef =
+				findSupplementRef(rawSupplements, u.supplement_number, u.supplement_document_sha256) ?? latestSuppRef;
+			const suppDocLabel = formatSupplementDocLabel(suppRef.number, planYear, locale);
+			const changes: SupplementUnitMetricChange[] = u.changes.map((c) => {
+				const fmt = (v: number | null) =>
+					v === null ? missing : c.signed ? formatSignedChangeExact(v, locale) : formatEuroExact(v, locale);
+				return {
+					measure: measureLabelForKey(c.measure_key, locale),
+					original: c.original_eur,
+					inForce: c.in_force_eur,
+					diff: c.diff_eur,
+					originalExact: fmt(c.original_eur),
+					inForceExact: fmt(c.in_force_eur),
+					diffExact: c.diff_eur === null ? "–" : formatSignedChangeExact(c.diff_eur, locale),
+					isDerived: c.derived,
+				};
 			});
-		};
+			return {
+				slug: u.slug,
+				name: u.name,
+				nameLang: dataLang,
+				href: `${unitRoute(locale, planYear, u.slug, "default")}#${PICTURE_ANCHOR}`,
+				colorSlot,
+				changes,
+				maxAbsDelta: u.max_abs_delta_eur,
+				isDerived: u.derived,
+				supplementPage: u.supplement_page,
+				originalPage: u.original_page,
+				supplementPageLink: u.derived
+					? null
+					: buildDocLink(suppDocLabel, suppRef.official_url, u.supplement_page, locale, "supplement-doc"),
+				originalPageLink:
+					u.original_page !== null
+						? buildDocLink(origDocLabel, origDoc.official_url, u.original_page, locale, "original-doc")
+						: null,
+			};
+		})
+		.sort((a, b) => b.maxAbsDelta - a.maxAbsDelta || a.name.localeCompare(b.name, "de-DE"));
 
-		if (resFig && (origResFig || resRep)) {
-			const oInc = origResFig ? origResFig.income : (resRep?.income ?? null);
-			const oExp = origResFig ? origResFig.expenses : (resRep?.expenses ?? null);
-			const oRes = origResFig ? origResFig.result : (resRep?.result ?? null);
-			const d = Boolean(resRep?.derived);
-			addMetric(p.measureExpenses, oExp, resFig.expenses, false, d);
-			addMetric(p.measureIncome, oInc, resFig.income, false, d);
-			addMetric(p.measureResult, oRes, resFig.result, true, d);
-		}
-
-		if (finFig && (origFinFig || finRep)) {
-			const d = Boolean(finRep?.derived);
-			const finMetrics: {
-				key: keyof ReplacedFinancialFigures & keyof FinancialFigures;
-				label: string;
-				signed?: boolean;
-			}[] = [
-				{ key: "investing_out", label: p.measureInvestingOut },
-				{ key: "investing_in", label: p.measureInvestingIn },
-				{ key: "borrowing", label: p.measureBorrowing },
-				{ key: "repayment", label: p.measureRepayment },
-			];
-			for (const m of finMetrics) {
-				const cur = (finFig[m.key] ?? null) as number | null;
-				const orig = (origFinFig ? (origFinFig[m.key] ?? null) : (finRep?.[m.key] ?? null)) as number | null;
-				addMetric(m.label, orig, cur, Boolean(m.signed), d);
-			}
-		}
-
-		if (commFig && (origCommFig || commRep)) {
-			const curComm = commFig.investing_out ?? null;
-			const origComm = origCommFig ? (origCommFig.investing_out ?? null) : (commRep?.investing_out ?? null);
-			addMetric(p.measureCommitment, origComm, curComm, false, Boolean(commRep?.derived));
-		}
-
-		if (changes.length === 0) continue;
-
-		const maxAbsDelta = Math.max(...changes.map((c) => (c.diff !== null ? Math.abs(c.diff) : 0)));
-		const isDerived = changes.every((c) => c.isDerived);
-		const suppPage = isDerived
-			? null
-			: singlePageOrNull([resRep?.supplement_page, finRep?.supplement_page, commRep?.supplement_page]);
-		const origPage = singlePageOrNull([resRep?.page, finRep?.page, commRep?.page]);
-		const suppRefForUnit =
-			findSupplementRef(
-				rawSupplements,
-				resRep?.supplement ?? finRep?.supplement ?? commRep?.supplement,
-				resRep?.supplement_document_sha256 ?? finRep?.supplement_document_sha256 ?? commRep?.supplement_document_sha256,
-			) ?? latestSuppRef;
-		const suppDocLabelForUnit = formatSupplementDocLabel(suppRefForUnit.number, planYear, locale);
-
-		changedUnits.push({
-			slug,
-			name: normalizePrintedLabel(node.unit?.name ?? node.label),
-			nameLang: dataLang,
-			href: `${unitRoute(locale, planYear, slug, "default")}#${PICTURE_ANCHOR}`,
-			colorSlot,
-			changes,
-			maxAbsDelta,
-			isDerived,
-			supplementPage: suppPage,
-			originalPage: origPage,
-			supplementPageLink: isDerived
-				? null
-				: buildDocLink(suppDocLabelForUnit, suppRefForUnit.official_url, suppPage, locale, "supplement-doc"),
-			originalPageLink:
-				origPage !== null
-					? buildDocLink(origDocLabel, plan.document.official_url, origPage, locale, "original-doc")
-					: null,
-		});
-	}
-
-	changedUnits.sort((a, b) => b.maxAbsDelta - a.maxAbsDelta || a.name.localeCompare(b.name, "de-DE"));
-
-	// Build CSV downloads for overall totals and changed units.
 	const csvTotalRows = [
-		...(resultChanged || (!financialChanged && !commitmentRow) ? resultRows : []),
-		...(financialChanged || !commitmentRow ? financialRows : []),
+		...(planSummary.result_changed || (!planSummary.financial_changed && !commitmentRow) ? resultRows : []),
+		...(planSummary.financial_changed || !commitmentRow ? financialRows : []),
 		...(commitmentRow ? [commitmentRow] : []),
 	];
 	const totalsCsvLines = [
@@ -2033,20 +1596,47 @@ export function prepareSupplementPageModel(params: {
 	];
 	const unitsCsv = `\uFEFF${unitsCsvLines.join("\n")}\n`;
 
-	const origHost = urlHost(plan.document.official_url);
+	const origHost = urlHost(origDoc.official_url);
+	const chk = planSummary.check;
+	let checkNotice: string | null = null;
+	if (chk.status === "derived") {
+		const derivedParts: string[] = [];
+		if (chk.result_overall_status === "derived") derivedParts.push(p.checkDerivedPartResult);
+		if (chk.financial_overall_status === "derived") derivedParts.push(p.checkDerivedPartFinancial);
+		if (chk.commitment_status === "derived") derivedParts.push(p.checkDerivedPartCommitments);
+		if (chk.derived_units_count > 0) {
+			derivedParts.push(
+				fill(p.checkDerivedPartUnits, {
+					derived: chk.derived_units_count,
+					total: chk.changed_units_count,
+				}),
+			);
+		}
+		if (derivedParts.length === 0) {
+			checkNotice = p.checkDerivedFallbackNote;
+		} else {
+			const partsText =
+				derivedParts.length === 1
+					? derivedParts[0]
+					: `${derivedParts.slice(0, -1).join(", ")} ${p.checkDerivedListAnd} ${derivedParts[derivedParts.length - 1]}`;
+			checkNotice = fill(p.checkDerivedNote, { parts: partsText });
+		}
+	}
 	return {
 		planYear,
 		supplements,
 		latestSupplement,
-		originalDocTitle: plan.document.title,
+		originalDocTitle: origDoc.title,
 		originalDocTitleLang: dataLang,
-		originalDocPages: plan.document.pages,
-		originalDocUrl: plan.document.official_url,
+		originalDocPages: origDoc.pages,
+		originalDocUrl: origDoc.official_url,
 		originalDocHost: origHost,
 		originalDocLinkLabel: fill(s.noticeDocLink, { docLabel: origDocLabel, host: origHost }),
-		originalDocDataHref: dataDocumentRoute(locale, plan.document.sha256),
-		resultChanged,
-		financialChanged,
+		originalDocDataHref: dataDocumentRoute(locale, origDoc.sha256),
+		resultChanged: planSummary.result_changed,
+		financialChanged: planSummary.financial_changed,
+		checkStatus: chk.status,
+		checkNotice,
 		plainSummary,
 		unchangedResultNote,
 		resultRows,
