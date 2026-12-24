@@ -474,7 +474,9 @@ const lowerInvSummarySegments = lowerInvestmentsLine
 	? annotateTextWithTerms(lowerInvestmentsLine.summaryText, invTermTracker)
 	: undefined;
 const childrenIntroSegments =
-	detail.children.length > 0 ? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker) : undefined;
+	!hasUnitPartsSection && detail.children.length > 0
+		? annotateTextWithTerms(t.unitView.childrenIntro, childrenTermTracker)
+		: undefined;
 const unitEyebrow = buildUnitEyebrow(
 	detail.unit.level,
 	detail.trails.task,
@@ -884,7 +886,9 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 							{item.reason && (
 								<>
 									{" "}
-									<span class="topic-backlink-reason tnum">{item.reason}</span>
+									<span class="topic-backlink-reason tnum">
+										{item.reasonRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))}
+									</span>
 								</>
 							)}
 						</li>
@@ -978,11 +982,6 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 					expensesBasisSummary={deptPartsExplorer.expensesBasisSummary}
 					expensesBasisNote={rawInternalCharges ? t.lensView.ringOrdinaryExpensesNote : undefined}
 				/>
-				{detail.children.length > 0 && (
-					<p class="section-explainer">
-						{childrenIntroSegments ? <TermText segments={childrenIntroSegments} /> : t.unitView.childrenIntro}
-					</p>
-				)}
 				{topicBacklinks.length > 0 && (
 					<ul class="topic-backlinks" aria-label={t.topics.backlinkListLabel} data-topic-backlinks>
 						{topicBacklinks.map((item) => (
@@ -994,7 +993,9 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 								{item.reason && (
 									<>
 										{" "}
-										<span class="topic-backlink-reason tnum">{item.reason}</span>
+										<span class="topic-backlink-reason tnum">
+											{item.reasonRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))}
+										</span>
 									</>
 								)}
 							</li>
@@ -1153,7 +1154,9 @@ const activeUnitPictureSupplementNotice = hasUnitPartsSection ? unitPictureSuppl
 								{item.reason && (
 									<>
 										{" "}
-										<span class="topic-backlink-reason tnum">{item.reason}</span>
+										<span class="topic-backlink-reason tnum">
+											{item.reasonRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))}
+										</span>
 									</>
 								)}
 							</li>

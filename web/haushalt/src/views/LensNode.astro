@@ -1133,7 +1133,9 @@ const primaryApiPath =
 							{item.reason && (
 								<>
 									{" "}
-									<span class="topic-backlink-reason tnum">{item.reason}</span>
+									<span class="topic-backlink-reason tnum">
+										{item.reasonRuns.map((run) => (run.lang ? <span lang={run.lang}>{run.text}</span> : run.text))}
+									</span>
 								</>
 							)}
 						</li>

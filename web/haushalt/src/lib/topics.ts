@@ -50,7 +50,7 @@ import {
 	type RawItemCourseSeries,
 	type RawItemCourseYear,
 } from "./items-course.ts";
-import { buildRingAnswerSentence, type RingAnswerSentence } from "./ring-answer.ts";
+import { buildRingAnswerSentence, buildRuns, type RingAnswerRun, type RingAnswerSentence } from "./ring-answer.ts";
 import { buildSearchHaystack } from "./search.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import {
@@ -1468,6 +1468,8 @@ export interface TopicBacklink {
 	href: string;
 	prefix: string;
 	reason: string;
+	/** The reason in pieces: names printed in the plan keep `lang="de"` on English pages. */
+	reasonRuns: readonly RingAnswerRun[];
 }
 
 /**
@@ -1504,7 +1506,6 @@ export function findTopicBacklinks(params: {
 		taskIndex,
 	} = params;
 	const tp = copy[locale].topics;
-	const buildingTag = copy[locale].directory.buildingTag;
 
 	const selfNodeIds = new Set<string>();
 	if (taskNodeId) selfNodeIds.add(taskNodeId);
@@ -1520,6 +1521,74 @@ export function findTopicBacklinks(params: {
 			return getTrail(taskIndex, part.id).some((step) => step.id === unitTaskNodeId);
 		}
 		return false;
+	};
+
+	// A part above the current page: the page is one piece of it, not something beside it.
+	const pageNodeId = taskNodeId ?? unitTaskNodeId;
+	const ancestorIds = new Set(
+		pageNodeId && taskIndex?.byId.has(pageNodeId)
+			? getTrail(taskIndex, pageNodeId)
+					.map((step) => step.id)
+					.filter((id) => id !== pageNodeId)
+			: [],
+	);
+	const dataLang = locale === "de" ? undefined : "de";
+
+	/** Say why the topic's amount is another than the page's; "(amount)" alone where it is the same. */
+	const buildReason = (
+		topic: Topic,
+		yearData: TopicYear,
+		amount: string | null,
+		comparableAmount: number | null,
+	): RingAnswerSentence => {
+		if (topic.measure === "interest") {
+			return amount
+				? buildRuns(tp.backlinkInterestWholeBudget, { amount })
+				: buildRuns(tp.backlinkInterestWholeBudgetNoAmount, {});
+		}
+		if (isTopicItemsMode(topic)) {
+			return amount ? buildRuns(tp.backlinkItemsOnly, { amount }) : buildRuns(tp.backlinkItemsOnlyNoAmount, {});
+		}
+		if (amount === null) return { text: "", runs: [] };
+
+		const pageAmount = topic.measure === "income" ? pageIncome : pageExpenses;
+		if (pageAmount !== null && comparableAmount === pageAmount) return buildRuns(tp.backlinkSameAmount, { amount });
+
+		// A part above the page with the page's own amount holds nothing else: it stands for the page itself.
+		const larger = yearData.parts.find(
+			(part) => ancestorIds.has(part.id) && topicPartMeasureValue(part, topic.measure) !== pageAmount,
+		);
+		const others = yearData.parts.filter((part) => !ancestorIds.has(part.id) && !isPartInsideCurrentNode(part));
+		const onlyBuildings = others.length > 0 && others.every((part) => Boolean(part.building_for));
+		const withParts = (template: string, names: readonly { text: string; lang?: string; printed?: boolean }[]) =>
+			buildRuns(
+				template.replace(
+					"{parts}",
+					names
+						.map((name, idx) => (name.printed ? tp.backlinkPartName.replace("{part}", `{part${idx}}`) : `{part${idx}}`))
+						.join(tp.backlinkJoinAnd),
+				),
+				{ amount, ...Object.fromEntries(names.map((name, idx) => [`part${idx}`, name.text])) },
+				Object.fromEntries(names.map((name, idx) => [`part${idx}`, name.lang])),
+			);
+		const printed = (part: TopicPart) => ({
+			text: normalizePrintedLabel(part.label),
+			lang: dataLang,
+			printed: true,
+		});
+
+		if (larger) {
+			const names: { text: string; lang?: string; printed?: boolean }[] = [printed(larger)];
+			if (onlyBuildings) names.push({ text: tp.backlinkCoversBuildings });
+			else if (others.length === 1) names.push(printed(others[0]));
+			else if (others.length > 1) names.push({ text: tp.backlinkCoversMore });
+			return withParts(tp.backlinkCovers, names);
+		}
+		if (onlyBuildings) return buildRuns(tp.backlinkWithBuildings, { amount });
+		if (others.length === 1 || others.length === 2) return withParts(tp.backlinkWithParts, others.map(printed));
+		return yearData.parts.length > 1
+			? buildRuns(tp.backlinkWithPartCount, { count: yearData.parts.length, amount })
+			: buildRuns(tp.backlinkTopicTotal, { amount });
 	};
 
 	const results: TopicBacklink[] = [];
@@ -1556,59 +1625,23 @@ export function findTopicBacklinks(params: {
 			topicAmount = yearData.amount_eur;
 		}
 
-		const amountShort = topicAmount !== null ? formatEuroShort(topicAmount, locale) : null;
-		let reason = "";
-
-		if (otherBasisKind !== null && amountShort !== null) {
-			reason = fill(otherBasisKind === "actual" ? tp.backlinkOtherBasisActual : tp.backlinkOtherBasisPlanned, {
-				amount: amountShort,
-			});
-		} else if (topic.measure === "interest") {
-			reason = amountShort
-				? fill(tp.backlinkInterestWholeBudget, { amount: amountShort })
-				: tp.backlinkInterestWholeBudgetNoAmount;
-		} else if (isTopicItemsMode(topic)) {
-			reason = amountShort ? fill(tp.backlinkItemsOnly, { amount: amountShort }) : tp.backlinkItemsOnlyNoAmount;
-		} else if (amountShort !== null) {
-			const pageAmount = topic.measure === "income" ? pageIncome : pageExpenses;
-			if (pageAmount !== null && topicAmount === pageAmount) {
-				reason = fill(tp.backlinkSameAmount, { amount: amountShort });
-			} else {
-				const otherParts = yearData.parts.filter((part) => !isPartInsideCurrentNode(part));
-				if (otherParts.length === 0) {
-					reason =
-						yearData.parts.length > 1
-							? fill(tp.backlinkWithPartCount, { count: yearData.parts.length, amount: amountShort })
-							: fill(tp.backlinkTopicTotal, { amount: amountShort });
-				} else if (otherParts.length <= 2) {
-					const formatted = otherParts.map((part) => {
-						const label = normalizePrintedLabel(part.label);
-						if (unitSlug && part.building_for === unitSlug) {
-							return `${label} (${buildingTag})`;
-						}
-						return label;
-					});
-					reason = fill(tp.backlinkWithParts, {
-						parts: formatted.join(tp.backlinkJoinAnd),
-						amount: amountShort,
-					});
-				} else if (otherParts.every((part) => Boolean(part.building_for))) {
-					reason = fill(tp.backlinkWithBuildings, { amount: amountShort });
-				} else {
-					reason = fill(tp.backlinkWithPartCount, {
-						count: yearData.parts.length,
-						amount: amountShort,
-					});
-				}
-			}
-		}
+		const amountValue = topicAmount !== null ? formatEuroShort(topicAmount, locale) : null;
+		// A topic without a figure on the page's basis names the basis its amount has, whatever else the reason says.
+		const amount =
+			amountValue !== null && otherBasisKind !== null
+				? fill(otherBasisKind === "actual" ? tp.backlinkAmountActual : tp.backlinkAmountPlanned, {
+						amount: amountValue,
+					})
+				: amountValue;
+		const reason = buildReason(topic, yearData, amount, otherBasisKind === null ? topicAmount : null);
 
 		results.push({
 			topicId: topic.id,
 			topicName: topicDisplayName(topic, locale),
 			href: topicRoute(locale, fiscalYear, topic.id),
 			prefix: tp.backlinkPrefix,
-			reason,
+			reason: reason.text,
+			reasonRuns: reason.runs,
 		});
 	}
 
